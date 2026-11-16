@@ -1,7 +1,8 @@
 # Native overview design
 
 The default surface is a compact panel opened from the menu bar, with a
-single-column account list and selected-account detail reached on demand.
+single-column account list, short inline evidence and a separate management
+window reached on demand.
 The theme approach and semantic palette reference sobalink's native prototype,
 inspected at default-main revision
 `50e869360c4e505dcffe47cc891611a2ebb4a126`:
@@ -51,10 +52,39 @@ Acceptance checks:
 - System, Light and Dark use native appearance APIs. Copy the platform theme,
   retain font/spacing metrics, preserve a chosen OS accent and leave high
   contrast unchanged. Semantic status has numerical text as well as color.
+- The panel uses an app-specific static switch mark and one geometric line-icon
+  style for actions. Tool identity keeps its visible name beside a compact
+  identity slot; provider artwork needs its own source/usage assessment before
+  adoption. Selection uses a quiet surface, while focus keeps a distinct native
+  indicator. The theme choices live in the settings menu.
+- Expanding an account adds source and reading age without repeating large usage
+  meters. The management action opens a normal window for the selected account,
+  global recorded selection, directory bindings, tool places and kae locations.
+  Recorded global selection and a directory's binding stay distinct.
+- Authentication badges consume the CLI's snapshot `credential`/`relogin_by`
+  classification. Missing classification means unknown; it does not establish
+  healthy authentication. Usage reset, access-token renewal and re-login deadline
+  are separate facts. Live-store checks are outside this initial projection.
+- Management uses explicit manual read-only CLI requests. Account/row selection,
+  opening settings or opening a management window does not start collection.
+  Select an absolute project path explicitly before resolving project places;
+  desktop cwd is not the current project. The selected path is the subprocess
+  cwd, and the CLI owns binding/place resolution. Kae locations are the returned
+  directories, not a guessed exact configuration file.
+- Successful management groups remain available when another group fails. Mark
+  partial warnings and unavailable groups with fixed safe text. Do not display
+  or store raw CLI diagnostics. Retained results keep their original source,
+  context and observation time; a late result cannot replace another selected
+  account/project or become live data after switching to the demo.
+- Synthetic management and authentication examples stay explicitly labelled and
+  never fill missing live readings. Definition contents, settings values,
+  account switching, history collection and ACP connections are not provided by
+  this read-only slice.
 - The default panel is approximately 450×500 DIPs. EN/JA light/dark screenshots
   keep the account list and independent window meters readable at that size.
-  Details replace the list on selection; Back and Escape restore the list and
-  selected account focus. Larger text remains reachable by scrolling. High
+  Selection expands inline evidence; Back and Escape collapse it and restore
+  selected account focus. Management content scrolls to long paths and settings
+  locations without growing the compact panel. Larger text remains reachable by scrolling. High
   contrast, a custom accent and 1.5× text scale are exercised with the native
   tester; actual OS assistive technology remains a desktop acceptance check.
 - Startup creates a tray icon without opening a panel or reading the CLI. The

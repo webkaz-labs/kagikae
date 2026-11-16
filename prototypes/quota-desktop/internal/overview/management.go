@@ -99,6 +99,8 @@ func (a *App) ManagementView(c *ui.Context) {
 		status := "managementDemo"
 		if a.managementIsCLI() {
 			status = "managementCLI"
+		} else if a.switchApplying || a.switchResult != nil {
+			status = "managementOperation"
 		}
 		ui.Text(c, a.text(status)).FillWidth().Padding(0, t.Space(4), t.Space(3)).TextColor(t.Warning).FontSize(t.Rem(.85))
 		if a.managementIsCLI() {
@@ -107,6 +109,9 @@ func (a *App) ManagementView(c *ui.Context) {
 		}
 		ui.Scroll(c.Key("management-content")).Grow(1).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Padding(t.Space(4)).Gap(t.Space(4)).Children(func() {
+				if a.switchApplying || a.switchResult != nil {
+					a.switchView(c)
+				}
 				ui.Row(c).Gap(t.Space(3)).Children(func() {
 					toolIdentity(c, selected.Tool)
 					ui.Text(c, selected.Name).Bold().FontSize(t.Rem(1.15))

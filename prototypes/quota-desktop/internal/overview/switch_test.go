@@ -1,0 +1,388 @@
+package overview
+
+import (
+	"context"
+	"errors"
+	"image/png"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+// Matches switchReport/switchResult in the CLI; warning text is never projected.
+const switchReportJSON = `{"schema_version":1,"ok":true,"dry_run":true,"profile":null,"results":[{"tool":"codex","account":"side","driver":"codex-auth-json","applied":false,"actions":[{"kind":"file","target":"~/.codex/auth.json"}],"warnings":[],"residents":[{"kind":"daemon","observed":"differs","outcome":"opted_out"},{"kind":"session","observed":"unknown","outcome":"warned"}]}]}`
+
+func switchJSON(preview, restart bool) string {
+	raw := switchReportJSON
+	if restart {
+		outcome := "planned"
+		if !preview {
+			outcome = "restarted"
+		}
+		raw = strings.Replace(raw, `"opted_out"`, `"`+outcome+`"`, 1)
+	}
+	if preview {
+		return raw
+	}
+	return strings.ReplaceAll(strings.ReplaceAll(raw, `"dry_run":true`, `"dry_run":false`), `"applied":false`, `"applied":true`)
+}
+
+func switchApp(t *testing.T, run runner.SwitchRun) *App {
+	t.Helper()
+	a := testApp()
+	a.live = true
+	a.managementCLI = true
+	a.ManagementAccount = "codex/side"
+	var err error
+	a.Switcher, err = NewSwitcher(filepath.Join(t.TempDir(), "kae"), run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Reader, _ = NewReader(a.Switcher.binary, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("switch fetched read-only data automatically")
+		return runner.ReadResult{}, errRead
+	})
+	return a
+}
+
+func TestSwitchFixedContract(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		for _, preview := range []bool{false, true} {
+			root := t.TempDir()
+			binary := filepath.Join(root, "kae")
+			switcher, _ := NewSwitcher(binary, func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				want := []string{"use", "-s", "codex", "side"}
+				if preview {
+					want = append(want, "--dry-run")
+				}
+				want = append(want, "--json")
+				if restart {
+					want = append(want, "--yes")
+				} else {
+					want = append(want, "--no-restart")
+				}
+				if request.Binary != binary || request.Dir != root || !reflect.DeepEqual(request.Args, want) {
+					t.Fatalf("unexpected request %+v", request)
+				}
+				return runner.ReadResult{Stdout: []byte(switchJSON(preview, restart))}, nil
+			})
+			got := switcher.execute(context.Background(), switchTarget{Tool: "codex", Account: "side", Restart: restart}, preview)
+			if !got.Confirmed || got.Applied == preview {
+				t.Fatal("valid report rejected", got)
+			}
+			expected := "opted_out"
+			if restart {
+				expected = "restarted"
+				if preview {
+					expected = "planned"
+				}
+			}
+			if len(got.Residents) != 2 || got.Residents[0].Outcome != expected {
+				t.Fatal("fixture policy and argv disagree", got.Residents)
+			}
+		}
+	}
+	for _, test := range []struct {
+		name, raw string
+		code      int
+		runErr    error
+		confirmed bool
+		errorCode string
+	}{
+		{name: "valid", raw: switchReportJSON, confirmed: true},
+		{name: "warning", raw: strings.Replace(switchReportJSON, `"warnings":[]`, `"warnings":["private token diagnostic"]`, 1), confirmed: true},
+		{name: "unknown driver", raw: strings.Replace(switchReportJSON, `"codex-auth-json"`, `"unknown-driver"`, 1)},
+		{name: "unknown enum", raw: strings.Replace(switchReportJSON, `"opted_out"`, `"private diagnostic"`, 1)},
+		{name: "wrong account", raw: strings.Replace(switchReportJSON, `"account":"side"`, `"account":"main"`, 1)},
+		{name: "missing applied", raw: strings.Replace(switchReportJSON, `"applied":false,`, "", 1)},
+		{name: "missing residents", raw: strings.Replace(switchReportJSON, `"residents":[`, `"unknown":[`, 1)},
+		{name: "wrong phase", raw: switchJSON(false, false)},
+		{name: "nonzero after changes", code: 10, raw: `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","message":"private credential diagnostic"}`, errorCode: "unsafe_refused"},
+		{name: "exit mismatch", code: 10, raw: switchReportJSON},
+		{name: "malformed", raw: "private credential diagnostic"},
+		{name: "oversize", raw: strings.Repeat("x", 1<<20+1)},
+		{name: "transport", raw: switchReportJSON, runErr: errors.New("private diagnostic")},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(test.raw), ExitCode: test.code}, test.runErr
+			})
+			got := a.Switcher.execute(context.Background(), switchTarget{Tool: "codex", Account: "side"}, true)
+			if got.Confirmed != test.confirmed || got.ErrorCode != test.errorCode {
+				t.Fatalf("unexpected projection %+v", got)
+			}
+			if test.name == "warning" && !got.Warning {
+				t.Fatal("warnings lost")
+			}
+			if !got.Confirmed && (got.Applied || got.Actions != nil || got.Residents != nil) {
+				t.Fatal("invalid result trusted")
+			}
+			a.switchPlan = &got
+			if !got.Confirmed {
+				a.switchResult = &got
+			}
+			tt := ui.NewTester(a.ManagementView, 820, 900)
+			if !got.Confirmed && !tt.HasText(a.text("switchUnknown")) {
+				t.Fatal("unconfirmed operation was described as unchanged")
+			}
+			if tt.HasText("private credential diagnostic") || tt.HasText("private token diagnostic") || tt.HasText("private diagnostic") {
+				t.Fatal("raw diagnostic displayed")
+			}
+		})
+	}
+}
+
+func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
+	updates := make(chan func(), 8)
+	applyStarted, release := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	})
+	calls := 0
+	a := switchApp(t, func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		calls++
+		preview := slices.Contains(request.Args, "--dry-run")
+		if !preview {
+			if _, deadline := ctx.Deadline(); deadline {
+				t.Error("mutation inherited a read deadline")
+			}
+			close(applyStarted)
+			<-release
+			if ctx.Err() != nil {
+				t.Error("view closure cancelled mutation")
+			}
+		}
+		return runner.ReadResult{Stdout: []byte(switchJSON(preview, false))}, nil
+	})
+	a.Publish = func(fn func()) { updates <- fn }
+	tt := ui.NewTester(a.ManagementView, 820, 900)
+	if calls != 0 {
+		t.Fatal("opening UI invoked a command")
+	}
+	if err := tt.Click(a.text("switchPreview")); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if calls != 1 || !tt.HasText(a.text("switchApply")) || !tt.HasText(a.text("switchAdvisory")) {
+		t.Fatal("preview did not enable separate apply")
+	}
+	if _, ok := tt.Access(a.text("switchApply")); !ok {
+		t.Fatal("apply has no accessible name")
+	}
+	before := append([]Account(nil), a.Accounts...)
+	if err := tt.Click(a.text("switchApply")); err != nil {
+		t.Fatal(err)
+	}
+	a.applySwitch()
+	select {
+	case <-applyStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("apply did not start")
+	}
+	if a.CanQuit() {
+		t.Fatal("normal quit allowed during mutation")
+	}
+	a.refresh(false)
+	if !a.live || !a.managementCLI || a.loading || !a.switchApplying {
+		t.Fatal("Demo source change hid or cancelled the running operation")
+	}
+	a.CloseManagement()
+	a.CloseOverview()
+	a.SetManagementAccount("claude/main")
+	a.setSwitchRestart(true)
+	if a.switchRestart || !a.switchApplying {
+		t.Fatal("running operation was changed by another selection")
+	}
+	close(release)
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if calls != 2 || !a.CanQuit() || a.switchResult == nil || !a.switchResult.Applied || a.switchResult.Target.Account != "side" || a.switchResult.Target.Tool != "codex" {
+		t.Fatal("app-owned result lost or retargeted")
+	}
+	if !reflect.DeepEqual(a.Accounts, before) {
+		t.Fatal("switch optimistically changed account inventory")
+	}
+	if !tt.HasText(a.text("switchApplied")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText(a.text("switchLast")+": codex / side (global / shared)") {
+		t.Fatal("credential and resident results not independently shown")
+	}
+}
+
+func TestSwitchPreviewInvalidationAndEligibility(t *testing.T) {
+	for _, change := range []string{"account", "tool", "restart", "hide", "demo"} {
+		t.Run(change, func(t *testing.T) {
+			started, release := make(chan struct{}), make(chan struct{})
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				close(started)
+				<-release
+				return runner.ReadResult{Stdout: []byte(switchReportJSON)}, nil
+			})
+			updates := make(chan func(), 1)
+			a.Publish = func(fn func()) { updates <- fn }
+			a.previewSwitch()
+			<-started
+			switch change {
+			case "account":
+				a.SetManagementAccount("codex/main")
+			case "tool":
+				a.setManagementTool("claude")
+			case "restart":
+				a.setSwitchRestart(true)
+			case "hide":
+				a.CloseManagement()
+			case "demo":
+				a.live = false
+				a.invalidateSwitchPreview()
+			}
+			close(release)
+			receiveUpdate(t, updates)()
+			if a.switchPlan != nil || a.switchPreviewing {
+				t.Fatal("late plan became applicable")
+			}
+			a.applySwitch()
+			if a.switchApplying {
+				t.Fatal("invalidated plan applied")
+			}
+		})
+	}
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Fatal("ineligible target executed")
+		return runner.ReadResult{}, nil
+	})
+	a.Publish = func(fn func()) { fn() }
+	for _, key := range []string{"cursor/main", "codex/missing"} {
+		a.ManagementAccount = key
+		a.previewSwitch()
+		a.applySwitch()
+	}
+	a.ManagementAccount = "codex/side"
+	a.live = false
+	a.previewSwitch()
+	a.applySwitch()
+	if a.switchApplying || a.switchPreviewing {
+		t.Fatal("demo or unsupported target enabled switch")
+	}
+}
+
+func TestSwitchFixtureImages(t *testing.T) {
+	output := os.Getenv("KAE_SWITCH_RENDER_DIR")
+	if output == "" {
+		return
+	}
+	if !absolutePath(output) {
+		t.Fatal("render directory must be absolute")
+	}
+	for _, japanese := range []bool{false, true} {
+		for _, dark := range []bool{false, true} {
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Fatal("fixture render invoked CLI")
+				return runner.ReadResult{}, nil
+			})
+			a.Japanese = japanese
+			target, _ := a.switchTarget()
+			a.Switcher.run = func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(switchJSON(true, slices.Contains(request.Args, "--yes")))}, nil
+			}
+			plan := a.Switcher.execute(context.Background(), target, true)
+			a.switchPlan = &plan
+			view := func(c *ui.Context) {
+				ui.Column(c).Fill().Children(func() {
+					label := "Synthetic CLI fixtures; no operation is executed."
+					if japanese {
+						label = "架空の CLI 記録です。操作は実行しません。"
+					}
+					ui.Text(c, label).Padding(8)
+					ui.Box(c).Grow(1).FillWidth().Children(func() { a.ManagementView(c) })
+				})
+			}
+			tt := ui.NewTesterWith(view, 820, 1000, ui.TesterOptions{Dark: dark})
+			lang, theme := "en", "light"
+			if japanese {
+				lang = "ja"
+			}
+			if dark {
+				theme = "dark"
+			}
+			path := filepath.Join(output, "kagikae-switch-"+lang+"-"+theme+".png")
+			f, err := os.Create(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := png.Encode(f, tt.Image()); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.HasText(a.text("switchApply")) || !tt.HasText(a.text("switchImpact")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText(a.text("residentKind:session")+": "+a.text("residentOutcome:warned")) || !tt.HasText(a.text("switchAction:file")+": ~/.codex/auth.json") {
+				t.Fatal("switch review or default policy labels are missing")
+			}
+			for _, raw := range []string{"daemon: differs / planned", "session: unknown / warned"} {
+				if tt.HasText(raw) {
+					t.Fatal("internal token displayed", raw)
+				}
+			}
+		}
+	}
+}
+
+func TestSwitchAppliedCredentialAndResidentFailureAreSeparate(t *testing.T) {
+	for _, outcome := range []string{"restart_failed", "restart_pending", "restart_unverified"} {
+		a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+			return runner.ReadResult{Stdout: []byte(strings.Replace(switchJSON(false, false), `"opted_out"`, `"`+outcome+`"`, 1))}, nil
+		})
+		result := a.Switcher.execute(context.Background(), switchTarget{Tool: "codex", Account: "side"}, false)
+		a.switchResult = &result
+		tt := ui.NewTester(a.ManagementView, 820, 1000)
+		if !result.Confirmed || !result.Applied || !tt.HasText(a.text("switchApplied")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:"+outcome)) {
+			t.Fatal("resident outcome erased credential result", outcome)
+		}
+	}
+}
+
+func TestSwitchCurrentPreviewCancellationCanRetry(t *testing.T) {
+	started := make(chan struct{}, 1)
+	updates := make(chan func(), 2)
+	calls := 0
+	a := switchApp(t, func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		calls++
+		if calls == 1 {
+			started <- struct{}{}
+			<-ctx.Done()
+			return runner.ReadResult{}, ctx.Err()
+		}
+		return runner.ReadResult{Stdout: []byte(switchReportJSON)}, nil
+	})
+	a.Publish = func(fn func()) { updates <- fn }
+	a.previewSwitch()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("preview did not start")
+	}
+	a.switchCancel()
+	receiveUpdate(t, updates)()
+	tt := ui.NewTester(a.ManagementView, 820, 900)
+	if a.switchPreviewing || a.switchCancel != nil || a.switchPlan == nil || a.switchPlan.Confirmed || !tt.HasText(a.text("switchPreviewFailed")) {
+		t.Fatal("current cancelled preview left loading or an applicable plan")
+	}
+	if err := tt.Click(a.text("switchPreview")); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	if calls != 2 || a.switchPreviewing || a.switchPlan == nil || !a.switchPlan.Confirmed {
+		t.Fatal("cancelled preview could not be retried")
+	}
+}

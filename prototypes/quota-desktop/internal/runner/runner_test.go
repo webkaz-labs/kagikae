@@ -52,6 +52,10 @@ func TestRunnerProcess(t *testing.T) {
 		fmt.Fprint(os.Stdout, "safe output")
 	case "large":
 		fmt.Fprint(os.Stdout, strings.Repeat("x", (1<<20)+1))
+	case "failure-json":
+		fmt.Fprint(os.Stdout, `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","message":"private diagnostic"}`)
+		fmt.Fprint(os.Stderr, "private diagnostic")
+		os.Exit(10)
 	case "failure":
 		fmt.Fprint(os.Stderr, "secret diagnostic")
 		os.Exit(1)
@@ -95,6 +99,43 @@ func TestReadCommandContextAndWarning(t *testing.T) {
 			}
 			if string(result.Stdout) != want {
 				t.Fatal("cwd or stdout was not preserved")
+			}
+		})
+	}
+}
+
+func TestSwitchCommandRetainsOutcomeWithoutReadCancellation(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"} {
+		t.Setenv(name, dir)
+	}
+	for _, test := range []struct {
+		name string
+		code int
+		fail bool
+	}{{"failure-json", 10, false}, {"large", 0, true}, {"cwd", 0, false}, {"cancel", -1, true}} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if test.name == "cancel" {
+				cancel()
+			}
+			result, err := SwitchCommand(ctx, ReadRequest{Binary: exe, Dir: dir, Args: []string{"-test.run=^TestRunnerProcess$", "--", "quota-runner", test.name}})
+			if (err != nil) != test.fail || result.ExitCode != test.code {
+				t.Fatalf("code=%d err=%v", result.ExitCode, err)
+			}
+			if test.fail && result.Stdout != nil {
+				t.Fatal("unsafe transport output retained")
+			}
+			if test.name == "failure-json" && (!result.Warning || !strings.Contains(string(result.Stdout), `"error_code":"unsafe_refused"`)) {
+				t.Fatal("structured nonzero outcome was discarded")
+			}
+			if test.name == "cwd" && string(result.Stdout) != dir {
+				t.Fatal("mutation cwd was not honored")
 			}
 		})
 	}

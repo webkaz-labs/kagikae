@@ -1,0 +1,202 @@
+package overview
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+// Switcher delegates credential work exclusively to the CLI's explicit shared use.
+type Switcher struct {
+	binary string
+	run    runner.SwitchRun
+}
+type switchTarget struct {
+	Tool, Account string
+	Restart       bool
+}
+type switchAction struct {
+	Kind    string `json:"kind"`
+	Target  string `json:"target"`
+	Pointer string `json:"pointer"`
+}
+type switchResident struct {
+	Kind     string `json:"kind"`
+	Observed string `json:"observed"`
+	Outcome  string `json:"outcome"`
+}
+type switchOutcome struct {
+	Target                               switchTarget
+	Preview, Confirmed, Applied, Warning bool
+	Actions                              []switchAction
+	Residents                            []switchResident
+	ErrorCode                            string
+}
+
+func NewSwitcher(binary string, run runner.SwitchRun) (*Switcher, error) {
+	if !absolutePath(binary) || run == nil {
+		return nil, runner.ErrSwitch
+	}
+	return &Switcher{binary: binary, run: run}, nil
+}
+
+func (s *Switcher) execute(ctx context.Context, target switchTarget, preview bool) switchOutcome {
+	result := switchOutcome{Target: target, Preview: preview}
+	if (target.Tool != "claude" && target.Tool != "codex") || len(target.Account) > 64 || !safeName.MatchString(target.Account) {
+		return result
+	}
+	args := []string{"use", "-s", target.Tool, target.Account}
+	if preview {
+		args = append(args, "--dry-run")
+	}
+	args = append(args, "--json")
+	if target.Restart {
+		args = append(args, "--yes")
+	} else {
+		args = append(args, "--no-restart")
+	}
+	raw, err := s.run(ctx, runner.ReadRequest{Binary: s.binary, Dir: filepath.Dir(s.binary), Args: args})
+	result.Warning = raw.Warning
+	if err != nil || ctx.Err() != nil || len(raw.Stdout) > 1<<20 {
+		return result
+	}
+	var report struct {
+		Schema    int             `json:"schema_version"`
+		OK        *bool           `json:"ok"`
+		DryRun    *bool           `json:"dry_run"`
+		Profile   json.RawMessage `json:"profile"`
+		ErrorCode string          `json:"error_code"`
+		Results   []struct {
+			Tool      string           `json:"tool"`
+			Account   string           `json:"account"`
+			Driver    string           `json:"driver"`
+			Applied   *bool            `json:"applied"`
+			Actions   []switchAction   `json:"actions"`
+			Warnings  []string         `json:"warnings"`
+			Residents []switchResident `json:"residents"`
+		} `json:"results"`
+	}
+	if json.Unmarshal(raw.Stdout, &report) != nil || report.Schema != 1 || report.OK == nil {
+		return result
+	}
+	if raw.ExitCode != 0 {
+		if !*report.OK && slices.Contains([]string{"error", "invalid_config", "auth_missing", "lock_busy", "unsupported", "cli_missing", "not_found", "permission", "secret_store", "unsafe_refused", "auth_unchanged", "usage", "cancelled"}, report.ErrorCode) {
+			result.ErrorCode = report.ErrorCode
+		}
+		return result
+	}
+	if !*report.OK || report.DryRun == nil || *report.DryRun != preview || !bytes.Equal(bytes.TrimSpace(report.Profile), []byte("null")) || len(report.Results) != 1 {
+		return result
+	}
+	row := report.Results[0]
+	if row.Tool != target.Tool || row.Account != target.Account || row.Applied == nil || *row.Applied == preview || row.Actions == nil || row.Warnings == nil || row.Residents == nil || !slices.Contains(map[string][]string{"claude": {"claude-file-patch", "claude-keychain-patch"}, "codex": {"codex-auth-json", "codex-keyring"}}[target.Tool], row.Driver) {
+		return result
+	}
+	for _, action := range row.Actions {
+		if !slices.Contains([]string{"json-pointer", "file", "keychain"}, action.Kind) || !safeSwitchText(action.Target) || (action.Pointer != "" && (!strings.HasPrefix(action.Pointer, "/") || !safeSwitchText(action.Pointer))) {
+			return result
+		}
+	}
+	for _, resident := range row.Residents {
+		if !slices.Contains([]string{"daemon", "desktop_app", "session"}, resident.Kind) || !slices.Contains([]string{"absent", "matches", "differs", "unknown", "present", "running"}, resident.Observed) || !slices.Contains([]string{"none", "planned", "restarted", "restart_unverified", "restart_failed", "restart_pending", "opted_out", "warned", "declined", "relaunched", "relaunch_failed", "quit_timeout", "quit_denied", "quit_failed"}, resident.Outcome) {
+			return result
+		}
+	}
+	result.Confirmed = true
+	result.Applied = *row.Applied
+	result.Warning = result.Warning || len(row.Warnings) > 0
+	result.Actions = row.Actions
+	result.Residents = row.Residents
+	return result
+}
+
+func safeSwitchText(s string) bool {
+	return s != "" && len(s) <= 4096 && utf8.ValidString(s) && strings.IndexFunc(s, unicode.IsControl) < 0
+}
+
+func (a *App) switchTarget() (switchTarget, bool) {
+	if !a.live || a.Switcher == nil || a.loading || a.failed {
+		return switchTarget{}, false
+	}
+	for _, row := range a.Accounts {
+		if row.key() == a.ManagementAccount && row.Tool == a.managementTool() && (row.Tool == "claude" || row.Tool == "codex") && len(row.Name) <= 64 && safeName.MatchString(row.Name) {
+			return switchTarget{Tool: row.Tool, Account: row.Name, Restart: a.switchRestart}, true
+		}
+	}
+	return switchTarget{}, false
+}
+
+func (a *App) invalidateSwitchPreview() {
+	a.switchGeneration++
+	if a.switchCancel != nil {
+		a.switchCancel()
+		a.switchCancel = nil
+	}
+	a.switchPreviewing = false
+	a.switchPlan = nil
+}
+
+func (a *App) setSwitchRestart(restart bool) {
+	if !a.switchApplying && a.switchRestart != restart {
+		a.invalidateSwitchPreview()
+		a.switchRestart = restart
+	}
+}
+
+func (a *App) previewSwitch() {
+	target, ok := a.switchTarget()
+	if !ok || a.switchApplying || a.switchPreviewing || a.Publish == nil {
+		return
+	}
+	a.invalidateSwitchPreview()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	a.switchCancel = cancel
+	a.switchPreviewing = true
+	generation, switcher, publish := a.switchGeneration, a.Switcher, a.Publish
+	go func() {
+		result := switcher.execute(ctx, target, true)
+		publish(func() {
+			if a.closed || generation != a.switchGeneration {
+				return
+			}
+			current, ok := a.switchTarget()
+			if !ok || current != target {
+				a.invalidateSwitchPreview()
+				return
+			}
+			if ctx.Err() != nil {
+				result = switchOutcome{Target: target, Preview: true}
+			}
+			a.switchPreviewing = false
+			a.switchCancel = nil
+			cancel()
+			a.switchPlan = &result
+		})
+	}()
+}
+
+func (a *App) applySwitch() {
+	target, ok := a.switchTarget()
+	if !ok || a.switchApplying || a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target || a.Publish == nil {
+		return
+	}
+	a.switchApplying = true
+	a.switchResult = nil
+	a.invalidateSwitchPreview()
+	switcher, publish := a.Switcher, a.Publish
+	go func() {
+		result := switcher.execute(context.Background(), target, false)
+		publish(func() { a.switchApplying = false; a.switchResult = &result })
+	}()
+}
+
+// CanQuit protects application-owned mutation work; hiding/closing views is safe.
+func (a *App) CanQuit() bool { return !a.switchApplying }

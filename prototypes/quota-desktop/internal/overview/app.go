@@ -8,38 +8,44 @@ import (
 )
 
 type App struct {
-	Japanese             bool
-	Accounts             []Account
-	Now                  func() time.Time
-	ThemeChanged         func(int)
-	Dismiss              func()
-	Manage               func(string)
-	ManagementAccount    string
-	ManagementTool       string
-	managementCLI        bool
-	fixture              managementFixture
-	Reader               *Reader
-	accountPartial       bool
-	accountObservedAt    time.Time
-	Project              string
-	management           *managementResult
-	managementLoading    bool
-	managementCancel     context.CancelFunc
-	managementGeneration uint64
-	closed               bool
-	detailOpen           bool
-	focusTarget          string
-	listScroll           ui.ScrollState
-	Publish              func(func())
-	LiveSource           Source
-	DemoSource           Source
-	ThemeIndex           int
-	filter               string
-	selected             string
-	loading              bool
-	failed               bool
-	live                 bool
-	cancel               context.CancelFunc
+	Japanese                         bool
+	Accounts                         []Account
+	Now                              func() time.Time
+	ThemeChanged                     func(int)
+	Dismiss                          func()
+	Manage                           func(string)
+	ManagementAccount                string
+	ManagementTool                   string
+	managementCLI                    bool
+	fixture                          managementFixture
+	Reader                           *Reader
+	Switcher                         *Switcher
+	switchRestart                    bool
+	switchPlan, switchResult         *switchOutcome
+	switchPreviewing, switchApplying bool
+	switchCancel                     context.CancelFunc
+	switchGeneration                 uint64
+	accountPartial                   bool
+	accountObservedAt                time.Time
+	Project                          string
+	management                       *managementResult
+	managementLoading                bool
+	managementCancel                 context.CancelFunc
+	managementGeneration             uint64
+	closed                           bool
+	detailOpen                       bool
+	focusTarget                      string
+	listScroll                       ui.ScrollState
+	Publish                          func(func())
+	LiveSource                       Source
+	DemoSource                       Source
+	ThemeIndex                       int
+	filter                           string
+	selected                         string
+	loading                          bool
+	failed                           bool
+	live                             bool
+	cancel                           context.CancelFunc
 }
 
 func New(japanese bool) *App {
@@ -52,6 +58,7 @@ func New(japanese bool) *App {
 }
 
 func (a *App) Close() {
+	a.invalidateSwitchPreview()
 	a.closed = true
 	a.CloseOverview()
 	a.CloseManagement()
@@ -80,6 +87,10 @@ func (a *App) reconcile() {
 }
 
 func (a *App) refresh(live bool) {
+	if !live && a.switchApplying {
+		return
+	}
+	a.invalidateSwitchPreview()
 	if !live && (a.live || a.managementCLI) {
 		a.CloseOverview()
 		a.CloseManagement()
@@ -144,6 +155,7 @@ func (a *App) openDetail(key string) {
 func (a *App) back() { a.detailOpen = false; a.focusTarget = "account:" + a.selected }
 
 func (a *App) CloseManagement() {
+	a.invalidateSwitchPreview()
 	a.managementGeneration++
 	if a.managementCancel != nil {
 		a.managementCancel()

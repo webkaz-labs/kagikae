@@ -65,7 +65,7 @@ func (a *App) settingsMenu(m *ui.Menu) {
 	}
 	if a.live || a.managementCLI {
 		m.Separator()
-		if m.Item(a.text("useDemo")).Chosen() {
+		if m.Item(a.text("useDemo")).Disabled(a.switchApplying).Chosen() {
 			a.refresh(false)
 		}
 	}

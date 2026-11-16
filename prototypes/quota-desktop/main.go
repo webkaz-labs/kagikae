@@ -77,6 +77,7 @@ func run() int {
 			return 2
 		}
 		a.Reader = reader
+		a.Switcher, _ = overview.NewSwitcher(*binary, runner.SwitchCommand)
 	}
 	mygo.App.WhenReady(func() { startDesktop(a, *normal, tr) })
 	if err := mygo.App.Run(); err != nil {

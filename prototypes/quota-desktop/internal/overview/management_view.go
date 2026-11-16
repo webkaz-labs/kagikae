@@ -49,6 +49,7 @@ func (a *App) liveManagementView(c *ui.Context, selected Account) {
 					ui.Text(c, a.text("observed")+": "+a.accountObservedAt.Format(time.RFC3339)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				}
 			}
+			a.switchView(c)
 			ui.Text(c, a.text("projectHint")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			project := a.Project
 			ui.TextInput(c.Key("project-path"), &project).Label(a.text("project")).Placeholder("/code/side-project").FillWidth().OnChange(func() { a.setProject(project) })

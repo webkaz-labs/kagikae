@@ -1,0 +1,82 @@
+package overview
+
+import "github.com/egoist/mygo/ui"
+
+func (a *App) switchView(c *ui.Context) {
+	t := c.Theme()
+	ui.Divider(c)
+	ui.Text(c, a.text("switchTitle")).Bold()
+	target, ok := a.switchTarget()
+	if !ok {
+		ui.Text(c, a.text("switchUnavailable")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	}
+	if ok {
+		ui.Text(c, target.Tool+" / "+target.Account).Bold()
+		ui.Text(c, a.text("switchImpact")).FontSize(t.Rem(.85))
+		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
+			ui.Button(c.Key("switch-leave"), a.text("switchLeave")).Selected(!a.switchRestart).Disabled(a.switchApplying).OnClick(func() { a.setSwitchRestart(false) })
+			ui.Button(c.Key("switch-restart"), a.text("switchRestart")).Selected(a.switchRestart).Disabled(a.switchApplying).OnClick(func() { a.setSwitchRestart(true) })
+		})
+		ui.Button(c.Key("switch-preview"), a.text("switchPreview")).Disabled(a.switchApplying || a.switchPreviewing).OnClick(a.previewSwitch)
+	}
+	if a.switchPreviewing {
+		ui.Text(c, a.text("switchPreviewing")).Role(ui.RoleStatus)
+	}
+	if plan := a.switchPlan; plan != nil && ok && plan.Target == target {
+		if !plan.Confirmed {
+			ui.Text(c, a.text("switchPreviewFailed")).TextColor(t.Warning)
+		} else {
+			ui.Text(c, a.text("switchAdvisory")).FontSize(t.Rem(.85))
+			ui.Text(c, a.text("switchActions")).Bold()
+			for _, action := range plan.Actions {
+				label := a.text("switchAction:" + action.Kind)
+				if label == "" {
+					label = a.text("unavailable")
+				}
+				ui.Text(c, label+": "+action.Target+action.Pointer).FontSize(t.Rem(.85))
+			}
+			a.switchResidentView(c, plan)
+			ui.Button(c.Key("switch-apply"), a.text("switchApply")).Disabled(a.switchApplying).OnClick(a.applySwitch)
+		}
+	}
+	if a.switchApplying {
+		ui.Text(c, a.text("switchApplying")).Bold().Role(ui.RoleStatus)
+	}
+	if result := a.switchResult; result != nil {
+		ui.Text(c, a.text("switchLast")+": "+result.Target.Tool+" / "+result.Target.Account+" (global / shared)").Bold()
+		policy := "switchLeave"
+		if result.Target.Restart {
+			policy = "switchRestart"
+		}
+		ui.Text(c, a.text(policy)).FontSize(t.Rem(.85))
+		status := "switchUnknown"
+		if result.Confirmed && result.Applied {
+			status = "switchApplied"
+		}
+		ui.Text(c, a.text(status)).Role(ui.RoleStatus)
+		if result.ErrorCode != "" {
+			ui.Text(c, "CLI: "+result.ErrorCode).FontSize(t.Rem(.85))
+		}
+		if result.Confirmed {
+			a.switchResidentView(c, result)
+		}
+	}
+}
+
+func (a *App) switchResidentView(c *ui.Context, result *switchOutcome) {
+	ui.Text(c, a.text("switchResidents")).Bold().FontSize(c.Theme().Rem(.85))
+	if len(result.Residents) == 0 {
+		ui.Text(c, a.text("switchNoResidents")).FontSize(c.Theme().Rem(.85))
+	}
+	for _, resident := range result.Residents {
+		kind, outcome, observed := a.text("residentKind:"+resident.Kind), a.text("residentOutcome:"+resident.Outcome), a.text("residentObserved:"+resident.Observed)
+		if kind == "" || outcome == "" || observed == "" {
+			ui.Text(c, a.text("unavailable")).FontSize(c.Theme().Rem(.85))
+			continue
+		}
+		ui.Text(c, kind+": "+outcome).Description(observed).FontSize(c.Theme().Rem(.85))
+	}
+	if result.Warning {
+		ui.Text(c, a.text("switchWarnings")).TextColor(c.Theme().Warning).FontSize(c.Theme().Rem(.85))
+	}
+}

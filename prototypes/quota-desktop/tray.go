@@ -25,7 +25,16 @@ type desktopShell struct {
 
 func startDesktop(a *overview.App, normal bool, tr func(string, string) string) *desktopShell {
 	s := &desktopShell{}
-	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { s.quitting = true; a.Close() })
+	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
+		if !a.CanQuit() && !e.SessionEnding {
+			e.PreventDefault()
+			s.showManagement(a, a.ManagementAccount, tr)
+			return
+		}
+		s.quitting = true
+		a.Close()
+	})
+	mygo.App.OnQuitCanceled(func() { s.quitting = false })
 	a.Manage = func(account string) { s.showManagement(a, account, tr) }
 	a.ThemeChanged = func(index int) {
 		mygo.Theme.SetSource([]mygo.ThemeSource{mygo.ThemeSystem, mygo.ThemeLight, mygo.ThemeDark}[index])
@@ -115,6 +124,8 @@ func (s *desktopShell) publish(fn func()) {
 			target = s.management
 		}
 		if target == nil || target.IsDestroyed() {
+			// Operation results belong to App even while every view is closed.
+			fn()
 			return
 		}
 		target.Update(func() {

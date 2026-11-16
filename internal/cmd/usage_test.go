@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -251,6 +252,115 @@ func TestUsageProbeDoesNotLeakTheTokenAndUsesTheCache(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 	if hits != 1 {
 		t.Fatalf("a fresh cache must not probe again, hits = %d", hits)
+	}
+}
+
+func TestUsageObservationLocalAndCacheStayUnknown(t *testing.T) {
+	app, ctx := seedActiveClaudeMain(t)
+	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	writeFile(t, path, `{"fiveHour":{"usedPercent":16,"resetsAt":1800000000},"timestamp":"PRIVATE-TIMESTAMP-CANARY","identity":"PRIVATE-IDENTITY-CANARY"}`)
+	for _, tc := range []struct {
+		name, delivery string
+		age            time.Duration
+		remove         bool
+	}{
+		{"local", constants.UsageDeliveryLocalFile, 5 * time.Minute, false},
+		{"mtime-only", constants.UsageDeliveryLocalFile, time.Minute, false},
+		{"cache", constants.UsageDeliveryCacheReplay, time.Minute, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			observed := app.Now().Add(-tc.age)
+			if tc.remove {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Chtimes(path, observed, observed); err != nil {
+				t.Fatal(err)
+			}
+			code, out, stderr := captureBoth(t, func() int { return runLsAccount(ctx, app, commonOpts{Format: formatJSON}) })
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			var report lsReport
+			if err := json.Unmarshal([]byte(out), &report); err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil {
+				t.Fatalf("reading missing: %v: %s", err, out)
+			}
+			usage := report.Accounts[0].Usage
+			want := usageObservation{Delivery: tc.delivery, TimeBasis: constants.UsageTimeBasisUnknown}
+			if usage.Observation == nil || *usage.Observation != want || usage.ObservedAt != observed.UTC().Format(time.RFC3339) || usagelimit.Format(usage.Windows) != "5h 16%" {
+				t.Fatalf("usage = %+v, observation = %+v, want %+v at %s", usage, usage.Observation, want, observed)
+			}
+			for _, private := range []string{path, "PRIVATE-TIMESTAMP-CANARY", "PRIVATE-IDENTITY-CANARY", `"source_path"`, `"at"`} {
+				if strings.Contains(out+stderr, private) {
+					t.Fatalf("unknown observation exposed %q: %s / %s", private, out, stderr)
+				}
+			}
+			cache := readFile(t, app.Paths.UsageCacheFile())
+			if strings.Contains(cache, "observation") || strings.Contains(cache, "response_at") || strings.Contains(cache, "time_basis") {
+				t.Fatalf("observation metadata must not be persisted: %s", cache)
+			}
+		})
+	}
+}
+
+func TestUsageObservationDistinguishesSameValueResponsesAndReplay(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	ctx := context.Background()
+	const token = "sk-ant-oat01-OBSERVATION-CANARY"
+	seedClaudeOAuth(t, app, `{"accessToken":"`+token+`","refreshToken":"PRIVATE-REFRESH-CANARY","expiresAt":1800000000000}`)
+	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, commonOpts{Format: formatText}, "claude", "main") }); code != constants.ExitOK {
+		t.Fatalf("capture: %s", out)
+	}
+	start := app.Now()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	hits := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		hits++
+		completed := clock.Add(2*time.Second + 123*time.Nanosecond)
+		body := strings.TrimSuffix(refetchBody, "}") + `,"source_path":"PRIVATE-PATH-CANARY","identity":"PRIVATE-IDENTITY-CANARY","token":"` + token + `"}`
+		return &http.Response{
+			StatusCode: http.StatusOK, Header: make(http.Header),
+			Body: io.NopCloser(usageCompletionReader{Reader: strings.NewReader(body), complete: func() { clock = completed }}),
+		}, nil
+	})}
+	for _, tc := range []struct {
+		name, delivery, at string
+		requestAt          time.Time
+		wantHits           int
+	}{
+		{"first response", constants.UsageDeliveryRemoteResponse, "2026-06-11T01:23:47.000000123Z", start, 1},
+		{"replay", constants.UsageDeliveryCacheReplay, "", start, 1},
+		{"same value second response", constants.UsageDeliveryRemoteResponse, "2026-06-11T01:33:47.000000123Z", start.Add(usageReadingTTL), 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.wantHits == 2 {
+				clock = tc.requestAt
+			}
+			code, out, stderr := captureBoth(t, func() int { return runLsAccount(ctx, app, commonOpts{Format: formatJSON}) })
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			var report lsReport
+			if err := json.Unmarshal([]byte(out), &report); err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil {
+				t.Fatalf("reading missing: %v: %s", err, out)
+			}
+			usage := report.Accounts[0].Usage
+			basis := constants.UsageTimeBasisUnknown
+			if tc.at != "" {
+				basis = constants.UsageTimeBasisClientResponse
+			}
+			want := usageObservation{Delivery: tc.delivery, TimeBasis: basis, At: tc.at}
+			if usage.Observation == nil || *usage.Observation != want || hits != tc.wantHits || usage.ObservedAt != tc.requestAt.UTC().Format(time.RFC3339) || usage.Source != constants.UsageSourceCache || usagelimit.Format(usage.Windows) != "5h 10% · 7d 20%" {
+				t.Fatalf("usage = %+v, observation = %+v, want %+v, hits=%d want %d", usage, usage.Observation, want, hits, tc.wantHits)
+			}
+			for _, private := range []string{token, "PRIVATE-REFRESH-CANARY", "PRIVATE-PATH-CANARY", "PRIVATE-IDENTITY-CANARY"} {
+				if strings.Contains(out+stderr, private) {
+					t.Fatalf("observation exposed %q: %s / %s", private, out, stderr)
+				}
+			}
+			cache := readFile(t, app.Paths.UsageCacheFile())
+			if strings.Contains(cache, "observation") || strings.Contains(cache, "response_at") || strings.Contains(cache, "time_basis") {
+				t.Fatalf("observation metadata must not be persisted: %s", cache)
+			}
+		})
 	}
 }
 

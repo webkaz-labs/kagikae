@@ -76,8 +76,13 @@ func TestUsageFailedRequestBacksOffForTheReadingTTL(t *testing.T) {
 			Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, UsedPercent: 23, ResetsAt: app.Now().Add(48 * time.Hour)}},
 		}}})
 		for i := 0; i < 2; i++ {
-			if view := list(app, captured); usagelimit.Format(view.Windows) != "7d 23%" || !view.ObservedAt.Equal(observed) {
+			view := list(app, captured)
+			if usagelimit.Format(view.Windows) != "7d 23%" || !view.ObservedAt.Equal(observed) {
 				t.Fatalf("listing %d: %+v", i, view)
+			}
+			want := usageObservation{Delivery: constants.UsageDeliveryCacheReplay, TimeBasis: constants.UsageTimeBasisUnknown}
+			if got := view.report().Observation; got == nil || *got != want {
+				t.Fatalf("listing %d observation = %+v, want %+v", i, got, want)
 			}
 		}
 		if hits != 1 {

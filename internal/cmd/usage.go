@@ -42,6 +42,8 @@ type usageView struct {
 	Source     string
 	ObservedAt time.Time
 	Windows    []usagelimit.Window
+	Delivery   string
+	ResponseAt time.Time
 }
 
 func (v usageView) empty() bool { return len(v.Windows) == 0 }
@@ -54,17 +56,34 @@ func (v usageView) report() *usageJSON {
 	if !v.ObservedAt.IsZero() {
 		observed = v.ObservedAt.UTC().Format(time.RFC3339)
 	}
+	var observation *usageObservation
+	if v.Delivery != "" {
+		observation = &usageObservation{Delivery: v.Delivery, TimeBasis: constants.UsageTimeBasisUnknown}
+		if v.Delivery == constants.UsageDeliveryRemoteResponse && !v.ResponseAt.IsZero() {
+			observation.TimeBasis = constants.UsageTimeBasisClientResponse
+			observation.At = v.ResponseAt.UTC().Format(time.RFC3339Nano)
+		}
+	}
 	return &usageJSON{
 		Source: v.Source, ObservedAt: observed,
-		Windows: usagelimit.Normalize(v.Windows),
+		Windows:     usagelimit.Normalize(v.Windows),
+		Observation: observation,
 	}
+}
+
+// usageObservation describes delivery, not provider freshness or forecast eligibility.
+type usageObservation struct {
+	Delivery  string `json:"delivery"`
+	TimeBasis string `json:"time_basis"`
+	At        string `json:"at,omitempty"`
 }
 
 // usageJSON is the additive `usage` object on account and status rows.
 type usageJSON struct {
-	Source     string              `json:"source"`
-	ObservedAt string              `json:"observed_at,omitempty"`
-	Windows    []usagelimit.Window `json:"windows"`
+	Source      string              `json:"source"`
+	ObservedAt  string              `json:"observed_at,omitempty"`
+	Windows     []usagelimit.Window `json:"windows"`
+	Observation *usageObservation   `json:"observation,omitempty"`
 }
 
 type usageHome struct {
@@ -180,7 +199,8 @@ func (app *App) accountUsages(ctx context.Context, captured []account.Account, s
 		} else {
 			local[key] = usageView{
 				Source: constants.UsageSourceLocal, ObservedAt: reading.ModTime.UTC(),
-				Windows: usagelimit.Normalize(fresh),
+				Windows:  usagelimit.Normalize(fresh),
+				Delivery: constants.UsageDeliveryLocalFile,
 			}
 		}
 		entry := localUsageEntry(key, reading)
@@ -208,7 +228,8 @@ func (app *App) accountUsages(ctx context.Context, captured []account.Account, s
 		}
 		cached := usageView{
 			Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt,
-			Windows: usagelimit.Normalize(fresh),
+			Windows:  usagelimit.Normalize(fresh),
+			Delivery: constants.UsageDeliveryCacheReplay,
 		}
 		backedOff := found && entry.ProbedAt != nil && !usageOld(*entry.ProbedAt, now)
 		current := found && len(fresh) == len(entry.Windows) && !usageOld(entry.ObservedAt, now)
@@ -259,7 +280,8 @@ func (app *App) accountUsages(ctx context.Context, captured []account.Account, s
 			}
 			views[key] = usageView{
 				Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt,
-				Windows: usagelimit.Normalize(fresh),
+				Windows:  usagelimit.Normalize(fresh),
+				Delivery: constants.UsageDeliveryCacheReplay,
 			}
 		}
 	}
@@ -593,7 +615,8 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 		}
 		return usageView{
 			Source: constants.UsageSourceCache, ObservedAt: now.UTC(),
-			Windows: usagelimit.Normalize(fresh),
+			Windows:  usagelimit.Normalize(fresh),
+			Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: app.Now(),
 		}, true, true
 	}
 	return usageView{}, false, attempted

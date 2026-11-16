@@ -19,6 +19,19 @@ import (
 // from every cached reading below, so a test can tell which one it was shown.
 const refetchBody = `{"five_hour":{"utilization":10,"resets_at":"2026-07-01T00:00:00Z"},"seven_day":{"utilization":20,"resets_at":"2026-07-08T00:00:00Z"}}`
 
+type usageCompletionReader struct {
+	io.Reader
+	complete func()
+}
+
+func (r usageCompletionReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if err == io.EOF {
+		r.complete()
+	}
+	return n, err
+}
+
 // A remembered reading that is ten minutes old, or that has any window reset,
 // is asked again when the stored token is still valid; otherwise it is shown
 // as it was, with its original observation time.
@@ -62,6 +75,9 @@ func TestUsageRefetchesAStaleRememberedReading(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			chdirTemp(t)
 			app := testApp(t, nil)
+			clock := now
+			completed := now.Add(2*time.Second + 123*time.Nanosecond).In(time.FixedZone("fixture", 9*60*60))
+			app.Now = func() time.Time { return clock }
 			ctx := context.Background()
 			seedClaudeOAuth(t, app, tc.token)
 			if code, out := captureStdout(t, func() int {
@@ -79,7 +95,7 @@ func TestUsageRefetchesAStaleRememberedReading(t *testing.T) {
 					hits++
 					return &http.Response{
 						StatusCode: tc.status, Header: make(http.Header),
-						Body: io.NopCloser(strings.NewReader(refetchBody)),
+						Body: io.NopCloser(usageCompletionReader{Reader: strings.NewReader(refetchBody), complete: func() { clock = completed }}),
 					}, nil
 				})}
 			}
@@ -97,6 +113,13 @@ func TestUsageRefetchesAStaleRememberedReading(t *testing.T) {
 			}
 			if !view.ObservedAt.Equal(tc.wantAt) {
 				t.Fatalf("observed at %s, want %s", view.ObservedAt, tc.wantAt)
+			}
+			wantObservation := usageObservation{Delivery: constants.UsageDeliveryCacheReplay, TimeBasis: constants.UsageTimeBasisUnknown}
+			if tc.wantHits == 1 && tc.status == http.StatusOK {
+				wantObservation = usageObservation{Delivery: constants.UsageDeliveryRemoteResponse, TimeBasis: constants.UsageTimeBasisClientResponse, At: "2026-06-11T01:23:47.000000123Z"}
+			}
+			if got := view.report().Observation; got == nil || *got != wantObservation {
+				t.Fatalf("observation = %+v, want %+v", got, wantObservation)
 			}
 		})
 	}

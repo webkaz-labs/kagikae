@@ -119,21 +119,21 @@ separate from headless rendering and unit tests.
 
 ### Native management sequence
 
-The first parallel slices are a synthetic native design iteration and the
-places-only tool projection in [CLI.md](CLI.md) § kae ls Semantics. The design
-iteration compares the compact panel with useful account/binding/place details
-in a separate management window. The CLI projection keeps directory browsing
-separate from account and subscription reads. Both slices require their own
-validation and review before integration.
+The [prototype README](../prototypes/quota-desktop/README.md) owns the current
+read-only account, binding and place views. Continue with explicit account-switch
+planning: first a global/shared operation, with target, scope, effects and a
+per-operation restart choice before execution. Global isolated switching needs
+its own mode projection; directory pin changes need a machine-readable
+plan/result contract before native mutation integration.
 
-After those slices, connect the read-only views and existing credential-health
-fields. Follow with explicit global-versus-directory action planning; pin changes
-need a machine-readable plan/result contract before native mutation integration.
-Usage history/forecasting and ACP activity are later independent slices: history
-collection/storage and actual agent connections require their own defined scope.
-ACP context usage is not subscription capacity, and an active account record is
-not evidence of a running session's login. No automatic collection or agent
-launch is selected by this sequence.
+Usage history/forecasting and agent activity remain independent slices. The
+invocation-level `observation` metadata in [CLI.md](CLI.md)
+§ Subscription windows in listings is input provenance, not a completed
+collector or proof of fresh provider measurements. Establish usable sampling,
+account/window continuity and local history before exposing numerical forecasts.
+Actual agent connections need their own defined scope. ACP context usage is not
+subscription capacity, and an active account record is not evidence of a running
+session's login. The policy decisions are recorded in the approval sections below.
 
 ### Approval — native prototype dependencies (2026-11-16)
 

@@ -45,9 +45,9 @@ Acceptance checks:
   duration and numerical used percentage. The list supports comparison without
   opening each detail. Meters use semantic colors below 80%, from 80% and at
   100%, while selection and focus retain the desktop accent. High contrast uses
-  the platform foreground. Stale readings have an explicit label and neutral
-  meters and an inline label; a remembered 100% value says Previous rather than
-  asserting a current limit. A missing reading has an empty neutral placeholder
+  the platform foreground.
+  Stale readings have neutral meters and an explicit inline label; a remembered 100% value says Previous rather than asserting a current limit.
+  A missing reading has an empty neutral placeholder
   labelled unknown, never a fabricated zero. Meters do not animate or request
   extra refreshes.
 - Account selection survives refresh when the account remains visible. Changing

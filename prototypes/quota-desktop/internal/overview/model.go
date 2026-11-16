@@ -1,0 +1,119 @@
+package overview
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"time"
+)
+
+type Window struct {
+	ID       string    `json:"id"`
+	Used     float64   `json:"used_percent"`
+	ResetsAt time.Time `json:"resets_at"`
+	Minutes  int       `json:"minutes"`
+}
+type Reading struct {
+	Source     string    `json:"source"`
+	ObservedAt time.Time `json:"observed_at"`
+	Windows    []Window  `json:"windows"`
+}
+type Account struct {
+	Tool   string   `json:"tool"`
+	Name   string   `json:"account"`
+	Active bool     `json:"active"`
+	Usage  *Reading `json:"usage"`
+}
+
+func (a Account) key() string { return a.Tool + "/" + a.Name }
+
+func demo(now time.Time) []Account {
+	read := func(age time.Duration, short, long float64) *Reading {
+		return &Reading{Source: "cache", ObservedAt: now.Add(-age), Windows: []Window{
+			{ID: "five_hour", Used: short, Minutes: 300, ResetsAt: now.Add(2*time.Hour + 13*time.Minute)},
+			{ID: "seven_day", Used: long, Minutes: 10080, ResetsAt: now.Add(3*24*time.Hour + 4*time.Hour)},
+		}}
+	}
+	return []Account{
+		{Tool: "claude", Name: "main", Active: true, Usage: read(2*time.Minute, 16, 95)},
+		{Tool: "claude", Name: "side", Usage: read(22*time.Minute, 82, 41)},
+		{Tool: "codex", Name: "main", Active: true, Usage: read(time.Minute, 34, 62)},
+		{Tool: "codex", Name: "side", Usage: read(4*time.Minute, 100, 24)},
+		{Tool: "cursor-agent", Name: "main"},
+	}
+}
+
+func visible(accounts []Account, tool string) []Account {
+	var out []Account
+	for _, a := range accounts {
+		if tool == "" || a.Tool == tool {
+			out = append(out, a)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Tool == out[j].Tool {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].Tool < out[j].Tool
+	})
+	return out
+}
+
+func currentWindows(a Account, now time.Time) []Window {
+	var out []Window
+	if a.Usage == nil {
+		return out
+	}
+	for _, w := range a.Usage.Windows {
+		if math.IsNaN(w.Used) || math.IsInf(w.Used, 0) || w.Used < 0 || w.Used > 100 || w.Minutes < 0 {
+			continue
+		}
+		if !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+func stale(a Account, now time.Time) bool {
+	if a.Usage == nil {
+		return false
+	}
+	if !a.Usage.ObservedAt.IsZero() && now.Sub(a.Usage.ObservedAt) >= 10*time.Minute {
+		return true
+	}
+	for _, w := range a.Usage.Windows {
+		if !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+			return true
+		}
+	}
+	return false
+}
+
+func duration(d time.Duration) string {
+	m := int(d / time.Minute)
+	if m < 1 {
+		m = 1
+	}
+	if m >= 1440 {
+		return fmt.Sprintf("%dd%dh", m/1440, (m%1440)/60)
+	}
+	if m >= 60 {
+		return fmt.Sprintf("%dh%dm", m/60, m%60)
+	}
+	return fmt.Sprintf("%dm", m)
+}
+
+func windowName(w Window) string {
+	switch w.ID {
+	case "five_hour":
+		return "5h"
+	case "seven_day":
+		return "7d"
+	}
+	if w.Minutes > 0 {
+		return duration(time.Duration(w.Minutes) * time.Minute)
+	}
+	return "—"
+}

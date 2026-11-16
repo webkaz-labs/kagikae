@@ -78,23 +78,33 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 				}
 				resetLabel := "reset"
 				if old {
-					resetLabel = "recordedReset"
+					resetLabel = "recordedResetCompact"
 				}
+				var weekday string
+				if !w.ResetsAt.IsZero() {
+					localReset := w.ResetsAt.Local()
+					weekday = localReset.Format("Mon")
+					if a.Japanese {
+						weekday = []string{"日", "月", "火", "水", "木", "金", "土"}[localReset.Weekday()]
+					}
+				}
+				description := a.resetDescription(w, now, old)
 				if w.Used >= 100 {
-					ui.Row(c).FillWidth().Gap(t.Space(.25)).Description(a.resetDescription(w, now, old)).Children(func() {
+					ui.Row(c).FillWidth().Gap(t.Space(.25)).Description(description).Tooltip(description).Children(func() {
 						if w.ResetsAt.IsZero() {
 							ui.Text(c, a.text("resetUnknown")).Bold().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 							return
 						}
-						ui.Text(c, duration(w.ResetsAt.Sub(now))).Bold().FontSize(t.Rem(.85)).Shrink(0).TextColor(meterColor(c, w, old))
-						ui.Text(c, "("+w.ResetsAt.Local().Format("1/2 15:04")+")").FontSize(t.Rem(.85)).Shrink(0).TextColor(t.TextMuted)
+						moment := fmt.Sprintf(a.text("resetMoment"), weekday+" "+w.ResetsAt.Local().Format("15:04"))
+						ui.Text(c, duration(w.ResetsAt.Sub(now))+moment).Bold().FontSize(t.Rem(.85)).Shrink(0).TextColor(meterColor(c, w, old))
 					})
 				} else {
 					reset := a.text("resetUnknown")
 					if !w.ResetsAt.IsZero() {
-						reset = a.text(resetLabel) + " " + duration(w.ResetsAt.Sub(now))
+						moment := fmt.Sprintf(a.text("resetMoment"), weekday)
+						reset = a.text(resetLabel) + " " + duration(w.ResetsAt.Sub(now)) + moment
 					}
-					ui.Text(c, reset).FontSize(t.Rem(.65)).TextColor(t.TextMuted).Description(a.resetDescription(w, now, old))
+					ui.Text(c, reset).FontSize(t.Rem(.65)).TextColor(t.TextMuted).Description(description).Tooltip(description)
 				}
 			})
 		}

@@ -412,117 +412,137 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 
 func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 	now := time.Date(2026, 11, 16, 18, 0, 0, 0, time.Local)
-	shortReset, longReset := now.Add(2*time.Hour+12*time.Minute), now.Add(26*time.Hour)
-	for _, width := range []int{450, 360} {
-		var ordinaryHeight float32
-		for _, test := range []struct {
-			name                string
-			short, long         float64
-			third, unknown, old bool
-			summary             string
-			prominent           []string
-			dates               []string
-			bars                []bool
-		}{
-			{"ordinary windows", 16, 95, false, false, false, "5h 16% · 7d 95%", nil, nil, []bool{true, true}},
-			{"independent third", 16, 95, true, false, false, "5h 16% · 7d 95% · 6h0m 45%", nil, nil, []bool{true, true, true}},
-			{"full5h", 100, 95, false, false, false, "5h 100% · 7d 95%", []string{"2h12m"}, []string{"11/16 20:12"}, []bool{false, true}},
-			{"full7d", 16, 100, false, false, false, "5h 16% · 7d 100%", []string{"1d2h"}, []string{"11/17 20:00"}, []bool{true, false}},
-			{"both full", 100, 100, false, false, false, "5h 100% · 7d 100%", []string{"2h12m", "1d2h"}, []string{"11/16 20:12", "11/17 20:00"}, []bool{false, false}},
-			{"unknown reset", 100, 95, false, true, false, "5h 100% · 7d 95%", nil, nil, []bool{false, true}},
-			{"stale full", 100, 100, false, false, true, "5h 100% · 7d 100%", []string{"2h12m", "1d2h"}, []string{"11/16 20:12", "11/17 20:00"}, []bool{false, false}},
-		} {
-			t.Run(fmt.Sprintf("%s/%d", test.name, width), func(t *testing.T) {
-				a := testApp()
-				a.Now = func() time.Time { return now }
-				a.Accounts = a.Accounts[:1]
-				row := &a.Accounts[0]
-				row.Usage.ObservedAt = now.Add(-time.Minute)
-				if test.old {
-					row.Usage.ObservedAt = now.Add(-22 * time.Minute)
-				}
-				row.Usage.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: test.short, ResetsAt: shortReset}, {ID: "seven_day", Minutes: 10080, Used: test.long, ResetsAt: longReset}}
-				if test.unknown {
-					row.Usage.Windows[0].ResetsAt = time.Time{}
-				}
-				if test.third {
-					row.Usage.Windows = append(row.Usage.Windows, Window{ID: "window_360", Minutes: 360, Used: 45})
-				}
-				labels := []string{fmt.Sprintf("claude/main 5h %.0f%% used", test.short), fmt.Sprintf("claude/main 7d %.0f%% used", test.long)}
-				if test.third {
-					labels = append(labels, "claude/main 6h0m 45% used")
-				}
-				tt := ui.NewTester(a.View, width, 500)
-				account, _ := tt.Access("claude / main")
-				for i, label := range labels {
-					bounds, ok := tt.Find(label)
-					if ok != test.bars[i] {
-						t.Fatalf("window bar presence=%v want=%v: %s", ok, test.bars[i], label)
+	shortReset, longReset := now.Add(2*time.Hour+12*time.Minute), now.Add(4*time.Hour)
+	for _, japanese := range []bool{false, true} {
+		for _, width := range []int{450, 360} {
+			var ordinaryHeight float32
+			for _, test := range []struct {
+				name                string
+				short, long         float64
+				third, unknown, old bool
+				summary             string
+				prominent           []string
+				bars                []bool
+			}{
+				{"ordinary windows", 16, 95, false, false, false, "5h 16% · 7d 95%", nil, []bool{true, true}},
+				{"independent third", 16, 95, true, false, false, "5h 16% · 7d 95% · 6h0m 45%", nil, []bool{true, true, true}},
+				{"full5h", 100, 95, false, false, false, "5h 100% · 7d 95%", []string{"2h12m"}, []bool{false, true}},
+				{"full7d", 16, 100, false, false, false, "5h 16% · 7d 100%", []string{"4h0m"}, []bool{true, false}},
+				{"both full", 100, 100, false, false, false, "5h 100% · 7d 100%", []string{"2h12m", "4h0m"}, []bool{false, false}},
+				{"unknown reset", 100, 95, false, true, false, "5h 100% · 7d 95%", nil, []bool{false, true}},
+				{"stale full", 100, 100, false, false, true, "5h 100% · 7d 100%", []string{"2h12m", "4h0m"}, []bool{false, false}},
+			} {
+				t.Run(fmt.Sprintf("%s/%d/ja=%v", test.name, width, japanese), func(t *testing.T) {
+					a := testApp()
+					a.Japanese = japanese
+					a.Now = func() time.Time { return now }
+					a.Accounts = a.Accounts[:1]
+					row := &a.Accounts[0]
+					row.Usage.ObservedAt = now.Add(-time.Minute)
+					if test.old {
+						row.Usage.ObservedAt = now.Add(-22 * time.Minute)
 					}
-					if ok && (bounds.X < account.Bounds.X || bounds.X+bounds.W > account.Bounds.X+account.Bounds.W) {
-						t.Fatalf("meter overflowed its account: %s", label)
+					row.Usage.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: test.short, ResetsAt: shortReset}, {ID: "seven_day", Minutes: 10080, Used: test.long, ResetsAt: longReset}}
+					if test.unknown {
+						row.Usage.Windows[0].ResetsAt = time.Time{}
 					}
-				}
-				if test.name == "ordinary windows" {
-					ordinaryHeight = account.Bounds.H
-				}
-				if (len(test.prominent) > 0 || test.unknown) && (ordinaryHeight == 0 || account.Bounds.H > ordinaryHeight+.01) {
-					t.Fatalf("full reset added vertical space: full=%v normal=%v", account.Bounds.H, ordinaryHeight)
-				}
-				if !strings.Contains(account.Description, test.summary) {
-					t.Fatal("account accessibility lost independent window values")
-				}
-				if (len(test.prominent) > 0 || test.unknown) && !tt.HasText(a.text("resetHeading")) {
-					t.Fatal("full window does not visibly identify reset meaning")
-				}
-				for i, relative := range test.prominent {
-					bounds, ok := tt.Find(relative)
-					if !ok || bounds.H < 12 {
-						t.Fatalf("limit reset countdown not prominent: %s %+v", relative, bounds)
+					if test.third {
+						row.Usage.Windows = append(row.Usage.Windows, Window{ID: "window_360", Minutes: 360, Used: 45})
 					}
-					date, found := tt.Find("(" + test.dates[i] + ")")
-					if !found || date.H < 12 || math.Abs(float64(date.H-bounds.H)) > .5 || date.X < bounds.X+bounds.W || math.Abs(float64(date.Y+date.H/2-bounds.Y-bounds.H/2)) > .5 || date.X+date.W > account.Bounds.X+account.Bounds.W {
-						t.Fatalf("reset relative/date do not share one nonoverlapping line: %s %+v %+v", relative, bounds, date)
+					labels := []string{fmt.Sprintf("claude/main 5h %.0f%% %s", test.short, a.text("used")), fmt.Sprintf("claude/main 7d %.0f%% %s", test.long, a.text("used"))}
+					if test.third {
+						labels = append(labels, fmt.Sprintf("claude/main 6h0m 45%% %s", a.text("used")))
 					}
-					if relative == "2h12m" {
-						nextName := "7d"
-						if test.long >= 100 {
-							nextName += " " + a.text("resetHeading")
+					tt := ui.NewTester(a.View, width, 500)
+					account, _ := tt.Access("claude / main")
+					if test.name == "ordinary windows" {
+						moments := []string{"(Mon)", "(Mon)"}
+						if japanese {
+							moments = []string{"（月）", "（月）"}
 						}
-						next, _ := tt.Find(nextName)
-						if date.X+date.W > next.X {
-							t.Fatal("first reset date overlaps the next window")
+						for i, moment := range moments {
+							want := a.text("reset") + " " + []string{"2h12m", "4h0m"}[i] + moment
+							if !tt.HasText(want) {
+								t.Fatalf("normal reset footer lacks its local weekday and time: %q", want)
+							}
 						}
 					}
-				}
-				for _, date := range test.dates {
-					if !tt.HasText(date) {
-						t.Fatalf("independent limit reset date absent: %s", date)
+					for i, label := range labels {
+						bounds, ok := tt.Find(label)
+						if ok != test.bars[i] {
+							t.Fatalf("window bar presence=%v want=%v: %s", ok, test.bars[i], label)
+						}
+						if ok && (bounds.X < account.Bounds.X || bounds.X+bounds.W > account.Bounds.X+account.Bounds.W) {
+							t.Fatalf("meter overflowed its account: %s", label)
+						}
 					}
-				}
-				if len(test.dates) > 0 && (!strings.Contains(account.Description, "2026-11-16 20:12") || !strings.Contains(account.Description, "UTC")) {
-					t.Fatal("reset description lost full local datetime/timezone")
-				}
-				if test.unknown && (!tt.HasText(a.text("resetUnknown")) || tt.HasText("11/16 20:12") || tt.HasText("2h12m")) {
-					t.Fatal("unknown reset fabricated countdown or datetime")
-				}
-				if test.old && (!tt.HasText(a.text("previous")+"100%") || !strings.Contains(account.Description, "Stale reading") || !strings.Contains(account.Description, a.text("recordedReset"))) {
-					t.Fatal("stale100% was shown as a definite current limit")
-				}
-				if err := tt.Click("claude / main"); err != nil {
-					t.Fatal(err)
-				}
-				for i, label := range labels {
-					if _, ok := tt.Find(label); ok != test.bars[i] {
-						t.Fatalf("expanded evidence changed window bar presence: %s", label)
+					if test.name == "ordinary windows" {
+						ordinaryHeight = account.Bounds.H
 					}
-				}
-				if _, ok := tt.AccessByRole(ui.RoleProgress, ""); ok {
-					t.Fatal("expanded evidence repeated list meters")
-				}
-			})
-		}
+					if (len(test.prominent) > 0 || test.unknown) && (ordinaryHeight == 0 || account.Bounds.H > ordinaryHeight+.01) {
+						t.Fatalf("full reset added vertical space: full=%v normal=%v", account.Bounds.H, ordinaryHeight)
+					}
+					if !strings.Contains(account.Description, test.summary) {
+						t.Fatal("account accessibility lost independent window values")
+					}
+					if (len(test.prominent) > 0 || test.unknown) && !tt.HasText(a.text("resetHeading")) {
+						t.Fatal("full window does not visibly identify reset meaning")
+					}
+					for i, relative := range test.prominent {
+						windowIndex := i
+						if relative == "4h0m" {
+							windowIndex = 1
+						}
+						moment := []string{"Mon 20:12", "Mon 22:00"}[windowIndex]
+						if japanese {
+							moment = []string{"月 20:12", "月 22:00"}[windowIndex]
+						}
+						date := "(" + moment + ")"
+						if japanese {
+							date = "（" + moment + "）"
+						}
+						combined, found := tt.Find(relative + date)
+						if !found || combined.H < 12 || combined.X+combined.W > account.Bounds.X+account.Bounds.W {
+							t.Fatalf("limit reset countdown and local moment are not prominent on one line: %s %+v", relative+date, combined)
+						}
+						if relative == "2h12m" {
+							nextName := "7d"
+							if test.long >= 100 {
+								nextName += " " + a.text("resetHeading")
+							}
+							next, _ := tt.Find(nextName)
+							if combined.X+combined.W > next.X {
+								t.Fatal("first reset date overlaps the next window")
+							}
+						}
+					}
+					if len(test.prominent) > 0 && !strings.Contains(account.Description, "2026-11-16 20:12") {
+						t.Fatal("reset description lost full local datetime")
+					}
+					if len(test.prominent) > 0 && !strings.Contains(account.Description, "UTC") {
+						t.Fatal("reset description lost full local datetime/timezone")
+					}
+					if test.unknown && (!tt.HasText(a.text("resetUnknown")) || tt.HasText("11/16 20:12") || tt.HasText("2h12m")) {
+						t.Fatal("unknown reset fabricated countdown or datetime")
+					}
+					if test.old && (!tt.HasText(a.text("previous")+"100%") || !strings.Contains(account.Description, a.text("stale")) || !strings.Contains(account.Description, a.text("recordedReset"))) {
+						t.Fatal("stale100% was shown as a definite current limit")
+					}
+					if err := tt.Click("claude / main"); err != nil {
+						t.Fatal(err)
+					}
+					for i, label := range labels {
+						if _, ok := tt.Find(label); ok != test.bars[i] {
+							t.Fatalf("expanded evidence changed window bar presence: %s", label)
+						}
+					}
+					if _, ok := tt.AccessByRole(ui.RoleProgress, ""); ok {
+						t.Fatal("expanded evidence repeated list meters")
+					}
+				})
+			}
 
+		}
 	}
 }
 

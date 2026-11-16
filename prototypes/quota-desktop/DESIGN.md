@@ -100,5 +100,29 @@ Acceptance checks:
   interface. A failed initial manual CLI read retains the labelled synthetic
   accounts rather than relabelling them as live.
 
-The prototype uses a minute display timer, not automatic data collection.
-The module's README owns commands and operational limits.
+The read-only slice uses a minute display timer, not automatic data collection.
+The module's README owns commands and operational limits. The next slices follow
+[the native management sequence](../../docs/ROADMAP.md#native-management-sequence).
+
+## Subsequent management
+
+The collection policy is recorded in [Approval — native forecast collection policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-forecast-collection-policy-2026-11-17).
+The collector respects CLI cache/backoff and does not count rereading a cache or
+a file timestamp change alone as a fresh measurement. Per-account/window
+attribution and reset continuity must be established before estimation;
+unavailable provenance produces no estimate. The estimator and its unavailable
+states are shared with the CLI rather than duplicated in the UI. This collection
+extension is not part of the current read-only slice.
+
+The switch interaction policy is recorded in [Approval — native switch interaction policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-switch-interaction-policy-2026-11-17).
+Plans identify the tool, target account, global-or-directory scope and mode.
+The UI shows the CLI's reported outcome; a successful credential change is not
+reported as a change to every running session. This policy does not execute a
+switch by itself.
+
+The activity priority is recorded in [Approval — existing session visibility priority (2026-11-17)](../../docs/ROADMAP.md#approval--existing-session-visibility-priority-2026-11-17).
+Connection provenance and session/account association remain explicit; an active
+account or matching directory alone is not evidence of a session's login.
+Supported integrations must establish what existing-session state they can
+observe before presenting it. Session context usage stays separate from
+subscription quota and credential health.

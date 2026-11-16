@@ -150,6 +150,29 @@ launch is selected by this sequence.
 See [native overview design](../prototypes/quota-desktop/DESIGN.md) for the panel
 interaction and acceptance checks.
 
+### Approval — native forecast collection policy (2026-11-17)
+
+> 予測の初期仕様は、常駐中に10分間隔で取得し、使用率・観測時刻・リセット情報だけを端末内に7日分保存、設定から停止・削除できる形で進めますか？ 現行 DESIGN.md の「not automatic data collection」から変わる点です。まず試作で精度・負荷を比較してから取得方法を決める形も選べます。
+
+> 常駐中の自動取得を標準にする（推奨）
+
+### Approval — native switch interaction policy (2026-11-17)
+
+> アカウント切り替え画面では、既存クライアントの再起動をどのように扱いますか？ docs/SECURITY.md の「keep the account they started with」のとおり、既存セッションへの反映は別に扱う必要があります。これは画面の動作方針の選択です。
+
+> 操作ごとに影響を示して選べるようにする（推奨）
+
+### Approval — existing session visibility priority (2026-11-17)
+
+> エージェントの活動表示は、どちらを優先しますか？ docs/ROADMAP.md の「Session-to-account visibility」は参照の検討項目です。既存セッションの監視には連携の追加検証が必要で、標準ACPだけで全プロセスを監視することはできません。
+
+> 今使っているセッションの参照を優先する（推奨）
+
+See [native subsequent management](../prototypes/quota-desktop/DESIGN.md#subsequent-management)
+for the design corresponding to these decisions. The read-only integration comes
+first; sampling provenance, persistence and existing-session connections remain
+separate implementation work.
+
 ## Place navigation and the tree mode
 
 Requested by the operator on 2026-09-29. The first item is implemented; the second

@@ -38,7 +38,9 @@ Acceptance checks:
   per-reading local/cache source and observation age.
 - Each window has its own used percentage and reset information. Windows below
   100% have a progress bar; reached-limit windows replace the bar with a labelled
-  reset countdown and local date/time at the same text size on one line.
+  reset countdown and local weekday/time at the same text size on one line.
+  Other reset countdowns also include the local weekday. Full dates and time
+  zones remain in the tooltip and accessibility description.
   Values are never summed or used to rank accounts. Unknown window lengths use
   their supplied duration. No reading is an explicit unknown state.
 - Account rows include compact meters for every available window, with its

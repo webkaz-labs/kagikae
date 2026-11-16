@@ -24,7 +24,8 @@ default screen uses synthetic `main`/`side` accounts. It makes no account or
 credential reads. Select an account, filter by tool, use Tab and Enter/Space,
 and choose System/Light/Dark from the settings menu. Account rows show a separate duration, used
 percentage for every window. Windows below 100% have a meter; reached-limit windows
-show a labelled countdown and local reset date/time on one line instead. Old readings
+show a labelled countdown and local reset weekday/time on one line instead.
+Other countdowns include the weekday; tooltips retain the full date and time zone. Old readings
 use neutral colors with an inline stale label; missing readings show an empty outlined
 placeholder. The recorded global account has an accent dot and an Active (global)
 label, distinct from inspection selection and running-session authentication.
@@ -108,7 +109,8 @@ MyGo v0.9.1のネイティブUIを使う、独立したGoモジュールの試�
 使います。`KAE_LANG=ja go run .`で
 日本語表示になります。設定メニューからシステム・ライト・ダークを選べます。
 一覧でも期間ごとの使用率を独立して確認できます。100%未満はメーター、100%到達時は
-リセットの見出しと残り時間・日時を一行で表示します。古い記録は行内のラベルと
+リセットの見出しと残り時間・曜日付き時刻を一行で表示します。ほかの残り時間にも
+曜日を添え、完全な日時とタイムゾーンはツールチップで確認できます。古い記録は行内のラベルと
 無彩色で示し、記録なしは空の枠で示します。グローバルの選択の記録は色付きの印と
 「全体で有効」で示し、詳細の選択や実行中のセッションの認証とは区別します。
 ツールの見出しと絞り込みはClaude・OpenAI・Cursorの配布素材と名前で

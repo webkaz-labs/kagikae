@@ -36,7 +36,9 @@ Acceptance checks:
 
 - Default view is visibly labelled synthetic; manual CLI readings keep the
   per-reading local/cache source and observation age.
-- Each window has its own used percentage, progress bar and reset countdown.
+- Each window has its own used percentage and reset information. Windows below
+  100% have a progress bar; reached-limit windows replace the bar with a labelled
+  reset countdown and local date/time at the same text size on one line.
   Values are never summed or used to rank accounts. Unknown window lengths use
   their supplied duration. No reading is an explicit unknown state.
 - Account rows include compact meters for every available window, with its
@@ -44,19 +46,27 @@ Acceptance checks:
   opening each detail. Meters use semantic colors below 80%, from 80% and at
   100%, while selection and focus retain the desktop accent. High contrast uses
   the platform foreground. Stale readings have an explicit label and neutral
-  meters; a missing reading has an empty neutral placeholder labelled unknown,
-  never a fabricated zero. Meters do not animate or request extra refreshes.
+  meters and an inline label; a remembered 100% value says Previous rather than
+  asserting a current limit. A missing reading has an empty neutral placeholder
+  labelled unknown, never a fabricated zero. Meters do not animate or request
+  extra refreshes.
 - Account selection survives refresh when the account remains visible. Changing
   the tool filter picks the first visible account if needed. Refresh retains old
   data while loading, labels it stale and preserves it after a failure.
+  Clicking the expanded account again collapses its detail and restores row
+  focus; clicking another account opens that account's detail.
 - System, Light and Dark use native appearance APIs. Copy the platform theme,
   retain font/spacing metrics, preserve a chosen OS accent and leave high
   contrast unchanged. Semantic status has numerical text as well as color.
 - The panel uses an app-specific static switch mark and one geometric line-icon
   style for actions. Tool identity keeps its visible name beside a compact
-  identity slot; provider artwork needs its own source/usage assessment before
-  adoption. Selection uses a quiet surface, while focus keeps a distinct native
+  identity slot and tool filters use smaller versions beside their names.
+  Provider artwork retains its supplied colors and proportions.
+  Selection uses a quiet surface, while focus keeps a distinct native
   indicator. The theme choices live in the settings menu.
+- The recorded global account has an accent dot and a visible Active (global)
+  label, independent of the account selected for inspection. This indicator is
+  not a directory binding or evidence of a running session's login.
 - Expanding an account adds source and reading age without repeating large usage
   meters. The management action opens a normal window for the selected account,
   global recorded selection, directory bindings, tool places and kae locations.

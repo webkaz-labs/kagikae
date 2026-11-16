@@ -308,6 +308,8 @@ const helpUsage = `Usage:
   kae ls [<target>] [-f] [--json]      places and accounts: groups account, pin,
                                        each relevant tool, repo, kae; a target
                                        (account|pin|repo|kae|<tool>) shows one
+  kae ls <tool> --places-only [--json]
+                                       places without account or subscription readings
   kae ls <target> --current|--at N     print one place's path; a tool target
                                        takes -s <tool>, -i <tool> <account>,
                                        --project|--below|--home and --root

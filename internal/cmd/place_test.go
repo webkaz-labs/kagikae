@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"syscall"
@@ -507,6 +509,20 @@ func TestLsRequestUsageErrors(t *testing.T) {
 		{"ambiguous prefix", lsFlags{}, []string{"c"}, "ambiguous"},
 		{"unknown target", lsFlags{}, []string{"repos"}, "unknown ls target"},
 		{"invalid account", lsFlags{isolated: true}, []string{"claude", "../x"}, "invalid account"},
+		{"places-only bare", lsFlags{placesOnly: true}, nil, "needs a tool target"},
+		{"places-only account", lsFlags{placesOnly: true}, []string{"account"}, "needs a tool target"},
+		{"places-only pin", lsFlags{placesOnly: true}, []string{"pin"}, "needs a tool target"},
+		{"places-only repo", lsFlags{placesOnly: true}, []string{"repo"}, "needs a tool target"},
+		{"places-only kae", lsFlags{placesOnly: true}, []string{"kae"}, "needs a tool target"},
+		{"places-only pins", lsFlags{placesOnly: true, pins: true}, nil, "cannot be combined"},
+		{"places-only current", lsFlags{placesOnly: true, current: true}, []string{"claude"}, "cannot be combined"},
+		{"places-only at", lsFlags{placesOnly: true, at: atFlag{n: 1, set: true}}, []string{"claude"}, "cannot be combined"},
+		{"places-only project", lsFlags{placesOnly: true, project: true}, []string{"claude"}, "with --current"},
+		{"places-only below", lsFlags{placesOnly: true, below: true}, []string{"claude"}, "with --current"},
+		{"places-only home", lsFlags{placesOnly: true, home: true}, []string{"claude"}, "with --current"},
+		{"places-only root", lsFlags{placesOnly: true, root: true}, []string{"claude"}, "with --current or --at"},
+		{"places-only ambiguous prefix", lsFlags{placesOnly: true}, []string{"c"}, "ambiguous"},
+		{"places-only unknown target", lsFlags{placesOnly: true}, []string{"repos"}, "unknown ls target"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var code int
@@ -577,6 +593,7 @@ func TestLsConfigErrorLeavesThePlaces(t *testing.T) {
 		{target: constants.PlaceGroupRepo},
 		{target: constants.PlaceGroupKae},
 		{target: constants.ToolClaude, current: true},
+		{target: constants.ToolClaude, placesOnly: true},
 		{target: constants.PlaceGroupKae, at: 1},
 	} {
 		if code, out := captureStdout(t, func() int { return runLsRequest(ctx, app, commonOpts{Format: formatText}, req) }); code != constants.ExitOK {
@@ -590,6 +607,102 @@ func TestLsConfigErrorLeavesThePlaces(t *testing.T) {
 		if err := json.Unmarshal([]byte(out), &report); err != nil || code != constants.ExitInvalidConfig ||
 			report.OK || report.ErrorCode != constants.ErrorCode(constants.ExitInvalidConfig) {
 			t.Fatalf("%+v --json = %d %s", req, code, out)
+		}
+	}
+}
+
+func TestLsPlacesOnlySkipsAccountsSecretsAndUsage(t *testing.T) {
+	app, ctx := seedActiveClaudeMain(t)
+	_, _, backend := accountBackendFixture(t, app, constants.ToolClaude, "main")
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("places-only must not contact usage providers")
+		return nil, nil
+	})}
+	for _, brokenMetadata := range []bool{false, true} {
+		if brokenMetadata {
+			writeFile(t, filepath.Join(app.Paths.AccountDir(constants.ToolClaude, "main"), "account.toml"), "[invalid")
+		}
+		for _, format := range []string{formatText, formatJSON} {
+			code, stdout, stderr := captureBoth(t, func() int {
+				return runLsRequest(ctx, app, commonOpts{Format: format, NoColor: true}, lsRequest{target: constants.ToolClaude, placesOnly: true})
+			})
+			mustExit(t, constants.ExitOK, code, stdout+stderr)
+			if stderr != "" || len(backend.ops) != 0 {
+				t.Fatalf("places-only read account data: operations=%v, stderr=%s", backend.ops, stderr)
+			}
+			if strings.Contains(stdout, "Accounts:") || strings.Contains(stdout, "Subscription usage:") || strings.Contains(stdout, `"accounts"`) || !strings.Contains(stdout, "claude") {
+				t.Fatalf("unexpected projection:\n%s", stdout)
+			}
+		}
+	}
+	if _, err := os.Stat(app.Paths.UsageCacheFile()); !os.IsNotExist(err) {
+		t.Fatalf("places-only must not write usage cache: %v", err)
+	}
+}
+
+func TestLsPlacesOnlyPreservesToolRows(t *testing.T) {
+	app := testApp(t, nil)
+	cwd := chdirTo(t, filepath.Join(app.Env.Home, "code", "main-app"))
+	writeFile(t, filepath.Join(cwd, ".claude", "settings.json"), "{}")
+	mkdirs(t, filepath.Join(cwd, ".codex"))
+	writeFile(t, filepath.Join(cwd, fragmentRelPath), fragModePrefix+modeIsolated+"\n"+fragAccountPrefix+"claude=main\n"+fragAccountPrefix+"codex=side\n")
+	for _, tool := range []string{constants.ToolClaude, constants.ToolCodex, constants.ToolCopilot} {
+		for _, explicit := range []*explicitUserLevel{nil, {tool: tool}, {tool: tool, isolated: true, account: "side"}} {
+			req := lsRequest{target: tool, explicit: explicit}
+			code, full := captureStdout(t, func() int { return runLsRequest(t.Context(), app, commonOpts{Format: formatJSON}, req) })
+			mustExit(t, constants.ExitOK, code, full)
+			var original toolLsReport
+			if err := json.Unmarshal([]byte(full), &original); err != nil || original.Accounts == nil {
+				t.Fatalf("existing tool report lost its accounts array: %v: %s", err, full)
+			}
+			req.placesOnly = true
+			code, projected := captureStdout(t, func() int { return runLsRequest(t.Context(), app, commonOpts{Format: formatJSON}, req) })
+			mustExit(t, constants.ExitOK, code, projected)
+			var fields map[string]json.RawMessage
+			var report toolPlacesReport
+			if err := json.Unmarshal([]byte(projected), &fields); err != nil || len(fields) != 3 || fields["accounts"] != nil {
+				t.Fatalf("projection must have exactly schema_version/tool/places: %v: %s", err, projected)
+			}
+			if err := json.Unmarshal([]byte(projected), &report); err != nil || report.SchemaVersion != constants.SchemaVersion || report.Tool != tool || report.Places == nil || !reflect.DeepEqual(report.Places, original.Places) {
+				t.Fatalf("projection changed place fields/order: %v:\n%s\noriginal:\n%s", err, projected, full)
+			}
+			if (len(report.Places) == 0) != (tool == constants.ToolCopilot) {
+				t.Fatalf("discovery coverage changed for %s: %+v", tool, report.Places)
+			}
+			var plain string
+			for _, fullFlag := range []bool{false, true} {
+				code, text := captureStdout(t, func() int {
+					return runLsRequest(t.Context(), app, commonOpts{Format: formatText, Full: fullFlag, NoColor: true}, req)
+				})
+				mustExit(t, constants.ExitOK, code, text)
+				if !strings.HasPrefix(text, tool+" places:") || strings.Contains(text, "Accounts:") || strings.Contains(text, "Subscription usage:") {
+					t.Fatalf("human projection must contain only the place table:\n%s", text)
+				}
+				if fullFlag && text != plain {
+					t.Fatalf("--full changed the places-only table:\n%s\n%s", plain, text)
+				}
+				plain = text
+			}
+		}
+	}
+}
+
+func TestLsPlacesOnlyThroughCmdLs(t *testing.T) {
+	app := testApp(t, nil)
+	chdirTo(t, t.TempDir())
+	isolateProcessEnv(t, app)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	writeFile(t, app.ConfigPath, "[invalid")
+	for _, args := range [][]string{
+		{"cl", "--places-only", "--json"},
+		{"--places-only", "-s", "cod", "--json", "--full"},
+		{"-i", "cl", "side", "--places-only", "--json"},
+	} {
+		code, stdout, stderr := captureBoth(t, func() int { return CmdLs(t.Context(), args) })
+		mustExit(t, constants.ExitOK, code, stdout+stderr)
+		var report toolPlacesReport
+		if err := json.Unmarshal([]byte(stdout), &report); err != nil || !constants.IsTool(report.Tool) || len(report.Places) == 0 || stderr != "" || strings.Contains(stdout, `"accounts"`) {
+			t.Fatalf("%v: invalid projection: %v: %s / %s", args, err, stdout, stderr)
 		}
 	}
 }
@@ -661,6 +774,7 @@ func TestLsPlacesNeverCarryACredential(t *testing.T) {
 	for _, req := range []lsRequest{
 		{},
 		{target: constants.ToolClaude},
+		{target: constants.ToolClaude, placesOnly: true},
 		{target: constants.ToolClaude, current: true},
 		{target: constants.ToolClaude, at: 1},
 		{target: constants.PlaceGroupPin, current: true},
@@ -687,12 +801,15 @@ func TestUnreadableAncestorFragmentWarnsWithoutFailing(t *testing.T) {
 	broken := chdirTo(t, filepath.Join(t.TempDir(), "broken"))
 	mkdirs(t, filepath.Join(broken, fragmentRelPath))
 	chdirTo(t, filepath.Join(broken, "sub"))
-	code, stdout, stderr := captureBoth(t, func() int {
-		c, _ := pickPath(t, app, lsRequest{target: constants.ToolClaude, current: true})
-		return c
-	})
-	if code != constants.ExitOK || !strings.Contains(stderr, "fragment could not be read") || !strings.Contains(stderr, broken) {
-		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	for _, req := range []lsRequest{{target: constants.ToolClaude, current: true}, {target: constants.ToolClaude, placesOnly: true}} {
+		for _, format := range []string{formatText, formatJSON} {
+			code, stdout, stderr := captureBoth(t, func() int {
+				return runLsRequest(t.Context(), app, commonOpts{Format: format}, req)
+			})
+			if code != constants.ExitOK || !strings.Contains(stderr, "fragment could not be read") || !strings.Contains(stderr, broken) || (format == formatJSON && !json.Valid([]byte(stdout))) {
+				t.Fatalf("%+v %s: exit %d, stdout %q, stderr %q", req, format, code, stdout, stderr)
+			}
+		}
 	}
 }
 
@@ -868,11 +985,12 @@ func TestUnreadableStateFailsOnlyUserLevels(t *testing.T) {
 			t.Fatalf("%+v needs no state, exit %d: %s", req, code, out)
 		}
 	}
-	if code, _ := captureStderr(t, func() int {
-		c, _ := pickPath(t, app, lsRequest{target: constants.ToolClaude, current: true})
-		return c
-	}); code == constants.ExitOK {
-		t.Fatalf("a user level resolved without its state")
+	for _, req := range []lsRequest{{target: constants.ToolClaude, current: true}, {target: constants.ToolClaude, placesOnly: true}} {
+		if code, _, _ := captureBoth(t, func() int {
+			return runLsRequest(ctx, app, commonOpts{Format: formatJSON}, req)
+		}); code == constants.ExitOK {
+			t.Fatalf("%+v: a user level resolved without its state", req)
+		}
 	}
 	app.ConfigErr = errors.New("boom")
 	code, stdout, stderr := captureBoth(t, func() int { return runLs(ctx, app, commonOpts{Format: formatText}) })

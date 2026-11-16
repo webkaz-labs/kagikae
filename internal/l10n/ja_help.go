@@ -84,6 +84,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae ls [<target>] [-f] [--json]      places and accounts: groups account, pin,
                                        each relevant tool, repo, kae; a target
                                        (account|pin|repo|kae|<tool>) shows one
+  kae ls <tool> --places-only [--json]
+                                       places without account or subscription readings
   kae ls <target> --current|--at N     print one place's path; a tool target
                                        takes -s <tool>, -i <tool> <account>,
                                        --project|--below|--home and --root
@@ -169,6 +171,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        各ツール、repo、kae のグループ。対象
                                        （account|pin|repo|kae|<tool>）を指定すると
                                        その 1 つだけを表示
+  kae ls <tool> --places-only [--json]
+                                       アカウントや利用枠の記録を調べずに場所だけを表示
   kae ls <target> --current|--at N     1 つの場所のパスを表示。ツールの対象には
                                        -s <tool>、-i <tool> <account>、
                                        --project|--below|--home と --root を指定

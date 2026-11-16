@@ -326,6 +326,8 @@ var jaErrors = map[string]string{
 	"a shared home holds whichever account is active, so an account needs -i: kae %s -i %s %s":                  "共有ホームにはその時点で有効なアカウントが入るため、アカウントを指定するには -i が必要です: kae %s -i %s %s",
 	"-s and -i resolve a tool's user level; %q is not a tool":                                                   "-s と -i はツールのユーザーレベルを指します。%q はツールではありません",
 	"invalid account name: %q":                                                                                  "アカウント名が不正です: %q",
+	"--places-only cannot be combined with --pins, --current or --at":                                           "--places-only は --pins、--current、--at と同時に指定できません",
+	"--places-only needs a tool target; run: kae ls <tool> --places-only":                                       "--places-only にはツールの対象が必要です。kae ls <tool> --places-only を実行してください",
 	"--pins is kae ls pin; it takes no other target":                                                            "--pins は kae ls pin と同じで、ほかの対象は指定できません",
 	"--project, --below and --home each choose one level; give one":                                             "--project、--below、--home はそれぞれ 1 つのレベルを選びます。1 つだけ指定してください",
 	"--current and --at each choose one place; give one":                                                        "--current と --at はそれぞれ 1 つの場所を選びます。どちらか 1 つを指定してください",

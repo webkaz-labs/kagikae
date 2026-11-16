@@ -34,6 +34,7 @@ var jaFlags = map[string]string{
 
 	// Places (ls, open, cd).
 	"list every directory bound with kae pin (alias of kae ls pin)":                    "kae pin で固定したディレクトリをすべて一覧（kae ls pin と同じ）",
+	"list a tool's places without account or subscription readings":                    "アカウントや利用枠の記録を調べずにツールの場所だけを表示",
 	"print the current place's path for the target":                                    "対象の現在の場所のパスを表示",
 	"the place number N of the target's kae ls listing":                                "対象の kae ls の一覧での場所の番号 N",
 	"the nearest effective ancestor project level":                                     "上位のディレクトリで最も近い有効なプロジェクトレベル",

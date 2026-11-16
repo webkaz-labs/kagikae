@@ -134,6 +134,9 @@ accounts = { claude = "bob" }
 	// shell offers it there and only there.
 	for _, verb := range []string{"open", "cd", "ls"} {
 		_, out = captureStdout(t, func() int { return runComplete(app, []string{"flags", verb}) })
+		if got := strings.Contains(out, "--places-only\n"); got != (verb == "ls") {
+			t.Fatalf("flags %s lists --places-only = %v:\n%s", verb, got, out)
+		}
 		if got := strings.Contains(out, "--pick\n"); got != (verb != "ls") {
 			t.Fatalf("flags %s lists --pick = %v:\n%s", verb, got, out)
 		}

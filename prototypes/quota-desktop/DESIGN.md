@@ -30,7 +30,8 @@ Use the current native APIs documented by MyGo:
 [tray icons](https://mygo.run/docs/menus#tray-icons), and
 [getting started](https://mygo.run/docs/getting-started).
 Controls use `Context.Key` and deferred `OnClick` actions. Elements are local to
-each build; only model data lasts. Worker I/O publishes through `Window.Update`.
+each build; only model data lasts. Worker I/O publishes into the app on the main
+thread; visible windows update through `Window.Update`.
 
 Acceptance checks:
 
@@ -89,9 +90,10 @@ Acceptance checks:
   context and observation time; a late result cannot replace another selected
   account/project or become live data after switching to the demo.
 - Synthetic management and authentication examples stay explicitly labelled and
-  never fill missing live readings. Definition contents, settings values,
-  account switching, history collection and ACP connections are not provided by
-  this read-only slice.
+  never fill missing live readings. Manual account/management reads and explicit
+  switching are separate operations. Definition contents, settings values,
+  isolated switching, binding mutation, history collection, forecasts and ACP
+  connections are outside this slice.
 - The default panel is approximately 450×500 DIPs. EN/JA light/dark screenshots
   keep the account list and independent window meters readable at that size.
   Selection expands inline evidence; Back and Escape collapse it and restore
@@ -112,9 +114,51 @@ Acceptance checks:
   interface. A failed initial manual CLI read retains the labelled synthetic
   accounts rather than relabelling them as live.
 
-The read-only slice uses a minute display timer, not automatic data collection.
+The overview uses a minute display timer, not automatic data collection.
 The module's README owns commands and operational limits. The next slices follow
 [the native management sequence](../../docs/ROADMAP.md#native-management-sequence).
+
+## Explicit global shared switching
+
+The switch interaction policy is recorded in [Approval — native switch interaction policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-switch-interaction-policy-2026-11-17).
+With `--kae-binary`, management can review a live Claude or Codex account read
+from the CLI. Synthetic accounts cannot be execution targets. Plans identify the
+tool, target account, global scope, shared mode and restart policy. Shared use
+replaces real-home credentials and removes that tool's global isolation setting;
+directory bindings stay unchanged and running sessions may retain another account.
+The operation runs from the selected CLI binary's directory with its existing
+environment, not from the inspected project. The native module delegates to the
+CLI without reading or writing credential stores itself; the CLI owns validation,
+preservation, locks and writes.
+
+Leave-running is the default (`--no-restart`). The explicit managed-restart choice
+uses `--yes` instead: it allows the CLI's managed codex daemon restart and, where
+applicable, ChatGPT quit/relaunch, which can interrupt work. The UI does not launch
+or restart clients independently. A fixed `use -s <tool> <account> --dry-run --json`
+request with the chosen policy supplies the preview. A separate Apply runs the
+same target/policy without `--dry-run`. Changing the target or policy invalidates
+the preview. A preview is advisory, not a reservation or a guarantee of complete
+preflight; the CLI resolves and validates again at execution. Failed or timed-out
+previews enable a new preview, never Apply.
+
+The app owns one in-flight execution. Closing/hiding views or selecting another
+account does not cancel or retarget it; Demo source changes are disabled while it
+runs. Ordinary Quit is blocked during execution and opens management status; the
+user can quit again after completion.
+Execution does not inherit the read-only 20-second timeout. OS session ending
+cannot be prevented and may interrupt result delivery. Reports are capped at
+1 MiB and stderr is reduced to notice presence; raw diagnostics are not shown or
+stored. A nonzero exit, external timeout/interruption or an unreadable/lost
+execution report leaves the outcome unconfirmed, not established as unchanged;
+there is no automatic retry.
+
+The UI shows the CLI's credential result separately from each resident result.
+Restart failure, pending status or lack of verification does not undo a reported
+credential application, and success does not establish that every running session
+changed. Results retain the original target/policy. Previously read account and
+authentication badges are not optimistically rewritten; a manual account read
+confirms the current CLI record. In-memory/fake tests and renders do not establish
+real-account switching or restart behavior; those are separate acceptance concerns.
 
 ## Subsequent management
 
@@ -124,13 +168,7 @@ a file timestamp change alone as a fresh measurement. Per-account/window
 attribution and reset continuity must be established before estimation;
 unavailable provenance produces no estimate. The estimator and its unavailable
 states are shared with the CLI rather than duplicated in the UI. This collection
-extension is not part of the current read-only slice.
-
-The switch interaction policy is recorded in [Approval — native switch interaction policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-switch-interaction-policy-2026-11-17).
-Plans identify the tool, target account, global-or-directory scope and mode.
-The UI shows the CLI's reported outcome; a successful credential change is not
-reported as a change to every running session. This policy does not execute a
-switch by itself.
+extension is not part of the current slice.
 
 The activity priority is recorded in [Approval — existing session visibility priority (2026-11-17)](../../docs/ROADMAP.md#approval--existing-session-visibility-priority-2026-11-17).
 Connection provenance and session/account association remain explicit; an active

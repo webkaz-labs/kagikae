@@ -42,16 +42,16 @@ func TestJapaneseAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
 		t.Fatalf("the Identity header is not translated: %q", got)
 	}
 	wantFull := map[string]string{
-		"status":    "ツール アカウント 識別子 ドライバー 認証 認証情報 利用枠 備考",
-		"accounts":  "ツール アカウント 識別子 有効 ドライバー 認証情報 利用枠 登録日時",
-		"ls":        "ツール アカウント 識別子 有効 ドライバー 認証情報 利用枠",
-		"ls claude": "ツール アカウント 識別子 有効 ドライバー 認証情報 利用枠",
+		"status":    "ツール アカウント 識別子 ドライバー 認証 認証情報 備考",
+		"accounts":  "ツール アカウント 識別子 有効 ドライバー 認証情報 登録日時",
+		"ls":        "ツール アカウント 識別子 有効 ドライバー 認証情報",
+		"ls claude": "ツール アカウント 識別子 有効 ドライバー 認証情報",
 	}
 	wantDefault := map[string]string{
-		"status":    "ツール アカウント 認証 認証情報 利用枠 備考",
-		"accounts":  "ツール アカウント 有効 認証情報 利用枠 登録日時",
-		"ls":        "ツール アカウント 有効 認証情報 利用枠",
-		"ls claude": "ツール アカウント 有効 認証情報 利用枠",
+		"status":    "ツール アカウント 認証 認証情報 備考",
+		"accounts":  "ツール アカウント 有効 認証情報 登録日時",
+		"ls":        "ツール アカウント 有効 認証情報",
+		"ls claude": "ツール アカウント 有効 認証情報",
 	}
 	for name, run := range accountTableRunners(context.Background(), app) {
 		code, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })

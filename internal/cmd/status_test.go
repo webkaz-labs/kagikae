@@ -202,16 +202,16 @@ func TestAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
 	app := testApp(t, nil)
 	seedIdentityAccount(t, app)
 	wantFull := map[string]string{
-		"status":    "Tool Account Identity Driver Auth Credential Limit Notes",
-		"accounts":  "Tool Account Identity Active Driver Credential Limit Captured",
-		"ls":        "Tool Account Identity Active Driver Credential Limit",
-		"ls claude": "Tool Account Identity Active Driver Credential Limit",
+		"status":    "Tool Account Identity Driver Auth Credential Notes",
+		"accounts":  "Tool Account Identity Active Driver Credential Captured",
+		"ls":        "Tool Account Identity Active Driver Credential",
+		"ls claude": "Tool Account Identity Active Driver Credential",
 	}
 	wantDefault := map[string]string{
-		"status":    "Tool Account Auth Credential Limit Notes",
-		"accounts":  "Tool Account Active Credential Limit Captured",
-		"ls":        "Tool Account Active Credential Limit",
-		"ls claude": "Tool Account Active Credential Limit",
+		"status":    "Tool Account Auth Credential Notes",
+		"accounts":  "Tool Account Active Credential Captured",
+		"ls":        "Tool Account Active Credential",
+		"ls claude": "Tool Account Active Credential",
 	}
 	for name, run := range accountTableRunners(context.Background(), app) {
 		code, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })

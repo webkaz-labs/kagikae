@@ -138,11 +138,18 @@ var jaReports = map[string]string{
 	"Driver":     "ドライバー",
 	"Auth":       "認証",
 	"Credential": "認証情報",
-	"Limit":      "利用枠",
 	"Notes":      "備考",
 	"Captured":   "登録日時",
 
-	// Table cells (status.go, credentialCell and limitCell).
+	// Subscription usage table (status.go).
+	"Subscription usage:": "利用枠:",
+	"Window":              "期間",
+	"Used":                "使用率",
+	"Reset in":            "リセットまで",
+	"Reading age":         "記録の経過",
+	"no reading":          "記録なし",
+
+	// Table cells (status.go, credentialCell and printSubscriptionUsage).
 	"present":         "あり",
 	"absent":          "なし",
 	"%d warning(s)":   "警告 %d 件",

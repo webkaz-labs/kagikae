@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -390,6 +389,7 @@ func printStatusReport(app *App, report *statusReport, opts commonOpts) {
 	fmt.Println()
 	now := app.Now()
 	rows := [][]string{}
+	usageItems := []accountItem{}
 	for _, ts := range report.Tools {
 		accountName := "-"
 		if ts.Account != nil {
@@ -411,9 +411,11 @@ func printStatusReport(app *App, report *statusReport, opts commonOpts) {
 		if worst == constants.CredentialStale || worst == constants.CredentialExpiring {
 			cred = paint(constants.StatusWarn, cred, color)
 		}
-		rows = append(rows, []string{ts.Tool, accountName, orDash(ts.Identity), ts.Driver, auth, cred, limitCell(ts.Usage, now, color, opts.Full), notes})
+		rows = append(rows, []string{ts.Tool, accountName, orDash(ts.Identity), ts.Driver, auth, cred, notes})
+		usageItems = append(usageItems, accountItem{Tool: ts.Tool, Account: accountName, Usage: ts.Usage})
 	}
-	printAccountTable([]column{colTool, colAccount, colIdentity, colDriver, colAuth, colCredential, colLimit, colNotes}, rows, opts.Full, color)
+	printAccountTable([]column{colTool, colAccount, colIdentity, colDriver, colAuth, colCredential, colNotes}, rows, opts.Full, color)
+	printSubscriptionUsage(usageItems, now, color, opts.Full)
 	warned := false
 	for _, ts := range report.Tools {
 		for _, warning := range ts.Warnings {
@@ -502,10 +504,11 @@ func runAccounts(ctx context.Context, app *App, opts commonOpts) int {
 		rows = append(rows, []string{
 			item.Tool, item.Account, orDash(item.Identity), active, item.Driver,
 			credentialCell(item.Credential, item.ReloginBy, now),
-			limitCell(item.Usage, now, color, opts.Full), item.CapturedAt,
+			item.CapturedAt,
 		})
 	}
-	printAccountTable([]column{colTool, colAccount, colIdentity, colActive, colDriver, colCredential, colLimit, colCaptured}, rows, opts.Full, color)
+	printAccountTable([]column{colTool, colAccount, colIdentity, colActive, colDriver, colCredential, colCaptured}, rows, opts.Full, color)
+	printSubscriptionUsage(report.Accounts, now, color, opts.Full)
 	return constants.ExitOK
 }
 
@@ -519,44 +522,45 @@ func orDash(s string) string {
 	return s
 }
 
-// limitCell renders subscription windows for a human table. The text is the
-// compact form with the time left until each reset ("5h 16% (2h13m) · 7d 95%
-// (3d4h)"). With color, each window's percent carries its own state — green,
-// then warning at 80%, error at 100% — and the countdown is dim. A missing
-// reading is the same "-" as every other unknown cell.
-//
-// A reading ten minutes old (usageOld), or any reading with full, ends the cell
-// with its age ("· 22h13m ago"), once, because every window in it shares one
-// observed_at. It is parsed back from the report's own field, like
-// credentialCell, so the table and --json cannot disagree; a reading without
-// one gets no age.
-func limitCell(usage *usageJSON, now time.Time, color, full bool) string {
-	if usage == nil {
-		return "-"
+// printSubscriptionUsage keeps consumed percentages and reset countdowns in
+// separate columns. The reading age belongs to the account, so only its first
+// window row carries it. Account order comes from the caller's account table.
+func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool) {
+	if len(items) == 0 {
+		return
 	}
-	parts := usagelimit.Parts(usage.Windows, now)
-	if len(parts) == 0 {
-		return "-"
-	}
-	texts := make([]string, len(parts))
-	countdown := func(s string) string { return dim(s, color) }
-	for i, p := range parts {
-		status := constants.StatusOK
-		switch p.Level {
-		case usagelimit.LevelFull:
-			status = constants.StatusError
-		case usagelimit.LevelHigh:
-			status = constants.StatusWarn
+	fmt.Println()
+	reportf("Subscription usage:")
+	rows := [][]string{}
+	for _, item := range items {
+		usage := item.Usage
+		if usage == nil || len(usage.Windows) == 0 {
+			rows = append(rows, []string{item.Tool, item.Account, "-", dim(l10n.Sprintf("no reading"), color), "-", ""})
+			continue
 		}
-		texts[i] = p.Render(
-			func(s string) string { return paint(status, s, color) },
-			countdown,
-		)
+		age := ""
+		if observed, err := time.Parse(time.RFC3339, usage.ObservedAt); err == nil && (full || usageOld(observed, now)) {
+			age = dim(l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed))), color)
+		}
+		for _, part := range usagelimit.Parts(usage.Windows, now) {
+			status := constants.StatusOK
+			switch part.Level {
+			case usagelimit.LevelFull:
+				status = constants.StatusError
+			case usagelimit.LevelHigh:
+				status = constants.StatusWarn
+			}
+			rows = append(rows, []string{
+				item.Tool, item.Account, part.Label, paint(status, part.Percent, color),
+				dim(orDash(part.Reset), color), age,
+			})
+			age = ""
+		}
 	}
-	if observed, err := time.Parse(time.RFC3339, usage.ObservedAt); err == nil && (full || usageOld(observed, now)) {
-		texts = append(texts, dim(l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed))), color))
-	}
-	return strings.Join(texts, usagelimit.Separator)
+	printTable([]string{
+		columnHeader(colTool), columnHeader(colAccount), l10n.Sprintf("Window"),
+		l10n.Sprintf("Used"), l10n.Sprintf("Reset in"), l10n.Sprintf("Reading age"),
+	}, rows, color)
 }
 
 // activeMark is the "*" of an Active or Current column.

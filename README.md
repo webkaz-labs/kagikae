@@ -640,6 +640,11 @@ The release procedure requires `ci.yml` green on the commit before tagging `vX.Y
 [GoReleaser](https://goreleaser.com) to publish the binaries, behind `check.yml`
 alone.
 
+The optional [native quota prototype](prototypes/quota-desktop/README.md) is a
+separate MyGo application for comparing subscription windows. It starts with
+fictional data and is not included in CLI release archives. Its README owns the
+build, explicit read-only CLI connection and additional verification commands.
+
 ## Documentation
 
 日本語: [README](README.ja.md) · [製品概要](docs/PRODUCT.ja.md) ·

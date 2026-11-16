@@ -343,4 +343,8 @@ mise 管理版・導入記録のない実行ファイルには手動手順を案
 開発時の全体検証は `mise run check`、説明文のみの検証は `mise run docs-check`。
 変更内容による追加検証は [AGENTS.md](AGENTS.md#validation) に従ってください。
 
+[native 利用枠 UI の試作](prototypes/quota-desktop/README.md)は、利用枠を比較するための
+独立した MyGo アプリです。架空のデータで起動し、CLI のリリースには含めません。
+ビルド方法、明示操作での CLI 接続、追加の検証手順は試作の README を参照してください。
+
 ライセンスは [MIT](LICENSE) です。

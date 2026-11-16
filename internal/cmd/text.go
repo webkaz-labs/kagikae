@@ -173,7 +173,6 @@ const (
 	colDriver
 	colAuth
 	colCredential
-	colLimit
 	colNotes
 	colCaptured
 )
@@ -200,8 +199,6 @@ func columnHeader(c column) string {
 		return l10n.Sprintf("Auth")
 	case colCredential:
 		return l10n.Sprintf("Credential")
-	case colLimit:
-		return l10n.Sprintf("Limit")
 	case colNotes:
 		return l10n.Sprintf("Notes")
 	case colCaptured:

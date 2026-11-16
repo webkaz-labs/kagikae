@@ -28,6 +28,13 @@ Acceptance checks:
 - Each window has its own used percentage, progress bar and reset countdown.
   Values are never summed or used to rank accounts. Unknown window lengths use
   their supplied duration. No reading is an explicit unknown state.
+- Account rows include compact meters for every available window, with its
+  duration and numerical used percentage. The list supports comparison without
+  opening each detail. Meters use semantic colors below 80%, from 80% and at
+  100%, while selection and focus retain the desktop accent. High contrast uses
+  the platform foreground. Stale readings have an explicit label and neutral
+  meters; a missing reading has an empty neutral placeholder labelled unknown,
+  never a fabricated zero. Meters do not animate or request extra refreshes.
 - Account selection survives refresh when the account remains visible. Changing
   the tool filter picks the first visible account if needed. Refresh retains old
   data while loading, labels it stale and preserves it after a failure.

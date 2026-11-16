@@ -252,9 +252,16 @@ func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
 	}
 	a.SetManagementAccount("claude/side")
 	tt.Frame()
-	if calls != 0 {
-		t.Fatal("selection fetched CLI")
+	if calls != 0 || !tt.HasText(a.text("globalRecorded")+": main") || !tt.HasText("side") || !tt.HasText(a.text("scopeExplanation")) {
+		t.Fatal("inspection lost the independent global selection, context or fetched CLI")
 	}
+	a.setManagementTool("codex")
+	tt.Frame()
+	if !tt.HasText(a.text("globalRecorded")+": main") || !tt.HasText(a.text("accountNotRead")) || calls != 0 {
+		t.Fatal("global selection depended on the inspected account's tool")
+	}
+	a.setManagementTool("claude")
+	tt.Frame()
 	if err := tt.Click(a.text("project")); err != nil {
 		t.Fatal(err)
 	}
@@ -413,6 +420,9 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 	if !tt.HasText(a.text("accountNotRead")) || !tt.HasText("claude / side") {
 		t.Fatal("tool-only view lost unknown attribution or CLI binding")
 	}
+	if !tt.HasText(a.text("globalRecorded") + ": " + a.text("globalUnknown")) {
+		t.Fatal("tool-only management inferred a global account before inventory was read")
+	}
 	a.refresh(true)
 	receiveUpdate(t, updates)()
 	tt.Frame()
@@ -445,7 +455,7 @@ func TestCLIAccountRowsClearCacheFooter(t *testing.T) {
 				t.Error("layout triggered CLI")
 				return runner.ReadResult{}, errRead
 			})
-			// Density applies to ordinary rows; reached limits deliberately show taller reset evidence.
+			// Density covers ordinary rows; reached-limit layout is checked separately.
 			a.Accounts[3].Usage.Windows[0].Used = 99
 			a.Accounts[0].Credential = "ok"
 			a.Accounts[1].Credential = "expiring"

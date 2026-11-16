@@ -23,13 +23,24 @@ func (a *App) liveManagementView(c *ui.Context, selected Account) {
 				}
 			})
 			toolIdentity(c, a.managementTool())
+			global, count := a.text("globalUnknown"), 0
+			if a.live {
+				for _, account := range a.Accounts {
+					if account.Tool == a.managementTool() && account.Active {
+						global = account.Name
+						count++
+					}
+				}
+			}
+			if count != 1 {
+				global = a.text("globalUnknown")
+			}
+			ui.Text(c, a.text("globalRecorded")+": "+global).Bold()
+			ui.Text(c, a.text("scopeExplanation")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			if !a.live || selected.Tool == "" || selected.Tool != a.managementTool() {
 				ui.Text(c, a.text("accountNotRead")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			} else {
 				ui.Text(c, selected.Name).Bold()
-				if selected.Active {
-					ui.Text(c, a.text("active")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-				}
 				ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(selected)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 				if !selected.ReloginBy.IsZero() {
 					ui.Text(c, a.text("reloginBy")+": "+selected.ReloginBy.Format(time.RFC3339)).FontSize(t.Rem(.85))

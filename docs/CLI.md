@@ -2331,6 +2331,7 @@ the age rule: `observed_at` already carries the instant.
 "usage": {
   "source": "local",
   "observed_at": "2026-09-28T01:00:00Z",
+  "observation": {"delivery": "local_file", "time_basis": "unknown"},
   "windows": [
     {"id": "five_hour", "used_percent": 16, "resets_at": "2026-09-28T12:00:00Z", "minutes": 300},
     {"id": "seven_day", "used_percent": 95, "resets_at": "2026-10-01T00:00:00Z", "minutes": 10080}
@@ -2344,6 +2345,28 @@ taken. `id` is `five_hour`, `seven_day`, or `window_<minutes>` when the length i
 neither. `minutes` is the length the tool stated, in minutes. A window whose
 `resets_at` is already past is dropped; a window with no `resets_at` is kept.
 The whole object is omitted when nothing remains. `schema_version` stays 1.
+
+The optional `observation` object describes how this invocation obtained the
+reading, separately from `source` and the existing `observed_at` age:
+
+| Field | Values and meaning |
+|-------|--------------------|
+| `delivery` | `local_file` for a local file read, `cache_replay` for a remembered reading, or `remote_response` for a successful usage request in this invocation |
+| `time_basis` | `client_response` for the client clock after a successful remote response; `unknown` when no such time is available |
+| `at` | UTC RFC3339Nano time, present only with `client_response`; not the provider's measurement time |
+
+Local file modification times are not promoted to `at`. Cache replays use
+`unknown` and omit `at`; this metadata is not persisted in the usage cache.
+Consequently, a client cannot recover a new response obtained by another CLI
+invocation from a subsequent replay. A missing object from an older CLI, an
+unknown value, or a missing/invalid time is unknown evidence for a consumer.
+There is no shared `is_new` flag: each consumer has its own receipt history.
+
+This metadata does not prove a new provider measurement, account continuity or
+forecast eligibility. Local-first selection, cache expiry, backoff and request
+counts remain the same. A local file can continue to answer with unknown timing;
+polling does not force a remote request. Human output and the meaning of
+`source`/`observed_at` remain unchanged.
 
 Where the number comes from, in order:
 

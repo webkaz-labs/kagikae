@@ -123,6 +123,15 @@ separate from headless rendering and unit tests.
 
 > 試作用モジュールへの依存取得を承認する
 
+### Approval — native panel entry point (2026-11-16)
+
+> 小型UIの開き方は、メニューバー常駐から開くパネルを標準にしますか？ 現行READMEは通常ウィンドウで「Closing the last window exits the app」としているため、閉じた後の動作を決める確認です。一覧のコンパクト化は先に進めます。
+
+> メニューバーから開くパネルを標準にする
+
+See [native overview design](../prototypes/quota-desktop/DESIGN.md) for the panel
+interaction and acceptance checks.
+
 ## Place navigation and the tree mode
 
 Requested by the operator on 2026-09-29. The first item is implemented; the second

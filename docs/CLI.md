@@ -132,7 +132,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 | `--yes` | all | answer a command's confirmation yes without asking; what that consents to is per command — for example, `doctor` runs the networked `companion_token_drift` probe and `resident_drift`'s connection to codex's managed daemon, `preservation rm` and `uninstall` proceed past their confirmation, and `use`, `add` and `rollback` **quit and relaunch the ChatGPT desktop app** when the command changed codex's account (§ kae use Semantics) — so a script that already passes `--yes` to `kae use` quits a running app — unless `--no-restart`, `--dry-run` or the hook shape (`--auto`) is also given, each of which wins over `--yes` |
 | `--no-restart` | `use`, `add`, `rollback` | do not restart codex's managed daemon when it is not using the account the command leaves live, or quit the ChatGPT app when the command changed codex's account; warn instead (§ kae use Semantics) |
 | `--no-color` | all | disable color in human text output |
-| `--full` / `-f` | `status` (and bare `kae`), `accounts`, `ls` | add the `Identity` and `Driver` columns to the account tables (§ Output Rules) and each `Limit` reading's age (§ Subscription windows in listings); `--json` is unchanged |
+| `--full` / `-f` | `status` (and bare `kae`), `accounts`, `ls` | add the `Identity` and `Driver` columns to the account tables (§ Output Rules) and each subscription reading's age (§ Subscription windows in listings); `--json` is unchanged |
 | `--config <path>` | all | explicit config file path (overrides XDG lookup) |
 | `--auto` | bare `use` | preserve global isolated selections when applying a resolved profile; also marks the run as the hook shape, so codex's managed daemon and the ChatGPT app get a warning only, even with `--yes` (§ kae use Semantics) |
 | `--quiet` | bare `use` | suppress the success report (for hooks); errors still reported |
@@ -2274,35 +2274,46 @@ stores, and reading one there would add the read this avoids.
 
 #### Subscription windows in listings
 
-`kae`, `kae ls` and `kae accounts` add a `Limit` column, and the same rows add
-an optional `usage` object. `kae` shows the windows for the account that row
-already names (the active account, or the bound one inside a pinned directory).
-`kae ls` and `kae accounts` show them for every captured account. `kae ls --pins`
-does not: a binding is not a usage reading.
+`kae`, `kae ls` and `kae accounts` show a separate `Subscription usage:`
+section after their account table. Authentication and credential health stay in
+that table. The same JSON rows add an optional `usage` object. `kae` shows the
+windows for the account that row already names (the active account, or the bound
+one inside a pinned directory). `kae ls` and `kae accounts` show them for every
+captured account. `kae ls --pins` does not: a binding is not a usage reading.
 
-The human cell is compact: `5h 16% (2h13m) · 7d 95% (3d4h)`. The parenthesis is
-the time left until that window resets, truncated to its two largest units
-(`3d4h`, `2h13m`, `45m`; under a minute reads `1m`); it is absent when the window
-has no `resets_at`. `-` means kae has no reading, not that the account is under
-its limit. Each window's percent has its own color: green below 80%, a warning
-color from 80%, and an error color at 100%; the countdown is dim. Color follows
-the same `NO_COLOR` rule as the rest of the table.
+The section has columns `Tool / Account / Window / Used / Reset in / Reading age`,
+with one row per account/window. `Used` is the percentage consumed, not remaining.
+For example, a five-hour window at 16% with 2h13m until reset has `5h`, `16%` and
+`2h13m` in those three columns. A seven-day window at 95% with 3d4h until reset
+gets its own row. Window labels also support arbitrary lengths such as `90m`;
+kae does not force them into five-hour or seven-day columns. Account/tool order
+follows the account table, and window order follows the JSON windows below.
 
-A cell whose reading is ten minutes old or older (the threshold of the cache rule
-below) ends with how long ago that reading was taken, with or without `--full`.
-With `--full`, every cell that has a reading ends with that age:
-`5h 16% (2h13m) · 7d 95% (3d4h) · 22h13m ago`. Every window in a cell comes from
-one reading with one `observed_at`, so the age appears once, after the last
-window, joined by the same ` · `. It uses the countdown's format, truncated to
-the two largest units; under a minute, or an `observed_at` that is not in the
-past, reads `1m ago`. It is dim, like the countdown. `-` gets no age, and neither
-does a reading without `observed_at`. A codex local reading's `observed_at` is
-the session rollout file's modification time, so an event the tool appends after
-its last `rate_limits` makes the age shorter than the reading's. A Claude local
-reading's `observed_at` is the file's modification time, which whatever writes
-the file may refresh without new data. The age shows how old a reading may be;
-kae does not color it. `--json` is unchanged by `--full` and by the age rule:
-`observed_at` already carries the instant.
+`Reset in` is the time left until that window resets, truncated to its two
+largest units (`3d4h`, `2h13m`, `45m`; under a minute reads `1m`). `-` in that
+column means the window has no reset time. An account with no reading gets one
+row with `no reading` under `Used` and `-` under `Window` and `Reset in`; it does
+not mean the account is under its limit, and kae does not infer a failure reason.
+Each window's percent has its own color: green below 80%, a warning color from
+80%, and an error color at 100%; reset countdowns are dim. Color follows the
+same `NO_COLOR` rule as the rest of the table. The section uses the same terminal
+width fitting and non-TTY table layout as other human tables (§ Output Rules).
+
+A reading ten minutes old or older (the threshold of the cache rule below) shows
+its age under `Reading age`, with or without `--full`. With `--full`, every
+reading with a usable `observed_at` shows its age. Every window for one account
+comes from one reading, so the age appears once, on its first window row, apart
+from reset countdowns. Other age cells are blank. It uses the countdown's format,
+truncated to the two largest units: `22h13m ago`, for example. Under a minute, or
+an `observed_at` that is not in the past, reads `1m ago`. The age is dim and has
+no status color. A missing reading or unusable `observed_at` gets no age.
+
+A codex local reading's `observed_at` is the session rollout file's modification
+time, so an event the tool appends after its last `rate_limits` makes the age
+shorter than the reading's. A Claude local reading's `observed_at` is the file's
+modification time, which whatever writes the file may refresh without new data.
+The age shows how old a reading may be. `--json` is unchanged by `--full` and by
+the age rule: `observed_at` already carries the instant.
 
 ```json
 "usage": {
@@ -2354,8 +2365,8 @@ Where the number comes from, in order:
      account. kae then neither shows nor caches the reading for that account,
      and drops that account's remembered reading from the same rollout, whatever
      its mtime: the creator does not change within a file. The account shows
-     what the cache or the usage request below gives it, or `-`. kae does not
-     move the reading onto the creator's account.
+     what the cache or the usage request below gives it, or `no reading`. kae
+     does not move the reading onto the creator's account.
    - **When it does not.** A rollout whose first line names no creator (codex
      0.154 and earlier), a creator that matches no captured account, an
      attributed account whose credential names no account id, and an isolated
@@ -2365,8 +2376,8 @@ Where the number comes from, in order:
      The ids are compared in memory and never printed or stored.
    - **Limits.** The creator is the session's, not each reading's: a session
      resumed under another account can have correct readings vetoed (shown as
-     `-`), and a held-over process writing into a session the new account
-     created is not caught. That `creator_account_id` and the credential's
+     `no reading` if no other source answers), and a held-over process writing
+     into a session the new account created is not caught. That `creator_account_id` and the credential's
      `tokens.account_id` are one namespace rests on rollouts whose creator equalled
      the live `tokens.account_id` ([ACCEPTANCE.md](ACCEPTANCE.md) § codex resident
      processes — local acceptance (2026-10-06)).
@@ -3180,9 +3191,9 @@ Template-standard shape: `schema_version`, `tool`, `version`, `major`,
 
   | Table | Default | Added by `--full` |
   |---|---|---|
-  | `kae` / `kae status` | `Tool / Account / Auth / Credential / Limit / Notes` | `Identity` after `Account`, `Driver` before `Auth` |
-  | `kae accounts` | `Tool / Account / Active / Credential / Limit / Captured` | `Identity` after `Account`, `Driver` after `Active` |
-  | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Active / Credential / Limit` | `Identity` after `Account`, `Driver` after `Active` |
+  | `kae` / `kae status` | `Tool / Account / Auth / Credential / Notes` | `Identity` after `Account`, `Driver` before `Auth` |
+  | `kae accounts` | `Tool / Account / Active / Credential / Captured` | `Identity` after `Account`, `Driver` after `Active` |
+  | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Active / Credential` | `Identity` after `Account`, `Driver` after `Active` |
 - `use --dry-run` prints a `Would switch` plan grouped per tool with the
   patched targets and an explicit `preserved` reminder line.
 - Color is semantic only (ok green, warn yellow, error red) and disabled for
@@ -3239,8 +3250,8 @@ picker's text, and `--help` and usage text.
   placeholders such as `<tool>` and `KEY=VALUE`): only the `usage:` prefix of the
   line is localized. So is kae's `[redacted]` marker. The parenthesised cell words `(missing)`, `(ad-hoc)`
   and `(secret)` are tokens too; the words only a person reads (`present`, `absent`,
-  `re-login now`, the days left, warning counts and the `ago` of a `Limit`
-  reading's age) are localized. The window labels and durations in a `Limit` cell
+  `re-login now`, the days left, warning counts and the `ago` of a subscription
+  reading's age) are localized. Subscription window labels and durations
   (`5h`, `2h13m`) are not.
 - **Embedded external errors.** Text produced by the OS, an upstream tool or the Go
   standard library appears verbatim.

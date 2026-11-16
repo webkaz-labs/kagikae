@@ -103,6 +103,26 @@ prerequisites; entries not named here retain their recorded gate.
    unimplemented**, and § Tier-2 tools — described, not queued only when their own demand
    or evidence gate opens. Tier 2 is not a parity backlog.
 
+## Quota comparison and native prototype
+
+Improve the human subscription-window listings and explore a separate native
+desktop reader in parallel. The listing contract lives in [CLI.md](CLI.md)
+§ Subscription windows in listings. Keep account selection, credential health
+and subscription readings distinct; unknown readings are not spare capacity.
+
+The desktop experiment belongs in `prototypes/quota-desktop`, with its own Go
+module and pinned MyGo version. Start with fictional data and an explicit
+read-only CLI connection. It is not part of the CLI release or a new credential
+writer. Compare light/dark themes, Japanese/English, narrow layouts and keyboard
+navigation before deciding whether to ship it. Native window acceptance remains
+separate from headless rendering and unit tests.
+
+### Approval — native prototype dependencies (2026-11-16)
+
+> native試作のビルド用に、確認時点の最新安定版 MyGo v0.9.1 とその依存を、試作用の独立したGoモジュールに取得してよいですか？ グローバルインストールや既存CLIの依存更新は行いません。AGENTS.md「パッケージの install / uninstall は原則ユーザー承認必須」による確認です。
+
+> 試作用モジュールへの依存取得を承認する
+
 ## Place navigation and the tree mode
 
 Requested by the operator on 2026-09-29. The first item is implemented; the second

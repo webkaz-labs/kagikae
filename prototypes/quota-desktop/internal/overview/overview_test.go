@@ -1,8 +1,11 @@
 package overview
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -163,5 +166,112 @@ func TestRefreshKeepsOldReadingsUntilCompletion(t *testing.T) {
 	}
 	if a.loading || !a.failed || len(a.Accounts) != 5 || a.live {
 		t.Fatal("failed refresh replaced old data")
+	}
+}
+
+func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
+	for _, test := range []struct {
+		name                                string
+		used                                float64
+		old, loading, highContrast, missing bool
+		color                               string
+	}{
+		{name: "below warning", used: 79, color: "#217b5c"},
+		{name: "warning", used: 80, color: "#8b6015"},
+		{name: "at limit", used: 100, color: "#b43f4f"},
+		{name: "stale", used: 95, old: true, color: "#596172"},
+		{name: "refreshing", used: 95, loading: true, color: "#596172"},
+		{name: "high contrast", used: 95, highContrast: true},
+		{name: "missing", missing: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := testApp()
+			row := a.Accounts[0]
+			row.Usage.Windows = []Window{{ID: "window_360", Minutes: 360, Used: test.used}}
+			if test.old {
+				row.Usage.ObservedAt = testNow.Add(-11 * time.Minute)
+			}
+			if test.missing {
+				row.Usage = nil
+			}
+			a.Accounts = []Account{row}
+			a.selected = ""
+			a.loading = test.loading
+			prefs := ui.Preferences{HighContrast: test.highContrast, Accent: ui.Hex("#0066cc")}
+			tt := ui.NewTesterWith(a.View, 1100, 850, ui.TesterOptions{Preferences: prefs})
+			if test.missing {
+				if _, ok := tt.AccessByRole(ui.RoleProgress, ""); ok {
+					t.Fatal("missing reading fabricated a numerical meter")
+				}
+				_, ok := tt.Find("claude/main Unknown usage")
+				account, _ := tt.Access("claude / main")
+				if !ok || !strings.Contains(account.Description, "Unknown usage") || !tt.HasText("No reading") {
+					t.Fatal("missing reading lacks its unknown placeholder")
+				}
+				before := append([]byte(nil), tt.Image().Pix...)
+				tt.Advance(100 * time.Millisecond)
+				if !bytes.Equal(before, tt.Image().Pix) {
+					t.Fatal("unknown placeholder animates")
+				}
+				return
+			}
+			label := fmt.Sprintf("claude/main 6h0m %.0f%% used", test.used)
+			bounds, ok := tt.Find(label)
+			account, accountOK := tt.Access("claude / main")
+			if !ok || !accountOK || !strings.Contains(account.Description, fmt.Sprintf("6h0m %.0f%%", test.used)) {
+				t.Fatal("account does not expose its meter value", account)
+			}
+			if (test.old || test.loading) && !strings.Contains(account.Description, "Stale reading") {
+				t.Fatal("stale value lacks an explicit label")
+			}
+			want := ui.Hex("#000000")
+			if test.highContrast {
+				want = ui.LightTheme().WithPreferences(prefs).Text
+			} else {
+				want = ui.Hex(test.color)
+			}
+			x, y := int(bounds.X+bounds.W*.1), int(bounds.Y+bounds.H/2)
+			got := tt.Image().RGBAAt(x, y)
+			if math.Abs(float64(got.R)-float64(want.R)) > 1 || math.Abs(float64(got.G)-float64(want.G)) > 1 || math.Abs(float64(got.B)-float64(want.B)) > 1 {
+				t.Fatalf("meter color=%v want=%v", got, want)
+			}
+			tt.ClickAt(float32(x), float32(y))
+			if a.selected != "claude/main" || !tt.Focused("claude / main") {
+				t.Fatal("meter click did not select and focus its account")
+			}
+			detail, ok := tt.AccessByRole(ui.RoleProgress, label)
+			if !ok || detail.Now != test.used/100 || detail.Min != 0 || detail.Max != 1 || detail.Value != fmt.Sprintf("%.0f%% used", test.used) {
+				t.Fatalf("detail meter does not expose its numeric range: %+v", detail)
+			}
+		})
+	}
+}
+
+func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
+	a := testApp()
+	a.Accounts = a.Accounts[:1]
+	a.Accounts[0].Usage.Windows = append(a.Accounts[0].Usage.Windows, Window{ID: "window_360", Minutes: 360, Used: 45})
+	tt := ui.NewTester(a.View, 1100, 850)
+	count := 0
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleProgress {
+			count++
+		}
+	}
+	if count != 3 {
+		t.Fatalf("three detail windows should remain separate; meters=%d", count)
+	}
+	account, _ := tt.Access("claude / main")
+	for _, label := range []string{"claude/main 5h 16% used", "claude/main 7d 95% used", "claude/main 6h0m 45% used"} {
+		bounds, ok := tt.Find(label)
+		if !ok || bounds.X < account.Bounds.X || bounds.X+bounds.W > account.Bounds.X+account.Bounds.W {
+			t.Fatalf("list meter missing from its account row: %s", label)
+		}
+	}
+	if !strings.Contains(account.Description, "5h 16% · 7d 95% · 6h0m 45%") {
+		t.Fatal("account accessibility lost independent window values")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleProgress, "claude/main 6h0m 45% used"); !ok {
+		t.Fatal("nonstandard window was omitted")
 	}
 }

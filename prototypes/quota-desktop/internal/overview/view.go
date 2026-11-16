@@ -79,9 +79,9 @@ func (a *App) View(c *ui.Context) {
 
 func (a *App) list(c *ui.Context, now time.Time, wide bool) {
 	t := c.Theme()
-	pane := ui.Column(c).Gap(t.Space(3))
+	pane := ui.Column(c).Gap(t.Space(2))
 	if wide {
-		pane.Width(310).Shrink(0)
+		pane.Width(340).Shrink(0)
 	} else {
 		pane.FillWidth()
 	}
@@ -112,8 +112,12 @@ func (a *App) list(c *ui.Context, now time.Time, wide bool) {
 				ui.Text(c, row.Tool).Bold().TextColor(t.TextMuted).Margin(t.Space(2), 0, 0, 0)
 				last = row.Tool
 			}
+			description := row.Tool + " · " + a.summary(row, now)
+			if len(currentWindows(row, now)) == 0 {
+				description += " · " + a.text("unknown")
+			}
 			ui.Button(c.Key("account:"+row.key()), "").Label(row.Tool + " / " + row.Name).FillWidth().Selected(row.key() == a.selected).
-				Description(row.Tool + " · " + a.summary(row, now)).OnClick(func() { a.selected = row.key() }).Children(func() {
+				Description(description).OnClick(func() { a.selected = row.key() }).Children(func() {
 				ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 					ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
 						ui.Text(c, row.Name).Grow(1).Bold()
@@ -121,7 +125,7 @@ func (a *App) list(c *ui.Context, now time.Time, wide bool) {
 							ui.Text(c, a.text("active")).FontSize(t.Rem(.8))
 						}
 					})
-					ui.Text(c, a.summary(row, now)).FontSize(t.Rem(.85))
+					a.accountMeters(c, row, now)
 				})
 			})
 		}
@@ -140,7 +144,7 @@ func (a *App) summary(row Account, now time.Time) string {
 		}
 		out += fmt.Sprintf("%s %.0f%%", windowName(w), w.Used)
 	}
-	if stale(row, now) || a.loading || a.failed {
+	if a.readingStale(row, now) {
 		out += " · " + a.text("stale")
 	}
 	return out
@@ -175,7 +179,7 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 			ui.Text(c, a.text("noReadingHint")).TextColor(t.TextMuted)
 			return
 		}
-		if stale(row, now) || a.loading || a.failed {
+		if a.readingStale(row, now) {
 			ui.Text(c, a.text("stale")).TextColor(t.Warning).Bold()
 		}
 		if row.Usage.ObservedAt.IsZero() {
@@ -190,21 +194,12 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 		ui.Text(c, a.text(source)).TextColor(t.TextMuted)
 		for index, w := range windows {
 			ui.Column(c).Key(fmt.Sprintf("window:%d", index)).FillWidth().Gap(t.Space(2)).Padding(t.Space(4)).Radius(t.Radius).Background(t.Background).Children(func() {
-				color := t.Success
-				if w.Used >= 80 {
-					color = t.Warning
-				}
-				if w.Used >= 100 {
-					color = t.Danger
-				}
-				if c.Preferences().HighContrast {
-					color = t.Text
-				}
+				color := meterColor(c, w, a.readingStale(row, now))
 				ui.Row(c).FillWidth().Children(func() {
 					ui.Text(c, windowName(w)).Bold().Grow(1)
 					ui.Text(c, fmt.Sprintf("%.0f%% %s", w.Used, a.text("used"))).FontSize(t.Rem(1.4)).Bold().TextColor(color)
 				})
-				ui.Progress(c, w.Used/100).FillWidth().Label(fmt.Sprintf("%s %.0f%% %s", windowName(w), w.Used, a.text("used")))
+				a.meter(c, row, w, a.readingStale(row, now))
 				reset := a.text("resetUnknown")
 				if !w.ResetsAt.IsZero() {
 					reset = a.text("reset") + " " + duration(w.ResetsAt.Sub(now))

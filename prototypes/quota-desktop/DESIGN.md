@@ -9,6 +9,13 @@ reference, inspected at default-main revision
 and [palette](https://github.com/webkaz-labs/sobalink/blob/50e869360c4e505dcffe47cc891611a2ebb4a126/internal/uibrand/palette.json).
 This module does not import sobalink or its older MyGo dependency.
 
+Additional visual references are [CodexBar's compact overview](https://github.com/steipete/CodexBar/blob/main/docs/ui.md#menu-bar),
+[OpenUsage's provider dashboard](https://openusage.sh/), and
+[Usage Monitor for Claude's window meters](https://github.com/jens-duttke/usage-monitor-for-claude#reading-the-progress-bars).
+Apply compact labelled meters, overview-to-detail navigation and visible stale
+states to the available quota readings. Forecast charts and pace markers require
+their own data and interpretation; these references do not introduce them here.
+
 Use the current native APIs documented by MyGo:
 [views](https://mygo.run/docs/ui/views),
 [checked elements](https://mygo.run/docs/ui/migration),

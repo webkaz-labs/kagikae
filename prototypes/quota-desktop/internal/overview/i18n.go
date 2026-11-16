@@ -12,6 +12,7 @@ var messages = map[string][2]string{
 	"failure":       {"Refresh failed. Previous readings are stale. Retry when ready.", "更新に失敗しました。前回の記録を表示しています。再度お試しください。"},
 	"empty":         {"No accounts in this view.", "表示するアカウントがありません。"},
 	"select":        {"Select an account to inspect its windows.", "アカウントを選んで使用状況を確認できます。"},
+	"unknown":       {"Unknown usage", "使用率不明"},
 	"noReading":     {"No reading", "記録なし"},
 	"noReadingHint": {"A binding or missing reading does not establish available capacity.", "固定の内容や記録の有無から、残量は判断できません。"},
 	"stale":         {"Stale reading", "古い記録"},

@@ -19,7 +19,10 @@ go build -o /tmp/kagikae-quota-desktop .
 
 The default screen uses synthetic `main`/`side` accounts. It makes no account or
 credential reads. Select an account, filter by tool, use Tab and Enter/Space,
-and choose System/Light/Dark. Narrow windows stack the list above the details;
+and choose System/Light/Dark. Account rows show a separate duration, used
+percentage and meter for every window. Old readings use neutral meters with a
+stale label; missing readings show an empty outlined placeholder. Narrow windows
+stack the list above the details;
 scroll to reach all content. Closing the last window exits the app. Locale and
 theme choices are temporary and are not written to settings.
 
@@ -60,6 +63,8 @@ by [../../scripts/smoke-env.sh](../../scripts/smoke-env.sh).
 MyGo v0.9.1のネイティブUIを使う、独立したGoモジュールの試作です。
 通常起動では架空の`main`/`side`を表示します。`KAE_LANG=ja go run .`で
 日本語表示になります。テーマはシステム・ライト・ダークから選べます。
+一覧でも期間ごとの使用率を独立したメーターで確認できます。古い記録は
+ラベルと無彩色のメーターで示し、記録なしは空の枠で示します。
 狭い画面では一覧と詳細が縦に並び、スクロールして確認できます。
 最後のウィンドウを閉じると終了します。設定は保存しません。
 

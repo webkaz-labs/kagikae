@@ -54,21 +54,39 @@ func switchApp(t *testing.T, run runner.SwitchRun) *App {
 }
 
 func TestSwitchFixedContract(t *testing.T) {
+	for _, name := range []string{"-", "--", "--config", "--yes"} {
+		t.Run("refuse flag-like account "+name, func(t *testing.T) {
+			calls := 0
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				calls++
+				return runner.ReadResult{Stdout: []byte(switchReportJSON)}, nil
+			})
+			for _, preview := range []bool{false, true} {
+				for _, restart := range []bool{false, true} {
+					result := a.Switcher.execute(context.Background(), switchTarget{Tool: "codex", Account: name, Restart: restart}, preview)
+					if calls != 0 || result.Confirmed || result.Applied {
+						t.Fatal("flag-like account reached runner", name, preview, restart, calls)
+					}
+				}
+			}
+		})
+	}
+
 	for _, restart := range []bool{false, true} {
 		for _, preview := range []bool{false, true} {
 			root := t.TempDir()
 			binary := filepath.Join(root, "kae")
 			switcher, _ := NewSwitcher(binary, func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
-				want := []string{"use", "-s", "codex", "side"}
+				want := []string{"use", "-s", "--json"}
 				if preview {
 					want = append(want, "--dry-run")
 				}
-				want = append(want, "--json")
 				if restart {
 					want = append(want, "--yes")
 				} else {
 					want = append(want, "--no-restart")
 				}
+				want = append(want, "codex", "side")
 				if request.Binary != binary || request.Dir != root || !reflect.DeepEqual(request.Args, want) {
 					t.Fatalf("unexpected request %+v", request)
 				}
@@ -267,6 +285,30 @@ func TestSwitchPreviewInvalidationAndEligibility(t *testing.T) {
 		a.previewSwitch()
 		a.applySwitch()
 	}
+	for _, name := range []string{"-", "--", "--config", "--yes"} {
+		for _, japanese := range []bool{false, true} {
+			a.Japanese = japanese
+			row := Account{Tool: "codex", Name: name}
+			a.Accounts = []Account{row}
+			a.ManagementAccount = row.key()
+			target, eligible := a.switchTarget()
+			if eligible {
+				t.Fatal("flag-like name enabled UI", name)
+			}
+			a.switchPlan = &switchOutcome{Target: target, Preview: true, Confirmed: true}
+			a.previewSwitch()
+			a.applySwitch()
+			tt := ui.NewTester(a.ManagementView, 820, 650)
+			expected := "Switching is unavailable for this account name."
+			if japanese {
+				expected = "この名前での切替には対応していません。"
+			}
+			if !tt.HasText(expected) || tt.HasText(a.text("switchUnavailable")) || tt.HasText(a.text("switchPreview")) || tt.HasText(a.text("switchApply")) || a.switchApplying || a.switchPreviewing {
+				t.Fatal("rejected inventoried account was actionable or mislabelled", name, japanese)
+			}
+		}
+	}
+	a.Accounts = demo(testNow)
 	a.ManagementAccount = "codex/side"
 	a.live = false
 	a.previewSwitch()

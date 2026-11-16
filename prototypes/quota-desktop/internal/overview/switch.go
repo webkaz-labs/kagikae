@@ -48,21 +48,26 @@ func NewSwitcher(binary string, run runner.SwitchRun) (*Switcher, error) {
 	return &Switcher{binary: binary, run: run}, nil
 }
 
+// The CLI separates hyphen-leading tokens as flags, not account positionals.
+func (target switchTarget) eligible() bool {
+	return (target.Tool == "claude" || target.Tool == "codex") && len(target.Account) <= 64 && safeName.MatchString(target.Account) && !strings.HasPrefix(target.Account, "-")
+}
+
 func (s *Switcher) execute(ctx context.Context, target switchTarget, preview bool) switchOutcome {
 	result := switchOutcome{Target: target, Preview: preview}
-	if (target.Tool != "claude" && target.Tool != "codex") || len(target.Account) > 64 || !safeName.MatchString(target.Account) {
+	if !target.eligible() {
 		return result
 	}
-	args := []string{"use", "-s", target.Tool, target.Account}
+	args := []string{"use", "-s", "--json"}
 	if preview {
 		args = append(args, "--dry-run")
 	}
-	args = append(args, "--json")
 	if target.Restart {
 		args = append(args, "--yes")
 	} else {
 		args = append(args, "--no-restart")
 	}
+	args = append(args, target.Tool, target.Account)
 	raw, err := s.run(ctx, runner.ReadRequest{Binary: s.binary, Dir: filepath.Dir(s.binary), Args: args})
 	result.Warning = raw.Warning
 	if err != nil || ctx.Err() != nil || len(raw.Stdout) > 1<<20 {
@@ -127,8 +132,9 @@ func (a *App) switchTarget() (switchTarget, bool) {
 		return switchTarget{}, false
 	}
 	for _, row := range a.Accounts {
-		if row.key() == a.ManagementAccount && row.Tool == a.managementTool() && (row.Tool == "claude" || row.Tool == "codex") && len(row.Name) <= 64 && safeName.MatchString(row.Name) {
-			return switchTarget{Tool: row.Tool, Account: row.Name, Restart: a.switchRestart}, true
+		if row.key() == a.ManagementAccount && row.Tool == a.managementTool() {
+			target := switchTarget{Tool: row.Tool, Account: row.Name, Restart: a.switchRestart}
+			return target, target.eligible()
 		}
 	}
 	return switchTarget{}, false

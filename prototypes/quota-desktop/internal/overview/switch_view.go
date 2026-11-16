@@ -8,7 +8,11 @@ func (a *App) switchView(c *ui.Context) {
 	ui.Text(c, a.text("switchTitle")).Bold()
 	target, ok := a.switchTarget()
 	if !ok {
-		ui.Text(c, a.text("switchUnavailable")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		reason := "switchUnavailable"
+		if target.Tool == "claude" || target.Tool == "codex" {
+			reason = "switchNameUnsupported"
+		}
+		ui.Text(c, a.text(reason)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	}
 	if ok {
 		ui.Text(c, target.Tool+" / "+target.Account).Bold()

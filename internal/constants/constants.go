@@ -283,8 +283,13 @@ const (
 	// UsageOriginLocal / UsageOriginRemote are how a cache entry was filled.
 	// The listing reports UsageSourceCache for either once the file, not a
 	// fresh local read, is what answered.
-	UsageOriginLocal  = "local"
-	UsageOriginRemote = "remote"
+	UsageOriginLocal             = "local"
+	UsageOriginRemote            = "remote"
+	UsageDeliveryLocalFile       = "local_file"
+	UsageDeliveryCacheReplay     = "cache_replay"
+	UsageDeliveryRemoteResponse  = "remote_response"
+	UsageTimeBasisUnknown        = "unknown"
+	UsageTimeBasisClientResponse = "client_response"
 )
 
 // What the probe of a resident daemon observed, the `observed` field of a

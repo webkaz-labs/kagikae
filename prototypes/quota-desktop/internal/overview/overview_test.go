@@ -46,13 +46,13 @@ func TestLiveReadBoundary(t *testing.T) {
 		if !ok || time.Until(deadline) > 20*time.Second {
 			t.Fatal("missing bounded deadline")
 		}
-		return []byte(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","active":true,"usage":{"source":"cache","windows":[{"id":"window_360","minutes":360,"used_percent":45}]}}]}`), nil
+		return []byte(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","active":true,"usage":{"source":"cache","windows":[{"id":"window_360","minutes":360,"used_percent":45}]}},{"tool":"cursor","account":"main"}]}`), nil
 	})
 	if err != nil || calls != 0 {
 		t.Fatal("construction executed command", err)
 	}
 	rows, err := source(context.Background())
-	if err != nil || calls != 1 || len(rows) != 1 || windowName(rows[0].Usage.Windows[0]) != "6h0m" {
+	if err != nil || calls != 1 || len(rows) != 2 || rows[1].Tool != "cursor" || windowName(rows[0].Usage.Windows[0]) != "6h0m" {
 		t.Fatal(rows, err, calls)
 	}
 	for _, raw := range []string{`{"schema_version":2}`, `{"schema_version":1,"accounts":[{"tool":"claude","account":"token\nsecret"}]}`, `private credential payload`} {
@@ -83,11 +83,11 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 		t.Fatal(tt.Texts())
 	}
 	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("cursor-agent / main") {
+	if !tt.Focused("cursor / main") {
 		t.Fatal("Tab did not move to the next account")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if a.selected != "cursor-agent/main" || !tt.HasText("No reading") {
+	if a.selected != "cursor/main" || !tt.HasText("No reading") {
 		t.Fatal("Enter did not select focused account")
 	}
 	if err := tt.Click("claude"); err != nil {

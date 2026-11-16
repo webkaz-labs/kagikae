@@ -16,7 +16,7 @@ type Source func(context.Context) ([]Account, error)
 var (
 	errRead  = errors.New("account overview could not be read")
 	safeName = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,128}$`)
-	tools    = map[string]bool{"claude": true, "codex": true, "agy": true, "opencode": true, "cursor-agent": true, "copilot": true}
+	tools    = map[string]bool{"claude": true, "codex": true, "agy": true, "opencode": true, "cursor": true, "copilot": true}
 )
 
 func Live(binary string, run runner.Run) (Source, error) {

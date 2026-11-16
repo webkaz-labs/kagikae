@@ -39,7 +39,7 @@ func demo(now time.Time) []Account {
 		{Tool: "claude", Name: "side", Usage: read(22*time.Minute, 82, 41)},
 		{Tool: "codex", Name: "main", Active: true, Usage: read(time.Minute, 34, 62)},
 		{Tool: "codex", Name: "side", Usage: read(4*time.Minute, 100, 24)},
-		{Tool: "cursor-agent", Name: "main"},
+		{Tool: "cursor", Name: "main"},
 	}
 }
 

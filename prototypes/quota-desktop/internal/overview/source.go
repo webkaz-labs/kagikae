@@ -48,6 +48,9 @@ func decode(raw []byte) ([]Account, error) {
 			return nil, errRead
 		}
 		seen[a.key()] = true
+		if a.Credential != "" && a.Credential != "ok" && a.Credential != "expiring" && a.Credential != "stale" {
+			return nil, errRead
+		}
 		if a.Usage != nil && a.Usage.Source != "local" && a.Usage.Source != "cache" {
 			return nil, errRead
 		}

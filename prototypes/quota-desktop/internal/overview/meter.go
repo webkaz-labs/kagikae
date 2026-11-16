@@ -42,25 +42,72 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 	windows := currentWindows(row, now)
 	old := a.readingStale(row, now)
 	if len(windows) == 0 {
-		ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.TextMuted).Children(func() {
+		ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.TextMuted).Children(func() {
 			ui.Text(c, a.text("noReading")).FontSize(t.Rem(.85))
 			ui.Box(c).FillWidth().Height(t.Space(1.5)).Radius(t.Space(.75)).Background(ui.Transparent).Border(1, t.TextMuted).
 				Role(ui.RoleImage).Label(row.key() + " " + a.text("unknown")).Description(a.text("noReadingHint")).IgnoreInput(true)
 		})
 		return
 	}
-	if old {
-		ui.Text(c, a.text("stale")).FontSize(t.Rem(.8))
-	}
-	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Start).Gap(t.Space(1)).Children(func() {
 		for _, w := range windows {
-			ui.Column(c).Width(130).Grow(1).Gap(t.Space(1)).Padding(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.Text).Children(func() {
-				ui.Row(c).FillWidth().Gap(t.Space(1)).Children(func() {
-					ui.Text(c, windowName(w)).Grow(1).FontSize(t.Rem(.8))
-					ui.Text(c, fmt.Sprintf("%.0f%%", w.Used)).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
+			ui.Column(c).Width(90).Grow(1).Gap(t.Space(1)).Padding(t.Space(.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.Text).Children(func() {
+				header := ui.Row(c).FillWidth().Gap(t.Space(1))
+				if w.Used >= 100 {
+					header.Gap(t.Space(.5))
+				}
+				header.Children(func() {
+					heading := windowName(w)
+					size := t.Rem(.8)
+					if w.Used >= 100 {
+						heading += " " + a.text("resetHeading")
+						size = t.Rem(.75)
+					}
+					ui.Text(c, heading).Grow(1).FontSize(size)
+					if old && w.Used < 100 {
+						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).Shrink(0).TextColor(t.TextMuted).Description(a.text("stale"))
+					}
+					used := fmt.Sprintf("%.0f%%", w.Used)
+					if old && w.Used >= 100 {
+						used = a.text("previous") + used
+					}
+					ui.Text(c, used).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
 				})
-				a.meter(c, row, w, old)
+				if w.Used < 100 {
+					a.meter(c, row, w, old)
+				}
+				resetLabel := "reset"
+				if old {
+					resetLabel = "recordedReset"
+				}
+				if w.Used >= 100 {
+					ui.Row(c).FillWidth().Gap(t.Space(.25)).Description(a.resetDescription(w, now, old)).Children(func() {
+						if w.ResetsAt.IsZero() {
+							ui.Text(c, a.text("resetUnknown")).Bold().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+							return
+						}
+						ui.Text(c, duration(w.ResetsAt.Sub(now))).Bold().FontSize(t.Rem(.85)).Shrink(0).TextColor(meterColor(c, w, old))
+						ui.Text(c, "("+w.ResetsAt.Local().Format("1/2 15:04")+")").FontSize(t.Rem(.85)).Shrink(0).TextColor(t.TextMuted)
+					})
+				} else {
+					reset := a.text("resetUnknown")
+					if !w.ResetsAt.IsZero() {
+						reset = a.text(resetLabel) + " " + duration(w.ResetsAt.Sub(now))
+					}
+					ui.Text(c, reset).FontSize(t.Rem(.65)).TextColor(t.TextMuted).Description(a.resetDescription(w, now, old))
+				}
 			})
 		}
 	})
+}
+
+func (a *App) resetDescription(w Window, now time.Time, old bool) string {
+	if w.ResetsAt.IsZero() {
+		return a.text("resetUnknown")
+	}
+	label := "reset"
+	if old {
+		label = "recordedReset"
+	}
+	return a.text(label) + " " + duration(w.ResetsAt.Sub(now)) + "; " + w.ResetsAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
 }

@@ -39,6 +39,15 @@ func TestRunnerProcess(t *testing.T) {
 		return
 	}
 	switch args[len(args)-1] {
+	case "warning":
+		fmt.Fprint(os.Stdout, "safe output")
+		fmt.Fprint(os.Stderr, "token=private diagnostic")
+	case "cwd":
+		dir, err := os.Getwd()
+		if err != nil {
+			os.Exit(2)
+		}
+		fmt.Fprint(os.Stdout, dir)
 	case "small":
 		fmt.Fprint(os.Stdout, "safe output")
 	case "large":
@@ -48,4 +57,45 @@ func TestRunnerProcess(t *testing.T) {
 		os.Exit(1)
 	}
 	os.Exit(0)
+}
+
+func TestReadCommandContextAndWarning(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"} {
+		t.Setenv(name, dir)
+	}
+	for _, test := range []struct {
+		name          string
+		warning, fail bool
+		code          int
+	}{{"warning", true, false, 0}, {"cwd", false, false, 0}, {"failure", true, true, 1}, {"large", false, true, 0}, {"cancel", false, true, -1}} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if test.name == "cancel" {
+				cancel()
+			}
+			result, err := ReadCommand(ctx, ReadRequest{Binary: exe, Dir: dir, Args: []string{"-test.run=^TestRunnerProcess$", "--", "quota-runner", test.name}})
+			if (err != nil) != test.fail || result.Warning != test.warning || result.ExitCode != test.code {
+				t.Fatalf("unexpected safe result: warning=%v code=%d err=%v", result.Warning, result.ExitCode, err)
+			}
+			if test.fail {
+				if err != ErrRead || result.Stdout != nil {
+					t.Fatal("unsafe failure output")
+				}
+				return
+			}
+			want := "safe output"
+			if test.name == "cwd" {
+				want = dir
+			}
+			if string(result.Stdout) != want {
+				t.Fatal("cwd or stdout was not preserved")
+			}
+		})
+	}
 }

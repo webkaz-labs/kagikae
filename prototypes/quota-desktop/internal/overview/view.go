@@ -11,97 +11,111 @@ func (a *App) View(c *ui.Context) {
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
 	t := c.Theme()
 	now := a.Now()
-	c.After(time.Minute)
+	if !c.WindowHidden() {
+		c.After(time.Minute)
+	}
 	lang, font := "en", ""
 	if a.Japanese {
 		lang = "ja"
 		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
 	}
 	c.OnShortcut(ui.Cmd, ui.KeyR, func() { a.refresh(a.live) })
+	c.OnShortcut(0, ui.KeyEscape, func() {
+		if a.detailOpen {
+			a.back()
+		} else if a.Dismiss != nil {
+			a.Dismiss()
+		}
+	})
 	ui.Column(c).Fill().Lang(lang).Font(font).TextColor(t.Text).Background(t.Background).Children(func() {
-		ui.Row(c).FillWidth().Wrap().Padding(t.Space(5), t.Space(6)).Gap(t.Space(4)).Background(t.Surface).Children(func() {
-			ui.Column(c).Grow(1).Gap(t.Space(1)).Children(func() {
-				ui.Text(c, "kagikae").FontSize(t.Rem(1.6)).Bold()
-				ui.Text(c, a.text("title")).FontSize(t.Rem(1.05)).TextColor(t.TextMuted)
-			})
-			ui.Segmented(c.Key("theme"), &a.ThemeIndex, a.text("system"), a.text("light"), a.text("dark")).Label(a.text("theme")).OnChange(func() {
-				if a.ThemeChanged != nil {
-					a.ThemeChanged(a.ThemeIndex)
+		ui.Row(c).FillWidth().Wrap().Padding(t.Space(2)).Gap(t.Space(1.5)).Children(func() {
+			ui.Icon(c, actionIcons["mark"]).Size(18, 18).TextColor(t.Accent).AccessHidden(true)
+			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
+			ui.Toolbar(c, func() {
+				if a.detailOpen {
+					actionButton(c.Key("back"), "back", a.text("back"), false).FocusBind(&a.focusTarget, "back").OnClick(a.back)
 				}
-			})
+				manage := actionButton(c.Key("manage"), "manage", a.text("manageAction"), false).Disabled(!a.managementEnabled()).OnClick(a.requestManagement)
+				if !a.managementEnabled() {
+					manage.Description(a.text("managementUnconnected"))
+				}
+				actionButton(c.Key("settings"), "settings", a.text("theme"), false).Menu(a.settingsMenu)
+				if a.Dismiss != nil {
+					actionButton(c.Key("hide"), "close", a.text("hide"), false).OnClick(a.Dismiss)
+				}
+			}).Label(a.text("actions"))
 		})
-		ui.Scroll(c.Key("page")).Grow(1).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Padding(t.Space(6)).Gap(t.Space(5)).Children(func() {
-				ui.Row(c).FillWidth().Wrap().Gap(t.Space(3)).Children(func() {
-					ui.Column(c).Grow(1).Gap(t.Space(1)).Children(func() {
-						ui.Text(c, a.text("subtitle")).FontSize(t.Rem(1.1)).Bold()
-						key := "demo"
-						if a.live {
-							key = "live"
-						}
-						ui.Text(c, a.text(key)).TextColor(t.TextMuted)
-					})
-					key := "refresh"
-					if a.live {
-						key = "refreshLive"
-					}
-					ui.Button(c.Key("refresh"), a.text(key)).Disabled(a.loading).OnClick(func() { a.refresh(a.live) })
-					if !a.live && a.LiveSource != nil {
-						ui.Button(c.Key("live"), a.text("liveAction")).Disabled(a.loading).OnClick(func() { a.refresh(true) })
-					}
-				})
-				if a.LiveSource != nil {
-					ui.Text(c, a.text("cacheHint")).TextColor(t.TextMuted).FontSize(t.Rem(.85))
-				}
-				if a.loading {
-					ui.Text(c, a.text("loading")).TextColor(t.Warning).Role(ui.RoleStatus)
-				}
-				if a.failed {
-					ui.Text(c, a.text("failure")).TextColor(t.Danger).Role(ui.RoleAlert)
-				}
-				ui.Text(c, a.text("legend")).TextColor(t.TextMuted).FontSize(t.Rem(.9))
-				width, _ := c.Size()
-				var body ui.Element
-				if width < 760 {
-					body = ui.Column(c).FillWidth().Gap(t.Space(5))
-				} else {
-					body = ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(5))
-				}
-				body.Children(func() {
-					a.list(c, now, width >= 760)
-					a.detail(c, now)
-				})
-				ui.Text(c, a.text("independent")).TextColor(t.TextMuted).FontSize(t.Rem(.9))
-			})
+		ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(2)).Children(func() {
+			status := "demoCompact"
+			if a.live {
+				status = "liveCompact"
+			}
+			ui.Text(c, a.text(status)+" / "+a.text("usedCompact")).Grow(1).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			refreshName := "refresh"
+			if a.live {
+				refreshName = "refreshLive"
+			}
+			actionButton(c.Key("refresh"), "refresh", a.text("refreshCompact"), true).Label(a.text(refreshName)).Disabled(a.loading).Description(a.text("cacheHint")).OnClick(func() { a.refresh(a.live) })
+			if !a.live && (a.LiveSource != nil || a.Reader != nil) {
+				actionButton(c.Key("live"), "refresh", a.text("readCompact"), true).Disabled(a.loading).Description(a.text("cacheHint")).OnClick(func() { a.refresh(true) })
+			}
 		})
+		if a.loading {
+			ui.Text(c, a.text("loading")).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning).Role(ui.RoleStatus)
+		}
+		if a.accountPartial && a.live {
+			ui.Text(c, a.text("partial")).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning)
+		}
+		if a.failed {
+			ui.Text(c, a.text("failure")).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Danger).Role(ui.RoleAlert)
+		}
+		a.filters(c)
+		ui.Scroll(c.Key("accounts")).TrackScroll(&a.listScroll).Grow(1).FillWidth().Children(func() {
+			ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).Children(func() { a.list(c, now) })
+		})
+		if a.LiveSource != nil || a.Reader != nil {
+			ui.Text(c, a.text("cacheCompact")).Padding(t.Space(1), t.Space(2)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		}
 	})
 }
 
-func (a *App) list(c *ui.Context, now time.Time, wide bool) {
+func (a *App) filters(c *ui.Context) {
 	t := c.Theme()
-	pane := ui.Column(c).Gap(t.Space(2))
-	if wide {
-		pane.Width(340).Shrink(0)
-	} else {
-		pane.FillWidth()
-	}
-	pane.Children(func() {
-		ui.Text(c, a.text("accounts")).Bold().FontSize(t.Rem(1.15))
-		ui.Row(c).Wrap().Gap(t.Space(1)).Label(a.text("filter")).Children(func() {
-			filters := []string{""}
-			for _, row := range visible(a.Accounts, "") {
-				if filters[len(filters)-1] != row.Tool {
-					filters = append(filters, row.Tool)
-				}
+	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Label(a.text("filter")).Children(func() {
+		filters := []string{""}
+		for _, row := range visible(a.Accounts, "") {
+			if filters[len(filters)-1] != row.Tool {
+				filters = append(filters, row.Tool)
 			}
-			for _, tool := range filters {
-				label := tool
-				if tool == "" {
-					label = a.text("all")
-				}
-				ui.Button(c.Key("filter:"+tool), label).Selected(a.filter == tool).OnClick(func() { a.chooseFilter(tool) })
+		}
+		for _, tool := range filters {
+			label := tool
+			if tool == "" {
+				label = a.text("allCompact")
 			}
-		})
+			button := ui.ButtonBase(c.Key("filter:"+tool)).Label(label).FontSize(t.Rem(.8)).Padding(t.Space(1), t.Space(2)).Radius(t.Radius).AccessSelected(a.filter == tool).OnClick(func() { a.chooseFilter(tool) }).Children(func() {
+				ui.Row(c).Gap(t.Space(1)).Children(func() {
+					if providerIcons[tool][0] != nil {
+						// Keep the existing text-driven tab height while centering the14DIP mark.
+						ui.Box(c).Width(14).Height(0).AccessHidden(true).Children(func() {
+							ui.Box(c).Size(14, 14).Absolute().Top(-7).Children(func() { providerMark(c, tool, 14) })
+						})
+					}
+					ui.Text(c, label)
+				})
+			})
+			if a.filter == tool {
+				button.Background(t.SurfaceHover).TextColor(t.Accent)
+			} else {
+				button.TextColor(t.TextMuted)
+			}
+		}
+	})
+}
+
+func (a *App) list(c *ui.Context, now time.Time) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 		rows := visible(a.Accounts, a.filter)
 		if len(rows) == 0 {
 			ui.Text(c, a.text("empty")).TextColor(t.TextMuted)
@@ -109,25 +123,51 @@ func (a *App) list(c *ui.Context, now time.Time, wide bool) {
 		last := ""
 		for _, row := range rows {
 			if row.Tool != last {
-				ui.Text(c, row.Tool).Bold().TextColor(t.TextMuted).Margin(t.Space(2), 0, 0, 0)
+				toolIdentity(c, row.Tool)
 				last = row.Tool
 			}
 			description := row.Tool + " · " + a.summary(row, now)
+			if row.Active {
+				description += " · " + a.text("globalRecorded") + " / " + a.text("active")
+			}
+			if a.live {
+				description += " · " + a.text("authSnapshot")
+			}
+			if badge := a.authBadge(row); badge != "" {
+				description += " · " + badge
+			}
+			for _, window := range currentWindows(row, now) {
+				description += " · " + windowName(window) + " " + a.resetDescription(window, now, a.readingStale(row, now))
+			}
 			if len(currentWindows(row, now)) == 0 {
 				description += " · " + a.text("unknown")
 			}
-			ui.Button(c.Key("account:"+row.key()), "").Label(row.Tool + " / " + row.Name).FillWidth().Selected(row.key() == a.selected).
-				Description(description).OnClick(func() { a.selected = row.key() }).Children(func() {
-				ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
-					ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
-						ui.Text(c, row.Name).Grow(1).Bold()
+			button := ui.ButtonBase(c.Key("account:"+row.key())).Label(row.Tool+" / "+row.Name).FillWidth().Padding(t.Space(1), t.Space(2)).Radius(t.Radius).AccessSelected(row.key() == a.selected).
+				FocusBind(&a.focusTarget, "account:"+row.key()).Description(description).OnClick(func() { a.openDetail(row.key()) }).Children(func() {
+				ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
+					ui.Column(c).Width(80).Shrink(0).Gap(t.Space(.5)).Children(func() {
+						ui.Row(c).Gap(t.Space(.75)).Children(func() {
+							if row.Active {
+								ui.Box(c).Size(5, 5).Radius(2.5).Background(t.Accent).AccessHidden(true)
+							}
+							ui.Text(c, row.Name).Bold().FontSize(t.Rem(.9))
+						})
+						if badge := a.authBadge(row); badge != "" {
+							ui.Text(c, badge).FontSize(t.Rem(.65)).TextColor(t.Warning)
+						}
 						if row.Active {
-							ui.Text(c, a.text("active")).FontSize(t.Rem(.8))
+							ui.Text(c, a.text("activeCompact")).FontSize(t.Rem(.7)).Description(a.text("active"))
 						}
 					})
-					a.accountMeters(c, row, now)
+					ui.Column(c).Grow(1).Children(func() { a.accountMeters(c, row, now) })
 				})
 			})
+			if row.key() == a.selected {
+				button.Background(t.SurfaceHover)
+			}
+			if a.detailOpen && row.key() == a.selected {
+				a.detail(c, now)
+			}
 		}
 	})
 }
@@ -152,60 +192,48 @@ func (a *App) summary(row Account, now time.Time) string {
 
 func (a *App) detail(c *ui.Context, now time.Time) {
 	t := c.Theme()
-	var selected *Account
-	for _, row := range visible(a.Accounts, a.filter) {
-		if row.key() == a.selected {
-			copy := row
-			selected = &copy
+	var row *Account
+	for _, account := range a.Accounts {
+		if account.key() == a.selected {
+			copy := account
+			row = &copy
 			break
 		}
 	}
-	ui.Column(c).Grow(1).FillWidth().Padding(t.Space(5)).Gap(t.Space(4)).Radius(t.Radius * 2).Background(t.Surface).Children(func() {
-		if selected == nil {
-			ui.Text(c, a.text("select"))
-			return
-		}
-		row := *selected
-		ui.Text(c, a.text("details")).TextColor(t.TextMuted)
-		ui.Text(c, row.Tool+" / "+row.Name).Bold().FontSize(t.Rem(1.6))
-		status := "inactive"
-		if row.Active {
-			status = "active"
-		}
-		ui.Text(c, a.text(status)).TextColor(t.TextMuted)
-		windows := currentWindows(row, now)
-		if len(windows) == 0 {
-			ui.Text(c, a.text("noReading")).Bold()
-			ui.Text(c, a.text("noReadingHint")).TextColor(t.TextMuted)
-			return
-		}
-		if a.readingStale(row, now) {
-			ui.Text(c, a.text("stale")).TextColor(t.Warning).Bold()
-		}
-		if row.Usage.ObservedAt.IsZero() {
-			ui.Text(c, a.text("ageUnknown")).TextColor(t.TextMuted)
+	if row == nil {
+		return
+	}
+	ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1.5)).Background(t.Surface).Radius(t.Radius).Children(func() {
+		ui.Text(c, a.text("details")+": "+row.key()).Bold().FontSize(t.Rem(.85))
+		if row.Usage != nil && len(currentWindows(*row, now)) > 0 {
+			source := "sourceCache"
+			if row.Usage.Source == "local" {
+				source = "sourceLocal"
+			}
+			ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			age := a.text("ageUnknown")
+			if !row.Usage.ObservedAt.IsZero() {
+				age = a.text("age") + ": " + duration(now.Sub(row.Usage.ObservedAt))
+			}
+			ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			if a.readingStale(*row, now) {
+				ui.Text(c, a.text("stale")).FontSize(t.Rem(.8)).TextColor(t.Warning)
+			}
 		} else {
-			ui.Text(c, a.text("age")+": "+duration(now.Sub(row.Usage.ObservedAt))).TextColor(t.TextMuted)
+			ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
-		source := "sourceCache"
-		if row.Usage.Source == "local" {
-			source = "sourceLocal"
+		if a.live {
+			ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(*row)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			if !a.accountObservedAt.IsZero() {
+				ui.Text(c, a.text("observed")+": "+a.accountObservedAt.Format(time.RFC3339)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+			if !row.ReloginBy.IsZero() {
+				ui.Text(c, a.text("reloginBy")+": "+row.ReloginBy.Format(time.RFC3339)).FontSize(t.Rem(.8))
+			}
+			if a.Reader == nil {
+				ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
+			}
 		}
-		ui.Text(c, a.text(source)).TextColor(t.TextMuted)
-		for index, w := range windows {
-			ui.Column(c).Key(fmt.Sprintf("window:%d", index)).FillWidth().Gap(t.Space(2)).Padding(t.Space(4)).Radius(t.Radius).Background(t.Background).Children(func() {
-				color := meterColor(c, w, a.readingStale(row, now))
-				ui.Row(c).FillWidth().Children(func() {
-					ui.Text(c, windowName(w)).Bold().Grow(1)
-					ui.Text(c, fmt.Sprintf("%.0f%% %s", w.Used, a.text("used"))).FontSize(t.Rem(1.4)).Bold().TextColor(color)
-				})
-				a.meter(c, row, w, a.readingStale(row, now))
-				reset := a.text("resetUnknown")
-				if !w.ResetsAt.IsZero() {
-					reset = a.text("reset") + " " + duration(w.ResetsAt.Sub(now))
-				}
-				ui.Text(c, reset).TextColor(t.TextMuted)
-			})
-		}
+		actionButton(c.Key("detail-manage"), "manage", a.text("manageAction"), true).Disabled(!a.managementEnabled()).OnClick(a.requestManagement)
 	})
 }

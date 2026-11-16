@@ -3,37 +3,66 @@ package overview
 import (
 	"context"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 type App struct {
-	Japanese     bool
-	Accounts     []Account
-	Now          func() time.Time
-	ThemeChanged func(int)
-	Publish      func(func())
-	LiveSource   Source
-	DemoSource   Source
-	ThemeIndex   int
-	filter       string
-	selected     string
-	loading      bool
-	failed       bool
-	live         bool
-	cancel       context.CancelFunc
+	Japanese             bool
+	Accounts             []Account
+	Now                  func() time.Time
+	ThemeChanged         func(int)
+	Dismiss              func()
+	Manage               func(string)
+	ManagementAccount    string
+	ManagementTool       string
+	managementCLI        bool
+	fixture              managementFixture
+	Reader               *Reader
+	accountPartial       bool
+	accountObservedAt    time.Time
+	Project              string
+	management           *managementResult
+	managementLoading    bool
+	managementCancel     context.CancelFunc
+	managementGeneration uint64
+	closed               bool
+	detailOpen           bool
+	focusTarget          string
+	listScroll           ui.ScrollState
+	Publish              func(func())
+	LiveSource           Source
+	DemoSource           Source
+	ThemeIndex           int
+	filter               string
+	selected             string
+	loading              bool
+	failed               bool
+	live                 bool
+	cancel               context.CancelFunc
 }
 
 func New(japanese bool) *App {
 	a := &App{Japanese: japanese, Now: time.Now}
 	a.Accounts = demo(a.Now())
+	a.fixture = demoManagement(a.Now())
 	a.selected = a.Accounts[0].key()
 	a.DemoSource = func(context.Context) ([]Account, error) { return demo(a.Now()), nil }
 	return a
 }
 
 func (a *App) Close() {
+	a.closed = true
+	a.CloseOverview()
+	a.CloseManagement()
+}
+
+func (a *App) CloseOverview() {
 	if a.cancel != nil {
 		a.cancel()
+		a.cancel = nil
 	}
+	a.loading = false
 }
 func (a *App) chooseFilter(tool string) { a.filter = tool; a.reconcile() }
 func (a *App) reconcile() {
@@ -43,6 +72,7 @@ func (a *App) reconcile() {
 			return
 		}
 	}
+	a.detailOpen = false
 	a.selected = ""
 	if len(rows) > 0 {
 		a.selected = rows[0].key()
@@ -50,34 +80,152 @@ func (a *App) reconcile() {
 }
 
 func (a *App) refresh(live bool) {
-	if a.loading || a.Publish == nil {
+	if !live && (a.live || a.managementCLI) {
+		a.CloseOverview()
+		a.CloseManagement()
+		a.management = nil
+		a.managementCLI = false
+	}
+	if a.closed || a.loading || a.Publish == nil {
 		return
 	}
 	source := a.DemoSource
 	if live {
 		source = a.LiveSource
 	}
-	if source == nil {
+	if source == nil && !(live && a.Reader != nil) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.loading = true
 	a.failed = false
+	reader, publish := a.Reader, a.Publish
 	go func() {
-		rows, err := source(ctx)
-		a.Publish(func() {
-			if ctx.Err() != nil {
+		var rows []Account
+		var err error
+		partial := false
+		if live && reader != nil {
+			result, readErr := reader.accounts(ctx)
+			rows, err, partial = result.accounts, readErr, result.partial
+		} else {
+			rows, err = source(ctx)
+		}
+		publish(func() {
+			if a.closed || ctx.Err() != nil {
 				return
 			}
 			a.loading = false
 			a.failed = err != nil
 			if err == nil {
+				a.CloseManagement()
+				a.management = nil
+				a.accountPartial = partial
+				a.accountObservedAt = a.Now()
 				a.Accounts = rows
 				a.live = live
+				a.managementCLI = live
 				a.reconcile()
 			}
 			cancel()
 		})
 	}()
+}
+
+func (a *App) openDetail(key string) {
+	if a.detailOpen && a.selected == key {
+		a.back()
+		return
+	}
+	a.selected = key
+	a.detailOpen = true
+	a.focusTarget = "back"
+}
+func (a *App) back() { a.detailOpen = false; a.focusTarget = "account:" + a.selected }
+
+func (a *App) CloseManagement() {
+	a.managementGeneration++
+	if a.managementCancel != nil {
+		a.managementCancel()
+		a.managementCancel = nil
+	}
+	a.managementLoading = false
+}
+
+func (a *App) managementScope() managementScope {
+	account := ""
+	if a.live {
+		for _, row := range a.Accounts {
+			if row.key() == a.ManagementAccount && row.Tool == a.managementTool() {
+				account = row.key()
+				break
+			}
+		}
+	}
+	project := ""
+	if absolutePath(a.Project) {
+		project = a.Project
+	}
+	return managementScope{Account: account, Tool: a.managementTool(), Project: project}
+}
+
+func (a *App) managementTool() string {
+	if a.ManagementTool != "" {
+		return a.ManagementTool
+	}
+	for _, row := range a.Accounts {
+		if row.key() == a.ManagementAccount {
+			return row.Tool
+		}
+	}
+	return ""
+}
+
+func (a *App) SetManagementAccount(key string) {
+	if a.ManagementAccount != key || a.ManagementTool != "" {
+		a.CloseManagement()
+		a.ManagementAccount = key
+		a.ManagementTool = ""
+	}
+}
+
+func (a *App) setProject(path string) {
+	if a.Project != path {
+		a.CloseManagement()
+		a.Project = path
+	}
+}
+
+func (a *App) readManagement() {
+	if a.closed || a.Reader == nil || a.Publish == nil {
+		return
+	}
+	a.CloseManagement()
+	a.managementCLI = true
+	scope := a.managementScope()
+	ctx, cancel := context.WithCancel(context.Background())
+	a.managementCancel = cancel
+	a.managementLoading = true
+	generation := a.managementGeneration
+	reader, publish := a.Reader, a.Publish
+	go func() {
+		result := reader.management(ctx, scope)
+		publish(func() {
+			if a.closed || ctx.Err() != nil || generation != a.managementGeneration || scope != a.managementScope() || !a.managementIsCLI() {
+				return
+			}
+			result.ObservedAt = a.Now()
+			a.management = &result
+			a.managementLoading = false
+			cancel()
+		})
+	}()
+}
+
+func (a *App) managementIsCLI() bool { return a.live || a.managementCLI }
+func (a *App) setManagementTool(tool string) {
+	if tools[tool] && a.managementTool() != tool {
+		a.CloseManagement()
+		a.ManagementTool = tool
+	}
 }

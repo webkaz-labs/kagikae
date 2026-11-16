@@ -1,0 +1,141 @@
+package overview
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func (a *App) liveManagementView(c *ui.Context, selected Account) {
+	t := c.Theme()
+	if a.Reader == nil {
+		ui.Text(c, a.text("managementUnconnected")).Padding(t.Space(4))
+		return
+	}
+	ui.Scroll(c.Key("management-read-content")).Grow(1).FillWidth().Children(func() {
+		ui.Column(c).FillWidth().Padding(t.Space(4)).Gap(t.Space(3)).Children(func() {
+			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+				for _, tool := range []string{"claude", "codex"} {
+					ui.Button(c.Key("management-tool:"+tool), tool).Selected(a.managementTool() == tool).OnClick(func() { a.setManagementTool(tool) })
+				}
+			})
+			toolIdentity(c, a.managementTool())
+			if !a.live || selected.Tool == "" || selected.Tool != a.managementTool() {
+				ui.Text(c, a.text("accountNotRead")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+			} else {
+				ui.Text(c, selected.Name).Bold()
+				if selected.Active {
+					ui.Text(c, a.text("active")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+				}
+				ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(selected)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+				if !selected.ReloginBy.IsZero() {
+					ui.Text(c, a.text("reloginBy")+": "+selected.ReloginBy.Format(time.RFC3339)).FontSize(t.Rem(.85))
+				}
+				if !a.accountObservedAt.IsZero() {
+					ui.Text(c, a.text("observed")+": "+a.accountObservedAt.Format(time.RFC3339)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				}
+			}
+			ui.Text(c, a.text("projectHint")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+			project := a.Project
+			ui.TextInput(c.Key("project-path"), &project).Label(a.text("project")).Placeholder("/code/side-project").FillWidth().OnChange(func() { a.setProject(project) })
+			if a.Project != "" && !absolutePath(a.Project) {
+				ui.Text(c, a.text("pathInvalid")).TextColor(t.Warning)
+			}
+			actionButton(c.Key("management-read"), "refresh", a.text("readManagement"), true).Disabled(a.managementLoading).OnClick(a.readManagement)
+			if a.managementLoading {
+				ui.Text(c, a.text("readingManagement")).Role(ui.RoleStatus)
+			}
+			result := a.management
+			if result == nil {
+				ui.Text(c, a.text("notRead")).TextColor(t.TextMuted)
+				ui.Text(c, a.text("readOnlyLimits")).FontSize(t.Rem(.85))
+				return
+			}
+			ui.Divider(c)
+			scopeLabel := result.Scope.Tool
+			if result.Scope.Account != "" {
+				scopeLabel += " / " + result.Scope.Account
+			}
+			if result.Scope.Project != "" {
+				scopeLabel += " / " + result.Scope.Project
+			}
+			ui.Text(c, a.text("resultScope")+": "+scopeLabel).Bold().FontSize(t.Rem(.85))
+			ui.Text(c, a.text("observed")+": "+result.ObservedAt.Format(time.RFC3339)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			if result.Scope != a.managementScope() {
+				ui.Text(c, a.text("oldScope")).FontSize(t.Rem(.85)).TextColor(t.Warning)
+			}
+			a.groupState(c, "projectBindings", result.PinsState)
+			for _, pin := range result.Pins {
+				ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(2)).Background(t.Surface).Radius(t.Radius).Children(func() {
+					ui.Text(c, pin.Directory).Bold()
+					bindingLabel := pin.Mode
+					if pin.Profile != "" {
+						bindingLabel += " / " + pin.Profile
+					}
+					ui.Text(c, bindingLabel).FontSize(t.Rem(.85))
+					keys := make([]string, 0, len(pin.Accounts))
+					for tool := range pin.Accounts {
+						keys = append(keys, tool)
+					}
+					sort.Strings(keys)
+					for _, tool := range keys {
+						ui.Text(c, tool+" / "+pin.Accounts[tool]).FontSize(t.Rem(.85))
+						if path := pin.Stores[tool]; path != "" {
+							ui.Text(c, path).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+						}
+					}
+					ui.Text(c, a.text("storeUninspected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+					ui.Button(c.Key("project:"+pin.Directory), a.text("chooseProject")).OnClick(func() { a.setProject(pin.Directory) })
+				})
+			}
+			if len(result.Pins) == 0 && result.PinsState != "unavailable" {
+				ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
+			}
+			a.groupState(c, "directories", result.PlacesState)
+			a.placeRows(c, result.Places)
+			if len(result.Places) == 0 && (result.PlacesState == "available" || result.PlacesState == "partial") {
+				ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
+			}
+			ui.Text(c, a.text("inventoryContext")+": "+result.InventoryDir).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			a.groupState(c, "settingsLocation", result.KaeState)
+			a.placeRows(c, result.Kae)
+			if len(result.Kae) == 0 && (result.KaeState == "available" || result.KaeState == "partial") {
+				ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
+			}
+			ui.Text(c, a.text("readOnlyLimits")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		})
+	})
+}
+
+func (a *App) groupState(c *ui.Context, label, state string) {
+	ui.Divider(c)
+	ui.Text(c, a.text(label)).Bold()
+	color := c.Theme().TextMuted
+	if state == "partial" || state == "unavailable" {
+		color = c.Theme().Warning
+	}
+	ui.Text(c, a.text(state)).FontSize(c.Theme().Rem(.85)).TextColor(color)
+}
+
+func (a *App) placeRows(c *ui.Context, rows []place) {
+	t := c.Theme()
+	for _, row := range rows {
+		ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Background(t.Surface).Radius(t.Radius).Children(func() {
+			ui.Text(c, row.Group+" / "+row.Kind).Bold().FontSize(t.Rem(.85))
+			ui.Text(c, row.Path).FontSize(t.Rem(.85))
+			exists := "missing"
+			if row.Exists {
+				exists = "exists"
+			}
+			effect := "notInEffect"
+			if row.InEffect {
+				effect = "inEffect"
+			}
+			ui.Text(c, a.text(exists)+" / "+a.text(effect)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			ui.Text(c, strings.TrimSpace(fmt.Sprintf("%s %s %s %s", row.Source, row.Mode, row.Account, strings.Join(row.Applies, ", ")))).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		})
+	}
+}

@@ -190,6 +190,7 @@ kae unpin               # 現在のディレクトリの固定を解除
 `kae ls claude` のように対象を 1 つ指定でき、パスは次のように取り出せます。
 
 ```bash
+kae ls claude --places-only --json              # 場所のみ。アカウントや利用量は取得しない
 cd "$(kae ls claude --current)"                  # ここで claude が使うユーザーレベル
 cd "$(kae ls codex --current --project --root)"  # .codex/ を持つ最も近いプロジェクト
 kae ls claude --at 2                             # kae ls claude の 2 番目の場所

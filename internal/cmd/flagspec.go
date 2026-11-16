@@ -59,6 +59,7 @@ func parseFullCommand(name string, flags []string) (commonOpts, bool) {
 
 func registerLsFlags(fs *flag.FlagSet, f *lsFlags) {
 	fs.BoolVar(&f.pins, "pins", false, "list every directory bound with kae pin (alias of kae ls pin)")
+	fs.BoolVar(&f.placesOnly, "places-only", false, "list a tool's places without account or subscription readings")
 	registerFullFlag(fs, &f.full)
 	fs.BoolVar(&f.current, "current", false, "print the current place's path for the target")
 	registerPlaceFlags(fs, f)

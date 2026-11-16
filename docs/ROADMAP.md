@@ -117,6 +117,24 @@ writer. Compare light/dark themes, Japanese/English, narrow layouts and keyboard
 navigation before deciding whether to ship it. Native window acceptance remains
 separate from headless rendering and unit tests.
 
+### Native management sequence
+
+The first parallel slices are a synthetic native design iteration and the
+places-only tool projection in [CLI.md](CLI.md) § kae ls Semantics. The design
+iteration compares the compact panel with useful account/binding/place details
+in a separate management window. The CLI projection keeps directory browsing
+separate from account and subscription reads. Both slices require their own
+validation and review before integration.
+
+After those slices, connect the read-only views and existing credential-health
+fields. Follow with explicit global-versus-directory action planning; pin changes
+need a machine-readable plan/result contract before native mutation integration.
+Usage history/forecasting and ACP activity are later independent slices: history
+collection/storage and actual agent connections require their own defined scope.
+ACP context usage is not subscription capacity, and an active account record is
+not evidence of a running session's login. No automatic collection or agent
+launch is selected by this sequence.
+
 ### Approval — native prototype dependencies (2026-11-16)
 
 > native試作のビルド用に、確認時点の最新安定版 MyGo v0.9.1 とその依存を、試作用の独立したGoモジュールに取得してよいですか？ グローバルインストールや既存CLIの依存更新は行いません。AGENTS.md「パッケージの install / uninstall は原則ユーザー承認必須」による確認です。

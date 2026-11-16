@@ -56,6 +56,7 @@ kae accounts [-f|--full] [--json]    # registered accounts, active markers
 kae ls [-f|--full] [--json]          # places and accounts: account, pin, relevant tools, repo, kae
 kae ls account|pin|repo|kae|<tool> [-f|--full] [--json]
                                      # one group; <tool> may be a prefix of a tool name
+kae ls <tool> --places-only [--json]  # places without accounts or usage lookup
 kae ls -s <tool> | -i <tool> <account> [--json]
                                      # a tool group with its user level named explicitly
 kae ls <target> --current [--project|--below|--home] [--root] [--json]
@@ -851,6 +852,17 @@ usage error naming its matches). `kae ls <tool>` shows that tool's accounts and
 its places; `kae ls account` is the account group alone, and its JSON is the
 accounts-and-profiles report without `places`. `kae ls --pins` is an alias of
 `kae ls pin`, and `kae accounts` keeps its accounts-only output.
+
+**Places-only tool listing.** `kae ls <tool> --places-only` lists that tool's
+places without building account or subscription readings. It does not query the
+secret backend or usage providers. Explicit user-level forms (`-s <tool>` and
+`-i <tool> <account>`) also accept it. The target must be a tool; bare listings,
+`account`, `pin`, `repo`, `kae`, `--pins`, and combinations with `--current` or
+`--at` are usage errors. Other selector validation stays the same. `--full` adds
+no columns to this projection. Text uses the existing place table; JSON contains
+`schema_version`, `tool`, and `places`, without `accounts`. Existing place order,
+missing-path markers, warnings and exit behavior are retained. Tools without
+place discovery return an empty `places` array.
 
 **Places and numbers.** Only place rows are numbered, per group from `1` in list
 order; the text tables mark a path that does not exist `(missing)`. Account and
@@ -2469,7 +2481,8 @@ The tokens are defined in `internal/constants`; no kind reuses the companion
 override kind `config-dir`.
 
 `kae ls <tool> --json` is `{"schema_version", "tool", "accounts", "places"}` with
-that tool's account rows and place rows; `kae ls repo|kae --json` is
+that tool's account rows and place rows. With `--places-only`, the `accounts` key
+is absent and no account readings are collected; `kae ls repo|kae --json` is
 `{"schema_version", "group", "places"}`. `--current` and `--at` with `--json`
 print `{"schema_version": 1, "path": "…", "place": {…}}`: `path` is what the text
 form prints (the place's `root` with `--root`), and `place` is the row, whose

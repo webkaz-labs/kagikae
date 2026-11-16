@@ -13,10 +13,10 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
 
-// lsFlags is every flag `kae ls` takes beyond the common ones; `kae open` and
-// `kae cd` take all of them but pins and current (registerPlaceFlags), and add pick.
+// lsFlags holds the listing flags and the place selection flags that open and cd
+// reuse through registerPlaceFlags. The navigation commands also add pick.
 type lsFlags struct {
-	pins, current              bool
+	pins, current, placesOnly  bool
 	full                       bool
 	at                         atFlag
 	project, below, home, root bool
@@ -48,14 +48,15 @@ func (a *atFlag) Set(value string) error {
 
 // lsRequest is a parsed `kae ls` command line.
 type lsRequest struct {
-	verb     string // the command parsed for: ls, open or cd
-	target   string // "" for bare ls; a PlaceGroup word or a tool
-	explicit *explicitUserLevel
-	current  bool
-	at       int    // 0 when --at was not given
-	level    string // PlaceKindProject / PlaceKindBelow / PlaceKindHome, or ""
-	root     bool
-	pick     bool // open and cd only: choose among the target's places in the picker
+	verb       string // the command parsed for: ls, open or cd
+	target     string // "" for bare ls; a PlaceGroup word or a tool
+	explicit   *explicitUserLevel
+	current    bool
+	at         int    // 0 when --at was not given
+	level      string // PlaceKindProject / PlaceKindBelow / PlaceKindHome, or ""
+	root       bool
+	pick       bool // open and cd only: choose among the target's places in the picker
+	placesOnly bool // ls only: tool places without account or usage readings
 }
 
 // errNoPlaces is the error for a tool target that has no project-level places.
@@ -63,7 +64,7 @@ func errNoPlaces(target string) *cmdError {
 	return errf(constants.ExitNotFound, "kae resolves no places for %s", target)
 }
 
-const lsUsage = "ls [account|pin|repo|kae|<tool> | -s <tool> | -i <tool> <account>] [--current [--project|--below|--home] [--root] | --at N] [-f|--full] [--json]"
+const lsUsage = "ls [account|pin|repo|kae|<tool> | -s <tool> | -i <tool> <account>] [--places-only | --current [--project|--below|--home] [--root] | --at N] [-f|--full] [--json]"
 
 // resolveLsTarget matches a target word: the exact words first, then a prefix
 // of a tool name (and only a tool name). verb names the command in the error.
@@ -113,7 +114,7 @@ func parsePlaceArgs(verb string, f lsFlags, positionals []string) (lsRequest, in
 	if navigate {
 		usage = placeUsage(verb)
 	}
-	req := lsRequest{verb: verb, current: f.current, root: f.root, pick: navigate && f.pick}
+	req := lsRequest{verb: verb, current: f.current, root: f.root, pick: navigate && f.pick, placesOnly: f.placesOnly}
 	if f.at.set {
 		req.at = f.at.n
 	}
@@ -125,6 +126,9 @@ func parsePlaceArgs(verb string, f lsFlags, positionals []string) (lsRequest, in
 	}
 	if f.shared && f.isolated {
 		return req, usageError("-s and -i are mutually exclusive")
+	}
+	if f.placesOnly && (f.pins || f.current || f.at.set) {
+		return req, usageError("--places-only cannot be combined with --pins, --current or --at")
 	}
 	switch {
 	case f.isolated:
@@ -168,6 +172,9 @@ func parsePlaceArgs(verb string, f lsFlags, positionals []string) (lsRequest, in
 			}
 			req.explicit.account = account
 		}
+	}
+	if f.placesOnly && !constants.IsTool(req.target) {
+		return req, usageError("--places-only needs a tool target; run: kae ls <tool> --places-only")
 	}
 	if f.pins {
 		if req.target != "" && req.target != constants.PlaceGroupPin {
@@ -261,6 +268,13 @@ type toolLsReport struct {
 	Tool          string        `json:"tool"`
 	Accounts      []accountItem `json:"accounts"`
 	Places        []placeRow    `json:"places"`
+}
+
+// toolPlacesReport omits account data for the places-only projection.
+type toolPlacesReport struct {
+	SchemaVersion int        `json:"schema_version"`
+	Tool          string     `json:"tool"`
+	Places        []placeRow `json:"places"`
 }
 
 // groupLsReport is `kae ls repo|kae --json`.
@@ -456,6 +470,17 @@ func (g placeGroups) places() []placeRow {
 // places, which do not.
 func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) int {
 	tool := req.target
+	if req.placesOnly {
+		rows, err := app.groupPlaces(ctx, tool, req.explicit)
+		if err != nil {
+			return finish(opts, err)
+		}
+		if opts.Format == formatJSON {
+			return encodeJSON(toolPlacesReport{SchemaVersion: constants.SchemaVersion, Tool: tool, Places: rows})
+		}
+		printToolPlaces(app, tool, rows, colorEnabled(opts.NoColor))
+		return constants.ExitOK
+	}
 	loaded := app.readState()
 	items, _, accountErr := buildAccountItemsWith(ctx, app, tool, loaded)
 	if accountErr != nil && opts.Format == formatJSON {

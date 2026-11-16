@@ -293,6 +293,7 @@ _kae() {
         case "${kae_words[i]}" in
           -i|--isolated|-isolated) scope=i ;;
           -s|--shared|-shared) scope=s ;;
+          --places-only|-places-only|--places-only=true|-places-only=true) targets=tools ;;
         esac
       done
       if [ "$np" -eq 0 ] && [ -n "$scope" ]; then
@@ -432,6 +433,7 @@ _kae() {
         case "${words[i]}" in
           -i|--isolated|-isolated) scope=i ;;
           -s|--shared|-shared) scope=s ;;
+          --places-only|-places-only|--places-only=true|-places-only=true) targets=tools ;;
         esac
       done
       if (( np == 0 )) && [[ -n "$scope" ]]; then
@@ -571,6 +573,9 @@ function __kae_complete
             set -l targets ls-targets
             if test $cmd != ls
                 set targets place-targets
+            end
+            if contains -- --places-only $tokens; or contains -- -places-only $tokens; or contains -- --places-only=true $tokens; or contains -- -places-only=true $tokens
+                set targets tools
             end
             set -l isolated 0
             set -l scoped 0

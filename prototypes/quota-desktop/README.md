@@ -93,14 +93,18 @@ this prototype.
 ### Explicit global shared switch
 
 After a successful manual account read, select a live Claude or Codex account and
-open Manage. Demo accounts cannot be used. The switch section identifies the tool,
+open Manage. Demo accounts cannot be used. This native slice also refuses account
+names starting with `-` (including `-`, `--`, `--config` and `--yes`) before any
+switch request, even when present in the inventory, and labels them unavailable for
+switching. The switch section identifies the tool,
 account, global scope and shared mode. It replaces real-home credentials and
 removes that tool's global isolation setting; it does not change directory
 bindings or guarantee that existing sessions adopt the account. The native module
 runs the CLI rather than implementing a new credential-store reader or writer.
 
-Leave clients running is the default. Preview uses the fixed
-`kae use -s <tool> <account> --dry-run --json --no-restart`; the separate Apply
+Leave clients running is the default. Safety flags precede the validated target.
+Preview uses the fixed
+`kae use -s --json --dry-run --no-restart <tool> <account>`; the separate Apply
 uses the same target and policy without `--dry-run`. The managed-restart choice
 replaces `--no-restart` with `--yes`: this allows the CLI's managed codex daemon
 restart and, where applicable, ChatGPT quit/relaunch, potentially interrupting work.
@@ -190,13 +194,16 @@ CLIの通常の使用量キャッシュ更新や通信は発生しえます。�
 
 CLI のアカウント一覧を取得し、Claude または Codex のアカウントを選んで
 「管理...」を開くと、切替先・ツール・グローバルの範囲・共有モードを確認できます。
-架空のデモアカウントからは実行できません。切替は実ホームの認証情報を置換し、
+架空のデモアカウントからは実行できません。この試作では、一覧に取得済みでも、
+`-`で始まる名前（`-`、`--`、`--config`、`--yes`など）のアカウントは切替コマンドを
+呼ぶ前に拒否し、この名前での切替には未対応と表示します。切替は実ホームの認証情報を置換し、
 そのツールのグローバルな独立環境の設定を解除します。作業先の固定は変更せず、
 起動済みセッションへの反映も保証しません。認証ストアの読み書きは CLI に任せ、
 ネイティブ側で別の認証情報の書込処理を実装しません。
 
-既定は「既存クライアントを再起動しない」です。計画は固定した
-`kae use -s <tool> <account> --dry-run --json --no-restart`で取得し、別の実行ボタンが
+既定は「既存クライアントを再起動しない」です。安全用のフラグを検証済みの対象名より
+前に置きます。計画は固定した
+`kae use -s --json --dry-run --no-restart <tool> <account>`で取得し、別の実行ボタンが
 同じ対象・方針から`--dry-run`だけを外して実行します。管理された再起動を許可する場合は
 `--no-restart`を`--yes`に置き換えます。これは CLI が管理する codex の常駐処理と、
 該当する場合の ChatGPT の終了・再起動を許可するため、作業を中断する可能性があります。

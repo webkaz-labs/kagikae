@@ -122,8 +122,13 @@ The module's README owns commands and operational limits. The next slices follow
 
 The switch interaction policy is recorded in [Approval — native switch interaction policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-switch-interaction-policy-2026-11-17).
 With `--kae-binary`, management can review a live Claude or Codex account read
-from the CLI. Synthetic accounts cannot be execution targets. Plans identify the
-tool, target account, global scope, shared mode and restart policy. Shared use
+from the CLI. Synthetic accounts cannot be execution targets. This native slice
+also refuses hyphen-leading account names, including `-`, `--`, `--config` and
+`--yes`, before invoking the switch command; the CLI argument grammar treats them
+as flags. The same
+eligibility governs the controls and execution, with a distinct unsupported-name
+label. Safety flags precede the validated tool/account positionals. Plans identify
+the tool, target account, global scope, shared mode and restart policy. Shared use
 replaces real-home credentials and removes that tool's global isolation setting;
 directory bindings stay unchanged and running sessions may retain another account.
 The operation runs from the selected CLI binary's directory with its existing
@@ -134,9 +139,9 @@ preservation, locks and writes.
 Leave-running is the default (`--no-restart`). The explicit managed-restart choice
 uses `--yes` instead: it allows the CLI's managed codex daemon restart and, where
 applicable, ChatGPT quit/relaunch, which can interrupt work. The UI does not launch
-or restart clients independently. A fixed `use -s <tool> <account> --dry-run --json`
-request with the chosen policy supplies the preview. A separate Apply runs the
-same target/policy without `--dry-run`. Changing the target or policy invalidates
+or restart clients independently. A fixed `use -s --json --dry-run --no-restart <tool> <account>`
+request supplies the default preview; the restart choice replaces `--no-restart`
+with `--yes`. A separate Apply runs the same target/policy without `--dry-run`. Changing the target or policy invalidates
 the preview. A preview is advisory, not a reservation or a guarantee of complete
 preflight; the CLI resolves and validates again at execution. Failed or timed-out
 previews enable a new preview, never Apply.

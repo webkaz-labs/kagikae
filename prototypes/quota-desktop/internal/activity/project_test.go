@@ -44,6 +44,44 @@ func TestGroupingPreservesDistinctEventsAndReplay(t *testing.T) {
 	}
 }
 
+func TestGroupedResultsStayWithTheirSourceActions(t *testing.T) {
+	zero := 0
+	for _, test := range []struct {
+		name    string
+		results []*Result
+	}{
+		{"exit0 then unknown", []*Result{{ExitCode: &zero}, nil}},
+		{"unknown then exit0", []*Result{nil, {ExitCode: &zero}}},
+		{"both exit0", []*Result{{ExitCode: &zero}, {ExitCode: &zero}}},
+		{"unknown among three", []*Result{{ExitCode: &zero}, nil, {ExitCode: &zero}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var events []Event
+			for i, result := range test.results {
+				event := fixtureEvent(fmt.Sprintf("read-%d", i), Read)
+				event.Result = result
+				event.ObservedAt = fixtureTime.Add(time.Duration(i) * time.Minute)
+				events = append(events, event)
+			}
+			p := projectFixture(t, fixtureBatch(events...))
+			if len(p.Rows) != 1 || p.Rows[0].Count != len(events) {
+				t.Fatalf("read actions did not group: %#v", p.Rows)
+			}
+			row := p.Rows[0]
+			latest := events[len(events)-1]
+			if row.Result != nil {
+				t.Fatalf("group attributed one action result to other actions: %#v", row.Result)
+			}
+			if !reflect.DeepEqual(row.Events, events) {
+				t.Fatalf("source action evidence changed: %#v", row.Events)
+			}
+			if p.LatestEventID != latest.ID || !row.ObservedAt.Equal(latest.ObservedAt) {
+				t.Fatalf("latest identity/time changed: %#v", p)
+			}
+		})
+	}
+}
+
 func TestGroupingBoundaries(t *testing.T) {
 	failure := fixtureEvent("failed-command", Command)
 	code := 1

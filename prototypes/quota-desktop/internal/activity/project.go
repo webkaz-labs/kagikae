@@ -83,8 +83,8 @@ func Project(selected SessionRef, batch Batch) (Projection, error) {
 			if index > 0 && epochs[index] == epochs[index-1] && groupable(*last) && groupable(row) && last.ActorRef == row.ActorRef && last.TurnID == row.TurnID {
 				last.Count += row.Count
 				last.Events = append(last.Events, row.Events...)
-				// A group has no single action identity or operation label.
-				last.ActionID, last.Label = "", ""
+				// A group has no single action identity, label or result; member evidence stays in Events.
+				last.ActionID, last.Label, last.Result = "", "", nil
 				last.ObservedAt, last.OccurredAt = row.ObservedAt, row.OccurredAt
 				continue
 			}

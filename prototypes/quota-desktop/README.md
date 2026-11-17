@@ -159,8 +159,8 @@ snapshots with the known fields and states, bounded to 1 MiB per line. Raw CLI
 diagnostics are replaced with fixed errors. A stopped or unavailable collector
 marks retained watch readings stale rather than claiming ongoing collection.
 
-The window header can show a conditional CLI estimate, for example
-`5h · Limit ~1h` / `5h · 上限目安 ~1h`. Details explain the same-pace condition
+Each usage-window header can show a distinct conditional CLI estimate badge,
+for example `Limit ~1h` / `上限目安 ~1h`, beside its duration. Details explain the same-pace condition
 and unavailable states. The desktop ages the CLI's ETA from each account's
 client-response time, including collection time before the snapshot; it does not
 calculate a second pace estimate or load saved history for forecasting. Numeric
@@ -394,7 +394,8 @@ CLIの通常のキャッシュ更新や通信が発生しえます。取得失�
 各期間の上限は独立して表示し、アカウント間の残量を合算しません。
 情報がない場合は残量不明です。画像出力とテストは架空データのみを使います。
 
-期間の見出しには、同じペースが続く場合の「上限目安 ~1h」を表示できます。
+各期間の見出しでは、期間名の横に「上限目安 ~1h」を色付きのラベルで表示できます。
+同じペースが続く場合の目安で、リセットまでの時間とは区別します。
 CLIの予測を各アカウントの応答受信時刻から経過した時間で補正し、ほかのアカウントの取得中に
 経過した時間も差し引きます。UI側で別の予測式や保存履歴から計算しません。
 応答時刻が不明・未来・全体の結果時刻より後の場合、キャッシュの再表示、古い予測や過ぎた予測、連続性が不明な結果では
@@ -550,9 +551,13 @@ discovery do not select a session.
 
 The read-only source checks ownership, identity and path binding. It displays
 fixed tool categories and request/response record times with incomplete-coverage
-labels. These are observations, not command execution or task-completion states;
+labels. Records are initially collapsed into one group, with observation gaps
+still visible. A supplied working directory appears as a short working-location
+name; its path is available in record details. This does not verify a project
+identity or theme, and the directory is not inspected. These are observations,
+not command execution or task-completion states;
 authentication and command outcomes remain unknown. Details exclude raw names,
-identifiers, source paths, commands, output and conversation text. No real
+identifiers, saved-event file paths, commands, output and conversation text. No real
 records are passed to the model. The latest complete records within a bounded
 tail are considered; truncation and unsupported records remain explicit limits.
 At most 500 normalized records including coverage markers remain in memory.
@@ -573,9 +578,12 @@ macOS の `--activity-current` は、起動元の Codex の保存されたツー
 
 画面を開いた後と、画面に戻った時に自動で取得します。「再取得」も使えます。
 この中間試行では、フォーカスが変わらない間の定期更新は行いません。
-表示は固定の操作カテゴリと呼出・応答の記録時刻に限定し、観測の範囲が不完全なことを
-明示します。コマンドの実行結果や作業完了とは区別し、ログイン先と結果は不明です。
-詳細にも生の名前・識別子・保存先・コマンド・出力・会話を出さず、実記録はモデルへ
+記録は固定の操作カテゴリと呼出・応答の時刻で表示し、最初は一つにまとめて閉じ、
+観測の欠落は閉じた状態でも示します。記録された作業ディレクトリがあれば短い作業場所名を
+表示し、詳細ではパスを確認できます。PJの同一性やテーマを確定するものではなく、
+そのディレクトリの中身は調べません。コマンドの実行結果や作業完了とは区別し、
+ログイン先と結果は不明です。
+詳細にも生のツール名・識別子・記録ファイルの場所・コマンド・出力・会話を出さず、実記録はモデルへ
 送りません。容量を制限した末尾から完全な記録を選び、欠落や未対応の記録を隠しません。
 保持するのは不足を示す項目を含め最大500件で、端末内のメモリだけです。
 再取得時は前の表示を消してから読み、終了時は取消しと読取終了を待って記録を破棄します。

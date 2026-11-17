@@ -11,6 +11,29 @@ commit gate and the smoke procedures beside the surfaces they check.
 candidate revision it was run against and the release tag when one exists.** This
 document owns the results; results recorded elsewhere are invisible to the next run.
 
+## Codex session observation — bounded local acceptance (2026-11-17)
+
+The CLI was built from candidate `fe4fd6f` on macOS and invoked once with
+`kae sessions codex --json` against the existing real-home managed-server source.
+It exited 0 with `state: unavailable`, an empty `sessions` array,
+`actual_auth: unknown`, `truncated: false`, and no stderr. The declared socket was
+absent at the earlier metadata-only preflight. No server was started or restarted.
+This establishes the unavailable-source result on this machine, not positive
+server interoperability or absence of running Codex sessions.
+
+The already-running owner-hosted task was separately visible through its injected
+owner tool, which supplied its ID, `active` status and working directory. That
+owner surface is not an external endpoint for the desktop prototype; its status
+does not establish app-server activity or authentication. Current-task coverage
+remains open under [ROADMAP.md](ROADMAP.md) § Current-session event trial.
+
+The installed Codex CLI 0.169.0 generated the referenced request/response schemas
+in an isolated empty Codex home without starting a server. Its version does not
+establish the version of any existing server. Native unit/race tests and synthetic
+renders cover the manual action, bounds and retained stale data. A positive
+live-server read and an actual native manual-action interaction have not been
+established by this run; synthetic results do not settle them.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

@@ -1,0 +1,341 @@
+package overview
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+// Stop acknowledgement is deliberately distinct from actual process exit.
+type delayedWatch struct {
+	*fakeWatch
+	exited chan struct{}
+}
+
+func (p *delayedWatch) Wait() runner.WatchResult { <-p.exited; return p.result }
+
+func waitSignal(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(3 * time.Second):
+		t.Fatal(what)
+	}
+}
+
+func TestSwitchCollectionDrainAndGenerations(t *testing.T) {
+	for _, outcome := range []string{"success", "failure", "unknown"} {
+		t.Run(outcome, func(t *testing.T) {
+			queue := make(chan func(), 32)
+			started, finish := make(chan struct{}), make(chan struct{})
+			a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				if strings.Join(request.Args, " ") != "use -s --json --no-restart codex side" {
+					t.Error(request.Args)
+				}
+				close(started)
+				<-finish
+				switch outcome {
+				case "failure":
+					return runner.ReadResult{ExitCode: 1, Stdout: []byte(`{"schema_version":1,"ok":false,"error_code":"lock_busy"}`)}, nil
+				case "unknown":
+					return runner.ReadResult{}, errors.New("inert failure")
+				default:
+					return runner.ReadResult{Stdout: []byte(switchJSON(false, false))}, nil
+				}
+			})
+			a.Publish = func(fn func()) { queue <- fn }
+			old := &delayedWatch{fakeWatch: newFakeWatch(), exited: make(chan struct{})}
+			next := newFakeWatch()
+			processes := make(chan runner.WatchProcess, 4)
+			starts := 0
+			c, _ := NewCollector(a.Switcher.binary, func(string) (runner.WatchProcess, error) {
+				starts++
+				var p runner.WatchProcess = old
+				if starts > 1 {
+					p = next
+				}
+				processes <- p
+				return p, nil
+			}, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("collection clear overlapped Apply")
+				return runner.ReadResult{}, nil
+			})
+			prefs := CollectionPreferences{filepath.Join(t.TempDir(), "collection.json")}
+			if err := prefs.Save(true); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.ConfigureCollection(c, prefs); err != nil {
+				t.Fatal(err)
+			}
+			a.StartCollection()
+			<-processes
+			old.lines <- quotaFixture(t)
+			lateSnapshot := receiveUpdate(t, queue)
+			target, ok := a.switchTarget()
+			if !ok {
+				t.Fatal("missing target")
+			}
+			a.switchPlan = &switchOutcome{Target: target, Confirmed: true, Preview: true}
+			a.applySwitch()
+			waitSignal(t, old.stopped, "watch not asked to stop")
+			if a.CanQuit() || !a.switchApplying || a.collectionState != "switchPaused" {
+				t.Fatal("drain was outside mutation boundary")
+			}
+			select {
+			case <-started:
+				t.Fatal("Apply ran before actual watch exit")
+			default:
+			}
+			generation := a.collectionGeneration
+			a.SetCollectionEnabled(false)
+			a.SetCollectionEnabled(true)
+			a.ClearCollection()
+			a.StartCollection()
+			a.refresh(false)
+			a.refresh(true)
+			a.readManagement()
+			a.previewSwitch()
+			a.applySwitch()
+			if !a.collectionEnabled || a.collectionGeneration != generation || a.loading || a.managementLoading || a.collectionBusy || !a.live {
+				t.Fatal("handler guard allowed overlap")
+			}
+			a.CloseOverview()
+			a.CloseManagement()
+			a.SetManagementAccount("claude/main")
+			a.setSwitchRestart(true)
+			if a.switchRestart {
+				t.Fatal("policy retargeted")
+			}
+			close(old.exited)
+			waitSignal(t, started, "Apply did not follow child exit")
+			lateTerminal := receiveUpdate(t, queue)
+			close(finish)
+			receiveUpdate(t, queue)()
+			if a.switchResult == nil || a.switchResult.Target != target || !a.CanQuit() {
+				t.Fatal("immutable result lost")
+			}
+			select {
+			case <-processes:
+			case <-time.After(3 * time.Second):
+				t.Fatal("watch did not resume")
+			}
+			if a.collectionState != "starting" || a.numericForecast(a.Accounts[0], Window{}, a.Now()) != "" {
+				t.Fatal("restart retained estimate")
+			}
+			for _, row := range a.Accounts {
+				if row.Active || row.Credential != "" || !row.ReloginBy.IsZero() || row.GlobalMode != "unknown" {
+					t.Fatal("inferred selection/auth")
+				}
+			}
+			next.lines <- quotaFixture(t)
+			drainCollection(t, queue, func() bool { return a.collectionState == "collecting" })
+			before := append([]Account(nil), a.Accounts...)
+			lateSnapshot()
+			lateTerminal()
+			if !reflect.DeepEqual(before, a.Accounts) || a.collectionState != "collecting" {
+				t.Fatal("old generation revived")
+			}
+			select {
+			case <-processes:
+				t.Fatal("duplicate watcher")
+			default:
+			}
+			if enabled, err := prefs.Load(); !enabled || err != nil {
+				t.Fatal("temporary pause changed preference")
+			}
+			a.Close()
+		})
+	}
+}
+
+func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
+	queue := make(chan func(), 8)
+	calls := make(chan struct{}, 2)
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		calls <- struct{}{}
+		return runner.ReadResult{Stdout: []byte(switchJSON(false, false))}, nil
+	})
+	a.Publish = func(fn func()) { queue <- fn }
+	c, _ := NewCollector(a.Switcher.binary, func(string) (runner.WatchProcess, error) {
+		t.Error("stopped choice started watch")
+		return nil, errRead
+	}, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) { return runner.ReadResult{}, nil })
+	prefs := CollectionPreferences{filepath.Join(t.TempDir(), "collection.json")}
+	if err := prefs.Save(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ConfigureCollection(c, prefs); err != nil {
+		t.Fatal(err)
+	}
+	target, _ := a.switchTarget()
+	a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
+	a.collectionBusy = true
+	a.applySwitch()
+	a.previewSwitch()
+	a.refresh(false)
+	a.refresh(true)
+	a.readManagement()
+	if a.switchApplying || a.switchPreviewing || a.loading || a.managementLoading || a.switchPlan == nil {
+		t.Fatal("collection busy allowed overlap")
+	}
+	select {
+	case <-calls:
+		t.Fatal("switch ran while collection busy")
+	default:
+	}
+	// Controls expose the same exclusion as their direct handlers.
+	tt := ui.NewTester(a.ManagementView, 820, 1100)
+	if err := tt.Click(a.text("switchApply")); err != nil {
+		t.Fatal(err)
+	}
+	if a.switchApplying {
+		t.Fatal("disabled Apply executed")
+	}
+	a.collectionBusy = false
+	a.applySwitch()
+	receiveUpdate(t, queue)()
+	if a.switchResult == nil || !a.CanQuit() {
+		t.Fatal("stopped collection prevented switch")
+	}
+	if enabled, err := prefs.Load(); enabled || err != nil {
+		t.Fatal("stopped choice lost")
+	}
+	a.Close()
+}
+
+func TestSwitchOSCloseDoesNotWaitOrRestart(t *testing.T) {
+	for _, stage := range []string{"executing", "publishing"} {
+		t.Run(stage, func(t *testing.T) {
+			started, finish := make(chan struct{}), make(chan struct{})
+			entered, release := make(chan struct{}), make(chan struct{})
+			callback := make(chan func(), 1)
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				close(started)
+				<-finish
+				return runner.ReadResult{Stdout: []byte(switchJSON(false, false))}, nil
+			})
+			a.Publish = func(fn func()) { callback <- fn; close(entered); <-release }
+			c, _ := NewCollector(a.Switcher.binary, func(string) (runner.WatchProcess, error) { t.Error("closed app restarted watch"); return nil, errRead }, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) { return runner.ReadResult{}, nil })
+			if err := a.ConfigureCollection(c, CollectionPreferences{filepath.Join(t.TempDir(), "collection.json")}); err != nil {
+				t.Fatal(err)
+			}
+			target, _ := a.switchTarget()
+			a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
+			a.applySwitch()
+			waitSignal(t, started, "Apply not started")
+			if stage == "publishing" {
+				close(finish)
+				waitSignal(t, entered, "publisher not entered")
+			}
+			done := make(chan struct{})
+			go func() { a.Close(); close(done) }()
+			waitSignal(t, done, "Close waited for Apply or main-thread publisher")
+			if stage == "executing" {
+				close(finish)
+				waitSignal(t, entered, "late publisher not entered")
+			}
+			(<-callback)()
+			close(release)
+			if a.switchResult != nil || a.collectionState != "switchPaused" {
+				t.Fatal("late result mutated closed app")
+			}
+		})
+	}
+}
+
+func TestManagementGlobalUsesCurrentTool(t *testing.T) {
+	a := testApp()
+	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{}, errRead
+	})
+	a.live = true
+	a.ManagementAccount = "claude/main"
+	a.ManagementTool = "codex"
+	for _, tc := range []struct {
+		mode, isolated  string
+		active, missing bool
+	}{
+		{mode: "shared", active: true}, {mode: "isolated", isolated: "side", active: true}, {mode: "unknown"}, {missing: true},
+	} {
+		a.Accounts = []Account{{Tool: "claude", Name: "main", Active: true, GlobalMode: "isolated", IsolatedAccount: "main"}}
+		if !tc.missing {
+			a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "side", Active: tc.active, GlobalMode: tc.mode, IsolatedAccount: tc.isolated})
+		}
+		mode, shared, isolated := a.managementGlobal()
+		wantMode := tc.mode
+		if tc.missing {
+			wantMode = "unknown"
+		}
+		wantShared := a.text("globalUnknown")
+		if tc.active {
+			wantShared = "side"
+		}
+		if mode != wantMode || shared != wantShared || isolated != tc.isolated {
+			t.Fatalf("current-tool projection: %q %q %q", mode, shared, isolated)
+		}
+		tt := ui.NewTester(a.ManagementView, 820, 1000)
+		if tc.mode == "isolated" && !tt.HasText(a.text("isolatedGlobal")+": side") {
+			t.Fatal("selected other tool supplied isolation")
+		}
+	}
+}
+
+func TestSwitchRejectsLateAccountAndManagementReads(t *testing.T) {
+	queue := make(chan func(), 8)
+	accountStarted, managementStarted := make(chan struct{}), make(chan struct{})
+	applyStarted, finish := make(chan struct{}), make(chan struct{})
+	a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		preview := strings.Contains(strings.Join(request.Args, " "), "--dry-run")
+		if !preview {
+			close(applyStarted)
+			<-finish
+		}
+		return runner.ReadResult{Stdout: []byte(switchJSON(preview, false))}, nil
+	})
+	a.Publish = func(fn func()) { queue <- fn }
+	root := t.TempDir()
+	a.Reader, _ = NewReader(filepath.Join(root, "kae"), func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		if strings.Join(request.Args, " ") == "ls account --json" {
+			close(accountStarted)
+			<-ctx.Done()
+			return runner.ReadResult{Stdout: []byte(fixtureJSON(accountJSON, root))}, nil
+		}
+		if strings.Join(request.Args, " ") == "ls pin --json" {
+			close(managementStarted)
+			<-ctx.Done()
+		}
+		return runner.ReadResult{}, ctx.Err()
+	})
+	// A closed overview releases its read lifetime before a new preview can run.
+	a.refresh(true)
+	waitSignal(t, accountStarted, "account read not started")
+	a.CloseOverview()
+	lateAccount := receiveUpdate(t, queue)
+	a.readManagement()
+	waitSignal(t, managementStarted, "management read not started")
+	a.previewSwitch()
+	receiveUpdate(t, queue)()
+	if a.switchPlan == nil || !a.switchPlan.Confirmed {
+		t.Fatal("missing preview")
+	}
+	a.applySwitch()
+	waitSignal(t, applyStarted, "Apply not started")
+	lateManagement := receiveUpdate(t, queue)
+	close(finish)
+	receiveUpdate(t, queue)()
+	before := append([]Account(nil), a.Accounts...)
+	lateAccount()
+	lateManagement()
+	if !reflect.DeepEqual(a.Accounts, before) || a.management != nil || a.loading || a.managementLoading {
+		t.Fatal("old read restored pre-Apply projection")
+	}
+	a.Close()
+}

@@ -18,10 +18,10 @@ func (a *App) switchView(c *ui.Context) {
 		ui.Text(c, target.Tool+" / "+target.Account).Bold()
 		ui.Text(c, a.text("switchImpact")).FontSize(t.Rem(.85))
 		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
-			ui.Button(c.Key("switch-leave"), a.text("switchLeave")).Selected(!a.switchRestart).Disabled(a.switchApplying).OnClick(func() { a.setSwitchRestart(false) })
-			ui.Button(c.Key("switch-restart"), a.text("switchRestart")).Selected(a.switchRestart).Disabled(a.switchApplying).OnClick(func() { a.setSwitchRestart(true) })
+			ui.Button(c.Key("switch-leave"), a.text("switchLeave")).Selected(!a.switchRestart).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.setSwitchRestart(false) })
+			ui.Button(c.Key("switch-restart"), a.text("switchRestart")).Selected(a.switchRestart).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.setSwitchRestart(true) })
 		})
-		ui.Button(c.Key("switch-preview"), a.text("switchPreview")).Disabled(a.switchApplying || a.switchPreviewing).OnClick(a.previewSwitch)
+		ui.Button(c.Key("switch-preview"), a.text("switchPreview")).Disabled(a.switchApplying || a.collectionBusy || a.switchPreviewing).OnClick(a.previewSwitch)
 	}
 	if a.switchPreviewing {
 		ui.Text(c, a.text("switchPreviewing")).Role(ui.RoleStatus)
@@ -40,7 +40,7 @@ func (a *App) switchView(c *ui.Context) {
 				ui.Text(c, label+": "+action.Target+action.Pointer).FontSize(t.Rem(.85))
 			}
 			a.switchResidentView(c, plan)
-			ui.Button(c.Key("switch-apply"), a.text("switchApply")).Disabled(a.switchApplying).OnClick(a.applySwitch)
+			ui.Button(c.Key("switch-apply"), a.text("switchApply")).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.applySwitch)
 		}
 	}
 	if a.switchApplying {

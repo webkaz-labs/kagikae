@@ -26,7 +26,7 @@ func run() int {
 	}
 	flags := flag.NewFlagSet("quota-desktop", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	binary := flags.String("kae-binary", "", tr("absolute kae path; enables a manual CLI read", "kae の絶対パス。手動取得ボタンの有効化"))
+	binary := flags.String("kae-binary", "", tr("absolute kae path; enables resident quota collection, manual CLI reads and explicit switching", "kae の絶対パス。常駐中の使用率計測、手動取得と明示的な切替を有効化"))
 	render := flags.String("render", "", tr("render synthetic data to a PNG and exit", "架空データの PNG 出力と終了"))
 	dark := flags.Bool("dark", false, tr("dark appearance for an offline render", "画像出力のダーク表示"))
 	width := flags.Int("width", panelWidth, tr("offline render width, 360–1600", "画像の幅（360〜1600）"))
@@ -78,8 +78,17 @@ func run() int {
 		}
 		a.Reader = reader
 		a.Switcher, _ = overview.NewSwitcher(*binary, runner.SwitchCommand)
+		collector, err := overview.NewCollector(*binary, runner.StartWatch, runner.ReadCommand)
+		if err != nil {
+			return 2
+		}
+		prefs, err := overview.DefaultCollectionPreferences()
+		if err == nil {
+			_ = a.ConfigureCollection(collector, prefs)
+		}
 	}
-	mygo.App.WhenReady(func() { startDesktop(a, *normal, tr) })
+	defer a.Close()
+	mygo.App.WhenReady(func() { startDesktop(a, *normal, tr); a.StartCollection() })
 	if err := mygo.App.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, tr("desktop prototype could not start", "デスクトップ試作を起動できませんでした"))
 		return 1

@@ -50,14 +50,18 @@ func (a *App) View(c *ui.Context) {
 			if a.live {
 				status = "liveCompact"
 			}
-			ui.Text(c, a.text(status)+" / "+a.text("usedCompact")).Grow(1).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			statusText := a.text(status) + " / " + a.text("usedCompact")
+			if a.Collector != nil {
+				statusText += " · " + a.collectionStatus()
+			}
+			ui.Text(c, statusText).Grow(1).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			refreshName := "refresh"
 			if a.live {
 				refreshName = "refreshLive"
 			}
-			actionButton(c.Key("refresh"), "refresh", a.text("refreshCompact"), true).Label(a.text(refreshName)).Disabled(a.loading).Description(a.text("cacheHint")).OnClick(func() { a.refresh(a.live) })
+			actionButton(c.Key("refresh"), "refresh", a.text("refreshCompact"), true).Label(a.text(refreshName)).Disabled(a.loading || a.switchApplying || a.collectionBusy).Description(a.text("cacheHint")).OnClick(func() { a.refresh(a.live) })
 			if !a.live && (a.LiveSource != nil || a.Reader != nil) {
-				actionButton(c.Key("live"), "refresh", a.text("readCompact"), true).Disabled(a.loading).Description(a.text("cacheHint")).OnClick(func() { a.refresh(true) })
+				actionButton(c.Key("live"), "refresh", a.text("readCompact"), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).Description(a.text("cacheHint")).OnClick(func() { a.refresh(true) })
 			}
 		})
 		if a.loading {
@@ -127,8 +131,12 @@ func (a *App) list(c *ui.Context, now time.Time) {
 				last = row.Tool
 			}
 			description := row.Tool + " · " + a.summary(row, now)
-			if row.Active {
-				description += " · " + a.text("globalRecorded") + " / " + a.text("active")
+			if globalMarked(row) {
+				if row.GlobalMode == "" {
+					description += " · " + a.text("globalRecorded") + " / " + a.text("active")
+				} else {
+					description += " · " + a.activeLabel(row)
+				}
 			}
 			if a.live {
 				description += " · " + a.text("authSnapshot")
@@ -147,7 +155,7 @@ func (a *App) list(c *ui.Context, now time.Time) {
 				ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
 					ui.Column(c).Width(80).Shrink(0).Gap(t.Space(.5)).Children(func() {
 						ui.Row(c).Gap(t.Space(.75)).Children(func() {
-							if row.Active {
+							if globalMarked(row) {
 								ui.Box(c).Size(5, 5).Radius(2.5).Background(t.Accent).AccessHidden(true)
 							}
 							ui.Text(c, row.Name).Bold().FontSize(t.Rem(.9))
@@ -155,8 +163,8 @@ func (a *App) list(c *ui.Context, now time.Time) {
 						if badge := a.authBadge(row); badge != "" {
 							ui.Text(c, badge).FontSize(t.Rem(.65)).TextColor(t.Warning)
 						}
-						if row.Active {
-							ui.Text(c, a.text("activeCompact")).FontSize(t.Rem(.7)).Description(a.text("active"))
+						if globalMarked(row) {
+							ui.Text(c, a.activeLabel(row)).FontSize(t.Rem(.7)).Description(a.text("active"))
 						}
 					})
 					ui.Column(c).Grow(1).Children(func() { a.accountMeters(c, row, now) })
@@ -222,6 +230,7 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 		} else {
 			ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
+		a.quotaDetail(c, *row, now)
 		if a.live {
 			ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(*row)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			if !a.accountObservedAt.IsZero() {

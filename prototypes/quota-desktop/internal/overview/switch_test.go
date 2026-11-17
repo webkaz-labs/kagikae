@@ -230,8 +230,10 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	if calls != 2 || !a.CanQuit() || a.switchResult == nil || !a.switchResult.Applied || a.switchResult.Target.Account != "side" || a.switchResult.Target.Tool != "codex" {
 		t.Fatal("app-owned result lost or retargeted")
 	}
-	if !reflect.DeepEqual(a.Accounts, before) {
-		t.Fatal("switch optimistically changed account inventory")
+	for i, row := range a.Accounts {
+		if row.Tool != before[i].Tool || row.Name != before[i].Name || row.Active || row.Credential != "" || !row.ReloginBy.IsZero() || row.GlobalMode != "unknown" {
+			t.Fatal("switch inferred current account or authentication")
+		}
 	}
 	if !tt.HasText(a.text("switchApplied")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText(a.text("switchLast")+": codex / side (global / shared)") {
 		t.Fatal("credential and resident results not independently shown")

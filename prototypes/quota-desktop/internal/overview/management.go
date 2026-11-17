@@ -92,7 +92,7 @@ func (a *App) ManagementView(c *ui.Context) {
 		ui.Row(c).FillWidth().Wrap().Padding(t.Space(4)).Gap(t.Space(2)).Children(func() {
 			ui.Text(c, a.text("management")).Bold().FontSize(t.Rem(1.3)).Grow(1)
 			if a.Reader != nil && !a.managementIsCLI() {
-				actionButton(c.Key("management-start-read"), "refresh", a.text("readManagement"), true).OnClick(a.readManagement)
+				actionButton(c.Key("management-start-read"), "refresh", a.text("readManagement"), true).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.readManagement)
 			}
 			actionButton(c.Key("management-settings"), "settings", a.text("theme"), false).Menu(a.settingsMenu)
 		})

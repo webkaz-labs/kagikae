@@ -8,6 +8,16 @@ import (
 )
 
 type App struct {
+	Collector            *Collector
+	collectionPrefs      CollectionPreferences
+	collectionEnabled    bool
+	collectionGeneration uint64
+	collectionBusy       bool
+	collectionState      string
+	collectionWarning    bool
+	collectionCancel     context.CancelFunc
+	collectionDone       chan struct{}
+
 	Japanese                         bool
 	Accounts                         []Account
 	Now                              func() time.Time
@@ -60,6 +70,15 @@ func New(japanese bool) *App {
 func (a *App) Close() {
 	a.invalidateSwitchPreview()
 	a.closed = true
+	if a.collectionCancel != nil {
+		a.collectionCancel()
+	}
+	if a.Collector != nil {
+		a.Collector.Close()
+		if a.collectionDone != nil {
+			<-a.collectionDone
+		}
+	}
 	a.CloseOverview()
 	a.CloseManagement()
 }
@@ -87,10 +106,13 @@ func (a *App) reconcile() {
 }
 
 func (a *App) refresh(live bool) {
-	if !live && a.switchApplying {
+	if a.closed || a.switchApplying || a.collectionBusy {
 		return
 	}
 	a.invalidateSwitchPreview()
+	if !live && a.Collector != nil {
+		a.suspendCollection("demo")
+	}
 	if !live && (a.live || a.managementCLI) {
 		a.CloseOverview()
 		a.CloseManagement()
@@ -112,6 +134,7 @@ func (a *App) refresh(live bool) {
 	a.loading = true
 	a.failed = false
 	reader, publish := a.Reader, a.Publish
+	generation := a.collectionGeneration
 	go func() {
 		var rows []Account
 		var err error
@@ -123,7 +146,7 @@ func (a *App) refresh(live bool) {
 			rows, err = source(ctx)
 		}
 		publish(func() {
-			if a.closed || ctx.Err() != nil {
+			if a.closed || ctx.Err() != nil || generation != a.collectionGeneration {
 				return
 			}
 			a.loading = false
@@ -209,7 +232,7 @@ func (a *App) setProject(path string) {
 }
 
 func (a *App) readManagement() {
-	if a.closed || a.Reader == nil || a.Publish == nil {
+	if a.closed || a.switchApplying || a.collectionBusy || a.Reader == nil || a.Publish == nil {
 		return
 	}
 	a.CloseManagement()

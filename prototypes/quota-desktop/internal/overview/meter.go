@@ -8,7 +8,7 @@ import (
 )
 
 func (a *App) readingStale(row Account, now time.Time) bool {
-	return stale(row, now) || a.loading || a.failed
+	return stale(row, now) || a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.loading || a.failed || (row.QuotaState != "" && a.quotaStopped())
 }
 
 func meterColor(c *ui.Context, w Window, old bool) ui.Color {
@@ -58,6 +58,9 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 				}
 				header.Children(func() {
 					heading := windowName(w)
+					if estimate := a.numericForecast(row, w, now); estimate != "" {
+						heading += " · " + estimate
+					}
 					size := t.Rem(.8)
 					if w.Used >= 100 {
 						heading += " " + a.text("resetHeading")

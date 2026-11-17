@@ -159,7 +159,7 @@ func (a *App) setSwitchRestart(restart bool) {
 
 func (a *App) previewSwitch() {
 	target, ok := a.switchTarget()
-	if !ok || a.switchApplying || a.switchPreviewing || a.Publish == nil {
+	if !ok || a.closed || a.collectionBusy || a.switchApplying || a.switchPreviewing || a.Publish == nil {
 		return
 	}
 	a.invalidateSwitchPreview()
@@ -191,16 +191,41 @@ func (a *App) previewSwitch() {
 
 func (a *App) applySwitch() {
 	target, ok := a.switchTarget()
-	if !ok || a.switchApplying || a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target || a.Publish == nil {
+	if !ok || a.closed || a.collectionBusy || a.switchApplying || a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target || a.Publish == nil {
 		return
 	}
 	a.switchApplying = true
 	a.switchResult = nil
-	a.invalidateSwitchPreview()
-	switcher, publish := a.Switcher, a.Publish
+	a.CloseOverview()
+	a.CloseManagement()
+	a.management = nil
+	a.suspendCollection("switchPaused")
+	// Neither a plan nor a terminal CLI result proves current selection/auth.
+	for i := range a.Accounts {
+		row := &a.Accounts[i]
+		row.Active = false
+		row.GlobalMode = "unknown"
+		row.IsolatedAccount = ""
+		row.Credential = ""
+		row.ReloginBy = time.Time{}
+		row.Forecasts = nil
+	}
+	switcher, collector, publish := a.Switcher, a.Collector, a.Publish
 	go func() {
+		if collector != nil {
+			collector.WaitStopped()
+		}
 		result := switcher.execute(context.Background(), target, false)
-		publish(func() { a.switchApplying = false; a.switchResult = &result })
+		publish(func() {
+			if a.closed {
+				return
+			}
+			a.switchApplying = false
+			a.switchResult = &result
+			if a.collectionEnabled && a.collectionState != "demo" {
+				a.StartCollection()
+			}
+		})
 	}()
 }
 

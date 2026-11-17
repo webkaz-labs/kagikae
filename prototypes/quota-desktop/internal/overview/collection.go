@@ -1,0 +1,297 @@
+package overview
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"math"
+	"slices"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+type Forecast struct {
+	ID             string    `json:"id"`
+	Minutes        int       `json:"minutes,omitempty"`
+	State          string    `json:"state"`
+	Basis          string    `json:"basis"`
+	SecondsToLimit *int64    `json:"seconds_to_limit,omitempty"`
+	ResetsAt       time.Time `json:"resets_at,omitempty"`
+}
+type Observation struct {
+	Delivery  string    `json:"delivery"`
+	TimeBasis string    `json:"time_basis"`
+	At        time.Time `json:"at,omitempty"`
+}
+type isolatedSelection struct {
+	Tool    string `json:"tool"`
+	Account string `json:"account"`
+	Home    string `json:"home"`
+}
+type quotaAccount struct {
+	Tool      string     `json:"tool"`
+	Name      string     `json:"account"`
+	Active    *bool      `json:"active,omitempty"`
+	State     string     `json:"state"`
+	Usage     *Reading   `json:"usage,omitempty"`
+	Forecasts []Forecast `json:"forecasts"`
+}
+type quotaSnapshot struct {
+	Schema         int                  `json:"schema_version"`
+	Event          string               `json:"event"`
+	ObservedAt     time.Time            `json:"observed_at"`
+	Accounts       []quotaAccount       `json:"accounts"`
+	SelectionState string               `json:"selection_state"`
+	Isolated       *[]isolatedSelection `json:"global_isolated,omitempty"`
+}
+
+func strictJSON(raw []byte, v any) bool {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	return d.Decode(v) == nil && d.Decode(new(any)) == io.EOF
+}
+
+func decodeQuota(raw []byte) (quotaSnapshot, error) {
+	var v quotaSnapshot
+	if len(raw) > runner.WatchLineLimit || !strictJSON(raw, &v) || v.Schema != 1 || v.Event != "snapshot" || v.ObservedAt.IsZero() || v.Accounts == nil {
+		return quotaSnapshot{}, errRead
+	}
+
+	// A missing percentage must remain unavailable rather than decode as zero.
+	var required struct {
+		Accounts []struct {
+			Usage *struct {
+				Windows []struct {
+					Used *float64 `json:"used_percent"`
+				} `json:"windows"`
+			} `json:"usage"`
+		} `json:"accounts"`
+	}
+	if json.Unmarshal(raw, &required) != nil {
+		return quotaSnapshot{}, errRead
+	}
+	for _, account := range required.Accounts {
+		if account.Usage != nil {
+			for _, window := range account.Usage.Windows {
+				if window.Used == nil {
+					return quotaSnapshot{}, errRead
+				}
+			}
+		}
+	}
+	if v.SelectionState != "known" && v.SelectionState != "unknown" || (v.SelectionState == "known") != (v.Isolated != nil) {
+		return quotaSnapshot{}, errRead
+	}
+	isolated := map[string]bool{}
+	if v.Isolated != nil {
+		for _, x := range *v.Isolated {
+			if !tools[x.Tool] || !safeName.MatchString(x.Account) || !absolutePath(x.Home) || isolated[x.Tool] {
+				return quotaSnapshot{}, errRead
+			}
+			isolated[x.Tool] = true
+		}
+	}
+	seen := map[string]bool{}
+	for _, a := range v.Accounts {
+		key := a.Tool + "/" + a.Name
+		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[key] || a.Forecasts == nil || !slices.Contains([]string{"sampled", "cooldown", "cache_replay", "unavailable", "request_failed", "credential_changed", "clock_reversed"}, a.State) || (a.Active != nil) != (v.SelectionState == "known") {
+			return quotaSnapshot{}, errRead
+		}
+		seen[key] = true
+		windows := map[string]bool{}
+		if a.Usage != nil {
+			u := a.Usage
+			if u.Source != "cache" && u.Source != "local" || u.Windows == nil {
+				return quotaSnapshot{}, errRead
+			}
+			for _, w := range u.Windows {
+				k := windowKey(w.ID, w.Minutes)
+				if !validQuotaWindow(w) || windows[k] {
+					return quotaSnapshot{}, errRead
+				}
+				windows[k] = true
+			}
+			if o := u.Observation; o != nil {
+				if !slices.Contains([]string{"remote_response", "cache_replay", "local_file"}, o.Delivery) || !slices.Contains([]string{"client_response", "unknown"}, o.TimeBasis) {
+					return quotaSnapshot{}, errRead
+				}
+			}
+		}
+		forecastSeen := map[string]bool{}
+		for _, f := range a.Forecasts {
+			key := windowKey(f.ID, f.Minutes)
+			if !windows[key] || forecastSeen[key] || !slices.Contains([]string{"numeric", "reached", "insufficient_history", "flat", "stale", "missing_reset", "reset_continuity_unknown", "reset_first", "unstable", "clock_reversed"}, f.State) || !slices.Contains([]string{"client_response", "unknown"}, f.Basis) {
+				return quotaSnapshot{}, errRead
+			}
+			forecastSeen[key] = true
+			if f.State == "numeric" {
+				if f.SecondsToLimit == nil || *f.SecondsToLimit <= 0 || *f.SecondsToLimit > int64((1<<63-1)/time.Second) || f.Basis != "client_response" || f.ResetsAt.IsZero() {
+					return quotaSnapshot{}, errRead
+				}
+			} else if f.SecondsToLimit != nil {
+				return quotaSnapshot{}, errRead
+			}
+		}
+	}
+	return v, nil
+}
+
+func validQuotaWindow(w Window) bool {
+	if math.IsNaN(w.Used) || math.IsInf(w.Used, 0) || w.Used < 0 || w.Used > 100 || w.Minutes < 0 {
+		return false
+	}
+	switch w.ID {
+	case "five_hour":
+		return w.Minutes == 0 || w.Minutes == 300
+	case "seven_day":
+		return w.Minutes == 0 || w.Minutes == 10080
+	default:
+		return w.Minutes > 0 && w.Minutes <= int((1<<63-1)/time.Minute) && w.ID == "window_"+strconv.Itoa(w.Minutes)
+	}
+}
+
+func windowKey(id string, minutes int) string {
+	if minutes == 0 {
+		if id == "five_hour" {
+			minutes = 300
+		}
+		if id == "seven_day" {
+			minutes = 10080
+		}
+	}
+	return id + ":" + strconv.Itoa(minutes)
+}
+
+// Collector serializes starts, exit confirmation and clearing. Its callbacks
+// contain validated projections only; no raw stream or diagnostics escape it.
+type Collector struct {
+	binary          string
+	start           runner.WatchStart
+	read            runner.ReadRun
+	operation       sync.Mutex
+	mu              sync.Mutex
+	process         runner.WatchProcess
+	generation      uint64
+	enabled, closed bool
+}
+type CollectionEvent struct {
+	Generation           uint64
+	Snapshot             *quotaSnapshot
+	Unavailable, Warning bool
+}
+
+func NewCollector(binary string, start runner.WatchStart, read runner.ReadRun) (*Collector, error) {
+	if !absolutePath(binary) || start == nil || read == nil {
+		return nil, errRead
+	}
+	return &Collector{binary: binary, start: start, read: read}, nil
+}
+
+func (c *Collector) SetEnabled(enabled bool) uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.generation++
+	c.enabled = enabled
+	if !enabled && c.process != nil {
+		c.process.RequestStop()
+	}
+	return c.generation
+}
+
+func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
+	c.operation.Lock()
+	defer c.operation.Unlock()
+	c.mu.Lock()
+	if c.closed || !c.enabled || generation != c.generation {
+		c.mu.Unlock()
+		return
+	}
+	old := c.process
+	if old != nil {
+		old.RequestStop()
+		c.mu.Unlock()
+		old.Wait()
+		c.mu.Lock()
+	}
+	if c.closed || !c.enabled || generation != c.generation {
+		c.mu.Unlock()
+		return
+	}
+	p, err := c.start(c.binary)
+	if err != nil {
+		c.mu.Unlock()
+		go emit(CollectionEvent{Generation: generation, Unavailable: true})
+		return
+	}
+	c.process = p
+	c.mu.Unlock()
+	go func() {
+		invalid := false
+		for raw := range p.Lines() {
+			snapshot, err := decodeQuota(raw)
+			if err != nil {
+				invalid = true
+				p.RequestStop()
+				break
+			}
+			emit(CollectionEvent{Generation: generation, Snapshot: &snapshot})
+		}
+		result := p.Wait()
+		emit(CollectionEvent{Generation: generation, Unavailable: true, Warning: result.Warning || invalid})
+	}()
+}
+
+func (c *Collector) WaitStopped() {
+	c.operation.Lock()
+	defer c.operation.Unlock()
+	c.mu.Lock()
+	p := c.process
+	c.mu.Unlock()
+	if p != nil {
+		p.RequestStop()
+		p.Wait()
+	}
+}
+
+func (c *Collector) Close() {
+	c.mu.Lock()
+	c.closed = true
+	c.enabled = false
+	c.generation++
+	if c.process != nil {
+		c.process.RequestStop()
+	}
+	c.mu.Unlock()
+	c.WaitStopped()
+}
+
+func (c *Collector) Clear(ctx context.Context) error {
+	c.operation.Lock()
+	defer c.operation.Unlock()
+	c.mu.Lock()
+	p := c.process
+	disabled := !c.enabled
+	c.mu.Unlock()
+	if !disabled {
+		return errRead
+	}
+	if p != nil {
+		p.RequestStop()
+		p.Wait()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	result, err := c.read(ctx, runner.ReadRequest{Binary: c.binary, Args: []string{"quota", "clear", "--yes", "--json"}})
+	var report struct {
+		Schema int  `json:"schema_version"`
+		OK     bool `json:"ok"`
+	}
+	if ctx.Err() != nil || err != nil || result.ExitCode != 0 || result.Warning || len(result.Stdout) > runner.WatchLineLimit || !strictJSON(result.Stdout, &report) || report.Schema != 1 || !report.OK {
+		return errRead
+	}
+	return nil
+}

@@ -1,0 +1,220 @@
+package overview
+
+import (
+	"context"
+	"strings"
+	"time"
+)
+
+// ConfigureCollection is called only for an explicitly configured CLI binary.
+// Tests inject a temporary preferences path; demo construction never reads it.
+func (a *App) ConfigureCollection(c *Collector, prefs CollectionPreferences) error {
+	a.Collector = c
+	a.collectionPrefs = prefs
+	enabled, err := prefs.Load()
+	a.collectionEnabled = enabled
+	a.collectionState = "stopped"
+	if err != nil {
+		a.collectionState = "prefsFailed"
+	}
+	return err
+}
+
+func (a *App) StartCollection() {
+	if a.closed || a.Collector == nil || !a.collectionEnabled || a.collectionBusy || a.switchApplying || a.Publish == nil {
+		return
+	}
+	a.CloseOverview()
+	a.collectionGeneration = a.Collector.SetEnabled(true)
+	generation := a.collectionGeneration
+	collector, publish := a.Collector, a.Publish
+	a.collectionState = "starting"
+	go collector.Start(generation, func(event CollectionEvent) {
+		publish(func() {
+			if a.closed || a.switchApplying || !a.collectionEnabled || event.Generation != a.collectionGeneration {
+				return
+			}
+			if event.Snapshot != nil {
+				a.applyQuota(*event.Snapshot)
+				a.collectionState = "collecting"
+			}
+			if event.Unavailable {
+				a.collectionState = "unavailable"
+			}
+			if event.Warning {
+				a.collectionWarning = true
+			}
+		})
+	})
+}
+
+func (a *App) applyQuota(snapshot quotaSnapshot) {
+	// Usage collection has no auth classification. Even a same-named account may
+	// have rotated credentials since the manual credential reading.
+	a.CloseOverview()
+	a.invalidateSwitchPreview()
+	rows := make([]Account, 0, len(snapshot.Accounts))
+	for _, source := range snapshot.Accounts {
+		row := Account{Tool: source.Tool, Name: source.Name, Usage: source.Usage, Forecasts: source.Forecasts, QuotaState: source.State, QuotaObservedAt: snapshot.ObservedAt, GlobalMode: "unknown"}
+		if snapshot.SelectionState == "known" {
+			row.Active = source.Active != nil && *source.Active
+			row.GlobalMode = "shared"
+			for _, isolated := range *snapshot.Isolated {
+				if isolated.Tool == row.Tool {
+					row.GlobalMode = "isolated"
+					row.IsolatedAccount = isolated.Account
+				}
+			}
+		}
+		rows = append(rows, row)
+	}
+	a.Accounts = rows
+	a.live = true
+	a.managementCLI = true
+	a.failed = false
+	a.accountPartial = false
+	a.accountObservedAt = snapshot.ObservedAt
+	a.reconcile()
+}
+
+func (a *App) SetCollectionEnabled(enabled bool) {
+	if a.closed || a.Collector == nil || a.collectionBusy || a.switchApplying || a.Publish == nil {
+		return
+	}
+	a.collectionEnabled = enabled
+	a.collectionWarning = false
+	if enabled {
+		a.StartCollection()
+	} else {
+		a.suspendCollection("stopping")
+	}
+	a.collectionBusy = true
+	generation := a.collectionGeneration
+	collector, prefs, publish := a.Collector, a.collectionPrefs, a.Publish
+	done := make(chan struct{})
+	a.collectionDone = done
+	go func() {
+		if !enabled {
+			collector.WaitStopped()
+		}
+		err := prefs.Save(enabled)
+		close(done)
+		publish(func() {
+			if a.closed || generation != a.collectionGeneration {
+				return
+			}
+			a.collectionBusy = false
+			if !enabled {
+				a.collectionState = "stopped"
+			}
+			if err != nil {
+				a.collectionWarning = true
+			}
+		})
+	}()
+}
+
+func (a *App) suspendCollection(state string) {
+	if a.Collector == nil {
+		return
+	}
+	a.collectionGeneration = a.Collector.SetEnabled(false)
+	a.collectionState = state
+}
+
+func (a *App) ClearCollection() {
+	if a.closed || a.Collector == nil || a.collectionBusy || a.switchApplying || a.Publish == nil {
+		return
+	}
+	a.collectionEnabled = false
+	a.suspendCollection("clearing")
+	a.collectionBusy = true
+	a.collectionWarning = false
+	generation := a.collectionGeneration
+	collector, prefs, publish := a.Collector, a.collectionPrefs, a.Publish
+	ctx, cancel := context.WithCancel(context.Background())
+	a.collectionCancel = cancel
+	done := make(chan struct{})
+	a.collectionDone = done
+	go func() {
+		err := collector.Clear(ctx)
+		saveErr := prefs.Save(false)
+		close(done)
+		cancel()
+		publish(func() {
+			if a.closed || generation != a.collectionGeneration {
+				return
+			}
+			a.collectionBusy = false
+			a.collectionCancel = nil
+			a.collectionState = "cleared"
+			if err != nil {
+				a.collectionState = "clearFailed"
+			}
+			if saveErr != nil {
+				a.collectionWarning = true
+			}
+			if err == nil {
+				for i := range a.Accounts {
+					a.Accounts[i].Forecasts = nil
+				}
+			}
+		})
+	}()
+}
+
+func (a *App) quotaStopped() bool {
+	return a.Collector != nil && a.collectionState != "collecting" && a.live
+}
+
+// numericForecast only ages the CLI's conditional ETA; it never derives pace
+// from readings or turns an elapsed estimate into a current 100% observation.
+func (a *App) numericForecast(row Account, w Window, now time.Time) string {
+	if !a.live || w.Used >= 100 || a.loading || a.failed || a.collectionState != "collecting" || row.Usage == nil || row.Usage.Observation == nil {
+		return ""
+	}
+	o := row.Usage.Observation
+	if o.Delivery != "remote_response" || o.TimeBasis != "client_response" || o.At.IsZero() || now.Before(o.At) || now.Sub(o.At) >= 15*time.Minute || row.QuotaObservedAt.IsZero() || o.At.After(row.QuotaObservedAt) || now.Before(row.QuotaObservedAt) || now.Sub(row.QuotaObservedAt) >= 15*time.Minute {
+		return ""
+	}
+	for _, f := range row.Forecasts {
+		if windowKey(f.ID, f.Minutes) != windowKey(w.ID, w.Minutes) || f.State != "numeric" || f.Basis != "client_response" || f.SecondsToLimit == nil || !f.ResetsAt.Equal(w.ResetsAt) || !f.ResetsAt.After(now) {
+			continue
+		}
+		remaining := time.Duration(*f.SecondsToLimit)*time.Second - now.Sub(o.At)
+		if remaining <= 0 || remaining >= f.ResetsAt.Sub(now) {
+			return ""
+		}
+		return a.text("limitEstimate") + " ~" + strings.Replace(duration(remaining), "h0m", "h", 1)
+	}
+	return ""
+}
+
+func (a *App) activeLabel(row Account) string {
+	if row.GlobalMode == "isolated" {
+		if row.Name == row.IsolatedAccount {
+			return a.text("isolatedGlobal")
+		}
+		return a.text("sharedRecorded")
+	}
+	if row.GlobalMode == "unknown" {
+		return a.text("sharedRecorded")
+	}
+	return a.text("activeCompact")
+}
+
+func (a *App) forecastExplanation(row Account, w Window, now time.Time) string {
+	if text := a.numericForecast(row, w, now); text != "" {
+		return text + " · " + a.text("conditionalPace")
+	}
+	for _, f := range row.Forecasts {
+		if windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes) {
+			state := f.State
+			if state == "numeric" {
+				state = "stale"
+			}
+			return a.text("forecast_" + state)
+		}
+	}
+	return a.text("forecast_insufficient_history")
+}

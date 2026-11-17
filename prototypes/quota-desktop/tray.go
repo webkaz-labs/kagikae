@@ -25,6 +25,7 @@ type desktopShell struct {
 
 func startDesktop(a *overview.App, normal bool, tr func(string, string) string) *desktopShell {
 	s := &desktopShell{}
+	a.Publish = s.publish
 	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
 		if !a.CanQuit() && !e.SessionEnding {
 			e.PreventDefault()

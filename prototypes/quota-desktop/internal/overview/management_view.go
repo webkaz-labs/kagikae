@@ -23,19 +23,18 @@ func (a *App) liveManagementView(c *ui.Context, selected Account) {
 				}
 			})
 			toolIdentity(c, a.managementTool())
-			global, count := a.text("globalUnknown"), 0
-			if a.live {
-				for _, account := range a.Accounts {
-					if account.Tool == a.managementTool() && account.Active {
-						global = account.Name
-						count++
-					}
-				}
+			mode, global, isolated := a.managementGlobal()
+			label := a.text("globalRecorded")
+			if mode != "" {
+				label = a.text("sharedRecorded")
 			}
-			if count != 1 {
-				global = a.text("globalUnknown")
+			ui.Text(c, label+": "+global).Bold()
+			if mode == "isolated" {
+				ui.Text(c, a.text("isolatedGlobal")+": "+isolated).Bold()
 			}
-			ui.Text(c, a.text("globalRecorded")+": "+global).Bold()
+			if mode == "unknown" {
+				ui.Text(c, a.text("selectionUnknown"))
+			}
 			ui.Text(c, a.text("scopeExplanation")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			if !a.live || selected.Tool == "" || selected.Tool != a.managementTool() {
 				ui.Text(c, a.text("accountNotRead")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
@@ -56,7 +55,7 @@ func (a *App) liveManagementView(c *ui.Context, selected Account) {
 			if a.Project != "" && !absolutePath(a.Project) {
 				ui.Text(c, a.text("pathInvalid")).TextColor(t.Warning)
 			}
-			actionButton(c.Key("management-read"), "refresh", a.text("readManagement"), true).Disabled(a.managementLoading).OnClick(a.readManagement)
+			actionButton(c.Key("management-read"), "refresh", a.text("readManagement"), true).Disabled(a.managementLoading || a.switchApplying || a.collectionBusy).OnClick(a.readManagement)
 			if a.managementLoading {
 				ui.Text(c, a.text("readingManagement")).Role(ui.RoleStatus)
 			}
@@ -150,4 +149,32 @@ func (a *App) placeRows(c *ui.Context, rows []place) {
 			ui.Text(c, strings.TrimSpace(fmt.Sprintf("%s %s %s %s", row.Source, row.Mode, row.Account, strings.Join(row.Applies, ", ")))).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		})
 	}
+}
+
+// managementGlobal projects only the currently chosen tool, independently of
+// the selected account, which can still belong to another tool.
+func (a *App) managementGlobal() (mode, shared, isolated string) {
+	mode, shared = "unknown", a.text("globalUnknown")
+	if !a.live {
+		return "", shared, ""
+	}
+	found, count := false, 0
+	for _, row := range a.Accounts {
+		if row.Tool != a.managementTool() {
+			continue
+		}
+		if !found {
+			mode, isolated, found = row.GlobalMode, row.IsolatedAccount, true
+		} else if mode != row.GlobalMode || isolated != row.IsolatedAccount {
+			return "unknown", a.text("globalUnknown"), ""
+		}
+		if row.Active {
+			shared = row.Name
+			count++
+		}
+	}
+	if count != 1 || mode == "unknown" {
+		shared = a.text("globalUnknown")
+	}
+	return
 }

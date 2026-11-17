@@ -85,6 +85,21 @@ successful standard-tool read and action establish that this observation does
 not mean MyGo lacks native accessibility. VoiceOver, complete keyboard traversal,
 tray hide/reopen and Quit during Apply remain unverified by these interactions.
 
+The polished native build from `817db6e`, using MyGo v0.9.2, was also opened
+against the inert fixture. Actual screenshots showed the circular switch actions
+and provider-marked review. After removing an extra no-argument instance of the
+same temporary bundle, standard computer use obtained the AX tree, opened the
+codex/main review, observed a matching preview with Apply enabled and opened its
+plan-details disclosure. Back restored the source action; Enter and Space each
+reopened that target. The earlier lookup timeout does not establish a MyGo AX
+regression. This run did not exercise VoiceOver or a full keyboard traversal.
+
+The inert app then accepted a graceful quit with verified process exit. The
+same native build and its exact-candidate CLI were launched without `--window`
+for real-data menu-bar use. Process metadata confirmed one app and its owned
+`quota watch --json` child. No real-account preview or Apply was performed.
+Tray hide/reopen and Quit during Apply remain separate acceptance items.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

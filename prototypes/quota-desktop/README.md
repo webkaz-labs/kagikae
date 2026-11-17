@@ -35,7 +35,9 @@ record the unmodified files and ownership. The static switch mark identifies
 kagikae in the panel and tray.
 
 Select a row to expand its source and reading age. Select it again, Back or Escape collapses the
-evidence and restores the selected account. Eligible live rows also have a separate
+evidence and restores the selected account. As source updates add, remove or resize
+rows above the viewport, the list keeps its place by a surviving row's identity.
+Eligible live rows also have a separate
 Switch action: review and Apply stay in the compact panel. **Bindings & locations...** opens a separate scrollable
 window for global recorded selection, directory bindings, tool places and kae
 locations. Management and session reads remain explicit. Overview activation can revalidate saved readings as described below. Demo authentication and
@@ -317,6 +319,8 @@ MyGo v0.9.2のネイティブUIを使う、独立したGoモジュールの試�
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 パネルとメニューバーにはkagikaeの切り替えマークを使います。
 行を選ぶと取得元・記録の経過・予測の条件を展開し、同じ行の再選択・「戻る」・Escapeで閉じます。
+取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
+残る場合は、その行を目印にスクロール位置を保ちます。
 実データの対象行には別の「切替」操作があり、同じパネル内で計画確認と実行ができます。
 「固定の内容・場所...」は別のウィンドウで、グローバルの選択の記録・作業先の固定・
 ツールの場所・kaeの保存先を表示します。管理情報とセッションは明示的に手動取得します。

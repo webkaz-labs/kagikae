@@ -66,6 +66,11 @@ Acceptance checks:
   data while loading, labels it stale and preserves it after a failure.
   Clicking the expanded account again collapses its detail and restores row
   focus; clicking another account opens that account's detail.
+  Source updates keep the viewport anchor by row identity when that row survives;
+  rows above the viewport can be inserted, removed or change height. Account rows
+  are built as they enter view, with the framework's overscan; the expanded
+  previous-overview snapshot remains one row with no virtualization of its
+  internal records.
 - System, Light and Dark use native appearance APIs. Copy the platform theme,
   retain font/spacing metrics, preserve a chosen OS accent and leave high
   contrast unchanged. Semantic status has numerical text as well as color.

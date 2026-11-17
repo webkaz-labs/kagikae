@@ -304,6 +304,9 @@ result must not establish a running session's login. Verify the installed versio
 configuration-root scope, current-task coverage and service/configuration side
 effects in isolation before activating a live source. Discard names and content;
 keep only bounded, validated session metadata with explicit provenance.
+The dated [Claude session-list source preflight](ACCEPTANCE.md#claude-session-list-source-preflight-2026-11-18)
+records installed help and static migration, cleanup and socket paths; it does
+not close those live-activation checks.
 
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command. Its additional process/transcript discovery is outside this

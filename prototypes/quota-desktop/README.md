@@ -552,13 +552,26 @@ macOS では、導入済みの Apple SDK 26 以降と Swift コンパイラで�
 
 ## Current-caller records trial
 
-On macOS, `--activity-current` opens a separate window for the launching Codex
-task's saved tool records. Run the built executable directly from a command
-issued by that task:
+On macOS, the overview's **Current Codex records** action opens a separate
+window for the app's launching Codex task's saved tool records. Standalone
+`--activity-current` opens the same view. Start a newly built executable directly
+from a command issued by that task to inherit its caller context:
 
 ```sh
 KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-current
 ```
+
+The resident entry uses the existing app and event loop. Opening it again focuses
+the visible records window. **Return to overview** preserves the account, filter
+and scroll position and restores focus to **Current Codex records**. Hiding or
+closing the records window, returning to the overview or quitting disposes the
+source and clears records and working location; reopening creates a fresh view.
+Before switch Apply, the app disposes and drains that view and blocks new opens
+throughout switch drain and execution. App startup, account selection and opening
+management do not read these records. The caller remains the app's launching
+context, independently of account selection or the currently focused agent.
+See [resident entry acceptance](../../docs/ROADMAP.md#activity-timeline-and-local-summaries)
+for the checks required before resident rollout.
 
 The window automatically reads after opening and reacquires on activation;
 Refresh is also available. This intermediate trial does not periodically update
@@ -571,10 +584,14 @@ discovery do not select a session.
 The read-only source checks ownership, identity and path binding. It displays
 fixed tool categories and request/response record times with incomplete-coverage
 labels. Records are initially collapsed into one group, with observation gaps
-still visible. A supplied working directory appears as a short working-location
-name; its path is available in record details. This does not verify a project
-identity or theme, and the directory is not inspected. These are observations,
-not command execution or task-completion states;
+still visible. A valid supplied working directory's basename is the prominent
+working-location heading, including when no tool records are available. The
+current-session label, record count and unknown work boundaries, purpose and
+outcomes remain subordinate. The record disclosure's accessibility description
+also includes the location; its path is available in record details. Missing or
+invalid location metadata leaves the location unknown. This does not verify a
+project identity, account association or theme, and the directory is not inspected.
+These are observations, not command execution or task-completion states;
 authentication and command outcomes remain unknown. Details exclude raw names,
 identifiers, saved-event file paths, commands, output and conversation text. No real
 records are passed to the model. The latest complete records within a bounded
@@ -584,22 +601,36 @@ Refresh clears the prior view before reading; closing cancels and drains the
 read, clears records and closes the source. A changed or unsafe binding stops
 reading without selecting a replacement; reopen from the same task to retry.
 
-This mode rejects `--kae-binary`, `--activity-demo`, `--render`, `--render-view`
-and `--summary-helper`. It does not start quota collection, connect to a server
-or change the regular menu-bar app. Other operating systems report unavailable.
+Standalone `--activity-current` rejects `--kae-binary`, `--activity-demo`,
+`--render`, `--render-view` and `--summary-helper`. The records view does not
+start quota collection or connect to a server.
+Other operating systems report unavailable.
 
-macOS の `--activity-current` は、起動元の Codex の保存されたツール記録を別の
-ウィンドウで開きます。上記の実行ファイルを、その Codex が実行するコマンドから
-直接起動します。通常のデスクトップや端末からの起動では、呼出元の情報がなく、
+macOS では、概要の「現在の Codex の記録」から、アプリの起動元 Codex の保存された
+ツール記録を別のウィンドウで開きます。単独起動の `--activity-current` も同じ画面を
+開きます。呼出元の情報を引き継ぐには、新しくビルドした実行ファイルを、その Codex が
+実行するコマンドから直接起動します。通常のデスクトップや端末からの起動では、呼出元の情報がなく、
 取得できない場合があります。引き継いだ2つの識別子があり、一致することが必要です。
 保存先は指定された `CODEX_HOME`、指定がなければホームの `.codex` です。
 アカウント・作業先・最新ファイルから対象を推測しません。
 
+常駐版の入口は既存のアプリとイベントループを使い、繰り返し開くと表示中の記録画面へ
+フォーカスを移します。「概要に戻る」はアカウント・絞り込み・スクロール位置を保ち、
+「現在の Codex の記録」へフォーカスを戻します。記録画面を隠す・閉じる・概要へ戻る・
+アプリを終了する際は、取得元と記録・作業場所を破棄し、開き直すと新たに取得します。
+切替の実行前にも記録画面を破棄して読取終了を待ち、停止待ちと切替実行中は新たに開けません。
+アプリ起動・アカウント選択・管理画面を開く操作では、この記録を取得しません。
+対象はアプリ起動元の Codex のままで、選択アカウントや現在フォーカス中のエージェントとは別です。
+常駐版への反映前に必要な確認は、[入口の受入条件](../../docs/ROADMAP.md#activity-timeline-and-local-summaries)を参照してください。
+
 画面を開いた後と、画面に戻った時に自動で取得します。「再取得」も使えます。
 この中間試行では、フォーカスが変わらない間の定期更新は行いません。
 記録は固定の操作カテゴリと呼出・応答の時刻で表示し、最初は一つにまとめて閉じ、
-観測の欠落は閉じた状態でも示します。記録された作業ディレクトリがあれば短い作業場所名を
-表示し、詳細ではパスを確認できます。PJの同一性やテーマを確定するものではなく、
+観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
+末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。
+現在のセッション・記録数・作業の区切りや目的・結果が不明であることは補助表示にします。
+記録を開閉する親コントロールのアクセシビリティ説明にも作業場所を含め、詳細ではパスを確認できます。
+場所の情報がないか無効な場合は不明のままです。PJの同一性・アカウントとの対応・テーマを確定するものではなく、
 そのディレクトリの中身は調べません。コマンドの実行結果や作業完了とは区別し、
 ログイン先と結果は不明です。
 詳細にも生のツール名・識別子・記録ファイルの場所・コマンド・出力・会話を出さず、実記録はモデルへ
@@ -607,5 +638,7 @@ macOS の `--activity-current` は、起動元の Codex の保存されたツー
 保持するのは不足を示す項目を含め最大500件で、端末内のメモリだけです。
 再取得時は前の表示を消してから読み、終了時は取消しと読取終了を待って記録を破棄します。
 保存先の対応が変わるなど安全に確認できない場合は停止し、別の記録へ切り替えません。
-同じ Codex から開き直すと再試行できます。利用枠の計測・サーバー接続・通常の
-メニューバー版の変更は行いません。ほかの OS では取得不能と表示します。
+同じ Codex から開き直すと再試行できます。単独起動の `--activity-current` と
+`--kae-binary`・`--activity-demo`・`--render`・`--render-view`・`--summary-helper` は併用できません。
+記録画面から利用枠の計測・サーバー接続は開始しません。
+ほかの OS では取得不能と表示します。

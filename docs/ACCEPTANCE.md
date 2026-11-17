@@ -316,7 +316,18 @@ literal vague phrases in the deliberately underspecified cases. Safe rejection
 and protocol validity do not establish a useful heading. Neither candidate was
 adopted, and no real report text was acquired or sent to a model.
 
-The uncommitted resident activity-entry candidate based on `ed05205`, bound by
+A separate schema-6 report-summary trial on 2026-11-18 used the same fourteen
+fictional notes plus four longer notes, with frozen-input manifest SHA-256
+`fb3f954c3a9a2f38eb6dbecf69bede92796e28617a86b6448374126694c6c0af`.
+All eighteen responses passed the protocol-shape check, but inspection found a
+future comparison described as already in progress, an embedded instruction
+described as an executed change, a missing withdrawal and a changed intention
+to continue. The caller-bound wrapper did not prevent these semantic errors.
+No automatic summary publication was adopted. The full original note was the
+zero-inference baseline; neither blind reading accuracy nor shared model-service
+cost was measured, and no actual progress text was acquired.
+
+The frozen resident activity-entry candidate based on `ed05205`, bound by
 source-manifest SHA-256
 `56bdc0f44d46a5651d57a242258ebe878980a6f0c607ea9136bd3d2c8035186a`,
 passed repository checks, native race
@@ -362,6 +373,35 @@ continuous-update acceptance remain separate.
 The source's continuous open-view lifetime and meaningful project/theme
 presentation remain open under
 [Current Codex saved-event trial](ROADMAP.md#current-codex-saved-event-trial).
+
+The `7cbbf6e` working-location heading was compared with its `9148616` baseline
+using fictional records at Japanese and English sizes, including an empty sample
+and a narrow enlarged-text resident context. The basename remains explicitly a
+reported working location. In the narrow resident case the baseline required
+16.17 DIPs of scroll and the candidate required none. An initial candidate hid
+the nested heading from accessibility; adding the basename to the containing
+control's description restored access without exposing the full path. Final
+headless accessibility checks passed, but actual VoiceOver, physical input and
+resident rollout acceptance remain unverified.
+
+### Claude session-list source preflight (2026-11-18)
+
+The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)
+documents interactive and background rows. Its JSON coverage must not be
+confused with the agent-view UI's narrower inclusion rules. Installed Claude
+Code 2.1.312 returned successful version/help output advertising `agents --json`;
+the JSON command itself was not run against real sessions.
+
+A read-only static inspection of that installed binary, SHA-256
+`6b5ec691195e551b02c41df9f7d723f4ea61eaa03c2df90acefe3736f1aeb620`,
+found common startup paths capable of configuration migrations and a listing
+path capable of registry cleanup, conditional job-pin repair and connection to
+an existing configuration-root-specific control socket. The directly inspected
+listing path did not explicitly start a daemon; this is not proof that the full
+startup or service request has no side effects. Current-task coverage, root
+confinement, freshness and authentication remain unverified. The
+[Claude existing-session observation candidate](ROADMAP.md#claude-existing-session-observation-candidate)
+still requires isolated side-effect and coverage checks before live activation.
 
 ## codex resident processes — local acceptance (2026-10-06)
 

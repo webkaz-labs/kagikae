@@ -494,7 +494,11 @@ The [recorded decision](../../docs/ROADMAP.md#approval--current-session-working-
 owns this additional display slice. Obtain `cwd` only from the selected source's
 identity-verified first session metadata. A valid absolute directory string may
 supply a short working-location name in the list and its path in the restricted
-detail view. Do not treat the basename as verified project identity, a source
+detail view. Make the basename the prominent heading, including when no tool
+records are available; keep the current-session label, record count and unknown
+work boundaries, purpose and outcomes subordinate. Include the working-location
+label in the parent record disclosure's accessibility description.
+Do not treat the basename as verified project identity, a source
 selection key, an account association or evidence of the current theme.
 Missing or invalid metadata leaves the location unknown.
 

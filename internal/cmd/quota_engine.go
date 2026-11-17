@@ -15,6 +15,7 @@ import (
 
 type quotaSnapshot struct {
 	SchemaVersion  int                     `json:"schema_version"`
+	Phase          string                  `json:"phase,omitempty"`
 	Event          string                  `json:"event"`
 	ObservedAt     time.Time               `json:"observed_at"`
 	Accounts       []quotaAccount          `json:"accounts"`
@@ -61,6 +62,10 @@ func newQuotaCollector(app *App) *quotaCollector {
 // tick explicitly probes captured credentials without consulting local usage
 // files. Cache replay can delay a request but cannot add a forecast sample.
 func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistorySample, error) {
+	return c.tickWithUsage(ctx, false, nil)
+}
+
+func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bool, publishBaseline func(quotaSnapshot) error) (quotaSnapshot, []quotaHistorySample, error) {
 	now := c.app.Now().UTC()
 	report := quotaSnapshot{SchemaVersion: constants.SchemaVersion, Event: constants.QuotaEventSnapshot, ObservedAt: now, Accounts: []quotaAccount{}}
 	if err := ctx.Err(); err != nil {
@@ -77,6 +82,7 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 		isolated := globalIsolatedStatuses(c.app, st.Synced)
 		report.GlobalIsolated = &isolated
 	}
+	initial := c.lastTick.IsZero()
 	clockReversed := !c.lastTick.IsZero() && now.Before(c.lastTick)
 	if clockReversed {
 		c.series = map[toolAccount]*quotaSeries{}
@@ -92,15 +98,37 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 	if backendErr == nil {
 		credentials = c.app.credentialStates(ctx, be, captured)
 	}
-	present := map[toolAccount]bool{}
-	samples := []quotaHistorySample{}
-	cacheChanged := false
-	for _, acc := range captured {
+	// Preserve GET eligibility before the local resolver updates working entries.
+	remoteCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
+	fallback := map[toolAccount]usageView{}
+	if includeLocalUsage {
+		report.Phase = constants.QuotaPhaseComplete
+		fallback = c.app.cachedAccountUsages(ctx, captured, st, now, &cache)
+		for _, entry := range remoteCache.Entries {
+			if quotaRemoteCacheCurrent(entry, now) {
+				// A current remote record must survive a local display projection,
+				// or the next tick would forget why this GET was delayed.
+				cache.upsert(entry)
+			} else if entry.ProbedAt != nil && !usageOld(*entry.ProbedAt, now) {
+				working, found := cache.byAccount(entry.Tool, entry.Account)
+				if !found {
+					working = usageEntry{Tool: entry.Tool, Account: entry.Account, Origin: constants.UsageOriginRemote, Windows: []usagelimit.Window{}}
+				}
+				working.ProbedAt = entry.ProbedAt
+				cache.upsert(working)
+			}
+		}
+	}
+	type preparedRequest struct {
+		prober adapter.UsageProber
+		req    *http.Request
+	}
+	requests := make([]preparedRequest, len(captured))
+	for i, acc := range captured {
 		if err := ctx.Err(); err != nil {
 			return report, nil, err
 		}
 		key := toolAccount{acc.Tool, acc.Name}
-		present[key] = true
 		row := quotaAccount{Tool: acc.Tool, Account: acc.Name, State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{}}
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
@@ -108,14 +136,45 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 			active := st.Active[acc.Tool] == acc.Name
 			row.Active = &active
 		}
-		var prober adapter.UsageProber
-		var req *http.Request
 		if backendErr == nil {
-			prober, req = quotaProbeRequest(ctx, be, acc, now)
+			requests[i].prober, requests[i].req = quotaProbeRequest(ctx, be, acc, now)
 		}
-		if req == nil || !usageRequestAllowed(req) || req.Header.Get("Authorization") == "" || (acc.Tool == constants.ToolCodex && req.Header.Get("ChatGPT-Account-Id") == "") {
+		req := requests[i].req
+		if req != nil && usageRequestAllowed(req) && req.Header.Get("Authorization") != "" && (acc.Tool != constants.ToolCodex || req.Header.Get("ChatGPT-Account-Id") != "") {
+			row.State = constants.QuotaPending
+		} else {
+			requests[i].req = nil
+		}
+		row.Usage = fallback[key].report()
+		report.Accounts = append(report.Accounts, row)
+	}
+	if includeLocalUsage && initial && publishBaseline != nil {
+		baseline := report
+		baseline.Accounts = append([]quotaAccount{}, report.Accounts...)
+		baseline.Phase = constants.QuotaPhaseBaseline
+		baseline.ObservedAt = c.app.Now().UTC()
+		if err := ctx.Err(); err != nil {
+			return report, nil, err
+		}
+		if err := publishBaseline(baseline); err != nil {
+			return report, nil, err
+		}
+	}
+	present := map[toolAccount]bool{}
+	samples := []quotaHistorySample{}
+	cacheChanged := false
+	for i, acc := range captured {
+		if err := ctx.Err(); err != nil {
+			return report, nil, err
+		}
+		key := toolAccount{acc.Tool, acc.Name}
+		present[key] = true
+		row := report.Accounts[i]
+		row.State = constants.QuotaUnavailable
+		prober, req := requests[i].prober, requests[i].req
+		if req == nil {
 			delete(c.series, key)
-			report.Accounts = append(report.Accounts, row)
+			report.Accounts[i] = row
 			continue
 		}
 		scope := quotaRequestScope{req.URL.String(), req.Header.Get("Authorization"), req.Header.Get("ChatGPT-Account-Id")}
@@ -125,7 +184,7 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 			series = &quotaSeries{scope: scope, windows: map[quotaWindowKey][]usagelimit.Sample{}}
 			c.series[key] = series
 		}
-		entry, cached := cache.byAccount(acc.Tool, acc.Name)
+		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
 		var view usageView
 		if cached && entry.Origin == constants.UsageOriginRemote {
 			view = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, now), Delivery: constants.UsageDeliveryCacheReplay}
@@ -135,7 +194,7 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 			row.State = constants.ForecastClockReversed
 		case !writable:
 			row.State = constants.QuotaUnavailable
-		case cached && entry.Origin == constants.UsageOriginRemote && !usageOld(entry.ObservedAt, now) && len(view.Windows) > 0 && len(view.Windows) == len(entry.Windows):
+		case cached && quotaRemoteCacheCurrent(entry, now):
 			row.State = constants.QuotaCacheReplay
 		case cached && entry.ProbedAt != nil && now.Sub(*entry.ProbedAt) < usageReadingTTL:
 			row.State = constants.QuotaCooldown
@@ -162,6 +221,7 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 				cache.upsert(usageEntry{Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote, ObservedAt: now, Windows: windows})
 			} else {
 				row.State = constants.QuotaRequestFailed
+				entry, _ = cache.byAccount(acc.Tool, acc.Name)
 				entry.Tool, entry.Account, entry.ProbedAt = acc.Tool, acc.Name, &now
 				cache.upsert(entry)
 			}
@@ -170,8 +230,12 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 		if changed {
 			row.State = constants.QuotaCredentialChanged
 		}
+		localFallback := includeLocalUsage && view.Delivery != constants.UsageDeliveryRemoteResponse && !fallback[key].empty()
+		if localFallback {
+			view = fallback[key]
+		}
 		row.Usage = view.report()
-		if len(row.Forecasts) == 0 {
+		if !localFallback && len(row.Forecasts) == 0 {
 			for _, w := range usagelimit.Normalize(view.Windows) {
 				f := usagelimit.Estimate(series.windows[quotaWindowKey{w.ID, w.Minutes}], c.app.Now().UTC())
 				f.ID, f.Minutes = w.ID, w.Minutes
@@ -181,7 +245,7 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 				row.Forecasts = append(row.Forecasts, f)
 			}
 		}
-		report.Accounts = append(report.Accounts, row)
+		report.Accounts[i] = row
 	}
 	for key := range c.series {
 		if !present[key] {
@@ -191,11 +255,16 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 	if err := ctx.Err(); err != nil {
 		return report, nil, err
 	}
-	if cacheChanged {
+	if writable && (cacheChanged || includeLocalUsage) {
 		saveUsageCache(c.app.Paths.UsageCacheFile(), cache)
 	}
 	report.ObservedAt = c.app.Now().UTC()
 	return report, samples, nil
+}
+
+func quotaRemoteCacheCurrent(entry usageEntry, now time.Time) bool {
+	fresh := usagelimit.Fresh(entry.Windows, now)
+	return entry.Origin == constants.UsageOriginRemote && !usageOld(entry.ObservedAt, now) && len(fresh) > 0 && len(fresh) == len(entry.Windows)
 }
 
 // quotaProbeRequest reuses each adapter's GET construction; no identity or

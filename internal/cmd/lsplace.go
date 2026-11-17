@@ -16,12 +16,13 @@ import (
 // lsFlags holds the listing flags and the place selection flags that open and cd
 // reuse through registerPlaceFlags. The navigation commands also add pick.
 type lsFlags struct {
-	pins, current, placesOnly  bool
-	full                       bool
-	at                         atFlag
-	project, below, home, root bool
-	shared, isolated           bool
-	pick                       bool
+	pins, current, placesOnly, cachedOnly bool
+	full                                  bool
+	cachedOnlySet                         bool
+	at                                    atFlag
+	project, below, home, root            bool
+	shared, isolated                      bool
+	pick                                  bool
 }
 
 // atFlag is `--at N`, which must tell "not given" from any value given.
@@ -56,6 +57,7 @@ type lsRequest struct {
 	level      string // PlaceKindProject / PlaceKindBelow / PlaceKindHome, or ""
 	root       bool
 	pick       bool // open and cd only: choose among the target's places in the picker
+	cachedOnly bool // ls account only: local/cache projection without writes
 	placesOnly bool // ls only: tool places without account or usage readings
 }
 
@@ -64,7 +66,7 @@ func errNoPlaces(target string) *cmdError {
 	return errf(constants.ExitNotFound, "kae resolves no places for %s", target)
 }
 
-const lsUsage = "ls [account|pin|repo|kae|<tool> | -s <tool> | -i <tool> <account>] [--places-only | --current [--project|--below|--home] [--root] | --at N] [-f|--full] [--json]"
+const lsUsage = "ls [account|pin|repo|kae|<tool> | -s <tool> | -i <tool> <account>] [--places-only | --current [--project|--below|--home] [--root] | --at N] [-f|--full] [--cached-only] [--json]"
 
 // resolveLsTarget matches a target word: the exact words first, then a prefix
 // of a tool name (and only a tool name). verb names the command in the error.
@@ -98,7 +100,12 @@ func targetGroups(verb string) []string {
 // parseLsRequest validates the command line against docs/CLI.md § kae ls
 // Semantics. Every refusal is a usage error, printed here.
 func parseLsRequest(f lsFlags, positionals []string) (lsRequest, int) {
-	return parsePlaceArgs("ls", f, positionals)
+	if (f.cachedOnly || f.cachedOnlySet) && (len(positionals) != 1 || positionals[0] != constants.PlaceGroupAccount || f.pins || f.placesOnly || f.current || f.at.set || f.project || f.below || f.home || f.root || f.shared || f.isolated) {
+		return lsRequest{}, usageError("--cached-only needs the account target without place selectors; run: kae ls account --cached-only")
+	}
+	req, code := parsePlaceArgs("ls", f, positionals)
+	req.cachedOnly = f.cachedOnly
+	return req, code
 }
 
 // parsePlaceArgs is the target, explicit-resolution and selector grammar that
@@ -243,7 +250,7 @@ func runLsRequest(ctx context.Context, app *App, opts commonOpts, req lsRequest)
 	case req.target == "":
 		return runLs(ctx, app, opts)
 	case req.target == constants.PlaceGroupAccount:
-		return runLsAccount(ctx, app, opts)
+		return runLsAccountWithUsage(ctx, app, opts, req.cachedOnly)
 	case req.target == constants.PlaceGroupPin:
 		return runLsPins(app, opts)
 	case constants.IsTool(req.target):
@@ -294,7 +301,11 @@ type placeReport struct {
 
 // runLsAccount is `kae ls account`: the accounts and profiles view.
 func runLsAccount(ctx context.Context, app *App, opts commonOpts) int {
-	report, err := buildLs(ctx, app)
+	return runLsAccountWithUsage(ctx, app, opts, false)
+}
+
+func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cachedOnly bool) int {
+	report, err := buildLsWithUsage(ctx, app, app.readState(), cachedOnly)
 	if err != nil {
 		return finish(opts, err)
 	}

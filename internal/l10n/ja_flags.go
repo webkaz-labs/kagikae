@@ -4,7 +4,9 @@ package l10n
 // one noun phrase without a closing 「。」 and without backquotes, which the
 // flag package would take as the value's name (docs/L10N-JA.md § 訳さないもの).
 var jaFlags = map[string]string{
-	"session observation source (managed_server or herdr)": "セッションの取得元（managed_server または herdr）",
+	"include validated local or cached readings without adding provider requests (watch only)": "追加のプロバイダー取得なしでローカルまたは保存済みの記録を表示（watch のみ）",
+	"list account readings without provider requests or usage cache writes":                    "プロバイダー取得と利用枠キャッシュの書き込みなしでアカウントの記録を一覧",
+	"session observation source (managed_server or herdr)":                                     "セッションの取得元（managed_server または herdr）",
 	// Common flags (internal/cmd/app.go).
 	"output format: text or json":             "出力形式: text または json",
 	"shorthand for --format json":             "--format json の短縮形",

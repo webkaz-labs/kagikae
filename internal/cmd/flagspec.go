@@ -61,7 +61,12 @@ func parseFullCommand(name string, flags []string) (commonOpts, bool) {
 	return opts, ok
 }
 
+func registerQuotaFlags(fs *flag.FlagSet, includeLocalUsage *bool) {
+	fs.BoolVar(includeLocalUsage, "include-local-usage", false, "include validated local or cached readings without adding provider requests (watch only)")
+}
+
 func registerLsFlags(fs *flag.FlagSet, f *lsFlags) {
+	fs.BoolVar(&f.cachedOnly, "cached-only", false, "list account readings without provider requests or usage cache writes")
 	fs.BoolVar(&f.pins, "pins", false, "list every directory bound with kae pin (alias of kae ls pin)")
 	fs.BoolVar(&f.placesOnly, "places-only", false, "list a tool's places without account or subscription readings")
 	registerFullFlag(fs, &f.full)
@@ -178,7 +183,7 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 	}},
 	"completion":   {extra: func(fs *flag.FlagSet) { registerCompletionFlags(fs, new(bool), new(bool), new(bool)) }},
 	"preservation": {dryRun: true},
-	"quota":        {dryRun: true},
+	"quota":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerQuotaFlags(fs, new(bool)) }},
 	"rollback":     {dryRun: true, extra: func(fs *flag.FlagSet) { registerRollbackFlags(fs, new(string), new(bool)) }},
 	"account": {dryRun: true, extra: func(fs *flag.FlagSet) {
 		registerAccountRmFlags(fs, new(bool)) // account rm --force

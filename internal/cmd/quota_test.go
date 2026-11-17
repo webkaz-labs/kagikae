@@ -390,7 +390,7 @@ func TestQuotaWatchNDJSONAndGrammar(t *testing.T) {
 	}
 	for _, line := range lines {
 		var report quotaSnapshot
-		if err := json.Unmarshal([]byte(line), &report); err != nil || report.Event != constants.QuotaEventSnapshot || report.SchemaVersion != constants.SchemaVersion || report.Accounts == nil {
+		if err := json.Unmarshal([]byte(line), &report); err != nil || report.Event != constants.QuotaEventSnapshot || report.SchemaVersion != constants.SchemaVersion || report.Accounts == nil || report.Phase != "" || strings.Contains(line, `"phase"`) {
 			t.Fatalf("invalid NDJSON snapshot: %s %v", line, err)
 		}
 	}

@@ -1,6 +1,9 @@
 package constants
 
 const (
+	QuotaPhaseBaseline             = "baseline"
+	QuotaPhaseComplete             = "complete"
+	QuotaPending                   = "pending"
 	QuotaEventSnapshot             = "snapshot"
 	QuotaSelectionKnown            = "known"
 	QuotaSelectionUnknown          = "unknown"

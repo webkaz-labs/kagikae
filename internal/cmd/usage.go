@@ -147,74 +147,7 @@ func (app *App) accountReadings(ctx context.Context, captured []account.Account,
 func (app *App) accountUsages(ctx context.Context, captured []account.Account, st *state.State) map[toolAccount]usageView {
 	now := app.Now()
 	cache, writable := loadUsageCache(app.Paths.UsageCacheFile())
-	homes := app.usageHomes(captured, st)
-	local := map[toolAccount]usageView{}
-	// Newest file per account, then one cache write. Homes are visited in no
-	// particular order, and an older file must not replace a newer one — or a
-	// remote reading taken after the newest file was written.
-	newest := map[toolAccount]usagelimit.Reading{}
-	keys := &credentialKeys{app: app, captured: captured}
-	for tool, candidates := range homes {
-		ad, reader, ok := localUsageReader(tool)
-		if !ok {
-			continue
-		}
-		for _, home := range candidates {
-			reading, ok := reader.LocalUsage(home.path)
-			if !ok {
-				continue
-			}
-			accountName := home.account
-			if !home.pathOwned {
-				if entry, found := cache.bySource(reading.Path, reading.ModTime); found {
-					accountName = entry.Account
-				}
-			}
-			if accountName == "" {
-				continue
-			}
-			key := toolAccount{tool, accountName}
-			if !home.pathOwned && keys.vetoes(ctx, ad, key, reading) {
-				cache.forget(key, reading)
-				continue
-			}
-			if prev, exists := newest[key]; exists && !reading.ModTime.After(prev.ModTime) {
-				continue
-			}
-			newest[key] = reading
-		}
-	}
-	for key, reading := range newest {
-		fresh := usagelimit.Fresh(reading.Windows, now)
-		if len(fresh) == 0 {
-			// The tool rewrote the file and every window in it has reset.
-			// Forget the previous percents. A network reading taken after
-			// that rewrite is newer, so it stays until it too resets.
-			if prev, found := cache.byAccount(key.tool, key.account); found &&
-				prev.Origin == constants.UsageOriginRemote &&
-				!reading.ModTime.After(prev.ObservedAt) &&
-				len(usagelimit.Fresh(prev.Windows, now)) > 0 {
-				continue
-			}
-		} else {
-			local[key] = usageView{
-				Source: constants.UsageSourceLocal, ObservedAt: reading.ModTime.UTC(),
-				Windows:  usagelimit.Normalize(fresh),
-				Delivery: constants.UsageDeliveryLocalFile,
-			}
-		}
-		entry := localUsageEntry(key, reading)
-		if prev, found := cache.byAccount(key.tool, key.account); found &&
-			prev.SourcePath == entry.SourcePath && prev.ModTimeUnix == entry.ModTimeUnix {
-			// The same file again is not a new reading: keep the backoff.
-			entry.ProbedAt = prev.ProbedAt
-		}
-		cache.upsert(entry)
-	}
-	views := map[toolAccount]usageView{}
-	for key, view := range local {
-		views[key] = view
-	}
+	views := app.localAccountUsages(ctx, captured, st, now, &cache)
 	var probe []account.Account
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
@@ -289,6 +222,92 @@ func (app *App) accountUsages(ctx context.Context, captured []account.Account, s
 		saveUsageCache(app.Paths.UsageCacheFile(), cache)
 	}
 	return views
+}
+
+// cachedAccountUsages resolves the listing projection in memory only. The
+// caller owns the loaded cache; this path neither probes nor persists it.
+func (app *App) cachedAccountUsages(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache) map[toolAccount]usageView {
+	views := app.localAccountUsages(ctx, captured, st, now, cache)
+	for _, acc := range captured {
+		key := toolAccount{acc.Tool, acc.Name}
+		if _, ok := views[key]; ok {
+			continue
+		}
+		if entry, ok := cache.byAccount(acc.Tool, acc.Name); ok {
+			if fresh := usagelimit.Fresh(entry.Windows, now); len(fresh) > 0 {
+				views[key] = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Normalize(fresh), Delivery: constants.UsageDeliveryCacheReplay}
+			}
+		}
+	}
+	return views
+}
+
+// localAccountUsages applies the listing's ownership, veto and reset rules to
+// the caller's working cache without provider requests or persistence.
+func (app *App) localAccountUsages(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache) map[toolAccount]usageView {
+	homes := app.usageHomes(captured, st)
+	local := map[toolAccount]usageView{}
+	// Homes are visited in no particular order; keep the newest file per account.
+	newest := map[toolAccount]usagelimit.Reading{}
+	keys := &credentialKeys{app: app, captured: captured}
+	for tool, candidates := range homes {
+		ad, reader, ok := localUsageReader(tool)
+		if !ok {
+			continue
+		}
+		for _, home := range candidates {
+			reading, ok := reader.LocalUsage(home.path)
+			if !ok {
+				continue
+			}
+			accountName := home.account
+			if !home.pathOwned {
+				if entry, found := cache.bySource(reading.Path, reading.ModTime); found {
+					accountName = entry.Account
+				}
+			}
+			if accountName == "" {
+				continue
+			}
+			key := toolAccount{tool, accountName}
+			if !home.pathOwned && keys.vetoes(ctx, ad, key, reading) {
+				cache.forget(key, reading)
+				continue
+			}
+			if prev, exists := newest[key]; exists && !reading.ModTime.After(prev.ModTime) {
+				continue
+			}
+			newest[key] = reading
+		}
+	}
+	for key, reading := range newest {
+		fresh := usagelimit.Fresh(reading.Windows, now)
+		if len(fresh) == 0 {
+			// The tool rewrote the file and every window in it has reset.
+			// Forget the previous percents. A network reading taken after
+			// that rewrite is newer, so it stays until it too resets.
+			if prev, found := cache.byAccount(key.tool, key.account); found &&
+				prev.Origin == constants.UsageOriginRemote &&
+				!reading.ModTime.After(prev.ObservedAt) &&
+				len(usagelimit.Fresh(prev.Windows, now)) > 0 {
+				continue
+			}
+		} else {
+			local[key] = usageView{
+				Source: constants.UsageSourceLocal, ObservedAt: reading.ModTime.UTC(),
+				Windows:  usagelimit.Normalize(fresh),
+				Delivery: constants.UsageDeliveryLocalFile,
+			}
+		}
+		entry := localUsageEntry(key, reading)
+		if prev, found := cache.byAccount(key.tool, key.account); found &&
+			prev.SourcePath == entry.SourcePath && prev.ModTimeUnix == entry.ModTimeUnix {
+			// The same file again is not a new reading: keep the backoff.
+			entry.ProbedAt = prev.ProbedAt
+		}
+		cache.upsert(entry)
+	}
+	return local
 }
 
 // localUsageEntry is the cache's memory of a local file's reading for key.

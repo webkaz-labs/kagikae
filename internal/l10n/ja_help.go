@@ -86,6 +86,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        (account|pin|repo|kae|<tool>) shows one
   kae ls <tool> --places-only [--json]
                                        places without account or subscription readings
+  kae ls account --cached-only [--json]
+                                       account readings without provider requests or cache writes
   kae ls <target> --current|--at N     print one place's path; a tool target
                                        takes -s <tool>, -i <tool> <account>,
                                        --project|--below|--home and --root
@@ -104,7 +106,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae preservation rm <id>             delete a preserved record with confirmation
   kae backup list [--json]             list switch backups
   kae sessions codex [--source managed_server|herdr] [--json]  observe existing sessions from an explicit source
-  kae quota watch [--json]             collect quota and conditional forecasts every 10 minutes
+  kae quota watch [--include-local-usage] [--json]
+                                      collect quota and conditional forecasts every 10 minutes
   kae quota history [--json]           show seven days of quota samples
   kae quota clear [--dry-run] [--yes] [--json]
                                       preview deletion; stop watch and use --yes to delete
@@ -178,6 +181,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        その 1 つだけを表示
   kae ls <tool> --places-only [--json]
                                        アカウントや利用枠の記録を調べずに場所だけを表示
+  kae ls account --cached-only [--json]
+                                       取得とキャッシュ書き込みなしでアカウントの記録を一覧
   kae ls <target> --current|--at N     1 つの場所のパスを表示。ツールの対象には
                                        -s <tool>、-i <tool> <account>、
                                        --project|--below|--home と --root を指定
@@ -196,7 +201,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae preservation rm <id>             確認のうえ保全記録を削除
   kae backup list [--json]             切替のバックアップの一覧
   kae sessions codex [--source managed_server|herdr] [--json]  指定した取得元の起動済みセッションを確認
-  kae quota watch [--json]             10分ごとに利用枠を取得し、このペースでの予測を表示
+  kae quota watch [--include-local-usage] [--json]
+                                      10分ごとに利用枠を取得し、このペースでの予測を表示
   kae quota history [--json]           7日分の利用枠の記録を表示
   kae quota clear [--dry-run] [--yes] [--json]
                                       削除予定を確認。削除には取得を止めて --yes を指定

@@ -63,6 +63,8 @@ Usage:
                                        (account|pin|repo|kae|<tool>) shows one
   kae ls <tool> --places-only [--json]
                                        places without account or subscription readings
+  kae ls account --cached-only [--json]
+                                       account readings without provider requests or cache writes
   kae ls <target> --current|--at N     print one place's path; a tool target
                                        takes -s <tool>, -i <tool> <account>,
                                        --project|--below|--home and --root
@@ -81,7 +83,8 @@ Usage:
   kae preservation rm <id>             delete a preserved record with confirmation
   kae backup list [--json]             list switch backups
   kae sessions codex [--source managed_server|herdr] [--json]  observe existing sessions from an explicit source
-  kae quota watch [--json]             collect quota and conditional forecasts every 10 minutes
+  kae quota watch [--include-local-usage] [--json]
+                                      collect quota and conditional forecasts every 10 minutes
   kae quota history [--json]           show seven days of quota samples
   kae quota clear [--dry-run] [--yes] [--json]
                                       preview deletion; stop watch and use --yes to delete

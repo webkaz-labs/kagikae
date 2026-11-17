@@ -4,12 +4,14 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
-	"quota history exceeds the size limit":                                  "利用枠の記録ファイルが容量の上限を超えています",
-	"quota collection is running; stop it and wait before clearing history": "利用枠を取得中です。停止して終了を待ってから記録を削除してください",
-	"cannot read quota accounts":                                            "利用枠を取得するアカウントを読み込めません",
-	"cannot read quota history":                                             "利用枠の記録を読み込めません",
-	"cannot write quota history":                                            "利用枠の記録を書き込めません",
-	"cannot clear quota history":                                            "利用枠の記録を削除できません",
+	"--include-local-usage is only valid for quota watch":                                               "--include-local-usage は quota watch でのみ指定できます",
+	"--cached-only needs the account target without place selectors; run: kae ls account --cached-only": "--cached-only には場所の指定なしで account を指定してください。kae ls account --cached-only を実行してください",
+	"quota history exceeds the size limit":                                                              "利用枠の記録ファイルが容量の上限を超えています",
+	"quota collection is running; stop it and wait before clearing history":                             "利用枠を取得中です。停止して終了を待ってから記録を削除してください",
+	"cannot read quota accounts":                                                                        "利用枠を取得するアカウントを読み込めません",
+	"cannot read quota history":                                                                         "利用枠の記録を読み込めません",
+	"cannot write quota history":                                                                        "利用枠の記録を書き込めません",
+	"cannot clear quota history":                                                                        "利用枠の記録を削除できません",
 
 	// Shared fragments.
 	" — did you mean %q?": "。もしかして: %q",

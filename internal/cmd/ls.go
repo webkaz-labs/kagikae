@@ -10,6 +10,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -60,12 +61,19 @@ type pinsReport struct {
 func CmdLs(ctx context.Context, args []string) int {
 	flags, positionals := splitArgs(args, "--at")
 	var f lsFlags
+	var extraFlags *flag.FlagSet
 	opts, ok := parseCommon("ls", flags, false, func(fs *flag.FlagSet) {
 		registerLsFlags(fs, &f)
+		extraFlags = fs
 	})
 	if !ok {
 		return constants.ExitUsage
 	}
+	extraFlags.Visit(func(flag *flag.Flag) {
+		if flag.Name == "cached-only" {
+			f.cachedOnlySet = true
+		}
+	})
 	opts.Full = f.full
 	req, code := parseLsRequest(f, positionals)
 	if code != constants.ExitOK {
@@ -188,14 +196,14 @@ func printPinsReport(app *App, report *pinsReport, color bool) {
 	printTable([]string{"#", l10n.Sprintf("Directory"), l10n.Sprintf("Current"), l10n.Sprintf("Profile"), l10n.Sprintf("Mode"), l10n.Sprintf("Accounts")}, rows, color)
 }
 
-func buildLs(ctx context.Context, app *App) (*lsReport, error) {
-	return buildLsWith(ctx, app, app.readState())
-}
-
 // buildLsWith is buildLs over a state.json read the caller shares with the
 // place groups.
 func buildLsWith(ctx context.Context, app *App, loaded loadedState) (*lsReport, error) {
-	items, st, err := buildAccountItemsWith(ctx, app, "", loaded)
+	return buildLsWithUsage(ctx, app, loaded, false)
+}
+
+func buildLsWithUsage(ctx context.Context, app *App, loaded loadedState, cachedOnly bool) (*lsReport, error) {
+	items, st, err := buildAccountItemsWithUsage(ctx, app, "", loaded, cachedOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -229,6 +237,10 @@ func (app *App) readState() loadedState {
 // buildAccountItemsWith is buildAccountItems over a shared state read. The
 // config error still comes first, as it did when this read state itself.
 func buildAccountItemsWith(ctx context.Context, app *App, tool string, loaded loadedState) ([]accountItem, *state.State, error) {
+	return buildAccountItemsWithUsage(ctx, app, tool, loaded, false)
+}
+
+func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, loaded loadedState, cachedOnly bool) ([]accountItem, *state.State, error) {
 	if err := app.requireConfig(); err != nil {
 		return nil, nil, err
 	}
@@ -245,7 +257,16 @@ func buildAccountItemsWith(ctx context.Context, app *App, tool string, loaded lo
 	if err != nil {
 		return nil, nil, err
 	}
-	states, usages := app.accountReadings(ctx, captured, st)
+	var states map[toolAccount]credentialState
+	var usages map[toolAccount]usageView
+	if cachedOnly {
+		ctx = secret.WithReadCache(ctx)
+		states = app.capturedCredentialStates(ctx, captured)
+		cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+		usages = app.cachedAccountUsages(ctx, captured, st, app.Now(), &cache)
+	} else {
+		states, usages = app.accountReadings(ctx, captured, st)
+	}
 	return accountItems(st, captured, states, usages), st, nil
 }
 

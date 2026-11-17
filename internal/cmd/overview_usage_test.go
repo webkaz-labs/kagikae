@@ -1,0 +1,413 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+func TestQuotaLocalBaselineBeforeBlockedProvider(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	st := state.New()
+	st.Active[constants.ToolClaude] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	writeFile(t, path, `{"fiveHour":{"usedPercent":10,"resetsAt":1800000000},"sevenDay":{"usedPercent":20,"resetsAt":1800003600}}`)
+	observed := app.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, observed, observed); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	hits := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		hits++
+		close(entered)
+		select {
+		case <-release:
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+		return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader(quotaTokenCanary))}, nil
+	})}
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = write
+	t.Cleanup(func() { os.Stdout = old; read.Close(); write.Close() })
+	if err := read.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	ticks := make(chan time.Time)
+	close(ticks)
+	done := make(chan int, 1)
+	go func() { done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, ticks, true) }()
+	decoder := json.NewDecoder(read)
+	var baseline quotaSnapshot
+	if err := decoder.Decode(&baseline); err != nil {
+		t.Fatal(err)
+	}
+	if baseline.Phase != constants.QuotaPhaseBaseline || len(baseline.Accounts) != 1 || baseline.Accounts[0].State != constants.QuotaPending || baseline.Accounts[0].Usage == nil || baseline.Accounts[0].Usage.Source != constants.UsageSourceLocal || baseline.Accounts[0].Usage.ObservedAt != observed.Format(time.RFC3339) || len(baseline.Accounts[0].Forecasts) != 0 {
+		t.Fatalf("baseline=%+v", baseline)
+	}
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		t.Fatal("provider did not start after baseline")
+	}
+	if _, err := os.Stat(app.quotaHistoryFile()); !os.IsNotExist(err) {
+		t.Fatalf("baseline wrote history: %v", err)
+	}
+	close(release)
+	var complete quotaSnapshot
+	if err := decoder.Decode(&complete); err != nil {
+		t.Fatal(err)
+	}
+	if complete.Phase != constants.QuotaPhaseComplete || complete.Accounts[0].State != constants.QuotaRequestFailed || complete.Accounts[0].Usage == nil || *complete.Accounts[0].Usage.Observation != *baseline.Accounts[0].Usage.Observation || complete.Accounts[0].Usage.ObservedAt != baseline.Accounts[0].Usage.ObservedAt || len(complete.Accounts[0].Forecasts) != 0 {
+		t.Fatalf("complete=%+v", complete)
+	}
+	if code := <-done; code != 0 || hits != 1 {
+		t.Fatalf("code=%d hits=%d", code, hits)
+	}
+	history, err := readQuotaHistory(app.quotaHistoryFile(), app.Now())
+	if err != nil || len(history.Samples) != 0 {
+		t.Fatalf("local fallback entered history: %+v %v", history, err)
+	}
+	for _, report := range []quotaSnapshot{baseline, complete} {
+		b, _ := json.Marshal(report)
+		for _, canary := range []string{quotaTokenCanary, quotaIdentityCanary, app.Env.Home, "source_path", "secret_ref", "Authorization"} {
+			if strings.Contains(string(b), canary) {
+				t.Fatalf("stream leaked %q", canary)
+			}
+		}
+	}
+}
+
+func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		prime               string
+		status, hits        int
+		wantState, delivery string
+	}{
+		{"success", "", 200, 1, constants.QuotaSampled, constants.UsageDeliveryRemoteResponse},
+		{"failure", "", 500, 1, constants.QuotaRequestFailed, constants.UsageDeliveryLocalFile},
+		{"stale-remote-failure", "stale", 500, 1, constants.QuotaRequestFailed, constants.UsageDeliveryLocalFile},
+		{"fresh-remote", "fresh", 200, 0, constants.QuotaCacheReplay, constants.UsageDeliveryLocalFile},
+		{"recent-failure", "backoff", 200, 0, constants.QuotaCooldown, constants.UsageDeliveryLocalFile},
+		{"unwritable-cache", "invalid", 200, 0, constants.QuotaUnavailable, constants.UsageDeliveryLocalFile},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chdirTemp(t)
+			app := testApp(t, nil)
+			quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+			start := app.Now()
+			clock := start
+			app.Now = func() time.Time { return clock }
+			st := state.New()
+			st.Active[constants.ToolClaude] = "main"
+			if err := state.Save(app.Paths.StateFile(), st); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+			writeFile(t, path, `{"fiveHour":{"usedPercent":10,"resetsAt":1800000000},"sevenDay":{"usedPercent":20,"resetsAt":1800003600}}`)
+			mod := start.Add(-time.Hour)
+			if err := os.Chtimes(path, mod, mod); err != nil {
+				t.Fatal(err)
+			}
+			entry := usageEntry{Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote, ObservedAt: start, Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 77, ResetsAt: start.Add(4 * time.Hour)}}}
+			switch tc.prime {
+			case "stale":
+				entry.ObservedAt = start.Add(-time.Hour)
+			case "backoff":
+				entry.ObservedAt = start.Add(-time.Hour)
+				entry.ProbedAt = &start
+			}
+			if tc.prime != "" {
+				saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
+			}
+			if tc.prime == "invalid" {
+				writeFile(t, app.Paths.UsageCacheFile(), "invalid")
+			}
+			hits := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				hits++
+				return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolClaude, 65, start.Add(4*time.Hour), false)))}, nil
+			})}
+			collector := newQuotaCollector(app)
+			baselines := 0
+			report, samples, err := collector.tickWithUsage(t.Context(), true, func(snapshot quotaSnapshot) error {
+				baselines++
+				if snapshot.Phase != constants.QuotaPhaseBaseline || snapshot.Accounts[0].State != constants.QuotaPending || len(snapshot.Accounts[0].Forecasts) != 0 {
+					t.Fatalf("invalid baseline: %+v", snapshot)
+				}
+				return nil
+			})
+			row := report.Accounts[0]
+			if err != nil || hits != tc.hits || baselines != 1 || report.Phase != constants.QuotaPhaseComplete || row.State != tc.wantState || row.Usage == nil || row.Usage.Observation.Delivery != tc.delivery {
+				t.Fatalf("report=%+v samples=%v hits=%d err=%v", report, samples, hits, err)
+			}
+			if tc.delivery == constants.UsageDeliveryRemoteResponse {
+				if len(samples) != 1 || row.Usage.Windows[0].UsedPercent != 65 {
+					t.Fatalf("response lost: %+v", row)
+				}
+			} else if len(samples) != 0 || len(row.Forecasts) != 0 || row.Usage.Windows[0].UsedPercent != 10 || row.Usage.ObservedAt != mod.Format(time.RFC3339) {
+				t.Fatalf("fallback gained response evidence: %+v samples=%v", row, samples)
+			}
+			cache, writable := loadUsageCache(app.Paths.UsageCacheFile())
+			got, _ := cache.byAccount(constants.ToolClaude, "main")
+			if tc.prime == "invalid" {
+				if writable || readFile(t, app.Paths.UsageCacheFile()) != "invalid" {
+					t.Fatal("invalid cache changed")
+				}
+			} else if tc.status == 200 && tc.hits == 1 {
+				if got.Origin != constants.UsageOriginRemote || got.Windows[0].UsedPercent != 65 || got.SourcePath != "" {
+					t.Fatalf("stale resolver overwrite: %+v", got)
+				}
+			} else if tc.hits == 1 {
+				if got.Origin != constants.UsageOriginLocal || got.SourcePath != path || got.ProbedAt == nil || got.Windows[0].UsedPercent != 10 {
+					t.Fatalf("failure overwrote working local entry: %+v", got)
+				}
+			}
+			clock = clock.Add(time.Minute)
+			next, more, err := collector.tickWithUsage(t.Context(), true, func(quotaSnapshot) error { t.Fatal("baseline repeated"); return nil })
+			if err != nil || hits != tc.hits || len(more) != 0 || len(next.Accounts[0].Forecasts) != 0 {
+				t.Fatalf("extra request/sample within cooldown: hits=%d samples=%v %v", hits, more, err)
+			}
+		})
+	}
+}
+
+func TestLsCachedOnlyThroughRoot(t *testing.T) {
+	for _, local := range []bool{false, true} {
+		t.Run(map[bool]string{false: "cache", true: "local"}[local], func(t *testing.T) {
+			chdirTemp(t)
+			app := testApp(t, nil)
+			quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+			writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n")
+			isolateProcessEnv(t, app)
+			st := state.New()
+			st.Active[constants.ToolClaude] = "main"
+			if err := state.Save(app.Paths.StateFile(), st); err != nil {
+				t.Fatal(err)
+			}
+			// No reset means this test is independent of the process clock used by Root.
+			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote, ObservedAt: app.Now().Add(-time.Hour), Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 37}}}}})
+			if local {
+				writeFile(t, filepath.Join(app.Env.Home, ".claude", "usage-exact.json"), `{"fiveHour":{"usedPercent":16}}`)
+			}
+			before := readFile(t, app.Paths.UsageCacheFile())
+			info, err := os.Stat(app.Paths.UsageCacheFile())
+			if err != nil {
+				t.Fatal(err)
+			}
+			oldTransport := http.DefaultTransport
+			http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+				t.Fatal("cached-only requested provider")
+				return nil, nil
+			})
+			t.Cleanup(func() { http.DefaultTransport = oldTransport })
+			code, out := captureStdout(t, func() int { return Root([]string{"ls", "account", "--cached-only", "--json"}) })
+			var report lsReport
+			if code != constants.ExitOK || json.Unmarshal([]byte(out), &report) != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil {
+				t.Fatalf("code=%d %s", code, out)
+			}
+			want := constants.UsageDeliveryCacheReplay
+			if local {
+				want = constants.UsageDeliveryLocalFile
+			}
+			if report.Accounts[0].Usage.Observation.Delivery != want {
+				t.Fatalf("wrong provenance: %s", out)
+			}
+			after, err := os.Stat(app.Paths.UsageCacheFile())
+			if err != nil || before != readFile(t, app.Paths.UsageCacheFile()) || !after.ModTime().Equal(info.ModTime()) {
+				t.Fatalf("cached-only wrote cache: %v", err)
+			}
+			if _, err := os.Stat(app.quotaHistoryFile()); !os.IsNotExist(err) {
+				t.Fatalf("cached-only wrote history: %v", err)
+			}
+			for _, canary := range []string{quotaTokenCanary, "source_path", "secret_ref", "Authorization"} {
+				if strings.Contains(out, canary) {
+					t.Fatalf("listing leaked %q", canary)
+				}
+			}
+		})
+	}
+}
+
+func TestOverviewUsageFlagsRejectBeforeIO(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	isolateProcessEnv(t, app)
+	writeFile(t, app.ConfigPath, "invalid config: "+quotaTokenCanary)
+	for _, args := range [][]string{
+		{"ls", "--cached-only"},
+		{"ls", "claude", "--cached-only"},
+		{"ls", "pin", "--cached-only=false"},
+		{"ls", "account", "--cached-only", "--places-only"},
+		{"ls", "account", "--cached-only", "--current"},
+		{"ls", "account", "--cached-only", "--at", "1"},
+		{"ls", "account", "--cached-only", "--pins"},
+		{"ls", "account", "--cached-only", "--home"},
+		{"ls", "account", "--cached-only", "-i"},
+		{"ls", "account", "--cached-only", "--root"},
+		{"accounts", "--cached-only"},
+		{"quota", "history", "--include-local-usage"},
+		{"quota", "history", "--include-local-usage=false"},
+		{"quota", "clear", "--yes", "--include-local-usage"},
+	} {
+		code, out := captureStdout(t, func() int { return Root(args) })
+		if code != constants.ExitUsage || strings.Contains(out, quotaTokenCanary) {
+			t.Fatalf("args=%v code=%d out=%s", args, code, out)
+		}
+	}
+	for _, path := range []string{app.Paths.LocksDir(), app.Paths.UsageCacheFile(), app.quotaHistoryFile()} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("invalid flag IO: %s %v", path, err)
+		}
+	}
+}
+
+func TestOverviewUsageFlagCompletionAndPendingText(t *testing.T) {
+	for cmd, flag := range map[string]string{"ls": "--cached-only", "quota": "--include-local-usage"} {
+		if !slices.Contains(flagCompletions(cmd), flag) || slices.Contains(valuedFlagCompletions(cmd), flag) {
+			t.Fatalf("wrong boolean flag spec: %s %s", cmd, flag)
+		}
+	}
+	if got := quotaStateText(constants.QuotaPending); got != "waiting for provider response" {
+		t.Fatal(got)
+	}
+	l10ntest.UseJapanese(t)
+	if got := quotaStateText(constants.QuotaPending); got != "プロバイダーの応答待ち" {
+		t.Fatal(got)
+	}
+}
+
+// The cached projection must use the same veto as a normal listing, in memory.
+func TestCachedUsageReusesCodexVeto(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	captured, st := seedVetoCodex(t, app, vetoMainID, vetoSideID)
+	path := writeRollout(t, sharedCodexHome(app), vetoMainID)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := usageCache{Entries: []usageEntry{localUsageEntry(toolAccount{constants.ToolCodex, "side"}, usagelimit.Reading{Path: path, ModTime: info.ModTime(), Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 42}}})}}
+	views := app.cachedAccountUsages(t.Context(), captured, st, app.Now(), &cache)
+	if len(views) != 0 || len(cache.Entries) != 0 {
+		t.Fatalf("veto reattributed reading: %+v %+v", views, cache)
+	}
+	// A path-owned home is already attributable and is not vetoed by creator.
+	writeRollout(t, app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "side"), vetoMainID)
+	views = app.cachedAccountUsages(t.Context(), captured, st, app.Now(), &cache)
+	if view := views[toolAccount{constants.ToolCodex, "side"}]; view.Source != constants.UsageSourceLocal || len(view.Windows) != 2 {
+		t.Fatalf("isolated ownership lost: %+v", views)
+	}
+	views = app.cachedAccountUsages(t.Context(), captured, st, time.Unix(1800003601, 0), &cache)
+	if len(views) != 0 {
+		t.Fatalf("reset windows survived the cached projection: %+v", views)
+	}
+}
+
+func TestQuotaLocalFallbackCacheWriteFailureDoesNotRetry(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	st := state.New()
+	st.Active[constants.ToolClaude] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	writeFile(t, path, `{"fiveHour":{"usedPercent":16,"resetsAt":1800000000}}`)
+	now := app.Now()
+	app.Now = func() time.Time { return now }
+	hits := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		hits++
+		// The load succeeded, but publishing its update will fail: the target
+		// has become a directory while the provider request was in flight.
+		if err := os.MkdirAll(app.Paths.UsageCacheFile(), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader("failure"))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	first, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+	if err != nil || hits != 1 || len(samples) != 0 || first.Accounts[0].Usage == nil || first.Accounts[0].Usage.Source != constants.UsageSourceLocal {
+		t.Fatalf("first=%+v hits=%d err=%v", first, hits, err)
+	}
+	if err := os.Remove(app.Paths.UsageCacheFile()); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute)
+	second, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+	if err != nil || hits != 1 || len(samples) != 0 || second.Accounts[0].State != constants.QuotaCooldown || second.Accounts[0].Usage == nil || second.Accounts[0].Usage.Windows[0].UsedPercent != 16 || len(second.Accounts[0].Forecasts) != 0 {
+		t.Fatalf("second=%+v hits=%d err=%v", second, hits, err)
+	}
+}
+
+func TestQuotaDefaultDoesNotOpenLocalUsage(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	st := state.New()
+	st.Active[constants.ToolClaude] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A forbidden local read would block until this fixture writer closes.
+	fd, err := syscall.Open(path, syscall.O_RDWR|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder := os.NewFile(uintptr(fd), path)
+	defer holder.Close()
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(refetchBody))}, nil
+	})}
+	done := make(chan error, 1)
+	go func() { _, _, err := newQuotaCollector(app).tick(t.Context()); done <- err }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		holder.Close()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("collector did not drain")
+		}
+		t.Fatal("ordinary watch opened the local usage file")
+	}
+}

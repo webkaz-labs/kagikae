@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -16,19 +17,33 @@ import (
 )
 
 const (
-	quotaSynopsis = "quota watch|history|clear [--json] (clear requires --yes or --dry-run)"
+	quotaSynopsis = "quota watch [--include-local-usage] [--json] | history [--json] | clear [--yes|--dry-run] [--json]"
 	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
 )
 
 func CmdQuota(ctx context.Context, args []string) int {
 	flags, positional := splitArgs(args)
 	clear := len(positional) == 1 && positional[0] == "clear"
-	opts, ok := parseCommon("quota", flags, clear, nil)
+	var includeLocalUsage bool
+	var extraFlags *flag.FlagSet
+	opts, ok := parseCommon("quota", flags, clear, func(fs *flag.FlagSet) {
+		registerQuotaFlags(fs, &includeLocalUsage)
+		extraFlags = fs
+	})
 	if !ok {
 		return constants.ExitUsage
 	}
 	if len(positional) != 1 || (positional[0] != "watch" && positional[0] != "history" && positional[0] != "clear") {
 		return usageLine(quotaSynopsis)
+	}
+	includeGiven := false
+	extraFlags.Visit(func(f *flag.Flag) {
+		if f.Name == "include-local-usage" {
+			includeGiven = true
+		}
+	})
+	if includeGiven && positional[0] != "watch" {
+		return usageError("--include-local-usage is only valid for quota watch")
 	}
 	if clear && !opts.Yes && !opts.DryRun {
 		return usageLine(quotaSynopsis)
@@ -39,12 +54,16 @@ func CmdQuota(ctx context.Context, args []string) int {
 		defer stop()
 		ticker := time.NewTicker(usageReadingTTL)
 		defer ticker.Stop()
-		return runQuotaWatch(ctx, app, opts, ticker.C)
+		return runQuotaWatchWithUsage(ctx, app, opts, ticker.C, includeLocalUsage)
 	}
 	return runQuotaHistory(app, opts, clear)
 }
 
 func runQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time) int {
+	return runQuotaWatchWithUsage(ctx, app, opts, ticks, false)
+}
+
+func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, includeLocalUsage bool) int {
 	l, err := app.acquireNamedLock("quota-history", quotaBusy)
 	if err != nil {
 		return quotaWatchError(opts, err)
@@ -57,8 +76,15 @@ func runQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan 
 	collector := newQuotaCollector(app)
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
+	publish := func(report quotaSnapshot) error {
+		if opts.Format == formatJSON {
+			return encoder.Encode(report)
+		}
+		printQuotaSnapshot(report)
+		return nil
+	}
 	for {
-		report, samples, err := collector.tick(ctx)
+		report, samples, err := collector.tickWithUsage(ctx, includeLocalUsage, publish)
 		if ctx.Err() != nil {
 			return constants.ExitOK
 		}
@@ -167,6 +193,8 @@ func printQuotaSnapshot(report quotaSnapshot) {
 
 func quotaStateText(state string) string {
 	switch state {
+	case constants.QuotaPending:
+		return l10n.Sprintf("waiting for provider response")
 	case constants.QuotaSampled:
 		return l10n.Sprintf("response received")
 	case constants.QuotaCooldown:

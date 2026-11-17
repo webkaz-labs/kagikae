@@ -212,6 +212,8 @@ The bound directory group starts collapsed, with its count and availability
 visible. Expand it to inspect full paths. Choosing a directory collapses the
 group and returns focus to the explicit read action; selection alone does not
 read. Existing results keep their original scope until another explicit read.
+Tool and kae location paths are selectable text. Copy uses the displayed path;
+it does not reread files or change settings.
 The CLI owns binding resolution and path discovery. Kae locations are directories,
 not configuration values or an inferred exact settings file. The places projection
 requires a CLI build supporting `--places-only`; an older CLI can still supply the
@@ -426,6 +428,8 @@ native版を先に更新するか、CLIと同時に更新してください。
 固定したディレクトリの一覧は、件数と取得状態を残して閉じています。開くと完全なパスを確認できます。
 作業先を選ぶと一覧を閉じ、明示的な取得操作へ戻ります。選択だけでは取得せず、
 前の結果は再取得するまで元の取得対象を示します。
+ツールと kae の場所のパスは、文字列を選択してコピーできます。
+表示中のパスをコピーするだけで、再取得や設定変更は行いません。
 管理情報も明示的な手動取得で、`kae ls pin --json`、
 `kae ls <tool> --places-only --json`、`kae ls kae --json`を使います。
 作業先は絶対パスで選び、そのディレクトリをCLIの実行場所にします。

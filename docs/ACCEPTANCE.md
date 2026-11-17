@@ -126,6 +126,12 @@ empty at that check. This establishes launch and process ownership, not panel
 visibility, live switching or forecast accuracy. No real-account preview or
 Apply ran.
 
+A later signed `35efc39` build was launched in Japanese under the same resident
+app ID, still using CLI `a323c1d`. The previous owned app and watch exited before
+replacement. Process metadata confirmed one new app and its owned CLI child;
+the inspected launch log was empty. This verifies launch ownership, not panel
+visibility, live switching, timeline rollout or forecast accuracy.
+
 ### Compact management and credential dates (2026-11-18)
 
 The management change adopted as `c1764d6` was compared with 20 fictional
@@ -320,6 +326,38 @@ for the candidate and an older known-working inert control under reused app IDs.
 This does not establish an application regression or a successful opening.
 Single-window ownership, Return, hide/close disposal, fresh reopen and the Apply
 drain boundary still require the planned inert native journeys before rollout.
+
+The same frozen resident entry was then exercised through an isolated native
+`App.Run` harness, source correspondence manifest SHA-256
+`7ba90cedfa60b7026eed445d8c2df6866aa294efdf9e61e7c98dd0041c6c6fd3`.
+Only its external entrypoint and instrumentation differed; production window,
+controller and source files matched the frozen input. SDK show/visibility events
+and window inventory confirmed repeated open reused one owner, Return restored
+an overview before destroying activity, and reopen created a fresh owner. Return
+also recreated an overview after its original window was destroyed. Closing
+activity left overview alive; ordinary Quit closed all four activity lifetimes
+and left no SDK windows. The process exited 0 with all twelve fixed observations
+passing. Callback invocation and SDK Window.Close do not establish actual
+button/key input, return focus, visual/AX, tray, hide or Apply-boundary acceptance;
+those rollout checks remain open.
+
+The `33963f3` header probe was compared against its `739522e` baseline on an
+Apple M4 using Go 1.27.4, one benchmark worker and a reported 30-iteration
+pass per subcase, plus Go's initial probe. Fixtures were synthetic, filesystem caches uncontrolled, and compile
+was separate from execution. Warm unchanged-read allocation was:
+
+| Fixture | Baseline bytes/read | Probe bytes/read |
+|---|---:|---:|
+| 20 tool records | 2,174,552 | 68,931 |
+| 499 tool records | 3,291,853 | 1,186,257 |
+| Bounded 2 MiB tail | 15,351,496 | 13,246,047 |
+
+The near-maximum metadata header allocated 8,192 more bytes and added two ReadAt
+calls per read. Both candidates passed all twelve benchmark subcases. The probe
+was slower for the large-tail latency sample, so this supports reduced allocation
+and overread, not uniformly faster reads, lower resident-app RSS, disk-cold
+performance or a continuous-refresh interval. Native visual/interaction and
+continuous-update acceptance remain separate.
 
 The source's continuous open-view lifetime and meaningful project/theme
 presentation remain open under

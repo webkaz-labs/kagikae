@@ -251,8 +251,10 @@ Leave clients running is the default. Safety flags precede the validated target.
 Preview uses the fixed
 `kae use -s --json --dry-run --no-restart <tool> <account>`; the separate Apply
 uses the same target and policy without `--dry-run`. The managed-restart choice
-replaces `--no-restart` with `--yes`: this allows the CLI's managed codex daemon
+is available for Codex and replaces `--no-restart` with `--yes`: this allows the CLI's managed codex daemon
 restart and, where applicable, ChatGPT quit/relaunch, potentially interrupting work.
+Claude shows that CLI-managed restart does not apply and always uses
+`--no-restart`; a prior Codex choice does not carry into its operation.
 It is not a generic confirmation flag. Target or policy changes require another
 preview. A preview is advisory, not a reservation or a complete-preflight guarantee.
 
@@ -459,9 +461,11 @@ CLI の有効な一覧を取得した後、Claude または Codex の対象行�
 既定は「既存クライアントを再起動しない」です。安全用のフラグを検証済みの対象名より
 前に置きます。計画は固定した
 `kae use -s --json --dry-run --no-restart <tool> <account>`で取得し、別の実行ボタンが
-同じ対象・方針から`--dry-run`だけを外して実行します。管理された再起動を許可する場合は
+同じ対象・方針から`--dry-run`だけを外して実行します。管理された再起動の選択は Codex にだけ表示し、許可する場合は
 `--no-restart`を`--yes`に置き換えます。これは CLI が管理する codex の常駐処理と、
 該当する場合の ChatGPT の終了・再起動を許可するため、作業を中断する可能性があります。
+Claude は CLI による再起動の対象外であることを示し、常に `--no-restart` を使います。
+前に選んだ Codex の再起動方針を Claude の操作へ引き継ぎません。
 単なる確認の省略ではありません。対象や方針を変えると、計画を再取得する必要があります。
 計画は参考情報で、予約や完全な事前検査の保証ではありません。
 

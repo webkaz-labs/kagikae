@@ -257,7 +257,12 @@ under [the native management sequence](../../docs/ROADMAP.md#native-management-s
 Leave-running is the default (`--no-restart`). The explicit managed-restart choice
 uses `--yes` instead: it allows the CLI's managed codex daemon restart and, where
 applicable, ChatGPT quit/relaunch, which can interrupt work. The UI does not launch
-or restart clients independently. A fixed `use -s --json --dry-run --no-restart <tool> <account>`
+or restart clients independently. Offer this choice only for Codex. Claude shows
+a fixed explanation that CLI-managed restart does not apply; its new targets
+always use `Restart=false` and `--no-restart`, including when management retains
+a Codex restart choice. Use the effective target for policy text and Apply
+descriptions. Do not rewrite old preview or operation targets to make them match.
+A fixed `use -s --json --dry-run --no-restart <tool> <account>`
 request supplies the default preview; the restart choice replaces `--no-restart`
 with `--yes`. A separate Apply runs the same target/policy without `--dry-run`. Changing the target or policy invalidates
 the preview. A preview is advisory, not a reservation or a guarantee of complete
@@ -265,7 +270,7 @@ preflight; the CLI resolves and validates again at execution. Failed or timed-ou
 previews enable a new preview, never Apply.
 
 The compact route shows the target, global/shared scope, credential and isolation
-effects and the per-operation restart choice. Leave-running stays the default.
+effects and the applicable restart choice or fixed explanation. Leave-running stays the default.
 The first dedicated Switch action may obtain its preview immediately; a separate
 Apply always requires a successful matching preview. A restart-policy change
 invalidates the plan, and any replacement preview follows an explicit operation

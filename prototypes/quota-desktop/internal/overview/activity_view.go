@@ -1,0 +1,182 @@
+package overview
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+)
+
+func (a *ActivityPreview) View(c *ui.Context) {
+	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
+	t := c.Theme()
+	lang, font := "en", ""
+	if a.Japanese {
+		lang = "ja"
+		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
+	}
+	c.OnShortcut(0, ui.KeyEscape, func() {
+		if a.selected != nil {
+			a.back()
+			return
+		}
+		ref := a.selectedSession
+		if a.expanded[ref] {
+			a.expanded[ref] = false
+			a.focusTarget = "activity-expand:" + activitySessionKey(ref)
+		}
+	})
+	ui.Column(c).Fill().Lang(lang).Font(font).Background(t.Background).TextColor(t.Text).Children(func() {
+		ui.Column(c).FillWidth().Padding(12).Gap(6).Children(func() {
+			ui.Row(c).FillWidth().Gap(6).Children(func() {
+				ui.Text(c, a.text("Activity preview / Fictional data", "タイムライン試作・架空データ")).Bold().Grow(1).FontSize(t.Rem(.94))
+				actionButton(c.Key("activity-examples"), "settings", a.text("Fictional examples", "架空の例"), false).FocusBind(&a.focusTarget, "activity-examples").Menu(a.examplesMenu)
+			})
+			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+				ui.Text(c, a.countLabel()).Grow(1).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				actionButton(c.Key("activity-topic"), "refresh", a.text("AI task label", "AI 作業名"), true).FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicRequest == nil || a.topicBusy() || a.closed).Description(a.text("Generate a topic for the selected fictional session. Execution status stays separate.", "選択した架空セッションの作業名を生成します。実行状態は別に表示します。")).OnClick(a.requestTopic)
+			})
+		})
+		scroll := &a.listScroll
+		if a.selected != nil {
+			scroll = &a.detailScroll
+		}
+		ui.Scroll(c.Key("activity-content")).Label(a.text("Activity content", "操作の記録")).TrackScroll(scroll).FillWidth().Grow(1).Children(func() {
+			ui.Column(c).FillWidth().Padding(0, 12, 12).Gap(9).Children(func() {
+				if a.failed {
+					ui.Text(c, a.text("Cannot display this fictional example", "この架空の例を表示できません")).Role(ui.RoleAlert)
+					return
+				}
+				if a.selected != nil {
+					a.metadataView(c)
+					return
+				}
+				for _, projection := range a.projections {
+					a.sessionView(c, projection)
+				}
+			})
+		})
+		ui.Text(c, a.text("Observed times are labelled. Reports do not verify results.", "取得時刻には「観測」を表示。報告と結果は区別します。")).Padding(8, 12).FontSize(t.Rem(.67)).TextColor(t.TextMuted)
+	})
+}
+
+func (a *ActivityPreview) countLabel() string {
+	input, failed := 0, 0
+	for _, p := range a.projections {
+		for _, r := range p.Rows {
+			if r.Kind == activity.InputRequest {
+				input++
+			}
+			if r.Result != nil && (r.Result.ToolError || r.Result.ExitCode != nil && *r.Result.ExitCode != 0) {
+				failed++
+			}
+		}
+	}
+	return a.text(fmt.Sprintf("%d sessions / %d input requests / %d failed actions", len(a.projections), input, failed), fmt.Sprintf("%d セッション / 入力要求 %d / 実行失敗 %d", len(a.projections), input, failed))
+}
+
+func (a *ActivityPreview) examplesMenu(m *ui.Menu) {
+	for _, item := range []struct{ id, en, ja string }{{"parallel", "Parallel work", "並行作業"}, {"repair", "Failed command and correction", "実行失敗と修正"}, {"gap", "Observation gap and unfinished command", "観測の欠落と終了未観測"}, {"review", "Command exit 0 and ongoing report", "終了 0 と進行中の報告"}, {"empty", "Empty observation", "操作の記録なし"}, {"unavailable", "Unavailable observation", "観測できない例"}} {
+		if m.Item(a.text(item.en, item.ja)).Checked(a.scenario == item.id).Chosen() {
+			a.setScenario(item.id)
+		}
+	}
+}
+
+func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
+	t := c.Theme()
+	ref := p.Session.Ref
+	card := ui.Column(c.Key("activity-session:" + activitySessionKey(ref))).FillWidth().Gap(6).Padding(10).Radius(t.Radius).Background(t.Surface)
+	if a.selectedSession == ref {
+		card.Background(t.SurfaceHover)
+	}
+	card.Children(func() {
+		ui.Row(c).FillWidth().Gap(7).Children(func() {
+			if p.Session.Parent != nil {
+				ui.Icon(c, actionIcons["back"]).Size(12, 12).AccessHidden(true)
+			}
+			providerMark(c, p.Session.Tool, 18)
+			ui.Text(c, p.Session.Name).Bold().Grow(1).MinWidth(0).SingleLine().Tooltip(p.Session.Name).FontSize(t.Rem(.85))
+			ui.Text(c, p.Session.Tool).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+		})
+		color := t.TextMuted
+		for _, row := range p.Rows {
+			if row.Kind == activity.InputRequest || row.Kind == activity.Gap {
+				color = t.Warning
+			}
+			if row.Result != nil && (row.Result.ToolError || row.Result.ExitCode != nil && *row.Result.ExitCode != 0) {
+				color = t.Danger
+			}
+		}
+		if a.selectedSession == ref && a.topicStatus() != "" {
+			ui.Text(c, a.topicStatus()).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
+		if c.Preferences().HighContrast {
+			color = t.Text
+		}
+		ui.Text(c, a.summary(p)).FontSize(t.Rem(.8)).TextColor(color).Role(ui.RoleStatus)
+		if len(p.Rows) == 0 {
+			return
+		}
+		label := a.text("Show actions", "操作を開く")
+		if a.expanded[ref] {
+			label = a.text("Hide actions", "操作を閉じる")
+		}
+		last := latestProjectedActivityRow(p)
+		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).FillWidth().Padding(5, 0).Radius(t.Radius).Label(p.Session.Name+" / "+label).Description(a.text("Expand or collapse chronological actions", "時系列の操作を開閉")).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
+			ui.Row(c).FillWidth().Gap(5).Children(func() {
+				ui.Text(c, a.timeLabel(last)).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+				ui.Text(c, a.rowLabel(last)).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(a.rowLabel(last))
+				ui.Text(c, a.text(fmt.Sprintf("%d rows", len(p.Rows)), fmt.Sprintf("%d 件", len(p.Rows)))).FontSize(t.Rem(.68)).TextColor(t.TextMuted)
+			})
+		})
+		if a.expanded[ref] {
+			for _, row := range p.Rows {
+				a.actionView(c, p.Session, row)
+			}
+		}
+	})
+}
+
+func (a *ActivityPreview) actionView(c *ui.Context, session activity.Session, row activity.Row) {
+	t := c.Theme()
+	key := activityRowKey(session.Ref, row)
+	ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(a.rowLabel(row)+" / "+a.resultLabel(row)).Description(a.text("Open recorded metadata", "記録の詳細を開く")).FocusBind(&a.focusTarget, key).OnClick(func() {
+		a.selectActivitySession(session.Ref)
+		a.selected = &activitySelection{Session: session, Row: row}
+		a.detailScroll = ui.ScrollState{}
+		a.returnFocus = key
+		a.focusTarget = "activity-back"
+	}).Children(func() {
+		ui.Column(c).FillWidth().Gap(3).Children(func() {
+			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+				ui.Text(c, a.timeLabel(row)).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+				ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.8)).Grow(1).MinWidth(0)
+			})
+			ui.Text(c, a.resultLabel(row)).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+		})
+	})
+}
+
+func (a *ActivityPreview) metadataView(c *ui.Context) {
+	t := c.Theme()
+	actionButton(c.Key("activity-back"), "back", a.text("Back", "戻る"), true).FocusBind(&a.focusTarget, "activity-back").OnClick(a.back)
+	selection := a.selected
+	row := selection.Row
+	ui.Text(c, a.text("Recorded metadata / Fictional", "記録の詳細・架空データ")).Bold()
+	ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.9))
+	ui.Text(c, a.resultLabel(row)).FontSize(t.Rem(.82))
+	ref := selection.Session.Ref
+	fields := []string{"source: " + ref.Source, "identity_kind: " + ref.Kind, "session_id: " + ref.ID, "kind: " + string(row.Kind), "operation: " + string(row.Operation), "phase: " + string(row.Phase), "actor_ref: " + row.ActorRef, "turn_id: " + row.TurnID, "action_id: " + row.ActionID, "original_time: " + activityTime(row.OccurredAt), "observed_at: " + row.ObservedAt.Format("2006-01-02T15:04:05Z07:00")}
+	if selection.Session.Parent != nil {
+		fields = append(fields, "parent_source: "+selection.Session.Parent.Source, "parent_identity_kind: "+selection.Session.Parent.Kind, "parent_id: "+selection.Session.Parent.ID)
+	}
+	for _, field := range fields {
+		ui.Text(c, field).FontSize(t.Rem(.73))
+	}
+	for _, event := range row.Events {
+		ui.Text(c, event.ID+": "+event.Label).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+	}
+	ui.Text(c, a.text("Actual login: unknown", "実際のログイン: 不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+}

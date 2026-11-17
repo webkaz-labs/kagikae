@@ -6,7 +6,9 @@ import (
 	"image/png"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -29,9 +31,11 @@ func run() int {
 	binary := flags.String("kae-binary", "", tr("absolute kae path; enables resident quota collection, manual CLI reads and explicit switching", "kae の絶対パス。常駐中の使用率計測、手動取得と明示的な切替を有効化"))
 	render := flags.String("render", "", tr("render synthetic data to a PNG and exit", "架空データの PNG 出力と終了"))
 	dark := flags.Bool("dark", false, tr("dark appearance for an offline render", "画像出力のダーク表示"))
-	width := flags.Int("width", panelWidth, tr("offline render width, 360–1600", "画像の幅（360〜1600）"))
-	height := flags.Int("height", panelHeight, tr("offline render height, 300–1200", "画像の高さ（300〜1200）"))
+	width := flags.Int("width", panelWidth, tr("activity demo/offline render width, 360–1600", "タイムライン試作・画像の幅（360〜1600）"))
+	height := flags.Int("height", panelHeight, tr("activity demo/offline render height, 300–1200", "タイムライン試作・画像の高さ（300〜1200）"))
 	renderView := flags.String("render-view", "overview", tr("offline view: overview or management", "画像の画面: overview または management"))
+	summaryHelper := flags.String("summary-helper", "", tr("absolute Apple topic helper path; activity demo only", "Apple 作業名ヘルパーの絶対パス（タイムライン試作のみ）"))
+	activityDemo := flags.Bool("activity-demo", false, tr("open a separate fictional activity preview", "架空のタイムラインを別ウィンドウで表示"))
 	normal := flags.Bool("window", false, tr("open a normal preview window instead of the menu bar panel", "メニューバーのパネルの代わりに通常ウィンドウで開く"))
 	if err := flags.Parse(os.Args[1:]); err != nil {
 		if err == flag.ErrHelp {
@@ -42,9 +46,32 @@ func run() int {
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください"))
 		return 2
 	}
+	summaryHelperSet, renderViewSet, binarySet := false, false, false
+	flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "summary-helper":
+			summaryHelperSet = true
+		case "render-view":
+			renderViewSet = true
+		case "kae-binary":
+			binarySet = true
+		}
+	})
 	if (*renderView != "overview" && *renderView != "management") || (*renderView != "overview" && *render == "") || flags.NArg() != 0 || *width < 360 || *width > 1600 || *height < 300 || *height > 1200 {
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments", "引数が正しくありません"))
 		return 2
+	}
+	if summaryHelperSet && (*summaryHelper == "" || !*activityDemo || !filepath.IsAbs(*summaryHelper) || filepath.Clean(*summaryHelper) != *summaryHelper || strings.IndexFunc(*summaryHelper, unicode.IsControl) >= 0) {
+		fmt.Fprintln(os.Stderr, tr("summary-helper requires an absolute clean path and activity-demo; run with --help", "summary-helper には正規化された絶対パスと activity-demo が必要です。--help で確認してください"))
+		return 2
+	}
+	if *activityDemo {
+
+		if binarySet || renderViewSet {
+			fmt.Fprintln(os.Stderr, tr("activity demo cannot use a CLI binary or render-view; run with --help", "タイムライン試作と CLI 接続・render-view は併用できません。--help で確認してください"))
+			return 2
+		}
+		return runActivityPreview(japanese, *render, *dark, *width, *height, *summaryHelper, tr)
 	}
 	expectedSessionID := os.Getenv("CODEX_SESSION_ID")
 	callerPresent := os.Getenv("HERDR_ENV") != "" && os.Getenv("HERDR_PANE_ID") != "" && os.Getenv("HERDR_SOCKET_PATH") != ""

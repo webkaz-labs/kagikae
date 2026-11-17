@@ -1,0 +1,336 @@
+package overview
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
+)
+
+func TestActivityPreviewProjectionAndHonestStates(t *testing.T) {
+	a := NewActivityPreview(false)
+	if a.failed || len(a.projections) != 3 || len(a.projections[0].Rows) != 4 || a.projections[0].Rows[0].Count != 8 {
+		t.Fatal("fictional projection unavailable or ungrouped", a.projections)
+	}
+	if got := a.summary(a.projections[0]); got != "1 failed action(s) · End not observed" {
+		t.Fatal(got)
+	}
+	if got := a.summary(a.projections[1]); got != "Recorded input request" {
+		t.Fatal(got)
+	}
+	if got := a.summary(a.projections[2]); got != "Agent report" {
+		t.Fatal(got)
+	}
+	for _, tc := range []struct{ scenario, want string }{{"empty", "No observed actions"}, {"unavailable", "Observation unavailable"}, {"gap", "Observation gap · End not observed"}, {"review", "Agent report"}} {
+		a.setScenario(tc.scenario)
+		if a.failed || a.summary(a.projections[0]) != tc.want {
+			t.Fatal(tc, a.projections)
+		}
+		tt := ui.NewTester(a.View, 450, 500)
+		if !tt.HasText(tc.want) {
+			t.Fatal("observation state missing from view", tc.want)
+		}
+		writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "scenario-"+tc.scenario, tt.Image())
+	}
+	rows := a.projections[0].Rows
+	if got := a.resultLabel(rows[len(rows)-2]); got != "Command exit 0" {
+		t.Fatal("exit code invented test completion", got)
+	}
+	a.setScenario("gap")
+	rows = a.projections[0].Rows
+	last := rows[len(rows)-1]
+	if len(rows) != 3 || last.Count != 1 || len(last.Events) != 3 || !strings.HasPrefix(a.timeLabel(last), "Observed ") || a.resultLabel(last) != "End not observed" {
+		t.Fatal("background command or observation time corrupted", rows)
+	}
+}
+
+func TestActivityDisclosureMetadataAndEscapeFocus(t *testing.T) {
+	a := NewActivityPreview(false)
+	tt := ui.NewTester(a.View, 450, 700)
+	open := "Parent session / Input validation / Show actions"
+	if err := tt.Click(open); err != nil {
+		t.Fatal(err)
+	}
+	writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "chronology-en-light", tt.Image())
+	rowLabel := "Related tests: go test ./internal/input/... / Command exit 1"
+	if err := tt.Click(rowLabel); err != nil {
+		t.Fatal(err)
+	}
+	if a.selected == nil || !tt.Focused("Back") || !tt.HasText("original_time: 2026-11-17T14:32:00+09:00") {
+		t.Fatal("metadata route or focus not preserved")
+	}
+	writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "metadata-en-light", tt.Image())
+	tt.Key(0, ui.KeyEscape)
+	if a.selected != nil || !tt.Focused(rowLabel) {
+		t.Fatal("Back did not restore action focus")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.expanded[a.projections[0].Session.Ref] || !tt.Focused("Parent session / Input validation / Show actions") {
+		t.Fatal("collapse did not restore disclosure focus")
+	}
+}
+
+func TestActivityCompactBoundsAndRenders(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		ja, dark, high bool
+		width          int
+		scale          float32
+	}{{"en-light", false, false, false, 450, 1}, {"ja-light", true, false, false, 450, 1}, {"ja-dark", true, true, false, 450, 1}, {"ja-narrow-large-high", true, true, true, 360, 1.5}} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := NewActivityPreview(tc.ja)
+			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{TextScale: tc.scale, HighContrast: tc.high}})
+			viewport, _ := tt.Access(a.text("Activity content", "操作の記録"))
+			for _, p := range a.projections[:2] {
+				node, ok := tt.Access(a.summary(p))
+				if !ok || node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > float32(tc.width)+1 || node.Bounds.Y+node.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H {
+					t.Fatalf("critical status outside compact viewport: %+v viewport=%+v", node.Bounds, viewport.Bounds)
+				}
+			}
+			writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), tc.name, tt.Image())
+		})
+	}
+}
+
+func TestActivityTopicDescriptorBoundary(t *testing.T) {
+	a := NewActivityPreview(false)
+	input := activityTopicInput(a.projections[0])
+	if len(input.Events) != 11 {
+		t.Fatal("expected eight reads, edit, command and correction", input)
+	}
+	encoded, err := topic.Encode(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"session", "actor", "observed", "occurred", "exit", "result", "parent-actor", "fictional"} {
+		if strings.Contains(string(encoded), forbidden) {
+			t.Fatal("private metadata reached topic input", forbidden)
+		}
+	}
+	a.setScenario("gap")
+	if got := activityTopicInput(a.projections[0]); len(got.Events) != 2 {
+		t.Fatal("polls or gaps became descriptors", got)
+	}
+	a.setScenario("review")
+	if got := activityTopicInput(a.projections[0]); len(got.Events) != 10 {
+		t.Fatal("agent report became descriptor", got)
+	}
+	projection := activity.Projection{}
+	for i := 0; i < 20; i++ {
+		projection.Rows = append(projection.Rows, activity.Row{Kind: activity.Action, Events: []activity.Event{{Kind: activity.Action, ActorRef: "actor", ActionID: string(rune('a' + i)), Operation: activity.Read, Label: strings.Repeat("語", 150)}}})
+	}
+	input = activityTopicInput(projection)
+	if len(input.Events) != 12 || len([]rune(input.Events[0].Label)) != topic.MaxLabelRunes {
+		t.Fatal("descriptor limits missing")
+	}
+	if _, err := topic.Encode(input); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestActivityManualTopicLifetimeReuseAndRetry(t *testing.T) {
+	a := NewActivityPreview(false)
+	before := a.summary(a.projections[0])
+	published := make(chan func(), 4)
+	a.Publish = func(fn func()) { published <- fn }
+	calls := make(chan topic.Input, 4)
+	results := make(chan topic.Result, 4)
+	a.ConfigureTopic(func(ctx context.Context, input topic.Input) topic.Result {
+		calls <- input
+		return <-results
+	})
+	t.Cleanup(a.Close)
+	apply := func() {
+		t.Helper()
+		select {
+		case fn := <-published:
+			fn()
+		case <-time.After(time.Second):
+			t.Fatal("topic completion not published")
+		}
+	}
+	getCall := func() topic.Input {
+		t.Helper()
+		select {
+		case input := <-calls:
+			return input
+		case <-time.After(time.Second):
+			t.Fatal("manual request not invoked")
+			return topic.Input{}
+		}
+	}
+	a.requestTopic()
+	input := getCall()
+	a.requestTopic()
+	select {
+	case <-calls:
+		t.Fatal("busy request started a second child")
+	default:
+	}
+	for _, response := range []struct {
+		result topic.Result
+		want   string
+	}{
+		{topic.Result{Availability: topic.AvailabilityUnavailable, Reason: topic.ReasonModelUnavailable}, "AI task label unavailable"},
+		{topic.Result{Availability: topic.AvailabilityError, Reason: topic.ReasonGenerationFailed}, "Cannot generate an AI task label"},
+	} {
+		results <- response.result
+		apply()
+		if a.topicStatus() != response.want {
+			t.Fatal(a.topicStatus())
+		}
+		a.requestTopic()
+		getCall()
+	}
+	results <- topic.Result{Availability: topic.AvailabilityAvailable, Topic: "All work completed", EvidenceIDs: []string{input.Events[0].ID}}
+	apply()
+	a.requestTopic()
+	select {
+	case <-calls:
+		t.Fatal("identical successful input reran helper")
+	default:
+	}
+	if a.summary(a.projections[0]) != before {
+		t.Fatal("AI topic altered deterministic state")
+	}
+	a.selectActivitySession(a.projections[1].Session.Ref)
+	a.requestTopic()
+	getCall()
+	a.setScenario("gap")
+	a.requestTopic()
+	select {
+	case <-calls:
+		t.Fatal("new child started before cancelled child was reaped")
+	default:
+	}
+	results <- topic.Result{Availability: topic.AvailabilityAvailable, Topic: "Old session label"}
+	apply()
+	if a.topicResult != nil || a.topicLoading {
+		t.Fatal("old session result survived scenario change")
+	}
+	encoded, _ := json.Marshal(a.projections)
+	if strings.Contains(string(encoded), "All work completed") {
+		t.Fatal("AI result entered activity projection")
+	}
+}
+
+func TestActivityLatestFollowsSourceOrderRatherThanClockOrRowPosition(t *testing.T) {
+	a := NewActivityPreview(false)
+	batch := activityDemoBatches("repair", false)[0]
+	start := batch.Events[len(batch.Events)-1]
+	start.ID = "background-start"
+	start.ActionID = "background"
+	start.Operation = activity.Command
+	start.Label = "command"
+	start.Phase = activity.Started
+	middle := start
+	middle.ID = "later-read"
+	middle.ActionID = "read-later"
+	middle.Operation = activity.Read
+	middle.Phase = activity.Finished
+	middle.Label = "later read"
+	middleAt := start.OccurredAt.Add(5 * time.Minute)
+	middle.OccurredAt = &middleAt
+	middle.ObservedAt = middleAt.Add(time.Second)
+	finish := start
+	finish.ID = "background-finish"
+	finish.Phase = activity.Finished
+	finishAt := start.OccurredAt.Add(-5 * time.Minute)
+	finish.OccurredAt = &finishAt
+	finish.ObservedAt = finishAt.Add(time.Second)
+	code := 0
+	finish.Result = &activity.Result{ExitCode: &code}
+	batch.Events = []activity.Event{start, middle, finish, middle}
+	projection, err := activity.Project(batch.Session.Ref, batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projection.LatestEventID != "background-finish" || len(projection.Rows) != 2 || projection.Rows[0].Label != "command" {
+		t.Fatal("fixture no longer covers retained command position")
+	}
+	// The preview uses the domain-owned latest identity rather than row position.
+	if got := latestProjectedActivityRow(projection); got.ActionID != "background" || a.resultLabel(got) != "Command exit 0" {
+		t.Fatal(got)
+	}
+	batch.Availability = activity.Partial
+	batch.Events = []activity.Event{middle}
+	projection, err = activity.Project(batch.Session.Ref, batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projection.LatestEventID != middle.ID || latestProjectedActivityRow(projection).Kind != activity.Gap {
+		t.Fatal("synthetic partial gap lost priority over source identity", projection)
+	}
+}
+
+func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		a := NewActivityPreview(japanese)
+		batch := activityDemoBatches("parallel", japanese)[1]
+		request := batch.Events[len(batch.Events)-1]
+		command := activity.Event{ID: "after-request", Kind: activity.Action, ActionID: "after-request", ActorRef: request.ActorRef, TurnID: request.TurnID, Operation: activity.Command, Phase: activity.Finished, Label: "recorded command", ObservedAt: request.ObservedAt.Add(time.Minute)}
+		exit := 0
+		command.Result = &activity.Result{ExitCode: &exit}
+		batch.Events = append(batch.Events, command)
+		projection, err := activity.Project(batch.Session.Ref, batch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.projections[1] = projection
+		want := a.text("Recorded input request", "入力要求の記録")
+		if got := a.summary(projection); got != want {
+			t.Fatalf("historical request became a runtime waiting state: %q", got)
+		}
+		tt := ui.NewTester(a.View, 450, 700)
+		if !tt.HasText(want) {
+			t.Fatal("collapsed card hid the recorded input request")
+		}
+		if err := tt.Click(projection.Session.Name + " / " + a.text("Show actions", "操作を開く")); err != nil {
+			t.Fatal(err)
+		}
+		question := a.text("Choose whether empty input is accepted", "空欄を許可するか選んでください")
+		if !tt.HasText(question) {
+			t.Fatal("later command hid the actual request")
+		}
+		texts := strings.Join(tt.Texts(), "\n")
+		for _, unsupported := range []string{"Waiting for your answer", "Input requested", "入力待ち", "回答待ち"} {
+			if strings.Contains(texts, unsupported) {
+				t.Fatal("unsupported current-waiting claim", unsupported)
+			}
+		}
+	}
+}
+
+func TestActivityGroupedMixedResultsStayUnknown(t *testing.T) {
+	zero := 0
+	for _, results := range [][]*activity.Result{{{ExitCode: &zero}, nil}, {nil, {ExitCode: &zero}}} {
+		a := NewActivityPreview(false)
+		batch := activityDemoBatches("repair", false)[0]
+		batch.Events = batch.Events[:2]
+		for index := range batch.Events {
+			batch.Events[index].Result = results[index]
+		}
+		projection, err := activity.Project(batch.Session.Ref, batch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(projection.Rows) != 1 || projection.Rows[0].Count != 2 || projection.Rows[0].Result != nil {
+			t.Fatal("group retained an individual action result", projection)
+		}
+		if a.resultLabel(projection.Rows[0]) != "Outcome unknown" || a.summary(projection) != "Outcome unknown" {
+			t.Fatal("grouped latest representation claimed a command result")
+		}
+		for index, event := range projection.Rows[0].Events {
+			if (event.Result == nil) != (results[index] == nil) {
+				t.Fatal("member result was not preserved", index)
+			}
+		}
+	}
+}

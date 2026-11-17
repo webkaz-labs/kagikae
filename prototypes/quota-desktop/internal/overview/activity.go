@@ -1,0 +1,217 @@
+package overview
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
+)
+
+// ActivityPreview contains only explicitly fictional, projected activity.
+type ActivityPreview struct {
+	Japanese         bool
+	Publish          func(func())
+	topicRequest     func(context.Context, topic.Input) topic.Result
+	selectedSession  activity.SessionRef
+	topicSession     activity.SessionRef
+	topicFingerprint string
+	topicResult      *topic.Result
+	topicLoading     bool
+	topicCancel      context.CancelFunc
+	topicDone        chan struct{}
+	topicGeneration  uint64
+	closed           bool
+
+	projections  []activity.Projection
+	scenario     string
+	failed       bool
+	expanded     map[activity.SessionRef]bool
+	selected     *activitySelection
+	focusTarget  string
+	returnFocus  string
+	listScroll   ui.ScrollState
+	detailScroll ui.ScrollState
+}
+
+type activitySelection struct {
+	Session activity.Session
+	Row     activity.Row
+}
+
+func NewActivityPreview(japanese bool) *ActivityPreview {
+	a := &ActivityPreview{Japanese: japanese}
+	a.setScenario("parallel")
+	return a
+}
+
+func (a *ActivityPreview) text(en, ja string) string {
+	if a.Japanese {
+		return ja
+	}
+	return en
+}
+
+func (a *ActivityPreview) setScenario(scenario string) {
+	a.invalidateTopic()
+	a.scenario = scenario
+	a.projections = nil
+	a.selected = nil
+	a.expanded = make(map[activity.SessionRef]bool)
+	a.focusTarget = "activity-examples"
+	a.listScroll = ui.ScrollState{}
+	a.detailScroll = ui.ScrollState{}
+	a.failed = false
+	for _, batch := range activityDemoBatches(scenario, a.Japanese) {
+		projection, err := activity.Project(batch.Session.Ref, batch)
+		if err != nil {
+			a.failed = true
+			a.projections = nil
+			return
+		}
+		a.projections = append(a.projections, projection)
+		if len(a.projections) == 1 {
+			a.selectedSession = projection.Session.Ref
+		}
+	}
+}
+
+func activitySessionKey(ref activity.SessionRef) string {
+	return ref.Source + "/" + ref.Kind + "/" + ref.ID
+}
+
+func activityRowKey(ref activity.SessionRef, row activity.Row) string {
+	id := row.ActionID
+	if len(row.Events) > 0 {
+		id = row.Events[0].ID
+	}
+	return "activity-row:" + activitySessionKey(ref) + ":" + id
+}
+
+func (a *ActivityPreview) back() {
+	a.selected = nil
+	a.focusTarget = a.returnFocus
+}
+
+func (a *ActivityPreview) summary(p activity.Projection) string {
+	if p.Availability == activity.Unavailable {
+		return a.text("Observation unavailable", "観測できません")
+	}
+	if len(p.Rows) == 0 {
+		return a.text("No observed actions", "観測した操作はありません")
+	}
+	input, failures, gaps := 0, 0, 0
+	for _, row := range p.Rows {
+		if row.Kind == activity.InputRequest {
+			input++
+		}
+		if row.Kind == activity.Gap {
+			gaps++
+		}
+		if row.Result != nil && (row.Result.ToolError || (row.Result.ExitCode != nil && *row.Result.ExitCode != 0)) {
+			failures++
+		}
+	}
+	parts := []string{}
+	if input > 0 {
+		parts = append(parts, a.text("Recorded input request", "入力要求の記録"))
+	}
+	if failures > 0 {
+		parts = append(parts, a.text(fmt.Sprintf("%d failed action(s)", failures), fmt.Sprintf("実行失敗 %d 件", failures)))
+	}
+	if gaps > 0 {
+		parts = append(parts, a.text("Observation gap", "観測に欠落"))
+	}
+	if len(parts) > 0 {
+		latest := latestProjectedActivityRow(p)
+		if latest.Kind == activity.Action && latest.Phase != activity.Finished {
+			parts = append(parts, a.text("End not observed", "終了未観測"))
+		}
+		return strings.Join(parts, a.text(" · ", "・"))
+	}
+	return a.resultLabel(latestProjectedActivityRow(p))
+}
+
+func (a *ActivityPreview) resultLabel(row activity.Row) string {
+	switch row.Kind {
+	case activity.InputRequest:
+		return a.text("Recorded input request", "入力要求の記録")
+	case activity.AgentReport:
+		return a.text("Agent report", "エージェントの報告")
+	case activity.Gap:
+		return a.text("Missing observations", "観測に欠落")
+	}
+	if row.Phase != activity.Finished {
+		return a.text("End not observed", "終了未観測")
+	}
+	if row.Result == nil {
+		return a.text("Outcome unknown", "結果不明")
+	}
+	if row.Result.ToolError {
+		return a.text("Tool failed", "ツールの実行失敗")
+	}
+	if row.Result.ExitCode != nil {
+		return a.text(fmt.Sprintf("Command exit %d", *row.Result.ExitCode), fmt.Sprintf("コマンド終了 %d", *row.Result.ExitCode))
+	}
+	return a.text("Outcome unknown", "結果不明")
+}
+
+func (a *ActivityPreview) rowLabel(row activity.Row) string {
+	if row.Kind == activity.Gap {
+		return a.text("Observation gap", "観測の欠落")
+	}
+	if row.Kind == activity.AgentReport {
+		return a.text("Report: ", "報告: ") + row.Label
+	}
+	if row.Kind == activity.InputRequest {
+		return row.Label
+	}
+	if row.Count > 1 && (row.Operation == activity.Read || row.Operation == activity.Search) {
+		return a.text(fmt.Sprintf("Reads / searches · %d actions", row.Count), fmt.Sprintf("読み込み・検索 %d 件", row.Count))
+	}
+	if row.Label != "" {
+		switch row.Operation {
+		case activity.Edit:
+			return a.text("Edit: ", "編集: ") + row.Label
+		case activity.Read:
+			return a.text("Read: ", "読み込み: ") + row.Label
+		case activity.Search:
+			return a.text("Search: ", "検索: ") + row.Label
+		}
+		return row.Label
+	}
+	return a.text("Recorded action", "記録された操作")
+}
+
+func (a *ActivityPreview) timeLabel(row activity.Row) string {
+	if row.OccurredAt != nil {
+		return row.OccurredAt.Format("15:04")
+	}
+	return a.text("Observed "+row.ObservedAt.Format("15:04"), row.ObservedAt.Format("15:04")+" に観測")
+}
+
+func activityTime(value *time.Time) string {
+	if value == nil {
+		return "unknown"
+	}
+	return value.Format(time.RFC3339Nano)
+}
+
+func latestProjectedActivityRow(projection activity.Projection) activity.Row {
+	latest := projection.Rows[len(projection.Rows)-1]
+	if latest.Kind == activity.Gap && len(latest.Events) == 0 {
+		return latest
+	}
+	for _, row := range projection.Rows {
+		for _, event := range row.Events {
+			if event.ID == projection.LatestEventID {
+				return row
+			}
+		}
+	}
+	return latest
+}

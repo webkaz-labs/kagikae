@@ -1,6 +1,11 @@
 package overview
 
 var messages = map[string][2]string{
+	"previousPeriodHint":                 {"Previous-period usage; current capacity is unknown. Open details for original observation and reset dates.", "前回の期間の使用率です。現在の残量は不明です。詳細で元の観測時刻とリセット日時を確認できます。"},
+	"overviewPending":                    {"Waiting for the first CLI reading…", "CLI の最初の記録を取得中です。"},
+	"previousOverview":                   {"Previous overview", "前回の概要"},
+	"previousReading":                    {"Previous", "前回の記録"},
+	"previousScope":                      {"Recorded names and usage only; current login and capacity are unknown.", "記録時の名前と使用率です。現在のログイン先や残量は不明です。"},
 	"quickSwitchAction":                  {"Switch", "切替"},
 	"quickSwitchLabel":                   {"Switch", "切替"},
 	"quickSwitchTitle":                   {"Switch account", "アカウント切替"},
@@ -198,7 +203,7 @@ var messages = map[string][2]string{
 	"usedCompact":           {"% used", "使用率"},
 	"refreshCompact":        {"Refresh", "更新"},
 	"readCompact":           {"Read CLI", "CLI から取得"},
-	"cacheCompact":          {"Manual reading; CLI cache applies", "手動取得。CLI キャッシュを使用"},
+	"cacheCompact":          {"Saved readings retain their original source and time", "記録の取得元と元の時刻を表示"},
 	"allCompact":            {"All", "すべて"},
 	"activeCompact":         {"Active (global)", "全体で有効"},
 	"title":                 {"Subscription overview", "サブスクリプション概要"},

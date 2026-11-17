@@ -33,7 +33,16 @@ type (
 )
 
 func StartWatch(binary string) (WatchProcess, error) {
-	cmd := exec.CommandContext(context.Background(), binary, "quota", "watch", "--json")
+	return startWatch(binary, "quota", "watch", "--json")
+}
+
+// StartOverviewWatch opts into the listing-owned local/cache baseline.
+func StartOverviewWatch(binary string) (WatchProcess, error) {
+	return startWatch(binary, "quota", "watch", "--include-local-usage", "--json")
+}
+
+func startWatch(binary string, args ...string) (WatchProcess, error) {
+	cmd := exec.CommandContext(context.Background(), binary, args...)
 	cmd.WaitDelay = 100 * time.Millisecond
 	p := &watchProcess{cmd: cmd, lines: make(chan []byte, 1), done: make(chan struct{}), stopping: make(chan struct{})}
 	var warning diagnosticPresence

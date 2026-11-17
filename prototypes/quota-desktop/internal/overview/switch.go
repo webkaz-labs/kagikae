@@ -215,6 +215,8 @@ func (a *App) applySwitch() {
 	if !ok || a.closed || a.collectionBusy || a.switchApplying || a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target || a.Publish == nil {
 		return
 	}
+	a.discardPrevious()
+	a.historyInvalid = true
 	a.switchApplying = true
 	a.switchRunningTarget = target
 	a.switchResult = nil

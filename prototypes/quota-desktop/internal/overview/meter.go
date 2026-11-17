@@ -42,6 +42,11 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 	windows := currentWindows(row, now)
 	old := a.readingStale(row, now)
 	if len(windows) == 0 {
+		if len(pastWindows(row, now)) > 0 {
+			description := a.previousDescription(row, now)
+			ui.Text(c, a.summary(row, now)).FillWidth().SingleLine().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(description).Tooltip(description)
+			return
+		}
 		ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.TextMuted).Children(func() {
 			ui.Text(c, a.text("noReading")).FontSize(t.Rem(.85))
 			ui.Box(c).FillWidth().Height(t.Space(1.5)).Radius(t.Space(.75)).Background(ui.Transparent).Border(1, t.TextMuted).

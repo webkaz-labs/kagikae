@@ -8,6 +8,13 @@ import (
 )
 
 type App struct {
+	historyInvalid       bool
+	cliIntent            bool
+	overviewStarted      bool
+	overviewPending      bool
+	foregroundAttempt    time.Time
+	previousOverview     *PreviousOverviewSnapshot
+	previousOpen         bool
 	Collector            *Collector
 	collectionPrefs      CollectionPreferences
 	collectionEnabled    bool
@@ -138,6 +145,15 @@ func (a *App) refresh(live bool) {
 		return
 	}
 	a.invalidateSwitchPreview()
+	if !live {
+		a.CloseOverview()
+		a.cliIntent = false
+		a.historyInvalid = true
+		a.overviewPending = false
+		a.discardPrevious()
+	} else {
+		a.connectOverview()
+	}
 	if !live && a.Collector != nil {
 		a.suspendCollection("demo")
 	}
@@ -181,13 +197,15 @@ func (a *App) refresh(live bool) {
 				return
 			}
 			a.loading = false
+			a.overviewPending = false
 			a.failed = err != nil
 			if err == nil {
 				a.CloseManagement()
 				a.management = nil
 				a.accountPartial = partial
 				a.accountObservedAt = a.Now()
-				a.Accounts = rows
+				a.replaceOverview(rows)
+				a.overviewPending = false
 				a.live = live
 				a.managementCLI = live
 				a.reconcile()

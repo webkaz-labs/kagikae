@@ -1,0 +1,177 @@
+package overview
+
+import (
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// PreviousOverviewSnapshot is recorded evidence, independent of current account
+// identity, authentication, selection and forecasts. It exists only in memory.
+type PreviousOverviewSnapshot struct {
+	ObservedAt time.Time
+	Records    []PreviousOverviewRecord
+}
+type PreviousOverviewRecord struct {
+	Tool, Name, Source string
+	ObservedAt         time.Time
+	Windows            []Window
+}
+
+func (a *App) discardPrevious() { a.previousOverview = nil; a.previousOpen = false }
+
+func inventoryKeys(rows []Account) []string {
+	keys := make([]string, 0, len(rows))
+	for _, row := range rows {
+		keys = append(keys, row.key())
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func (a *App) replaceOverview(rows []Account) {
+	invalid := a.historyInvalid || !a.live || !slices.Equal(inventoryKeys(a.Accounts), inventoryKeys(rows))
+	lost := false
+	for i, row := range rows {
+		if a.previousOverview != nil && row.Usage != nil {
+			for _, record := range a.previousOverview.Records {
+				if record.Tool == row.Tool && record.Name == row.Name && record.Source != row.Usage.Source {
+					invalid = true
+				}
+			}
+		}
+		if row.QuotaState == "credential_changed" {
+			invalid = true
+		}
+		for _, old := range a.Accounts {
+			if row.key() == old.key() {
+				if old.Usage != nil && len(old.Usage.Windows) > 0 && (row.Usage == nil || len(row.Usage.Windows) == 0) {
+					lost = true
+				}
+				if old.Usage != nil && row.Usage != nil && old.Usage.Source != row.Usage.Source {
+					invalid = true
+				}
+			}
+		}
+		// The projection remains independent of the retained display records.
+		rows[i].Usage = cloneReading(row.Usage)
+	}
+	if invalid {
+		a.discardPrevious()
+	} else if lost {
+		previous := &PreviousOverviewSnapshot{ObservedAt: a.accountObservedAt}
+		for _, old := range a.Accounts {
+			if old.Usage == nil || len(old.Usage.Windows) == 0 {
+				continue
+			}
+			previous.Records = append(previous.Records, PreviousOverviewRecord{Tool: old.Tool, Name: old.Name, Source: old.Usage.Source, ObservedAt: old.Usage.ObservedAt, Windows: append([]Window(nil), old.Usage.Windows...)})
+		}
+		if len(previous.Records) > 0 {
+			a.previousOverview = previous
+			a.previousOpen = false
+		}
+	}
+	a.historyInvalid = false
+	a.Accounts = rows
+}
+
+func cloneReading(reading *Reading) *Reading {
+	if reading == nil {
+		return nil
+	}
+	copy := *reading
+	copy.Windows = append([]Window(nil), reading.Windows...)
+	if reading.Observation != nil {
+		observation := *reading.Observation
+		copy.Observation = &observation
+	}
+	return &copy
+}
+
+func pastWindows(row Account, now time.Time) []Window {
+	var out []Window
+	if row.Usage != nil {
+		for _, w := range row.Usage.Windows {
+			if validQuotaWindow(w) && !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+				out = append(out, w)
+			}
+		}
+	}
+	return out
+}
+
+func (a *App) previousWindows(c *ui.Context, windows []Window) {
+	for _, w := range windows {
+		ui.Text(c, windowName(w)+" · "+a.previousWindowText(w)).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
+	}
+}
+
+func (a *App) previousOverviewView(c *ui.Context) {
+	p := a.previousOverview
+	if p == nil {
+		return
+	}
+	t := c.Theme()
+	disclosure := ui.ButtonBase(c.Key("previous-overview")).FillWidth().Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).Label(a.text("previousOverview")).Expanded(a.previousOpen).OnClick(func() { a.previousOpen = !a.previousOpen })
+	if disclosure.Hovered() {
+		disclosure.Background(t.SurfaceHover)
+	}
+	disclosure.Children(func() {
+		ui.Row(c).Gap(t.Space(1)).Children(func() {
+			angle := float32(180)
+			if a.previousOpen {
+				angle = -90
+			}
+			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
+			ui.Text(c, a.text("previousOverview")+" · "+p.ObservedAt.Local().Format("Jan 2 15:04")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		})
+	})
+	if !a.previousOpen {
+		return
+	}
+	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(1)).Children(func() {
+		ui.Text(c, a.text("previousScope")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		for _, record := range p.Records {
+			ui.Text(c, record.Tool+" / "+record.Name).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			a.previousWindows(c, record.Windows)
+			a.readingEvidence(c, &Reading{Source: record.Source, ObservedAt: record.ObservedAt})
+		}
+	})
+}
+
+func (a *App) readingEvidence(c *ui.Context, usage *Reading) {
+	source := "sourceCache"
+	if usage.Source == "local" {
+		source = "sourceLocal"
+	}
+	text := a.text(source) + " · " + a.text("ageUnknown")
+	if !usage.ObservedAt.IsZero() {
+		text = a.text(source) + " · " + usage.ObservedAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
+	}
+	ui.Text(c, text).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
+}
+
+func (a *App) previousWindowText(w Window) string {
+	reset := a.text("resetUnknown")
+	if !w.ResetsAt.IsZero() {
+		reset = a.text("recordedReset") + " " + w.ResetsAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
+	}
+	return fmt.Sprintf("%s %.0f%% · %s", a.text("previousReading"), w.Used, reset)
+}
+
+func (a *App) previousDescription(row Account, now time.Time) string {
+	windows := pastWindows(row, now)
+	if len(windows) == 0 {
+		return ""
+	}
+	description := a.text("previousPeriodHint")
+	for _, w := range windows {
+		description += " · " + windowName(w) + ": " + a.previousWindowText(w)
+	}
+	if !row.Usage.ObservedAt.IsZero() {
+		description += " · " + a.text("observed") + ": " + row.Usage.ObservedAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
+	}
+	return description
+}

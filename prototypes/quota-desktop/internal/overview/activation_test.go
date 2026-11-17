@@ -1,0 +1,375 @@
+package overview
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+func TestOverviewStartupWithoutPanel(t *testing.T) {
+	for _, mode := range []string{"watch", "stopped", "prefs-failed", "unavailable", "demo"} {
+		t.Run(mode, func(t *testing.T) {
+			a := testApp()
+			queue := make(chan func(), 16)
+			a.Publish = func(fn func()) { queue <- fn }
+			calls := make(chan runner.ReadRequest, 4)
+			release := make(chan struct{})
+			a.Reader, _ = NewReader("/tmp/kae", func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				calls <- request
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return runner.ReadResult{}, ctx.Err()
+				}
+				return runner.ReadResult{Stdout: []byte(accountJSON)}, nil
+			})
+			p := newFakeWatch()
+			starts := make(chan struct{}, 4)
+			c, _ := NewCollector("/tmp/kae", func(string) (runner.WatchProcess, error) {
+				starts <- struct{}{}
+				if mode == "unavailable" {
+					return nil, errors.New("CANARY")
+				}
+				return p, nil
+			}, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("unexpected mutation")
+				return runner.ReadResult{}, errRead
+			})
+			prefs := CollectionPreferences{Path: filepath.Join(t.TempDir(), "collection.json")}
+			if mode == "stopped" {
+				if err := prefs.Save(false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode == "prefs-failed" {
+				if err := os.WriteFile(prefs.Path, []byte("invalid"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode != "demo" {
+				a.ConfigureOverview(a.Reader)
+				_ = a.ConfigureCollection(c, prefs)
+			}
+			a.StartOverview()
+			a.StartOverview()
+			if mode == "demo" {
+				if len(a.Accounts) != 5 || a.cliIntent {
+					t.Fatal("demo changed source")
+				}
+				select {
+				case <-starts:
+					t.Fatal("demo started watch")
+				case <-calls:
+					t.Fatal("demo read CLI")
+				default:
+				}
+				close(release)
+				a.Close()
+				return
+			}
+			if len(a.Accounts) != 0 || a.live || !a.cliIntent {
+				t.Fatal("connected startup retained demo")
+			}
+			if mode == "watch" {
+				select {
+				case <-starts:
+				case <-time.After(time.Second):
+					t.Fatal("watch did not start")
+				}
+				if !a.overviewPending {
+					t.Fatal("first watch not pending")
+				}
+				snapshot, _ := decodeQuota(quotaFixture(t))
+				snapshot.Phase = "baseline"
+				snapshot.Accounts[0].State = "pending"
+				snapshot.Accounts[0].Forecasts = []Forecast{}
+				raw, _ := json.Marshal(snapshot)
+				p.lines <- raw
+				drainCollection(t, queue, func() bool { return a.live })
+				if a.collectionState != "starting" || len(a.Accounts) != 1 || a.overviewPending {
+					t.Fatal("baseline not accepted before completion")
+				}
+				snapshot.Phase = "complete"
+				snapshot.Accounts[0].State = "sampled"
+				raw, _ = json.Marshal(snapshot)
+				p.lines <- raw
+				drainCollection(t, queue, func() bool { return a.collectionState == "collecting" })
+				select {
+				case <-calls:
+					t.Fatal("parallel startup listing")
+				default:
+				}
+			} else {
+				if mode == "unavailable" {
+					drainCollection(t, queue, func() bool { return a.collectionState == "unavailable" })
+				}
+				select {
+				case request := <-calls:
+					if !reflect.DeepEqual(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+						t.Fatal(request)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("no saved initial overview")
+				}
+				if !a.loading {
+					t.Fatal("delayed read not pending")
+				}
+				close(release)
+				drainCollection(t, queue, func() bool { return !a.loading })
+				if !a.live || len(a.Accounts) != 4 {
+					t.Fatal("saved overview missing")
+				}
+				if mode != "unavailable" {
+					select {
+					case <-starts:
+						t.Fatal("stopped started watch")
+					default:
+					}
+				}
+				if mode == "stopped" && a.collectionState != "stopped" || mode == "prefs-failed" && a.collectionState != "prefsFailed" {
+					t.Fatal("saved stop changed")
+				}
+			}
+			a.Close()
+		})
+	}
+}
+
+func TestOverviewActivationCoalescesAndWatchWins(t *testing.T) {
+	a := testApp()
+	queue := make(chan func(), 8)
+	a.Publish = func(fn func()) { queue <- fn }
+	requests := make(chan runner.ReadRequest, 8)
+	replies := make(chan runner.ReadResult, 8)
+	reader, _ := NewReader("/tmp/kae", func(ctx context.Context, r runner.ReadRequest) (runner.ReadResult, error) {
+		requests <- r
+		select {
+		case reply := <-replies:
+			return reply, nil
+		case <-ctx.Done():
+			return runner.ReadResult{}, ctx.Err()
+		}
+	})
+	a.ConfigureOverview(reader)
+	a.overviewStarted = true
+	a.ActivateOverview()
+	a.ActivateOverview()
+	select {
+	case r := <-requests:
+		if !reflect.DeepEqual(r.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+			t.Fatal(r)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no activation read")
+	}
+	replies <- runner.ReadResult{Stdout: []byte(accountJSON)}
+	late := receiveUpdate(t, queue)
+	snapshot, _ := decodeQuota(quotaFixture(t))
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	late()
+	if len(a.Accounts) != 1 || a.Accounts[0].Usage.Windows[0].Used != 30 || a.loading {
+		t.Fatal("late foreground replaced watch")
+	}
+	// Fresh envelope with absent usage still revalidates, after the attempt throttle.
+	a.Now = func() time.Time { return testNow.Add(time.Minute) }
+	a.Accounts[0].Usage = nil
+	a.accountObservedAt = a.Now()
+	a.ActivateOverview()
+	a.ActivateOverview()
+	select {
+	case <-requests:
+	case <-time.After(time.Second):
+		t.Fatal("missing second activation read")
+	}
+	replies <- runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[]}`)}
+	drainCollection(t, queue, func() bool { return !a.loading })
+	if !a.live || len(a.Accounts) != 0 || a.failed {
+		t.Fatal("empty successful projection not accepted")
+	}
+	a.ActivateOverview()
+	select {
+	case <-requests:
+		t.Fatal("show/focus not coalesced")
+	default:
+	}
+	a.refresh(false)
+	drainCollection(t, queue, func() bool { return !a.loading })
+	a.Now = func() time.Time { return testNow.Add(2 * time.Minute) }
+	a.ActivateOverview()
+	select {
+	case <-requests:
+		t.Fatal("explicit demo reread CLI")
+	default:
+	}
+	a.Close()
+}
+
+func TestOverviewFreshnessUsesActualReading(t *testing.T) {
+	for _, mode := range []string{"fresh", "missing", "unknown-time", "old", "reset-at", "reset-before", "future-time", "old-envelope"} {
+		t.Run(mode, func(t *testing.T) {
+			a := testApp()
+			a.live = true
+			a.accountObservedAt = testNow
+			a.Accounts = a.Accounts[:1]
+			row := &a.Accounts[0]
+			row.Usage.ObservedAt = testNow
+			switch mode {
+			case "missing":
+				row.Usage = nil
+			case "unknown-time":
+				row.Usage.ObservedAt = time.Time{}
+			case "old":
+				row.Usage.ObservedAt = testNow.Add(-10 * time.Minute)
+			case "reset-at":
+				row.Usage.Windows[0].ResetsAt = testNow
+			case "reset-before":
+				row.Usage.Windows[0].ResetsAt = testNow.Add(-time.Second)
+			case "future-time":
+				row.Usage.ObservedAt = testNow.Add(time.Second)
+			case "old-envelope":
+				a.accountObservedAt = testNow.Add(-10 * time.Minute)
+			}
+			if got := a.overviewNeedsRead(testNow); got != (mode != "fresh") {
+				t.Fatal(mode, got)
+			}
+		})
+	}
+}
+
+func TestOverviewInitialFailuresNeverUseDemo(t *testing.T) {
+	for _, payload := range []string{"CANARY", `{"schema_version":1,"accounts":[]}`} {
+		t.Run(payload, func(t *testing.T) {
+			a := testApp()
+			queue := make(chan func(), 2)
+			a.Publish = func(fn func()) { queue <- fn }
+			reader, _ := NewReader("/tmp/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(payload)}, nil
+			})
+			a.ConfigureOverview(reader)
+			a.StartOverview()
+			drainCollection(t, queue, func() bool { return !a.loading })
+			tt := ui.NewTester(a.View, 450, 500)
+			if len(a.Accounts) != 0 || a.overviewPending || tt.HasText(a.text("demoCompact")) || strings.Contains(strings.Join(tt.Texts(), " "), "CANARY") {
+				t.Fatal(tt.Texts())
+			}
+			if payload == "CANARY" && (!a.failed || tt.HasText(a.text("empty"))) {
+				t.Fatal("failed read shown as empty success")
+			}
+			if payload != "CANARY" && (a.failed || !tt.HasText(a.text("empty"))) {
+				t.Fatal("valid empty shown as failure")
+			}
+			a.Close()
+		})
+	}
+}
+
+func TestForegroundPendingCompletionCannotCrossLifecycle(t *testing.T) {
+	for _, boundary := range []string{"stop", "clear", "demo", "switch", "close"} {
+		t.Run(boundary, func(t *testing.T) {
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(switchJSON(false, false))}, nil
+			})
+			queue := make(chan func(), 16)
+			a.Publish = func(fn func()) { queue <- fn }
+			reader, _ := NewReader("/tmp/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(accountJSON)}, nil
+			})
+			a.ConfigureOverview(reader)
+			a.overviewStarted = true
+			c, _ := NewCollector("/tmp/kae", func(string) (runner.WatchProcess, error) { t.Error("unexpected watch restart"); return nil, errRead }, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"ok":true}`)}, nil
+			})
+			prefs := CollectionPreferences{Path: filepath.Join(t.TempDir(), "collection.json")}
+			if err := prefs.Save(false); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.ConfigureCollection(c, prefs); err != nil {
+				t.Fatal(err)
+			}
+			a.ActivateOverview()
+			late := receiveUpdate(t, queue)
+			a.previousOverview = &PreviousOverviewSnapshot{ObservedAt: testNow, Records: []PreviousOverviewRecord{{Tool: "codex", Name: "side"}}}
+			before := len(a.Accounts)
+			switch boundary {
+			case "stop":
+				a.SetCollectionEnabled(false)
+			case "clear":
+				a.ClearCollection()
+			case "demo":
+				a.refresh(false)
+			case "switch":
+				a.CloseOverview()
+				target, ok := a.switchTarget()
+				if !ok {
+					t.Fatal("missing switch target")
+				}
+				a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
+				a.applySwitch()
+			case "close":
+				a.Close()
+			}
+			late()
+			if (a.loading && boundary != "demo") || len(a.Accounts) != before {
+				t.Fatal("late foreground callback survived lifecycle boundary")
+			}
+			if boundary == "clear" || boundary == "switch" || boundary == "demo" {
+				if a.previousOverview != nil {
+					t.Fatal("history survived invalidation")
+				}
+			}
+			if boundary == "stop" || boundary == "clear" {
+				drainCollection(t, queue, func() bool { return !a.collectionBusy })
+			}
+			if boundary == "switch" {
+				drainCollection(t, queue, func() bool { return !a.switchApplying })
+			}
+			if boundary == "demo" {
+				drainCollection(t, queue, func() bool { return !a.loading })
+			}
+			a.Close()
+		})
+	}
+}
+
+func TestActivationFailureThrottlesAttemptsAndRecovers(t *testing.T) {
+	a := testApp()
+	queue := make(chan func(), 4)
+	a.Publish = func(fn func()) { queue <- fn }
+	calls := make(chan struct{}, 4)
+	payload := "CANARY"
+	reader, _ := NewReader("/tmp/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		calls <- struct{}{}
+		return runner.ReadResult{Stdout: []byte(payload)}, nil
+	})
+	a.ConfigureOverview(reader)
+	a.StartOverview()
+	drainCollection(t, queue, func() bool { return !a.loading })
+	waitSignal(t, calls, "missing initial attempt")
+	a.Now = func() time.Time { return testNow.Add(29 * time.Second) }
+	a.ActivateOverview()
+	select {
+	case <-calls:
+		t.Fatal("failed attempt not throttled")
+	default:
+	}
+	payload = accountJSON
+	a.Now = func() time.Time { return testNow.Add(30 * time.Second) }
+	a.ActivateOverview()
+	drainCollection(t, queue, func() bool { return !a.loading })
+	waitSignal(t, calls, "failure never recovered")
+	if a.failed || !a.live || len(a.Accounts) != 4 {
+		t.Fatal("activation retry did not recover")
+	}
+	a.Close()
+}

@@ -39,7 +39,7 @@ func decode(raw []byte) ([]Account, error) {
 		Schema   int       `json:"schema_version"`
 		Accounts []Account `json:"accounts"`
 	}
-	if len(raw) > 1<<20 || json.Unmarshal(raw, &report) != nil || report.Schema != 1 {
+	if len(raw) > 1<<20 || json.Unmarshal(raw, &report) != nil || report.Schema != 1 || report.Accounts == nil {
 		return nil, errRead
 	}
 	seen := map[string]bool{}
@@ -51,8 +51,15 @@ func decode(raw []byte) ([]Account, error) {
 		if a.Credential != "" && a.Credential != "ok" && a.Credential != "expiring" && a.Credential != "stale" {
 			return nil, errRead
 		}
-		if a.Usage != nil && a.Usage.Source != "local" && a.Usage.Source != "cache" {
-			return nil, errRead
+		if a.Usage != nil {
+			if (a.Usage.Source != "local" && a.Usage.Source != "cache") || a.Usage.Windows == nil {
+				return nil, errRead
+			}
+			for _, w := range a.Usage.Windows {
+				if !validQuotaWindow(w) {
+					return nil, errRead
+				}
+			}
 		}
 	}
 	return report.Accounts, nil

@@ -125,3 +125,18 @@ func windowName(w Window) string {
 	}
 	return "—"
 }
+
+// UnmarshalJSON requires a measured percentage; omission is unknown, not zero.
+func (w *Window) UnmarshalJSON(raw []byte) error {
+	type window Window
+	var wire struct {
+		window
+		Used *float64 `json:"used_percent"`
+	}
+	if !strictJSON(raw, &wire) || wire.Used == nil {
+		return errRead
+	}
+	*w = Window(wire.window)
+	w.Used = *wire.Used
+	return nil
+}

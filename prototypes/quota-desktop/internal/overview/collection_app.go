@@ -9,6 +9,7 @@ import (
 // ConfigureCollection is called only for an explicitly configured CLI binary.
 // Tests inject a temporary preferences path; demo construction never reads it.
 func (a *App) ConfigureCollection(c *Collector, prefs CollectionPreferences) error {
+	a.connectOverview()
 	a.Collector = c
 	a.collectionPrefs = prefs
 	enabled, err := prefs.Load()
@@ -24,6 +25,7 @@ func (a *App) StartCollection() {
 	if a.closed || a.Collector == nil || !a.collectionEnabled || a.collectionBusy || a.switchApplying || a.Publish == nil {
 		return
 	}
+	a.connectOverview()
 	a.CloseOverview()
 	a.collectionGeneration = a.Collector.SetEnabled(true)
 	generation := a.collectionGeneration
@@ -37,9 +39,17 @@ func (a *App) StartCollection() {
 			if event.Snapshot != nil {
 				a.applyQuota(*event.Snapshot)
 				a.collectionState = "collecting"
+				if event.Snapshot.Phase == "baseline" {
+					a.collectionState = "starting"
+				}
 			}
 			if event.Unavailable {
+				a.overviewPending = false
 				a.collectionState = "unavailable"
+				if !a.live {
+					a.failed = true
+					a.readForeground(true)
+				}
 			}
 			if event.Warning {
 				a.collectionWarning = true
@@ -69,7 +79,8 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		}
 		rows = append(rows, row)
 	}
-	a.Accounts = rows
+	a.replaceOverview(rows)
+	a.overviewPending = false
 	a.live = true
 	a.managementCLI = true
 	a.failed = false
@@ -122,6 +133,8 @@ func (a *App) suspendCollection(state string) {
 	if a.Collector == nil {
 		return
 	}
+	a.CloseOverview()
+	a.overviewPending = false
 	a.collectionGeneration = a.Collector.SetEnabled(false)
 	a.collectionState = state
 }
@@ -130,6 +143,9 @@ func (a *App) ClearCollection() {
 	if a.closed || a.Collector == nil || a.collectionBusy || a.switchApplying || a.Publish == nil {
 		return
 	}
+	a.CloseOverview()
+	a.discardPrevious()
+	a.historyInvalid = true
 	a.collectionEnabled = false
 	a.suspendCollection("clearing")
 	a.collectionBusy = true

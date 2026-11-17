@@ -44,6 +44,7 @@ func startDesktop(a *overview.App, normal bool, tr func(string, string) string) 
 		s.window = mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Subscription overview", "kagikae: サブスクリプション概要"), Width: panelWidth, Height: panelHeight, UseContentSize: true, MinWidth: 360, MinHeight: 420, Content: ui.View(a.View)})
 		a.Publish = s.publish
 		s.window.OnClosed(a.CloseOverview)
+		s.window.OnFocus(a.ActivateOverview)
 	}
 	if normal {
 		openWindow()
@@ -93,6 +94,7 @@ func (s *desktopShell) show(a *overview.App) {
 	if s.window == nil || s.window.IsDestroyed() {
 		s.window = mygo.NewFlyout(mygo.FlyoutOptions{Tray: s.tray, Placement: mygo.PlacementBottom, Width: panelWidth, Height: panelHeight, Focusable: true, Hidden: true, Shadow: true, CornerRadius: 10, Content: ui.View(a.View)})
 		a.Publish = s.publish
+		s.window.OnFocus(a.ActivateOverview)
 		s.window.OnClose(func(e *mygo.CloseEvent) {
 			if !s.quitting {
 				e.PreventDefault()
@@ -101,6 +103,7 @@ func (s *desktopShell) show(a *overview.App) {
 		})
 	}
 	s.window.Show()
+	a.ActivateOverview()
 }
 
 func trayIcon() ([]byte, error) { return overview.MarkPNG() }

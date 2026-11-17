@@ -1,0 +1,100 @@
+package overview
+
+import (
+	"context"
+	"time"
+)
+
+// ConfigureOverview distinguishes an intentional demo from a connected app
+// whose first reading has not arrived yet.
+func (a *App) ConfigureOverview(reader *Reader) {
+	a.Reader = reader
+	a.connectOverview()
+}
+
+func (a *App) connectOverview() {
+	if a.cliIntent {
+		return
+	}
+	a.cliIntent = true
+	if !a.live {
+		a.Accounts = nil
+		a.selected = ""
+		a.detailOpen = false
+		a.overviewPending = true
+	}
+}
+
+// StartOverview runs once at readiness, independently of panel visibility.
+func (a *App) StartOverview() {
+	if a.overviewStarted || !a.cliIntent || a.closed {
+		return
+	}
+	a.overviewStarted = true
+	if a.Collector != nil && a.collectionEnabled {
+		a.StartCollection()
+	} else {
+		a.readForeground(true)
+	}
+}
+
+// ActivateOverview revalidates saved readings without restarting the owned
+// watch or changing the persisted collection choice.
+func (a *App) ActivateOverview() {
+	if a.overviewStarted {
+		a.readForeground(false)
+	}
+}
+
+func (a *App) overviewNeedsRead(now time.Time) bool {
+	if a.overviewPending || a.failed || !a.live || a.accountObservedAt.IsZero() || now.Before(a.accountObservedAt) || now.Sub(a.accountObservedAt) >= 10*time.Minute {
+		return true
+	}
+	for _, row := range a.Accounts {
+		if row.Usage == nil || row.Usage.ObservedAt.IsZero() || now.Before(row.Usage.ObservedAt) || stale(row, now) || len(currentWindows(row, now)) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) readForeground(force bool) {
+	if a.closed || !a.cliIntent || a.Reader == nil || a.Publish == nil || a.loading || a.switchApplying || a.collectionBusy {
+		return
+	}
+	now := a.Now()
+	if !force && (!a.overviewNeedsRead(now) || !a.foregroundAttempt.IsZero() && now.Sub(a.foregroundAttempt) < 30*time.Second) {
+		return
+	}
+	a.foregroundAttempt = now
+	a.invalidateSwitchPreview()
+	a.CloseOverview()
+	ctx, cancel := context.WithCancel(context.Background())
+	a.cancel = cancel
+	a.loading = true
+	reader, publish, generation := a.Reader, a.Publish, a.collectionGeneration
+	go func() {
+		result, err := reader.cachedAccounts(ctx)
+		publish(func() {
+			if a.closed || ctx.Err() != nil || generation != a.collectionGeneration || !a.cliIntent {
+				return
+			}
+			a.loading = false
+			a.overviewPending = false
+			a.failed = err != nil
+			if err == nil {
+				scope := a.managementScope()
+				a.replaceOverview(result.accounts)
+				a.accountPartial = result.partial
+				a.accountObservedAt = a.Now()
+				a.live = true
+				a.managementCLI = true
+				a.reconcile()
+				if scope != a.managementScope() {
+					a.invalidateSessions()
+				}
+			}
+			cancel()
+		})
+	}()
+}

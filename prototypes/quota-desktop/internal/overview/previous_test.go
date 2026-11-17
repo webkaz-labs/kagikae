@@ -1,0 +1,217 @@
+package overview
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestPreviousOverviewIsIndependentAndInvalidated(t *testing.T) {
+	for _, boundary := range []string{"loss", "inventory", "credential", "source", "switch", "demo", "clear"} {
+		t.Run(boundary, func(t *testing.T) {
+			snapshot, _ := decodeQuota(quotaFixture(t))
+			a := testApp()
+			a.applyQuota(snapshot)
+			// A forecast, active flag and credential are deliberately present in the live
+			// row. The independent record type has no fields through which to carry them.
+			a.Accounts[0].Credential = "ok"
+			original := a.Accounts[0].Usage
+			snapshot.Accounts[0].Usage = nil
+			snapshot.Accounts[0].Forecasts = []Forecast{}
+			a.applyQuota(snapshot)
+			if a.Accounts[0].Usage != nil || a.previousOverview == nil || a.previousOpen {
+				t.Fatal("previous data joined current row or lacks collapsed record")
+			}
+			if strings.Contains(a.previousWindowText(Window{Used: 100}), "0001") {
+				t.Fatal("unknown recorded reset fabricated a time")
+			}
+			record := a.previousOverview.Records[0]
+			original.Windows[0].Used = 99
+			if record.Windows[0].Used != 30 || record.Source != "cache" || !record.ObservedAt.Equal(snapshot.ObservedAt) {
+				t.Fatal("record lost original source/time or aliased window")
+			}
+			switch boundary {
+			case "inventory":
+				snapshot.Accounts = []quotaAccount{}
+			case "credential":
+				snapshot.Accounts[0].State = "credential_changed"
+			case "source":
+				snapshot.Accounts[0].Usage = &Reading{Source: "local", Windows: []Window{}}
+			case "switch", "clear":
+				a.discardPrevious()
+				a.historyInvalid = true
+			case "demo":
+				a.cliIntent = false
+				a.discardPrevious()
+				a.historyInvalid = true
+			}
+			// A source replacement after missing Usage cannot prove prior continuity.
+			a.applyQuota(snapshot)
+			if boundary == "loss" && a.previousOverview == nil {
+				t.Fatal("repeat empty result discarded original record")
+			}
+			if boundary != "loss" && a.previousOverview != nil {
+				t.Fatal("invalidation revived previous record", boundary)
+			}
+		})
+	}
+}
+
+func TestPreviousPeriodPresentationAndFixedComparisons(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		japanese, dark, high bool
+		scale                float32
+	}{
+		{name: "en-narrow"}, {name: "ja-narrow", japanese: true, dark: true}, {name: "ja-large-hc", japanese: true, high: true, scale: 1.5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.Japanese = tc.japanese
+			reset := testNow.Add(time.Minute)
+			a.Accounts = []Account{{Tool: "codex", Name: "main", Usage: &Reading{Source: "local", ObservedAt: testNow, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: reset}}}}}
+			a.live = true
+			a.cliIntent = true
+			a.accountObservedAt = testNow
+			a.selected = "codex/main"
+			for _, state := range []string{"before", "at", "after", "projection-loss", "disclosed"} {
+				now := reset.Add(-time.Second)
+				if state != "before" {
+					now = reset
+				}
+				if state == "after" {
+					now = reset.Add(time.Second)
+				}
+				a.Now = func() time.Time { return now }
+				a.detailOpen = state == "after"
+				if state == "projection-loss" {
+					a.replaceOverview([]Account{{Tool: "codex", Name: "main"}})
+				}
+				if state == "disclosed" {
+					a.previousOpen = true
+				}
+				tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{HighContrast: tc.high, TextScale: tc.scale}})
+				if state == "before" {
+					if len(currentWindows(a.Accounts[0], now)) != 1 || tt.HasText(a.text("previousReading")+"100%") {
+						t.Fatal("valid current period hidden")
+					}
+				} else {
+					if len(currentWindows(a.Accounts[0], now)) != 0 || a.numericForecast(a.Accounts[0], Window{}, now) != "" {
+						t.Fatal("past record used for capacity or ETA")
+					}
+					texts := strings.Join(tt.Texts(), " ")
+					if strings.Contains(texts, "1m (") || strings.Contains(texts, "Limit ~") || strings.Contains(texts, "上限目安 ~") {
+						t.Fatal("past record has countdown/ETA", texts)
+					}
+					if state == "at" || state == "after" {
+						if !strings.Contains(texts, a.text("previousReading")) || !strings.Contains(texts, "100%") || (state == "after" && !strings.Contains(texts, "2026-11-16")) {
+							t.Fatal("expired record disappeared", texts)
+						}
+						if state == "at" && strings.Contains(texts, "2026-11-16") {
+							t.Fatal("collapsed row expanded historical dates", texts)
+						}
+					}
+					if state == "projection-loss" {
+						if !tt.HasText(a.text("previousOverview")) || strings.Contains(texts, "100%") {
+							t.Fatal("previous overview not collapsed", texts)
+						}
+					}
+					if state == "disclosed" {
+						if !strings.Contains(texts, a.text("previousScope")) || !strings.Contains(texts, "100%") {
+							t.Fatal("previous record inaccessible", texts)
+						}
+					}
+				}
+				writeTestPNG(t, os.Getenv("KAE_OVERVIEW_COMPARISON_RENDERS"), fmt.Sprintf("%s-%s", tc.name, state), tt.Image())
+			}
+		})
+	}
+}
+
+func TestBaselineProtocolStrictness(t *testing.T) {
+	for _, tc := range []struct {
+		phase, state string
+		forecast     bool
+		valid        bool
+	}{
+		{"baseline", "pending", false, true},
+		{"complete", "sampled", true, true},
+		{"", "sampled", true, true},
+		{"invalid", "sampled", false, false},
+		{"", "pending", false, false},
+		{"complete", "pending", false, false},
+		{"baseline", "pending", true, false},
+	} {
+		t.Run(tc.phase+"-"+tc.state+fmt.Sprint(tc.forecast), func(t *testing.T) {
+			snapshot, _ := decodeQuota(quotaFixture(t))
+			snapshot.Phase = tc.phase
+			snapshot.Accounts[0].State = tc.state
+			if !tc.forecast {
+				snapshot.Accounts[0].Forecasts = []Forecast{}
+			}
+			raw, _ := json.Marshal(snapshot)
+			_, err := decodeQuota(raw)
+			if (err == nil) != tc.valid {
+				t.Fatal("baseline protocol validation", err)
+			}
+		})
+	}
+}
+
+func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		width    int
+		scale    float32
+		japanese bool
+	}{
+		{"ja-450", 450, 1, true}, {"en-450", 450, 1, false}, {"ja-360-large", 360, 1.5, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.Japanese = tc.japanese
+			a.live = true
+			a.cliIntent = true
+			a.Accounts = nil
+			for _, tool := range []string{"claude", "codex"} {
+				for _, name := range []string{"main", "side"} {
+					a.Accounts = append(a.Accounts, Account{Tool: tool, Name: name, Usage: &Reading{Source: "cache", ObservedAt: testNow.Add(-48 * time.Hour), Windows: []Window{
+						{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(-time.Hour)},
+						{ID: "seven_day", Minutes: 10080, Used: 84, ResetsAt: testNow.Add(-24 * time.Hour)},
+					}}})
+				}
+			}
+			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
+			for _, row := range a.Accounts {
+				node, ok := tt.Access(row.Tool + " / " + row.Name)
+				if !ok || node.Bounds.H <= 0 || node.Bounds.H > 60 || node.Bounds.Y+node.Bounds.H > 500 {
+					t.Fatalf("historical row no longer compact/reachable: %s %+v", row.key(), node.Bounds)
+				}
+				if !strings.Contains(node.Description, a.text("previousPeriodHint")) || !strings.Contains(node.Description, "5h") || !strings.Contains(node.Description, "100%") || !strings.Contains(node.Description, "2026-11-15") {
+					t.Fatal("historical evidence missing from account accessibility help", node.Description)
+				}
+				t.Logf("%s row-height %.1f", row.key(), node.Bounds.H)
+			}
+			texts := strings.Join(tt.Texts(), " ")
+			if strings.Contains(texts, "2026-11-15") || strings.Contains(texts, "2026-11-16") || tt.HasText(a.text("noReading")) {
+				t.Fatal("collapsed history repeats full dates or current no-reading placeholder", texts)
+			}
+			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-compact", tt.Image())
+			if err := tt.Click("claude / main"); err != nil {
+				t.Fatal(err)
+			}
+			texts = strings.Join(tt.Texts(), " ")
+			for _, want := range []string{"2026-11-14", "2026-11-15", "2026-11-16", a.text("sourceCache"), a.text("recordedReset")} {
+				if !strings.Contains(texts, want) {
+					t.Fatalf("expanded detail lost full source/original date %q: %s", want, texts)
+				}
+			}
+			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-details", tt.Image())
+		})
+	}
+}

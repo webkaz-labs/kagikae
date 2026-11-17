@@ -43,6 +43,7 @@ type quotaAccount struct {
 	Forecasts  []Forecast `json:"forecasts"`
 }
 type quotaSnapshot struct {
+	Phase          string               `json:"phase,omitempty"`
 	Schema         int                  `json:"schema_version"`
 	Event          string               `json:"event"`
 	ObservedAt     time.Time            `json:"observed_at"`
@@ -59,7 +60,7 @@ func strictJSON(raw []byte, v any) bool {
 
 func decodeQuota(raw []byte) (quotaSnapshot, error) {
 	var v quotaSnapshot
-	if len(raw) > runner.WatchLineLimit || !strictJSON(raw, &v) || v.Schema != 1 || v.Event != "snapshot" || v.ObservedAt.IsZero() || v.Accounts == nil {
+	if len(raw) > runner.WatchLineLimit || !strictJSON(raw, &v) || v.Schema != 1 || v.Event != "snapshot" || v.ObservedAt.IsZero() || v.Accounts == nil || !slices.Contains([]string{"", "baseline", "complete"}, v.Phase) {
 		return quotaSnapshot{}, errRead
 	}
 
@@ -107,7 +108,10 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 	seen := map[string]bool{}
 	for _, a := range v.Accounts {
 		key := a.Tool + "/" + a.Name
-		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[key] || a.Forecasts == nil || !slices.Contains([]string{"sampled", "cooldown", "cache_replay", "unavailable", "request_failed", "credential_changed", "clock_reversed"}, a.State) || (a.Active != nil) != (v.SelectionState == "known") {
+		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[key] || a.Forecasts == nil || !slices.Contains([]string{"sampled", "cooldown", "cache_replay", "unavailable", "request_failed", "credential_changed", "clock_reversed", "pending"}, a.State) || (a.Active != nil) != (v.SelectionState == "known") {
+			return quotaSnapshot{}, errRead
+		}
+		if a.State == "pending" && v.Phase != "baseline" || v.Phase == "baseline" && len(a.Forecasts) != 0 {
 			return quotaSnapshot{}, errRead
 		}
 		seen[key] = true

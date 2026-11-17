@@ -64,7 +64,7 @@ func (a *App) settingsMenu(m *ui.Menu) {
 		}
 	}
 	a.collectionMenu(m)
-	if a.live || a.managementCLI {
+	if a.cliIntent || a.live || a.managementCLI {
 		m.Separator()
 		if m.Item(a.text("useDemo")).Disabled(a.switchApplying || a.collectionBusy).Chosen() {
 			a.refresh(false)

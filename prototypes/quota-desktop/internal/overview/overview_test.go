@@ -240,6 +240,7 @@ func TestViewStatesAndLocales(t *testing.T) {
 					t.Fatal(tt.Texts())
 				}
 				a.Accounts = nil
+				a.failed = false
 				a.reconcile()
 				tt.Frame()
 				if !tt.HasText(a.text("empty")) {
@@ -268,6 +269,8 @@ func TestThemeRetainsAccessibility(t *testing.T) {
 
 func TestRefreshKeepsOldReadingsUntilCompletion(t *testing.T) {
 	a := testApp()
+	a.live = true
+	a.cliIntent = true
 	published := make(chan func(), 1)
 	release := make(chan struct{})
 	a.Publish = func(fn func()) { published <- fn }
@@ -283,7 +286,7 @@ func TestRefreshKeepsOldReadingsUntilCompletion(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("refresh did not finish")
 	}
-	if a.loading || !a.failed || len(a.Accounts) != 5 || a.live {
+	if a.loading || !a.failed || len(a.Accounts) != 5 || !a.live {
 		t.Fatal("failed refresh replaced old data")
 	}
 }

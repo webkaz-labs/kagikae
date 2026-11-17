@@ -78,19 +78,17 @@ func run() int {
 			fmt.Fprintln(os.Stderr, tr("kae binary must be an absolute clean path", "kae には正規化された絶対パスを指定してください"))
 			return 2
 		}
-		a.Reader = reader
+		a.ConfigureOverview(reader)
 		a.Switcher, _ = overview.NewSwitcher(*binary, runner.SwitchCommand)
-		collector, err := overview.NewCollector(*binary, runner.StartWatch, runner.ReadCommand)
+		collector, err := overview.NewCollector(*binary, runner.StartOverviewWatch, runner.ReadCommand)
 		if err != nil {
 			return 2
 		}
-		prefs, err := overview.DefaultCollectionPreferences()
-		if err == nil {
-			_ = a.ConfigureCollection(collector, prefs)
-		}
+		prefs, _ := overview.DefaultCollectionPreferences()
+		_ = a.ConfigureCollection(collector, prefs)
 	}
 	defer a.Close()
-	mygo.App.WhenReady(func() { startDesktop(a, *normal, tr); a.StartCollection() })
+	mygo.App.WhenReady(func() { startDesktop(a, *normal, tr); a.StartOverview() })
 	if err := mygo.App.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, tr("desktop prototype could not start", "デスクトップ試作を起動できませんでした"))
 		return 1

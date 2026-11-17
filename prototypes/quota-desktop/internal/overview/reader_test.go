@@ -133,7 +133,7 @@ func TestAccountCredentialProjectionUsesCLIState(t *testing.T) {
 		}
 	}
 
-	for _, raw := range []string{`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","credential":"future"}]}`, `{"schema_version":2}`, strings.Repeat("x", (1<<20)+1), `{"schema_version":1,"accounts":[{"tool":"claude","account":"main","credential":"token=private"}]}`, `{"schema_version":1,"accounts":[{"tool":"claude","account":"main","relogin_by":"private"}]}`} {
+	for _, raw := range []string{`{"schema_version":1}`, strings.Replace(accountJSON, `"used_percent":16`, `"used_percent":null`, 1), strings.Replace(accountJSON, `,"used_percent":16`, ``, 1), strings.Replace(accountJSON, `"used_percent":16`, `"used_percent":101`, 1), `{"schema_version":1,"accounts":[{"tool":"claude","account":"main","credential":"future"}]}`, `{"schema_version":2}`, strings.Repeat("x", (1<<20)+1), `{"schema_version":1,"accounts":[{"tool":"claude","account":"main","credential":"token=private"}]}`, `{"schema_version":1,"accounts":[{"tool":"claude","account":"main","relogin_by":"private"}]}`} {
 		reader.run = func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 			return runner.ReadResult{Stdout: []byte(fixtureJSON(raw, root))}, nil
 		}

@@ -19,7 +19,7 @@ func (a *App) View(c *ui.Context) {
 		lang = "ja"
 		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
 	}
-	c.OnShortcut(ui.Cmd, ui.KeyR, func() { a.refresh(a.live) })
+	c.OnShortcut(ui.Cmd, ui.KeyR, func() { a.refresh(a.cliIntent || a.live) })
 	c.OnShortcut(0, ui.KeyEscape, func() {
 		if a.quickSwitchOpen {
 			a.backFromQuickSwitch()
@@ -53,7 +53,7 @@ func (a *App) View(c *ui.Context) {
 		})
 		ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(2)).Children(func() {
 			status := "demoCompact"
-			if a.live {
+			if a.cliIntent || a.live {
 				status = "liveCompact"
 			}
 			statusText := a.text(status) + " / " + a.text("usedCompact")
@@ -62,16 +62,20 @@ func (a *App) View(c *ui.Context) {
 			}
 			ui.Text(c, statusText).Grow(1).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			refreshName := "refresh"
-			if a.live {
+			if a.cliIntent || a.live {
 				refreshName = "refreshLive"
 			}
-			actionButton(c.Key("refresh"), "refresh", a.text(refreshName), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).Description(a.text("cacheHint")).OnClick(func() { a.refresh(a.live) })
+			actionButton(c.Key("refresh"), "refresh", a.text(refreshName), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).Description(a.text("cacheHint")).OnClick(func() { a.refresh(a.cliIntent || a.live) })
 			if !a.live && (a.LiveSource != nil || a.Reader != nil) {
 				actionButton(c.Key("live"), "refresh", a.text("readCompact"), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).Description(a.text("cacheHint")).OnClick(func() { a.refresh(true) })
 			}
 		})
-		if a.loading {
-			ui.Text(c, a.text("loading")).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning).Role(ui.RoleStatus)
+		if a.loading || a.overviewPending {
+			key := "loading"
+			if a.overviewPending {
+				key = "overviewPending"
+			}
+			ui.Text(c, a.text(key)).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning).Role(ui.RoleStatus)
 		}
 		if a.accountPartial && a.live {
 			ui.Text(c, a.text("partial")).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning)
@@ -82,7 +86,7 @@ func (a *App) View(c *ui.Context) {
 		a.quickSwitchStatus(c)
 		a.filters(c)
 		ui.Scroll(c.Key("accounts")).TrackScroll(&a.listScroll).Grow(1).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).Children(func() { a.list(c, now) })
+			ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).Children(func() { a.list(c, now); a.previousOverviewView(c) })
 		})
 		if a.LiveSource != nil || a.Reader != nil {
 			ui.Text(c, a.text("cacheCompact")).Padding(t.Space(1), t.Space(2)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
@@ -128,7 +132,7 @@ func (a *App) list(c *ui.Context, now time.Time) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 		rows := visible(a.Accounts, a.filter)
-		if len(rows) == 0 {
+		if len(rows) == 0 && !a.overviewPending && !a.failed && !a.loading {
 			ui.Text(c, a.text("empty")).TextColor(t.TextMuted)
 		}
 		switchTools := make(map[string]bool)
@@ -172,7 +176,9 @@ func (a *App) list(c *ui.Context, now time.Time) {
 			for _, window := range currentWindows(row, now) {
 				description += " · " + windowName(window) + " " + a.resetDescription(window, now, a.readingStale(row, now))
 			}
-			if len(currentWindows(row, now)) == 0 {
+			if previous := a.previousDescription(row, now); previous != "" {
+				description += " · " + previous
+			} else if len(currentWindows(row, now)) == 0 {
 				description += " · " + a.text("unknown")
 			}
 			container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
@@ -227,6 +233,10 @@ func (a *App) list(c *ui.Context, now time.Time) {
 
 func (a *App) summary(row Account, now time.Time) string {
 	windows := currentWindows(row, now)
+	previous := len(windows) == 0
+	if previous {
+		windows = pastWindows(row, now)
+	}
 	if len(windows) == 0 {
 		return a.text("noReading")
 	}
@@ -236,6 +246,9 @@ func (a *App) summary(row Account, now time.Time) string {
 			out += " · "
 		}
 		out += fmt.Sprintf("%s %.0f%%", windowName(w), w.Used)
+	}
+	if previous {
+		return a.text("previousReading") + " · " + out
 	}
 	if a.readingStale(row, now) {
 		out += " · " + a.text("stale")
@@ -258,7 +271,7 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 	}
 	ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1.5)).Background(t.Surface).Radius(t.Radius).Children(func() {
 		ui.Text(c, a.text("details")+": "+row.key()).Bold().FontSize(t.Rem(.85))
-		if row.Usage != nil && len(currentWindows(*row, now)) > 0 {
+		if row.Usage != nil && len(row.Usage.Windows) > 0 {
 			source := "sourceCache"
 			if row.Usage.Source == "local" {
 				source = "sourceLocal"
@@ -274,6 +287,10 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 			}
 		} else {
 			ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
+		a.previousWindows(c, pastWindows(*row, now))
+		if len(pastWindows(*row, now)) > 0 {
+			a.readingEvidence(c, row.Usage)
 		}
 		a.quotaDetail(c, *row, now)
 		if a.live {

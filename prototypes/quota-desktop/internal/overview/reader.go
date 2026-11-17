@@ -77,9 +77,22 @@ func (r *Reader) read(ctx context.Context, dir string, args ...string) (runner.R
 }
 
 func (r *Reader) accounts(ctx context.Context) (accountResult, error) {
+	return r.readAccounts(ctx, false)
+}
+
+func (r *Reader) cachedAccounts(ctx context.Context) (accountResult, error) {
+	return r.readAccounts(ctx, true)
+}
+
+func (r *Reader) readAccounts(ctx context.Context, cached bool) (accountResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	result, err := r.read(ctx, r.dir, "ls", "account", "--json")
+	args := []string{"ls", "account"}
+	if cached {
+		args = append(args, "--cached-only")
+	}
+	args = append(args, "--json")
+	result, err := r.read(ctx, r.dir, args...)
 	if err != nil {
 		return accountResult{}, errRead
 	}

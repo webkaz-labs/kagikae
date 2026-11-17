@@ -225,6 +225,26 @@ Native source selection and context availability remain a separate slice; retain
 the managed Codex server as the default, do not feed Herdr rows to its decoder,
 and do not equate manual metadata with automatic monitoring.
 
+### Claude existing-session observation candidate
+
+Evaluate the official [`claude agents --json` interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)
+before introducing a cooperative observer. Its documented interactive/background
+rows have distinct IDs and states; an account, directory or separate CLI auth
+result must not establish a running session's login. Verify the installed version,
+configuration-root scope, current-task coverage and service/configuration side
+effects in isolation before activating a live source. Discard names and content;
+keep only bounded, validated session metadata with explicit provenance.
+
+The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
+uses this command. Its additional process/transcript discovery is outside this
+candidate. [claude-monitor's hooks](https://github.com/cliq/claude-monitor/blob/2139d0e3965193e1b5f1aeb89720b9ad4e8aa631/scripts/hook.sh)
+and [ccstatusline's JSON consumer](https://github.com/sirmalloc/ccstatusline/blob/0c94df755665ed7794f082863821fd5f428cdf60/src/ccstatusline.ts#L82)
+are alternative references, not interchangeable observation sources.
+[Official statusline data](https://code.claude.com/docs/en/statusline#available-data)
+may supplement context and conditional rate-limit readings through a separately
+designed cooperative integration; context usage and subscription limits remain
+different measurements. Existing statusline/hooks must be preserved.
+
 ### Current-session event trial
 
 The current owner-hosted task can be observed through its injected owner tools,

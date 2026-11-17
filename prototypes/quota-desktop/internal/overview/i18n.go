@@ -20,7 +20,7 @@ var messages = map[string][2]string{
 	"settingsAction":                     {"Settings", "設定"},
 	"projectPlacesNeedDirectory":         {"Choose an absolute project directory, then read management information.", "絶対パスの作業先を選び、管理情報を取得してください。"},
 	"sessionsSource":                     {"Session source", "セッションの取得元"},
-	"sessionsSource:managed_server":      {"Managed server", "管理サーバー"},
+	"sessionsSource:managed_server":      {"Real-home managed server", "実ホームの管理サーバー"},
 	"sessionsSource:herdr":               {"Herdr caller pane", "Herdr 呼び出し元ペイン"},
 	"herdrSessionsScope":                 {"Only the launching task's inherited Herdr caller pane. Account and project selection do not change this context.", "起動元タスクから引き継いだ Herdr の呼び出し元ペインのみが対象です。アカウントや作業先の選択で対象は変わりません。"},
 	"herdrSessionsConnection":            {"Manual metadata read only. The CLI validates caller context. No pane discovery or fallback. Herdr working is not verified Codex activity; done does not prove task completion; blocked does not identify an approval.", "手動でメタデータのみを取得します。CLI が呼び出し元を検証します。ペインの探索や他の取得元への切替は行いません。Herdr の working は Codex の活動を検証した状態ではなく、done は作業完了の証明ではなく、blocked は承認待ちの判定ではありません。"},

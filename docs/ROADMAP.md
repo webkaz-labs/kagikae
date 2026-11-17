@@ -149,8 +149,9 @@ separately from fake-backend tests. Manual existing Codex observation follows
 [Existing Codex session observation](SECURITY.md#existing-codex-session-observation).
 Positive live-server and native-window acceptance remain distinct from schema and
 fake-socket checks; an absent declared socket does not authorize a new server.
-Coverage of the current owner-hosted session remains open when that runtime has
-no established external listener. Acceptance must observe that exact current task;
+Direct app-server coverage of the current owner-hosted session remains open when
+that runtime has no established external listener. The separate explicit Herdr
+source has its own current-task evidence below. Direct-server acceptance must observe that exact current task;
 a new unrelated server or a manually exported last-observed snapshot is not
 independent current-session monitoring.
 ACP context usage is not subscription capacity, and an active account record is
@@ -221,9 +222,11 @@ and [native subsequent management](../prototypes/quota-desktop/DESIGN.md#subsequ
 The explicit CLI source follows [its CLI contract](CLI.md#herdr-current-pane-source)
 and [subprocess boundary](SECURITY.md#herdr-session-observation), with a bounded
 current-task read recorded in [ACCEPTANCE.md](ACCEPTANCE.md) § Herdr current-pane metadata.
-Native source selection and context availability remain a separate slice; retain
-the managed Codex server as the default, do not feed Herdr rows to its decoder,
-and do not equate manual metadata with automatic monitoring.
+The native manual selector keeps the real-home managed server as its default and
+decodes Herdr rows separately. Genuine direct-launch context and missing-context
+results have bounded evidence in [ACCEPTANCE.md](ACCEPTANCE.md) § Native Herdr manual source.
+Context transfer into an already resident app and automatic monitoring remain
+outside this slice; manual metadata does not establish either.
 
 ### Claude existing-session observation candidate
 

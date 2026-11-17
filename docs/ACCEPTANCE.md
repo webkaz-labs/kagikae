@@ -100,6 +100,34 @@ for real-data menu-bar use. Process metadata confirmed one app and its owned
 `quota watch --json` child. No real-account preview or Apply was performed.
 Tray hide/reopen and Quit during Apply remain separate acceptance items.
 
+### Native Herdr manual source
+
+The native app and CLI built from `e123432` were launched directly from the
+current task's genuine environment, without assigning caller variables. In the
+normal management window, selecting Herdr left the observation unread; the
+explicit read returned available with a matching launching-session reference,
+the project directory, observation time and unknown authentication. Herdr
+reported `blocked`; this is not a Codex approval classification. Returning to
+the managed source cleared those rows. Its explicit read returned unavailable
+for the real-home endpoint, not evidence that this running session lacks a server.
+No server/session was started, resumed or restarted by either read.
+
+A separate inert normal-window launch omitted the caller variables. Its Herdr
+selection showed the missing-context notice; the explicit action returned
+unavailable and the fixture's Herdr command count stayed zero. A delayed fake
+Apply then exercised ordinary Quit: the app remained alive and opened management
+with the running operation and conflicting reads disabled. After completion,
+the result remained visible and collection resumed. A new Quit request then
+completed with verified process exit; its owned watch reported stop and exit.
+Only the private fixture state changed.
+
+The menu-bar fixture's flyout could not be obtained by the automation tools,
+including after the operator opened it. Their window/owner lookup timed out;
+this does not establish an application failure. Tray hide/reopen, full Tab
+traversal and VoiceOver remain unverified. The normal-window checks do not close
+those items or prove automatic monitoring, live-account mutation or an externally
+attachable Codex app-server endpoint.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

@@ -12,6 +12,7 @@ import (
 // Small geometric action glyphs share a stroke and inherit platform text colors.
 var actionIcons = func() map[string]*ui.SVG {
 	paths := map[string]string{
+		"activity": "M5 4v16M10 6h9M10 12h9M10 18h9",
 		"mark":     "M5 7h14m-3-3 3 3-3 3M19 17H5m3-3-3 3 3 3",
 		"back":     "M15 5 8 12l7 7",
 		"close":    "m6 6 12 12M18 6 6 18",

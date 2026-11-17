@@ -21,6 +21,7 @@ type desktopShell struct {
 	window     *mygo.Window
 	quitting   bool
 	management *mygo.Window
+	activity   *currentActivityWindow
 }
 
 func startDesktop(a *overview.App, normal bool, tr func(string, string) string) *desktopShell {
@@ -45,6 +46,40 @@ func startDesktop(a *overview.App, normal bool, tr func(string, string) string) 
 		a.Publish = s.publish
 		s.window.OnClosed(a.CloseOverview)
 		s.window.OnFocus(a.ActivateOverview)
+	}
+	a.CloseActivity = func() {
+		if s.activity != nil {
+			s.activity.close()
+		}
+	}
+	a.OpenActivity = func() {
+		if !a.ActivityEnabled() {
+			return
+		}
+		if s.activity != nil && !s.activity.closed && !s.activity.window.IsDestroyed() && s.activity.window.IsVisible() {
+			s.activity.window.Focus()
+			return
+		}
+		if s.activity != nil {
+			s.activity.close()
+			if !s.activity.window.IsDestroyed() {
+				s.activity.window.Destroy()
+			}
+		}
+		s.activity = newCurrentActivityWindow(a.Japanese, 760, 650, tr, func() {
+			a.RestoreActivityFocus()
+			if s.tray == nil {
+				if s.window == nil || s.window.IsDestroyed() {
+					openWindow()
+				} else {
+					s.window.Show()
+				}
+			} else {
+				s.show(a)
+			}
+			s.window.Focus()
+			s.window.Invalidate()
+		})
 	}
 	if normal {
 		openWindow()

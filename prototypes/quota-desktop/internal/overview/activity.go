@@ -17,6 +17,7 @@ type ActivityPreview struct {
 	current          *currentActivity
 	Japanese         bool
 	Publish          func(func())
+	ReturnOverview   func()
 	topicRequest     func(context.Context, topic.Input) topic.Result
 	selectedSession  activity.SessionRef
 	topicSession     activity.SessionRef

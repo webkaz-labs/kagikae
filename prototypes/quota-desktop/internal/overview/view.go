@@ -41,6 +41,7 @@ func (a *App) View(c *ui.Context) {
 				if a.detailOpen {
 					actionButton(c.Key("back"), "back", a.text("back"), false).FocusBind(&a.focusTarget, "back").OnClick(a.back)
 				}
+				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
 				manage := actionButton(c.Key("manage"), "manage", a.text("manageAction"), false).Disabled(!a.managementEnabled()).OnClick(a.requestManagement)
 				if !a.managementEnabled() {
 					manage.Description(a.text("managementUnconnected"))

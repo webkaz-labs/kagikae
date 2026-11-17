@@ -218,6 +218,9 @@ func (a *App) applySwitch() {
 	a.discardPrevious()
 	a.historyInvalid = true
 	a.switchApplying = true
+	if a.CloseActivity != nil {
+		a.CloseActivity()
+	}
 	a.switchRunningTarget = target
 	a.switchResult = nil
 	a.invalidateSwitchPreview()

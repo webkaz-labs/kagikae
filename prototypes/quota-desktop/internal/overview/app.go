@@ -31,6 +31,8 @@ type App struct {
 	ThemeChanged                     func(int)
 	Dismiss                          func()
 	Manage                           func(string)
+	OpenActivity                     func()
+	CloseActivity                    func()
 	ManagementAccount                string
 	ManagementTool                   string
 	managementCLI                    bool
@@ -102,6 +104,9 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 }
 
 func (a *App) Close() {
+	if a.CloseActivity != nil {
+		a.CloseActivity()
+	}
 	a.invalidateSwitchPreview()
 	a.closed = true
 	a.invalidateSessions()
@@ -319,3 +324,14 @@ func (a *App) setManagementTool(tool string) {
 		a.ManagementTool = tool
 	}
 }
+
+func (a *App) ActivityEnabled() bool {
+	return a.OpenActivity != nil && !a.closed && !a.switchApplying && !a.collectionBusy
+}
+
+func (a *App) requestActivity() {
+	if a.ActivityEnabled() && a.OpenActivity != nil {
+		a.OpenActivity()
+	}
+}
+func (a *App) RestoreActivityFocus() { a.focusTarget = "activity-open" }

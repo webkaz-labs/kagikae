@@ -28,11 +28,18 @@ func (a *ActivityPreview) View(c *ui.Context) {
 		if a.expanded[ref] {
 			a.expanded[ref] = false
 			a.focusTarget = "activity-expand:" + activitySessionKey(ref)
+			return
+		}
+		if a.ReturnOverview != nil {
+			a.ReturnOverview()
 		}
 	})
 	ui.Column(c).Fill().Lang(lang).Font(font).Background(t.Background).TextColor(t.Text).Children(func() {
 		ui.Column(c).FillWidth().Padding(12).Gap(6).Children(func() {
-			ui.Row(c).FillWidth().Gap(6).Children(func() {
+			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+				if a.ReturnOverview != nil {
+					actionButton(c.Key("activity-overview"), "back", a.text("Return to overview", "概要に戻る"), false).OnClick(a.ReturnOverview)
+				}
 				if a.current != nil {
 					ui.Text(c, a.text("Current Codex · operation records", "現在のCodex・操作の記録")).Bold().Grow(1).FontSize(t.Rem(.94))
 					actionButton(c.Key("activity-refresh"), "refresh", a.text("Refresh", "再取得"), true).FocusBind(&a.focusTarget, "activity-refresh").Disabled(a.current.loading || a.closed).OnClick(a.RefreshCurrent)
@@ -43,6 +50,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 			})
 			if a.current != nil {
 				ui.Text(c, a.text("Source: current Codex saved records", "取得元: 現在のCodexの保存された記録")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				if a.ReturnOverview != nil {
+					ui.Text(c, a.text("Launching Codex session; selected account association unverified", "このアプリの起動元 Codex の記録・選択アカウントとの対応は未確認")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				}
 				ui.Text(c, a.currentStatus()).FontSize(t.Rem(.73)).Role(ui.RoleStatus)
 			} else {
 				ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
@@ -116,9 +126,6 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
 	t := c.Theme()
 	ref := p.Session.Ref
 	name := p.Session.Name
-	if a.current != nil {
-		name = a.text("Current session", "現在のセッション")
-	}
 	card := ui.Column(c.Key("activity-session:" + activitySessionKey(ref))).FillWidth().Gap(6).Padding(10).Radius(t.Radius).Background(t.Surface)
 	if a.selectedSession == ref {
 		card.Background(t.SurfaceHover)
@@ -152,14 +159,8 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
 			return
 		}
 		label := a.text("Show actions", "操作を開く")
-		if a.current != nil {
-			label = a.text("Show records", "記録を開く")
-		}
 		if a.expanded[ref] {
 			label = a.text("Hide actions", "操作を閉じる")
-			if a.current != nil {
-				label = a.text("Hide records", "記録を閉じる")
-			}
 		}
 		last := latestProjectedActivityRow(p)
 		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).FillWidth().Padding(5, 0).Radius(t.Radius).Label(name+" / "+label).Description(a.text("Expand or collapse chronological actions", "時系列の操作を開閉")).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {

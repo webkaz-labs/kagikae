@@ -194,6 +194,7 @@ var messages = map[string][2]string{
 	"readOnlyLimits":    {"Settings values, subagent definitions, isolated switching, history charts and ACP are not connected.", "設定値、サブエージェントの定義、独立モードの切替、履歴のグラフ、ACP は未接続です。"},
 
 	"actions":               {"Actions", "操作"},
+	"activityAction":        {"Current Codex records", "現在の Codex の記録"},
 	"management":            {"Manage accounts", "アカウント管理"},
 	"projectBindingsCount":  {"Project bindings (%d)", "作業先の固定（%d 件）"},
 	"manageAction":          {"Bindings & locations...", "固定の内容・場所..."},

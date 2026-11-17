@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sync"
 	"unicode"
 
 	"github.com/egoist/mygo"
@@ -60,28 +61,78 @@ func cleanCurrentPath(path string) bool {
 }
 
 func runCurrentActivityPreview(japanese bool, width, height int, tr func(string, string) string) int {
-	preview := overview.NewCurrentActivityPreview(japanese)
-	defer preview.Close()
-	mygo.App.WhenReady(func() {
-		window := mygo.NewWindow(mygo.WindowOptions{Title: tr("Current Codex · operation records", "現在のCodex・操作の記録"), Width: width, Height: height, UseContentSize: true, MinWidth: 360, MinHeight: 400, Content: ui.View(preview.View)})
-		preview.Publish = func(fn func()) {
-			mygo.RunOnMain(func() {
-				if window.IsDestroyed() {
-					return
-				}
-				window.Update(func() { fn(); window.Invalidate() })
-			})
+	var lifetime *currentActivityWindow
+	defer func() {
+		if lifetime != nil {
+			lifetime.close()
 		}
-		window.OnFocus(func() { window.Update(func() { preview.ActivateCurrent(); window.Invalidate() }) })
-		window.OnClosed(preview.Close)
-		// The native window exists before caller capture and automatic source IO.
-		config := resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
-		source := currentactivity.New(config)
-		window.Update(func() { preview.StartCurrent(source.Read, source.Close); window.Invalidate() })
-	})
+	}()
+	mygo.App.WhenReady(func() { lifetime = newCurrentActivityWindow(japanese, width, height, tr, nil) })
 	if err := mygo.App.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, tr("current activity preview could not start", "現在の操作の記録を起動できませんでした"))
 		return 1
 	}
 	return 0
+}
+
+// currentActivityWindow owns one controller lifetime; hidden windows never retain records.
+type currentActivityWindow struct {
+	window      *mygo.Window
+	preview     *overview.ActivityPreview
+	closeSource func()
+	closed      bool
+}
+
+func (w *currentActivityWindow) close() { w.dispose(nil) }
+
+func (w *currentActivityWindow) dispose(beforeDestroy func()) {
+	if w == nil || w.closed {
+		return
+	}
+	w.closed = true
+	w.preview.Close()
+	if w.closeSource != nil {
+		w.closeSource()
+	}
+	if beforeDestroy != nil {
+		beforeDestroy()
+	}
+	if !w.window.IsDestroyed() {
+		w.window.Destroy()
+	}
+}
+
+func newCurrentActivityWindow(japanese bool, width, height int, tr func(string, string) string, back func()) *currentActivityWindow {
+	preview := overview.NewCurrentActivityPreview(japanese)
+	w := &currentActivityWindow{preview: preview}
+	w.window = mygo.NewWindow(mygo.WindowOptions{Title: tr("Current Codex · operation records", "現在のCodex・操作の記録"), Width: width, Height: height, UseContentSize: true, MinWidth: 360, MinHeight: 400, Content: ui.View(preview.View)})
+	preview.Publish = func(fn func()) {
+		mygo.RunOnMain(func() {
+			if w.closed || w.window.IsDestroyed() {
+				return
+			}
+			w.window.Update(func() { fn(); w.window.Invalidate() })
+		})
+	}
+	if back != nil {
+		preview.ReturnOverview = func() { w.dispose(back) }
+	}
+	w.window.OnFocus(func() {
+		if !w.closed {
+			w.window.Update(func() { preview.ActivateCurrent(); w.window.Invalidate() })
+		}
+	})
+	w.window.OnHide(w.close)
+	w.window.OnClosed(w.close)
+	// Native window and publisher precede caller capture and all source IO.
+	config := resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
+	source := currentactivity.New(config)
+	// The owner also closes a source whose queued StartCurrent never runs.
+	w.closeSource = sync.OnceFunc(source.Close)
+	if w.closed {
+		w.closeSource()
+		return w
+	}
+	w.window.Update(func() { preview.StartCurrent(source.Read, w.closeSource); w.window.Invalidate() })
+	return w
 }

@@ -412,3 +412,44 @@ remain manually retryable. No resident scheduler or cloud fallback
 is part of this slice. A missing helper or unavailable Apple model leaves the
 observed timeline usable. Build/package the helper separately with installed
 Apple tooling; the normal CLI dependency graph remains unchanged.
+
+### Current-caller tool records
+
+The separate `--activity-current` window follows
+[Current Codex saved-event trial](../../docs/SECURITY.md#current-codex-saved-event-trial).
+It has no fictional fallback, quota collector, server connection or model action.
+Opening the native window precedes caller-context capture and its automatic first
+read. Reacquire on activation and offer manual refresh, coalescing concurrent
+requests. This is an intermediate source trial; continuous open-view updates
+remain a separate acceptance step. The regular quota startup is unchanged.
+
+Tool request and response records are neutral observations with fixed operation
+categories. They have no command phase or result. A response does not become a
+finished command, test result or completed task. Unknown/code-mode contents stay
+unclassified. Pairing a validated call reference may transfer only its fixed
+category to a response; references do not leave the source boundary. Source
+timestamps label record time, separately from collection time. Exclude these
+records from the existing action-only model descriptors.
+
+Show only the approved projection: fixed current-session name, category,
+request/response record and permitted times. Keep raw tool names, source paths,
+session/call identifiers, arguments, output and unprojected metadata private.
+Real-record details use this restricted projection rather than the fictional
+metadata view. Authentication and command outcomes remain unknown. Missing or
+failed reads never show fictional data or relabel a retained record as fresh.
+
+Keep source acquisition in a source-specific module and the event projection
+free of I/O. Use read-only, current-UID checks, strict no-symlink opens and
+before/after directory/file binding validation. On macOS the standard-library
+open can use the SDK's `O_NOFOLLOW_ANY` flag; an unsupported flag fails closed.
+Do not substitute `os.Root` containment for strict nofollow or add an open
+fallback. Other platforms remain unavailable until equivalent checks exist.
+Bound enumeration, header, tail and individual records. Select the latest
+complete records within the bounded tail, preserving their source order. Keep
+at most 500 normalized records including coverage markers; cap, malformed,
+oversized, unsupported and truncated input remain incomplete evidence.
+
+Bind the initially verified source once. Revalidate that binding on refresh;
+rotation, shrink or ambiguity stops that source without selecting a replacement.
+Close cancels work, invalidates callbacks, drains the owned read without waiting
+for UI publication, and clears source records, selected details and file handles.

@@ -205,7 +205,7 @@ func (a *App) activeLabel(row Account) string {
 
 func (a *App) forecastExplanation(row Account, w Window, now time.Time) string {
 	if text := a.numericForecast(row, w, now); text != "" {
-		return text + " · " + a.text("conditionalPace")
+		return text
 	}
 	for _, f := range row.Forecasts {
 		if windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes) {

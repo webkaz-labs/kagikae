@@ -182,6 +182,31 @@ anchored-tray optics, light/dark material tuning, accessibility settings and
 compositor/energy cost remain unverified. All comparison windows were normally
 closed; the running real-data prototype retains its existing opaque appearance.
 
+### Native activity preview and current-session preflight
+
+On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional
+activity window. Expanding a session, inspecting a failed command and pressing
+Escape returned focus to that command. Manual Apple topic generation returned
+`input`; the failure and end-not-observed states remained independent. After
+adding explicit native invalidation, the result and enabled action appeared
+without another input action. The earlier comparison retained the generating
+display until a row was clicked. This supports the local redraw workaround,
+not an SDK-only diagnosis or a model-quality guarantee. Both windows quit
+normally; the real quota app was not replaced by this fictional preview.
+
+A separate, independently reviewed, count-only reader trial used source digest
+`4d72342b36f3ab924b9a5a2ed3ec7cf83b370a546e05adc0f1220804bf400cf0`.
+With the activity window open, its single read matched the current runtime's
+supplied identity to one owned regular file and verified its embedded identity.
+Only nonidentifying availability/schema counts were retained. The bounded
+sample reached its record limit, clipped the tail prefix and contained oversized
+and unsupported records. Code-mode records remained unclassified, and no explicit
+structured command-exit field was observed in that sample. This establishes
+bounded file access, not full coverage, task state or authenticated identity.
+No real events were sent to a model or integrated into the fictional window.
+The native source adapter and its window lifetime remain open under
+[Current Codex saved-event trial](ROADMAP.md#current-codex-saved-event-trial).
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

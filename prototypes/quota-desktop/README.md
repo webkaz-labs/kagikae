@@ -475,8 +475,10 @@ reads session sources, loads collection preferences, or changes the quota view.
 Choose a fictional example from its menu, expand a session's actions, and open
 recorded metadata. Back and Escape restore the originating control.
 
+```sh
 KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo
 KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo --render /tmp/activity.png
+```
 
 To enable the separate manual AI task-label action, supply an absolute path to
 the separately built Apple helper with --summary-helper. It is never invoked on

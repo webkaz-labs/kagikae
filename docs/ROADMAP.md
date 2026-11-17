@@ -265,9 +265,10 @@ See [Activity timeline and summaries](../prototypes/quota-desktop/DESIGN.md#acti
 ### Current Codex saved-event trial
 
 Follow [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial)
-for the separate bounded source. First validate the exact current-session match
-and available event shapes without retaining real payloads; then integrate the
-normalized projection into the reviewed timeline. Keep the window-open lifetime,
+for the separate bounded source. Use the
+[bounded preflight evidence](ACCEPTANCE.md#native-activity-preview-and-current-session-preflight)
+to establish a normalized projection for the reviewed timeline; file access alone
+does not establish supported event semantics. Keep the window-open lifetime,
 memory limit and stop/error behavior explicit. A successful file lookup alone
 does not establish command-result coverage, runtime activity or authentication.
 

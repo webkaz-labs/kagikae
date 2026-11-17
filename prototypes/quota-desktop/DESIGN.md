@@ -438,6 +438,9 @@ include explicit time-zone offsets.
 Show only the approved projection: fixed current-session name, category,
 request/response record and permitted times. Keep raw tool names, source paths,
 session/call identifiers, arguments, output and unprojected metadata private.
+Group current tool records behind one disclosure without asserting semantic work
+boundaries. Show missing project/theme context compactly; unavailable content is
+not inferred from tool categories. Keep observation gaps visible when collapsed.
 Real-record details use this restricted projection rather than the fictional
 metadata view. Authentication and command outcomes remain unknown. Missing or
 failed reads never show fictional data or relabel a retained record as fresh.

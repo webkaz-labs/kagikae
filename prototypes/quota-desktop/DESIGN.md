@@ -214,6 +214,15 @@ environment, not from the inspected project. The native module delegates to the
 CLI without reading or writing credential stores itself; the CLI owns validation,
 preservation, locks and writes.
 
+The row's switch action uses a quiet circular opposed-arrow mark, visible without
+hover, with a localized Switch caption in the provider heading. Its accessible
+name and tooltip retain the full tool, account and global/shared scope. The
+recorded active-account indicator remains separate from this action. Reclaimed
+width serves account names and quota labels. The review reuses provider artwork
+and a quiet, focusable plan-details disclosure; Apply remains the explicit primary
+action. Compare narrow layouts, large text, contrast and focus before adoption
+under [the native management sequence](../../docs/ROADMAP.md#native-management-sequence).
+
 Leave-running is the default (`--no-restart`). The explicit managed-restart choice
 uses `--yes` instead: it allows the CLI's managed codex daemon restart and, where
 applicable, ChatGPT quit/relaunch, which can interrupt work. The UI does not launch

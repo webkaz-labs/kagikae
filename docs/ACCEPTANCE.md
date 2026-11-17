@@ -220,6 +220,30 @@ quality reviews found no blocking findings. A subsequent real-source window buil
 `661eb9f` displayed local record labels alongside the local observation clock
 and quit normally after inspection.
 
+After the working-location display decision, the reviewed `3ee6d0a` build
+showed the selected session's short reported location in the native list and its
+path only in restricted details. Escape restored the list without the full path.
+The window quit normally. This verifies the reported location display, not a
+verified project identity, generated theme or a connection to a model.
+
+A separate fictional native harness used the same production `3ee6d0a` views
+and estimator. The duration-first estimate badge was readable in the dark view;
+account accessibility descriptions included each eligible duration/ETA and the
+same-pace condition. Reached-limit and stale examples had no numeric ETA. This
+checks presentation and accessibility, not real forecast availability or accuracy.
+The harness quit normally; the resident real-data app was not replaced by it.
+
+On 2026-11-18, two isolated Apple-model purpose-input candidates used fictional
+initial requests, retained purpose anchors and later user updates. The first
+passed four of six predeclared checks. The simpler output candidate passed four
+of those six and one of four new held-out cases; it missed purpose changes,
+returned generic topics and dropped a workflow qualifier. These were not
+adopted as a real-session theme source. Eligible inference calls in the second
+comparison took about 0.7–2.7 seconds, with helper peak RSS about 22–23 MB;
+shared model-service resources were not measured. Long-input and coverage-gap
+cases returned before inference. No real user text or working location was sent
+to either experimental helper.
+
 The source's continuous open-view lifetime and meaningful project/theme
 presentation remain open under
 [Current Codex saved-event trial](ROADMAP.md#current-codex-saved-event-trial).

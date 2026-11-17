@@ -5,6 +5,7 @@ package currentactivity
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -471,3 +472,117 @@ func (syntheticFileInfo) Mode() os.FileMode  { return 0o600 }
 func (syntheticFileInfo) ModTime() time.Time { return time.Time{} }
 func (syntheticFileInfo) IsDir() bool        { return false }
 func (info syntheticFileInfo) Sys() any      { return info.stat }
+
+func TestHeaderProbeBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		newline    int
+		malformed  bool
+		incomplete bool
+		want       string
+	}{
+		{name: "newline at probe last byte", newline: 4095},
+		{name: "newline immediately after probe", newline: 4096},
+		{name: "newline at maximum", newline: maxHeader},
+		{name: "newline over maximum", newline: maxHeader + 1, want: "metadata_header_incomplete"},
+		{name: "small incomplete", newline: 100, incomplete: true, want: "metadata_header_incomplete"},
+		{name: "large incomplete", newline: 4096, incomplete: true, want: "metadata_header_incomplete"},
+		{name: "small malformed", newline: 4095, malformed: true, want: "metadata_header_invalid"},
+		{name: "large malformed", newline: 4096, malformed: true, want: "metadata_header_invalid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, path := sourceFixture(t)
+			header := strings.TrimSuffix(fixtureHeader, "\n")
+			if tc.malformed {
+				header = strings.Replace(header, `"session_meta"`, `"invalid_meta"`, 1)
+			}
+			header += strings.Repeat(" ", tc.newline-len(header))
+			data := header
+			if !tc.incomplete {
+				data += "\n" + fixtureRequest
+			}
+			if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			source := New(Config{SessionID: "main", Store: root})
+			defer source.Close()
+			result := source.Read(context.Background())
+			if tc.want != "" {
+				if result.Reason != tc.want || result.Batch.Availability != activity.Unavailable || len(result.Batch.Events) != 0 {
+					t.Fatalf("got reason %s, availability %s, events %d", result.Reason, result.Batch.Availability, len(result.Batch.Events))
+				}
+				if source.Read(context.Background()).Reason != tc.want {
+					t.Fatal("failed header did not stop source")
+				}
+			} else if result.Batch.Availability != activity.Partial || result.Reason != "incomplete_coverage" || len(result.Batch.Events) != 2 || result.Batch.Events[0].Kind != activity.ToolRequest || result.Batch.Events[1].Kind != activity.Gap || source.binding.headerEnd != int64(tc.newline+1) {
+				t.Fatalf("valid boundary rejected/misprojected: %s events=%d", result.Reason, len(result.Batch.Events))
+			}
+		})
+	}
+}
+
+// Inject header read errors and cancellation without changing the selected source.
+type headerReadOverride struct {
+	sourceFile
+	readAt func([]byte, int64) (int, error)
+}
+
+func (f *headerReadOverride) ReadAt(data []byte, off int64) (int, error) { return f.readAt(data, off) }
+
+func TestHeaderProbeReadFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name, want    string
+		failAt        int
+		short, cancel bool
+	}{
+		{name: "probe IO error", want: "source_unavailable", failAt: 1},
+		{name: "fallback IO error", want: "source_unavailable", failAt: 2},
+		{name: "short probe without newline", want: "metadata_header_incomplete", failAt: 1, short: true},
+		{name: "cancel before fallback", want: "cancelled", failAt: 1, cancel: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, path := sourceFixture(t)
+			header := strings.TrimSuffix(fixtureHeader, "\n")
+			data := header + strings.Repeat(" ", 4096-len(header)) + "\n" + fixtureRequest
+			if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			source := New(Config{SessionID: "main", Store: root})
+			defer source.Close()
+			if reason := source.selectSource(context.Background()); reason != "" {
+				t.Fatal(reason)
+			}
+			held := source.file
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			calls := 0
+			source.file = &headerReadOverride{sourceFile: held, readAt: func(data []byte, off int64) (int, error) {
+				calls++
+				if calls == tc.failAt {
+					if tc.cancel {
+						n, err := held.ReadAt(data, off)
+						cancel()
+						return n, err
+					}
+					if tc.short {
+						return 0, nil
+					}
+					return 0, io.ErrUnexpectedEOF
+				}
+				return held.ReadAt(data, off)
+			}}
+			result := source.Read(ctx)
+			if result.Reason != tc.want || result.Batch.Availability != activity.Unavailable || len(result.Batch.Events) != 0 || calls != tc.failAt {
+				t.Fatalf("got %s availability=%s events=%d calls=%d", result.Reason, result.Batch.Availability, len(result.Batch.Events), calls)
+			}
+			if tc.cancel {
+				source.file = held
+				if retry := source.Read(context.Background()); retry.Batch.Availability != activity.Partial || len(retry.Batch.Events) != 2 {
+					t.Fatal("cancellation poisoned source")
+				}
+			} else if retry := source.Read(context.Background()); retry.Reason != tc.want || calls != tc.failAt {
+				t.Fatal("failed source retried IO")
+			}
+		})
+	}
+}

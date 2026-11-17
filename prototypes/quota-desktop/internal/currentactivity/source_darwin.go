@@ -261,12 +261,24 @@ func (s *Source) readHeader(ctx context.Context) ([32]byte, int64, string, strin
 	if ctx.Err() != nil {
 		return [32]byte{}, 0, "", "cancelled"
 	}
-	data := make([]byte, maxHeader+1)
+	data := make([]byte, 4<<10)
 	n, err := s.file.ReadAt(data, 0)
 	if err != nil && err != io.EOF {
 		return [32]byte{}, 0, "", "source_unavailable"
 	}
 	end := bytes.IndexByte(data[:n], '\n')
+	if end < 0 && n == len(data) && err == nil {
+		if ctx.Err() != nil {
+			return [32]byte{}, 0, "", "cancelled"
+		}
+		// Reread the full bounded header rather than joining separate samples.
+		data = make([]byte, maxHeader+1)
+		n, err = s.file.ReadAt(data, 0)
+		if err != nil && err != io.EOF {
+			return [32]byte{}, 0, "", "source_unavailable"
+		}
+		end = bytes.IndexByte(data[:n], '\n')
+	}
 	if end < 0 || end > maxHeader {
 		return [32]byte{}, 0, "", "metadata_header_incomplete"
 	}

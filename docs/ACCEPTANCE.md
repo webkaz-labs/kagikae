@@ -204,7 +204,24 @@ and unsupported records. Code-mode records remained unclassified, and no explici
 structured command-exit field was observed in that sample. This establishes
 bounded file access, not full coverage, task state or authenticated identity.
 No real events were sent to a model or integrated into the fictional window.
-The native source adapter and its window lifetime remain open under
+
+On 2026-11-18, native candidate `6498d2c` opened the separate current-caller
+window using genuine inherited caller context. Its first automatic read displayed
+80 neutral tool records, with partial coverage and unknown authentication and
+command outcomes. Returning focus refreshed the bounded sample. The repetitive
+request/response list did not communicate the project's theme or meaningful work
+units; source access alone does not satisfy timeline usability. This trial did
+not verify the current-record detail route or continuous updates while focused.
+The window quit normally, and no real records were sent to a model. Mixed UTC
+and device-local short clocks observed in this view have a regression check;
+`661eb9f` normalizes current-source short labels to the device clock. Its full
+native race suite and repository check passed; independent correctness and
+quality reviews found no blocking findings. A subsequent real-source window built from
+`661eb9f` displayed local record labels alongside the local observation clock
+and quit normally after inspection.
+
+The source's continuous open-view lifetime and meaningful project/theme
+presentation remain open under
 [Current Codex saved-event trial](ROADMAP.md#current-codex-saved-event-trial).
 
 ## codex resident processes — local acceptance (2026-10-06)

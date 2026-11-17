@@ -22,10 +22,14 @@ func (a *App) switchView(c *ui.Context) {
 	if ok && !a.switchApplying {
 		ui.Text(c, target.Tool+" / "+target.Account).Bold()
 		ui.Text(c, a.text("switchImpact")).FontSize(t.Rem(.85))
-		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
-			ui.Button(c.Key("switch-leave"), a.text("switchLeave")).Selected(!a.switchRestart).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.setSwitchRestart(false) })
-			ui.Button(c.Key("switch-restart"), a.text("switchRestart")).Selected(a.switchRestart).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.setSwitchRestart(true) })
-		})
+		if target.managedRestart() {
+			ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
+				ui.Button(c.Key("switch-leave"), a.text("switchLeave")).Selected(!target.Restart).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.setSwitchRestart(false) })
+				ui.Button(c.Key("switch-restart"), a.text("switchRestart")).Selected(target.Restart).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.setSwitchRestart(true) })
+			})
+		} else {
+			ui.Text(c, a.text("switchRestartUnavailable")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		}
 		ui.Button(c.Key("switch-preview"), a.text("switchPreview")).Disabled(a.switchApplying || a.collectionBusy || a.switchPreviewing).OnClick(a.previewSwitch)
 	}
 	if a.switchPreviewing {

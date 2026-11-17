@@ -4,6 +4,11 @@ import "github.com/egoist/mygo/ui"
 
 func (a *App) quickSwitchView(c *ui.Context) {
 	t := c.Theme()
+	var intent switchTarget
+	if a.quickSwitchTarget != nil {
+		intent = *a.quickSwitchTarget
+		intent.Restart = intent.Restart && intent.managedRestart()
+	}
 	ui.Row(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(2)).Children(func() {
 		actionButton(c.Key("quick-switch-back"), "back", a.text("quickSwitchBack"), true).FocusBind(&a.focusTarget, "quick-switch-back").OnClick(a.backFromQuickSwitch)
 		ui.Text(c, a.text("quickSwitchTitle")).Grow(1).Bold()
@@ -18,20 +23,23 @@ func (a *App) quickSwitchView(c *ui.Context) {
 				return
 			}
 			target, ok := a.switchTarget()
-			requested := a.quickSwitchTarget
 			ui.Row(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
-				providerMark(c, requested.Tool, 24)
+				providerMark(c, intent.Tool, 24)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
-					ui.Text(c, requested.Tool+" / "+requested.Account).FillWidth().Bold()
+					ui.Text(c, intent.Tool+" / "+intent.Account).FillWidth().Bold()
 					ui.Text(c, a.text("quickSwitchScope")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				})
 			})
 			ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
-			restart := requested.Restart
-			ui.Checkbox(c.Key("quick-switch-restart"), &restart, a.text("quickSwitchRestart")).FillWidth().FontSize(t.Rem(.85)).Disabled(a.collectionBusy).Description(a.text("switchRestart")).OnChange(func() { a.setSwitchRestart(restart) })
 			policy := "switchLeave"
-			if requested.Restart {
-				policy = "switchRestart"
+			if intent.managedRestart() {
+				restart := intent.Restart
+				ui.Checkbox(c.Key("quick-switch-restart"), &restart, a.text("quickSwitchRestart")).FillWidth().FontSize(t.Rem(.85)).Disabled(!ok || a.collectionBusy).Description(a.text("switchRestart")).OnChange(func() { a.setSwitchRestart(restart) })
+				if intent.Restart {
+					policy = "switchRestart"
+				}
+			} else if intent.Tool == "claude" {
+				policy = "switchRestartUnavailable"
 			}
 			ui.Text(c, a.text(policy)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			if !ok {
@@ -80,9 +88,11 @@ func (a *App) quickSwitchView(c *ui.Context) {
 		target, ok := a.switchTarget()
 		plan := a.switchPlan
 		ready := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchPreviewing && !a.collectionBusy
-		label := a.quickSwitchTarget.Tool + " / " + a.quickSwitchTarget.Account
+		label := intent.Tool + " / " + intent.Account
 		policy := "quickSwitchPolicyLeave"
-		if a.quickSwitchTarget.Restart {
+		if intent.Tool == "claude" {
+			policy = "quickSwitchPolicyUnavailable"
+		} else if intent.Restart {
 			policy = "quickSwitchPolicyRestart"
 		}
 		ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1)).Children(func() {

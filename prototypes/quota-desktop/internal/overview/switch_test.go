@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -21,7 +22,14 @@ import (
 const switchReportJSON = `{"schema_version":1,"ok":true,"dry_run":true,"profile":null,"results":[{"tool":"codex","account":"side","driver":"codex-auth-json","applied":false,"actions":[{"kind":"file","target":"~/.codex/auth.json"}],"warnings":[],"residents":[{"kind":"daemon","observed":"differs","outcome":"opted_out"},{"kind":"session","observed":"unknown","outcome":"warned"}]}]}`
 
 func switchJSON(preview, restart bool) string {
+	return switchToolJSON("codex", preview, restart)
+}
+
+func switchToolJSON(tool string, preview, restart bool) string {
 	raw := switchReportJSON
+	if tool == "claude" {
+		raw = `{"schema_version":1,"ok":true,"dry_run":true,"profile":null,"results":[{"tool":"claude","account":"side","driver":"claude-file-patch","applied":false,"actions":[],"warnings":[],"residents":[]}]}`
+	}
 	if restart {
 		outcome := "planned"
 		if !preview {
@@ -324,6 +332,70 @@ func TestSwitchPreviewInvalidationAndEligibility(t *testing.T) {
 	a.applySwitch()
 	if a.switchApplying || a.switchPreviewing {
 		t.Fatal("demo or unsupported target enabled switch")
+	}
+}
+
+func TestClaudeSwitchRestartApplicability(t *testing.T) {
+	for _, preview := range []bool{false, true} {
+		t.Run(fmt.Sprintf("direct execution preview=%t", preview), func(t *testing.T) {
+			a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				want := []string{"use", "-s", "--json"}
+				if preview {
+					want = append(want, "--dry-run")
+				}
+				want = append(want, "--no-restart", "claude", "side")
+				if !slices.Equal(request.Args, want) {
+					t.Fatalf("Claude restart request: %v", request.Args)
+				}
+				return runner.ReadResult{Stdout: []byte(switchToolJSON("claude", preview, false))}, nil
+			})
+			got := a.Switcher.execute(context.Background(), switchTarget{Tool: "claude", Account: "side", Restart: true}, preview)
+			if !got.Confirmed || got.Applied == preview || got.Target != (switchTarget{Tool: "claude", Account: "side"}) {
+				t.Fatal("Claude result did not describe the effective operation", got)
+			}
+		})
+	}
+	for _, japanese := range []bool{false, true} {
+		a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+			t.Error("stale plan or policy setter requested execution")
+			return runner.ReadResult{}, nil
+		})
+		a.Publish = func(fn func()) { fn() }
+		a.Japanese = japanese
+		a.setSwitchRestart(true)
+		a.SetManagementAccount("claude/main")
+		target, ok := a.switchTarget()
+		if !ok || target.Restart || !a.switchRestart {
+			t.Fatal("Codex policy leaked into Claude or lost its existing sticky behavior", target)
+		}
+		for _, quick := range []bool{false, true} {
+			a.switchPlan = &switchOutcome{Target: switchTarget{Tool: "claude", Account: "main", Restart: true}, Preview: true, Confirmed: true}
+			view := a.ManagementView
+			if quick {
+				a.quickSwitchOpen = true
+				a.quickSwitchTarget = &target
+				view = a.View
+			}
+			a.setSwitchRestart(true)
+			a.applySwitch()
+			if a.switchApplying || a.switchPlan == nil || !a.switchPlan.Target.Restart {
+				t.Fatal("old Claude preview was normalized or applied")
+			}
+			tt := ui.NewTester(view, 820, 900)
+			if !tt.HasText(a.text("switchRestartUnavailable")) || tt.HasText(a.text("switchLeave")) || tt.HasText(a.text("switchRestart")) || tt.HasText(a.text("switchApply")) {
+				t.Fatal("Claude view offered an inapplicable choice or stale Apply", tt.Texts())
+			}
+			if quick {
+				if apply, ok := tt.Access(a.text("quickSwitchApply")); !ok || !apply.Disabled {
+					t.Fatal("old Claude preview authorized quick Apply")
+				}
+				a.backFromQuickSwitch()
+			}
+		}
+		a.SetManagementAccount("codex/side")
+		if target, ok := a.switchTarget(); !ok || !target.Restart {
+			t.Fatal("Claude inspection changed the existing Codex preference", target)
+		}
 	}
 }
 

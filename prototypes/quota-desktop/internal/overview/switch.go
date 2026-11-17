@@ -53,11 +53,14 @@ func (target switchTarget) eligible() bool {
 	return (target.Tool == "claude" || target.Tool == "codex") && len(target.Account) <= 64 && safeName.MatchString(target.Account) && !strings.HasPrefix(target.Account, "-")
 }
 
+func (target switchTarget) managedRestart() bool { return target.Tool == "codex" }
+
 func (s *Switcher) execute(ctx context.Context, target switchTarget, preview bool) switchOutcome {
-	result := switchOutcome{Target: target, Preview: preview}
 	if !target.eligible() {
-		return result
+		return switchOutcome{Target: target, Preview: preview}
 	}
+	target.Restart = target.Restart && target.managedRestart()
+	result := switchOutcome{Target: target, Preview: preview}
 	args := []string{"use", "-s", "--json"}
 	if preview {
 		args = append(args, "--dry-run")
@@ -147,6 +150,7 @@ func (a *App) switchAccountTarget(key string, restart bool) (switchTarget, bool)
 	for _, row := range a.Accounts {
 		if row.key() == key {
 			target := switchTarget{Tool: row.Tool, Account: row.Name, Restart: restart}
+			target.Restart = target.Restart && target.managedRestart()
 			return target, target.eligible()
 		}
 	}
@@ -164,11 +168,8 @@ func (a *App) invalidateSwitchPreview() {
 }
 
 func (a *App) setSwitchRestart(restart bool) {
-	current := a.switchRestart
-	if a.quickSwitchTarget != nil {
-		current = a.quickSwitchTarget.Restart
-	}
-	if !a.switchApplying && current != restart {
+	target, ok := a.switchTarget()
+	if ok && target.managedRestart() && !a.switchApplying && target.Restart != restart {
 		a.invalidateSwitchPreview()
 		if a.quickSwitchTarget != nil {
 			a.quickSwitchTarget.Restart = restart

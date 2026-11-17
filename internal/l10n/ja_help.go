@@ -105,7 +105,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae backup list [--json]             list switch backups
   kae quota watch [--json]             collect quota and conditional forecasts every 10 minutes
   kae quota history [--json]           show seven days of quota samples
-  kae quota clear --yes [--json]       clear history after stopping quota watch
+  kae quota clear [--dry-run] [--yes] [--json]
+                                      preview deletion; stop watch and use --yes to delete
   kae rollback [--to <backup-id>]      restore a backup
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the
@@ -195,7 +196,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae backup list [--json]             切替のバックアップの一覧
   kae quota watch [--json]             10分ごとに利用枠を取得し、このペースでの予測を表示
   kae quota history [--json]           7日分の利用枠の記録を表示
-  kae quota clear --yes [--json]       取得を停止した後に記録を削除
+  kae quota clear [--dry-run] [--yes] [--json]
+                                      削除予定を確認。削除には取得を止めて --yes を指定
   kae rollback [--to <backup-id>]      バックアップを復元
   kae completion <bash|zsh|fish>       シェル補完のスクリプトと kae のシェル関数を
                                        表示（--no-function: 補完だけ。補完ファイル用）
@@ -206,7 +208,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   --json                shorthand for --format json
   --format text|json    output format
   --dry-run             preview without writing (add --no-login/use/rollback;
-                        also uninstall, account, profile, preservation)
+                        also uninstall, account, profile, preservation, quota clear)
   --yes                 answer confirmations yes without asking
   --no-restart          warn instead of restarting codex's managed daemon (use/add/rollback)
   --no-color            disable color
@@ -215,7 +217,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   --json                --format json の短縮形
   --format text|json    出力形式
   --dry-run             書き込まずに確認（add --no-login/use/rollback。
-                        uninstall、account、profile、preservation も）
+                        uninstall、account、profile、preservation、quota clear も）
   --yes                 確認を求めずに yes と回答
   --no-restart          codex の管理デーモンを再起動せずに警告（use/add/rollback）
   --no-color            色の無効化

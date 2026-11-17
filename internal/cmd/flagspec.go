@@ -173,6 +173,7 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 	}},
 	"completion":   {extra: func(fs *flag.FlagSet) { registerCompletionFlags(fs, new(bool), new(bool), new(bool)) }},
 	"preservation": {dryRun: true},
+	"quota":        {dryRun: true},
 	"rollback":     {dryRun: true, extra: func(fs *flag.FlagSet) { registerRollbackFlags(fs, new(string), new(bool)) }},
 	"account": {dryRun: true, extra: func(fs *flag.FlagSet) {
 		registerAccountRmFlags(fs, new(bool)) // account rm --force

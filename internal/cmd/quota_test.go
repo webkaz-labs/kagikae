@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -365,9 +366,10 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 	if code != constants.ExitLockBusy {
 		t.Fatalf("clear raced writer: %d", code)
 	}
-	code, _ = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{Format: formatJSON}, true) })
-	if code != 0 {
-		t.Fatalf("clear=%d", code)
+	code, out = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{Format: formatJSON}, true) })
+	var cleared map[string]any
+	if code != 0 || json.Unmarshal([]byte(out), &cleared) != nil || len(cleared) != 2 || cleared["ok"] != true || cleared["schema_version"] != float64(constants.SchemaVersion) {
+		t.Fatalf("clear=%d output=%s", code, out)
 	}
 	read, err = readQuotaHistory(app.quotaHistoryFile(), now)
 	if err != nil || len(read.Samples) != 0 {
@@ -402,10 +404,123 @@ func TestQuotaWatchNDJSONAndGrammar(t *testing.T) {
 	if code != constants.ExitLockBusy || strings.Count(out, "\n") != 1 || json.Unmarshal([]byte(out), &failure) != nil || failure.OK {
 		t.Fatalf("invalid terminal NDJSON failure: %d %s", code, out)
 	}
-	for _, args := range [][]string{nil, {"unknown"}, {"watch", "extra"}, {"clear"}, {"clear", "--yes=false"}, {"history", "--dry-run"}} {
+	for _, args := range [][]string{nil, {"unknown"}, {"watch", "extra"}, {"clear"}, {"clear", "--yes=false"}, {"clear", "--dry-run=false"}, {"history", "--dry-run"}, {"watch", "--dry-run"}, {"history", "--dry-run=false"}, {"watch", "--dry-run=false"}} {
 		if code, _ := captureStdout(t, func() int { return CmdQuota(t.Context(), args) }); code != constants.ExitUsage {
 			t.Fatalf("args=%v code=%d", args, code)
 		}
+	}
+}
+
+func TestQuotaClearDryRun(t *testing.T) {
+	savedTransport := http.DefaultTransport
+	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("clear dry-run made a network request")
+		return nil, nil
+	})
+	t.Cleanup(func() { http.DefaultTransport = savedTransport })
+	for _, storage := range []string{"absent", "present", "busy"} {
+		for _, tc := range []struct {
+			name string
+			args []string
+			json bool
+			ja   bool
+		}{
+			{"preview", []string{"clear", "--dry-run"}, false, false},
+			{"confirmed-preview", []string{"clear", "--yes", "--dry-run"}, false, false},
+			{"json-preview", []string{"clear", "--dry-run", "--json"}, true, false},
+			{"japanese-preview", []string{"clear", "--dry-run"}, false, true},
+			{"japanese-json-preview", []string{"clear", "--yes", "--dry-run", "--json"}, true, true},
+		} {
+			t.Run(storage+"/"+tc.name, func(t *testing.T) {
+				app := testApp(t, nil)
+				isolateProcessEnv(t, app)
+				if tc.ja {
+					l10ntest.UseJapanese(t)
+				}
+				contents := quotaTokenCanary + quotaIdentityCanary + app.Env.Home
+				writeFile(t, app.Paths.UsageCacheFile(), contents)
+				if storage != "absent" {
+					// Deletion previews need no history payload, including malformed data.
+					writeFile(t, app.quotaHistoryFile(), contents)
+				}
+				if storage == "busy" {
+					l, err := app.acquireNamedLock("quota-history", quotaBusy)
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(l.Release)
+				}
+				code, out := captureStdout(t, func() int { return CmdQuota(t.Context(), tc.args) })
+				if code != constants.ExitOK {
+					t.Fatalf("args=%v code=%d output=%s", tc.args, code, out)
+				}
+				if tc.json {
+					var report map[string]any
+					if json.Unmarshal([]byte(out), &report) != nil || len(report) != 3 || report["schema_version"] != float64(constants.SchemaVersion) || report["ok"] != true || report["dry_run"] != true {
+						t.Fatalf("invalid preview JSON: %s", out)
+					}
+				} else {
+					want := "Would clear quota history\n"
+					if tc.ja {
+						want = "利用枠の記録を削除する予定です\n"
+					}
+					if out != want {
+						t.Fatalf("preview=%q want=%q", out, want)
+					}
+				}
+				for _, path := range []string{app.quotaHistoryFile(), app.Paths.UsageCacheFile()} {
+					data, err := os.ReadFile(path)
+					if storage == "absent" && path == app.quotaHistoryFile() {
+						if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+							t.Fatalf("preview created quota directory: %v", err)
+						}
+					} else if err != nil || string(data) != contents {
+						t.Fatalf("preview changed existing data: %v", err)
+					}
+				}
+				if storage != "busy" {
+					if _, err := os.Stat(app.Paths.LocksDir()); !os.IsNotExist(err) {
+						t.Fatalf("preview created locks: %v", err)
+					}
+				} else {
+					l, err := app.acquireNamedLock("quota-history", quotaBusy)
+					if l != nil {
+						l.Release()
+					}
+					if exitOf(err) != constants.ExitLockBusy {
+						t.Fatalf("preview disturbed the writer lock: %v", err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestQuotaClearDryRunRejectsSymlinkDirectory(t *testing.T) {
+	app := testApp(t, nil)
+	isolateProcessEnv(t, app)
+	target := t.TempDir()
+	contents := quotaTokenCanary + quotaIdentityCanary
+	writeFile(t, filepath.Join(target, "history.json"), contents)
+	if err := os.MkdirAll(app.Paths.StateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Dir(app.quotaHistoryFile())); err != nil {
+		t.Fatal(err)
+	}
+	code, out := captureStdout(t, func() int {
+		return CmdQuota(t.Context(), []string{"clear", "--dry-run", "--json"})
+	})
+	var failure errorReport
+	if code != constants.ExitError || json.Unmarshal([]byte(out), &failure) != nil || failure.OK || failure.Message != "cannot clear quota history" || strings.Contains(out, contents) || strings.Contains(out, target) {
+		t.Fatalf("unsafe preview response: %d %s", code, out)
+	}
+	data, err := os.ReadFile(filepath.Join(target, "history.json"))
+	if err != nil || string(data) != contents {
+		t.Fatalf("preview changed symlink target: %v", err)
+	}
+	if _, err := os.Stat(app.Paths.LocksDir()); !os.IsNotExist(err) {
+		t.Fatalf("unsafe preview created locks: %v", err)
 	}
 }
 

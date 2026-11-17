@@ -16,20 +16,21 @@ import (
 )
 
 const (
-	quotaSynopsis = "quota watch|history|clear [--json] (clear requires --yes)"
+	quotaSynopsis = "quota watch|history|clear [--json] (clear requires --yes or --dry-run)"
 	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
 )
 
 func CmdQuota(ctx context.Context, args []string) int {
 	flags, positional := splitArgs(args)
-	opts, ok := parseCommon("quota", flags, false, nil)
+	clear := len(positional) == 1 && positional[0] == "clear"
+	opts, ok := parseCommon("quota", flags, clear, nil)
 	if !ok {
 		return constants.ExitUsage
 	}
 	if len(positional) != 1 || (positional[0] != "watch" && positional[0] != "history" && positional[0] != "clear") {
 		return usageLine(quotaSynopsis)
 	}
-	if positional[0] == "clear" && !opts.Yes {
+	if clear && !opts.Yes && !opts.DryRun {
 		return usageLine(quotaSynopsis)
 	}
 	app := newApp(opts.ConfigPath)
@@ -40,7 +41,7 @@ func CmdQuota(ctx context.Context, args []string) int {
 		defer ticker.Stop()
 		return runQuotaWatch(ctx, app, opts, ticker.C)
 	}
-	return runQuotaHistory(app, opts, positional[0] == "clear")
+	return runQuotaHistory(app, opts, clear)
 }
 
 func runQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time) int {
@@ -103,24 +104,33 @@ func quotaWatchError(opts commonOpts, err error) int {
 
 func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 	if clear {
-		l, err := app.acquireNamedLock("quota-history", quotaBusy)
-		if err != nil {
-			return finish(opts, err)
+		if !opts.DryRun {
+			l, err := app.acquireNamedLock("quota-history", quotaBusy)
+			if err != nil {
+				return finish(opts, err)
+			}
+			defer l.Release()
 		}
-		defer l.Release()
 		if info, err := os.Lstat(filepath.Dir(app.quotaHistoryFile())); err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
 			return finish(opts, l10n.Errorf("cannot clear quota history"))
 		}
-		if err := os.Remove(app.quotaHistoryFile()); err != nil && !os.IsNotExist(err) {
-			return finish(opts, l10n.Errorf("cannot clear quota history"))
+		if !opts.DryRun {
+			if err := os.Remove(app.quotaHistoryFile()); err != nil && !os.IsNotExist(err) {
+				return finish(opts, l10n.Errorf("cannot clear quota history"))
+			}
 		}
 		if opts.Format == formatJSON {
 			return encodeJSON(struct {
 				SchemaVersion int  `json:"schema_version"`
 				OK            bool `json:"ok"`
-			}{constants.SchemaVersion, true})
+				DryRun        bool `json:"dry_run,omitempty"`
+			}{constants.SchemaVersion, true, opts.DryRun})
 		}
-		reportf("quota history cleared")
+		if opts.DryRun {
+			reportf("Would clear quota history")
+		} else {
+			reportf("quota history cleared")
+		}
 		return constants.ExitOK
 	}
 	h, err := readQuotaHistory(app.quotaHistoryFile(), app.Now().UTC())

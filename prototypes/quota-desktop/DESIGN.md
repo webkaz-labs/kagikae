@@ -407,7 +407,8 @@ generated text. Reject malformed output rather than repairing it into success.
 Use one synchronous bounded executor at the runner boundary. The preview owns
 one in-flight manual request, cancellation/generation checks and the last input
 fingerprint/result. Session/input changes cancel and invalidate old output;
-unchanged requests reuse the last result. No resident scheduler or cloud fallback
+unchanged successful requests reuse the last result; errors and unavailability
+remain manually retryable. No resident scheduler or cloud fallback
 is part of this slice. A missing helper or unavailable Apple model leaves the
 observed timeline usable. Build/package the helper separately with installed
 Apple tooling; the normal CLI dependency graph remains unchanged.

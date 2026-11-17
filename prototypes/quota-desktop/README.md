@@ -465,3 +465,65 @@ CLI が報告した適用の成功を取り消すものではなく、成功も�
 新しい観測までは使用率を古い記録として残し、数値の予測は隠します。
 計測結果は選択とモードを確認し、保存済み認証は「CLI から取得」で再確認します。架空データのテストや画像出力は、実アカウントの切替や
 再起動を検証したものではありません。
+
+## Fictional activity preview
+
+`--activity-demo` opens a separate normal window titled `Activity preview · fictional data`
+(`タイムライン試作・架空データ` in Japanese).
+It uses fixed fictional session/action batches and never connects to the CLI,
+reads session sources, loads collection preferences, or changes the quota view.
+Choose a fictional example from its menu, expand a session's actions, and open
+recorded metadata. Back and Escape restore the originating control.
+
+KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo
+KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo --render /tmp/activity.png
+
+To enable the separate manual AI task-label action, supply an absolute path to
+the separately built Apple helper with --summary-helper. It is never invoked on
+startup or during offline rendering. Only the selected fictional session's
+bounded operation descriptors are sent; session/actor identities, times, results and agent
+reports are excluded. The generated AI task label does not change recorded
+execution/result states. A failed or unavailable request remains manually
+retryable; an unchanged successful result is reused. Scenario/session changes
+cancel a pending request and discard late output. No automatic scheduler or
+cloud fallback is included.
+
+--activity-demo rejects --kae-binary and explicit --render-view. --summary-helper
+requires --activity-demo and a normalized absolute path. The regular quota
+startup and its existing session observers are separate.
+
+### 日本語
+
+--activity-demo は「タイムライン試作・架空データ」という別の通常ウィンドウを開きます。
+固定した架空のセッションと操作だけを表示し、CLI 接続、実際のセッション情報の参照、
+利用枠の計測設定の読込は行いません。メニューから例を選び、セッションの操作と記録の詳細を
+開けます。「戻る」と Escape は元の操作へフォーカスを戻します。
+
+別途ビルドした Apple ヘルパーの絶対パスを --summary-helper で指定すると、手動の
+「AI 作業名」を利用できます。起動時や画像出力では生成しません。送る内容は選択した
+架空セッションの操作の説明だけで、セッションやアクターの識別子、時刻、実行結果、エージェントの報告は含めません。
+AI 作業名は記録された実行状態や結果を書き換えません。失敗時や利用できない場合は手動で
+再試行でき、同じ入力で生成に成功した作業名は再利用します。例やセッションを変えると、
+進行中の要求を取り消して古い結果を破棄します。自動生成やクラウドへの切替は行いません。
+
+### Build the optional Apple helper
+
+On macOS, use an installed Apple SDK 26 or newer and Swift compiler. From this
+module directory, build the helper separately; the script does not install tools:
+
+```sh
+bash native/topic/build.sh /tmp/kagikae-topic-build
+KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo --summary-helper /tmp/kagikae-topic-build/kagikae-topic-helper
+```
+
+The helper targets macOS 26 or newer. Apple Intelligence and the on-device model
+must be available for generation; unsupported or unavailable systems leave the
+observed timeline usable. The preview sends no network request or cloud fallback.
+A helper process uses the system model service, so its own memory is not total
+model memory.
+
+macOS では、導入済みの Apple SDK 26 以降と Swift コンパイラで、上記のスクリプトから
+ヘルパーを別途ビルドします。ツールはインストールしません。実行対象は macOS 26 以降で、
+生成には Apple Intelligence と端末内モデルが利用可能である必要があります。
+利用できなくてもタイムラインは参照できます。クラウドへの自動切替は行いません。
+ヘルパー自体のメモリ使用量には、共有されるシステムのモデルサービスは含まれません。

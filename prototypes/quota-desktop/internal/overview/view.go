@@ -140,15 +140,20 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time) {
 	switchable := make(map[string]bool)
 	last := ""
 	for _, row := range rows {
-		if _, ok := a.switchAccountTarget(row.key(), false); ok {
+		key := row.key()
+		if _, ok := a.switchAccountTarget(key, false); ok {
 			switchable[row.Tool] = true
 		}
 		if row.Tool != last {
 			refs = append(refs, overviewRowRef{"provider", row.Tool})
 			last = row.Tool
 		}
-		refs = append(refs, overviewRowRef{"account", row.key()})
+		if key == a.revealAccountKey {
+			a.accountList.ScrollIntoView(len(refs))
+		}
+		refs = append(refs, overviewRowRef{"account", key})
 	}
+	a.revealAccountKey = ""
 	if len(rows) == 0 && !a.overviewPending && !a.failed && !a.loading {
 		refs = append(refs, overviewRowRef{"empty", ""})
 	}

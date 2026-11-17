@@ -74,6 +74,7 @@ type App struct {
 	closed                           bool
 	detailOpen                       bool
 	focusTarget                      string
+	revealAccountKey                 string
 	listScroll                       ui.ScrollState
 	Publish                          func(func())
 	LiveSource                       Source
@@ -233,7 +234,12 @@ func (a *App) openDetail(key string) {
 	a.detailOpen = true
 	a.focusTarget = "back"
 }
-func (a *App) back() { a.detailOpen = false; a.focusTarget = "account:" + a.selected }
+
+func (a *App) back() {
+	a.detailOpen = false
+	a.focusTarget = "account:" + a.selected
+	a.revealAccountKey = a.selected
+}
 
 func (a *App) CloseManagement() {
 	if a.quickSwitchTarget == nil {

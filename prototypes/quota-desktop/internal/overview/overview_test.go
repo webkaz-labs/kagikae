@@ -818,3 +818,51 @@ func TestQuickSwitchBackPreservesAccountViewport(t *testing.T) {
 		t.Fatalf("Back lost source state: calls=%d source=%s before=%.3f after=%.3f focus=%t", calls.Load(), key, top, got, tt.Focused(action))
 	}
 }
+
+func TestAccountBackRestoresOffscreenSelection(t *testing.T) {
+	for _, mode := range []string{"Escape", "Back"} {
+		t.Run(mode, func(t *testing.T) {
+			a := testApp()
+			a.Accounts = manyAccountRows()
+			a.reconcile()
+			tt := ui.NewTester(a.View, 450, 500)
+			const label = "claude / alt00"
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			if !a.detailOpen || !tt.Focused("Back") {
+				t.Fatal("detail did not open with toolbar focus")
+			}
+			viewport, ok := tt.Find(a.text("accounts"))
+			if !ok {
+				t.Fatal("account viewport is unavailable")
+			}
+			tt.Scroll(220, viewport.Y+30, 0, 1500.375)
+			tt.Frame()
+			if bounds, built := tt.Find(label); built && bounds.H > 0 {
+				t.Fatal("fixture did not scroll the selected account out of view")
+			}
+			if mode == "Escape" {
+				tt.Key(0, ui.KeyEscape)
+			} else if err := tt.Click("Back"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			bounds, built := tt.Find(label)
+			if a.detailOpen || a.selected != "claude/alt00" || !tt.Focused(label) || !built || bounds.H <= 0 {
+				t.Fatal("Back did not reveal and focus the offscreen selected account")
+			}
+			restored := a.listScroll.Y
+			viewport, _ = tt.Find(a.text("accounts"))
+			tt.Scroll(220, viewport.Y+30, 0, 700.375)
+			tt.Frame()
+			tt.Frame()
+			if a.listScroll.Y < restored+500 {
+				t.Fatalf("Back kept forcing the selected row into view: scroll %.3f after %.3f", a.listScroll.Y, restored)
+			}
+			if a.selected != "claude/alt00" || a.detailOpen {
+				t.Fatal("scrolling changed inspection")
+			}
+		})
+	}
+}

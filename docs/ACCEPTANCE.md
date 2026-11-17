@@ -444,7 +444,9 @@ confinement, freshness and authentication remain unverified. The
 [Claude existing-session observation candidate](ROADMAP.md#claude-existing-session-observation-candidate)
 still requires isolated side-effect and coverage checks before live activation.
 
-A separate confinement-helper controls preflight stopped with helper SIGABRT
+A separate confinement-helper controls preflight used helper SHA-256
+`cf255a440a113509ff59a0b5dddce7fd70ef8bd40288eb5f585bb6872086d98b`
+and stopped with helper SIGABRT
 (exit -6; parent runner exit 1). Its controls did not pass and Claude CLI was
 not executed. Empty stdout/stderr does not establish whether `main` or any
 particular control ran, and no cause for the abort is established. This result

@@ -36,7 +36,7 @@ kagikae in the panel and tray.
 
 Select a row to expand its source and reading age. Select it again, Back or Escape collapses the
 evidence and restores the selected account. Eligible live rows also have a separate
-Switch action: review and Apply stay in the compact panel. Manage opens a separate scrollable
+Switch action: review and Apply stay in the compact panel. **Bindings & locations...** opens a separate scrollable
 window for global recorded selection, directory bindings, tool places and kae
 locations. Management and session reads remain explicit. Overview activation can revalidate saved readings as described below. Demo authentication and
 management examples stay labelled synthetic.
@@ -187,14 +187,19 @@ lookup; it can update the CLI's usage cache or make its normal usage request.
 Reading again respects that cache; it does not force a provider request.
 The account projection retains tool/account/active/usage and the CLI's snapshot
 credential classification/re-login deadline. Missing classification means unknown; an absent deadline supplies no countdown.
-Neither absence is a healthy-login assertion. Live-store authentication is not
+Neither absence is a healthy-login assertion.
+For an expiring saved credential with a supplied deadline, the existing warning
+shows a compact local month/day. Hover or open details for its recorded
+classification and full local year/time/offset. The clock does not reclassify a
+retained credential snapshot.
+Live-store authentication is not
 checked by this account projection. No account dump is
 saved; upstream stderr and parse diagnostics are replaced with fixed errors.
 Failures retain the previous readings and mark them stale. These reads do not
 switch accounts. No notifications are provided. Display
-ages/countdowns update once per minute while the panel is visible; expired
-windows disappear. Opening the panel does not request data. No reading
-means unknown capacity.
+ages/countdowns update once per minute while the panel is visible. Expired usage
+windows follow the previous-period presentation above; activation reads use only
+local/cache evidence. No reading means unknown capacity.
 
 The management window places project selection, its manual read and routine
 results before long optional switch/session evidence. Without a project, global
@@ -203,6 +208,10 @@ directory and explicit reread. The manual read uses the fixed
 `kae ls pin --json`, `kae ls <tool> --places-only --json`, and
 `kae ls kae --json` reports. Choose an absolute project directory before resolving
 its tool places; the subprocess uses that directory, not the desktop's cwd.
+The bound directory group starts collapsed, with its count and availability
+visible. Expand it to inspect full paths. Choosing a directory collapses the
+group and returns focus to the explicit read action; selection alone does not
+read. Existing results keep their original scope until another explicit read.
 The CLI owns binding resolution and path discovery. Kae locations are directories,
 not configuration values or an inferred exact settings file. The places projection
 requires a CLI build supporting `--places-only`; an older CLI can still supply the
@@ -305,7 +314,7 @@ MyGo v0.9.2のネイティブUIを使う、独立したGoモジュールの試�
 パネルとメニューバーにはkagikaeの切り替えマークを使います。
 行を選ぶと取得元・記録の経過・予測の条件を展開し、同じ行の再選択・「戻る」・Escapeで閉じます。
 実データの対象行には別の「切替」操作があり、同じパネル内で計画確認と実行ができます。
-「管理...」は別のウィンドウで、グローバルの選択の記録・作業先の固定・
+「固定の内容・場所...」は別のウィンドウで、グローバルの選択の記録・作業先の固定・
 ツールの場所・kaeの保存先を表示します。管理情報とセッションは明示的に手動取得します。
 概要を開くときの記録の再確認は後述します。
 デモの認証状態や管理情報は、架空データと明示します。
@@ -409,8 +418,14 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 native版を先に更新するか、CLIと同時に更新してください。
 手動取得も同じ保存済み認証の分類と再ログイン期限を使います。不明な場合は
 不明と表示し、実際に使われている認証が正常であるとはみなしません。
+期限間近の保存済み認証に期限日時がある場合、警告欄に端末内の月日を短く表示します。
+ツールチップや詳細では記録時の分類と、年・時刻・時差を含む端末内の日時を確認できます。
+時計が進んでも、保持した記録の認証分類を再判定しません。
 管理画面では、作業先の選択・手動取得・通常の結果を、長い切替・セッション情報より前に置きます。
 作業先なしでも全体の一覧は取得できますが、作業先の場所には絶対パスの選択と明示的な再取得が必要です。
+固定したディレクトリの一覧は、件数と取得状態を残して閉じています。開くと完全なパスを確認できます。
+作業先を選ぶと一覧を閉じ、明示的な取得操作へ戻ります。選択だけでは取得せず、
+前の結果は再取得するまで元の取得対象を示します。
 管理情報も明示的な手動取得で、`kae ls pin --json`、
 `kae ls <tool> --places-only --json`、`kae ls kae --json`を使います。
 作業先は絶対パスで選び、そのディレクトリをCLIの実行場所にします。

@@ -87,7 +87,11 @@ Acceptance checks:
 - Authentication badges consume the CLI's snapshot `credential`/`relogin_by`
   classification. Missing classification means unknown; it does not establish
   healthy authentication. Usage reset, access-token renewal and re-login deadline
-  are separate facts. Each watch snapshot replaces the saved-authentication
+  are separate facts. Expiring snapshots with a supplied deadline use the existing
+  warning space for a short local month/day. Tooltip, accessibility and details
+  retain the recorded classification and full local year/time/offset. The clock
+  does not reclassify retained credentials.
+  Each watch snapshot replaces the saved-authentication
   projection using its optional fields, independently of usage success. Missing
   fields replace prior values with unknown; late snapshots from a stopped or
   superseded collector are rejected. Live-store checks are outside this projection.
@@ -146,6 +150,11 @@ choices retain their own labels. Management keeps a compact collection-status
 summary outside its long content, including stop/delete progress, failure and
 preference-save warnings after the menu closes. It uses the existing collection
 model and does not introduce another control or persistence path.
+
+Bound directory results start collapsed behind a disclosure showing their count,
+with availability visible outside it. Choosing a directory collapses that group
+and returns to the explicit read action (or the project field when disabled),
+using management-specific focus and scroll state. Full paths remain reachable.
 
 Project selection and the explicit management-read action precede long optional
 switch/session evidence. Reading without a project still obtains the independent

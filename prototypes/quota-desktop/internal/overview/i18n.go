@@ -12,6 +12,8 @@ var messages = map[string][2]string{
 	"quickSwitchBack":                    {"Accounts", "一覧に戻る"},
 	"quickSwitchScope":                   {"Global / shared", "グローバル / 共有モード"},
 	"quickSwitchRestart":                 {"Allow CLI-managed restart (may interrupt tasks)", "CLI が管理する再起動を許可（作業を中断する可能性あり）"},
+	"quickSwitchPolicyRestart":           {"Restart allowed", "再起動を許可"},
+	"quickSwitchPolicyLeave":             {"Restart not allowed", "再起動を許可しない"},
 	"quickSwitchAdvisory":                {"Preview is advisory; the CLI validates again on Apply.", "計画は参考情報です。実行時に CLI が再検証します。"},
 	"quickSwitchDetails":                 {"Plan details", "計画の詳細"},
 	"quickSwitchApply":                   {"Apply switch", "切替を実行"},

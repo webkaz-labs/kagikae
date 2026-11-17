@@ -44,6 +44,11 @@ func (a *App) switchView(c *ui.Context) {
 }
 
 func (a *App) switchPlanDetails(c *ui.Context, plan *switchOutcome) {
+	a.switchPlanActions(c, plan)
+	a.switchResidentView(c, plan)
+}
+
+func (a *App) switchPlanActions(c *ui.Context, plan *switchOutcome) {
 	ui.Text(c, a.text("switchActions")).Bold()
 	for _, action := range plan.Actions {
 		label := a.text("switchAction:" + action.Kind)
@@ -52,7 +57,6 @@ func (a *App) switchPlanDetails(c *ui.Context, plan *switchOutcome) {
 		}
 		ui.Text(c, label+": "+action.Target+action.Pointer).FillWidth().FontSize(c.Theme().Rem(.85))
 	}
-	a.switchResidentView(c, plan)
 }
 
 func (a *App) switchOperationView(c *ui.Context) {
@@ -94,19 +98,19 @@ func (a *App) switchOperationView(c *ui.Context) {
 }
 
 func (a *App) switchResidentView(c *ui.Context, result *switchOutcome) {
-	ui.Text(c, a.text("switchResidents")).Bold().FontSize(c.Theme().Rem(.85))
+	ui.Text(c, a.text("switchResidents")).FillWidth().Bold().FontSize(c.Theme().Rem(.85))
 	if len(result.Residents) == 0 {
-		ui.Text(c, a.text("switchNoResidents")).FontSize(c.Theme().Rem(.85))
+		ui.Text(c, a.text("switchNoResidents")).FillWidth().FontSize(c.Theme().Rem(.85))
 	}
 	for _, resident := range result.Residents {
 		kind, outcome, observed := a.text("residentKind:"+resident.Kind), a.text("residentOutcome:"+resident.Outcome), a.text("residentObserved:"+resident.Observed)
 		if kind == "" || outcome == "" || observed == "" {
-			ui.Text(c, a.text("unavailable")).FontSize(c.Theme().Rem(.85))
+			ui.Text(c, a.text("unavailable")).FillWidth().FontSize(c.Theme().Rem(.85))
 			continue
 		}
-		ui.Text(c, kind+": "+outcome).Description(observed).FontSize(c.Theme().Rem(.85))
+		ui.Text(c, kind+": "+outcome).FillWidth().Description(observed).FontSize(c.Theme().Rem(.85))
 	}
 	if result.Warning {
-		ui.Text(c, a.text("switchWarnings")).TextColor(c.Theme().Warning).FontSize(c.Theme().Rem(.85))
+		ui.Text(c, a.text("switchWarnings")).FillWidth().TextColor(c.Theme().Warning).FontSize(c.Theme().Rem(.85))
 	}
 }

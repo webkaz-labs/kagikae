@@ -401,9 +401,18 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 				})
 				a.Japanese = japanese
 				a.quickSwitchOpen = true
-				a.quickSwitchTarget = &switchTarget{Tool: "codex", Account: "side"}
+				account := "side"
+				if large {
+					account = strings.Repeat("side-", 12)
+					for index := range a.Accounts {
+						if a.Accounts[index].key() == "codex/side" {
+							a.Accounts[index].Name = account
+						}
+					}
+				}
+				a.quickSwitchTarget = &switchTarget{Tool: "codex", Account: account, Restart: large}
 				a.focusTarget = "quick-switch-back"
-				a.switchPlan = &switchOutcome{Target: *a.quickSwitchTarget, Confirmed: true, Actions: []switchAction{{Kind: "file", Target: "/code/" + strings.Repeat("side-project/", 12) + "auth.json"}}, Residents: []switchResident{{Kind: "daemon", Observed: "differs", Outcome: "opted_out"}}}
+				a.switchPlan = &switchOutcome{Target: *a.quickSwitchTarget, Confirmed: true, Warning: true, Actions: []switchAction{{Kind: "file", Target: "/code/" + strings.Repeat("side-project/", 12) + "auth.json"}}, Residents: []switchResident{{Kind: "daemon", Observed: "differs", Outcome: "opted_out"}}}
 				prefs := ui.Preferences{HighContrast: large, Accent: ui.Hex("#0066cc")}
 				if large {
 					prefs.TextScale = 1.5
@@ -413,17 +422,88 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 				if !ok || !apply.Focusable || apply.Disabled || apply.Bounds.X < 0 || apply.Bounds.X+apply.Bounds.W > float32(width)+1 || apply.Bounds.Y+apply.Bounds.H > 500 || !tt.Focused(a.text("quickSwitchBack")) {
 					t.Fatalf("Apply/focus not reachable at width=%d Japanese=%t large=%t: %+v", width, japanese, large, apply)
 				}
-				if !tt.HasText(a.text("switchImpact")) || !tt.HasText(a.text("switchLeave")) {
+				policy, fullPolicy := "Restart not allowed", "switchLeave"
+				if large {
+					policy, fullPolicy = "Restart allowed", "switchRestart"
+				}
+				if japanese {
+					policy = "再起動を許可しない"
+					if large {
+						policy = "再起動を許可"
+					}
+				}
+				if !tt.HasText(a.text("switchImpact")) || !tt.HasText(a.text(fullPolicy)) {
 					t.Fatal("compact review omitted effects or default policy")
 				}
+				resident := a.text("residentKind:daemon") + ": " + a.text("residentOutcome:opted_out")
+				if !tt.HasText(resident) || !tt.HasText(policy) || !strings.Contains(apply.Description, "codex / "+account) || !strings.Contains(apply.Description, policy) {
+					t.Fatal("decision context or resident effect requires opening details", tt.Texts())
+				}
+				tt.Scroll(float32(width)/2, 250, 0, 500)
 				if err := tt.Click(a.text("quickSwitchDetails")); err != nil {
 					t.Fatal(err)
 				}
 				if !tt.HasText(a.text("switchAdvisory")) || !tt.HasText(a.text("switchAction:file")+": "+a.switchPlan.Actions[0].Target) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) {
 					t.Fatal("full plan/resident evidence is not reachable")
 				}
+				texts := strings.Join(tt.Texts(), "\n")
+				if strings.Count(texts, resident) != 1 || strings.Count(texts, a.text("switchWarnings")) != 1 {
+					t.Fatal("expanded details duplicated resident evidence or warnings")
+				}
+				tt.Scroll(float32(width)/2, 250, 0, 1000)
+				after, _ := tt.Access(a.text("quickSwitchApply"))
+				policyNode, ok := tt.Access(policy)
+				if after.Bounds != apply.Bounds || !ok || policyNode.Offscreen || policyNode.Bounds.Y+policyNode.Bounds.H > after.Bounds.Y {
+					t.Fatal("scroll hid the fixed target/policy decision area")
+				}
+				footerTarget := false
+				for _, node := range tt.AccessAll() {
+					if node.Name == "codex / "+account && node.Bounds.Y > after.Bounds.Y-50 && node.Bounds.Y < after.Bounds.Y {
+						footerTarget = !node.Offscreen && node.Bounds.X >= 0 && node.Bounds.X+node.Bounds.W <= float32(width)+1
+					}
+				}
+				if !footerTarget {
+					t.Fatal("footer lost its full accessible target or horizontal bounds")
+				}
 				writeTestPNG(t, os.Getenv("KAE_QUICK_SWITCH_RENDER_DIR"), fmt.Sprintf("details-%d-ja%t-large%t", width, japanese, large), tt.Image())
 			}
 		}
+	}
+}
+
+func TestQuickSwitchResidentEffectsRequireMatchingPlan(t *testing.T) {
+	for _, state := range []string{"matching", "empty residents", "unconfirmed", "different target", "updating"} {
+		t.Run(state, func(t *testing.T) {
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("render invoked switch runner")
+				return runner.ReadResult{}, nil
+			})
+			a.quickSwitchOpen = true
+			a.quickSwitchTarget = &switchTarget{Tool: "codex", Account: "side", Restart: true}
+			a.switchPlan = &switchOutcome{Target: *a.quickSwitchTarget, Confirmed: true, Residents: []switchResident{{Kind: "daemon", Observed: "differs", Outcome: "planned"}, {Kind: "desktop_app", Observed: "present", Outcome: "none"}}}
+			switch state {
+			case "empty residents":
+				a.switchPlan.Residents = nil
+			case "unconfirmed":
+				a.switchPlan.Confirmed = false
+			case "different target":
+				a.switchPlan.Target.Account = "main"
+			case "updating":
+				a.switchPreviewing = true
+			}
+			tt := ui.NewTester(a.View, 450, 500)
+			matching := state == "matching" || state == "empty residents"
+			if tt.HasText(a.text("switchResidents")) != matching || tt.HasText(a.text("switchNoResidents")) != (state == "empty residents") {
+				t.Fatal("resident evidence appeared without a matching confirmed plan")
+			}
+			for _, resident := range []string{a.text("residentKind:daemon") + ": " + a.text("residentOutcome:planned"), a.text("residentKind:desktop_app") + ": " + a.text("residentOutcome:none")} {
+				if tt.HasText(resident) != (state == "matching") {
+					t.Fatal("resident evidence was omitted or inferred", resident)
+				}
+			}
+			if tt.HasText(a.text("residentKind:session")) || tt.HasText(a.text("residentKind:desktop_app")+": "+a.text("residentOutcome:planned")) {
+				t.Fatal("restart permission invented another client or planned restart")
+			}
+		})
 	}
 }

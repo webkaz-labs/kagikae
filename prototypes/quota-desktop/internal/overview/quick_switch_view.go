@@ -52,9 +52,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 				return
 			}
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			if plan.Warning {
-				ui.Text(c, a.text("switchWarnings")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.Warning)
-			}
+			a.switchResidentView(c, plan)
 			disclosure := ui.ButtonBase(c.Key("quick-switch-details")).Label(a.text("quickSwitchDetails")).AccessSelected(a.quickSwitchDetails).Expanded(a.quickSwitchDetails).Justify(ui.Start).FillWidth().Padding(t.Space(1.5), t.Space(1)).Radius(t.Radius).TextColor(t.TextMuted).OnClick(func() { a.quickSwitchDetails = !a.quickSwitchDetails })
 			if disclosure.Hovered() {
 				disclosure.Background(t.SurfaceHover)
@@ -71,7 +69,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 			})
 			if a.quickSwitchDetails {
 				ui.Text(c, a.text("switchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				a.switchPlanDetails(c, plan)
+				a.switchPlanActions(c, plan)
 			}
 		})
 	})
@@ -79,8 +77,17 @@ func (a *App) quickSwitchView(c *ui.Context) {
 		target, ok := a.switchTarget()
 		plan := a.switchPlan
 		ready := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchPreviewing && !a.collectionBusy
-		ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Children(func() {
-			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text("quickSwitchApply")).FillWidth().Disabled(!ready).Description(a.text("switchApply")).OnClick(a.applySwitch)
+		label := a.quickSwitchTarget.Tool + " / " + a.quickSwitchTarget.Account
+		policy := "quickSwitchPolicyLeave"
+		if a.quickSwitchTarget.Restart {
+			policy = "quickSwitchPolicyRestart"
+		}
+		ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1)).Children(func() {
+			ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
+				ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Tooltip(label).Bold().FontSize(t.Rem(.8))
+				ui.Text(c, a.text(policy)).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+			})
+			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text("quickSwitchApply")).FillWidth().Disabled(!ready).Description(a.text("switchApply") + ": " + label + " / " + a.text(policy)).OnClick(a.applySwitch)
 		})
 	}
 }

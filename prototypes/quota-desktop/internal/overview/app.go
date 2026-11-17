@@ -8,6 +8,7 @@ import (
 )
 
 type App struct {
+	accountList          ui.ListState
 	historyInvalid       bool
 	cliIntent            bool
 	overviewStarted      bool

@@ -6,11 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
 var testNow = time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
@@ -616,5 +620,201 @@ func TestAppearanceMenuAndCompactAccountVisibility(t *testing.T) {
 	}
 	if selectedTheme != 2 || a.ThemeIndex != 2 {
 		t.Fatal("appearance menu did not apply native theme selection")
+	}
+}
+
+func manyAccountRows() []Account {
+	var rows []Account
+	for _, tool := range []string{"claude", "codex"} {
+		for i := range 50 {
+			name := fmt.Sprintf("alt%02d", i-2)
+			if i == 0 {
+				name = "main"
+			} else if i == 1 {
+				name = "side"
+			}
+			row := demo(testNow)[0]
+			row.Tool, row.Name, row.Active = tool, name, i == 0
+			row.Usage = cloneReading(row.Usage)
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
+func accountViewportTop(t *testing.T, a *App, tt *ui.Tester, key string) float32 {
+	t.Helper()
+	viewport, ok := tt.Find(a.text("accounts"))
+	if !ok || viewport.H <= 0 {
+		t.Fatal("account viewport is unavailable")
+	}
+	row, ok := tt.Find(strings.Replace(key, "/", " / ", 1))
+	if !ok || row.H <= 0 {
+		t.Fatalf("account %s is not visible", key)
+	}
+	return row.Y - viewport.Y
+}
+
+func firstWholeAccountInViewport(t *testing.T, a *App, tt *ui.Tester) string {
+	t.Helper()
+	viewport, ok := tt.Find(a.text("accounts"))
+	if !ok || viewport.H <= 0 {
+		t.Fatal("account viewport is unavailable")
+	}
+	key := ""
+	top := viewport.Y + viewport.H
+	for _, row := range visible(a.Accounts, a.filter) {
+		bounds, ok := tt.Find(row.Tool + " / " + row.Name)
+		if ok && bounds.H > 0 && bounds.Y > viewport.Y+1 && bounds.Y+bounds.H < viewport.Y+viewport.H && bounds.Y < top {
+			key, top = row.key(), bounds.Y
+		}
+	}
+	if key == "" {
+		t.Fatal("no whole account is visible")
+	}
+	return key
+}
+
+func TestAccountViewportSurvivesRefresh(t *testing.T) {
+	for _, width := range []int{450, 360} {
+		for _, japanese := range []bool{false, true} {
+			for _, scale := range []float32{1, 1.5} {
+				t.Run(fmt.Sprintf("w%d-ja%t-scale%.1f", width, japanese, scale), func(t *testing.T) {
+					a := testApp()
+					a.Accounts = manyAccountRows()
+					a.Japanese = japanese
+					a.reconcile()
+					options := ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale, ReduceMotion: true}}
+					tt := ui.NewTesterWith(a.View, width, 500, options)
+					viewport, _ := tt.Find(a.text("accounts"))
+					tt.Scroll(float32(width)/2, viewport.Y+30, 0, 500.375)
+					key := firstWholeAccountInViewport(t, a, tt)
+					top := accountViewportTop(t, a, tt, key)
+					selected := a.selected
+					if a.listScroll.Y <= 0 {
+						t.Fatal("fixture did not scroll")
+					}
+					check := func(change string) {
+						t.Helper()
+						tt.Frame()
+						if got := accountViewportTop(t, a, tt, key); math.Abs(float64(got-top)) > 1 {
+							t.Fatalf("%s moved %s from %.3f to %.3f viewport DIPs", change, key, top, got)
+						}
+						if a.selected != selected {
+							t.Fatalf("%s changed inspection selection", change)
+						}
+					}
+					inserted := a.Accounts[0]
+					inserted.Name = "a0"
+					a.replaceOverview(append(a.Accounts, inserted))
+					a.reconcile()
+					check("prefix insertion")
+					a.replaceOverview(a.Accounts[:len(a.Accounts)-1])
+					a.reconcile()
+					check("prefix removal")
+					for i, row := range a.Accounts {
+						if row.key() == "claude/alt00" {
+							a.Accounts[i].Usage = cloneReading(row.Usage)
+							extra := row.Usage.Windows[0]
+							extra.ID, extra.Minutes = "extra", 60
+							a.Accounts[i].Usage.Windows = append(a.Accounts[i].Usage.Windows, extra)
+						}
+					}
+					check("earlier row height change")
+					if err := tt.Click("codex"); err != nil {
+						t.Fatal(err)
+					}
+					if a.filter != "codex" || a.selected != "codex/alt00" {
+						t.Fatal("filter did not reconcile its inspection selection")
+					}
+					for _, node := range tt.AccessAll() {
+						if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "claude / ") && node.Bounds.H > 0 {
+							t.Fatal("filter retained an account from another tool")
+						}
+					}
+					filteredKey := firstWholeAccountInViewport(t, a, tt)
+					filteredTop := accountViewportTop(t, a, tt, filteredKey)
+					if err := tt.Click("codex"); err != nil {
+						t.Fatal(err)
+					}
+					if got := accountViewportTop(t, a, tt, filteredKey); a.selected != "codex/alt00" || math.Abs(float64(got-filteredTop)) > 1 {
+						t.Fatal("reselecting the same filter moved the account or selection")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestAccountKeyboardReachesRowsBeyondViewport(t *testing.T) {
+	a := testApp()
+	a.Accounts = manyAccountRows()
+	a.reconcile()
+	tt := ui.NewTester(a.View, 450, 500)
+	if err := tt.Click("claude / alt00"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Back"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 15; i++ {
+		tt.Key(0, ui.KeyTab)
+		name := fmt.Sprintf("claude / alt%02d", i)
+		if !tt.Focused(name) || a.selected != "claude/alt00" || a.detailOpen {
+			t.Fatalf("Tab to %s lost focus or changed inspection", name)
+		}
+	}
+}
+
+func TestQuickSwitchBackPreservesAccountViewport(t *testing.T) {
+	updates := make(chan func(), 2)
+	var calls atomic.Int32
+	sourceAccount := ""
+	a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		calls.Add(1)
+		if want := []string{"use", "-s", "--json", "--dry-run", "--no-restart", "codex", sourceAccount}; !slices.Equal(request.Args, want) {
+			t.Errorf("unexpected operation argv %q", request.Args)
+		}
+		raw := strings.ReplaceAll(switchReportJSON, `"account":"side"`, `"account":"`+sourceAccount+`"`)
+		return runner.ReadResult{Stdout: []byte(raw)}, nil
+	})
+	a.Accounts = manyAccountRows()
+	a.Japanese = true
+	a.chooseFilter("codex")
+	a.Publish = func(fn func()) { updates <- fn }
+	tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, ReduceMotion: true}})
+	if err := tt.Click("codex / alt00"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("codex / alt00"); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 0 || a.detailOpen || a.selected != "codex/alt00" {
+		t.Fatal("inspection initiated an operation or failed to collapse")
+	}
+	viewport, _ := tt.Find(a.text("accounts"))
+	tt.Scroll(180, viewport.Y+30, 0, 500.375)
+	key := firstWholeAccountInViewport(t, a, tt)
+	top := accountViewportTop(t, a, tt, key)
+	selected := a.selected
+	sourceAccount = strings.TrimPrefix(key, "codex/")
+	target, ok := a.switchAccountTarget(key, false)
+	if !ok {
+		t.Fatal("source action is ineligible")
+	}
+	action := a.quickSwitchLabel(target)
+	if err := tt.Click(action); err != nil {
+		t.Fatal(err)
+	}
+	if !a.quickSwitchOpen || a.selected != selected {
+		t.Fatal("switch action changed inspection")
+	}
+	late := receiveUpdate(t, updates)
+	tt.Key(0, ui.KeyEscape)
+	late()
+	tt.Frame()
+	got := accountViewportTop(t, a, tt, key)
+	if calls.Load() != 1 || a.quickSwitchOpen || a.switchPlan != nil || a.filter != "codex" || a.selected != selected || !tt.Focused(action) || math.Abs(float64(got-top)) > 1 {
+		t.Fatalf("Back lost source state: calls=%d source=%s before=%.3f after=%.3f focus=%t", calls.Load(), key, top, got, tt.Focused(action))
 	}
 }

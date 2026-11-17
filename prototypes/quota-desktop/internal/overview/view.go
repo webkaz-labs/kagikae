@@ -90,9 +90,7 @@ func (a *App) View(c *ui.Context) {
 		}
 		a.quickSwitchStatus(c)
 		a.filters(c)
-		ui.Scroll(c.Key("accounts")).TrackScroll(&a.listScroll).Grow(1).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).Children(func() { a.list(c, now); a.previousOverviewView(c) })
-		})
+		a.virtualAccounts(c, now)
 		if a.LiveSource != nil || a.Reader != nil {
 			ui.Text(c, a.text("cacheCompact")).Padding(t.Space(1), t.Space(2)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 		}
@@ -133,124 +131,157 @@ func (a *App) filters(c *ui.Context) {
 	})
 }
 
-func (a *App) list(c *ui.Context, now time.Time) {
+type overviewRowRef struct{ kind, key string }
+
+func (a *App) virtualAccounts(c *ui.Context, now time.Time) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
-		rows := visible(a.Accounts, a.filter)
-		if len(rows) == 0 && !a.overviewPending && !a.failed && !a.loading {
-			ui.Text(c, a.text("empty")).TextColor(t.TextMuted)
+	rows := visible(a.Accounts, a.filter)
+	refs := make([]overviewRowRef, 0, len(rows)+8)
+	switchable := make(map[string]bool)
+	last := ""
+	for _, row := range rows {
+		if _, ok := a.switchAccountTarget(row.key(), false); ok {
+			switchable[row.Tool] = true
 		}
-		switchTools := make(map[string]bool)
-		for _, row := range rows {
-			if _, eligible := a.switchAccountTarget(row.key(), false); eligible {
-				switchTools[row.Tool] = true
-			}
+		if row.Tool != last {
+			refs = append(refs, overviewRowRef{"provider", row.Tool})
+			last = row.Tool
 		}
-		last := ""
-		for _, row := range rows {
-			quickTarget, quickEligible := a.switchAccountTarget(row.key(), false)
-			nameWidth := float32(80)
-			if quickEligible {
-				nameWidth = 64
-			}
-			if row.Tool != last {
-				ui.Row(c).FillWidth().Gap(t.Space(1)).Children(func() {
-					ui.Column(c).Grow(1).Children(func() { toolIdentity(c, row.Tool) })
-					if switchTools[row.Tool] {
-						ui.Box(c).Width(38).Center().Children(func() {
-							ui.Text(c, a.text("quickSwitchAction")).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
-						})
+		refs = append(refs, overviewRowRef{"account", row.key()})
+	}
+	if len(rows) == 0 && !a.overviewPending && !a.failed && !a.loading {
+		refs = append(refs, overviewRowRef{"empty", ""})
+	}
+	if a.previousOverview != nil {
+		refs = append(refs, overviewRowRef{"previous", ""})
+	}
+	a.accountList.Key = func(i int) any { return refs[i] }
+	a.accountList.Label = func(i int) string { return refs[i].key }
+	ui.List(c.Key("accounts"), &a.accountList, len(refs), func(i int) {
+		ref := refs[i]
+		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
+			switch ref.kind {
+			case "provider":
+				a.providerRow(c, ref.key, switchable[ref.key])
+			case "account":
+				for _, row := range a.Accounts {
+					if row.key() == ref.key {
+						a.accountRow(c, row, now)
+						break
 					}
-				})
-				last = row.Tool
-			}
-			description := row.Tool + " · " + a.summary(row, now)
-			if globalMarked(row) {
-				if row.GlobalMode == "" {
-					description += " · " + a.text("globalRecorded") + " / " + a.text("active")
-				} else {
-					description += " · " + a.activeLabel(row)
 				}
+			case "empty":
+				ui.Text(c, a.text("empty")).TextColor(t.TextMuted)
+			case "previous":
+				a.previousOverviewView(c)
 			}
-			if a.live && a.recordedReloginDeadline(row) == "" {
-				description += " · " + a.text("authSnapshot")
-			}
-			if badge := a.authBadge(row); badge != "" {
-				description += " · " + badge
-			}
-			if deadline := a.recordedReloginDeadline(row); deadline != "" {
-				description += " · " + deadline
-			}
-			hasForecast := false
-			for _, window := range currentWindows(row, now) {
-				description += " · " + windowName(window) + " " + a.resetDescription(window, now, a.readingStale(row, now))
-				if estimate := a.numericForecast(row, window, now); estimate != "" {
-					description += " · " + windowName(window) + " " + estimate
-					hasForecast = true
-				}
-			}
-			if hasForecast {
-				description += " · " + a.text("conditionalPace")
-			}
-			if previous := a.previousDescription(row, now); previous != "" {
-				description += " · " + previous
-			} else if len(currentWindows(row, now)) == 0 {
-				description += " · " + a.text("unknown")
-			}
-			container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
-			if row.key() == a.selected {
-				container.Background(t.SurfaceHover)
-			}
-			container.Children(func() {
-				ui.ButtonBase(c.Key("account:"+row.key())).Label(row.Tool+" / "+row.Name).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(row.key() == a.selected).
-					FocusBind(&a.focusTarget, "account:"+row.key()).Description(description).OnClick(func() { a.openDetail(row.key()) }).Children(func() {
-					ui.Row(c).FillWidth().Gap(t.Space(1.5)).Children(func() {
-						ui.Column(c).Width(nameWidth).Shrink(0).Gap(t.Space(.5)).Children(func() {
-							ui.Row(c).FillWidth().Gap(t.Space(.75)).Children(func() {
-								if globalMarked(row) {
-									ui.Box(c).Size(5, 5).Radius(2.5).Background(t.Accent).AccessHidden(true)
-								}
-								ui.Text(c, row.Name).Grow(1).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
-							})
-							if badge := a.authBadge(row); badge != "" {
-								label := badge
-								tooltip := a.recordedReloginDeadline(row)
-								if a.live && row.Credential == "expiring" && !row.ReloginBy.IsZero() {
-									label = a.text("compactReLogin") + "\n" + row.ReloginBy.In(time.Local).Format("01/02")
-									tooltip = badge + " / " + tooltip
-								}
-								ui.Text(c, label).FillWidth().FontSize(t.Rem(.65)).TextColor(t.Warning).Tooltip(tooltip)
-							}
-							if globalMarked(row) {
-								ui.Text(c, a.activeLabel(row)).FillWidth().FontSize(t.Rem(.7)).Description(a.text("active"))
-							}
-						})
-						ui.Column(c).Grow(1).Children(func() { a.accountMeters(c, row, now) })
-					})
-				})
-				if quickEligible {
-					label := a.quickSwitchLabel(quickTarget)
-					action := ui.ButtonBase(c.Key("quick-switch:"+row.key())).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Shrink(0).
-						Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+row.key()).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.startQuickSwitch(row.key()) })
-					if c.Preferences().HighContrast {
-						action.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
-					} else if a.switchApplying || a.collectionBusy {
-						action.Background(t.SurfaceHover).TextColor(t.TextMuted)
-					} else if action.Pressed() {
-						action.Background(t.Accent.Alpha(.25))
-					} else if action.Hovered() {
-						action.Background(t.Accent.Alpha(.18))
-					}
-					action.Children(func() {
-						ui.Icon(c, actionIcons["mark"]).Size(18, 18).AccessHidden(true)
-					})
-				}
-			})
-			if a.detailOpen && row.key() == a.selected {
-				a.detail(c, now)
-			}
+		})
+	}).Label(a.text("accounts")).TrackScroll(&a.listScroll).Grow(1).FillWidth().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1))
+}
+
+func (a *App) providerRow(c *ui.Context, tool string, switchable bool) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().Gap(t.Space(1)).Children(func() {
+		ui.Column(c).Grow(1).Children(func() { toolIdentity(c, tool) })
+		if switchable {
+			ui.Box(c).Width(38).Center().Children(func() { ui.Text(c, a.text("quickSwitchAction")).FontSize(t.Rem(.65)).TextColor(t.TextMuted) })
 		}
 	})
+}
+
+func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
+	t := c.Theme()
+	rowKey := row.key()
+	quickTarget, quickEligible := a.switchAccountTarget(rowKey, false)
+	nameWidth := float32(80)
+	if quickEligible {
+		nameWidth = 64
+	}
+	description := row.Tool + " · " + a.summary(row, now)
+	if globalMarked(row) {
+		if row.GlobalMode == "" {
+			description += " · " + a.text("globalRecorded") + " / " + a.text("active")
+		} else {
+			description += " · " + a.activeLabel(row)
+		}
+	}
+	if a.live && a.recordedReloginDeadline(row) == "" {
+		description += " · " + a.text("authSnapshot")
+	}
+	if badge := a.authBadge(row); badge != "" {
+		description += " · " + badge
+	}
+	if deadline := a.recordedReloginDeadline(row); deadline != "" {
+		description += " · " + deadline
+	}
+	hasForecast := false
+	for _, window := range currentWindows(row, now) {
+		description += " · " + windowName(window) + " " + a.resetDescription(window, now, a.readingStale(row, now))
+		if estimate := a.numericForecast(row, window, now); estimate != "" {
+			description += " · " + windowName(window) + " " + estimate
+			hasForecast = true
+		}
+	}
+	if hasForecast {
+		description += " · " + a.text("conditionalPace")
+	}
+	if previous := a.previousDescription(row, now); previous != "" {
+		description += " · " + previous
+	} else if len(currentWindows(row, now)) == 0 {
+		description += " · " + a.text("unknown")
+	}
+	container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
+	if rowKey == a.selected {
+		container.Background(t.SurfaceHover)
+	}
+	container.Children(func() {
+		ui.ButtonBase(c.Key("account:"+rowKey)).Label(row.Tool+" / "+row.Name).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).
+			FocusBind(&a.focusTarget, "account:"+rowKey).Description(description).OnClick(func() { a.openDetail(rowKey) }).Children(func() {
+			ui.Row(c).FillWidth().Gap(t.Space(1.5)).Children(func() {
+				ui.Column(c).Width(nameWidth).Shrink(0).Gap(t.Space(.5)).Children(func() {
+					ui.Row(c).FillWidth().Gap(t.Space(.75)).Children(func() {
+						if globalMarked(row) {
+							ui.Box(c).Size(5, 5).Radius(2.5).Background(t.Accent).AccessHidden(true)
+						}
+						ui.Text(c, row.Name).Grow(1).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
+					})
+					if badge := a.authBadge(row); badge != "" {
+						label := badge
+						tooltip := a.recordedReloginDeadline(row)
+						if a.live && row.Credential == "expiring" && !row.ReloginBy.IsZero() {
+							label = a.text("compactReLogin") + "\n" + row.ReloginBy.In(time.Local).Format("01/02")
+							tooltip = badge + " / " + tooltip
+						}
+						ui.Text(c, label).FillWidth().FontSize(t.Rem(.65)).TextColor(t.Warning).Tooltip(tooltip)
+					}
+					if globalMarked(row) {
+						ui.Text(c, a.activeLabel(row)).FillWidth().FontSize(t.Rem(.7)).Description(a.text("active"))
+					}
+				})
+				ui.Column(c).Grow(1).Children(func() { a.accountMeters(c, row, now) })
+			})
+		})
+		if quickEligible {
+			label := a.quickSwitchLabel(quickTarget)
+			action := ui.ButtonBase(c.Key("quick-switch:"+rowKey)).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Shrink(0).
+				Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.startQuickSwitch(rowKey) })
+			if c.Preferences().HighContrast {
+				action.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
+			} else if a.switchApplying || a.collectionBusy {
+				action.Background(t.SurfaceHover).TextColor(t.TextMuted)
+			} else if action.Pressed() {
+				action.Background(t.Accent.Alpha(.25))
+			} else if action.Hovered() {
+				action.Background(t.Accent.Alpha(.18))
+			}
+			action.Children(func() {
+				ui.Icon(c, actionIcons["mark"]).Size(18, 18).AccessHidden(true)
+			})
+		}
+	})
+	if a.detailOpen && rowKey == a.selected {
+		a.detail(c, now)
+	}
 }
 
 func (a *App) summary(row Account, now time.Time) string {

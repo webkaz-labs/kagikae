@@ -419,7 +419,9 @@ The separate `--activity-current` window follows
 [Current Codex saved-event trial](../../docs/SECURITY.md#current-codex-saved-event-trial).
 It has no fictional fallback, quota collector, server connection or model action.
 Opening the native window precedes caller-context capture and its automatic first
-read. Reacquire on activation and offer manual refresh, coalescing concurrent
+read. This trial requires nonempty inherited `CODEX_SESSION_ID` and
+`CODEX_THREAD_ID` with equal values; it does not derive one identity from the other.
+Reacquire on activation and offer manual refresh, coalescing concurrent
 requests. This is an intermediate source trial; continuous open-view updates
 remain a separate acceptance step. The regular quota startup is unchanged.
 
@@ -450,6 +452,7 @@ at most 500 normalized records including coverage markers; cap, malformed,
 oversized, unsupported and truncated input remain incomplete evidence.
 
 Bind the initially verified source once. Revalidate that binding on refresh;
+ordinary same-file append or unrelated directory entries do not change its binding.
 rotation, shrink or ambiguity stops that source without selecting a replacement.
 Close cancels work, invalidates callbacks, drains the owned read without waiting
 for UI publication, and clears source records, selected details and file handles.

@@ -89,31 +89,33 @@ func TestCurrentReadCoalescingRetentionRefreshAndClose(t *testing.T) {
 	callbacks := make(chan func(), 2)
 	a.Publish = func(fn func()) { callbacks <- fn }
 	reads, sourceClosed := 0, false
-	a.StartCurrent(func(context.Context) currentactivity.Result { reads++; return currentFixture() }, func() { sourceClosed = true })
+	fixture := currentFixture()
+	fixture.WorkingDirectory = "/code/side-project"
+	a.StartCurrent(func(context.Context) currentactivity.Result { reads++; return fixture }, func() { sourceClosed = true })
 	<-a.current.done
 	a.ActivateCurrent()
 	a.RefreshCurrent()
-	if reads != 1 || len(a.projections) != 0 {
+	if reads != 1 || len(a.projections) != 0 || a.current.workingDirectory != "" {
 		t.Fatal("queued publication did not coalesce")
 	}
 	callback := <-callbacks
 	callback()
-	if len(a.projections) != 1 || a.current.loading {
+	if len(a.projections) != 1 || a.current.loading || a.current.workingDirectory != fixture.WorkingDirectory {
 		t.Fatal("initial result not published")
 	}
 	a.selected = &activitySelection{Row: a.projections[0].Rows[0]}
 	a.RefreshCurrent()
-	if a.selected != nil || len(a.projections) != 0 || !a.current.loading {
+	if a.selected != nil || len(a.projections) != 0 || !a.current.loading || a.current.workingDirectory != "" {
 		t.Fatal("refresh retained old generation")
 	}
 	<-a.current.done
 	late := <-callbacks
 	a.Close()
-	if !sourceClosed || len(a.projections) != 0 || a.selected != nil || a.current.mailbox != nil {
+	if !sourceClosed || len(a.projections) != 0 || a.selected != nil || a.current.mailbox != nil || a.current.mailboxWorkingDirectory != "" || a.current.workingDirectory != "" {
 		t.Fatal("close retained data or source")
 	}
 	late()
-	if len(a.projections) != 0 {
+	if len(a.projections) != 0 || a.current.workingDirectory != "" {
 		t.Fatal("late callback revived records")
 	}
 }
@@ -127,7 +129,9 @@ func TestCurrentCloseCancelsAndDrainsWithoutPublication(t *testing.T) {
 		close(entered)
 		<-ctx.Done()
 		close(exited)
-		return currentFixture()
+		result := currentFixture()
+		result.WorkingDirectory = "/code/side-project"
+		return result
 	}, func() {
 		select {
 		case <-exited:
@@ -140,7 +144,7 @@ func TestCurrentCloseCancelsAndDrainsWithoutPublication(t *testing.T) {
 	<-exited
 	callback := <-queued
 	callback()
-	if !a.closed || a.current.mailbox != nil || len(a.projections) != 0 {
+	if !a.closed || a.current.mailbox != nil || len(a.projections) != 0 || a.current.mailboxWorkingDirectory != "" || a.current.workingDirectory != "" {
 		t.Fatal("cancelled read revived records")
 	}
 }
@@ -192,6 +196,70 @@ func TestCurrentTimeLabelsUseOneClock(t *testing.T) {
 			if a.timeLabel(left) != a.timeLabel(right) {
 				t.Fatalf("same instant used different display clocks: %q / %q", a.timeLabel(left), a.timeLabel(right))
 			}
+		}
+	}
+}
+
+func TestCurrentWorkingLocationIsSeparateFromRecordsAndModel(t *testing.T) {
+	for _, tc := range []struct {
+		name, directory, want string
+		availability          activity.Availability
+		invalidEvent          bool
+	}{
+		{"valid", "/code/side-project", "/code/side-project", activity.Partial, false},
+		{"missing", "", "", activity.Partial, false},
+		{"relative", "code/side-project", "", activity.Partial, false},
+		{"unclean", "/code/../side-project", "", activity.Partial, false},
+		{"control", "/code/side\nproject", "", activity.Partial, false},
+		{"invalid Unicode", "/code/" + string([]byte{0xff}), "", activity.Partial, false},
+		{"too long", "/" + strings.Repeat("a", 4096), "", activity.Partial, false},
+		{"unavailable", "/code/side-project", "", activity.Unavailable, false},
+		{"unknown availability", "/code/side-project", "", "unexpected", false},
+		{"invalid event", "/code/side-project", "", activity.Partial, true},
+	} {
+		for _, japanese := range []bool{false, true} {
+			language := "en"
+			if japanese {
+				language = "ja"
+			}
+			t.Run(tc.name+"/"+language, func(t *testing.T) {
+				a := NewCurrentActivityPreview(japanese)
+				callbacks := make(chan func(), 1)
+				a.Publish = func(fn func()) { callbacks <- fn }
+				result := currentFixture()
+				result.WorkingDirectory, result.Batch.Availability = tc.directory, tc.availability
+				if tc.invalidEvent {
+					result.Batch.Events[0].Kind = activity.AgentReport
+				}
+				a.StartCurrent(func(context.Context) currentactivity.Result { return result }, nil)
+				defer a.Close()
+				<-a.current.done
+				(<-callbacks)()
+				if a.current.workingDirectory != tc.want {
+					t.Fatalf("unapproved location retained: %q", a.current.workingDirectory)
+				}
+				projection := a.projections[0]
+				encoded, _ := json.Marshal(projection)
+				input, _ := json.Marshal(activityTopicInput(projection))
+				if tc.directory != "" && (strings.Contains(string(encoded), tc.directory) || strings.Contains(string(input), tc.directory)) {
+					t.Fatal("directory reached generic records or model descriptors")
+				}
+				tt := ui.NewTester(a.View, 450, 700)
+				if tc.directory != "" && strings.Contains(strings.Join(tt.Texts(), " "), tc.directory) {
+					t.Fatal("full directory appeared outside restricted detail")
+				}
+				if tc.want != "" {
+					label := a.text("Working location: side-project", "作業場所: side-project")
+					if !tt.HasText(label) {
+						t.Fatal("short location missing", tt.Texts())
+					}
+					a.selected = &activitySelection{Session: projection.Session, Row: projection.Rows[0]}
+					tt = ui.NewTester(a.View, 450, 700)
+					if !tt.HasText(a.text("Working directory: ", "作業ディレクトリ: ") + tc.want) {
+						t.Fatal("restricted directory detail missing")
+					}
+				}
+			})
 		}
 	}
 }

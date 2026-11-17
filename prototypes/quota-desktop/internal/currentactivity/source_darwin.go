@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 )
@@ -255,56 +257,60 @@ func (s *Source) verifyBinding(ctx context.Context) string {
 	return ""
 }
 
-func (s *Source) readHeader(ctx context.Context) ([32]byte, int64, string) {
+func (s *Source) readHeader(ctx context.Context) ([32]byte, int64, string, string) {
 	if ctx.Err() != nil {
-		return [32]byte{}, 0, "cancelled"
+		return [32]byte{}, 0, "", "cancelled"
 	}
 	data := make([]byte, maxHeader+1)
 	n, err := s.file.ReadAt(data, 0)
 	if err != nil && err != io.EOF {
-		return [32]byte{}, 0, "source_unavailable"
+		return [32]byte{}, 0, "", "source_unavailable"
 	}
 	end := bytes.IndexByte(data[:n], '\n')
 	if end < 0 || end > maxHeader {
-		return [32]byte{}, 0, "metadata_header_incomplete"
+		return [32]byte{}, 0, "", "metadata_header_incomplete"
 	}
 	if ctx.Err() != nil {
-		return [32]byte{}, 0, "cancelled"
+		return [32]byte{}, 0, "", "cancelled"
 	}
 	meta, err := strictObject(data[:end])
 	if err != nil || meta["type"] != "session_meta" {
-		return [32]byte{}, 0, "metadata_header_invalid"
+		return [32]byte{}, 0, "", "metadata_header_invalid"
 	}
 	payload, ok := meta["payload"].(map[string]any)
 	if !ok || payload["id"] != s.config.SessionID {
-		return [32]byte{}, 0, "session_identity_mismatch"
+		return [32]byte{}, 0, "", "session_identity_mismatch"
 	}
-	return sha256.Sum256(data[:end+1]), int64(end + 1), ""
+	workingDirectory, _ := payload["cwd"].(string)
+	if len(workingDirectory) > 4096 || !utf8.ValidString(workingDirectory) || !filepath.IsAbs(workingDirectory) || filepath.Clean(workingDirectory) != workingDirectory || strings.IndexFunc(workingDirectory, unicode.IsControl) >= 0 {
+		workingDirectory = ""
+	}
+	return sha256.Sum256(data[:end+1]), int64(end + 1), workingDirectory, ""
 }
 
-func (s *Source) read(ctx context.Context, now time.Time) ([]activity.Event, string) {
+func (s *Source) read(ctx context.Context, now time.Time) ([]activity.Event, string, string) {
 	if s.binding == nil {
 		if reason := s.selectSource(ctx); reason != "" {
-			return nil, reason
+			return nil, "", reason
 		}
 	}
 	if reason := s.verifyBinding(ctx); reason != "" {
-		return nil, reason
+		return nil, "", reason
 	}
 	info, err := s.file.Stat()
 	if err != nil {
-		return nil, "source_changed"
+		return nil, "", "source_changed"
 	}
 	before, ok := fileStamp(info)
 	if !ok {
-		return nil, "unsafe_source"
+		return nil, "", "unsafe_source"
 	}
-	header, headerEnd, reason := s.readHeader(ctx)
+	header, headerEnd, workingDirectory, reason := s.readHeader(ctx)
 	if reason != "" {
-		return nil, reason
+		return nil, "", reason
 	}
 	if s.binding.headerEnd != 0 && (header != s.binding.header || headerEnd != s.binding.headerEnd) {
-		return nil, "source_changed"
+		return nil, "", "source_changed"
 	}
 	start := headerEnd
 	if before.size-maxTail > start {
@@ -312,20 +318,20 @@ func (s *Source) read(ctx context.Context, now time.Time) ([]activity.Event, str
 	}
 	length := before.size - start
 	if length < 0 || length > maxTail {
-		return nil, "source_changed"
+		return nil, "", "source_changed"
 	}
 	if ctx.Err() != nil {
-		return nil, "cancelled"
+		return nil, "", "cancelled"
 	}
 	data := make([]byte, int(length))
 	n, err := s.file.ReadAt(data, start)
 	if err != nil && err != io.EOF || n != len(data) {
-		return nil, "source_changed"
+		return nil, "", "source_changed"
 	}
 	if start > headerEnd {
 		previous := []byte{0}
 		if n, err := s.file.ReadAt(previous, start-1); err != nil || n != 1 {
-			return nil, "source_changed"
+			return nil, "", "source_changed"
 		}
 		if previous[0] != '\n' {
 			boundary := bytes.IndexByte(data, '\n')
@@ -340,35 +346,35 @@ func (s *Source) read(ctx context.Context, now time.Time) ([]activity.Event, str
 	}
 	events, reason := projectRecords(ctx, data, start, now)
 	if reason != "" {
-		return nil, reason
+		return nil, "", reason
 	}
-	checkHeader, checkEnd, reason := s.readHeader(ctx)
+	checkHeader, checkEnd, _, reason := s.readHeader(ctx)
 	if reason != "" {
-		return nil, reason
+		return nil, "", reason
 	}
 	if checkHeader != header || checkEnd != headerEnd {
-		return nil, "source_changed"
+		return nil, "", "source_changed"
 	}
 	info, err = s.file.Stat()
 	if err != nil {
-		return nil, "source_changed"
+		return nil, "", "source_changed"
 	}
 	after, ok := fileStamp(info)
 	if !ok || !compatibleSample(before, after) {
-		return nil, "source_changed"
+		return nil, "", "source_changed"
 	}
 	if reason := s.verifyBinding(ctx); reason != "" {
-		return nil, reason
+		return nil, "", reason
 	}
 	info, err = s.file.Stat()
 	if err != nil {
-		return nil, "source_changed"
+		return nil, "", "source_changed"
 	}
 	final, ok := fileStamp(info)
 	if !ok || !compatibleSample(after, final) {
-		return nil, "source_changed"
+		return nil, "", "source_changed"
 	}
 	s.binding.header, s.binding.headerEnd, s.binding.size = header, headerEnd, final.size
 	s.binding.file = final
-	return events, ""
+	return events, workingDirectory, ""
 }

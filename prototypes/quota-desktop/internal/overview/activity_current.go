@@ -13,18 +13,20 @@ import (
 )
 
 type currentActivity struct {
-	read             func(context.Context) currentactivity.Result
-	close            func()
-	cancel           context.CancelFunc
-	done             chan struct{}
-	generation       uint64
-	started, loading bool
-	attempted        time.Time
-	now              func() time.Time
-	reason           string
-	mailboxMu        sync.Mutex
-	mailbox          *activity.Projection
-	mailboxReason    string
+	read                    func(context.Context) currentactivity.Result
+	close                   func()
+	cancel                  context.CancelFunc
+	done                    chan struct{}
+	generation              uint64
+	started, loading        bool
+	attempted               time.Time
+	now                     func() time.Time
+	reason                  string
+	workingDirectory        string
+	mailboxMu               sync.Mutex
+	mailbox                 *activity.Projection
+	mailboxReason           string
+	mailboxWorkingDirectory string
 }
 
 // NewCurrentActivityPreview starts empty and performs no source or fixture IO.
@@ -54,6 +56,7 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 		return
 	}
 	state.attempted, state.loading, state.reason = now, true, ""
+	state.workingDirectory = ""
 	state.generation++
 	generation := state.generation
 	// A replacement read never retains another generation's rows or selected detail.
@@ -68,14 +71,20 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 	go func() {
 		result := read(ctx)
 		projection, reason := currentActivityProjection(result)
+		workingDirectory := ""
+		if projection.Availability != activity.Unavailable && absolutePath(result.WorkingDirectory) {
+			workingDirectory = result.WorkingDirectory
+		}
 		state.mailboxMu.Lock()
 		if ctx.Err() == nil {
 			state.mailbox = new(activity.Projection)
 			*state.mailbox = projection
 			state.mailboxReason = reason
+			state.mailboxWorkingDirectory = workingDirectory
 		}
 		state.mailboxMu.Unlock()
 		result, projection = currentactivity.Result{}, activity.Projection{}
+		workingDirectory = ""
 		// Close drains owned IO without depending on a main-thread callback.
 		close(done)
 		publish(func() {
@@ -84,13 +93,16 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 			}
 			state.mailboxMu.Lock()
 			projection, reason := state.mailbox, state.mailboxReason
+			workingDirectory := state.mailboxWorkingDirectory
 			state.mailbox, state.mailboxReason = nil, ""
+			state.mailboxWorkingDirectory = ""
 			state.mailboxMu.Unlock()
 			state.loading, state.cancel, state.reason = false, nil, reason
 			cancel()
 			if projection != nil {
 				a.projections = []activity.Projection{*projection}
 				a.selectedSession = projection.Session.Ref
+				state.workingDirectory = workingDirectory
 			}
 		})
 	}()
@@ -116,8 +128,10 @@ func (a *ActivityPreview) closeCurrent() {
 	}
 	state.mailboxMu.Lock()
 	state.mailbox, state.mailboxReason = nil, ""
+	state.mailboxWorkingDirectory = ""
 	state.mailboxMu.Unlock()
 	state.loading, state.read, state.reason = false, nil, ""
+	state.workingDirectory = ""
 	a.projections, a.selected, a.expanded = nil, nil, nil
 	a.selectedSession, a.topicSession = activity.SessionRef{}, activity.SessionRef{}
 	a.returnFocus, a.focusTarget = "", ""
@@ -137,7 +151,7 @@ func currentActivityProjection(result currentactivity.Result) (activity.Projecti
 	case "binding_changed", "source_changed", "rotated", "shrunk", "unsafe_binding", "ambiguous", "unsafe_source", "ambiguous_session", "session_identity_mismatch":
 		reason = "unsafe_binding"
 	}
-	if result.Batch.Availability != activity.Unavailable {
+	if result.Batch.Availability == activity.Partial || result.Batch.Availability == activity.Available {
 		batch.Availability = activity.Partial
 		for _, event := range result.Batch.Events {
 			if event.Kind != activity.ToolRequest && event.Kind != activity.ToolResponse && event.Kind != activity.Gap {

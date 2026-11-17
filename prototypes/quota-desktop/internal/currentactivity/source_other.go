@@ -11,6 +11,6 @@ import (
 
 type binding struct{}
 
-func (s *Source) read(context.Context, time.Time) ([]activity.Event, string) {
-	return nil, "platform_unavailable"
+func (s *Source) read(context.Context, time.Time) ([]activity.Event, string, string) {
+	return nil, "", "platform_unavailable"
 }

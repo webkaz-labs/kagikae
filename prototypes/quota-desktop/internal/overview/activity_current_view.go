@@ -1,14 +1,22 @@
 package overview
 
 import (
+	"path/filepath"
+
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 )
 
-// The current projection supplies neither a verified project nor a generated theme.
+// A reported working location does not verify project identity or a theme.
 func (a *ActivityPreview) currentContextView(c *ui.Context) {
 	t := c.Theme()
+	if directory := a.current.workingDirectory; directory != "" {
+		ui.Row(c).FillWidth().Padding(3, 6).Gap(5).Children(func() {
+			ui.Icon(c, actionIcons["folder"]).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Text(c, a.text("Working location: ", "作業場所: ")+filepath.Base(directory)).Grow(1).MinWidth(0).SingleLine().FontSize(t.Rem(.83)).Bold()
+		})
+	}
 	description := a.text("Project and theme have not been obtained. Work content is not inferred.", "PJ・テーマの情報は未取得です。作業内容は推測しません。")
 	ui.Row(c).FillWidth().Padding(3, 6).Gap(5).Children(func() {
 		ui.Icon(c, actionIcons["folder"]).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)

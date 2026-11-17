@@ -23,8 +23,9 @@ var safeID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
 type (
 	Config struct{ SessionID, Store string }
 	Result struct {
-		Batch  activity.Batch
-		Reason string
+		Batch            activity.Batch
+		Reason           string
+		WorkingDirectory string `json:"-"`
 	}
 )
 
@@ -54,28 +55,28 @@ func (s *Source) Read(ctx context.Context) Result {
 	}
 	batch := activity.Batch{Session: activity.Session{Ref: activity.SessionRef{Source: "codex_saved", Kind: "thread_id", ID: id}, Tool: "codex", Name: "current session"}, Availability: activity.Unavailable, ObservedAt: now, Events: []activity.Event{}}
 	if s.closed {
-		return Result{batch, "closed"}
+		return Result{Batch: batch, Reason: "closed"}
 	}
 	if s.stopped != "" {
-		return Result{batch, s.stopped}
+		return Result{Batch: batch, Reason: s.stopped}
 	}
 	if !safeID.MatchString(s.config.SessionID) || s.config.Store == "" {
-		return Result{batch, "context_unavailable"}
+		return Result{Batch: batch, Reason: "context_unavailable"}
 	}
 	if ctx == nil {
-		return Result{batch, "context_unavailable"}
+		return Result{Batch: batch, Reason: "context_unavailable"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	events, reason := s.read(ctx, now)
+	events, workingDirectory, reason := s.read(ctx, now)
 	if reason != "" {
 		if reason != "cancelled" {
 			s.stop(reason)
 		}
-		return Result{batch, reason}
+		return Result{Batch: batch, Reason: reason}
 	}
 	batch.Availability, batch.Events = activity.Partial, events
-	return Result{batch, "incomplete_coverage"}
+	return Result{Batch: batch, Reason: "incomplete_coverage", WorkingDirectory: workingDirectory}
 }
 
 func (s *Source) stop(reason string) {

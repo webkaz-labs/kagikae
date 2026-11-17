@@ -235,6 +235,9 @@ func (a *ActivityPreview) currentMetadataView(c *ui.Context) {
 	actionButton(c.Key("activity-back"), "back", a.text("Back", "戻る"), true).FocusBind(&a.focusTarget, "activity-back").OnClick(a.back)
 	row := a.selected.Row
 	ui.Text(c, a.text("Saved record details", "保存された記録の詳細")).Bold()
+	if directory := a.current.workingDirectory; directory != "" {
+		ui.Text(c, a.text("Working directory: ", "作業ディレクトリ: ")+directory).FillWidth().FontSize(t.Rem(.82))
+	}
 	ui.Text(c, a.resultLabel(row)).FontSize(t.Rem(.82))
 	if row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse {
 		ui.Text(c, a.text("Tool category: ", "ツールの分類: ")+a.currentCategoryLabel(row.Label)).FontSize(t.Rem(.82))

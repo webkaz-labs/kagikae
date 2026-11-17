@@ -37,6 +37,85 @@ func sourceFixture(t *testing.T) (string, string) {
 	return root, path
 }
 
+func TestWorkingDirectoryFromVerifiedFirstMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cwd  any
+		want string
+	}{
+		{"null", nil, ""},
+		{"wrong type", 1, ""},
+		{"relative", "code/side-project", ""},
+		{"unclean", "/code/../side-project", ""},
+		{"control", "/code/side\nproject", ""},
+		{"too long", "/" + strings.Repeat("a", 4096), ""},
+		{"maximum length", "/" + strings.Repeat("a", 4095), "/" + strings.Repeat("a", 4095)},
+		{"root", "/", "/"},
+		{"uninspected directory", "/not-created/side-project", "/not-created/side-project"},
+		{"spaces and Unicode", "/code/作業 場所", "/code/作業 場所"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, path := sourceFixture(t)
+			header, err := json.Marshal(map[string]any{"type": "session_meta", "payload": map[string]any{"id": "main", "cwd": tc.cwd}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, append(header, []byte("\n"+fixtureRequest)...), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s := New(Config{SessionID: "main", Store: root})
+			defer s.Close()
+			result := s.Read(context.Background())
+			if result.Batch.Availability != activity.Partial || result.WorkingDirectory != tc.want || len(result.Batch.Events) != 2 {
+				t.Fatalf("unexpected metadata projection: %s / %q", result.Reason, result.WorkingDirectory)
+			}
+			encoded, _ := json.Marshal(result)
+			if tc.want != "" && strings.Contains(string(encoded), tc.want) {
+				t.Fatal("working directory escaped serialized record result")
+			}
+			if err := os.Truncate(path, 0); err != nil {
+				t.Fatal(err)
+			}
+			if failed := s.Read(context.Background()); failed.Batch.Availability != activity.Unavailable || failed.WorkingDirectory != "" {
+				t.Fatal("failed binding retained working directory")
+			}
+			s.Close()
+			if s.Read(context.Background()).WorkingDirectory != "" {
+				t.Fatal("closed source retained working directory")
+			}
+		})
+	}
+}
+
+func TestWorkingDirectoryIgnoresOtherFieldsAndSessionMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		name, header, tail, want string
+		unavailable              bool
+	}{
+		{"missing", `{"type":"session_meta","cwd":"/outside/top","payload":{"id":"main","progress":{"cwd":"/outside/progress"}}}`, fixtureRequest + "{\"type\":\"event_msg\",\"payload\":{\"cwd\":\"/outside/event\"}}\n", "", false},
+		{"selected first metadata", `{"type":"session_meta","cwd":"/outside/top","payload":{"id":"main","cwd":"/code/side-project"}}`, fixtureRequest, "/code/side-project", false},
+		{"wrong identity", `{"type":"session_meta","payload":{"id":"side","cwd":"/outside/side"}}`, fixtureRequest, "", true},
+		{"wrong first kind", `{"type":"event_msg","payload":{"id":"main","cwd":"/outside/event"}}`, fixtureRequest, "", true},
+		{"injected later metadata", `{"type":"session_meta","payload":{"id":"main","cwd":"/code/side-project"}}`, "{\"type\":\"session_meta\",\"payload\":{\"id\":\"main\",\"cwd\":\"/outside/later\"}}\n", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, path := sourceFixture(t)
+			if err := os.WriteFile(path, []byte(tc.header+"\n"+tc.tail), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(filepath.Dir(path), "rollout-test-side.jsonl"), []byte(`{"type":"session_meta","payload":{"id":"side","cwd":"/outside/side"}}`+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s := New(Config{SessionID: "main", Store: root})
+			defer s.Close()
+			result := s.Read(context.Background())
+			if (result.Batch.Availability == activity.Unavailable) != tc.unavailable || result.WorkingDirectory != tc.want {
+				t.Fatalf("metadata source confused: %s / %q", result.Reason, result.WorkingDirectory)
+			}
+		})
+	}
+}
+
 func TestReadAppendAndClose(t *testing.T) {
 	root, path := sourceFixture(t)
 	s := New(Config{SessionID: "main", Store: root})

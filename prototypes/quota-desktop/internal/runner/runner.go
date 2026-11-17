@@ -35,11 +35,15 @@ type ReadResult struct {
 type boundedOutput struct {
 	buffer   bytes.Buffer
 	exceeded bool
+	limit    int
 }
 
 func (b *boundedOutput) Write(p []byte) (int, error) {
 	n := len(p)
-	const limit = 1 << 20
+	limit := b.limit
+	if limit == 0 {
+		limit = 1 << 20
+	}
 	if len(p) > limit-b.buffer.Len() {
 		p = p[:limit-b.buffer.Len()]
 		b.exceeded = true

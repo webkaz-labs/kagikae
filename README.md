@@ -548,6 +548,7 @@ binary does not imply support for every adapter.
 | `kae ls <target>` | One group: `account`, `pin`, `repo`, `kae` or a tool (a prefix of its name works). `-s <tool>` / `-i <tool> <account>` name the tool's user level explicitly. |
 | `kae ls <target> --current` / `--at N` | Print one place's path: the current one (with `--project`, `--below` or `--home` for a tool, and `--root` for the directory holding `.claude/`/`.codex/`), or the one numbered `N` in `kae ls <target>`. |
 | `kae ls --pins` | Alias of `kae ls pin`: every directory bound with `kae pin` — one row per bound directory or worktree. |
+| `kae quota watch / history / clear --yes` | Collect conditional quota forecasts, read retained statistics, or delete them after stopping the collector. Watch `--json` is an NDJSON stream. |
 | `kae open [<target>]` | Open a place in the file manager (`open` on macOS, `xdg-open` on Linux; without one, print the path): the current place, `--at N`, or `--pick` (the picker), with `kae ls`'s targets and selectors. |
 | `kae cd [<target>]` | Move the shell to a place, chosen as `kae open` chooses (including `--pick`); needs the kae shell function that sourcing `kae completion <shell>` defines. |
 | `kae account rm\|rename` | Delete or rename a captured account. Both refuse while the account is selected by global isolation and print the safe teardown-and-retry sequence; `--force` on removal permits only the active-account case. |
@@ -564,6 +565,37 @@ Commands that return reports support `--json`; completion scripts, interactive
 flows and passthrough child output have their own contracts. See
 [docs/CLI.md](docs/CLI.md) for report schemas and exit codes. The version report
 labels v0.x as `pre_stable`; deterministic output is not a promise of a frozen v1 API.
+
+## Quota collection and forecasts
+
+```bash
+kae quota watch
+# Stop with Ctrl-C and wait for watch to exit before the following commands.
+kae quota history --json
+kae quota clear --yes
+```
+
+Watch makes an initial tick, then checks captured Claude/Codex usage every ten
+minutes using an unexpired saved token. It respects shared cache/backoff, does
+not refresh tokens, and does not switch accounts. `--json` streams one snapshot
+per line; ordinary listings keep their local-first behavior.
+
+"at this pace, about … until the limit" is a conditional estimate from eligible
+responses in the current run, with at least three points spanning twenty minutes
+and a stable reset. A cache replay adds no point. Changes in credentials, scope,
+reset or pace can prevent a number; a successful response does not prove a new
+provider measurement or predict the next burst. At the reported limit, the display prioritizes
+reset information. Restarting watch requires new observations to warm up.
+
+History keeps consumed percentages, client response times and reset information
+with tool/account/window labels for seven days, under private file permissions.
+It contains no credential and does not seed forecasts after restart. Stopping
+alone does not delete history; no process prunes the file while stopped. Stop and
+await watch before clear; a running collector makes clear fail. For the stream,
+unavailable states, retention and deletion limits, see
+[CLI contract](docs/CLI.md#kae-quota-semantics) and
+[quota history](docs/DATA-MODEL.md#quota-history). Native collector integration is
+tracked in [the native management sequence](docs/ROADMAP.md#native-management-sequence).
 
 ## Safety Model
 

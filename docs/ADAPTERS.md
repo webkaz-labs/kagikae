@@ -1565,12 +1565,27 @@ each tool's local record lives and how its adapter parses reset times.
 | codex | newest `sessions/**/*.jsonl` under `CODEX_HOME` | the last `payload.rate_limits` in the file's tail: `primary` / `secondary` with `used_percent`, `window_minutes`, `resets_at`. 300 minutes is `five_hour`; 10080 minutes is `seven_day`. From the file's first line, when it is `session_meta`, `payload.creator_account_id`, used only for the codex veto below; rollouts of 0.154 and earlier have none. |
 
 The shapes are what the parsers accept. They are not a claim that every
-installed build was re-measured. A tool with no row here has no window column.
+installed build was re-measured.
 
-For the Codex network fallback, a positive `reset_after_seconds` becomes an
-absolute reset time using the listing's injected observation time when
-`resets_at` is absent. Local rollout records use their absolute `resets_at`;
-missing or null relative reset values do not supply a countdown.
+For Codex **network** usage responses, reset precedence is a valid legacy
+`resets_at`, then a positive integer `reset_at` within the upstream signed
+32-bit Unix-seconds range, then a positive `reset_after_seconds` relative to the
+caller's injected request time. `reset_at` strings, fractions, millisecond-scale
+values, null and unknown aliases are not guessed or converted. Missing/null
+relative values supply no countdown. This normalization applies only to the
+network decoder: local rollouts keep their existing absolute `resets_at` parsing
+and do not acquire a `reset_at` alias.
+
+The network `reset_at` basis is OpenAI Codex source pinned at
+`35145aba212e923f987ccefaf9086ceba31e3b7c`: its
+[backend client mapping](https://github.com/openai/codex/blob/35145aba212e923f987ccefaf9086ceba31e3b7c/codex-rs/backend-client/src/client.rs#L879)
+copies `snapshot.reset_at` into `resets_at`; the
+[protocol window](https://github.com/openai/codex/blob/35145aba212e923f987ccefaf9086ceba31e3b7c/codex-rs/protocol/src/protocol.rs#L2725)
+defines that field as Unix seconds, and the
+[network snapshot type](https://github.com/openai/codex/blob/35145aba212e923f987ccefaf9086ceba31e3b7c/codex-rs/codex-backend-openapi-models/src/models/rate_limit_window_snapshot.rs#L21)
+uses `i32`. These source semantics are not installed-upstream re-verification.
+The collector requires exact reset continuity; moving relative-only deadlines
+remain unavailable for a forecast ([CLI.md](CLI.md) § Conditional forecasts).
 
 A shared home's file does not name an account. kae keeps it attributed to the
 account that owned that mtime, so a switch does not move the previous account's

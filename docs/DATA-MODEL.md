@@ -23,6 +23,7 @@ vocabulary for `kae`.
 | global-isolated (`use -i` / `run -i`) homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/isolation/global/<tool>/<account>/` (a kae-owned mise fragment points `CLAUDE_CONFIG_DIR` / `CODEX_HOME` here; the real `~/.<tool>` is never touched) |
 | file-backend secrets (opt-in) | `${XDG_DATA_HOME:-~/.local/share}/kagikae/secrets/...` |
 | state | `${XDG_STATE_HOME:-~/.local/state}/kagikae/state.json` |
+| quota history | `${XDG_STATE_HOME:-~/.local/state}/kagikae/quota/history.json` — usage statistics only; see § Quota history |
 | direct installation receipt | state directory `installations/<path-sha256>.json`; previous records under `installations/history/<path-sha256>/<record-sha256>.json` |
 | preservation records (metadata) | `${XDG_STATE_HOME:-~/.local/state}/kagikae/preservations/<id>.json` |
 | backups (metadata) | `${XDG_STATE_HOME:-~/.local/state}/kagikae/backups/<id>.json` |
@@ -419,6 +420,9 @@ records a shared home's current local reading under the outgoing active account
 (one entry per account, so a newer entry of that account is kept); a failure to
 write does not change the exit code, and the file is not under the `state` lock.
 The listing rules are in [CLI.md](CLI.md) § Subscription windows in listings.
+The explicit `kae quota watch` collector also updates the same remote reading
+and failed-request fields; it adds no cache schema field. Cache replay is not
+a history sample ([CLI.md](CLI.md) § kae quota Semantics).
 
 `synced` records, per tool, the account whose private home the **global** mise
 fragment (`~/.config/mise/conf.d/kagikae.toml`) currently points the tool at
@@ -430,6 +434,68 @@ fragment is deleted; an existing symlink is retained with an empty target. The r
 state between `use -i` and `run -i` is always visible. `kae use --auto` reads this
 selection to retain its mode/account; it introduces no additional persisted
 selection field.
+
+## Quota history
+
+`quota/history.json` under the state directory is separate from
+`usage-cache.json`. `kae quota watch` appends only its own successful client
+response points. Each record has tool/account/window context, consumed
+percentage, client response time and reset information:
+
+```json
+{
+  "schema_version": 1,
+  "samples": [{
+    "tool": "claude",
+    "account": "main",
+    "observed_at": "2026-06-11T01:20:00.000000123Z",
+    "window": {"id": "five_hour", "minutes": 300, "used_percent": 30, "resets_at": "2026-06-11T06:00:00Z"}
+  }]
+}
+```
+
+`samples` is `[]` when empty. Sample `observed_at` is UTC RFC3339Nano from the
+client clock after the response body is read; it is not a provider measurement
+timestamp or the listing cache's legacy request-start `observed_at`. The window
+shape is the usage window from [CLI.md](CLI.md) § Subscription windows in listings;
+a zero reset is not a known deadline. History contains no identity, email,
+credential, source path, request value/hash, generation id, active selection or
+global isolated home. It cannot prove that records with the same account label
+belong to one continuous account/reset series.
+
+The file has a 16 MiB read/write cap and compact JSON storage. Oversize input
+or output fails with a fixed safe error; a rejected write keeps the prior file.
+This is a capacity bound, not a guarantee that an unlimited number of accounts
+can retain seven full days. Reads reject malformed samples rather than returning
+their fields: tools must be `claude` or `codex`, account names pass the existing
+file-name validation, and windows have a canonical id/length, a finite consumed
+percentage in 0–100, a valid nonzero observation time and either an unknown reset
+or a valid deadline after that observation. Historical resets may be past the
+current clock; they only need to have been future when observed. Invalid content
+is not echoed in errors. `quota history --json` still uses normal report JSON
+formatting; compact storage does not change that output contract.
+
+Writes prune observations older than seven days and observations after the
+current client clock. Reads filter by the same range. Retention is applied on
+writer ticks and reads; there is no background deletion while the collector is
+stopped. The quota directory is `0700`, the file is `0600`, and writes use a
+same-directory temporary file and atomic rename. History reads reject a symlink
+history file or quota directory; writes and clear reject a symlink quota directory.
+
+The dedicated nonblocking `quota-history.lock` under the existing runtime locks
+directory serializes watch and clear. Watch holds it for its lifetime, without
+holding the shared state lock. A busy writer makes clear fail; stop and await
+watch exit before `kae quota clear --yes`. Clear removes the history file, not
+the listing usage cache. Cancellation is checked after an in-flight response
+and before history writing, and the writer lock prevents a clear from racing
+that response. Forced termination limits are in [SECURITY.md](SECURITY.md)
+§ Quota collection.
+
+History is a statistics view, not persisted forecast input. Every watch process
+starts with an empty live buffer and warms up with new eligible responses. Its
+request-scope comparison lives only in memory; no persistent identity or
+generation identifier joins history across restarts. The common estimator's
+conditions and unavailable states are in [CLI.md](CLI.md) § Conditional forecasts.
 
 ## Backups
 

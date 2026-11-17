@@ -126,13 +126,16 @@ per-operation restart choice before execution. Global isolated switching needs
 its own mode projection; directory pin changes need a machine-readable
 plan/result contract before native mutation integration.
 
-Usage history/forecasting and agent activity remain independent slices. The
-invocation-level `observation` metadata in [CLI.md](CLI.md)
-§ Subscription windows in listings is input provenance, not a completed
-collector or proof of fresh provider measurements. Establish usable sampling,
-account/window continuity and local history before exposing numerical forecasts.
-Actual agent connections need their own defined scope. ACP context usage is not
-subscription capacity, and an active account record is not evidence of a running
+Usage history/forecasting and agent activity remain independent slices. Wire the
+native lifecycle to one [CLI collector](CLI.md#kae-quota-semantics): consume its
+selection and conditional forecast states, stop and await it before clearing,
+and expose collection/history controls. Compare the endpoint estimator against
+actual usage before treating its initial thresholds as settled; synthetic
+fixtures do not establish operational accuracy. Keep cache replay, unknown local
+timing and unavailable continuity distinct from new client responses. Native
+connection and live-provider validation remain separate from the CLI's fake
+clock/HTTP checks. Actual agent connections need their own defined scope. ACP
+context usage is not subscription capacity, and an active account record is not evidence of a running
 session's login. The policy decisions are recorded in the approval sections below.
 
 ### Approval — native prototype dependencies (2026-11-16)

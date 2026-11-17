@@ -78,6 +78,9 @@ kae profile rm <name> [--force]      # delete a profile
 kae profile default [<name>|--clear] # show or set default_profile
 kae status [-f|--full] [--json]      # status report (alias: kae s; same as bare kae)
 kae backup list [--json]             # list switch backups
+kae quota watch [--json]             # collect subscription usage and conditional forecasts
+kae quota history [--json]           # read seven days of usage samples
+kae quota clear --yes [--json]       # delete history after stopping the collector
 kae preservation list [--json]       # list preserved credential records
 kae preservation restore <id>        # put a preserved credential back in its original store
 kae preservation rm <id>             # delete a preserved record, with confirmation
@@ -1855,6 +1858,142 @@ payload bytes; lowering it does not delete existing records. Record and backend
 metadata overhead is outside this logical budget. `backup_keep` controls a different
 history and does not apply here. Stop other sessions using the affected credential
 before relogin or restore; kae's locks do not stop an upstream refresh.
+
+## kae quota Semantics
+
+`kae quota watch [--json]` is an explicit, foreground collector for captured
+accounts. It takes an initial tick, then ticks every ten minutes until interrupted
+or terminated. It uses the existing Claude/Codex usage GET adapters, including
+their unexpired captured access token requirement. Other accounts remain in the
+inventory with `unavailable`; the command does not log in or refresh tokens.
+It neither switches accounts nor starts an agent session.
+
+Unlike a listing, watch does not read local usage files or replay local-origin
+cache entries. A fresh shared **remote** cache entry or a recent failed request
+can delay its GET; its own attempts are also limited to one per account per ten
+minutes. A successful response, even at the same percentage, supplies a point
+timed by the client clock after reading the response. Cache replay supplies no
+point. Existing listings keep their local-first, cache/backoff and Codex-veto
+rules (§ Subscription windows in listings).
+
+The collector compares the actual GET endpoint, Authorization value and, for
+Codex, account header in memory. A missing credential/header, changed request
+scope or disappeared account discards the corresponding live buffer. A renamed
+account starts a new buffer. Matching request fields establish only request-scope
+continuity: they do not prove owner identity or expose a replacement that happens
+between ticks with the same label and request bytes. No request value, hash,
+generation id or persistent identity is added to history or reports.
+
+### Watch stream
+
+Human output is a timestamped stream of usage and conditional forecast states.
+`--json` emits NDJSON: one complete snapshot object per tick, on one line. This
+example is formatted for reading; the actual event is compact:
+
+```json
+{
+  "schema_version": 1,
+  "event": "snapshot",
+  "observed_at": "2026-06-11T01:20:00Z",
+  "selection_state": "known",
+  "global_isolated": [],
+  "accounts": [{
+    "tool": "claude", "account": "main", "active": true, "state": "sampled",
+    "usage": {
+      "source": "cache", "observed_at": "2026-06-11T01:20:00Z",
+      "observation": {"delivery": "remote_response", "time_basis": "client_response", "at": "2026-06-11T01:20:00Z"},
+      "windows": [{"id": "five_hour", "minutes": 300, "used_percent": 30, "resets_at": "2026-06-11T06:00:00Z"}]
+    },
+    "forecasts": [{"id": "five_hour", "minutes": 300, "state": "numeric", "basis": "client_response", "seconds_to_limit": 4200, "resets_at": "2026-06-11T06:00:00Z"}]
+  }]
+}
+```
+
+Accounts keep canonical tool/name order; windows keep listing order. `accounts`
+and each `forecasts` are arrays, including `[]` when empty. `usage` is omitted
+without a reading; otherwise it uses the listing usage object, including its
+legacy `observed_at` meaning. The event's `observed_at` is the client snapshot
+time. New sample times are `usage.observation.at`, UTC RFC3339Nano response
+completion times, not provider measurement timestamps. A replay has
+`cache_replay`/`unknown` and no `at`, even if another invocation fetched it.
+
+Account `state` is `sampled`, `cache_replay`, `cooldown`, `unavailable`,
+`request_failed`, `credential_changed` or `clock_reversed`. It describes this
+collector's outcome, not authentication health or upstream availability in
+general. `sampled` means a successful client response; it does not guarantee a
+new internal provider measurement. `credential_changed` can accompany a new
+first sample or a cache replay, with the previous buffer discarded.
+
+`selection_state` is `known` when the tick loads recorded state successfully;
+a missing `state.json` uses the existing known-empty default.
+Account `active` then describes the shared active selection, and
+`global_isolated` uses status's `{tool, account, home}` shape for global isolated
+selections; known none is `[]`. These are recorded selections, not running-session
+login evidence. A state read/parse failure yields `selection_state: "unknown"`
+and omits both `global_isolated` and every account's `active`; absence must not be
+interpreted as false or none. Selection metadata, identities, credential-health
+classifications and snapshot capture times are not saved in quota history.
+
+A terminal error uses the standard error-report fields (`schema_version`, `ok`,
+`error_code`, `message`) as one compact JSON line, without `event`, followed by a
+nonzero exit. A consumer must accept that object as well as snapshot events.
+SIGINT/SIGTERM cancellation exits normally and does not emit a partial tick.
+
+### Conditional forecasts
+
+`internal/usagelimit` supplies the shared estimator. Its input is only the
+current watch run's own successful responses in an unchanged request scope,
+with the same window id/length and exactly equal reset deadlines. Disk history,
+cache replays and file modification times are not forecast input. A missing
+reset, changed deadline, percentage decrease or backward clock prevents a
+numeric forecast; discontinuities discard the previous live series. Relative
+Codex resets that move with successive requests remain continuity-unknown;
+there is no deadline tolerance or rounding to join them.
+
+The endpoint candidate requires at least three distinct response times spanning
+at least twenty minutes. It uses the nearest earlier endpoint at least twenty
+minutes before the latest response. The endpoint percentage increase divided
+by elapsed time is the pace. A numeric result requires a positive pace, no
+negative adjacent change, and an adjacent-rate spread no greater than that
+endpoint pace. A latest observation fifteen minutes old or older is stale.
+These are initial estimation rules, not a prediction-accuracy guarantee; a new
+burst, stop or acceleration can change the result immediately.
+
+Each forecast carries `id`, optional `minutes`, `state`, `basis` and
+`resets_at`. A zero reset (`0001-01-01T00:00:00Z`) is unknown. `basis` is
+`client_response` when the live buffer contains such a point, otherwise
+`unknown`. Only `numeric` includes `seconds_to_limit`, rounded up to whole
+seconds at estimation time. Human wording is conditional: "at this pace, about
+… until the limit". When `used_percent` is 100, the reached state prioritizes
+the reset countdown.
+
+| Forecast state | Meaning |
+|----------------|---------|
+| `numeric` | Conditional positive-pace estimate reaches the limit before reset |
+| `reached` | Latest usable reading is at 100%; no numeric ETA |
+| `insufficient_history` | Not enough eligible live points/span, including warmup after restart |
+| `flat` | Eligible endpoint usage has no increase |
+| `stale` | Latest point is too old, or the projected crossing has passed without a new point |
+| `missing_reset` | No usable reset deadline |
+| `reset_continuity_unknown` | Deadlines differ or the reported reset has passed |
+| `reset_first` | At the measured pace, reset occurs before or at the projected limit |
+| `unstable` | Percentage/rate changes are invalid, decreasing or too uneven |
+| `clock_reversed` | Response times repeat or move backward, or the client clock moves backward |
+
+`kae quota history [--json]` reads retained statistics; it does not request usage
+or make a forecast. Its schema and retention are in
+[DATA-MODEL.md](DATA-MODEL.md) § Quota history. Each watch restart warms up from
+new responses; saved points cannot establish continuity across runs. Invalid or
+oversize history is rejected with a safe error; the 16 MiB capacity bound can
+stop collection before seven days fill for a sufficiently large account set.
+
+To stop collection, interrupt/terminate watch and wait for it to exit. Then
+`kae quota clear --yes [--json]` removes its history file and reports
+`{"schema_version":1,"ok":true}`. Without `--yes` it is usage error `64`.
+Watch and clear share a dedicated nonblocking writer lock; a running watch makes
+clear fail with `lock_busy`/`4`. Clearing does not stop a process or clear the
+existing listing usage cache. A supervising UI must cancel and await its one
+watch process before clearing; it must not restart that process during deletion.
 
 ## kae companion Semantics
 

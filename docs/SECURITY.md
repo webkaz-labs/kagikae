@@ -262,6 +262,52 @@ child could rotate the live credential unseen — a cached value would be stale.
   and of whose output kae reads at most 1 MiB; `osascript` through `runner.Run`, and
   `open -b` through `runner.Launch`.
 
+## Quota collection
+
+`kae quota watch` is an explicit, foreground subscription-usage collector
+([CLI.md](CLI.md) § kae quota Semantics). It reads captured credentials to build
+the existing usage GET requests at ten-minute ticks, even when a local file
+could answer an ordinary listing. It does not read session transcripts/local
+usage files or connect to a running agent. Fresh shared remote cache and failed
+request backoff delay its network requests; its own attempts are limited to one
+per account per ten minutes. Cache replay adds no observation point.
+
+The request keeps the existing HTTPS host allowlist (`api.anthropic.com` and
+`chatgpt.com`), two-second client timeout, 1 MiB response read cap, no redirects
+and unexpired captured access-token requirement. It does not refresh a token or
+change a credential. Tokens stay in the Authorization header, with Codex's
+existing account header used for that request. Network errors and response bodies
+are not echoed into watch errors.
+
+Only actual endpoint/Authorization/account-header values are retained for
+in-memory request-scope comparison; no hash or opaque identity/generation id is
+written. A fresh secret read cache is scoped to each tick. Missing/changed request
+scope or a disappeared account drops its forecast buffer. Matching request fields
+are not owner identity proof and cannot reveal an unobserved replacement with
+identical fields. A successful response is client-response provenance, not a
+guarantee of a new provider internal measurement. Unknown continuity supplies no
+numeric forecast.
+
+Watch output excludes credential values, private account ids, usage-source paths,
+identities and raw snapshot data. Stream-only selection metadata uses the existing
+status global isolated `{tool, account, home}` shape; that published home path is
+not a usage provenance path. Disk history contains only the statistics/context
+in [DATA-MODEL.md](DATA-MODEL.md) § Quota history, under its private permissions.
+No request ledger, persistent scope anchor or identity key is added.
+History reads/writes enforce the bounded file size and sample validation in that
+contract; malformed fields and oversize contents are not echoed into output.
+
+One writer owns the dedicated quota-history lock. Graceful SIGINT/SIGTERM/context
+cancellation checks the in-flight response before saving, then releases the
+lock on exit. A supervising UI must stop the writer and await exit before clear,
+and must not restart it during deletion. Clear refuses while the writer holds
+the lock, so a slow old response cannot recreate history after an admitted clear.
+Force-killing a writer cannot guarantee which last complete tick reached disk or
+stdout and can leave a private temporary file; atomic rename preserves a complete
+history file. Await process death before clearing or starting a replacement.
+Stopping collection does not itself delete history or run retention without a
+process; use explicit clear for deletion.
+
 ## File Permissions
 
 - `~/.claude/.credentials.json`, `~/.codex/auth.json`,

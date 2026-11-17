@@ -354,3 +354,27 @@ Herdr rows show their supplied session reference, Herdr-reported status, directo
 and observation time; they never become managed thread IDs or Codex approval
 flags. Authentication stays unknown. This is manual observation, not automatic
 monitoring or evidence that an account switch reached the running session.
+
+## Activity timeline and summaries
+
+The [activity timeline work](../../docs/ROADMAP.md#activity-timeline-and-local-summaries)
+owns source activation and acceptance. Show the latest activity compactly and
+expand a session's chronological actions on demand. Group repeated reads and
+searches, but preserve failures, supplied input requests, agent boundaries and
+observation gaps. Keep original event time distinct from collection time.
+Agent-authored progress, observed actions and generated summaries have distinct
+labels; none establishes the running session's authenticated account.
+
+For AI summaries on macOS, prefer the available Apple on-device model through
+Foundation Models. Luna is an explicitly selected alternative, never an
+automatic fallback after a local error. An unavailable model leaves the observed
+timeline usable. Model output does not set execution, completion, approval or
+test-result state. Bound and coalesce requests, skip unchanged inputs and reject
+late results from a superseded session or input generation. Measure the helper
+and shared model-service costs separately; helper RSS is not total model memory.
+
+Use fictional events to establish the projection and summary behavior first.
+Real source selection, permitted content fields, continuous collection and
+retention require their own bounded source contract. The existing manual
+session observers and project-local lifecycle trial remain separate sources;
+this design does not enable transcript reads or server creation.

@@ -236,6 +236,24 @@ results have bounded evidence in [ACCEPTANCE.md](ACCEPTANCE.md) § Native Herdr 
 Context transfer into an already resident app and automatic monitoring remain
 outside this slice; manual metadata does not establish either.
 
+### Activity timeline and local summaries
+
+The [timeline design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries)
+separates observed actions, agent-authored reports and generated descriptions.
+First compare bounded fictional timelines and Japanese Apple-model summaries,
+including failed tests, incomplete commands, parallel agents and observation gaps.
+Keep execution and result states deterministic; schema-valid model text can
+still falsely claim completion. Verify latency, helper resources and the shared
+model-service cost before resident integration. Then establish the exact real
+source, content projection, update trigger and retention contract before live
+activation; the existing observers do not authorize broader reads.
+
+#### Approval — summary model priority (2026-11-17)
+
+> AI要約はmacの場合は標準のモデルが無料で使えるのでそれが第一優先だね。オプションでlunaとか
+
+See [Activity timeline and summaries](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
+
 ### Claude existing-session observation candidate
 
 Evaluate the official [`claude agents --json` interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

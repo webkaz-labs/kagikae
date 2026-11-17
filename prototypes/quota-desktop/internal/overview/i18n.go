@@ -215,6 +215,7 @@ var messages = map[string][2]string{
 	"refreshLive":           {"Read CLI again", "CLI から再取得"},
 	"loading":               {"Refreshing… Previous readings are stale.", "更新中。前回の記録を表示しています。"},
 	"failure":               {"Refresh failed. Previous readings are stale. Retry when ready.", "更新に失敗しました。前回の記録を表示しています。再度お試しください。"},
+	"initialFailure":        {"Account information could not be read. Retry when ready.", "アカウント情報を取得できませんでした。再取得してください。"},
 	"empty":                 {"No accounts in this view.", "表示するアカウントがありません。"},
 	"select":                {"Select an account to inspect its windows.", "アカウントを選んで使用状況を確認できます。"},
 	"unknown":               {"Unknown usage", "使用率不明"},

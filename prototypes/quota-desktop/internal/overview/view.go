@@ -81,7 +81,11 @@ func (a *App) View(c *ui.Context) {
 			ui.Text(c, a.text("partial")).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning)
 		}
 		if a.failed {
-			ui.Text(c, a.text("failure")).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Danger).Role(ui.RoleAlert)
+			key := "failure"
+			if a.cliIntent && !a.live {
+				key = "initialFailure"
+			}
+			ui.Text(c, a.text(key)).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Danger).Role(ui.RoleAlert)
 		}
 		a.quickSwitchStatus(c)
 		a.filters(c)

@@ -248,29 +248,87 @@ func TestOverviewFreshnessUsesActualReading(t *testing.T) {
 }
 
 func TestOverviewInitialFailuresNeverUseDemo(t *testing.T) {
-	for _, payload := range []string{"CANARY", `{"schema_version":1,"accounts":[]}`} {
-		t.Run(payload, func(t *testing.T) {
-			a := testApp()
-			queue := make(chan func(), 2)
-			a.Publish = func(fn func()) { queue <- fn }
-			reader, _ := NewReader("/tmp/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
-				return runner.ReadResult{Stdout: []byte(payload)}, nil
+	for _, test := range []struct {
+		name, payload string
+		failAfterRead bool
+		readDemoFirst bool
+	}{
+		{"first failure", "CANARY", false, false},
+		{"first failure after demo reading", "CANARY", false, true},
+		{"empty success", `{"schema_version":1,"accounts":[]}`, false, false},
+		{"failure after empty success", `{"schema_version":1,"accounts":[]}`, true, false},
+		{"failure after account success", accountJSON, true, false},
+	} {
+		for _, japanese := range []bool{false, true} {
+			name := test.name + "/en"
+			if japanese {
+				name = test.name + "/ja"
+			}
+			t.Run(name, func(t *testing.T) {
+				a := testApp()
+				a.Japanese = japanese
+				queue := make(chan func(), 2)
+				a.Publish = func(fn func()) { queue <- fn }
+				if test.readDemoFirst {
+					a.refresh(false)
+					drainCollection(t, queue, func() bool { return !a.loading })
+					if a.accountObservedAt.IsZero() {
+						t.Fatal("demo reading did not establish its own observation time")
+					}
+				}
+				calls := 0
+				reader, _ := NewReader("/tmp/kae", func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+					calls++
+					if !reflect.DeepEqual(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+						t.Error("unexpected reading", request.Args)
+					}
+					if calls > 1 {
+						return runner.ReadResult{Stdout: []byte("CANARY")}, errors.New("CANARY")
+					}
+					return runner.ReadResult{Stdout: []byte(test.payload)}, nil
+				})
+				a.ConfigureOverview(reader)
+				a.StartOverview()
+				drainCollection(t, queue, func() bool { return !a.loading })
+				wantCalls := 1
+				if test.failAfterRead {
+					before, _ := json.Marshal(a.Accounts)
+					observedAt := a.accountObservedAt
+					a.Now = func() time.Time { return testNow.Add(time.Minute) }
+					a.readForeground(true)
+					drainCollection(t, queue, func() bool { return !a.loading })
+					after, _ := json.Marshal(a.Accounts)
+					if !reflect.DeepEqual(before, after) || a.accountObservedAt != observedAt || !a.live {
+						t.Fatal("failed refresh changed retained CLI data, source or observation time")
+					}
+					wantCalls++
+				}
+				tt := ui.NewTester(a.View, 450, 500)
+				if calls != wantCalls || a.overviewPending || tt.HasText(a.text("demoCompact")) || strings.Contains(strings.Join(tt.Texts(), " "), "CANARY") {
+					t.Fatal(tt.Texts())
+				}
+				failed := test.payload == "CANARY" || test.failAfterRead
+				if a.failed != failed || failed && tt.HasText(a.text("empty")) {
+					t.Fatal("failed reading and successful empty inventory were confused")
+				}
+				if !failed && !tt.HasText(a.text("empty")) {
+					t.Fatal("valid empty shown as failure")
+				}
+				if failed {
+					initial := "Account information could not be read. Retry when ready."
+					if japanese {
+						initial = "アカウント情報を取得できませんでした。再取得してください。"
+					}
+					if tt.HasText(initial) != !test.failAfterRead || tt.HasText(a.text("failure")) != test.failAfterRead {
+						t.Fatal("failure message misrepresented previous CLI results", tt.Texts())
+					}
+					if _, ok := tt.AccessByRole(ui.RoleButton, a.text("refreshLive")); !ok {
+						t.Fatal("existing manual retry is unavailable")
+					}
+				}
+				a.Close()
 			})
-			a.ConfigureOverview(reader)
-			a.StartOverview()
-			drainCollection(t, queue, func() bool { return !a.loading })
-			tt := ui.NewTester(a.View, 450, 500)
-			if len(a.Accounts) != 0 || a.overviewPending || tt.HasText(a.text("demoCompact")) || strings.Contains(strings.Join(tt.Texts(), " "), "CANARY") {
-				t.Fatal(tt.Texts())
-			}
-			if payload == "CANARY" && (!a.failed || tt.HasText(a.text("empty"))) {
-				t.Fatal("failed read shown as empty success")
-			}
-			if payload != "CANARY" && (a.failed || !tt.HasText(a.text("empty"))) {
-				t.Fatal("valid empty shown as failure")
-			}
-			a.Close()
-		})
+		}
 	}
 }
 

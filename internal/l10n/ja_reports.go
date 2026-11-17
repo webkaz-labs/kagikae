@@ -6,6 +6,7 @@ var jaReports = map[string]string{
 	"stale observation": "観測が古いため予測できません",
 	"quota unavailable": "利用枠を確認できません",
 	// quota.go.
+	"snapshot auth: %s":                       "スナップショットの認証: %s",
 	"Would clear quota history":               "利用枠の記録を削除する予定です",
 	"quota history cleared":                   "利用枠の記録を削除しました",
 	"quota history: %d samples":               "利用枠の記録: %d件",

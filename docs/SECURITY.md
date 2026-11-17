@@ -471,6 +471,20 @@ exists. Every limit below governs the credential probe:
   app's n and an isolated daemon). The probe carries no credential; the daemon
   sends its own.
 
+**The restart runs outside the per-tool locks.** The locks serialize kae's own
+read-modify-write of the credential store (§ Mutation Safety Rules); restarting the
+daemon is not part of that read-modify-write, and codex does not take kae's locks,
+so holding them would only turn the restart's seconds into `lock_busy` for other kae
+commands. The restart therefore follows the transaction, after state is saved and
+the locks are released: a restart before the state save would, if the save failed,
+leave the backup restored on disk while the daemon ran the new account. kae never
+kills the restart command (its own child): one still running at its 30 s limit is
+left running and kae stops waiting for it, for the reason [CLI.md](CLI.md) § kae
+use Semantics, step 4, gives. It runs in a session of its own, so the interrupt or
+hangup of kae's terminal does not reach it either. A failed restart does not roll
+the switch back. That is not the mixed-state rule of § Mutation Safety Rules,
+which governs files kae writes; the daemon's memory is not one of them.
+
 ### Existing Codex session observation
 
 `kae sessions codex` is a separate manual connection to one existing real-home
@@ -544,19 +558,6 @@ No raw stdout/stderr/error text, files, titles, process arguments or transcripts
 are retained by the observer. Project only the allowlisted metadata before
 constructing a report. There is no retry, fallback, hook or background polling.
 
-**The restart runs outside the per-tool locks.** The locks serialize kae's own
-read-modify-write of the credential store (§ Mutation Safety Rules); restarting the
-daemon is not part of that read-modify-write, and codex does not take kae's locks,
-so holding them would only turn the restart's seconds into `lock_busy` for other kae
-commands. The restart therefore follows the transaction, after state is saved and
-the locks are released: a restart before the state save would, if the save failed,
-leave the backup restored on disk while the daemon ran the new account. kae never
-kills the restart command (its own child): one still running at its 30 s limit is
-left running and kae stops waiting for it, for the reason [CLI.md](CLI.md) § kae
-use Semantics, step 4, gives. It runs in a session of its own, so the interrupt or
-hangup of kae's terminal does not reach it either. A failed restart does not roll
-the switch back. That is not the mixed-state rule of § Mutation Safety Rules,
-which governs files kae writes; the daemon's memory is not one of them.
 
 ## Isolation Safety
 

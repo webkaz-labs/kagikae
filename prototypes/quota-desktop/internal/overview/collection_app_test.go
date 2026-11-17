@@ -273,32 +273,68 @@ func TestForecastSyntheticViews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	snapshot.Accounts[0].Usage.Windows = append(snapshot.Accounts[0].Usage.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 70, ResetsAt: snapshot.ObservedAt.Add(24 * time.Hour)})
+	snapshot.Accounts[0].Forecasts = append(snapshot.Accounts[0].Forecasts, Forecast{ID: "seven_day", Minutes: 10080, State: "insufficient_history"})
 	for _, ja := range []bool{false, true} {
-		for _, dark := range []bool{false, true} {
-			for _, width := range []int{450, 360} {
-				name := fmt.Sprintf("ja-%t-dark-%t-width-%d", ja, dark, width)
-				t.Run(name, func(t *testing.T) {
-					a := testApp()
-					a.Japanese = ja
-					a.Now = func() time.Time { return snapshot.ObservedAt }
-					a.applyQuota(snapshot)
-					a.collectionState = "collecting"
-					a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "side", Credential: "stale", Usage: &Reading{Source: "cache", ObservedAt: snapshot.ObservedAt, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: snapshot.ObservedAt.Add(time.Hour)}}}}, Account{Tool: "cursor", Name: "main"})
-					tt := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Dark: dark})
-					if !tt.HasText("5h · "+a.text("limitEstimate")+" ~1h") || !tt.HasText(a.text("resetHeading")) {
-						t.Fatal("forecast/reset heading missing")
-					}
-					if tt.HasText(a.text("forecast_insufficient_history")) {
-						t.Fatal("dedicated forecast row appeared in list")
-					}
-					for _, key := range []string{"authExpiring", "authStale", "authUnknown"} {
-						if !tt.HasText(a.text(key)) {
-							t.Fatal("saved authentication badge missing", key)
-						}
-					}
-					writeTestPNG(t, os.Getenv("KAE_FORECAST_SYNTHETIC_RENDERS"), name, tt.Image())
-				})
+		for _, appearance := range []struct {
+			dark  bool
+			width int
+			prefs ui.Preferences
+		}{
+			{dark: false, width: 450},
+			{dark: true, width: 450},
+			{dark: false, width: 360},
+			{dark: true, width: 360},
+			{dark: false, width: 360, prefs: ui.Preferences{TextScale: 1.5, HighContrast: true}},
+		} {
+			name := fmt.Sprintf("ja-%t-dark-%t-width-%d", ja, appearance.dark, appearance.width)
+			if appearance.prefs.HighContrast {
+				name += "-large-highcontrast"
 			}
+			t.Run(name, func(t *testing.T) {
+				a := testApp()
+				a.Japanese = ja
+				a.Now = func() time.Time { return snapshot.ObservedAt }
+				a.applyQuota(snapshot)
+				a.collectionState = "collecting"
+				reached := a.Accounts[0]
+				reached.Tool, reached.Name, reached.Credential, reached.Active = "codex", "side", "stale", false
+				usage := *reached.Usage
+				usage.Windows = append([]Window(nil), usage.Windows[:1]...)
+				usage.Windows[0].Used = 100
+				reached.Usage = &usage
+				a.Accounts = append(a.Accounts, reached, Account{Tool: "cursor", Name: "main"})
+				tt := ui.NewTesterWith(a.View, appearance.width, 500, ui.TesterOptions{Dark: appearance.dark, Preferences: appearance.prefs})
+				estimate := a.text("limitEstimate") + " ~1h"
+				badge, found := tt.Find(estimate)
+				if !found || badge.X < 0 || badge.X+badge.W > float32(appearance.width) || !tt.HasText(a.text("resetHeading")) {
+					t.Fatal("forecast/reset heading missing")
+				}
+				if tt.HasText(a.text("forecast_insufficient_history")) {
+					t.Fatal("dedicated forecast row appeared in list")
+				}
+				account, ok := tt.AccessByRole(ui.RoleButton, "claude / main")
+				if !ok || !strings.Contains(account.Description, "5h "+estimate) || strings.Contains(account.Description, "7d "+a.text("limitEstimate")) || !strings.Contains(account.Description, a.text("conditionalPace")) || !strings.Contains(account.Description, a.text("reset")) {
+					t.Fatal("account accessibility forecast/reset evidence missing", account.Description)
+				}
+				limit, ok := tt.AccessByRole(ui.RoleButton, "codex / side")
+				if !ok || strings.Contains(limit.Description, a.text("limitEstimate")) || !strings.Contains(limit.Description, "100%") || !strings.Contains(limit.Description, a.text("reset")) {
+					t.Fatal("reached account accessibility invented ETA or lost reset", limit.Description)
+				}
+
+				for _, key := range []string{"authExpiring", "authStale", "authUnknown"} {
+					if !tt.HasText(a.text(key)) {
+						t.Fatal("saved authentication badge missing", key)
+					}
+				}
+				writeTestPNG(t, os.Getenv("KAE_FORECAST_SYNTHETIC_RENDERS"), name, tt.Image())
+				if err := tt.Click("claude / main"); err != nil {
+					t.Fatal(err)
+				}
+				if !tt.HasText(a.text("forecast_insufficient_history")) || !tt.HasText(a.text("conditionalPace")) {
+					t.Fatal("forecast reason or condition missing from detail")
+				}
+			})
 		}
 	}
 }

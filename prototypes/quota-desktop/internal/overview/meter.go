@@ -66,16 +66,22 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 					header.Gap(t.Space(.5))
 				}
 				header.Children(func() {
-					heading := windowName(w)
 					if estimate := a.numericForecast(row, w, now); estimate != "" {
-						heading += " · " + estimate
+						ui.Text(c, windowName(w)).FontSize(t.Rem(.68)).TextColor(t.TextMuted)
+						background := t.Accent.Alpha(.12)
+						if c.Preferences().HighContrast {
+							background = t.SurfaceHover
+						}
+						ui.Text(c, estimate).Grow(1).Bold().FontSize(t.Rem(.82)).Padding(1, 3).Radius(3).TextColor(t.Text).Background(background).Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
+					} else {
+						heading := windowName(w)
+						size := t.Rem(.8)
+						if w.Used >= 100 {
+							heading += " " + a.text("resetHeading")
+							size = t.Rem(.75)
+						}
+						ui.Text(c, heading).Grow(1).FontSize(size)
 					}
-					size := t.Rem(.8)
-					if w.Used >= 100 {
-						heading += " " + a.text("resetHeading")
-						size = t.Rem(.75)
-					}
-					ui.Text(c, heading).Grow(1).FontSize(size)
 					if old && w.Used < 100 {
 						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).Shrink(0).TextColor(t.TextMuted).Description(a.text("stale"))
 					}

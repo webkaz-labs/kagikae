@@ -177,8 +177,16 @@ func (a *App) list(c *ui.Context, now time.Time) {
 			if badge := a.authBadge(row); badge != "" {
 				description += " · " + badge
 			}
+			hasForecast := false
 			for _, window := range currentWindows(row, now) {
 				description += " · " + windowName(window) + " " + a.resetDescription(window, now, a.readingStale(row, now))
+				if estimate := a.numericForecast(row, window, now); estimate != "" {
+					description += " · " + windowName(window) + " " + estimate
+					hasForecast = true
+				}
+			}
+			if hasForecast {
+				description += " · " + a.text("conditionalPace")
 			}
 			if previous := a.previousDescription(row, now); previous != "" {
 				description += " · " + previous

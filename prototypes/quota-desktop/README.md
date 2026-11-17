@@ -18,6 +18,16 @@ go mod verify
 go build -o /tmp/kagikae-quota-desktop .
 ```
 
+For an optional smaller executable, keep a separate copy:
+
+```sh
+go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
+```
+
+This omits the symbol table and DWARF debugging data; use the normal build above
+for debugging. The [bounded size comparison](../../docs/ACCEPTANCE.md#native-executable-size-and-resident-memory-2026-11-18)
+measures file size and one fictional render, not RAM or startup time.
+
 Startup adds a menu-bar/tray icon without opening a window. Click it to open
 the compact 450×500 account panel; on Linux, use its Open menu item. The
 default screen uses synthetic `main`/`side` accounts. It makes no account or
@@ -305,6 +315,16 @@ by [../../scripts/smoke-env.sh](../../scripts/smoke-env.sh).
 ## 日本語
 
 MyGo v0.9.2のネイティブUIを使う、独立したGoモジュールの試作です。
+小さい実行ファイルが必要なら、このディレクトリで別のコピーを作れます。
+
+```sh
+go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
+```
+
+シンボルテーブルとDWARFのデバッグ情報を省くため、デバッグには冒頭の通常ビルドを使います。
+[限定したサイズ比較](../../docs/ACCEPTANCE.md#native-executable-size-and-resident-memory-2026-11-18)は
+ファイルサイズと架空の画面1枚を測ったもので、メモリ使用量や起動時間の改善を示しません。
+
 通常起動ではメニューバーにアイコンだけを追加します。クリックすると450×500の
 パネルに架空の`main`/`side`を表示します。Linuxではトレイの「概要を開く」を
 使います。`KAE_LANG=ja go run .`で

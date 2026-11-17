@@ -132,6 +132,34 @@ replacement. Process metadata confirmed one new app and its owned CLI child;
 the inspected launch log was empty. This verifies launch ownership, not panel
 visibility, live switching, timeline rollout or forecast accuracy.
 
+### Native executable size and resident memory (2026-11-18)
+
+An isolated same-source build comparison used `9beb3d4`, Go 1.27.4 and MyGo
+v0.9.2, retaining the same `-buildvcs=false` and injected package identifier.
+Adding `-trimpath` and linker `-s -w` reduced the executable from 16,777,378 to
+11,491,442 bytes (31.5%). Both binaries produced byte-identical PNGs for one
+Japanese fictional 450×500 overview. This establishes file size and that render
+only; native interaction equivalence, RAM, startup, signing and packaging were
+not measured. The normal build remains the debugging option. A same-source
+repeat producing no file-size reduction would overturn the size benefit; a
+changed PNG for this fixture would overturn its render-equivalence result.
+
+A separate single sample of the already running `35efc39` resident app and its
+owned `a323c1d` CLI used Darwin `proc_pid_rusage` with `rusage_info_v4`, after
+checking exact executable paths (2026-11-17 22:05:51 UTC):
+
+| Owned process | Resident bytes | Physical-footprint bytes |
+|---|---:|---:|
+| Native app | 32,718,848 | 24,839,320 |
+| CLI child | 21,233,664 | 18,563,768 |
+
+A separate `ps` snapshot reported RSS of 31,840 and 20,656 KiB respectively.
+These are different metrics and sampling instants, not an Activity Monitor
+memory equivalence or a causal before/after reduction. Foreground panel use,
+startup peak and shared/GPU/service cost were not measured; another sample can
+change these values. This resident sample is separate from the executable-size
+trial and does not establish a RAM benefit from the smaller build.
+
 ### Compact management and credential dates (2026-11-18)
 
 The management change adopted as `c1764d6` was compared with 20 fictional
@@ -352,6 +380,19 @@ passing. Callback invocation and SDK Window.Close do not establish actual
 button/key input, return focus, visual/AX, tray, hide or Apply-boundary acceptance;
 those rollout checks remain open.
 
+On 2026-11-18, a separate isolated native hide/focus harness used base
+`9beb3d4` with an external entrypoint and two added harness/observation files;
+all other original module files matched that base. Its signed binary SHA-256 was
+`a6dfbc5a22e3407ffc02c63843ff5fb5c0390edb7637be2737eccecacaf4cace`.
+Seventeen observations passed, including reuse of one owner/window, completed
+fixture reads before disposal, SDK Hide clearing controller retention, fresh
+reopen, Return restoring overview before disposal, and Quit clearing all owners
+with no SDK windows left. Native focus-away, repeated-open focus and return-focus
+checks failed; the overall run failed with exit 1. This is SDK callback and
+controller-retention evidence, not physical input, visual/AX/tray acceptance,
+direct source/file-descriptor closure, in-flight cancellation/drain or the Apply
+boundary. Native focus and resident rollout acceptance remain open.
+
 The `33963f3` header probe was compared against its `739522e` baseline on an
 Apple M4 using Go 1.27.4, one benchmark worker and a reported 30-iteration
 pass per subcase, plus Go's initial probe. Fixtures were synthetic, filesystem caches uncontrolled, and compile
@@ -402,6 +443,12 @@ startup or service request has no side effects. Current-task coverage, root
 confinement, freshness and authentication remain unverified. The
 [Claude existing-session observation candidate](ROADMAP.md#claude-existing-session-observation-candidate)
 still requires isolated side-effect and coverage checks before live activation.
+
+A separate confinement-helper controls preflight stopped with helper SIGABRT
+(exit -6; parent runner exit 1). Its controls did not pass and Claude CLI was
+not executed. Empty stdout/stderr does not establish whether `main` or any
+particular control ran, and no cause for the abort is established. This result
+does not establish confinement, session coverage, freshness or authentication.
 
 ## codex resident processes — local acceptance (2026-10-06)
 

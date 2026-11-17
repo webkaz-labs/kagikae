@@ -293,8 +293,9 @@ Supported integrations must establish what existing-session state they can
 observe before presenting it. Session context usage stays separate from
 subscription quota and credential health.
 
-The Codex management section has a separate explicit manual session-read action,
-using fixed `kae sessions codex --json`. Opening the window, selecting an account,
+The Codex management section has an in-memory source selector, defaulting to the
+managed server, and a separate explicit manual session-read action. The managed
+source uses fixed `kae sessions codex --json`. Opening the window, selecting an account,
 changing the project, reading other management information and quota ticks do not
 invoke it. Disable concurrent session reads and reads during switch Apply or
 collection drain. Initialization may cause upstream network access or login
@@ -313,3 +314,21 @@ refresh only with their original time and an explicit stale/failed indication.
 Do not persist results or use them in quota forecasts. Cancel/invalidate pending
 reads on Apply, Demo and Close; reject superseded callbacks. Worker completion
 must not wait for the UI publisher while Close waits for worker completion.
+
+Selecting Herdr performs no read. Its explicit action uses fixed
+`kae sessions codex --source herdr --json` and a separate strict decoder for the
+CLI's current-caller report. Capture the launching process's expected session ID
+once; require the returned reference to match it. Reuse genuine inherited caller
+context only, with no caller transfer into an existing resident app. A normal
+desktop launch without that context shows an unavailable-context notice; it does
+not discover another pane or fall back to the managed server. The CLI owns full
+context, socket and ownership validation. A direct executable launch from the
+exact task is the bounded positive path under
+[the source integration work](../../docs/ROADMAP.md#explicit-herdr-current-pane-source).
+
+Changing source invalidates pending reads and clears the previous source's rows.
+Failed refresh retention is limited to the same source and launching context.
+Herdr rows show their supplied session reference, Herdr-reported status, directory
+and observation time; they never become managed thread IDs or Codex approval
+flags. Authentication stays unknown. This is manual observation, not automatic
+monitoring or evidence that an account switch reached the running session.

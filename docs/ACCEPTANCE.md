@@ -34,6 +34,30 @@ renders cover the manual action, bounds and retained stale data. A positive
 live-server read and an actual native manual-action interaction have not been
 established by this run; synthetic results do not settle them.
 
+### Herdr current-pane metadata
+
+With the kagikae checkout based on `8632295`, installed Herdr 0.9.5 reported
+Codex in the caller's current pane, `working`, a matching current session ID
+and the repository working directory. These are Herdr observations, not Codex
+server activity or authentication. No conversation or terminal contents were read.
+A scoped inspection of that foreground Codex process found connected unnamed Unix
+peers but no filesystem endpoint to attach to; this does not establish that
+external attachment is impossible. This run did not add a Herdr source to kae.
+
+## Native menu-bar launch — bounded local acceptance (2026-11-17)
+
+The native prototype and CLI were built from `73401b0` on macOS. The previous
+preview accepted a normal quit, and its owned CLI child exited. The updated
+bundle passed ad-hoc signature verification and was launched without `--window`,
+with the exact-candidate CLI supplied through `--kae-binary`. Process metadata
+confirmed one matching app and its owned CLI child running. No account-switch
+preview, Apply or client/server restart was invoked by the agent.
+
+OS automation returned hidden, inaccessible menu-bar-sized windows for that app.
+The app was left running; actual panel opening, native popup/keyboard interaction
+and live switching remain unverified. Synthetic interaction/renders and the full
+native race tests do not close those acceptance items.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

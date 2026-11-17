@@ -3,6 +3,22 @@ package l10n
 // jaReports renders the human reports on stdout: tables, headers and summaries.
 // Keys are grouped by source file.
 var jaReports = map[string]string{
+	"available": "確認済み",
+	"unknown":   "不明",
+	"codex sessions (real-home managed server), observed %s: %s; actual login: unknown": "codex セッション（実ホームの管理サーバー）、確認時刻 %s: %s。実際のログイン: 不明",
+	"session ID: %s":                  "セッションID: %s",
+	"session active":                  "処理中",
+	"waiting for approval":            "承認待ち",
+	"waiting for user input":          "入力待ち",
+	"partial observation":             "一部のみ確認",
+	"session observation unsupported": "セッションの確認に未対応",
+	"session observation unavailable": "セッションを確認できません",
+	"session observation truncated":   "セッションの確認を上限で打ち切りました",
+	"no loaded sessions observed":     "読み込み済みセッションはありません",
+	"idle":                            "待機中",
+	"not loaded":                      "未読み込み",
+	"system error":                    "システムエラー",
+
 	"stale observation": "観測が古いため予測できません",
 	"quota unavailable": "利用枠を確認できません",
 	// quota.go.

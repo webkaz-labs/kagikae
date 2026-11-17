@@ -1,0 +1,371 @@
+package overview
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+const sessionsJSON = `{"schema_version":1,"tool":"codex","source":"managed_server","scope":"real_home_managed","state":"available","observed_at":"2026-11-17T01:02:03.123456789Z","actual_auth":"unknown","truncated":false,"sessions":[{"thread_id":"thread-main","session_id":"session-side","status":"active","active_flags":["waiting_on_approval"],"cwd":"/fixture/side-project"},{"thread_id":"thread-alt","status":"not_loaded","active_flags":[]}]}`
+
+func sessionApp(t *testing.T, run runner.ReadRun) *App {
+	t.Helper()
+	a := testApp()
+	a.live = true
+	a.ManagementAccount = "codex/main"
+	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), run)
+	return a
+}
+
+func TestSessionReaderBoundary(t *testing.T) {
+	reader, _ := NewReader(filepath.Join(t.TempDir(), "kae"), nil)
+	if reader != nil {
+		t.Fatal("nil runner accepted")
+	}
+	rows := make([]string, 31)
+	for i := range rows {
+		rows[i] = fmt.Sprintf(`{"thread_id":"thread-extra-%d","status":"idle","active_flags":[]}`, i)
+	}
+	fixtureRows := sessionsJSON[strings.Index(sessionsJSON, `[{"thread_id"`)+1 : len(sessionsJSON)-2]
+	maxRows := strings.Replace(sessionsJSON, fixtureRows, fixtureRows+","+strings.Join(rows[:30], ","), 1)
+	excessRows := strings.Replace(sessionsJSON, fixtureRows, fixtureRows+","+strings.Join(rows, ","), 1)
+	for _, test := range []struct {
+		name, raw, state string
+		warning, failure bool
+	}{
+		{"available", sessionsJSON, "available", false, false},
+		{"warning", sessionsJSON, "partial", true, false},
+		{"partial", strings.Replace(sessionsJSON, `"available"`, `"partial"`, 1), "partial", false, false},
+		{"max rows", maxRows, "available", false, false},
+		{"excess rows", excessRows, "", false, false},
+		{"truncated partial", strings.Replace(strings.Replace(sessionsJSON, `"available"`, `"partial"`, 1), `"truncated":false`, `"truncated":true`, 1), "partial", false, false},
+		{"truncated available", strings.Replace(sessionsJSON, `"truncated":false`, `"truncated":true`, 1), "", false, false},
+		{"empty", strings.Replace(sessionsJSON, sessionsJSON[strings.Index(sessionsJSON, `[{"thread_id"`):len(sessionsJSON)-1], `[]`, 1), "available", false, false},
+		{"unavailable", `{"schema_version":1,"tool":"codex","source":"managed_server","scope":"real_home_managed","state":"unavailable","observed_at":"2026-11-17T01:02:03Z","actual_auth":"unknown","truncated":false,"sessions":[]}`, "unavailable", false, false},
+		{"unsupported", `{"schema_version":1,"tool":"codex","source":"managed_server","scope":"real_home_managed","state":"unsupported","observed_at":"2026-11-17T01:02:03Z","actual_auth":"unknown","truncated":false,"sessions":[]}`, "unsupported", false, false},
+		{"exit", sessionsJSON, "", false, true},
+		{"unknown field", strings.Replace(sessionsJSON, `"tool":"codex"`, `"tool":"codex","token":"CANARY"`, 1), "", false, false},
+		{"unknown nested field", strings.Replace(sessionsJSON, `"thread_id":"thread-main"`, `"thread_id":"thread-main","prompt":"CANARY"`, 1), "", false, false},
+		{"schema", strings.Replace(sessionsJSON, `"schema_version":1`, `"schema_version":2`, 1), "", false, false},
+		{"scope", strings.Replace(sessionsJSON, `"real_home_managed"`, `"other_server"`, 1), "", false, false},
+		{"auth", strings.Replace(sessionsJSON, `"unknown"`, `"main"`, 1), "", false, false},
+		{"missing bool", strings.Replace(sessionsJSON, `"truncated":false,`, ``, 1), "", false, false},
+		{"zero time", strings.Replace(sessionsJSON, `2026-11-17T01:02:03.123456789Z`, `0001-01-01T00:00:00Z`, 1), "", false, false},
+		{"bad time", strings.Replace(sessionsJSON, `2026-11-17T01:02:03.123456789Z`, `CANARY`, 1), "", false, false},
+		{"id injection", strings.Replace(sessionsJSON, `thread-main`, `thread/main`, 1), "", false, false},
+		{"id bound", strings.Replace(sessionsJSON, `thread-main`, strings.Repeat("a", 129), 1), "", false, false},
+		{"session id", strings.Replace(sessionsJSON, `session-side`, `CANARY\n`, 1), "", false, false},
+		{"cwd", strings.Replace(sessionsJSON, `/fixture/side-project`, `/fixture/../CANARY`, 1), "", false, false},
+		{"status", strings.Replace(sessionsJSON, `"active"`, `"CANARY"`, 1), "", false, false},
+		{"flag", strings.Replace(sessionsJSON, `waiting_on_approval`, `CANARY`, 1), "", false, false},
+		{"idle flags", strings.Replace(sessionsJSON, `"status":"active"`, `"status":"idle"`, 1), "", false, false},
+		{"not loaded flags", strings.Replace(sessionsJSON, `"status":"active"`, `"status":"not_loaded"`, 1), "", false, false},
+		{"system error flags", strings.Replace(sessionsJSON, `"status":"active"`, `"status":"system_error"`, 1), "", false, false},
+		{"unknown status flags", strings.Replace(sessionsJSON, `"status":"active"`, `"status":"unknown"`, 1), "", false, false},
+		{"missing flags", strings.Replace(sessionsJSON, `,"active_flags":[]`, ``, 1), "", false, false},
+		{"invalid utf8", strings.Replace(sessionsJSON, `/fixture/side-project`, "/fixture/\xff", 1), "", false, false},
+		{"null sessions", strings.Replace(sessionsJSON, sessionsJSON[strings.Index(sessionsJSON, `[{"thread_id"`):len(sessionsJSON)-1], `null`, 1), "", false, false},
+		{"trailing", sessionsJSON + ` {"CANARY":true}`, "", false, false},
+		{"over bound", strings.Repeat("x", (1<<20)+1), "", false, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			calls := 0
+			binary := filepath.Join(t.TempDir(), "kae")
+			r, _ := NewReader(binary, func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				calls++
+				deadline, ok := ctx.Deadline()
+				if !ok || time.Until(deadline) > 5*time.Second || !reflect.DeepEqual(req, runner.ReadRequest{Binary: binary, Dir: filepath.Dir(binary), Args: []string{"sessions", "codex", "--json"}}) {
+					t.Error("unbounded or nonfixed session request", req)
+				}
+				if test.failure {
+					return runner.ReadResult{Stdout: []byte(test.raw), ExitCode: 1}, errors.New("CANARY")
+				}
+				return runner.ReadResult{Stdout: []byte(test.raw), Warning: test.warning}, nil
+			})
+			got, err := r.sessions(context.Background())
+			if calls != 1 || got.State != test.state || (err != nil) != (test.state == "") || err != nil && strings.Contains(err.Error(), "CANARY") {
+				t.Fatalf("state=%q error=%v calls=%d", got.State, err, calls)
+			}
+			if len(got.Sessions) > 0 && (got.Sessions[0].ThreadID == *got.Sessions[0].SessionID || got.Sessions[1].SessionID != nil) {
+				t.Fatal("thread and session IDs conflated or synthesized")
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			if _, err := r.sessions(ctx); err == nil || calls != 1 {
+				t.Fatal("canceled read invoked runner")
+			}
+		})
+	}
+}
+
+func TestSessionsExplicitReadAndRetention(t *testing.T) {
+	updates := make(chan func(), 4)
+	calls := 0
+	fail := false
+	a := sessionApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if len(req.Args) > 0 && req.Args[0] == "sessions" {
+			calls++
+			if fail {
+				return runner.ReadResult{}, errors.New("CANARY")
+			}
+			return runner.ReadResult{Stdout: []byte(sessionsJSON)}, nil
+		}
+		return runner.ReadResult{}, errRead
+	})
+	a.Publish = func(fn func()) { updates <- fn }
+	prefs := CollectionPreferences{Path: filepath.Join(t.TempDir(), "collection.json")}
+	if err := prefs.Save(true); err != nil {
+		t.Fatal(err)
+	}
+	a.collectionPrefs = prefs
+	a.requestManagement()
+	a.SetManagementAccount("codex/side")
+	a.setProject(filepath.Join(t.TempDir(), "project"))
+	a.setManagementTool("claude")
+	a.setManagementTool("codex")
+	a.applyQuota(quotaSnapshot{ObservedAt: testNow})
+	a.readManagement()
+	receiveUpdate(t, updates)()
+	if calls != 0 {
+		t.Fatal("opening, selections, quota snapshot or standard management connected sessions")
+	}
+	a.readSessions()
+	a.readSessions()
+	receiveUpdate(t, updates)()
+	if calls != 1 || a.sessions == nil || a.sessionStale || a.sessions.Sessions[0].ThreadID != "thread-main" {
+		t.Fatal("explicit read failed or duplicated")
+	}
+	original := a.sessions
+	fail = true
+	a.readSessions()
+	if !a.sessionStale {
+		t.Fatal("loading presented retained observations as fresh")
+	}
+	receiveUpdate(t, updates)()
+	if a.sessions != original || !a.sessionStale || a.sessionState != "unavailable" || a.sessionLoading {
+		t.Fatal("failed read replaced successful snapshot or lost stale/error state")
+	}
+	data, err := os.ReadFile(prefs.Path)
+	if err != nil || string(data) != "{\"enabled\":true}\n" {
+		t.Fatal("session/auth metadata changed persisted collection preference", err)
+	}
+	for _, blocked := range []string{"apply", "drain", "tool", "demo", "closed"} {
+		a.switchApplying = blocked == "apply"
+		a.collectionBusy = blocked == "drain"
+		a.ManagementTool = "codex"
+		if blocked == "tool" {
+			a.ManagementTool = "claude"
+		}
+		a.live, a.managementCLI = blocked != "demo", false
+		a.closed = blocked == "closed"
+		a.readSessions()
+		if a.sessionLoading {
+			t.Fatal("blocked session request started", blocked)
+		}
+	}
+}
+
+func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
+	for _, change := range []string{"account", "project", "tool", "demo", "close", "apply"} {
+		t.Run(change, func(t *testing.T) {
+			updates := make(chan func(), 4)
+			a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(sessionsJSON)}, nil
+			})
+			a.Publish = func(fn func()) { updates <- fn }
+			a.readSessions()
+			late := receiveUpdate(t, updates)
+			switch change {
+			case "account":
+				a.SetManagementAccount("codex/side")
+			case "project":
+				a.setProject(t.TempDir())
+			case "tool":
+				a.setManagementTool("claude")
+			case "demo":
+				a.refresh(false)
+				receiveUpdate(t, updates)()
+			case "close":
+				a.Close()
+			case "apply":
+				a.Switcher, _ = NewSwitcher(a.Reader.binary, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+					return runner.ReadResult{}, errRead
+				})
+				target, _ := a.switchTarget()
+				a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
+				a.applySwitch()
+				receiveUpdate(t, updates)()
+			}
+			late()
+			if a.sessions != nil || a.sessionLoading {
+				t.Fatal("late callback crossed request/source/Apply/Close generation")
+			}
+		})
+	}
+}
+
+func TestSessionCloseDrainsBeforeSynchronousPublisher(t *testing.T) {
+	started, finished, published := make(chan struct{}), make(chan struct{}), make(chan func())
+	a := sessionApp(t, func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+		close(started)
+		<-ctx.Done()
+		close(finished)
+		return runner.ReadResult{}, ctx.Err()
+	})
+	a.Publish = func(fn func()) { published <- fn }
+	a.readSessions()
+	<-started
+	closed := make(chan struct{})
+	go func() { a.Close(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("Close waited for synchronous publisher")
+	}
+	select {
+	case <-finished:
+	default:
+		t.Fatal("Close returned before session IO drained")
+	}
+	receiveUpdate(t, published)()
+	if a.sessions != nil {
+		t.Fatal("closed callback changed observation")
+	}
+}
+
+func TestSessionApplyWaitsForCanceledReadIO(t *testing.T) {
+	started, canceled, release, applied := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	updates := make(chan func(), 4)
+	a := sessionApp(t, func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+		close(started)
+		<-ctx.Done()
+		close(canceled)
+		<-release
+		return runner.ReadResult{}, ctx.Err()
+	})
+	a.Publish = func(fn func()) { updates <- fn }
+	a.Switcher, _ = NewSwitcher(a.Reader.binary, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		close(applied)
+		return runner.ReadResult{}, errRead
+	})
+	a.readSessions()
+	waitSignal(t, started, "session read did not start")
+	target, _ := a.switchTarget()
+	a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
+	a.applySwitch()
+	waitSignal(t, canceled, "Apply did not cancel session read")
+	select {
+	case <-applied:
+		t.Fatal("Apply ran before session IO drained")
+	default:
+	}
+	a.readSessions()
+	if !a.switchApplying || !a.sessionRequestBusy() || a.sessionLoading {
+		t.Fatal("draining session read allowed a second request or canceled Apply")
+	}
+	close(release)
+	waitSignal(t, applied, "Apply did not run after session IO drained")
+	receiveUpdate(t, updates)()
+	receiveUpdate(t, updates)()
+	if a.switchApplying || a.sessions != nil {
+		t.Fatal("late canceled read crossed Apply or blocked terminal result")
+	}
+}
+
+func TestSessionEmptyAndFailedObservationsStayDistinct(t *testing.T) {
+	for _, state := range []string{"available", "partial", "unavailable", "unsupported"} {
+		t.Run(state, func(t *testing.T) {
+			raw := fmt.Sprintf(`{"schema_version":1,"tool":"codex","source":"managed_server","scope":"real_home_managed","state":%q,"observed_at":"2026-11-17T01:02:03Z","actual_auth":"unknown","truncated":false,"sessions":[]}`, state)
+			a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(raw)}, nil
+			})
+			updates := make(chan func(), 1)
+			a.Publish = func(fn func()) { updates <- fn }
+			a.readSessions()
+			receiveUpdate(t, updates)()
+			tt := ui.NewTester(a.ManagementView, 450, 1800)
+			if !tt.HasText(a.text("sessions:"+state)) || tt.HasText(a.text("sessionsEmpty")) != (state == "available") {
+				t.Fatal("unavailable/partial/unsupported was presented as no sessions", tt.Texts())
+			}
+			if state == "unavailable" || state == "unsupported" {
+				original := &sessionReport{ObservedAt: testNow, State: "available", Truncated: new(bool), Sessions: []sessionRow{{ThreadID: "thread-main", Status: "idle", ActiveFlags: []string{}}}}
+				a.sessions = original
+				a.readSessions()
+				receiveUpdate(t, updates)()
+				if a.sessions != original || !a.sessionStale || a.sessionState != state {
+					t.Fatal("unavailable/unsupported erased original successful observation")
+				}
+			}
+			a.setManagementTool("claude")
+			tt.Frame()
+			if tt.HasText(a.text("sessionsTitle")) {
+				t.Fatal("Codex session section appeared for another tool")
+			}
+		})
+	}
+}
+
+func TestSessionManagementViews(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		for _, dark := range []bool{false, true} {
+			for _, width := range []int{360, 450} {
+				a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+					t.Error("synthetic rendering connected sessions")
+					return runner.ReadResult{}, errRead
+				})
+				a.Japanese = japanese
+				a.sessions = &sessionReport{ObservedAt: testNow, State: "partial", Truncated: new(bool), Sessions: []sessionRow{{ThreadID: strings.Repeat("thread-", 18), SessionID: new(string), Status: "active", ActiveFlags: []string{"waiting_on_user_input"}, CWD: new(string)}}}
+				*a.sessions.Sessions[0].SessionID = "session-side"
+				*a.sessions.Sessions[0].CWD = "/fixture/side-project/a-long-directory-name/a-second-long-directory-name"
+				a.sessionState = "partial"
+				view := func(c *ui.Context) {
+					ui.Column(c).Fill().Children(func() {
+						ui.Text(c, "Synthetic / 架空データ").Padding(8)
+						ui.Box(c).Grow(1).FillWidth().Children(func() { a.ManagementView(c) })
+					})
+				}
+				tt := ui.NewTesterWith(view, width, 1800, ui.TesterOptions{Dark: dark})
+				for _, text := range []string{a.text("sessionsRead"), a.text("sessionsScope"), a.text("sessionsAuth"), a.text("sessions:partial"), a.text("sessionFlag:waiting_on_user_input"), a.text("sessionID") + ": session-side"} {
+					if !tt.HasText(text) {
+						t.Fatal("management session detail missing", text)
+					}
+				}
+				for _, text := range []string{a.text("threadID") + ": " + a.sessions.Sessions[0].ThreadID, a.text("sessionCWD") + ": " + *a.sessions.Sessions[0].CWD} {
+					bounds, ok := tt.Find(text)
+					if !ok || bounds.X < 0 || bounds.X+bounds.W > float32(width)+1 || bounds.H < 20 {
+						t.Fatalf("long observation text did not wrap at %d: %+v", width, bounds)
+					}
+				}
+				button, ok := tt.Access(a.text("sessionsRead"))
+				if !ok || button.Bounds.X < 0 || button.Bounds.X+button.Bounds.W > float32(width)+1 {
+					t.Fatal("manual session action overflowed narrow management", button.Bounds)
+				}
+				if output := os.Getenv("KAE_SESSIONS_RENDER_DIR"); output != "" {
+					if !absolutePath(output) {
+						t.Fatal("render directory must be absolute")
+					}
+					file, err := os.Create(filepath.Join(output, fmt.Sprintf("sessions-ja%v-dark%v-%d.png", japanese, dark, width)))
+					if err != nil {
+						t.Fatal(err)
+					}
+					err = png.Encode(file, tt.Image())
+					closeErr := file.Close()
+					if err != nil || closeErr != nil {
+						t.Fatal(err, closeErr)
+					}
+				}
+			}
+		}
+	}
+}

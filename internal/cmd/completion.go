@@ -15,7 +15,7 @@ import (
 var completionCommands = []string{
 	"init", "edit", "doctor", "add", "use", "pin", "unpin", "uninstall", "relogin", "run", "env",
 	"companion", "mise", "accounts", "ls", "open", "cd", "account", "profile", "status",
-	"backup", "preservation", "quota", "rollback", "completion", "version", "help",
+	"backup", "preservation", "sessions", "quota", "rollback", "completion", "version", "help",
 }
 
 // completionCommandAliases are the one-letter command aliases Root() routes
@@ -348,6 +348,11 @@ _kae() {
         COMPREPLY=( $(compgen -W "$(kae __complete preservations "${pos[0]}")" -- "$cur") )
       fi
       ;;
+    sessions)
+      if [ "$np" -eq 0 ]; then
+        COMPREPLY=( $(compgen -W "codex" -- "$cur") )
+      fi
+      ;;
     quota)
       if [ "$np" -eq 0 ]; then
         COMPREPLY=( $(compgen -W "watch history clear" -- "$cur") )
@@ -491,6 +496,11 @@ _kae() {
         compadd -- list restore rm
       elif (( np == 1 )) && [[ "${pos[1]}" == restore || "${pos[1]}" == rm ]]; then
         compadd -- ${(f)"$(kae __complete preservations ${pos[1]})"}
+      fi
+      ;;
+    sessions)
+      if (( np == 0 )); then
+        compadd -- codex
       fi
       ;;
     quota)
@@ -641,6 +651,10 @@ function __kae_complete
                 printf '%s\n' list restore rm
             else if test $np -eq 1; and contains -- "$pos[1]" restore rm
                 kae __complete preservations $pos[1]
+            end
+        case sessions
+            if test $np -eq 0
+                printf '%s\n' codex
             end
         case quota
             if test $np -eq 0

@@ -210,8 +210,11 @@ func (a *App) applySwitch() {
 		row.ReloginBy = time.Time{}
 		row.Forecasts = nil
 	}
-	switcher, collector, publish := a.Switcher, a.Collector, a.Publish
+	switcher, collector, publish, sessionDone := a.Switcher, a.Collector, a.Publish, a.sessionDone
 	go func() {
+		if sessionDone != nil {
+			<-sessionDone
+		}
 		if collector != nil {
 			collector.WaitStopped()
 		}

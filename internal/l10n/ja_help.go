@@ -103,6 +103,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae preservation restore <id>        restore to the original credential store
   kae preservation rm <id>             delete a preserved record with confirmation
   kae backup list [--json]             list switch backups
+  kae sessions codex [--json]          observe existing real-home managed sessions
   kae quota watch [--json]             collect quota and conditional forecasts every 10 minutes
   kae quota history [--json]           show seven days of quota samples
   kae quota clear [--dry-run] [--yes] [--json]
@@ -194,6 +195,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae preservation restore <id>        元の認証ストアへ復元
   kae preservation rm <id>             確認のうえ保全記録を削除
   kae backup list [--json]             切替のバックアップの一覧
+  kae sessions codex [--json]          実ホームの管理サーバーのセッションを確認
   kae quota watch [--json]             10分ごとに利用枠を取得し、このペースでの予測を表示
   kae quota history [--json]           7日分の利用枠の記録を表示
   kae quota clear [--dry-run] [--yes] [--json]

@@ -1,0 +1,131 @@
+package overview
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"slices"
+	"time"
+	"unicode/utf8"
+)
+
+type sessionRow struct {
+	ThreadID    string   `json:"thread_id"`
+	SessionID   *string  `json:"session_id,omitempty"`
+	Status      string   `json:"status"`
+	ActiveFlags []string `json:"active_flags"`
+	CWD         *string  `json:"cwd,omitempty"`
+}
+
+type sessionReport struct {
+	Schema     int          `json:"schema_version"`
+	Tool       string       `json:"tool"`
+	Source     string       `json:"source"`
+	Scope      string       `json:"scope"`
+	State      string       `json:"state"`
+	ObservedAt time.Time    `json:"observed_at"`
+	ActualAuth string       `json:"actual_auth"`
+	Truncated  *bool        `json:"truncated"`
+	Sessions   []sessionRow `json:"sessions"`
+}
+
+func (r *Reader) sessions(ctx context.Context) (sessionReport, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	raw, err := r.read(ctx, r.dir, "sessions", "codex", "--json")
+	if err != nil {
+		return sessionReport{}, errRead
+	}
+	var report sessionReport
+	decoder := json.NewDecoder(bytes.NewReader(raw.Stdout))
+	decoder.DisallowUnknownFields()
+	if !utf8.Valid(raw.Stdout) || decoder.Decode(&report) != nil || decoder.Decode(new(any)) != io.EOF || report.Schema != 1 || report.Tool != "codex" || report.Source != "managed_server" || report.Scope != "real_home_managed" || report.ActualAuth != "unknown" || report.ObservedAt.IsZero() || report.Truncated == nil || report.Sessions == nil || !slices.Contains([]string{"available", "partial", "unavailable", "unsupported"}, report.State) {
+		return sessionReport{}, errRead
+	}
+	if len(report.Sessions) > 32 || *report.Truncated && report.State != "partial" {
+		return sessionReport{}, errRead
+	}
+	seen := map[string]bool{}
+	for _, row := range report.Sessions {
+		if !safeName.MatchString(row.ThreadID) || seen[row.ThreadID] || row.SessionID != nil && !safeName.MatchString(*row.SessionID) || row.CWD != nil && !absolutePath(*row.CWD) || row.ActiveFlags == nil || !slices.Contains([]string{"idle", "active", "not_loaded", "system_error", "unknown"}, row.Status) {
+			return sessionReport{}, errRead
+		}
+		if row.Status != "active" && len(row.ActiveFlags) != 0 {
+			return sessionReport{}, errRead
+		}
+		seen[row.ThreadID] = true
+		for i, flag := range row.ActiveFlags {
+			if !slices.Contains([]string{"waiting_on_approval", "waiting_on_user_input"}, flag) || slices.Contains(row.ActiveFlags[:i], flag) {
+				return sessionReport{}, errRead
+			}
+		}
+	}
+	if (report.State == "unavailable" || report.State == "unsupported") && len(report.Sessions) != 0 {
+		return sessionReport{}, errRead
+	}
+	if raw.Warning && report.State == "available" {
+		report.State = "partial"
+	}
+	return report, nil
+}
+
+func (a *App) invalidateSessions() {
+	a.sessionGeneration++
+	if a.sessionCancel != nil {
+		a.sessionCancel()
+		a.sessionCancel = nil
+	}
+	a.sessionLoading = false
+	if a.sessions != nil {
+		a.sessionStale = true
+	}
+}
+
+func (a *App) readSessions() {
+	if a.closed || a.switchApplying || a.collectionBusy || a.sessionLoading || a.sessionRequestBusy() || a.managementTool() != "codex" || !a.managementIsCLI() || a.Reader == nil || a.Publish == nil {
+		return
+	}
+	a.invalidateSessions()
+	ctx, cancel := context.WithCancel(context.Background())
+	a.sessionCancel = cancel
+	a.sessionLoading = true
+	a.sessionState = ""
+	generation, scope := a.sessionGeneration, a.managementScope()
+	reader, publish := a.Reader, a.Publish
+	done := make(chan struct{})
+	a.sessionDone = done
+	go func() {
+		result, err := reader.sessions(ctx)
+		// Close waits for subprocess IO, never for a synchronous main-thread publisher.
+		close(done)
+		publish(func() {
+			if a.closed || ctx.Err() != nil || generation != a.sessionGeneration || scope != a.managementScope() || !a.managementIsCLI() {
+				return
+			}
+			a.sessionLoading = false
+			a.sessionCancel = nil
+			cancel()
+			if err != nil {
+				a.sessionState = "unavailable"
+				return
+			}
+			a.sessionState = result.State
+			if result.State == "available" || result.State == "partial" || a.sessions == nil {
+				a.sessions = &result
+				a.sessionStale = false
+			}
+		})
+	}()
+}
+
+func (a *App) sessionRequestBusy() bool {
+	if a.sessionDone != nil {
+		select {
+		case <-a.sessionDone:
+		default:
+			return true
+		}
+	}
+	return false
+}

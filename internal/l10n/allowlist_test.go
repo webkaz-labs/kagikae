@@ -22,11 +22,15 @@ var machineOutput = map[string]bool{
 // messages are composed"). Keyed "file" or "file:function", with the reason;
 // an entry that matches no `fmt.Errorf` or `errors.New` call fails the test.
 var notLocalized = map[string]string{
+	"internal/adapter/codex/sessions.go": "ObserveSessions exports only an allowlisted SessionObservation and reduces every internal error to " +
+		"unavailable, partial or unsupported without printing it; errSessionShape is matched by identity and carries no peer data; " +
+		"drop this entry if an error ever escapes the observer or is displayed",
+
 	"internal/preservation/store.go": "every error reaches a person only through cmd's preservationError, " +
 		"which maps the sentinels to its own messages and never prints the rest: a backend error may carry " +
 		"credential material, so translating one would imply it may be shown; drop this entry if cmd ever shows a store error other than through preservationError",
-	"internal/wsrpc/wsrpc.go": "its only caller, cmd's resident-daemon probe, reduces every error to the " +
-		"`unknown` token and prints none: a peer's message may carry personal data, so translating one would " +
+	"internal/wsrpc/wsrpc.go": "the resident-daemon probe and codex session observer reduce every error to " +
+		"observation tokens and print none: a peer's message may carry personal data, so translating one would " +
 		"imply it may be shown; drop this entry if cmd ever shows a wsrpc error",
 	"internal/desktopapp/desktopapp.go": "its only caller, cmd's ChatGPT app handling, reduces every error to a " +
 		"residents token and a fixed warning and prints none of them; drop this entry if cmd ever shows a desktopapp error",

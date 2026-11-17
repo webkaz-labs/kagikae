@@ -42,6 +42,12 @@ type App struct {
 	managementLoading                bool
 	managementCancel                 context.CancelFunc
 	managementGeneration             uint64
+	sessions                         *sessionReport
+	sessionState                     string
+	sessionLoading, sessionStale     bool
+	sessionCancel                    context.CancelFunc
+	sessionDone                      chan struct{}
+	sessionGeneration                uint64
 	closed                           bool
 	detailOpen                       bool
 	focusTarget                      string
@@ -70,6 +76,10 @@ func New(japanese bool) *App {
 func (a *App) Close() {
 	a.invalidateSwitchPreview()
 	a.closed = true
+	a.invalidateSessions()
+	if a.sessionDone != nil {
+		<-a.sessionDone
+	}
 	if a.collectionCancel != nil {
 		a.collectionCancel()
 	}
@@ -117,6 +127,8 @@ func (a *App) refresh(live bool) {
 		a.CloseOverview()
 		a.CloseManagement()
 		a.management = nil
+		a.sessions = nil
+		a.sessionState = ""
 		a.managementCLI = false
 	}
 	if a.closed || a.loading || a.Publish == nil {
@@ -179,6 +191,7 @@ func (a *App) back() { a.detailOpen = false; a.focusTarget = "account:" + a.sele
 
 func (a *App) CloseManagement() {
 	a.invalidateSwitchPreview()
+	a.invalidateSessions()
 	a.managementGeneration++
 	if a.managementCancel != nil {
 		a.managementCancel()

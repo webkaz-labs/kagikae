@@ -1,0 +1,278 @@
+package codex
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/wsrpc"
+)
+
+// SessionObservation is the managed server's allowlisted session metadata.
+type SessionObservation struct {
+	State      string    `json:"state"`
+	ObservedAt time.Time `json:"observed_at"`
+	Truncated  bool      `json:"truncated"`
+	Sessions   []Session `json:"sessions"`
+}
+
+// Session is an allowlisted metadata projection; it never holds titles or previews.
+type Session struct {
+	ThreadID    string   `json:"thread_id"`
+	SessionID   string   `json:"session_id,omitempty"`
+	Status      string   `json:"status"`
+	ActiveFlags []string `json:"active_flags"`
+	CWD         string   `json:"cwd,omitempty"`
+}
+
+// EmptySessions is an unavailable observation, rather than an empty healthy list.
+func EmptySessions(now time.Time) SessionObservation {
+	return SessionObservation{State: constants.SessionUnavailable, ObservedAt: now.UTC(), Sessions: []Session{}}
+}
+
+const (
+	sessionTimeout      = 2 * time.Second
+	sessionMessageLimit = 1 << 20
+	sessionTotalLimit   = 2 << 20
+	sessionThreadLimit  = 32
+	sessionPageLimit    = 4
+	sessionCursorLimit  = 4096
+)
+
+var errSessionShape = errors.New("invalid session metadata")
+
+// ObserveSessions only observes an already-verified socket. It never resolves a
+// credential, runs a subprocess, loads/resumes a thread, or retries a request.
+func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time) SessionObservation {
+	report := EmptySessions(now)
+	ctx, cancel := context.WithTimeout(ctx, sessionTimeout)
+	defer cancel()
+	unsupported := false
+	listed := false
+	err := wsrpc.Sequential(ctx, dial, socket, sessionMessageLimit, sessionTotalLimit, func(ex *wsrpc.Exchange) error {
+		id := 1
+		call := func(method string, params any, before [][]byte) (json.RawMessage, error) {
+			req, err := json.Marshal(struct {
+				JSONRPC string `json:"jsonrpc"`
+				ID      int    `json:"id"`
+				Method  string `json:"method"`
+				Params  any    `json:"params"`
+			}{"2.0", id, method, params})
+			if err != nil {
+				return nil, errSessionShape
+			}
+			msg, err := ex.Call(append(before, req), id)
+			id++
+			if err != nil {
+				return nil, err
+			}
+			var reply struct {
+				Result json.RawMessage `json:"result"`
+				Error  json.RawMessage `json:"error"`
+			}
+			if json.Unmarshal(msg, &reply) != nil {
+				return nil, errSessionShape
+			}
+			if len(reply.Error) > 0 && string(reply.Error) != "null" {
+				var code struct {
+					Code int `json:"code"`
+				}
+				if json.Unmarshal(reply.Error, &code) == nil && code.Code == -32601 {
+					unsupported = true
+				}
+				return nil, errSessionShape
+			}
+			if len(reply.Result) == 0 || string(reply.Result) == "null" {
+				return nil, errSessionShape
+			}
+			return reply.Result, nil
+		}
+		init, err := call("initialize", struct {
+			ClientInfo struct {
+				Name    string `json:"name"`
+				Version string `json:"version"`
+			} `json:"clientInfo"`
+		}{struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+		}{"kagikae_session_observer", version}}, nil)
+		if err != nil {
+			return err
+		}
+		var initialized struct{}
+		if json.Unmarshal(init, &initialized) != nil {
+			return errSessionShape
+		}
+		before := [][]byte{[]byte(`{"jsonrpc":"2.0","method":"initialized"}`)}
+		cursor := ""
+		cursors := map[string]bool{}
+		seen := map[string]bool{}
+		for page := 0; page < sessionPageLimit; page++ {
+			params := struct {
+				Limit  int    `json:"limit"`
+				Cursor string `json:"cursor,omitempty"`
+			}{sessionThreadLimit, cursor}
+			raw, err := call("thread/loaded/list", params, before)
+			before = nil
+			if err != nil {
+				return err
+			}
+			var list struct {
+				Data   *[]string `json:"data"`
+				Cursor *string   `json:"nextCursor"`
+			}
+			if json.Unmarshal(raw, &list) != nil || list.Data == nil {
+				return errSessionShape
+			}
+			listed = true
+			if report.State != constants.SessionPartial {
+				report.State = constants.SessionAvailable
+			}
+			for _, thread := range *list.Data {
+				if !safeSessionID(thread) {
+					report.State = constants.SessionPartial
+					continue
+				}
+				if seen[thread] {
+					continue
+				}
+				if len(report.Sessions) == sessionThreadLimit {
+					report.Truncated = true
+					break
+				}
+				seen[thread] = true
+				row := Session{ThreadID: thread, Status: constants.SessionUnknown, ActiveFlags: []string{}}
+				metadata, readErr := call("thread/read", struct {
+					ThreadID     string `json:"threadId"`
+					IncludeTurns bool   `json:"includeTurns"`
+				}{thread, false}, nil)
+				if readErr != nil {
+					report.State = constants.SessionPartial
+				} else if projected, ok := projectSession(metadata, thread); ok {
+					row = projected
+				} else {
+					report.State = constants.SessionPartial
+				}
+				report.Sessions = append(report.Sessions, row)
+				if readErr != nil && (unsupported || ctx.Err() != nil || !errors.Is(readErr, errSessionShape)) {
+					return readErr
+				}
+			}
+			if list.Cursor == nil || *list.Cursor == "" {
+				return nil
+			}
+			cursor = *list.Cursor
+			if report.Truncated || len(report.Sessions) == sessionThreadLimit || page+1 == sessionPageLimit || len(cursor) > sessionCursorLimit || !safeSessionText(cursor) || cursors[cursor] {
+				report.Truncated = true
+				return nil
+			}
+			cursors[cursor] = true
+		}
+		return nil
+	})
+	if err != nil {
+		switch {
+		case unsupported && !listed:
+			report.State = constants.SessionUnsupported
+		case listed:
+			report.State = constants.SessionPartial
+		default:
+			report.State = constants.SessionUnavailable
+		}
+	}
+	if report.Truncated {
+		report.State = constants.SessionPartial
+	}
+	slices.SortFunc(report.Sessions, func(a, b Session) int { return strings.Compare(a.ThreadID, b.ThreadID) })
+	return report
+}
+
+func safeSessionID(id string) bool {
+	if len(id) == 0 || len(id) > 128 {
+		return false
+	}
+	for _, r := range id {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func safeSessionText(value string) bool {
+	return utf8.ValidString(value) && !strings.ContainsFunc(value, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) })
+}
+
+func projectSession(raw []byte, want string) (Session, bool) {
+	var doc struct {
+		Thread *struct {
+			ID        string  `json:"id"`
+			SessionID *string `json:"sessionId"`
+			CWD       *string `json:"cwd"`
+			Status    *struct {
+				Type  *string   `json:"type"`
+				Flags *[]string `json:"activeFlags"`
+			} `json:"status"`
+		} `json:"thread"`
+	}
+	if !utf8.Valid(raw) || json.Unmarshal(raw, &doc) != nil || doc.Thread == nil {
+		return Session{}, false
+	}
+	t := doc.Thread
+	if t.ID != want || t.Status == nil || t.Status.Type == nil {
+		return Session{}, false
+	}
+	row := Session{ThreadID: want, Status: constants.SessionUnknown, ActiveFlags: []string{}}
+	if t.SessionID != nil {
+		if !safeSessionID(*t.SessionID) {
+			return Session{}, false
+		}
+		row.SessionID = *t.SessionID
+	}
+	if t.CWD != nil {
+		if len(*t.CWD) > 4096 || !filepath.IsAbs(*t.CWD) || filepath.Clean(*t.CWD) != *t.CWD || !safeSessionText(*t.CWD) {
+			return Session{}, false
+		}
+		row.CWD = *t.CWD
+	}
+	switch *t.Status.Type {
+	case "idle":
+		row.Status = constants.SessionIdle
+	case "notLoaded":
+		row.Status = constants.SessionNotLoaded
+	case "systemError":
+		row.Status = constants.SessionSystemError
+	case "active":
+		if t.Status.Flags == nil {
+			return Session{}, false
+		}
+		row.Status = constants.SessionActive
+		for _, flag := range *t.Status.Flags {
+			var value string
+			switch flag {
+			case "waitingOnApproval":
+				value = constants.SessionWaitingApproval
+			case "waitingOnUserInput":
+				value = constants.SessionWaitingInput
+			default:
+				row.Status = constants.SessionUnknown
+				row.ActiveFlags = []string{}
+				return row, true
+			}
+			if !slices.Contains(row.ActiveFlags, value) {
+				row.ActiveFlags = append(row.ActiveFlags, value)
+			}
+		}
+		slices.Sort(row.ActiveFlags)
+	}
+	return row, true
+}

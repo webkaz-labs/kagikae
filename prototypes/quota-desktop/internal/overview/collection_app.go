@@ -49,6 +49,7 @@ func (a *App) StartCollection() {
 }
 
 func (a *App) applyQuota(snapshot quotaSnapshot) {
+	scope := a.managementScope()
 	// Replace saved authentication on every snapshot; an older CLI's omission
 	// cannot carry a classification across a possible credential change.
 	a.CloseOverview()
@@ -75,6 +76,9 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	a.accountPartial = false
 	a.accountObservedAt = snapshot.ObservedAt
 	a.reconcile()
+	if scope != a.managementScope() {
+		a.invalidateSessions()
+	}
 }
 
 func (a *App) SetCollectionEnabled(enabled bool) {

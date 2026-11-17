@@ -1,14 +1,14 @@
 // Package wsrpc is a minimal WebSocket JSON-RPC client for a local IPC socket.
-// It exists so kae can ask a resident upstream process (the codex managed
-// app-server daemon) one read-only question without adding a WebSocket
-// dependency: it opens one connection, performs the RFC 6455 opening handshake,
-// sends a fixed list of JSON-RPC messages as masked text frames, and reads until
-// the response with the wanted id arrives.
+// It supports resident upstream IPC without adding a WebSocket dependency:
+// it opens one connection, performs the RFC 6455 opening handshake, and
+// exchanges masked text requests and bounded responses. CallEach sends a fixed
+// batch; Sequential supports dependent calls with per-message and aggregate
+// incoming byte limits on the same connection.
 //
 // The package is a leaf: it imports only the standard library and knows nothing
 // about which methods are sent. Callers own the request allowlist.
 //
-// Messages from the peer may carry personal data (email, account id, plan), so
+// Messages from the peer may carry personal data or conversation content, so
 // no error this package returns contains frame payloads, response bodies or
 // header values — only kinds, lengths, status codes and close codes.
 package wsrpc
@@ -164,6 +164,72 @@ type client struct {
 	// the first frames can arrive in one read, and whatever bufio buffered past
 	// the response headers belongs to the frame stream.
 	br *bufio.Reader
+}
+
+// Sequential opens one connection for dependent JSON-RPC calls. maxTotal bounds
+// incoming frame bytes across the exchange, including ignored notifications;
+// maxMsg bounds each message. The callback must not retain the exchange.
+func Sequential(ctx context.Context, dial Dialer, socket string, maxMsg, maxTotal int, run func(*Exchange) error) error {
+	if maxMsg <= 0 || maxTotal <= 0 {
+		return errors.New("wsrpc: limits must be positive")
+	}
+	conn, err := dial(ctx, "unix", socket)
+	if err != nil {
+		return errors.New("wsrpc: dial failed")
+	}
+	defer func() { _ = conn.Close() }()
+	if deadline, ok := ctx.Deadline(); ok {
+		if err := conn.SetDeadline(deadline); err != nil {
+			return errors.New("wsrpc: set deadline failed")
+		}
+	}
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
+	defer stop()
+	c := &client{conn: conn, lim: &limitReader{r: conn, n: handshakeLimit}}
+	c.br = bufio.NewReader(c.lim)
+	if err := c.handshake(); err != nil {
+		return err
+	}
+	// Account for frame bytes bufio already read while parsing the upgrade.
+	c.lim.n = int64(maxTotal - c.br.Buffered())
+	c.lim.exhausted = ErrMessageTooLarge
+	err = run(&Exchange{c: c, maxMsg: maxMsg})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err == nil {
+		_ = c.writeFrame(opClose, closePayload(1000))
+	}
+	return err
+}
+
+// Exchange sends caller-allowlisted requests on a Sequential connection.
+type Exchange struct {
+	c      *client
+	maxMsg int
+}
+
+// Call writes requests in order and reads the response to wantID. Other
+// responses, requests and notifications are discarded without answering them.
+func (e *Exchange) Call(reqs [][]byte, wantID int) ([]byte, error) {
+	for _, req := range reqs {
+		if err := e.c.writeFrame(opText, req); err != nil {
+			return nil, err
+		}
+	}
+	for {
+		msg, err := e.c.readMessage(e.maxMsg)
+		if err != nil {
+			return nil, err
+		}
+		id, ok, err := responseID(msg)
+		if err != nil {
+			return nil, err
+		}
+		if ok && id == int64(wantID) {
+			return msg, nil
+		}
+	}
 }
 
 // exchange sends reqs and stores in got, at the index of its id in wantIDs, each
@@ -453,12 +519,16 @@ func responseID(msg []byte) (id int64, ok bool, err error) {
 // limitReader caps how many bytes may still be read; the handshake sets a small
 // budget and frame reading lifts it.
 type limitReader struct {
-	r io.Reader
-	n int64
+	r         io.Reader
+	n         int64
+	exhausted error
 }
 
 func (l *limitReader) Read(p []byte) (int, error) {
 	if l.n <= 0 {
+		if l.exhausted != nil {
+			return 0, l.exhausted
+		}
 		return 0, fmt.Errorf("%w: response headers exceed %d bytes", ErrHandshake, handshakeLimit)
 	}
 	if int64(len(p)) > l.n {

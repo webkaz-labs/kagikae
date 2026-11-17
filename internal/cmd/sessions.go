@@ -1,0 +1,137 @@
+package cmd
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+)
+
+const sessionsSynopsis = "sessions codex [--json]"
+
+// sessionsReport is the command-owned JSON envelope over adapter metadata.
+type sessionsReport struct {
+	SchemaVersion int             `json:"schema_version"`
+	Tool          string          `json:"tool"`
+	Source        string          `json:"source"`
+	Scope         string          `json:"scope"`
+	State         string          `json:"state"`
+	ObservedAt    time.Time       `json:"observed_at"`
+	ActualAuth    string          `json:"actual_auth"`
+	Truncated     bool            `json:"truncated"`
+	Sessions      []codex.Session `json:"sessions"`
+}
+
+func buildSessionsReport(observation codex.SessionObservation) sessionsReport {
+	return sessionsReport{
+		SchemaVersion: constants.SchemaVersion, Tool: constants.ToolCodex, Source: constants.SessionSourceManaged,
+		Scope: constants.SessionScopeRealHome, State: observation.State, ObservedAt: observation.ObservedAt,
+		ActualAuth: constants.SessionUnknown, Truncated: observation.Truncated, Sessions: observation.Sessions,
+	}
+}
+
+// CmdSessions is an explicit, best-effort observation of the existing managed
+// server. It does not share account, quota or health-check collection paths.
+func CmdSessions(ctx context.Context, args []string) int {
+	flags, positional := splitArgs(args)
+	opts, ok := parseCommon("sessions", flags, false, nil)
+	if !ok {
+		return constants.ExitUsage
+	}
+	if len(positional) != 1 || positional[0] != "codex" {
+		return usageLine(sessionsSynopsis)
+	}
+	return runSessions(ctx, newApp(opts.ConfigPath), opts.Format == formatJSON)
+}
+
+func runSessions(ctx context.Context, app *App, jsonOutput bool) int {
+	env := app.realHomeEnv()
+	inner := env.Getenv
+	env.Getenv = func(key string) string {
+		if key == "CODEX_HOME" {
+			return ""
+		}
+		return inner(key)
+	}
+	innerLookup := env.LookupEnv
+	env.LookupEnv = func(key string) (string, bool) {
+		if key == "CODEX_HOME" {
+			return "", false
+		}
+		if innerLookup != nil {
+			return innerLookup(key)
+		}
+		value := inner(key)
+		return value, value != ""
+	}
+	spec := (codex.Codex{}).ResidentDaemon(env)
+	observation := codex.EmptySessions(app.Now())
+	if socket, state := socketOf(spec, app.euid()); state == "" {
+		observation = codex.ObserveSessions(ctx, app.unixDialer(), socket, toolVersion, app.Now())
+	}
+	report := buildSessionsReport(observation)
+	if jsonOutput {
+		return encodeJSON(report)
+	}
+	printSessions(report)
+	return constants.ExitOK
+}
+
+func printSessions(report sessionsReport) {
+	reportf("codex sessions (real-home managed server), observed %s: %s; actual login: unknown", report.ObservedAt.Format(time.RFC3339Nano), sessionStateText(report.State))
+	for _, row := range report.Sessions {
+		fmt.Printf("  %s: %s", row.ThreadID, sessionStatusText(row.Status))
+		if row.SessionID != "" {
+			fmt.Printf("  %s", l10n.Sprintf("session ID: %s", row.SessionID))
+		}
+		for _, flag := range row.ActiveFlags {
+			switch flag {
+			case constants.SessionWaitingApproval:
+				fmt.Printf("  %s", l10n.Sprintf("waiting for approval"))
+			case constants.SessionWaitingInput:
+				fmt.Printf("  %s", l10n.Sprintf("waiting for user input"))
+			}
+		}
+		if row.CWD != "" {
+			fmt.Printf("  %s", row.CWD)
+		}
+		fmt.Println()
+	}
+	if report.Truncated {
+		reportf("session observation truncated")
+	}
+	if report.State == constants.SessionAvailable && len(report.Sessions) == 0 {
+		reportf("no loaded sessions observed")
+	}
+}
+
+func sessionStateText(state string) string {
+	switch state {
+	case constants.SessionAvailable:
+		return l10n.Sprintf("available")
+	case constants.SessionPartial:
+		return l10n.Sprintf("partial observation")
+	case constants.SessionUnsupported:
+		return l10n.Sprintf("session observation unsupported")
+	default:
+		return l10n.Sprintf("session observation unavailable")
+	}
+}
+
+func sessionStatusText(status string) string {
+	switch status {
+	case constants.SessionIdle:
+		return l10n.Sprintf("idle")
+	case constants.SessionActive:
+		return l10n.Sprintf("session active")
+	case constants.SessionNotLoaded:
+		return l10n.Sprintf("not loaded")
+	case constants.SessionSystemError:
+		return l10n.Sprintf("system error")
+	default:
+		return l10n.Sprintf("unknown")
+	}
+}

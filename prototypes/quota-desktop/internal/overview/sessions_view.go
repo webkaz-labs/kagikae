@@ -1,0 +1,72 @@
+package overview
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func (a *App) sessionsView(c *ui.Context) {
+	t := c.Theme()
+	ui.Divider(c)
+	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+		toolIdentity(c, "codex")
+		ui.Text(c, a.text("sessionsTitle")).Bold()
+	})
+	ui.Text(c, a.text("sessionsScope")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	ui.Text(c, a.text("sessionsAuth")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	ui.Text(c, a.text("sessionsConnection")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	actionButton(c.Key("sessions-read"), "refresh", a.text("sessionsRead"), true).Disabled(a.sessionLoading || a.sessionRequestBusy() || a.switchApplying || a.collectionBusy).OnClick(a.readSessions)
+	if a.sessionLoading {
+		ui.Text(c, a.text("sessionsLoading")).FillWidth().Role(ui.RoleStatus)
+	} else if a.sessionState != "" {
+		color := t.TextMuted
+		if a.sessionState != "available" {
+			color = t.Warning
+		}
+		ui.Text(c, a.text("sessions:"+a.sessionState)).FillWidth().TextColor(color).Role(ui.RoleStatus)
+	} else {
+		ui.Text(c, a.text("notRead")).FillWidth().TextColor(t.TextMuted)
+	}
+	result := a.sessions
+	if result == nil {
+		return
+	}
+	if a.sessionStale {
+		ui.Text(c, a.text("sessionsStale")).FillWidth().TextColor(t.Warning)
+	}
+	ui.Text(c, a.text("observed")+": "+result.ObservedAt.Format(time.RFC3339Nano)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	if *result.Truncated {
+		ui.Text(c, a.text("sessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+	}
+	if len(result.Sessions) == 0 && result.State == "available" && !a.sessionStale {
+		ui.Text(c, a.text("sessionsEmpty")).FillWidth().TextColor(t.TextMuted)
+	}
+	for _, row := range result.Sessions {
+		ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(1)).Background(t.Surface).Radius(t.Radius).Children(func() {
+			color := t.TextMuted
+			if !a.sessionStale && !a.sessionLoading {
+				switch row.Status {
+				case "active":
+					color = t.Success
+				case "system_error":
+					color = t.Danger
+				}
+			}
+			ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
+				ui.Box(c).Size(7, 7).Radius(4).Background(color).AccessHidden(true)
+				ui.Text(c, a.text("sessionStatus:"+row.Status)).Grow(1).TextColor(color)
+			})
+			for _, flag := range row.ActiveFlags {
+				ui.Text(c, a.text("sessionFlag:"+flag)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+			}
+			ui.Text(c, a.text("threadID")+": "+row.ThreadID).FillWidth().FontSize(t.Rem(.85))
+			if row.SessionID != nil {
+				ui.Text(c, a.text("sessionID")+": "+*row.SessionID).FillWidth().FontSize(t.Rem(.85))
+			}
+			if row.CWD != nil {
+				ui.Text(c, a.text("sessionCWD")+": "+*row.CWD).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+			}
+		})
+	}
+}

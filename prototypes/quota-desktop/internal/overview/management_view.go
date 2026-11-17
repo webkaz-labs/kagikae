@@ -49,6 +49,9 @@ func (a *App) liveManagementView(c *ui.Context, selected Account) {
 				}
 			}
 			a.switchView(c)
+			if a.managementTool() == "codex" {
+				a.sessionsView(c)
+			}
 			ui.Text(c, a.text("projectHint")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			project := a.Project
 			ui.TextInput(c.Key("project-path"), &project).Label(a.text("project")).Placeholder("/code/side-project").FillWidth().OnChange(func() { a.setProject(project) })

@@ -120,6 +120,10 @@ func validEvent(event Event) bool {
 		return false
 	}
 	if event.Kind != Action {
+		if event.Kind == ToolRequest || event.Kind == ToolResponse {
+			return event.Operation == "" && event.Phase == "" && event.Result == nil && event.ActionID == "" &&
+				event.ActorRef == "" && event.TurnID == "" && validToolCategory(event.Label)
+		}
 		return (event.Kind == AgentReport || event.Kind == InputRequest || event.Kind == Gap) &&
 			event.Operation == "" && event.Phase == "" && event.Result == nil && event.ActionID == ""
 	}
@@ -128,6 +132,14 @@ func validEvent(event Event) bool {
 		return false
 	}
 	return event.Result == nil || event.Phase == Finished && (event.Result.ExitCode != nil || event.Result.ToolError)
+}
+
+func validToolCategory(label string) bool {
+	switch label {
+	case "code_unclassified", "read", "search", "edit", "command", "coordination", "other":
+		return true
+	}
+	return false
 }
 
 func groupable(row Row) bool {

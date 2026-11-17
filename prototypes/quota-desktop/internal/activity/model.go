@@ -40,6 +40,8 @@ const (
 	AgentReport  Kind = "agent_report"
 	InputRequest Kind = "input_request"
 	Gap          Kind = "gap"
+	ToolRequest  Kind = "tool_request"
+	ToolResponse Kind = "tool_response"
 )
 
 type Operation string

@@ -10,6 +10,30 @@ import (
 
 var fixtureTime = time.Date(2026, 11, 17, 10, 0, 0, 0, time.UTC)
 
+func TestNeutralToolRecordsCannotClaimActionSemantics(t *testing.T) {
+	for _, kind := range []Kind{ToolRequest, ToolResponse} {
+		t.Run(string(kind), func(t *testing.T) {
+			event := Event{ID: "record", Kind: kind, Label: "command", ObservedAt: fixtureTime}
+			p := projectFixture(t, fixtureBatch(event))
+			if len(p.Rows) != 1 || p.Rows[0].Kind != kind || p.Rows[0].Phase != "" || p.Rows[0].Result != nil {
+				t.Fatalf("neutral semantics changed: %#v", p)
+			}
+			for _, change := range []func(*Event){
+				func(e *Event) { e.Operation = Command }, func(e *Event) { e.Phase = Finished },
+				func(e *Event) { zero := 0; e.Result = &Result{ExitCode: &zero} },
+				func(e *Event) { e.ActorRef = "main" }, func(e *Event) { e.TurnID = "main" },
+				func(e *Event) { e.ActionID = "main" }, func(e *Event) { e.Label = "raw tool name" },
+			} {
+				invalid := event
+				change(&invalid)
+				if _, err := Project(fixtureBatch().Session.Ref, fixtureBatch(invalid)); !errors.Is(err, ErrInvalidBatch) {
+					t.Fatal("tool record accepted action or raw fields")
+				}
+			}
+		})
+	}
+}
+
 func fixtureBatch(events ...Event) Batch {
 	return Batch{Session: Session{Ref: SessionRef{Source: "fictional", Kind: "thread_id", ID: "main"}, Tool: "codex", Name: "main"}, Availability: Available, ObservedAt: fixtureTime, Events: events}
 }
@@ -95,6 +119,8 @@ func TestGroupingBoundaries(t *testing.T) {
 		{"edit", fixtureEvent("edit", Edit)},
 		{"input request", Event{ID: "input", Kind: InputRequest, ObservedAt: fixtureTime, Label: "approval requested"}},
 		{"gap", Event{ID: "gap", Kind: Gap, ObservedAt: fixtureTime, Label: "partial_coverage"}},
+		{"neutral request", Event{ID: "request", Kind: ToolRequest, ObservedAt: fixtureTime, Label: "read"}},
+		{"neutral response", Event{ID: "response", Kind: ToolResponse, ObservedAt: fixtureTime, Label: "read"}},
 		{"agent boundary", func() Event { e := fixtureEvent("side", Read); e.ActorRef = "side"; return e }()},
 		{"turn boundary", func() Event { e := fixtureEvent("turn", Read); e.TurnID = "turn-2"; return e }()},
 		{"unknown actor", func() Event { e := fixtureEvent("unknown", Read); e.ActorRef = ""; return e }()},

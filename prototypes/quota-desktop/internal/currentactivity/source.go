@@ -1,0 +1,94 @@
+// Package currentactivity reads only one explicitly supplied current-session source.
+package currentactivity
+
+import (
+	"context"
+	"os"
+	"regexp"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+)
+
+const (
+	maxEntries     = 20000
+	maxDirectories = 2000
+	maxHeader      = 1 << 20
+	maxTail        = 2 << 20
+	maxRecord      = 64 << 10
+)
+
+var safeID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
+
+type (
+	Config struct{ SessionID, Store string }
+	Result struct {
+		Batch  activity.Batch
+		Reason string
+	}
+)
+
+type sourceFile interface {
+	ReadAt([]byte, int64) (int, error)
+	Stat() (os.FileInfo, error)
+	Close() error
+}
+
+// Source has one serial owner. The owner drains Read before calling Close.
+// Bounds limit work and bytes, but cannot bound a blocked local filesystem call.
+type Source struct {
+	config  Config
+	file    sourceFile
+	binding *binding
+	stopped string
+	closed  bool
+}
+
+func New(config Config) *Source { return &Source{config: config} }
+
+func (s *Source) Read(ctx context.Context) Result {
+	now := time.Now()
+	id := s.config.SessionID
+	if !safeID.MatchString(id) {
+		id = "unavailable"
+	}
+	batch := activity.Batch{Session: activity.Session{Ref: activity.SessionRef{Source: "codex_saved", Kind: "thread_id", ID: id}, Tool: "codex", Name: "current session"}, Availability: activity.Unavailable, ObservedAt: now, Events: []activity.Event{}}
+	if s.closed {
+		return Result{batch, "closed"}
+	}
+	if s.stopped != "" {
+		return Result{batch, s.stopped}
+	}
+	if !safeID.MatchString(s.config.SessionID) || s.config.Store == "" {
+		return Result{batch, "context_unavailable"}
+	}
+	if ctx == nil {
+		return Result{batch, "context_unavailable"}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	events, reason := s.read(ctx, now)
+	if reason != "" {
+		if reason != "cancelled" {
+			s.stop(reason)
+		}
+		return Result{batch, reason}
+	}
+	batch.Availability, batch.Events = activity.Partial, events
+	return Result{batch, "incomplete_coverage"}
+}
+
+func (s *Source) stop(reason string) {
+	s.stopped = reason
+	if s.file != nil {
+		_ = s.file.Close()
+		s.file = nil
+	}
+	s.binding = nil
+}
+
+func (s *Source) Close() {
+	s.stop("closed")
+	s.config = Config{}
+	s.closed = true
+}

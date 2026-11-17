@@ -11,12 +11,6 @@ import (
 // A reported working location does not verify project identity or a theme.
 func (a *ActivityPreview) currentContextView(c *ui.Context) {
 	t := c.Theme()
-	if directory := a.current.workingDirectory; directory != "" {
-		ui.Row(c).FillWidth().Padding(3, 6).Gap(5).Children(func() {
-			ui.Icon(c, actionIcons["folder"]).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
-			ui.Text(c, a.text("Working location: ", "作業場所: ")+filepath.Base(directory)).Grow(1).MinWidth(0).SingleLine().FontSize(t.Rem(.83)).Bold()
-		})
-	}
 	description := a.text("Project and theme have not been obtained. Work content is not inferred.", "PJ・テーマの情報は未取得です。作業内容は推測しません。")
 	ui.Row(c).FillWidth().Padding(3, 6).Gap(5).Children(func() {
 		ui.Icon(c, actionIcons["folder"]).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
@@ -27,6 +21,10 @@ func (a *ActivityPreview) currentContextView(c *ui.Context) {
 func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projection) {
 	t := c.Theme()
 	ref := p.Session.Ref
+	locationLabel := ""
+	if directory := a.current.workingDirectory; directory != "" {
+		locationLabel = a.text("Working location: ", "作業場所: ") + filepath.Base(directory)
+	}
 	hasRecords := false
 	for _, row := range p.Rows {
 		if row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse {
@@ -35,6 +33,9 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 		}
 	}
 	if p.Availability == activity.Unavailable || !hasRecords {
+		if locationLabel != "" {
+			ui.Text(c, locationLabel).FillWidth().MinWidth(0).SingleLine().FontSize(t.Rem(1.07)).Bold()
+		}
 		ui.Text(c, a.summary(p)).FontSize(t.Rem(.81)).Role(ui.RoleStatus)
 		for _, row := range p.Rows {
 			if row.Kind == activity.Gap {
@@ -48,8 +49,12 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 		if a.expanded[ref] {
 			label = a.text("Current session / Hide records", "現在のセッション / 記録を閉じる")
 		}
+		description := a.text("Expand or collapse records without inferring work boundaries", "作業の区切りを推測せず、記録を開閉")
+		if locationLabel != "" {
+			description = locationLabel + a.text(". ", "。") + description
+		}
 		key := "activity-expand:" + activitySessionKey(ref)
-		ui.ButtonBase(c.Key(key)).Label(label).Description(a.text("Expand or collapse records without inferring work boundaries", "作業の区切りを推測せず、記録を開閉")).FocusBind(&a.focusTarget, key).FillWidth().Padding(3, 0).Radius(t.Radius).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
+		ui.ButtonBase(c.Key(key)).Label(label).Description(description).FocusBind(&a.focusTarget, key).FillWidth().Padding(3, 0).Radius(t.Radius).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
 			ui.Column(c).FillWidth().Gap(5).Children(func() {
 				ui.Row(c).FillWidth().Gap(6).Children(func() {
 					providerMark(c, "codex", 16)
@@ -60,7 +65,11 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 					}
 					ui.Text(c, indicator).AccessHidden(true)
 				})
-				ui.Text(c, a.text("Records with unspecified content", "内容未特定の記録")).FontSize(t.Rem(1.07)).Bold()
+				if locationLabel != "" {
+					ui.Text(c, locationLabel).FillWidth().MinWidth(0).SingleLine().FontSize(t.Rem(1.07)).Bold()
+				} else {
+					ui.Text(c, a.text("Records with unspecified content", "内容未特定の記録")).FontSize(t.Rem(1.07)).Bold()
+				}
 				ui.Text(c, a.summary(p)).FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 				ui.Text(c, a.text("Work boundaries, purpose and outcomes are unknown.", "作業の区切り・目的・結果は不明です。")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			})

@@ -154,3 +154,71 @@ func TestCurrentStructureEmptyUnavailableAndReadability(t *testing.T) {
 		t.Fatal("pending state invented content")
 	}
 }
+
+func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		for _, count := range []int{0, 80} {
+			t.Run(fmt.Sprintf("japanese=%t/records=%d", japanese, count), func(t *testing.T) {
+				a := currentStructureFixture(count)
+				a.Japanese = japanese
+				a.current.workingDirectory = "/code/side-project"
+				returned := false
+				a.ReturnOverview = func() { returned = true }
+				tt := ui.NewTester(a.View, 450, 500)
+				if !tt.HasText(a.text("Working location: side-project", "作業場所: side-project")) || tt.HasText(a.text("Records with unspecified content", "内容未特定の記録")) {
+					t.Fatal("reported location is not the available context heading")
+				}
+				for _, label := range []string{
+					a.text("Project and theme not obtained", "PJ・テーマ未取得"),
+					a.summary(a.projections[0]),
+					a.text("Observation gap", "観測の欠落"),
+					a.text("Launching Codex session; selected account association unverified", "このアプリの起動元 Codex の記録・選択アカウントとの対応は未確認"),
+				} {
+					if !tt.HasText(label) {
+						t.Fatal("unknown context or approved evidence missing", label)
+					}
+				}
+				if strings.Contains(strings.Join(tt.Texts(), " "), "/code/") {
+					t.Fatal("full path escaped restricted detail")
+				}
+				locationLabel := a.text("Working location: side-project", "作業場所: side-project")
+				for _, node := range tt.AccessAll() {
+					if strings.Contains(node.Name+node.Value+node.Description, "/code/") {
+						t.Fatal("full path escaped through accessibility metadata")
+					}
+				}
+				if len(activityTopicInput(a.projections[0]).Events) != 0 {
+					t.Fatal("neutral records reached model descriptors")
+				}
+				if count > 0 {
+					if !tt.HasText(a.text("Work boundaries, purpose and outcomes are unknown.", "作業の区切り・目的・結果は不明です。")) {
+						t.Fatal("unknown work semantics missing")
+					}
+					open := a.text("Current session / Show records", "現在のセッション / 記録を開く")
+					node, ok := tt.Access(open)
+					if !ok || node.Role != ui.RoleButton || !node.Focusable || !strings.Contains(node.Description, locationLabel) {
+						t.Fatal("location missing from disclosure accessibility metadata", node)
+					}
+					if err := tt.Click(open); err != nil {
+						t.Fatal(err)
+					}
+					tt.Key(0, ui.KeyEscape)
+					if !tt.Focused(open) {
+						t.Fatal("disclosure return focus missing")
+					}
+				}
+				if count == 0 {
+					if _, ok := tt.Access(locationLabel); !ok {
+						t.Fatal("empty reading location is not accessible")
+					}
+				}
+				if err := tt.Click(a.text("Return to overview", "概要に戻る")); err != nil {
+					t.Fatal(err)
+				}
+				if !returned {
+					t.Fatal("overview Back action missing")
+				}
+			})
+		}
+	}
+}

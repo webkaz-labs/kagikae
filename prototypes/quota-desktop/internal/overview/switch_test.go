@@ -124,6 +124,9 @@ func TestSwitchFixedContract(t *testing.T) {
 		{name: "missing residents", raw: strings.Replace(switchReportJSON, `"residents":[`, `"unknown":[`, 1)},
 		{name: "wrong phase", raw: switchJSON(false, false)},
 		{name: "nonzero after changes", code: 10, raw: `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","message":"private credential diagnostic"}`, errorCode: "unsafe_refused"},
+		{name: "lock busy", code: 4, raw: `{"schema_version":1,"ok":false,"error_code":"lock_busy","message":"CANARY/private/credential"}`, errorCode: "lock_busy"},
+		{name: "not found", code: 7, raw: `{"schema_version":1,"ok":false,"error_code":"not_found","message":"CANARY/private/credential"}`, errorCode: "not_found"},
+		{name: "unknown error", code: 1, raw: `{"schema_version":1,"ok":false,"error_code":"CANARY/private/credential","message":"CANARY/private/credential"}`},
 		{name: "exit mismatch", code: 10, raw: switchReportJSON},
 		{name: "malformed", raw: "private credential diagnostic"},
 		{name: "oversize", raw: strings.Repeat("x", 1<<20+1)},
@@ -151,7 +154,7 @@ func TestSwitchFixedContract(t *testing.T) {
 			if !got.Confirmed && !tt.HasText(a.text("switchUnknown")) {
 				t.Fatal("unconfirmed operation was described as unchanged")
 			}
-			if tt.HasText("private credential diagnostic") || tt.HasText("private token diagnostic") || tt.HasText("private diagnostic") {
+			if tt.HasText("CANARY/private/credential") || tt.HasText("private credential diagnostic") || tt.HasText("private token diagnostic") || tt.HasText("private diagnostic") {
 				t.Fatal("raw diagnostic displayed")
 			}
 		})

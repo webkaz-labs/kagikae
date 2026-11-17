@@ -34,6 +34,7 @@ func (a *App) switchView(c *ui.Context) {
 	if plan := a.switchPlan; plan != nil && ok && plan.Target == target {
 		if !plan.Confirmed {
 			ui.Text(c, a.text("switchPreviewFailed")).TextColor(t.Warning)
+			a.switchReasonView(c, plan.ErrorCode)
 		} else {
 			ui.Text(c, a.text("switchAdvisory")).FontSize(t.Rem(.85))
 			a.switchPlanDetails(c, plan)
@@ -88,8 +89,8 @@ func (a *App) switchOperationView(c *ui.Context) {
 			status = "switchApplied"
 		}
 		ui.Text(c, a.text(status)).Role(ui.RoleStatus)
-		if result.ErrorCode != "" {
-			ui.Text(c, "CLI: "+result.ErrorCode).FontSize(t.Rem(.85))
+		if !result.Confirmed {
+			a.switchReasonView(c, result.ErrorCode)
 		}
 		if result.Confirmed {
 			a.switchResidentView(c, result)
@@ -113,4 +114,14 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome) {
 	if result.Warning {
 		ui.Text(c, a.text("switchWarnings")).FillWidth().TextColor(c.Theme().Warning).FontSize(c.Theme().Rem(.85))
 	}
+}
+
+func (a *App) switchReasonView(c *ui.Context, code string) {
+	reason := a.text("switchReason:" + code)
+	if reason == "" {
+		reason = a.text("switchReasonUnknown")
+	} else {
+		reason = a.text("switchReasonReport") + reason
+	}
+	ui.Text(c, reason).FillWidth().FontSize(c.Theme().Rem(.85))
 }

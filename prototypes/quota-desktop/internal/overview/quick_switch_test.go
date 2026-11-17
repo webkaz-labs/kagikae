@@ -507,3 +507,84 @@ func TestQuickSwitchResidentEffectsRequireMatchingPlan(t *testing.T) {
 		})
 	}
 }
+
+func TestSwitchFailureReasons(t *testing.T) {
+	for _, test := range []struct{ code, en, ja string }{
+		{"error", "CLI report: A runtime error occurred.", "CLI の報告: 実行時エラーが発生しました。"},
+		{"invalid_config", "CLI report: The CLI configuration is unreadable or invalid.", "CLI の報告: CLI の設定を読み取れないか、設定が無効です。"},
+		{"unsupported", "CLI report: The platform or tool operation is unsupported.", "CLI の報告: この環境またはツールの操作はサポートされていません。"},
+		{"cli_missing", "CLI report: A required upstream CLI binary was not found.", "CLI の報告: 必要な連携先 CLI の実行ファイルが見つかりませんでした。"},
+		{"secret_store", "CLI report: The secret backend is unavailable.", "CLI の報告: 認証情報の保管先を利用できません。"},
+		{"auth_unchanged", "CLI report: The login flow exited without changing authentication; nothing was captured.", "CLI の報告: ログイン処理は認証状態を変更せずに終了し、認証情報は保存されませんでした。"},
+		{"usage", "CLI report: A command or flag usage error occurred.", "CLI の報告: コマンドまたはオプションの指定エラーが発生しました。"},
+		{"cancelled", "CLI report: The picker was cancelled.", "CLI の報告: 選択操作がキャンセルされました。"},
+		{"lock_busy", "CLI report: Another kae operation holds a required lock.", "CLI の報告: 別の kae 操作が必要なロックを保持しています。"},
+		{"not_found", "CLI report: The requested target was not found.", "CLI の報告: 指定した対象が見つかりませんでした。"},
+		{"unsafe_refused", "CLI report: A write was refused as unsafe.", "CLI の報告: 安全でないと判断した書き込みが拒否されました。"},
+		{"permission", "CLI report: A file permission or access error occurred.", "CLI の報告: ファイルの権限またはアクセスのエラーが発生しました。"},
+		{"auth_missing", "CLI report: Live authentication state was not found for the requested tool.", "CLI の報告: 指定したツールの現在の認証状態が見つかりませんでした。"},
+		{"CANARY/private/credential", "The CLI did not provide a confirmed reason.", "CLI から確認できる理由を取得できませんでした。"},
+		{"", "The CLI did not provide a confirmed reason.", "CLI から確認できる理由を取得できませんでした。"},
+	} {
+		for _, japanese := range []bool{false, true} {
+			for _, width := range []int{360, 450} {
+				for _, phase := range []string{"quick", "advanced", "result", "wrong target"} {
+					t.Run(fmt.Sprintf("%s/ja%t/%d/%s", test.code, japanese, width, phase), func(t *testing.T) {
+						a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+							t.Error("reason display or Back invoked runner")
+							return runner.ReadResult{}, nil
+						})
+						a.Japanese = japanese
+						a.quickSwitchOpen = true
+						target := switchTarget{Tool: "codex", Account: "side", Restart: true}
+						a.quickSwitchTarget = &target
+						a.switchPlan = &switchOutcome{Target: target, ErrorCode: test.code}
+						view := a.View
+						switch phase {
+						case "advanced":
+							a.quickSwitchTarget = nil
+							a.switchRestart = true
+							view = a.ManagementView
+						case "result":
+							a.quickSwitchTarget = nil
+							a.switchPlan = nil
+							a.switchResult = &switchOutcome{Target: target, ErrorCode: test.code}
+						case "wrong target":
+							a.switchPlan.Target.Account = "main"
+						}
+						tt := ui.NewTesterWith(view, width, 700, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+						reason := test.en
+						if japanese {
+							reason = test.ja
+						}
+						if tt.HasText(reason) != (phase != "wrong target") {
+							t.Fatal("incorrect reason attribution", tt.Texts())
+						}
+						if test.code == "" || test.code == "CANARY/private/credential" {
+							texts := strings.Join(tt.Texts(), "\n")
+							if strings.Contains(texts, "CLI report:") || strings.Contains(texts, "CLI の報告:") {
+								t.Fatal("unknown reason asserted a CLI report")
+							}
+						}
+						if strings.Contains(strings.Join(tt.Texts(), "\n"), "CANARY") {
+							t.Fatal("unrecognized diagnostic displayed")
+						}
+						if phase == "result" {
+							if !tt.HasText(a.text("switchUnknown")) || !tt.HasText(a.text("switchRestart")) || !tt.HasText("codex / side (global / shared)") {
+								t.Fatal("reason changed unconfirmed outcome or provenance")
+							}
+						} else if phase != "advanced" {
+							apply, ok := tt.Access(a.text("quickSwitchApply"))
+							if !ok || !apply.Disabled || !tt.HasText(a.text("switchPreview")) {
+								t.Fatal("failure authorized Apply or hid explicit Preview")
+							}
+						} else if tt.HasText(a.text("switchApply")) {
+							t.Fatal("advanced failure authorized Apply")
+						}
+						a.backFromQuickSwitch()
+					})
+				}
+			}
+		}
+	}
+}

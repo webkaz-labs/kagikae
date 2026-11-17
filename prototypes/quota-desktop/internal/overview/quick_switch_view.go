@@ -47,6 +47,9 @@ func (a *App) quickSwitchView(c *ui.Context) {
 			if plan == nil || !plan.Confirmed || plan.Target != target {
 				if plan != nil {
 					ui.Text(c, a.text("switchPreviewFailed")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
+					if plan.Target == target {
+						a.switchReasonView(c, plan.ErrorCode)
+					}
 				}
 				ui.Button(c.Key("quick-switch-preview"), a.text("switchPreview")).Disabled(a.collectionBusy).OnClick(a.previewSwitch)
 				return

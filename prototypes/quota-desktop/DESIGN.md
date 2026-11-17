@@ -378,3 +378,36 @@ Real source selection, permitted content fields, continuous collection and
 retention require their own bounded source contract. The existing manual
 session observers and project-local lifecycle trial remain separate sources;
 this design does not enable transcript reads or server creation.
+
+### First activity slice
+
+The first runnable activity view is an explicitly fictional preview, separate
+from the real quota overview and existing session observers. Its deterministic
+projection lives in `internal/activity`; native presentation adapts that projection
+without a transcript reader, provider registry or account association. Session
+identity includes source and identity kind as well as ID. Supplied parent/actor
+relationships govern grouping; names, working directories and account labels do
+not establish those relationships.
+
+Pair action starts, polls and finishes only by supplied action identity within
+the same actor/session. Consecutive reads/searches may be collapsed, with failures,
+input requests, gaps and uncertain actor/turn boundaries remaining visible.
+Preserve source order. Missing original timestamps display the observation time
+as an observation, not as execution time. A command's exit code does not establish
+task completion or a test-suite result. Agent reports remain labelled reports.
+
+The manual Apple topic action passes only versioned, preselected descriptors
+(`id`, `kind`, `label`) to an owned Swift helper. Session identity, timestamps,
+results and raw progress text stay out of that private helper request. Initial
+bounds are 32 descriptors, 96 runes per label, 32 KiB stdin and 8 KiB stdout.
+Accept a single strict response with a short topic and unique evidence IDs from
+the submitted descriptors; fixed helper-availability reasons are separate from
+generated text. Reject malformed output rather than repairing it into success.
+
+Use one synchronous bounded executor at the runner boundary. The preview owns
+one in-flight manual request, cancellation/generation checks and the last input
+fingerprint/result. Session/input changes cancel and invalidate old output;
+unchanged requests reuse the last result. No resident scheduler or cloud fallback
+is part of this slice. A missing helper or unavailable Apple model leaves the
+observed timeline usable. Build/package the helper separately with installed
+Apple tooling; the normal CLI dependency graph remains unchanged.

@@ -131,15 +131,28 @@ func (a *App) list(c *ui.Context, now time.Time) {
 		if len(rows) == 0 {
 			ui.Text(c, a.text("empty")).TextColor(t.TextMuted)
 		}
+		switchTools := make(map[string]bool)
+		for _, row := range rows {
+			if _, eligible := a.switchAccountTarget(row.key(), false); eligible {
+				switchTools[row.Tool] = true
+			}
+		}
 		last := ""
 		for _, row := range rows {
 			quickTarget, quickEligible := a.switchAccountTarget(row.key(), false)
 			nameWidth := float32(80)
 			if quickEligible {
-				nameWidth = 52
+				nameWidth = 64
 			}
 			if row.Tool != last {
-				toolIdentity(c, row.Tool)
+				ui.Row(c).FillWidth().Gap(t.Space(1)).Children(func() {
+					ui.Column(c).Grow(1).Children(func() { toolIdentity(c, row.Tool) })
+					if switchTools[row.Tool] {
+						ui.Box(c).Width(38).Center().Children(func() {
+							ui.Text(c, a.text("quickSwitchAction")).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
+						})
+					}
+				})
 				last = row.Tool
 			}
 			description := row.Tool + " · " + a.summary(row, now)
@@ -162,10 +175,14 @@ func (a *App) list(c *ui.Context, now time.Time) {
 			if len(currentWindows(row, now)) == 0 {
 				description += " · " + a.text("unknown")
 			}
-			ui.Row(c).FillWidth().Gap(t.Space(1)).Children(func() {
-				button := ui.ButtonBase(c.Key("account:"+row.key())).Label(row.Tool+" / "+row.Name).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(2)).Radius(t.Radius).AccessSelected(row.key() == a.selected).
+			container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
+			if row.key() == a.selected {
+				container.Background(t.SurfaceHover)
+			}
+			container.Children(func() {
+				ui.ButtonBase(c.Key("account:"+row.key())).Label(row.Tool+" / "+row.Name).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(row.key() == a.selected).
 					FocusBind(&a.focusTarget, "account:"+row.key()).Description(description).OnClick(func() { a.openDetail(row.key()) }).Children(func() {
-					ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
+					ui.Row(c).FillWidth().Gap(t.Space(1.5)).Children(func() {
 						ui.Column(c).Width(nameWidth).Shrink(0).Gap(t.Space(.5)).Children(func() {
 							ui.Row(c).FillWidth().Gap(t.Space(.75)).Children(func() {
 								if globalMarked(row) {
@@ -183,11 +200,22 @@ func (a *App) list(c *ui.Context, now time.Time) {
 						ui.Column(c).Grow(1).Children(func() { a.accountMeters(c, row, now) })
 					})
 				})
-				if row.key() == a.selected {
-					button.Background(t.SurfaceHover)
-				}
 				if quickEligible {
-					ui.Button(c.Key("quick-switch:"+row.key()), a.text("quickSwitchAction")).Label(a.quickSwitchLabel(quickTarget)).FontSize(t.Rem(.8)).Padding(t.Space(1)).Shrink(0).FocusBind(&a.focusTarget, "quick-switch:"+row.key()).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.startQuickSwitch(row.key()) })
+					label := a.quickSwitchLabel(quickTarget)
+					action := ui.ButtonBase(c.Key("quick-switch:"+row.key())).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Shrink(0).
+						Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+row.key()).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.startQuickSwitch(row.key()) })
+					if c.Preferences().HighContrast {
+						action.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
+					} else if a.switchApplying || a.collectionBusy {
+						action.Background(t.SurfaceHover).TextColor(t.TextMuted)
+					} else if action.Pressed() {
+						action.Background(t.Accent.Alpha(.25))
+					} else if action.Hovered() {
+						action.Background(t.Accent.Alpha(.18))
+					}
+					action.Children(func() {
+						ui.Icon(c, actionIcons["mark"]).Size(18, 18).AccessHidden(true)
+					})
 				}
 			})
 			if a.detailOpen && row.key() == a.selected {

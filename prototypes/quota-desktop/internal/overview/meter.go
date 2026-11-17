@@ -49,9 +49,13 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 		})
 		return
 	}
+	windowWidth := float32(90)
+	if c.Preferences().TextScale > 1 {
+		windowWidth = t.Rem(9)
+	}
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Start).Gap(t.Space(1)).Children(func() {
 		for _, w := range windows {
-			ui.Column(c).Width(90).Grow(1).Gap(t.Space(1)).Padding(t.Space(.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.Text).Children(func() {
+			ui.Column(c).Width(windowWidth).Grow(1).Gap(t.Space(1)).Padding(t.Space(.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.Text).Children(func() {
 				header := ui.Row(c).FillWidth().Gap(t.Space(1))
 				if w.Used >= 100 {
 					header.Gap(t.Space(.5))

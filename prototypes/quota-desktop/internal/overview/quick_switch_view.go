@@ -19,8 +19,13 @@ func (a *App) quickSwitchView(c *ui.Context) {
 			}
 			target, ok := a.switchTarget()
 			requested := a.quickSwitchTarget
-			ui.Text(c, requested.Tool+" / "+requested.Account).FillWidth().Bold()
-			ui.Text(c, a.text("quickSwitchScope")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+			ui.Row(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
+				providerMark(c, requested.Tool, 24)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
+					ui.Text(c, requested.Tool+" / "+requested.Account).FillWidth().Bold()
+					ui.Text(c, a.text("quickSwitchScope")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				})
+			})
 			ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
 			restart := requested.Restart
 			ui.Checkbox(c.Key("quick-switch-restart"), &restart, a.text("quickSwitchRestart")).FillWidth().FontSize(t.Rem(.85)).Disabled(a.collectionBusy).Description(a.text("switchRestart")).OnChange(func() { a.setSwitchRestart(restart) })
@@ -50,7 +55,20 @@ func (a *App) quickSwitchView(c *ui.Context) {
 			if plan.Warning {
 				ui.Text(c, a.text("switchWarnings")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.Warning)
 			}
-			ui.Button(c.Key("quick-switch-details"), a.text("quickSwitchDetails")).Selected(a.quickSwitchDetails).OnClick(func() { a.quickSwitchDetails = !a.quickSwitchDetails })
+			disclosure := ui.ButtonBase(c.Key("quick-switch-details")).Label(a.text("quickSwitchDetails")).AccessSelected(a.quickSwitchDetails).Expanded(a.quickSwitchDetails).Justify(ui.Start).FillWidth().Padding(t.Space(1.5), t.Space(1)).Radius(t.Radius).TextColor(t.TextMuted).OnClick(func() { a.quickSwitchDetails = !a.quickSwitchDetails })
+			if disclosure.Hovered() {
+				disclosure.Background(t.SurfaceHover)
+			}
+			disclosure.Children(func() {
+				ui.Row(c).Gap(t.Space(1.5)).Children(func() {
+					angle := float32(180)
+					if a.quickSwitchDetails {
+						angle = -90
+					}
+					ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
+					ui.Text(c, a.text("quickSwitchDetails")).FontSize(t.Rem(.85))
+				})
+			})
 			if a.quickSwitchDetails {
 				ui.Text(c, a.text("switchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				a.switchPlanDetails(c, plan)

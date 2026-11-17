@@ -213,11 +213,15 @@ func (a *ActivityPreview) rowLabel(row activity.Row) string {
 func (a *ActivityPreview) timeLabel(row activity.Row) string {
 	if row.OccurredAt != nil {
 		if a.current != nil {
-			return a.text("Recorded ", "記録 ") + row.OccurredAt.Format("15:04")
+			return a.text("Recorded ", "記録 ") + row.OccurredAt.Local().Format("15:04")
 		}
 		return row.OccurredAt.Format("15:04")
 	}
-	return a.text("Observed "+row.ObservedAt.Format("15:04"), row.ObservedAt.Format("15:04")+" に観測")
+	observed := row.ObservedAt
+	if a.current != nil {
+		observed = observed.Local()
+	}
+	return a.text("Observed "+observed.Format("15:04"), observed.Format("15:04")+" に観測")
 }
 
 func activityTime(value *time.Time) string {

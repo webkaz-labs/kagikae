@@ -35,7 +35,8 @@ func TestCurrentProjectionAllowlistAndRecordSemantics(t *testing.T) {
 	a.selectedSession = projection.Session.Ref
 	a.expanded[projection.Session.Ref] = true
 	tt := ui.NewTester(a.View, 450, 700)
-	for _, text := range []string{"現在のCodex・操作の記録", "呼出の記録", "応答の記録", "コード・未分類", "記録 12:00", "12:00 に観測", "取得元: 現在のCodexの保存された記録"} {
+	localClock := currentFixture().Batch.ObservedAt.In(time.Local).Format("15:04")
+	for _, text := range []string{"現在のCodex・操作の記録", "呼出の記録", "応答の記録", "コード・未分類", "記録 " + localClock, localClock + " に観測", "取得元: 現在のCodexの保存された記録"} {
 		if !tt.HasText(text) {
 			t.Fatal("current record presentation missing", text)
 		}
@@ -175,4 +176,22 @@ func TestCurrentPendingEmptyUnavailableAndFocusThrottle(t *testing.T) {
 	}
 	a.Publish = func(func()) { t.Error("focus throttling queued duplicate publication") }
 	a.ActivateCurrent()
+}
+
+func TestCurrentTimeLabelsUseOneClock(t *testing.T) {
+	utc := time.Date(2026, 11, 17, 14, 14, 0, 0, time.UTC)
+	localOffset := utc.In(time.FixedZone("JST", 9*60*60))
+	for _, japanese := range []bool{false, true} {
+		a := NewCurrentActivityPreview(japanese)
+		for _, recorded := range []bool{false, true} {
+			left := activity.Row{ObservedAt: utc}
+			right := activity.Row{ObservedAt: localOffset}
+			if recorded {
+				left.OccurredAt, right.OccurredAt = &utc, &localOffset
+			}
+			if a.timeLabel(left) != a.timeLabel(right) {
+				t.Fatalf("same instant used different display clocks: %q / %q", a.timeLabel(left), a.timeLabel(right))
+			}
+		}
+	}
 }

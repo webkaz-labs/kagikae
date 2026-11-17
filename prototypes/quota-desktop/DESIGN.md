@@ -432,6 +432,8 @@ unclassified. Pairing a validated call reference may transfer only its fixed
 category to a response; references do not leave the source boundary. Source
 timestamps label record time, separately from collection time. Exclude these
 records from the existing action-only model descriptors.
+Short current-source timestamps use the device's local clock; full record details
+include explicit time-zone offsets.
 
 Show only the approved projection: fixed current-session name, category,
 request/response record and permitted times. Keep raw tool names, source paths,

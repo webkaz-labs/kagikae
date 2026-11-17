@@ -251,8 +251,9 @@ activation; the existing observers do not authorize broader reads.
 
 The [local model trial](ACCEPTANCE.md#local-activity-model-and-material-trials)
 supports testing a narrower topic-only model role with deterministic status.
-Implement and independently validate the bounded native bridge and event
-projection before real-source activation. Compare native material independently:
+Evaluate meaningful work-unit and project/theme presentation before connecting
+real records to a model. Keep source and model-input selection within their
+recorded decisions. Compare native material independently:
 the isolated Glass trial preserves list geometry, but transparent-text contrast,
 actual tray behavior and compositor cost remain adoption checks.
 

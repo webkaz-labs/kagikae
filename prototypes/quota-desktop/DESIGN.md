@@ -453,6 +453,6 @@ oversized, unsupported and truncated input remain incomplete evidence.
 
 Bind the initially verified source once. Revalidate that binding on refresh;
 ordinary same-file append or unrelated directory entries do not change its binding.
-rotation, shrink or ambiguity stops that source without selecting a replacement.
+Rotation, shrink or ambiguity stops that source without selecting a replacement.
 Close cancels work, invalidates callbacks, drains the owned read without waiting
 for UI publication, and clears source records, selected details and file handles.

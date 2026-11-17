@@ -529,3 +529,56 @@ macOS では、導入済みの Apple SDK 26 以降と Swift コンパイラで�
 生成には Apple Intelligence と端末内モデルが利用可能である必要があります。
 利用できなくてもタイムラインは参照できます。クラウドへの自動切替は行いません。
 ヘルパー自体のメモリ使用量には、共有されるシステムのモデルサービスは含まれません。
+
+## Current-caller records trial
+
+On macOS, `--activity-current` opens a separate window for the launching Codex
+task's saved tool records. Run the built executable directly from a command
+issued by that task:
+
+```sh
+KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-current
+```
+
+The window automatically reads after opening and reacquires on activation;
+Refresh is also available. This intermediate trial does not periodically update
+while focus stays unchanged. A normal desktop or terminal launch may lack caller
+context and remains unavailable. Both inherited `CODEX_SESSION_ID` and
+`CODEX_THREAD_ID` must be present and equal. The declared `CODEX_HOME`, or the
+home's `.codex` default, selects the store; account, directory and newest-file
+discovery do not select a session.
+
+The read-only source checks ownership, identity and path binding. It displays
+fixed tool categories and request/response record times with incomplete-coverage
+labels. These are observations, not command execution or task-completion states;
+authentication and command outcomes remain unknown. Details exclude raw names,
+identifiers, source paths, commands, output and conversation text. No real
+records are passed to the model. The latest complete records within a bounded
+tail are considered; truncation and unsupported records remain explicit limits.
+At most 500 normalized records including coverage markers remain in memory.
+Refresh clears the prior view before reading; closing cancels and drains the
+read, clears records and closes the source. A changed or unsafe binding stops
+reading without selecting a replacement; reopen from the same task to retry.
+
+This mode rejects `--kae-binary`, `--activity-demo`, `--render`, `--render-view`
+and `--summary-helper`. It does not start quota collection, connect to a server
+or change the regular menu-bar app. Other operating systems report unavailable.
+
+macOS の `--activity-current` は、起動元の Codex の保存されたツール記録を別の
+ウィンドウで開きます。上記の実行ファイルを、その Codex が実行するコマンドから
+直接起動します。通常のデスクトップや端末からの起動では、呼出元の情報がなく、
+取得できない場合があります。引き継いだ2つの識別子があり、一致することが必要です。
+保存先は指定された `CODEX_HOME`、指定がなければホームの `.codex` です。
+アカウント・作業先・最新ファイルから対象を推測しません。
+
+画面を開いた後と、画面に戻った時に自動で取得します。「再取得」も使えます。
+この中間試行では、フォーカスが変わらない間の定期更新は行いません。
+表示は固定の操作カテゴリと呼出・応答の記録時刻に限定し、観測の範囲が不完全なことを
+明示します。コマンドの実行結果や作業完了とは区別し、ログイン先と結果は不明です。
+詳細にも生の名前・識別子・保存先・コマンド・出力・会話を出さず、実記録はモデルへ
+送りません。容量を制限した末尾から完全な記録を選び、欠落や未対応の記録を隠しません。
+保持するのは不足を示す項目を含め最大500件で、端末内のメモリだけです。
+再取得時は前の表示を消してから読み、終了時は取消しと読取終了を待って記録を破棄します。
+保存先の対応が変わるなど安全に確認できない場合は停止し、別の記録へ切り替えません。
+同じ Codex から開き直すと再試行できます。利用枠の計測・サーバー接続・通常の
+メニューバー版の変更は行いません。ほかの OS では取得不能と表示します。

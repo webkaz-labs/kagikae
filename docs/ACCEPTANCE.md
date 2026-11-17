@@ -44,6 +44,17 @@ A scoped inspection of that foreground Codex process found connected unnamed Uni
 peers but no filesystem endpoint to attach to; this does not establish that
 external attachment is impossible. This run did not add a Herdr source to kae.
 
+The CLI built from `8921980` was subsequently invoked once with
+`kae sessions codex --source herdr --json` against the inherited caller context.
+It exited 0 without stderr and returned one `herdr:codex` reference whose ID
+matched this exact running task and whose directory matched the project. Herdr
+reported `working`; the envelope identified `herdr`, `current_caller_pane` and
+`actual_auth: unknown`. Only projected match booleans and allowlisted metadata
+were retained as evidence. No terminal or conversation body was requested, and
+no session, server or client was started, resumed or restarted. This establishes
+the explicit CLI current-task read on this machine; it does not establish native
+source selection, automatic monitoring or the running session's login.
+
 ## Native menu-bar launch — bounded local acceptance (2026-11-17)
 
 The native prototype and CLI were built from `73401b0` on macOS. The previous

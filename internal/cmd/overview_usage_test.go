@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -409,5 +410,89 @@ func TestQuotaDefaultDoesNotOpenLocalUsage(t *testing.T) {
 			t.Fatal("collector did not drain")
 		}
 		t.Fatal("ordinary watch opened the local usage file")
+	}
+}
+
+func TestQuotaNewerAllResetLocalProjectionIsAuthoritative(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	st := state.New()
+	st.Active[constants.ToolClaude] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	start := app.Now()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	hits, status := 0, http.StatusOK
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		hits++
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolClaude, float64(hits*10), start.Add(5*time.Hour), false)))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	for i := 0; i < 3; i++ {
+		clock = start.Add(time.Duration(i) * 10 * time.Minute)
+		report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+		if err != nil || len(samples) != 1 {
+			t.Fatalf("prime %d: samples=%v err=%v", i, samples, err)
+		}
+		if i == 2 && report.Accounts[0].Forecasts[0].State != constants.ForecastNumeric {
+			t.Fatalf("fixture has no numeric forecast: %+v", report)
+		}
+	}
+	clock = start.Add(21 * time.Minute)
+	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	mod := clock.Add(-time.Second)
+	writeFile(t, path, fmt.Sprintf(`{"fiveHour":{"usedPercent":95,"resetsAt":%d}}`, mod.Unix()))
+	if err := os.Chtimes(path, mod, mod); err != nil {
+		t.Fatal(err)
+	}
+	cached, err := buildLsWithUsage(t.Context(), app, app.readState(), true)
+	if err != nil || len(cached.Accounts) != 1 || cached.Accounts[0].Usage != nil {
+		t.Fatalf("cached-only did not drop reset reading: %+v %v", cached, err)
+	}
+	for _, step := range []struct {
+		name             string
+		minute, wantHits int
+		restart          bool
+		wantState        string
+	}{
+		{"newer reset", 21, 3, false, constants.QuotaCacheReplay},
+		{"next tick", 22, 3, false, constants.QuotaCacheReplay},
+		{"restart with reset file", 23, 3, true, constants.QuotaCacheReplay},
+		{"scheduled failed probe", 30, 4, false, constants.QuotaRequestFailed},
+		{"failed probe restart", 31, 4, true, constants.QuotaCooldown},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			clock = start.Add(time.Duration(step.minute) * time.Minute)
+			if step.restart {
+				collector = newQuotaCollector(app)
+			}
+			if step.minute >= 30 {
+				status = http.StatusServiceUnavailable
+			}
+			report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+			row := report.Accounts[0]
+			if err != nil || hits != step.wantHits || len(samples) != 0 || row.State != step.wantState || row.Usage != nil || len(row.Forecasts) != 0 {
+				t.Fatalf("reset projection resurrected: hits=%d samples=%v row=%+v err=%v", hits, samples, row, err)
+			}
+			cache, writable := loadUsageCache(app.Paths.UsageCacheFile())
+			entry, found := cache.byAccount(constants.ToolClaude, "main")
+			if !writable || !found {
+				t.Fatalf("missing cache entry: %+v", entry)
+			}
+			if step.minute < 30 {
+				if entry.Origin != constants.UsageOriginRemote || !entry.ObservedAt.Equal(start.Add(20*time.Minute)) || len(entry.Windows) != 1 || entry.Windows[0].UsedPercent != 30 || entry.ProbedAt != nil {
+					t.Fatalf("successful GET eligibility became a failure or lost its anchor: %+v", entry)
+				}
+			} else if entry.Origin != constants.UsageOriginLocal || entry.SourcePath != path || len(usagelimit.Fresh(entry.Windows, clock)) != 0 || entry.ProbedAt == nil || !entry.ProbedAt.Equal(start.Add(30*time.Minute)) {
+				t.Fatalf("actual failure lost current local reset/backoff: %+v", entry)
+			}
+			cached, err := buildLsWithUsage(t.Context(), app, app.readState(), true)
+			if err != nil || cached.Accounts[0].Usage != nil {
+				t.Fatalf("cached-only resurrected old reading after watch save: %+v %v", cached, err)
+			}
+		})
 	}
 }

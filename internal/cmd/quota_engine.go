@@ -230,12 +230,12 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		if changed {
 			row.State = constants.QuotaCredentialChanged
 		}
-		localFallback := includeLocalUsage && view.Delivery != constants.UsageDeliveryRemoteResponse && !fallback[key].empty()
-		if localFallback {
+		displayProjection := includeLocalUsage && view.Delivery != constants.UsageDeliveryRemoteResponse
+		if displayProjection {
 			view = fallback[key]
 		}
 		row.Usage = view.report()
-		if !localFallback && len(row.Forecasts) == 0 {
+		if !displayProjection && len(row.Forecasts) == 0 {
 			for _, w := range usagelimit.Normalize(view.Windows) {
 				f := usagelimit.Estimate(series.windows[quotaWindowKey{w.ID, w.Minutes}], c.app.Now().UTC())
 				f.ID, f.Minutes = w.ID, w.Minutes

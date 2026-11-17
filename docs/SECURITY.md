@@ -499,6 +499,34 @@ hangup of kae's terminal does not reach it either. A failed restart does not rol
 the switch back. That is not the mixed-state rule of § Mutation Safety Rules,
 which governs files kae writes; the daemon's memory is not one of them.
 
+### Current Codex saved-event trial
+
+The [recorded decision](ROADMAP.md#approval--current-codex-saved-event-trial-2026-11-17)
+governs this separate activity source; it does not expand the managed-server or
+hook observers. Prepare and independently review the bounded reader before live
+activation. Select only the current caller's supplied Codex session identity.
+Resolve its declared store, use bounded filename/metadata lookup, and verify the
+selected regular file's ownership and embedded session identity before projecting
+events. Do not choose a session by account, working directory, newest file or
+process discovery. Missing or ambiguous identity remains unavailable.
+
+Keep source files read-only and do not open credential stores, start/resume an
+agent or connect to a server. Treat log contents as untrusted data, never code.
+Temporarily parse only to project tool category, safe relative target, explicit
+lifecycle and source-supplied exit information. Unknown/code-mode structure stays
+unclassified; command output text alone does not verify an exit code or test
+result. Do not retain or display conversation, reasoning, progress comments,
+full commands/output or credentials. The local topic helper receives only the
+existing short descriptor projection, with no raw source payload.
+
+Update only while the activity view is open, keep at most 500 normalized records
+in memory, and discard them at application exit. Bound metadata enumeration,
+initial/tail reads and individual records; truncation, rotation and unsupported
+records are incomplete evidence, never completion. Do not log raw events,
+paths, parse diagnostics or source errors. A read-only preflight may retain only
+nonidentifying availability/schema counts, not copies of real events. Actual
+session authentication remains unknown. No automatic source fallback is provided.
+
 ### Existing Codex session observation
 
 `kae sessions codex` is a separate manual connection to one existing real-home

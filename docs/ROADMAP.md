@@ -262,6 +262,23 @@ actual tray behavior and compositor cost remain adoption checks.
 
 See [Activity timeline and summaries](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 
+### Current Codex saved-event trial
+
+Follow [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial)
+for the separate bounded source. First validate the exact current-session match
+and available event shapes without retaining real payloads; then integrate the
+normalized projection into the reviewed timeline. Keep the window-open lifetime,
+memory limit and stop/error behavior explicit. A successful file lookup alone
+does not establish command-result coverage, runtime activity or authentication.
+
+#### Approval — current Codex saved-event trial (2026-11-17)
+
+> 次の実機試行では、現在のCodexセッション1つについて、メタデータ索引と保存ログを一時解析し、ツールの種類・対象の相対パス・開始終了・終了コードだけを表示してよいですか？ タイムラインを開いている間だけ更新し、アプリが保持するのは最大500件の整形済み情報で、終了時に破棄します。会話・思考・進捗コメント・コマンド全文・出力全文・認証情報は表示や保存をせず、モデルへは短い作業名用の項目だけを端末内で渡します。現行 docs/ROADMAP.md「Current-session event trial」は “never open transcript paths” としているため、実ログへのアクセス範囲だけ確認しています。画面とモデル接続の改善は並行で続けます。
+
+> この範囲で実機試行する（推奨）
+
+See [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial).
+
 ### Claude existing-session observation candidate
 
 Evaluate the official [`claude agents --json` interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

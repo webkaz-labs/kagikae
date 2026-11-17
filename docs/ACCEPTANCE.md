@@ -69,6 +69,22 @@ The app was left running; actual panel opening, native popup/keyboard interactio
 and live switching remain unverified. Synthetic interaction/renders and the full
 native race tests do not close those acceptance items.
 
+### List-first inert interaction and accessibility
+
+The native build from `b2ecbec`, still using MyGo v0.9.1, was opened with
+`--window` and an inert CLI fixture in an isolated home. Codex's standard computer
+use obtained actual macOS accessibility buttons, descriptions, scroll areas and
+the restart checkbox value. Its accessibility click opened the codex/side review;
+Back followed by Enter reopened the same target with leave-running selected.
+Applying to the fixture showed a busy state; returning to the list retained
+progress and disabled conflicting actions. Reopening showed the completed result
+and its original target/policy. The fixture changed only its private state.
+
+Agent Desktop had failed to resolve this window's accessibility element. The
+successful standard-tool read and action establish that this observation does
+not mean MyGo lacks native accessibility. VoiceOver, complete keyboard traversal,
+tray hide/reopen and Quit during Apply remain unverified by these interactions.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

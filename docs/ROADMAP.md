@@ -162,6 +162,18 @@ not evidence of a running session's login. The policy decisions are recorded in 
 
 > 試作用モジュールへの依存取得を承認する
 
+### Approval — native prototype dependency update (2026-11-17)
+
+> native試作用の独立GoモジュールをMyGo v0.9.1から最新安定版v0.9.2へ更新するため、v0.9.2と必要な依存の取得を承認しますか？ 変更案は /private/tmp/kagikae-mygo-092-proposal/proposal.diff に用意しました。グローバルインストールと既存CLIの依存変更は行わず、nativeのテスト・表示・ビルドを比較してから採用します。AGENTS.md「パッケージの install / uninstall は原則ユーザー承認必須」と、前回承認がv0.9.1限定だったための確認です。
+
+> 試作モジュールのv0.9.2への更新・依存取得を承認する
+
+### Approval — inert native interaction checks (2026-11-17)
+
+> このセッション中、架空CLIに接続したkagikae試作だけを対象に、座標クリック・キー入力による実機UX確認を継続してよいですか？ 実アカウントの切替・削除、ほかのアプリの操作、OS権限設定の変更は行いません。撮影はできていますが、このnativeウィンドウはアクセシビリティ操作に非対応です。Agent Desktop内蔵の操作規則は、物理入力への明示許可を要求し、失敗後の自動切替を禁止しているため、今回の確認方法として許可を求めています。規則の抽出先: /private/tmp/kagikae-agent-desktop/skills/agent-desktop/SKILL.md
+
+> 架空CLIの試作に限り、このセッション中の操作を許可する
+
 ### Approval — native panel entry point (2026-11-16)
 
 > 小型UIの開き方は、メニューバー常駐から開くパネルを標準にしますか？ 現行READMEは通常ウィンドウで「Closing the last window exits the app」としているため、閉じた後の動作を決める確認です。一覧のコンパクト化は先に進めます。

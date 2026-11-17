@@ -188,7 +188,7 @@ func (a *App) placeRows(c *ui.Context, rows []place) {
 	for _, row := range rows {
 		ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Background(t.Surface).Radius(t.Radius).Children(func() {
 			ui.Text(c, row.Group+" / "+row.Kind).Bold().FontSize(t.Rem(.85))
-			ui.Text(c, row.Path).FontSize(t.Rem(.85))
+			ui.Text(c, row.Path).FontSize(t.Rem(.85)).Selectable()
 			exists := "missing"
 			if row.Exists {
 				exists = "exists"

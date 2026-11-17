@@ -346,3 +346,32 @@ func TestManagementUnavailableBindingsStayVisible(t *testing.T) {
 		t.Fatal("unavailable inventory invoked IO")
 	}
 }
+
+func TestManagementPlacePathsCanBeCopiedWithoutEditingOrIO(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		for _, width := range []int{360, 450} {
+			t.Run(fmt.Sprintf("ja%v-%d", japanese, width), func(t *testing.T) {
+				a, calls := managementNavigationFixture(t)
+				a.Japanese = japanese
+				path := "/code/side-project/" + strings.Repeat("long-directory-component/", 5) + "side-project/config.json"
+				a.management.Places = []place{{Group: "tool", Kind: "config", Path: path, Exists: true}}
+				tt := ui.NewTester(a.ManagementView, width, 900)
+				if _, ok := tt.Find(path); !ok {
+					t.Fatal("long location path is not rendered")
+				}
+				if err := tt.Click(path); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(ui.Cmd, ui.KeyA)
+				tt.Key(ui.Cmd, ui.KeyC)
+				if got := tt.Clipboard(); got != path {
+					t.Fatalf("copied path %q, want %q", got, path)
+				}
+				tt.Type("changed")
+				if _, ok := tt.Find(path); !ok || calls.Load() != 0 {
+					t.Fatal("copying or typing changed the display or invoked management IO")
+				}
+			})
+		}
+	}
+}

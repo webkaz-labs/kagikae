@@ -133,6 +133,55 @@ launched for real-data menu-bar use. Process metadata confirmed one native app
 and its owned `quota watch --json` child. The icon's on-screen visibility was not
 verified by the automation tools. No real-account switch preview or Apply ran.
 
+### Automatic overview and previous-period records
+
+The native candidate `8becdf7`, using MyGo v0.9.2, was opened in an isolated
+normal window against an inert CLI fixture. Without pressing manual refresh,
+the account overview appeared from the opt-in watch. Stopping collection ended
+its owned child and retained display data. A separate launch with a saved stop
+preference read only the cached listing and started no watch.
+
+With all fixture periods expired, the compact rows kept the previous percentages
+neutral, all account rows remained visible, and expanded details and accessibility
+help retained original observation/reset dates. Selecting the same row closed
+its details. This is normal-window fixture evidence, not live-provider or tray
+hide/reopen acceptance. Candidate `a323c1d` additionally passed the independent
+mixed-window regression: an expired five-hour record remains independently
+available when the next projection keeps only a weekly window. Retained records
+do not restore current capacity or forecasts.
+
+The native app and CLI built from `a323c1d` were then launched for real-data
+menu-bar use. Agent Desktop could not request quit because its Accessibility
+permission was absent. A public AppKit normal-quit request, after matching the
+fixed bundle identity and URL, observed the old app exit; its owned watch also
+exited. No force termination or OS permission change was used. The replacement
+bundle passed ad-hoc signature verification. Process metadata confirmed the
+new app and its owned `quota watch --include-local-usage --json` child. That proof
+does not establish icon visibility or successful live-provider readings. No
+real-account switch preview or Apply was performed.
+
+### Local activity-model and material trials
+
+On macOS 27.2.1 with the installed Swift 6.4.2 toolchain, an isolated Foundation
+Models trial used fictional events only. The two-prompt/full-summary comparison
+produced unsupported completion claims, so neither prompt was adopted. A separate
+frozen topic-only trial returned short Japanese topics for four examples,
+including failed tests, an observation gap and an incomplete background command.
+Observed inference time was 0.817–2.435 seconds; the helper's maximum RSS was
+21.86–22.59 MB, excluding shared Apple model services. Residency was uncontrolled;
+these observations establish neither general accuracy nor total model cost.
+Execution state remains a deterministic event-projection responsibility. No
+real transcript reader, resident AI integration or external-model call was added.
+
+A separate MyGo v0.9.2 copy based on `8becdf7` compared opaque, regular Glass and
+clear Glass over a fictional app-owned backdrop, with unchanged list structure.
+Actual window captures preserved numerical values, bars and controls; clear
+Glass had poor contrast with the existing light text. Per-window capture may
+omit WindowServer backdrop composition. No Glass variant was adopted, and
+anchored-tray optics, light/dark material tuning, accessibility settings and
+compositor/energy cost remain unverified. All comparison windows were normally
+closed; the running real-data prototype retains its existing opaque appearance.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

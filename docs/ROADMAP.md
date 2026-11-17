@@ -127,11 +127,12 @@ actual desktop; synthetic checks alone do not close native acceptance.
 
 Automatic overview acquisition and stale-record presentation follow the
 [collection design](../prototypes/quota-desktop/DESIGN.md#collection-and-forecasts).
-Implement the explicit local-fallback watch mode and read-only cached listing,
-then verify no-click startup, stale/missing foreground revalidation, retained
-previous-period presentation, single provider/cache ownership and late-result
-rejection. Keep management/session connections manual and the stopped collection
-preference unchanged.
+The [bounded overview acceptance](ACCEPTANCE.md#automatic-overview-and-previous-period-records)
+distinguishes normal-window fixture checks from the real menu-bar launch.
+Complete actual tray hide/reopen and live-provider acceptance; keep those separate
+from the isolated startup, foreground freshness, late-result, reset/backoff and
+historical-retention regressions. Management/session connections remain manual
+and the stopped collection preference remains unchanged.
 
 The [prototype README](../prototypes/quota-desktop/README.md) owns account, binding
 and place views, resident collection and explicit global/shared switching.
@@ -247,6 +248,13 @@ still falsely claim completion. Verify latency, helper resources and the shared
 model-service cost before resident integration. Then establish the exact real
 source, content projection, update trigger and retention contract before live
 activation; the existing observers do not authorize broader reads.
+
+The [local model trial](ACCEPTANCE.md#local-activity-model-and-material-trials)
+supports testing a narrower topic-only model role with deterministic status.
+Implement and independently validate the bounded native bridge and event
+projection before real-source activation. Compare native material independently:
+the isolated Glass trial preserves list geometry, but transparent-text contrast,
+actual tray behavior and compositor cost remain adoption checks.
 
 #### Approval — summary model priority (2026-11-17)
 

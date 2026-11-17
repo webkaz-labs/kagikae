@@ -1887,6 +1887,10 @@ generation id or persistent identity is added to history or reports.
 ### Watch stream
 
 Human output is a timestamped stream of usage and conditional forecast states.
+Each account heading also shows a compact saved-credential cell using the listing
+freshness formatter (§ Credential freshness in listings), timed from the snapshot;
+`-` means unknown. The label describes the saved snapshot, not a running session's
+login. Usage failure or cache replay does not hide this independent classification.
 `--json` emits NDJSON: one complete snapshot object per tick, on one line. This
 example is formatted for reading; the actual event is compact:
 

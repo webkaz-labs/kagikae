@@ -125,6 +125,14 @@ Accept the dedicated row action, matching preview/Apply, focus restoration,
 collection feedback and project-read guidance with inert interactions and the
 actual desktop; synthetic checks alone do not close native acceptance.
 
+Automatic overview acquisition and stale-record presentation follow the
+[collection design](../prototypes/quota-desktop/DESIGN.md#collection-and-forecasts).
+Implement the explicit local-fallback watch mode and read-only cached listing,
+then verify no-click startup, stale/missing foreground revalidation, retained
+previous-period presentation, single provider/cache ownership and late-result
+rejection. Keep management/session connections manual and the stopped collection
+preference unchanged.
+
 The [prototype README](../prototypes/quota-desktop/README.md) owns account, binding
 and place views, resident collection and explicit global/shared switching.
 Switch plans show target, scope, effects and a per-operation restart choice before

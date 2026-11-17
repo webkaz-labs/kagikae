@@ -36,8 +36,9 @@ thread; visible windows update through `Window.Update`.
 Acceptance checks:
 
 - Without an explicit CLI binary, the view is visibly labelled synthetic.
-  With one, retain that label until a valid watch snapshot or manual reading
-  arrives. Manual CLI readings keep the per-reading local/cache source and
+  A CLI-connected startup has empty pending/stopped/failed states, never demo
+  values awaiting a manual button press. Valid empty inventory is distinct from
+  a pending or failed read. Manual CLI readings keep the per-reading local/cache source and
   observation age; watch details distinguish client-response provenance from
   cache replay or unknown timing.
 - Each window has its own used percentage and reset information. Windows below
@@ -156,13 +157,34 @@ visible together; navigation never initiates that connection.
 ## Collection and forecasts
 
 The collection policy is recorded in [Approval — native forecast collection policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-forecast-collection-policy-2026-11-17).
-The app owns one fixed `kae quota watch --json` child and consumes its versioned
+The app owns one fixed `kae quota watch --include-local-usage --json` child and consumes its versioned
 snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
 bounded local history and estimation under [kae quota Semantics](../../docs/CLI.md#kae-quota-semantics).
-The desktop keeps only the current projection; it does not load history or call
+The desktop does not load history or call
 providers directly. Cache replay and a file timestamp change alone are not new
 response evidence. Client-response provenance does not prove a new internal
 provider measurement or a running session's authentication.
+
+Startup receives the CLI's saved-reading baseline without a manual action, then
+its single provider-probing pipeline. Opening the overview or returning focus
+revalidates stale/missing usage through fixed `kae ls account --cached-only --json`.
+This is a bounded, coalesced, throttled, network-free and cache-write-free whole
+projection, not another provider poller. Check actual readings, original times
+and reset boundaries rather than the enclosing snapshot's age alone. A newer
+watch result invalidates an older foreground request. Explicit demo selection
+stays demo. Stop still prevents resident watch/history writes; foreground reads
+may show saved data without changing that preference. Management and session
+reads remain explicit.
+
+An elapsed reset removes a value from current-capacity/ETA calculation, not from
+historical presentation. Render the accepted row's past window neutrally as a
+previous period with its original observation/reset time, without a future
+countdown or current-limit emphasis. If a later projection loses those readings,
+retain at most one independent, collapsed previous-overview snapshot containing
+only original tool/name, usage source, windows and observation time. Never join
+it into current account rows or carry auth, active selection or forecasts into
+it. Inventory changes, credential-change evidence, switch, demo and clear discard
+that snapshot. Its collapsed form uses one compact disclosure row.
 
 The estimator and its unavailable states are shared with the CLI rather than
 duplicated in the UI. The header ages a numeric `seconds_to_limit` from the

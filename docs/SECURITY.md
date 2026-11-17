@@ -267,10 +267,24 @@ child could rotate the live credential unseen — a cached value would be stale.
 `kae quota watch` is an explicit, foreground subscription-usage collector
 ([CLI.md](CLI.md) § kae quota Semantics). It reads captured credentials to build
 the existing usage GET requests at ten-minute ticks, even when a local file
-could answer an ordinary listing. It does not read session transcripts/local
+could answer an ordinary listing. By default it does not read session transcripts/local
 usage files or connect to a running agent. Fresh shared remote cache and failed
 request backoff delay its network requests; its own attempts are limited to one
 per account per ten minutes. Cache replay adds no observation point.
+
+The explicit `--include-local-usage` mode additionally uses the listing's existing
+bounded local-usage readers and attribution/veto rules for display fallback.
+It retains only normalized usage metadata, not conversation contents. It shares
+the tick's captured inventory, secret-read context and loaded cache; provider
+probing remains solely in the collector. Fallback cannot create response evidence,
+forecast continuity or history samples, and cannot overwrite a successful remote
+reading or suppress the scheduled GET through a local file timestamp.
+
+`kae ls account --cached-only` uses that listing projection without provider
+requests or cache persistence. Local/cache metadata may be read using the normal
+attribution checks, but no credential is refreshed, no history is saved and no
+running agent is contacted. It is suitable for foreground overview revalidation
+without competing with the watch's provider probes or cache writer.
 
 The request keeps the existing HTTPS host allowlist (`api.anthropic.com` and
 `chatgpt.com`), two-second client timeout, 1 MiB response read cap, no redirects

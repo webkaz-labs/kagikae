@@ -857,6 +857,13 @@ its places; `kae ls account` is the account group alone, and its JSON is the
 accounts-and-profiles report without `places`. `kae ls --pins` is an alias of
 `kae ls pin`, and `kae accounts` keeps its accounts-only output.
 
+`kae ls account --cached-only [--json]` returns the same account/profile shape
+using the existing local/cache usage resolver without provider requests or usage
+cache writes. It preserves ownership, attribution, veto, expiry and reset checks;
+missing readings remain missing. It does not save quota history or refresh a
+credential. The flag is valid only for the exact `account` target; other targets
+are usage errors before store or provider work. Ordinary listings are unchanged.
+
 **Places-only tool listing.** `kae ls <tool> --places-only` lists that tool's
 places without building account or subscription readings. It does not query the
 secret backend or usage providers. Explicit user-level forms (`-s <tool>` and
@@ -1869,13 +1876,23 @@ their unexpired captured access token requirement. Other accounts remain in the
 inventory with `unavailable`; the command does not log in or refresh tokens.
 It neither switches accounts nor starts an agent session.
 
-Unlike a listing, watch does not read local usage files or replay local-origin
+By default, unlike a listing, watch does not read local usage files or replay local-origin
 cache entries. A fresh shared **remote** cache entry or a recent failed request
 can delay its GET; its own attempts are also limited to one per account per ten
 minutes. A successful response, even at the same percentage, supplies a point
 timed by the client clock after reading the response. Cache replay supplies no
 point. Existing listings keep their local-first, cache/backoff and Codex-veto
 rules (§ Subscription windows in listings).
+
+`kae quota watch --include-local-usage [--json]` opts into the listing's bounded
+local/cache display resolver. It emits an initial inventory and saved-reading
+snapshot before provider probes. The same tick owns the loaded cache and all
+provider requests: local/cache fallback adds no GET, does not postpone a scheduled
+remote probe, and cannot replace a successful remote reading. Missing remote
+readings may use the validated fallback with its original source and time.
+Local/cache projections have no numeric forecast and add no history sample.
+Existing ownership, attribution, Codex veto and reset rules still apply. This is
+the native overview's explicit opt-in; ordinary watch keeps its default boundary.
 
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request

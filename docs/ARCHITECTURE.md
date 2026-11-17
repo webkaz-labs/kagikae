@@ -117,6 +117,9 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   doctor's `daemon version` through `runner.QueryWithEnv`, which reads stdout from a
   file rather than a pipe for the same reason; the app's `osascript` goes through
   `runner.Run` and its relaunch through `runner.Launch`.
+  Explicit Herdr current-pane observation uses `runner.QueryBounded`: capped
+  transient stdout, null stdin/stderr, a caller deadline and bounded pipe cleanup.
+  It neither changes the file-backed daemon query nor the restart lifetime seam.
   Waits use `App.Now` and an injected sleeper. [SECURITY.md](SECURITY.md)
   § Resident processes owns the limits on all of them.
 - **Completion backend seam** (`cmd/complete.go`): the hidden

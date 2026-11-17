@@ -210,6 +210,16 @@ existing-session connections still need separate validation.
 See [Existing Codex session observation](SECURITY.md#existing-codex-session-observation)
 and [native subsequent management](../prototypes/quota-desktop/DESIGN.md#subsequent-management).
 
+### Explicit Herdr current-pane source
+
+Implement the explicit current-pane source under [its CLI contract](CLI.md#herdr-current-pane-source)
+and [subprocess boundary](SECURITY.md#herdr-session-observation), retaining the
+managed Codex server as the default. Close the CLI slice with identity/replacement,
+context, redaction, byte/deadline and completion tests plus a manual read of the
+exact current task. Native source selection and context availability remain a
+separate slice; do not feed Herdr rows to the managed-source decoder or equate
+manual metadata with automatic monitoring.
+
 ### Current-session event trial
 
 The current owner-hosted task can be observed through its injected owner tools,

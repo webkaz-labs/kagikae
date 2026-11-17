@@ -419,6 +419,16 @@ describes metadata reads without resuming; excluded turns do not exclude preview
 The observer's client name is `kagikae_session_observer`, distinct from `kae_probe`;
 the initialization effects described under client name apply to both connections.
 
+The explicit Herdr source observes the inherited caller's Codex reference rather
+than this managed server. Its separate typed projection and scope are defined in
+[CLI.md](CLI.md) § Herdr current-pane source and [SECURITY.md](SECURITY.md)
+§ Herdr session observation. Source inspection at Herdr v0.9.5 tag commit
+`2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01` traces PaneCurrent through protocol Ping
+and local socket connection, with connection/mismatch errors returning before
+TUI launch. The inspected installed macOS arm64 binary matched that release asset's
+published digest. This is bounded Herdr-command evidence, not a change to Codex's
+credential-adapter verification metadata or a future-version guarantee.
+
 The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
 § Adapter Interface) and declares:
 

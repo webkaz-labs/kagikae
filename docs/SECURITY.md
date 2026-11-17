@@ -514,6 +514,36 @@ subscription quota. Actual authenticated account remains unknown. Native views
 retain a previous successful observation only with its original timestamp and
 an explicit stale/failed-refresh indication, and reject superseded callbacks.
 
+### Herdr session observation
+
+The explicit `herdr` source is separate from the default managed-server source.
+It requires the inherited caller and expected-session context specified by
+[CLI.md](CLI.md) § Herdr current-pane source. Resolve the declared inherited
+socket and verify current-UID ownership and socket type before the query; missing
+or invalid context never causes default socket discovery or a CLI invocation.
+Do not manufacture caller environment, read global configuration or transfer a
+focused desktop pane into this scope.
+
+Run only `herdr pane current --current`, once. No `--machine`, `--session`,
+`--remote`, process inspection, terminal read, input, lifecycle, configuration or
+trust command is sent. The checked Herdr 0.9.5 command path performs its protocol
+Ping and PaneCurrent query; failed connection or protocol mismatch returns an
+error without entering server launch. This source does not start or restart a
+Herdr or Codex server. The source-specific metadata does not establish account
+identity, Codex runtime activity or an externally attachable Codex endpoint.
+
+Use the dedicated runner seam for bounded transient stdout capture, not the
+unbounded Run buffer or the file-backed QueryWithEnv. Inherit the caller context;
+stdin and stderr are the null device. Capture at most 1 MiB in memory and fail
+closed on overflow, nonzero exit, malformed/unsafe metadata or cancellation.
+The query context has a two-second deadline; a 100 ms WaitDelay bounds pipe
+cleanup after cancellation or child exit. These are configured resource bounds,
+not a real-time latency guarantee. Cancellation acts only on the spawned CLI
+query child, never the Herdr server, observed agent or their process groups.
+No raw stdout/stderr/error text, files, titles, process arguments or transcripts
+are retained by the observer. Project only the allowlisted metadata before
+constructing a report. There is no retry, fallback, hook or background polling.
+
 **The restart runs outside the per-tool locks.** The locks serialize kae's own
 read-modify-write of the credential store (§ Mutation Safety Rules); restarting the
 daemon is not part of that read-modify-write, and codex does not take kae's locks,

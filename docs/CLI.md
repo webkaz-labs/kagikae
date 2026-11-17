@@ -2021,8 +2021,9 @@ acquire the lock. Human output is `Would clear quota history`; JSON is
 
 ## kae sessions Semantics
 
-`kae sessions codex [--json]` manually observes loaded threads in the existing
-real-home Codex managed server. It does not start a server, resume a thread,
+`kae sessions codex [--source managed_server|herdr] [--json]` selects an
+explicit manual observation source. The default `managed_server` source observes
+loaded threads in the existing real-home Codex managed server. It does not start a server, resume a thread,
 send input, modify settings, read credentials or call an auth API. It ignores
 inherited `CODEX_HOME` when selecting the server. Other tools and `--dry-run` are
 usage errors before connection. Common `--yes` has no confirmation to bypass and
@@ -2065,6 +2066,40 @@ history, token, account/email/plan, raw error, socket path or session snapshot
 is written to a cache or history by this command. The explicit row IDs and cwd
 are user-visible metadata, not login evidence. Native consumption is manual and
 in-memory; failed refreshes cannot silently make an old reading fresh.
+
+### Herdr current-pane source
+
+`--source herdr` observes only the inherited caller pane of an existing local
+Herdr server. It is never an automatic fallback for `managed_server`. Require
+`HERDR_ENV=1`, a safe nonempty `HERDR_PANE_ID`, a clean absolute
+`HERDR_SOCKET_PATH` addressing a current-UID Unix socket, and a safe nonempty
+`CODEX_SESSION_ID` before invoking Herdr. Missing or invalid context returns
+`unavailable` with no query. Do not choose a focused pane, enumerate agents or
+infer a caller from the desktop. A normally launched desktop app may have no
+such context; its existing managed-source decoder remains unchanged.
+
+The fixed `herdr pane current --current` query must return `result.type:
+"pane_current"`, agent `codex`, and a session reference with `source:
+"herdr:codex"`, `agent: "codex"`, `kind: "id"` and `value` exactly matching the
+captured expected session ID. A replaced, detached or nonmatching caller returns
+`unavailable`, not a fresh empty success. Returned pane IDs can change after a
+move and are not compared to the inherited opaque caller ID. Path references are
+not opened or converted into IDs. [SECURITY.md](SECURITY.md) § Herdr session observation
+owns the subprocess and resource boundaries.
+
+The nine-field envelope retains schema version 1, `tool: "codex"`, observation
+state/time, `actual_auth: "unknown"`, `truncated: false` and a `sessions` array.
+For this source, `source` is `herdr` and `scope` is `current_caller_pane`. At most
+one row contains `session_ref` (the four supplied reference fields above),
+`herdr_status`, and optional valid absolute `cwd`. It has no `thread_id`,
+Codex runtime `status` or `active_flags`. Preserve Herdr's `idle`, `working`,
+`blocked`, `done` and `unknown` tokens; a future status projects only to `unknown`
+and marks the observation `partial`. `done` does not prove task completion,
+`blocked` does not identify an approval, and `working` is not verified Codex
+server activity. Authentication remains unknown. Malformed, unsafe, oversized,
+failed or interrupted replies return `unavailable` and `[]`, never raw errors.
+Human output identifies the Herdr source and its reported status explicitly.
+No title, terminal contents, raw process data or session snapshot is persisted.
 
 ## kae companion Semantics
 

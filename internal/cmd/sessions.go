@@ -34,8 +34,8 @@ func buildSessionsReport(observation codex.SessionObservation) sessionsReport {
 	}
 }
 
-// CmdSessions is an explicit, best-effort observation of the existing managed
-// server. It does not share account, quota or health-check collection paths.
+// CmdSessions explicitly observes sessions from the selected existing source.
+// It does not share account, quota or health-check collection paths.
 func CmdSessions(ctx context.Context, args []string) int {
 	flags, positional := splitArgs(args, "source")
 	var source string

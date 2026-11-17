@@ -128,12 +128,25 @@ func safeSwitchText(s string) bool {
 }
 
 func (a *App) switchTarget() (switchTarget, bool) {
+	if target := a.quickSwitchTarget; target != nil {
+		return a.switchAccountTarget(target.Tool+"/"+target.Account, target.Restart)
+	}
+	key := a.ManagementAccount
+	for _, row := range a.Accounts {
+		if row.key() == key && row.Tool == a.managementTool() {
+			return a.switchAccountTarget(key, a.switchRestart)
+		}
+	}
+	return switchTarget{}, false
+}
+
+func (a *App) switchAccountTarget(key string, restart bool) (switchTarget, bool) {
 	if !a.live || a.Switcher == nil || a.loading || a.failed {
 		return switchTarget{}, false
 	}
 	for _, row := range a.Accounts {
-		if row.key() == a.ManagementAccount && row.Tool == a.managementTool() {
-			target := switchTarget{Tool: row.Tool, Account: row.Name, Restart: a.switchRestart}
+		if row.key() == key {
+			target := switchTarget{Tool: row.Tool, Account: row.Name, Restart: restart}
 			return target, target.eligible()
 		}
 	}
@@ -151,9 +164,17 @@ func (a *App) invalidateSwitchPreview() {
 }
 
 func (a *App) setSwitchRestart(restart bool) {
-	if !a.switchApplying && a.switchRestart != restart {
+	current := a.switchRestart
+	if a.quickSwitchTarget != nil {
+		current = a.quickSwitchTarget.Restart
+	}
+	if !a.switchApplying && current != restart {
 		a.invalidateSwitchPreview()
-		a.switchRestart = restart
+		if a.quickSwitchTarget != nil {
+			a.quickSwitchTarget.Restart = restart
+		} else {
+			a.switchRestart = restart
+		}
 	}
 }
 
@@ -197,6 +218,8 @@ func (a *App) applySwitch() {
 	a.switchApplying = true
 	a.switchRunningTarget = target
 	a.switchResult = nil
+	a.invalidateSwitchPreview()
+	a.quickSwitchTarget = nil
 	a.CloseOverview()
 	a.CloseManagement()
 	a.management = nil

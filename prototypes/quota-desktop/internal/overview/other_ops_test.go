@@ -1,0 +1,172 @@
+package overview
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+func TestManagementCollectionFeedbackSurvivesMenuClose(t *testing.T) {
+	for _, outcome := range []string{"cleared", "clearFailed", "save-warning"} {
+		t.Run(outcome, func(t *testing.T) {
+			a := testApp()
+			queue := make(chan func(), 16)
+			a.Publish = func(fn func()) { queue <- fn }
+			a.Reader, _ = NewReader("/tmp/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("opening management or settings requested CLI information")
+				return runner.ReadResult{}, errRead
+			})
+			p := &delayedWatch{fakeWatch: newFakeWatch(), exited: make(chan struct{})}
+			started := make(chan struct{})
+			clearCalls := 0
+			c, _ := NewCollector("/tmp/kae", func(string) (runner.WatchProcess, error) {
+				close(started)
+				return p, nil
+			}, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				clearCalls++
+				select {
+				case <-p.exited:
+				default:
+					t.Error("history clear ran before owned child exit")
+				}
+				if !reflect.DeepEqual(req.Args, []string{"quota", "clear", "--yes", "--json"}) {
+					t.Error(req.Args)
+				}
+				if outcome == "clearFailed" {
+					return runner.ReadResult{}, fmt.Errorf("CANARY private diagnostic")
+				}
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"ok":true}`)}, nil
+			})
+			if err := a.ConfigureCollection(c, CollectionPreferences{filepath.Join(t.TempDir(), "collection.json")}); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				select {
+				case <-p.exited:
+				default:
+					close(p.exited)
+				}
+				a.Close()
+			})
+			a.StartCollection()
+			waitSignal(t, started, "fake watch did not start")
+			if outcome == "save-warning" {
+				if err := os.Mkdir(a.collectionPrefs.Path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tt := ui.NewTester(a.ManagementView, 560, 500)
+			if err := tt.Click("Settings"); err != nil {
+				t.Fatal(err)
+			}
+			if clearCalls != 0 {
+				t.Fatal("opening settings requested history clear")
+			}
+			if err := tt.ChooseMenuItem(a.text("collectionClear")); err != nil {
+				t.Fatal(err)
+			}
+			waitSignal(t, p.stopped, "clear did not request owned watch stop")
+			if _, ok := tt.AccessByRole(ui.RoleStatus, a.text("collection_clearing")); !ok || clearCalls != 0 {
+				t.Fatal("menu dismissal hid in-progress collection operation or cleared before exit")
+			}
+			close(p.exited)
+			drainCollection(t, queue, func() bool { return !a.collectionBusy })
+			tt.Frame()
+			role := ui.RoleStatus
+			wantState := outcome
+			if outcome == "save-warning" {
+				wantState = "cleared"
+			}
+			if outcome != "cleared" {
+				role = ui.RoleAlert
+			}
+			if _, ok := tt.AccessByRole(role, a.collectionStatus()); !ok || a.collectionState != wantState || a.collectionWarning != (outcome == "save-warning") || clearCalls != 1 || a.collectionEnabled || strings.Contains(strings.Join(tt.Texts(), "\n"), "CANARY") {
+				t.Fatal("terminal collection feedback missing, unsafe or resumed collection", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestManagementRoutineReadPrecedesOptionalEvidence(t *testing.T) {
+	var commands []string
+	a := sessionApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		commands = append(commands, strings.Join(req.Args, " "))
+		raw := pinJSON
+		if req.Args[1] == "kae" {
+			raw = kaeJSON
+		}
+		return runner.ReadResult{Stdout: []byte(fixtureJSON(raw, filepath.Dir(req.Binary)))}, nil
+	})
+	updates := make(chan func(), 2)
+	a.Publish = func(fn func()) { updates <- fn }
+	truncated := false
+	a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Truncated: &truncated}
+	for i := range 32 {
+		a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: fmt.Sprintf("thread-%d", i), Status: "idle"})
+	}
+	tt := ui.NewTester(a.ManagementView, 820, 650)
+	if len(commands) != 0 || !tt.HasText(a.text("switchTitle")) || !tt.HasText(a.text("sessionsConnection")) {
+		t.Fatal("unread management auto-read or hid advanced actions")
+	}
+	texts := strings.Join(tt.Texts(), "\n")
+	if strings.Index(texts, a.text("readManagement")) > strings.Index(texts, a.text("sessionsTitle")) {
+		t.Fatal("routine read follows optional session evidence")
+	}
+	if err := tt.Click(a.text("readManagement")); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if !reflect.DeepEqual(commands, []string{"ls pin --json", "ls kae --json"}) || !tt.HasText("Choose an absolute project directory, then read management information.") {
+		t.Fatal("blank-project reading did not preserve independent inventories and explain skipped places", commands, tt.Texts())
+	}
+	texts = strings.Join(tt.Texts(), "\n")
+	if strings.Index(texts, a.text("settingsLocation")) > strings.Index(texts, a.text("switchTitle")) {
+		t.Fatal("routine global/place results follow optional operation evidence")
+	}
+}
+
+func TestManagementCollectionStatusViews(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		for _, dark := range []bool{false, true} {
+			for _, scale := range []float32{1, 1.5} {
+				name := fmt.Sprintf("management-ja%v-dark%v-scale%.1f", japanese, dark, scale)
+				t.Run(name, func(t *testing.T) {
+					a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+						t.Error("render/navigation invoked CLI")
+						return runner.ReadResult{}, errRead
+					})
+					a.Japanese = japanese
+					a.Collector = &Collector{}
+					a.collectionState, a.collectionWarning = "clearFailed", true
+					tt := ui.NewTesterWith(a.ManagementView, 560, 500, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: scale}})
+					status, ok := tt.AccessByRole(ui.RoleAlert, a.collectionStatus())
+					if !ok || status.Offscreen || status.Bounds.X < 0 || status.Bounds.X+status.Bounds.W > 560 || status.Bounds.Y+status.Bounds.H > 500 {
+						t.Fatal("persistent status or warning outside minimum management window", status)
+					}
+					for _, label := range []string{a.text("project"), a.text("readManagement"), a.text("settingsAction")} {
+						control, ok := tt.Access(label)
+						if !ok || control.Bounds.X < 0 || control.Bounds.X+control.Bounds.W > 560 {
+							t.Fatal("routine control overflows minimum management width", label, control)
+						}
+					}
+					writeTestPNG(t, os.Getenv("KAE_OTHER_OPS_RENDER_DIR"), name+"-top", tt.Image())
+					tt.Scroll(300, 450, 0, 1200)
+					after, ok := tt.AccessByRole(ui.RoleAlert, a.collectionStatus())
+					if !ok || after.Bounds != status.Bounds || after.Offscreen {
+						t.Fatal("scroll moved collection feedback out of management header")
+					}
+					writeTestPNG(t, os.Getenv("KAE_OTHER_OPS_RENDER_DIR"), name+"-scrolled", tt.Image())
+				})
+			}
+		}
+	}
+}

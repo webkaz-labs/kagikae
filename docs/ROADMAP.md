@@ -117,12 +117,6 @@ writer. Compare light/dark themes, Japanese/English, narrow layouts and keyboard
 navigation before deciding whether to ship it. Native window acceptance remains
 separate from headless rendering and unit tests.
 
-Optional visual-test maintenance: consolidate PNG artifact writing in
-`management_selection_test.go`, `sessions_test.go` and `collection_app_test.go`
-under the prototype overview package when those render blocks are next changed.
-Keep view-specific setup and assertions local; this cleanup does not block the
-account-selection or running-operation display slice.
-
 ### Native management sequence
 
 The list-first global switch review and related operation feedback are in

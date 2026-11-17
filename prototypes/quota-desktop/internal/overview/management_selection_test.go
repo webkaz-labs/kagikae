@@ -3,9 +3,7 @@ package overview
 import (
 	"context"
 	"fmt"
-	"image/png"
 	"os"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 
@@ -153,20 +151,7 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 					if a.ManagementAccount != "codex/side" || !tt.HasText(a.text("globalRecorded")+": main") {
 						t.Fatal("localized account choice failed or overwrote recorded global account")
 					}
-					if output := os.Getenv("KAE_MANAGEMENT_SELECTION_RENDER_DIR"); output != "" {
-						if !absolutePath(output) {
-							t.Fatal("render directory must be absolute")
-						}
-						file, err := os.Create(filepath.Join(output, name+".png"))
-						if err != nil {
-							t.Fatal(err)
-						}
-						err = png.Encode(file, tt.Image())
-						closeErr := file.Close()
-						if err != nil || closeErr != nil {
-							t.Fatal(err, closeErr)
-						}
-					}
+					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_SELECTION_RENDER_DIR"), name, tt.Image())
 				})
 			}
 		}

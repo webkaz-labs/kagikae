@@ -200,7 +200,7 @@ func TestViewStatesAndLocales(t *testing.T) {
 				a.Dismiss = func() { dismissed = true }
 				a.openDetail("claude/main")
 				tt := ui.NewTesterWith(a.View, 450, 500, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: 1.5, HighContrast: highContrast, Accent: ui.Hex("#0066cc")}})
-				for _, name := range []string{a.text("back"), a.text("theme"), a.text("hide")} {
+				for _, name := range []string{a.text("back"), a.text("settingsAction"), a.text("hide")} {
 					control, ok := tt.Access(name)
 					bounds := control.Bounds
 					if !ok || bounds.W <= 0 || bounds.H <= 0 || bounds.X < 0 || bounds.X+bounds.W > 450 || bounds.Y < 0 || bounds.Y+bounds.H > 500 {
@@ -605,7 +605,7 @@ func TestAppearanceMenuAndCompactAccountVisibility(t *testing.T) {
 			t.Fatalf("compact list omitted a fixture account: %s %+v", name, control.Bounds)
 		}
 	}
-	if err := tt.Click("Appearance"); err != nil {
+	if err := tt.Click("Settings"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("Dark"); err != nil {

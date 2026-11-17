@@ -35,7 +35,8 @@ record the unmodified files and ownership. The static switch mark identifies
 kagikae in the panel and tray.
 
 Select a row to expand its source and reading age. Select it again, Back or Escape collapses the
-evidence and restores the selected account. Manage opens a separate scrollable
+evidence and restores the selected account. Eligible live rows also have a separate
+Switch action: review and Apply stay in the compact panel. Manage opens a separate scrollable
 window for global recorded selection, directory bindings, tool places and kae
 locations. Opening a view does not start an additional data request. Demo authentication and
 management examples stay labelled synthetic.
@@ -55,6 +56,9 @@ server; it does not start a server or resume/send input to a thread. Initializat
 can cause Codex-side network access and stored-login reload/refresh, as the notice
 before the action explains. Opening windows, ordinary management reads and quota
 collection do not request sessions. The supplied CLI must support this command.
+
+This desktop action currently uses the managed-server source. The CLI also offers
+an explicit Herdr caller-pane source; it is not selected by this action.
 
 The section distinguishes thread and session-tree IDs and shows status, working
 directory and observation time. Actual login remains unknown; recorded account
@@ -89,7 +93,8 @@ prevent retaining seven full days. See [the CLI collector contract](../../docs/C
 and [history storage](../../docs/DATA-MODEL.md#quota-history).
 
 Settings provides **Stop automatic collection**, **Resume automatic collection**
-and **Stop and delete quota history**. Stop signals the owned child and waits for
+and **Stop and delete quota history**. Management keeps progress, results and
+preference warnings visible after the settings menu closes. Stop signals the owned child and waits for
 exit. Delete waits for that exit before running the fixed
 `kae quota clear --yes --json`, and keeps collection stopped. A failed clear is
 shown as a failure; it does not clear the separate listing usage cache. Quit also
@@ -153,7 +158,10 @@ ages/countdowns update once per minute while the panel is visible; expired
 windows disappear. Opening the panel does not request data. No reading
 means unknown capacity.
 
-The management window has a separate manual read. It uses the fixed
+The management window places project selection, its manual read and routine
+results before long optional switch/session evidence. Without a project, global
+inventories can still be read; project places explain the required absolute
+directory and explicit reread. The manual read uses the fixed
 `kae ls pin --json`, `kae ls <tool> --places-only --json`, and
 `kae ls kae --json` reports. Choose an absolute project directory before resolving
 its tool places; the subprocess uses that directory, not the desktop's cwd.
@@ -172,8 +180,13 @@ this prototype.
 
 ### Explicit global shared switch
 
-After a successful CLI account reading, select a live Claude or Codex account and
-open Manage. Demo accounts cannot be used. The management account selector uses the already-loaded
+After a valid CLI inventory arrives, choose Switch beside the target Claude or
+Codex row. That explicit action gets the plan and opens its review in the same
+panel; the separate Apply executes only a matching successful plan. Back before
+Apply cancels the review and restores the list position and source control.
+During execution, Back is navigation only; overview progress/results remain
+available after hiding and reopening. Management retains the advanced switch
+controls. Demo accounts cannot be used. The management account selector uses the already-loaded
 live inventory for the chosen tool; choosing an account changes only the inspected
 target and invalidates its preview. It does not fetch data or apply a switch.
 Recorded global selection remains separate. This native slice also refuses account
@@ -253,6 +266,7 @@ MyGo v0.9.1のネイティブUIを使う、独立したGoモジュールの試�
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 パネルとメニューバーにはkagikaeの切り替えマークを使います。
 行を選ぶと取得元・記録の経過・予測の条件を展開し、同じ行の再選択・「戻る」・Escapeで閉じます。
+実データの対象行には別の「切替」操作があり、同じパネル内で計画確認と実行ができます。
 「管理...」は別のウィンドウで、グローバルの選択の記録・作業先の固定・
 ツールの場所・kaeの保存先を表示します。画面を開くだけでは追加の取得を始めません。
 デモの認証状態や管理情報は、架空データと明示します。
@@ -270,6 +284,7 @@ Codexの管理画面では、専用の手動取得操作で既存セッション
 スレッドID・別途提供されたセッションID・状態・作業ディレクトリ・観測時刻を表示し、実際のログイン先は
 不明とします。空の成功結果と取得不能を区別し、失敗後に残す前回の結果は元の時刻と古い表示を保ちます。
 別の端末やデスクトップアプリ内のサーバーは対象外で、結果を保存したり利用枠の予測に使ったりしません。
+CLI には Herdr の呼び出し元ペインを明示して参照する取得元もありますが、この画面の操作では選択しません。
 
 `--kae-binary /absolute/path/to/kae`を指定すると、設定で停止していなければ
 準備完了後に`kae quota watch --json`を1つ起動します。初回と以降10分間隔で取得し、
@@ -285,6 +300,7 @@ CLIは登録済みのClaude/Codexの認証情報で取得し、キャッシュ�
 保存形式は[履歴の契約](../../docs/DATA-MODEL.md#quota-history)を参照してください。
 
 設定メニューの「自動計測を停止」は子プロセスへ停止を求め、終了を待ちます。
+メニューを閉じた後も、管理画面には計測操作の進行・結果・設定保存の警告が残ります。
 「停止して使用率の履歴を削除」は終了確認後に`kae quota clear --yes --json`を実行し、
 計測を停止したままにします。削除失敗は失敗と表示し、一覧用の使用量キャッシュは削除しません。
 アプリ終了時も子プロセスの停止と終了を待ちます。停止要求が失敗するか3秒で終了しない場合は
@@ -322,6 +338,8 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 native版を先に更新するか、CLIと同時に更新してください。
 手動取得も同じ保存済み認証の分類と再ログイン期限を使います。不明な場合は
 不明と表示し、実際に使われている認証が正常であるとはみなしません。
+管理画面では、作業先の選択・手動取得・通常の結果を、長い切替・セッション情報より前に置きます。
+作業先なしでも全体の一覧は取得できますが、作業先の場所には絶対パスの選択と明示的な再取得が必要です。
 管理情報も明示的な手動取得で、`kae ls pin --json`、
 `kae ls <tool> --places-only --json`、`kae ls kae --json`を使います。
 作業先は絶対パスで選び、そのディレクトリをCLIの実行場所にします。
@@ -333,8 +351,11 @@ ACP接続は、この試作には含みません。
 
 ### グローバルの共有モード切替
 
-CLI のアカウント一覧を取得し、Claude または Codex のアカウントを選んで
-「管理...」を開くと、切替先・ツール・グローバルの範囲・共有モードを確認できます。
+CLI の有効な一覧を取得した後、Claude または Codex の対象行の「切替」を押すと、
+計画を取得して同じパネル内で切替先・全体の範囲・共有モードを確認できます。
+別の実行操作には、対象と方針が一致する計画が必要です。実行前に一覧へ戻ると確認を取り消し、
+元の位置と操作へフォーカスを戻します。実行中に一覧へ戻っても処理は取り消さず、
+パネルを隠して開き直した後も進行と結果を確認できます。管理画面にも詳細な切替操作を残します。
 架空のデモアカウントからは実行できません。管理画面のアカウント選択には、
 選んだツールの取得済み一覧を使います。選択は確認対象だけを変え、計画を無効にします。
 情報取得や切替は実行せず、グローバルの選択の記録は別に表示します。

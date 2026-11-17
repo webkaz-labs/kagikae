@@ -6,6 +6,11 @@ func (a *App) switchView(c *ui.Context) {
 	t := c.Theme()
 	ui.Divider(c)
 	ui.Text(c, a.text("switchTitle")).Bold()
+	if a.quickSwitchTarget != nil && !a.switchApplying {
+		ui.Text(c, a.text("quickSwitchInOverview")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		a.switchOperationView(c)
+		return
+	}
 	target, ok := a.switchTarget()
 	if !ok && !a.switchApplying {
 		reason := "switchUnavailable"
@@ -31,18 +36,27 @@ func (a *App) switchView(c *ui.Context) {
 			ui.Text(c, a.text("switchPreviewFailed")).TextColor(t.Warning)
 		} else {
 			ui.Text(c, a.text("switchAdvisory")).FontSize(t.Rem(.85))
-			ui.Text(c, a.text("switchActions")).Bold()
-			for _, action := range plan.Actions {
-				label := a.text("switchAction:" + action.Kind)
-				if label == "" {
-					label = a.text("unavailable")
-				}
-				ui.Text(c, label+": "+action.Target+action.Pointer).FontSize(t.Rem(.85))
-			}
-			a.switchResidentView(c, plan)
+			a.switchPlanDetails(c, plan)
 			ui.Button(c.Key("switch-apply"), a.text("switchApply")).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.applySwitch)
 		}
 	}
+	a.switchOperationView(c)
+}
+
+func (a *App) switchPlanDetails(c *ui.Context, plan *switchOutcome) {
+	ui.Text(c, a.text("switchActions")).Bold()
+	for _, action := range plan.Actions {
+		label := a.text("switchAction:" + action.Kind)
+		if label == "" {
+			label = a.text("unavailable")
+		}
+		ui.Text(c, label+": "+action.Target+action.Pointer).FillWidth().FontSize(c.Theme().Rem(.85))
+	}
+	a.switchResidentView(c, plan)
+}
+
+func (a *App) switchOperationView(c *ui.Context) {
+	t := c.Theme()
 	if a.switchApplying {
 		ui.Text(c, a.text("switchApplying")).Bold().Role(ui.RoleStatus)
 	}

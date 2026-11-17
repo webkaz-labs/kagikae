@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image/png"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -351,20 +350,7 @@ func TestSessionManagementViews(t *testing.T) {
 				if !ok || button.Bounds.X < 0 || button.Bounds.X+button.Bounds.W > float32(width)+1 {
 					t.Fatal("manual session action overflowed narrow management", button.Bounds)
 				}
-				if output := os.Getenv("KAE_SESSIONS_RENDER_DIR"); output != "" {
-					if !absolutePath(output) {
-						t.Fatal("render directory must be absolute")
-					}
-					file, err := os.Create(filepath.Join(output, fmt.Sprintf("sessions-ja%v-dark%v-%d.png", japanese, dark, width)))
-					if err != nil {
-						t.Fatal(err)
-					}
-					err = png.Encode(file, tt.Image())
-					closeErr := file.Close()
-					if err != nil || closeErr != nil {
-						t.Fatal(err, closeErr)
-					}
-				}
+				writeTestPNG(t, os.Getenv("KAE_SESSIONS_RENDER_DIR"), fmt.Sprintf("sessions-ja%v-dark%v-%d", japanese, dark, width), tt.Image())
 			}
 		}
 	}

@@ -36,6 +36,11 @@ type App struct {
 	switchPreviewing, switchApplying bool
 	switchCancel                     context.CancelFunc
 	switchGeneration                 uint64
+	quickSwitchOpen                  bool
+	quickSwitchTarget                *switchTarget
+	quickSwitchSource                string
+	quickSwitchDetails               bool
+	quickSwitchScroll                ui.ScrollState
 	accountPartial                   bool
 	accountObservedAt                time.Time
 	Project                          string
@@ -191,7 +196,9 @@ func (a *App) openDetail(key string) {
 func (a *App) back() { a.detailOpen = false; a.focusTarget = "account:" + a.selected }
 
 func (a *App) CloseManagement() {
-	a.invalidateSwitchPreview()
+	if a.quickSwitchTarget == nil {
+		a.invalidateSwitchPreview()
+	}
 	a.invalidateSessions()
 	a.managementGeneration++
 	if a.managementCancel != nil {

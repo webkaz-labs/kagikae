@@ -21,13 +21,19 @@ func (a *App) View(c *ui.Context) {
 	}
 	c.OnShortcut(ui.Cmd, ui.KeyR, func() { a.refresh(a.live) })
 	c.OnShortcut(0, ui.KeyEscape, func() {
-		if a.detailOpen {
+		if a.quickSwitchOpen {
+			a.backFromQuickSwitch()
+		} else if a.detailOpen {
 			a.back()
 		} else if a.Dismiss != nil {
 			a.Dismiss()
 		}
 	})
 	ui.Column(c).Fill().Lang(lang).Font(font).TextColor(t.Text).Background(t.Background).Children(func() {
+		if a.quickSwitchOpen {
+			a.quickSwitchView(c)
+			return
+		}
 		ui.Row(c).FillWidth().Wrap().Padding(t.Space(2)).Gap(t.Space(1.5)).Children(func() {
 			ui.Icon(c, actionIcons["mark"]).Size(18, 18).TextColor(t.Accent).AccessHidden(true)
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
@@ -39,7 +45,7 @@ func (a *App) View(c *ui.Context) {
 				if !a.managementEnabled() {
 					manage.Description(a.text("managementUnconnected"))
 				}
-				actionButton(c.Key("settings"), "settings", a.text("theme"), false).Menu(a.settingsMenu)
+				actionButton(c.Key("settings"), "settings", a.text("settingsAction"), false).Menu(a.settingsMenu)
 				if a.Dismiss != nil {
 					actionButton(c.Key("hide"), "close", a.text("hide"), false).OnClick(a.Dismiss)
 				}
@@ -59,7 +65,7 @@ func (a *App) View(c *ui.Context) {
 			if a.live {
 				refreshName = "refreshLive"
 			}
-			actionButton(c.Key("refresh"), "refresh", a.text("refreshCompact"), true).Label(a.text(refreshName)).Disabled(a.loading || a.switchApplying || a.collectionBusy).Description(a.text("cacheHint")).OnClick(func() { a.refresh(a.live) })
+			actionButton(c.Key("refresh"), "refresh", a.text(refreshName), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).Description(a.text("cacheHint")).OnClick(func() { a.refresh(a.live) })
 			if !a.live && (a.LiveSource != nil || a.Reader != nil) {
 				actionButton(c.Key("live"), "refresh", a.text("readCompact"), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).Description(a.text("cacheHint")).OnClick(func() { a.refresh(true) })
 			}
@@ -73,6 +79,7 @@ func (a *App) View(c *ui.Context) {
 		if a.failed {
 			ui.Text(c, a.text("failure")).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Danger).Role(ui.RoleAlert)
 		}
+		a.quickSwitchStatus(c)
 		a.filters(c)
 		ui.Scroll(c.Key("accounts")).TrackScroll(&a.listScroll).Grow(1).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).Children(func() { a.list(c, now) })
@@ -126,6 +133,11 @@ func (a *App) list(c *ui.Context, now time.Time) {
 		}
 		last := ""
 		for _, row := range rows {
+			quickTarget, quickEligible := a.switchAccountTarget(row.key(), false)
+			nameWidth := float32(80)
+			if quickEligible {
+				nameWidth = 52
+			}
 			if row.Tool != last {
 				toolIdentity(c, row.Tool)
 				last = row.Tool
@@ -150,29 +162,34 @@ func (a *App) list(c *ui.Context, now time.Time) {
 			if len(currentWindows(row, now)) == 0 {
 				description += " · " + a.text("unknown")
 			}
-			button := ui.ButtonBase(c.Key("account:"+row.key())).Label(row.Tool+" / "+row.Name).FillWidth().Padding(t.Space(1), t.Space(2)).Radius(t.Radius).AccessSelected(row.key() == a.selected).
-				FocusBind(&a.focusTarget, "account:"+row.key()).Description(description).OnClick(func() { a.openDetail(row.key()) }).Children(func() {
-				ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
-					ui.Column(c).Width(80).Shrink(0).Gap(t.Space(.5)).Children(func() {
-						ui.Row(c).Gap(t.Space(.75)).Children(func() {
-							if globalMarked(row) {
-								ui.Box(c).Size(5, 5).Radius(2.5).Background(t.Accent).AccessHidden(true)
+			ui.Row(c).FillWidth().Gap(t.Space(1)).Children(func() {
+				button := ui.ButtonBase(c.Key("account:"+row.key())).Label(row.Tool+" / "+row.Name).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(2)).Radius(t.Radius).AccessSelected(row.key() == a.selected).
+					FocusBind(&a.focusTarget, "account:"+row.key()).Description(description).OnClick(func() { a.openDetail(row.key()) }).Children(func() {
+					ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
+						ui.Column(c).Width(nameWidth).Shrink(0).Gap(t.Space(.5)).Children(func() {
+							ui.Row(c).FillWidth().Gap(t.Space(.75)).Children(func() {
+								if globalMarked(row) {
+									ui.Box(c).Size(5, 5).Radius(2.5).Background(t.Accent).AccessHidden(true)
+								}
+								ui.Text(c, row.Name).Grow(1).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
+							})
+							if badge := a.authBadge(row); badge != "" {
+								ui.Text(c, badge).FillWidth().FontSize(t.Rem(.65)).TextColor(t.Warning)
 							}
-							ui.Text(c, row.Name).Bold().FontSize(t.Rem(.9))
+							if globalMarked(row) {
+								ui.Text(c, a.activeLabel(row)).FillWidth().FontSize(t.Rem(.7)).Description(a.text("active"))
+							}
 						})
-						if badge := a.authBadge(row); badge != "" {
-							ui.Text(c, badge).FontSize(t.Rem(.65)).TextColor(t.Warning)
-						}
-						if globalMarked(row) {
-							ui.Text(c, a.activeLabel(row)).FontSize(t.Rem(.7)).Description(a.text("active"))
-						}
+						ui.Column(c).Grow(1).Children(func() { a.accountMeters(c, row, now) })
 					})
-					ui.Column(c).Grow(1).Children(func() { a.accountMeters(c, row, now) })
 				})
+				if row.key() == a.selected {
+					button.Background(t.SurfaceHover)
+				}
+				if quickEligible {
+					ui.Button(c.Key("quick-switch:"+row.key()), a.text("quickSwitchAction")).Label(a.quickSwitchLabel(quickTarget)).FontSize(t.Rem(.8)).Padding(t.Space(1)).Shrink(0).FocusBind(&a.focusTarget, "quick-switch:"+row.key()).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.startQuickSwitch(row.key()) })
+				}
 			})
-			if row.key() == a.selected {
-				button.Background(t.SurfaceHover)
-			}
 			if a.detailOpen && row.key() == a.selected {
 				a.detail(c, now)
 			}

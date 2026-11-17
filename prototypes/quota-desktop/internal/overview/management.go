@@ -94,7 +94,7 @@ func (a *App) ManagementView(c *ui.Context) {
 			if a.Reader != nil && !a.managementIsCLI() {
 				actionButton(c.Key("management-start-read"), "refresh", a.text("readManagement"), true).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.readManagement)
 			}
-			actionButton(c.Key("management-settings"), "settings", a.text("theme"), false).Menu(a.settingsMenu)
+			actionButton(c.Key("management-settings"), "settings", a.text("settingsAction"), false).Menu(a.settingsMenu)
 		})
 		status := "managementDemo"
 		if a.managementIsCLI() {
@@ -103,6 +103,13 @@ func (a *App) ManagementView(c *ui.Context) {
 			status = "managementOperation"
 		}
 		ui.Text(c, a.text(status)).FillWidth().Padding(0, t.Space(4), t.Space(3)).TextColor(t.Warning).FontSize(t.Rem(.85))
+		if a.Collector != nil {
+			role, color := ui.RoleStatus, t.TextMuted
+			if a.collectionWarning || a.collectionState == "clearFailed" || a.collectionState == "prefsFailed" || a.collectionState == "unavailable" {
+				role, color = ui.RoleAlert, t.Warning
+			}
+			ui.Text(c, a.collectionStatus()).FillWidth().Padding(0, t.Space(4), t.Space(2)).FontSize(t.Rem(.8)).TextColor(color).Role(role)
+		}
 		if a.managementIsCLI() {
 			a.liveManagementView(c, selected)
 			return

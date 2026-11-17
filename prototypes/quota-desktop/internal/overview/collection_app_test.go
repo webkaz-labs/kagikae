@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -297,23 +296,7 @@ func TestForecastSyntheticViews(t *testing.T) {
 							t.Fatal("saved authentication badge missing", key)
 						}
 					}
-					if dir := os.Getenv("KAE_FORECAST_SYNTHETIC_RENDERS"); dir != "" {
-						if !absolutePath(dir) {
-							t.Fatal("render path must be absolute")
-						}
-						if err := os.MkdirAll(dir, 0o700); err != nil {
-							t.Fatal(err)
-						}
-						f, err := os.Create(filepath.Join(dir, name+".png"))
-						if err != nil {
-							t.Fatal(err)
-						}
-						err = png.Encode(f, tt.Image())
-						closeErr := f.Close()
-						if err != nil || closeErr != nil {
-							t.Fatal(err, closeErr)
-						}
-					}
+					writeTestPNG(t, os.Getenv("KAE_FORECAST_SYNTHETIC_RENDERS"), name, tt.Image())
 				})
 			}
 		}

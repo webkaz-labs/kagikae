@@ -128,6 +128,11 @@ traversal and VoiceOver remain unverified. The normal-window checks do not close
 those items or prove automatic monitoring, live-account mutation or an externally
 attachable Codex app-server endpoint.
 
+After the scope-label correction, native and CLI builds from `4afd9c2` were
+launched for real-data menu-bar use. Process metadata confirmed one native app
+and its owned `quota watch --json` child. The icon's on-screen visibility was not
+verified by the automation tools. No real-account switch preview or Apply ran.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

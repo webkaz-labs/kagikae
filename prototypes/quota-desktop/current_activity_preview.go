@@ -74,7 +74,7 @@ func runCurrentActivityPreview(japanese bool, width, height int, tr func(string,
 		}
 		window.OnFocus(func() { window.Update(func() { preview.ActivateCurrent(); window.Invalidate() }) })
 		window.OnClosed(preview.Close)
-		// The visible native window precedes caller capture and automatic source IO.
+		// The native window exists before caller capture and automatic source IO.
 		config := resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
 		source := currentactivity.New(config)
 		window.Update(func() { preview.StartCurrent(source.Read, source.Close); window.Invalidate() })

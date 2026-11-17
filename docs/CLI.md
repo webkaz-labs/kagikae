@@ -137,7 +137,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 | `--yes` | all | answer a command's confirmation yes without asking; what that consents to is per command — for example, `doctor` runs the networked `companion_token_drift` probe and `resident_drift`'s connection to codex's managed daemon, `preservation rm` and `uninstall` proceed past their confirmation, and `use`, `add` and `rollback` **quit and relaunch the ChatGPT desktop app** when the command changed codex's account (§ kae use Semantics) — so a script that already passes `--yes` to `kae use` quits a running app — unless `--no-restart`, `--dry-run` or the hook shape (`--auto`) is also given, each of which wins over `--yes` |
 | `--no-restart` | `use`, `add`, `rollback` | do not restart codex's managed daemon when it is not using the account the command leaves live, or quit the ChatGPT app when the command changed codex's account; warn instead (§ kae use Semantics) |
 | `--no-color` | all | disable color in human text output |
-| `--full` / `-f` | `status` (and bare `kae`), `accounts`, `ls` | add the `Identity` and `Driver` columns to the account tables (§ Output Rules) and each subscription reading's age (§ Subscription windows in listings); `--json` is unchanged |
+| `--full` / `-f` | `status` (and bare `kae`), `accounts`, `ls` | add the `Identity` and `Driver` columns to the account tables (§ Output Rules) and each window's absolute reset time and reading's age (§ Subscription windows in listings); `--json` is unchanged |
 | `--config <path>` | all | explicit config file path (overrides XDG lookup) |
 | `--auto` | bare `use` | preserve global isolated selections when applying a resolved profile; also marks the run as the hook shape, so codex's managed daemon and the ChatGPT app get a warning only, even with `--yes` (§ kae use Semantics) |
 | `--quiet` | bare `use` | suppress the success report (for hooks); errors still reported |
@@ -2381,8 +2381,9 @@ in the same transaction.
   the rest (§ Human Text lists the tables and both column sets). This holds
   whether or not stdout is a terminal and in the stacked layout below; the
   omitted columns are left out before the width is measured. `--json` is
-  unchanged by `--full`. `kae ls` accepts `--full` for its other tables without
-  effect.
+  unchanged by `--full`. The subscription section adds absolute reset times
+  (§ Subscription windows in listings), before measuring its width. Place
+  tables do not change with `--full`.
 - Human tables fit the terminal. When stdout is a terminal narrower than the
   table, each row prints as a block instead: the first two cells as a title line,
   then one indented `Header  value` line per remaining non-empty cell. Output
@@ -2560,7 +2561,8 @@ one inside a pinned directory). `kae ls` and `kae accounts` show them for every
 captured account. `kae ls --pins` does not: a binding is not a usage reading.
 
 The section has columns `Tool / Account / Window / Used / Reset in / Reading age`,
-with one row per account/window. `Used` is the percentage consumed, not remaining.
+with one row per account/window. With `--full`, `Reset at` follows `Reset in`
+and precedes `Reading age`. `Used` is the percentage consumed, not remaining.
 For example, a five-hour window at 16% with 2h13m until reset has `5h`, `16%` and
 `2h13m` in those three columns. A seven-day window at 95% with 3d4h until reset
 gets its own row. Window labels also support arbitrary lengths such as `90m`;
@@ -2577,6 +2579,14 @@ Each window's percent has its own color: green below 80%, a warning color from
 same `NO_COLOR` rule as the rest of the table. The section uses the same terminal
 width fitting and non-TTY table layout as other human tables (§ Output Rules).
 
+`Reset at` is the reset instant in the system's local time zone, shown as a
+calendar date, localized abbreviated weekday, hour/minute and numeric UTC offset:
+`2026-09-29 Tue 21:13 +09:00`, for example. The offset is the one at that reset
+instant, including a future daylight-saving change. It is dim, like `Reset in`.
+A window without a reset time, or an account with no reading, gets `-` under
+`Reset at`. Each window keeps its own countdown and reset instant; one window's
+reset does not indicate that the account's other windows have reset.
+
 A reading ten minutes old or older (the threshold of the cache rule below) shows
 its age under `Reading age`, with or without `--full`. With `--full`, every
 reading with a usable `observed_at` shows its age. Every window for one account
@@ -2591,7 +2601,7 @@ time, so an event the tool appends after its last `rate_limits` makes the age
 shorter than the reading's. A Claude local reading's `observed_at` is the file's
 modification time, which whatever writes the file may refresh without new data.
 The age shows how old a reading may be. `--json` is unchanged by `--full` and by
-the age rule: `observed_at` already carries the instant.
+the age and reset-date rules: `observed_at` and `resets_at` already carry the instants.
 
 ```json
 "usage": {

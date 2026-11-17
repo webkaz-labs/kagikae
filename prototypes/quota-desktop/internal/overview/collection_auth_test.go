@@ -1,9 +1,14 @@
 package overview
 
 import (
+	"context"
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -115,7 +120,7 @@ func TestQuotaRetainedSavedCredentialKeepsObservation(t *testing.T) {
 			a.selected = a.Accounts[0].key()
 			a.detailOpen = true
 			view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
-			for _, text := range []string{a.text("authSnapshot") + ": " + a.text("authExpiring"), a.text("observed") + ": " + snapshot.ObservedAt.Format(time.RFC3339), a.text("reloginBy") + ": 2026-11-18T00:00:00Z"} {
+			for _, text := range []string{a.text("authSnapshot") + ": " + a.text("authExpiring"), a.text("observed") + ": " + snapshot.ObservedAt.Format(time.RFC3339), a.recordedReloginDeadline(a.Accounts[0])} {
 				if !view.HasText(text) {
 					t.Fatal("saved observation lost its scope/time", text)
 				}
@@ -124,5 +129,72 @@ func TestQuotaRetainedSavedCredentialKeepsObservation(t *testing.T) {
 				t.Fatal("retained classification was silently re-observed")
 			}
 		})
+	}
+}
+
+func TestSavedCredentialDeadlinePresentation(t *testing.T) {
+	original := time.Local
+	time.Local = time.UTC
+	defer func() { time.Local = original }()
+	for _, meters := range []int{0, 1, 2} {
+		for _, width := range []int{360, 450} {
+			for _, japanese := range []bool{false, true} {
+				for _, dark := range []bool{false, true} {
+					a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+						t.Fatal("render invoked switch runner")
+						return runner.ReadResult{}, nil
+					})
+					a.Japanese = japanese
+					a.Accounts = a.Accounts[:2]
+					for i := range a.Accounts {
+						if meters == 0 {
+							a.Accounts[i].Usage = nil
+						} else {
+							a.Accounts[i].Usage.Windows = a.Accounts[i].Usage.Windows[:meters]
+						}
+						a.Accounts[i].Credential = "expiring"
+						a.Accounts[i].ReloginBy = time.Date(2026, 11, 18+i, 0, 0, 0, 0, time.UTC)
+					}
+					a.accountObservedAt = testNow
+					a.Manage = func(string) { t.Fatal("render invoked management") }
+					tt := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: 1.5}})
+					for i, day := range []string{"11/18", "11/19"} {
+						if !tt.HasText(a.text("compactReLogin") + "\n" + day) {
+							t.Fatalf("recorded deadline absent: %s", day)
+						}
+						node, ok := tt.Access(a.Accounts[i].Tool + " / " + a.Accounts[i].Name)
+						t.Logf("ROW index=%d bounds=%+v visible=%t", i, node.Bounds, node.Bounds.Y+node.Bounds.H <= 500)
+						if !ok || (!strings.Contains(node.Description, a.recordedReloginDeadline(a.Accounts[i])) || !strings.Contains(node.Description, a.text("authExpiring"))) {
+							t.Fatal("deadline inaccessible", node)
+						}
+					}
+					writeTestPNG(t, os.Getenv("KAE_DEADLINE_RENDER_DIR"), fmt.Sprintf("overview-m%d-%d-ja%t-dark%t", meters, width, japanese, dark), tt.Image())
+					t.Logf("meters=%d width=%d ja=%t dark=%t texts=%q", meters, width, japanese, dark, tt.Texts())
+				}
+			}
+		}
+	}
+}
+
+func TestRecordedCredentialDeadlineLocalInstant(t *testing.T) {
+	original := time.Local
+	time.Local = time.FixedZone("JST", 9*60*60)
+	defer func() { time.Local = original }()
+	a := testApp()
+	a.live = true
+	for _, value := range []string{"2026-11-18T18:30:00Z", "2026-11-19T03:30:00+09:00"} {
+		instant, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := a.recordedReloginDeadline(Account{Credential: "expiring", ReloginBy: instant})
+		if !strings.HasSuffix(got, "2026-11-19 03:30:00 +09:00") {
+			t.Fatal(got)
+		}
+	}
+	for _, row := range []Account{{Credential: "expiring"}, {ReloginBy: testNow}} {
+		if a.recordedReloginDeadline(row) != "" {
+			t.Fatal("invented deadline")
+		}
 	}
 }

@@ -395,7 +395,11 @@ func TestForecastSyntheticViews(t *testing.T) {
 					t.Fatal("reached account accessibility invented ETA or lost reset", limit.Description)
 				}
 
-				for _, key := range []string{"authExpiring", "authStale", "authUnknown"} {
+				compactDeadline := a.text("compactReLogin") + "\n" + snapshot.Accounts[0].ReloginBy.Local().Format("01/02")
+				if !tt.HasText(compactDeadline) || !strings.Contains(account.Description, a.text("authExpiring")) {
+					t.Fatal("compact deadline or recorded expiry classification missing")
+				}
+				for _, key := range []string{"authStale", "authUnknown"} {
 					if !tt.HasText(a.text(key)) {
 						t.Fatal("saved authentication badge missing", key)
 					}

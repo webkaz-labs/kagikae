@@ -155,6 +155,7 @@ var messages = map[string][2]string{
 	"managementCLI":     {"CLI records. Switching requires a separate reviewed plan.", "CLI の記録です。切替には別の計画確認が必要です。"},
 	"authSnapshot":      {"Saved credential; running sessions not checked", "保存済み認証の判定。実行中のセッションは未確認"},
 	"authExpiring":      {"Re-login soon", "再ログイン間近"},
+	"compactReLogin":    {"Re-login", "再ログイン"},
 	"reloginBy":         {"Re-login deadline", "再ログイン期限"},
 	"project":           {"Project directory (absolute path)", "作業先のディレクトリ（絶対パス）"},
 	"projectHint":       {"Choose a binding or enter an absolute path. No project is inferred from the desktop.", "固定を選ぶか絶対パスを入力してください。デスクトップから作業先を推測しません。"},

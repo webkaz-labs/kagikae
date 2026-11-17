@@ -171,11 +171,14 @@ func (a *App) list(c *ui.Context, now time.Time) {
 					description += " · " + a.activeLabel(row)
 				}
 			}
-			if a.live {
+			if a.live && a.recordedReloginDeadline(row) == "" {
 				description += " · " + a.text("authSnapshot")
 			}
 			if badge := a.authBadge(row); badge != "" {
 				description += " · " + badge
+			}
+			if deadline := a.recordedReloginDeadline(row); deadline != "" {
+				description += " · " + deadline
 			}
 			hasForecast := false
 			for _, window := range currentWindows(row, now) {
@@ -209,7 +212,13 @@ func (a *App) list(c *ui.Context, now time.Time) {
 								ui.Text(c, row.Name).Grow(1).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
 							})
 							if badge := a.authBadge(row); badge != "" {
-								ui.Text(c, badge).FillWidth().FontSize(t.Rem(.65)).TextColor(t.Warning)
+								label := badge
+								tooltip := a.recordedReloginDeadline(row)
+								if a.live && row.Credential == "expiring" && !row.ReloginBy.IsZero() {
+									label = a.text("compactReLogin") + "\n" + row.ReloginBy.In(time.Local).Format("01/02")
+									tooltip = badge + " / " + tooltip
+								}
+								ui.Text(c, label).FillWidth().FontSize(t.Rem(.65)).TextColor(t.Warning).Tooltip(tooltip)
 							}
 							if globalMarked(row) {
 								ui.Text(c, a.activeLabel(row)).FillWidth().FontSize(t.Rem(.7)).Description(a.text("active"))
@@ -310,8 +319,8 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 			if !a.accountObservedAt.IsZero() {
 				ui.Text(c, a.text("observed")+": "+a.accountObservedAt.Format(time.RFC3339)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
-			if !row.ReloginBy.IsZero() {
-				ui.Text(c, a.text("reloginBy")+": "+row.ReloginBy.Format(time.RFC3339)).FontSize(t.Rem(.8))
+			if deadline := a.recordedReloginDeadline(*row); deadline != "" {
+				ui.Text(c, deadline).FontSize(t.Rem(.8))
 			}
 			if a.Reader == nil {
 				ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).FontSize(t.Rem(.8))

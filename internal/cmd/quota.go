@@ -147,7 +147,8 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 func printQuotaSnapshot(report quotaSnapshot) {
 	fmt.Println(report.ObservedAt.Format(time.RFC3339))
 	for _, row := range report.Accounts {
-		fmt.Printf("  %s/%s: %s\n", row.Tool, row.Account, quotaStateText(row.State))
+		fmt.Printf("  %s/%s: %s; %s\n", row.Tool, row.Account, quotaStateText(row.State),
+			l10n.Sprintf("snapshot auth: %s", credentialCell(row.Credential, row.ReloginBy, report.ObservedAt)))
 		if row.Usage != nil {
 			fmt.Printf("    %s\n", usagelimit.FormatAt(row.Usage.Windows, report.ObservedAt))
 		}

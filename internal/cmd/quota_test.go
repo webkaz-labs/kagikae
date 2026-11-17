@@ -411,6 +411,56 @@ func TestQuotaWatchNDJSONAndGrammar(t *testing.T) {
 	}
 }
 
+func TestQuotaSnapshotSavedCredentialText(t *testing.T) {
+	now := time.Date(2026, time.June, 11, 1, 20, 0, 0, time.UTC)
+	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{
+		{
+			Tool: constants.ToolClaude, Account: "main", State: constants.QuotaUnavailable,
+			Credential: constants.CredentialExpiring, ReloginBy: now.Add(3 * 24 * time.Hour).Format(time.RFC3339),
+		},
+		{
+			Tool: constants.ToolClaude, Account: "side", State: constants.QuotaRequestFailed,
+			Credential: constants.CredentialStale,
+		},
+		{
+			Tool: constants.ToolCodex, Account: "main", State: constants.QuotaCacheReplay,
+			ReloginBy: quotaTokenCanary, Usage: &usageJSON{Windows: []usagelimit.Window{
+				{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 25, ResetsAt: now.Add(4 * time.Hour)},
+			}},
+		},
+	}}
+	for _, tc := range []struct {
+		name     string
+		japanese bool
+		headers  []string
+	}{
+		{"English", false, []string{
+			"  claude/main: quota unavailable; snapshot auth: 3 day(s) left",
+			"  claude/side: request failed; snapshot auth: re-login now",
+			"  codex/main: saved reading; no new observation; snapshot auth: -",
+		}},
+		{"Japanese", true, []string{
+			"  claude/main: 利用枠を確認できません; スナップショットの認証: 残り 3 日",
+			"  claude/side: 取得できませんでした; スナップショットの認証: 今すぐ再ログイン",
+			"  codex/main: 保存済みの値; スナップショットの認証: -",
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.japanese {
+				l10ntest.UseJapanese(t)
+			}
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+			want := now.Format(time.RFC3339) + "\n" + strings.Join(tc.headers, "\n") + "\n    5h 25% (4h0m)\n"
+			if out != want {
+				t.Fatalf("snapshot output = %q, want %q", out, want)
+			}
+			if strings.Contains(out, quotaTokenCanary) {
+				t.Fatal("unknown snapshot deadline leaked")
+			}
+		})
+	}
+}
+
 func TestQuotaClearDryRun(t *testing.T) {
 	savedTransport := http.DefaultTransport
 	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {

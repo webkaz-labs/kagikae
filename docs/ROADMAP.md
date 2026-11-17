@@ -125,6 +125,12 @@ account-selection or running-operation display slice.
 
 ### Native management sequence
 
+The list-first global switch review and related operation feedback are in
+progress under the [native design](../prototypes/quota-desktop/DESIGN.md#operation-navigation-and-feedback).
+Accept the dedicated row action, matching preview/Apply, focus restoration,
+collection feedback and project-read guidance with inert interactions and the
+actual desktop; synthetic checks alone do not close native acceptance.
+
 The [prototype README](../prototypes/quota-desktop/README.md) owns account, binding
 and place views, resident collection and explicit global/shared switching.
 Switch plans show target, scope, effects and a per-operation restart choice before

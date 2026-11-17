@@ -1,8 +1,8 @@
 # Native overview design
 
 The default surface is a compact panel opened from the menu bar, with a
-single-column account list, short inline evidence and a separate management
-window reached on demand.
+single-column account list, short inline evidence, an in-panel global switch
+review, and a separate management window reached on demand.
 The theme approach and semantic palette reference sobalink's native prototype,
 inspected at default-main revision
 `50e869360c4e505dcffe47cc891611a2ebb4a126`:
@@ -136,6 +136,23 @@ the separate resident CLI watch supplies data. The module's README owns commands
 preference storage and operational limits. The next slices follow
 [the native management sequence](../../docs/ROADMAP.md#native-management-sequence).
 
+## Operation navigation and feedback
+
+The overview labels updates by their current data source. Opening settings,
+management or a management section is navigation only. The settings action is
+named Settings because it also contains collection and source controls; theme
+choices retain their own labels. Management keeps a compact collection-status
+summary outside its long content, including stop/delete progress, failure and
+preference-save warnings after the menu closes. It uses the existing collection
+model and does not introduce another control or persistence path.
+
+Project selection and the explicit management-read action precede long optional
+switch/session evidence. Reading without a project still obtains the independent
+global inventories and explains that project places require an absolute project
+directory and another explicit read. It never guesses desktop cwd or reads upon
+selection. Session connection notices and the separate manual action remain
+visible together; navigation never initiates that connection.
+
 ## Collection and forecasts
 
 The collection policy is recorded in [Approval — native forecast collection policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-forecast-collection-policy-2026-11-17).
@@ -179,8 +196,11 @@ those native lifecycle behaviors or live-provider forecast accuracy.
 ## Explicit global shared switching
 
 The switch interaction policy is recorded in [Approval — native switch interaction policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-switch-interaction-policy-2026-11-17).
-With `--kae-binary`, management can review a live Claude or Codex account read
-from the CLI. Synthetic accounts cannot be execution targets. This native slice
+With `--kae-binary`, an explicit sibling Switch action on each eligible live
+Claude or Codex account opens a compact review in the same overview panel. It
+starts one dry-run for that target; ordinary account selection remains inspection
+only. The row action is not nested inside the inspection button. Management
+retains the advanced switching surface. Synthetic accounts cannot be execution targets. This native slice
 also refuses hyphen-leading account names, including `-`, `--`, `--config` and
 `--yes`, before invoking the switch command; the CLI argument grammar treats them
 as flags. The same
@@ -203,6 +223,21 @@ with `--yes`. A separate Apply runs the same target/policy without `--dry-run`. 
 the preview. A preview is advisory, not a reservation or a guarantee of complete
 preflight; the CLI resolves and validates again at execution. Failed or timed-out
 previews enable a new preview, never Apply.
+
+The compact route shows the target, global/shared scope, credential and isolation
+effects and the per-operation restart choice. Leave-running stays the default.
+The first dedicated Switch action may obtain its preview immediately; a separate
+Apply always requires a successful matching preview. A restart-policy change
+invalidates the plan, and any replacement preview follows an explicit operation
+action. It never applies automatically. Full plan details remain reachable without
+requiring another management-window journey for the default switch.
+
+Quick-review intent is distinct from ordinary account/project inspection. An
+unrelated management change must not silently retarget or cancel its review.
+Back before Apply invalidates that review and restores its source action's focus,
+filter and scroll; Back after Apply is navigation rather than cancellation.
+Running and completed outcomes stay available from the overview after dismissal,
+with their original target and policy. Reopening never repeats a preview or Apply.
 
 Apply temporarily pauses only the app-owned watch and waits for its actual child
 exit before invoking the CLI. The saved collection choice is preserved. During

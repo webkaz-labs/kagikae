@@ -179,7 +179,8 @@ var messages = map[string][2]string{
 
 	"actions":               {"Actions", "操作"},
 	"management":            {"Manage accounts", "アカウント管理"},
-	"manageAction":          {"Manage...", "管理..."},
+	"projectBindingsCount":  {"Project bindings (%d)", "作業先の固定（%d 件）"},
+	"manageAction":          {"Bindings & locations...", "固定の内容・場所..."},
 	"managementDemo":        {"Synthetic preview. No account or filesystem changes.", "架空データの試作です。アカウントやファイルは変更しません。"},
 	"managementUnconnected": {"Management information is not connected.", "管理情報は未接続です。"},
 	"globalRecorded":        {"Global selection (recorded)", "グローバルの選択（記録上）"},

@@ -52,6 +52,9 @@ type App struct {
 	accountObservedAt                time.Time
 	Project                          string
 	management                       *managementResult
+	managementBindingsOpen           bool
+	managementFocusTarget            string
+	managementScroll                 ui.ScrollState
 	managementLoading                bool
 	managementCancel                 context.CancelFunc
 	managementGeneration             uint64

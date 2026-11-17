@@ -277,6 +277,9 @@ func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
 	if calls != 3 || a.management == nil || a.management.Scope.Account != "claude/side" || a.management.ObservedAt != testNow {
 		t.Fatal("manual read scope lost")
 	}
+	if err := tt.Click(fmt.Sprintf(a.text("projectBindingsCount"), len(a.management.Pins))); err != nil {
+		t.Fatal(err)
+	}
 	for _, text := range []string{a.text("partial"), filepath.Join(root, "recorded-store"), a.text("storeUninspected"), filepath.Join(root, "config-directory"), a.text("missing"), a.text("readOnlyLimits")} {
 		if !tt.HasText(text) {
 			t.Fatalf("live management omitted %q", text)
@@ -416,6 +419,9 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 		if tt.HasText(text) {
 			t.Fatal("tool-only CLI view exposed synthetic account details", text)
 		}
+	}
+	if err := tt.Click(fmt.Sprintf(a.text("projectBindingsCount"), len(a.management.Pins))); err != nil {
+		t.Fatal(err)
 	}
 	if !tt.HasText(a.text("accountNotRead")) || !tt.HasText("claude / side") {
 		t.Fatal("tool-only view lost unknown attribution or CLI binding")

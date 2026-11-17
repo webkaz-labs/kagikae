@@ -15,7 +15,7 @@ func (a *App) liveManagementView(c *ui.Context, selected Account) {
 		ui.Text(c, a.text("managementUnconnected")).Padding(t.Space(4))
 		return
 	}
-	ui.Scroll(c.Key("management-read-content")).Grow(1).FillWidth().Children(func() {
+	ui.Scroll(c.Key("management-read-content")).TrackScroll(&a.managementScroll).Grow(1).FillWidth().Children(func() {
 		ui.Column(c).FillWidth().Padding(t.Space(4)).Gap(t.Space(3)).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 				for _, tool := range []string{"claude", "codex"} {
@@ -69,11 +69,11 @@ func (a *App) liveManagementView(c *ui.Context, selected Account) {
 			}
 			ui.Text(c, a.text("projectHint")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			project := a.Project
-			ui.TextInput(c.Key("project-path"), &project).Label(a.text("project")).Placeholder("/code/side-project").FillWidth().OnChange(func() { a.setProject(project) })
+			ui.TextInput(c.Key("project-path"), &project).FocusBind(&a.managementFocusTarget, "project").Label(a.text("project")).Placeholder("/code/side-project").FillWidth().OnChange(func() { a.setProject(project) })
 			if a.Project != "" && !absolutePath(a.Project) {
 				ui.Text(c, a.text("pathInvalid")).TextColor(t.Warning)
 			}
-			actionButton(c.Key("management-read"), "refresh", a.text("readManagement"), true).Disabled(a.managementLoading || a.switchApplying || a.collectionBusy).OnClick(a.readManagement)
+			actionButton(c.Key("management-read"), "refresh", a.text("readManagement"), true).FocusBind(&a.managementFocusTarget, "read").Disabled(a.managementLoading || a.switchApplying || a.collectionBusy).OnClick(a.readManagement)
 			if a.managementLoading {
 				ui.Text(c, a.text("readingManagement")).Role(ui.RoleStatus)
 			}
@@ -95,32 +95,58 @@ func (a *App) liveManagementView(c *ui.Context, selected Account) {
 				if result.Scope != a.managementScope() {
 					ui.Text(c, a.text("oldScope")).FontSize(t.Rem(.85)).TextColor(t.Warning)
 				}
-				a.groupState(c, "projectBindings", result.PinsState)
-				for _, pin := range result.Pins {
-					ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(2)).Background(t.Surface).Radius(t.Radius).Children(func() {
-						ui.Text(c, pin.Directory).Bold()
-						bindingLabel := pin.Mode
-						if pin.Profile != "" {
-							bindingLabel += " / " + pin.Profile
+				ui.Divider(c)
+				bindingLabel := fmt.Sprintf(a.text("projectBindingsCount"), len(result.Pins))
+				ui.ButtonBase(c.Key("management-bindings")).Role(ui.RoleDisclosure).FillWidth().Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).Label(bindingLabel).Expanded(a.managementBindingsOpen).OnClick(func() { a.managementBindingsOpen = !a.managementBindingsOpen }).Children(func() {
+					ui.Row(c).Gap(t.Space(1)).Children(func() {
+						angle := float32(180)
+						if a.managementBindingsOpen {
+							angle = -90
 						}
-						ui.Text(c, bindingLabel).FontSize(t.Rem(.85))
-						keys := make([]string, 0, len(pin.Accounts))
-						for tool := range pin.Accounts {
-							keys = append(keys, tool)
-						}
-						sort.Strings(keys)
-						for _, tool := range keys {
-							ui.Text(c, tool+" / "+pin.Accounts[tool]).FontSize(t.Rem(.85))
-							if path := pin.Stores[tool]; path != "" {
-								ui.Text(c, path).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-							}
-						}
-						ui.Text(c, a.text("storeUninspected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-						ui.Button(c.Key("project:"+pin.Directory), a.text("chooseProject")).OnClick(func() { a.setProject(pin.Directory) })
+						ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
+						ui.Text(c, bindingLabel).Bold()
 					})
+				})
+				stateColor := t.TextMuted
+				if result.PinsState == "partial" || result.PinsState == "unavailable" {
+					stateColor = t.Warning
 				}
-				if len(result.Pins) == 0 && result.PinsState != "unavailable" {
-					ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
+				ui.Text(c, a.text(result.PinsState)).FontSize(t.Rem(.85)).TextColor(stateColor)
+				if a.managementBindingsOpen {
+					for _, pin := range result.Pins {
+						ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(2)).Background(t.Surface).Radius(t.Radius).Children(func() {
+							ui.Text(c, pin.Directory).Bold()
+							bindingLabel := pin.Mode
+							if pin.Profile != "" {
+								bindingLabel += " / " + pin.Profile
+							}
+							ui.Text(c, bindingLabel).FontSize(t.Rem(.85))
+							keys := make([]string, 0, len(pin.Accounts))
+							for tool := range pin.Accounts {
+								keys = append(keys, tool)
+							}
+							sort.Strings(keys)
+							for _, tool := range keys {
+								ui.Text(c, tool+" / "+pin.Accounts[tool]).FontSize(t.Rem(.85))
+								if path := pin.Stores[tool]; path != "" {
+									ui.Text(c, path).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+								}
+							}
+							ui.Text(c, a.text("storeUninspected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+							ui.Button(c.Key("project:"+pin.Directory), a.text("chooseProject")).OnClick(func() {
+								a.setProject(pin.Directory)
+								a.managementBindingsOpen = false
+								a.managementScroll = ui.ScrollState{}
+								a.managementFocusTarget = "read"
+								if a.managementLoading || a.switchApplying || a.collectionBusy {
+									a.managementFocusTarget = "project"
+								}
+							})
+						})
+					}
+					if len(result.Pins) == 0 && result.PinsState != "unavailable" {
+						ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
+					}
 				}
 				if result.PlacesState == "notRead" && result.Scope.Project == "" {
 					a.groupState(c, "directories", "projectPlacesNeedDirectory")

@@ -4,8 +4,12 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -155,5 +159,190 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func managementNavigationFixture(t *testing.T) (*App, *atomic.Int32) {
+	t.Helper()
+	var calls atomic.Int32
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		calls.Add(1)
+		return runner.ReadResult{}, errRead
+	})
+	a.Reader.run = func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		calls.Add(1)
+		return runner.ReadResult{}, errRead
+	}
+	// Inert absolute path values: no filesystem or credential reader sees them.
+	root := "/private/tmp/kagikae-management-navigation-trial/fixture"
+	a.Project = filepath.Join(root, "main-app")
+	a.management = &managementResult{Scope: a.managementScope(), ObservedAt: time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC), InventoryDir: root, PinsState: "partial", PlacesState: "partial", KaeState: "available"}
+	for i := 0; i < 20; i++ {
+		dir := filepath.Join(root, fmt.Sprintf("side-project-%02d", i))
+		if i >= 18 {
+			dir = filepath.Join(dir, strings.Repeat("long-directory-component/", 5), "side-project")
+		}
+		pin := binding{Directory: dir, Mode: "shared", Accounts: map[string]string{"codex": "side"}, Stores: map[string]string{"codex": filepath.Join(root, "stores", fmt.Sprintf("side-%02d", i))}}
+		if i%2 == 0 {
+			pin.Mode = "isolated"
+		}
+		if i == 0 {
+			pin.Mode = "tree"
+			pin.Profile = "main"
+			pin.Accounts["claude"] = "main"
+		}
+		if i == 1 {
+			pin.Stores = nil
+		}
+		a.management.Pins = append(a.management.Pins, pin)
+	}
+	a.management.Places = []place{{Group: "tool", Kind: "config", Path: filepath.Join(root, "tool-config"), Exists: true, InEffect: true}, {Group: "tool", Kind: "sessions", Path: filepath.Join(root, "tool-sessions")}}
+	a.management.Kae = []place{{Group: "kae", Kind: "config", Path: filepath.Join(root, "kae-config"), Exists: true}, {Group: "kae", Kind: "data", Path: filepath.Join(root, "kae-data")}}
+	return a, &calls
+}
+
+func TestManagementNavigationViews(t *testing.T) {
+	for _, ja := range []bool{false, true} {
+		for _, dark := range []bool{false, true} {
+			for _, width := range []int{360, 450, 820} {
+				name := fmt.Sprintf("ja%v-dark%v-%d", ja, dark, width)
+				t.Run(name, func(t *testing.T) {
+					a, calls := managementNavigationFixture(t)
+					a.Japanese = ja
+					height := 650
+					if width == 450 {
+						height = 500
+					}
+					tt := ui.NewTesterWith(a.ManagementView, width, height, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true, ReduceMotion: true}})
+					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), name+"-top", tt.Image())
+					settings, _ := tt.Find(a.text("settingsLocation"))
+					places, _ := tt.Find(a.text("directories"))
+					t.Logf("initial directoriesY=%.1f settingsY=%.1f", places.Y, settings.Y)
+					scrolls := 0
+					for scrolls < 150 {
+						r, ok := tt.Find(a.text("settingsLocation"))
+						if ok && r.Y >= 0 && r.Y+r.H < float32(height) {
+							break
+						}
+						tt.Scroll(float32(width)/2, float32(height)/2, 0, 250)
+						scrolls++
+					}
+					if scrolls == 150 {
+						t.Fatal("kae location heading unreachable")
+					}
+					t.Logf("settings reachability: %d scroll actions of 250 DIP", scrolls)
+					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), name+"-locations", tt.Image())
+					if calls.Load() != 0 {
+						t.Fatal("opening or scrolling invoked IO")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestManagementBoundDirectoryReturnsToExplicitRead(t *testing.T) {
+	for _, busy := range []bool{false, true} {
+		t.Run(fmt.Sprint(busy), func(t *testing.T) {
+			a, calls := managementNavigationFixture(t)
+			a.focusTarget = "overview-untouched"
+			tt := ui.NewTester(a.ManagementView, 820, 650)
+			label := fmt.Sprintf(a.text("projectBindingsCount"), 20)
+			// Keyboard focus reveals the native disclosure without a second navigation mechanism.
+			for i := 0; i < 12 && !tt.Focused(label); i++ {
+				tt.Key(0, ui.KeyTab)
+			}
+			if !tt.Focused(label) {
+				t.Fatal("disclosure not keyboard reachable")
+			}
+			info, ok := tt.Access(label)
+			if !ok || info.Role != ui.RoleDisclosure || info.Expanded {
+				t.Fatal("collapsed state absent", info)
+			}
+			if !tt.HasText(a.text("partial")) {
+				t.Fatal("collapsed inventory hides partial state")
+			}
+			tt.Key(0, ui.KeySpace)
+			expanded, _ := tt.Access(label)
+			if !a.managementBindingsOpen || !expanded.Expanded || calls.Load() != 0 {
+				t.Fatal("opening bindings read data")
+			}
+			tt.Key(0, ui.KeySpace)
+			if a.managementBindingsOpen || !tt.Focused(label) || calls.Load() != 0 {
+				t.Fatal("collapse moved focus or performed IO")
+			}
+			tt.Key(0, ui.KeySpace)
+			for _, pin := range a.management.Pins {
+				if !tt.HasText(pin.Directory) {
+					t.Fatal("full path missing", pin.Directory)
+				}
+			}
+			a.collectionBusy = busy
+			tt.Frame()
+			// Disclosure retains focus; the next twenty Tab presses traverse the existing cards.
+			for i := 0; i < 20; i++ {
+				tt.Key(0, ui.KeyTab)
+			}
+			if !tt.Focused(a.text("chooseProject")) {
+				t.Fatal("twentieth bound directory not keyboard reachable")
+			}
+			tt.Key(0, ui.KeySpace)
+			tt.Frame()
+			if a.Project != a.management.Pins[19].Directory || a.managementBindingsOpen || calls.Load() != 0 {
+				t.Fatal("selection changed scope incorrectly or performed IO")
+			}
+			target := a.text("readManagement")
+			if busy {
+				target = a.text("project")
+			}
+			if !tt.Focused(target) {
+				t.Fatal("selection did not focus explicit read or disabled fallback", target)
+			}
+			if a.focusTarget != "overview-untouched" || !tt.HasText(a.text("oldScope")) {
+				t.Fatal("management stole overview focus or relabelled old scope")
+			}
+			info, _ = tt.Access(target)
+			if info.Bounds.Y < 0 || info.Bounds.Y+info.Bounds.H > 650 {
+				t.Fatal("return focus is offscreen", info)
+			}
+			if a.managementScroll.Y != 0 {
+				t.Fatal("selection did not reset management scroll", a.managementScroll.Y)
+			}
+			t.Logf("20th directory selected; target=%q bounds=%+v scrollY=%.1f runnerCalls=%d", target, info.Bounds, a.managementScroll.Y, calls.Load())
+			if !busy {
+				publish := make(chan func(), 1)
+				a.Publish = func(fn func()) { publish <- fn }
+				var requests []runner.ReadRequest
+				a.Reader.run = func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+					requests = append(requests, req)
+					return runner.ReadResult{}, errRead
+				}
+				tt.Key(0, ui.KeySpace)
+				select {
+				case fn := <-publish:
+					fn()
+				case <-time.After(5 * time.Second):
+					t.Fatal("explicit management read did not finish")
+				}
+				want := []runner.ReadRequest{{Binary: a.Reader.binary, Dir: a.Reader.dir, Args: []string{"ls", "pin", "--json"}}, {Binary: a.Reader.binary, Dir: a.Reader.dir, Args: []string{"ls", "kae", "--json"}}, {Binary: a.Reader.binary, Dir: a.Project, Args: []string{"ls", "codex", "--places-only", "--json"}}}
+				if !reflect.DeepEqual(requests, want) || a.management.Scope.Project != a.Project {
+					t.Fatal("explicit read lost selected scope", requests)
+				}
+			}
+		})
+	}
+}
+
+func TestManagementUnavailableBindingsStayVisible(t *testing.T) {
+	a, calls := managementNavigationFixture(t)
+	a.management.Pins = nil
+	a.management.PinsState = "unavailable"
+	tt := ui.NewTester(a.ManagementView, 820, 650)
+	label := fmt.Sprintf(a.text("projectBindingsCount"), 0)
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok || !tt.HasText(a.text("unavailable")) || tt.HasText(a.text("noEntries")) {
+		t.Fatal("unavailable collapsed inventory presented as successful empty result")
+	}
+	if calls.Load() != 0 {
+		t.Fatal("unavailable inventory invoked IO")
 	}
 }

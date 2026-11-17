@@ -58,11 +58,24 @@ func TestDecodeStrictFlatReply(t *testing.T) {
 	if _, err := Decode([]byte(exactTopic), input()); err != nil {
 		t.Fatal("40-rune topic rejected")
 	}
-	result, err := Decode([]byte(availableReply), input())
-	if err != nil || result.Availability != AvailabilityAvailable || result.Topic != "入力検証" || len(result.EvidenceIDs) != 1 {
-		t.Fatalf("result=%+v error=%v", result, err)
+	for _, tc := range []struct{ name, data, topic string }{
+		{"available", availableReply, "入力検証"},
+		{"valid_surrogate_pair", `{"schema_version":1,"availability":"available","reason":"none","topic":"\ud83d\ude00","evidence_ids":["e1"]}`, "😀"},
+		{"literal_U+FFFD", `{"schema_version":1,"availability":"available","reason":"none","topic":"�","evidence_ids":["e1"]}`, "�"},
+		{"escaped_U+FFFD", `{"schema_version":1,"availability":"available","reason":"none","topic":"\ufffd","evidence_ids":["e1"]}`, "�"},
+		{"literal_escaped_backslash", `{"schema_version":1,"availability":"available","reason":"none","topic":"\\ud800","evidence_ids":["e1"]}`, `\ud800`},
+		{"escaped_slash", `{"schema_version":1,"availability":"available","reason":"none","topic":"\/","evidence_ids":["e1"]}`, "/"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := Decode([]byte(tc.data), input())
+			if err != nil || result.Availability != AvailabilityAvailable || result.Topic != tc.topic || len(result.EvidenceIDs) != 1 {
+				t.Fatalf("result=%+v error=%v", result, err)
+			}
+		})
 	}
 	cases := []struct{ name, data string }{
+		{"lone_high_surrogate", `{"schema_version":1,"availability":"available","reason":"none","topic":"\ud800","evidence_ids":["e1"]}`},
+		{"lone_low_surrogate", `{"schema_version":1,"availability":"available","reason":"none","topic":"\udc00","evidence_ids":["e1"]}`},
 		{"unknown", strings.Replace(availableReply, `"topic":`, `"execution":"done","topic":`, 1)},
 		{"duplicate", strings.Replace(availableReply, `"topic":`, `"topic":"other","topic":`, 1)},
 		{"escaped_duplicate", strings.Replace(availableReply, `"topic":`, `"t\u006fpic":"other","topic":`, 1)},

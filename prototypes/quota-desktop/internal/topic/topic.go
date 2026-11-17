@@ -8,8 +8,10 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -105,11 +107,48 @@ func failure(availability Availability, reason Reason) Result {
 	return Result{Availability: availability, Reason: reason, EvidenceIDs: []string{}}
 }
 
+// encoding/json repairs unmatched surrogate escapes to U+FFFD. Check pairing
+// before decoding while leaving escaped backslashes and literal U+FFFD intact.
+func surrogateEscapesValid(data []byte) bool {
+	for i := 0; i < len(data); i++ {
+		if data[i] != '\\' {
+			continue
+		}
+		i++
+		if i >= len(data) {
+			return false
+		}
+		if data[i] != 'u' {
+			continue
+		}
+		if i+4 >= len(data) {
+			return false
+		}
+		first, err := strconv.ParseUint(string(data[i+1:i+5]), 16, 16)
+		if err != nil {
+			return false
+		}
+		i += 4
+		if !utf16.IsSurrogate(rune(first)) {
+			continue
+		}
+		if i+6 >= len(data) || data[i+1] != '\\' || data[i+2] != 'u' {
+			return false
+		}
+		second, err := strconv.ParseUint(string(data[i+3:i+7]), 16, 16)
+		if err != nil || utf16.DecodeRune(rune(first), rune(second)) == unicode.ReplacementChar {
+			return false
+		}
+		i += 6
+	}
+	return true
+}
+
 // Decode validates a single flat reply, including duplicate root keys. Shape and
 // ID membership constrain scope; they do not prove the topic semantically true.
 func Decode(data []byte, input Input) (Result, error) {
 	invalid := func() (Result, error) { return Result{}, ErrInvalidOutput }
-	if len(data) > MaxOutputBytes || !utf8.Valid(data) {
+	if len(data) > MaxOutputBytes || !utf8.Valid(data) || !surrogateEscapesValid(data) {
 		return invalid()
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))

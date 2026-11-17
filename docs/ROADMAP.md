@@ -280,6 +280,14 @@ does not establish command-result coverage, runtime activity or authentication.
 
 See [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial).
 
+#### Approval — current-session working location (2026-11-18)
+
+> PJを見分けるため、現在のCodexセッション1件が記録した作業ディレクトリを、一覧では短い場所名、詳細ではパスとして表示する試行を承認しますか？ 画面を開いている間だけ保持し、閉じたら破棄します。モデルには渡さず、別ディレクトリの探索もしません。現行 docs/SECURITY.md「Current Codex saved-event trial」は取得項目を “tool category, safe relative target, explicit lifecycle and source-supplied exit information” に限定しているため、作業場所の表示追加だけ確認しています。テーマ生成の架空データ試験と他のUX改善は並行で続けます。
+
+> 現在の1セッションの作業場所表示を承認する
+
+See [Current-session working location](../prototypes/quota-desktop/DESIGN.md#current-session-working-location).
+
 ### Claude existing-session observation candidate
 
 Evaluate the official [`claude agents --json` interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

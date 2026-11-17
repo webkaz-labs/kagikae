@@ -436,7 +436,8 @@ Short current-source timestamps use the device's local clock; full record detail
 include explicit time-zone offsets.
 
 Show only the approved projection: fixed current-session name, category,
-request/response record and permitted times. Keep raw tool names, source paths,
+request/response record, permitted times and the working-location metadata below.
+Keep raw tool names, saved-event source paths,
 session/call identifiers, arguments, output and unprojected metadata private.
 Group current tool records behind one disclosure without asserting semantic work
 boundaries. Show missing project/theme context compactly; unavailable content is
@@ -461,3 +462,19 @@ ordinary same-file append or unrelated directory entries do not change its bindi
 Rotation, shrink or ambiguity stops that source without selecting a replacement.
 Close cancels work, invalidates callbacks, drains the owned read without waiting
 for UI publication, and clears source records, selected details and file handles.
+
+#### Current-session working location
+
+The [recorded decision](../../docs/ROADMAP.md#approval--current-session-working-location-2026-11-18)
+owns this additional display slice. Obtain `cwd` only from the selected source's
+identity-verified first session metadata. A valid absolute directory string may
+supply a short working-location name in the list and its path in the restricted
+detail view. Do not treat the basename as verified project identity, a source
+selection key, an account association or evidence of the current theme.
+Missing or invalid metadata leaves the location unknown.
+
+Do not resolve or inspect the reported directory, traverse its parents or read
+project files. Keep the location only in the open view's normalized in-memory
+state, clear it with replaced or unavailable readings, and discard it on close.
+Never log or persist it or pass it to a model. This display adds no theme input,
+summary action, source fallback or background collection.

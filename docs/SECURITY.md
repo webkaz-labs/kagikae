@@ -513,7 +513,9 @@ process discovery. Missing or ambiguous identity remains unavailable.
 Keep source files read-only and do not open credential stores, start/resume an
 agent or connect to a server. Treat log contents as untrusted data, never code.
 Temporarily parse only to project tool category, safe relative target, explicit
-lifecycle and source-supplied exit information. Unknown/code-mode structure stays
+lifecycle, source-supplied exit information and the
+[working-location metadata](../prototypes/quota-desktop/DESIGN.md#current-session-working-location).
+Unknown/code-mode structure stays
 unclassified; command output text alone does not verify an exit code or test
 result. Do not retain or display conversation, reasoning, progress comments,
 full commands/output or credentials. The local topic helper receives only the

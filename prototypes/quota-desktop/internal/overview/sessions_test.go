@@ -176,7 +176,7 @@ func TestSessionsExplicitReadAndRetention(t *testing.T) {
 }
 
 func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
-	for _, change := range []string{"account", "project", "tool", "demo", "close", "apply"} {
+	for _, change := range []string{"account", "project", "tool", "demo", "close", "apply", "source"} {
 		t.Run(change, func(t *testing.T) {
 			updates := make(chan func(), 4)
 			a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
@@ -186,6 +186,8 @@ func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
 			a.readSessions()
 			late := receiveUpdate(t, updates)
 			switch change {
+			case "source":
+				a.setSessionSource(sessionSourceHerdr)
 			case "account":
 				a.SetManagementAccount("codex/side")
 			case "project":

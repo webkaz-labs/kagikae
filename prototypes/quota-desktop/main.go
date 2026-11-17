@@ -46,7 +46,9 @@ func run() int {
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments", "引数が正しくありません"))
 		return 2
 	}
-	a := overview.New(japanese)
+	expectedSessionID := os.Getenv("CODEX_SESSION_ID")
+	callerPresent := os.Getenv("HERDR_ENV") != "" && os.Getenv("HERDR_PANE_ID") != "" && os.Getenv("HERDR_SOCKET_PATH") != ""
+	a := overview.NewWithHerdrCaller(japanese, expectedSessionID, callerPresent)
 	if *render != "" {
 		if *binary != "" {
 			fmt.Fprintln(os.Stderr, tr("render accepts synthetic data only", "画像出力は架空データのみ対応します"))

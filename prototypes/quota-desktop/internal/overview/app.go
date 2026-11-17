@@ -49,6 +49,10 @@ type App struct {
 	managementCancel                 context.CancelFunc
 	managementGeneration             uint64
 	sessions                         *sessionReport
+	herdrSessions                    *herdrSessionReport
+	sessionSource                    string
+	herdrExpectedSessionID           string
+	herdrCallerPresent               bool
 	sessionState                     string
 	sessionLoading, sessionStale     bool
 	sessionCancel                    context.CancelFunc
@@ -71,11 +75,19 @@ type App struct {
 }
 
 func New(japanese bool) *App {
-	a := &App{Japanese: japanese, Now: time.Now}
+	a := &App{Japanese: japanese, Now: time.Now, sessionSource: sessionSourceManaged}
 	a.Accounts = demo(a.Now())
 	a.fixture = demoManagement(a.Now())
 	a.selected = a.Accounts[0].key()
 	a.DemoSource = func(context.Context) ([]Account, error) { return demo(a.Now()), nil }
+	return a
+}
+
+// NewWithHerdrCaller captures launch context once; presence is not CLI validation.
+func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent bool) *App {
+	a := New(japanese)
+	a.herdrExpectedSessionID = expectedSessionID
+	a.herdrCallerPresent = callerPresent && expectedSessionID != ""
 	return a
 }
 
@@ -134,6 +146,7 @@ func (a *App) refresh(live bool) {
 		a.CloseManagement()
 		a.management = nil
 		a.sessions = nil
+		a.herdrSessions = nil
 		a.sessionState = ""
 		a.managementCLI = false
 	}

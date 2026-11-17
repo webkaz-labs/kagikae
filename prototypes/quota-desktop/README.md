@@ -50,21 +50,34 @@ The collection choice described below is saved separately. No login item is inst
 
 ## Existing Codex sessions
 
-In Codex management, the separate manual session action runs
-`kae sessions codex --json`. It observes only the existing real-home managed
-server; it does not start a server or resume/send input to a thread. Initialization
+In Codex management, an in-memory source selector defaults to the managed
+server on each launch. Selecting a source performs no read. The separate manual
+session action runs `kae sessions codex --json` for the managed source. It observes
+only the existing real-home managed server; it does not start a server or resume/send input to a thread. Initialization
 can cause Codex-side network access and stored-login reload/refresh, as the notice
 before the action explains. Opening windows, ordinary management reads and quota
 collection do not request sessions. The supplied CLI must support this command.
 
-This desktop action currently uses the managed-server source. The CLI also offers
-an explicit Herdr caller-pane source; it is not selected by this action.
+Choose **Herdr caller pane** for the separate fixed
+`kae sessions codex --source herdr --json` read. This source uses only genuine
+caller context inherited when a new executable starts directly from the exact
+Herdr Codex task. The expected session ID is captured at launch; the returned
+reference must match it. A normal desktop launch may show caller context
+unavailable. A resident app cannot acquire another pane's context, and account
+or project choices do not change it. The CLI validates the full caller context
+and socket; missing context makes no request. No pane discovery or fallback is
+provided. Switching sources cancels pending reads and clears previous rows.
 
-The section distinguishes thread and session-tree IDs and shows status, working
+Herdr rows show the supplied session reference and Herdr-reported status,
+working directory and observation time. `working` is not verified Codex runtime
+activity, `done` does not prove task completion, and `blocked` does not identify
+an approval. This explicit manual read does not provide automatic monitoring.
+
+The managed section distinguishes thread and session-tree IDs and shows status, working
 directory and observation time. Actual login remains unknown; recorded account
 selection is separate. An empty available server, a partial result and a failed
-request are different. A previous reading retained after failure keeps its time
-and is marked stale. These observations stay in memory and do not feed forecasts.
+request are different. A previous reading retained after failure of the same
+source keeps its time and is marked stale. These observations stay in memory and do not feed forecasts.
 The interface cannot inventory other terminal or embedded desktop servers.
 
 ## CLI connection and collection
@@ -277,14 +290,25 @@ MyGo v0.9.2のネイティブUIを使う、独立したGoモジュールの試�
 通常ウィンドウで開きます。言語と表示設定は保存しません。自動計測の選択は別に保存します。
 ログイン時の自動起動登録は行いません。
 
-Codexの管理画面では、専用の手動取得操作で既存セッションを参照できます。
-`kae sessions codex --json`に対応するCLIが必要です。対象は実ホームの既存管理サーバー1つで、
+Codex の管理画面では、取得元を選んで専用の手動取得操作で既存セッションを参照できます。
+起動時の取得元は管理サーバーで、選択だけでは取得しません。
+`kae sessions codex --json` に対応する CLI が必要です。対象は実ホームの既存管理サーバー 1 つで、
 新規起動・再開・入力送信はしません。初期接続によりCodex側の通信や保存済み認証の再読込・更新が
 起きる場合があることを、操作前に表示します。画面を開く操作や通常の管理情報取得、自動計測では接続しません。
 スレッドID・別途提供されたセッションID・状態・作業ディレクトリ・観測時刻を表示し、実際のログイン先は
 不明とします。空の成功結果と取得不能を区別し、失敗後に残す前回の結果は元の時刻と古い表示を保ちます。
 別の端末やデスクトップアプリ内のサーバーは対象外で、結果を保存したり利用枠の予測に使ったりしません。
-CLI には Herdr の呼び出し元ペインを明示して参照する取得元もありますが、この画面の操作では選択しません。
+「Herdr 呼び出し元ペイン」を選ぶと、手動操作で固定の
+`kae sessions codex --source herdr --json` を実行します。対象の Herdr 内の Codex タスクから
+新しい実行ファイルを直接起動し、実際に引き継いだ呼び出し元情報のみを使います。
+起動時のセッション ID と返された参照が完全一致する必要があります。通常のデスクトップ起動では
+呼び出し元情報がない場合があり、その場合は取得しません。常駐中のアプリに別ペインの情報は取り込まず、
+アカウントや作業先の選択でも対象は変わりません。CLI が呼び出し元とソケットを検証し、
+ペインの探索や他の取得元への自動切替は行いません。取得元を切り替えると進行中の取得を取り消し、
+前の行を消去します。同じ取得元の再取得に失敗して残す記録は、元の時刻と古い表示を保ちます。
+Herdr から提供されたセッション参照・状態・作業ディレクトリ・観測時刻を表示します。
+working は Codex の活動を検証した状態ではなく、done は作業完了の証明ではなく、
+blocked は承認待ちの判定ではありません。手動の参照であり、自動監視は行いません。
 
 `--kae-binary /absolute/path/to/kae`を指定すると、設定で停止していなければ
 準備完了後に`kae quota watch --json`を1つ起動します。初回と以降10分間隔で取得し、

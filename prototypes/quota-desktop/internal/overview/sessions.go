@@ -10,6 +10,11 @@ import (
 	"unicode/utf8"
 )
 
+const (
+	sessionSourceManaged = "managed_server"
+	sessionSourceHerdr   = "herdr"
+)
+
 type sessionRow struct {
 	ThreadID    string   `json:"thread_id"`
 	SessionID   *string  `json:"session_id,omitempty"`
@@ -77,9 +82,20 @@ func (a *App) invalidateSessions() {
 		a.sessionCancel = nil
 	}
 	a.sessionLoading = false
-	if a.sessions != nil {
+	if a.sessions != nil || a.herdrSessions != nil {
 		a.sessionStale = true
 	}
+}
+
+func (a *App) setSessionSource(source string) {
+	if a.closed || a.switchApplying || a.collectionBusy || source == a.sessionSource || source != sessionSourceManaged && source != sessionSourceHerdr {
+		return
+	}
+	a.invalidateSessions()
+	a.sessionSource = source
+	a.sessions, a.herdrSessions = nil, nil
+	a.sessionState = ""
+	a.sessionStale = false
 }
 
 func (a *App) readSessions() {
@@ -87,20 +103,32 @@ func (a *App) readSessions() {
 		return
 	}
 	a.invalidateSessions()
+	if a.sessionSource == sessionSourceHerdr && !a.herdrCallerPresent {
+		a.sessionState = "unavailable"
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.sessionCancel = cancel
 	a.sessionLoading = true
 	a.sessionState = ""
-	generation, scope := a.sessionGeneration, a.managementScope()
+	generation, scope, source := a.sessionGeneration, a.managementScope(), a.sessionSource
+	expectedID := a.herdrExpectedSessionID
 	reader, publish := a.Reader, a.Publish
 	done := make(chan struct{})
 	a.sessionDone = done
 	go func() {
-		result, err := reader.sessions(ctx)
+		var result sessionReport
+		var herdrResult herdrSessionReport
+		var err error
+		if source == sessionSourceHerdr {
+			herdrResult, err = reader.herdrSessions(ctx, expectedID)
+		} else {
+			result, err = reader.sessions(ctx)
+		}
 		// Close waits for subprocess IO, never for a synchronous main-thread publisher.
 		close(done)
 		publish(func() {
-			if a.closed || ctx.Err() != nil || generation != a.sessionGeneration || scope != a.managementScope() || !a.managementIsCLI() {
+			if a.closed || ctx.Err() != nil || generation != a.sessionGeneration || source != a.sessionSource || scope != a.managementScope() || !a.managementIsCLI() {
 				return
 			}
 			a.sessionLoading = false
@@ -108,6 +136,14 @@ func (a *App) readSessions() {
 			cancel()
 			if err != nil {
 				a.sessionState = "unavailable"
+				return
+			}
+			if source == sessionSourceHerdr {
+				a.sessionState = herdrResult.State
+				if herdrResult.State == "available" || herdrResult.State == "partial" || a.herdrSessions == nil {
+					a.herdrSessions = &herdrResult
+					a.sessionStale = false
+				}
 				return
 			}
 			a.sessionState = result.State

@@ -126,6 +126,25 @@ empty at that check. This establishes launch and process ownership, not panel
 visibility, live switching or forecast accuracy. No real-account preview or
 Apply ran.
 
+### Compact management and credential dates (2026-11-18)
+
+An isolated comparison used 20 fictional bindings, English and Japanese, text
+scale 1.5 and window widths 360, 450 and 820 DIP. Reaching settings took 20–32
+scrolls of 250 DIP with expanded bindings and 2–5 with the collapsed disclosure.
+In the native inert journey, selecting the twentieth binding collapsed the
+section, brought the explicit read action into view and focused it. The fixture
+CLI log stayed empty before that action; pressing Return then issued only the
+existing account, binding and place reads for the chosen directory. Previous
+results retained their original scope until the replacement read. The window
+closed normally. This does not verify VoiceOver or real filesystem/credential IO.
+
+For saved-credential deadlines, a separate date line increased tested row heights
+by 17–21 pixels. Putting the date inside the existing re-login badge retained the
+baseline row heights across 24 fixture conditions. The visible date depends on
+the supplied expiring classification and recorded deadline; full local timestamp,
+offset and saved-account scope remain in accessibility metadata and details.
+These are headless layout checks and image inspection, not live expiry validation.
+
 ### Native Herdr manual source
 
 The native app and CLI built from `e123432` were launched directly from the
@@ -269,6 +288,30 @@ comparison took about 0.7–2.7 seconds, with helper peak RSS about 22–23 MB;
 shared model-service resources were not measured. Long-input and coverage-gap
 cases returned before inference. No real user text or working location was sent
 to either experimental helper.
+
+Further fictional Japanese report-heading comparisons on 2026-11-18 kept
+source text, expected outcomes and helper inputs frozen before each one-time run:
+
+| Candidate | Original six | First held-out four | New held-out four |
+|---|---|---|---|
+| Caller-bound single-field heading | 6/6 | 1/4 | Not run |
+| Exact UTF-8 substring heading | 4/6 | 2/4 | 2/4 |
+| Literal first-sentence baseline | 3/6 | 2/4 | 1/4 |
+
+These are the trials' common content/specificity checks, not a general accuracy
+estimate. The extractive candidate attempted all 14 cases without execution or
+availability failure. Its guard rejected one non-substring proposal, but accepted
+literal vague phrases in the deliberately underspecified cases. Safe rejection
+and protocol validity do not establish a useful heading. Neither candidate was
+adopted, and no real report text was acquired or sent to a model.
+
+The resident activity-entry candidate passed repository checks, native race
+tests, build and vet, with no blocking static correctness or quality findings.
+Actual route acceptance remains pending: computer use returned `cgWindowNotFound`
+for the candidate and an older known-working inert control under reused app IDs.
+This does not establish an application regression or a successful opening.
+Single-window ownership, Return, hide/close disposal, fresh reopen and the Apply
+drain boundary still require the planned inert native journeys before rollout.
 
 The source's continuous open-view lifetime and meaningful project/theme
 presentation remain open under

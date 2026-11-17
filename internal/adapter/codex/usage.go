@@ -90,7 +90,7 @@ func (Codex) ProbeUsage(payload []byte, now time.Time) (*http.Request, bool) {
 }
 
 func (Codex) ParseUsageBody(body []byte, now time.Time) (usagelimit.Reading, bool) {
-	windows, ok := windowsFromCodexJSON(body, now)
+	windows, ok := windowsFromCodexJSON(body, now, true)
 	if !ok {
 		return usagelimit.Reading{}, false
 	}
@@ -119,11 +119,12 @@ func headerSafe(s string) bool {
 }
 
 type rateWindow struct {
-	UsedPercent        float64 `json:"used_percent"`
-	WindowMinutes      int     `json:"window_minutes"`
-	LimitWindowSeconds int     `json:"limit_window_seconds"`
-	ResetsAt           float64 `json:"resets_at"`
-	ResetAfterSeconds  float64 `json:"reset_after_seconds"`
+	UsedPercent        float64         `json:"used_percent"`
+	WindowMinutes      int             `json:"window_minutes"`
+	LimitWindowSeconds int             `json:"limit_window_seconds"`
+	ResetsAt           float64         `json:"resets_at"`
+	ResetAfterSeconds  float64         `json:"reset_after_seconds"`
+	ResetAt            json.RawMessage `json:"reset_at"`
 }
 
 func (w *rateWindow) window(now time.Time) (usagelimit.Window, bool) {
@@ -165,7 +166,7 @@ func windowsFromPair(primary, secondary *rateWindow, now time.Time) ([]usagelimi
 // windowsFromCodexJSON accepts both shapes Codex leaves behind: a session
 // event's rate_limits (primary / secondary, minutes) and the usage response's
 // rate_limit (primary_window / secondary_window, seconds).
-func windowsFromCodexJSON(data []byte, now time.Time) ([]usagelimit.Window, bool) {
+func windowsFromCodexJSON(data []byte, now time.Time, network bool) ([]usagelimit.Window, bool) {
 	var event struct {
 		Payload struct {
 			RateLimits *struct {
@@ -187,6 +188,19 @@ func windowsFromCodexJSON(data []byte, now time.Time) ([]usagelimit.Window, bool
 		}
 	}
 	if event.RateLimit != nil {
+		if network {
+			for _, w := range []*rateWindow{event.RateLimit.Primary, event.RateLimit.Secondary} {
+				if w == nil || !freshness.EpochToTime(w.ResetsAt).IsZero() {
+					continue
+				}
+				// The upstream network snapshot defines reset_at as i32 Unix
+				// seconds. Local rollout decoding intentionally does not use it.
+				var seconds int32
+				if json.Unmarshal(w.ResetAt, &seconds) == nil && seconds > 0 {
+					w.ResetsAt = float64(seconds)
+				}
+			}
+		}
 		return windowsFromPair(event.RateLimit.Primary, event.RateLimit.Secondary, now)
 	}
 	return nil, false
@@ -199,7 +213,7 @@ func newestRateLimits(tail []byte) ([]usagelimit.Window, bool) {
 		if line == "" || !strings.Contains(line, "rate_limit") {
 			continue
 		}
-		if windows, ok := windowsFromCodexJSON([]byte(line), time.Time{}); ok {
+		if windows, ok := windowsFromCodexJSON([]byte(line), time.Time{}, false); ok {
 			return windows, true
 		}
 	}

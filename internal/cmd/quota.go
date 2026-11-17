@@ -1,0 +1,192 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+const (
+	quotaSynopsis = "quota watch|history|clear [--json] (clear requires --yes)"
+	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
+)
+
+func CmdQuota(ctx context.Context, args []string) int {
+	flags, positional := splitArgs(args)
+	opts, ok := parseCommon("quota", flags, false, nil)
+	if !ok {
+		return constants.ExitUsage
+	}
+	if len(positional) != 1 || (positional[0] != "watch" && positional[0] != "history" && positional[0] != "clear") {
+		return usageLine(quotaSynopsis)
+	}
+	if positional[0] == "clear" && !opts.Yes {
+		return usageLine(quotaSynopsis)
+	}
+	app := newApp(opts.ConfigPath)
+	if positional[0] == "watch" {
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		ticker := time.NewTicker(usageReadingTTL)
+		defer ticker.Stop()
+		return runQuotaWatch(ctx, app, opts, ticker.C)
+	}
+	return runQuotaHistory(app, opts, positional[0] == "clear")
+}
+
+func runQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time) int {
+	l, err := app.acquireNamedLock("quota-history", quotaBusy)
+	if err != nil {
+		return quotaWatchError(opts, err)
+	}
+	defer l.Release()
+	history, err := readQuotaHistory(app.quotaHistoryFile(), app.Now().UTC())
+	if err != nil {
+		return quotaWatchError(opts, err)
+	}
+	collector := newQuotaCollector(app)
+	encoder := json.NewEncoder(os.Stdout)
+	encoder.SetEscapeHTML(false)
+	for {
+		report, samples, err := collector.tick(ctx)
+		if ctx.Err() != nil {
+			return constants.ExitOK
+		}
+		if err != nil {
+			return quotaWatchError(opts, err)
+		}
+		history.Samples = append(history.Samples, samples...)
+		if err := ctx.Err(); err != nil {
+			return constants.ExitOK
+		}
+		if err := writeQuotaHistory(app.quotaHistoryFile(), history, app.Now().UTC()); err != nil {
+			return quotaWatchError(opts, err)
+		}
+		history.prune(app.Now().UTC())
+		if opts.Format == formatJSON {
+			if err := encoder.Encode(report); err != nil {
+				return constants.ExitError
+			}
+		} else {
+			printQuotaSnapshot(report)
+		}
+		select {
+		case <-ctx.Done():
+			return constants.ExitOK
+		case _, open := <-ticks:
+			if !open {
+				return constants.ExitOK
+			}
+		}
+	}
+}
+
+// Watch preserves the shared error fields while keeping its JSON stream one
+// complete JSON object per line, including a terminal failure.
+func quotaWatchError(opts commonOpts, err error) int {
+	if opts.Format != formatJSON {
+		return finish(opts, err)
+	}
+	code := exitOf(err)
+	_ = json.NewEncoder(os.Stdout).Encode(errorReport{SchemaVersion: constants.SchemaVersion, OK: false, ErrorCode: constants.ErrorCode(code), Message: err.Error()})
+	return code
+}
+
+func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
+	if clear {
+		l, err := app.acquireNamedLock("quota-history", quotaBusy)
+		if err != nil {
+			return finish(opts, err)
+		}
+		defer l.Release()
+		if info, err := os.Lstat(filepath.Dir(app.quotaHistoryFile())); err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
+			return finish(opts, l10n.Errorf("cannot clear quota history"))
+		}
+		if err := os.Remove(app.quotaHistoryFile()); err != nil && !os.IsNotExist(err) {
+			return finish(opts, l10n.Errorf("cannot clear quota history"))
+		}
+		if opts.Format == formatJSON {
+			return encodeJSON(struct {
+				SchemaVersion int  `json:"schema_version"`
+				OK            bool `json:"ok"`
+			}{constants.SchemaVersion, true})
+		}
+		reportf("quota history cleared")
+		return constants.ExitOK
+	}
+	h, err := readQuotaHistory(app.quotaHistoryFile(), app.Now().UTC())
+	if err != nil {
+		return finish(opts, err)
+	}
+	if opts.Format == formatJSON {
+		return encodeJSON(h)
+	}
+	reportf("quota history: %d samples", len(h.Samples))
+	return constants.ExitOK
+}
+
+func printQuotaSnapshot(report quotaSnapshot) {
+	fmt.Println(report.ObservedAt.Format(time.RFC3339))
+	for _, row := range report.Accounts {
+		fmt.Printf("  %s/%s: %s\n", row.Tool, row.Account, quotaStateText(row.State))
+		if row.Usage != nil {
+			fmt.Printf("    %s\n", usagelimit.FormatAt(row.Usage.Windows, report.ObservedAt))
+		}
+		for _, f := range row.Forecasts {
+			text := quotaStateText(f.State)
+			if f.State == constants.ForecastNumeric && f.SecondsToLimit != nil {
+				text = l10n.Sprintf("at this pace, about %s until the limit", usagelimit.CompactDuration(time.Duration(*f.SecondsToLimit)*time.Second))
+			}
+			if f.State == constants.ForecastReached && f.ResetsAt.After(report.ObservedAt) {
+				text = l10n.Sprintf("at the limit; resets in %s", usagelimit.CompactDuration(f.ResetsAt.Sub(report.ObservedAt)))
+			}
+			fmt.Printf("    %s: %s\n", f.ID, text)
+		}
+	}
+}
+
+func quotaStateText(state string) string {
+	switch state {
+	case constants.QuotaSampled:
+		return l10n.Sprintf("response received")
+	case constants.QuotaCooldown:
+		return l10n.Sprintf("waiting for next request")
+	case constants.QuotaCacheReplay:
+		return l10n.Sprintf("saved reading; no new observation")
+	case constants.QuotaCredentialChanged:
+		return l10n.Sprintf("credentials changed; forecast restarted")
+	case constants.QuotaRequestFailed:
+		return l10n.Sprintf("request failed")
+	case constants.ForecastNumeric:
+		return l10n.Sprintf("conditional pace estimate")
+	case constants.ForecastReached:
+		return l10n.Sprintf("at the limit")
+	case constants.ForecastInsufficientHistory:
+		return l10n.Sprintf("not enough observations")
+	case constants.ForecastFlat:
+		return l10n.Sprintf("usage is flat")
+	case constants.ForecastStale:
+		return l10n.Sprintf("stale observation")
+	case constants.ForecastMissingReset:
+		return l10n.Sprintf("reset time unknown")
+	case constants.ForecastResetContinuityUnknown:
+		return l10n.Sprintf("reset continuity unknown")
+	case constants.ForecastResetFirst:
+		return l10n.Sprintf("at this pace, reset comes first")
+	case constants.ForecastUnstable:
+		return l10n.Sprintf("usage pace is unstable")
+	case constants.ForecastClockReversed:
+		return l10n.Sprintf("clock moved backwards")
+	default:
+		return l10n.Sprintf("quota unavailable")
+	}
+}

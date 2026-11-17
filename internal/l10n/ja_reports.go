@@ -3,6 +3,28 @@ package l10n
 // jaReports renders the human reports on stdout: tables, headers and summaries.
 // Keys are grouped by source file.
 var jaReports = map[string]string{
+	"stale observation": "観測が古いため予測できません",
+	"quota unavailable": "利用枠を確認できません",
+	// quota.go.
+	"quota history cleared":                   "利用枠の記録を削除しました",
+	"quota history: %d samples":               "利用枠の記録: %d件",
+	"at this pace, about %s until the limit":  "このペースで上限まで約%s",
+	"at the limit; resets in %s":              "上限に達しています。リセットまで%s",
+	"response received":                       "取得しました",
+	"waiting for next request":                "次の取得まで待機中",
+	"saved reading; no new observation":       "保存済みの値",
+	"credentials changed; forecast restarted": "認証情報の変更により予測を再開",
+	"request failed":                          "取得できませんでした",
+	"conditional pace estimate":               "このペースでの予測",
+	"at the limit":                            "上限に達しています",
+	"not enough observations":                 "予測に必要な記録がありません",
+	"usage is flat":                           "使用率に変化がありません",
+	"reset time unknown":                      "リセット時刻が不明です",
+	"reset continuity unknown":                "同じリセット期間か確認できません",
+	"at this pace, reset comes first":         "このペースでは先にリセットされます",
+	"usage pace is unstable":                  "使用率の変化が不安定です",
+	"clock moved backwards":                   "時刻が戻ったため予測できません",
+
 	// switch.go, useauto.go, usebare.go, capture.go, env.go, text.go (printResultWarnings).
 	"Would switch profile to %s": "プロファイル %s に切り替える予定です",
 	"%s -> %s (driver: %s)":      "%s -> %s（ドライバー: %s）",

@@ -1,0 +1,141 @@
+package cmd
+
+import (
+	"encoding/json"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+type quotaHistorySample struct {
+	Tool    string `json:"tool"`
+	Account string `json:"account"`
+	usagelimit.Sample
+}
+type quotaHistory struct {
+	SchemaVersion int                  `json:"schema_version"`
+	Samples       []quotaHistorySample `json:"samples"`
+}
+
+const quotaHistoryByteLimit = 16 << 20
+
+const quotaHistoryTooLarge = "quota history exceeds the size limit"
+
+func (app *App) quotaHistoryFile() string {
+	return filepath.Join(app.Paths.StateDir, "quota", "history.json")
+}
+
+func readQuotaHistory(path string, now time.Time) (quotaHistory, error) {
+	h := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{}}
+	dir, dirErr := os.Lstat(filepath.Dir(path))
+	if dirErr == nil && (!dir.IsDir() || dir.Mode()&os.ModeSymlink != 0) {
+		return h, l10n.Errorf("cannot read quota history")
+	}
+	if dirErr != nil && !os.IsNotExist(dirErr) {
+		return h, l10n.Errorf("cannot read quota history")
+	}
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return h, nil
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return h, l10n.Errorf("cannot read quota history")
+	}
+	if info.Size() > quotaHistoryByteLimit {
+		return h, l10n.Errorf(quotaHistoryTooLarge)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return h, l10n.Errorf("cannot read quota history")
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, quotaHistoryByteLimit+1))
+	if len(data) > quotaHistoryByteLimit {
+		return h, l10n.Errorf(quotaHistoryTooLarge)
+	}
+	if err != nil || json.Unmarshal(data, &h) != nil || h.SchemaVersion != constants.SchemaVersion {
+		return quotaHistory{}, l10n.Errorf("cannot read quota history")
+	}
+	for _, sample := range h.Samples {
+		if !validQuotaHistorySample(sample) {
+			return quotaHistory{}, l10n.Errorf("cannot read quota history")
+		}
+	}
+	h.prune(now)
+	return h, nil
+}
+
+func (h *quotaHistory) prune(now time.Time) {
+	kept := make([]quotaHistorySample, 0, len(h.Samples))
+	for _, sample := range h.Samples {
+		if !sample.At.Before(now.Add(-7*24*time.Hour)) && !sample.At.After(now) {
+			kept = append(kept, sample)
+		}
+	}
+	h.Samples = kept
+}
+
+func writeQuotaHistory(path string, h quotaHistory, now time.Time) error {
+	h.prune(now)
+	if h.SchemaVersion != constants.SchemaVersion {
+		return l10n.Errorf("cannot write quota history")
+	}
+	for _, sample := range h.Samples {
+		if !validQuotaHistorySample(sample) {
+			return l10n.Errorf("cannot write quota history")
+		}
+	}
+	data, err := json.Marshal(h)
+	if err != nil {
+		return l10n.Errorf("cannot write quota history")
+	}
+	if len(data) > quotaHistoryByteLimit {
+		return l10n.Errorf(quotaHistoryTooLarge)
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return l10n.Errorf("cannot write quota history")
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return l10n.Errorf("cannot write quota history")
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return l10n.Errorf("cannot write quota history")
+	}
+	if patch.WriteFileAtomic(path, data, 0o600) != nil {
+		return l10n.Errorf("cannot write quota history")
+	}
+	return nil
+}
+
+func validQuotaHistorySample(s quotaHistorySample) bool {
+	if (s.Tool != constants.ToolClaude && s.Tool != constants.ToolCodex) || !config.ValidFileName(s.Account) || s.At.IsZero() || s.At.Year() < 1 || s.At.Year() > 9999 {
+		return false
+	}
+	w := s.Window
+	if math.IsNaN(w.UsedPercent) || math.IsInf(w.UsedPercent, 0) || w.UsedPercent < 0 || w.UsedPercent > 100 {
+		return false
+	}
+	minutes := w.Minutes
+	if minutes == 0 {
+		switch w.ID {
+		case constants.UsageWindowFiveHour:
+			minutes = 300
+		case constants.UsageWindowSevenDay:
+			minutes = 10080
+		}
+	}
+	if minutes <= 0 || usagelimit.IDForMinutes(minutes) != w.ID {
+		return false
+	}
+	return w.ResetsAt.IsZero() || (w.ResetsAt.Year() >= 1 && w.ResetsAt.Year() <= 9999 && w.ResetsAt.After(s.At))
+}

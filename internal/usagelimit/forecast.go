@@ -1,0 +1,118 @@
+package usagelimit
+
+import (
+	"math"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+)
+
+// Sample is one successful client response in a caller-verified request scope.
+// Disk history and cache replays must not be passed to Estimate.
+type Sample struct {
+	At     time.Time `json:"observed_at"`
+	Window Window    `json:"window"`
+}
+
+// Forecast is a conditional endpoint pace, not a provider freshness guarantee.
+type Forecast struct {
+	ID             string    `json:"id"`
+	Minutes        int       `json:"minutes,omitempty"`
+	State          string    `json:"state"`
+	Basis          string    `json:"basis"`
+	SecondsToLimit *int64    `json:"seconds_to_limit,omitempty"`
+	ResetsAt       time.Time `json:"resets_at,omitempty"`
+}
+
+const (
+	forecastSpan   = 20 * time.Minute
+	forecastMaxAge = 15 * time.Minute
+)
+
+// Estimate uses the nearest endpoint at least twenty minutes before the last
+// response, with at least three distinct responses. Reset continuity is exact;
+// a relative reset that moves between responses is unavailable for estimation.
+func Estimate(samples []Sample, now time.Time) Forecast {
+	f := Forecast{State: constants.ForecastInsufficientHistory, Basis: constants.UsageTimeBasisUnknown}
+	if len(samples) == 0 {
+		return f
+	}
+	f.Basis = constants.UsageTimeBasisClientResponse
+	last := samples[len(samples)-1]
+	w := last.Window
+	f.ID, f.Minutes, f.ResetsAt = w.ID, w.Minutes, w.ResetsAt
+	if now.Before(last.At) {
+		f.State = constants.ForecastClockReversed
+		return f
+	}
+	if now.Sub(last.At) >= forecastMaxAge {
+		f.State = constants.ForecastStale
+		return f
+	}
+	if !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+		f.State = constants.ForecastResetContinuityUnknown
+		return f
+	}
+	for i, s := range samples {
+		if math.IsNaN(s.Window.UsedPercent) || math.IsInf(s.Window.UsedPercent, 0) || s.Window.UsedPercent < 0 || s.Window.UsedPercent > 100 {
+			f.State = constants.ForecastUnstable
+			return f
+		}
+		if s.Window.ID != w.ID || s.Window.Minutes != w.Minutes || !s.Window.ResetsAt.Equal(w.ResetsAt) {
+			f.State = constants.ForecastResetContinuityUnknown
+			return f
+		}
+		if i > 0 && !s.At.After(samples[i-1].At) {
+			f.State = constants.ForecastClockReversed
+			return f
+		}
+	}
+	if w.UsedPercent >= 100 {
+		f.State = constants.ForecastReached
+		return f
+	}
+	if w.ResetsAt.IsZero() {
+		f.State = constants.ForecastMissingReset
+		return f
+	}
+	start := 0
+	for start+1 < len(samples) && last.At.Sub(samples[start+1].At) >= forecastSpan {
+		start++
+	}
+	samples = samples[start:]
+	if len(samples) < 3 || last.At.Sub(samples[0].At) < forecastSpan {
+		return f
+	}
+	rate := (w.UsedPercent - samples[0].Window.UsedPercent) / last.At.Sub(samples[0].At).Seconds()
+	minRate, maxRate := math.Inf(1), math.Inf(-1)
+	for i := 1; i < len(samples); i++ {
+		delta := samples[i].Window.UsedPercent - samples[i-1].Window.UsedPercent
+		if delta < 0 {
+			f.State = constants.ForecastUnstable
+			return f
+		}
+		r := delta / samples[i].At.Sub(samples[i-1].At).Seconds()
+		minRate, maxRate = math.Min(minRate, r), math.Max(maxRate, r)
+	}
+	if rate <= 0 {
+		f.State = constants.ForecastFlat
+		return f
+	}
+	if maxRate-minRate > rate {
+		f.State = constants.ForecastUnstable
+		return f
+	}
+	seconds := (100 - w.UsedPercent) / rate
+	if seconds >= w.ResetsAt.Sub(last.At).Seconds() {
+		f.State = constants.ForecastResetFirst
+		return f
+	}
+	remaining := seconds - now.Sub(last.At).Seconds()
+	if remaining <= 0 {
+		f.State = constants.ForecastStale
+		return f
+	}
+	eta := int64(math.Ceil(remaining))
+	f.State, f.SecondsToLimit = constants.ForecastNumeric, &eta
+	return f
+}

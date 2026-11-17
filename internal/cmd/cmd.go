@@ -123,6 +123,8 @@ func Root(args []string) int {
 		return CmdPreservation(ctx, args[1:])
 	case "backup":
 		return CmdBackup(ctx, args[1:])
+	case "quota":
+		return CmdQuota(ctx, args[1:])
 	case "rollback":
 		return CmdRollback(ctx, args[1:])
 	case "completion":
@@ -327,6 +329,9 @@ const helpUsage = `Usage:
   kae preservation restore <id>        restore to the original credential store
   kae preservation rm <id>             delete a preserved record with confirmation
   kae backup list [--json]             list switch backups
+  kae quota watch [--json]             collect quota and conditional forecasts every 10 minutes
+  kae quota history [--json]           show seven days of quota samples
+  kae quota clear --yes [--json]       clear history after stopping quota watch
   kae rollback [--to <backup-id>]      restore a backup
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the

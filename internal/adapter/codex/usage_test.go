@@ -55,7 +55,7 @@ func TestParseUsageBodyReadsWindowSeconds(t *testing.T) {
 
 func TestParseUsageBodyAnchorsRelativeResetsToNow(t *testing.T) {
 	now := time.Date(2026, 10, 8, 1, 2, 3, 0, time.UTC)
-	body := []byte(`{"rate_limit":{"primary_window":{"used_percent":25,"limit_window_seconds":18000,"reset_after_seconds":120,"reset_at":2000000000},"secondary_window":{"used_percent":5,"limit_window_seconds":604800,"reset_after_seconds":43200,"reset_at":2000000000}}}`)
+	body := []byte(`{"rate_limit":{"primary_window":{"used_percent":25,"limit_window_seconds":18000,"reset_after_seconds":120},"secondary_window":{"used_percent":5,"limit_window_seconds":604800,"reset_after_seconds":43200}}}`)
 	reading, ok := (Codex{}).ParseUsageBody(body, now)
 	if !ok {
 		t.Fatal("expected windows")
@@ -64,6 +64,42 @@ func TestParseUsageBodyAnchorsRelativeResetsToNow(t *testing.T) {
 		if got := reading.Windows[i].ResetsAt; !got.Equal(want) {
 			t.Errorf("window %d ResetsAt = %s, want %s", i, got, want)
 		}
+	}
+}
+
+func TestParseUsageBodyNetworkResetAt(t *testing.T) {
+	now := time.Date(2026, 6, 11, 1, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, fields string
+		want         time.Time
+	}{
+		{"absolute", `"reset_at":1800000000`, time.Unix(1800000000, 0).UTC()},
+		{"legacy-priority", `"resets_at":1800000001,"reset_at":1800000000`, time.Unix(1800000001, 0).UTC()},
+		{"null", `"reset_at":null`, time.Time{}},
+		{"fraction", `"reset_at":1800000000.5`, time.Time{}},
+		{"milliseconds", `"reset_at":1800000000000`, time.Time{}},
+		{"string", `"reset_at":"1800000000"`, time.Time{}},
+		{"negative", `"reset_at":-1`, time.Time{}},
+		{"unknown-alias", `"reset_time":1800000000`, time.Time{}},
+		{"relative-fallback", `"reset_at":null,"reset_after_seconds":120`, now.Add(2 * time.Minute)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`{"rate_limit":{"primary_window":{"used_percent":25,"limit_window_seconds":18000,` + tc.fields + `}}}`)
+			reading, ok := (Codex{}).ParseUsageBody(body, now)
+			if !ok || len(reading.Windows) != 1 || !reading.Windows[0].ResetsAt.Equal(tc.want) {
+				t.Fatalf("reading=%+v ok=%v want=%s", reading, ok, tc.want)
+			}
+			if tc.name == "absolute" {
+				later, _ := (Codex{}).ParseUsageBody(body, now.Add(10*time.Minute))
+				if !later.Windows[0].ResetsAt.Equal(tc.want) {
+					t.Fatalf("deadline moved with probe clock: %+v", later)
+				}
+			}
+			local, ok := windowsFromCodexJSON(body, time.Time{}, false)
+			if tc.name == "absolute" && (!ok || !local[0].ResetsAt.IsZero()) {
+				t.Fatalf("network reset_at accepted as local: %+v", local)
+			}
+		})
 	}
 }
 

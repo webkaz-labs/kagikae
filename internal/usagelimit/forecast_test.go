@@ -1,0 +1,67 @@
+package usagelimit
+
+import (
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+)
+
+func TestEstimateConditionalPace(t *testing.T) {
+	start := time.Date(2026, 6, 11, 1, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		values []float64
+		state  string
+		change func([]Sample) time.Time
+	}{
+		{"steady", []float64{10, 20, 30}, constants.ForecastNumeric, nil},
+		{"burst-stop", []float64{10, 40, 40}, constants.ForecastUnstable, nil},
+		{"accelerate", []float64{10, 15, 40}, constants.ForecastUnstable, nil},
+		{"flat", []float64{10, 10, 10}, constants.ForecastFlat, nil},
+		{"missing", []float64{10, 20}, constants.ForecastInsufficientHistory, nil},
+		{"reached", []float64{100}, constants.ForecastReached, nil},
+		{"reached-missing-reset", []float64{100}, constants.ForecastReached, func(s []Sample) time.Time { s[0].Window.ResetsAt = time.Time{}; return s[0].At }},
+		{"stale", []float64{10, 20, 30}, constants.ForecastStale, func(s []Sample) time.Time { return s[2].At.Add(15 * time.Minute) }},
+		{"missing-reset", []float64{10, 20, 30}, constants.ForecastMissingReset, func(s []Sample) time.Time {
+			for i := range s {
+				s[i].Window.ResetsAt = time.Time{}
+			}
+			return s[2].At
+		}},
+		{"reset", []float64{10, 20, 30}, constants.ForecastResetContinuityUnknown, func(s []Sample) time.Time {
+			s[2].Window.ResetsAt = s[2].Window.ResetsAt.Add(time.Second)
+			return s[2].At
+		}},
+		{"percent-decrease", []float64{40, 20, 30}, constants.ForecastUnstable, nil},
+		{"clock-reverse", []float64{10, 20, 30}, constants.ForecastClockReversed, func(s []Sample) time.Time { s[1].At = s[0].At; return s[2].At }},
+		{"reset-first", []float64{10, 20, 30}, constants.ForecastResetFirst, func(s []Sample) time.Time {
+			for i := range s {
+				s[i].Window.ResetsAt = start.Add(time.Hour)
+			}
+			return s[2].At
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			samples := make([]Sample, len(tc.values))
+			for i, value := range tc.values {
+				samples[i] = Sample{At: start.Add(time.Duration(i) * 10 * time.Minute), Window: Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: value, ResetsAt: start.Add(5 * time.Hour)}}
+			}
+			now := samples[len(samples)-1].At
+			if tc.change != nil {
+				now = tc.change(samples)
+			}
+			got := Estimate(samples, now)
+			if got.State != tc.state {
+				t.Fatalf("state=%s want=%s forecast=%+v", got.State, tc.state, got)
+			}
+			if tc.state == constants.ForecastNumeric {
+				if got.SecondsToLimit == nil || *got.SecondsToLimit != 4200 {
+					t.Fatalf("ETA=%v want 4200", got.SecondsToLimit)
+				}
+			} else if got.SecondsToLimit != nil {
+				t.Fatalf("unavailable state carries ETA: %+v", got)
+			}
+		})
+	}
+}

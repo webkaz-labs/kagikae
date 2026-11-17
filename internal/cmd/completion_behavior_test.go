@@ -64,6 +64,8 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		{"no-positionals", []string{"env", "--config", "/p", "list", ""}, nil},
 		{"bare-dash-parser-policy", []string{"env", "--", "--config", "/p", "set", ""}, []string{"claude", "codex"}},
 		{"preservation-verbs", []string{"preservation", ""}, []string{"list", "restore", "rm"}},
+		{"quota-verbs", []string{"quota", ""}, []string{"watch", "history", "clear"}},
+		{"quota-finished", []string{"quota", "history", ""}, nil},
 		{"preservation-restore", []string{"preservation", "restore", ""}, []string{"0123456789abcdef0123456789abcdef"}},
 		{"preservation-rm", []string{"preservation", "rm", ""}, []string{"0123456789abcdef0123456789abcdef"}},
 		{"preservation-list", []string{"preservation", "list", ""}, nil},

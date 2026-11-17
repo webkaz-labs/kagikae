@@ -1,0 +1,264 @@
+package cmd
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+type quotaSnapshot struct {
+	SchemaVersion  int                     `json:"schema_version"`
+	Event          string                  `json:"event"`
+	ObservedAt     time.Time               `json:"observed_at"`
+	Accounts       []quotaAccount          `json:"accounts"`
+	SelectionState string                  `json:"selection_state"`
+	GlobalIsolated *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
+}
+
+type quotaAccount struct {
+	Tool      string                `json:"tool"`
+	Account   string                `json:"account"`
+	Active    *bool                 `json:"active,omitempty"`
+	State     string                `json:"state"`
+	Usage     *usageJSON            `json:"usage,omitempty"`
+	Forecasts []usagelimit.Forecast `json:"forecasts"`
+}
+
+// quotaRequestScope retains only the request fields needed for continuity.
+// It must never be serialized, hashed, logged, or persisted.
+type (
+	quotaRequestScope struct{ endpoint, authorization, accountHeader string }
+	quotaWindowKey    struct {
+		id      string
+		minutes int
+	}
+)
+
+type quotaSeries struct {
+	scope   quotaRequestScope
+	windows map[quotaWindowKey][]usagelimit.Sample
+}
+type quotaCollector struct {
+	app      *App
+	series   map[toolAccount]*quotaSeries
+	attempts map[toolAccount]time.Time
+	lastTick time.Time
+}
+
+func newQuotaCollector(app *App) *quotaCollector {
+	return &quotaCollector{app: app, series: map[toolAccount]*quotaSeries{}, attempts: map[toolAccount]time.Time{}}
+}
+
+// tick explicitly probes captured credentials without consulting local usage
+// files. Cache replay can delay a request but cannot add a forecast sample.
+func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistorySample, error) {
+	now := c.app.Now().UTC()
+	report := quotaSnapshot{SchemaVersion: constants.SchemaVersion, Event: constants.QuotaEventSnapshot, ObservedAt: now, Accounts: []quotaAccount{}}
+	if err := ctx.Err(); err != nil {
+		return report, nil, err
+	}
+	captured, err := account.List(c.app.Paths.AccountsDir())
+	if err != nil {
+		return report, nil, l10n.Errorf("cannot read quota accounts")
+	}
+	st, selectionErr := c.app.loadState()
+	report.SelectionState = constants.QuotaSelectionUnknown
+	if selectionErr == nil {
+		report.SelectionState = constants.QuotaSelectionKnown
+		isolated := globalIsolatedStatuses(c.app, st.Synced)
+		report.GlobalIsolated = &isolated
+	}
+	clockReversed := !c.lastTick.IsZero() && now.Before(c.lastTick)
+	if clockReversed {
+		c.series = map[toolAccount]*quotaSeries{}
+	}
+	c.lastTick = now
+	cache, writable := loadUsageCache(c.app.Paths.UsageCacheFile())
+	be, backendErr := c.app.secretBackend()
+	if backendErr == nil {
+		be = secret.Cached(be)
+	}
+	ctx = secret.WithReadCache(ctx)
+	present := map[toolAccount]bool{}
+	samples := []quotaHistorySample{}
+	cacheChanged := false
+	for _, acc := range captured {
+		if err := ctx.Err(); err != nil {
+			return report, nil, err
+		}
+		key := toolAccount{acc.Tool, acc.Name}
+		present[key] = true
+		row := quotaAccount{Tool: acc.Tool, Account: acc.Name, State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{}}
+		if selectionErr == nil {
+			active := st.Active[acc.Tool] == acc.Name
+			row.Active = &active
+		}
+		var prober adapter.UsageProber
+		var req *http.Request
+		if backendErr == nil {
+			prober, req = quotaProbeRequest(ctx, be, acc, now)
+		}
+		if req == nil || !usageRequestAllowed(req) || req.Header.Get("Authorization") == "" || (acc.Tool == constants.ToolCodex && req.Header.Get("ChatGPT-Account-Id") == "") {
+			delete(c.series, key)
+			report.Accounts = append(report.Accounts, row)
+			continue
+		}
+		scope := quotaRequestScope{req.URL.String(), req.Header.Get("Authorization"), req.Header.Get("ChatGPT-Account-Id")}
+		series := c.series[key]
+		changed := series != nil && series.scope != scope
+		if series == nil || changed {
+			series = &quotaSeries{scope: scope, windows: map[quotaWindowKey][]usagelimit.Sample{}}
+			c.series[key] = series
+		}
+		entry, cached := cache.byAccount(acc.Tool, acc.Name)
+		var view usageView
+		if cached && entry.Origin == constants.UsageOriginRemote {
+			view = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, now), Delivery: constants.UsageDeliveryCacheReplay}
+		}
+		switch {
+		case clockReversed:
+			row.State = constants.ForecastClockReversed
+		case !writable:
+			row.State = constants.QuotaUnavailable
+		case cached && entry.Origin == constants.UsageOriginRemote && !usageOld(entry.ObservedAt, now) && len(view.Windows) > 0 && len(view.Windows) == len(entry.Windows):
+			row.State = constants.QuotaCacheReplay
+		case cached && entry.ProbedAt != nil && now.Sub(*entry.ProbedAt) < usageReadingTTL:
+			row.State = constants.QuotaCooldown
+		case !c.attempts[key].IsZero() && now.Sub(c.attempts[key]) < usageReadingTTL:
+			row.State = constants.QuotaCooldown
+		default:
+			c.attempts[key] = now
+			reading, ok := c.app.doUsageProbe(ctx, prober, req, now)
+			if err := ctx.Err(); err != nil {
+				return report, nil, err
+			}
+			completed := c.app.Now().UTC()
+			if completed.Before(now) {
+				delete(c.series, key)
+				series.windows = map[quotaWindowKey][]usagelimit.Sample{}
+				row.State = constants.ForecastClockReversed
+				break
+			}
+			windows := usagelimit.Normalize(usagelimit.Fresh(reading.Windows, completed))
+			if ok && len(windows) > 0 {
+				view = usageView{Source: constants.UsageSourceCache, ObservedAt: now, Windows: windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: completed}
+				row.State = constants.QuotaSampled
+				row.Forecasts, samples = c.appendSamples(key, series, view, samples)
+				cache.upsert(usageEntry{Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote, ObservedAt: now, Windows: windows})
+			} else {
+				row.State = constants.QuotaRequestFailed
+				entry.Tool, entry.Account, entry.ProbedAt = acc.Tool, acc.Name, &now
+				cache.upsert(entry)
+			}
+			cacheChanged = true
+		}
+		if changed {
+			row.State = constants.QuotaCredentialChanged
+		}
+		row.Usage = view.report()
+		if len(row.Forecasts) == 0 {
+			for _, w := range usagelimit.Normalize(view.Windows) {
+				f := usagelimit.Estimate(series.windows[quotaWindowKey{w.ID, w.Minutes}], c.app.Now().UTC())
+				f.ID, f.Minutes = w.ID, w.Minutes
+				if clockReversed || row.State == constants.ForecastClockReversed {
+					f.State, f.SecondsToLimit = constants.ForecastClockReversed, nil
+				}
+				row.Forecasts = append(row.Forecasts, f)
+			}
+		}
+		report.Accounts = append(report.Accounts, row)
+	}
+	for key := range c.series {
+		if !present[key] {
+			delete(c.series, key)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return report, nil, err
+	}
+	if cacheChanged {
+		saveUsageCache(c.app.Paths.UsageCacheFile(), cache)
+	}
+	report.ObservedAt = c.app.Now().UTC()
+	return report, samples, nil
+}
+
+// quotaProbeRequest reuses each adapter's GET construction; no identity or
+// credential payload is retained after the tick's read cache is released.
+func quotaProbeRequest(ctx context.Context, be secret.Backend, acc account.Account, now time.Time) (adapter.UsageProber, *http.Request) {
+	ad, err := adapter.ForTool(acc.Tool)
+	if err != nil {
+		return nil, nil
+	}
+	prober, ok := ad.(adapter.UsageProber)
+	if !ok {
+		return nil, nil
+	}
+	for _, name := range acc.ArtifactNames() {
+		art := acc.Artifacts[name]
+		if !art.Present {
+			continue
+		}
+		data, found, err := be.Get(ctx, art.SecretRef)
+		if err != nil || !found {
+			continue
+		}
+		if req, ok := prober.ProbeUsage(data, now); ok {
+			return prober, req
+		}
+	}
+	return nil, nil
+}
+
+func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, view usageView, history []quotaHistorySample) ([]usagelimit.Forecast, []quotaHistorySample) {
+	forecasts := []usagelimit.Forecast{}
+	present := map[quotaWindowKey]bool{}
+	for _, w := range view.Windows {
+		wk := quotaWindowKey{w.ID, w.Minutes}
+		present[wk] = true
+		buffer := series.windows[wk]
+		state := ""
+		if len(buffer) > 0 {
+			prev := buffer[len(buffer)-1]
+			switch {
+			case !view.ResponseAt.After(prev.At):
+				state = constants.ForecastClockReversed
+			case !w.ResetsAt.Equal(prev.Window.ResetsAt):
+				state = constants.ForecastResetContinuityUnknown
+			case w.UsedPercent < prev.Window.UsedPercent:
+				state = constants.ForecastUnstable
+			}
+			if state != "" {
+				buffer = nil
+			}
+		}
+		sample := usagelimit.Sample{At: view.ResponseAt, Window: w}
+		buffer = append(buffer, sample)
+		// Keep one endpoint before twenty minutes, plus later responses.
+		for len(buffer) > 3 && view.ResponseAt.Sub(buffer[1].At) >= 20*time.Minute {
+			buffer = buffer[1:]
+		}
+		series.windows[wk] = buffer
+		f := usagelimit.Estimate(buffer, view.ResponseAt)
+		if state != "" {
+			f.State, f.SecondsToLimit = state, nil
+		}
+		forecasts = append(forecasts, f)
+		if state != constants.ForecastClockReversed {
+			history = append(history, quotaHistorySample{Tool: key.tool, Account: key.account, Sample: sample})
+		}
+	}
+	for wk := range series.windows {
+		if !present[wk] {
+			delete(series.windows, wk)
+		}
+	}
+	return forecasts, history
+}

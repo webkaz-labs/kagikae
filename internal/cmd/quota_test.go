@@ -1,0 +1,477 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+const (
+	quotaTokenCanary    = "sk-ant-oat01-QUOTA-TOKEN-CANARY"
+	quotaIdentityCanary = "QUOTA-IDENTITY-CANARY"
+)
+
+func quotaTestAccount(t *testing.T, app *App, tool, name, suffix string) {
+	t.Helper()
+	ref := account.SecretRef(tool, name, "auth")
+	payload := `{"claudeAiOauth":{"accessToken":"` + quotaTokenCanary + suffix + `","expiresAt":1800000000000}}`
+	if tool == constants.ToolCodex {
+		payload = codexChatGPTAuth(quotaIdentityCanary+suffix, jwtWithExp(app.Now().Add(24*time.Hour)))
+	}
+	be, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := be.Set(t.Context(), ref, []byte(payload)); err != nil {
+		t.Fatal(err)
+	}
+	acc := account.Account{Version: 1, Tool: tool, Name: name, Identity: quotaIdentityCanary, Artifacts: map[string]account.Artifact{"auth": {Kind: "file", SecretRef: ref, Present: true}}}
+	if err := account.Save(app.Paths.AccountDir(tool, name), acc); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func quotaResponse(tool string, percent float64, reset time.Time, relative bool) string {
+	if tool == constants.ToolClaude {
+		return fmt.Sprintf(`{"five_hour":{"utilization":%g,"resets_at":%q}}`, percent, reset.Format(time.RFC3339Nano))
+	}
+	if relative {
+		return fmt.Sprintf(`{"rate_limit":{"primary_window":{"used_percent":%g,"limit_window_seconds":18000,"reset_after_seconds":18000}}}`, percent)
+	}
+	return fmt.Sprintf(`{"rate_limit":{"primary_window":{"used_percent":%g,"limit_window_seconds":18000,"reset_at":%d}}}`, percent, reset.Unix())
+}
+
+func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
+	for _, tool := range []string{constants.ToolClaude, constants.ToolCodex} {
+		t.Run(tool, func(t *testing.T) {
+			app := testApp(t, nil)
+			start := app.Now().Add(123 * time.Nanosecond).In(time.FixedZone("fixture", 9*60*60))
+			clock := start
+			app.Now = func() time.Time { return clock }
+			quotaTestAccount(t, app, tool, "main", "")
+			st := state.New()
+			st.Active[tool] = "main"
+			if err := state.Save(app.Paths.StateFile(), st); err != nil {
+				t.Fatal(err)
+			}
+			// A local reading is deliberately present; watch must use GET.
+			writeFile(t, filepath.Join(app.Env.Home, ".claude", "usage-exact.json"), refetchBody)
+			if tool == constants.ToolCodex {
+				writeRollout(t, sharedCodexHome(app), quotaIdentityCanary)
+			}
+			hits := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				hits++
+				if req.Method != http.MethodGet || req.Header.Get("Authorization") == "" || !usageRequestAllowed(req) {
+					t.Fatal("wrong GET boundary")
+				}
+				if tool == constants.ToolCodex && req.Header.Get("ChatGPT-Account-Id") != quotaIdentityCanary {
+					t.Fatal("missing Codex account header")
+				}
+				body := quotaResponse(tool, float64(hits*10), start.Add(5*time.Hour), false)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			collector := newQuotaCollector(app)
+			history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{}}
+			var report quotaSnapshot
+			for i := 0; i < 3; i++ {
+				clock = start.Add(time.Duration(i) * 10 * time.Minute)
+				var samples []quotaHistorySample
+				var err error
+				report, samples, err = collector.tick(t.Context())
+				if err != nil || len(samples) != 1 {
+					t.Fatalf("tick %d samples=%d err=%v", i, len(samples), err)
+				}
+				history.Samples = append(history.Samples, samples...)
+				if got := report.Accounts[0].Usage.ObservedAt; got != clock.UTC().Format(time.RFC3339) {
+					t.Fatalf("legacy observed_at changed: %s", got)
+				}
+				if got := report.Accounts[0].Usage.Observation.At; got != clock.UTC().Format(time.RFC3339Nano) || !samples[0].At.Equal(clock) {
+					t.Fatalf("client response time lost precision: %s", got)
+				}
+			}
+			f := report.Accounts[0].Forecasts[0]
+			if hits != 3 || f.State != constants.ForecastNumeric || f.SecondsToLimit == nil || *f.SecondsToLimit != 4200 {
+				t.Fatalf("hits=%d forecast=%+v", hits, f)
+			}
+			if err := writeQuotaHistory(app.quotaHistoryFile(), history, clock); err != nil {
+				t.Fatal(err)
+			}
+			b, _ := json.Marshal(report)
+			disk, err := os.ReadFile(app.quotaHistoryFile())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(disk), "\n") {
+				t.Fatal("history is not compact JSON")
+			}
+			for _, field := range []string{`"active"`, `"selection_state"`, `"global_isolated"`, `"home"`} {
+				if strings.Contains(string(disk), field) {
+					t.Fatalf("stream selection persisted in history: %s", disk)
+				}
+			}
+			_, human := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+			for _, output := range []string{string(b), string(disk), human} {
+				for _, canary := range []string{quotaTokenCanary, quotaIdentityCanary, app.Env.Home, "Authorization", "secret_ref", "source_path", "generation", "anchor"} {
+					if strings.Contains(output, canary) {
+						t.Fatalf("new output leaked %q", canary)
+					}
+				}
+			}
+			// A new run can replay the shared cache but cannot seed an estimate
+			// from the persisted three points.
+			replay, samples, err := newQuotaCollector(app).tick(t.Context())
+			if err != nil || len(samples) != 0 || hits != 3 || replay.Accounts[0].State != constants.QuotaCacheReplay || replay.Accounts[0].Forecasts[0].State != constants.ForecastInsufficientHistory || replay.Accounts[0].Forecasts[0].Basis != constants.UsageTimeBasisUnknown {
+				t.Fatalf("restart imported history: %+v samples=%d hits=%d err=%v", replay, len(samples), hits, err)
+			}
+		})
+	}
+}
+
+func TestQuotaCollectorContinuityAndCache(t *testing.T) {
+	for _, tc := range []struct{ name, tool, state, forecast string }{
+		{"relative-reset-drift", constants.ToolCodex, constants.QuotaSampled, constants.ForecastResetContinuityUnknown},
+		{"credential-rotation", constants.ToolClaude, constants.QuotaCredentialChanged, constants.ForecastInsufficientHistory},
+		{"header-rotation", constants.ToolCodex, constants.QuotaCredentialChanged, constants.ForecastInsufficientHistory},
+		{"flat-remote", constants.ToolClaude, constants.QuotaSampled, constants.ForecastFlat},
+		{"percent-decrease", constants.ToolClaude, constants.QuotaSampled, constants.ForecastUnstable},
+		{"reset-change", constants.ToolClaude, constants.QuotaSampled, constants.ForecastResetContinuityUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			start := app.Now()
+			clock := start
+			app.Now = func() time.Time { return clock }
+			quotaTestAccount(t, app, tc.tool, "main", "")
+			hits := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				hits++
+				percent := float64(hits * 10)
+				if tc.name == "flat-remote" {
+					percent = 10
+				}
+				reset := start.Add(5 * time.Hour)
+				if hits == 3 && tc.name == "percent-decrease" {
+					percent = 5
+				}
+				if hits == 3 && tc.name == "reset-change" {
+					reset = reset.Add(time.Second)
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(quotaResponse(tc.tool, percent, reset, tc.name == "relative-reset-drift")))}, nil
+			})}
+			collector := newQuotaCollector(app)
+			var report quotaSnapshot
+			for i := 0; i < 3; i++ {
+				clock = start.Add(time.Duration(i) * 10 * time.Minute)
+				if i == 2 && tc.name == "credential-rotation" {
+					quotaTestAccount(t, app, tc.tool, "main", "-rotated")
+				}
+				if i == 2 && tc.name == "header-rotation" {
+					be, _ := app.secretBackend()
+					if err := be.Set(t.Context(), account.SecretRef(tc.tool, "main", "auth"), []byte(codexChatGPTAuth(quotaIdentityCanary+"-rotated", jwtWithExp(start.Add(24*time.Hour))))); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var err error
+				report, _, err = collector.tick(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			row := report.Accounts[0]
+			if hits != 3 || row.State != tc.state || row.Forecasts[0].State != tc.forecast || row.Forecasts[0].SecondsToLimit != nil {
+				t.Fatalf("hits=%d row=%+v", hits, row)
+			}
+			clock = clock.Add(time.Minute)
+			report, samples, err := collector.tick(t.Context())
+			if err != nil || len(samples) != 0 || hits != 3 || report.Accounts[0].State != constants.QuotaCacheReplay {
+				t.Fatalf("cache repeated observation: hits=%d samples=%d err=%v", hits, len(samples), err)
+			}
+		})
+	}
+}
+
+func TestQuotaCollectorFailedBackoffAndMissingCredential(t *testing.T) {
+	app := testApp(t, nil)
+	start := app.Now()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{Tool: constants.ToolClaude, Account: "main", ProbedAt: &start}}})
+	hits := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		hits++
+		return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader("failure"))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	for _, tc := range []struct {
+		minutes int
+		hits    int
+		state   string
+	}{{0, 0, constants.QuotaCooldown}, {10, 1, constants.QuotaRequestFailed}, {11, 1, constants.QuotaCooldown}, {9, 1, constants.ForecastClockReversed}} {
+		clock = start.Add(time.Duration(tc.minutes) * time.Minute)
+		report, samples, err := collector.tick(t.Context())
+		if err != nil || hits != tc.hits || len(samples) != 0 || report.Accounts[0].State != tc.state {
+			t.Fatalf("minute=%d hits=%d report=%+v samples=%d err=%v", tc.minutes, hits, report, len(samples), err)
+		}
+	}
+	be, _ := app.secretBackend()
+	if err := be.Delete(t.Context(), account.SecretRef(constants.ToolClaude, "main", "auth")); err != nil {
+		t.Fatal(err)
+	}
+	report, samples, err := collector.tick(t.Context())
+	if err != nil || hits != 1 || len(samples) != 0 || report.Accounts[0].State != constants.QuotaUnavailable || len(collector.series) != 0 {
+		t.Fatalf("missing credential retained scope: %+v err=%v", report, err)
+	}
+}
+
+func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		l, err := app.acquireNamedLock("quota-history", quotaBusy)
+		if l != nil {
+			l.Release()
+		}
+		if exitOf(err) != constants.ExitLockBusy {
+			t.Fatalf("watch writer is not exclusive: %v", err)
+		}
+		cancel()
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(refetchBody))}, nil
+	})}
+	code, out := captureStdout(t, func() int { return runQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, make(chan time.Time)) })
+	if code != 0 || out != "" {
+		t.Fatalf("cancel: code=%d out=%s", code, out)
+	}
+	if _, err := os.Stat(app.quotaHistoryFile()); !os.IsNotExist(err) {
+		t.Fatalf("late response wrote history: %v", err)
+	}
+	if _, err := os.Stat(app.Paths.UsageCacheFile()); !os.IsNotExist(err) {
+		t.Fatalf("late response wrote shared cache: %v", err)
+	}
+	now := app.Now().UTC()
+	h := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{}}
+	for _, at := range []time.Time{now.Add(-8 * 24 * time.Hour), now.Add(-7 * 24 * time.Hour), now, now.Add(time.Minute)} {
+		h.Samples = append(h.Samples, quotaHistorySample{Tool: constants.ToolClaude, Account: "main", Sample: usagelimit.Sample{At: at, Window: usagelimit.Window{ID: constants.UsageWindowFiveHour, UsedPercent: 10, ResetsAt: now.Add(time.Hour)}}})
+	}
+	// A retained sample's reset may be past now, but was future at observation.
+	h.Samples[1].Window.ResetsAt = now.Add(-6 * 24 * time.Hour)
+	if err := writeQuotaHistory(app.quotaHistoryFile(), h, now); err != nil {
+		t.Fatal(err)
+	}
+	for path, mode := range map[string]os.FileMode{filepath.Dir(app.quotaHistoryFile()): 0o700, app.quotaHistoryFile(): 0o600} {
+		info, err := os.Stat(path)
+		if err != nil || info.Mode().Perm() != mode {
+			t.Fatalf("permissions: %v %v", info, err)
+		}
+	}
+	read, err := readQuotaHistory(app.quotaHistoryFile(), now)
+	if err != nil || len(read.Samples) != 2 {
+		t.Fatalf("retention samples=%d err=%v", len(read.Samples), err)
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*quotaHistorySample)
+		valid  bool
+	}{
+		{"valid-seven-day", func(*quotaHistorySample) {}, true},
+		{"valid-arbitrary-window", func(s *quotaHistorySample) { s.Window.ID, s.Window.Minutes = "window_90", 90 }, true},
+		{"valid-unknown-reset", func(s *quotaHistorySample) { s.Window.ResetsAt = time.Time{} }, true},
+		{"account-terminal-control", func(s *quotaHistorySample) { s.Account = "main\x1b[31mHISTORY-UNTRUSTED-CANARY" }, false},
+		{"unknown-tool", func(s *quotaHistorySample) { s.Tool = "HISTORY-UNTRUSTED-CANARY" }, false},
+		{"window-id", func(s *quotaHistorySample) { s.Window.ID = "HISTORY-UNTRUSTED-CANARY" }, false},
+		{"window-minutes", func(s *quotaHistorySample) { s.Window.Minutes = 90 }, false},
+		{"window-percent", func(s *quotaHistorySample) { s.Window.UsedPercent = 101 }, false},
+		{"observation-time", func(s *quotaHistorySample) { s.At = time.Time{} }, false},
+		{"reset-before-observation", func(s *quotaHistorySample) { s.Window.ResetsAt = s.At.Add(-time.Second) }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sample := read.Samples[0]
+			tc.change(&sample)
+			body, err := json.Marshal(quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{sample}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(app.quotaHistoryFile(), body, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := readQuotaHistory(app.quotaHistoryFile(), now)
+			if (err == nil) != tc.valid || (tc.valid && len(got.Samples) != 1) {
+				t.Fatalf("valid=%v history=%+v err=%v", tc.valid, got, err)
+			}
+			if !tc.valid {
+				code, output := captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{Format: formatJSON}, false) })
+				if code != constants.ExitError || strings.Contains(output, "HISTORY-UNTRUSTED-CANARY") {
+					t.Fatalf("invalid history reached output: code=%d %s", code, output)
+				}
+			}
+		})
+	}
+	t.Run("oversize", func(t *testing.T) {
+		before, err := os.ReadFile(app.quotaHistoryFile())
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(read.Samples[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		large := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: make([]quotaHistorySample, 1+(16<<20)/len(encoded))}
+		for i := range large.Samples {
+			large.Samples[i] = read.Samples[0]
+		}
+		if err := writeQuotaHistory(app.quotaHistoryFile(), large, now); err == nil || err.Error() != quotaHistoryTooLarge {
+			t.Fatalf("oversize write error=%v", err)
+		}
+		after, err := os.ReadFile(app.quotaHistoryFile())
+		if err != nil || string(after) != string(before) {
+			t.Fatalf("oversize write changed prior file: %v", err)
+		}
+		f, err := os.OpenFile(app.quotaHistoryFile(), os.O_WRONLY|os.O_TRUNC, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Truncate((16 << 20) + 1); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readQuotaHistory(app.quotaHistoryFile(), now); err == nil || err.Error() != quotaHistoryTooLarge {
+			t.Fatalf("oversize error=%v", err)
+		}
+	})
+	l, err := app.acquireNamedLock("quota-history", quotaBusy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _ = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{Format: formatJSON}, true) })
+	l.Release()
+	if code != constants.ExitLockBusy {
+		t.Fatalf("clear raced writer: %d", code)
+	}
+	code, _ = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{Format: formatJSON}, true) })
+	if code != 0 {
+		t.Fatalf("clear=%d", code)
+	}
+	read, err = readQuotaHistory(app.quotaHistoryFile(), now)
+	if err != nil || len(read.Samples) != 0 {
+		t.Fatalf("clear left samples: %+v %v", read, err)
+	}
+}
+
+func TestQuotaWatchNDJSONAndGrammar(t *testing.T) {
+	app := testApp(t, nil)
+	ticks := make(chan time.Time, 2)
+	ticks <- app.Now()
+	ticks <- app.Now()
+	close(ticks)
+	code, out := captureStdout(t, func() int { return runQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks) })
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if code != 0 || len(lines) != 3 {
+		t.Fatalf("watch code=%d lines=%d out=%s", code, len(lines), out)
+	}
+	for _, line := range lines {
+		var report quotaSnapshot
+		if err := json.Unmarshal([]byte(line), &report); err != nil || report.Event != constants.QuotaEventSnapshot || report.SchemaVersion != constants.SchemaVersion || report.Accounts == nil {
+			t.Fatalf("invalid NDJSON snapshot: %s %v", line, err)
+		}
+	}
+	l, err := app.acquireNamedLock("quota-history", quotaBusy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out = captureStdout(t, func() int { return runQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks) })
+	l.Release()
+	var failure errorReport
+	if code != constants.ExitLockBusy || strings.Count(out, "\n") != 1 || json.Unmarshal([]byte(out), &failure) != nil || failure.OK {
+		t.Fatalf("invalid terminal NDJSON failure: %d %s", code, out)
+	}
+	for _, args := range [][]string{nil, {"unknown"}, {"watch", "extra"}, {"clear"}, {"clear", "--yes=false"}, {"history", "--dry-run"}} {
+		if code, _ := captureStdout(t, func() int { return CmdQuota(t.Context(), args) }); code != constants.ExitUsage {
+			t.Fatalf("args=%v code=%d", args, code)
+		}
+	}
+}
+
+func TestQuotaSelectionMetadataIsFreshAndStreamOnly(t *testing.T) {
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	quotaTestAccount(t, app, constants.ToolClaude, "side", "")
+	collector := newQuotaCollector(app)
+	for _, tc := range []struct {
+		name, active, isolated string
+		corrupt                bool
+	}{
+		{"missing-state-is-known-empty", "", "", false},
+		{"shared-main-isolated-side", "main", "side", false},
+		{"shared-side", "side", "", false},
+		{"unreadable-selection", "", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.corrupt {
+				writeFile(t, app.Paths.StateFile(), quotaIdentityCanary)
+			} else {
+				st := state.New()
+				if tc.active != "" {
+					st.Active[constants.ToolClaude] = tc.active
+				}
+				if tc.isolated != "" {
+					st.Synced = map[string]string{constants.ToolClaude: tc.isolated}
+				}
+				if tc.name != "missing-state-is-known-empty" {
+					if err := state.Save(app.Paths.StateFile(), st); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			report, samples, err := collector.tick(t.Context())
+			if err != nil || len(samples) != 0 || len(report.Accounts) != 2 || report.Accounts[0].Account != "main" || report.Accounts[1].Account != "side" {
+				t.Fatalf("selection changed inventory: %+v %v", report, err)
+			}
+			encoded, _ := json.Marshal(report)
+			if tc.corrupt {
+				if report.SelectionState != constants.QuotaSelectionUnknown || report.GlobalIsolated != nil || report.Accounts[0].Active != nil || report.Accounts[1].Active != nil || strings.Contains(string(encoded), `"active"`) || strings.Contains(string(encoded), `"global_isolated"`) || strings.Contains(string(encoded), quotaIdentityCanary) {
+					t.Fatalf("unknown selection became a false choice: %s", encoded)
+				}
+			} else {
+				if report.SelectionState != constants.QuotaSelectionKnown || report.GlobalIsolated == nil {
+					t.Fatalf("known selection omitted: %s", encoded)
+				}
+				for _, row := range report.Accounts {
+					if row.Active == nil || *row.Active != (row.Account == tc.active) {
+						t.Fatalf("wrong shared selection: %s", encoded)
+					}
+				}
+				wantIsolated := 0
+				if tc.isolated != "" {
+					wantIsolated = 1
+				}
+				if len(*report.GlobalIsolated) != wantIsolated {
+					t.Fatalf("wrong isolated selection: %s", encoded)
+				}
+				if wantIsolated == 1 && (*report.GlobalIsolated)[0].Account != tc.isolated {
+					t.Fatalf("wrong isolated account: %s", encoded)
+				}
+				if wantIsolated == 0 && !strings.Contains(string(encoded), `"global_isolated":[]`) {
+					t.Fatalf("empty selection is not []: %s", encoded)
+				}
+			}
+		})
+	}
+}

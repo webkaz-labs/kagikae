@@ -1893,6 +1893,10 @@ readings may use the validated fallback with its original source and time.
 Local/cache projections have no numeric forecast and add no history sample.
 Existing ownership, attribution, Codex veto and reset rules still apply. This is
 the native overview's explicit opt-in; ordinary watch keeps its default boundary.
+Only this opt-in adds `phase: "baseline"` and `phase: "complete"` to snapshots.
+The initial baseline may mark provider-eligible rows `pending`; its forecasts
+are empty. Complete snapshots have no pending rows. Default watch omits `phase`
+and retains its existing states and one-snapshot-per-tick behavior.
 
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request

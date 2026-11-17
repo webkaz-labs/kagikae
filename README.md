@@ -548,6 +548,7 @@ binary does not imply support for every adapter.
 | `kae ls <target>` | One group: `account`, `pin`, `repo`, `kae` or a tool (a prefix of its name works). `-s <tool>` / `-i <tool> <account>` name the tool's user level explicitly. |
 | `kae ls <target> --current` / `--at N` | Print one place's path: the current one (with `--project`, `--below` or `--home` for a tool, and `--root` for the directory holding `.claude/`/`.codex/`), or the one numbered `N` in `kae ls <target>`. |
 | `kae ls --pins` | Alias of `kae ls pin`: every directory bound with `kae pin` — one row per bound directory or worktree. |
+| `kae sessions codex [--json]` | Manually observe loaded threads in one existing managed server; actual login stays unknown. |
 | `kae quota watch / history / clear --yes` | Collect conditional quota forecasts, read retained statistics, or delete them after stopping the collector. Watch `--json` is an NDJSON stream. |
 | `kae open [<target>]` | Open a place in the file manager (`open` on macOS, `xdg-open` on Linux; without one, print the path): the current place, `--at N`, or `--pick` (the picker), with `kae ls`'s targets and selectors. |
 | `kae cd [<target>]` | Move the shell to a place, chosen as `kae open` chooses (including `--pick`); needs the kae shell function that sourcing `kae completion <shell>` defines. |
@@ -565,6 +566,16 @@ Commands that return reports support `--json`; completion scripts, interactive
 flows and passthrough child output have their own contracts. See
 [docs/CLI.md](docs/CLI.md) for report schemas and exit codes. The version report
 labels v0.x as `pre_stable`; deterministic output is not a promise of a frozen v1 API.
+
+## Existing Codex sessions
+
+`kae sessions codex --json` manually reads loaded-thread metadata from one
+existing real-home managed server. It never starts or resumes a server/thread;
+actual login remains unknown. Initialization may cause Codex-side communication
+and stored-login reload/refresh. Responses are filtered to IDs, runtime status,
+working directory and observation time; no session history is saved. Other
+terminal/desktop servers are outside this view. See the
+[session contract](docs/CLI.md#kae-sessions-semantics) for limits and failure states.
 
 ## Quota collection and forecasts
 

@@ -52,6 +52,7 @@ kae companion rm <profile> <id> [KEY...]           # drop knobs, or the whole co
 kae companion list [--json]                        # bindings (knob names + non-secret values)
 kae mise init [-P <profile>] [--auto] [--write]    # auth-mode tasks + opt-in hook
                                                    # (bind directories with kae pin instead)
+kae sessions codex [--json]          # manual metadata from one existing managed server
 kae accounts [-f|--full] [--json]    # registered accounts, active markers
 kae ls [-f|--full] [--json]          # places and accounts: account, pin, relevant tools, repo, kae
 kae ls account|pin|repo|kae|<tool> [-f|--full] [--json]
@@ -2017,6 +2018,53 @@ is active; it describes the intended deletion, not whether a later deletion can
 acquire the lock. Human output is `Would clear quota history`; JSON is
 `{"schema_version":1,"ok":true,"dry_run":true}`. `watch` and `history` reject
 `--dry-run` as usage error `64`.
+
+## kae sessions Semantics
+
+`kae sessions codex [--json]` manually observes loaded threads in the existing
+real-home Codex managed server. It does not start a server, resume a thread,
+send input, modify settings, read credentials or call an auth API. It ignores
+inherited `CODEX_HOME` when selecting the server. Other tools and `--dry-run` are
+usage errors before connection. Common `--yes` has no confirmation to bypass and
+does not broaden this operation. No ordinary listing, collection tick or native
+window opening calls this command. Initialization can cause Codex-side network
+access and stored-login reload/refresh; summaries can transiently include content
+that the decoder discards. [SECURITY.md](SECURITY.md) § Existing Codex session observation
+owns the exact allowlist, ownership checks and resource limits.
+
+Human output names the managed-server scope, observation state/time, thread IDs,
+reported runtime states and working directories. Actual login remains unknown.
+A loaded thread is not necessarily busy; an empty successful result covers only
+this server, not every terminal or desktop agent. Runtime statuses are observed
+facts, not a continuous activity monitor. The command does not associate an
+account by directory or by the current active-account record.
+
+### Session observation JSON
+
+The report has `schema_version: 1`, `tool: "codex"`, `source: "managed_server"`,
+`scope: "real_home_managed"`, nonzero RFC3339Nano `observed_at`,
+`actual_auth: "unknown"`, boolean `truncated`, and `sessions` as an array, including
+`[]`. `state` is `available`, `partial`, `unavailable` or `unsupported`.
+A failed observation is distinct from a successful empty list. Observation states
+return exit 0; malformed arguments use normal error reports/exits. Configuration
+and recorded account selection do not select or attribute the observed server.
+
+Each row contains `thread_id`, optional supplied `session_id`, `status`,
+`active_flags` (an array, including `[]`), and optional valid absolute `cwd`.
+Thread IDs identify individual conversations; a session-tree ID can be shared by
+several threads and is never synthesized from a thread ID. Status is `idle`,
+`active`, `not_loaded`, `system_error` or `unknown`. Active flags are
+`waiting_on_approval` and `waiting_on_user_input`; missing/unknown upstream status
+is not idle. Failed metadata reads can retain the safely listed thread ID with
+unknown status and mark the report partial. Rows are deterministically ordered.
+
+Pagination, concurrent thread unloads and resource bounds prevent a complete
+machine-wide snapshot guarantee. `truncated` marks bounded output/pagination;
+it does not mean the omitted sessions are idle. No title, preview, conversation
+history, token, account/email/plan, raw error, socket path or session snapshot
+is written to a cache or history by this command. The explicit row IDs and cwd
+are user-visible metadata, not login evidence. Native consumption is manual and
+in-memory; failed refreshes cannot silently make an old reading fresh.
 
 ## kae companion Semantics
 

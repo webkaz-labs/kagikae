@@ -47,6 +47,22 @@ the last preview window exits unless a switch is in flight (see below). If tray
 creation fails, the app opens that preview. Locale and theme choices are temporary.
 The collection choice described below is saved separately. No login item is installed.
 
+## Existing Codex sessions
+
+In Codex management, the separate manual session action runs
+`kae sessions codex --json`. It observes only the existing real-home managed
+server; it does not start a server or resume/send input to a thread. Initialization
+can cause Codex-side network access and stored-login reload/refresh, as the notice
+before the action explains. Opening windows, ordinary management reads and quota
+collection do not request sessions. The supplied CLI must support this command.
+
+The section distinguishes thread and session-tree IDs and shows status, working
+directory and observation time. Actual login remains unknown; recorded account
+selection is separate. An empty available server, a partial result and a failed
+request are different. A previous reading retained after failure keeps its time
+and is marked stale. These observations stay in memory and do not feed forecasts.
+The interface cannot inventory other terminal or embedded desktop servers.
+
 ## CLI connection and collection
 
 To enable resident collection, the separate **Read CLI** button and explicit switch controls:
@@ -243,6 +259,14 @@ MyGo v0.9.1のネイティブUIを使う、独立したGoモジュールの試�
 通常ウィンドウで開きます。言語と表示設定は保存しません。自動計測の選択は別に保存します。
 ログイン時の自動起動登録は行いません。
 
+Codexの管理画面では、専用の手動取得操作で既存セッションを参照できます。
+`kae sessions codex --json`に対応するCLIが必要です。対象は実ホームの既存管理サーバー1つで、
+新規起動・再開・入力送信はしません。初期接続によりCodex側の通信や保存済み認証の再読込・更新が
+起きる場合があることを、操作前に表示します。画面を開く操作や通常の管理情報取得、自動計測では接続しません。
+スレッドID・別途提供されたセッションID・状態・作業ディレクトリ・観測時刻を表示し、実際のログイン先は
+不明とします。空の成功結果と取得不能を区別し、失敗後に残す前回の結果は元の時刻と古い表示を保ちます。
+別の端末やデスクトップアプリ内のサーバーは対象外で、結果を保存したり利用枠の予測に使ったりしません。
+
 `--kae-binary /absolute/path/to/kae`を指定すると、設定で停止していなければ
 準備完了後に`kae quota watch --json`を1つ起動します。初回と以降10分間隔で取得し、
 パネルを隠したり管理ウィンドウを閉じたりしても続けます。有効な結果が届くまでは
@@ -276,7 +300,7 @@ atomic renameを使います。未作成なら計測を標準で有効にし、�
 「CLI から取得」は利用できます。押すと`kae ls account --json`を実行し、
 CLIの通常のキャッシュ更新や通信が発生しえます。取得失敗時や計測停止時は前回の計測結果を
 古い情報として残します。生の診断文は表示・保存しません。
-手動の情報取得ではアカウントの切替・認証情報の変更・通知は行いません。
+アカウントや場所の手動取得では、切替・認証情報の変更・通知は行いません。既存セッション参照の初期接続に伴う影響は、専用操作の説明に従います。
 各期間の上限は独立して表示し、アカウント間の残量を合算しません。
 情報がない場合は残量不明です。画像出力とテストは架空データのみを使います。
 

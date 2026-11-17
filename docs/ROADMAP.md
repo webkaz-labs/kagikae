@@ -139,9 +139,16 @@ clock/HTTP checks.
 Saved-credential expiry visibility during collection follows the existing offline
 classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently
 of usage success. Validate its operational read cost and live-provider behavior
-separately from fake-backend tests. Actual agent connections need their own defined scope. ACP
-context usage is not subscription capacity, and an active account record is not evidence of a running
-session's login. The policy decisions are recorded in the approval sections below.
+separately from fake-backend tests. Manual existing Codex observation follows
+[Existing Codex session observation](SECURITY.md#existing-codex-session-observation).
+Positive live-server and native-window acceptance remain distinct from schema and
+fake-socket checks; an absent declared socket does not authorize a new server.
+Coverage of the current owner-hosted session remains open when that runtime has
+no established external listener. Acceptance must observe that exact current task;
+a new unrelated server or a manually exported last-observed snapshot is not
+independent current-session monitoring.
+ACP context usage is not subscription capacity, and an active account record is
+not evidence of a running session's login. The policy decisions are recorded in the approval sections below.
 
 ### Approval — native prototype dependencies (2026-11-16)
 
@@ -180,6 +187,42 @@ See [native subsequent management](../prototypes/quota-desktop/DESIGN.md#subsequ
 for the existing-session visibility design. Collection and switching follow the
 current native management sequence above; live-provider forecast accuracy and
 existing-session connections still need separate validation.
+
+### Approval — manual existing Codex session observation (2026-11-17)
+
+> 既存セッション表示は、まず起動済みのCodex管理サーバー1つへ手動で接続し、セッションID・状態・作業ディレクトリ・観測時刻を表示する連携の実装と実機検証を承認しますか？ 新規起動・再開・入力送信・設定変更・認証API呼び出しは行いません。会話の全履歴は取得せず、要約応答に含まれるタイトル等は一時受信して破棄し、実際のログイン先は不明と表示します。ただし初期接続により、Codex側の通信や保存済み認証の再読込・更新が起きる可能性があります。
+> 確認の根拠は docs/SECURITY.md「Resident processes」の “kae sends a fixed request sequence and nothing else” です。既存の「今使っているセッションの参照を優先する」という承認では、この追加接続範囲までは決まっていないため確認しています。CLIとデザインの改善は回答を待たず続けます。
+
+> この範囲で既存Codex連携を承認する（推奨）
+
+See [Existing Codex session observation](SECURITY.md#existing-codex-session-observation)
+and [native subsequent management](../prototypes/quota-desktop/DESIGN.md#subsequent-management).
+
+### Current-session event trial
+
+The current owner-hosted task can be observed through its injected owner tools,
+but an externally usable endpoint is not established. Keep that proof separate
+from the real-home managed-server source. The project-local cooperative trial
+follows [its recorded decision](#approval--project-local-current-session-event-trial-2026-11-17).
+Before activation, prepare and independently review a silent, bounded observer
+and additive configuration. Preserve existing hooks and the runtime's trust
+checks. Retain only the supplied session ID, lifecycle event and observer time
+in a private latest-only temporary snapshot; never open transcript paths.
+Use documented root lifecycle events, not tool/subagent events. A missing event
+is stale/unknown evidence, not a stopped or healthy session. Confirm a genuine
+post-registration event from the exact current task without a new task or
+restart; hot installation is unproven. If no such event is observed, leave
+current-session coverage unconfirmed. A manual owner snapshot does not replace
+an automatic event source, and neither establishes actual login.
+
+### Approval — project-local current-session event trial (2026-11-17)
+
+> この実行中のセッションを再起動せずに観測できるか確かめるため、このプロジェクトだけに状態通知の設定と短時間の観測処理を追加する試行を承認しますか？ 既存設定を保持し、受け取ったイベントからセッションID・開始／終了等のイベント名・観測時刻だけを専用の一時ファイルに残します。会話本文・ツール引数・認証情報は保存せず、Codexやサーバーの新規起動・再開はしません。Codex側のフック信頼確認を経て、今のセッションに反映されなければ未対応と報告します。
+> 前の承認は docs/ROADMAP.md「Approval — manual existing Codex session observation」の「設定変更…は行いません」という範囲でした。今回は設定追加が必要です。公式Hooks文書も “Non-managed hooks must be reviewed and trusted before they run.” としています。稼働中セッションへの即時反映は保証されていないため、まず限定試行にします。
+
+> このプロジェクト限定の試行を承認する（推奨）
+
+See [Current-session event trial](#current-session-event-trial).
 
 ## Place navigation and the tree mode
 

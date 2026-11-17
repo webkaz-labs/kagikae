@@ -412,9 +412,10 @@ owns the limits on how.
 
 **kae sends no signal to a resident process and never identifies a process by
 name, argv or pid.** It does not enumerate processes and does not read another
-process's argv. It observes a resident process only through the daemon probe
-below, `codex app-server daemon version` (doctor only, as `resident_drift`
-describes), the report `codex app-server daemon restart` prints, and an `osascript` query
+process's argv. It observes a resident process through the credential probe
+below, the separate manual session observation (§ Existing Codex session observation),
+`codex app-server daemon version` (doctor only, as `resident_drift` describes),
+the report `codex app-server daemon restart` prints, and an `osascript` query
 of whether the app is running. It acts on one through exactly two paths:
 
 1. **The owner's lifecycle command.** `codex app-server daemon restart`, run with
@@ -435,8 +436,9 @@ client name of the threads it creates, the user agent of its requests, its
 automatic login ([ADAPTERS.md](ADAPTERS.md) § Resident processes) — so kae connects
 only in a run that may restart the daemon (a `use`, the login flow of `add` or a
 `rollback` that none of `--dry-run`, `--no-restart` and the hook shape suppresses)
-and in `doctor --yes`; every other run only checks that the socket exists. Every
-limit below is part of the contract:
+and in `doctor --yes`. The separate metadata-only connection in § Existing Codex
+session observation is explicit manual use; other runs only check that the socket
+exists. Every limit below governs the credential probe:
 
 - kae connects only to the socket of the real codex home — the one a switch
   writes and doctor inspects — and only after
@@ -468,6 +470,49 @@ limit below is part of the contract:
   ([ACCEPTANCE.md](ACCEPTANCE.md) § Fourth part: a restart past kae's limit, the
   app's n and an isolated daemon). The probe carries no credential; the daemon
   sends its own.
+
+### Existing Codex session observation
+
+`kae sessions codex` is a separate manual connection to one existing real-home
+managed server. It does not reuse the credential probe or `doctor --yes`.
+The [recorded approval](ROADMAP.md#approval--manual-existing-codex-session-observation-2026-11-17)
+contains the connection decision. The interface is default-disconnected: no
+startup, window-open, account-selection or quota-tick request may trigger it.
+Inherited `CODEX_HOME`, arbitrary endpoints and process discovery do not select
+this server. Resolve the declared real-home socket, verify socket type and
+current-UID ownership, and connect to that checked path only. Missing, refused,
+unowned or unreadable sockets never cause server launch or fallback discovery.
+
+The separate fixed request allowlist is `initialize` (minimal client identity,
+no capabilities), `initialized`, bounded `thread/loaded/list`, then
+`thread/read` with `includeTurns: false` only for IDs returned by that list.
+One connection performs the dependent exchanges; it never reconnects per thread
+or retries. No account/authentication, history, start, resume, load, fork, input,
+subscription or unsubscribe method is sent, and server requests are not answered.
+Existing credential-probe requests remain unchanged. Bound the whole connection
+to two seconds, individual messages to 1 MiB, cumulative received frame bytes to
+2 MiB and output to 32 threads; truncation and failed per-thread reads are partial,
+not evidence of an empty server. These are initial resource bounds, not latency
+or coverage guarantees. Unsupported methods/shapes do not broaden the allowlist.
+
+Initialization can affect upstream client identity/routing and can cause Codex's
+own network requests, stored-login reload or refresh, as described above for the
+credential probe. Kae calls no auth API and reads no credential for this path;
+that does not guarantee zero upstream auth effects. Metadata summaries can
+contain a first-message preview or title even with turns excluded. Project
+immediately to thread ID, supplied session-tree ID, allowlisted runtime status
+and flags, valid working directory and observation time. Discard other fields;
+never log raw responses, notifications, parse diagnostics or server errors.
+Transient input buffers are bounded; no session snapshot is persisted. Cancelling
+the client only stops its own exchange; upstream discovery or refresh may keep
+running. Draining this client is not proof that upstream credential work stopped.
+
+The result covers loaded threads in that server only. A thread's session-tree ID
+is not inferred from its thread ID. Loaded/idle/active and a current directory or
+recorded account do not establish actual login, all terminal sessions or spare
+subscription quota. Actual authenticated account remains unknown. Native views
+retain a previous successful observation only with its original timestamp and
+an explicit stale/failed-refresh indication, and reject superseded callbacks.
 
 **The restart runs outside the per-tool locks.** The locks serialize kae's own
 read-modify-write of the credential store (§ Mutation Safety Rules); restarting the

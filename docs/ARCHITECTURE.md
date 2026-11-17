@@ -45,7 +45,7 @@ kagikae/
     l10n/                 # output language selection, Japanese catalog, message rendering
     runner/               # subprocess seam (template standard)
     wsrpc/                # minimal WebSocket-over-UDS JSON-RPC client (stdlib only):
-                          #   one fixed request sequence, size and deadline bounded
+                          #   fixed batches and bounded dependent calls; caller allowlists
     desktopapp/           # darwin desktop-app quit/relaunch by bundle id through runner
     testutil/runnertest/  # shared canned-response runner fake for tests
     testutil/l10ntest/    # English pin for TestMain, explicit Japanese for one test
@@ -105,7 +105,11 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
 - **Resident-process seams.** The daemon probe dials a Unix socket, which is not a
   subprocess: it goes through `App.dialUnix` (default `net.Dialer.DialContext`) into
   `internal/wsrpc`, and tests serve a fake daemon on a real Unix socket so the
-  framing is exercised. The daemon restart goes through `runner.LaunchWithEnv`
+  framing is exercised. Manual Codex session observation reuses the checked-socket
+  dial seam with a separate allowlist. The Codex adapter projects typed metadata;
+  `cmd` constructs the CLI envelope. `wsrpc.Sequential` owns one connection for
+  dependent calls and bounds cumulative received frames; existing fixed-batch
+  credential probing remains on `CallEach`. The daemon restart goes through `runner.LaunchWithEnv`
   ([SECURITY.md](SECURITY.md) § Subprocesses says why its stdout is not a pipe),
   which reads stdout from an unlinked temporary file, starts the program in a
   session of its own and, when its context ends first, stops waiting and leaves it

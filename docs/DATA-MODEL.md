@@ -636,6 +636,8 @@ Defined in `internal/constants`; JSON uses exactly these tokens:
 
 - metadata-list diagnostics and warnings: `ListIssue*` and `ListWarning*` in
   `internal/constants`; report fields are defined in [CLI.md](CLI.md) § `kae backup list --json`
+- session observation: the `Session*` constants; report fields and runtime status
+  meanings are in [CLI.md](CLI.md) § Session observation JSON. These reports are not persisted.
 - check status: `ok`, `warn`, `error`, `skipped`
 - error codes: `ok`, `error`, `invalid_config`, `auth_missing`, `lock_busy`,
   `unsupported`, `cli_missing`, `not_found`, `permission`, `secret_store`,

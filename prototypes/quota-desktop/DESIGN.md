@@ -248,3 +248,24 @@ account or matching directory alone is not evidence of a session's login.
 Supported integrations must establish what existing-session state they can
 observe before presenting it. Session context usage stays separate from
 subscription quota and credential health.
+
+The Codex management section has a separate explicit manual session-read action,
+using fixed `kae sessions codex --json`. Opening the window, selecting an account,
+changing the project, reading other management information and quota ticks do not
+invoke it. Disable concurrent session reads and reads during switch Apply or
+collection drain. Initialization may cause upstream network access or login
+reload/refresh; show that notice before the action. The CLI owns the socket,
+protocol and resource checks in [Existing Codex session observation](../../docs/SECURITY.md#existing-codex-session-observation).
+The scope is one real-home managed server, excluding standalone terminal and
+embedded desktop servers. Current recorded selection is separate from these
+observations and never establishes their actual login.
+
+Show thread ID, separately supplied session-tree ID, allowlisted runtime status
+and flags, working directory and observation time in the existing management
+scroll surface, with compact semantic status indicators. Actual authenticated
+account stays unknown. Available empty, partial/truncated, unavailable and
+unsupported results remain distinct. Keep prior successful rows after a failed
+refresh only with their original time and an explicit stale/failed indication.
+Do not persist results or use them in quota forecasts. Cancel/invalidate pending
+reads on Apply, Demo and Close; reject superseded callbacks. Worker completion
+must not wait for the UI publisher while Close waits for worker completion.

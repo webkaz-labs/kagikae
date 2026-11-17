@@ -280,6 +280,15 @@ kae completion zsh --install
 補完ファイルを手で書く場合は `kae completion zsh --no-function > ~/.zfunc/_kae` の
 ように `--no-function` を付けます。登録済みファイルの更新は `kae completion --refresh` です。
 
+## 既存Codexセッションの参照
+
+`kae sessions codex --json`で、実ホームの既存管理サーバー1つの読み込み済みスレッドを
+手動で参照できます。新規起動・再開はせず、実際のログイン先は不明と表示します。
+初期接続によりCodex側の通信や保存済み認証の再読込・更新が起きる場合があります。
+結果はID・状態・作業ディレクトリ・観測時刻へ絞り、セッションの履歴は保存しません。
+ほかの端末やデスクトップ内のサーバーは対象外です。制限と取得不能時の扱いは
+[CLIの契約](docs/CLI.md#kae-sessions-semantics)を参照してください。
+
 ## 利用枠の取得と予測
 
 ```bash

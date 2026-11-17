@@ -407,6 +407,18 @@ instead of preserving; the commands' behavior is in [CLI.md](CLI.md)). The measu
 kae's code does with each case are in [ACCEPTANCE.md](ACCEPTANCE.md) § Fifth part: an
 old-account process refreshing its token.
 
+Manual loaded-thread observation is separate from account comparison and lifecycle
+handling. It uses the same declared real-home socket with the fixed metadata-only
+request path in [SECURITY.md](SECURITY.md) § Existing Codex session observation.
+The offline stable schemas generated from installed Codex CLI 0.169.0 on
+2026-11-17 expose `thread/loaded/list` pagination and `thread/read` summaries with
+runtime status, cwd and session-tree ID. This is schema evidence, not proof of the
+running server's version or live behavior; `Thread.cliVersion` is creation metadata.
+The public [App Server documentation](https://learn.chatgpt.com/docs/app-server)
+describes metadata reads without resuming; excluded turns do not exclude previews.
+The observer's client name is `kagikae_session_observer`, distinct from `kae_probe`;
+the initialization effects described under client name apply to both connections.
+
 The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
 § Adapter Interface) and declares:
 
@@ -416,7 +428,7 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   socket under a per-uid temporary directory. kae follows that symlink rather than
   re-deriving the target's name.
 - **protocol** JSON-RPC over a WebSocket on that Unix socket (`GET /` with
-  `Upgrade: websocket`). kae sends `initialize`, the `initialized` notification and
+  `Upgrade: websocket`). For the credential probe, kae sends `initialize`, the `initialized` notification and
   `account/read` with `refreshToken: false`, and reads the account id from the
   answer's `result.workspaceRouting.chatgptAccountId` (`ParseDaemonAccount`). An
   answer whose `account` is null, whose `workspaceRouting` is null or absent and

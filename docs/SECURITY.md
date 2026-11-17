@@ -281,7 +281,11 @@ are not echoed into watch errors.
 
 Only actual endpoint/Authorization/account-header values are retained for
 in-memory request-scope comparison; no hash or opaque identity/generation id is
-written. A fresh secret read cache is scoped to each tick. Missing/changed request
+written. A fresh secret read cache is scoped to each tick. The offline saved-credential
+classifier reuses this cache independently of usage success and adds no provider
+GET or token refresh. Dateable tools without a usage prober can require an
+additional secret read. Read errors are not cached and may be retried; this is
+not an atomic snapshot of external credential stores. Missing/changed request
 scope or a disappeared account drops its forecast buffer. Matching request fields
 are not owner identity proof and cannot reveal an unobserved replacement with
 identical fields. A successful response is client-response provenance, not a

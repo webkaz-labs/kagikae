@@ -136,11 +136,10 @@ timing and unavailable continuity distinct from new client responses. Native
 connection and live-provider validation remain separate from the CLI's fake
 clock/HTTP checks.
 
-Next, evaluate saved-credential expiry visibility during collection using the
-existing offline classifier. Keep its observation independent of usage success,
-retain unknown deadlines and coordinate the strict native stream consumer before
-adding producer fields. This is separate from observing a running session.
-Actual agent connections need their own defined scope. ACP
+Saved-credential expiry visibility during collection follows the existing offline
+classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently
+of usage success. Validate its operational read cost and live-provider behavior
+separately from fake-backend tests. Actual agent connections need their own defined scope. ACP
 context usage is not subscription capacity, and an active account record is not evidence of a running
 session's login. The policy decisions are recorded in the approval sections below.
 

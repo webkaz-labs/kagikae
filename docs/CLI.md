@@ -1939,6 +1939,17 @@ A terminal error uses the standard error-report fields (`schema_version`, `ok`,
 nonzero exit. A consumer must accept that object as well as snapshot events.
 SIGINT/SIGTERM cancellation exits normally and does not emit a partial tick.
 
+Saved-credential metadata is independent of account `state` and usage success.
+Optional `credential` (`ok`, `expiring` or `stale`) and `relogin_by` (RFC3339)
+use the existing offline classifier (§ Credential freshness in listings) on
+captured credentials read during this tick. Missing fields retain that section's
+unknown meaning; they are not healthy-login assertions. A known classification
+can have no deadline. This is the saved snapshot kae would apply, not a check of
+the live store or a running session. It does not refresh credentials or add a
+provider request. These fields are stream-only and are not saved in history.
+Strict consumers must support these optional fields before adopting this producer;
+use a compatible native build or update CLI and native together.
+
 ### Conditional forecasts
 
 `internal/usagelimit` supplies the shared estimator. Its input is only the

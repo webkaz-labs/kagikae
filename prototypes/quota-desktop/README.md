@@ -115,8 +115,11 @@ a reading into 100%.
 
 Watch selection distinguishes the shared recorded account from global isolated
 selection; unknown selection/mode remains unknown. Neither proves a running
-session's login. Watch carries no credential-health classification, so its
-account projection shows authentication and re-login deadline as unknown.
+session's login. Watch projects the CLI's optional saved-credential classification
+and re-login deadline independently of usage success. Missing fields replace
+prior values with unknown. Older CLI streams without these fields remain
+supported; update the native consumer before the producer, or update both
+together, because older native builds reject unknown stream fields.
 
 Clicking **Read CLI** runs the fixed `kae ls account --json` command,
 with a 20-second timeout and a 1 MiB output
@@ -192,7 +195,8 @@ restart failure does not erase reported credential success, nor does success mea
 every session changed. Results retain their original target and policy.
 Selection, global mode and authentication become unknown; usage stays stale
 without a numerical estimate until a new observation. Watch confirms selection
-and mode, while **Read CLI** can confirm saved authentication. Fake tests and
+and mode and can supply saved authentication; **Read CLI** uses the same saved
+credential classification. Fake tests and
 synthetic renders do not verify real-account
 switching or restarts.
 
@@ -284,8 +288,11 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 100%では曜日付きのリセット表示を優先し、目安の時間が過ぎても100%へ変更しません。
 
 自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。
-実行中のセッションの認証は確かめません。認証の分類と再ログイン期限も含まれないため不明と表示します。
-手動取得の認証表示はCLIが返す保存済み認証の分類と再ログイン期限を使います。不明な場合は
+実行中のセッションの認証は確かめません。自動計測でもCLIが返す保存済み認証の分類と
+再ログイン期限を利用量の取得成否とは別に表示し、項目がなければ前回の値を不明へ置き換えます。
+これらの項目がない古いCLIの結果も読み取れます。古いnative版は未知の項目を拒否するため、
+native版を先に更新するか、CLIと同時に更新してください。
+手動取得も同じ保存済み認証の分類と再ログイン期限を使います。不明な場合は
 不明と表示し、実際に使われている認証が正常であるとはみなしません。
 管理情報も明示的な手動取得で、`kae ls pin --json`、
 `kae ls <tool> --places-only --json`、`kae ls kae --json`を使います。

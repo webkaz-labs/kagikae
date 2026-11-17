@@ -86,10 +86,10 @@ Acceptance checks:
 - Authentication badges consume the CLI's snapshot `credential`/`relogin_by`
   classification. Missing classification means unknown; it does not establish
   healthy authentication. Usage reset, access-token renewal and re-login deadline
-  are separate facts. Watch snapshots carry no such classification, so they
-  replace any prior manual authentication projection with unknown rather than
-  carrying health across a possible credential change. Live-store checks are
-  outside this projection.
+  are separate facts. Each watch snapshot replaces the saved-authentication
+  projection using its optional fields, independently of usage success. Missing
+  fields replace prior values with unknown; late snapshots from a stopped or
+  superseded collector are rejected. Live-store checks are outside this projection.
 - Management uses explicit manual read-only CLI requests. Account/row selection,
   opening settings or opening a management window does not start collection.
   Select an absolute project path explicitly before resolving project places;
@@ -233,8 +233,8 @@ changed. Results retain the original target/policy. Previous selection, global
 mode and saved authentication become unknown at Apply;
 usage remains stale without numerical forecasts until a new observation. The
 requested target is never assigned optimistically. A fresh watch snapshot can
-confirm selection/mode but does not classify authentication; manual account reads
-confirm the CLI's saved credential classification. In-memory/fake tests and
+confirm selection/mode and, when supplied, the CLI's saved credential
+classification; manual account reads use the same classification. In-memory/fake tests and
 renders do not establish
 real-account switching or restart behavior; those are separate acceptance concerns.
 

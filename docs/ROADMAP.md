@@ -178,9 +178,9 @@ interaction and acceptance checks.
 > 今使っているセッションの参照を優先する（推奨）
 
 See [native subsequent management](../prototypes/quota-desktop/DESIGN.md#subsequent-management)
-for the design corresponding to these decisions. The read-only integration comes
-first; sampling provenance, persistence and existing-session connections remain
-separate implementation work.
+for the existing-session visibility design. Collection and switching follow the
+current native management sequence above; live-provider forecast accuracy and
+existing-session connections still need separate validation.
 
 ## Place navigation and the tree mode
 

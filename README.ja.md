@@ -289,6 +289,11 @@ kae completion zsh --install
 ほかの端末やデスクトップ内のサーバーは対象外です。制限と取得不能時の扱いは
 [CLIの契約](docs/CLI.md#kae-sessions-semantics)を参照してください。
 
+Herdr 内の Codex からは `kae sessions codex --source herdr --json` で、継承した呼び出し元ペインだけを参照できます。
+ペイン・ソケットの情報と想定する現在の Codex セッション ID が必要で、情報がなければ問い合わせず取得不能にします。
+Herdr の状態は Codex server の活動や認証とは区別し、既定の取得元から自動で代替しません。
+詳しくは[呼び出し元ペインの契約](docs/CLI.md#herdr-current-pane-source)を参照してください。
+
 ## 利用枠の取得と予測
 
 ```bash

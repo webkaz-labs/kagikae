@@ -548,7 +548,7 @@ binary does not imply support for every adapter.
 | `kae ls <target>` | One group: `account`, `pin`, `repo`, `kae` or a tool (a prefix of its name works). `-s <tool>` / `-i <tool> <account>` name the tool's user level explicitly. |
 | `kae ls <target> --current` / `--at N` | Print one place's path: the current one (with `--project`, `--below` or `--home` for a tool, and `--root` for the directory holding `.claude/`/`.codex/`), or the one numbered `N` in `kae ls <target>`. |
 | `kae ls --pins` | Alias of `kae ls pin`: every directory bound with `kae pin` — one row per bound directory or worktree. |
-| `kae sessions codex [--json]` | Manually observe loaded threads in one existing managed server; actual login stays unknown. |
+| `kae sessions codex [--source herdr] [--json]` | Observe the existing managed server by default, or explicitly read inherited Herdr caller metadata; login stays unknown. |
 | `kae quota watch / history / clear --yes` | Collect conditional quota forecasts, read retained statistics, or delete them after stopping the collector. Watch `--json` is an NDJSON stream. |
 | `kae open [<target>]` | Open a place in the file manager (`open` on macOS, `xdg-open` on Linux; without one, print the path): the current place, `--at N`, or `--pick` (the picker), with `kae ls`'s targets and selectors. |
 | `kae cd [<target>]` | Move the shell to a place, chosen as `kae open` chooses (including `--pick`); needs the kae shell function that sourcing `kae completion <shell>` defines. |
@@ -576,6 +576,12 @@ and stored-login reload/refresh. Responses are filtered to IDs, runtime status,
 working directory and observation time; no session history is saved. Other
 terminal/desktop servers are outside this view. See the
 [session contract](docs/CLI.md#kae-sessions-semantics) for limits and failure states.
+
+From a Codex task running inside Herdr, `kae sessions codex --source herdr --json`
+reads only its inherited caller pane. Pane/socket context and the expected current
+Codex session ID are required; other contexts return unavailable without querying.
+Herdr-reported states stay distinct from Codex server activity and authentication.
+The default source never falls back to Herdr. See [the caller-pane contract](docs/CLI.md#herdr-current-pane-source).
 
 ## Quota collection and forecasts
 

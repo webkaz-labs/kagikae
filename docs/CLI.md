@@ -52,7 +52,7 @@ kae companion rm <profile> <id> [KEY...]           # drop knobs, or the whole co
 kae companion list [--json]                        # bindings (knob names + non-secret values)
 kae mise init [-P <profile>] [--auto] [--write]    # auth-mode tasks + opt-in hook
                                                    # (bind directories with kae pin instead)
-kae sessions codex [--json]          # manual metadata from one existing managed server
+kae sessions codex [--source managed_server|herdr] [--json] # explicit session metadata source
 kae accounts [-f|--full] [--json]    # registered accounts, active markers
 kae ls [-f|--full] [--json]          # places and accounts: account, pin, relevant tools, repo, kae
 kae ls account|pin|repo|kae|<tool> [-f|--full] [--json]

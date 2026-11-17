@@ -16,7 +16,7 @@ import (
 )
 
 func TestValuedFlagBackend(t *testing.T) {
-	for _, command := range []string{"add", "run", "u", "mise", "env", "rollback"} {
+	for _, command := range []string{"add", "run", "u", "mise", "env", "rollback", "sessions"} {
 		got := valuedFlagCompletions(command)
 		if !slices.Contains(got, "--config") || !slices.Contains(got, "-config") {
 			t.Fatalf("%s: missing config spellings: %v", command, got)
@@ -31,7 +31,7 @@ func TestValuedFlagBackend(t *testing.T) {
 			t.Fatalf("backend %s: %d %q", command, code, out)
 		}
 	}
-	for command, flag := range map[string]string{"add": "--identity", "run": "-P", "u": "--profile", "mise": "--mode", "rollback": "--to"} {
+	for command, flag := range map[string]string{"add": "--identity", "run": "-P", "u": "--profile", "mise": "--mode", "rollback": "--to", "sessions": "--source"} {
 		if !slices.Contains(valuedFlagCompletions(command), flag) {
 			t.Fatalf("%s missing %s", command, flag)
 		}
@@ -47,6 +47,9 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		words []string
 		want  []string
 	}{
+		{"sessions-source-before", []string{"sessions", "--source", "herdr", ""}, []string{"codex"}},
+		{"sessions-source-after", []string{"sessions", "codex", "--source", "herdr", ""}, nil},
+		{"sessions-source-equals", []string{"sessions", "--source=herdr", ""}, []string{"codex"}},
 		{"separate", []string{"env", "--config", "/p", "set", ""}, []string{"claude", "codex"}},
 		{"single-dash", []string{"env", "-config", "/p", "set", ""}, []string{"claude", "codex"}},
 		{"equals", []string{"env", "--config=/p", "set", ""}, []string{"claude", "codex"}},

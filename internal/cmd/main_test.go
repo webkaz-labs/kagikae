@@ -69,6 +69,7 @@ func TestMain(m *testing.M) {
 	savedWithEnv := runner.RunWithEnv
 	savedLaunchWithEnv := runner.LaunchWithEnv
 	savedQueryWithEnv := runner.QueryWithEnv
+	savedQueryBounded := runner.QueryBounded
 	runner.Default = cmdTestRunnerGuard{next: savedDefault}
 	runner.RunInteractive = func(_ context.Context, _ []string, name string, args ...string) (int, error) {
 		panicUnstubbedRunner("runner.RunInteractive", name, args)
@@ -89,12 +90,18 @@ func TestMain(m *testing.M) {
 		return "", 1
 	}
 
+	runner.QueryBounded = func(_ context.Context, name string, args ...string) (string, int) {
+		panicUnstubbedRunner("runner.QueryBounded", name, args)
+		return "", 1
+	}
+
 	code := m.Run()
 	runner.Default = savedDefault
 	runner.RunInteractive = savedInteractive
 	runner.RunWithEnv = savedWithEnv
 	runner.LaunchWithEnv = savedLaunchWithEnv
 	runner.QueryWithEnv = savedQueryWithEnv
+	runner.QueryBounded = savedQueryBounded
 	patch.SyncFile, patch.SyncDir = savedSyncFile, savedSyncDir
 	os.Exit(code)
 }
@@ -320,6 +327,14 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 			},
 			wantSeam: "runner.RunWithEnv",
 			wantArg:  "user",
+		},
+		{
+			name: "query bounded",
+			run: func() {
+				runner.QueryBounded(context.Background(), "herdr", "pane", "current", "--current")
+			},
+			wantSeam: "runner.QueryBounded",
+			wantArg:  "current",
 		},
 		{
 			name: "query with env",

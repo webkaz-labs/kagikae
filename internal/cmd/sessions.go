@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"time"
 
@@ -10,7 +11,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
 
-const sessionsSynopsis = "sessions codex [--json]"
+const sessionsSynopsis = "sessions codex [--source managed_server|herdr] [--json]"
 
 // sessionsReport is the command-owned JSON envelope over adapter metadata.
 type sessionsReport struct {
@@ -36,13 +37,17 @@ func buildSessionsReport(observation codex.SessionObservation) sessionsReport {
 // CmdSessions is an explicit, best-effort observation of the existing managed
 // server. It does not share account, quota or health-check collection paths.
 func CmdSessions(ctx context.Context, args []string) int {
-	flags, positional := splitArgs(args)
-	opts, ok := parseCommon("sessions", flags, false, nil)
+	flags, positional := splitArgs(args, "source")
+	var source string
+	opts, ok := parseCommon("sessions", flags, false, func(fs *flag.FlagSet) { registerSessionsFlags(fs, &source) })
 	if !ok {
 		return constants.ExitUsage
 	}
-	if len(positional) != 1 || positional[0] != "codex" {
+	if len(positional) != 1 || positional[0] != "codex" || source != constants.SessionSourceManaged && source != constants.SessionSourceHerdr {
 		return usageLine(sessionsSynopsis)
+	}
+	if source == constants.SessionSourceHerdr {
+		return runHerdrSessions(ctx, newApp(opts.ConfigPath), opts.Format == formatJSON)
 	}
 	return runSessions(ctx, newApp(opts.ConfigPath), opts.Format == formatJSON)
 }

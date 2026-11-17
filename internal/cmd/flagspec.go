@@ -48,6 +48,10 @@ func registerFullFlag(fs *flag.FlagSet, full *bool) {
 	fs.BoolVar(full, "f", false, "alias for --full")
 }
 
+func registerSessionsFlags(fs *flag.FlagSet, source *string) {
+	fs.StringVar(source, "source", constants.SessionSourceManaged, "session observation source (managed_server or herdr)")
+}
+
 // parseFullCommand is parseCommon for a command whose one extra flag is
 // --full (status and accounts).
 func parseFullCommand(name string, flags []string) (commonOpts, bool) {
@@ -157,6 +161,7 @@ type commandFlagSpec struct {
 // common set). Subcommand-only flags are attached to the parent command so
 // `kae account --<TAB>` / `kae profile --<TAB>` still offer them.
 var commandFlagSpecs = map[string]commandFlagSpec{
+	"sessions":  {extra: func(fs *flag.FlagSet) { registerSessionsFlags(fs, new(string)) }},
 	"uninstall": {dryRun: true, extra: func(fs *flag.FlagSet) { registerUninstallFlags(fs, new([]string)) }},
 	"add":       {dryRun: true, extra: func(fs *flag.FlagSet) { registerAddFlags(fs, new(bool), new(bool), new(bool), new(string)) }},
 	"use":       {dryRun: true, extra: func(fs *flag.FlagSet) { registerUseFlags(fs, new(useFlagValues)) }},

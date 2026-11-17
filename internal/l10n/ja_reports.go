@@ -5,6 +5,9 @@ package l10n
 var jaReports = map[string]string{
 	"available": "確認済み",
 	"unknown":   "不明",
+	"codex sessions (Herdr current caller pane), observed %s: %s; actual login: unknown": "codex セッション（Herdr の呼び出し元ペイン）、確認時刻 %s: %s。実際のログイン: 不明",
+	"session reference (%s): %s": "セッション参照（%s）: %s",
+	"Herdr-reported status: %s":  "Herdr が示す状態: %s",
 	"codex sessions (real-home managed server), observed %s: %s; actual login: unknown": "codex セッション（実ホームの管理サーバー）、確認時刻 %s: %s。実際のログイン: 不明",
 	"session ID: %s":                  "セッションID: %s",
 	"session active":                  "処理中",

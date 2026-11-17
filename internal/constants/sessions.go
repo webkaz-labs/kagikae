@@ -3,6 +3,13 @@ package constants
 // Session observation vocabulary is independent of selected account state.
 const (
 	SessionSourceManaged   = "managed_server"
+	SessionSourceHerdr     = "herdr"
+	SessionScopeCallerPane = "current_caller_pane"
+	SessionRefHerdrCodex   = "herdr:codex"
+	SessionRefID           = "id"
+	HerdrWorking           = "working"
+	HerdrBlocked           = "blocked"
+	HerdrDone              = "done"
 	SessionScopeRealHome   = "real_home_managed"
 	SessionAvailable       = "available"
 	SessionPartial         = "partial"

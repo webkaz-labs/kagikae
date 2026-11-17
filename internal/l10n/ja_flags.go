@@ -4,6 +4,7 @@ package l10n
 // one noun phrase without a closing 「。」 and without backquotes, which the
 // flag package would take as the value's name (docs/L10N-JA.md § 訳さないもの).
 var jaFlags = map[string]string{
+	"session observation source (managed_server or herdr)": "セッションの取得元（managed_server または herdr）",
 	// Common flags (internal/cmd/app.go).
 	"output format: text or json":             "出力形式: text または json",
 	"shorthand for --format json":             "--format json の短縮形",

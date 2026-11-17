@@ -80,7 +80,7 @@ Usage:
   kae preservation restore <id>        restore to the original credential store
   kae preservation rm <id>             delete a preserved record with confirmation
   kae backup list [--json]             list switch backups
-  kae sessions codex [--json]          observe existing real-home managed sessions
+  kae sessions codex [--source managed_server|herdr] [--json]  observe existing sessions from an explicit source
   kae quota watch [--json]             collect quota and conditional forecasts every 10 minutes
   kae quota history [--json]           show seven days of quota samples
   kae quota clear [--dry-run] [--yes] [--json]

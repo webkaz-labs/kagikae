@@ -100,6 +100,32 @@ for real-data menu-bar use. Process metadata confirmed one app and its owned
 `quota watch --json` child. No real-account preview or Apply was performed.
 Tray hide/reopen and Quit during Apply remain separate acceptance items.
 
+### Switch decision context and resident update (2026-11-18)
+
+An isolated inert harness preserved the production switch views from `1ace85a`
+and added publication-stage diagnostics. The normal window showed the target,
+leave-running default and resident effects without opening plan details. Changing
+the restart permission invalidated Apply; an explicit preview produced the new
+plan. After raising the window, preview and fake Apply results appeared without
+another key press, with CLI-reported resident outcomes kept distinct from the
+unverified existing sessions. Only fictional in-memory fixture state changed.
+
+Before raising that window, both accessibility and keyboard preview actions
+reached mutation and invalidation, but its view did not rebuild until input or
+Raise. MyGo v0.9.2's `ui/runtime.go` `holdFrame` suppresses occluded
+frames except after input. The foreground comparison supports occlusion as an
+explanation for this run; it does not establish a general queue or SDK defect.
+No SDK workaround was adopted. VoiceOver and menu-bar panel interaction remain
+outside this normal-window check.
+
+The operator then quit the older resident preview. Process inspection found both
+it and its owned watch absent. The signed native build from `b12c341`, with the
+existing CLI from `a323c1d`, was launched without `--window` under the same app ID.
+Process metadata confirmed one app and its owned CLI child; the launch log was
+empty at that check. This establishes launch and process ownership, not panel
+visibility, live switching or forecast accuracy. No real-account preview or
+Apply ran.
+
 ### Native Herdr manual source
 
 The native app and CLI built from `e123432` were launched directly from the

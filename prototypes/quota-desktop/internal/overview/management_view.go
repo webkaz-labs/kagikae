@@ -22,6 +22,25 @@ func (a *App) liveManagementView(c *ui.Context, selected Account) {
 					ui.Button(c.Key("management-tool:"+tool), tool).Selected(a.managementTool() == tool).OnClick(func() { a.setManagementTool(tool) })
 				}
 			})
+			if a.live {
+				tool := a.managementTool()
+				var options []string
+				choice := a.text("chooseAccount")
+				for _, row := range a.Accounts {
+					if row.Tool == tool {
+						options = append(options, row.Name)
+						if row.key() == a.ManagementAccount {
+							choice = row.Name
+						}
+					}
+				}
+				if len(options) > 0 {
+					ui.Text(c, a.text("inspectAccount")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+					ui.Select(c.Key("management-account:"+tool), &choice, options).FillWidth().Label(a.text("inspectAccount")).OnChange(func() {
+						a.SetManagementAccount(tool + "/" + choice)
+					})
+				}
+			}
 			toolIdentity(c, a.managementTool())
 			mode, global, isolated := a.managementGlobal()
 			label := a.text("globalRecorded")

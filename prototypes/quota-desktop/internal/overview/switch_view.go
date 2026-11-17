@@ -7,14 +7,14 @@ func (a *App) switchView(c *ui.Context) {
 	ui.Divider(c)
 	ui.Text(c, a.text("switchTitle")).Bold()
 	target, ok := a.switchTarget()
-	if !ok {
+	if !ok && !a.switchApplying {
 		reason := "switchUnavailable"
 		if target.Tool == "claude" || target.Tool == "codex" {
 			reason = "switchNameUnsupported"
 		}
 		ui.Text(c, a.text(reason)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	}
-	if ok {
+	if ok && !a.switchApplying {
 		ui.Text(c, target.Tool+" / "+target.Account).Bold()
 		ui.Text(c, a.text("switchImpact")).FontSize(t.Rem(.85))
 		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
@@ -46,13 +46,25 @@ func (a *App) switchView(c *ui.Context) {
 	if a.switchApplying {
 		ui.Text(c, a.text("switchApplying")).Bold().Role(ui.RoleStatus)
 	}
-	if result := a.switchResult; result != nil {
-		ui.Text(c, a.text("switchLast")+": "+result.Target.Tool+" / "+result.Target.Account+" (global / shared)").Bold()
+	var operation *switchTarget
+	if a.switchApplying {
+		operation = &a.switchRunningTarget
+	} else if a.switchResult != nil {
+		operation = &a.switchResult.Target
+	}
+	if operation != nil {
+		heading := operation.Tool + " / " + operation.Account + " (global / shared)"
+		if !a.switchApplying {
+			heading = a.text("switchLast") + ": " + heading
+		}
+		ui.Text(c, heading).Bold()
 		policy := "switchLeave"
-		if result.Target.Restart {
+		if operation.Restart {
 			policy = "switchRestart"
 		}
 		ui.Text(c, a.text(policy)).FontSize(t.Rem(.85))
+	}
+	if result := a.switchResult; result != nil {
 		status := "switchUnknown"
 		if result.Confirmed && result.Applied {
 			status = "switchApplied"

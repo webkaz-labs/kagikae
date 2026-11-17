@@ -195,6 +195,7 @@ func (a *App) applySwitch() {
 		return
 	}
 	a.switchApplying = true
+	a.switchRunningTarget = target
 	a.switchResult = nil
 	a.CloseOverview()
 	a.CloseManagement()
@@ -224,6 +225,7 @@ func (a *App) applySwitch() {
 				return
 			}
 			a.switchApplying = false
+			a.switchRunningTarget = switchTarget{}
 			a.switchResult = &result
 			if a.collectionEnabled && a.collectionState != "demo" {
 				a.StartCollection()

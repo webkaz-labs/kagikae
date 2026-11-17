@@ -224,6 +224,10 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	if a.switchRestart || !a.switchApplying {
 		t.Fatal("running operation was changed by another selection")
 	}
+	tt.Frame()
+	if !tt.HasText("codex / side (global / shared)") || !tt.HasText(a.text("switchLeave")) || !tt.HasText(a.text("switchApplying")) || tt.HasText("claude / main") {
+		t.Fatal("running operation did not retain its original target, scope and restart policy", tt.Texts())
+	}
 	close(release)
 	receiveUpdate(t, updates)()
 	tt.Frame()

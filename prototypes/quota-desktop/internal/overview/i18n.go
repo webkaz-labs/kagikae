@@ -111,6 +111,8 @@ var messages = map[string][2]string{
 	"resetHeading":      {"Reset", "リセット"},
 	"recordedReset":     {"Recorded reset", "前回のリセット予定"},
 	"useDemo":           {"Use synthetic demo", "架空のデモに切替"},
+	"inspectAccount":    {"Inspect account", "確認するアカウント"},
+	"chooseAccount":     {"Choose an account", "アカウントを選択"},
 	"accountNotRead":    {"Tool-only view. Account inventory has not been read or matched; no credential state is inferred.", "ツールの情報のみ表示します。アカウント一覧は未取得または未対応付けのため、認証状態は推測しません。"},
 	"authOK":            {"CLI: ok", "CLI 判定: ok"},
 	"inventoryContext":  {"Binding and kae inventory context (current/governing markers are not used)", "固定と kae の一覧を取得した場所（current/governing は未表示）"},

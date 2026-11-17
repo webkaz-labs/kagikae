@@ -173,7 +173,10 @@ this prototype.
 ### Explicit global shared switch
 
 After a successful CLI account reading, select a live Claude or Codex account and
-open Manage. Demo accounts cannot be used. This native slice also refuses account
+open Manage. Demo accounts cannot be used. The management account selector uses the already-loaded
+live inventory for the chosen tool; choosing an account changes only the inspected
+target and invalidates its preview. It does not fetch data or apply a switch.
+Recorded global selection remains separate. This native slice also refuses account
 names starting with `-` (including `-`, `--`, `--config` and `--yes`) before any
 switch request, even when present in the inventory, and labels them unavailable for
 switching. The switch section identifies the tool,
@@ -208,7 +211,8 @@ there is no automatic retry. Check the CLI state before deciding the next action
 
 Credential application and resident-client outcomes are shown separately; a
 restart failure does not erase reported credential success, nor does success mean
-every session changed. Results retain their original target and policy.
+every session changed. The running operation and its results retain their original target and policy,
+even when another account is inspected.
 Selection, global mode and authentication become unknown; usage stays stale
 without a numerical estimate until a new observation. Watch confirms selection
 and mode and can supply saved authentication; **Read CLI** uses the same saved
@@ -331,7 +335,10 @@ ACP接続は、この試作には含みません。
 
 CLI のアカウント一覧を取得し、Claude または Codex のアカウントを選んで
 「管理...」を開くと、切替先・ツール・グローバルの範囲・共有モードを確認できます。
-架空のデモアカウントからは実行できません。この試作では、一覧に取得済みでも、
+架空のデモアカウントからは実行できません。管理画面のアカウント選択には、
+選んだツールの取得済み一覧を使います。選択は確認対象だけを変え、計画を無効にします。
+情報取得や切替は実行せず、グローバルの選択の記録は別に表示します。
+この試作では、一覧に取得済みでも、
 `-`で始まる名前（`-`、`--`、`--config`、`--yes`など）のアカウントは切替コマンドを
 呼ぶ前に拒否し、この名前での切替には未対応と表示します。切替は実ホームの認証情報を置換し、
 そのツールのグローバルな独立環境の設定を解除します。作業先の固定は変更せず、
@@ -363,7 +370,7 @@ CLI のアカウント一覧を取得し、Claude または Codex のアカウ�
 
 認証情報の適用結果と、常駐クライアントの結果は別に表示します。再起動の失敗は
 CLI が報告した適用の成功を取り消すものではなく、成功も全セッションの切替を示しません。
-結果は元の対象・方針を保持します。選択・全体のモード・保存済み認証は不明に戻し、
+別のアカウントを参照しても、実行中の表示と結果は元の対象・方針を保持します。選択・全体のモード・保存済み認証は不明に戻し、
 新しい観測までは使用率を古い記録として残し、数値の予測は隠します。
 計測結果は選択とモードを確認し、保存済み認証は「CLI から取得」で再確認します。架空データのテストや画像出力は、実アカウントの切替や
 再起動を検証したものではありません。

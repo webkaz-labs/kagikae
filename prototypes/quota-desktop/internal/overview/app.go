@@ -32,6 +32,7 @@ type App struct {
 	Switcher                         *Switcher
 	switchRestart                    bool
 	switchPlan, switchResult         *switchOutcome
+	switchRunningTarget              switchTarget
 	switchPreviewing, switchApplying bool
 	switchCancel                     context.CancelFunc
 	switchGeneration                 uint64

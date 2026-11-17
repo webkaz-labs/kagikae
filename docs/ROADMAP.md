@@ -249,6 +249,12 @@ model-service cost before resident integration. Then establish the exact real
 source, content projection, update trigger and retention contract before live
 activation; the existing observers do not authorize broader reads.
 
+Integrate the existing bounded current-record window through an explicit resident
+overview action, following [Current-caller tool records](../prototypes/quota-desktop/DESIGN.md#current-caller-tool-records).
+Accept single-window ownership, return focus, hide/close disposal, fresh reopen
+and the Apply read guard with inert native interactions before resident rollout.
+This entry work does not activate a model or change the recorded source decisions.
+
 The [local model trial](ACCEPTANCE.md#local-activity-model-and-material-trials)
 supports testing a narrower topic-only model role with deterministic status.
 Evaluate meaningful work-unit and project/theme presentation before connecting

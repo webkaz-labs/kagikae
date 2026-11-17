@@ -415,15 +415,31 @@ Apple tooling; the normal CLI dependency graph remains unchanged.
 
 ### Current-caller tool records
 
-The separate `--activity-current` window follows
-[Current Codex saved-event trial](../../docs/SECURITY.md#current-codex-saved-event-trial).
-It has no fictional fallback, quota collector, server connection or model action.
-Opening the native window precedes caller-context capture and its automatic first
-read. This trial requires nonempty inherited `CODEX_SESSION_ID` and
+Current-caller records use a separate native window, reached explicitly from
+the resident overview or through standalone `--activity-current`. Both entries
+follow [Current Codex saved-event trial](../../docs/SECURITY.md#current-codex-saved-event-trial)
+and reuse one window/controller setup. The resident entry uses the existing app,
+tray and event loop. It has no fictional fallback, quota collector, server
+connection or model action. Starting the resident app, selecting a quota account
+or opening management does not resolve the saved-record source context or read
+activity records.
+Opening the activity window precedes saved-record caller-context resolution and
+its automatic first read. This trial requires nonempty inherited `CODEX_SESSION_ID` and
 `CODEX_THREAD_ID` with equal values; it does not derive one identity from the other.
 Reacquire on activation and offer manual refresh, coalescing concurrent
 requests. This is an intermediate source trial; continuous open-view updates
-remain a separate acceptance step. The regular quota startup is unchanged.
+remain a separate acceptance step.
+
+The observed caller is the app's inherited launching Codex context, independently
+of the selected quota account or whichever agent is currently focused. Missing
+context opens an unavailable view without discovery or fallback. A repeated
+explicit open focuses the existing visible activity window. Hide, close, return
+to the overview and app quit dispose its controller/source and clear retained
+records and working location; reopening creates a fresh lifetime. Return preserves
+the overview's account, filter and scroll and restores its activity action focus.
+Before Apply, dispose and drain the activity view along with the existing reads.
+New activity opens stay blocked throughout switch drain and execution; this entry
+does not bypass the manual-read guard. The standalone entry remains available.
 
 Tool request and response records are neutral observations with fixed operation
 categories. They have no command phase or result. A response does not become a

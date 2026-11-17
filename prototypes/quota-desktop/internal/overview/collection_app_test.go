@@ -234,6 +234,79 @@ func TestQuotaProjectionAndConditionalEstimate(t *testing.T) {
 	}
 }
 
+func TestForecastExplanationLocalSuppression(t *testing.T) {
+	for _, tc := range []struct {
+		name, en, ja string
+	}{
+		{"stopped", "No numerical estimate while collection is inactive", "計測していないため数値の予測は表示しません"},
+		{"demo", "No numerical estimate while collection is inactive", "計測していないため数値の予測は表示しません"},
+		{"loading", "Refreshing readings; no numerical estimate", "記録を更新中のため数値の予測は表示しません"},
+		{"failed", "Reading failed; no numerical estimate", "記録の取得に失敗したため数値の予測は表示しません"},
+		{"cache", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
+		{"stale", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
+		{"future", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
+		{"missing-timing", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
+		{"elapsed", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
+		{"reset-first", "At this pace, reset comes first", "このペースでは先にリセットされる見込みです"},
+		{"reached", "Observed limit; see reset time", "観測時は上限に到達。リセット時刻を確認してください"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snapshot, err := decodeQuota(quotaFixture(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := testApp()
+			a.applyQuota(snapshot)
+			a.collectionState = "collecting"
+			row := a.Accounts[0]
+			w := row.Usage.Windows[0]
+			now := snapshot.ObservedAt
+			switch tc.name {
+			case "stopped":
+				a.collectionState = "stopped"
+			case "demo":
+				a.live = false
+			case "loading":
+				a.loading = true
+			case "failed":
+				a.failed = true
+			case "cache":
+				row.Usage.Observation.Delivery = "cache_replay"
+			case "stale":
+				now = now.Add(15 * time.Minute)
+			case "future":
+				now = now.Add(-time.Second)
+			case "missing-timing":
+				row.Usage.Observation = nil
+			case "elapsed":
+				seconds := int64(30)
+				row.Forecasts[0].SecondsToLimit = &seconds
+				now = now.Add(time.Minute)
+			case "reset-first":
+				row.Forecasts[0].State = "reset_first"
+				a.collectionState = "stopped"
+			case "reached":
+				row.Forecasts[0].State = "reached"
+				w.Used = 100
+				a.failed = true
+			}
+			for _, ja := range []bool{false, true} {
+				a.Japanese = ja
+				want := tc.en
+				if ja {
+					want = tc.ja
+				}
+				if got := a.numericForecast(row, w, now); got != "" {
+					t.Fatalf("invented numeric forecast: %q", got)
+				}
+				if got := a.forecastExplanation(row, w, now); got != want {
+					t.Fatalf("Japanese=%t: explanation=%q, want %q", ja, got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestQuotaEstimateAgesFromResponse(t *testing.T) {
 	for _, tc := range []struct {
 		name          string

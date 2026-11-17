@@ -232,6 +232,14 @@ func (a *App) forecastExplanation(row Account, w Window, now time.Time) string {
 			state := f.State
 			if state == "numeric" {
 				state = "stale"
+				switch {
+				case !a.live || a.collectionState != "collecting":
+					state = "not_collecting"
+				case a.loading:
+					state = "refreshing"
+				case a.failed:
+					state = "read_failed"
+				}
 			}
 			return a.text("forecast_" + state)
 		}

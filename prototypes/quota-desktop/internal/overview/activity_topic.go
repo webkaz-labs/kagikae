@@ -27,6 +27,7 @@ func (a *ActivityPreview) invalidateTopic() {
 
 func (a *ActivityPreview) Close() {
 	a.closed = true
+	a.closeCurrent()
 	a.invalidateTopic()
 	if a.topicDone != nil {
 		<-a.topicDone
@@ -90,7 +91,7 @@ func activityTopicInput(projection activity.Projection) topic.Input {
 }
 
 func (a *ActivityPreview) requestTopic() {
-	if a.closed || a.topicBusy() || a.topicRequest == nil || a.Publish == nil {
+	if a.current != nil || a.closed || a.topicBusy() || a.topicRequest == nil || a.Publish == nil {
 		return
 	}
 	var input topic.Input

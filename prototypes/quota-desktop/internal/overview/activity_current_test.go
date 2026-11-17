@@ -1,0 +1,178 @@
+package overview
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
+)
+
+func currentFixture() currentactivity.Result {
+	at := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
+	zero := 0
+	return currentactivity.Result{Batch: activity.Batch{
+		Session:      activity.Session{Ref: activity.SessionRef{Source: "private-source", Kind: "private-kind", ID: "private-session"}, Name: "private-name", Tool: "private-tool", Parent: &activity.SessionRef{ID: "private-parent"}},
+		Availability: activity.Partial, ObservedAt: at,
+		Events: []activity.Event{{ID: "private-event", Kind: activity.ToolRequest, Label: "command", ObservedAt: at, OccurredAt: &at, Operation: activity.Command, Phase: activity.Finished, Result: &activity.Result{ExitCode: &zero}, ActorRef: "private-actor", TurnID: "private-turn", ActionID: "private-action"}, {ID: "private-response", Kind: activity.ToolResponse, Label: "code_unclassified", ObservedAt: at}},
+	}, Reason: "private-error"}
+}
+
+func TestCurrentProjectionAllowlistAndRecordSemantics(t *testing.T) {
+	projection, reason := currentActivityProjection(currentFixture())
+	encoded, _ := json.Marshal(projection)
+	if strings.Contains(string(encoded), "private") || reason != "incomplete_coverage" || len(projection.Rows) != 3 {
+		t.Fatalf("private metadata escaped: %s / %s", encoded, reason)
+	}
+	a := NewCurrentActivityPreview(true)
+	a.projections, a.current.started = []activity.Projection{projection}, true
+	a.selectedSession = projection.Session.Ref
+	a.expanded[projection.Session.Ref] = true
+	tt := ui.NewTester(a.View, 450, 700)
+	for _, text := range []string{"現在のCodex・操作の記録", "呼出の記録", "応答の記録", "コード・未分類", "記録 12:00", "12:00 に観測", "取得元: 現在のCodexの保存された記録"} {
+		if !tt.HasText(text) {
+			t.Fatal("current record presentation missing", text)
+		}
+	}
+	for _, text := range []string{"架空の例", "AI 作業名", "コマンド終了 0", "終了未観測"} {
+		if tt.HasText(text) {
+			t.Fatal("fictional or lifecycle interpretation escaped", text)
+		}
+	}
+	a.selected = &activitySelection{Session: projection.Session, Row: projection.Rows[0]}
+	tt = ui.NewTester(a.View, 450, 700)
+	if !tt.HasText("ツールの分類: コマンド") || !tt.HasText("記録時刻: 2026-11-17T12:00:00Z") || tt.HasText("session_id: current") {
+		t.Fatal("restricted metadata view missing")
+	}
+	if got := activityTopicInput(projection); len(got.Events) != 0 {
+		t.Fatal("neutral records reached model descriptors", got)
+	}
+}
+
+func TestCurrentRetentionCountsCoverageAndDropsUnknownKinds(t *testing.T) {
+	result := currentFixture()
+	template := result.Batch.Events[0]
+	result.Batch.Events = nil
+	for index := 0; index < 700; index++ {
+		event := template
+		event.ID = fmt.Sprintf("event-%d", index)
+		result.Batch.Events = append(result.Batch.Events, event)
+	}
+	projection, _ := currentActivityProjection(result)
+	if len(projection.Rows) != 500 || projection.Rows[499].Kind != activity.Gap {
+		t.Fatal("coverage not included in memory bound", len(projection.Rows))
+	}
+	result.Batch.Events = []activity.Event{{ID: "message", Kind: activity.AgentReport, Label: "private-conversation", ObservedAt: template.ObservedAt}}
+	projection, reason := currentActivityProjection(result)
+	if projection.Availability != activity.Unavailable || len(projection.Rows) != 0 || reason != "invalid_projection" {
+		t.Fatal("unsupported payload accepted")
+	}
+	result.Batch.Availability, result.Reason = activity.Unavailable, "private-error"
+	_, reason = currentActivityProjection(result)
+	if reason != "source_unavailable" {
+		t.Fatal("unprojected reason retained", reason)
+	}
+}
+
+func TestCurrentReadCoalescingRetentionRefreshAndClose(t *testing.T) {
+	a := NewCurrentActivityPreview(false)
+	if len(a.projections) != 0 || a.current.started || a.scenario != "" {
+		t.Fatal("constructor read fictional data")
+	}
+	callbacks := make(chan func(), 2)
+	a.Publish = func(fn func()) { callbacks <- fn }
+	reads, sourceClosed := 0, false
+	a.StartCurrent(func(context.Context) currentactivity.Result { reads++; return currentFixture() }, func() { sourceClosed = true })
+	<-a.current.done
+	a.ActivateCurrent()
+	a.RefreshCurrent()
+	if reads != 1 || len(a.projections) != 0 {
+		t.Fatal("queued publication did not coalesce")
+	}
+	callback := <-callbacks
+	callback()
+	if len(a.projections) != 1 || a.current.loading {
+		t.Fatal("initial result not published")
+	}
+	a.selected = &activitySelection{Row: a.projections[0].Rows[0]}
+	a.RefreshCurrent()
+	if a.selected != nil || len(a.projections) != 0 || !a.current.loading {
+		t.Fatal("refresh retained old generation")
+	}
+	<-a.current.done
+	late := <-callbacks
+	a.Close()
+	if !sourceClosed || len(a.projections) != 0 || a.selected != nil || a.current.mailbox != nil {
+		t.Fatal("close retained data or source")
+	}
+	late()
+	if len(a.projections) != 0 {
+		t.Fatal("late callback revived records")
+	}
+}
+
+func TestCurrentCloseCancelsAndDrainsWithoutPublication(t *testing.T) {
+	a := NewCurrentActivityPreview(false)
+	entered, exited := make(chan struct{}), make(chan struct{})
+	queued := make(chan func(), 1)
+	a.Publish = func(fn func()) { queued <- fn }
+	a.StartCurrent(func(ctx context.Context) currentactivity.Result {
+		close(entered)
+		<-ctx.Done()
+		close(exited)
+		return currentFixture()
+	}, func() {
+		select {
+		case <-exited:
+		default:
+			t.Error("source closed before read drained")
+		}
+	})
+	<-entered
+	a.Close()
+	<-exited
+	callback := <-queued
+	callback()
+	if !a.closed || a.current.mailbox != nil || len(a.projections) != 0 {
+		t.Fatal("cancelled read revived records")
+	}
+}
+
+func TestCurrentPendingEmptyUnavailableAndFocusThrottle(t *testing.T) {
+	a := NewCurrentActivityPreview(false)
+	if got := a.currentStatus(); got != "Waiting for the current caller context" {
+		t.Fatal(got)
+	}
+	a.current.started, a.current.loading = true, true
+	if got := a.currentStatus(); got != "Reading saved records…" {
+		t.Fatal(got)
+	}
+	a.current.loading = false
+	result := currentFixture()
+	result.Batch.Events = nil
+	projection, _ := currentActivityProjection(result)
+	if got := a.summary(projection); got != "No tool records in the bounded read · incomplete evidence" {
+		t.Fatal(got)
+	}
+	a.projections = []activity.Projection{{Availability: activity.Unavailable}}
+	for _, tc := range []struct{ reason, want string }{{"context_unavailable", "Current caller identity or store is unavailable"}, {"platform_unavailable", "This source is unavailable"}, {"unsafe_binding", "Source binding is unsafe or changed"}, {"source_unavailable", "Saved records unavailable"}} {
+		a.current.reason = tc.reason
+		if !strings.HasPrefix(a.currentStatus(), tc.want) {
+			t.Fatal(tc, a.currentStatus())
+		}
+	}
+	now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
+	a.current.now, a.current.attempted = func() time.Time { return now }, now
+	a.current.read = func(context.Context) currentactivity.Result {
+		t.Error("focus throttling started duplicate IO")
+		return currentFixture()
+	}
+	a.Publish = func(func()) { t.Error("focus throttling queued duplicate publication") }
+	a.ActivateCurrent()
+}

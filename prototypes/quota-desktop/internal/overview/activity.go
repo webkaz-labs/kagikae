@@ -12,8 +12,9 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
-// ActivityPreview contains only explicitly fictional, projected activity.
+// ActivityPreview presents fictional examples or the restricted current-caller projection.
 type ActivityPreview struct {
+	current          *currentActivity
 	Japanese         bool
 	Publish          func(func())
 	topicRequest     func(context.Context, topic.Input) topic.Result
@@ -98,6 +99,21 @@ func (a *ActivityPreview) back() {
 }
 
 func (a *ActivityPreview) summary(p activity.Projection) string {
+	if a.current != nil {
+		if p.Availability == activity.Unavailable {
+			return a.text("Observation unavailable", "観測できません")
+		}
+		count := 0
+		for _, row := range p.Rows {
+			if row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse {
+				count++
+			}
+		}
+		if count == 0 {
+			return a.text("No tool records in the bounded read · incomplete evidence", "取得範囲にツールの記録なし・不完全な観測")
+		}
+		return a.text(fmt.Sprintf("%d tool records · incomplete evidence", count), fmt.Sprintf("ツールの記録 %d 件・不完全な観測", count))
+	}
 	if p.Availability == activity.Unavailable {
 		return a.text("Observation unavailable", "観測できません")
 	}
@@ -138,6 +154,10 @@ func (a *ActivityPreview) summary(p activity.Projection) string {
 
 func (a *ActivityPreview) resultLabel(row activity.Row) string {
 	switch row.Kind {
+	case activity.ToolRequest:
+		return a.text("Request record", "呼出の記録")
+	case activity.ToolResponse:
+		return a.text("Response record", "応答の記録")
 	case activity.InputRequest:
 		return a.text("Recorded input request", "入力要求の記録")
 	case activity.AgentReport:
@@ -161,6 +181,9 @@ func (a *ActivityPreview) resultLabel(row activity.Row) string {
 }
 
 func (a *ActivityPreview) rowLabel(row activity.Row) string {
+	if row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse {
+		return a.currentCategoryLabel(row.Label)
+	}
 	if row.Kind == activity.Gap {
 		return a.text("Observation gap", "観測の欠落")
 	}
@@ -189,6 +212,9 @@ func (a *ActivityPreview) rowLabel(row activity.Row) string {
 
 func (a *ActivityPreview) timeLabel(row activity.Row) string {
 	if row.OccurredAt != nil {
+		if a.current != nil {
+			return a.text("Recorded ", "記録 ") + row.OccurredAt.Format("15:04")
+		}
 		return row.OccurredAt.Format("15:04")
 	}
 	return a.text("Observed "+row.ObservedAt.Format("15:04"), row.ObservedAt.Format("15:04")+" に観測")
@@ -214,4 +240,23 @@ func latestProjectedActivityRow(projection activity.Projection) activity.Row {
 		}
 	}
 	return latest
+}
+
+func (a *ActivityPreview) currentCategoryLabel(category string) string {
+	switch category {
+	case "read":
+		return a.text("Read", "読み込み")
+	case "search":
+		return a.text("Search", "検索")
+	case "edit":
+		return a.text("Edit", "編集")
+	case "command":
+		return a.text("Command", "コマンド")
+	case "coordination":
+		return a.text("Coordination", "連携")
+	case "code_unclassified":
+		return a.text("Code · unclassified", "コード・未分類")
+	default:
+		return a.text("Other", "その他")
+	}
 }

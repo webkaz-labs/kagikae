@@ -35,6 +35,7 @@ func run() int {
 	height := flags.Int("height", panelHeight, tr("activity demo/offline render height, 300–1200", "タイムライン試作・画像の高さ（300〜1200）"))
 	renderView := flags.String("render-view", "overview", tr("offline view: overview or management", "画像の画面: overview または management"))
 	summaryHelper := flags.String("summary-helper", "", tr("absolute Apple topic helper path; activity demo only", "Apple 作業名ヘルパーの絶対パス（タイムライン試作のみ）"))
+	activityCurrent := flags.Bool("activity-current", false, tr("open current Codex saved tool records in a separate window", "現在のCodexの保存されたツールの記録を別ウィンドウで表示"))
 	activityDemo := flags.Bool("activity-demo", false, tr("open a separate fictional activity preview", "架空のタイムラインを別ウィンドウで表示"))
 	normal := flags.Bool("window", false, tr("open a normal preview window instead of the menu bar panel", "メニューバーのパネルの代わりに通常ウィンドウで開く"))
 	if err := flags.Parse(os.Args[1:]); err != nil {
@@ -46,9 +47,13 @@ func run() int {
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください"))
 		return 2
 	}
-	summaryHelperSet, renderViewSet, binarySet := false, false, false
+	summaryHelperSet, renderViewSet, binarySet, renderSet, activityDemoSet := false, false, false, false, false
 	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
+		case "render":
+			renderSet = true
+		case "activity-demo":
+			activityDemoSet = true
 		case "summary-helper":
 			summaryHelperSet = true
 		case "render-view":
@@ -60,6 +65,13 @@ func run() int {
 	if (*renderView != "overview" && *renderView != "management") || (*renderView != "overview" && *render == "") || flags.NArg() != 0 || *width < 360 || *width > 1600 || *height < 300 || *height > 1200 {
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments", "引数が正しくありません"))
 		return 2
+	}
+	if *activityCurrent && (activityDemoSet || binarySet || renderSet || renderViewSet || summaryHelperSet) {
+		fmt.Fprintln(os.Stderr, tr("activity-current cannot use activity-demo, kae-binary, render, render-view or summary-helper", "activity-current と activity-demo・kae-binary・render・render-view・summary-helper は併用できません"))
+		return 2
+	}
+	if *activityCurrent {
+		return runCurrentActivityPreview(japanese, *width, *height, tr)
 	}
 	if summaryHelperSet && (*summaryHelper == "" || !*activityDemo || !filepath.IsAbs(*summaryHelper) || filepath.Clean(*summaryHelper) != *summaryHelper || strings.IndexFunc(*summaryHelper, unicode.IsControl) >= 0) {
 		fmt.Fprintln(os.Stderr, tr("summary-helper requires an absolute clean path and activity-demo; run with --help", "summary-helper には正規化された絶対パスと activity-demo が必要です。--help で確認してください"))

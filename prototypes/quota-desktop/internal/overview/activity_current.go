@@ -1,0 +1,201 @@
+package overview
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
+)
+
+type currentActivity struct {
+	read             func(context.Context) currentactivity.Result
+	close            func()
+	cancel           context.CancelFunc
+	done             chan struct{}
+	generation       uint64
+	started, loading bool
+	attempted        time.Time
+	now              func() time.Time
+	reason           string
+	mailboxMu        sync.Mutex
+	mailbox          *activity.Projection
+	mailboxReason    string
+}
+
+// NewCurrentActivityPreview starts empty and performs no source or fixture IO.
+func NewCurrentActivityPreview(japanese bool) *ActivityPreview {
+	return &ActivityPreview{Japanese: japanese, current: &currentActivity{now: time.Now}, expanded: make(map[activity.SessionRef]bool), focusTarget: "activity-refresh"}
+}
+
+// StartCurrent is called only after the native window exists and its publisher is ready.
+func (a *ActivityPreview) StartCurrent(read func(context.Context) currentactivity.Result, closeSource func()) {
+	if a.current == nil || a.current.started || a.closed {
+		return
+	}
+	a.current.started, a.current.read, a.current.close = true, read, closeSource
+	a.refreshCurrent(true)
+}
+
+func (a *ActivityPreview) ActivateCurrent() { a.refreshCurrent(false) }
+func (a *ActivityPreview) RefreshCurrent()  { a.refreshCurrent(true) }
+
+func (a *ActivityPreview) refreshCurrent(force bool) {
+	state := a.current
+	if state == nil || a.closed || !state.started || state.loading || state.read == nil || a.Publish == nil {
+		return
+	}
+	now := state.now()
+	if !force && !state.attempted.IsZero() && now.Sub(state.attempted) < time.Second {
+		return
+	}
+	state.attempted, state.loading, state.reason = now, true, ""
+	state.generation++
+	generation := state.generation
+	// A replacement read never retains another generation's rows or selected detail.
+	a.projections, a.selected = nil, nil
+	a.listScroll, a.detailScroll = ui.ScrollState{}, ui.ScrollState{}
+	a.focusTarget = "activity-refresh"
+	ctx, cancel := context.WithCancel(context.Background())
+	state.cancel = cancel
+	done := make(chan struct{})
+	state.done = done
+	read, publish := state.read, a.Publish
+	go func() {
+		result := read(ctx)
+		projection, reason := currentActivityProjection(result)
+		state.mailboxMu.Lock()
+		if ctx.Err() == nil {
+			state.mailbox = new(activity.Projection)
+			*state.mailbox = projection
+			state.mailboxReason = reason
+		}
+		state.mailboxMu.Unlock()
+		result, projection = currentactivity.Result{}, activity.Projection{}
+		// Close drains owned IO without depending on a main-thread callback.
+		close(done)
+		publish(func() {
+			if a.closed || ctx.Err() != nil || generation != state.generation {
+				return
+			}
+			state.mailboxMu.Lock()
+			projection, reason := state.mailbox, state.mailboxReason
+			state.mailbox, state.mailboxReason = nil, ""
+			state.mailboxMu.Unlock()
+			state.loading, state.cancel, state.reason = false, nil, reason
+			cancel()
+			if projection != nil {
+				a.projections = []activity.Projection{*projection}
+				a.selectedSession = projection.Session.Ref
+			}
+		})
+	}()
+}
+
+func (a *ActivityPreview) closeCurrent() {
+	state := a.current
+	if state == nil {
+		return
+	}
+	state.generation++
+	if state.cancel != nil {
+		state.cancel()
+		state.cancel = nil
+	}
+	if state.done != nil {
+		<-state.done
+		state.done = nil
+	}
+	if state.close != nil {
+		state.close()
+		state.close = nil
+	}
+	state.mailboxMu.Lock()
+	state.mailbox, state.mailboxReason = nil, ""
+	state.mailboxMu.Unlock()
+	state.loading, state.read, state.reason = false, nil, ""
+	a.projections, a.selected, a.expanded = nil, nil, nil
+	a.selectedSession, a.topicSession = activity.SessionRef{}, activity.SessionRef{}
+	a.returnFocus, a.focusTarget = "", ""
+	a.listScroll, a.detailScroll = ui.ScrollState{}, ui.ScrollState{}
+}
+
+// currentActivityProjection is the presentation allowlist, including private UI keys.
+func currentActivityProjection(result currentactivity.Result) (activity.Projection, string) {
+	batch := activity.Batch{Session: activity.Session{Ref: activity.SessionRef{Source: "current", Kind: "thread", ID: "current"}, Tool: "codex", Name: "current session"}, Availability: activity.Unavailable, ObservedAt: result.Batch.ObservedAt}
+	if batch.ObservedAt.IsZero() {
+		batch.ObservedAt = time.Now()
+	}
+	reason := "source_unavailable"
+	switch result.Reason {
+	case "context_unavailable", "platform_unavailable":
+		reason = result.Reason
+	case "binding_changed", "source_changed", "rotated", "shrunk", "unsafe_binding", "ambiguous", "unsafe_source", "ambiguous_session", "session_identity_mismatch":
+		reason = "unsafe_binding"
+	}
+	if result.Batch.Availability != activity.Unavailable {
+		batch.Availability = activity.Partial
+		for _, event := range result.Batch.Events {
+			if event.Kind != activity.ToolRequest && event.Kind != activity.ToolResponse && event.Kind != activity.Gap {
+				return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
+			}
+			label := event.Label
+			if event.Kind == activity.Gap {
+				label = "partial_coverage"
+			} else if !currentToolCategory(label) {
+				return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
+			}
+			if len(batch.Events) >= activity.MaxEvents-1 {
+				break
+			}
+			batch.Events = append(batch.Events, activity.Event{ID: fmt.Sprintf("record-%d", len(batch.Events)+1), Kind: event.Kind, Label: label, ObservedAt: event.ObservedAt, OccurredAt: event.OccurredAt})
+		}
+		// The coverage marker counts toward the same 500-record memory limit.
+		if len(batch.Events) == 0 || batch.Events[len(batch.Events)-1].Kind != activity.Gap {
+			batch.Events = append(batch.Events, activity.Event{ID: "coverage", Kind: activity.Gap, Label: "partial_coverage", ObservedAt: batch.ObservedAt})
+		}
+		reason = "incomplete_coverage"
+	}
+	projection, err := activity.Project(batch.Session.Ref, batch)
+	if err != nil {
+		return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
+	}
+	return projection, reason
+}
+
+func currentToolCategory(category string) bool {
+	switch category {
+	case "read", "search", "edit", "command", "coordination", "code_unclassified", "other":
+		return true
+	}
+	return false
+}
+
+func (a *ActivityPreview) currentStatus() string {
+	if !a.current.started {
+		return a.text("Waiting for the current caller context", "現在の呼出元の確認待ち")
+	}
+	if a.current.loading {
+		return a.text("Reading saved records…", "保存された記録を取得中…")
+	}
+	if len(a.projections) == 0 {
+		return a.text("Saved records unavailable", "保存された記録を取得できません")
+	}
+	if a.projections[0].Availability != activity.Unavailable {
+		return a.text("Partial evidence · saved tool records only", "一部の記録・保存されたツールの記録のみ")
+	}
+	switch a.current.reason {
+	case "context_unavailable":
+		return a.text("Current caller identity or store is unavailable. Restart with an unambiguous caller context.", "現在の呼出元または保存先を確認できません。呼出元が明確な状態で再起動してください。")
+	case "platform_unavailable":
+		return a.text("This source is unavailable on this platform.", "この環境ではこの取得元を利用できません。")
+	case "binding_changed", "source_changed", "rotated", "shrunk", "unsafe_binding", "ambiguous", "unsafe_source", "ambiguous_session", "session_identity_mismatch":
+		return a.text("Source binding is unsafe or changed. Reading stopped; restart is required.", "取得元の対応を安全に確認できないか、変更されました。取得を停止しました。再起動が必要です。")
+	default:
+		return a.text("Saved records unavailable. Reading stopped; restart may be required.", "保存された記録を取得できません。取得を停止しました。再起動が必要な場合があります。")
+	}
+}

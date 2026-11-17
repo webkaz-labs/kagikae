@@ -23,12 +23,14 @@ type quotaSnapshot struct {
 }
 
 type quotaAccount struct {
-	Tool      string                `json:"tool"`
-	Account   string                `json:"account"`
-	Active    *bool                 `json:"active,omitempty"`
-	State     string                `json:"state"`
-	Usage     *usageJSON            `json:"usage,omitempty"`
-	Forecasts []usagelimit.Forecast `json:"forecasts"`
+	Tool       string                `json:"tool"`
+	Account    string                `json:"account"`
+	Active     *bool                 `json:"active,omitempty"`
+	Credential string                `json:"credential,omitempty"`
+	ReloginBy  string                `json:"relogin_by,omitempty"`
+	State      string                `json:"state"`
+	Usage      *usageJSON            `json:"usage,omitempty"`
+	Forecasts  []usagelimit.Forecast `json:"forecasts"`
 }
 
 // quotaRequestScope retains only the request fields needed for continuity.
@@ -86,6 +88,10 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 		be = secret.Cached(be)
 	}
 	ctx = secret.WithReadCache(ctx)
+	var credentials map[toolAccount]credentialState
+	if backendErr == nil {
+		credentials = c.app.credentialStates(ctx, be, captured)
+	}
 	present := map[toolAccount]bool{}
 	samples := []quotaHistorySample{}
 	cacheChanged := false
@@ -96,6 +102,8 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 		key := toolAccount{acc.Tool, acc.Name}
 		present[key] = true
 		row := quotaAccount{Tool: acc.Tool, Account: acc.Name, State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{}}
+		cred := credentials[key]
+		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		if selectionErr == nil {
 			active := st.Active[acc.Tool] == acc.Name
 			row.Active = &active

@@ -52,10 +52,18 @@ func TestCollectionAppLifecyclePreferencesAndSourceGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Now = func() time.Time { return snapshot.ObservedAt }
-	p.lines <- quotaFixture(t)
+	p.lines <- quotaAuthFixture(t, `,"credential":"expiring","relogin_by":"2026-11-18T00:00:00Z"`)
 	drainCollection(t, queue, func() bool { return a.live })
-	if len(a.Accounts) != 1 || a.Accounts[0].Credential != "" || a.collectionState != "collecting" {
-		t.Fatal("watch relabelled auth/demo")
+	if len(a.Accounts) != 1 || a.Accounts[0].Credential != "expiring" || a.collectionState != "collecting" {
+		t.Fatal("watch lost saved authentication or source")
+	}
+	p.lines <- quotaAuthFixture(t, `,"credential":"stale"`)
+	paused := receiveUpdate(t, queue)
+	a.switchApplying = true
+	paused()
+	a.switchApplying = false
+	if a.Accounts[0].Credential != "expiring" {
+		t.Fatal("late authentication applied while switch was paused")
 	}
 	a.CloseOverview()
 	a.CloseManagement()
@@ -65,7 +73,7 @@ func TestCollectionAppLifecyclePreferencesAndSourceGuard(t *testing.T) {
 	default:
 	}
 	// Queue a valid old-source event, then choose demo before applying it.
-	p.lines <- quotaFixture(t)
+	p.lines <- quotaAuthFixture(t, `,"credential":"stale"`)
 	var late func()
 	select {
 	case late = <-queue:
@@ -88,14 +96,33 @@ func TestCollectionAppLifecyclePreferencesAndSourceGuard(t *testing.T) {
 	drainCollection(t, queue, func() bool { return !a.collectionBusy })
 	p2.lines <- quotaFixture(t)
 	drainCollection(t, queue, func() bool { return a.collectionState == "collecting" })
+	if a.Accounts[0].Credential != "" || !a.Accounts[0].ReloginBy.IsZero() {
+		t.Fatal("old stream retained earlier authentication")
+	}
+	p2.lines <- quotaAuthFixture(t, `,"credential":"stale"`)
+	late = receiveUpdate(t, queue)
+	a.SetCollectionEnabled(false)
+	drainCollection(t, queue, func() bool { return !a.collectionBusy })
+	a.SetCollectionEnabled(true)
+	p3 := <-processes
+	drainCollection(t, queue, func() bool { return !a.collectionBusy })
+	p3.lines <- quotaAuthFixture(t, `,"credential":"ok","relogin_by":"2026-12-01T00:00:00Z"`)
+	drainCollection(t, queue, func() bool { return a.collectionState == "collecting" })
+	late()
+	if a.Accounts[0].Credential != "ok" || a.Accounts[0].ReloginBy.Format(time.RFC3339) != "2026-12-01T00:00:00Z" {
+		t.Fatal("old generation replaced fresh saved authentication")
+	}
 	a.ClearCollection()
 	drainCollection(t, queue, func() bool { return !a.collectionBusy })
 	if a.collectionState != "cleared" || len(a.Accounts[0].Forecasts) != 0 {
 		t.Fatal("clear result not reflected")
 	}
+	if raw, err := os.ReadFile(prefs.Path); err != nil || string(raw) != "{\"enabled\":false}\n" {
+		t.Fatal("saved authentication entered collection preferences", err)
+	}
 	a.Close()
 	select {
-	case <-p2.stopped:
+	case <-p3.stopped:
 	default:
 		t.Fatal("quit returned before signal")
 	}
@@ -243,7 +270,7 @@ func TestQuotaEstimateAgesFromResponse(t *testing.T) {
 }
 
 func TestForecastSyntheticViews(t *testing.T) {
-	snapshot, err := decodeQuota(quotaFixture(t))
+	snapshot, err := decodeQuota(quotaAuthFixture(t, `,"credential":"expiring","relogin_by":"2026-11-18T00:00:00Z"`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,13 +284,18 @@ func TestForecastSyntheticViews(t *testing.T) {
 					a.Now = func() time.Time { return snapshot.ObservedAt }
 					a.applyQuota(snapshot)
 					a.collectionState = "collecting"
-					a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "side", Usage: &Reading{Source: "cache", ObservedAt: snapshot.ObservedAt, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: snapshot.ObservedAt.Add(time.Hour)}}}})
+					a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "side", Credential: "stale", Usage: &Reading{Source: "cache", ObservedAt: snapshot.ObservedAt, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: snapshot.ObservedAt.Add(time.Hour)}}}}, Account{Tool: "cursor", Name: "main"})
 					tt := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Dark: dark})
 					if !tt.HasText("5h · "+a.text("limitEstimate")+" ~1h") || !tt.HasText(a.text("resetHeading")) {
 						t.Fatal("forecast/reset heading missing")
 					}
 					if tt.HasText(a.text("forecast_insufficient_history")) {
 						t.Fatal("dedicated forecast row appeared in list")
+					}
+					for _, key := range []string{"authExpiring", "authStale", "authUnknown"} {
+						if !tt.HasText(a.text(key)) {
+							t.Fatal("saved authentication badge missing", key)
+						}
 					}
 					if dir := os.Getenv("KAE_FORECAST_SYNTHETIC_RENDERS"); dir != "" {
 						if !absolutePath(dir) {

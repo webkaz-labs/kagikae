@@ -118,9 +118,9 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 			if strings.Contains(string(disk), "\n") {
 				t.Fatal("history is not compact JSON")
 			}
-			for _, field := range []string{`"active"`, `"selection_state"`, `"global_isolated"`, `"home"`} {
+			for _, field := range []string{`"active"`, `"selection_state"`, `"global_isolated"`, `"home"`, `"credential"`, `"relogin_by"`} {
 				if strings.Contains(string(disk), field) {
-					t.Fatalf("stream selection persisted in history: %s", disk)
+					t.Fatalf("stream metadata persisted in history: %s", disk)
 				}
 			}
 			_, human := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })

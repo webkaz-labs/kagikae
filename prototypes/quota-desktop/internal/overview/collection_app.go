@@ -49,13 +49,13 @@ func (a *App) StartCollection() {
 }
 
 func (a *App) applyQuota(snapshot quotaSnapshot) {
-	// Usage collection has no auth classification. Even a same-named account may
-	// have rotated credentials since the manual credential reading.
+	// Replace saved authentication on every snapshot; an older CLI's omission
+	// cannot carry a classification across a possible credential change.
 	a.CloseOverview()
 	a.invalidateSwitchPreview()
 	rows := make([]Account, 0, len(snapshot.Accounts))
 	for _, source := range snapshot.Accounts {
-		row := Account{Tool: source.Tool, Name: source.Name, Usage: source.Usage, Forecasts: source.Forecasts, QuotaState: source.State, QuotaObservedAt: snapshot.ObservedAt, GlobalMode: "unknown"}
+		row := Account{Tool: source.Tool, Name: source.Name, Credential: source.Credential, ReloginBy: source.ReloginBy, Usage: source.Usage, Forecasts: source.Forecasts, QuotaState: source.State, QuotaObservedAt: snapshot.ObservedAt, GlobalMode: "unknown"}
 		if snapshot.SelectionState == "known" {
 			row.Active = source.Active != nil && *source.Active
 			row.GlobalMode = "shared"

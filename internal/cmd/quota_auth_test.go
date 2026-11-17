@@ -1,0 +1,215 @@
+package cmd
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
+	for _, tc := range []struct {
+		name, tool, state, credential                   string
+		payload                                         func(time.Time) string
+		cached, cooldown, failed, missing, backendError bool
+		reads, requests                                 int
+		deadline                                        bool
+	}{
+		{name: "sampled", state: constants.QuotaSampled, credential: constants.CredentialExpiring, reads: 1, requests: 1, deadline: true},
+		{name: "cache replay", state: constants.QuotaCacheReplay, credential: constants.CredentialExpiring, cached: true, reads: 1, deadline: true},
+		{name: "cooldown", state: constants.QuotaCooldown, credential: constants.CredentialExpiring, cooldown: true, reads: 1, deadline: true},
+		{name: "request failure", state: constants.QuotaRequestFailed, credential: constants.CredentialExpiring, failed: true, reads: 1, requests: 1, deadline: true},
+		{name: "expired access known refresh expiry", state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
+		{name: "stale marker no deadline", state: constants.QuotaUnavailable, credential: constants.CredentialStale, payload: func(time.Time) string { return `{"expiresAt":0,"accessToken":"","refreshToken":""}` }, reads: 1},
+		{name: "Codex unpublished refresh expiry", tool: constants.ToolCodex, state: constants.QuotaSampled, payload: func(now time.Time) string {
+			return fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"access_token":%q,"refresh_token":%q,"account_id":%q}}`, jwtWithExp(now.Add(3*24*time.Hour)), quotaTokenCanary, quotaIdentityCanary)
+		}, reads: 1, requests: 1},
+		{name: "Codex API key unknown", tool: constants.ToolCodex, state: constants.QuotaUnavailable, payload: func(time.Time) string { return fmt.Sprintf(`{"OPENAI_API_KEY":%q}`, quotaTokenCanary) }, reads: 1},
+		{name: "missing backend value", state: constants.QuotaUnavailable, missing: true, reads: 1},
+		{name: "backend read error", state: constants.QuotaUnavailable, backendError: true, reads: 2},
+		{name: "dateable without UsageProber", tool: constants.ToolOpencode, state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, payload: func(now time.Time) string {
+			return fmt.Sprintf(`{"access":%q,"expires":%d}`, quotaTokenCanary, now.Add(3*24*time.Hour).UnixMilli())
+		}, reads: 1, deadline: true},
+		{name: "undateable without UsageProber", tool: constants.ToolCopilot, state: constants.QuotaUnavailable, reads: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			now := app.Now()
+			tool := tc.tool
+			if tool == "" {
+				tool = constants.ToolClaude
+			}
+			quotaTestAccount(t, app, tool, "main", "")
+			ref := account.SecretRef(tool, "main", "auth")
+			payload := endOfLifeClaudeCred(now, 3*24*time.Hour, quotaTokenCanary)
+			if tc.payload != nil {
+				payload = tc.payload(now)
+			}
+			mem := secrettest.NewMem()
+			if !tc.missing {
+				mem.Values[ref] = []byte(payload)
+			}
+			backend := secrettest.FailingBackend{MemBackend: mem}
+			if tc.backendError {
+				backend.GetErr = fmt.Errorf("%s %s", quotaTokenCanary, quotaIdentityCanary)
+			}
+			operations := &accountOperationBackend{Backend: backend}
+			counter := &countingBackend{Backend: operations, gets: map[string]int{}}
+			app.backendForTest = counter
+			metadataPath := filepath.Join(app.Paths.AccountDir(tool, "main"), "account.toml")
+			metadata, err := os.ReadFile(metadataPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.cached || tc.cooldown {
+				entry := usageEntry{Tool: tool, Account: "main", ProbedAt: &now}
+				if tc.cached {
+					entry.Origin, entry.ObservedAt = constants.UsageOriginRemote, now
+					entry.Windows = []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 10, ResetsAt: now.Add(5 * time.Hour)}}
+				}
+				saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
+			}
+			hits := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				hits++
+				if req.Method != http.MethodGet || !usageRequestAllowed(req) {
+					t.Fatal("saved credential observation changed GET boundary")
+				}
+				status := http.StatusOK
+				if tc.failed {
+					status = http.StatusUnauthorized
+				}
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(quotaResponse(tool, 10, now.Add(5*time.Hour), false)))}, nil
+			})}
+			start := time.Now()
+			report, samples, err := newQuotaCollector(app).tick(t.Context())
+			t.Logf("backend Gets=%d HTTP requests=%d tick=%s", counter.gets[ref], hits, time.Since(start))
+			if err != nil || len(report.Accounts) != 1 {
+				t.Fatalf("report=%+v err=%v", report, err)
+			}
+			row := report.Accounts[0]
+			if row.State != tc.state || hits != tc.requests || counter.gets[ref] != tc.reads {
+				t.Errorf("state=%s requests=%d reads=%d, want %s/%d/%d", row.State, hits, counter.gets[ref], tc.state, tc.requests, tc.reads)
+			}
+			encoded, err := json.Marshal(row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(encoded, &fields); err != nil {
+				t.Fatal(err)
+			}
+			var credential, deadline string
+			if raw, ok := fields["credential"]; ok {
+				if err := json.Unmarshal(raw, &credential); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if raw, ok := fields["relogin_by"]; ok {
+				if err := json.Unmarshal(raw, &deadline); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if credential != tc.credential || (deadline != "") != tc.deadline {
+				t.Errorf("saved credential=%q deadline=%q, want %q date=%v", credential, deadline, tc.credential, tc.deadline)
+			}
+			if tc.deadline && deadline != now.Add(3*24*time.Hour).UTC().Format(time.RFC3339) {
+				t.Errorf("deadline=%q", deadline)
+			}
+			if tc.credential == "" && (fields["credential"] != nil || fields["relogin_by"] != nil) {
+				t.Errorf("unknown fields must be absent: %s", encoded)
+			}
+			for _, op := range operations.ops {
+				if !strings.HasPrefix(op, "get ") {
+					t.Errorf("observation mutated credentials: %s", op)
+				}
+			}
+			after, err := os.ReadFile(metadataPath)
+			if err != nil || string(after) != string(metadata) {
+				t.Fatalf("observation changed snapshot metadata: %v", err)
+			}
+			if _, err := os.Stat(app.Paths.StateFile()); !os.IsNotExist(err) {
+				t.Fatalf("observation created state: %v", err)
+			}
+			history, err := json.Marshal(samples)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cache, err := os.ReadFile(app.Paths.UsageCacheFile())
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			for _, disk := range []string{string(history), string(cache)} {
+				for _, field := range []string{`"credential"`, `"relogin_by"`} {
+					if strings.Contains(disk, field) {
+						t.Errorf("stream-only field persisted: %s", field)
+					}
+				}
+			}
+			for _, output := range []string{string(encoded), string(history), string(cache)} {
+				for _, canary := range []string{quotaTokenCanary, quotaIdentityCanary, "Authorization", "secret_ref", app.Env.Home} {
+					if strings.Contains(output, canary) {
+						t.Errorf("saved credential observation leaked %q", canary)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestQuotaCollectorSavedCredentialChangesBetweenTicks(t *testing.T) {
+	app := testApp(t, nil)
+	start := app.Now()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	ref := account.SecretRef(constants.ToolClaude, "main", "auth")
+	mem := secrettest.NewMem()
+	counter := &countingBackend{Backend: mem, gets: map[string]int{}}
+	app.backendForTest = counter
+	hits := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		hits++
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolClaude, 10, start.Add(5*time.Hour), false)))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	for i, tc := range []struct{ payload, credential, deadline, state string }{
+		{endOfLifeClaudeCred(start, 3*24*time.Hour, quotaTokenCanary), constants.CredentialExpiring, start.Add(3 * 24 * time.Hour).Format(time.RFC3339), constants.QuotaSampled},
+		{endOfLifeClaudeCred(start, 30*24*time.Hour, quotaTokenCanary+"-rotated"), constants.CredentialOK, start.Add(30 * 24 * time.Hour).Format(time.RFC3339), constants.QuotaCredentialChanged},
+		{fmt.Sprintf(`{"accessToken":%q,"refreshToken":%q,"expiresAt":%d}`, quotaTokenCanary+"-rotated", quotaTokenCanary, start.Add(30*24*time.Hour).UnixMilli()), "", "", constants.QuotaCacheReplay},
+	} {
+		clock = start.Add(time.Duration(i) * time.Minute)
+		mem.Values[ref] = []byte(tc.payload)
+		counter.reset()
+		report, samples, err := collector.tick(t.Context())
+		if err != nil || len(report.Accounts) != 1 {
+			t.Fatalf("tick %d: report=%+v err=%v", i, report, err)
+		}
+		encoded, err := json.Marshal(report.Accounts[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]any
+		if err := json.Unmarshal(encoded, &fields); err != nil {
+			t.Fatal(err)
+		}
+		credential, _ := fields["credential"].(string)
+		deadline, _ := fields["relogin_by"].(string)
+		if credential != tc.credential || deadline != tc.deadline || report.Accounts[0].State != tc.state || counter.gets[ref] != 1 || hits != 1 {
+			t.Errorf("tick %d credential=%q deadline=%q state=%s reads=%d requests=%d", i, credential, deadline, report.Accounts[0].State, counter.gets[ref], hits)
+		}
+		if i > 0 && len(samples) != 0 {
+			t.Errorf("tick %d added a cache replay sample", i)
+		}
+	}
+}

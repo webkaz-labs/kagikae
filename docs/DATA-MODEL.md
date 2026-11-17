@@ -483,12 +483,14 @@ same-directory temporary file and atomic rename. History reads reject a symlink
 history file or quota directory; writes and clear reject a symlink quota directory.
 
 The dedicated nonblocking `quota-history.lock` under the existing runtime locks
-directory serializes watch and clear. Watch holds it for its lifetime, without
-holding the shared state lock. A busy writer makes clear fail; stop and await
-watch exit before `kae quota clear --yes`. Clear removes the history file, not
-the listing usage cache. Cancellation is checked after an in-flight response
-and before history writing, and the writer lock prevents a clear from racing
-that response. Forced termination limits are in [SECURITY.md](SECURITY.md)
+directory serializes watch and actual clear deletion. Watch holds it for its
+lifetime, without holding the shared state lock. A busy writer makes deletion fail;
+stop and await watch exit before `kae quota clear --yes`. Clear removes the history
+file, not the listing usage cache. `clear --dry-run` previews that operation without reading
+history contents, acquiring this lock or changing storage. Cancellation is checked
+after an in-flight response and before history writing, and the writer lock prevents
+a clear from racing that response. Forced termination limits are in
+[SECURITY.md](SECURITY.md)
 § Quota collection.
 
 History is a statistics view, not persisted forecast input. Every watch process

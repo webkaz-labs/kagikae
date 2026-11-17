@@ -572,6 +572,7 @@ labels v0.x as `pre_stable`; deterministic output is not a promise of a frozen v
 kae quota watch
 # Stop with Ctrl-C and wait for watch to exit before the following commands.
 kae quota history --json
+kae quota clear --dry-run
 kae quota clear --yes
 ```
 
@@ -591,7 +592,9 @@ History keeps consumed percentages, client response times and reset information
 with tool/account/window labels for seven days, under private file permissions.
 It contains no credential and does not seed forecasts after restart. Stopping
 alone does not delete history; no process prunes the file while stopped. Stop and
-await watch before clear; a running collector makes clear fail. For the stream,
+await watch before deletion; a running collector makes deletion fail.
+`clear --dry-run` previews deletion without requiring `--yes`. It does not acquire
+a writer lock or change storage, even while collection is running. For the stream,
 unavailable states, retention and deletion limits, see
 [CLI contract](docs/CLI.md#kae-quota-semantics) and
 [quota history](docs/DATA-MODEL.md#quota-history). Native collector integration is

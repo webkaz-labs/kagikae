@@ -286,6 +286,7 @@ kae completion zsh --install
 kae quota watch
 # Ctrl-C で停止し、watch の終了を待ってから次を実行します。
 kae quota history --json
+kae quota clear --dry-run
 kae quota clear --yes
 ```
 
@@ -305,7 +306,9 @@ Claude/Codex の利用枠を確認します。共有のキャッシュや失敗�
 リセット情報を7日分保存します。認証情報は含めず、専用の権限で保護します。
 再起動後の予測には使いません。停止だけでは履歴を削除せず、停止中はファイルの
 期限切れ整理も動きません。削除する前にwatchを停止し、終了を待ってください。
-取得中の削除は失敗します。保持・停止・削除の制約と詳細な状態は
+取得中の削除は失敗します。`clear --dry-run` は `--yes` を必要とせず、ロックの取得や
+保存データの変更をせずに削除予定を確認します。取得中でも確認できます。
+保持・停止・削除の制約と詳細な状態は
 [CLI仕様](docs/CLI.md#kae-quota-semantics)と[履歴の仕様](docs/DATA-MODEL.md#quota-history)、
 nativeへの接続は[残作業](docs/ROADMAP.md#native-management-sequence)を参照してください。
 

@@ -300,13 +300,16 @@ contract; malformed fields and oversize contents are not echoed into output.
 One writer owns the dedicated quota-history lock. Graceful SIGINT/SIGTERM/context
 cancellation checks the in-flight response before saving, then releases the
 lock on exit. A supervising UI must stop the writer and await exit before clear,
-and must not restart it during deletion. Clear refuses while the writer holds
-the lock, so a slow old response cannot recreate history after an admitted clear.
+and must not restart it during deletion. Actual deletion refuses while the writer
+holds the lock, so a slow old response cannot recreate history after an admitted clear.
 Force-killing a writer cannot guarantee which last complete tick reached disk or
 stdout and can leave a private temporary file; atomic rename preserves a complete
 history file. Await process death before clearing or starting a replacement.
 Stopping collection does not itself delete history or run retention without a
 process; use explicit clear for deletion.
+
+`clear --dry-run` only previews deletion: it does not read history contents,
+request usage, acquire the writer lock or change storage, even with `--yes`.
 
 ## File Permissions
 

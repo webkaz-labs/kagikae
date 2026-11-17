@@ -80,7 +80,7 @@ kae status [-f|--full] [--json]      # status report (alias: kae s; same as bare
 kae backup list [--json]             # list switch backups
 kae quota watch [--json]             # collect subscription usage and conditional forecasts
 kae quota history [--json]           # read seven days of usage samples
-kae quota clear --yes [--json]       # delete history after stopping the collector
+kae quota clear [--dry-run] [--yes] [--json] # preview deletion, or delete with --yes after stopping
 kae preservation list [--json]       # list preserved credential records
 kae preservation restore <id>        # put a preserved credential back in its original store
 kae preservation rm <id>             # delete a preserved record, with confirmation
@@ -132,7 +132,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 | `--tree` / `-t` | `pin` | one private store for the bound directory's tree, kept across account switches; claude only |
 | `--env` | `run` | inject env-profile vars only (no home redirect, no lock) |
 | `--no-link` | `pin` | leave no `./.config/<tool>` links to this directory's stores, and remove the ones kae made here |
-| `--dry-run` | `add --no-login`, `use`, `rollback`, `uninstall`, `account`, `profile`, `preservation` | print planned actions, write nothing (`pin` does not take it) |
+| `--dry-run` | `add --no-login`, `use`, `rollback`, `uninstall`, `account`, `profile`, `preservation`, `quota clear` | print planned actions, write nothing (`pin` does not take it) |
 | `--yes` | all | answer a command's confirmation yes without asking; what that consents to is per command — for example, `doctor` runs the networked `companion_token_drift` probe and `resident_drift`'s connection to codex's managed daemon, `preservation rm` and `uninstall` proceed past their confirmation, and `use`, `add` and `rollback` **quit and relaunch the ChatGPT desktop app** when the command changed codex's account (§ kae use Semantics) — so a script that already passes `--yes` to `kae use` quits a running app — unless `--no-restart`, `--dry-run` or the hook shape (`--auto`) is also given, each of which wins over `--yes` |
 | `--no-restart` | `use`, `add`, `rollback` | do not restart codex's managed daemon when it is not using the account the command leaves live, or quit the ChatGPT app when the command changed codex's account; warn instead (§ kae use Semantics) |
 | `--no-color` | all | disable color in human text output |
@@ -1989,11 +1989,19 @@ stop collection before seven days fill for a sufficiently large account set.
 
 To stop collection, interrupt/terminate watch and wait for it to exit. Then
 `kae quota clear --yes [--json]` removes its history file and reports
-`{"schema_version":1,"ok":true}`. Without `--yes` it is usage error `64`.
-Watch and clear share a dedicated nonblocking writer lock; a running watch makes
-clear fail with `lock_busy`/`4`. Clearing does not stop a process or clear the
+`{"schema_version":1,"ok":true}`. Without `--yes` or `--dry-run` it is usage error `64`.
+Watch and actual deletion share a dedicated nonblocking writer lock; a running watch
+makes deletion fail with `lock_busy`/`4`. Clearing does not stop a process or clear the
 existing listing usage cache. A supervising UI must cancel and await its one
 watch process before clearing; it must not restart that process during deletion.
+
+`kae quota clear --dry-run [--json]` previews deletion without requiring `--yes`,
+including when `--yes` is also given. It does not delete or write data, acquire
+the writer lock, read history contents or request usage. It can run while watch
+is active; it describes the intended deletion, not whether a later deletion can
+acquire the lock. Human output is `Would clear quota history`; JSON is
+`{"schema_version":1,"ok":true,"dry_run":true}`. `watch` and `history` reject
+`--dry-run` as usage error `64`.
 
 ## kae companion Semantics
 

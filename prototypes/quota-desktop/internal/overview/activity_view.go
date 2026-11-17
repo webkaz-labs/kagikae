@@ -61,6 +61,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					ui.Text(c, a.text("Cannot display this fictional example", "この架空の例を表示できません")).Role(ui.RoleAlert)
 					return
 				}
+				if a.current != nil {
+					a.currentContextView(c)
+				}
 				if a.selected != nil {
 					if a.current != nil {
 						a.currentMetadataView(c)
@@ -106,6 +109,10 @@ func (a *ActivityPreview) examplesMenu(m *ui.Menu) {
 }
 
 func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
+	if a.current != nil {
+		a.currentSessionView(c, p)
+		return
+	}
 	t := c.Theme()
 	ref := p.Session.Ref
 	name := p.Session.Name
@@ -173,13 +180,24 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
 func (a *ActivityPreview) actionView(c *ui.Context, session activity.Session, row activity.Row) {
 	t := c.Theme()
 	key := activityRowKey(session.Ref, row)
-	ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(a.rowLabel(row)+" / "+a.resultLabel(row)).Description(a.text("Open recorded metadata", "記録の詳細を開く")).FocusBind(&a.focusTarget, key).OnClick(func() {
+	label := a.rowLabel(row) + " / " + a.resultLabel(row)
+	if a.current != nil && row.Kind == activity.Gap {
+		label = a.rowLabel(row)
+	}
+	ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(label).Description(a.text("Open recorded metadata", "記録の詳細を開く")).FocusBind(&a.focusTarget, key).OnClick(func() {
 		a.selectActivitySession(session.Ref)
 		a.selected = &activitySelection{Session: session, Row: row}
 		a.detailScroll = ui.ScrollState{}
 		a.returnFocus = key
 		a.focusTarget = "activity-back"
 	}).Children(func() {
+		if a.current != nil && row.Kind == activity.Gap {
+			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+				ui.Text(c, a.timeLabel(row)).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+				ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.76)).Grow(1).MinWidth(0)
+			})
+			return
+		}
 		ui.Column(c).FillWidth().Gap(3).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 				ui.Text(c, a.timeLabel(row)).FontSize(t.Rem(.7)).TextColor(t.TextMuted)

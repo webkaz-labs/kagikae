@@ -37,28 +37,89 @@ kagikae in the panel and tray.
 Select a row to expand its source and reading age. Select it again, Back or Escape collapses the
 evidence and restores the selected account. Manage opens a separate scrollable
 window for global recorded selection, directory bindings, tool places and kae
-locations. Opening a view does not collect data. Demo authentication and
+locations. Opening a view does not start an additional data request. Demo authentication and
 management examples stay labelled synthetic.
 
 Click outside the panel, press Escape in the list, or use Hide to dismiss it;
 the app stays resident. Right-click the icon for Open and Quit (the standard
 tray menu on Linux). `--window` opens an ordinary preview window instead; closing
 the last preview window exits unless a switch is in flight (see below). If tray
-creation fails, the app opens that preview. Locale
-and theme choices are temporary and are not written to settings. No login item
-is installed.
+creation fails, the app opens that preview. Locale and theme choices are temporary.
+The collection choice described below is saved separately. No login item is installed.
 
-### Manual CLI information reads
+## CLI connection and collection
 
-`--kae-binary` enables the separate **Read CLI** button and the explicit switch
-controls described below; it does not execute either operation at startup:
+To enable resident collection, the separate **Read CLI** button and explicit switch controls:
 
 ```sh
 go run . --kae-binary /absolute/path/to/kae
 ```
 
-Startup still shows synthetic accounts. Only clicking that button runs the fixed
-`kae ls account --json` command, with a 20-second timeout and a 1 MiB output
+With this explicit binary, collection starts after the desktop is ready unless
+previously stopped in settings. The app owns one `kae quota watch --json` child:
+an initial tick followed by ten-minute ticks, including while the panel is hidden
+or the management window is closed. Synthetic accounts remain labelled until a
+valid snapshot arrives. Without `--kae-binary`, startup and offline rendering use
+only synthetic data and do not read or save the collection preference.
+
+The CLI collects Claude/Codex usage with existing captured access tokens; other
+tools can remain unavailable. It respects remote cache/backoff and does not log
+in or renew credentials. The desktop retains the latest projection in memory;
+the CLI owns local `quota/history.json` under its state directory. History keeps
+tool/account/window context, used percentage, client response time and reset
+information, with seven-day retention applied on writes and reads. Stopping
+does not run retention or delete existing history. The 16 MiB capacity bound may
+prevent retaining seven full days. See [the CLI collector contract](../../docs/CLI.md#kae-quota-semantics)
+and [history storage](../../docs/DATA-MODEL.md#quota-history).
+
+Settings provides **Stop automatic collection**, **Resume automatic collection**
+and **Stop and delete quota history**. Stop signals the owned child and waits for
+exit. Delete waits for that exit before running the fixed
+`kae quota clear --yes --json`, and keeps collection stopped. A failed clear is
+shown as a failure; it does not clear the separate listing usage cache. Quit also
+signals and waits for the child. The runner falls back to killing only its own
+child if an interrupt fails or the child does not exit within three seconds;
+force termination cannot guarantee the last tick or cleanup of CLI temporary
+files. It does not discover or stop a watch started elsewhere. Another writer
+can make clear fail with lock contention.
+
+The saved preference is only `{"enabled":true}` or `{"enabled":false}` at
+`kagikae-quota-desktop/collection.json` under Go's `os.UserConfigDir()` (for
+example, `~/Library/Application Support` on macOS or `$XDG_CONFIG_HOME` / `~/.config`
+on Linux). The app writes a private directory/file using `0700`/`0600` and atomic
+rename. An absent file enables collection by default; unreadable or invalid
+preferences leave it stopped. A save warning means the choice may not survive
+restart. Locale and appearance are not stored there. **Use synthetic demo**
+pauses the current watch and rejects its late results without changing the saved
+choice; use Resume to collect again. Quitting alone retains the saved choice.
+
+A CLI build supporting `quota watch --json` and `quota clear --yes --json` is
+required. Unsupported or invalid streams show collection unavailable; **Read
+CLI** remains usable with older binaries. The stream accepts schema version 1
+snapshots with the known fields and states, bounded to 1 MiB per line. Raw CLI
+diagnostics are replaced with fixed errors. A stopped or unavailable collector
+marks retained watch readings stale rather than claiming ongoing collection.
+
+The window header can show a conditional CLI estimate, for example
+`5h · Limit ~1h` / `5h · 上限目安 ~1h`. Details explain the same-pace condition
+and unavailable states. The desktop ages the CLI's ETA from each account's
+client-response time, including collection time before the snapshot; it does not
+calculate a second pace estimate or load saved history for forecasting. Numeric
+labels need a recent client-response observation, a matching future reset and a positive
+ETA before that reset. Cache replays, unknown/future timing, a response after its
+snapshot, stale/elapsed estimates and unavailable continuity supply no numeric
+label. Response time is the client's receipt time, not proof of a new provider
+measurement. At 100%, the
+reset countdown and weekday/time retain priority; an elapsed ETA never changes
+a reading into 100%.
+
+Watch selection distinguishes the shared recorded account from global isolated
+selection; unknown selection/mode remains unknown. Neither proves a running
+session's login. Watch carries no credential-health classification, so its
+account projection shows authentication and re-login deadline as unknown.
+
+Clicking **Read CLI** runs the fixed `kae ls account --json` command,
+with a 20-second timeout and a 1 MiB output
 limit. The command uses that binary's current environment and normal account
 lookup; it can update the CLI's usage cache or make its normal usage request.
 Reading again respects that cache; it does not force a provider request.
@@ -68,7 +129,7 @@ Neither absence is a healthy-login assertion. Live-store authentication is not
 checked by this account projection. No account dump is
 saved; upstream stderr and parse diagnostics are replaced with fixed errors.
 Failures retain the previous readings and mark them stale. These reads do not
-switch accounts. No notifications or background polling are provided. Display
+switch accounts. No notifications are provided. Display
 ages/countdowns update once per minute while the panel is visible; expired
 windows disappear. Opening the panel does not request data. No reading
 means unknown capacity.
@@ -87,12 +148,12 @@ remain visible when another is unavailable; partial warnings and retained result
 are marked with their source/context/time. Raw diagnostics are not displayed or
 saved. Changing account/project or closing a view cannot relabel a late result as
 another context. Settings values, subagent definitions, isolated switching,
-binding changes, history collection, forecasting and ACP connections are outside
+binding changes, history charts and ACP connections are outside
 this prototype.
 
 ### Explicit global shared switch
 
-After a successful manual account read, select a live Claude or Codex account and
+After a successful CLI account reading, select a live Claude or Codex account and
 open Manage. Demo accounts cannot be used. This native slice also refuses account
 names starting with `-` (including `-`, `--`, `--config` and `--yes`) before any
 switch request, even when present in the inventory, and labels them unavailable for
@@ -111,6 +172,13 @@ restart and, where applicable, ChatGPT quit/relaunch, potentially interrupting w
 It is not a generic confirmation flag. Target or policy changes require another
 preview. A preview is advisory, not a reservation or a complete-preflight guarantee.
 
+Apply pauses the app-owned watch, waits for child exit, then invokes the CLI.
+The saved collection preference stays unchanged. Reads, source changes, collection
+controls and further switch requests are blocked through that drain and execution.
+Late readings from the old generation are discarded. After any terminal outcome,
+collection resumes once if enabled and the app remains open, with fresh forecast
+warmup. Independently started watchers are not controlled.
+
 Apply runs once at a time and survives closing/hiding a view or changing the
 inspected account. Switching to Demo is disabled while it runs. Ordinary Quit
 is blocked during execution and opens management status; quit again after
@@ -121,9 +189,11 @@ there is no automatic retry. Check the CLI state before deciding the next action
 
 Credential application and resident-client outcomes are shown separately; a
 restart failure does not erase reported credential success, nor does success mean
-every session changed. Results retain their original target and policy. Account
-and authentication badges retain their previous reading until **Read CLI** is
-requested again. Fake tests and synthetic renders do not verify real-account
+every session changed. Results retain their original target and policy.
+Selection, global mode and authentication become unknown; usage stays stale
+without a numerical estimate until a new observation. Watch confirms selection
+and mode, while **Read CLI** can confirm saved authentication. Fake tests and
+synthetic renders do not verify real-account
 switching or restarts.
 
 Offline visual inspection uses only synthetic data:
@@ -158,28 +228,64 @@ MyGo v0.9.1のネイティブUIを使う、独立したGoモジュールの試�
 識別し、ほかのツールは略字のバッジを使います。出典は
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 パネルとメニューバーにはkagikaeの切り替えマークを使います。
-行を選ぶと取得元と記録の経過だけを展開し、同じ行の再選択・「戻る」・Escapeで閉じます。
+行を選ぶと取得元・記録の経過・予測の条件を展開し、同じ行の再選択・「戻る」・Escapeで閉じます。
 「管理...」は別のウィンドウで、グローバルの選択の記録・作業先の固定・
-ツールの場所・kaeの保存先を表示します。画面を開くだけでは取得しません。
+ツールの場所・kaeの保存先を表示します。画面を開くだけでは追加の取得を始めません。
 デモの認証状態や管理情報は、架空データと明示します。
 内容が収まらない場合はスクロールできます。外側のクリック・一覧でのEscape・
 「隠す」はパネルを隠し、常駐を続けます。アイコンの右クリックメニューから
 終了できます。Linuxでは通常のトレイメニューを使います。`--window`は通常の
 ウィンドウで開く確認用モードで、切替実行中を除き、すべてのウィンドウを閉じると終了します。トレイ作成に失敗した場合も
-通常ウィンドウで開きます。設定の保存やログイン時の自動起動登録は行いません。
+通常ウィンドウで開きます。言語と表示設定は保存しません。自動計測の選択は別に保存します。
+ログイン時の自動起動登録は行いません。
 
-### CLI 情報の手動取得
+`--kae-binary /absolute/path/to/kae`を指定すると、設定で停止していなければ
+準備完了後に`kae quota watch --json`を1つ起動します。初回と以降10分間隔で取得し、
+パネルを隠したり管理ウィンドウを閉じたりしても続けます。有効な結果が届くまでは
+架空データと明示します。指定なしの起動と画像出力では、計測の設定も読み書きしません。
+CLIは登録済みのClaude/Codexの認証情報で取得し、キャッシュと再試行の待ち時間に従います。
+ログインや認証情報の更新は行わず、ほかのツールは取得不能になる場合があります。
 
-`--kae-binary /absolute/path/to/kae`は「CLI から取得」と下記の明示的な切替を
-有効にします。指定だけでは、取得も切替も実行しません。
-起動やパネルを開くだけでは取得せず、押したときに限り`kae ls account --json`を実行します。
-CLIの通常の使用量キャッシュ更新や通信は発生しえます。再取得もCLIのキャッシュに
-従い、通信を強制しません。取得失敗時は前回の情報を古い情報として残します。
-情報取得ではアカウントを切り替えません。通知や定期取得は行いません。
+履歴はCLIの状態ディレクトリの`quota/history.json`に保存します。
+ツール・アカウント・期間に対応する使用率、クライアントの応答受信時刻、リセット情報を
+保持し、読み書き時に7日間の範囲へ整理します。停止中には整理も削除も行いません。
+16 MiBの容量上限があるため、必ず7日分保存できるとは限りません。
+保存形式は[履歴の契約](../../docs/DATA-MODEL.md#quota-history)を参照してください。
+
+設定メニューの「自動計測を停止」は子プロセスへ停止を求め、終了を待ちます。
+「停止して使用率の履歴を削除」は終了確認後に`kae quota clear --yes --json`を実行し、
+計測を停止したままにします。削除失敗は失敗と表示し、一覧用の使用量キャッシュは削除しません。
+アプリ終了時も子プロセスの停止と終了を待ちます。停止要求が失敗するか3秒で終了しない場合は
+自分が起動した子だけを強制終了します。最後の記録や一時ファイルの後始末は保証できません。
+別に起動した計測は停止しないため、ロック競合で削除できない場合があります。
+
+保存する設定は`{"enabled":true}`または`{"enabled":false}`だけです。
+Goの`os.UserConfigDir()`配下の`kagikae-quota-desktop/collection.json`を使います。
+macOSでは通常`~/Library/Application Support`、Linuxでは`$XDG_CONFIG_HOME`または
+`~/.config`です。ディレクトリは`0700`、ファイルは`0600`で書き、置き換えには
+atomic renameを使います。未作成なら計測を標準で有効にし、読めない設定や不正な値なら停止します。
+保存の警告が出た場合、次回起動時には選択が戻る場合があります。
+「架空のデモに切替」は保存済みの選択を変えずに計測を一時停止し、遅れて届いた結果も捨てます。
+「自動計測を再開」で戻れます。アプリの終了だけでは保存済みの選択は変わりません。
+
+対応するCLIが必要です。古いCLIや不正な結果では計測不能と表示しますが、手動の
+「CLI から取得」は利用できます。押すと`kae ls account --json`を実行し、
+CLIの通常のキャッシュ更新や通信が発生しえます。取得失敗時や計測停止時は前回の計測結果を
+古い情報として残します。生の診断文は表示・保存しません。
+手動の情報取得ではアカウントの切替・認証情報の変更・通知は行いません。
 各期間の上限は独立して表示し、アカウント間の残量を合算しません。
 情報がない場合は残量不明です。画像出力とテストは架空データのみを使います。
 
-認証表示はCLIが返す保存済み認証の分類と再ログイン期限を使います。不明な場合は
+期間の見出しには、同じペースが続く場合の「上限目安 ~1h」を表示できます。
+CLIの予測を各アカウントの応答受信時刻から経過した時間で補正し、ほかのアカウントの取得中に
+経過した時間も差し引きます。UI側で別の予測式や保存履歴から計算しません。
+応答時刻が不明・未来・全体の結果時刻より後の場合、キャッシュの再表示、古い予測や過ぎた予測、連続性が不明な結果では
+数値を出しません。応答受信時刻は提供元の測定時刻を保証しません。
+100%では曜日付きのリセット表示を優先し、目安の時間が過ぎても100%へ変更しません。
+
+自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。
+実行中のセッションの認証は確かめません。認証の分類と再ログイン期限も含まれないため不明と表示します。
+手動取得の認証表示はCLIが返す保存済み認証の分類と再ログイン期限を使います。不明な場合は
 不明と表示し、実際に使われている認証が正常であるとはみなしません。
 管理情報も明示的な手動取得で、`kae ls pin --json`、
 `kae ls <tool> --places-only --json`、`kae ls kae --json`を使います。
@@ -187,8 +293,8 @@ CLIの通常の使用量キャッシュ更新や通信は発生しえます。�
 場所専用の取得には`--places-only`に対応するCLIが必要です。
 一部の取得に失敗しても成功した情報は残し、取得元・対象・取得時刻とともに
 取得不能や部分的な結果を表示します。生の診断文は表示・保存しません。
-設定値・サブエージェントの定義内容・独立モードの切替・固定の変更・履歴の収集・
-予測・ACP接続は、この試作には含みません。
+設定値・サブエージェントの定義内容・独立モードの切替・固定の変更・履歴のグラフ・
+ACP接続は、この試作には含みません。
 
 ### グローバルの共有モード切替
 
@@ -210,6 +316,12 @@ CLI のアカウント一覧を取得し、Claude または Codex のアカウ�
 単なる確認の省略ではありません。対象や方針を変えると、計画を再取得する必要があります。
 計画は参考情報で、予約や完全な事前検査の保証ではありません。
 
+実行前に、このアプリの計測だけを一時停止し、子プロセスの終了を確認します。
+保存済みの計測設定は変えません。停止待ちと実行中は情報取得・デモへの切替・計測の操作・
+新たな計画や実行を無効にし、古い世代の結果は捨てます。成功・失敗・結果不明のいずれでも、
+計測が有効でアプリが開いていれば一度だけ再開し、予測のための観測を新しく集めます。
+別に起動した計測は操作しません。
+
 切替は同時に一件だけ実行します。画面を閉じたり隠したり、別のアカウントを参照しても
 実行を中止したり対象を変えたりしません。実行中はデモへの切替を無効にします。
 通常の終了要求は実行中は受け付けず、管理画面に状態を表示します。完了後に改めて
@@ -220,6 +332,7 @@ CLI のアカウント一覧を取得し、Claude または Codex のアカウ�
 
 認証情報の適用結果と、常駐クライアントの結果は別に表示します。再起動の失敗は
 CLI が報告した適用の成功を取り消すものではなく、成功も全セッションの切替を示しません。
-結果は元の対象・方針を保持します。アカウントや認証状態の表示は自動で書き換えず、
-「CLI から取得」で再確認します。架空データのテストや画像出力は、実アカウントの切替や
+結果は元の対象・方針を保持します。選択・全体のモード・保存済み認証は不明に戻し、
+新しい観測までは使用率を古い記録として残し、数値の予測は隠します。
+計測結果は選択とモードを確認し、保存済み認証は「CLI から取得」で再確認します。架空データのテストや画像出力は、実アカウントの切替や
 再起動を検証したものではありません。

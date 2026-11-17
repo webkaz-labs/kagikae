@@ -119,22 +119,28 @@ separate from headless rendering and unit tests.
 
 ### Native management sequence
 
-The [prototype README](../prototypes/quota-desktop/README.md) owns the current
-read-only account, binding and place views. Continue with explicit account-switch
-planning: first a global/shared operation, with target, scope, effects and a
-per-operation restart choice before execution. Global isolated switching needs
+The [prototype README](../prototypes/quota-desktop/README.md) owns account, binding
+and place views, resident collection and explicit global/shared switching.
+Switch plans show target, scope, effects and a per-operation restart choice before
+execution. Global isolated switching needs
 its own mode projection; directory pin changes need a machine-readable
 plan/result contract before native mutation integration.
 
-Usage history/forecasting and agent activity remain independent slices. Wire the
-native lifecycle to one [CLI collector](CLI.md#kae-quota-semantics): consume its
-selection and conditional forecast states, stop and await it before clearing,
-and expose collection/history controls. Compare the endpoint estimator against
+Usage history/forecasting and agent activity remain independent slices. The native
+lifecycle delegates to one [CLI collector](CLI.md#kae-quota-semantics); its
+[collection and switch contracts](../prototypes/quota-desktop/DESIGN.md) govern
+temporary suspension, exit confirmation and stale-result rejection. Compare the endpoint estimator against
 actual usage before treating its initial thresholds as settled; synthetic
 fixtures do not establish operational accuracy. Keep cache replay, unknown local
 timing and unavailable continuity distinct from new client responses. Native
 connection and live-provider validation remain separate from the CLI's fake
-clock/HTTP checks. Actual agent connections need their own defined scope. ACP
+clock/HTTP checks.
+
+Next, evaluate saved-credential expiry visibility during collection using the
+existing offline classifier. Keep its observation independent of usage success,
+retain unknown deadlines and coordinate the strict native stream consumer before
+adding producer fields. This is separate from observing a running session.
+Actual agent connections need their own defined scope. ACP
 context usage is not subscription capacity, and an active account record is not evidence of a running
 session's login. The policy decisions are recorded in the approval sections below.
 

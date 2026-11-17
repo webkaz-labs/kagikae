@@ -35,13 +35,20 @@ thread; visible windows update through `Window.Update`.
 
 Acceptance checks:
 
-- Default view is visibly labelled synthetic; manual CLI readings keep the
-  per-reading local/cache source and observation age.
+- Without an explicit CLI binary, the view is visibly labelled synthetic.
+  With one, retain that label until a valid watch snapshot or manual reading
+  arrives. Manual CLI readings keep the per-reading local/cache source and
+  observation age; watch details distinguish client-response provenance from
+  cache replay or unknown timing.
 - Each window has its own used percentage and reset information. Windows below
   100% have a progress bar; reached-limit windows replace the bar with a labelled
   reset countdown and local weekday/time at the same text size on one line.
   Other reset countdowns also include the local weekday. Full dates and time
   zones remain in the tooltip and accessibility description.
+  A numeric forecast belongs in the existing duration header, for example
+  `5h · Limit ~1h` / `5h · 上限目安 ~1h`, rather than a separate list row.
+  At 100%, retain the reset presentation. An elapsed ETA never becomes a
+  fabricated 100% reading.
   Values are never summed or used to rank accounts. Unknown window lengths use
   their supplied duration. No reading is an explicit unknown state.
 - Account rows include compact meters for every available window, with its
@@ -69,7 +76,9 @@ Acceptance checks:
   indicator. The theme choices live in the settings menu.
 - The recorded global account has an accent dot and a visible Active (global)
   label, independent of the account selected for inspection. This indicator is
-  not a directory binding or evidence of a running session's login.
+  not a directory binding or evidence of a running session's login. Watch
+  snapshots distinguish the shared recorded selection from global isolated
+  selection; unknown selection/mode stays explicitly unknown.
 - Expanding an account adds source and reading age without repeating large usage
   meters. The management action opens a normal window for the selected account,
   global recorded selection, directory bindings, tool places and kae locations.
@@ -77,7 +86,10 @@ Acceptance checks:
 - Authentication badges consume the CLI's snapshot `credential`/`relogin_by`
   classification. Missing classification means unknown; it does not establish
   healthy authentication. Usage reset, access-token renewal and re-login deadline
-  are separate facts. Live-store checks are outside this initial projection.
+  are separate facts. Watch snapshots carry no such classification, so they
+  replace any prior manual authentication projection with unknown rather than
+  carrying health across a possible credential change. Live-store checks are
+  outside this projection.
 - Management uses explicit manual read-only CLI requests. Account/row selection,
   opening settings or opening a management window does not start collection.
   Select an absolute project path explicitly before resolving project places;
@@ -90,10 +102,10 @@ Acceptance checks:
   context and observation time; a late result cannot replace another selected
   account/project or become live data after switching to the demo.
 - Synthetic management and authentication examples stay explicitly labelled and
-  never fill missing live readings. Manual account/management reads and explicit
-  switching are separate operations. Definition contents, settings values,
-  isolated switching, binding mutation, history collection, forecasts and ACP
-  connections are outside this slice.
+  never fill missing live readings. Manual reads, explicit switching and resident
+  collection are separate operations. Definition contents, upstream settings
+  values, isolated switching, binding mutation, history charts and ACP
+  connections are outside this prototype. Collection controls are app settings.
 - The default panel is approximately 450×500 DIPs. EN/JA light/dark screenshots
   keep the account list and independent window meters readable at that size.
   Selection expands inline evidence; Back and Escape collapse it and restore
@@ -101,9 +113,14 @@ Acceptance checks:
   locations without growing the compact panel. Larger text remains reachable by scrolling. High
   contrast, a custom accent and 1.5× text scale are exercised with the native
   tester; actual OS assistive technology remains a desktop acceptance check.
-- Startup creates a tray icon without opening a panel or reading the CLI. The
+- Startup creates a tray icon without opening a panel. Demo startup does not
+  read the CLI or collection preference. An explicit CLI binary starts the owned
+  watch after readiness unless the saved collection choice is stopped. The
   icon opens the anchored native flyout; dismissal hides it and leaves the app
-  resident. The tray menu provides Open and Quit. An explicit `--window` mode
+  resident without stopping an enabled collector. Closing the management window
+  also leaves collection independent of window visibility. Quit stops the owned watch and waits for exit;
+  settings deletion also waits before clear and prevents a concurrent restart.
+  The tray menu provides Open and Quit. An explicit `--window` mode
   provides an ordinary preview window. No login-item installation is included.
   Check the actual tray click, outside-click dismissal, reopen and Quit on the
   desktop; headless renders cannot establish this lifecycle.
@@ -114,9 +131,50 @@ Acceptance checks:
   interface. A failed initial manual CLI read retains the labelled synthetic
   accounts rather than relabelling them as live.
 
-The overview uses a minute display timer, not automatic data collection.
-The module's README owns commands and operational limits. The next slices follow
+The minute display timer updates ages/countdowns while the panel is visible;
+the separate resident CLI watch supplies data. The module's README owns commands,
+preference storage and operational limits. The next slices follow
 [the native management sequence](../../docs/ROADMAP.md#native-management-sequence).
+
+## Collection and forecasts
+
+The collection policy is recorded in [Approval — native forecast collection policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-forecast-collection-policy-2026-11-17).
+The app owns one fixed `kae quota watch --json` child and consumes its versioned
+snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
+bounded local history and estimation under [kae quota Semantics](../../docs/CLI.md#kae-quota-semantics).
+The desktop keeps only the current projection; it does not load history or call
+providers directly. Cache replay and a file timestamp change alone are not new
+response evidence. Client-response provenance does not prove a new internal
+provider measurement or a running session's authentication.
+
+The estimator and its unavailable states are shared with the CLI rather than
+duplicated in the UI. The header ages a numeric `seconds_to_limit` from the
+account's `usage.observation.at` client-response time, including time spent
+collecting later accounts before the snapshot. It does so only while collecting,
+with recent `remote_response` / `client_response` evidence, a matching future
+reset and a positive ETA before that reset. Missing or future timing, a response
+after its snapshot, cache replay, observations/snapshots at least fifteen minutes
+old, an elapsed ETA or unavailable reset continuity hide the numeric label.
+Details explain the same-pace condition, CLI unavailable state and client response
+time.
+Restarting watch requires fresh warmup; saved history is not continuity proof.
+
+Settings shows collection status, cadence/retention and the conditional-pace
+limit, with stop, resume and stop-and-delete actions. Stop requests termination
+and waits for the owned child. Delete serializes exit confirmation before the
+fixed `kae quota clear --yes --json` and leaves collection stopped; failure stays
+visible. The saved boolean is separate from CLI history. A preference load
+failure leaves collection stopped; a save failure warns that persistence is
+uncertain. Switching to the synthetic demo pauses collection without changing
+that saved choice and rejects queued old-watch results. An unsupported CLI or
+invalid stream marks collection unavailable while preserving manual Read CLI;
+retained watch data is stale and carries no numeric ETA.
+
+Desktop acceptance must exercise the built app with an inert CLI fixture:
+startup without a panel, hide/reopen, stop/resume across restart, delayed stop
+before clear, clear failure, unsupported watch with manual reads, and Quit while
+results are pending. In-memory views and synthetic renders cannot establish
+those native lifecycle behaviors or live-provider forecast accuracy.
 
 ## Explicit global shared switching
 
@@ -146,6 +204,17 @@ the preview. A preview is advisory, not a reservation or a guarantee of complete
 preflight; the CLI resolves and validates again at execution. Failed or timed-out
 previews enable a new preview, never Apply.
 
+Apply temporarily pauses only the app-owned watch and waits for its actual child
+exit before invoking the CLI. The saved collection choice is preserved. During
+the drain and execution, source changes, manual reads, collection controls,
+previews and further Apply requests are blocked. Existing account/management
+reads and previews are cancelled; old watch snapshots and terminal events cannot
+revive the previous generation. After any terminal outcome, one watch resumes
+if collection remains enabled and the app has not closed. This starts fresh
+forecast warmup; independently started watchers remain outside this boundary.
+Close waits for owned watch/collection IO, never for the unbounded Apply worker
+or a main-thread result callback.
+
 The app owns one in-flight execution. Closing/hiding views or selecting another
 account does not cancel or retarget it; Demo source changes are disabled while it
 runs. Ordinary Quit is blocked during execution and opens management status; the
@@ -160,20 +229,18 @@ there is no automatic retry.
 The UI shows the CLI's credential result separately from each resident result.
 Restart failure, pending status or lack of verification does not undo a reported
 credential application, and success does not establish that every running session
-changed. Results retain the original target/policy. Previously read account and
-authentication badges are not optimistically rewritten; a manual account read
-confirms the current CLI record. In-memory/fake tests and renders do not establish
+changed. Results retain the original target/policy. Previous selection, global
+mode and saved authentication become unknown at Apply;
+usage remains stale without numerical forecasts until a new observation. The
+requested target is never assigned optimistically. A fresh watch snapshot can
+confirm selection/mode but does not classify authentication; manual account reads
+confirm the CLI's saved credential classification. In-memory/fake tests and
+renders do not establish
 real-account switching or restart behavior; those are separate acceptance concerns.
 
 ## Subsequent management
 
-The collection policy is recorded in [Approval — native forecast collection policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-forecast-collection-policy-2026-11-17).
-The collector respects CLI cache/backoff and does not count rereading a cache or
-a file timestamp change alone as a fresh measurement. Per-account/window
-attribution and reset continuity must be established before estimation;
-unavailable provenance produces no estimate. The estimator and its unavailable
-states are shared with the CLI rather than duplicated in the UI. This collection
-extension is not part of the current slice.
+Resident collection and forecast controls follow [Collection and forecasts](#collection-and-forecasts).
 
 The activity priority is recorded in [Approval — existing session visibility priority (2026-11-17)](../../docs/ROADMAP.md#approval--existing-session-visibility-priority-2026-11-17).
 Connection provenance and session/account association remain explicit; an active

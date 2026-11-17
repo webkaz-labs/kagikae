@@ -34,6 +34,7 @@ func inventoryKeys(rows []Account) []string {
 func (a *App) replaceOverview(rows []Account) {
 	invalid := a.historyInvalid || !a.live || !slices.Equal(inventoryKeys(a.Accounts), inventoryKeys(rows))
 	lost := false
+	now := a.Now()
 	for i, row := range rows {
 		if a.previousOverview != nil && row.Usage != nil {
 			for _, record := range a.previousOverview.Records {
@@ -49,6 +50,15 @@ func (a *App) replaceOverview(rows []Account) {
 			if row.key() == old.key() {
 				if old.Usage != nil && len(old.Usage.Windows) > 0 && (row.Usage == nil || len(row.Usage.Windows) == 0) {
 					lost = true
+				}
+				if row.Usage != nil {
+					for _, previous := range pastWindows(old, now) {
+						if !slices.ContainsFunc(row.Usage.Windows, func(w Window) bool {
+							return windowKey(w.ID, w.Minutes) == windowKey(previous.ID, previous.Minutes) && w.ResetsAt.Equal(previous.ResetsAt)
+						}) {
+							lost = true
+						}
+					}
 				}
 				if old.Usage != nil && row.Usage != nil && old.Usage.Source != row.Usage.Source {
 					invalid = true

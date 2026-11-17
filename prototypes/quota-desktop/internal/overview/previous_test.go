@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -212,6 +213,72 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				}
 			}
 			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-details", tt.Image())
+		})
+	}
+}
+
+func TestPreviousOverviewRetainsLostHistoricalPeriod(t *testing.T) {
+	for _, tc := range []struct {
+		name, change string
+		retain       bool
+	}{
+		{"expired-five_hour91-seven_day35-to-seven_day36", "removed", true},
+		{"same-ID-new-reset", "rollover", true},
+		{"same-period-preserved", "same", false},
+		{"normalized-window-key", "normalized", false},
+		{"source-invalidates-partial-loss", "source", false},
+		{"credential-invalidates-partial-loss", "credential", false},
+		{"inventory-invalidates-partial-loss", "inventory", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.live = true
+			a.accountObservedAt = testNow
+			original := &Reading{Source: "cache", ObservedAt: testNow.Add(-time.Minute), Windows: []Window{
+				{ID: "five_hour", Minutes: 300, Used: 91, ResetsAt: testNow.Add(-time.Second)},
+				{ID: "seven_day", Minutes: 10080, Used: 35, ResetsAt: testNow.Add(time.Hour)},
+			}}
+			a.Accounts = []Account{{Tool: "codex", Name: "main", Active: true, Credential: "ok", Usage: original}}
+			next := Account{Tool: "codex", Name: "main", Usage: &Reading{Source: "cache", ObservedAt: testNow, Windows: []Window{
+				{ID: "seven_day", Minutes: 10080, Used: 36, ResetsAt: testNow.Add(time.Hour)},
+			}}}
+			switch tc.change {
+			case "rollover":
+				next.Usage.Windows = append(next.Usage.Windows, Window{ID: "five_hour", Minutes: 300, Used: 2, ResetsAt: testNow.Add(5 * time.Hour)})
+			case "same", "normalized":
+				w := original.Windows[0]
+				if tc.change == "normalized" {
+					w.Minutes = 0
+				}
+				next.Usage.Windows = append(next.Usage.Windows, w)
+			case "source":
+				next.Usage.Source = "local"
+			case "credential":
+				next.QuotaState = "credential_changed"
+			case "inventory":
+				next.Name = "side"
+			}
+			wantCurrent := append([]Window(nil), next.Usage.Windows...)
+			a.replaceOverview([]Account{next})
+			if (a.previousOverview != nil) != tc.retain {
+				t.Fatalf("historical retention = %t, want %t", a.previousOverview != nil, tc.retain)
+			}
+			if !slices.Equal(a.Accounts[0].Usage.Windows, wantCurrent) {
+				t.Fatal("old historical window was joined into current Usage")
+			}
+			if tc.retain {
+				if a.previousOpen || len(a.previousOverview.Records) != 1 {
+					t.Fatal("historical snapshot not independent and collapsed")
+				}
+				record := a.previousOverview.Records[0]
+				if record.Source != "cache" || !record.ObservedAt.Equal(testNow.Add(-time.Minute)) || len(record.Windows) != 2 || record.Windows[0].Used != 91 || record.Windows[1].Used != 35 {
+					t.Fatal("original five_hour91/seven_day35 period evidence changed", record)
+				}
+				original.Windows[0].Used = 12
+				if record.Windows[0].Used != 91 {
+					t.Fatal("retained historical period aliases current source")
+				}
+			}
 		})
 	}
 }

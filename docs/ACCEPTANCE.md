@@ -128,8 +128,8 @@ Apply ran.
 
 ### Compact management and credential dates (2026-11-18)
 
-An isolated comparison used 20 fictional bindings, English and Japanese, text
-scale 1.5 and window widths 360, 450 and 820 DIP. Reaching settings took 20–32
+The management change adopted as `c1764d6` was compared with 20 fictional
+bindings, English and Japanese, text scale 1.5 and widths 360, 450 and 820 DIP. Reaching settings took 20–32
 scrolls of 250 DIP with expanded bindings and 2–5 with the collapsed disclosure.
 In the native inert journey, selecting the twentieth binding collapsed the
 section, brought the explicit read action into view and focused it. The fixture
@@ -138,8 +138,8 @@ existing account, binding and place reads for the chosen directory. Previous
 results retained their original scope until the replacement read. The window
 closed normally. This does not verify VoiceOver or real filesystem/credential IO.
 
-For saved-credential deadlines, a separate date line increased tested row heights
-by 17–21 pixels. Putting the date inside the existing re-login badge retained the
+For saved-credential deadlines, the comparison behind `4344ebd` found that a
+separate date line increased some tested row heights by 17–21 pixels. Putting the date inside the existing re-login badge retained the
 baseline row heights across 24 fixture conditions. The visible date depends on
 the supplied expiring classification and recorded deadline; full local timestamp,
 offset and saved-account scope remain in accessibility metadata and details.
@@ -298,6 +298,11 @@ source text, expected outcomes and helper inputs frozen before each one-time run
 | Exact UTF-8 substring heading | 4/6 | 2/4 | 2/4 |
 | Literal first-sentence baseline | 3/6 | 2/4 | 1/4 |
 
+The unadopted schema-4 and schema-5 candidates are bound by their frozen-input
+manifest SHA-256 values, respectively:
+`4a9aa9f9d899401b9f8517cf25ed788bfb14cf12587a48e09e4da667f4c3b4f9`
+and `1da837bc56012b3ca170efb1b20a5d8756c88ab6c8487cb3baa3b04ff0ce3624`.
+
 These are the trials' common content/specificity checks, not a general accuracy
 estimate. The extractive candidate attempted all 14 cases without execution or
 availability failure. Its guard rejected one non-substring proposal, but accepted
@@ -305,7 +310,10 @@ literal vague phrases in the deliberately underspecified cases. Safe rejection
 and protocol validity do not establish a useful heading. Neither candidate was
 adopted, and no real report text was acquired or sent to a model.
 
-The resident activity-entry candidate passed repository checks, native race
+The uncommitted resident activity-entry candidate based on `ed05205`, bound by
+source-manifest SHA-256
+`56bdc0f44d46a5651d57a242258ebe878980a6f0c607ea9136bd3d2c8035186a`,
+passed repository checks, native race
 tests, build and vet, with no blocking static correctness or quality findings.
 Actual route acceptance remains pending: computer use returned `cgWindowNotFound`
 for the candidate and an older known-working inert control under reused app IDs.

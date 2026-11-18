@@ -468,6 +468,11 @@ in-flight production-file closure, all Apply boundaries or pixel anchoring.
 The schema-count preflight with patch SHA-256
 `c4b96f91ed20a2803352394f6f652a0d046bd271384a86a24fa9620d84eb1a40`
 remains unlaunched.
+The remaining integrated check pairs an in-flight inert read with standard
+application Hide on the resident route, then verifies cancellation/drain without
+UI publication, retained-data clearing and fresh reopen. The
+[historical finding](#native-activity-preview-and-current-session-preflight)
+explains why the separate observations do not close that check.
 
 Two extracted publisher diagnostics completed their state callbacks without an
 immediate ready View at particular idle checkpoints; exposure was unmeasured.
@@ -483,8 +488,10 @@ Signed native SHA-256 was
 The old resident and its watcher were absent before startup. A subsequent process
 snapshot found one resident and one owned watcher, with empty startup stderr and
 no tray-fallback diagnostic. The windowless resident could not be acquired by
-computer use; this is not visual tray acceptance. Actual account switching,
-continuous activity updates and real progress-comment display remain separate.
+computer use; this is not visual tray acceptance. This launch did not exercise
+account switching or continuous activity updates. It did not display real
+progress comments; the [saved-event content restrictions](SECURITY.md#current-codex-saved-event-trial)
+remain in place.
 
 ### Claude session-list source preflight (2026-11-18)
 

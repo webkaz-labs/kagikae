@@ -255,8 +255,8 @@ Accept single-window ownership, return focus, hide/close disposal, fresh reopen
 and the Apply read guard with inert native interactions before resident rollout.
 This entry work does not activate a model or change the recorded source decisions.
 
-Before further actual saved-source trials, close the native application-Hide
-lifetime gap recorded in the
+Before further actual saved-source trials, complete the integrated native Hide
+check distinguished from the separate observations in the
 [retained timeline evidence](ACCEPTANCE.md#retained-current-record-timeline-integration-2026-11-18).
 Cover the standard macOS Hide command as well as explicit window hiding with an
 inert delayed reader: cancellation, source drain, retained-data disposal and fresh

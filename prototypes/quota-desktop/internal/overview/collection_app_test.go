@@ -242,6 +242,10 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 		{"demo", "No numerical estimate while collection is inactive", "計測していないため数値の予測は表示しません"},
 		{"loading", "Refreshing readings; no numerical estimate", "記録を更新中のため数値の予測は表示しません"},
 		{"failed", "Reading failed; no numerical estimate", "記録の取得に失敗したため数値の予測は表示しません"},
+		{"pending", "Refreshing readings; no numerical estimate", "記録を更新中のため数値の予測は表示しません"},
+		{"request_failed", "Reading failed; no numerical estimate", "記録の取得に失敗したため数値の予測は表示しません"},
+		{"cache_replay", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
+		{"unavailable", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"cache", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"stale", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"future", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
@@ -270,6 +274,8 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 				a.loading = true
 			case "failed":
 				a.failed = true
+			case "request_failed", "unavailable", "cache_replay", "pending":
+				row.QuotaState = tc.name
 			case "cache":
 				row.Usage.Observation.Delivery = "cache_replay"
 			case "stale":
@@ -320,6 +326,7 @@ func TestQuotaEstimateAgesFromResponse(t *testing.T) {
 		// reset at t0+2h, produce a 30-second estimate at the t0 response.
 		{"elapsed-before-snapshot", 99, 30, time.Minute, time.Minute, ""},
 		{"positive-after-delayed-snapshot", 30, 3600, 2 * time.Minute, 3 * time.Minute, "Limit ~57m"},
+		{"older-than-ten-minutes", 30, 3600, 0, 11 * time.Minute, "Limit ~49m"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			snapshot, err := decodeQuota(quotaFixture(t))
@@ -328,6 +335,8 @@ func TestQuotaEstimateAgesFromResponse(t *testing.T) {
 			}
 			t0 := snapshot.ObservedAt
 			snapshot.ObservedAt = t0.Add(tc.snapshotDelay)
+			// A second period has already reset and cannot invalidate the five-hour response.
+			snapshot.Accounts[0].Usage.Windows = append(snapshot.Accounts[0].Usage.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 100, ResetsAt: t0})
 			snapshot.Accounts[0].Usage.Windows[0].Used = tc.used
 			snapshot.Accounts[0].Forecasts[0].SecondsToLimit = &tc.seconds
 			a := testApp()
@@ -453,6 +462,59 @@ func TestCollectionQuitDoesNotWaitForMainThreadPublisher(t *testing.T) {
 				t.Fatal("quit waited for main-thread callback")
 			}
 			close(release)
+		})
+	}
+}
+
+func TestQuotaRowUpdateEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name                         string
+		japanese, dark, highContrast bool
+		scale                        float32
+	}{{"en-light", false, false, false, 1}, {"ja-dark", true, true, false, 1}, {"ja-highcontrast-large", true, false, true, 1.5}} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.live, a.Japanese, a.collectionState = true, tc.japanese, "collecting"
+			a.Accounts = a.Accounts[:3]
+			for i, state := range []string{"pending", "request_failed", "cache_replay"} {
+				a.Accounts[i].QuotaState = state
+				a.Accounts[i].Usage.ObservedAt = testNow.Add(-time.Duration(i+1) * time.Hour)
+			}
+			tt := ui.NewTesterWith(a.View, 360, 640, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{HighContrast: tc.highContrast, TextScale: tc.scale}})
+			writeTestPNG(t, os.Getenv("KAE_QUOTA_STATE_RENDERS"), tc.name, tt.Image())
+			for i, key := range []string{"quotaRowPending", "quotaRowFailed", "quotaRowReplay"} {
+				row := a.Accounts[i]
+				label := row.Tool + " / " + row.Name
+				want := a.text(key) + " · " + a.text("quotaRowReadingTime") + " " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
+				node, ok := tt.AccessByRole(ui.RoleDisclosure, label)
+				if !ok || !strings.Contains(node.Description, want) || !tt.HasText(want) {
+					t.Fatalf("%s lacks its own update status and recording time: %q", label, node.Description)
+				}
+			}
+			a.Accounts[0].QuotaState = "sampled"
+			a.Accounts[0].Usage.ObservedAt = testNow
+			a.accountPartial = true
+			tt.Frame()
+			first := a.Accounts[0]
+			healthy, ok := tt.AccessByRole(ui.RoleDisclosure, first.Tool+" / "+first.Name)
+			if !ok || !strings.Contains(healthy.Description, testNow.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")) {
+				t.Fatal("fresh reading lacks its original recording time", healthy)
+			}
+			if update := a.quotaRowUpdate(first, testNow); update != "" || !tt.HasText(a.text("partial")) {
+				t.Fatalf("aggregate warning became a row outcome: %q", update)
+			}
+			a.loading = true
+			if !strings.HasPrefix(a.quotaRowUpdate(first, testNow), a.text("quotaRowRefreshing")) {
+				t.Fatal("retained reading lacks the ongoing overview refresh context")
+			}
+			a.loading, a.failed = false, true
+			if !strings.HasPrefix(a.quotaRowUpdate(first, testNow), a.text("quotaRowRefreshFailed")) || !strings.HasPrefix(a.quotaRowUpdate(a.Accounts[1], testNow), a.text("quotaRowFailed")) {
+				t.Fatal("overview and account request failures lost their distinct scopes")
+			}
+			a.Accounts[1].Usage = nil
+			if update := a.quotaRowUpdate(a.Accounts[1], testNow); update != a.text("quotaRowFailed") {
+				t.Fatalf("missing reading acquired an observation time: %q", update)
+			}
 		})
 	}
 }

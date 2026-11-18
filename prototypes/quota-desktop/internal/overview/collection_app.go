@@ -190,7 +190,7 @@ func (a *App) quotaStopped() bool {
 // numericForecast only ages the CLI's conditional ETA; it never derives pace
 // from readings or turns an elapsed estimate into a current 100% observation.
 func (a *App) numericForecast(row Account, w Window, now time.Time) string {
-	if !a.live || w.Used >= 100 || a.loading || a.failed || a.collectionState != "collecting" || row.Usage == nil || row.Usage.Observation == nil {
+	if !a.live || w.Used >= 100 || a.loading || a.failed || a.collectionState != "collecting" || row.QuotaState != "sampled" || row.Usage == nil || row.Usage.Observation == nil {
 		return ""
 	}
 	o := row.Usage.Observation
@@ -235,9 +235,9 @@ func (a *App) forecastExplanation(row Account, w Window, now time.Time) string {
 				switch {
 				case !a.live || a.collectionState != "collecting":
 					state = "not_collecting"
-				case a.loading:
+				case a.loading || row.QuotaState == "pending":
 					state = "refreshing"
-				case a.failed:
+				case a.failed || row.QuotaState == "request_failed":
 					state = "read_failed"
 				}
 			}

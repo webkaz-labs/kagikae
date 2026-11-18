@@ -8,7 +8,41 @@ import (
 )
 
 func (a *App) readingStale(row Account, now time.Time) bool {
-	return stale(row, now) || a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.loading || a.failed || (row.QuotaState != "" && a.quotaStopped())
+	return row.QuotaState == "request_failed" || row.QuotaState == "unavailable" || row.QuotaState == "pending" || stale(row, now) || a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.loading || a.failed || (row.QuotaState != "" && a.quotaStopped())
+}
+
+// Use the reading's own time. Snapshot publication and client response times
+// describe different events, especially when a collector replays a cache.
+func (a *App) quotaRowUpdate(row Account, now time.Time) string {
+	if !a.live {
+		return ""
+	}
+	var state string
+	switch {
+	case row.QuotaState == "pending" && !a.failed && !a.loading && (a.collectionState == "starting" || a.collectionState == "collecting"):
+		state = a.text("quotaRowPending")
+	case row.QuotaState == "request_failed":
+		state = a.text("quotaRowFailed")
+	case row.QuotaState == "unavailable":
+		state = a.text("quotaRowUnavailable")
+	case row.QuotaState == "cache_replay":
+		state = a.text("quotaRowReplay")
+	case a.loading:
+		state = a.text("quotaRowRefreshing")
+	case a.failed:
+		state = a.text("quotaRowRefreshFailed")
+	default:
+		if !a.readingStale(row, now) || len(currentWindows(row, now)) == 0 {
+			return ""
+		}
+	}
+	if row.Usage == nil || row.Usage.ObservedAt.IsZero() {
+		return state
+	}
+	if state != "" {
+		state += " · "
+	}
+	return state + a.text("quotaRowReadingTime") + " " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
 }
 
 func meterColor(c *ui.Context, w Window, old bool) ui.Color {

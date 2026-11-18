@@ -205,6 +205,10 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 		nameWidth = 64
 	}
 	description := row.Tool + " · " + a.summary(row, now)
+	update := a.quotaRowUpdate(row, now)
+	if update != "" {
+		description += " · " + update
+	}
 	if globalMarked(row) {
 		if row.GlobalMode == "" {
 			description += " · " + a.text("globalRecorded") + " / " + a.text("active")
@@ -236,6 +240,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 		description += " · " + previous
 	} else if len(currentWindows(row, now)) == 0 {
 		description += " · " + a.text("unknown")
+	} else if a.live && !row.Usage.ObservedAt.IsZero() && update == "" {
+		description += " · " + a.text("quotaRowReadingTime") + " " + row.Usage.ObservedAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
 	}
 	expanded := a.detailOpen && rowKey == a.selected
 	container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
@@ -271,7 +277,12 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 						ui.Text(c, a.activeLabel(row)).FillWidth().FontSize(t.Rem(.7)).Description(a.text("active"))
 					}
 				})
-				ui.Column(c).Grow(1).Children(func() { a.accountMeters(c, row, now) })
+				ui.Column(c).Grow(1).Children(func() {
+					a.accountMeters(c, row, now)
+					if update != "" {
+						ui.Text(c, update).FillWidth().FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+					}
+				})
 			})
 		})
 		if quickEligible {
@@ -348,7 +359,11 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 				ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				ageLabel := ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				if !row.Usage.ObservedAt.IsZero() {
+					instant := row.Usage.ObservedAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
+					ageLabel.Tooltip(instant).Description(instant)
+				}
 				if a.readingStale(*row, now) {
 					ui.Text(c, a.text("stale")).Bold().FontSize(t.Rem(.8)).TextColor(t.Warning)
 				}

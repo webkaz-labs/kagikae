@@ -115,9 +115,16 @@ func (a *App) openClaudeTimeline() {
 		a.closeClaudeTimeline()
 		a.managementFocusTarget = "claude-timeline"
 	}}
-	a.claudeTimeline.setScenario("claude-state")
+	a.claudeTimeline.setClaudeManagementScenario("claude-saved")
 	a.claudeTimeline.focusTarget = "activity-tool"
 	a.claudeTimelineOpen = true
+}
+
+func (a *ActivityPreview) setClaudeManagementScenario(scenario string) {
+	a.setScenario(scenario)
+	if scenario == "claude-saved" {
+		delete(a.expanded, a.selectedSession)
+	}
 }
 
 func (a *App) closeClaudeTimeline() {

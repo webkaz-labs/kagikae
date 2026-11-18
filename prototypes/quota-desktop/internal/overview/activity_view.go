@@ -61,6 +61,17 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					}
 				}
 			})
+			if a.returnToTool != nil && a.selected == nil {
+				scenarios := [...]string{"claude-saved", "claude-state"}
+				selected := 0
+				if a.scenario == scenarios[1] {
+					selected = 1
+				}
+				if ui.Tabs(c.Key("activity-claude-tabs"), &selected, a.text("Saved work", "保存作業"), a.text("Process observations", "プロセスの観測")).Changed() {
+					a.setClaudeManagementScenario(scenarios[selected])
+					a.focusTarget = ""
+				}
+			}
 			if a.current != nil {
 				source := a.text("Saved records from the app's launching Codex session", "アプリを起動した Codex セッションの保存記録")
 				if a.ReturnOverview != nil {
@@ -79,7 +90,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 						caption = a.text("Saved tool calls and responses", "保存されたツールの呼び出しと応答")
 					}
 					ui.Text(c, caption).Grow(1).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
-					actionButton(c.Key("activity-topic"), "refresh", a.text("AI task label", "AI 作業名"), true).FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicRequest == nil || a.topicBusy() || a.closed).Description(a.text("Generate a topic for the selected fictional session. Execution status stays separate.", "選択した架空セッションの作業名を生成します。実行状態は別に表示します。")).OnClick(a.requestTopic)
+					if a.returnToTool == nil {
+						actionButton(c.Key("activity-topic"), "refresh", a.text("AI task label", "AI 作業名"), true).FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicRequest == nil || a.topicBusy() || a.closed).Description(a.text("Generate a topic for the selected fictional session. Execution status stays separate.", "選択した架空セッションの作業名を生成します。実行状態は別に表示します。")).OnClick(a.requestTopic)
+					}
 				})
 			}
 		})
@@ -201,6 +214,13 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
 		last := a.latestActivityRow(p)
 		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).FillWidth().Padding(5, 0).Radius(t.Radius).Label(name+" / "+label).Description(description).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
 			ui.Row(c).FillWidth().Gap(5).Children(func() {
+				if a.returnToTool != nil {
+					angle := float32(180)
+					if a.expanded[ref] {
+						angle = -90
+					}
+					ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
+				}
 				if a.scenario == "claude-saved" && a.expanded[ref] {
 					ui.Text(c, label).FontSize(t.Rem(.74)).Grow(1)
 				} else {

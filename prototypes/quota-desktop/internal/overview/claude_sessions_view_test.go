@@ -55,9 +55,57 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 
 	const entry = "Claudeの架空タイムラインを開く"
 	const back = "ツールに戻る"
+	const savedTab = "保存作業"
+	const stateTab = "プロセスの観測"
+	const expand = "side-project / 入力検証 / 操作を開く"
+	const editLabel = "編集: internal/input.go"
+	const savedRow = "編集: internal/input.go / 応答あり"
 	renderDir := os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR")
 	writeTestPNG(t, renderDir, "claude-tool-with-timeline-ja", tt.Image())
 	if err := tt.Click(entry); err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"Claudeの保存作業記録・架空データ", "保存されたツールの呼び出しと応答", "コマンド", "実行失敗 1 件・観測に欠落"} {
+		if !tt.HasText(label) {
+			t.Fatalf("missing saved work label %q", label)
+		}
+	}
+	if !tt.Focused(back) || tt.HasText("現在のCodex") || tt.HasText("架空の例") || tt.HasText("AI 作業名") || tt.HasText("待機中") || tt.HasText(editLabel) {
+		t.Fatal("timeline opened with the wrong focus or source controls", tt.Texts())
+	}
+	if tab, ok := tt.AccessByRole(ui.RoleTab, savedTab); !ok || !tab.Selected {
+		t.Fatalf("saved work is not the accessible selection: %+v", tab)
+	}
+	card := demoClaudeSessionView()
+	savedRef := a.claudeTimeline.projections[0].Session.Ref
+	if savedRef.ID != card.Rows[0].ID || card.Rows[0].CWD != "/code/side-project" ||
+		!strings.Contains(claudeSavedExampleJSONL, `"file_path":"`+card.Rows[0].CWD+`/internal/input.go"`) {
+		t.Fatalf("saved and process fixtures disagree on the session: %+v %+v", savedRef, card.Rows[0])
+	}
+	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, expand); !ok || disclosure.Expanded {
+		t.Fatalf("saved work did not start collapsed: %+v", disclosure)
+	}
+	writeTestPNG(t, renderDir, "claude-management-saved-compact-ja", tt.Image())
+	if err := tt.Click(expand); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(editLabel) || !tt.HasText("ツールの実行失敗") {
+		t.Fatal("expanding saved work did not show the recorded actions", tt.Texts())
+	}
+	writeTestPNG(t, renderDir, "claude-management-saved-expanded-ja", tt.Image())
+
+	if err := tt.Click(savedRow); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("戻る") || !tt.HasText("session_id: "+savedRef.ID) ||
+		!tt.HasText("original_time: 2026-11-17T05:31:01Z") || !tt.HasText("observed_at: 2026-11-17T05:34:00Z") {
+		t.Fatal("saved detail lost its identity, focus or time provenance", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(savedRow) {
+		t.Fatal("Escape did not restore saved action focus")
+	}
+	if err := tt.Click(stateTab); err != nil {
 		t.Fatal(err)
 	}
 	for _, label := range []string{"タイムライン試作・架空データ", "実行中", "入力待ち", "待機中"} {
@@ -65,14 +113,16 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 			t.Fatalf("missing fictional timeline label %q", label)
 		}
 	}
-	if !tt.Focused(back) || tt.HasText("現在のCodex") || tt.HasText("架空の例") || tt.HasText("AI 作業名") {
-		t.Fatal("timeline opened with the wrong focus or source controls", tt.Texts())
+	if !tt.Focused(stateTab) || tt.HasText(editLabel) || tt.HasText("AI 作業名") {
+		t.Fatal("process observations retained saved work controls or lost focus", tt.Texts())
+	}
+	if tab, ok := tt.AccessByRole(ui.RoleTab, stateTab); !ok || !tab.Selected {
+		t.Fatalf("process observations are not the accessible selection: %+v", tab)
 	}
 
-	card := demoClaudeSessionView()
 	projection := a.claudeTimeline.projections[0]
 	latest := latestProjectedActivityRow(projection)
-	if projection.Session.Ref.ID != card.Rows[0].ID || !latest.ObservedAt.Equal(card.ObservedAt) || latest.Label != "待機中" || card.Rows[0].Status != "idle" {
+	if projection.Session.Ref.ID != savedRef.ID || !latest.ObservedAt.Equal(card.ObservedAt) || latest.Label != "待機中" || card.Rows[0].Status != "idle" {
 		t.Fatal("the timeline does not end at the latest observation shown in Tool")
 	}
 	writeTestPNG(t, renderDir, "claude-management-timeline-ja", tt.Image())
@@ -88,11 +138,21 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	if !tt.Focused(row) {
 		t.Fatal("Escape did not restore observation focus")
 	}
+	if err := tt.Click(stateTab); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyLeft)
+	if !tt.Focused(savedTab) || !tt.HasText("コマンド") || tt.HasText(editLabel) || tt.HasText("待機中") {
+		t.Fatal("switching back did not restore compact saved work", tt.Texts())
+	}
 	tt.Key(0, ui.KeyEscape)
 	if a.claudeTimelineOpen || !tt.Focused(entry) {
 		t.Fatal("Escape did not restore the Claude Tool entry")
 	}
 	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText("Claudeの保存作業記録・架空データ") || !tt.HasText("コマンド") || tt.HasText(editLabel) {
+		t.Fatal("keyboard re-entry did not open compact saved work")
+	}
 	if err := tt.Click(back); err != nil {
 		t.Fatal(err)
 	}
@@ -108,6 +168,7 @@ func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {
 	}{
 		{"close", (*App).CloseManagement},
 		{"switch feedback", (*App).ShowManagementOperation},
+		{"tool change", func(a *App) { a.setManagementTool("codex") }},
 		{"first CLI snapshot", func(a *App) { a.applyQuota(quotaSnapshot{}) }},
 	} {
 		t.Run(test.name, func(t *testing.T) {

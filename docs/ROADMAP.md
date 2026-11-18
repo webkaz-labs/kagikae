@@ -342,8 +342,12 @@ above.
 
 The separate [saved-work preflight](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
 uses a Herdr-reported session UUID to validate the bounded JSONL projection.
-The activity preview exposes this projection on fictional records. A live
-timeline still needs production selection, coverage and retention checks.
+The activity preview exposes this projection on fictional records. For a
+non-Herdr source, validate the full `sessionId` and the known launch root and
+project directory before opening the exact transcript. The [places-only tool
+listing](CLI.md#kae-ls-semantics) already resolves Claude's project session directory for
+its own effective launch context. A live timeline still needs production
+selection, coverage and retention checks.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 A Luna path needs an identified backend before activation.
 

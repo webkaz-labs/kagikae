@@ -532,9 +532,10 @@ Choose a fictional example from its menu, expand a session's actions, and open
 recorded metadata. Back and Escape restore the originating control. The Claude
 session example shows observed state changes for a fictional project. The Tool
 tab uses the same fixture format to show session type, process state, job state
-and waiting reason. Its fictional Claude session card opens the state timeline
-inside management. Back or Escape returns to the session card. Live Claude
-reads are unavailable in this prototype.
+and waiting reason. Its fictional Claude session card opens with the latest
+saved action inside management. Open the action history or switch to **Process
+observations** for the same session. Back or Escape returns to the session card.
+Live Claude reads are unavailable in this prototype.
 **Claude saved work records** projects fictional Claude JSONL into the timeline.
 The example distinguishes a recorded tool response from a verified exit code
 and can use the same manual Apple task-label helper.
@@ -566,8 +567,9 @@ startup and its existing session observers are separate.
 開けます。「戻る」と Escape は元の操作へフォーカスを戻します。
 「Claudeの状態観測」では架空のプロジェクトについて、観測した状態を時系列で確認できます。
 管理画面の「ツール」も同じ架空データ形式を使い、セッションの種別、プロセスとジョブの状態、
-待機理由を表示します。架空の Claude セッション欄から、管理ウィンドウ内でタイムラインを開けます。
-「戻る」または Escape でセッション欄に戻ります。実際の Claude セッションの取得は未接続です。
+待機理由を表示します。架空の Claude セッション欄からタイムラインを開くと、最新の保存作業が表示されます。
+操作の履歴を開いたり、同じセッションの「プロセスの観測」に切り替えたりできます。
+「ツールに戻る」または Escape でセッション欄に戻ります。実際の Claude セッションの取得は未接続です。
 「Claudeの保存作業記録」では、架空の Claude JSONL から操作を表示します。ツールの応答が
 記録されたことと、終了コードが確認できたことを区別します。作業名には同じ Apple ヘルパーを使えます。
 

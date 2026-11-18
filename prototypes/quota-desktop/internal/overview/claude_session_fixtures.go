@@ -7,7 +7,10 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudemetadata"
 )
 
-const demoClaudeSessionID = "session-main"
+const (
+	demoClaudeSessionID  = "19bd6470-1727-43e1-b58b-a0c1a1c563a1"
+	demoClaudeSessionCWD = "/code/side-project"
+)
 
 var demoClaudeProcessStates = [...]string{"busy", "waiting", "idle"}
 
@@ -19,7 +22,7 @@ func demoClaudeSessions(observedAt time.Time, status string) claudemetadata.Repo
 	startedAt := time.Date(2026, 11, 17, 4, 0, 0, 0, time.UTC).UnixMilli()
 	interactive := map[string]any{
 		"kind": "interactive", "sessionId": demoClaudeSessionID, "pid": 420, "startedAt": startedAt,
-		"cwd": "/code/side-project", "status": status, "name": "Fictional session",
+		"cwd": demoClaudeSessionCWD, "status": status, "name": "Fictional session",
 	}
 	if status == "waiting" {
 		interactive["waitingFor"] = "input needed"

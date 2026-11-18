@@ -331,10 +331,10 @@ Connection provenance and session/account association remain explicit; an active
 account or matching directory alone is not evidence of a session's login.
 The Claude Tool panel distinguishes fictional, empty, partial and unavailable
 session results and keeps process status and job lifecycle separate. In the
-fictional Tool view, the session card opens its state timeline in the same
-management window. Back returns to the card and restores the opening control's
-focus. The fictional timeline labels when process states were observed. State observations
-do not supply exact transition times or tool results.
+fictional Tool view, the session card opens the latest saved action in the same
+management window. The action history expands on demand. The process tab shows
+observations for the same session and labels the observation times. Back returns
+to the card and restores the opening control's focus.
 Supported integrations must establish what existing-session state they can
 observe before presenting it. Session context usage stays separate from
 subscription quota and credential health.

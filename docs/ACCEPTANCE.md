@@ -496,8 +496,8 @@ remain in place.
 ### Original progress display preparation (2026-11-18)
 
 The separate original-report candidate uses the existing guarded source and one
-manual read, with fixed lifecycle receipts. The parent repeated its focused race
-tests and all native-module tests with `mygo_noinspector`; both passed. Independent
+manual read, with fixed lifecycle receipts. The focused race tests passed again,
+as did all native-module tests run with `mygo_noinspector`. Independent
 correctness and quality reviews closed with no blocking findings for the signed
 executable SHA-256
 `a4c2fff31eedd24c1b9dd8d945471c0be318b8d22dd137e5bb956be4225e490d`.
@@ -505,17 +505,23 @@ The prior default Go build included an inspector that could copy report text;
 the reviewed package excludes that facility at compile time. These are synthetic
 and static checks, not a real report display observation.
 
-The integrated Hide prerequisite remains open. An isolated fixture-backed native
-run reached the production overview and current-record owner, completed its
+The integrated Hide prerequisite remains open. The following external harnesses
+use the `c89b105` runtime. An isolated fixture-backed native run, signed SHA-256
+`1381cca0d3389dc654bd0e3fa6dd681bf8a5bbddc78d62f308ed6e0182bf1bb2`,
+reached the production overview and current-record owner, completed its
 read, and applied the expected projection, but did not build a ready View before
 the deadline. Its application was inactive at the recorded milestones. An
-instrumented repeat with a computer-use acquisition attempt built the ready View
-and held the second read, then the native application Hide request returned with
+instrumented repeat, signed SHA-256
+`325a1be8ea8eb6fc9cc24219e8458e3b5dd78371a3e99247e67a9749ed444a90`,
+with a computer-use acquisition attempt built the ready View and held the second
+fixture result before it returned to the controller. The native application Hide
+request returned with
 no observed Hide or disposal. Ordinary Quit drained and cleared that owner. The
 computer-use attempt returned `cgWindowNotFound`. These observations do not
 establish the cause of missing activation or Hide, nor a production cleanup
-failure after a genuine Hide event. A subsequent run waited for the native
-activation event before opening an activity owner; that event did not arrive
+failure after a genuine Hide event. A subsequent run, signed SHA-256
+`33228119b6d168edd3183c9684e1d1c0f3a00bf508867ffac6a02572efd57ca4`,
+waited for the native activation event before opening an activity owner; that event did not arrive
 before the deadline, and no activity source was created. The complete
 Hide/reopen journey remains to be established. No SDK pacing or
 production publisher change is adopted from these comparisons.

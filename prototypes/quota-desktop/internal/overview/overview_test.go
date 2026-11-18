@@ -90,8 +90,8 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if !a.detailOpen || a.selected != "codex/side" || !tt.Focused("Back") {
 		t.Fatal("selection did not open focused detail")
 	}
-	if node, ok := tt.Access("codex / side"); !ok || !strings.Contains(node.Description, "5h 100%") || !tt.HasText("Source: remembered reading") {
-		t.Fatal("expanded account lost its usage value or source")
+	if node, ok := tt.Access("codex / side"); !ok || !node.Expanded || !strings.Contains(node.Description, "5h 100%") || !tt.HasText("Source: remembered reading") {
+		t.Fatal("account did not expose its expanded state, usage value, or source")
 	}
 	for _, test := range []struct {
 		name   string
@@ -114,8 +114,8 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if err := tt.Click("codex / side"); err != nil {
 		t.Fatal(err)
 	}
-	if a.detailOpen || !tt.Focused("codex / side") {
-		t.Fatal("second row click did not collapse and restore focus")
+	if node, ok := tt.Access("codex / side"); !ok || node.Expanded || a.detailOpen || !tt.Focused("codex / side") {
+		t.Fatal("second row click did not expose the collapsed state and restore focus")
 	}
 	tt.Key(0, ui.KeyEnter)
 	if !a.detailOpen || a.selected != "codex/side" {

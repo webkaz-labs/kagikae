@@ -237,12 +237,13 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	} else if len(currentWindows(row, now)) == 0 {
 		description += " · " + a.text("unknown")
 	}
+	expanded := a.detailOpen && rowKey == a.selected
 	container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
 	if rowKey == a.selected {
 		container.Background(t.SurfaceHover)
 	}
 	container.Children(func() {
-		ui.ButtonBase(c.Key("account:"+rowKey)).Label(row.Tool+" / "+row.Name).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).
+		ui.ButtonBase(c.Key("account:"+rowKey)).Label(row.Tool+" / "+row.Name).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
 			FocusBind(&a.focusTarget, "account:"+rowKey).Description(description).OnClick(func() { a.openDetail(rowKey) }).Children(func() {
 			ui.Row(c).FillWidth().Gap(t.Space(1.5)).Children(func() {
 				ui.Column(c).Width(nameWidth).Shrink(0).Gap(t.Space(.5)).Children(func() {
@@ -251,6 +252,11 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 							ui.Box(c).Size(5, 5).Radius(2.5).Background(t.Accent).AccessHidden(true)
 						}
 						ui.Text(c, row.Name).Grow(1).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
+						angle := float32(180)
+						if expanded {
+							angle = -90
+						}
+						ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
 					})
 					if badge := a.authBadge(row); badge != "" {
 						label := badge
@@ -286,7 +292,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 			})
 		}
 	})
-	if a.detailOpen && rowKey == a.selected {
+	if expanded {
 		a.detail(c, now)
 	}
 }
@@ -336,15 +342,17 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 			if row.Usage.Source == "local" {
 				source = "sourceLocal"
 			}
-			ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			age := a.text("ageUnknown")
 			if !row.Usage.ObservedAt.IsZero() {
 				age = a.text("age") + ": " + duration(now.Sub(row.Usage.ObservedAt))
 			}
-			ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			if a.readingStale(*row, now) {
-				ui.Text(c, a.text("stale")).FontSize(t.Rem(.8)).TextColor(t.Warning)
-			}
+			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+				ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				if a.readingStale(*row, now) {
+					ui.Text(c, a.text("stale")).Bold().FontSize(t.Rem(.8)).TextColor(t.Warning)
+				}
+			})
 		} else {
 			ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}

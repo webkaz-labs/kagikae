@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sync"
 	"unicode"
 
@@ -130,14 +131,16 @@ func newCurrentActivityWindow(japanese bool, width, height int, tr func(string, 
 	})
 	w.window.OnHide(w.close)
 	w.window.OnClosed(w.close)
-	// Native application Hide bypasses MyGo Window.OnHide.
-	var err error
-	w.offAppHide, err = apphide.Observe(w.close)
-	if err != nil {
-		w.close()
-		return w
+	if runtime.GOOS == "darwin" {
+		// Native application Hide bypasses MyGo Window.OnHide.
+		var err error
+		w.offAppHide, err = apphide.Observe(w.close)
+		if err != nil {
+			w.close()
+			return w
+		}
 	}
-	// Native window and hide observer precede caller capture and all source IO.
+	// Caller capture and source IO follow native window setup.
 	config := resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
 	source := currentactivity.New(config)
 	// The owner also closes a source whose queued StartCurrent never runs.

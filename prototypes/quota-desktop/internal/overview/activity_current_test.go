@@ -272,11 +272,16 @@ func TestCurrentSelectionResolvesFreshFieldsAndRejectsExpiredKeys(t *testing.T) 
 	key := activityRowKey(projection.Session.Ref, projection.Rows[0])
 	click := a.currentRowClick(key)
 	click()
+	tt := ui.NewTester(a.View, 450, 700)
 	result.Batch.Events[0].Label = "edit"
 	projection, _ = currentActivityProjection(result)
 	a.projections = []activity.Projection{projection}
+	tt.Frame()
+	if !tt.HasText("Tool category: Edit") {
+		t.Fatal("open detail did not update before another click", tt.Texts())
+	}
 	click()
-	tt := ui.NewTester(a.View, 450, 700)
+	tt.Frame()
 	if !tt.HasText("Tool category: Edit") || tt.HasText("Tool category: Command") {
 		t.Fatal("stable key retained old fields instead of current projection", tt.Texts())
 	}

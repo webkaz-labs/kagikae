@@ -3,6 +3,7 @@ package overview
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -418,18 +419,22 @@ func (a *ActivityPreview) currentMetadataView(c *ui.Context) {
 	if !ok {
 		return
 	}
-	ui.Text(c, a.text("Saved record details", "保存された記録の詳細")).Bold()
+	heading := a.resultLabel(row)
+	if row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse {
+		heading = a.rowLabel(row) + " / " + heading
+	}
+	ui.Text(c, heading).FillWidth().Role(ui.RoleHeading).Level(2).Bold().FontSize(t.Rem(1.15))
+	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
+		recordTime := a.text("Record time unknown", "記録時刻不明")
+		if row.OccurredAt != nil {
+			recordTime = a.text("Record time: ", "記録時刻: ") + row.OccurredAt.Format(time.RFC3339)
+		}
+		ui.Text(c, recordTime).FillWidth().FontSize(t.Rem(.82))
+		ui.Text(c, a.text("Observed at: ", "観測時刻: ")+row.ObservedAt.Format(time.RFC3339)).FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+	})
 	if directory := a.current.workingDirectory; directory != "" {
 		ui.Text(c, a.text("Working directory: ", "作業ディレクトリ: ")+directory).FillWidth().FontSize(t.Rem(.82))
 	}
-	ui.Text(c, a.resultLabel(row)).FontSize(t.Rem(.82))
-	if row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse {
-		ui.Text(c, a.text("Tool category: ", "ツールの分類: ")+a.currentCategoryLabel(row.Label)).FontSize(t.Rem(.82))
-	}
-	if row.OccurredAt != nil {
-		ui.Text(c, a.text("Record time: ", "記録時刻: ")+row.OccurredAt.Format("2006-01-02T15:04:05Z07:00")).FontSize(t.Rem(.73))
-	}
-	ui.Text(c, a.text("Observed at: ", "観測時刻: ")+row.ObservedAt.Format("2006-01-02T15:04:05Z07:00")).FontSize(t.Rem(.73))
 	ui.Text(c, a.text("Actual login and command outcome: unknown", "実際のログインとコマンドの結果: 不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 	ui.Text(c, a.text("Source trial · execution times unknown", "取得元の試行・実行時刻は不明")).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 }

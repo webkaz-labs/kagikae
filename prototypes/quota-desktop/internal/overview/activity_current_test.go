@@ -48,7 +48,7 @@ func TestCurrentProjectionAllowlistAndRecordSemantics(t *testing.T) {
 	}
 	a.selected = &activitySelection{CurrentKey: activityRowKey(projection.Session.Ref, projection.Rows[0])}
 	tt = ui.NewTester(a.View, 450, 700)
-	if !tt.HasText("ツールの分類: コマンド") || !tt.HasText("記録時刻: 2026-11-17T12:00:00Z") || !tt.HasText("実行時刻は不明") || tt.HasText("session_id: current") {
+	if !tt.HasText("コマンド / 呼出の記録") || !tt.HasText("記録時刻: 2026-11-17T12:00:00Z") || !tt.HasText("実行時刻は不明") || tt.HasText("session_id: current") {
 		t.Fatal("restricted metadata view missing")
 	}
 	if got := activityTopicInput(projection); len(got.Events) != 0 {
@@ -277,12 +277,12 @@ func TestCurrentSelectionResolvesFreshFieldsAndRejectsExpiredKeys(t *testing.T) 
 	projection, _ = currentActivityProjection(result)
 	a.projections = []activity.Projection{projection}
 	tt.Frame()
-	if !tt.HasText("Tool category: Edit") {
+	if !tt.HasText("Edit / Request record") {
 		t.Fatal("open detail did not update before another click", tt.Texts())
 	}
 	click()
 	tt.Frame()
-	if !tt.HasText("Tool category: Edit") || tt.HasText("Tool category: Command") {
+	if !tt.HasText("Edit / Request record") || tt.HasText("Command / Request record") {
 		t.Fatal("stable key retained old fields instead of current projection", tt.Texts())
 	}
 	a.projections = nil

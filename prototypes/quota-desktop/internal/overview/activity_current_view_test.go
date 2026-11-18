@@ -123,15 +123,35 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 				}
 				latest = node.Bounds.Y
 			}
+			if err := tt.Click("コマンド / 呼出の記録"); err != nil {
+				t.Fatal(err)
+			}
+			header, ok := tt.AccessByRole(ui.RoleHeading, "コマンド / 呼出の記録")
+			recordTime, timed := tt.Find("記録時刻: " + at.Format(time.RFC3339))
+			if !ok || !timed || header.Bounds.Y >= recordTime.Y || header.Bounds.X+header.Bounds.W > float32(width) {
+				t.Fatal("timed request heading or original time missing", header, recordTime)
+			}
+			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("detail-request-%d", width), tt.Image())
+			tt.Key(0, ui.KeyEscape)
+			if !tt.Focused("コマンド / 呼出の記録") {
+				t.Fatal("leaving a timed request did not focus the originating record")
+			}
 			if err := tt.Click("コマンド / 応答の記録"); err != nil {
 				t.Fatal(err)
 			}
+			header, ok = tt.AccessByRole(ui.RoleHeading, "コマンド / 応答の記録")
+			missing, unknown := tt.Find("記録時刻不明")
+			observed, seen := tt.Find("観測時刻: " + at.Format(time.RFC3339))
+			if !ok || !unknown || !seen || header.Bounds.Y >= missing.Y || missing.Y >= observed.Y || observed.X+observed.W > float32(width) || tt.HasText("記録時刻: "+at.Format(time.RFC3339)) {
+				t.Fatal("untimed response confused record time and observation time", header, missing, observed)
+			}
+			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("detail-response-missing-time-%d", width), tt.Image())
 			recordKey := a.selected.CurrentKey
 			fullProjection := projection
 			projection.Rows = append(projection.Rows[:6:6], projection.Rows[7:]...)
 			a.projections[0] = projection
 			tt.Frame()
-			if a.selected == nil || a.selected.CurrentKey != recordKey || !tt.HasText("ツールの分類: コマンド") {
+			if a.selected == nil || a.selected.CurrentKey != recordKey || !tt.HasText("コマンド / 応答の記録") {
 				t.Fatal("a change in adjacent records hid the selected record")
 			}
 			tt.Key(0, ui.KeyEscape)
@@ -230,7 +250,7 @@ func TestCurrentStructureDisclosureMetadataAndFocus(t *testing.T) {
 	if err := tt.Click(record); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.Focused("戻る") || !tt.HasText("ツールの分類: コマンド") || tt.HasText("private") {
+	if !tt.Focused("戻る") || !tt.HasText("コマンド / 呼出の記録") || tt.HasText("private") {
 		t.Fatal("restricted detail or focus missing")
 	}
 	writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), "current-restricted-detail", tt.Image())

@@ -118,6 +118,7 @@ func (a *App) requestAppSettings() {
 	if a.Manage != nil {
 		a.setManagementSection(managementApp)
 		a.managementOrigin = "settings"
+		a.managementFocusTarget = "management-settings"
 		a.Manage()
 	}
 }
@@ -191,6 +192,24 @@ func (a *App) closeClaudeTimeline() {
 	}
 }
 
+func (a *App) managementHeading() string {
+	switch a.managementSection {
+	case managementApp:
+		if a.managementOrigin == "settings" {
+			return a.text("managementAppSettings")
+		}
+	case managementTool:
+		if a.managementOrigin == "sessions-open" || a.managementOrigin == "session-waits" {
+			return a.text("sessionsAction")
+		}
+	case managementProject:
+		if a.managementOrigin == switchBindingsKey {
+			return a.text("managementBindingsHeading")
+		}
+	}
+	return a.text("management")
+}
+
 func (a *App) ManagementView(c *ui.Context) {
 	if a.claudeTimelineSelection != nil && a.managementIsCLI() {
 		a.closeClaudeTimeline()
@@ -214,27 +233,32 @@ func (a *App) ManagementView(c *ui.Context) {
 		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
 	}
 	ui.Column(c).Fill().Lang(lang).Font(font).Background(t.Background).TextColor(t.Text).Children(func() {
-		ui.Row(c).FillWidth().Wrap().Padding(t.Space(4), t.Space(4), t.Space(2)).Gap(t.Space(2)).Children(func() {
-			ui.Text(c, a.text("management")).Bold().FontSize(t.Rem(1.3)).Grow(1)
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(t.Space(2), t.Space(3), t.Space(1)).Gap(t.Space(2)).Children(func() {
+			ui.Row(c).Grow(1).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				ui.Text(c, a.managementHeading()).Bold().FontSize(t.Rem(1.15)).Role(ui.RoleHeading).Level(1)
+				if a.managementIsCLI() {
+					ui.Text(c, a.text("liveCompact")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(a.text("managementCLI"))
+				}
+			})
 			if a.ReturnOverview != nil {
 				actionButton(c.Key("management-overview"), "back", a.text("managementOverview"), true).OnClick(a.ReturnOverview)
 			}
 		})
-		status := "managementDemo"
-		if a.managementIsCLI() {
-			status = "managementCLI"
-		} else if a.switchApplying || a.switchResult != nil {
-			status = "managementOperation"
+		if !a.managementIsCLI() {
+			status := "managementDemo"
+			if a.switchApplying || a.switchResult != nil {
+				status = "managementOperation"
+			}
+			ui.Text(c, a.text(status)).FillWidth().Padding(0, t.Space(3), t.Space(1)).TextColor(t.Warning).FontSize(t.Rem(.85))
 		}
-		ui.Text(c, a.text(status)).FillWidth().Padding(0, t.Space(4), t.Space(3)).TextColor(t.Warning).FontSize(t.Rem(.85))
 		if a.Collector != nil {
 			role, color := ui.RoleStatus, t.TextMuted
 			if a.collectionWarning || a.collectionState == "clearFailed" || a.collectionState == "prefsFailed" || a.collectionState == "unavailable" {
 				role, color = ui.RoleAlert, t.Warning
 			}
-			ui.Text(c, a.collectionStatus()).FillWidth().Padding(0, t.Space(4), t.Space(2)).FontSize(t.Rem(.8)).TextColor(color).Role(role)
+			ui.Text(c, a.collectionStatus()).FillWidth().Padding(0, t.Space(3), t.Space(1)).FontSize(t.Rem(.8)).TextColor(color).Role(role)
 		}
-		ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(4), t.Space(2)).Gap(t.Space(1)).Children(func() {
+		ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(3), t.Space(1)).Gap(t.Space(1)).Children(func() {
 			for _, section := range []struct {
 				id    managementSection
 				label string
@@ -257,7 +281,7 @@ func (a *App) ManagementView(c *ui.Context) {
 			if a.switchApplying {
 				label = "switchApplying"
 			}
-			ui.Row(c).FillWidth().Padding(0, t.Space(4), t.Space(2)).Children(func() {
+			ui.Row(c).FillWidth().Padding(0, t.Space(3), t.Space(1)).Children(func() {
 				ui.Button(c.Key("management-operation"), a.text(label)).OnClick(a.ShowManagementOperation)
 			})
 		}
@@ -275,7 +299,7 @@ func (a *App) ManagementView(c *ui.Context) {
 			return
 		}
 		ui.Scroll(c.Key("management-content")).TrackScroll(&a.managementScroll).Grow(1).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Padding(t.Space(4)).Gap(t.Space(3)).Children(func() {
+			ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3), t.Space(3)).Gap(t.Space(2)).Children(func() {
 				switch a.managementSection {
 				case managementAccount:
 					a.managementAccountView(c)

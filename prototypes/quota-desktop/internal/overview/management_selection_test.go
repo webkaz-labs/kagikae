@@ -394,3 +394,43 @@ func TestManagementPlacePathsCanBeCopiedWithoutEditingOrIO(t *testing.T) {
 		}
 	}
 }
+
+func TestManagementPurposeEntry(t *testing.T) {
+	for _, width := range []int{360, 560} {
+		for _, entry := range []struct{ origin, action, heading string }{
+			{"settings", "settingsAction", "managementAppSettings"},
+			{"sessions-open", "sessionsRead", "sessionsAction"},
+			{"manage", "readManagement", "management"},
+		} {
+			origin := entry.origin
+			t.Run(fmt.Sprintf("%s/%d", origin, width), func(t *testing.T) {
+				a, calls := managementNavigationFixture(t)
+				a.Japanese = true
+				a.Manage = func() {}
+				a.ReturnOverview = func() {}
+				switch origin {
+				case "settings":
+					a.requestAppSettings()
+				case "sessions-open":
+					a.chooseFilter("codex")
+					a.requestSessions()
+				case "manage":
+					a.requestManagement(managementProject)
+				}
+				tt := ui.NewTesterWith(a.ManagementView, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+				if _, ok := tt.AccessByRole(ui.RoleHeading, a.text(entry.heading)); !ok {
+					t.Fatal("entry did not expose the destination as its heading")
+				}
+				node, ok := tt.Access(a.text(entry.action))
+				if !ok || node.Offscreen || node.Bounds.Y+node.Bounds.H > 500 || calls.Load() != 0 {
+					t.Fatal("entry action is outside the initial viewport or started a read", node)
+				}
+				if origin == "settings" && !tt.Focused(a.text("settingsAction")) {
+					t.Fatal("opening Settings did not focus its menu")
+				}
+				t.Logf("%s width=%d action y=%.1f bottom=%.1f", origin, width, node.Bounds.Y, node.Bounds.Y+node.Bounds.H)
+				writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), fmt.Sprintf("%s-%d", origin, width), tt.Image())
+			})
+		}
+	}
+}

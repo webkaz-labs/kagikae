@@ -1,6 +1,9 @@
 package overview
 
 var messages = map[string][2]string{
+	"managementAppSettings":     {"App settings", "アプリ設定"},
+	"managementBindingsHeading": {"Directory bindings", "作業先の固定"},
+
 	"previousPeriodHint":                 {"Previous-period usage; current capacity is unknown. Open details for original observation and reset dates.", "前回の期間の使用率です。現在の残量は不明です。詳細で元の観測時刻とリセット日時を確認できます。"},
 	"overviewPending":                    {"Waiting for the first CLI reading…", "CLI の最初の記録を取得中です。"},
 	"previousOverview":                   {"Previous overview", "前回の概要"},

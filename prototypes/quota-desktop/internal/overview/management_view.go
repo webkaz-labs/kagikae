@@ -304,7 +304,7 @@ func (a *App) managementBindingToggle(c *ui.Context, label string, open *bool) {
 
 func (a *App) managementAppView(c *ui.Context) {
 	t := c.Theme()
-	actionButton(c.Key("management-settings"), "settings", a.text("settingsAction"), true).Menu(a.settingsMenu)
+	actionButton(c.Key("management-settings"), "settings", a.text("settingsAction"), true).FocusBind(&a.managementFocusTarget, "management-settings").Menu(a.settingsMenu)
 	if !a.managementIsCLI() {
 		ui.Divider(c)
 		ui.Text(c, a.text("settingsLocation")).Bold()

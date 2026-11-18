@@ -113,7 +113,7 @@ func TestSessionDetailReturnsToPartiallyVisibleRowWithoutScrolling(t *testing.T)
 		a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: fmt.Sprintf("thread-%d", n), Status: "idle"})
 	}
 	tt := ui.NewTester(a.ManagementView, 450, 500)
-	const label = "Working directory unknown / thread-2"
+	const label = "Working directory unknown / thread-5"
 	row, found := tt.Find(label)
 	if !found {
 		t.Fatal("fixture row is missing")
@@ -121,13 +121,13 @@ func TestSessionDetailReturnsToPartiallyVisibleRowWithoutScrolling(t *testing.T)
 	tt.Scroll(220, 350, 0, row.Y-488)
 	tt.Frame()
 	row, found = tt.Find(label)
-	fullRow, fullRowFound := tt.Find("Working directory unknown / thread-1")
+	fullRow, fullRowFound := tt.Find("Working directory unknown / thread-4")
 	if !found || !fullRowFound || row.Y+row.H < 499 || row.H >= fullRow.H {
 		t.Fatalf("fixture row is not partially visible: %+v", row)
 	}
 	before := a.managementScroll.Y
 	tt.ClickAt(220, row.Y+row.H/2)
-	if !tt.HasText("Back to sessions") || a.sessionDetail.threadID != "thread-2" {
+	if !tt.HasText("Back to sessions") || a.sessionDetail.threadID != "thread-5" {
 		t.Fatal("fixture did not open the partially visible row")
 	}
 	tt.Key(0, ui.KeyEscape)

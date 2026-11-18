@@ -11,7 +11,13 @@ func (a *App) quickSwitchView(c *ui.Context) {
 	}
 	ui.Row(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(2)).Children(func() {
 		actionButton(c.Key("quick-switch-back"), "back", a.text("quickSwitchBack"), true).FocusBind(&a.focusTarget, "quick-switch-back").OnClick(a.backFromQuickSwitch)
-		ui.Text(c, a.text("quickSwitchTitle")).Grow(1).Bold()
+		title := "quickSwitchTitle"
+		if a.switchApplying {
+			title = "quickSwitchRunning"
+		} else if a.quickSwitchTarget == nil && a.switchResult != nil {
+			title = "quickSwitchResultTitle"
+		}
+		ui.Text(c, a.text(title)).Grow(1).Bold().Role(ui.RoleHeading).Level(1)
 	})
 	ui.Scroll(c.Key("quick-switch-content")).TrackScroll(&a.quickSwitchScroll).Grow(1).FillWidth().Children(func() {
 		ui.Column(c).FillWidth().Padding(0, t.Space(3), t.Space(2)).Gap(t.Space(2)).Children(func() {
@@ -23,14 +29,17 @@ func (a *App) quickSwitchView(c *ui.Context) {
 				return
 			}
 			target, ok := a.switchTarget()
-			ui.Row(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
-				providerMark(c, intent.Tool, 24)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
-					ui.Text(c, intent.Tool+" / "+intent.Account).FillWidth().Bold()
-					ui.Text(c, a.text("quickSwitchScope")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+					providerMark(c, intent.Tool, 24)
+					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+						ui.Text(c, intent.Tool+" / "+intent.Account).FillWidth().Bold()
+						ui.Text(c, a.text("quickSwitchScope")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+					})
 				})
+				ui.Text(c, a.text("quickSwitchCredentialImpact")).FillWidth().FontSize(t.Rem(.85))
+				ui.Text(c, a.text("quickSwitchSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			})
-			ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
 			policy := "switchLeave"
 			if intent.managedRestart() {
 				restart := intent.Restart
@@ -89,18 +98,13 @@ func (a *App) quickSwitchView(c *ui.Context) {
 		plan := a.switchPlan
 		ready := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchPreviewing && !a.collectionBusy
 		label := intent.Tool + " / " + intent.Account
-		policy := "quickSwitchPolicyLeave"
-		if intent.Tool == "claude" {
-			policy = "quickSwitchPolicyUnavailable"
-		} else if intent.Restart {
-			policy = "quickSwitchPolicyRestart"
-		}
+		policy := a.quickSwitchPolicy(intent)
 		ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1)).Children(func() {
 			ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
 				ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Tooltip(label).Bold().FontSize(t.Rem(.8))
-				ui.Text(c, a.text(policy)).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+				ui.Text(c, policy).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 			})
-			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text("quickSwitchApply")).FillWidth().Disabled(!ready).Description(a.text("switchApply") + ": " + label + " / " + a.text(policy)).OnClick(a.applySwitch)
+			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text("quickSwitchApply")).FillWidth().Disabled(!ready).Description(a.text("switchApply") + ": " + label + " / " + a.text("quickSwitchScope") + " / " + policy).OnClick(a.applySwitch)
 		})
 	}
 }
@@ -126,8 +130,32 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	ui.Row(c).FillWidth().Wrap().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).Children(func() {
-		ui.Text(c, target.Tool+" / "+target.Account+": "+a.text(status)).Grow(1).FontSize(t.Rem(.8)).Role(ui.RoleStatus)
-		ui.Button(c.Key("quick-switch-operation"), a.text(action)).FontSize(t.Rem(.8)).FocusBind(&a.focusTarget, "quick-switch-operation").OnClick(a.showQuickSwitchOperation)
+	label := target.Tool + " / " + target.Account
+	context := a.text("quickSwitchScope") + " · " + a.quickSwitchPolicy(target)
+	color := t.TextMuted
+	if status == "quickSwitchUnconfirmed" {
+		color = t.Warning
+	}
+	ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Children(func() {
+		ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1)).Radius(t.Radius).Background(t.Surface).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Bold().Tooltip(label)
+				ui.Button(c.Key("quick-switch-operation"), a.text(action)).FontSize(t.Rem(.8)).
+					Description(label+" / "+context+" / "+a.text(status)).
+					FocusBind(&a.focusTarget, "quick-switch-operation").OnClick(a.showQuickSwitchOperation)
+			})
+			ui.Text(c, context).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			ui.Text(c, a.text(status)).FillWidth().FontSize(t.Rem(.85)).TextColor(color).Role(ui.RoleStatus)
+		})
 	})
+}
+
+func (a *App) quickSwitchPolicy(target switchTarget) string {
+	if target.Restart {
+		return a.text("quickSwitchPolicyRestart")
+	}
+	if target.Tool == "claude" {
+		return a.text("quickSwitchPolicyUnavailable")
+	}
+	return a.text("quickSwitchPolicyLeave")
 }

@@ -290,6 +290,10 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 			if !a.CanQuit() || a.switchResult == nil || a.switchResult.Target != (switchTarget{Tool: "codex", Account: "side"}) || a.switchResult.Confirmed != confirmed || len(requests) != 2 {
 				t.Fatal("hidden terminal outcome lost its original target/policy")
 			}
+			node, ok := tt.Access(a.text("quickSwitchViewResult"))
+			if !ok || !strings.Contains(node.Description, "codex / side / Global / shared · Restart not allowed") {
+				t.Fatal("overview result did not retain the original target, scope and restart policy", node)
+			}
 			if err := tt.Click(a.text("quickSwitchViewResult")); err != nil {
 				t.Fatal(err)
 			}
@@ -387,8 +391,13 @@ func TestQuickSwitchComparisonImages(t *testing.T) {
 				a.chooseFilter("codex")
 				target, _ := a.switchTarget()
 				a.switchPlan = &switchOutcome{Target: target, Confirmed: true, Actions: []switchAction{{Kind: "file", Target: "~/.codex/auth.json"}}, Residents: []switchResident{{Kind: "daemon", Observed: "differs", Outcome: "opted_out"}}}
-				for _, phase := range []string{"list", "review"} {
+				for _, phase := range []string{"list", "review", "pending", "applied", "unconfirmed"} {
 					a.quickSwitchOpen = phase == "review"
+					a.switchApplying = phase == "pending"
+					a.switchRunningTarget = target
+					if phase == "applied" || phase == "unconfirmed" {
+						a.switchResult = &switchOutcome{Target: target, Confirmed: phase == "applied", Applied: phase == "applied"}
+					}
 					if a.quickSwitchOpen {
 						a.quickSwitchTarget = &target
 					}
@@ -458,7 +467,7 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 						if choice, exists := tt.Access(a.text("quickSwitchRestart")); exists != (tool == "codex") || (exists && choice.Disabled != (state != "ready")) {
 							t.Fatal("restart choice does not match the tool or availability", tool, state)
 						}
-						if !tt.HasText(a.text("switchImpact")) || !tt.HasText(a.text(fullPolicy)) {
+						if !tt.HasText(a.text("quickSwitchCredentialImpact")) || !tt.HasText(a.text("quickSwitchSessionImpact")) || !tt.HasText(a.text(fullPolicy)) {
 							t.Fatal("compact review omitted effects or default policy")
 						}
 						resident := a.text("residentKind:daemon") + ": " + a.text("residentOutcome:opted_out")

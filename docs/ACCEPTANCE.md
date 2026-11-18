@@ -505,7 +505,7 @@ The prior default Go build included an inspector that could copy report text;
 the reviewed package excludes that facility at compile time. These are synthetic
 and static checks, not a real report display observation.
 
-The integrated Hide prerequisite remains open. The following external harnesses
+Earlier runs left the integrated Hide prerequisite open. These external harnesses
 use the `c89b105` runtime. An isolated fixture-backed native run, signed SHA-256
 `1381cca0d3389dc654bd0e3fa6dd681bf8a5bbddc78d62f308ed6e0182bf1bb2`,
 reached the production overview and current-record owner, completed its
@@ -526,11 +526,20 @@ before the deadline, and no activity source was created. The complete
 Hide/reopen journey remains to be established. No SDK pacing or
 production publisher change is adopted from these comparisons.
 
-No real original reports were acquired or displayed. The reviewed package remains
-unlaunched, pending the integrated native Hide check and a usable native window.
-The [original-progress contract](SECURITY.md#one-shot-original-progress-display)
-governs any later one-shot invocation; source matching and report availability
-remain unobserved.
+An event-driven fixture run based on `c89b105`, signed SHA-256
+`99edf1bd9f97ed389d71e8bc93d9916251b1725f9efe56b3b9b5b3e319e5e184`,
+passed after requesting app and window focus on reopen. Both standard AppKit
+Hide and explicit window Hide cancelled the held read, drained the controller
+and cleared the source and retained records before the queued publication
+was rejected. Each reopened window built a fresh fixture View. The AppKit
+notification arrived after the application Hide call returned. This exercise
+uses native API calls and an inert fixture. It supplies no physical menu input
+or real file-descriptor measurement.
+
+The reviewed original-report package was then invoked once under the
+[original-progress contract](SECURITY.md#one-shot-original-progress-display).
+Its ready receipt recorded one read, three projected reports, a built view and
+source closure. This receipt does not verify pixels or disposal on exit.
 
 ### Claude session-list source preflight (2026-11-18)
 

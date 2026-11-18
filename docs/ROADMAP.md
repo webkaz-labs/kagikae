@@ -262,9 +262,9 @@ Cover the standard macOS Hide command as well as explicit window hiding with an
 inert delayed reader: cancellation, source drain, retained-data disposal and fresh
 reopen must hold without waiting for queued UI publication. A visibility check
 only at publication does not close this gate. The
-[original-progress preparation evidence](ACCEPTANCE.md#original-progress-display-preparation-2026-11-18)
-records the still-unestablished native activation/Hide journey; the reviewed
-one-shot report package remains unlaunched.
+[original-progress evidence](ACCEPTANCE.md#original-progress-display-preparation-2026-11-18)
+records the passing fixture run and the subsequent one-shot report invocation.
+Tray and physical input acceptance remain separate.
 
 The [local model trial](ACCEPTANCE.md#local-activity-model-and-material-trials)
 supports testing a narrower topic-only model role with deterministic status.

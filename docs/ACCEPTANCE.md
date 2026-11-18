@@ -571,8 +571,8 @@ socket was outside this trial.
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)
 documents interactive and background rows. Its JSON coverage must not be
 confused with the agent-view UI's narrower inclusion rules. Installed Claude
-Code 2.1.312 returned successful version/help output advertising `agents --json`;
-the JSON command itself was not run against real sessions.
+Code 2.1.312 returned successful version/help output advertising `agents --json`.
+This preflight stopped at help and static inspection.
 
 A read-only static inspection of that installed binary, SHA-256
 `6b5ec691195e551b02c41df9f7d723f4ea61eaa03c2df90acefe3736f1aeb620`,
@@ -609,6 +609,29 @@ matched response in the prefix, and a tool error. No numeric exit was projected.
 The runner reported partial coverage, closed the file and recorded aggregate evidence only. This
 trial does not establish freshness, general session coverage or authentication.
 The native preview uses fictional records and does not acquire a live source.
+
+### Claude standalone session and subagent trial (2026-11-18)
+
+On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without
+Herdr, with a disposable HOME, a separate configuration root, hooks disabled,
+and synthetic model replies from a loopback fixture. In that root,
+`claude agents --json` returned the interactive session with the supplied
+full `sessionId`, matching `cwd`, and `idle` before the prompt and `busy`
+while the child request was held. In a different empty configuration root
+under the same HOME, the command returned an empty array and created
+`.claude.json` and `backups/`. The trial covers an interactive session and an
+empty-root contrast. It does not validate the earlier confinement controls,
+background sessions, actual account authentication, or all startup effects.
+
+`kae ls claude --places-only --json` returned the project directory holding
+the exact parent transcript. Its embedded session UUID and working directory
+matched the listing. Claude linked the saved parent `Agent` call to its tool
+result by tool-use ID. The result's `toolUseResult.agentId` matched the filename
+and embedded `agentId` of the child under the parent session's `subagents/`
+directory. The child records carried the same embedded parent `sessionId`,
+and the child transcript contained its own assistant record after the run.
+The parent result had `status: async_launched`, which establishes the
+delegation link and launch, with completion requiring separate evidence.
 
 ## codex resident processes — local acceptance (2026-10-06)
 

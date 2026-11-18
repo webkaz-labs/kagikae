@@ -290,12 +290,13 @@ without opening a different transcript.
 
 For Codex, validate an explicit thread-to-caller or thread-to-log binding on
 the intended app-server and Herdr combination before widening the existing
-[current-caller trial](#current-codex-saved-event-trial). For Claude, retain the
+[current-caller trial](#current-codex-saved-event-trial). For Claude, the
 [Herdr saved-work evidence](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
-and verify positive non-Herdr coverage, configuration-root scope and startup
-side effects on the installed CLI in isolation before activating it. Verify
-the permitted fields and lifetime of the selected transcript. Expanded live
-access requires separate source-specific approval for either provider.
+and [standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
+establish an identity link for each interactive launch route. Verify wider
+coverage, startup effects, and the permitted fields and lifetime of the
+selected transcript before activation. Expanded live access requires
+separate source-specific approval for either provider.
 
 For [Subagent activity](../prototypes/quota-desktop/DESIGN.md#subagent-activity),
 test parallel siblings, nested delegation, resumed children, missing parent
@@ -306,9 +307,12 @@ live child activity. Check child transcripts separately from parent logs.
 For Codex, the [Herdr app-server trial](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
 confirms that the installed server supplies a matching `parentThreadId` on the
 metadata-only read. The current projection omits it.
-For Claude, verify the saved
-parent-side delegation record first. The [official `PostToolUse` hook for `Agent`](https://code.claude.com/docs/en/hooks#agent)
-is a separate candidate if saved records cannot resolve the parent and child.
+For Claude, use the parent-side `Agent` result's `agentId`, verified against
+the nested child transcript in the
+[standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18).
+An `async_launched` result describes launch. Verify completion and other
+delegation cases separately. The [official `PostToolUse` hook for `Agent`](https://code.claude.com/docs/en/hooks#agent)
+remains a candidate for cases without a saved link.
 
 ### Current Codex saved-event trial
 
@@ -371,17 +375,19 @@ The dated [Claude session-list source preflight](ACCEPTANCE.md#claude-session-li
 records installed help, static migration, cleanup and socket paths, and the
 confinement helper's pre-main abort. The native prototype projects fictional
 Claude lists in Tool and shows fictional process-state observations in the
-activity preview. Live activation still requires the isolated source checks
-above.
+activity preview. The
+[standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
+confirms interactive list coverage and reports an empty-root write. Live
+activation still requires coverage and confinement checks beyond that trial.
 
 The separate [saved-work preflight](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
 uses a Herdr-reported session UUID to validate the bounded JSONL projection.
 The activity preview exposes this projection on fictional records. For a
-non-Herdr source, validate the full `sessionId` and the known launch root and
-project directory before opening the exact transcript. The [places-only tool
-listing](CLI.md#kae-ls-semantics) already resolves Claude's project session directory for
-its own effective launch context. A live timeline still needs production
-selection, coverage and retention checks.
+non-Herdr source, validate the full `sessionId`, launch root and project
+directory before opening the exact transcript. The [places-only tool
+listing](CLI.md#kae-ls-semantics) resolves Claude's project session directory
+for its own effective launch context, as verified by the standalone trial.
+A live timeline still needs production selection, coverage and retention checks.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 A Luna path needs an identified backend before activation.
 

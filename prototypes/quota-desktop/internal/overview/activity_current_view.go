@@ -118,7 +118,9 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 				})
 			})
 			if a.expanded[ref] {
-				a.currentRecordGroups(c, p)
+				ui.Column(c.Key("current-record-list")).FillWidth().Children(func() {
+					a.currentRecordGroups(c, p)
+				})
 			}
 		})
 	}
@@ -147,6 +149,8 @@ func currentRecordGroupCategory(row activity.Row) string {
 
 func (a *ActivityPreview) currentRecordGroups(c *ui.Context, p activity.Projection) {
 	t := c.Theme()
+	// Keep the record buttons as siblings so a change in group boundaries
+	// cannot change the native identity of a surviving focused row.
 	for start := 0; start < len(p.Rows); {
 		category := currentRecordGroupCategory(p.Rows[start])
 		end := start + 1
@@ -155,8 +159,12 @@ func (a *ActivityPreview) currentRecordGroups(c *ui.Context, p activity.Projecti
 		}
 		rows := p.Rows[start:end]
 		start = end
+		spacing := float32(0)
+		if end < len(p.Rows) {
+			spacing = 7
+		}
 		if len(rows) == 1 {
-			a.actionView(c, p.Session, rows[0])
+			a.activityRecordView(c, p.Session, rows[0], false).Margin(0, 0, spacing)
 			continue
 		}
 		name := a.currentCategoryLabel(category)
@@ -164,11 +172,13 @@ func (a *ActivityPreview) currentRecordGroups(c *ui.Context, p activity.Projecti
 			name = a.text("Reads / searches", "読み込み・検索")
 		}
 		label := fmt.Sprintf(a.text("%s · %d records", "%sの記録 %d 件"), name, len(rows))
-		ui.Column(c.Key("record-group:"+activityRowKey(p.Session.Ref, rows[0]))).FillWidth().Padding(5, 3, 2).Radius(t.Radius).Background(t.SurfaceHover).Role(ui.RoleGroup).Label(label).Children(func() {
-			ui.Text(c, label).Padding(1, 5, 2).Bold().FontSize(t.Rem(.76)).AccessHidden(true)
-			for _, row := range rows {
-				a.activityRecordView(c, p.Session, row, true)
+		ui.Text(c.Key("record-group:"+activityRowKey(p.Session.Ref, rows[0])), label).FillWidth().Padding(6, 8, 2).
+			Radius(t.Radius, t.Radius, 0, 0).Background(t.SurfaceHover).Bold().FontSize(t.Rem(.76)).Role(ui.RoleHeading).Level(3)
+		for i, row := range rows {
+			button := a.activityRecordView(c, p.Session, row, true)
+			if i == len(rows)-1 {
+				button.Radius(0, 0, t.Radius, t.Radius).Margin(0, 0, spacing)
 			}
-		})
+		}
 	}
 }

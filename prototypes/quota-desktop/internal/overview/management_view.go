@@ -228,14 +228,18 @@ func (a *App) managementProjectView(c *ui.Context) {
 	}
 	a.managementInventoryContext(c, result)
 	bindingLabel := fmt.Sprintf(a.text("projectBindingsCount"), len(result.Pins))
-	a.managementBindingToggle(c, bindingLabel)
+	open := &a.managementBindingsOpen
+	if fromSwitch {
+		open = &a.switchBindingsOpen
+	}
+	a.managementBindingToggle(c, bindingLabel, open)
 	stateColor := t.TextMuted
 	if result.PinsState == "partial" || result.PinsState == "unavailable" {
 		stateColor = t.Warning
 	}
 	ui.Text(c, a.text(result.PinsState)).FontSize(t.Rem(.85)).TextColor(stateColor)
-	selectedOnly := fromSwitch && absolutePath(a.Project) && !a.managementBindingsOpen
-	if a.managementBindingsOpen || selectedOnly {
+	selectedOnly := fromSwitch && absolutePath(a.Project) && !*open
+	if *open || selectedOnly {
 		found := false
 		for _, pin := range result.Pins {
 			if selectedOnly && pin.Directory != a.Project {
@@ -266,7 +270,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 				}
 				ui.Button(c.Key("project:"+pin.Directory), a.text("chooseProject")).OnClick(func() {
 					a.setProject(pin.Directory)
-					a.managementBindingsOpen = false
+					*open = false
 					a.managementScroll = ui.ScrollState{}
 					a.managementFocusTarget = "read"
 					if a.managementLoading || a.switchApplying || a.collectionBusy {
@@ -277,19 +281,19 @@ func (a *App) managementProjectView(c *ui.Context) {
 		}
 		if selectedOnly && !found && (result.PinsState == "available" || result.PinsState == "partial") {
 			ui.Text(c, a.text("switchBindingAbsent")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-		} else if a.managementBindingsOpen && len(result.Pins) == 0 && result.PinsState != "unavailable" {
+		} else if *open && len(result.Pins) == 0 && result.PinsState != "unavailable" {
 			ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
 		}
 	}
 	ui.Text(c, a.text("readOnlyLimits")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 }
 
-func (a *App) managementBindingToggle(c *ui.Context, label string) {
+func (a *App) managementBindingToggle(c *ui.Context, label string, open *bool) {
 	t := c.Theme()
-	ui.ButtonBase(c.Key("management-bindings")).Role(ui.RoleDisclosure).FillWidth().Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).Label(label).FocusBind(&a.managementFocusTarget, "management-bindings").Expanded(a.managementBindingsOpen).OnClick(func() { a.managementBindingsOpen = !a.managementBindingsOpen }).Children(func() {
+	ui.ButtonBase(c.Key("management-bindings")).Role(ui.RoleDisclosure).FillWidth().Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).Label(label).FocusBind(&a.managementFocusTarget, "management-bindings").Expanded(*open).OnClick(func() { *open = !*open }).Children(func() {
 		ui.Row(c).Gap(t.Space(1)).Children(func() {
 			angle := float32(180)
-			if a.managementBindingsOpen {
+			if *open {
 				angle = -90
 			}
 			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)

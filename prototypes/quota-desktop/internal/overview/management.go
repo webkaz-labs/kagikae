@@ -101,9 +101,9 @@ func (a *App) requestSwitchBindings() {
 	}
 	a.setManagementSection(managementProject)
 	a.managementOrigin = switchBindingsKey
-	a.managementBindingsOpen = !absolutePath(a.Project)
+	a.switchBindingsOpen = !absolutePath(a.Project)
 	a.managementFocusTarget = "project"
-	if a.managementBindingsOpen {
+	if a.switchBindingsOpen {
 		switch {
 		case a.management != nil:
 			a.managementFocusTarget = "management-bindings"
@@ -307,7 +307,7 @@ func (a *App) managementSelectedAccount() Account {
 func (a *App) fixtureBindings(c *ui.Context) {
 	t := c.Theme()
 	label := fmt.Sprintf(a.text("projectBindingsCount"), len(a.fixture.pins))
-	a.managementBindingToggle(c, label)
+	a.managementBindingToggle(c, label, &a.managementBindingsOpen)
 	for _, pin := range a.fixture.pins {
 		ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {

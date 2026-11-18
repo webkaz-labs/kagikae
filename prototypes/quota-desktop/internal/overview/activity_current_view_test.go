@@ -105,15 +105,15 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 				role  ui.Role
 				label string
 			}{
-				{ui.RoleGroup, "読み込み・検索の記録 2 件"},
+				{ui.RoleHeading, "読み込み・検索の記録 2 件"},
 				{ui.RoleButton, "読み込み / 呼出の記録"},
 				{ui.RoleButton, "検索 / 応答の記録"},
 				{ui.RoleButton, "観測の欠落"},
 				{ui.RoleButton, "読み込み / 応答の記録"},
-				{ui.RoleGroup, "編集の記録 2 件"},
+				{ui.RoleHeading, "編集の記録 2 件"},
 				{ui.RoleButton, "編集 / 呼出の記録"},
 				{ui.RoleButton, "編集 / 応答の記録"},
-				{ui.RoleGroup, "コマンドの記録 2 件"},
+				{ui.RoleHeading, "コマンドの記録 2 件"},
 				{ui.RoleButton, "コマンド / 呼出の記録"},
 				{ui.RoleButton, "コマンド / 応答の記録"},
 			} {
@@ -127,6 +127,7 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 				t.Fatal(err)
 			}
 			recordKey := a.selected.CurrentKey
+			fullProjection := projection
 			projection.Rows = append(projection.Rows[:6:6], projection.Rows[7:]...)
 			a.projections[0] = projection
 			tt.Frame()
@@ -136,6 +137,16 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 			tt.Key(0, ui.KeyEscape)
 			if !tt.Focused("コマンド / 応答の記録") || tt.HasText("コマンドの記録 2 件") {
 				t.Fatal("leaving a changed group did not restore focus to the same record")
+			}
+			for _, refresh := range []struct {
+				projection activity.Projection
+				grouped    bool
+			}{{fullProjection, true}, {projection, false}} {
+				a.projections[0] = refresh.projection
+				tt.Frame()
+				if !tt.Focused("コマンド / 応答の記録") || tt.HasText("コマンドの記録 2 件") != refresh.grouped {
+					t.Errorf("the same list row lost focus after grouping changed to %t", refresh.grouped)
+				}
 			}
 		})
 	}

@@ -395,6 +395,8 @@ func TestQuickSwitchBindingNavigation(t *testing.T) {
 				a.chooseFilter("codex")
 				a.selected = "codex/main"
 				a.Project = project
+				ordinaryOpen := project != ""
+				a.managementBindingsOpen = ordinaryOpen
 				result := &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side"}, Confirmed: true, Applied: true}
 				a.switchResult = result
 				scope := a.managementScope()
@@ -439,6 +441,14 @@ func TestQuickSwitchBindingNavigation(t *testing.T) {
 				overview.Frame()
 				if opened || a.filter != "codex" || a.selected != "codex/main" || a.listScroll.Y != scroll || !overview.Focused(destination) || a.managementScope() != scope || a.switchResult != result {
 					t.Fatal("return lost overview or changed the original operation or read scope")
+				}
+				if err := overview.Click(a.text("manageAction")); err != nil {
+					t.Fatal(err)
+				}
+				management.Frame()
+				disclosure, ok := management.AccessByRole(ui.RoleDisclosure, fmt.Sprintf(a.text("projectBindingsCount"), 2))
+				if !ok || disclosure.Expanded != ordinaryOpen || management.HasText(a.text("switchBindingContext")) {
+					t.Fatal("toolbar Project inherited the switch route's disclosure state", disclosure)
 				}
 			})
 		}

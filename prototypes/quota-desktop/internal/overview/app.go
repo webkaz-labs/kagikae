@@ -61,6 +61,7 @@ type App struct {
 	management                       *managementResult
 	managementSection                managementSection
 	managementBindingsOpen           bool
+	switchBindingsOpen               bool
 	managementFocusTarget            string
 	managementOrigin                 string
 	managementScroll                 ui.ScrollState

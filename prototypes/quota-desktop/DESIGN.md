@@ -413,6 +413,16 @@ view requires the [integration checks](../../docs/ROADMAP.md#session-source-inte
 Expanded live reads require separate source-specific approval covering scope,
 fields and lifetime.
 
+Open sessions from the overview into the Tool tab. Use the current Claude or
+Codex filter as the initial tool when available. Present the session list before
+tool locations. Select a Codex row to inspect its work location and observation
+in the same management window. Back and Escape restore the list scroll and row
+focus. Returning to the overview restores the previous filter, account and
+opening control, or the Sessions action when a wait expires. A settled wait
+observation keeps its expiry when the management window is hidden. Navigation
+does not request session data. Overview activation retains its cached-account
+refresh rules.
+
 | Tool | Session listing and status | Herdr | Saved activity |
 |---|---|---|---|
 | Codex | Observe loaded threads in the existing real-home managed app-server, including reported approval and input flags. | Use the validated current caller pane's session reference and Herdr-reported status when present. | Render supported records from the identity-bound rollout JSONL. The live trial remains scoped to the app's launching session. |

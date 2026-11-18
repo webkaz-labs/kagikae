@@ -279,7 +279,9 @@ See [Activity timeline and summaries](../prototypes/quota-desktop/DESIGN.md#acti
 ### Session source integration checks
 
 Apply [Session sources and activity correlation](../prototypes/quota-desktop/DESIGN.md#session-sources-and-activity-correlation)
-before integrating the existing views. Verify with fixtures that a Claude UUID
+when attaching saved activity to session rows. Use the overview → Tool → row
+detail route, retaining the observed row and its status when activity is
+unavailable. Verify with fixtures that a Claude UUID
 in the same verified scope joins once, and that a short job ID, uncertain or
 different scope, and conflicting identities remain separate. Exercise two
 Codex threads sharing a session-tree ID, so a pane or saved record with only

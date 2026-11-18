@@ -72,6 +72,10 @@ registration fails.
 
 ## Existing Codex sessions
 
+The overview's **Sessions** action opens the management Tool tab. It carries
+the Claude or Codex filter when one is selected. **Return to overview** restores
+the previous filter and account view. Navigation does not request session data.
+
 In Codex management, an in-memory source selector defaults to the managed
 server on each launch. Selecting a source performs no read. The separate manual
 session action runs `kae sessions codex --json` for the managed source. It observes
@@ -101,6 +105,11 @@ selection is separate. An empty available server, a partial result and a failed
 request are different. A previous reading retained after failure of the same
 source keeps its time and is marked stale. These observations stay in memory and do not feed forecasts.
 The interface cannot inventory other terminal or embedded desktop servers.
+
+Open a row from either Codex source to see its working location, source, observed
+state, timestamp and full identifiers in the same window. Back or Escape returns
+to the row. Saved activity and the work theme are unavailable for these selected
+rows. The separate current-caller action remains available from the overview.
 
 ## CLI connection and collection
 
@@ -183,7 +192,9 @@ marks retained watch readings stale rather than claiming ongoing collection.
 
 Each usage-window header can show a distinct conditional CLI estimate badge,
 for example `Limit ~1h` / `上限目安 ~1h`, beside its duration. Details explain the same-pace condition
-and unavailable states. The desktop ages the CLI's ETA from each account's
+and unavailable states. When a watched window is below its limit and has no
+numeric estimate, hover over its duration to see the reason. The desktop ages
+the CLI's ETA from each account's
 client-response time, including collection time before the snapshot; it does not
 calculate a second pace estimate or load saved history for forecasting. Numeric
 labels need a recent client-response observation, a matching future reset and a positive
@@ -447,6 +458,7 @@ CLIの通常のキャッシュ更新や通信が発生しえます。取得失�
 
 各期間の見出しでは、期間名の横に「上限目安 ~1h」を色付きのラベルで表示できます。
 同じペースが続く場合の目安で、リセットまでの時間とは区別します。
+自動計測の結果で使用率が100%未満の枠に数値の目安が出ないときは、期間名にポインタを置くと理由を読めます。
 CLIの予測を各アカウントの応答受信時刻から経過した時間で補正し、ほかのアカウントの取得中に
 経過した時間も差し引きます。UI側で別の予測式や保存履歴から計算しません。
 応答時刻が不明・未来・全体の結果時刻より後の場合、キャッシュの再表示、古い予測や過ぎた予測、連続性が不明な結果では
@@ -467,6 +479,11 @@ native版を先に更新するか、CLIと同時に更新してください。
 「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。
 「作業先」に全ツール共通の固定一覧と手動取得をまとめます。「アプリ」には外観、自動計測、
 取得元の設定と kae の場所を置きます。概要の「設定」から「アプリ」を直接開けます。
+概要の「セッション」は、「ツール」を開きます。Claude または Codex で絞り込んでいる場合は、そのツールを選びます。
+「概要に戻る」で直前の絞り込みとアカウント表示に戻れます。画面移動だけではセッション情報を取得しません。
+Codex のセッション行を開くと、作業場所・取得元・観測時の状態・観測時刻・識別子を同じ画面で確認できます。
+「セッション一覧に戻る」または Escape で元の行に戻ります。この詳細では作業記録と作業テーマは取得できません。
+起動元を対象にした「現在の Codex の記録」は、概要から引き続き開けます。
 作業先なしでも共通の一覧は取得できます。ツールの場所には作業先の絶対パスと明示的な再取得が必要です。
 CLI の固定一覧は件数と取得状態を残して閉じています。デモでは作業先の概要を表示します。
 一覧を開くと詳しい保存先を確認できます。

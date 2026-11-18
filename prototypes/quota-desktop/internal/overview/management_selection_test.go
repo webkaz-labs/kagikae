@@ -351,6 +351,30 @@ func TestManagementBoundDirectoryReturnsToExplicitRead(t *testing.T) {
 	}
 }
 
+func TestManagementCollapsedProjectBinding(t *testing.T) {
+	for _, width := range []int{360, 450} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			a, calls := managementNavigationFixture(t)
+			a.Japanese = true
+			pin := a.management.Pins[0]
+			a.setProject(pin.Directory)
+			tt := ui.NewTester(a.ManagementView, width, 900)
+			writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), fmt.Sprintf("selected-pin-%d", width), tt.Image())
+			if !tt.HasText("選択中の固定先 · "+filepath.Base(pin.Directory)) || !tt.HasText("tree / main") || !tt.HasText("codex / side") || !tt.HasText("claude / main") {
+				t.Fatal("collapsed Project omits the recorded mode, profile or accounts")
+			}
+			if tt.HasText(pin.Stores["codex"]) || tt.HasText(a.text("chooseProject")) {
+				t.Fatal("collapsed Project shows inventory details or a redundant selection action")
+			}
+			a.setProject(filepath.Join(pin.Directory, "nested"))
+			tt.Frame()
+			if tt.HasText("tree / main") || tt.HasText(a.text("switchBindingAbsent")) || calls.Load() != 0 {
+				t.Fatal("nested project retained another directory's record, showed switch guidance or invoked IO")
+			}
+		})
+	}
+}
+
 func TestManagementUnavailableBindingsStayVisible(t *testing.T) {
 	a, calls := managementNavigationFixture(t)
 	a.management.Pins = nil

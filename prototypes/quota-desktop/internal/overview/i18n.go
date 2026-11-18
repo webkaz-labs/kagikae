@@ -290,6 +290,7 @@ var messages = map[string][2]string{
 	"managementOverview":    {"Return to overview", "概要に戻る"},
 	"management":            {"Management", "管理"},
 	"projectBindingsCount":  {"Project bindings (%d)", "作業先の固定（%d 件）"},
+	"selectedBinding":       {"Selected binding", "選択中の固定先"},
 	"manageAction":          {"Bindings & locations...", "固定の内容・場所..."},
 	"managementDemo":        {"Synthetic preview. No account or filesystem changes.", "架空データの試作です。アカウントやファイルは変更しません。"},
 	"managementUnconnected": {"Management information is not connected.", "管理情報は未接続です。"},

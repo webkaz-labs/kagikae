@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -281,7 +282,8 @@ func (a *App) managementProjectView(c *ui.Context) {
 		stateColor = t.Warning
 	}
 	ui.Text(c, a.text(result.PinsState)).FontSize(t.Rem(.85)).TextColor(stateColor)
-	selectedOnly := fromSwitch && absolutePath(a.Project) && !*open
+	selectedOnly := absolutePath(a.Project) && !*open
+	compact := selectedOnly && !fromSwitch
 	if *open || selectedOnly {
 		found := false
 		for _, pin := range result.Pins {
@@ -290,7 +292,11 @@ func (a *App) managementProjectView(c *ui.Context) {
 			}
 			found = true
 			ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(2)).Background(t.Surface).Radius(t.Radius).Children(func() {
-				ui.Text(c, pin.Directory).Bold()
+				if compact {
+					ui.Text(c, a.text("selectedBinding")+" · "+filepath.Base(pin.Directory)).FillWidth().MinWidth(0).SingleLine().Bold().Tooltip(pin.Directory)
+				} else {
+					ui.Text(c, pin.Directory).Bold()
+				}
 				bindingLabel := pin.Mode
 				if pin.Profile != "" {
 					bindingLabel += " / " + pin.Profile
@@ -303,11 +309,13 @@ func (a *App) managementProjectView(c *ui.Context) {
 				sort.Strings(keys)
 				for _, tool := range keys {
 					ui.Text(c, tool+" / "+pin.Accounts[tool]).FontSize(t.Rem(.85))
-					if path := pin.Stores[tool]; path != "" {
+					if path := pin.Stores[tool]; !compact && path != "" {
 						ui.Text(c, path).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 					}
 				}
-				ui.Text(c, a.text("storeUninspected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				if !compact {
+					ui.Text(c, a.text("storeUninspected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				}
 				if selectedOnly {
 					return
 				}
@@ -322,7 +330,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 				})
 			})
 		}
-		if selectedOnly && !found && (result.PinsState == "available" || result.PinsState == "partial") {
+		if fromSwitch && selectedOnly && !found && (result.PinsState == "available" || result.PinsState == "partial") {
 			ui.Text(c, a.text("switchBindingAbsent")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		} else if *open && len(result.Pins) == 0 && result.PinsState != "unavailable" {
 			ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)

@@ -445,9 +445,9 @@ activity records.
 Opening the activity window precedes saved-record caller-context resolution and
 its automatic first read. This trial requires nonempty inherited `CODEX_SESSION_ID` and
 `CODEX_THREAD_ID` with equal values; it does not derive one identity from the other.
-Reacquire on activation and offer manual refresh, coalescing concurrent
-requests. This is an intermediate source trial; continuous open-view updates
-remain a separate acceptance step.
+Reacquire on activation and offer manual refresh. Coalesce concurrent reads
+through publication. This is an intermediate source trial; continuous open-view
+updates remain a separate acceptance step.
 The [refresh handoff decision](../../docs/ROADMAP.md#approval--current-record-refresh-handoff-2026-11-18)
 governs replacement reads. Keep the previous projection and working location
 visible with an explicit previous-records/refreshing status until publication.
@@ -495,14 +495,10 @@ open can use the SDK's `O_NOFOLLOW_ANY` flag; an unsupported flag fails closed.
 Do not substitute `os.Root` containment for strict nofollow or add an open
 fallback. Other platforms remain unavailable until equivalent checks exist.
 Bound enumeration, header, tail and individual records. Select the latest
-complete records within the bounded tail, preserving their source order. Each
-generation contains at most 500 normalized records including coverage markers.
-During replacement, the previous and incoming generations may temporarily retain
-at most 1000 distinct normalized metadata identities together; publication drops
-the old generation and returns to at most 500. Coalesce reads through publication
-so no third generation accumulates. This is an identity bound, not a bound on Go
-object copies or total application memory. Cap, malformed,
-oversized, unsupported and truncated input remain incomplete evidence.
+complete records within the bounded tail, preserving their source order. Apply
+the [saved-event retention limits](../../docs/SECURITY.md#current-codex-saved-event-trial).
+Cap, malformed, oversized, unsupported and truncated input remain incomplete
+evidence.
 
 Bind the initially verified source once. Revalidate that binding on refresh;
 ordinary same-file append or unrelated directory entries do not change its binding.

@@ -224,7 +224,8 @@ an absolute project directory and an explicit reread. The manual read uses the f
 `kae ls kae --json` reports. Choose an absolute project directory before resolving
 its tool places; the subprocess uses that directory, not the desktop's cwd.
 The bound directory group starts collapsed, with its count and availability
-visible. Expand it to inspect full paths. Choosing a directory collapses the
+visible in CLI mode. Demo shows compact directory summaries. Expand the group
+to inspect full paths. Choosing a directory collapses the
 group and returns focus to the explicit read action; selection alone does not
 read. Existing results keep their original scope until another explicit read.
 Tool and kae location paths are selectable text. Copy uses the displayed path;
@@ -457,7 +458,8 @@ native版を先に更新するか、CLIと同時に更新してください。
 「作業先」に全ツール共通の固定一覧と手動取得をまとめます。「アプリ」には外観、自動計測、
 取得元の設定と kae の場所を置きます。概要の「設定」から「アプリ」を直接開けます。
 作業先なしでも共通の一覧は取得できます。ツールの場所には作業先の絶対パスと明示的な再取得が必要です。
-固定したディレクトリの一覧は、件数と取得状態を残して閉じています。開くと完全なパスを確認できます。
+CLI の固定一覧は件数と取得状態を残して閉じています。デモでは作業先の概要を表示します。
+一覧を開くと詳しい保存先を確認できます。
 作業先を選ぶと一覧を閉じ、明示的な取得操作へ戻ります。選択だけでは取得せず、
 前の結果は再取得するまで元の取得対象を示します。
 ツールと kae の場所のパスは、文字列を選択してコピーできます。

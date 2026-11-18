@@ -166,7 +166,7 @@ var messages = map[string][2]string{
 	"useDemo":           {"Use synthetic demo", "架空のデモに切替"},
 	"inspectAccount":    {"Inspect account", "確認するアカウント"},
 	"chooseAccount":     {"Choose an account", "アカウントを選択"},
-	"accountNotRead":    {"Tool-only view. Account inventory has not been read or matched; no credential state is inferred.", "ツールの情報のみ表示します。アカウント一覧は未取得または未対応付けのため、認証状態は推測しません。"},
+	"accountNotRead":    {"Select a loaded account to see its recorded authentication status.", "取得済みのアカウントを選ぶと、記録上の認証状態を確認できます。"},
 	"authOK":            {"CLI: ok", "CLI 判定: ok"},
 	"inventoryContext":  {"Inventory read from (current/governing markers omitted)", "一覧の取得場所（current/governing は未表示）"},
 	"managementCLI":     {"CLI records. Switching requires a separate reviewed plan.", "CLI の記録です。切替には別の計画確認が必要です。"},

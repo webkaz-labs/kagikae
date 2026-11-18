@@ -78,10 +78,12 @@ func (a *App) requestManagement(section managementSection) {
 	if !a.managementEnabled() {
 		return
 	}
-	a.SetManagementAccount(a.selected)
+	if section == managementAccount || (a.ManagementAccount == "" && a.ManagementTool == "" && a.management == nil && !a.managementLoading) {
+		a.SetManagementAccount(a.selected)
+	}
 	a.setManagementSection(section)
 	if a.Manage != nil {
-		a.Manage(a.selected)
+		a.Manage(a.ManagementAccount)
 	}
 }
 

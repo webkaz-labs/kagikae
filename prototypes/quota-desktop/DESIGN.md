@@ -164,8 +164,8 @@ Keep availability visible. Choosing a directory collapses the group and returns
 to the explicit read action or the project field when the action is disabled.
 Reading without a project still obtains the shared inventories. Tool places
 require an absolute project path and another explicit read. Keep the original
-scope and timestamps on results after selection changes. Session connection notices and the separate manual action remain
-visible together; navigation never initiates that connection.
+scope and timestamps on results after selection changes. Show session
+connection notices alongside the manual action.
 
 ## Collection and forecasts
 

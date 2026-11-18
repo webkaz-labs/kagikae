@@ -187,6 +187,10 @@ func TestManagementOperationAvailableAcrossTabs(t *testing.T) {
 	})
 	a.ManagementTool = "claude"
 	a.Manage = func(string) {}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.managementCancel, a.managementLoading = cancel, true
+	generation := a.managementGeneration
 	a.switchApplying = true
 	a.switchRunningTarget = switchTarget{Tool: "codex", Account: "side"}
 	overview := ui.NewTester(a.View, 450, 500)
@@ -195,6 +199,12 @@ func TestManagementOperationAvailableAcrossTabs(t *testing.T) {
 	}
 	if a.ManagementTool != "claude" || a.managementSection != managementApp {
 		t.Fatal("opening app settings discarded management context")
+	}
+	if err := overview.Click(a.text("manageAction")); err != nil {
+		t.Fatal(err)
+	}
+	if a.managementSection != managementProject || a.ManagementTool != "claude" || !a.managementLoading || a.managementGeneration != generation || ctx.Err() != nil {
+		t.Fatal("opening Project changed the selected tool or cancelled the existing read")
 	}
 	tt := ui.NewTester(a.ManagementView, 560, 500)
 	if a.CanQuit() {

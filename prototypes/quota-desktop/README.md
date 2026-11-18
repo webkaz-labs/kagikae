@@ -51,6 +51,8 @@ invalidated. Read session status using the explicit management action.
 The arrow beside each account name indicates whether its details are open. Select
 a row to see the source, reading age, and any stale label together. Select it again
 or use Back or Escape to collapse the details and restore the selected account.
+When a reading is retained, the row can show its original time alongside the
+account's update outcome. The overview header reports the overall refresh.
 As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
 Eligible live rows also have a separate
@@ -247,7 +249,8 @@ The management window separates Account, Tool, Project and App. Account shows
 authentication and switch details. Tool shows the recorded global selection,
 tool locations and Codex sessions. Project holds the shared binding inventory
 and manual CLI read. App holds appearance, collection and source controls and
-kae locations. The overview Settings button opens App directly. Without a
+kae locations. The overview Settings button opens App settings and focuses its
+settings control. Without a
 project, the manual read still obtains shared inventories. Tool places require
 an absolute project directory and an explicit reread. The manual read uses the fixed
 `kae ls pin --json`, `kae ls <tool> --places-only --json`, and
@@ -479,6 +482,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 応答時刻が不明・未来・全体の結果時刻より後の場合、キャッシュの再表示、古い予測や過ぎた予測、連続性が不明な結果では
 数値を出しません。応答受信時刻は提供元の測定時刻を保証しません。
 100%では曜日付きのリセット表示を優先し、目安の時間が過ぎても100%へ変更しません。
+保持した利用枠には元の観測時刻を表示します。アカウントごとの取得状態は行に、一覧全体の更新状態は上部に表示します。
 
 自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。
 実行中のセッションの認証は確かめません。自動計測でもCLIが返す保存済み認証の分類と
@@ -493,7 +497,7 @@ native版を先に更新するか、CLIと同時に更新してください。
 管理画面は「アカウント」「ツール」「作業先」「アプリ」に分かれます。「アカウント」は認証と切替、
 「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。
 「作業先」に全ツール共通の固定一覧と手動取得をまとめます。「アプリ」には外観、自動計測、
-取得元の設定と kae の場所を置きます。概要の「設定」から「アプリ」を直接開けます。
+取得元の設定と kae の場所を置きます。概要の「設定」から「アプリ設定」を直接開き、設定操作にフォーカスを移します。
 概要の「セッション」は、「ツール」を開きます。Claude または Codex で絞り込んでいる場合は、そのツールを選びます。
 「概要に戻る」で直前の絞り込みとアカウント表示に戻れます。画面移動だけではセッション情報を取得しません。
 Codex のセッション行を開くと、作業場所・取得元・観測時の状態・観測時刻・識別子を同じ画面で確認できます。

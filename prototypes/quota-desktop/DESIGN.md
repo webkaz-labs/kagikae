@@ -153,6 +153,9 @@ preference storage and operational limits. The next slices follow
 The overview labels updates by their current data source. Settings opens the App
 tab, the toolbar management action opens Project, and account details opens the
 Account tab for the selected row. Opening these views is navigation only.
+Use a compact header with the destination title for the Settings, Sessions and
+switch-result binding entry points. Keep additional CLI source context in the
+source label's tooltip. Focus the settings control on direct Settings entry.
 
 Account owns credential evidence and switch status. Tool owns its recorded
 global selection, tool locations and its session controls. Project owns the
@@ -195,6 +198,10 @@ watch result invalidates an older foreground request. Explicit demo selection
 stays demo. Stop still prevents resident watch/history writes; foreground reads
 may show saved data without changing that preference. Management and session
 reads remain explicit.
+
+Show supported per-account update outcomes alongside retained readings, using
+the reading's own observation time. Keep overview refresh and failure separate
+from per-account watch outcomes. Cache replay does not supply a numeric forecast.
 
 An elapsed reset removes a value from current-capacity/ETA calculation, not from
 historical presentation. Render the accepted row's past window neutrally as a

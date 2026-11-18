@@ -562,9 +562,12 @@ A separate confinement-helper controls preflight used helper SHA-256
 `cf255a440a113509ff59a0b5dddce7fd70ef8bd40288eb5f585bb6872086d98b`
 and stopped with helper SIGABRT
 (exit -6; parent runner exit 1). Its controls did not pass and Claude CLI was
-not executed. Empty stdout/stderr does not establish whether `main` or any
-particular control ran, and no cause for the abort is established. This result
-does not establish confinement, session coverage, freshness or authentication.
+not executed. The macOS crash report matches the helper's Mach-O UUID and test
+time. Its stack places the abort in dyld shared-cache initialization, before
+the helper entry point. The active cache resolved outside the profile's
+declared cache roots. The rejected operation and its causal relationship to
+that mismatch remain unverified. This result establishes neither confinement
+nor session coverage, freshness or authentication.
 
 ## codex resident processes — local acceptance (2026-10-06)
 

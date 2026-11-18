@@ -45,10 +45,11 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			tt := ui.NewTester(a.View, tc.width, 650)
 			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-digest-%d-missing-%t", tc.width, tc.missingTime), tt.Image())
 			heading, ok := tt.Find("作業場所: side-project")
+			context, contextOK := tt.Find("PJ・テーマ未取得")
 			digest, digestOK := tt.Find("コマンド / 応答の記録")
 			disclosure, disclosureOK := tt.Find("記録を開く")
-			if !ok || !digestOK || !disclosureOK || heading.Y >= digest.Y || digest.Y >= disclosure.Y {
-				t.Fatal("working location, digest and disclosure are out of order", heading, digest, disclosure)
+			if !ok || !contextOK || !digestOK || !disclosureOK || heading.Y >= context.Y || context.Y >= digest.Y || digest.Y >= disclosure.Y {
+				t.Fatal("working location, topic context, digest and disclosure are out of order", heading, context, digest, disclosure)
 			}
 			for _, visible := range []string{"最後の記録（取得範囲）", recordTime, "ツールの記録 5 件・不完全な観測", "読み込み・検索 2 件", "編集 1 件", "コマンド 1 件", "残りの記録 1 件", "観測の欠落"} {
 				r, ok := tt.Find(visible)
@@ -112,7 +113,7 @@ func TestCurrentStructureCollapsedRecordsKeepCoverage(t *testing.T) {
 	}
 	context, _ := tt.Find("PJ・テーマ未取得")
 	group, ok := tt.Find("作業場所不明")
-	if !ok || context.Y >= group.Y || group.Y+group.H > 450 {
+	if !ok || group.Y >= context.Y || context.Y+context.H > 450 {
 		t.Fatal("hierarchy outside compact window", context, group)
 	}
 	writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), "current-collapsed-80", tt.Image())

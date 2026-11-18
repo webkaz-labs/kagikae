@@ -132,8 +132,8 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					ui.Text(c, a.text("Cannot display this fictional example", "この架空の例を表示できません")).Role(ui.RoleAlert)
 					return
 				}
-				if a.current != nil {
-					a.currentContextView(c)
+				if a.current != nil && (a.selected != nil || len(a.projections) == 0) {
+					a.currentContextView(c, "")
 				}
 				if a.selected != nil {
 					if a.current != nil {
@@ -233,11 +233,13 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 	card.Children(func() {
 		ui.Row(c).FillWidth().Gap(7).Children(func() {
 			providerMark(c, p.Session.Tool, 18)
-			ui.Text(c, name).Bold().Grow(1).MinWidth(0).SingleLine().Tooltip(name).FontSize(t.Rem(.85))
+			size, level := t.Rem(1), 2
 			source := p.Session.Tool
 			if child {
+				size, level = t.Rem(.85), 3
 				source += a.text(" · Fictional", "・架空")
 			}
+			ui.Text(c, name).Bold().Grow(1).MinWidth(0).SingleLine().Tooltip(name).FontSize(size).Role(ui.RoleHeading).Level(level)
 			ui.Text(c, source).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
 		})
 		var last activity.Row
@@ -287,7 +289,7 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 			}
 		}
 		timestamp := a.timeLabel(last)
-		if child && last.OccurredAt != nil {
+		if last.OccurredAt != nil && a.scenario != "claude-saved" {
 			timestamp = a.text("Recorded ", "記録 ") + timestamp
 		}
 		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).FillWidth().Padding(5, 0).Radius(t.Radius).Label(name+" / "+label).Description(description).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {

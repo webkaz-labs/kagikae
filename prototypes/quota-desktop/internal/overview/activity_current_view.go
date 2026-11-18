@@ -10,14 +10,21 @@ import (
 )
 
 // A reported working location does not verify project identity or a theme.
-func (a *ActivityPreview) currentContextView(c *ui.Context) {
+func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel string) {
 	t := c.Theme()
+	if locationLabel != "" {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Box(c).Size(30, 30).Shrink(0).Center().Radius(t.Radius).Background(t.SurfaceHover).AccessHidden(true).Children(func() {
+				providerMark(c, "codex", 19)
+			})
+			ui.Text(c, locationLabel).Grow(1).MinWidth(0).SingleLine().Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
+		})
+	}
 	description := a.text("Project and theme have not been obtained. Work content is not inferred.", "PJ・テーマの情報は未取得です。作業内容は推測しません。")
-	ui.Row(c).FillWidth().Wrap().Padding(3, 6).Gap(5).Children(func() {
+	ui.Row(c).FillWidth().Wrap().Gap(5).Children(func() {
 		ui.Icon(c, actionIcons["folder"]).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
-		ui.Text(c, a.text("Project and theme not obtained", "PJ・テーマ未取得")).FontSize(t.Rem(.73)).TextColor(t.TextMuted).Tooltip(description).Description(description)
-		ui.Text(c, "·").FontSize(t.Rem(.73)).TextColor(t.TextMuted).AccessHidden(true)
-		ui.Text(c, a.text("Login and work outcomes unknown", "ログイン・作業結果は不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+		ui.Text(c, a.text("Project and theme not obtained", "PJ・テーマ未取得")).FontSize(t.Rem(.73)).TextColor(t.TextMuted).Tooltip(description)
+		ui.Text(c, a.text("Login and work outcomes unknown", "ログイン・作業結果は不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted).Padding(0, 0, 0, 3)
 	})
 }
 
@@ -49,22 +56,15 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 			others++
 		}
 	}
-	heading := func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Box(c).Size(30, 30).Shrink(0).Center().Radius(t.Radius).Background(t.SurfaceHover).AccessHidden(true).Children(func() {
-				providerMark(c, "codex", 19)
-			})
-			ui.Text(c, locationLabel).Grow(1).MinWidth(0).SingleLine().Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
-		})
-	}
 	if p.Availability == activity.Unavailable || last == nil {
-		if hasLocation {
-			heading()
+		if !hasLocation {
+			locationLabel = ""
 		}
+		ui.Column(c).FillWidth().Gap(7).Children(func() { a.currentContextView(c, locationLabel) })
 		ui.Text(c, a.summary(p)).FontSize(t.Rem(.81)).Role(ui.RoleStatus)
 	} else {
 		ui.Column(c.Key("activity-session:"+activitySessionKey(ref))).FillWidth().Padding(10).Gap(7).Radius(t.Radius).Background(t.Surface).Border(1, t.Border).Children(func() {
-			heading()
+			a.currentContextView(c, locationLabel)
 			if !a.expanded[ref] {
 				clock := a.text("Record time unknown", "記録時刻不明")
 				if last.OccurredAt != nil {

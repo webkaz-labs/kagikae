@@ -259,10 +259,14 @@ func TestActivityCompactBoundsAndRenders(t *testing.T) {
 			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{TextScale: tc.scale, HighContrast: tc.high}})
 			viewport, _ := tt.Access(a.text("Activity content", "操作の記録"))
 			for _, p := range a.projections[:2] {
+				heading, hasHeading := tt.AccessByRole(ui.RoleHeading, p.Session.Name)
 				node, ok := tt.Access(a.summary(p))
-				if !ok || node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > float32(tc.width)+1 || node.Bounds.Y+node.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H {
+				if !hasHeading || !ok || heading.Bounds.Y >= node.Bounds.Y || node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > float32(tc.width)+1 || node.Bounds.Y+node.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H {
 					t.Fatalf("critical status outside compact viewport: %+v viewport=%+v", node.Bounds, viewport.Bounds)
 				}
+			}
+			if !tt.HasText(a.text("Recorded 14:33", "記録 14:33")) {
+				t.Fatal("parent event time missing its record label")
 			}
 			writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), tc.name, tt.Image())
 		})

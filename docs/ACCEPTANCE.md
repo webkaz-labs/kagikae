@@ -693,6 +693,24 @@ by Ghostty. The successful run used the fixture processes' own PIDs for
 verification. It covers the Ghostty focus path; the production binding from
 provider session to process and the Terminal.app focus path remain open.
 
+### Terminal.app focus and Claude process binding (2026-11-18)
+
+On candidate `494e363`, the disposable GUI probe received Terminal.app
+Automation consent. It verified each new fixture window's selected tab by
+TTY before recording its window ID. Both tabs shared the same working
+directory. With the second window in front, the probe resolved the first
+tab by exact TTY within its verified window, selected it, and confirmed the
+front window ID and selected TTY. Both fixture PIDs matched the respective
+TTYs by device number, and cleanup of the fixture windows succeeded.
+
+Separately, Claude Code 2.1.312 ran in an isolated interactive PTY with
+loopback model replies. The exact UUID in `claude agents --json` returned the
+spawned Claude PID when idle and busy. The macOS process lookup matched the
+owner and controlling TTY, and found no process after that PID was reaped.
+Claude's `startedAt` was 611 ms later than the kernel start in this run.
+The kernel value supplies an observed process identity to recheck. The
+single observed offset does not establish a tolerance for stale registry rows.
+
 ### Native shortcut and notification preflight (2026-11-18)
 
 On candidate `1da9d7d`, a disposable accessory app built with the prototype's

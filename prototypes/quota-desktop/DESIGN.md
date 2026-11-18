@@ -460,6 +460,14 @@ destination to the front. See the
   Keep the selected account and project stable as focus moves among apps.
   [MyGo launchers](https://mygo.run/docs/launchers) documents the native
   shortcut and panel pattern.
+- Add a candidate menu-bar indicator when a fresh observation reports any
+  approval or input wait. In the panel, show the affected sessions and their
+  observation times. Treat missing or stale evidence as unknown. The indicator
+  complements the direct keyboard route and can be evaluated without a banner.
+- Prototype a single “Return later” session target. Keep its identity when
+  the user opens other apps. Reopening the panel highlights the saved row and
+  offers the existing return action when the destination is still verified.
+  An ended or replaced session opens its saved activity where available.
 - Offer optional macOS notifications for a newly observed input or approval
   wait, a quota threshold crossing, or a known authentication expiry. Use a
   neutral preview that identifies the event type. A click opens the relevant
@@ -468,6 +476,8 @@ destination to the front. See the
   illustrates some of these events, and
   [MyGo desktop APIs](https://mygo.run/docs/native#notifications) describes
   grouping and notification click handling after launch.
+  Compare global alerts with an explicit one-shot “Notify me when this session
+  next needs input” action, armed for a new observed transition on that session.
 - Evaluate App Shortcuts for “Show sessions waiting for me” and “Show usage
   and reset times” after the corresponding app views are stable. Use the
   same view routes from Spotlight and Shortcuts.

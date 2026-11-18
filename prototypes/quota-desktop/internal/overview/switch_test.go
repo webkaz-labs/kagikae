@@ -403,6 +403,36 @@ func TestClaudeSwitchRestartApplicability(t *testing.T) {
 	}
 }
 
+func TestManagementRestartChoiceInvalidatesPreview(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Fatal("changing restart permission invoked the CLI")
+		return runner.ReadResult{}, nil
+	})
+	target, ok := a.switchTarget()
+	if !ok {
+		t.Fatal("missing management target")
+	}
+	a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
+	a.setManagementSection(managementAccount)
+	tt := ui.NewTester(a.ManagementView, 450, 900)
+	choice := a.text("quickSwitchRestart")
+	if !tt.HasText(a.text("switchApply")) {
+		t.Fatal("matching preview did not expose Apply")
+	}
+	if err := tt.Click(choice); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.switchRestart || a.switchPlan != nil || tt.HasText(a.text("switchApply")) || a.quickSwitchTarget != nil {
+		t.Fatal("restart choice did not invalidate the management preview")
+	}
+	a.collectionBusy = true
+	tt.Frame()
+	if node, ok := tt.Access(choice); !ok || !node.Disabled {
+		t.Fatal("restart choice enabled during collection")
+	}
+}
+
 func TestSwitchFixtureImages(t *testing.T) {
 	output := os.Getenv("KAE_SWITCH_RENDER_DIR")
 	if output == "" {

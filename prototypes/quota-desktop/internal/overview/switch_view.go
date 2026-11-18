@@ -22,15 +22,8 @@ func (a *App) switchView(c *ui.Context) {
 	if ok && !a.switchApplying {
 		ui.Text(c, target.Tool+" / "+target.Account).Bold()
 		ui.Text(c, a.text("switchImpact")).FontSize(t.Rem(.85))
-		if target.managedRestart() {
-			ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
-				ui.Button(c.Key("switch-leave"), a.text("switchLeave")).Selected(!target.Restart).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.setSwitchRestart(false) })
-				ui.Button(c.Key("switch-restart"), a.text("switchRestart")).Selected(target.Restart).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.setSwitchRestart(true) })
-			})
-		} else {
-			ui.Text(c, a.text("switchRestartUnavailable")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-		}
-		ui.Button(c.Key("switch-preview"), a.text("switchPreview")).Disabled(a.switchApplying || a.collectionBusy || a.switchPreviewing).OnClick(a.previewSwitch)
+		a.switchPolicyView(c, "switch-restart", target, a.collectionBusy)
+		actionButton(c.Key("switch-preview"), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy || a.switchPreviewing).OnClick(a.previewSwitch)
 	}
 	if a.switchPreviewing {
 		ui.Text(c, a.text("switchPreviewing")).Role(ui.RoleStatus)
@@ -42,10 +35,30 @@ func (a *App) switchView(c *ui.Context) {
 		} else {
 			ui.Text(c, a.text("switchAdvisory")).FontSize(t.Rem(.85))
 			a.switchPlanDetails(c, plan)
-			ui.Button(c.Key("switch-apply"), a.text("switchApply")).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.applySwitch)
+			ui.PrimaryButton(c.Key("switch-apply"), a.text("switchApply")).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.applySwitch)
 		}
 	}
 	a.switchOperationView(c)
+}
+
+func (a *App) switchPolicyView(c *ui.Context, key string, target switchTarget, disabled bool) {
+	t := c.Theme()
+	policy := "switchLeave"
+	if target.managedRestart() {
+		restart := target.Restart
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			choice := ui.Checkbox(c.Key(key), &restart, "").Shrink(0).Disabled(disabled).
+				Description(a.text("switchRestart")).OnChange(func() { a.setSwitchRestart(restart) })
+			label := ui.Text(c, a.text("quickSwitchRestart")).Grow(1).MinWidth(0).FontSize(t.Rem(.85))
+			choice.LabelledBy(label)
+		})
+		if restart {
+			policy = "switchRestart"
+		}
+	} else if target.Tool == "claude" {
+		policy = "switchRestartUnavailable"
+	}
+	ui.Text(c, a.text(policy)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 }
 
 func (a *App) switchPlanDetails(c *ui.Context, plan *switchOutcome) {

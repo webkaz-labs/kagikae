@@ -40,17 +40,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 				ui.Text(c, a.text("quickSwitchCredentialImpact")).FillWidth().FontSize(t.Rem(.85))
 				ui.Text(c, a.text("quickSwitchSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			})
-			policy := "switchLeave"
-			if intent.managedRestart() {
-				restart := intent.Restart
-				ui.Checkbox(c.Key("quick-switch-restart"), &restart, a.text("quickSwitchRestart")).FillWidth().FontSize(t.Rem(.85)).Disabled(!ok || a.collectionBusy).Description(a.text("switchRestart")).OnChange(func() { a.setSwitchRestart(restart) })
-				if intent.Restart {
-					policy = "switchRestart"
-				}
-			} else if intent.Tool == "claude" {
-				policy = "switchRestartUnavailable"
-			}
-			ui.Text(c, a.text(policy)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			a.switchPolicyView(c, "quick-switch-restart", intent, !ok || a.collectionBusy)
 			if !ok {
 				ui.Text(c, a.text("switchUnavailable")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
 				a.quickSwitchReadState(c)
@@ -68,7 +58,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 						a.switchReasonView(c, plan.ErrorCode)
 					}
 				}
-				ui.Button(c.Key("quick-switch-preview"), a.text("switchPreview")).Disabled(a.collectionBusy).OnClick(a.previewSwitch)
+				actionButton(c.Key("quick-switch-preview"), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy).OnClick(a.previewSwitch)
 				return
 			}
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)

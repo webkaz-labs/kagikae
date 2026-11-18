@@ -403,6 +403,55 @@ retention require their own bounded source contract. The existing manual
 session observers and project-local lifecycle trial remain separate sources;
 this design does not enable transcript reads or server creation.
 
+### Session sources and activity correlation
+
+The target view lists sessions with their observed status and opens the saved
+activity for an explicitly selected session. The [managed-server and current-pane
+observers](../../docs/CLI.md#kae-sessions-semantics), current-caller Codex records,
+and fictional Claude timeline retain their existing entry points. An integrated
+view requires the [integration checks](../../docs/ROADMAP.md#session-source-integration-checks).
+Expanded live reads require separate source-specific approval covering scope,
+fields and lifetime.
+
+| Tool | Session listing and status | Herdr | Saved activity |
+|---|---|---|---|
+| Codex | Observe loaded threads in the existing real-home managed app-server, including reported approval and input flags. | Use the validated current caller pane's session reference and Herdr-reported status when present. | Render supported records from the identity-bound rollout JSONL. The live trial remains scoped to the app's launching session. |
+| Claude | Use `claude agents --json` in a verified configuration root to list supported interactive and background sessions when the source is ready. | Use the pane's full Claude session UUID, reported working directory and status when available. | Resolve one exact project JSONL in the known launch root and verify embedded identity before projecting supported activity. |
+
+Correlate by tool, verified identity scope and an exact comparable identifier.
+For Claude, two observations can share a row when the full session UUID matches
+and both refer to the same verified scope. A background job's short ID identifies
+the job. For Codex, a thread ID identifies a conversation and a session-tree ID
+may identify several threads. Attach a pane or log to a thread only when the
+source supplies the thread identity or an independently verified binding.
+Matching a session-tree ID alone does not identify an individual thread. Keep
+ambiguous or unmatched observations separate. Working directory, pane title,
+account selection and timestamps do not establish identity or authentication.
+
+Keep the source, observation time and freshness with each status. If reports
+conflict, expose both with their provenance. A missing source says nothing
+about another source's status, and missing history leaves the status visible.
+Saved tool events retain their own recorded times, and a saved response alone
+does not establish a successful command or a completed task. This correlation
+design adds no automatic fallback, monitoring, or access to another transcript.
+
+### Subagent activity
+
+For Codex and Claude, show a compact subagent section under the parent session.
+Each child row shows the delegated task label or role when available, the
+latest supported status or outcome, and its time and source. Keep the parent
+timeline readable during parallel work. Opening a child shows its own activity
+and keeps its place in the parent chain clear. Use a generic label when the
+task name is unavailable. Distinguish a recorded delegation, an observed child
+state and a reported result; a missing end record leaves the outcome unknown.
+
+Associate a child only through supplied, verified parent and child identifiers
+or an explicit delegation link within the source's identity scope. A pane, name
+or nearby timestamp cannot establish parentage. Use parent-visible delegation
+evidence first. Opening separate child transcripts or consuming additional
+provider events requires separate source-specific approval and verification
+before enabling that path. Existing trials retain their scope.
+
 ### First activity slice
 
 The first runnable activity view is an explicitly fictional preview, separate

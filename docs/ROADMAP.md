@@ -276,6 +276,34 @@ actual tray behavior and compositor cost remain adoption checks.
 
 See [Activity timeline and summaries](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 
+### Session source integration checks
+
+Apply [Session sources and activity correlation](../prototypes/quota-desktop/DESIGN.md#session-sources-and-activity-correlation)
+before integrating the existing views. Verify with fixtures that a Claude UUID
+in the same verified scope joins once, and that a short job ID, uncertain or
+different scope, and conflicting identities remain separate. Exercise two
+Codex threads sharing a session-tree ID, so a pane or saved record with only
+that tree ID cannot select either thread. Also exercise conflicting status,
+stale and missing sources, and source changes during refresh. Verify that
+missing or mismatched saved history leaves the selected session's status visible
+without opening a different transcript.
+
+For Codex, validate an explicit thread-to-caller or thread-to-log binding on
+the intended app-server and Herdr combination before widening the existing
+[current-caller trial](#current-codex-saved-event-trial). For Claude, retain the
+[Herdr saved-work evidence](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
+and verify positive non-Herdr coverage, configuration-root scope and startup
+side effects on the installed CLI in isolation before activating it. Verify
+the permitted fields and lifetime of the selected transcript. Expanded live
+access requires separate source-specific approval for either provider.
+
+For [Subagent activity](../prototypes/quota-desktop/DESIGN.md#subagent-activity),
+test parallel siblings, nested delegation, resumed children, missing parent
+links and missing end records. Confirm that both tool variants retain the
+parent view and keep each child's timeline distinct. Verify a source-supplied
+parent/child link for each provider and the approved fields before connecting
+live child activity. Check child transcripts separately from parent logs.
+
 ### Current Codex saved-event trial
 
 Follow [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial)

@@ -47,6 +47,16 @@ func (a *App) managementToolPicker(c *ui.Context) {
 
 func (a *App) managementAccountView(c *ui.Context) {
 	t := c.Theme()
+	if key, fromGuide := strings.CutPrefix(a.managementOrigin, reloginGuidePrefix); fromGuide {
+		for _, row := range a.Accounts {
+			if a.live && row.key() == key {
+				a.managementReloginView(c, row)
+				return
+			}
+		}
+		ui.Text(c, a.text("accountNotRead")).TextColor(t.TextMuted)
+		return
+	}
 	selected := a.managementSelectedAccount()
 	if a.switchApplying || a.switchResult != nil {
 		a.switchView(c)
@@ -101,6 +111,38 @@ func (a *App) managementAccountView(c *ui.Context) {
 	if !a.switchApplying && a.switchResult == nil {
 		a.switchView(c)
 	}
+}
+
+func (a *App) managementReloginView(c *ui.Context, row Account) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			toolIdentity(c, row.Tool)
+			ui.Text(c, row.Name).Bold().FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(2)
+		})
+		ui.Text(c, a.credentialSummary(row)).Bold().FontSize(t.Rem(.9))
+		deadline := a.reloginDeadlineLabel(row)
+		if deadline == "" {
+			deadline = a.text("reloginNoDeadline")
+		}
+		ui.Text(c, deadline).FillWidth().FontSize(t.Rem(.9))
+		ui.Text(c, a.text("reloginScope")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	})
+	const commandFont = "Menlo, Monaco, Consolas, monospace"
+	ui.Text(c, a.text("reloginVerifyStore")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
+	ui.Text(c, a.text("reloginChecks")).FillWidth().FontSize(t.Rem(.85))
+	ui.Text(c, "kae status\nkae ls --pins").FillWidth().Font(commandFont).FontSize(t.Rem(.85))
+	for _, path := range []struct{ label, command string }{
+		{"reloginGlobalCurrent", "kae relogin " + row.Tool},
+		{"reloginGlobalSaved", "kae add --restore " + row.Tool + " <account>"},
+		{"reloginBound", "kae relogin " + row.Tool},
+	} {
+		ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1), t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
+			ui.Text(c, a.text(path.label)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			ui.Text(c, path.command).FillWidth().Font(commandFont).FontSize(t.Rem(.85))
+		})
+	}
+	ui.Text(c, a.text("reloginOfficial")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 }
 
 func (a *App) managementToolView(c *ui.Context) {
@@ -304,7 +346,7 @@ func (a *App) managementBindingToggle(c *ui.Context, label string, open *bool) {
 
 func (a *App) managementAppView(c *ui.Context) {
 	t := c.Theme()
-	actionButton(c.Key("management-settings"), "settings", a.text("settingsAction"), true).FocusBind(&a.managementFocusTarget, "management-settings").Menu(a.settingsMenu)
+	a.appSettingsControls(c)
 	if !a.managementIsCLI() {
 		ui.Divider(c)
 		ui.Text(c, a.text("settingsLocation")).Bold()

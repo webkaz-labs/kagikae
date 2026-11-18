@@ -137,14 +137,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 				if old {
 					resetLabel = "recordedResetCompact"
 				}
-				var weekday string
-				if !w.ResetsAt.IsZero() {
-					localReset := w.ResetsAt.Local()
-					weekday = localReset.Format("Mon")
-					if a.Japanese {
-						weekday = []string{"日", "月", "火", "水", "木", "金", "土"}[localReset.Weekday()]
-					}
-				}
+				weekday := a.localWeekday(w.ResetsAt)
 				description := a.resetDescription(w, now, old)
 				if w.Used >= 100 {
 					ui.Row(c).FillWidth().Gap(t.Space(.25)).Description(description).Tooltip(description).Children(func() {
@@ -177,4 +170,12 @@ func (a *App) resetDescription(w Window, now time.Time, old bool) string {
 		label = "recordedReset"
 	}
 	return a.text(label) + " " + duration(w.ResetsAt.Sub(now)) + "; " + w.ResetsAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
+}
+
+func (a *App) localWeekday(instant time.Time) string {
+	local := instant.Local()
+	if a.Japanese {
+		return []string{"日", "月", "火", "水", "木", "金", "土"}[local.Weekday()]
+	}
+	return local.Format("Mon")
 }

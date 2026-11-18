@@ -79,7 +79,11 @@ func TestCollectionAppLifecyclePreferencesAndSourceGuard(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("no late event")
 	}
-	a.refresh(false)
+	a.setManagementSection(managementApp)
+	settings := ui.NewTester(a.ManagementView, 560, 650)
+	if err := settings.Click(a.text("useDemo")); err != nil {
+		t.Fatal(err)
+	}
 	late()
 	drainCollection(t, queue, func() bool { return !a.loading })
 	if a.live || len(a.Accounts) != 5 {
@@ -90,7 +94,10 @@ func TestCollectionAppLifecyclePreferencesAndSourceGuard(t *testing.T) {
 	if enabled, err := prefs.Load(); enabled || err != nil {
 		t.Fatal("stop choice not saved")
 	}
-	a.SetCollectionEnabled(true)
+	settings.Frame()
+	if err := settings.Click(a.text("collectionStart")); err != nil {
+		t.Fatal(err)
+	}
 	p2 := <-processes
 	drainCollection(t, queue, func() bool { return !a.collectionBusy })
 	p2.lines <- quotaFixture(t)
@@ -100,7 +107,10 @@ func TestCollectionAppLifecyclePreferencesAndSourceGuard(t *testing.T) {
 	}
 	p2.lines <- quotaAuthFixture(t, `,"credential":"stale"`)
 	late = receiveUpdate(t, queue)
-	a.SetCollectionEnabled(false)
+	settings.Frame()
+	if err := settings.Click(a.text("collectionStop")); err != nil {
+		t.Fatal(err)
+	}
 	drainCollection(t, queue, func() bool { return !a.collectionBusy })
 	a.SetCollectionEnabled(true)
 	p3 := <-processes
@@ -417,6 +427,7 @@ func TestForecastSyntheticViews(t *testing.T) {
 				if err := tt.Click("claude / main"); err != nil {
 					t.Fatal(err)
 				}
+				writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), name, tt.Image())
 				if !tt.HasText(a.text("forecast_insufficient_history")) || !tt.HasText(a.text("conditionalPace")) {
 					t.Fatal("forecast reason or condition missing from detail")
 				}
@@ -566,5 +577,63 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 				t.Fatalf("%s with empty forecasts: %q", tc.state, got)
 			}
 		})
+	}
+}
+
+func TestQuotaDetailOrdersPeriodsByObservedLimitThenExactEstimate(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testApp()
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	row := a.Accounts[0]
+	now := snapshot.ObservedAt
+	first := row.Usage.Windows[0]
+	second := Window{ID: "seven_day", Minutes: 10080, Used: 40, ResetsAt: now.Add(48 * time.Hour)}
+	full := Window{ID: "window_60", Minutes: 60, Used: 100, ResetsAt: now.Add(time.Hour)}
+	otherFull := Window{ID: "window_120", Minutes: 120, Used: 100, ResetsAt: now.Add(90 * time.Minute)}
+	row.Usage.Windows = []Window{first, second, full, otherFull}
+	// Both ETAs round to the same display value. The seven-day period arrives first.
+	slower, faster := int64(3630), int64(3610)
+	row.Forecasts[0].SecondsToLimit = &slower
+	row.Forecasts = append(row.Forecasts, Forecast{ID: second.ID, Minutes: second.Minutes, State: "numeric", Basis: "client_response", SecondsToLimit: &faster, ResetsAt: second.ResetsAt})
+	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, now) }, 360, 700)
+	previousY := float32(-1)
+	for _, w := range []Window{full, otherFull, second, first} {
+		label := fmt.Sprintf("%s · %.0f%%", windowName(w), w.Used)
+		heading, ok := tt.Find(label)
+		resetLabel := a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + w.ResetsAt.Local().Format("01/02 Mon 15:04")
+		reset, hasReset := tt.Find(resetLabel)
+		if !ok || heading.Y <= previousY || !hasReset || reset.Y <= heading.Y {
+			t.Fatalf("period/reset order for %q: heading=%+v reset=%+v", label, heading, reset)
+		}
+		previousY = reset.Y
+	}
+	if row.Usage.Windows[0] != first || row.Usage.Windows[1] != second {
+		t.Fatal("detail order changed the original listing order")
+	}
+}
+
+func TestManualQuotaDetailsKeepPeriodsWithoutForecastClaims(t *testing.T) {
+	a := testApp()
+	a.live = true
+	row := Account{Tool: "claude", Name: "main", Usage: &Reading{Source: "local", ObservedAt: testNow, Windows: []Window{
+		{ID: "five_hour", Minutes: 300, Used: 65, ResetsAt: testNow.Add(time.Hour)},
+		{ID: "seven_day", Minutes: 10080, Used: 10},
+	}}}
+	a.Accounts = []Account{row}
+	a.openDetail(row.key())
+	tt := ui.NewTester(a.View, 360, 640)
+	for _, text := range []string{"5h · 65%", "7d · 10%", testNow.Add(time.Hour).Local().Format("01/02 Mon 15:04"), a.text("resetUnknown")} {
+		if !tt.HasText(text) {
+			t.Fatalf("manual detail lacks %q", text)
+		}
+	}
+	for _, key := range []string{"forecast_insufficient_history", "conditionalPace", "responseTimeUnknown", "limitEstimate"} {
+		if tt.HasText(a.text(key)) {
+			t.Fatalf("manual detail invented %q", a.text(key))
+		}
 	}
 }

@@ -620,7 +620,7 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 	}
 }
 
-func TestAppearanceMenuAndCompactAccountVisibility(t *testing.T) {
+func TestInlineAppearanceAndCompactAccountVisibility(t *testing.T) {
 	a := testApp()
 	selectedTheme := -1
 	settingsOpened := false
@@ -640,12 +640,15 @@ func TestAppearanceMenuAndCompactAccountVisibility(t *testing.T) {
 		t.Fatal("overview settings did not open app management")
 	}
 	mt := ui.NewTester(a.ManagementView, 450, 500)
-	openManagementTab(t, mt, a, "settingsAction")
-	if err := mt.ChooseMenuItem("Dark"); err != nil {
+	if err := mt.Click("Dark"); err != nil {
 		t.Fatal(err)
 	}
 	if selectedTheme != 2 || a.ThemeIndex != 2 {
-		t.Fatal("appearance menu did not apply native theme selection")
+		t.Fatal("inline appearance control did not apply native theme selection")
+	}
+	mt.Key(0, ui.KeyLeft)
+	if selectedTheme != 1 || a.ThemeIndex != 1 || !mt.Focused("Light") {
+		t.Fatal("keyboard appearance selection did not update the theme and focus")
 	}
 }
 

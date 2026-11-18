@@ -20,6 +20,7 @@ type App struct {
 	previousOpen         bool
 	Collector            *Collector
 	collectionPrefs      CollectionPreferences
+	confirmClearHistory  bool
 	collectionEnabled    bool
 	collectionGeneration uint64
 	collectionBusy       bool
@@ -269,6 +270,7 @@ func (a *App) HideManagement() {
 }
 
 func (a *App) closeManagement(keepWaitObservation bool) {
+	a.confirmClearHistory = false
 	a.closeClaudeTimeline()
 	if a.quickSwitchTarget == nil {
 		a.invalidateSwitchPreview()

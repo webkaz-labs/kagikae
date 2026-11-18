@@ -200,8 +200,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	t := c.Theme()
 	rowKey := row.key()
 	quickTarget, quickEligible := a.switchAccountTarget(rowKey, false)
+	authEligible := a.canOpenReloginGuide(row)
 	nameWidth := float32(80)
-	if quickEligible {
+	if quickEligible || authEligible {
 		nameWidth = 64
 	}
 	description := row.Tool + " · " + a.summary(row, now)
@@ -285,27 +286,42 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 				})
 			})
 		})
-		if quickEligible {
-			label := a.quickSwitchLabel(quickTarget)
-			action := ui.ButtonBase(c.Key("quick-switch:"+rowKey)).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Shrink(0).
-				Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.startQuickSwitch(rowKey) })
-			if c.Preferences().HighContrast {
-				action.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
-			} else if a.switchApplying || a.collectionBusy {
-				action.Background(t.SurfaceHover).TextColor(t.TextMuted)
-			} else if action.Pressed() {
-				action.Background(t.Accent.Alpha(.25))
-			} else if action.Hovered() {
-				action.Background(t.Accent.Alpha(.18))
-			}
-			action.Children(func() {
-				ui.Icon(c, actionIcons["mark"]).Size(18, 18).AccessHidden(true)
+		if quickEligible || authEligible {
+			ui.Column(c).Gap(t.Space(.5)).Shrink(0).Children(func() {
+				if quickEligible {
+					a.quickSwitchRowAction(c, rowKey, quickTarget)
+				}
+				if authEligible {
+					key := reloginGuidePrefix + rowKey
+					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
+					actionButton(c.Key(key), "key", label, false).Size(34, 30).Center().Radius(15).
+						Description(a.recordedReloginDeadline(row)).FocusBind(&a.focusTarget, key).OnClick(func() { a.openReloginGuide(rowKey) })
+				}
 			})
 		}
 	})
 	if expanded {
 		a.detail(c, now)
 	}
+}
+
+func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTarget) {
+	t := c.Theme()
+	label := a.quickSwitchLabel(target)
+	action := ui.ButtonBase(c.Key("quick-switch:"+rowKey)).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Shrink(0).
+		Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.startQuickSwitch(rowKey) })
+	if c.Preferences().HighContrast {
+		action.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
+	} else if a.switchApplying || a.collectionBusy {
+		action.Background(t.SurfaceHover).TextColor(t.TextMuted)
+	} else if action.Pressed() {
+		action.Background(t.Accent.Alpha(.25))
+	} else if action.Hovered() {
+		action.Background(t.Accent.Alpha(.18))
+	}
+	action.Children(func() {
+		ui.Icon(c, actionIcons["mark"]).Size(18, 18).AccessHidden(true)
+	})
 }
 
 func (a *App) summary(row Account, now time.Time) string {
@@ -356,6 +372,9 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 			age := a.text("ageUnknown")
 			if !row.Usage.ObservedAt.IsZero() {
 				age = a.text("age") + ": " + duration(now.Sub(row.Usage.ObservedAt))
+				if a.live && len(currentWindows(*row, now)) > 0 {
+					age += " · " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
+				}
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 				ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
@@ -371,11 +390,11 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 		} else {
 			ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
+		a.quotaDetail(c, *row, now)
 		a.previousWindows(c, pastWindows(*row, now))
 		if len(pastWindows(*row, now)) > 0 {
 			a.readingEvidence(c, row.Usage)
 		}
-		a.quotaDetail(c, *row, now)
 		if a.live {
 			ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(*row)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			if !a.accountObservedAt.IsZero() {

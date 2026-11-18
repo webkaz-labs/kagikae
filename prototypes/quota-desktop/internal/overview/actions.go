@@ -23,6 +23,7 @@ var actionIcons = func() map[string]*ui.SVG {
 		"settings": "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M10 15v6",
 		"manage":   "M4 5h16v14H4zM4 9h16M10 9v10",
 		"folder":   "M3 7V5h7l2 2h9v12H3z",
+		"key":      "M14.5 4a4.5 4.5 0 1 1-3.4 7.5L5.5 17v3H3v-3l6-6a4.5 4.5 0 0 1 5.5-7zM15 8h.01",
 	}
 	icons := make(map[string]*ui.SVG, len(paths))
 	for name, path := range paths {
@@ -56,24 +57,6 @@ func toolIdentity(c *ui.Context, tool string) {
 		}
 		ui.Text(c, tool).Bold().FontSize(t.Rem(.85))
 	})
-}
-
-func (a *App) settingsMenu(m *ui.Menu) {
-	for index, key := range []string{"system", "light", "dark"} {
-		if m.Item(a.text(key)).Checked(a.ThemeIndex == index).Chosen() {
-			a.ThemeIndex = index
-			if a.ThemeChanged != nil {
-				a.ThemeChanged(index)
-			}
-		}
-	}
-	a.collectionMenu(m)
-	if a.cliIntent || a.live || a.managementCLI {
-		m.Separator()
-		if m.Item(a.text("useDemo")).Disabled(a.switchApplying || a.collectionBusy).Chosen() {
-			a.refresh(false)
-		}
-	}
 }
 
 func MarkPNG(waiting bool) ([]byte, error) {

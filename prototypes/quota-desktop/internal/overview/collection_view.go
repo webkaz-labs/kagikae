@@ -1,6 +1,10 @@
 package overview
 
 import (
+	"cmp"
+	"fmt"
+	"math"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -14,35 +18,60 @@ func (a *App) collectionStatus() string {
 	return text
 }
 
-func (a *App) collectionMenu(m *ui.Menu) {
-	if a.Collector == nil {
-		return
-	}
-	m.Separator()
-	m.Item(a.collectionStatus()).Disabled(true)
-	m.Item(a.text("collectionPolicy")).Disabled(true)
-	m.Item(a.text("conditionalPace")).Disabled(true)
-	enabled := a.collectionEnabled && a.collectionState != "demo"
-	key := "collectionStart"
-	if enabled {
-		key = "collectionStop"
-	}
-	if m.Item(a.text(key)).Disabled(a.collectionBusy || a.switchApplying).Chosen() {
-		a.SetCollectionEnabled(!enabled)
-	}
-	if m.Item(a.text("collectionClear")).Disabled(a.collectionBusy || a.switchApplying).Chosen() {
-		a.ClearCollection()
-	}
-}
-
 func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
-	if row.QuotaState == "" {
+	if row.QuotaState == "" && !a.live {
 		return
 	}
 	t := c.Theme()
-	ui.Text(c, a.text("conditionalPace")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	for _, w := range currentWindows(row, now) {
-		ui.Text(c, windowName(w)+": "+a.forecastExplanation(row, w, now)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	old := a.readingStale(row, now)
+	windows := currentWindows(row, now)
+	priority := func(w Window) time.Duration {
+		if !old && w.Used >= 100 {
+			return 0
+		}
+		if remaining := a.remainingForecast(row, w, now); remaining > 0 {
+			return remaining
+		}
+		return math.MaxInt64
+	}
+	slices.SortStableFunc(windows, func(x, y Window) int { return cmp.Compare(priority(x), priority(y)) })
+	for _, w := range windows {
+		ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1.5)).Background(t.Background).Radius(t.Radius).Children(func() {
+			used := fmt.Sprintf("%.0f%%", w.Used)
+			if old {
+				used = a.text("previous") + used
+			}
+			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+				ui.Text(c, windowName(w)+" · "+used).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
+				if row.QuotaState == "" {
+					return
+				}
+				reason := a.forecastExplanation(row, w, now)
+				if w.Used >= 100 && row.QuotaState == "sampled" {
+					reason = a.text("forecast_reached")
+				}
+				label := ui.Text(c, reason).FontSize(t.Rem(.8)).TextColor(t.Text)
+				if a.remainingForecast(row, w, now) > 0 {
+					label.Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
+				}
+			})
+			reset := a.text("resetUnknown")
+			if !w.ResetsAt.IsZero() {
+				key := "reset"
+				if old {
+					key = "recordedReset"
+				}
+				reset = a.text(key) + " " + duration(w.ResetsAt.Sub(now)) + " · " + w.ResetsAt.Local().Format("01/02 ") + a.localWeekday(w.ResetsAt) + w.ResetsAt.Local().Format(" 15:04")
+			}
+			resetDetails := a.resetDescription(w, now, old)
+			ui.Text(c, reset).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(resetDetails).Tooltip(resetDetails)
+		})
+	}
+	if row.QuotaState == "" {
+		return
+	}
+	if len(windows) > 0 {
+		ui.Text(c, a.text("conditionalPace")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 	}
 	if row.Usage != nil && row.Usage.Observation != nil {
 		o := row.Usage.Observation

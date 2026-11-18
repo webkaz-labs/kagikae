@@ -14,7 +14,7 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
-func TestManagementCollectionFeedbackSurvivesMenuClose(t *testing.T) {
+func TestManagementCollectionFeedbackSurvivesDeleteConfirmation(t *testing.T) {
 	for _, outcome := range []string{"cleared", "clearFailed", "save-warning"} {
 		t.Run(outcome, func(t *testing.T) {
 			a := testApp()
@@ -65,18 +65,28 @@ func TestManagementCollectionFeedbackSurvivesMenuClose(t *testing.T) {
 			}
 			tt := ui.NewTester(a.ManagementView, 560, 500)
 			openManagementTab(t, tt, a, "managementApp")
-			if err := tt.Click("Settings"); err != nil {
+			for _, cancelKey := range []ui.Key{ui.KeyEscape, ui.KeyEnter} {
+				if err := tt.Click(a.text("collectionClear")); err != nil {
+					t.Fatal(err)
+				}
+				if !tt.Focused(a.text("cancelSettings")) || !a.confirmClearHistory {
+					t.Fatal("clear did not require confirmation with Cancel focused")
+				}
+				tt.Key(0, cancelKey)
+				if a.confirmClearHistory || clearCalls != 0 || a.collectionBusy || !a.collectionEnabled {
+					t.Fatal("canceling history deletion changed collection")
+				}
+			}
+			if err := tt.Click(a.text("collectionClear")); err != nil {
 				t.Fatal(err)
 			}
-			if clearCalls != 0 {
-				t.Fatal("opening settings requested history clear")
-			}
-			if err := tt.ChooseMenuItem(a.text("collectionClear")); err != nil {
+			writeTestPNG(t, os.Getenv("KAE_INLINE_SETTINGS_RENDER_DIR"), "confirm-"+outcome, tt.Image())
+			if err := tt.Click(a.text("deleteHistory")); err != nil {
 				t.Fatal(err)
 			}
 			waitSignal(t, p.stopped, "clear did not request owned watch stop")
 			if _, ok := tt.AccessByRole(ui.RoleStatus, a.text("collection_clearing")); !ok || clearCalls != 0 {
-				t.Fatal("menu dismissal hid in-progress collection operation or cleared before exit")
+				t.Fatal("confirmation dismissal hid in-progress collection operation or cleared before exit")
 			}
 			close(p.exited)
 			drainCollection(t, queue, func() bool { return !a.collectionBusy })

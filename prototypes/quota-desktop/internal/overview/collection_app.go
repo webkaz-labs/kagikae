@@ -187,15 +187,15 @@ func (a *App) quotaStopped() bool {
 	return a.Collector != nil && a.collectionState != "collecting" && a.live
 }
 
-// numericForecast only ages the CLI's conditional ETA; it never derives pace
+// remainingForecast only ages the CLI's conditional ETA; it never derives pace
 // from readings or turns an elapsed estimate into a current 100% observation.
-func (a *App) numericForecast(row Account, w Window, now time.Time) string {
+func (a *App) remainingForecast(row Account, w Window, now time.Time) time.Duration {
 	if !a.live || w.Used >= 100 || a.loading || a.failed || a.collectionState != "collecting" || row.QuotaState != "sampled" || row.Usage == nil || row.Usage.Observation == nil {
-		return ""
+		return 0
 	}
 	o := row.Usage.Observation
 	if o.Delivery != "remote_response" || o.TimeBasis != "client_response" || o.At.IsZero() || now.Before(o.At) || now.Sub(o.At) >= 15*time.Minute || row.QuotaObservedAt.IsZero() || o.At.After(row.QuotaObservedAt) || now.Before(row.QuotaObservedAt) || now.Sub(row.QuotaObservedAt) >= 15*time.Minute {
-		return ""
+		return 0
 	}
 	for _, f := range row.Forecasts {
 		if windowKey(f.ID, f.Minutes) != windowKey(w.ID, w.Minutes) || f.State != "numeric" || f.Basis != "client_response" || f.SecondsToLimit == nil || !f.ResetsAt.Equal(w.ResetsAt) || !f.ResetsAt.After(now) {
@@ -203,8 +203,15 @@ func (a *App) numericForecast(row Account, w Window, now time.Time) string {
 		}
 		remaining := time.Duration(*f.SecondsToLimit)*time.Second - now.Sub(o.At)
 		if remaining <= 0 || remaining >= f.ResetsAt.Sub(now) {
-			return ""
+			return 0
 		}
+		return remaining
+	}
+	return 0
+}
+
+func (a *App) numericForecast(row Account, w Window, now time.Time) string {
+	if remaining := a.remainingForecast(row, w, now); remaining > 0 {
 		return a.text("limitEstimate") + " ~" + strings.Replace(duration(remaining), "h0m", "h", 1)
 	}
 	return ""

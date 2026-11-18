@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -69,6 +70,7 @@ const (
 )
 
 func (a *App) setManagementSection(section managementSection) {
+	a.confirmClearHistory = false
 	a.closeClaudeTimeline()
 	a.closeSessionDetail()
 	a.managementSection = section
@@ -95,6 +97,25 @@ func (a *App) requestManagement(section managementSection) {
 
 const switchBindingsKey = "quick-switch-bindings"
 
+const reloginGuidePrefix = "auth-guide:"
+
+func (a *App) canOpenReloginGuide(row Account) bool {
+	return !a.closed && !a.switchApplying && a.live && a.Reader != nil && a.Manage != nil && row.Credential == "expiring" &&
+		(row.Tool == "claude" || row.Tool == "codex")
+}
+
+func (a *App) openReloginGuide(key string) {
+	for _, row := range visible(a.Accounts, a.filter) {
+		if row.key() == key && a.canOpenReloginGuide(row) {
+			a.setManagementSection(managementAccount)
+			a.managementOrigin = reloginGuidePrefix + key
+			a.managementFocusTarget = "management-overview"
+			a.Manage()
+			return
+		}
+	}
+}
+
 func (a *App) requestSwitchBindings() {
 	if a.switchApplying || a.switchResult == nil || a.Manage == nil || a.Reader == nil || !a.managementIsCLI() {
 		return
@@ -118,7 +139,7 @@ func (a *App) requestAppSettings() {
 	if a.Manage != nil {
 		a.setManagementSection(managementApp)
 		a.managementOrigin = "settings"
-		a.managementFocusTarget = "management-settings"
+		a.managementFocusTarget = fmt.Sprintf("settings-theme:%d", a.ThemeIndex)
 		a.Manage()
 	}
 }
@@ -149,10 +170,25 @@ func (a *App) RestoreManagementFocus() {
 	if a.focusTarget == "session-waits" && a.freshSessionWaitCount(a.Now()) == 0 {
 		a.focusTarget = "sessions-open"
 	}
+	if key, fromGuide := strings.CutPrefix(a.managementOrigin, reloginGuidePrefix); fromGuide {
+		a.focusTarget = "manage"
+		for _, row := range visible(a.Accounts, a.filter) {
+			if row.key() == key {
+				a.focusTarget = "account:" + key
+				if a.canOpenReloginGuide(row) {
+					a.focusTarget = a.managementOrigin
+				}
+				break
+			}
+		}
+	}
 	a.managementOrigin = ""
 }
 
 func (a *App) ShowManagementOperation() {
+	if strings.HasPrefix(a.managementOrigin, reloginGuidePrefix) {
+		a.managementOrigin = "manage"
+	}
 	a.setManagementSection(managementAccount)
 }
 
@@ -194,6 +230,10 @@ func (a *App) closeClaudeTimeline() {
 
 func (a *App) managementHeading() string {
 	switch a.managementSection {
+	case managementAccount:
+		if strings.HasPrefix(a.managementOrigin, reloginGuidePrefix) {
+			return a.text("reloginGuide")
+		}
 	case managementApp:
 		if a.managementOrigin == "settings" {
 			return a.text("managementAppSettings")
@@ -241,7 +281,8 @@ func (a *App) ManagementView(c *ui.Context) {
 				}
 			})
 			if a.ReturnOverview != nil {
-				actionButton(c.Key("management-overview"), "back", a.text("managementOverview"), true).OnClick(a.ReturnOverview)
+				actionButton(c.Key("management-overview"), "back", a.text("managementOverview"), true).
+					FocusBind(&a.managementFocusTarget, "management-overview").OnClick(a.ReturnOverview)
 			}
 		})
 		if !a.managementIsCLI() {
@@ -363,8 +404,15 @@ func (a *App) credentialSummary(row Account) string {
 }
 
 func (a *App) recordedReloginDeadline(row Account) string {
+	if label := a.reloginDeadlineLabel(row); label != "" {
+		return a.text("authSnapshot") + " / " + label
+	}
+	return ""
+}
+
+func (a *App) reloginDeadlineLabel(row Account) string {
 	if !a.live || row.Credential == "" || row.ReloginBy.IsZero() {
 		return ""
 	}
-	return a.text("authSnapshot") + " / " + a.text("reloginBy") + ": " + row.ReloginBy.In(time.Local).Format("2006-01-02 15:04:05 -07:00")
+	return a.text("reloginBy") + ": " + row.ReloginBy.In(time.Local).Format("2006-01-02 15:04:05 -07:00")
 }

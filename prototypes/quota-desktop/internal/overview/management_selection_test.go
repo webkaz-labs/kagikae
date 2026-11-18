@@ -398,7 +398,7 @@ func TestManagementPlacePathsCanBeCopiedWithoutEditingOrIO(t *testing.T) {
 func TestManagementPurposeEntry(t *testing.T) {
 	for _, width := range []int{360, 560} {
 		for _, entry := range []struct{ origin, action, heading string }{
-			{"settings", "settingsAction", "managementAppSettings"},
+			{"settings", "system", "managementAppSettings"},
 			{"sessions-open", "sessionsRead", "sessionsAction"},
 			{"manage", "readManagement", "management"},
 		} {
@@ -425,12 +425,32 @@ func TestManagementPurposeEntry(t *testing.T) {
 				if !ok || node.Offscreen || node.Bounds.Y+node.Bounds.H > 500 || calls.Load() != 0 {
 					t.Fatal("entry action is outside the initial viewport or started a read", node)
 				}
-				if origin == "settings" && !tt.Focused(a.text("settingsAction")) {
-					t.Fatal("opening Settings did not focus its menu")
+				if origin == "settings" && !tt.Focused(a.text("system")) {
+					t.Fatal("opening Settings did not focus its current appearance")
 				}
 				t.Logf("%s width=%d action y=%.1f bottom=%.1f", origin, width, node.Bounds.Y, node.Bounds.Y+node.Bounds.H)
 				writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), fmt.Sprintf("%s-%d", origin, width), tt.Image())
 			})
+		}
+	}
+}
+
+func TestInlineSettingsLayout(t *testing.T) {
+	for _, width := range []int{360, 560} {
+		a, calls := managementNavigationFixture(t)
+		a.Manage = func() {}
+		a.ReturnOverview = func() {}
+		a.Collector = &Collector{}
+		a.collectionState = "stopped"
+		a.Japanese = true
+		a.requestAppSettings()
+		tt := ui.NewTesterWith(a.ManagementView, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+		if node, ok := tt.AccessByRole(ui.RoleButton, a.text("collectionStart")); !ok || node.Offscreen || node.Bounds.Y+node.Bounds.H > 500 {
+			t.Fatal("collection action is outside the initial settings viewport", node)
+		}
+		writeTestPNG(t, os.Getenv("KAE_INLINE_SETTINGS_RENDER_DIR"), fmt.Sprintf("settings-%d", width), tt.Image())
+		if calls.Load() != 0 {
+			t.Fatal("opening settings issued a CLI request")
 		}
 	}
 }

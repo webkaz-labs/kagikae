@@ -95,14 +95,14 @@ func activityDemoBatches(scenario string, japanese bool) []activity.Batch {
 	if scenario == "repair" {
 		return []activity.Batch{batch}
 	}
-	research := makeBatch(activity.SessionRef{Source: "fictional", Kind: "thread", ID: "research"}, "claude", tr("Child / Research", "子 / 調査"), &root)
+	research := makeBatch(activity.SessionRef{Source: "fictional", Kind: "thread", ID: "research"}, "claude", tr("Research", "調査"), &root)
 	e := event("research-read", activity.Action, activity.Read, activity.Finished, "internal/rules.go", 1)
 	e.ActorRef = "research-actor"
 	research.Events = append(research.Events, e)
 	e = event("input-request", activity.InputRequest, "", "", tr("Choose whether empty input is accepted", "空欄を許可するか選んでください"), 2)
 	e.ActorRef = "research-actor"
 	research.Events = append(research.Events, e)
-	implementation := makeBatch(activity.SessionRef{Source: "fictional", Kind: "thread", ID: "implementation"}, "codex", tr("Child / Implementation", "子 / 実装"), &root)
+	implementation := makeBatch(activity.SessionRef{Source: "fictional", Kind: "thread", ID: "implementation"}, "codex", tr("Implementation", "実装"), &root)
 	e = event("fixture-edit", activity.Action, activity.Edit, activity.Finished, "internal/input_test.go", 1)
 	e.ActorRef = "implementation-actor"
 	implementation.Events = append(implementation.Events, e)

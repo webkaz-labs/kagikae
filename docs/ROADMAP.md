@@ -303,6 +303,11 @@ links and missing end records. Confirm that both tool variants retain the
 parent view and keep each child's timeline distinct. Verify a source-supplied
 parent/child link for each provider and the approved fields before connecting
 live child activity. Check child transcripts separately from parent logs.
+For Codex, check whether the installed server supplies `parentThreadId` on the
+existing metadata-only read. The [public response schema](https://github.com/openai/codex/blob/ca21fe65d18a9b6326759fb4263c65dfbb645aa5/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json)
+defines it, and the current projection omits it. For Claude, verify the saved
+parent-side delegation record first. The [official `PostToolUse` hook for `Agent`](https://code.claude.com/docs/en/hooks#agent)
+is a separate candidate if saved records cannot resolve the parent and child.
 
 ### Current Codex saved-event trial
 

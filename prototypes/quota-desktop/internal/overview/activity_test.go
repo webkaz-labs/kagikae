@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +123,108 @@ func TestActivityDisclosureMetadataAndEscapeFocus(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if a.expanded[a.projections[0].Session.Ref] || !tt.Focused("Parent session / Input validation / Show actions") {
 		t.Fatal("collapse did not restore disclosure focus")
+	}
+}
+
+func TestActivityParallelGroupingUsesFullParentIdentity(t *testing.T) {
+	root := activity.SessionRef{Source: "fictional", Kind: "thread", ID: "root"}
+	ref := func(id string) activity.SessionRef {
+		return activity.SessionRef{Source: root.Source, Kind: root.Kind, ID: id}
+	}
+	projection := func(self activity.SessionRef, parent *activity.SessionRef) activity.Projection {
+		return activity.Projection{Session: activity.Session{Ref: self, Parent: parent}}
+	}
+	left, right, nested := ref("left"), ref("right"), ref("nested")
+	otherSource, otherKind := root, root
+	otherSource.Source, otherKind.Kind = "different", "tree"
+	widerScope, differentKind := ref("wider-scope"), ref("different-kind")
+	self, cycleA, cycleB, cycleChild := ref("self"), ref("cycle-a"), ref("cycle-b"), ref("cycle-child")
+	groups, valid := groupActivitySessions([]activity.Projection{
+		projection(nested, &left), projection(left, &root), projection(widerScope, &otherSource), projection(self, &self),
+		projection(root, nil), projection(right, &root), projection(differentKind, &otherKind),
+		projection(cycleChild, &cycleA), projection(cycleA, &cycleB), projection(cycleB, &cycleA),
+	})
+	if !valid {
+		t.Fatal("unresolved links should leave sessions visible")
+	}
+	var got []string
+	var collect func([]activitySessionGroup, string)
+	collect = func(groups []activitySessionGroup, prefix string) {
+		for _, group := range groups {
+			path := prefix + group.projection.Session.Ref.ID
+			got = append(got, path)
+			collect(group.children, path+"/")
+		}
+	}
+	collect(groups, "")
+	want := []string{"wider-scope", "root", "root/left", "root/left/nested", "root/right", "different-kind", "self", "cycle-child", "cycle-a", "cycle-b"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("grouping followed an unresolved relation or lost a session: got %v, want %v", got, want)
+	}
+}
+
+func TestActivityParallelDuplicateIdentityShowsUnavailable(t *testing.T) {
+	a := NewActivityPreview(false)
+	a.projections = append(a.projections, a.projections[0])
+	tt := ui.NewTester(a.View, 450, 500)
+	if _, ok := tt.AccessByRole(ui.RoleAlert, "Cannot display this fictional example"); !ok || tt.HasText("Parent session / Input validation") {
+		t.Fatal("duplicate identities should not share card controls or accept an ambiguous parent link")
+	}
+}
+
+func TestActivityParallelChildStatusUsesLatestRecord(t *testing.T) {
+	a := NewActivityPreview(false)
+	child := &a.projections[1]
+	zero := 0
+	event := activity.Event{ID: "finished-command", ObservedAt: child.ObservedAt}
+	child.Rows = append(child.Rows, activity.Row{
+		Kind: activity.Action, Operation: activity.Command, Phase: activity.Finished,
+		Result: &activity.Result{ExitCode: &zero}, Label: "Validation command",
+		ObservedAt: event.ObservedAt, Events: []activity.Event{event},
+	})
+	child.LatestEventID = event.ID
+	tt := ui.NewTester(a.View, 450, 500)
+	if !tt.HasText("Command exit 0") || !tt.HasText("Recorded input request") || !tt.HasText("1 failed action(s) · End not observed") {
+		t.Fatal("the child's latest outcome and earlier request should stay visible alongside the parent summary")
+	}
+}
+
+func TestActivityParallelChildDisclosuresKeepDistinctActions(t *testing.T) {
+	a := NewActivityPreview(false)
+	parent, research, implementation := a.projections[0], a.projections[1], a.projections[2]
+	tt := ui.NewTester(a.View, 450, 500)
+	if group, ok := tt.AccessByRole(ui.RoleGroup, "Subagents / Parent session / Input validation"); !ok || group.Bounds.W >= 450 {
+		t.Fatal("compact parent-labelled subagent section is missing", group)
+	}
+	const researchOpen = "Research / Show actions"
+	if err := tt.Click(researchOpen); err != nil {
+		t.Fatal(err)
+	}
+	const requestRow = "Choose whether empty input is accepted / Recorded input request"
+	if a.selectedSession != research.Session.Ref || a.expanded[parent.Session.Ref] || a.expanded[implementation.Session.Ref] || !tt.HasText("Read: internal/rules.go") || tt.HasText("Edit: internal/input_test.go") {
+		t.Fatal("opening Claude child mixed session actions or selected the wrong topic target")
+	}
+	if err := tt.Click(requestRow); err != nil {
+		t.Fatal(err)
+	}
+	if a.selected == nil || a.selected.Session.Ref != research.Session.Ref || !tt.HasText("parent_id: parent") || !tt.Focused("Back") {
+		t.Fatal("child metadata lost the selected session or parent evidence")
+	}
+	if err := tt.Click("Back"); err != nil {
+		t.Fatal(err)
+	}
+	if a.selected != nil || !tt.Focused(requestRow) {
+		t.Fatal("Back did not restore the child action")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.expanded[research.Session.Ref] || !tt.Focused(researchOpen) {
+		t.Fatal("Escape did not collapse the child or restore its disclosure")
+	}
+	if err := tt.Click("Implementation / Show actions"); err != nil {
+		t.Fatal(err)
+	}
+	if a.selectedSession != implementation.Session.Ref || !tt.HasText("Edit: internal/input_test.go") || tt.HasText("Read: internal/rules.go") {
+		t.Fatal("opening Codex child mixed session actions or selected the wrong topic target")
 	}
 }
 

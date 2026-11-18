@@ -106,7 +106,13 @@ func (a *ActivityPreview) View(c *ui.Context) {
 		}
 		ui.Scroll(c.Key("activity-content")).Label(contentLabel).TrackScroll(scroll).FillWidth().Grow(1).Children(func() {
 			ui.Column(c).FillWidth().Padding(0, 12, 12).Gap(9).Children(func() {
-				if a.failed {
+				parallel := a.current == nil && a.scenario == "parallel"
+				var groups []activitySessionGroup
+				valid := true
+				if parallel && a.selected == nil {
+					groups, valid = groupActivitySessions(a.projections)
+				}
+				if a.failed || !valid {
 					ui.Text(c, a.text("Cannot display this fictional example", "この架空の例を表示できません")).Role(ui.RoleAlert)
 					return
 				}
@@ -121,8 +127,14 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					}
 					return
 				}
+				if parallel {
+					for _, group := range groups {
+						a.activityGroupView(c, group, 0)
+					}
+					return
+				}
 				for _, projection := range a.projections {
-					a.sessionView(c, projection)
+					a.sessionView(c, projection, false)
 				}
 			})
 		})
@@ -159,27 +171,64 @@ func (a *ActivityPreview) examplesMenu(m *ui.Menu) {
 	}
 }
 
-func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
+func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySessionGroup, depth int) {
+	a.sessionView(c, group.projection, depth > 0)
+	if len(group.children) == 0 {
+		return
+	}
+	t := c.Theme()
+	ref := group.projection.Session.Ref
+	heading := a.text("Subagents", "サブエージェント")
+	section := ui.Column(c.Key("activity-subagents:" + activitySessionKey(ref))).FillWidth().Gap(6).
+		Role(ui.RoleGroup).Label(heading + " / " + a.activitySessionName(group.projection.Session, depth > 0))
+	if depth < 2 {
+		section.Padding(0, 0, 0, 12)
+	}
+	section.Children(func() {
+		ui.Text(c, heading).Bold().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		for _, child := range group.children {
+			a.activityGroupView(c, child, depth+1)
+		}
+	})
+}
+
+func (a *ActivityPreview) activitySessionName(session activity.Session, child bool) string {
+	if child && session.Name == "" {
+		return a.text("Subagent", "サブエージェント")
+	}
+	return session.Name
+}
+
+func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, child bool) {
 	if a.current != nil {
 		a.currentSessionView(c, p)
 		return
 	}
 	t := c.Theme()
 	ref := p.Session.Ref
-	name := p.Session.Name
+	name := a.activitySessionName(p.Session, child)
 	card := ui.Column(c.Key("activity-session:" + activitySessionKey(ref))).FillWidth().Gap(6).Padding(10).Radius(t.Radius).Background(t.Surface)
+	if child {
+		card.Gap(4).Padding(8)
+	}
 	if a.selectedSession == ref {
 		card.Background(t.SurfaceHover)
 	}
 	card.Children(func() {
 		ui.Row(c).FillWidth().Gap(7).Children(func() {
-			if p.Session.Parent != nil {
-				ui.Icon(c, actionIcons["back"]).Size(12, 12).AccessHidden(true)
-			}
 			providerMark(c, p.Session.Tool, 18)
 			ui.Text(c, name).Bold().Grow(1).MinWidth(0).SingleLine().Tooltip(name).FontSize(t.Rem(.85))
-			ui.Text(c, p.Session.Tool).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+			source := p.Session.Tool
+			if child {
+				source += a.text(" · Fictional", "・架空")
+			}
+			ui.Text(c, source).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
 		})
+		var last activity.Row
+		if len(p.Rows) > 0 {
+			last = a.latestActivityRow(p)
+		}
+		summary := a.summary(p)
 		color := t.TextMuted
 		for _, row := range p.Rows {
 			if row.Kind == activity.InputRequest || row.Kind == activity.Gap {
@@ -195,8 +244,18 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
 		if c.Preferences().HighContrast {
 			color = t.Text
 		}
-		ui.Text(c, a.summary(p)).FontSize(t.Rem(.8)).TextColor(color).Role(ui.RoleStatus)
+		if child && len(p.Rows) > 0 && a.resultLabel(last) != summary {
+			ui.Row(c).Wrap().Gap(6).Children(func() {
+				ui.Text(c, a.resultLabel(last)).FontSize(t.Rem(.8)).Role(ui.RoleStatus)
+				ui.Text(c, summary).FontSize(t.Rem(.75)).TextColor(color).Role(ui.RoleStatus)
+			})
+		} else {
+			ui.Text(c, summary).FontSize(t.Rem(.8)).TextColor(color).Role(ui.RoleStatus)
+		}
 		if len(p.Rows) == 0 {
+			if child {
+				ui.Text(c, a.timeLabel(activity.Row{ObservedAt: p.ObservedAt})).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+			}
 			return
 		}
 		label := a.text("Show actions", "操作を開く")
@@ -211,10 +270,13 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
 				label = a.text("Hide observations", "観測を閉じる")
 			}
 		}
-		last := a.latestActivityRow(p)
+		timestamp := a.timeLabel(last)
+		if child && last.OccurredAt != nil {
+			timestamp = a.text("Recorded ", "記録 ") + timestamp
+		}
 		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).FillWidth().Padding(5, 0).Radius(t.Radius).Label(name+" / "+label).Description(description).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
 			ui.Row(c).FillWidth().Gap(5).Children(func() {
-				if a.returnToTool != nil {
+				if a.returnToTool != nil || child {
 					angle := float32(180)
 					if a.expanded[ref] {
 						angle = -90
@@ -224,7 +286,7 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
 				if a.scenario == "claude-saved" && a.expanded[ref] {
 					ui.Text(c, label).FontSize(t.Rem(.74)).Grow(1)
 				} else {
-					ui.Text(c, a.timeLabel(last)).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+					ui.Text(c, timestamp).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 					ui.Text(c, a.rowLabel(last)).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(a.rowLabel(last))
 				}
 				ui.Text(c, a.text(fmt.Sprintf("%d rows", len(p.Rows)), fmt.Sprintf("%d 件", len(p.Rows)))).FontSize(t.Rem(.68)).TextColor(t.TextMuted)

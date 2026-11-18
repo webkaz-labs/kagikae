@@ -255,16 +255,12 @@ Accept single-window ownership, return focus, hide/close disposal, fresh reopen
 and the Apply read guard with inert native interactions before resident rollout.
 This entry work does not activate a model or change the recorded source decisions.
 
-Before further actual saved-source trials, complete the integrated native Hide
-check distinguished from the separate observations in the
-[retained timeline evidence](ACCEPTANCE.md#retained-current-record-timeline-integration-2026-11-18).
-Cover the standard macOS Hide command as well as explicit window hiding with an
-inert delayed reader: cancellation, source drain, retained-data disposal and fresh
-reopen must hold without waiting for queued UI publication. A visibility check
-only at publication does not close this gate. The
-[original-progress evidence](ACCEPTANCE.md#original-progress-display-preparation-2026-11-18)
-records the passing fixture run and the subsequent one-shot report invocation.
-Tray and physical input acceptance remain separate.
+The [integrated native Hide evidence](ACCEPTANCE.md#original-progress-display-preparation-2026-11-18)
+records cancellation, source drain, retained-data disposal and fresh reopen
+without queued UI publication for standard application Hide and explicit window
+Hide using an inert delayed reader. The one-shot original-report invocation
+followed that pass. Preserve this acceptance when changing the saved-source
+lifetime. Tray and physical input acceptance remain separate.
 
 The [local model trial](ACCEPTANCE.md#local-activity-model-and-material-trials)
 supports testing a narrower topic-only model role with deterministic status.

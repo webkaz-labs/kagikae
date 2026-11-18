@@ -468,11 +468,10 @@ in-flight production-file closure, all Apply boundaries or pixel anchoring.
 The schema-count preflight with patch SHA-256
 `c4b96f91ed20a2803352394f6f652a0d046bd271384a86a24fa9620d84eb1a40`
 remains unlaunched.
-The remaining integrated check pairs an in-flight inert read with standard
-application Hide on the resident route, then verifies cancellation/drain without
-UI publication, retained-data clearing and fresh reopen. The
-[historical finding](#native-activity-preview-and-current-session-preflight)
-explains why the separate observations do not close that check.
+The [historical finding](#native-activity-preview-and-current-session-preflight)
+explains why these separate observations left the held-read check open. The
+[original-progress evidence](#original-progress-display-preparation-2026-11-18)
+records the subsequent integrated fixture pass.
 
 Two extracted publisher diagnostics completed their state callbacks without an
 immediate ready View at particular idle checkpoints; exposure was unmeasured.
@@ -522,8 +521,7 @@ establish the cause of missing activation or Hide, nor a production cleanup
 failure after a genuine Hide event. A subsequent run, signed SHA-256
 `33228119b6d168edd3183c9684e1d1c0f3a00bf508867ffac6a02572efd57ca4`,
 waited for the native activation event before opening an activity owner; that event did not arrive
-before the deadline, and no activity source was created. The complete
-Hide/reopen journey remains to be established. No SDK pacing or
+before the deadline, and no activity source was created. No SDK pacing or
 production publisher change is adopted from these comparisons.
 
 An event-driven fixture run based on `c89b105`, signed SHA-256

@@ -572,6 +572,17 @@ of the abort remains unknown, including whether the cache-root mismatch
 contributed. This result establishes neither confinement nor session coverage,
 freshness or authentication.
 
+### Claude saved-work preflight (2026-11-18)
+
+An isolated count-only runner matched a Herdr-reported Claude session UUID
+to the embedded identity in one owned regular transcript. It opened the file
+read-only, without following symlinks, and inspected a bounded prefix. The
+projection distinguished command, edit and read tool responses, a read with no
+matched response in the prefix, and a tool error. No numeric exit was projected.
+The runner reported partial coverage, closed the file and recorded aggregate evidence only. This
+trial does not establish freshness, general session coverage or authentication.
+The native preview uses fictional records and does not acquire a live source.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

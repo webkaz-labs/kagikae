@@ -79,7 +79,7 @@ func (a *ActivityPreview) setScenario(scenario string) {
 			return
 		}
 		a.projections = append(a.projections, projection)
-		if scenario == "claude-state" {
+		if scenario == "claude-state" || scenario == "claude-saved" {
 			a.expanded[projection.Session.Ref] = true
 		}
 		if len(a.projections) == 1 {
@@ -150,7 +150,7 @@ func (a *ActivityPreview) summary(p activity.Projection) string {
 		parts = append(parts, a.text("Observation gap", "観測に欠落"))
 	}
 	if len(parts) > 0 {
-		latest := latestProjectedActivityRow(p)
+		latest := a.latestActivityRow(p)
 		if latest.Kind == activity.Action && latest.Phase != activity.Finished {
 			parts = append(parts, a.text("End not observed", "終了未観測"))
 		}
@@ -159,11 +159,24 @@ func (a *ActivityPreview) summary(p activity.Projection) string {
 	return a.resultLabel(latestProjectedActivityRow(p))
 }
 
+func (a *ActivityPreview) latestActivityRow(p activity.Projection) activity.Row {
+	if a.scenario == "claude-saved" && len(p.Rows) > 1 {
+		last := p.Rows[len(p.Rows)-1]
+		if last.Kind == activity.Gap && len(last.Events) == 0 {
+			p.Rows = p.Rows[:len(p.Rows)-1]
+		}
+	}
+	return latestProjectedActivityRow(p)
+}
+
 func (a *ActivityPreview) resultLabel(row activity.Row) string {
 	switch row.Kind {
 	case activity.ToolRequest:
 		return a.text("Request record", "呼出の記録")
 	case activity.ToolResponse:
+		if row.Result != nil && row.Result.ToolError {
+			return a.text("Tool failed", "ツールの実行失敗")
+		}
 		return a.text("Response record", "応答の記録")
 	case activity.InputRequest:
 		return a.text("Recorded input request", "入力要求の記録")
@@ -178,6 +191,12 @@ func (a *ActivityPreview) resultLabel(row activity.Row) string {
 		return a.text("End not observed", "終了未観測")
 	}
 	if row.Result == nil {
+		if a.scenario == "claude-saved" {
+			if row.Operation == activity.Command {
+				return a.text("Response recorded · Exit code unknown", "応答あり・終了コード不明")
+			}
+			return a.text("Response recorded", "応答あり")
+		}
 		return a.text("Outcome unknown", "結果不明")
 	}
 	if row.Result.ToolError {
@@ -200,6 +219,9 @@ func (a *ActivityPreview) rowLabel(row activity.Row) string {
 		return a.text("Report: ", "報告: ") + row.Label
 	}
 	if row.Kind == activity.InputRequest {
+		if row.Label == "claude_input_requested" {
+			return a.text("Claude asked for input", "Claudeが入力を要求")
+		}
 		return row.Label
 	}
 	if row.Count > 1 && (row.Operation == activity.Read || row.Operation == activity.Search) {
@@ -216,18 +238,21 @@ func (a *ActivityPreview) rowLabel(row activity.Row) string {
 		}
 		return row.Label
 	}
+	if a.scenario == "claude-saved" {
+		return a.currentCategoryLabel(string(row.Operation))
+	}
 	return a.text("Recorded action", "記録された操作")
 }
 
 func (a *ActivityPreview) timeLabel(row activity.Row) string {
 	if row.OccurredAt != nil {
-		if a.current != nil {
+		if a.current != nil || a.scenario == "claude-saved" {
 			return a.text("Recorded ", "記録 ") + row.OccurredAt.Local().Format("15:04")
 		}
 		return row.OccurredAt.Format("15:04")
 	}
 	observed := row.ObservedAt
-	if a.current != nil || row.Kind == activity.SessionState {
+	if a.current != nil || a.scenario == "claude-saved" || row.Kind == activity.SessionState {
 		observed = observed.Local()
 	}
 	return a.text("Observed "+observed.Format("15:04"), observed.Format("15:04")+" に観測")

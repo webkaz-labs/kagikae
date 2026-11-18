@@ -340,6 +340,13 @@ Claude lists in Tool and shows fictional process-state observations in the
 activity preview. Live activation still requires the isolated source checks
 above.
 
+The separate [saved-work preflight](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
+uses a Herdr-reported session UUID to validate the bounded JSONL projection.
+The activity preview exposes this projection on fictional records. A live
+timeline still needs production selection, coverage and retention checks.
+Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
+A Luna path needs an identified backend before activation.
+
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command. Its additional process/transcript discovery is outside this
 candidate. [claude-monitor's hooks](https://github.com/cliq/claude-monitor/blob/2139d0e3965193e1b5f1aeb89720b9ad4e8aa631/scripts/hook.sh)

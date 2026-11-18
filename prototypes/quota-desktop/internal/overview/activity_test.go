@@ -31,6 +31,36 @@ func TestClaudeStateTimelineUsesObservationTimes(t *testing.T) {
 	writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "claude-state-ja", tt.Image())
 }
 
+func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
+	a := NewActivityPreview(true)
+	a.setScenario("claude-saved")
+	if a.failed || len(a.projections) != 1 {
+		t.Fatal("saved Claude example did not project")
+	}
+	tt := ui.NewTester(a.View, 450, 570)
+	for _, label := range []string{"Claudeの保存作業記録・架空データ", "side-project / 入力検証", "編集: internal/input.go", "ツールの実行失敗"} {
+		if !tt.HasText(label) {
+			t.Fatalf("missing saved work label %q", label)
+		}
+	}
+	input := activityTopicInput(a.projections[0])
+	if _, err := topic.Encode(input); err != nil || len(input.Events) != 2 {
+		t.Fatal("unexpected topic descriptors", err, input)
+	}
+	for _, event := range input.Events {
+		if event.Label != "internal/input.go" {
+			t.Fatal("only allowed action labels may reach the helper", event)
+		}
+	}
+	writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "claude-saved-ja", tt.Image())
+	if err := tt.Click("side-project / 入力検証 / 操作を閉じる"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("コマンド") || tt.HasText("編集: internal/input.go") {
+		t.Fatal("collapsed card should show the latest saved action")
+	}
+}
+
 func TestActivityPreviewProjectionAndHonestStates(t *testing.T) {
 	a := NewActivityPreview(false)
 	if a.failed || len(a.projections) != 3 || len(a.projections[0].Rows) != 4 || a.projections[0].Rows[0].Count != 8 {

@@ -535,6 +535,9 @@ tab uses the same fixture format to show session type, process state, job state
 and waiting reason. Its fictional Claude session card opens the state timeline
 inside management. Back or Escape returns to the session card. Live Claude
 reads are unavailable in this prototype.
+**Claude saved work records** projects fictional Claude JSONL into the timeline.
+The example distinguishes a recorded tool response from a verified exit code
+and can use the same manual Apple task-label helper.
 
 ```sh
 KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo
@@ -565,6 +568,8 @@ startup and its existing session observers are separate.
 管理画面の「ツール」も同じ架空データ形式を使い、セッションの種別、プロセスとジョブの状態、
 待機理由を表示します。架空の Claude セッション欄から、管理ウィンドウ内でタイムラインを開けます。
 「戻る」または Escape でセッション欄に戻ります。実際の Claude セッションの取得は未接続です。
+「Claudeの保存作業記録」では、架空の Claude JSONL から操作を表示します。ツールの応答が
+記録されたことと、終了コードが確認できたことを区別します。作業名には同じ Apple ヘルパーを使えます。
 
 別途ビルドした Apple ヘルパーの絶対パスを --summary-helper で指定すると、手動の
 「AI 作業名」を利用できます。起動時や画像出力では生成しません。送る内容は選択した

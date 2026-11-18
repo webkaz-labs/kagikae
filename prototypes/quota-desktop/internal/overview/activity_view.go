@@ -51,7 +51,11 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					ui.Text(c, a.text("Current Codex", "現在のCodex")).Bold().Grow(1).FontSize(t.Rem(.94))
 					actionButton(c.Key("activity-refresh"), "refresh", a.text("Refresh", "再取得"), true).FocusBind(&a.focusTarget, "activity-refresh").Disabled(a.current.loading || a.closed).OnClick(a.RefreshCurrent)
 				} else {
-					ui.Text(c, a.text("Activity preview / Fictional data", "タイムライン試作・架空データ")).Bold().Grow(1).FontSize(t.Rem(.94))
+					title := a.text("Activity preview / Fictional data", "タイムライン試作・架空データ")
+					if a.scenario == "claude-saved" {
+						title = a.text("Claude saved work records · Fictional", "Claudeの保存作業記録・架空データ")
+					}
+					ui.Text(c, title).Bold().Grow(1).FontSize(t.Rem(.94))
 					if a.returnToTool == nil {
 						actionButton(c.Key("activity-examples"), "settings", a.text("Fictional examples", "架空の例"), false).FocusBind(&a.focusTarget, "activity-examples").Menu(a.examplesMenu)
 					}
@@ -70,7 +74,11 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				ui.Text(c, a.text("Claude session observations", "Claudeの状態観測")).FontSize(t.Rem(.78)).TextColor(t.TextMuted)
 			} else {
 				ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-					ui.Text(c, a.countLabel()).Grow(1).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+					caption := a.countLabel()
+					if a.scenario == "claude-saved" {
+						caption = a.text("Saved tool calls and responses", "保存されたツールの呼び出しと応答")
+					}
+					ui.Text(c, caption).Grow(1).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 					actionButton(c.Key("activity-topic"), "refresh", a.text("AI task label", "AI 作業名"), true).FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicRequest == nil || a.topicBusy() || a.closed).Description(a.text("Generate a topic for the selected fictional session. Execution status stays separate.", "選択した架空セッションの作業名を生成します。実行状態は別に表示します。")).OnClick(a.requestTopic)
 				})
 			}
@@ -105,7 +113,7 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				}
 			})
 		})
-		if a.current == nil {
+		if a.current == nil && a.scenario != "claude-saved" {
 			footer := a.text("Observed times are labelled. Reports do not verify results.", "取得時刻には「観測」を表示。報告と結果は区別します。")
 			if a.scenario == "claude-state" {
 				footer = a.text("Each time shows when the state was observed.", "時刻はそれぞれの状態を観測した時刻です。")
@@ -131,7 +139,7 @@ func (a *ActivityPreview) countLabel() string {
 }
 
 func (a *ActivityPreview) examplesMenu(m *ui.Menu) {
-	for _, item := range []struct{ id, en, ja string }{{"parallel", "Parallel work", "並行作業"}, {"claude-state", "Claude session observations", "Claudeの状態観測"}, {"repair", "Failed command and correction", "実行失敗と修正"}, {"gap", "Observation gap and unfinished command", "観測の欠落と終了未観測"}, {"review", "Command exit 0 and ongoing report", "終了 0 と進行中の報告"}, {"empty", "Empty observation", "操作の記録なし"}, {"unavailable", "Unavailable observation", "観測できない例"}} {
+	for _, item := range []struct{ id, en, ja string }{{"parallel", "Parallel work", "並行作業"}, {"claude-state", "Claude session observations", "Claudeの状態観測"}, {"claude-saved", "Claude saved work records", "Claudeの保存作業記録"}, {"repair", "Failed command and correction", "実行失敗と修正"}, {"gap", "Observation gap and unfinished command", "観測の欠落と終了未観測"}, {"review", "Command exit 0 and ongoing report", "終了 0 と進行中の報告"}, {"empty", "Empty observation", "操作の記録なし"}, {"unavailable", "Unavailable observation", "観測できない例"}} {
 		if m.Item(a.text(item.en, item.ja)).Checked(a.scenario == item.id).Chosen() {
 			a.setScenario(item.id)
 		}
@@ -190,11 +198,15 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
 				label = a.text("Hide observations", "観測を閉じる")
 			}
 		}
-		last := latestProjectedActivityRow(p)
+		last := a.latestActivityRow(p)
 		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).FillWidth().Padding(5, 0).Radius(t.Radius).Label(name+" / "+label).Description(description).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
 			ui.Row(c).FillWidth().Gap(5).Children(func() {
-				ui.Text(c, a.timeLabel(last)).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
-				ui.Text(c, a.rowLabel(last)).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(a.rowLabel(last))
+				if a.scenario == "claude-saved" && a.expanded[ref] {
+					ui.Text(c, label).FontSize(t.Rem(.74)).Grow(1)
+				} else {
+					ui.Text(c, a.timeLabel(last)).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+					ui.Text(c, a.rowLabel(last)).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(a.rowLabel(last))
+				}
 				ui.Text(c, a.text(fmt.Sprintf("%d rows", len(p.Rows)), fmt.Sprintf("%d 件", len(p.Rows)))).FontSize(t.Rem(.68)).TextColor(t.TextMuted)
 			})
 		})
@@ -210,7 +222,8 @@ func (a *ActivityPreview) actionView(c *ui.Context, session activity.Session, ro
 	t := c.Theme()
 	key := activityRowKey(session.Ref, row)
 	label := a.rowLabel(row) + " / " + a.resultLabel(row)
-	if a.current != nil && row.Kind == activity.Gap {
+	showGap := row.Kind == activity.Gap && (a.current != nil || a.scenario == "claude-saved")
+	if showGap {
 		label = a.rowLabel(row)
 	}
 	var click func()
@@ -226,7 +239,7 @@ func (a *ActivityPreview) actionView(c *ui.Context, session activity.Session, ro
 		}
 	}
 	ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(label).Description(a.text("Open recorded metadata", "記録の詳細を開く")).FocusBind(&a.focusTarget, key).OnClick(click).Children(func() {
-		if a.current != nil && row.Kind == activity.Gap {
+		if showGap {
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 				ui.Text(c, a.timeLabel(row)).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
 				ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.76)).Grow(1).MinWidth(0)

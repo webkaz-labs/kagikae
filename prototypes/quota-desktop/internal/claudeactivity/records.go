@@ -1,0 +1,242 @@
+package claudeactivity
+
+import (
+	"crypto/sha256"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+)
+
+type savedRecord struct {
+	Type          string         `json:"type"`
+	SessionID     string         `json:"sessionId"`
+	SessionIDCopy jsontext.Value `json:"session_id"`
+	RequestID     string         `json:"requestId"`
+	Timestamp     string         `json:"timestamp"`
+	IsSidechain   jsontext.Value `json:"isSidechain"`
+	Message       struct {
+		ID      string         `json:"id"`
+		Role    string         `json:"role"`
+		Content jsontext.Value `json:"content"`
+	} `json:"message"`
+	ToolUseResult jsontext.Value `json:"toolUseResult"`
+}
+
+type contentBlock struct {
+	Type      string         `json:"type"`
+	ID        string         `json:"id"`
+	ToolUseID string         `json:"tool_use_id"`
+	Name      string         `json:"name"`
+	Input     jsontext.Value `json:"input"`
+	Content   jsontext.Value `json:"content"`
+	IsError   jsontext.Value `json:"is_error"`
+}
+
+type resultKind int
+
+const (
+	resultRecorded resultKind = iota
+	resultError
+	resultBackground
+	resultUncertain
+)
+
+func (c *callIndex) consume(raw []byte, selectedID, cwd string, line int, observedAt time.Time) bool {
+	var record savedRecord
+	if json.Unmarshal(raw, &record) != nil || !strings.EqualFold(record.SessionID, selectedID) ||
+		!absentOrFalse(record.IsSidechain) || record.Type != "assistant" && record.Type != "user" ||
+		record.Message.Role != "" && record.Message.Role != record.Type {
+		return false
+	}
+	if len(record.SessionIDCopy) != 0 {
+		var copyID string
+		if json.Unmarshal(record.SessionIDCopy, &copyID) != nil || !strings.EqualFold(copyID, selectedID) {
+			return false
+		}
+	}
+	if record.Message.Content.Kind() != jsontext.KindBeginArray {
+		return record.Type == "user" && record.Message.Content.Kind() == jsontext.KindString
+	}
+	var rawBlocks []jsontext.Value
+	if json.Unmarshal(record.Message.Content, &rawBlocks) != nil {
+		return false
+	}
+	blocks := make([]contentBlock, len(rawBlocks))
+	resultBlocks, malformedBlocks := 0, false
+	for i, rawBlock := range rawBlocks {
+		if rawBlock.Kind() != jsontext.KindBeginObject || json.Unmarshal(rawBlock, &blocks[i]) != nil {
+			blocks[i] = contentBlock{}
+			malformedBlocks = true
+			continue
+		}
+		if blocks[i].Type == "tool_result" {
+			resultBlocks++
+		}
+	}
+	fingerprint := sha256.Sum256(raw)
+	var occurredAt *time.Time
+	if stamp, err := time.Parse(time.RFC3339Nano, record.Timestamp); err == nil && !stamp.IsZero() {
+		stamp = stamp.UTC()
+		occurredAt = &stamp
+	}
+	siblingResult := resultRecorded
+	if record.Type == "user" {
+		// The sibling envelope has no per-block ID.
+		siblingResult = envelopeResult(record.ToolUseResult)
+		if siblingResult != resultRecorded && (resultBlocks != 1 || malformedBlocks) {
+			siblingResult = resultUncertain
+		}
+	}
+	for i, block := range blocks {
+		if len(c.order) >= activity.MaxEvents-1 {
+			break
+		}
+		event := activity.Event{ID: eventRef(line, i), ObservedAt: observedAt, OccurredAt: occurredAt}
+		obs := observation{fingerprint: fingerprint, block: i, event: event}
+		switch {
+		case record.Type == "assistant" && block.Type == "tool_use" && toolID.MatchString(block.ID) && block.Name != "" && block.Input.Kind() == jsontext.KindBeginObject:
+			obs.event, obs.result = block.startEvent(event, cwd)
+			if obs.event.Kind == activity.Action {
+				obs.event.TurnID = c.turnID(record.RequestID, record.Message.ID)
+			}
+			c.add(block.ID, true, obs)
+		case record.Type == "user" && block.Type == "tool_result" && toolID.MatchString(block.ToolUseID):
+			switch {
+			case block.IsError.Kind() == jsontext.KindTrue:
+				obs.result = resultError
+			case !absentOrFalse(block.IsError) || block.Content.Kind() != jsontext.KindString && block.Content.Kind() != jsontext.KindBeginArray:
+				obs.result = resultUncertain
+			default:
+				obs.result = siblingResult
+			}
+			c.add(block.ToolUseID, false, obs)
+		}
+	}
+	return true
+}
+
+func absentOrFalse(raw jsontext.Value) bool {
+	return len(raw) == 0 || raw.Kind() == jsontext.KindFalse
+}
+
+func envelopeResult(raw jsontext.Value) resultKind {
+	switch raw.Kind() {
+	case jsontext.KindInvalid, jsontext.KindString:
+		return resultRecorded
+	case jsontext.KindBeginObject:
+	default:
+		return resultUncertain
+	}
+	var envelope struct {
+		Interrupted     jsontext.Value `json:"interrupted"`
+		TimedOutAfterMS jsontext.Value `json:"timedOutAfterMs"`
+		BackgroundTask  string         `json:"backgroundTaskId"`
+		AutoBackground  bool           `json:"assistantAutoBackgrounded"`
+		Status          jsontext.Value `json:"status"`
+	}
+	if json.Unmarshal(raw, &envelope) != nil {
+		return resultUncertain
+	}
+	if envelope.Interrupted.Kind() == jsontext.KindTrue || envelope.TimedOutAfterMS.Kind() == jsontext.KindNumber {
+		return resultError
+	}
+	var status string
+	if len(envelope.Status) != 0 && (json.Unmarshal(envelope.Status, &status) != nil || status == "") {
+		return resultUncertain
+	}
+	if status == "error" {
+		return resultError
+	}
+	if !absentOrFalse(envelope.Interrupted) || len(envelope.TimedOutAfterMS) != 0 {
+		return resultUncertain
+	}
+	if envelope.BackgroundTask != "" || envelope.AutoBackground {
+		return resultBackground
+	}
+	if status != "" && status != "completed" {
+		return resultUncertain
+	}
+	return resultRecorded
+}
+
+func (b contentBlock) startEvent(event activity.Event, cwd string) (activity.Event, resultKind) {
+	var target string
+	switch b.Name {
+	case "Read":
+		event.Operation, target = activity.Read, "file_path"
+	case "Grep", "Glob":
+		event.Operation, target = activity.Search, "path"
+	case "Edit", "Write", "MultiEdit":
+		event.Operation, target = activity.Edit, "file_path"
+	case "NotebookEdit":
+		event.Operation, target = activity.Edit, "notebook_path"
+	case "Bash":
+		event.Operation = activity.Command
+	case "AskUserQuestion":
+		event.Kind, event.Label = activity.InputRequest, "claude_input_requested"
+		return event, resultRecorded
+	case "Agent", "Task":
+		event.Kind, event.Label = activity.ToolRequest, "coordination"
+		return event, resultRecorded
+	default:
+		event.Kind, event.Label = activity.ToolRequest, "other"
+		return event, resultRecorded
+	}
+	event.Kind, event.Phase, event.ActionID, event.ActorRef = activity.Action, activity.Started, event.ID, "primary"
+	var input struct {
+		Path         jsontext.Value `json:"path"`
+		FilePath     jsontext.Value `json:"file_path"`
+		NotebookPath jsontext.Value `json:"notebook_path"`
+		Background   jsontext.Value `json:"run_in_background"`
+	}
+	if json.Unmarshal(b.Input, &input) != nil {
+		return event, resultRecorded
+	}
+	var toolPath jsontext.Value
+	switch target {
+	case "path":
+		toolPath = input.Path
+	case "file_path":
+		toolPath = input.FilePath
+	case "notebook_path":
+		toolPath = input.NotebookPath
+	default:
+		if !absentOrFalse(input.Background) {
+			return event, resultUncertain
+		}
+	}
+	if toolPath.Kind() == jsontext.KindString {
+		var path string
+		if json.Unmarshal(toolPath, &path) == nil {
+			event.Label = relativeTarget(path, cwd)
+		}
+	}
+	return event, resultRecorded
+}
+
+var safeTarget = regexp.MustCompile(`^[a-zA-Z0-9._-]+(?:/[a-zA-Z0-9._-]+)*$`)
+
+func relativeTarget(path, cwd string) string {
+	if len(path) > 4096 || filepath.Clean(path) != path {
+		return ""
+	}
+	if filepath.IsAbs(path) {
+		if len(cwd) > 4096 || !filepath.IsAbs(cwd) || filepath.Clean(cwd) != cwd || cwd == string(filepath.Separator) {
+			return ""
+		}
+		relative, err := filepath.Rel(cwd, path)
+		if err != nil {
+			return ""
+		}
+		path = relative
+	}
+	if len(path) > 192 || path == "." || !filepath.IsLocal(path) || !safeTarget.MatchString(filepath.ToSlash(path)) {
+		return ""
+	}
+	return filepath.ToSlash(path)
+}

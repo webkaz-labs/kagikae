@@ -20,6 +20,9 @@ func activityDemoBatches(scenario string, japanese bool) []activity.Batch {
 		return activity.Batch{Session: activity.Session{Ref: ref, Tool: tool, Name: name, Parent: parent}, Availability: activity.Available, ObservedAt: base.Add(4 * time.Minute)}
 	}
 	batch := makeBatch(root, "codex", tr("Parent session / Input validation", "親セッション / 入力検証"), nil)
+	if scenario == "claude-saved" {
+		return []activity.Batch{claudeSavedExample(japanese)}
+	}
 	event := func(id string, kind activity.Kind, operation activity.Operation, phase activity.Phase, label string, minute int) activity.Event {
 		original := base.Add(time.Duration(minute) * time.Minute)
 		actionID := id

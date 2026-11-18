@@ -18,6 +18,12 @@ func TestNeutralToolRecordsCannotClaimActionSemantics(t *testing.T) {
 			if len(p.Rows) != 1 || p.Rows[0].Kind != kind || p.Rows[0].Phase != "" || p.Rows[0].Result != nil {
 				t.Fatalf("neutral semantics changed: %#v", p)
 			}
+			failed := event
+			failed.Result = &Result{ToolError: true}
+			_, err := Project(fixtureBatch().Session.Ref, fixtureBatch(failed))
+			if (err == nil) != (kind == ToolResponse) {
+				t.Fatalf("unexpected tool error acceptance: %v", err)
+			}
 			for _, change := range []func(*Event){
 				func(e *Event) { e.Operation = Command }, func(e *Event) { e.Phase = Finished },
 				func(e *Event) { zero := 0; e.Result = &Result{ExitCode: &zero} },

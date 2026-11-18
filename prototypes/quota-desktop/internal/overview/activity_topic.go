@@ -68,6 +68,9 @@ func activityTopicInput(projection activity.Projection) topic.Input {
 				continue
 			}
 			k := key{event.ActorRef, event.ActionID}
+			if event.Label == "" {
+				continue
+			}
 			label := []rune(event.Label)
 			if len(label) > topic.MaxLabelRunes {
 				label = label[:topic.MaxLabelRunes]

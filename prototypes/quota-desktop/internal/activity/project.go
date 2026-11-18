@@ -121,7 +121,8 @@ func validEvent(event Event) bool {
 	}
 	if event.Kind != Action {
 		if event.Kind == ToolRequest || event.Kind == ToolResponse {
-			return event.Operation == "" && event.Phase == "" && event.Result == nil && event.ActionID == "" &&
+			validResult := event.Result == nil || event.Kind == ToolResponse && event.Result.ToolError && event.Result.ExitCode == nil
+			return event.Operation == "" && event.Phase == "" && validResult && event.ActionID == "" &&
 				event.ActorRef == "" && event.TurnID == "" && validToolCategory(event.Label)
 		}
 		if event.Kind == SessionState {

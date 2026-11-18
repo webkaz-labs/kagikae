@@ -392,8 +392,14 @@ Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity
 A Luna path needs an identified backend before activation.
 
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
-uses this command. Its additional process/transcript discovery is outside this
-candidate. [claude-monitor's hooks](https://github.com/cliq/claude-monitor/blob/2139d0e3965193e1b5f1aeb89720b9ad4e8aa631/scripts/hook.sh)
+uses this command with a timeout and checks PID liveness and process start
+time. Its additional process and transcript discovery is outside this
+candidate. [agent-top's Claude reader](https://docs.rs/agent-top-core/latest/src/agent_top_core/harness/claude.rs.html#677)
+discovers child JSONL files in the parent transcript's `subagents/` directory.
+[Claude Code Agent Monitor's importer](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/blob/master/server/README.md#import-history)
+uses the saved `toolUseResult.agentId` to recover the actual spawner for
+nested children, matching the direct-delegation field in the standalone trial.
+[claude-monitor's hooks](https://github.com/cliq/claude-monitor/blob/2139d0e3965193e1b5f1aeb89720b9ad4e8aa631/scripts/hook.sh)
 and [ccstatusline's JSON consumer](https://github.com/sirmalloc/ccstatusline/blob/0c94df755665ed7794f082863821fd5f428cdf60/src/ccstatusline.ts#L82)
 are alternative references, not interchangeable observation sources.
 [Official statusline data](https://code.claude.com/docs/en/statusline#available-data)

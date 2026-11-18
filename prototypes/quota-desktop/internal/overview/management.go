@@ -70,6 +70,7 @@ const (
 
 func (a *App) setManagementSection(section managementSection) {
 	a.closeClaudeTimeline()
+	a.closeSessionDetail()
 	a.managementSection = section
 	a.managementScroll = ui.ScrollState{}
 	a.managementFocusTarget = ""
@@ -83,6 +84,10 @@ func (a *App) requestManagement(section managementSection) {
 		a.SetManagementAccount(a.selected)
 	}
 	a.setManagementSection(section)
+	a.managementOrigin = "manage"
+	if section == managementAccount {
+		a.managementOrigin = "detail-manage"
+	}
 	if a.Manage != nil {
 		a.Manage()
 	}
@@ -91,8 +96,38 @@ func (a *App) requestManagement(section managementSection) {
 func (a *App) requestAppSettings() {
 	if a.Manage != nil {
 		a.setManagementSection(managementApp)
+		a.managementOrigin = "settings"
 		a.Manage()
 	}
+}
+
+func (a *App) requestSessions() {
+	if a.Manage == nil || !a.managementEnabled() {
+		return
+	}
+	tool := a.managementTool()
+	switch {
+	case a.filter == "codex" || a.filter == "claude":
+		tool = a.filter
+	case tool == "codex" || tool == "claude":
+	case a.Reader != nil:
+		tool = "codex"
+	default:
+		tool = "claude"
+	}
+	a.setManagementTool(tool)
+	a.setManagementSection(managementTool)
+	a.managementOrigin = "sessions-open"
+	a.managementFocusTarget = "management-tool:" + tool
+	a.Manage()
+}
+
+func (a *App) RestoreManagementFocus() {
+	a.focusTarget = a.managementOrigin
+	if a.focusTarget == "session-waits" && a.freshSessionWaitCount(a.Now()) == 0 {
+		a.focusTarget = "sessions-open"
+	}
+	a.managementOrigin = ""
 }
 
 func (a *App) ShowManagementOperation() {
@@ -140,6 +175,12 @@ func (a *App) ManagementView(c *ui.Context) {
 		a.claudeTimeline.View(c)
 		return
 	}
+	selectedSession, showSession := a.selectedSession()
+	if showSession {
+		c.OnShortcut(0, ui.KeyEscape, a.returnFromSessionDetail)
+	} else {
+		a.closeSessionDetail()
+	}
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
 	t := c.Theme()
 	lang, font := "en", ""
@@ -148,7 +189,12 @@ func (a *App) ManagementView(c *ui.Context) {
 		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
 	}
 	ui.Column(c).Fill().Lang(lang).Font(font).Background(t.Background).TextColor(t.Text).Children(func() {
-		ui.Text(c, a.text("management")).Bold().FontSize(t.Rem(1.3)).FillWidth().Padding(t.Space(4), t.Space(4), t.Space(2))
+		ui.Row(c).FillWidth().Wrap().Padding(t.Space(4), t.Space(4), t.Space(2)).Gap(t.Space(2)).Children(func() {
+			ui.Text(c, a.text("management")).Bold().FontSize(t.Rem(1.3)).Grow(1)
+			if a.ReturnOverview != nil {
+				actionButton(c.Key("management-overview"), "back", a.text("managementOverview"), true).OnClick(a.ReturnOverview)
+			}
+		})
 		status := "managementDemo"
 		if a.managementIsCLI() {
 			status = "managementCLI"
@@ -173,7 +219,7 @@ func (a *App) ManagementView(c *ui.Context) {
 				{managementProject, "managementProject"},
 				{managementApp, "managementApp"},
 			} {
-				ui.Button(c.Key(section.label), a.text(section.label)).Selected(a.managementSection == section.id).OnClick(func() {
+				ui.Button(c.Key(section.label), a.text(section.label)).FocusBind(&a.managementFocusTarget, section.label).Selected(a.managementSection == section.id).OnClick(func() {
 					if a.managementSection != section.id {
 						a.setManagementSection(section.id)
 					}
@@ -190,6 +236,10 @@ func (a *App) ManagementView(c *ui.Context) {
 			})
 		}
 		ui.Divider(c)
+		if showSession {
+			a.sessionDetailView(c, selectedSession)
+			return
+		}
 		ui.Scroll(c.Key("management-content")).TrackScroll(&a.managementScroll).Grow(1).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Padding(t.Space(4)).Gap(t.Space(3)).Children(func() {
 				switch a.managementSection {

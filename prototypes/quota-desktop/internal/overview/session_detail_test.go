@@ -1,0 +1,128 @@
+package overview
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+func TestManagedSessionDetailUsesThreadAndRestoresRow(t *testing.T) {
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("opening a session detail issued a read")
+		return runner.ReadResult{}, errRead
+	})
+	sharedTree := "shared-tree"
+	cwd := "/fixture/side-project"
+	a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Truncated: new(bool)}
+	for n := range 10 {
+		a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: fmt.Sprintf("thread-%d", n), Status: "idle"})
+	}
+	a.sessions.Sessions = append(
+		a.sessions.Sessions,
+		sessionRow{ThreadID: "thread-main", SessionID: &sharedTree, Status: "active", CWD: &cwd},
+		sessionRow{ThreadID: "thread-side", SessionID: &sharedTree, Status: "not_loaded", CWD: &cwd},
+	)
+	a.sessionState = "available"
+	a.setManagementSection(managementTool)
+	tt := ui.NewTester(a.ManagementView, 450, 500)
+	tt.Scroll(220, 350, 0, 2400)
+	tt.Frame()
+	before := a.managementScroll.Y
+	if before <= 0 {
+		t.Fatal("fixture did not scroll to the rows")
+	}
+	for _, tc := range []struct {
+		thread, other, status string
+		escape                bool
+	}{
+		{thread: "thread-side", other: "thread-main", status: "Not loaded"},
+		{thread: "thread-main", other: "thread-side", status: "Active", escape: true},
+	} {
+		label := "side-project / " + tc.thread
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		for _, label := range []string{"Thread ID: " + tc.thread, "Session-tree ID: shared-tree", "side-project", "Real-home managed server", tc.status, "Observed: " + testNow.Format(time.RFC3339Nano), "Saved activity unavailable", "Work theme unavailable"} {
+			if !tt.HasText(label) {
+				t.Error("missing detail evidence", label)
+			}
+		}
+		if tt.HasText("Thread ID: "+tc.other) || !tt.Focused("Back to sessions") {
+			t.Fatal("opened the wrong thread or lost Back focus")
+		}
+		if tc.escape {
+			tt.Key(0, ui.KeyEscape)
+		} else if err := tt.Click("Back to sessions"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if tt.HasText("Back to sessions") || !tt.Focused(label) || math.Abs(float64(a.managementScroll.Y-before)) > 1 {
+			t.Fatalf("return lost focus or list scroll for %s: before=%v after=%v focused=%v", tc.thread, before, a.managementScroll.Y, tt.Focused(label))
+		}
+	}
+	if err := tt.Click("side-project / thread-side"); err != nil {
+		t.Fatal(err)
+	}
+	a.setSessionSource(sessionSourceHerdr)
+	tt.Frame()
+	if tt.HasText("Back to sessions") || tt.HasText("Thread ID: thread-side") || !tt.Focused(a.text("managementTool")) {
+		t.Fatal("source change retained the selected managed thread or lost fallback focus")
+	}
+}
+
+func TestManagedSessionDetailDisplaysStaleStatusUntilRowDisappears(t *testing.T) {
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("opening a session detail issued a read")
+		return runner.ReadResult{}, errRead
+	})
+	a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Truncated: new(bool), Sessions: []sessionRow{{ThreadID: "thread-main", Status: "active", ActiveFlags: []string{"waiting_on_approval"}}}}
+	a.sessionState = "available"
+	a.setManagementSection(managementTool)
+	tt := ui.NewTester(a.ManagementView, 450, 1400)
+	if err := tt.Click("Working directory unknown / thread-main"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Waiting for approval") {
+		t.Fatal("fresh session detail lost the observed wait")
+	}
+	a.Now = func() time.Time { return testNow.Add(time.Minute) }
+	tt.Frame()
+	if !tt.HasText("Active") || !tt.HasText(a.text("sessionsStale")) || tt.HasText("Waiting for approval") {
+		t.Fatal("stale status was lost or displayed as a current wait")
+	}
+	a.sessions = &sessionReport{ObservedAt: a.Now(), State: "available", Truncated: new(bool)}
+	tt.Frame()
+	if tt.HasText("Back to sessions") || tt.HasText("Thread ID: thread-main") || !tt.Focused(a.text("managementTool")) {
+		t.Fatal("missing row retained selected detail or lost fallback focus")
+	}
+}
+
+func TestSessionDetailReturnsToPartiallyVisibleRowWithoutScrolling(t *testing.T) {
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{}, errRead
+	})
+	a.setManagementSection(managementTool)
+	a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Truncated: new(bool)}
+	for n := range 12 {
+		a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: fmt.Sprintf("thread-%d", n), Status: "idle"})
+	}
+	tt := ui.NewTester(a.ManagementView, 450, 500)
+	tt.Scroll(220, 350, 0, 160)
+	tt.Frame()
+	before := a.managementScroll.Y
+	tt.ClickAt(220, 494)
+	if !tt.HasText("Back to sessions") || a.sessionDetail.threadID != "thread-2" {
+		t.Fatal("fixture did not open the partially visible row")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.managementScroll.Y != before || !tt.Focused("Working directory unknown / thread-2") {
+		t.Fatalf("return moved the list: scroll was %v, now %v", before, a.managementScroll.Y)
+	}
+}

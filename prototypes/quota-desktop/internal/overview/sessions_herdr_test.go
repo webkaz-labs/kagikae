@@ -244,12 +244,6 @@ func TestHerdrSessionViews(t *testing.T) {
 				if slices.Contains(tt.Texts(), a.text("sessionsScope")) || slices.Contains(tt.Texts(), a.text("sessionFlag:waiting_on_approval")) || slices.Contains(tt.Texts(), a.text("sessionsConnection")) {
 					t.Fatal("Herdr metadata became managed server activity or approval", tt.Texts())
 				}
-				for _, text := range []string{a.text("herdrSessionRef") + ": herdr:codex / codex / id / " + a.herdrSessions.Sessions[0].SessionRef.Value, a.text("sessionCWD") + ": " + cwd} {
-					bounds, ok := tt.Find(text)
-					if !ok || bounds.X < 0 || bounds.X+bounds.W > float32(width)+1 || bounds.H < 20 {
-						t.Fatalf("Herdr evidence did not wrap at %d: %+v", width, bounds)
-					}
-				}
 				for _, key := range []string{"sessionsSource:managed_server", "sessionsSource:herdr", "sessionsRead"} {
 					button, ok := tt.Access(a.text(key))
 					if !ok || button.Bounds.X < 0 || button.Bounds.X+button.Bounds.W > float32(width)+1 {
@@ -257,6 +251,18 @@ func TestHerdrSessionViews(t *testing.T) {
 					}
 				}
 				writeTestPNG(t, os.Getenv("KAE_SESSIONS_RENDER_DIR"), fmt.Sprintf("herdr-ja%v-dark%v-%d", japanese, dark, width), tt.Image())
+				if err := tt.Click("a-second-long-directory-name / ion-session-"); err != nil {
+					t.Fatal(err)
+				}
+				for _, text := range []string{a.text("herdrSessionRef") + ": herdr:codex / codex / id / " + a.herdrSessions.Sessions[0].SessionRef.Value, a.text("sessionCWD") + ": " + cwd} {
+					bounds, ok := tt.Find(text)
+					if !ok || bounds.X < 0 || bounds.X+bounds.W > float32(width)+1 || bounds.H < 20 {
+						t.Fatalf("Herdr evidence did not wrap at %d: %+v", width, bounds)
+					}
+				}
+				if tt.HasText(a.text("sessionFlag:waiting_on_approval")) || !tt.HasText(a.text("sessionActivityUnavailable")) {
+					t.Fatal("Herdr detail supplied activity evidence without a binding")
+				}
 			}
 		}
 	}

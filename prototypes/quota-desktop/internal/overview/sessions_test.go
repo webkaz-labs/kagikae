@@ -277,13 +277,22 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 		t.Fatal("route triggered a read, changed observation scope or missed the session section")
 	}
 	management := ui.NewTester(a.ManagementView, 450, 900)
-	if !management.Focused(a.text("sessionsRead")) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText(a.text("threadID")+": thread-main") {
+	if !management.Focused(a.text("sessionsRead")) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText("thread-main") {
 		t.Fatal("route did not focus the observed session section")
 	}
+	a.HideManagement()
+	a.RestoreManagementFocus()
+	panel.Frame()
+	if !panel.Focused(label) || a.freshSessionWaitCount(now) != 2 {
+		t.Fatal("return lost the settled wait or its focus before expiry")
+	}
+	panel.Key(0, ui.KeyEnter)
 	now = observedAt.Add(time.Minute)
+	a.HideManagement()
+	a.RestoreManagementFocus()
 	panel.Frame()
 	management.Frame()
-	if panel.HasText(label) || !management.HasText(a.text("sessionsStale")) || management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText(sessionsObservedAt) {
+	if panel.HasText(label) || !panel.Focused(a.text("sessionsAction")) || !management.HasText(a.text("sessionsStale")) || management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText(sessionsObservedAt) {
 		t.Fatal("expiry hid the observation time or presented a historical wait as current")
 	}
 }
@@ -491,15 +500,9 @@ func TestSessionManagementViews(t *testing.T) {
 					})
 				}
 				tt := ui.NewTesterWith(view, width, 1800, ui.TesterOptions{Dark: dark})
-				for _, text := range []string{a.text("sessionsRead"), a.text("sessionsScope"), a.text("sessionsAuth"), a.text("sessions:partial"), a.text("sessionFlag:waiting_on_user_input"), a.text("sessionID") + ": session-side"} {
+				for _, text := range []string{a.text("sessionsRead"), a.text("sessionsScope"), a.text("sessionsAuth"), a.text("sessions:partial"), a.text("sessionFlag:waiting_on_user_input")} {
 					if !tt.HasText(text) {
-						t.Fatal("management session detail missing", text)
-					}
-				}
-				for _, text := range []string{a.text("threadID") + ": " + a.sessions.Sessions[0].ThreadID, a.text("sessionCWD") + ": " + *a.sessions.Sessions[0].CWD} {
-					bounds, ok := tt.Find(text)
-					if !ok || bounds.X < 0 || bounds.X+bounds.W > float32(width)+1 || bounds.H < 20 {
-						t.Fatalf("long observation text did not wrap at %d: %+v", width, bounds)
+						t.Fatal("management session evidence missing", text)
 					}
 				}
 				button, ok := tt.Access(a.text("sessionsRead"))
@@ -507,6 +510,19 @@ func TestSessionManagementViews(t *testing.T) {
 					t.Fatal("manual session action overflowed narrow management", button.Bounds)
 				}
 				writeTestPNG(t, os.Getenv("KAE_SESSIONS_RENDER_DIR"), fmt.Sprintf("sessions-ja%v-dark%v-%d", japanese, dark, width), tt.Image())
+				if err := tt.Click("a-second-long-directory-name / read-thread-"); err != nil {
+					t.Fatal(err)
+				}
+				if !tt.HasText(a.text("sessionTreeID") + ": session-side") {
+					t.Fatal("missing session-tree ID")
+				}
+				writeTestPNG(t, os.Getenv("KAE_SESSIONS_RENDER_DIR"), fmt.Sprintf("session-detail-ja%v-dark%v-%d", japanese, dark, width), tt.Image())
+				for _, text := range []string{a.text("threadID") + ": " + a.sessions.Sessions[0].ThreadID, a.text("sessionCWD") + ": " + *a.sessions.Sessions[0].CWD} {
+					bounds, ok := tt.Find(text)
+					if !ok || bounds.X < 0 || bounds.X+bounds.W > float32(width)+1 || bounds.H < 20 {
+						t.Fatalf("long observation text did not wrap at %d: %+v", width, bounds)
+					}
+				}
 			}
 		}
 	}

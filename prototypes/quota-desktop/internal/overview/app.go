@@ -32,6 +32,7 @@ type App struct {
 	ThemeChanged                     func(int)
 	Dismiss                          func()
 	Manage                           func()
+	ReturnOverview                   func()
 	OpenActivity                     func()
 	CloseActivity                    func()
 	SessionWaitChanged               func(bool)
@@ -59,7 +60,10 @@ type App struct {
 	managementSection                managementSection
 	managementBindingsOpen           bool
 	managementFocusTarget            string
+	managementOrigin                 string
 	managementScroll                 ui.ScrollState
+	sessionDetail                    sessionIdentity
+	sessionDetailScroll              ui.ScrollState
 	claudeTimeline                   ActivityPreview
 	claudeTimelineOpen               bool
 	managementLoading                bool
@@ -247,11 +251,23 @@ func (a *App) back() {
 }
 
 func (a *App) CloseManagement() {
+	a.closeManagement(false)
+}
+
+func (a *App) HideManagement() {
+	a.closeManagement(!a.sessionLoading && a.freshSessionWaitCount(a.Now()) > 0)
+}
+
+func (a *App) closeManagement(keepWaitObservation bool) {
 	a.closeClaudeTimeline()
 	if a.quickSwitchTarget == nil {
 		a.invalidateSwitchPreview()
 	}
-	a.invalidateSessions()
+	if keepWaitObservation {
+		a.closeSessionDetail()
+	} else {
+		a.invalidateSessions()
+	}
 	a.managementGeneration++
 	if a.managementCancel != nil {
 		a.managementCancel()

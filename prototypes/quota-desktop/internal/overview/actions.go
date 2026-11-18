@@ -15,6 +15,7 @@ const markPath = "M5 7h14m-3-3 3 3-3 3M19 17H5m3-3-3 3 3 3"
 var actionIcons = func() map[string]*ui.SVG {
 	paths := map[string]string{
 		"activity": "M5 4v16M10 6h9M10 12h9M10 18h9",
+		"sessions": "M4 5h16v11H4zM8 20h8M8 9l2 2-2 2M13 13h3",
 		"mark":     markPath,
 		"back":     "M15 5 8 12l7 7",
 		"close":    "m6 6 12 12M18 6 6 18",

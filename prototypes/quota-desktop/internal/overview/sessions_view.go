@@ -16,9 +16,11 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 	}
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Children(func() {
-		ui.Button(c.Key("session-waits"), fmt.Sprintf(a.text("sessionWaitSummary"), count)).FontSize(t.Rem(.85)).OnClick(func() {
+		ui.Button(c.Key("session-waits"), fmt.Sprintf(a.text("sessionWaitSummary"), count)).FontSize(t.Rem(.85)).FocusBind(&a.focusTarget, "session-waits").OnClick(func() {
 			if a.freshSessionWaitCount(a.Now()) > 0 {
+				a.setManagementTool("codex")
 				a.setManagementSection(managementTool)
+				a.managementOrigin = "session-waits"
 				a.managementFocusTarget = "sessions-read"
 				a.Manage()
 			}
@@ -88,8 +90,7 @@ func (a *App) sessionsView(c *ui.Context) {
 	if result == nil {
 		return
 	}
-	usable := result.State == "available" || result.State == "partial"
-	stale := a.sessionStale || usable && sessionFreshnessRemaining(result.ObservedAt, a.Now()) == 0
+	stale := a.managedSessionsStale(result)
 	a.sessionObservedView(c, result.ObservedAt, stale)
 	if *result.Truncated {
 		ui.Text(c, a.text("sessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
@@ -105,51 +106,91 @@ func (a *App) sessionsView(c *ui.Context) {
 		})
 	}
 	for _, row := range rows {
-		ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(1)).Background(t.Surface).Radius(t.Radius).Children(func() {
-			color := t.TextMuted
-			if !stale && !a.sessionLoading {
-				switch row.Status {
-				case "active":
-					color = t.Success
-				case "system_error":
-					color = t.Danger
-				}
-			}
-			ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
-				ui.Box(c).Size(7, 7).Radius(4).Background(color).AccessHidden(true)
-				ui.Text(c, a.text("sessionStatus:"+row.Status)).Grow(1).TextColor(color)
-			})
-			if !stale {
-				for _, flag := range row.ActiveFlags {
-					ui.Text(c, a.text("sessionFlag:"+flag)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
-				}
-			}
-			ui.Text(c, a.text("threadID")+": "+row.ThreadID).FillWidth().FontSize(t.Rem(.85))
-			if row.SessionID != nil {
-				ui.Text(c, a.text("sessionID")+": "+*row.SessionID).FillWidth().FontSize(t.Rem(.85))
-			}
-			if row.CWD != nil {
-				ui.Text(c, a.text("sessionCWD")+": "+*row.CWD).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-			}
-		})
+		a.sessionRowView(c, managedSession(row, result.ObservedAt, stale))
 	}
 }
 
+func (a *App) managedSessionsStale(result *sessionReport) bool {
+	usable := result.State == "available" || result.State == "partial"
+	return a.sessionStale || usable && sessionFreshnessRemaining(result.ObservedAt, a.Now()) == 0
+}
+
 func (a *App) herdrSessionsView(c *ui.Context) {
-	t := c.Theme()
 	result := a.herdrSessions
 	if result == nil {
 		return
 	}
 	a.sessionObservedView(c, result.ObservedAt, a.sessionStale)
 	for _, row := range result.Sessions {
-		ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(1)).Background(t.Surface).Radius(t.Radius).Children(func() {
-			ui.Text(c, a.text("herdrStatus")+": "+row.HerdrStatus).FillWidth().Bold().TextColor(t.TextMuted)
-			ui.Text(c, a.text("herdrSessionRef")+": "+row.SessionRef.Source+" / "+row.SessionRef.Agent+" / "+row.SessionRef.Kind+" / "+row.SessionRef.Value).FillWidth().FontSize(t.Rem(.85))
-			if row.CWD != nil {
-				ui.Text(c, a.text("sessionCWD")+": "+*row.CWD).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-			}
+		a.sessionRowView(c, herdrSession(row, result.ObservedAt, a.sessionStale))
+	}
+}
+
+func (a *App) sessionRowView(c *ui.Context, row observedSession) {
+	t := c.Theme()
+	key := row.id.key()
+	location := a.sessionLocation(row.cwd)
+	identifier := row.id.threadID
+	if identifier == "" {
+		identifier = row.id.herdrRef.Value
+	}
+	suffix := identifier[max(0, len(identifier)-12):]
+	label := location + " / " + suffix
+	description := a.sessionStatusLabel(row) + " · " + identifier
+	if row.cwd != nil {
+		description += " · " + *row.cwd
+	}
+	if row.stale {
+		description += " · " + a.text("sessionsStale")
+	} else {
+		for _, flag := range row.flags {
+			description += " · " + a.text("sessionFlag:"+flag)
+		}
+	}
+	button := ui.ButtonBase(c.Key(key)).Label(label).Description(description).FillWidth().Padding(t.Space(3)).Background(t.Surface).Radius(t.Radius).
+		Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.openSessionDetail(row.id) })
+	if a.managementFocusTarget == key {
+		button.Focus(ui.FocusOptions{PreventScroll: true})
+		a.managementFocusTarget = ""
+	}
+	button.Children(func() {
+		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
+			ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
+				ui.Text(c, location).Grow(1).MinWidth(0).Bold().SingleLine().Tooltip(location)
+				ui.Text(c, suffix).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(identifier)
+				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).AccessHidden(true)
+			})
+			a.sessionStatusView(c, row)
 		})
+	})
+}
+
+func (a *App) sessionStatusLabel(row observedSession) string {
+	if row.id.threadID == "" {
+		return a.text("herdrStatus") + ": " + row.status
+	}
+	return a.text("sessionStatus:" + row.status)
+}
+
+func (a *App) sessionStatusView(c *ui.Context, row observedSession) {
+	t := c.Theme()
+	color := t.TextMuted
+	if row.id.threadID != "" && !row.stale && !a.sessionLoading {
+		switch row.status {
+		case "active":
+			color = t.Success
+		case "system_error":
+			color = t.Danger
+		}
+	}
+	ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
+		ui.Box(c).Size(7, 7).Radius(4).Background(color).AccessHidden(true)
+		ui.Text(c, a.sessionStatusLabel(row)).Grow(1).TextColor(color)
+	})
+	if !row.stale {
+		for _, flag := range row.flags {
+			ui.Text(c, a.text("sessionFlag:"+flag)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+		}
 	}
 }
 

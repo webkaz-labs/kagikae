@@ -77,6 +77,7 @@ func (r *Reader) sessions(ctx context.Context) (sessionReport, error) {
 }
 
 func (a *App) invalidateSessions() {
+	a.closeSessionDetail()
 	a.sessionGeneration++
 	if a.sessionExpiry != nil {
 		a.sessionExpiry.Stop()

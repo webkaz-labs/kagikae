@@ -13,7 +13,8 @@ func (a *App) managementToolPicker(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
 		for _, tool := range []string{"claude", "codex"} {
-			ui.Button(c.Key("management-tool:"+tool), tool).Selected(a.managementTool() == tool).OnClick(func() { a.setManagementTool(tool) })
+			key := "management-tool:" + tool
+			ui.Button(c.Key(key), tool).FocusBind(&a.managementFocusTarget, key).Selected(a.managementTool() == tool).OnClick(func() { a.setManagementTool(tool) })
 		}
 	})
 }
@@ -79,12 +80,17 @@ func (a *App) managementAccountView(c *ui.Context) {
 func (a *App) managementToolView(c *ui.Context) {
 	t := c.Theme()
 	if !a.managementIsCLI() {
+		a.managementToolPicker(c)
 		tool := a.managementFixtureTool()
 		if tool != "" {
 			toolIdentity(c, tool)
 		}
-		if tool == "claude" {
+		switch tool {
+		case "claude":
 			a.claudeSessionsView(c, demoClaudeSessionView())
+		case "codex":
+			ui.Text(c, a.text("sessionsTitle")).Bold()
+			ui.Text(c, a.text("sessionsCLIRequired")).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 		global := a.fixture.global[tool]
 		if global == "" {
@@ -109,8 +115,11 @@ func (a *App) managementToolView(c *ui.Context) {
 		return
 	}
 	a.managementToolPicker(c)
-	if a.managementTool() == "claude" {
+	switch a.managementTool() {
+	case "claude":
 		a.claudeSessionsView(c, claudeSessionObservation{})
+	case "codex":
+		a.sessionsView(c)
 	}
 	mode, global, isolated := a.managementGlobal()
 	label := a.text("globalRecorded")
@@ -149,9 +158,6 @@ func (a *App) managementToolView(c *ui.Context) {
 		}
 	} else {
 		ui.Text(c, a.text("managementReadInProject")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-	}
-	if a.managementTool() == "codex" {
-		a.sessionsView(c)
 	}
 }
 

@@ -42,11 +42,12 @@ func (a *App) View(c *ui.Context) {
 					actionButton(c.Key("back"), "back", a.text("back"), false).FocusBind(&a.focusTarget, "back").OnClick(a.back)
 				}
 				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
-				manage := actionButton(c.Key("manage"), "manage", a.text("manageAction"), false).Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementProject) })
+				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), true).FocusBind(&a.focusTarget, "sessions-open").Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
+				manage := actionButton(c.Key("manage"), "manage", a.text("manageAction"), false).FocusBind(&a.focusTarget, "manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementProject) })
 				if !a.managementEnabled() {
 					manage.Description(a.text("managementUnconnected"))
 				}
-				actionButton(c.Key("settings"), "settings", a.text("settingsAction"), false).Disabled(a.Manage == nil).OnClick(a.requestAppSettings)
+				actionButton(c.Key("settings"), "settings", a.text("settingsAction"), false).FocusBind(&a.focusTarget, "settings").Disabled(a.Manage == nil).OnClick(a.requestAppSettings)
 				if a.Dismiss != nil {
 					actionButton(c.Key("hide"), "close", a.text("hide"), false).OnClick(a.Dismiss)
 				}
@@ -364,6 +365,6 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 				ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
 			}
 		}
-		actionButton(c.Key("detail-manage"), "manage", a.text("manageAccountAction"), true).Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementAccount) })
+		actionButton(c.Key("detail-manage"), "manage", a.text("manageAccountAction"), true).FocusBind(&a.focusTarget, "detail-manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementAccount) })
 	})
 }

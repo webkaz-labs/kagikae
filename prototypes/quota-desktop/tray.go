@@ -57,6 +57,24 @@ func startDesktop(a *overview.App, normal bool, tr func(string, string) string) 
 		s.window.OnClosed(a.CloseOverview)
 		s.window.OnFocus(a.ActivateOverview)
 	}
+	showOverview := func() {
+		if s.tray != nil {
+			s.show(a)
+		} else if s.window == nil || s.window.IsDestroyed() {
+			openWindow()
+		} else {
+			s.window.Show()
+		}
+		s.window.Focus()
+		s.window.Invalidate()
+	}
+	a.ReturnOverview = func() {
+		if s.management != nil && !s.management.IsDestroyed() {
+			s.management.Hide()
+		}
+		a.RestoreManagementFocus()
+		showOverview()
+	}
 	a.CloseActivity = func() {
 		if s.activity != nil {
 			s.activity.close()
@@ -78,17 +96,7 @@ func startDesktop(a *overview.App, normal bool, tr func(string, string) string) 
 		}
 		s.activity = newCurrentActivityWindow(a.Japanese, 760, 650, tr, func() {
 			a.RestoreActivityFocus()
-			if s.tray == nil {
-				if s.window == nil || s.window.IsDestroyed() {
-					openWindow()
-				} else {
-					s.window.Show()
-				}
-			} else {
-				s.show(a)
-			}
-			s.window.Focus()
-			s.window.Invalidate()
+			showOverview()
 		})
 	}
 	if normal {
@@ -177,7 +185,7 @@ func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) s
 	if s.management == nil || s.management.IsDestroyed() {
 		s.management = mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Content: ui.View(a.ManagementView)})
 
-		s.management.OnHide(a.CloseManagement)
+		s.management.OnHide(a.HideManagement)
 		s.management.OnClosed(a.CloseManagement)
 	}
 	s.management.Invalidate()

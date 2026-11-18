@@ -500,7 +500,7 @@ func TestSessionManagementViews(t *testing.T) {
 					})
 				}
 				tt := ui.NewTesterWith(view, width, 1800, ui.TesterOptions{Dark: dark})
-				for _, text := range []string{a.text("sessionsRead"), a.text("sessionsScope"), a.text("sessionsAuth"), a.text("sessions:partial"), a.text("sessionFlag:waiting_on_user_input")} {
+				for _, text := range []string{a.text("sessionsRead"), a.text("sessionsScopeShort"), a.text("sessionsConnectionWarning"), a.text("sessions:partial"), a.text("sessionFlag:waiting_on_user_input")} {
 					if !tt.HasText(text) {
 						t.Fatal("management session evidence missing", text)
 					}
@@ -512,6 +512,19 @@ func TestSessionManagementViews(t *testing.T) {
 					}
 				}
 				writeTestPNG(t, os.Getenv("KAE_SESSIONS_RENDER_DIR"), fmt.Sprintf("sessions-ja%v-dark%v-%d", japanese, dark, width), tt.Image())
+				for _, key := range []string{"sessionsScope", "sessionsAuth", "sessionsConnection"} {
+					if tt.HasText(a.text(key)) {
+						t.Fatal("collapsed source details still shown", key)
+					}
+				}
+				if err := tt.Click(a.text("sessionsSourceDetails")); err != nil {
+					t.Fatal(err)
+				}
+				for _, key := range []string{"sessionsScope", "sessionsAuth", "sessionsConnection"} {
+					if !tt.HasText(a.text(key)) {
+						t.Fatal("expanded source details missing", key)
+					}
+				}
 				if err := tt.Click("a-second-long-directory-name / read-thread-"); err != nil {
 					t.Fatal(err)
 				}
@@ -527,5 +540,40 @@ func TestSessionManagementViews(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestSessionReadWarningAndDisclosureAtLargeText(t *testing.T) {
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{}, errRead
+	})
+	a.Publish = func(func()) {}
+	a.Japanese = true
+	a.setManagementSection(managementTool)
+	tt := ui.NewTesterWith(a.ManagementView, 360, 560, ui.TesterOptions{
+		Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true, ReduceMotion: true},
+	})
+	warning := a.text("sessionsConnectionWarning")
+	button, ok := tt.AccessByRole(ui.RoleButton, a.text("sessionsRead"))
+	notice, visible := tt.Find(warning)
+	if !ok || !visible || !button.Focusable || button.Disabled || !strings.Contains(button.Description, warning) ||
+		notice.Y+notice.H > button.Bounds.Y || button.Bounds.Y+button.Bounds.H >= 560 {
+		t.Fatalf("managed warning and read action are not visible in order: notice %+v, button %+v", notice, button)
+	}
+	label := a.text("sessionsSourceDetails")
+	for i := 0; i < 12 && !tt.Focused(label); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, label)
+	if !ok || !disclosure.Focusable || disclosure.Expanded || !tt.Focused(label) {
+		t.Fatal("collapsed source details are not keyboard reachable", disclosure)
+	}
+	tt.Key(0, ui.KeySpace)
+	disclosure, ok = tt.AccessByRole(ui.RoleDisclosure, label)
+	if !ok || !disclosure.Expanded || !tt.Focused(label) {
+		t.Fatal("keyboard disclosure did not expand and retain focus", disclosure)
+	}
+	if a.sessionLoading {
+		t.Fatal("navigation issued a session read")
 	}
 }

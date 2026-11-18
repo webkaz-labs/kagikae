@@ -114,7 +114,7 @@ func TestManagementRoutineReadAndOptionalEvidenceHaveSeparateScopes(t *testing.T
 		a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: fmt.Sprintf("thread-%d", i), Status: "idle"})
 	}
 	tt := ui.NewTester(a.ManagementView, 820, 650)
-	if len(commands) != 0 || !tt.HasText(a.text("readManagement")) || tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsConnection")) {
+	if len(commands) != 0 || !tt.HasText(a.text("readManagement")) || tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsConnectionWarning")) {
 		t.Fatal("primary read shares space with optional operation evidence or auto-read")
 	}
 	openManagementTab(t, tt, a, "managementAccount")
@@ -124,7 +124,7 @@ func TestManagementRoutineReadAndOptionalEvidenceHaveSeparateScopes(t *testing.T
 	openManagementTab(t, tt, a, "managementTool")
 	_, readPresent := tt.Access(a.text("readManagement"))
 	_, settingsPresent := tt.Access(a.text("settingsAction"))
-	if !tt.HasText(a.text("sessionsConnection")) || readPresent || settingsPresent {
+	if !tt.HasText(a.text("sessionsConnectionWarning")) || readPresent || settingsPresent {
 		t.Fatal("session connection is missing or other controls leak into tool scope")
 	}
 	openManagementTab(t, tt, a, "managementProject")
@@ -138,7 +138,7 @@ func TestManagementRoutineReadAndOptionalEvidenceHaveSeparateScopes(t *testing.T
 		t.Fatal("blank-project reading did not preserve independent inventories and explain skipped places", commands, tt.Texts())
 	}
 	openManagementTab(t, tt, a, "managementApp")
-	if !tt.HasText(a.text("settingsLocation")) || tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsConnection")) {
+	if !tt.HasText(a.text("settingsLocation")) || tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsConnectionWarning")) {
 		t.Fatal("app locations are missing or share space with optional operation evidence")
 	}
 }

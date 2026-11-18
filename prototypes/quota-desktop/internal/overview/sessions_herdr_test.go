@@ -171,8 +171,17 @@ func TestHerdrMissingLaunchContextNeverQueries(t *testing.T) {
 		}
 		a.setManagementSection(managementTool)
 		tt := ui.NewTester(a.ManagementView, 360, 1800)
-		if !tt.HasText(a.text("herdrCallerMissing")) || tt.HasText(a.text("sessionsEmpty")) {
+		button, ok := tt.AccessByRole(ui.RoleButton, a.text("sessionsRead"))
+		notice := a.text("herdrCallerMissingShort")
+		if !ok || !button.Disabled || !strings.Contains(button.Description, notice) || !tt.HasText(notice) ||
+			tt.HasText(a.text("sessionsEmpty")) || tt.HasText(a.text("notRead")) || tt.HasText(a.text("sessions:unavailable")) {
 			t.Fatal("missing context notice was not distinct")
+		}
+		if err := tt.Click(a.text("sessionsSourceDetails")); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.HasText(a.text("herdrCallerMissing")) {
+			t.Fatal("full missing-context remedy was unavailable")
 		}
 	}
 }
@@ -236,13 +245,10 @@ func TestHerdrSessionViews(t *testing.T) {
 					})
 				}
 				tt := ui.NewTesterWith(view, width, 2400, ui.TesterOptions{Dark: dark})
-				for _, text := range []string{a.text("sessionsSource:herdr"), a.text("herdrSessionsScope"), a.text("herdrSessionsConnection"), a.text("sessionsAuth"), a.text("herdrStatus") + ": blocked", a.text("observed") + ": " + testNow.Format(time.RFC3339Nano)} {
+				for _, text := range []string{a.text("sessionsSource:herdr"), a.text("herdrSessionsScopeShort"), a.text("herdrStatus") + ": blocked", a.text("observed") + ": " + testNow.Format(time.RFC3339Nano)} {
 					if !tt.HasText(text) {
 						t.Fatal("missing source-specific Herdr label", text)
 					}
-				}
-				if slices.Contains(tt.Texts(), a.text("sessionsScope")) || slices.Contains(tt.Texts(), a.text("sessionFlag:waiting_on_approval")) || slices.Contains(tt.Texts(), a.text("sessionsConnection")) {
-					t.Fatal("Herdr metadata became managed server activity or approval", tt.Texts())
 				}
 				for _, key := range []string{"sessionsSource:managed_server", "sessionsSource:herdr", "sessionsRead"} {
 					button, ok := tt.Access(a.text(key))
@@ -251,6 +257,24 @@ func TestHerdrSessionViews(t *testing.T) {
 					}
 				}
 				writeTestPNG(t, os.Getenv("KAE_SESSIONS_RENDER_DIR"), fmt.Sprintf("herdr-ja%v-dark%v-%d", japanese, dark, width), tt.Image())
+				for _, key := range []string{"herdrSessionsScope", "herdrSessionsConnection", "sessionsAuth"} {
+					if tt.HasText(a.text(key)) {
+						t.Fatal("collapsed source details still shown", key)
+					}
+				}
+				if err := tt.Click(a.text("sessionsSourceDetails")); err != nil {
+					t.Fatal(err)
+				}
+				for _, key := range []string{"herdrSessionsScope", "herdrSessionsConnection", "sessionsAuth"} {
+					if !tt.HasText(a.text(key)) {
+						t.Fatal("expanded source details missing", key)
+					}
+				}
+				for _, key := range []string{"sessionsScope", "sessionsConnection", "sessionsConnectionWarning", "sessionFlag:waiting_on_approval"} {
+					if slices.Contains(tt.Texts(), a.text(key)) {
+						t.Fatal("Herdr metadata became managed server activity or approval", key)
+					}
+				}
 				if err := tt.Click("a-second-long-directory-name / ion-session-"); err != nil {
 					t.Fatal(err)
 				}

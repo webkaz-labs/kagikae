@@ -104,15 +104,25 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Padding(t.Space(2), t.Space(4)).Children(func() {
 		actionButton(c.Key(sessionDetailBackKey), "back", a.text("sessionDetailBack"), true).
 			FocusBind(&a.managementFocusTarget, sessionDetailBackKey).OnClick(a.returnFromSessionDetail)
-		if canReadActivity {
-			actionButton(c.Key(sessionActivityOpenKey), "activity", a.text("sessionActivityOpen"), true).
-				FocusBind(&a.managementFocusTarget, sessionActivityOpenKey).OnClick(func() { a.openSessionActivity(row.id, report, generation) })
-		}
 	})
 	ui.Scroll(c.Key("session-detail")).Grow(1).FillWidth().TrackScroll(&a.sessionDetailScroll).Children(func() {
 		ui.Column(c).FillWidth().Padding(0, t.Space(4), t.Space(4)).Gap(t.Space(2)).Children(func() {
-			ui.Text(c, a.sessionLocation(row.cwd)).FillWidth().Bold().FontSize(t.Rem(1.3))
-			a.sessionObservationView(c, row)
+			ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
+				location := a.sessionLocation(row.cwd)
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+					ui.Box(c).Size(30, 30).Shrink(0).Center().Radius(t.Radius).Background(t.SurfaceHover).AccessHidden(true).Children(func() {
+						providerMark(c, "codex", 19)
+					})
+					ui.Text(c, location).Grow(1).MinWidth(0).SingleLine().Tooltip(location).Bold().FontSize(t.Rem(1.3)).Role(ui.RoleHeading).Level(2)
+				})
+				a.sessionObservationView(c, row)
+				if canReadActivity {
+					actionButton(c.Key(sessionActivityOpenKey), "activity", a.text("sessionActivityOpen"), true).
+						FocusBind(&a.managementFocusTarget, sessionActivityOpenKey).OnClick(func() { a.openSessionActivity(row.id, report, generation) })
+				} else {
+					ui.Text(c, a.text("sessionActivityUnavailable")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+				}
+			})
 			if row.id.threadID != "" {
 				ui.Text(c, a.text("threadID")+": "+row.id.threadID).FillWidth().FontSize(t.Rem(.85))
 				if row.treeID != nil {
@@ -123,12 +133,11 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 				ui.Text(c, a.text("herdrSessionRef")+": "+ref.Source+" / "+ref.Agent+" / "+ref.Kind+" / "+ref.Value).FillWidth().FontSize(t.Rem(.85))
 			}
 			a.sessionWorkingDirectoryView(c, row.cwd)
-			ui.Text(c, a.text("sessionsAuth")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-			ui.Divider(c)
-			if !canReadActivity {
-				ui.Text(c, a.text("sessionActivityUnavailable")).FillWidth().TextColor(t.TextMuted)
-			}
-			ui.Text(c, a.text("sessionThemeUnavailable")).FillWidth().TextColor(t.TextMuted)
+			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+				ui.Text(c, a.text("sessionLoginUnknown")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).
+					Tooltip(a.text("sessionsAuth")).Description(a.text("sessionsAuth"))
+				ui.Text(c, a.text("sessionThemeUnavailable")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			})
 		})
 	})
 }

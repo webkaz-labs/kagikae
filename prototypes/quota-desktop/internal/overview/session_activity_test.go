@@ -43,6 +43,51 @@ func TestHerdrSessionActivityKeepsStatusWhenHistoryIsMissing(t *testing.T) {
 	}
 }
 
+func TestHerdrSavedRecordBackReturnsOneLevel(t *testing.T) {
+	a, updates := herdrActivityApp(t)
+	a.Japanese = true
+	reads := 0
+	a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+		reads++
+		return func(context.Context) currentactivity.Result { return currentFixture() }, func() {}
+	}, a.Publish)
+	tt := ui.NewTester(a.ManagementView, 560, 650)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const row, open, record = "side-project / main", "保存された作業記録を開く", "コマンド / 呼出の記録"
+	click(row)
+	click(open)
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	click("記録を開く")
+	for _, escape := range []bool{false, true} {
+		click(record)
+		if !tt.Focused("作業記録に戻る") || tt.HasText("セッション詳細に戻る") {
+			t.Fatal("record detail did not show and focus the immediate return destination")
+		}
+		if escape {
+			tt.Key(0, ui.KeyEscape)
+		} else {
+			click("作業記録に戻る")
+		}
+		if !tt.Focused(record) || !tt.HasText("セッション詳細に戻る") {
+			t.Fatal("back skipped the activity list or lost record focus")
+		}
+	}
+	click("セッション詳細に戻る")
+	if !tt.Focused(open) {
+		t.Fatal("back did not restore the open-activity action")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(row) || reads != 1 {
+		t.Fatal("return lost the session row or repeated the saved read")
+	}
+}
+
 func TestHerdrSessionActivityKeepsDistinctReportedLocations(t *testing.T) {
 	for _, savedDirectory := range []string{"/code/side-project", "/code/another/side-project"} {
 		t.Run(savedDirectory, func(t *testing.T) {

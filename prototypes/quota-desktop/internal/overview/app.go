@@ -79,6 +79,7 @@ type App struct {
 	sessions                         *sessionReport
 	herdrSessions                    *herdrSessionReport
 	sessionSource                    string
+	sessionSourceDetailsOpen         bool
 	herdrExpectedSessionID           string
 	herdrCallerPresent               bool
 	sessionState                     string

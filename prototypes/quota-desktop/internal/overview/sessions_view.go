@@ -49,30 +49,58 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 
 func (a *App) sessionsView(c *ui.Context) {
 	t := c.Theme()
+	herdr := a.sessionSource == sessionSourceHerdr
 	ui.Divider(c)
-	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-		toolIdentity(c, "codex")
-		ui.Text(c, a.text("sessionsTitle")).Bold()
-	})
-	ui.Text(c, a.text("sessionsSource")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
-		for _, option := range []struct{ source, icon string }{{sessionSourceManaged, "manage"}, {sessionSourceHerdr, "sessions"}} {
-			key := "sessions-source:" + option.source
-			managementChoice(c.Key(key), a.text("sessionsSource:"+option.source), option.icon, a.sessionSource == option.source, a.switchApplying || a.collectionBusy).
-				OnClick(func() { a.setSessionSource(option.source) })
+	ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+			toolIdentity(c, "codex")
+			ui.Text(c, a.text("sessionsTitle")).Bold()
+		})
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("sessionsSource")).Children(func() {
+			for _, option := range []struct{ source, icon string }{{sessionSourceManaged, "manage"}, {sessionSourceHerdr, "sessions"}} {
+				key := "sessions-source:" + option.source
+				managementChoice(c.Key(key), a.text("sessionsSource:"+option.source), option.icon, a.sessionSource == option.source, a.switchApplying || a.collectionBusy).
+					OnClick(func() { a.setSessionSource(option.source) })
+			}
+		})
+		scope := "sessionsScopeShort"
+		if herdr {
+			scope = "herdrSessionsScopeShort"
+		}
+		ui.Text(c, a.text(scope)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		missingCaller := herdr && !a.herdrCallerPresent
+		var notice string
+		if missingCaller {
+			notice = a.text("herdrCallerMissingShort")
+		} else if !herdr {
+			notice = a.text("sessionsConnectionWarning")
+		}
+		if notice != "" {
+			color := t.Warning
+			if c.Preferences().HighContrast {
+				color = t.Text
+			}
+			ui.Text(c, notice).FillWidth().FontSize(t.Rem(.85)).TextColor(color).Role(ui.RoleStatus)
+		}
+		actionButton(c.Key("sessions-read"), "refresh", a.text("sessionsRead"), true).
+			Description(notice).
+			FocusBind(&a.managementFocusTarget, "sessions-read").
+			Disabled(missingCaller || a.sessionLoading || a.sessionRequestBusy() || a.switchApplying || a.collectionBusy).
+			OnClick(a.readSessions)
+		if !missingCaller {
+			a.sessionReadStatus(c)
 		}
 	})
-	scope, connection := "sessionsScope", "sessionsConnection"
-	if a.sessionSource == sessionSourceHerdr {
-		scope, connection = "herdrSessionsScope", "herdrSessionsConnection"
+	if herdr {
+		a.herdrSessionsView(c)
+	} else {
+		a.managedSessionsView(c)
 	}
-	ui.Text(c, a.text(scope)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-	ui.Text(c, a.text("sessionsAuth")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-	ui.Text(c, a.text(connection)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-	if a.sessionSource == sessionSourceHerdr && !a.herdrCallerPresent {
-		ui.Text(c, a.text("herdrCallerMissing")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
-	}
-	actionButton(c.Key("sessions-read"), "refresh", a.text("sessionsRead"), true).FocusBind(&a.managementFocusTarget, "sessions-read").Disabled(a.sessionLoading || a.sessionRequestBusy() || a.switchApplying || a.collectionBusy).OnClick(a.readSessions)
+	a.sessionSourceDetails(c)
+}
+
+func (a *App) sessionReadStatus(c *ui.Context) {
+	t := c.Theme()
 	if a.sessionLoading {
 		ui.Text(c, a.text("sessionsLoading")).FillWidth().Role(ui.RoleStatus)
 	} else if a.sessionState != "" {
@@ -84,10 +112,40 @@ func (a *App) sessionsView(c *ui.Context) {
 	} else {
 		ui.Text(c, a.text("notRead")).FillWidth().TextColor(t.TextMuted)
 	}
-	if a.sessionSource == sessionSourceHerdr {
-		a.herdrSessionsView(c)
+}
+
+func (a *App) sessionSourceDetails(c *ui.Context) {
+	t := c.Theme()
+	label := a.text("sessionsSourceDetails")
+	ui.ButtonBase(c.Key("sessions-source-details")).Role(ui.RoleDisclosure).FillWidth().Justify(ui.Start).
+		Padding(t.Space(1)).Radius(t.Radius).Label(label).Expanded(a.sessionSourceDetailsOpen).
+		OnClick(func() { a.sessionSourceDetailsOpen = !a.sessionSourceDetailsOpen }).Children(func() {
+		ui.Row(c).Gap(t.Space(1)).Children(func() {
+			angle := float32(180)
+			if a.sessionSourceDetailsOpen {
+				angle = -90
+			}
+			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
+			ui.Text(c, label).FontSize(t.Rem(.85))
+		})
+	})
+	if !a.sessionSourceDetailsOpen {
 		return
 	}
+	scope, connection := "sessionsScope", "sessionsConnection"
+	if a.sessionSource == sessionSourceHerdr {
+		scope, connection = "herdrSessionsScope", "herdrSessionsConnection"
+	}
+	for _, key := range []string{scope, "sessionsAuth", connection} {
+		ui.Text(c, a.text(key)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	}
+	if a.sessionSource == sessionSourceHerdr && !a.herdrCallerPresent {
+		ui.Text(c, a.text("herdrCallerMissing")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	}
+}
+
+func (a *App) managedSessionsView(c *ui.Context) {
+	t := c.Theme()
 	result := a.sessions
 	if result == nil {
 		return

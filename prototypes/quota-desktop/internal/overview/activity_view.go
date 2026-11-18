@@ -50,7 +50,11 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					actionButton(c.Key("activity-tool"), "back", a.text("Back to Tool", "ツールに戻る"), true).FocusBind(&a.focusTarget, "activity-tool").OnClick(a.returnToTool)
 				}
 				if a.returnToSession != nil {
-					actionButton(c.Key("activity-session"), "back", a.text("Back to session", "セッション詳細に戻る"), true).FocusBind(&a.focusTarget, "activity-session").OnClick(a.returnToSession)
+					if a.selected != nil {
+						actionButton(c.Key("activity-back"), "back", a.text("Back to saved activity", "作業記録に戻る"), true).FocusBind(&a.focusTarget, "activity-back").OnClick(a.back)
+					} else {
+						actionButton(c.Key("activity-session"), "back", a.text("Back to session", "セッション詳細に戻る"), true).FocusBind(&a.focusTarget, "activity-session").OnClick(a.returnToSession)
+					}
 				}
 				if a.ReturnOverview != nil {
 					actionButton(c.Key("activity-overview"), "back", a.text("Return to overview", "概要に戻る"), false).OnClick(a.ReturnOverview)
@@ -394,7 +398,9 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 
 func (a *ActivityPreview) currentMetadataView(c *ui.Context) {
 	t := c.Theme()
-	actionButton(c.Key("activity-back"), "back", a.text("Back", "戻る"), true).FocusBind(&a.focusTarget, "activity-back").OnClick(a.back)
+	if a.returnToSession == nil {
+		actionButton(c.Key("activity-back"), "back", a.text("Back", "戻る"), true).FocusBind(&a.focusTarget, "activity-back").OnClick(a.back)
+	}
 	_, row, ok := a.currentRow(a.selected.CurrentKey)
 	if !ok {
 		return

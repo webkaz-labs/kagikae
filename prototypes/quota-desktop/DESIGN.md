@@ -442,8 +442,9 @@ allow the remaining reports and full text to expand on demand. Preserve literal
 text and negation; a report is not evidence of execution or completion.
 
 Its entry owns one read and one transient window, with no model helper or refresh
-action. A hidden or closed window disposes that lifetime. Keep unavailable and
-zero-report states explicit; neither causes a second read. The production
+action or account/session switching control. A hidden or closed window disposes
+that lifetime; any future integration must also dispose it before switching, as
+required by the linked security contract. Keep unavailable and zero-report states explicit; neither causes a second read. The production
 current-record window and resident collection remain separate.
 
 ### Current-caller tool records

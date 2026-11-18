@@ -559,7 +559,9 @@ logs, files, exports, screen-capture or accessibility-inspection tools. The loca
 user can read them through the native UI. Observation receipts contain only fixed
 phase labels, invocation/report counts and lifecycle booleans. Source closure
 precedes UI publication; close, application/window Hide, return and quit cancel
-and drain acquisition and discard retained references. This is reference disposal,
+and drain acquisition and discard retained references. An applicable account or
+session switch must dispose and drain this lifetime before switching. The
+isolated standalone entry has no switching control. This is reference disposal,
 not a claim of physical heap erasure. The integrated Hide acceptance prerequisite
 in [Activity timeline and local summaries](ROADMAP.md#activity-timeline-and-local-summaries)
 also applies before this live trial.

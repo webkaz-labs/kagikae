@@ -13,6 +13,7 @@ import (
 const (
 	sessionSourceManaged = "managed_server"
 	sessionSourceHerdr   = "herdr"
+	sessionWaitFreshness = time.Minute
 )
 
 type sessionRow struct {
@@ -85,6 +86,9 @@ func (a *App) invalidateSessions() {
 	if a.sessions != nil || a.herdrSessions != nil {
 		a.sessionStale = true
 	}
+	if a.SessionWaitChanged != nil {
+		a.SessionWaitChanged(0)
+	}
 }
 
 func (a *App) setSessionSource(source string) {
@@ -150,6 +154,15 @@ func (a *App) readSessions() {
 			if result.State == "available" || result.State == "partial" || a.sessions == nil {
 				a.sessions = &result
 				a.sessionStale = false
+			}
+			if a.SessionWaitChanged != nil && (result.State == "available" || result.State == "partial") {
+				// The strict decoder allows only approval and input wait flags on active rows.
+				age := a.Now().Sub(result.ObservedAt)
+				if age >= 0 && age < sessionWaitFreshness && slices.ContainsFunc(result.Sessions, func(row sessionRow) bool {
+					return len(row.ActiveFlags) > 0
+				}) {
+					a.SessionWaitChanged(sessionWaitFreshness - age)
+				}
 			}
 		})
 	}()

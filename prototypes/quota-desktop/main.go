@@ -38,6 +38,7 @@ func run() int {
 	activityCurrent := flags.Bool("activity-current", false, tr("open current Codex saved tool records in a separate window", "現在のCodexの保存されたツールの記録を別ウィンドウで表示"))
 	activityDemo := flags.Bool("activity-demo", false, tr("open a separate fictional activity preview", "架空のタイムラインを別ウィンドウで表示"))
 	normal := flags.Bool("window", false, tr("open a normal preview window instead of the menu bar panel", "メニューバーのパネルの代わりに通常ウィンドウで開く"))
+	shortcut := flags.String("shortcut", "", tr("global shortcut for the menu bar panel, e.g. CmdOrCtrl+Shift+Space", "メニューバーパネルを開くグローバルショートカット（例 CmdOrCtrl+Shift+Space）"))
 	if err := flags.Parse(os.Args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			flags.SetOutput(os.Stdout)
@@ -127,7 +128,11 @@ func run() int {
 		_ = a.ConfigureCollection(collector, prefs)
 	}
 	defer a.Close()
-	mygo.App.WhenReady(func() { startDesktop(a, *normal, tr); a.StartOverview() })
+	mygo.App.WhenReady(func() {
+		s := startDesktop(a, *normal, tr)
+		s.registerShortcut(a, *shortcut, tr)
+		a.StartOverview()
+	})
 	if err := mygo.App.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, tr("desktop prototype could not start", "デスクトップ試作を起動できませんでした"))
 		return 1

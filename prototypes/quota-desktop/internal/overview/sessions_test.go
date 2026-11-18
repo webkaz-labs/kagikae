@@ -16,7 +16,10 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
-const sessionsJSON = `{"schema_version":1,"tool":"codex","source":"managed_server","scope":"real_home_managed","state":"available","observed_at":"2026-11-17T01:02:03.123456789Z","actual_auth":"unknown","truncated":false,"sessions":[{"thread_id":"thread-main","session_id":"session-side","status":"active","active_flags":["waiting_on_approval"],"cwd":"/fixture/side-project"},{"thread_id":"thread-alt","status":"not_loaded","active_flags":[]}]}`
+const (
+	sessionsObservedAt = "2026-11-17T01:02:03.123456789Z"
+	sessionsJSON       = `{"schema_version":1,"tool":"codex","source":"managed_server","scope":"real_home_managed","state":"available","observed_at":"` + sessionsObservedAt + `","actual_auth":"unknown","truncated":false,"sessions":[{"thread_id":"thread-main","session_id":"session-side","status":"active","active_flags":["waiting_on_approval"],"cwd":"/fixture/side-project"},{"thread_id":"thread-alt","status":"not_loaded","active_flags":[]}]}`
+)
 
 func sessionApp(t *testing.T, run runner.ReadRun) *App {
 	t.Helper()
@@ -123,6 +126,10 @@ func TestSessionsExplicitReadAndRetention(t *testing.T) {
 		return runner.ReadResult{}, errRead
 	})
 	a.Publish = func(fn func()) { updates <- fn }
+	observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
+	a.Now = func() time.Time { return observedAt.Add(time.Second) }
+	var wait time.Duration
+	a.SessionWaitChanged = func(remaining time.Duration) { wait = remaining }
 	prefs := CollectionPreferences{Path: filepath.Join(t.TempDir(), "collection.json")}
 	if err := prefs.Save(true); err != nil {
 		t.Fatal(err)
@@ -136,23 +143,23 @@ func TestSessionsExplicitReadAndRetention(t *testing.T) {
 	a.applyQuota(quotaSnapshot{ObservedAt: testNow})
 	a.readManagement()
 	receiveUpdate(t, updates)()
-	if calls != 0 {
+	if calls != 0 || wait != 0 {
 		t.Fatal("opening, selections, quota snapshot or standard management connected sessions")
 	}
 	a.readSessions()
 	a.readSessions()
 	receiveUpdate(t, updates)()
-	if calls != 1 || a.sessions == nil || a.sessionStale || a.sessions.Sessions[0].ThreadID != "thread-main" {
+	if calls != 1 || a.sessions == nil || a.sessionStale || a.sessions.Sessions[0].ThreadID != "thread-main" || wait != 59*time.Second {
 		t.Fatal("explicit read failed or duplicated")
 	}
 	original := a.sessions
 	fail = true
 	a.readSessions()
-	if !a.sessionStale {
+	if !a.sessionStale || wait != 0 {
 		t.Fatal("loading presented retained observations as fresh")
 	}
 	receiveUpdate(t, updates)()
-	if a.sessions != original || !a.sessionStale || a.sessionState != "unavailable" || a.sessionLoading {
+	if a.sessions != original || !a.sessionStale || a.sessionState != "unavailable" || a.sessionLoading || wait != 0 {
 		t.Fatal("failed read replaced successful snapshot or lost stale/error state")
 	}
 	data, err := os.ReadFile(prefs.Path)
@@ -175,6 +182,43 @@ func TestSessionsExplicitReadAndRetention(t *testing.T) {
 	}
 }
 
+func TestSessionWaitBadgeFreshEvidence(t *testing.T) {
+	empty := strings.Replace(sessionsJSON, sessionsJSON[strings.Index(sessionsJSON, `[{"thread_id"`):len(sessionsJSON)-1], `[]`, 1)
+	partialInput := strings.ReplaceAll(strings.Replace(sessionsJSON, `"available"`, `"partial"`, 1), "waiting_on_approval", "waiting_on_user_input")
+	observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
+	for _, test := range []struct {
+		name, raw string
+		age, want time.Duration
+	}{
+		{"initial age", sessionsJSON, 0, time.Minute},
+		{"partial input wait", partialInput, time.Second, 59 * time.Second},
+		{"empty", empty, 0, 0},
+		{"partial without wait", strings.Replace(empty, `"available"`, `"partial"`, 1), 0, 0},
+		{"stale", sessionsJSON, time.Minute, 0},
+		{"future", sessionsJSON, -time.Second, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(test.raw)}, nil
+			})
+			updates := make(chan func(), 1)
+			a.Publish = func(fn func()) { updates <- fn }
+			a.Now = func() time.Time { return observedAt.Add(test.age) }
+			var wait time.Duration
+			a.SessionWaitChanged = func(remaining time.Duration) { wait = remaining }
+			a.readSessions()
+			receiveUpdate(t, updates)()
+			if wait != test.want {
+				t.Fatalf("badge remaining = %s, want %s", wait, test.want)
+			}
+			a.setSessionSource(sessionSourceHerdr)
+			if wait != 0 {
+				t.Fatal("wait remained after source change")
+			}
+		})
+	}
+}
+
 func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
 	for _, change := range []string{"account", "project", "tool", "demo", "close", "apply", "source"} {
 		t.Run(change, func(t *testing.T) {
@@ -183,6 +227,10 @@ func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
 				return runner.ReadResult{Stdout: []byte(sessionsJSON)}, nil
 			})
 			a.Publish = func(fn func()) { updates <- fn }
+			observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
+			a.Now = func() time.Time { return observedAt }
+			var wait time.Duration
+			a.SessionWaitChanged = func(remaining time.Duration) { wait = remaining }
 			a.readSessions()
 			late := receiveUpdate(t, updates)
 			switch change {
@@ -209,7 +257,7 @@ func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
 				receiveUpdate(t, updates)()
 			}
 			late()
-			if a.sessions != nil || a.sessionLoading {
+			if a.sessions != nil || a.sessionLoading || wait != 0 {
 				t.Fatal("late callback crossed request/source/Apply/Close generation")
 			}
 		})

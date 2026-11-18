@@ -34,6 +34,7 @@ type App struct {
 	Manage                           func()
 	OpenActivity                     func()
 	CloseActivity                    func()
+	SessionWaitChanged               func(time.Duration)
 	ManagementAccount                string
 	ManagementTool                   string
 	managementCLI                    bool

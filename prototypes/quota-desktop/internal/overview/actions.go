@@ -9,11 +9,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const markPath = "M5 7h14m-3-3 3 3-3 3M19 17H5m3-3-3 3 3 3"
+
 // Small geometric action glyphs share a stroke and inherit platform text colors.
 var actionIcons = func() map[string]*ui.SVG {
 	paths := map[string]string{
 		"activity": "M5 4v16M10 6h9M10 12h9M10 18h9",
-		"mark":     "M5 7h14m-3-3 3 3-3 3M19 17H5m3-3-3 3 3 3",
+		"mark":     markPath,
 		"back":     "M15 5 8 12l7 7",
 		"close":    "m6 6 12 12M18 6 6 18",
 		"refresh":  "M20 11a8 8 0 1 0-2 7M20 4v7h-7",
@@ -73,10 +75,14 @@ func (a *App) settingsMenu(m *ui.Menu) {
 	}
 }
 
-func MarkPNG() ([]byte, error) {
+func MarkPNG(waiting bool) ([]byte, error) {
+	icon := actionIcons["mark"]
+	if waiting {
+		icon = ui.MustParseSVG(fmt.Appendf(nil, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="%s" transform="translate(-1 2) scale(.85)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="5" r="3" fill="currentColor"/></svg>`, markPath))
+	}
 	image := ui.Render(func(c *ui.Context) {
 		c.Root().Background(ui.Transparent)
-		ui.Icon(c, actionIcons["mark"]).Size(32, 32).TextColor(ui.Hex("#000000"))
+		ui.Icon(c, icon).Size(32, 32).TextColor(ui.Hex("#000000"))
 	}, 32, 32, 1)
 	var out bytes.Buffer
 	err := png.Encode(&out, image)

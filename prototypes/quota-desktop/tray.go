@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -86,14 +87,19 @@ func startDesktop(a *overview.App, normal bool, tr func(string, string) string) 
 		openWindow()
 		return s
 	}
-	icon, err := trayIcon()
+	icon, err := overview.MarkPNG(false)
+	tooltip := tr("kagikae account usage", "kagikae アカウントの使用率")
 	if err == nil {
-		s.tray, err = mygo.NewTray(mygo.TrayOptions{ID: "dev.kagikae.quota-prototype", Icon: icon, IconIsTemplate: true, ToolTip: tr("kagikae account usage", "kagikae アカウントの使用率")})
+		s.tray, err = mygo.NewTray(mygo.TrayOptions{ID: "dev.kagikae.quota-prototype", Icon: icon, IconIsTemplate: true, ToolTip: tooltip})
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, tr("Tray unavailable; opening a preview window", "トレイを利用できないため通常のウィンドウを開きます"))
 		openWindow()
 		return s
+	}
+	if waitingIcon, err := overview.MarkPNG(true); err == nil {
+		waitingTooltip := tr("Codex approval or input wait observed", "Codex の承認待ちまたは入力待ちを観測")
+		a.SessionWaitChanged = s.trayWaitIndicator(icon, waitingIcon, tooltip, waitingTooltip)
 	}
 	if runtime.GOOS == "darwin" {
 		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
@@ -142,7 +148,42 @@ func (s *desktopShell) show(a *overview.App) {
 	a.ActivateOverview()
 }
 
-func trayIcon() ([]byte, error) { return overview.MarkPNG() }
+func (s *desktopShell) trayWaitIndicator(icon, waitingIcon []byte, tooltip, waitingTooltip string) func(time.Duration) {
+	var expiry *time.Timer
+	badged := false
+	show := func(waiting bool) {
+		if waiting == badged {
+			return
+		}
+		image, tip := icon, tooltip
+		if waiting {
+			image, tip = waitingIcon, waitingTooltip
+		}
+		if s.tray.SetIcon(image, true) == nil {
+			badged = waiting
+			s.tray.SetToolTip(tip)
+		}
+	}
+	return func(remaining time.Duration) {
+		if expiry != nil {
+			expiry.Stop()
+			expiry = nil
+		}
+		show(remaining > 0)
+		if remaining > 0 {
+			var timer *time.Timer
+			timer = time.AfterFunc(remaining, func() {
+				mygo.RunOnMain(func() {
+					if expiry == timer {
+						expiry = nil
+						show(false)
+					}
+				})
+			})
+			expiry = timer
+		}
+	}
+}
 
 func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) string) {
 	if s.management == nil || s.management.IsDestroyed() {

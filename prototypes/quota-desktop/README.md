@@ -41,8 +41,11 @@ placeholder. The recorded global account has an accent dot and an Active (global
 label, distinct from inspection selection and running-session authentication.
 Tool identity and filters use supplied Claude, OpenAI and Cursor artwork beside visible
 names, with initial badges for other tools. [Artwork sources](internal/overview/assets/README.md)
-record the unmodified files and ownership. The static switch mark identifies
-kagikae in the panel and tray.
+record the unmodified files and ownership. The switch mark identifies kagikae
+in the panel and tray. A fresh managed Codex session reading with an approval
+or input wait adds a small mark to the tray icon. The mark clears on expiry or
+when the observation is invalidated. Read session status using the explicit
+management action.
 
 Select a row to expand its source and reading age. Select it again, Back or Escape collapses the
 evidence and restores the selected account. As source updates add, remove or resize
@@ -59,6 +62,10 @@ tray menu on Linux). `--window` opens an ordinary preview window instead; closin
 the last preview window exits unless a switch is in flight (see below). If tray
 creation fails, the app opens that preview. Locale and theme choices are temporary.
 The collection choice described below is saved separately. No login item is installed.
+
+To open the existing menu-bar panel from the keyboard, launch with
+`--shortcut 'CmdOrCtrl+Shift+Space'` or another free combination. The shortcut
+is opt-in for that launch. The tray remains usable if registration fails.
 
 ## Existing Codex sessions
 

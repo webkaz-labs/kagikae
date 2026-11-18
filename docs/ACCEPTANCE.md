@@ -546,16 +546,25 @@ Installed Codex CLI 0.169.0 reported its version and ran
 disposable HOME and Codex home. Both commands exited 0. The generated
 `ThreadReadResponse.json` defines `thread.parentThreadId` as a string or null.
 The schema describes populated turns on `thread/read` only when `includeTurns`
-is true. This local generation verifies the installed CLI's schema. The running
-managed server's version and any actual response with a parent ID remain
-unverified.
+is true.
 
 On candidate `7ca8c3e`, the running task's owner-server `list_threads` call
 with `limit: 32` returned 32 rows. All omitted `parentThreadId` and
 `parent_thread_id`. A separate metadata check found the declared real-home
 managed control socket absent, so the direct probe ended before connection.
-The trial retained aggregate results only. The direct `thread/read` field
-remains unverified.
+The trial retained aggregate results only.
+
+On candidate `40cf2ed`, Herdr 0.9.5 hosted a Codex 0.169.0 app-server with a
+Unix socket, its `codex --remote` terminal UI and the kagikae observer in
+separate panes. A disposable HOME and a loopback model fixture supplied a
+synthetic delegation request. The installed server created the child thread.
+In the same observation window, three loaded threads answered
+`thread/read` with `includeTurns: false`. One had a non-null
+`parentThreadId` that matched another loaded thread. The kagikae
+`managed_server` command reported `available` and returned three rows with
+the current projection omitting the parent ID. This verifies the field on the
+installed server with a newly created child. The owner-hosted task's direct
+socket was outside this trial.
 
 ### Claude session-list source preflight (2026-11-18)
 

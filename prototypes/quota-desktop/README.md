@@ -295,6 +295,8 @@ hiding and reopening. A fresh CLI reading supplies the current account selection
 From the result, open the selected project's exact binding record or the list of
 bound directories when no project is selected. Use the Project tab's explicit
 read to obtain an inventory. Returning restores focus to the result's shortcut.
+Project keeps a matching selected binding visible when the full inventory is
+collapsed.
 Management retains the advanced switch
 controls. Demo accounts cannot be used. The management account selector uses the already-loaded
 live inventory for the chosen tool; choosing an account changes only the inspected
@@ -547,6 +549,7 @@ CLI の有効な一覧を取得した後、Claude または Codex の対象行�
 現在のアカウント選択は CLI の新しい取得結果で確認できます。管理画面にも詳細な切替操作があります。
 一覧の切替結果から、選択中の作業先と一致する固定の記録を開けます。作業先が未選択の場合は固定一覧を開きます。
 一覧の取得は作業先タブで明示的に行い、戻ると切替結果の操作にフォーカスが戻ります。
+作業先タブでは、選択したパスに完全一致する固定先があれば、一覧を閉じても表示します。
 架空のデモアカウントからは実行できません。管理画面のアカウント選択には、
 選んだツールの取得済み一覧を使います。選択は確認対象だけを変え、計画を無効にします。
 情報取得や切替は実行せず、グローバルの選択の記録は別に表示します。

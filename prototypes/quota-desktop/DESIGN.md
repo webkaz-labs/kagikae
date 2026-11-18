@@ -171,6 +171,8 @@ collection progress and warnings in the management header. During switch Apply,
 a blocked Quit opens Account and prioritizes operation feedback.
 
 Bound-directory details start collapsed behind a disclosure showing the count.
+In Project, a selected path with an exact record keeps a compact binding card
+visible when the inventory is collapsed.
 The overview's switch result links to Project. With a valid selected path, show
 any exact record for that path from the available binding inventory. Without a
 selected path, open the inventory disclosure. The route retains the manual
@@ -293,6 +295,9 @@ a Codex restart choice. Use the effective target for policy text and Apply
 descriptions. Do not rewrite old preview or operation targets to make them match.
 The overview and Account routes use the same optional restart checkbox and keep
 the plan action distinct from the Apply action.
+A restart choice in Account belongs to the selected Codex account and is
+cleared on Apply, when selecting another Codex account, or when closing or
+hiding management.
 A fixed `use -s --json --dry-run --no-restart <tool> <account>`
 request supplies the default preview; the restart choice replaces `--no-restart`
 with `--yes`. A separate Apply runs the same target/policy without `--dry-run`. Changing the target or policy invalidates

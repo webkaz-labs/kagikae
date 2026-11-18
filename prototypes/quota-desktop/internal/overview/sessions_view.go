@@ -48,15 +48,13 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 				full = append(full, a.text("sessionFlag:"+flag))
 			}
 			reason := strings.Join(short, " · ")
-			color := t.Warning
 			background := t.Warning.Alpha(.12)
 			if c.Preferences().HighContrast {
-				color = t.Text
 				background = t.SurfaceHover
 			}
 			ui.Box(c).Shrink(0).Padding(0, t.Space(1)).Radius(t.Radius).Background(background).
 				Role(ui.RoleGroup).Label(reason).Tooltip(strings.Join(full, " · ")).Children(func() {
-				ui.Text(c, reason).SingleLine().FontSize(t.Rem(.75)).TextColor(color).AccessHidden(true)
+				ui.Text(c, reason).SingleLine().FontSize(t.Rem(.75)).TextColor(t.Text).AccessHidden(true)
 			})
 		})
 		shown++

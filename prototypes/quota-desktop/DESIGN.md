@@ -291,6 +291,8 @@ a fixed explanation that CLI-managed restart does not apply; its new targets
 always use `Restart=false` and `--no-restart`, including when management retains
 a Codex restart choice. Use the effective target for policy text and Apply
 descriptions. Do not rewrite old preview or operation targets to make them match.
+The overview and Account routes use the same optional restart checkbox and keep
+the plan action distinct from the Apply action.
 A fixed `use -s --json --dry-run --no-restart <tool> <account>`
 request supplies the default preview; the restart choice replaces `--no-restart`
 with `--yes`. A separate Apply runs the same target/policy without `--dry-run`. Changing the target or policy invalidates

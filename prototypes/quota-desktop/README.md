@@ -598,7 +598,8 @@ reads session sources, loads collection preferences, or changes the quota view.
 Choose a fictional example from its menu, expand a session's actions, and open
 recorded metadata. In **Parallel work**, the parent groups its subagents. Each
 subagent can be expanded to show its own activity. Child record details display
-the path from the parent session by name. Back and Escape restore the originating
+the path from the parent session by name. Each parent section shows its direct
+subagent count. Back and Escape restore the originating
 control. The Claude session example shows observed state changes
 for a fictional project. The Tool
 tab uses the same fixture format to show session type, process state, job state
@@ -637,6 +638,7 @@ startup and its existing session observers are separate.
 利用枠の計測設定の読込は行いません。メニューから例を選び、セッションの操作と記録の詳細を
 開けます。「戻る」と Escape は元の操作へフォーカスを戻します。
 「並行作業」では親セッションの下にサブエージェントがまとまります。各行を開くと、そのエージェントの操作を確認できます。
+親ごとの見出しに、直属のサブエージェントの件数を表示します。
 子の操作の詳細には、親からたどったセッション名が表示されます。
 「Claudeの状態観測」では架空のプロジェクトについて、観測した状態を時系列で確認できます。
 管理画面の「ツール」も同じ架空データ形式を使い、セッションの種別、プロセスとジョブの状態、

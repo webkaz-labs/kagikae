@@ -156,7 +156,7 @@ func TestSavedCredentialDeadlinePresentation(t *testing.T) {
 						a.Accounts[i].ReloginBy = time.Date(2026, 11, 18+i, 0, 0, 0, 0, time.UTC)
 					}
 					a.accountObservedAt = testNow
-					a.Manage = func(string) { t.Fatal("render invoked management") }
+					a.Manage = func() { t.Fatal("render invoked management") }
 					tt := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: 1.5}})
 					for i, day := range []string{"11/18", "11/19"} {
 						if !tt.HasText(a.text("compactReLogin") + "\n" + day) {

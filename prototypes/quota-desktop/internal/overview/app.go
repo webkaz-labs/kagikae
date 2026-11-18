@@ -31,7 +31,7 @@ type App struct {
 	Now                              func() time.Time
 	ThemeChanged                     func(int)
 	Dismiss                          func()
-	Manage                           func(string)
+	Manage                           func()
 	OpenActivity                     func()
 	CloseActivity                    func()
 	ManagementAccount                string

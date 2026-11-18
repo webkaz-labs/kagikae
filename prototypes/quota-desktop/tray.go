@@ -38,7 +38,7 @@ func startDesktop(a *overview.App, normal bool, tr func(string, string) string) 
 		a.Close()
 	})
 	mygo.App.OnQuitCanceled(func() { s.quitting = false })
-	a.Manage = func(string) { s.showManagement(a, tr) }
+	a.Manage = func() { s.showManagement(a, tr) }
 	a.ThemeChanged = func(index int) {
 		mygo.Theme.SetSource([]mygo.ThemeSource{mygo.ThemeSystem, mygo.ThemeLight, mygo.ThemeDark}[index])
 	}

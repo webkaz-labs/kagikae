@@ -559,7 +559,7 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 			a := testApp()
 			a.Japanese = japanese
 			managed := ""
-			a.Manage = func(key string) { managed = key }
+			a.Manage = func() { managed = a.ManagementAccount }
 			tt := ui.NewTester(a.View, 450, 500)
 			if err := tt.Click("claude / side"); err != nil {
 				t.Fatal(err)
@@ -621,7 +621,7 @@ func TestAppearanceMenuAndCompactAccountVisibility(t *testing.T) {
 	a := testApp()
 	selectedTheme := -1
 	settingsOpened := false
-	a.Manage = func(string) { settingsOpened = true }
+	a.Manage = func() { settingsOpened = true }
 	a.ThemeChanged = func(index int) { selectedTheme = index }
 	tt := ui.NewTester(a.View, 450, 500)
 	for _, name := range []string{"claude / main", "claude / side", "codex / main", "codex / side", "cursor / main"} {

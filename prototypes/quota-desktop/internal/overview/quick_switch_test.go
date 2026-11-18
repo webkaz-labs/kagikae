@@ -25,7 +25,7 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	})
 	a.Publish = func(fn func()) { updates <- fn }
 	managed := false
-	a.Manage = func(string) { managed = true }
+	a.Manage = func() { managed = true }
 	a.chooseFilter("codex")
 	tt := ui.NewTester(a.View, 450, 500)
 	if _, ok := tt.Access("Switch codex / side (global / shared)"); !ok {

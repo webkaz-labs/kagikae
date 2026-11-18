@@ -83,14 +83,14 @@ func (a *App) requestManagement(section managementSection) {
 	}
 	a.setManagementSection(section)
 	if a.Manage != nil {
-		a.Manage(a.ManagementAccount)
+		a.Manage()
 	}
 }
 
 func (a *App) requestAppSettings() {
 	if a.Manage != nil {
 		a.setManagementSection(managementApp)
-		a.Manage(a.ManagementAccount)
+		a.Manage()
 	}
 }
 

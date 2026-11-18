@@ -186,7 +186,7 @@ func TestManagementOperationAvailableAcrossTabs(t *testing.T) {
 		return runner.ReadResult{}, errRead
 	})
 	a.ManagementTool = "claude"
-	a.Manage = func(string) {}
+	a.Manage = func() {}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	a.managementCancel, a.managementLoading = cancel, true

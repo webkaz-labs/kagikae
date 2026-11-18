@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -346,6 +347,18 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 	selection := a.selected
 	row := selection.Row
 	ui.Text(c, a.text("Recorded metadata / Fictional", "記録の詳細・架空データ")).Bold()
+	if a.scenario == "parallel" && selection.Session.Parent != nil {
+		if groups, valid := groupActivitySessions(a.projections); valid {
+			trail := activitySessionTrail(groups, selection.Session.Ref, nil)
+			if len(trail) > 1 {
+				names := make([]string, len(trail))
+				for index, session := range trail {
+					names[index] = a.activitySessionName(session, index > 0)
+				}
+				ui.Text(c, strings.Join(names, " > ")).FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+			}
+		}
+	}
 	ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.9))
 	ui.Text(c, a.resultLabel(row)).FontSize(t.Rem(.82))
 	if row.Kind == activity.SessionState {

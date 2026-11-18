@@ -539,6 +539,17 @@ The reviewed original-report package was then invoked once under the
 Its ready receipt recorded one read, three projected reports, a built view and
 source closure. This receipt does not verify pixels or disposal on exit.
 
+### Codex subagent metadata schema preflight (2026-11-18)
+
+Installed Codex CLI 0.169.0 reported its version and ran
+`codex app-server generate-json-schema --out <temporary-directory>` with a
+disposable HOME and Codex home. Both commands exited 0. The generated
+`ThreadReadResponse.json` defines `thread.parentThreadId` as a string or null.
+The schema describes populated turns on `thread/read` only when `includeTurns`
+is true. This local generation verifies the installed CLI's schema. The running
+managed server's version and any actual response with a parent ID remain
+unverified.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

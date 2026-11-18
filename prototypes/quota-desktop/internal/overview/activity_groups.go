@@ -48,3 +48,17 @@ func groupActivitySessions(projections []activity.Projection) ([]activitySession
 	}
 	return groups, true
 }
+
+func activitySessionTrail(groups []activitySessionGroup, target activity.SessionRef, ancestors []activity.Session) []activity.Session {
+	for _, group := range groups {
+		session := group.projection.Session
+		trail := append(ancestors, session)
+		if session.Ref == target {
+			return trail
+		}
+		if child := activitySessionTrail(group.children, target, trail); child != nil {
+			return child
+		}
+	}
+	return nil
+}

@@ -161,6 +161,22 @@ func TestActivityParallelGroupingUsesFullParentIdentity(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("grouping followed an unresolved relation or lost a session: got %v, want %v", got, want)
 	}
+	for _, tc := range []struct {
+		target activity.SessionRef
+		want   []activity.SessionRef
+	}{
+		{nested, []activity.SessionRef{root, left, nested}},
+		{widerScope, []activity.SessionRef{widerScope}},
+		{cycleChild, []activity.SessionRef{cycleChild}},
+	} {
+		var trail []activity.SessionRef
+		for _, session := range activitySessionTrail(groups, tc.target, nil) {
+			trail = append(trail, session.Ref)
+		}
+		if !slices.Equal(trail, tc.want) {
+			t.Fatalf("trail for %s = %v, want %v", tc.target.ID, trail, tc.want)
+		}
+	}
 }
 
 func TestActivityParallelDuplicateIdentityShowsUnavailable(t *testing.T) {
@@ -209,6 +225,9 @@ func TestActivityParallelChildDisclosuresKeepDistinctActions(t *testing.T) {
 	}
 	if a.selected == nil || a.selected.Session.Ref != research.Session.Ref || !tt.HasText("parent_id: parent") || !tt.Focused("Back") {
 		t.Fatal("child metadata lost the selected session or parent evidence")
+	}
+	if !tt.HasText("Parent session / Input validation > Research") {
+		t.Fatal("child metadata lost the visible parent trail")
 	}
 	if err := tt.Click("Back"); err != nil {
 		t.Fatal(err)

@@ -99,6 +99,8 @@ var messages = map[string][2]string{
 	"sessionsAuth":                       {"Actual session login: unknown. IDs, activity and working directory do not establish an account. Session context is separate from subscription quota.", "各セッションの実際のログイン先は不明です。ID、活動状態、作業ディレクトリからアカウントは判断できません。セッションのコンテキストと契約の使用量は別の情報です。"},
 	"sessionsRead":                       {"Read existing Codex sessions", "起動済み Codex セッションを取得"},
 	"sessionWaitSummary":                 {"Codex sessions waiting (%d)", "待機中の Codex セッション（%d件）"},
+	"sessionWait:waiting_on_approval":    {"Approval", "承認待ち"},
+	"sessionWait:waiting_on_user_input":  {"Input", "入力待ち"},
 	"sessionsConnection":                 {"Connects only when requested. Codex initialization may use the network or reload/refresh authentication. No session launch, resume, input or settings changes are requested.", "手動操作時だけ接続します。Codex の初期化で通信や認証の再読み込み、リフレッシュが発生する場合があります。セッションの起動、再開、入力、設定変更は要求しません。"},
 	"sessionsLoading":                    {"Reading existing sessions...", "起動済みセッションを取得中です。"},
 	"sessions:available":                 {"Session observation available", "セッションの観測情報を取得済み"},

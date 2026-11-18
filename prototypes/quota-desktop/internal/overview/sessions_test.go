@@ -233,6 +233,9 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	report.Sessions = append(report.Sessions, sessionRow{
 		ThreadID: "thread-side", Status: "active", ActiveFlags: []string{"waiting_on_user_input"},
 	})
+	report.Sessions = append(report.Sessions, sessionRow{
+		ThreadID: "thread-both", Status: "active", ActiveFlags: []string{"waiting_on_approval", "waiting_on_user_input"},
+	})
 	raw, err := json.Marshal(report)
 	if err != nil {
 		t.Fatal(err)
@@ -255,7 +258,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	a.readSessions()
 	receiveUpdate(t, updates)()
 	panel := ui.NewTester(a.View, 360, 500)
-	label := fmt.Sprintf(a.text("sessionWaitSummary"), 2)
+	label := fmt.Sprintf(a.text("sessionWaitSummary"), 3)
 	shortTime := a.text("observed") + " " + observedAt.Local().Format("01/02 15:04")
 	exactTime := a.text("observed") + " " + observedAt.Local().Format(time.RFC3339Nano)
 	if node, ok := panel.Access(shortTime); !ok || node.Description != exactTime {
@@ -264,10 +267,25 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	firstID, firstVisible := panel.Find("thread-main")
 	secondID, secondVisible := panel.Find("thread-side")
 	project, projectVisible := panel.Find(longProject)
+	approval, approvalVisible := panel.Find("Approval")
+	input, inputVisible := panel.Find("Input")
 	if !firstVisible || !secondVisible || !projectVisible || panel.HasText("thread-alt") ||
 		firstID.W == 0 || secondID.W == 0 || firstID.X+firstID.W > project.X || secondID.Y <= firstID.Y {
 		t.Fatal("compact wait summary did not identify the affected session")
 	}
+	if !approvalVisible || !inputVisible || approval.X < project.X+project.W || input.Y <= approval.Y {
+		t.Fatal("compact wait summary did not identify the reason for each session")
+	}
+	for _, width := range []int{360, 450} {
+		a.Japanese = true
+		ja := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+		both, found := ja.Access("承認待ち · 入力待ち")
+		if !found || both.Description != "承認待ち · ユーザーの入力待ち" {
+			t.Fatalf("%dpx: combined waiting reasons missing from accessibility tree: %+v", width, both)
+		}
+		writeTestPNG(t, os.Getenv("KAE_WAIT_RENDER_DIR"), fmt.Sprintf("wait-ja-%d", width), ja.Image())
+	}
+	a.Japanese = false
 	for i := 0; i < 12 && !panel.Focused(label); i++ {
 		panel.Key(0, ui.KeyTab)
 	}
@@ -285,7 +303,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	a.HideManagement()
 	a.RestoreManagementFocus()
 	panel.Frame()
-	if !panel.Focused(label) || a.freshSessionWaitCount(now) != 2 {
+	if !panel.Focused(label) || a.freshSessionWaitCount(now) != 3 {
 		t.Fatal("return lost the settled wait or its focus before expiry")
 	}
 	panel.Key(0, ui.KeyEnter)

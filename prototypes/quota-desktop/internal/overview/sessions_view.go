@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -16,7 +17,7 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 	}
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Children(func() {
-		ui.Button(c.Key("session-waits"), fmt.Sprintf(a.text("sessionWaitSummary"), count)).FontSize(t.Rem(.85)).FocusBind(&a.focusTarget, "session-waits").OnClick(func() {
+		actionButton(c.Key("session-waits"), "sessions", fmt.Sprintf(a.text("sessionWaitSummary"), count), true).FocusBind(&a.focusTarget, "session-waits").OnClick(func() {
 			if a.freshSessionWaitCount(a.Now()) > 0 {
 				a.setManagementTool("codex")
 				a.setManagementSection(managementTool)
@@ -34,11 +35,29 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 		}
 		ui.Row(c).FillWidth().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Children(func() {
 			shortID := row.ThreadID[max(0, len(row.ThreadID)-12):]
-			ui.Text(c, shortID).SingleLine().FontSize(t.Rem(.75)).Tooltip(row.ThreadID)
+			ui.Text(c, shortID).Shrink(0).SingleLine().FontSize(t.Rem(.75)).Tooltip(row.ThreadID)
 			if row.CWD != nil {
 				ui.Text(c, filepath.Base(*row.CWD)).Grow(1).MinWidth(0).SingleLine().
 					FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(*row.CWD)
+			} else {
+				ui.Box(c).Grow(1)
 			}
+			var short, full []string
+			for _, flag := range row.ActiveFlags {
+				short = append(short, a.text("sessionWait:"+flag))
+				full = append(full, a.text("sessionFlag:"+flag))
+			}
+			reason := strings.Join(short, " · ")
+			color := t.Warning
+			background := t.Warning.Alpha(.12)
+			if c.Preferences().HighContrast {
+				color = t.Text
+				background = t.SurfaceHover
+			}
+			ui.Box(c).Shrink(0).Padding(0, t.Space(1)).Radius(t.Radius).Background(background).
+				Role(ui.RoleGroup).Label(reason).Tooltip(strings.Join(full, " · ")).Children(func() {
+				ui.Text(c, reason).SingleLine().FontSize(t.Rem(.75)).TextColor(color).AccessHidden(true)
+			})
 		})
 		shown++
 		if shown == 3 {

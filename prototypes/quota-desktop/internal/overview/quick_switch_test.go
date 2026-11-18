@@ -382,6 +382,69 @@ func TestQuickSwitchLongAccountName(t *testing.T) {
 	}
 }
 
+func TestQuickSwitchBindingNavigation(t *testing.T) {
+	for _, project := range []string{"", "/code/side-project", "/code/side-project/nested"} {
+		for _, width := range []int{360, 450} {
+			t.Run(fmt.Sprintf("%s/%d", project, width), func(t *testing.T) {
+				a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+					t.Fatal("binding navigation invoked switch runner")
+					return runner.ReadResult{}, nil
+				})
+				a.Publish = func(func()) { t.Error("navigation published a CLI result") }
+				a.Japanese = true
+				a.chooseFilter("codex")
+				a.selected = "codex/main"
+				a.Project = project
+				result := &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side"}, Confirmed: true, Applied: true}
+				a.switchResult = result
+				scope := a.managementScope()
+				a.management = &managementResult{Scope: scope, InventoryDir: "/fixture", ObservedAt: testNow, PinsState: "available", Pins: []binding{
+					{Directory: "/code/main-app", Mode: "isolated", Profile: "main"},
+					{Directory: "/code/side-project", Mode: "isolated", Profile: "side"},
+				}}
+				opened := false
+				a.Manage = func() { opened = true }
+				a.ReturnOverview = func() { opened = false; a.RestoreManagementFocus() }
+				for i := range 12 {
+					row := a.Accounts[2]
+					row.Name = fmt.Sprintf("alt%d", i)
+					a.Accounts = append(a.Accounts, row)
+				}
+				overview := ui.NewTester(a.View, width, 500)
+				destination, focus := a.text("quickSwitchDirectoryList"), fmt.Sprintf(a.text("projectBindingsCount"), 2)
+				if project != "" {
+					destination, focus = a.text("quickSwitchProjectBinding"), a.text("project")
+				}
+				a.listScroll.Y = a.listScroll.MaxY
+				overview.Frame()
+				if a.listScroll.Y == 0 {
+					t.Fatal("fixture must exercise nonzero overview scroll")
+				}
+				scroll := a.listScroll.Y
+				if err := overview.Click(destination); err != nil {
+					t.Fatal(err)
+				}
+				management := ui.NewTester(a.ManagementView, width, 600)
+				if !opened || a.managementLoading || a.managementSection != managementProject || !management.Focused(focus) || !management.HasText(a.text("switchBindingContext")) {
+					t.Fatal("destination or focus was lost", management.Texts(), focus)
+				}
+				if management.HasText("isolated / main") != (project == "") || management.HasText("isolated / side") != (project == "" || project == "/code/side-project") || management.HasText(a.text("switchBindingAbsent")) != (project == "/code/side-project/nested") {
+					t.Fatal("recorded inventory was presented under the wrong project", management.Texts())
+				}
+				name := fmt.Sprintf("binding-%s-%d", filepath.Base(project), width)
+				writeTestPNG(t, os.Getenv("KAE_QUICK_SWITCH_RENDER_DIR"), name, management.Image())
+				if err := management.Click(a.text("managementOverview")); err != nil {
+					t.Fatal(err)
+				}
+				overview.Frame()
+				if opened || a.filter != "codex" || a.selected != "codex/main" || a.listScroll.Y != scroll || !overview.Focused(destination) || a.managementScope() != scope || a.switchResult != result {
+					t.Fatal("return lost overview or changed the original operation or read scope")
+				}
+			})
+		}
+	}
+}
+
 func TestQuickSwitchComparisonImages(t *testing.T) {
 	directory := os.Getenv("KAE_QUICK_SWITCH_RENDER_DIR")
 	if directory == "" {
@@ -394,6 +457,7 @@ func TestQuickSwitchComparisonImages(t *testing.T) {
 					t.Fatal("render invoked switch runner")
 					return runner.ReadResult{}, nil
 				})
+				a.Manage = func() {}
 				a.Japanese = japanese
 				a.chooseFilter("codex")
 				target, _ := a.switchTarget()

@@ -93,6 +93,27 @@ func (a *App) requestManagement(section managementSection) {
 	}
 }
 
+const switchBindingsKey = "quick-switch-bindings"
+
+func (a *App) requestSwitchBindings() {
+	if a.switchApplying || a.switchResult == nil || a.Manage == nil || a.Reader == nil || !a.managementIsCLI() {
+		return
+	}
+	a.setManagementSection(managementProject)
+	a.managementOrigin = switchBindingsKey
+	a.managementBindingsOpen = !absolutePath(a.Project)
+	a.managementFocusTarget = "project"
+	if a.managementBindingsOpen {
+		switch {
+		case a.management != nil:
+			a.managementFocusTarget = "management-bindings"
+		case !a.managementLoading && !a.collectionBusy:
+			a.managementFocusTarget = "read"
+		}
+	}
+	a.Manage()
+}
+
 func (a *App) requestAppSettings() {
 	if a.Manage != nil {
 		a.setManagementSection(managementApp)

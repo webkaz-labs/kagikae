@@ -151,6 +151,14 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 			ui.Text(c, context).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 			ui.Text(c.Key("quick-switch-status"), outcome).FillWidth().FontSize(t.Rem(.85)).TextColor(color).
 				Role(ui.RoleStatus).Label(label + " / " + a.text("quickSwitchScope") + " / " + outcome)
+			if !a.switchApplying && a.Manage != nil && a.Reader != nil && a.managementIsCLI() {
+				destination := a.text("quickSwitchDirectoryList")
+				if absolutePath(a.Project) {
+					destination = a.text("quickSwitchProjectBinding")
+				}
+				actionButton(c.Key(switchBindingsKey), "folder", destination, true).
+					FocusBind(&a.focusTarget, switchBindingsKey).OnClick(a.requestSwitchBindings)
+			}
 		})
 	})
 }

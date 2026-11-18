@@ -189,6 +189,10 @@ func (a *App) managementToolView(c *ui.Context) {
 
 func (a *App) managementProjectView(c *ui.Context) {
 	t := c.Theme()
+	fromSwitch := a.managementOrigin == switchBindingsKey
+	if fromSwitch {
+		ui.Text(c, a.text("switchBindingContext")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	}
 	if a.Reader != nil {
 		if tool := a.managementTool(); tool != "" {
 			ui.Text(c, a.text("managementTool")+": "+tool).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
@@ -230,8 +234,14 @@ func (a *App) managementProjectView(c *ui.Context) {
 		stateColor = t.Warning
 	}
 	ui.Text(c, a.text(result.PinsState)).FontSize(t.Rem(.85)).TextColor(stateColor)
-	if a.managementBindingsOpen {
+	selectedOnly := fromSwitch && absolutePath(a.Project) && !a.managementBindingsOpen
+	if a.managementBindingsOpen || selectedOnly {
+		found := false
 		for _, pin := range result.Pins {
+			if selectedOnly && pin.Directory != a.Project {
+				continue
+			}
+			found = true
 			ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(2)).Background(t.Surface).Radius(t.Radius).Children(func() {
 				ui.Text(c, pin.Directory).Bold()
 				bindingLabel := pin.Mode
@@ -251,6 +261,9 @@ func (a *App) managementProjectView(c *ui.Context) {
 					}
 				}
 				ui.Text(c, a.text("storeUninspected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				if selectedOnly {
+					return
+				}
 				ui.Button(c.Key("project:"+pin.Directory), a.text("chooseProject")).OnClick(func() {
 					a.setProject(pin.Directory)
 					a.managementBindingsOpen = false
@@ -262,7 +275,9 @@ func (a *App) managementProjectView(c *ui.Context) {
 				})
 			})
 		}
-		if len(result.Pins) == 0 && result.PinsState != "unavailable" {
+		if selectedOnly && !found && (result.PinsState == "available" || result.PinsState == "partial") {
+			ui.Text(c, a.text("switchBindingAbsent")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		} else if a.managementBindingsOpen && len(result.Pins) == 0 && result.PinsState != "unavailable" {
 			ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
 		}
 	}
@@ -271,7 +286,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 
 func (a *App) managementBindingToggle(c *ui.Context, label string) {
 	t := c.Theme()
-	ui.ButtonBase(c.Key("management-bindings")).Role(ui.RoleDisclosure).FillWidth().Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).Label(label).Expanded(a.managementBindingsOpen).OnClick(func() { a.managementBindingsOpen = !a.managementBindingsOpen }).Children(func() {
+	ui.ButtonBase(c.Key("management-bindings")).Role(ui.RoleDisclosure).FillWidth().Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).Label(label).FocusBind(&a.managementFocusTarget, "management-bindings").Expanded(a.managementBindingsOpen).OnClick(func() { a.managementBindingsOpen = !a.managementBindingsOpen }).Children(func() {
 		ui.Row(c).Gap(t.Space(1)).Children(func() {
 			angle := float32(180)
 			if a.managementBindingsOpen {

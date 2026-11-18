@@ -440,6 +440,52 @@ control's description restored access without exposing the full path. Final
 headless accessibility checks passed, but actual VoiceOver, physical input and
 resident rollout acceptance remain unverified.
 
+### Retained current-record timeline integration (2026-11-18)
+
+Candidate `c89b105` passed the repository gate, native race tests, vet, formatting
+and builds with Go 1.27.4. Cross-builds linked macOS arm64/amd64, Linux arm64/amd64
+and Windows amd64; foreign desktop windows were not run. Independent correctness
+and quality reviews closed with no blocking findings. The non-Darwin entry keeps
+its existing unavailable view; a Darwin Hide-observer registration failure still
+closes before caller resolution. The parser, source binding and model inputs are
+unchanged. Source-backed tests cover retained detail, expired handlers,
+unavailable replacement and the bounded refresh handoff.
+
+A frozen fictional header comparison retained source/account ambiguity, unknown
+project/theme and visible gaps. At 450 by 500 DIP the expanded resident view held
+five complete record controls rather than four; at 360 by 500 with 1.5 text scale
+it held three rather than one. Proposal SHA-256 was
+`b9726ee595d2542deb0dffbe6f3137437e9f360172bb0d4b56a49626c996e51d`.
+This measures layout capacity, not comprehension or actual VoiceOver behavior.
+
+The integrated pre-header fictional native build, signed SHA-256
+`3dd79aa3bc25e4518ab4ca1df44b0642eb813b47e9ac7f2745e9fadd0539d3ad`,
+opened records and details, retained details during refresh, and returned to a
+fresh collapsed view after the standard macOS Hide menu and explicit reopen.
+An earlier isolated native Hide bridge exercise cancelled and drained an inert
+blocked read with no UI publication. These separate observations do not prove
+in-flight production-file closure, all Apply boundaries or pixel anchoring.
+The schema-count preflight with patch SHA-256
+`c4b96f91ed20a2803352394f6f652a0d046bd271384a86a24fa9620d84eb1a40`
+remains unlaunched.
+
+Two extracted publisher diagnostics completed their state callbacks without an
+immediate ready View at particular idle checkpoints; exposure was unmeasured.
+A separately instrumented SDK copy observed an exposed manual refresh rebuild
+its ready View about 13 ms after the pending View. The earlier delay remains
+unclassified. No publisher change, SDK replacement, uncapped rendering or wake
+workaround is included in the candidate.
+
+The Japanese menu-bar trial was started with the same
+`dev.kagikae.forecast-preview` identifier and a CLI built from the same candidate.
+Signed native SHA-256 was
+`4fb2da36085885cc055f1843b91ffe597d4ea6436420662a0b0299fc10e0ad45`.
+The old resident and its watcher were absent before startup. A subsequent process
+snapshot found one resident and one owned watcher, with empty startup stderr and
+no tray-fallback diagnostic. The windowless resident could not be acquired by
+computer use; this is not visual tray acceptance. Actual account switching,
+continuous activity updates and real progress-comment display remain separate.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

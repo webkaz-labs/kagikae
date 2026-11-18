@@ -195,7 +195,7 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 	}
 	t := c.Theme()
 	ref := group.projection.Session.Ref
-	heading := a.text("Subagents", "サブエージェント")
+	heading := fmt.Sprintf(a.text("Subagents (%d)", "サブエージェント（%d件）"), len(group.children))
 	section := ui.Column(c.Key("activity-subagents:" + activitySessionKey(ref))).FillWidth().Gap(6).
 		Role(ui.RoleGroup).Label(heading + " / " + a.activitySessionName(group.projection.Session, depth > 0))
 	if depth < 2 {
@@ -295,13 +295,11 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 		}
 		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).FillWidth().Padding(5, 0).Radius(t.Radius).Label(name+" / "+label).Description(description).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
 			ui.Row(c).FillWidth().Gap(5).Children(func() {
-				if a.returnToTool != nil || child {
-					angle := float32(180)
-					if a.expanded[ref] {
-						angle = -90
-					}
-					ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
+				angle := float32(180)
+				if a.expanded[ref] {
+					angle = -90
 				}
+				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
 				if a.scenario == "claude-saved" && a.expanded[ref] {
 					ui.Text(c, label).FontSize(t.Rem(.74)).Grow(1)
 				} else {

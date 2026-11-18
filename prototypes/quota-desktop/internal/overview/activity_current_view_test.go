@@ -78,6 +78,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 	fixture := currentFixture()
 	at := fixture.Batch.ObservedAt
+	recorded := at.Add(-5 * time.Minute)
 	fixture.Batch.Events = []activity.Event{
 		{ID: "record-1", Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &at},
 		{ID: "record-2", Kind: activity.ToolResponse, Label: "search", ObservedAt: at, OccurredAt: &at},
@@ -85,7 +86,7 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 		{ID: "record-4", Kind: activity.ToolResponse, Label: "read", ObservedAt: at, OccurredAt: &at},
 		{ID: "record-5", Kind: activity.ToolRequest, Label: "edit", ObservedAt: at, OccurredAt: &at},
 		{ID: "record-6", Kind: activity.ToolResponse, Label: "edit", ObservedAt: at, OccurredAt: &at},
-		{ID: "record-7", Kind: activity.ToolRequest, Label: "command", ObservedAt: at, OccurredAt: &at},
+		{ID: "record-7", Kind: activity.ToolRequest, Label: "command", ObservedAt: at, OccurredAt: &recorded},
 		{ID: "record-8", Kind: activity.ToolResponse, Label: "command", ObservedAt: at},
 	}
 	for _, width := range []int{360, 450} {
@@ -127,8 +128,9 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 				t.Fatal(err)
 			}
 			header, ok := tt.AccessByRole(ui.RoleHeading, "コマンド / 呼出の記録")
-			recordTime, timed := tt.Find("記録時刻: " + at.Format(time.RFC3339))
-			if !ok || !timed || header.Bounds.Y >= recordTime.Y || header.Bounds.X+header.Bounds.W > float32(width) {
+			recordTime, timed := tt.Find("記録時刻: " + recorded.Format(time.RFC3339))
+			collectionTime, seen := tt.Find("観測時刻: " + at.Format(time.RFC3339))
+			if !ok || !timed || !seen || header.Bounds.Y >= recordTime.Y || recordTime.Y >= collectionTime.Y || header.Bounds.X+header.Bounds.W > float32(width) {
 				t.Fatal("timed request heading or original time missing", header, recordTime)
 			}
 			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("detail-request-%d", width), tt.Image())
@@ -142,7 +144,7 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 			header, ok = tt.AccessByRole(ui.RoleHeading, "コマンド / 応答の記録")
 			missing, unknown := tt.Find("記録時刻不明")
 			observed, seen := tt.Find("観測時刻: " + at.Format(time.RFC3339))
-			if !ok || !unknown || !seen || header.Bounds.Y >= missing.Y || missing.Y >= observed.Y || observed.X+observed.W > float32(width) || tt.HasText("記録時刻: "+at.Format(time.RFC3339)) {
+			if !ok || !unknown || !seen || header.Bounds.Y >= missing.Y || missing.Y >= observed.Y || observed.X+observed.W > float32(width) || tt.HasText("記録時刻: "+at.Format(time.RFC3339)) || tt.HasText("記録時刻: "+recorded.Format(time.RFC3339)) {
 				t.Fatal("untimed response confused record time and observation time", header, missing, observed)
 			}
 			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("detail-response-missing-time-%d", width), tt.Image())

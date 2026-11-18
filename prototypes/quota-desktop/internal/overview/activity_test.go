@@ -209,7 +209,7 @@ func TestActivityParallelChildDisclosuresKeepDistinctActions(t *testing.T) {
 	a := NewActivityPreview(false)
 	parent, research, implementation := a.projections[0], a.projections[1], a.projections[2]
 	tt := ui.NewTester(a.View, 450, 500)
-	if group, ok := tt.AccessByRole(ui.RoleGroup, "Subagents / Parent session / Input validation"); !ok || group.Bounds.W >= 450 {
+	if group, ok := tt.AccessByRole(ui.RoleGroup, "Subagents (2) / Parent session / Input validation"); !ok || group.Bounds.W >= 450 {
 		t.Fatal("compact parent-labelled subagent section is missing", group)
 	}
 	const researchOpen = "Research / Show actions"

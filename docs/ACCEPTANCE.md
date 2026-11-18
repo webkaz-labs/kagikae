@@ -633,6 +633,19 @@ and the child transcript contained its own assistant record after the run.
 The parent result had `status: async_launched`, which establishes the
 delegation link and launch, with completion requiring separate evidence.
 
+### macOS terminal destination preflight (2026-11-18)
+
+On candidate `53f0be2`, a disposable child launched with `forkpty` reported
+the current UID, a stable process start time, and a controlling device
+matching the PTY's character-device ID via `proc_pidinfo(PROC_PIDTBSDINFO)`.
+After terminating and reaping that child, the lookup returned no record.
+The installed Ghostty 1.4.0 scripting dictionary exposes foreground `pid`,
+`tty`, and terminal `focus`. The installed Terminal.app dictionary exposes
+tab `tty` and `selected`. This preflight exercised process metadata and
+inspected the dictionaries. The
+[return-to-session checks](ROADMAP.md#return-to-session-checks) cover
+matching a real app tab and changing its focus.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

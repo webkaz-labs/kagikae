@@ -435,6 +435,24 @@ Saved tool events retain their own recorded times, and a saved response alone
 does not establish a successful command or a completed task. This correlation
 design adds no automatic fallback, monitoring, or access to another transcript.
 
+### Return to a running session
+
+Put the return action on the session row and in its timeline header. Label it
+with the destination, such as “Show in Herdr” or “Show in Ghostty”. Offer it
+when the session resolves to one verified live destination. If that destination
+has closed or changed, explain why the action is unavailable and keep the saved
+timeline accessible. The project-folder action remains a separate control.
+
+Use the session source for identity and reported activity. Use process metadata
+to verify liveness and locate the terminal. Read the owner, start time and
+controlling TTY for the supplied local PID. Keep PID and start time together
+once the source confirms the process binding. Revalidate both the binding and
+destination when the user clicks. In Herdr, verify the recognized agent in a
+pane on the verified server. In a standalone terminal, match the exact TTY in
+an existing tab or split. The action brings the existing
+destination to the front. See the
+[return-to-session checks](../../docs/ROADMAP.md#return-to-session-checks).
+
 ### Subagent activity
 
 For Codex and Claude, show a compact subagent section under the parent session.

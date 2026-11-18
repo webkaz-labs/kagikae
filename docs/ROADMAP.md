@@ -314,6 +314,28 @@ An `async_launched` result describes launch. Verify completion and other
 delegation cases separately. The [official `PostToolUse` hook for `Agent`](https://code.claude.com/docs/en/hooks#agent)
 remains a candidate for cases without a saved link.
 
+### Return-to-session checks
+
+Follow [Return to a running session](../prototypes/quota-desktop/DESIGN.md#return-to-a-running-session).
+Start with a disposable same-server Herdr trial. Verify the agent session
+reference and pane occupant immediately before explicit
+[`agent.focus`](https://herdr.dev/tui/docs/socket-api/#raw-methods). Confirm
+what happens with multiple attached clients and whether the host window needs
+separate activation. Test agent replacement in the same pane and a disconnected
+server. This observation and focus path is separate from the existing
+current-pane-only observer.
+
+For a standalone macOS terminal, use the
+[process metadata preflight](ACCEPTANCE.md#macos-terminal-destination-preflight-2026-11-18)
+to test one exact tab or split in Ghostty or Terminal.app. Compare the source
+PID and start time with the process, then match the terminal TTY. Test duplicate
+working directories, process exit, a reused PID or TTY, missing TTY, and
+unavailable Automation permission. iTerm2's
+[session activation API](https://iterm2.com/python-api/session.html#iterm2.Session.async_activate)
+is an additional candidate once exact session-to-TTY matching is verified.
+Validate the minimal metadata scope and focus action before enabling either
+route in the native app.
+
 ### Current Codex saved-event trial
 
 Follow [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial)

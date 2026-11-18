@@ -346,11 +346,11 @@ route in the native app.
 ### Native workflow candidates
 
 Follow [Native workflow entry points](../prototypes/quota-desktop/DESIGN.md#native-workflow-entry-points).
-Extend the [shortcut preflight](ACCEPTANCE.md#native-shortcut-and-notification-preflight-2026-11-18)
-with a configurable shortcut that opens the existing panel. Check
-collision handling, real key delivery, focus and selection restore, and
-release on quit. Check the menu-bar waiting indicator with fresh approval and
-input waits, an expired read, a failed refresh, and a session source change.
+The [native trials](ACCEPTANCE.md#native-shortcut-and-notification-preflight-2026-11-18)
+verify macOS key conflict reporting, in-process reopen and key release,
+and tray expiry against a synthetic explicit observation. Verify end-to-end
+key delivery with another app in front, focus and selection restoration,
+and display against a real observation with approval or input waiting.
 Use the existing explicit observations.
 
 Defer the saved return target, notifications, App Shortcuts and WidgetKit.

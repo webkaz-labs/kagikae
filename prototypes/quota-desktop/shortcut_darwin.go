@@ -107,11 +107,19 @@ var macShortcutKeys = map[string]uint32{
 	"[": 0x21, "i": 0x22, "p": 0x23, "l": 0x25, "j": 0x26, "'": 0x27, "k": 0x28, ";": 0x29,
 	"\\": 0x2a, ",": 0x2b, "/": 0x2c, "n": 0x2d, "m": 0x2e, ".": 0x2f, "`": 0x32,
 	"enter": 0x24, "tab": 0x30, "space": 0x31, "backspace": 0x33, "escape": 0x35,
-	"delete": 0x75, "home": 0x73, "end": 0x77, "pageup": 0x74, "pagedown": 0x79,
+	"delete": 0x75, "insert": 0x72, "home": 0x73, "end": 0x77, "pageup": 0x74, "pagedown": 0x79,
 	"left": 0x7b, "right": 0x7c, "down": 0x7d, "up": 0x7e,
 	"f1": 0x7a, "f2": 0x78, "f3": 0x63, "f4": 0x76, "f5": 0x60, "f6": 0x61, "f7": 0x62, "f8": 0x64,
 	"f9": 0x65, "f10": 0x6d, "f11": 0x67, "f12": 0x6f, "f13": 0x69, "f14": 0x6b, "f15": 0x71,
 	"f16": 0x6a, "f17": 0x40, "f18": 0x4f, "f19": 0x50, "f20": 0x5a,
+	"volumeup": 0x48, "volumedown": 0x49, "volumemute": 0x4a,
+	"num0": 0x52, "num1": 0x53, "num2": 0x54, "num3": 0x55, "num4": 0x56,
+	"num5": 0x57, "num6": 0x58, "num7": 0x59, "num8": 0x5b, "num9": 0x5c,
+	"numdec": 0x41, "numadd": 0x45, "numsub": 0x4e, "nummult": 0x43, "numdiv": 0x4b,
+}
+
+var macShortcutAliases = map[string]string{
+	"return": "enter", "esc": "escape", "del": "delete", "ins": "insert", "plus": "+",
 }
 
 func parseMacShortcut(accelerator string) (key, modifiers uint32, err error) {
@@ -136,6 +144,12 @@ func parseMacShortcut(accelerator string) (key, modifiers uint32, err error) {
 		}
 	}
 	keyName := strings.TrimSpace(parts[len(parts)-1])
+	if alias, ok := macShortcutAliases[keyName]; ok {
+		keyName = alias
+	}
+	if keyName == "+" {
+		keyName, modifiers = "=", modifiers|carbonShift
+	}
 	key, ok := macShortcutKeys[keyName]
 	if !ok {
 		return 0, 0, fmt.Errorf("unsupported shortcut key %q", keyName)

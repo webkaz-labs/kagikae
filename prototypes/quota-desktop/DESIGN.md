@@ -461,8 +461,9 @@ destination to the front. See the
   [MyGo launchers](https://mygo.run/docs/launchers) documents the native
   shortcut and panel pattern.
 - Add a candidate menu-bar indicator when a fresh observation reports any
-  approval or input wait. In the panel, show the affected sessions and their
-  observation times. Treat missing or stale evidence as unknown. The indicator
+  approval or input wait. In the panel, show the observation time and a short
+  list of affected sessions, with the count linking to all observed rows.
+  Treat missing or stale evidence as unknown. The indicator
   complements the direct keyboard route and can be evaluated without a banner.
 
 #### Deferred workflow candidates

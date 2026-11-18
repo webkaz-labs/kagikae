@@ -244,6 +244,9 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if !panel.HasText(a.text("observed") + " " + observedAt.Local().Format(time.RFC3339)) {
 		t.Fatal("compact wait summary omitted observation time")
 	}
+	if !panel.HasText("side-project thread-main") || panel.HasText("thread-alt") {
+		t.Fatal("compact wait summary did not identify the affected session")
+	}
 	for i := 0; i < 12 && !panel.Focused(label); i++ {
 		panel.Key(0, ui.KeyTab)
 	}

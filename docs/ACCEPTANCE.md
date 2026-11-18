@@ -720,6 +720,25 @@ before exit. The packaged app reported notification support. The trial did
 not send a notification or a keypress. Delivery, click routing, collisions
 with another app, and focus transfer to the kagikae panel remain unverified.
 
+On candidate `63e0dce`, Codex computer use sent the configured shortcut to the
+packaged synthetic menu-bar app. Its Japanese overview became visible and
+exposed its account rows through accessibility. A repeated interaction timed
+out in the automation tool. A separate native harness using the same tray and
+shortcut functions delivered an in-process Carbon event, opened the panel,
+reopened the same panel after hiding it, and confirmed unregister on quit.
+The harness also rendered distinct neutral and waiting icons. Focused tests
+cover explicit observations, unknown and expired evidence, and invalidated
+callbacks.
+
+On candidate `331510d`, a separate app reserved the test shortcut and the
+prototype reported the native registration conflict in Japanese. In the
+GUI harness, a synthetic managed-server report activated the AppKit tray
+indicator and the real expiry timer cleared it. An in-process Carbon event
+opened and reopened the same panel, and the key could be registered again
+after quit. The updated production app launched, while computer use timed
+out attaching to its hidden panel. End-to-end keyboard delivery on this
+candidate and focus restoration to another app remain to verify.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

@@ -360,7 +360,7 @@ func TestManagementCollapsedProjectBinding(t *testing.T) {
 			a.setProject(pin.Directory)
 			tt := ui.NewTester(a.ManagementView, width, 900)
 			writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), fmt.Sprintf("selected-pin-%d", width), tt.Image())
-			if !tt.HasText("選択中の固定先 · "+filepath.Base(pin.Directory)) || !tt.HasText("tree / main") || !tt.HasText("codex / side") || !tt.HasText("claude / main") {
+			if !tt.HasText("固定の内容 · "+filepath.Base(pin.Directory)) || !tt.HasText("tree / main") || !tt.HasText("codex / side") || !tt.HasText("claude / main") {
 				t.Fatal("collapsed Project omits the recorded mode, profile or accounts")
 			}
 			if tt.HasText(pin.Stores["codex"]) || tt.HasText(a.text("chooseProject")) {

@@ -5,11 +5,74 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 )
+
+func TestCurrentSavedRecordDigest(t *testing.T) {
+	for _, tc := range []struct {
+		width       int
+		missingTime bool
+	}{{360, false}, {450, false}, {360, true}} {
+		t.Run(fmt.Sprintf("width=%d/missing-time=%t", tc.width, tc.missingTime), func(t *testing.T) {
+			result := currentFixture()
+			result.WorkingDirectory = "/code/side-project"
+			observed := result.Batch.ObservedAt
+			older := observed.Add(-2 * time.Hour)
+			latest := observed.Add(-time.Hour)
+			result.Batch.Events = []activity.Event{
+				{ID: "record-1", Kind: activity.ToolRequest, Label: "read", ObservedAt: observed, OccurredAt: &older},
+				{ID: "record-2", Kind: activity.ToolResponse, Label: "search", ObservedAt: observed, OccurredAt: &older},
+				{ID: "coverage-3", Kind: activity.Gap, ObservedAt: observed},
+				{ID: "record-4", Kind: activity.ToolRequest, Label: "edit", ObservedAt: observed, OccurredAt: &older},
+				{ID: "record-5", Kind: activity.ToolRequest, Label: "coordination", ObservedAt: observed, OccurredAt: &older},
+				{ID: "record-6", Kind: activity.ToolResponse, Label: "command", ObservedAt: observed, OccurredAt: &latest},
+			}
+			recordTime := "記録 " + latest.Local().Format("15:04")
+			if tc.missingTime {
+				result.Batch.Events[5].OccurredAt = nil
+				recordTime = "記録時刻不明"
+			}
+			projection, _ := currentActivityProjection(result)
+			a := NewCurrentActivityPreview(true)
+			a.current.started = true
+			a.current.workingDirectory = result.WorkingDirectory
+			a.projections = []activity.Projection{projection}
+			a.selectedSession = projection.Session.Ref
+			tt := ui.NewTester(a.View, tc.width, 650)
+			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-digest-%d-missing-%t", tc.width, tc.missingTime), tt.Image())
+			heading, ok := tt.Find("作業場所: side-project")
+			digest, digestOK := tt.Find("コマンド / 応答の記録")
+			disclosure, disclosureOK := tt.Find("記録を開く")
+			if !ok || !digestOK || !disclosureOK || heading.Y >= digest.Y || digest.Y >= disclosure.Y {
+				t.Fatal("working location, digest and disclosure are out of order", heading, digest, disclosure)
+			}
+			for _, visible := range []string{"最後の記録（取得範囲）", recordTime, "ツールの記録 5 件・不完全な観測", "読み込み・検索 2 件", "編集 1 件", "コマンド 1 件", "残りの記録 1 件", "観測の欠落"} {
+				r, ok := tt.Find(visible)
+				if !ok || r.X < 0 || r.X+r.W > float32(tc.width) || r.Y+r.H > 650 {
+					t.Fatalf("digest item %q is absent or clipped: %+v", visible, r)
+				}
+			}
+			if tt.HasText("記録 "+observed.Local().Format("15:04")) || tt.HasText("編集 / 呼出の記録") {
+				t.Fatal("collection time labelled as record time or details left open")
+			}
+			if err := tt.Click("記録を開く"); err != nil {
+				t.Fatal(err)
+			}
+			var previous float32
+			for _, detail := range []string{"読み込み / 呼出の記録", "検索 / 応答の記録", "観測の欠落", "編集 / 呼出の記録", "連携 / 呼出の記録", "コマンド / 応答の記録"} {
+				r, ok := tt.Find(detail)
+				if !ok || r.Y <= previous {
+					t.Fatalf("expanded record %q is absent or outside source order: %+v", detail, r)
+				}
+				previous = r.Y
+			}
+		})
+	}
+}
 
 func currentStructureFixture(count int) *ActivityPreview {
 	result := currentFixture()
@@ -34,21 +97,21 @@ func currentStructureFixture(count int) *ActivityPreview {
 	return a
 }
 
-func TestCurrentStructureCollapsedRecordsStayUnspecified(t *testing.T) {
+func TestCurrentStructureCollapsedRecordsKeepCoverage(t *testing.T) {
 	a := currentStructureFixture(80)
 	tt := ui.NewTester(a.View, 450, 500)
-	for _, text := range []string{"PJ・テーマ未取得", "ログイン・作業結果は不明", "内容未特定の記録", "ツールの記録 80 件", "観測の欠落", "作業の区切り・目的は不明"} {
+	for _, text := range []string{"PJ・テーマ未取得", "ログイン・作業結果は不明", "作業場所不明", "ツールの記録 80 件", "コード・未分類 / 応答の記録", "観測の欠落", "作業の区切り・目的は不明"} {
 		if !tt.HasText(text) {
 			t.Fatal("required unknown or coverage state missing", text)
 		}
 	}
-	for _, text := range []string{"観測に欠落", "main-app", "入力検証の見直し", "入力エラー時の設定画面を改善", "AI 作業名", "呼出の記録", "応答の記録", "コマンド終了", "private"} {
+	for _, text := range []string{"観測に欠落", "main-app", "入力検証の見直し", "入力エラー時の設定画面を改善", "AI 作業名", "呼出の記録", "コマンド終了", "private"} {
 		if tt.HasText(text) {
 			t.Fatal("fiction or expanded detail escaped", text)
 		}
 	}
 	context, _ := tt.Find("PJ・テーマ未取得")
-	group, ok := tt.Find("内容未特定の記録")
+	group, ok := tt.Find("作業場所不明")
 	if !ok || context.Y >= group.Y || group.Y+group.H > 450 {
 		t.Fatal("hierarchy outside compact window", context, group)
 	}
@@ -72,13 +135,13 @@ func TestCurrentStructureDisclosureMetadataAndFocus(t *testing.T) {
 	a.projections = []activity.Projection{projection}
 	a.selectedSession = projection.Session.Ref
 	tt := ui.NewTester(a.View, 450, 700)
-	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, "現在のセッション / 記録を開く"); !ok || disclosure.Expanded {
+	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, "記録を開く"); !ok || disclosure.Expanded {
 		t.Fatal("collapsed records do not expose their disclosure state")
 	}
-	if err := tt.Click("現在のセッション / 記録を開く"); err != nil {
+	if err := tt.Click("記録を開く"); err != nil {
 		t.Fatal(err)
 	}
-	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, "現在のセッション / 記録を閉じる"); !ok || !disclosure.Expanded {
+	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, "記録を閉じる"); !ok || !disclosure.Expanded {
 		t.Fatal("expanded records do not expose their disclosure state")
 	}
 	if !tt.HasText("呼出の記録") || !tt.HasText("応答の記録") || !tt.HasText("コード・未分類") {
@@ -97,17 +160,17 @@ func TestCurrentStructureDisclosureMetadataAndFocus(t *testing.T) {
 	if a.selected != nil || !tt.Focused(record) {
 		t.Fatal("detail back focus")
 	}
-	if err := tt.Click("現在のセッション / 記録を閉じる"); err != nil {
+	if err := tt.Click("記録を閉じる"); err != nil {
 		t.Fatal(err)
 	}
-	if a.expanded[projection.Session.Ref] || !tt.Focused("現在のセッション / 記録を開く") {
+	if a.expanded[projection.Session.Ref] || !tt.Focused("記録を開く") {
 		t.Fatal("reclick collapse focus")
 	}
-	if err := tt.Click("現在のセッション / 記録を開く"); err != nil {
+	if err := tt.Click("記録を開く"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if a.expanded[projection.Session.Ref] || !tt.Focused("現在のセッション / 記録を開く") {
+	if a.expanded[projection.Session.Ref] || !tt.Focused("記録を開く") {
 		t.Fatal("Escape collapse focus")
 	}
 }
@@ -139,11 +202,11 @@ func TestCurrentStructureEmptyUnavailableAndReadability(t *testing.T) {
 			if !tc.unavailable && tc.count == 0 && !tt.HasText("取得範囲にツールの記録なし") {
 				t.Fatal("empty observation state missing")
 			}
-			if tc.count == 0 && tt.HasText("内容未特定の記録") {
+			if tc.count == 0 && tt.HasText("作業場所不明") {
 				t.Fatal("invented record group")
 			}
 			if tc.count > 0 {
-				r, ok := tt.Find("内容未特定の記録")
+				r, ok := tt.Find("作業場所不明")
 				if !ok || r.X < 0 || r.X+r.W > float32(tc.width) {
 					t.Fatal("narrow title clipped", r)
 				}
@@ -156,7 +219,7 @@ func TestCurrentStructureEmptyUnavailableAndReadability(t *testing.T) {
 	}
 	a := NewCurrentActivityPreview(true)
 	tt := ui.NewTester(a.View, 450, 500)
-	if !tt.HasText("PJ・テーマ未取得") || tt.HasText("内容未特定の記録") {
+	if !tt.HasText("PJ・テーマ未取得") || tt.HasText("作業場所不明") {
 		t.Fatal("pending state invented content")
 	}
 }
@@ -171,7 +234,7 @@ func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
 				returned := false
 				a.ReturnOverview = func() { returned = true }
 				tt := ui.NewTester(a.View, 450, 500)
-				if !tt.HasText(a.text("Working location: side-project", "作業場所: side-project")) || tt.HasText(a.text("Records with unspecified content", "内容未特定の記録")) {
+				if !tt.HasText(a.text("Working location: side-project", "作業場所: side-project")) || tt.HasText(a.text("Working location unknown", "作業場所不明")) {
 					t.Fatal("reported location is not the available context heading")
 				}
 				for _, label := range []string{
@@ -200,7 +263,7 @@ func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
 					if !tt.HasText(a.text("Work boundaries and purpose unknown", "作業の区切り・目的は不明")) {
 						t.Fatal("unknown work semantics missing")
 					}
-					open := a.text("Current session / Show records", "現在のセッション / 記録を開く")
+					open := a.text("Show records", "記録を開く")
 					node, ok := tt.Access(open)
 					if !ok || node.Role != ui.RoleDisclosure || !node.Focusable || !strings.Contains(node.Description, locationLabel) {
 						t.Fatal("location missing from disclosure accessibility metadata", node)

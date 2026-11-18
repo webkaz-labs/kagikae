@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,15 +63,30 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	const savedRow = "編集: internal/input.go / 応答あり"
 	renderDir := os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR")
 	writeTestPNG(t, renderDir, "claude-tool-with-timeline-ja", tt.Image())
+	tt.Scroll(220, 350, 0, 48)
+	tt.Frame()
+	listScroll := a.managementScroll.Y
+	if listScroll <= 0 {
+		t.Fatal("Claude Tool list did not scroll")
+	}
 	if err := tt.Click(entry); err != nil {
 		t.Fatal(err)
 	}
+	assertObservation := func() {
+		t.Helper()
+		for _, label := range []string{"管理", "/code/side-project", "待機中（プロセスの報告）", "取得元の候補 · claude agents --json", "観測時刻: " + demoClaudeSessionView().ObservedAt.Local().Format(time.RFC3339Nano)} {
+			if !tt.HasText(label) {
+				t.Errorf("timeline lost the selected session context %q", label)
+			}
+		}
+	}
+	assertObservation()
 	for _, label := range []string{"Claudeの保存作業記録・架空データ", "保存されたツールの呼び出しと応答", "コマンド", "実行失敗 1 件・観測に欠落"} {
 		if !tt.HasText(label) {
 			t.Fatalf("missing saved work label %q", label)
 		}
 	}
-	if !tt.Focused(back) || tt.HasText("現在のCodex") || tt.HasText("架空の例") || tt.HasText("AI 作業名") || tt.HasText("待機中") || tt.HasText(editLabel) {
+	if !tt.Focused(back) || tt.HasText("現在のCodex") || tt.HasText("架空の例") || tt.HasText("AI 作業名") || slices.Contains(tt.Texts(), "待機中") || tt.HasText(editLabel) {
 		t.Fatal("timeline opened with the wrong focus or source controls", tt.Texts())
 	}
 	if tab, ok := tt.AccessByRole(ui.RoleTab, savedTab); !ok || !tab.Selected {
@@ -108,6 +124,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	if err := tt.Click(stateTab); err != nil {
 		t.Fatal(err)
 	}
+	assertObservation()
 	for _, label := range []string{"タイムライン試作・架空データ", "実行中", "入力待ち", "待機中"} {
 		if !tt.HasText(label) {
 			t.Fatalf("missing fictional timeline label %q", label)
@@ -142,22 +159,36 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyLeft)
-	if !tt.Focused(savedTab) || !tt.HasText("コマンド") || tt.HasText(editLabel) || tt.HasText("待機中") {
+	if !tt.Focused(savedTab) || !tt.HasText("コマンド") || tt.HasText(editLabel) || slices.Contains(tt.Texts(), "待機中") {
 		t.Fatal("switching back did not restore compact saved work", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
-	if a.claudeTimelineOpen || !tt.Focused(entry) {
+	if a.claudeTimelineSelection != nil || !tt.Focused(entry) || a.managementScroll.Y != listScroll {
 		t.Fatal("Escape did not restore the Claude Tool entry")
 	}
 	tt.Key(0, ui.KeyEnter)
 	if !tt.HasText("Claudeの保存作業記録・架空データ") || !tt.HasText("コマンド") || tt.HasText(editLabel) {
 		t.Fatal("keyboard re-entry did not open compact saved work")
 	}
+	a.claudeTimeline.failed = true
+	a.claudeTimeline.projections = nil
+	tt.Frame()
+	assertObservation()
+	if !tt.HasText("この架空の例を表示できません") || tt.HasText("コマンド") {
+		t.Fatal("unavailable activity did not replace saved work")
+	}
 	if err := tt.Click(back); err != nil {
 		t.Fatal(err)
 	}
-	if a.claudeTimelineOpen || !tt.Focused(entry) {
+	if a.claudeTimelineSelection != nil || !tt.Focused(entry) || a.managementScroll.Y != listScroll {
 		t.Fatal("Back did not restore focus to the caller")
+	}
+	tt.Key(0, ui.KeyEnter)
+	a.Reader = &Reader{}
+	a.live = true
+	tt.Frame()
+	if a.claudeTimelineSelection != nil || tt.HasText(savedTab) || !tt.HasText(a.text("claudeSessionsUnavailable")) {
+		t.Fatal("connected Claude still shows a fictional session")
 	}
 }
 
@@ -181,7 +212,7 @@ func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {
 			}
 			test.transition(a)
 			tt.Frame()
-			if a.claudeTimelineOpen || len(a.claudeTimeline.projections) != 0 || !tt.HasText("Management") {
+			if a.claudeTimelineSelection != nil || len(a.claudeTimeline.projections) != 0 || !tt.HasText("Management") {
 				t.Fatal("management transition retained the fictional preview")
 			}
 		})

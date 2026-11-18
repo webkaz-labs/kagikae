@@ -122,7 +122,7 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 				ref := row.id.herdrRef
 				ui.Text(c, a.text("herdrSessionRef")+": "+ref.Source+" / "+ref.Agent+" / "+ref.Kind+" / "+ref.Value).FillWidth().FontSize(t.Rem(.85))
 			}
-			a.sessionWorkingDirectoryView(c, row.cwd, "sessionCWD")
+			a.sessionWorkingDirectoryView(c, row.cwd)
 			ui.Text(c, a.text("sessionsAuth")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			ui.Divider(c)
 			if !canReadActivity {
@@ -135,9 +135,21 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 
 func (a *App) sessionActivityView(c *ui.Context, row observedSession, preview *ActivityPreview) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2), t.Space(4)).Children(func() {
-		a.sessionObservationView(c, row)
-		a.sessionWorkingDirectoryView(c, row.cwd, "herdrSessionCWD")
+	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Padding(t.Space(2), t.Space(4)).Children(func() {
+		ui.Text(c, a.sessionStatusLabel(row)).Bold().FontSize(t.Rem(.85))
+		observed := a.text("observed") + " "
+		fullTime := observed + row.observed.Local().Format(time.RFC3339Nano)
+		ui.Text(c, observed+row.observed.Local().Format("01/02 15:04")).FontSize(t.Rem(.78)).TextColor(t.TextMuted).
+			Tooltip(fullTime).Description(fullTime)
+		if row.cwd != nil && *row.cwd != preview.current.workingDirectory {
+			location := a.text("herdrSessionCWD") + ": "
+			fullPath := location + *row.cwd
+			ui.Text(c, location+a.sessionLocation(row.cwd)).MaxWidth(280).MinWidth(0).SingleLine().FontSize(t.Rem(.78)).TextColor(t.TextMuted).
+				Tooltip(fullPath).Description(fullPath)
+			if preview.current.workingDirectory != "" {
+				ui.Text(c, a.text("recordedLocationDiffers")).FontSize(t.Rem(.78)).TextColor(t.Warning)
+			}
+		}
 	})
 	ui.Divider(c)
 	ui.Box(c).FillWidth().Grow(1).Children(func() { preview.View(c) })
@@ -153,9 +165,9 @@ func (a *App) sessionObservationView(c *ui.Context, row observedSession) {
 	a.sessionObservedView(c, row.observed, row.stale)
 }
 
-func (a *App) sessionWorkingDirectoryView(c *ui.Context, cwd *string, label string) {
+func (a *App) sessionWorkingDirectoryView(c *ui.Context, cwd *string) {
 	if cwd != nil {
 		t := c.Theme()
-		ui.Text(c, a.text(label)+": "+*cwd).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		ui.Text(c, a.text("sessionCWD")+": "+*cwd).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	}
 }

@@ -43,6 +43,35 @@ func TestHerdrSessionActivityKeepsStatusWhenHistoryIsMissing(t *testing.T) {
 	}
 }
 
+func TestHerdrSessionActivityKeepsDistinctReportedLocations(t *testing.T) {
+	for _, savedDirectory := range []string{"/code/side-project", "/code/another/side-project"} {
+		t.Run(savedDirectory, func(t *testing.T) {
+			a, updates := herdrActivityApp(t)
+			a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+				return func(context.Context) currentactivity.Result {
+					result := currentFixture()
+					result.WorkingDirectory = savedDirectory
+					return result
+				}, func() {}
+			}, a.Publish)
+			a.openSessionDetail(sessionIdentity{herdrRef: a.herdrSessions.Sessions[0].SessionRef})
+			a.openSessionActivity(a.sessionDetail, a.herdrSessions, a.sessionActivityGeneration)
+			receiveUpdate(t, updates)()
+			tt := ui.NewTester(a.ManagementView, 560, 650)
+			const herdrLocation = "Herdr-reported directory: side-project"
+			if shown := tt.HasText(herdrLocation); shown != (savedDirectory != "/code/side-project") {
+				t.Fatal("location visibility did not reflect full-path equality")
+			}
+			if shown := tt.HasText("Saved record reports a different path"); shown != (savedDirectory != "/code/side-project") {
+				t.Fatal("visible difference did not reflect full-path equality")
+			}
+			if !tt.HasText("Herdr-reported status: working") || !tt.HasText("side-project") {
+				t.Fatal("compact header lost the observation or saved working location")
+			}
+		})
+	}
+}
+
 func checkHerdrUnavailableActivity(t *testing.T, reason, notice string) {
 	t.Helper()
 	a, updates := herdrActivityApp(t)
@@ -74,7 +103,7 @@ func checkHerdrUnavailableActivity(t *testing.T, reason, notice string) {
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()
-	for _, label := range []string{"Saved activity", notice, "Herdr-reported status: working", "Herdr-reported directory: /code/side-project", "Observed: 2026-06-11T01:23:45Z"} {
+	for _, label := range []string{"Saved activity", notice, "Herdr-reported status: working", "Herdr-reported directory: side-project", "Observed " + a.herdrSessions.ObservedAt.Local().Format("01/02 15:04")} {
 		if !tt.HasText(label) {
 			t.Error("missing inline evidence", label)
 		}

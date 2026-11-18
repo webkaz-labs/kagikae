@@ -72,7 +72,7 @@ type App struct {
 	sessionActivity                  *ActivityPreview
 	sessionActivityGeneration        uint64
 	claudeTimeline                   ActivityPreview
-	claudeTimelineOpen               bool
+	claudeTimelineSelection          *claudeTimelineSelection
 	managementLoading                bool
 	managementCancel                 context.CancelFunc
 	managementGeneration             uint64

@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
@@ -23,68 +24,94 @@ func (a *ActivityPreview) currentContextView(c *ui.Context) {
 func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projection) {
 	t := c.Theme()
 	ref := p.Session.Ref
-	locationLabel := ""
+	locationLabel := a.text("Working location unknown", "作業場所不明")
+	hasLocation := a.current.workingDirectory != ""
 	if directory := a.current.workingDirectory; directory != "" {
 		locationLabel = a.text("Working location: ", "作業場所: ") + filepath.Base(directory)
 	}
-	hasRecords := false
-	for _, row := range p.Rows {
-		if row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse {
-			hasRecords = true
-			break
+	var last *activity.Row
+	var reads, edits, commands, others int
+	for i := range p.Rows {
+		row := &p.Rows[i]
+		if row.Kind != activity.ToolRequest && row.Kind != activity.ToolResponse {
+			continue
+		}
+		// The projection preserves saved source order, including records without a source time.
+		last = row
+		switch row.Label {
+		case "read", "search":
+			reads++
+		case "edit":
+			edits++
+		case "command":
+			commands++
+		default:
+			others++
 		}
 	}
-	if p.Availability == activity.Unavailable || !hasRecords {
-		if locationLabel != "" {
-			ui.Text(c, locationLabel).FillWidth().MinWidth(0).SingleLine().Tooltip(locationLabel).FontSize(t.Rem(1.07)).Bold()
+	heading := func() {
+		ui.Text(c, locationLabel).FillWidth().MinWidth(0).SingleLine().Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
+	}
+	if p.Availability == activity.Unavailable || last == nil {
+		if hasLocation {
+			heading()
 		}
 		ui.Text(c, a.summary(p)).FontSize(t.Rem(.81)).Role(ui.RoleStatus)
-		for _, row := range p.Rows {
-			if row.Kind == activity.Gap {
-				a.actionView(c, p.Session, row)
+	} else {
+		ui.Column(c.Key("activity-session:" + activitySessionKey(ref))).FillWidth().Padding(10).Gap(6).Radius(t.Radius).Background(t.Surface).Children(func() {
+			heading()
+			if !a.expanded[ref] {
+				ui.Text(c, a.text("Last record in this read", "最後の記録（取得範囲）")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				clock := a.text("Record time unknown", "記録時刻不明")
+				if last.OccurredAt != nil {
+					clock = a.timeLabel(*last)
+				}
+				ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+					ui.Text(c, a.rowLabel(*last)+" / "+a.resultLabel(*last)).FontSize(t.Rem(.86)).Bold()
+					ui.Text(c, clock).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				})
 			}
-		}
-		return
-	}
-	ui.Column(c.Key("activity-session:" + activitySessionKey(ref))).FillWidth().Padding(10).Gap(6).Radius(t.Radius).Background(t.Surface).Children(func() {
-		label := a.text("Current session / Show records", "現在のセッション / 記録を開く")
-		if a.expanded[ref] {
-			label = a.text("Current session / Hide records", "現在のセッション / 記録を閉じる")
-		}
-		description := a.text("Expand or collapse records without inferring work boundaries", "作業の区切りを推測せず、記録を開閉")
-		if locationLabel != "" {
-			description = locationLabel + a.text(". ", "。") + description
-		}
-		key := "activity-expand:" + activitySessionKey(ref)
-		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).Label(label).Description(description).FocusBind(&a.focusTarget, key).FillWidth().Padding(3, 0).Radius(t.Radius).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
-			ui.Column(c).FillWidth().Gap(5).Children(func() {
-				ui.Row(c).FillWidth().Gap(6).Children(func() {
-					providerMark(c, "codex", 16)
-					ui.Text(c, a.text("Current session", "現在のセッション")).FontSize(t.Rem(.72)).TextColor(t.TextMuted).Grow(1)
-					indicator := "›"
-					if a.expanded[ref] {
-						indicator = "⌃"
+			ui.Text(c, a.summary(p)).FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			if !a.expanded[ref] {
+				grouping := a.text("Remaining records include coordination, unclassified code and other tools.", "残りの記録には連携・コード未分類・その他のツールが含まれます。")
+				ui.Row(c).Role(ui.RoleGroup).Label(a.text("Tool records by category", "分類別のツール記録")).Description(grouping).Tooltip(grouping).FillWidth().Wrap().Gap(8).Children(func() {
+					for _, category := range []struct {
+						label string
+						count int
+					}{
+						{a.text("Read / search", "読み込み・検索"), reads},
+						{a.currentCategoryLabel("edit"), edits},
+						{a.currentCategoryLabel("command"), commands},
+						{a.text("Remaining records", "残りの記録"), others},
+					} {
+						if category.count > 0 {
+							ui.Text(c, a.text(fmt.Sprintf("%s %d", category.label, category.count), fmt.Sprintf("%s %d 件", category.label, category.count))).FontSize(t.Rem(.76)).TextColor(t.TextMuted)
+						}
 					}
+				})
+			}
+			ui.Text(c, a.text("Work boundaries and purpose unknown", "作業の区切り・目的は不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			label, indicator := a.text("Show records", "記録を開く"), "›"
+			if a.expanded[ref] {
+				label, indicator = a.text("Hide records", "記録を閉じる"), "⌃"
+			}
+			key := "activity-expand:" + activitySessionKey(ref)
+			ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).Label(label).Description(locationLabel).FocusBind(&a.focusTarget, key).FillWidth().Padding(3, 0).Radius(t.Radius).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
+				ui.Row(c).FillWidth().Gap(6).Children(func() {
+					ui.Text(c, label).FontSize(t.Rem(.78)).Grow(1).MinWidth(0).AccessHidden(true)
 					ui.Text(c, indicator).AccessHidden(true)
 				})
-				if locationLabel != "" {
-					ui.Text(c, locationLabel).FillWidth().MinWidth(0).SingleLine().Tooltip(locationLabel).FontSize(t.Rem(1.07)).Bold()
-				} else {
-					ui.Text(c, a.text("Records with unspecified content", "内容未特定の記録")).FontSize(t.Rem(1.07)).Bold()
-				}
-				ui.Text(c, a.summary(p)).FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)
-				ui.Text(c, a.text("Work boundaries and purpose unknown", "作業の区切り・目的は不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			})
-		})
-		if a.expanded[ref] {
-			// Keep approved records and coverage markers in their supplied order.
-			for _, row := range p.Rows {
-				a.actionView(c, p.Session, row)
+			if a.expanded[ref] {
+				// Keep approved records and coverage markers in their supplied order.
+				for _, row := range p.Rows {
+					a.actionView(c, p.Session, row)
+				}
 			}
-		}
-	})
-	if !a.expanded[ref] {
-		// A closed record group must not hide missing evidence.
+		})
+	}
+	if !a.expanded[ref] || p.Availability == activity.Unavailable || last == nil {
+		// Keep coverage markers visible independently of the disclosure.
 		for _, row := range p.Rows {
 			if row.Kind == activity.Gap {
 				a.actionView(c, p.Session, row)

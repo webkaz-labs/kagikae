@@ -141,18 +141,18 @@ func (a *App) managementFixtureTool() string {
 	return a.managementSelectedAccount().Tool
 }
 
-func (a *App) openClaudeTimeline() {
-	if a.closed || a.managementIsCLI() || a.switchApplying || a.claudeTimelineOpen ||
+func (a *App) openClaudeTimeline(selection claudeTimelineSelection) {
+	if a.closed || a.managementIsCLI() || a.switchApplying || a.claudeTimelineSelection != nil ||
 		a.managementSection != managementTool || a.managementFixtureTool() != "claude" {
 		return
 	}
 	a.claudeTimeline = ActivityPreview{Japanese: a.Japanese, returnToTool: func() {
 		a.closeClaudeTimeline()
-		a.managementFocusTarget = "claude-timeline"
+		a.managementFocusTarget = claudeTimelineKey
 	}}
 	a.claudeTimeline.setClaudeManagementScenario("claude-saved")
 	a.claudeTimeline.focusTarget = "activity-tool"
-	a.claudeTimelineOpen = true
+	a.claudeTimelineSelection = &selection
 }
 
 func (a *ActivityPreview) setClaudeManagementScenario(scenario string) {
@@ -163,17 +163,17 @@ func (a *ActivityPreview) setClaudeManagementScenario(scenario string) {
 }
 
 func (a *App) closeClaudeTimeline() {
-	if a.claudeTimelineOpen {
+	if a.claudeTimelineSelection != nil {
 		a.claudeTimeline.Close()
 		a.claudeTimeline = ActivityPreview{}
-		a.claudeTimelineOpen = false
+		a.claudeTimelineSelection = nil
 	}
 }
 
 func (a *App) ManagementView(c *ui.Context) {
-	if a.claudeTimelineOpen {
-		a.claudeTimeline.View(c)
-		return
+	if a.claudeTimelineSelection != nil && a.managementIsCLI() {
+		a.closeClaudeTimeline()
+		a.managementFocusTarget = "managementTool"
 	}
 	selectedSession, showSession := a.selectedSession()
 	if !showSession {
@@ -240,6 +240,10 @@ func (a *App) ManagementView(c *ui.Context) {
 			})
 		}
 		ui.Divider(c)
+		if selection := a.claudeTimelineSelection; selection != nil {
+			a.claudeTimelineView(c, *selection)
+			return
+		}
 		if showSession {
 			if a.sessionActivity != nil {
 				a.sessionActivityView(c, selectedSession, a.sessionActivity)

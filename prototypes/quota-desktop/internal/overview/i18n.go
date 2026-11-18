@@ -91,6 +91,7 @@ var messages = map[string][2]string{
 	"sessionTreeID":                      {"Session-tree ID", "セッションツリー ID"},
 	"sessionCWD":                         {"Working directory", "作業ディレクトリ"},
 	"herdrSessionCWD":                    {"Herdr-reported directory", "Herdr が示す作業ディレクトリ"},
+	"recordedLocationDiffers":            {"Saved record reports a different path", "保存記録とパスが異なります"},
 	"sessionCWDUnknown":                  {"Working directory unknown", "作業ディレクトリ不明"},
 	"sessionDetailBack":                  {"Back to sessions", "セッション一覧に戻る"},
 	"sessionActivityOpen":                {"Open saved activity", "保存された作業記録を開く"},

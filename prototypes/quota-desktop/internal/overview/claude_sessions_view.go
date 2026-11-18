@@ -18,6 +18,13 @@ type claudeSessionDisplayRow struct {
 	ID, JobID, Kind, Status, Lifecycle, WaitingFor, CWD string
 }
 
+type claudeTimelineSelection struct {
+	row        claudeSessionDisplayRow
+	observedAt time.Time
+}
+
+const claudeTimelineKey = "claude-timeline"
+
 func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface).Children(func() {
@@ -50,16 +57,30 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			ui.Text(c, a.text("claudeSessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
 		}
 		for _, row := range report.Rows {
-			a.claudeSessionRowView(c, row, report.Preview)
+			a.claudeSessionRowView(c, row, report)
 		}
 	})
 }
 
-func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, preview bool) {
+func (a *App) claudeTimelineView(c *ui.Context, selection claudeTimelineSelection) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2), t.Space(4)).Children(func() {
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+			ui.Text(c, selection.row.CWD).Bold().Grow(1)
+			a.claudeSessionStatusView(c, selection.row.Status)
+		})
+		ui.Text(c, a.text("claudeSessionsSource")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+		a.sessionObservedView(c, selection.observedAt.Local(), false)
+	})
+	ui.Divider(c)
+	ui.Box(c).FillWidth().Grow(1).Children(func() { a.claudeTimeline.View(c) })
+}
+
+func (a *App) claudeSessionStatusView(c *ui.Context, state string) {
 	t := c.Theme()
 	color := t.TextMuted
 	status := "claudeStatusUnknown"
-	switch row.Status {
+	switch state {
 	case "busy":
 		status, color = "claudeStatusBusy", t.Success
 	case "waiting":
@@ -67,6 +88,11 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, p
 	case "idle":
 		status = "claudeStatusIdle"
 	}
+	ui.Text(c, a.text(status)).Bold().TextColor(color).FontSize(t.Rem(.9))
+}
+
+func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, report claudeSessionObservation) {
+	t := c.Theme()
 	kind := "claudeKindUnknown"
 	switch row.Kind {
 	case "interactive":
@@ -77,7 +103,7 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, p
 	ui.Divider(c)
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-			ui.Text(c, a.text(status)).Bold().TextColor(color).FontSize(t.Rem(.9))
+			a.claudeSessionStatusView(c, row.Status)
 			ui.Text(c, a.text(kind)).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		})
 		if row.Status == "waiting" {
@@ -95,9 +121,10 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, p
 		if row.CWD != "" {
 			ui.Text(c, row.CWD).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		}
-		if preview && row.Kind == "interactive" && row.ID == demoClaudeSessionID && a.managementSection == managementTool {
-			actionButton(c.Key("claude-timeline"), "activity", a.text("claudeTimeline"), true).
-				FocusBind(&a.managementFocusTarget, "claude-timeline").Disabled(a.switchApplying).OnClick(a.openClaudeTimeline)
+		if report.Preview && row.Kind == "interactive" && row.ID == demoClaudeSessionID && a.managementSection == managementTool {
+			selection := claudeTimelineSelection{row: row, observedAt: report.ObservedAt}
+			actionButton(c.Key(claudeTimelineKey), "activity", a.text("claudeTimeline"), true).
+				FocusBind(&a.managementFocusTarget, claudeTimelineKey).Disabled(a.switchApplying).OnClick(func() { a.openClaudeTimeline(selection) })
 		}
 	})
 }

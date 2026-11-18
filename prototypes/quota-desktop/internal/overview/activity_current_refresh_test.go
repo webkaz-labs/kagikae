@@ -150,7 +150,7 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			r := newCurrentRefreshFixture(t)
 			a := r.a
 			tt := ui.NewTester(a.View, width, 500)
-			if err := tt.Click("現在のセッション / 記録を開く"); err != nil {
+			if err := tt.Click("記録を開く"); err != nil {
 				t.Fatal(err)
 			}
 			rect, ok := tt.Find("編集 / 呼出の記録")

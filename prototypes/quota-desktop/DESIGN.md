@@ -275,8 +275,9 @@ the preview. A preview is advisory, not a reservation or a guarantee of complete
 preflight; the CLI resolves and validates again at execution. Failed or timed-out
 previews enable a new preview, never Apply.
 
-The compact route shows the target, global/shared scope, credential and isolation
-effects and the applicable restart choice or fixed explanation. Leave-running stays the default.
+The compact route groups the target, global/shared scope and credential and
+isolation effects. The restart choice or fixed explanation follows that group.
+Leave-running stays the default.
 The first dedicated Switch action may obtain its preview immediately; a separate
 Apply always requires a successful matching preview. A restart-policy change
 invalidates the plan, and any replacement preview follows an explicit operation
@@ -287,8 +288,10 @@ Quick-review intent is distinct from ordinary account/project inspection. An
 unrelated management change must not silently retarget or cancel its review.
 Back before Apply invalidates that review and restores its source action's focus,
 filter and scroll; Back after Apply is navigation rather than cancellation.
-Running and completed outcomes stay available from the overview after dismissal,
-with their original target and policy. Reopening never repeats a preview or Apply.
+Running and completed outcomes stay available from the overview after dismissal.
+The overview shows the original target, scope, policy and reported outcome
+together. The account rows show selection from the CLI inventory.
+Reopening never repeats a preview or Apply.
 
 Apply temporarily pauses only the app-owned watch and waits for its actual child
 exit before invoking the CLI. The saved collection choice is preserved. During
@@ -675,7 +678,8 @@ owns this additional display slice. Obtain `cwd` only from the selected source's
 identity-verified first session metadata. A valid absolute directory string may
 supply a short working-location name in the list and its path in the restricted
 detail view. Make the basename the prominent heading, including when no tool
-records are available. Keep the launching-session scope in the view's source
+records are available. Put the known location before the project and theme
+availability and the latest saved record. Keep the launching-session scope in the view's source
 caption and keep the record count and unknown work boundaries, purpose and
 outcomes subordinate. Include the working-location
 label in the parent record disclosure's accessibility description.

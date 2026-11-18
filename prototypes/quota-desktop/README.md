@@ -279,8 +279,10 @@ After a valid CLI inventory arrives, choose Switch beside the target Claude or
 Codex row. That explicit action gets the plan and opens its review in the same
 panel; the separate Apply executes only a matching successful plan. Back before
 Apply cancels the review and restores the list position and source control.
-During execution, Back is navigation only; overview progress/results remain
-available after hiding and reopening. Management retains the advanced switch
+During execution, Back returns to the list. The overview keeps the original
+target, scope, restart policy and reported outcome together, including after
+hiding and reopening. A fresh CLI reading supplies the current account selection.
+Management retains the advanced switch
 controls. Demo accounts cannot be used. The management account selector uses the already-loaded
 live inventory for the chosen tool; choosing an account changes only the inspected
 target and invalidates its preview. It does not fetch data or apply a switch.
@@ -520,8 +522,9 @@ ACP接続は、この試作には含みません。
 CLI の有効な一覧を取得した後、Claude または Codex の対象行の「切替」を押すと、
 計画を取得して同じパネル内で切替先・全体の範囲・共有モードを確認できます。
 別の実行操作には、対象と方針が一致する計画が必要です。実行前に一覧へ戻ると確認を取り消し、
-元の位置と操作へフォーカスを戻します。実行中に一覧へ戻っても処理は取り消さず、
-パネルを隠して開き直した後も進行と結果を確認できます。管理画面にも詳細な切替操作を残します。
+元の位置と操作へフォーカスを戻します。実行中も一覧へ戻れます。パネルを隠して開き直した後も、
+一覧で元の対象・範囲・再起動方針・報告された結果をまとめて確認できます。
+現在のアカウント選択は CLI の新しい取得結果で確認できます。管理画面にも詳細な切替操作があります。
 架空のデモアカウントからは実行できません。管理画面のアカウント選択には、
 選んだツールの取得済み一覧を使います。選択は確認対象だけを変え、計画を無効にします。
 情報取得や切替は実行せず、グローバルの選択の記録は別に表示します。
@@ -690,7 +693,8 @@ commands and remaining records. The remaining group includes coordination,
 unclassified code and other tools. Expand it to see those
 records in source order. Observation gaps stay visible while the list is
 collapsed. A valid supplied working directory's basename is the prominent
-working-location heading, including when no tool records are available. The
+working-location heading, including when no tool records are available. Project
+and theme availability appears just below it, before the latest saved record. The
 source caption identifies the launching session. The record count and unknown
 work boundaries, purpose and outcomes remain subordinate. The record disclosure's accessibility description
 also includes the location; its path is available in record details. Missing or
@@ -736,7 +740,8 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 閉じた状態でも、取得範囲で最後に保存された操作の記録と、呼出・応答を合わせた記録件数を表示します。
 件数は「読み込み・検索」「編集」「コマンド」「残りの記録」に分け、連携、コード未分類、その他のツールは「残りの記録」に含めます。
 「記録を開く」で保存順にたどれます。観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
-末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。
+末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。続けて PJ・テーマの取得状況、
+最後の保存記録の順に表示します。
 取得元の説明でアプリを起動した Codex セッションを示します。記録数と、作業の区切り・目的・結果が不明であることは補助表示にします。
 記録を開閉する親コントロールのアクセシビリティ説明にも作業場所を含め、詳細ではパスを確認できます。
 場所の情報がないか無効な場合は不明のままです。PJの同一性・アカウントとの対応・テーマを確定するものではなく、

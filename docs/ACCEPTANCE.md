@@ -493,6 +493,39 @@ account switching or continuous activity updates. It did not display real
 progress comments; the [saved-event content restrictions](SECURITY.md#current-codex-saved-event-trial)
 remain in place.
 
+### Original progress display preparation (2026-11-18)
+
+The separate original-report candidate uses the existing guarded source and one
+manual read, with fixed lifecycle receipts. The parent repeated its focused race
+tests and all native-module tests with `mygo_noinspector`; both passed. Independent
+correctness and quality reviews closed with no blocking findings for the signed
+executable SHA-256
+`a4c2fff31eedd24c1b9dd8d945471c0be318b8d22dd137e5bb956be4225e490d`.
+The prior default Go build included an inspector that could copy report text;
+the reviewed package excludes that facility at compile time. These are synthetic
+and static checks, not a real report display observation.
+
+The integrated Hide prerequisite remains open. An isolated fixture-backed native
+run reached the production overview and current-record owner, completed its
+read, and applied the expected projection, but did not build a ready View before
+the deadline. Its application was inactive at the recorded milestones. An
+instrumented repeat with a computer-use acquisition attempt built the ready View
+and held the second read, then the native application Hide request returned with
+no observed Hide or disposal. Ordinary Quit drained and cleared that owner. The
+computer-use attempt returned `cgWindowNotFound`. These observations do not
+establish the cause of missing activation or Hide, nor a production cleanup
+failure after a genuine Hide event. A subsequent run waited for the native
+activation event before opening an activity owner; that event did not arrive
+before the deadline, and no activity source was created. The complete
+Hide/reopen journey remains to be established. No SDK pacing or
+production publisher change is adopted from these comparisons.
+
+No real original reports were acquired or displayed. The reviewed package remains
+unlaunched, pending the integrated native Hide check and a usable native window.
+The [original-progress contract](SECURITY.md#one-shot-original-progress-display)
+governs any later one-shot invocation; source matching and report availability
+remain unobserved.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

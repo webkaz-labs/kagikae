@@ -432,6 +432,20 @@ is part of this slice. A missing helper or unavailable Apple model leaves the
 observed timeline usable. Build/package the helper separately with installed
 Apple tooling; the normal CLI dependency graph remains unchanged.
 
+### Original progress trial
+
+The isolated manual original-progress window follows
+[One-shot original progress display](../../docs/SECURITY.md#one-shot-original-progress-display).
+It keeps agent-authored reports visually separate from observed tool records and
+labels their outcomes unverified. Show the latest report in the compact view and
+allow the remaining reports and full text to expand on demand. Preserve literal
+text and negation; a report is not evidence of execution or completion.
+
+Its entry owns one read and one transient window, with no model helper or refresh
+action. A hidden or closed window disposes that lifetime. Keep unavailable and
+zero-report states explicit; neither causes a second read. The production
+current-record window and resident collection remain separate.
+
 ### Current-caller tool records
 
 Current-caller records use a separate native window, reached explicitly from

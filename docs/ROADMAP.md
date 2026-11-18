@@ -316,6 +316,15 @@ The delivered question text ends inside an image reference.
 See [Current-caller tool records](../prototypes/quota-desktop/DESIGN.md#current-caller-tool-records)
 and [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial).
 
+#### Approval — one-shot original progress display (2026-11-18)
+
+> 進捗コメント原文にコード・出力・認証情報などが混じっていても、内容を検査・編集せず、この端末の画面だけに一時表示する扱いで進めますか？ [架空の原文画面](/private/tmp/kagikae-reported-progress-view-trial/renders/quote-detail-450-1.png) のような表示です。承認済みの条件（現在の1セッション・手動取得1回・直近最大3件・各1000文字以内・閉じる／隠す／切替で破棄・保存もモデル送信もしない）は維持し、実本文は画面確認ツールにも渡しません。[SECURITY.md](SECURITY.md)〔リンク先のローカルパスを省略〕 の「full commands/output or credentials」を表示しない規則と原文表示が衝突する場合の扱いだけを確認しています。
+
+> 原文を端末内だけに一時表示する
+
+See [One-shot original progress display](SECURITY.md#one-shot-original-progress-display)
+and [Original progress trial](../prototypes/quota-desktop/DESIGN.md#original-progress-trial).
+
 ### Claude existing-session observation candidate
 
 Evaluate the official [`claude agents --json` interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

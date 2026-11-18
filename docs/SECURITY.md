@@ -537,6 +537,33 @@ paths, parse diagnostics or source errors. A read-only preflight may retain only
 nonidentifying availability/schema counts, not copies of real events. Actual
 session authentication remains unknown. No automatic source fallback is provided.
 
+### One-shot original progress display
+
+The separate [recorded decision](ROADMAP.md#approval--one-shot-original-progress-display-2026-11-18)
+governs the isolated original-progress trial. The ordinary saved-event projection
+above continues to exclude raw progress and embedded content. This trial displays
+supported assistant commentary verbatim, including any embedded code, output or
+credentials, as untrusted text in the local native view. Do not execute it or
+infer verified results from it. Other message types remain excluded.
+
+Use the same supplied current-session identity, read-only binding checks and
+bounded source window as the saved-event reader. One explicit manual invocation
+performs one read after the native window is visible. Within the existing final
+499 complete raw-line window, select at most the latest three supported comments,
+each at most 1000 Unicode scalars. Skip unsupported or oversized records without
+refilling from older source regions. No automatic refresh, activation read,
+retry, fallback discovery, collector or model call is part of this trial.
+
+Keep bodies only in the transient application view. Do not send them to models,
+logs, files, exports, screen-capture or accessibility-inspection tools. The local
+user can read them through the native UI. Observation receipts contain only fixed
+phase labels, invocation/report counts and lifecycle booleans. Source closure
+precedes UI publication; close, application/window Hide, return and quit cancel
+and drain acquisition and discard retained references. This is reference disposal,
+not a claim of physical heap erasure. The integrated Hide acceptance prerequisite
+in [Activity timeline and local summaries](ROADMAP.md#activity-timeline-and-local-summaries)
+also applies before this live trial.
+
 ### Existing Codex session observation
 
 `kae sessions codex` is a separate manual connection to one existing real-home

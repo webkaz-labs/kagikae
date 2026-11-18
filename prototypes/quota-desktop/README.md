@@ -108,8 +108,11 @@ The interface cannot inventory other terminal or embedded desktop servers.
 
 Open a row from either Codex source to see its working location, source, observed
 state, timestamp and full identifiers in the same window. Back or Escape returns
-to the row. Saved activity and the work theme are unavailable for these selected
-rows. The separate current-caller action remains available from the overview.
+to the row. On macOS, a validated Herdr row matching the app's launching Codex
+session can open that caller's saved work records in the same window. Opening
+records is a separate action. The Herdr status stays visible if the saved file
+cannot be verified. Back returns to the session detail. The separate current-caller
+action is also available from the overview.
 
 ## CLI connection and collection
 
@@ -482,7 +485,9 @@ native版を先に更新するか、CLIと同時に更新してください。
 概要の「セッション」は、「ツール」を開きます。Claude または Codex で絞り込んでいる場合は、そのツールを選びます。
 「概要に戻る」で直前の絞り込みとアカウント表示に戻れます。画面移動だけではセッション情報を取得しません。
 Codex のセッション行を開くと、作業場所・取得元・観測時の状態・観測時刻・識別子を同じ画面で確認できます。
-「セッション一覧に戻る」または Escape で元の行に戻ります。この詳細では作業記録と作業テーマは取得できません。
+「セッション一覧に戻る」または Escape で元の行に戻ります。macOS では、Herdr の行がアプリを起動した
+Codex セッションと一致すると、そのセッションの保存された作業記録を同じウィンドウで開けます。
+保存ファイルを照合できない場合も、Herdr が観測した状態は残ります。戻る操作でセッション詳細に戻れます。
 起動元を対象にした「現在の Codex の記録」は、概要から引き続き開けます。
 作業先なしでも共通の一覧は取得できます。ツールの場所には作業先の絶対パスと明示的な再取得が必要です。
 CLI の固定一覧は件数と取得状態を残して閉じています。デモでは作業先の概要を表示します。

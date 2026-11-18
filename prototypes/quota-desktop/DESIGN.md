@@ -445,6 +445,14 @@ Saved tool events retain their own recorded times, and a saved response alone
 does not establish a successful command or a completed task. This correlation
 design adds no automatic fallback, monitoring, or access to another transcript.
 
+In the macOS management detail, the Herdr current-caller row can explicitly
+open the existing current-caller records when its validated reference matches
+the captured Codex launch identity. Use the launch store already resolved by
+the current-caller reader. The row never supplies a path or chooses a file.
+Keep the Herdr observation visible during the read and when history is
+unavailable. The operation records retain their own source and times. Closing
+or hiding the view disposes the reader under the current-caller rules.
+
 ### Return to a running session
 
 Put the return action on the session row and in its timeline header. Label it
@@ -573,18 +581,17 @@ current-record window and resident collection remain separate.
 
 ### Current-caller tool records
 
-Current-caller records use a separate native window, reached explicitly from
-the resident overview or through standalone `--activity-current`. Both entries
-follow [Current Codex saved-event trial](../../docs/SECURITY.md#current-codex-saved-event-trial)
-and reuse one window/controller setup. The resident entry uses the existing app,
-tray and event loop. It has no fictional fallback, quota collector, server
-connection or model action. Starting the resident app, selecting a quota account
-or opening management does not resolve the saved-record source context or read
-activity records.
-Opening the activity window precedes saved-record caller-context resolution and
-its automatic first read. This trial requires nonempty inherited `CODEX_SESSION_ID` and
-`CODEX_THREAD_ID` with equal values; it does not derive one identity from the other.
-Reacquire on activation and offer manual refresh. Coalesce concurrent reads
+The resident overview action and standalone `--activity-current` open a separate
+window and resolve its caller before its first read. The macOS management entry
+captures and validates the inherited identity and declared store path at launch
+with a Herdr caller and CLI connection. It first opens the store on the explicit
+matched-row saved-activity action. These views follow the same
+[Current Codex saved-event trial](../../docs/SECURITY.md#current-codex-saved-event-trial)
+and reuse its controller. The inherited `CODEX_SESSION_ID` and `CODEX_THREAD_ID`
+must both be present and equal. Account selection and ordinary management
+navigation do not open the store or read activity records.
+The separate window reacquires on activation and supports manual refresh. The
+management entry refreshes explicitly. Coalesce concurrent reads
 through publication. This is an intermediate source trial; continuous open-view
 updates remain a separate acceptance step.
 The [refresh handoff decision](../../docs/ROADMAP.md#approval--current-record-refresh-handoff-2026-11-18)

@@ -191,6 +191,24 @@ wait remained visible on return and disappeared at expiry. This exercised the
 native window and focus with synthetic metadata. The menu-bar panel and real
 providers were outside this check.
 
+### Native Herdr row to Codex saved activity (2026-11-18)
+
+The Japanese normal-window build used an inert CLI and a fixture-only Codex
+store. Computer use selected the Herdr source, explicitly read its observation,
+then opened saved activity from the matching session detail. The saved command
+request and coverage gap appeared after the load without another action. The
+Herdr status and observation time stayed visible. Back restored focus first to
+the saved-activity action and then to the Herdr row. A fresh process with a
+filename match but a different embedded session ID kept the Herdr observation
+visible and showed unavailable history, omitting the other file's activity.
+Hiding and showing the app returned to the session detail with the saved records
+closed. The window checks used synthetic records.
+
+A separate read of the genuine calling Herdr pane returned one available
+observation with a reference matching the current Codex launch ID. The check
+reported only availability, scope, row count and the match result. It did not
+open saved activity from that pane.
+
 ### Native Herdr manual source
 
 The native app and CLI built from `e123432` were launched directly from the

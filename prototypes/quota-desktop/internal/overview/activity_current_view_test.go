@@ -75,6 +75,72 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 	}
 }
 
+func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
+	fixture := currentFixture()
+	at := fixture.Batch.ObservedAt
+	fixture.Batch.Events = []activity.Event{
+		{ID: "record-1", Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &at},
+		{ID: "record-2", Kind: activity.ToolResponse, Label: "search", ObservedAt: at, OccurredAt: &at},
+		{ID: "coverage-3", Kind: activity.Gap, ObservedAt: at},
+		{ID: "record-4", Kind: activity.ToolResponse, Label: "read", ObservedAt: at, OccurredAt: &at},
+		{ID: "record-5", Kind: activity.ToolRequest, Label: "edit", ObservedAt: at, OccurredAt: &at},
+		{ID: "record-6", Kind: activity.ToolResponse, Label: "edit", ObservedAt: at, OccurredAt: &at},
+		{ID: "record-7", Kind: activity.ToolRequest, Label: "command", ObservedAt: at, OccurredAt: &at},
+		{ID: "record-8", Kind: activity.ToolResponse, Label: "command", ObservedAt: at},
+	}
+	for _, width := range []int{360, 450} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			projection, _ := currentActivityProjection(fixture)
+			a := NewCurrentActivityPreview(true)
+			a.current.started = true
+			a.projections = []activity.Projection{projection}
+			a.selectedSession = projection.Session.Ref
+			tt := ui.NewTester(a.View, width, 710)
+			if err := tt.Click("記録を開く"); err != nil {
+				t.Fatal(err)
+			}
+			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-record-groups-%d", width), tt.Image())
+			latest := float32(-1)
+			for _, item := range []struct {
+				role  ui.Role
+				label string
+			}{
+				{ui.RoleGroup, "読み込み・検索の記録 2 件"},
+				{ui.RoleButton, "読み込み / 呼出の記録"},
+				{ui.RoleButton, "検索 / 応答の記録"},
+				{ui.RoleButton, "観測の欠落"},
+				{ui.RoleButton, "読み込み / 応答の記録"},
+				{ui.RoleGroup, "編集の記録 2 件"},
+				{ui.RoleButton, "編集 / 呼出の記録"},
+				{ui.RoleButton, "編集 / 応答の記録"},
+				{ui.RoleGroup, "コマンドの記録 2 件"},
+				{ui.RoleButton, "コマンド / 呼出の記録"},
+				{ui.RoleButton, "コマンド / 応答の記録"},
+			} {
+				node, ok := tt.AccessByRole(item.role, item.label)
+				if !ok || node.Bounds.Y <= latest || node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > float32(width) {
+					t.Fatalf("record missing or out of source order: %q %+v", item.label, node.Bounds)
+				}
+				latest = node.Bounds.Y
+			}
+			if err := tt.Click("コマンド / 応答の記録"); err != nil {
+				t.Fatal(err)
+			}
+			recordKey := a.selected.CurrentKey
+			projection.Rows = append(projection.Rows[:6:6], projection.Rows[7:]...)
+			a.projections[0] = projection
+			tt.Frame()
+			if a.selected == nil || a.selected.CurrentKey != recordKey || !tt.HasText("ツールの分類: コマンド") {
+				t.Fatal("a change in adjacent records hid the selected record")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if !tt.Focused("コマンド / 応答の記録") || tt.HasText("コマンドの記録 2 件") {
+				t.Fatal("leaving a changed group did not restore focus to the same record")
+			}
+		})
+	}
+}
+
 func currentStructureFixture(count int) *ActivityPreview {
 	result := currentFixture()
 	template := result.Batch.Events[0]

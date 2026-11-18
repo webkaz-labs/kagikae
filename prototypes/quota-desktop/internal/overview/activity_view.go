@@ -319,6 +319,10 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 }
 
 func (a *ActivityPreview) actionView(c *ui.Context, session activity.Session, row activity.Row) {
+	a.activityRecordView(c, session, row, false)
+}
+
+func (a *ActivityPreview) activityRecordView(c *ui.Context, session activity.Session, row activity.Row, grouped bool) {
 	t := c.Theme()
 	key := activityRowKey(session.Ref, row)
 	label := a.rowLabel(row) + " / " + a.resultLabel(row)
@@ -338,11 +342,15 @@ func (a *ActivityPreview) actionView(c *ui.Context, session activity.Session, ro
 			a.focusTarget = "activity-back"
 		}
 	}
-	ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(label).Description(a.text("Open recorded metadata", "記録の詳細を開く")).FocusBind(&a.focusTarget, key).OnClick(click).Children(func() {
-		if showGap {
+	button := ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(label).Description(a.text("Open recorded metadata", "記録の詳細を開く")).FocusBind(&a.focusTarget, key).OnClick(click)
+	if grouped {
+		button.Padding(4, 5)
+	}
+	button.Children(func() {
+		if showGap || grouped {
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 				ui.Text(c, a.timeLabel(row)).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
-				ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.76)).Grow(1).MinWidth(0)
+				ui.Text(c, label).FontSize(t.Rem(.76)).Grow(1).MinWidth(0)
 			})
 			return
 		}

@@ -118,10 +118,7 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 				})
 			})
 			if a.expanded[ref] {
-				// Keep approved records and coverage markers in their supplied order.
-				for _, row := range p.Rows {
-					a.actionView(c, p.Session, row)
-				}
+				a.currentRecordGroups(c, p)
 			}
 		})
 	}
@@ -132,5 +129,46 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 				a.actionView(c, p.Session, row)
 			}
 		}
+	}
+}
+
+func currentRecordGroupCategory(row activity.Row) string {
+	if (row.Kind != activity.ToolRequest && row.Kind != activity.ToolResponse) || row.Result != nil {
+		return ""
+	}
+	switch row.Label {
+	case "read", "search":
+		return "read"
+	case "edit", "command":
+		return row.Label
+	}
+	return ""
+}
+
+func (a *ActivityPreview) currentRecordGroups(c *ui.Context, p activity.Projection) {
+	t := c.Theme()
+	for start := 0; start < len(p.Rows); {
+		category := currentRecordGroupCategory(p.Rows[start])
+		end := start + 1
+		for category != "" && end < len(p.Rows) && currentRecordGroupCategory(p.Rows[end]) == category {
+			end++
+		}
+		rows := p.Rows[start:end]
+		start = end
+		if len(rows) == 1 {
+			a.actionView(c, p.Session, rows[0])
+			continue
+		}
+		name := a.currentCategoryLabel(category)
+		if category == "read" {
+			name = a.text("Reads / searches", "読み込み・検索")
+		}
+		label := fmt.Sprintf(a.text("%s · %d records", "%sの記録 %d 件"), name, len(rows))
+		ui.Column(c.Key("record-group:"+activityRowKey(p.Session.Ref, rows[0]))).FillWidth().Padding(5, 3, 2).Radius(t.Radius).Background(t.SurfaceHover).Role(ui.RoleGroup).Label(label).Children(func() {
+			ui.Text(c, label).Padding(1, 5, 2).Bold().FontSize(t.Rem(.76)).AccessHidden(true)
+			for _, row := range rows {
+				a.activityRecordView(c, p.Session, row, true)
+			}
+		})
 	}
 }

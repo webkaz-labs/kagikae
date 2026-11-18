@@ -393,6 +393,21 @@ controller-retention evidence, not physical input, visual/AX/tray acceptance,
 direct source/file-descriptor closure, in-flight cancellation/drain or the Apply
 boundary. Native focus and resident rollout acceptance remain open.
 
+On 2026-11-18, static correctness review of the separate, unlaunched schema-count
+preflight based on `d9f46dd` found an application-Hide lifetime gap. Candidate
+patch SHA-256 was
+`c4b96f91ed20a2803352394f6f652a0d046bd271384a86a24fa9620d84eb1a40`.
+In the inspected MyGo v0.9.2 sources, `Window.Hide` emits `OnHide`, whereas the
+default native Hide menu uses `NSApplication hide:` without that callback.
+The candidate relies on `Window.OnHide` for cancellation/disposal; a final
+visibility check cannot cancel an active read. The repository's
+`current_activity_preview.go` uses the same window callback, so its standard
+application-Hide path also needs the delayed-reader acceptance before rollout.
+This is a static finding, not a completed native interaction or an actual-source
+observation. The count preflight was not launched; its correctness review has one
+Important finding and its quality review remains pending. The preceding SDK
+window-Hide harness does not cover this separate native application-Hide path.
+
 The `33963f3` header probe was compared against its `739522e` baseline on an
 Apple M4 using Go 1.27.4, one benchmark worker and a reported 30-iteration
 pass per subcase, plus Go's initial probe. Fixtures were synthetic, filesystem caches uncontrolled, and compile

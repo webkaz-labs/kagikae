@@ -255,6 +255,13 @@ Accept single-window ownership, return focus, hide/close disposal, fresh reopen
 and the Apply read guard with inert native interactions before resident rollout.
 This entry work does not activate a model or change the recorded source decisions.
 
+Before further actual saved-source trials, close the native application-Hide
+lifetime gap recorded in [ACCEPTANCE.md](ACCEPTANCE.md#local-activity-model-and-material-trials).
+Cover the standard macOS Hide command as well as explicit window hiding with an
+inert delayed reader: cancellation, source drain, retained-data disposal and fresh
+reopen must hold without waiting for queued UI publication. A visibility check
+only at publication does not close this gate.
+
 The [local model trial](ACCEPTANCE.md#local-activity-model-and-material-trials)
 supports testing a narrower topic-only model role with deterministic status.
 Evaluate meaningful work-unit and project/theme presentation before connecting

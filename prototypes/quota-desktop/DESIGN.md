@@ -464,6 +464,9 @@ destination to the front. See the
   approval or input wait. In the panel, show the affected sessions and their
   observation times. Treat missing or stale evidence as unknown. The indicator
   complements the direct keyboard route and can be evaluated without a banner.
+
+#### Deferred workflow candidates
+
 - Prototype a single “Return later” session target. Keep its identity when
   the user opens other apps. Reopening the panel highlights the saved row and
   offers the existing return action when the destination is still verified.

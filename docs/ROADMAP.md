@@ -348,15 +348,15 @@ route in the native app.
 Follow [Native workflow entry points](../prototypes/quota-desktop/DESIGN.md#native-workflow-entry-points).
 Extend the [shortcut preflight](ACCEPTANCE.md#native-shortcut-and-notification-preflight-2026-11-18)
 with a configurable shortcut that opens the existing panel. Check
-collision handling, focus restoration and release on quit. Compare a menu-bar
-waiting indicator with notification-only handling for missed waits and
-interruptions. Test a single pinned return target with two sessions in the
-same directory and a replacement. Compare one-shot per-session alerts with
-global opt-in alerts. Check deduplication, stale state, permission denial
-and a notification clicked after relaunch or session replacement.
-Evaluate App Shortcuts and a WidgetKit
-extension after measuring whether those smaller entry points solve a repeated
-task and what packaging cost they add.
+collision handling, real key delivery, focus and selection restore, and
+release on quit. Check the menu-bar waiting indicator with fresh approval and
+input waits, an expired read, a failed refresh, and a session source change.
+Use the existing explicit observations.
+
+Defer the saved return target, notifications, App Shortcuts and WidgetKit.
+When resumed, compare a saved return target with normal app switching, and
+one-shot per-session notifications with global alerts. Include stale and
+replaced targets in both comparisons.
 
 ### Current Codex saved-event trial
 

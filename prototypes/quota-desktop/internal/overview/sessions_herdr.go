@@ -35,6 +35,14 @@ type herdrSessionReport struct {
 	Sessions   []herdrSessionRow `json:"sessions"`
 }
 
+func (ref herdrSessionReference) matchesCaller(expectedID string) bool {
+	return ref.Source == "herdr:codex" && ref.Agent == "codex" && ref.Kind == "id" && ref.Value == expectedID && safeName.MatchString(ref.Value)
+}
+
+func (r herdrSessionReport) validEnvelope() bool {
+	return r.Schema == 1 && r.Tool == "codex" && r.Source == sessionSourceHerdr && r.Scope == "current_caller_pane" && r.ActualAuth == "unknown" && !r.ObservedAt.IsZero() && r.Truncated != nil && !*r.Truncated && r.Sessions != nil
+}
+
 func (r *Reader) herdrSessions(ctx context.Context, expectedID string) (herdrSessionReport, error) {
 	if !safeName.MatchString(expectedID) {
 		return herdrSessionReport{}, errRead
@@ -48,7 +56,7 @@ func (r *Reader) herdrSessions(ctx context.Context, expectedID string) (herdrSes
 	var report herdrSessionReport
 	decoder := json.NewDecoder(bytes.NewReader(raw.Stdout))
 	decoder.DisallowUnknownFields()
-	if !utf8.Valid(raw.Stdout) || decoder.Decode(&report) != nil || decoder.Decode(new(any)) != io.EOF || report.Schema != 1 || report.Tool != "codex" || report.Source != sessionSourceHerdr || report.Scope != "current_caller_pane" || report.ActualAuth != "unknown" || report.ObservedAt.IsZero() || report.Truncated == nil || *report.Truncated || report.Sessions == nil || !slices.Contains([]string{"available", "partial", "unavailable", "unsupported"}, report.State) {
+	if !utf8.Valid(raw.Stdout) || decoder.Decode(&report) != nil || decoder.Decode(new(any)) != io.EOF || !report.validEnvelope() || !slices.Contains([]string{"available", "partial", "unavailable", "unsupported"}, report.State) {
 		return herdrSessionReport{}, errRead
 	}
 	if len(report.Sessions) > 1 || (report.State == "unavailable" || report.State == "unsupported") && len(report.Sessions) != 0 || (report.State == "available" || report.State == "partial") && len(report.Sessions) != 1 {
@@ -56,7 +64,7 @@ func (r *Reader) herdrSessions(ctx context.Context, expectedID string) (herdrSes
 	}
 	for _, row := range report.Sessions {
 		ref := row.SessionRef
-		if ref.Source != "herdr:codex" || ref.Agent != "codex" || ref.Kind != "id" || ref.Value != expectedID || !safeName.MatchString(ref.Value) || row.CWD != nil && !absolutePath(*row.CWD) || !slices.Contains([]string{"idle", "working", "blocked", "done", "unknown"}, row.HerdrStatus) {
+		if !ref.matchesCaller(expectedID) || row.CWD != nil && !absolutePath(*row.CWD) || !slices.Contains([]string{"idle", "working", "blocked", "done", "unknown"}, row.HerdrStatus) {
 			return herdrSessionReport{}, errRead
 		}
 	}

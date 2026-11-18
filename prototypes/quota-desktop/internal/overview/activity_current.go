@@ -15,6 +15,7 @@ import (
 
 type currentActivity struct {
 	read                    func(context.Context) currentactivity.Result
+	canRefresh              func() bool
 	close                   func()
 	cancel                  context.CancelFunc
 	done                    chan struct{}
@@ -47,9 +48,14 @@ func (a *ActivityPreview) StartCurrent(read func(context.Context) currentactivit
 func (a *ActivityPreview) ActivateCurrent() { a.refreshCurrent(false) }
 func (a *ActivityPreview) RefreshCurrent()  { a.refreshCurrent(true) }
 
+func (a *ActivityPreview) currentRefreshDisabled() bool {
+	return a.closed || a.current.loading ||
+		a.returnToSession != nil && len(a.projections) != 0 && a.projections[0].Availability == activity.Unavailable
+}
+
 func (a *ActivityPreview) refreshCurrent(force bool) {
 	state := a.current
-	if state == nil || a.closed || !state.started || state.loading || state.read == nil || a.Publish == nil {
+	if state == nil || a.currentRefreshDisabled() || !state.started || state.read == nil || a.Publish == nil || state.canRefresh != nil && !state.canRefresh() {
 		return
 	}
 	now := state.now()
@@ -84,7 +90,7 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 		// Close drains owned IO without depending on a main-thread callback.
 		close(done)
 		publish(func() {
-			if a.closed || ctx.Err() != nil || generation != state.generation {
+			if a.closed || ctx.Err() != nil || generation != state.generation || state.canRefresh != nil && !state.canRefresh() {
 				return
 			}
 			state.mailboxMu.Lock()
@@ -103,6 +109,9 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 					a.selected = nil
 					a.listScroll, a.detailScroll = ui.ScrollState{}, ui.ScrollState{}
 					a.focusTarget = "activity-refresh"
+					if a.returnToSession != nil {
+						a.focusTarget = "activity-session"
+					}
 				} else if a.selected != nil {
 					if _, _, ok := a.currentRow(a.selected.CurrentKey); !ok {
 						a.selected = nil
@@ -138,6 +147,7 @@ func (a *ActivityPreview) closeCurrent() {
 	state.mailboxWorkingDirectory = ""
 	state.mailboxMu.Unlock()
 	state.loading, state.read, state.reason = false, nil, ""
+	state.canRefresh = nil
 	state.workingDirectory = ""
 	a.projections, a.selected, a.expanded = nil, nil, nil
 	a.selectedSession, a.topicSession = activity.SessionRef{}, activity.SessionRef{}
@@ -229,8 +239,14 @@ func (a *ActivityPreview) currentStatus() string {
 	case "platform_unavailable":
 		return a.text("This source is unavailable on this platform.", "この環境ではこの取得元を利用できません。")
 	case "binding_changed", "source_changed", "rotated", "shrunk", "unsafe_binding", "ambiguous", "unsafe_source", "ambiguous_session", "session_identity_mismatch":
+		if a.returnToSession != nil {
+			return a.text("Source binding is unsafe or changed. Saved activity is unavailable.", "保存記録とセッションの対応を確認できないため、作業記録を表示できません。")
+		}
 		return a.text("Source binding is unsafe or changed. Reading stopped; restart is required.", "取得元の対応を安全に確認できないか、変更されました。取得を停止しました。再起動が必要です。")
 	default:
+		if a.returnToSession != nil {
+			return a.text("Saved records are unavailable. Return to the session and reopen saved activity to try again.", "保存された記録を取得できません。再試行するには、セッション詳細に戻って作業記録を開き直してください。")
+		}
 		return a.text("Saved records unavailable. Reading stopped; restart may be required.", "保存された記録を取得できません。取得を停止しました。再起動が必要な場合があります。")
 	}
 }

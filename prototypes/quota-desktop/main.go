@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
@@ -112,6 +113,7 @@ func run() int {
 		}
 		return 0
 	}
+	var callerActivity currentactivity.Config
 	if *binary != "" {
 		reader, err := overview.NewReader(*binary, runner.ReadCommand)
 		if err != nil {
@@ -126,10 +128,14 @@ func run() int {
 		}
 		prefs, _ := overview.DefaultCollectionPreferences()
 		_ = a.ConfigureCollection(collector, prefs)
+		if callerPresent {
+			callerActivity = resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
+		}
 	}
 	defer a.Close()
 	mygo.App.WhenReady(func() {
 		s := startDesktop(a, *normal, tr)
+		s.configureCallerActivity(a, callerActivity)
 		s.registerShortcut(a, *shortcut, tr)
 		a.StartOverview()
 	})

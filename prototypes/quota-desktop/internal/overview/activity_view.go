@@ -29,6 +29,10 @@ func (a *ActivityPreview) View(c *ui.Context) {
 			a.returnToTool()
 			return
 		}
+		if a.returnToSession != nil {
+			a.returnToSession()
+			return
+		}
 		ref := a.selectedSession
 		if a.expanded[ref] {
 			a.expanded[ref] = false
@@ -45,12 +49,19 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				if a.returnToTool != nil {
 					actionButton(c.Key("activity-tool"), "back", a.text("Back to Tool", "ツールに戻る"), true).FocusBind(&a.focusTarget, "activity-tool").OnClick(a.returnToTool)
 				}
+				if a.returnToSession != nil {
+					actionButton(c.Key("activity-session"), "back", a.text("Back to session", "セッション詳細に戻る"), true).FocusBind(&a.focusTarget, "activity-session").OnClick(a.returnToSession)
+				}
 				if a.ReturnOverview != nil {
 					actionButton(c.Key("activity-overview"), "back", a.text("Return to overview", "概要に戻る"), false).OnClick(a.ReturnOverview)
 				}
 				if a.current != nil {
-					ui.Text(c, a.text("Current Codex", "現在のCodex")).Bold().Grow(1).FontSize(t.Rem(.94))
-					actionButton(c.Key("activity-refresh"), "refresh", a.text("Refresh", "再取得"), true).FocusBind(&a.focusTarget, "activity-refresh").Disabled(a.current.loading || a.closed).OnClick(a.RefreshCurrent)
+					title := a.text("Current Codex", "現在のCodex")
+					if a.returnToSession != nil {
+						title = a.text("Saved activity", "作業記録")
+					}
+					ui.Text(c, title).Bold().Grow(1).FontSize(t.Rem(.94))
+					actionButton(c.Key("activity-refresh"), "refresh", a.text("Refresh", "再取得"), true).FocusBind(&a.focusTarget, "activity-refresh").Disabled(a.currentRefreshDisabled()).OnClick(a.RefreshCurrent)
 				} else {
 					title := a.text("Activity preview / Fictional data", "タイムライン試作・架空データ")
 					if a.scenario == "claude-saved" {

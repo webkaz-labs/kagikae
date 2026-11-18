@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 )
 
 type App struct {
@@ -64,6 +66,11 @@ type App struct {
 	managementScroll                 ui.ScrollState
 	sessionDetail                    sessionIdentity
 	sessionDetailScroll              ui.ScrollState
+	callerActivityID                 string
+	openCallerActivity               func() (func(context.Context) currentactivity.Result, func())
+	publishCallerActivity            func(func())
+	sessionActivity                  *ActivityPreview
+	sessionActivityGeneration        uint64
 	claudeTimeline                   ActivityPreview
 	claudeTimelineOpen               bool
 	managementLoading                bool
@@ -115,11 +122,12 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 }
 
 func (a *App) Close() {
+	a.closed = true
+	a.CloseSessionActivity()
 	if a.CloseActivity != nil {
 		a.CloseActivity()
 	}
 	a.invalidateSwitchPreview()
-	a.closed = true
 	a.invalidateSessions()
 	if a.sessionDone != nil {
 		<-a.sessionDone
@@ -360,6 +368,7 @@ func (a *App) ActivityEnabled() bool {
 
 func (a *App) requestActivity() {
 	if a.ActivityEnabled() && a.OpenActivity != nil {
+		a.CloseSessionActivity()
 		a.OpenActivity()
 	}
 }

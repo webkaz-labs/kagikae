@@ -19,6 +19,7 @@ type ActivityPreview struct {
 	Publish          func(func())
 	ReturnOverview   func()
 	returnToTool     func()
+	returnToSession  func()
 	topicRequest     func(context.Context, topic.Input) topic.Result
 	selectedSession  activity.SessionRef
 	topicSession     activity.SessionRef

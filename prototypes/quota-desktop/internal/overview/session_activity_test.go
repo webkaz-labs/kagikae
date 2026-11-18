@@ -1,0 +1,199 @@
+package overview
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+func herdrActivityApp(t *testing.T) (*App, chan func()) {
+	t.Helper()
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("activity navigation requested a session report")
+		return runner.ReadResult{}, errRead
+	})
+	updates := make(chan func(), 4)
+	a.Publish = func(fn func()) { updates <- fn }
+	a.herdrCallerPresent, a.herdrExpectedSessionID = true, "main"
+	a.setManagementSection(managementTool)
+	a.setSessionSource(sessionSourceHerdr)
+	a.herdrSessions = new(herdrSessionReport)
+	if err := json.Unmarshal([]byte(herdrSessionsJSON), a.herdrSessions); err != nil {
+		t.Fatal(err)
+	}
+	a.sessionState = a.herdrSessions.State
+	t.Cleanup(a.CloseSessionActivity)
+	return a, updates
+}
+
+func TestHerdrSessionActivityKeepsStatusWhenHistoryIsMissing(t *testing.T) {
+	for _, tc := range []struct{ reason, notice string }{
+		{"session_identity_mismatch", "Source binding is unsafe or changed"},
+		{"session_not_found", "Return to the session and reopen saved activity to try again."},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			checkHerdrUnavailableActivity(t, tc.reason, tc.notice)
+		})
+	}
+}
+
+func checkHerdrUnavailableActivity(t *testing.T, reason, notice string) {
+	t.Helper()
+	a, updates := herdrActivityApp(t)
+	opens, closes, standaloneCloses := 0, 0, 0
+	a.CloseActivity = func() { standaloneCloses++ }
+	a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+		opens++
+		if standaloneCloses != opens {
+			t.Error("inline source opened before standalone activity disposed")
+		}
+		return func(context.Context) currentactivity.Result {
+			return currentactivity.Result{Batch: activity.Batch{Availability: activity.Unavailable}, Reason: reason}
+		}, func() { closes++ }
+	}, a.Publish)
+	a.Publish = func(fn func()) {
+		t.Error("inline activity used the overview publisher")
+		updates <- fn
+	}
+	tt := ui.NewTester(a.ManagementView, 560, 650)
+	const row = "side-project / main"
+	if err := tt.Click(row); err != nil {
+		t.Fatal(err)
+	}
+	if opens != 0 || standaloneCloses != 0 || !tt.HasText("Open saved activity") {
+		t.Fatal("opening row issued activity IO or omitted its action")
+	}
+	if err := tt.Click("Open saved activity"); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	for _, label := range []string{"Saved activity", notice, "Herdr-reported status: working", "Herdr-reported directory: /code/side-project", "Observed: 2026-06-11T01:23:45Z"} {
+		if !tt.HasText(label) {
+			t.Error("missing inline evidence", label)
+		}
+	}
+	if opens != 1 || tt.HasText("Fictional examples") || tt.HasText("Process observations") {
+		t.Fatal("unexpected fixture UI or duplicate source opened")
+	}
+	if !tt.Focused("Back to session") {
+		t.Fatal("unavailable saved history did not focus the return action")
+	}
+	tt.Key(ui.Cmd, ui.KeyR)
+	if preview := a.sessionActivity; !preview.currentRefreshDisabled() || preview.current.loading {
+		t.Fatal("unavailable saved history retried the closed binding")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if closes != 1 || tt.HasText(notice) || !tt.Focused("Open saved activity") {
+		t.Fatal("Escape lost launch focus or failed to dispose inline activity")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !tt.Focused(row) || tt.HasText("Open saved activity") {
+		t.Fatal("Escape did not return to the originating row")
+	}
+}
+
+func TestHerdrSessionActivityRequiresExactCurrentCallerReport(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(*App)
+	}{
+		{"missing launch context", func(a *App) { a.herdrCallerPresent = false }},
+		{"different launch identity", func(a *App) { a.herdrExpectedSessionID = "side" }},
+		{"same location and different session", func(a *App) { a.herdrSessions.Sessions[0].SessionRef.Value = "side" }},
+		{"same identifier and different ref kind", func(a *App) { a.herdrSessions.Sessions[0].SessionRef.Kind = "session_tree_id" }},
+		{"same identifier and different report source", func(a *App) { a.herdrSessions.Source = sessionSourceManaged }},
+		{"same identifier and different report scope", func(a *App) { a.herdrSessions.Scope = "real_home_managed" }},
+		{"inactive observation", func(a *App) { a.sessionStale = true }},
+		{"unavailable report", func(a *App) { a.herdrSessions.State = "unavailable" }},
+		{"two managed threads with matching tree", func(a *App) {
+			tree := "main"
+			a.sessionSource = sessionSourceManaged
+			a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Sessions: []sessionRow{
+				{ThreadID: "thread-main", SessionID: &tree}, {ThreadID: "thread-side", SessionID: &tree},
+			}}
+			for _, row := range a.sessions.Sessions {
+				a.openSessionDetail(sessionIdentity{threadID: row.ThreadID})
+				a.openSessionActivity(a.sessionDetail, a.herdrSessions, a.sessionActivityGeneration)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := herdrActivityApp(t)
+			a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+				t.Fatal("ineligible row opened saved activity")
+				return nil, nil
+			}, a.Publish)
+			tc.change(a)
+			if a.sessionSource == sessionSourceHerdr {
+				a.openSessionDetail(sessionIdentity{herdrRef: a.herdrSessions.Sessions[0].SessionRef})
+				a.openSessionActivity(a.sessionDetail, a.herdrSessions, a.sessionActivityGeneration)
+			}
+			tt := ui.NewTester(a.ManagementView, 560, 650)
+			if tt.HasText("Open saved activity") || !tt.HasText("Saved activity unavailable") {
+				t.Fatal("ineligible row offered saved activity")
+			}
+		})
+	}
+}
+
+func TestHerdrSessionActivityDoesNotPublishAfterTeardown(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		end  func(*App)
+	}{
+		{"app hide", (*App).CloseSessionActivity},
+		{"window hide", (*App).HideManagement},
+		{"source change", func(a *App) { a.setSessionSource(sessionSourceManaged) }},
+		{"other activity", func(a *App) { a.requestActivity() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, updates := herdrActivityApp(t)
+			sourceClosed := false
+			a.OpenActivity = func() {
+				if !sourceClosed {
+					t.Error("standalone preview opened before disposing of inline source")
+				}
+			}
+			a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+				return func(context.Context) currentactivity.Result { return currentFixture() }, func() { sourceClosed = true }
+			}, a.Publish)
+			a.openSessionDetail(sessionIdentity{herdrRef: a.herdrSessions.Sessions[0].SessionRef})
+			generation := a.sessionActivityGeneration
+			a.openSessionActivity(a.sessionDetail, a.herdrSessions, generation)
+			preview := a.sessionActivity
+			if preview == nil {
+				t.Fatal("matching activity failed to open")
+			}
+			late := receiveUpdate(t, updates)
+			tc.end(a)
+			late()
+			a.openSessionActivity(a.sessionDetail, a.herdrSessions, generation)
+			if !sourceClosed || a.sessionActivity != nil || len(preview.projections) != 0 || preview.current.mailbox != nil {
+				t.Fatal("teardown retained source or allowed superseded publication or action")
+			}
+		})
+	}
+}
+
+func TestHerdrSessionActivityChecksSelectionAfterStandaloneDisposal(t *testing.T) {
+	a, _ := herdrActivityApp(t)
+	a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+		t.Fatal("stale selection opened a source")
+		return nil, nil
+	}, a.Publish)
+	a.CloseActivity = a.HideManagement
+	a.openSessionDetail(sessionIdentity{herdrRef: a.herdrSessions.Sessions[0].SessionRef})
+	a.openSessionActivity(a.sessionDetail, a.herdrSessions, a.sessionActivityGeneration)
+	if a.sessionActivity != nil || a.sessionDetail != (sessionIdentity{}) {
+		t.Fatal("hidden management view reopened")
+	}
+}

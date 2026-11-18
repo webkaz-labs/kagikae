@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -87,6 +88,35 @@ type currentActivityWindow struct {
 }
 
 func (w *currentActivityWindow) close() { w.dispose(nil) }
+
+func (s *desktopShell) configureCallerActivity(a *overview.App, config currentactivity.Config) {
+	if runtime.GOOS != "darwin" || config.SessionID == "" {
+		return
+	}
+	// A native application Hide bypasses the management window's OnHide.
+	invalidateManagement := func() {
+		if s.management != nil && !s.management.IsDestroyed() {
+			s.management.Invalidate()
+		}
+	}
+	off, err := apphide.Observe(a.CloseSessionActivity)
+	if err != nil {
+		return
+	}
+	mygo.App.OnQuit(off)
+	a.ConfigureCallerActivity(config.SessionID, func() (func(context.Context) currentactivity.Result, func()) {
+		source := currentactivity.New(config)
+		return source.Read, func() {
+			source.Close()
+			invalidateManagement()
+		}
+	}, func(update func()) {
+		mygo.RunOnMain(func() {
+			update()
+			invalidateManagement()
+		})
+	})
+}
 
 func (w *currentActivityWindow) dispose(beforeDestroy func()) {
 	if w == nil || w.closed {

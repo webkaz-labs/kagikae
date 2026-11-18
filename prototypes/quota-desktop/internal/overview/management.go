@@ -176,10 +176,14 @@ func (a *App) ManagementView(c *ui.Context) {
 		return
 	}
 	selectedSession, showSession := a.selectedSession()
-	if showSession {
-		c.OnShortcut(0, ui.KeyEscape, a.returnFromSessionDetail)
-	} else {
+	if !showSession {
 		a.closeSessionDetail()
+	}
+	if preview := a.sessionActivity; preview != nil && !preview.current.canRefresh() {
+		a.CloseSessionActivity()
+	}
+	if showSession && a.sessionActivity == nil {
+		c.OnShortcut(0, ui.KeyEscape, a.returnFromSessionDetail)
 	}
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
 	t := c.Theme()
@@ -237,7 +241,11 @@ func (a *App) ManagementView(c *ui.Context) {
 		}
 		ui.Divider(c)
 		if showSession {
-			a.sessionDetailView(c, selectedSession)
+			if a.sessionActivity != nil {
+				a.sessionActivityView(c, selectedSession, a.sessionActivity)
+			} else {
+				a.sessionDetailView(c, selectedSession)
+			}
 			return
 		}
 		ui.Scroll(c.Key("management-content")).TrackScroll(&a.managementScroll).Grow(1).FillWidth().Children(func() {

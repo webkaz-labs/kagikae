@@ -162,6 +162,11 @@ collection progress and warnings in the management header. During switch Apply,
 a blocked Quit opens Account and prioritizes operation feedback.
 
 Bound-directory details start collapsed behind a disclosure showing the count.
+The overview's switch result links to Project. With a valid selected path, show
+any exact record for that path from the available binding inventory. Without a
+selected path, open the inventory disclosure. The route retains the manual
+read action and returns to its originating overview control. An exact record
+does not establish the account of a running session.
 Keep availability visible. Choosing a directory collapses the group and returns
 to the explicit read action or the project field when the action is disabled.
 Reading without a project still obtains the shared inventories. Tool places
@@ -647,7 +652,9 @@ boundaries. The collapsed card summarizes the last supported record in source
 order and counts request and response records in four groups: reading/search,
 editing, commands, and remaining records (coordination, unclassified code and
 other tools). A record with no original time has an unknown time. Counts describe records in the loaded
-range. The full list keeps source order. Use a compact indicator for missing
+range. The full list keeps source order and gives consecutive records of the
+same supported category a shared heading. Each record remains directly
+openable. Gaps and unclassified records interrupt a group. Use a compact indicator for missing
 project or theme context. Keep observation gaps visible when collapsed.
 Real-record details use this restricted projection rather than the fictional
 metadata view. Authentication and command outcomes remain unknown. Missing or

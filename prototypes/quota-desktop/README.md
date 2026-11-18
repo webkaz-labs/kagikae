@@ -282,6 +282,9 @@ Apply cancels the review and restores the list position and source control.
 During execution, Back returns to the list. The overview keeps the original
 target, scope, restart policy and reported outcome together, including after
 hiding and reopening. A fresh CLI reading supplies the current account selection.
+From the result, open the selected project's exact binding record or the list of
+bound directories when no project is selected. Use the Project tab's explicit
+read to obtain an inventory. Returning restores focus to the result's shortcut.
 Management retains the advanced switch
 controls. Demo accounts cannot be used. The management account selector uses the already-loaded
 live inventory for the chosen tool; choosing an account changes only the inspected
@@ -525,6 +528,8 @@ CLI の有効な一覧を取得した後、Claude または Codex の対象行�
 元の位置と操作へフォーカスを戻します。実行中も一覧へ戻れます。パネルを隠して開き直した後も、
 一覧で元の対象・範囲・再起動方針・報告された結果をまとめて確認できます。
 現在のアカウント選択は CLI の新しい取得結果で確認できます。管理画面にも詳細な切替操作があります。
+一覧の切替結果から、選択中の作業先と一致する固定の記録を開けます。作業先が未選択の場合は固定一覧を開きます。
+一覧の取得は作業先タブで明示的に行い、戻ると切替結果の操作にフォーカスが戻ります。
 架空のデモアカウントからは実行できません。管理画面のアカウント選択には、
 選んだツールの取得済み一覧を使います。選択は確認対象だけを変え、計画を無効にします。
 情報取得や切替は実行せず、グローバルの選択の記録は別に表示します。
@@ -690,8 +695,9 @@ fixed tool categories and request/response record times with incomplete-coverage
 labels. The collapsed card shows the last supported record in the loaded range
 and counts of request and response records for reading/search, editing,
 commands and remaining records. The remaining group includes coordination,
-unclassified code and other tools. Expand it to see those
-records in source order. Observation gaps stay visible while the list is
+unclassified code and other tools. Expand it to see those records in source
+order, with a shared heading for adjacent records in the same supported
+category. Each record can be opened individually. Observation gaps stay visible while the list is
 collapsed. A valid supplied working directory's basename is the prominent
 working-location heading, including when no tool records are available. Project
 and theme availability appears just below it, before the latest saved record. The
@@ -739,7 +745,8 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 この中間試行では、フォーカスが変わらない間の定期更新は行いません。
 閉じた状態でも、取得範囲で最後に保存された操作の記録と、呼出・応答を合わせた記録件数を表示します。
 件数は「読み込み・検索」「編集」「コマンド」「残りの記録」に分け、連携、コード未分類、その他のツールは「残りの記録」に含めます。
-「記録を開く」で保存順にたどれます。観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
+「記録を開く」で保存順にたどれます。同じ種類が続く記録には共通の見出しが付き、詳細は個別に開けます。
+観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
 末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。続けて PJ・テーマの取得状況、
 最後の保存記録の順に表示します。
 取得元の説明でアプリを起動した Codex セッションを示します。記録数と、作業の区切り・目的・結果が不明であることは補助表示にします。

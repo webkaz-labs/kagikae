@@ -302,6 +302,20 @@ See [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-tria
 
 See [Current-session working location](../prototypes/quota-desktop/DESIGN.md#current-session-working-location).
 
+#### Approval — current-record refresh handoff (2026-11-18)
+
+The reply delivered the following question text, including its truncated trailing
+image reference; the missing suffix is not reconstructed here.
+
+```text
+タイムラインの再取得中も直前の表示を残すため、更新中だけ旧記録500件と新記録500件を一時保持し、反映後に旧記録を破棄する方式へ変更してよいですか？ 上限は異なる記録を最大1000件と数えます。対象は承認済みの操作メタデータで、保存・モデル送信は増やしません。  架空データでは、[現在の空になる表示](/private/tmp/kagikae-timeline-preserved-refresh-trial/renders/pending-450-preserve-fa
+```
+
+> 更新中だけ最大1000件を許可する
+
+See [Current-caller tool records](../prototypes/quota-desktop/DESIGN.md#current-caller-tool-records)
+and [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial).
+
 ### Claude existing-session observation candidate
 
 Evaluate the official [`claude agents --json` interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

@@ -677,6 +677,22 @@ and Terminal.app running. Its prompt-free Apple Events preflight returned
 request consent or send a focus event. Authorization is specific to the
 sending app.
 
+### Ghostty terminal focus trial (2026-11-18)
+
+On candidate `2293125`, the signed disposable GUI probe received macOS
+Automation consent for Ghostty 1.4.0. It created two tabs with the same
+working directory and distinct test processes. The processes independently
+reported their PIDs and TTYs. `proc_pidinfo(PROC_PIDTBSDINFO)` and the terminal
+device numbers confirmed both process-to-TTY bindings. From the second tab,
+the probe looked up the first tab's exact TTY in the fixture window, focused
+that surface, and verified its TTY and stable surface ID in Ghostty's front
+window. Both test processes exited.
+
+The initial probe could switch tabs but failed to validate the PIDs supplied
+by Ghostty. The successful run used the fixture processes' own PIDs for
+verification. It covers the Ghostty focus path; the production binding from
+provider session to process and the Terminal.app focus path remain open.
+
 ### Native shortcut and notification preflight (2026-11-18)
 
 On candidate `1da9d7d`, a disposable accessory app built with the prototype's

@@ -329,9 +329,11 @@ separate from the existing current-pane-only observer.
 For a standalone macOS terminal, use the
 [process metadata preflight](ACCEPTANCE.md#macos-terminal-destination-preflight-2026-11-18)
 to test one exact tab or split in Ghostty or Terminal.app. Compare the source
-PID and start time with the process, then match the terminal TTY. Test duplicate
-working directories, process exit, a reused PID or TTY, missing TTY, and
-unavailable Automation permission. The
+PID and start time with the process, then match the terminal TTY. The
+[Ghostty focus trial](ACCEPTANCE.md#ghostty-terminal-focus-trial-2026-11-18)
+verified the correct tab with two fixtures sharing a working directory.
+Verify the production process source, exit and PID or TTY reuse, missing TTY,
+and the Terminal.app focus path. The
 [GUI preflight](ACCEPTANCE.md#herdr-return-to-session-trial-2026-11-18)
 establishes that the test sender needs Automation consent for both targets.
 iTerm2's

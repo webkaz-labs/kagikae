@@ -294,6 +294,13 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 			if !ok || !strings.Contains(node.Description, "codex / side / Global / shared · Restart not allowed") {
 				t.Fatal("overview result did not retain the original target, scope and restart policy", node)
 			}
+			outcome := "quickSwitchUnconfirmed"
+			if confirmed {
+				outcome = "quickSwitchApplied"
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "codex / side / Global / shared / "+a.text(outcome)); !ok {
+				t.Fatal("overview status omitted the original target or scope")
+			}
 			if err := tt.Click(a.text("quickSwitchViewResult")); err != nil {
 				t.Fatal(err)
 			}

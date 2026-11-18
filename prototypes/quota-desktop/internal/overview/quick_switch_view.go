@@ -132,20 +132,25 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 	t := c.Theme()
 	label := target.Tool + " / " + target.Account
 	context := a.text("quickSwitchScope") + " · " + a.quickSwitchPolicy(target)
+	outcome := a.text(status)
 	color := t.TextMuted
 	if status == "quickSwitchUnconfirmed" {
 		color = t.Warning
+		if c.Preferences().HighContrast {
+			color = t.Text
+		}
 	}
 	ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Children(func() {
 		ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1)).Radius(t.Radius).Background(t.Surface).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Bold().Tooltip(label)
 				ui.Button(c.Key("quick-switch-operation"), a.text(action)).FontSize(t.Rem(.8)).
-					Description(label+" / "+context+" / "+a.text(status)).
+					Description(label+" / "+context+" / "+outcome).
 					FocusBind(&a.focusTarget, "quick-switch-operation").OnClick(a.showQuickSwitchOperation)
 			})
 			ui.Text(c, context).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-			ui.Text(c, a.text(status)).FillWidth().FontSize(t.Rem(.85)).TextColor(color).Role(ui.RoleStatus)
+			ui.Text(c.Key("quick-switch-status"), outcome).FillWidth().FontSize(t.Rem(.85)).TextColor(color).
+				Role(ui.RoleStatus).Label(label + " / " + a.text("quickSwitchScope") + " / " + outcome)
 		})
 	})
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/apphide"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
 )
@@ -80,6 +81,7 @@ type currentActivityWindow struct {
 	window      *mygo.Window
 	preview     *overview.ActivityPreview
 	closeSource func()
+	offAppHide  func()
 	closed      bool
 }
 
@@ -90,6 +92,10 @@ func (w *currentActivityWindow) dispose(beforeDestroy func()) {
 		return
 	}
 	w.closed = true
+	if w.offAppHide != nil {
+		w.offAppHide()
+		w.offAppHide = nil
+	}
 	w.preview.Close()
 	if w.closeSource != nil {
 		w.closeSource()
@@ -124,7 +130,14 @@ func newCurrentActivityWindow(japanese bool, width, height int, tr func(string, 
 	})
 	w.window.OnHide(w.close)
 	w.window.OnClosed(w.close)
-	// Native window and publisher precede caller capture and all source IO.
+	// Native application Hide bypasses MyGo Window.OnHide.
+	var err error
+	w.offAppHide, err = apphide.Observe(w.close)
+	if err != nil {
+		w.close()
+		return w
+	}
+	// Native window and hide observer precede caller capture and all source IO.
 	config := resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
 	source := currentactivity.New(config)
 	// The owner also closes a source whose queued StartCurrent never runs.

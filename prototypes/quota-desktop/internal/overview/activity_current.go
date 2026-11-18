@@ -2,7 +2,8 @@ package overview
 
 import (
 	"context"
-	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -56,13 +57,8 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 		return
 	}
 	state.attempted, state.loading, state.reason = now, true, ""
-	state.workingDirectory = ""
 	state.generation++
 	generation := state.generation
-	// A replacement read never retains another generation's rows or selected detail.
-	a.projections, a.selected = nil, nil
-	a.listScroll, a.detailScroll = ui.ScrollState{}, ui.ScrollState{}
-	a.focusTarget = "activity-refresh"
 	ctx, cancel := context.WithCancel(context.Background())
 	state.cancel = cancel
 	done := make(chan struct{})
@@ -103,6 +99,17 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 				a.projections = []activity.Projection{*projection}
 				a.selectedSession = projection.Session.Ref
 				state.workingDirectory = workingDirectory
+				if projection.Availability == activity.Unavailable {
+					a.selected = nil
+					a.listScroll, a.detailScroll = ui.ScrollState{}, ui.ScrollState{}
+					a.focusTarget = "activity-refresh"
+				} else if a.selected != nil {
+					if _, _, ok := a.currentRow(a.selected.CurrentKey); !ok {
+						a.selected = nil
+						a.detailScroll = ui.ScrollState{}
+						a.focusTarget = "activity-refresh"
+					}
+				}
 			}
 		})
 	}()
@@ -153,6 +160,7 @@ func currentActivityProjection(result currentactivity.Result) (activity.Projecti
 	}
 	if result.Batch.Availability == activity.Partial || result.Batch.Availability == activity.Available {
 		batch.Availability = activity.Partial
+		seen := map[string]bool{}
 		for _, event := range result.Batch.Events {
 			if event.Kind != activity.ToolRequest && event.Kind != activity.ToolResponse && event.Kind != activity.Gap {
 				return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
@@ -163,10 +171,20 @@ func currentActivityProjection(result currentactivity.Result) (activity.Projecti
 			} else if !currentToolCategory(label) {
 				return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
 			}
-			if len(batch.Events) >= activity.MaxEvents-1 {
+			if len(batch.Events) >= activity.MaxEvents || (len(batch.Events) >= activity.MaxEvents-1 && event.Kind != activity.Gap) {
 				break
 			}
-			batch.Events = append(batch.Events, activity.Event{ID: fmt.Sprintf("record-%d", len(batch.Events)+1), Kind: event.Kind, Label: label, ObservedAt: event.ObservedAt, OccurredAt: event.OccurredAt})
+			prefix := "record-"
+			if event.Kind == activity.Gap {
+				prefix = "coverage-"
+			}
+			suffix := strings.TrimPrefix(event.ID, prefix)
+			offset, err := strconv.ParseUint(suffix, 16, 63)
+			if err != nil || event.ID != prefix+strconv.FormatUint(offset, 16) || seen[event.ID] {
+				return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
+			}
+			seen[event.ID] = true
+			batch.Events = append(batch.Events, activity.Event{ID: event.ID, Kind: event.Kind, Label: label, ObservedAt: event.ObservedAt, OccurredAt: event.OccurredAt})
 		}
 		// The coverage marker counts toward the same 500-record memory limit.
 		if len(batch.Events) == 0 || batch.Events[len(batch.Events)-1].Kind != activity.Gap {
@@ -194,6 +212,9 @@ func (a *ActivityPreview) currentStatus() string {
 		return a.text("Waiting for the current caller context", "現在の呼出元の確認待ち")
 	}
 	if a.current.loading {
+		if len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
+			return a.text("Previous records · refreshing…", "前回の記録・再取得中…")
+		}
 		return a.text("Reading saved records…", "保存された記録を取得中…")
 	}
 	if len(a.projections) == 0 {
@@ -211,5 +232,36 @@ func (a *ActivityPreview) currentStatus() string {
 		return a.text("Source binding is unsafe or changed. Reading stopped; restart is required.", "取得元の対応を安全に確認できないか、変更されました。取得を停止しました。再起動が必要です。")
 	default:
 		return a.text("Saved records unavailable. Reading stopped; restart may be required.", "保存された記録を取得できません。取得を停止しました。再起動が必要な場合があります。")
+	}
+}
+
+// The callback owns only a key; replacement resolves against the current projection.
+func (a *ActivityPreview) currentRow(key string) (activity.Session, activity.Row, bool) {
+	if a.closed {
+		return activity.Session{}, activity.Row{}, false
+	}
+	for _, p := range a.projections {
+		if p.Availability == activity.Unavailable {
+			continue
+		}
+		for _, row := range p.Rows {
+			if activityRowKey(p.Session.Ref, row) == key {
+				return p.Session, row, true
+			}
+		}
+	}
+	return activity.Session{}, activity.Row{}, false
+}
+
+func (a *ActivityPreview) currentRowClick(key string) func() {
+	return func() {
+		session, _, ok := a.currentRow(key)
+		if !ok {
+			return
+		}
+		a.selectActivitySession(session.Ref)
+		a.selected = &activitySelection{CurrentKey: key}
+		a.detailScroll = ui.ScrollState{}
+		a.returnFocus, a.focusTarget = key, "activity-back"
 	}
 }

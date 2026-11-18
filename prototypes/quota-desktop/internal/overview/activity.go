@@ -41,6 +41,8 @@ type ActivityPreview struct {
 }
 
 type activitySelection struct {
+	CurrentKey string
+
 	Session activity.Session
 	Row     activity.Row
 }

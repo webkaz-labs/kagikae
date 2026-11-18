@@ -20,7 +20,7 @@ func currentFixture() currentactivity.Result {
 	return currentactivity.Result{Batch: activity.Batch{
 		Session:      activity.Session{Ref: activity.SessionRef{Source: "private-source", Kind: "private-kind", ID: "private-session"}, Name: "private-name", Tool: "private-tool", Parent: &activity.SessionRef{ID: "private-parent"}},
 		Availability: activity.Partial, ObservedAt: at,
-		Events: []activity.Event{{ID: "private-event", Kind: activity.ToolRequest, Label: "command", ObservedAt: at, OccurredAt: &at, Operation: activity.Command, Phase: activity.Finished, Result: &activity.Result{ExitCode: &zero}, ActorRef: "private-actor", TurnID: "private-turn", ActionID: "private-action"}, {ID: "private-response", Kind: activity.ToolResponse, Label: "code_unclassified", ObservedAt: at}},
+		Events: []activity.Event{{ID: "record-0", Kind: activity.ToolRequest, Label: "command", ObservedAt: at, OccurredAt: &at, Operation: activity.Command, Phase: activity.Finished, Result: &activity.Result{ExitCode: &zero}, ActorRef: "private-actor", TurnID: "private-turn", ActionID: "private-action"}, {ID: "record-1", Kind: activity.ToolResponse, Label: "code_unclassified", ObservedAt: at}},
 	}, Reason: "private-error"}
 }
 
@@ -36,7 +36,7 @@ func TestCurrentProjectionAllowlistAndRecordSemantics(t *testing.T) {
 	a.expanded[projection.Session.Ref] = true
 	tt := ui.NewTester(a.View, 450, 700)
 	localClock := currentFixture().Batch.ObservedAt.In(time.Local).Format("15:04")
-	for _, text := range []string{"現在のCodex・操作の記録", "呼出の記録", "応答の記録", "コード・未分類", "記録 " + localClock, localClock + " に観測", "取得元: 現在のCodexの保存された記録"} {
+	for _, text := range []string{"現在のCodex", "呼出の記録", "応答の記録", "コード・未分類", "記録 " + localClock, localClock + " に観測", "アプリを起動した Codex セッションの保存記録"} {
 		if !tt.HasText(text) {
 			t.Fatal("current record presentation missing", text)
 		}
@@ -46,9 +46,9 @@ func TestCurrentProjectionAllowlistAndRecordSemantics(t *testing.T) {
 			t.Fatal("fictional or lifecycle interpretation escaped", text)
 		}
 	}
-	a.selected = &activitySelection{Session: projection.Session, Row: projection.Rows[0]}
+	a.selected = &activitySelection{CurrentKey: activityRowKey(projection.Session.Ref, projection.Rows[0])}
 	tt = ui.NewTester(a.View, 450, 700)
-	if !tt.HasText("ツールの分類: コマンド") || !tt.HasText("記録時刻: 2026-11-17T12:00:00Z") || tt.HasText("session_id: current") {
+	if !tt.HasText("ツールの分類: コマンド") || !tt.HasText("記録時刻: 2026-11-17T12:00:00Z") || !tt.HasText("実行時刻は不明") || tt.HasText("session_id: current") {
 		t.Fatal("restricted metadata view missing")
 	}
 	if got := activityTopicInput(projection); len(got.Events) != 0 {
@@ -62,7 +62,7 @@ func TestCurrentRetentionCountsCoverageAndDropsUnknownKinds(t *testing.T) {
 	result.Batch.Events = nil
 	for index := 0; index < 700; index++ {
 		event := template
-		event.ID = fmt.Sprintf("event-%d", index)
+		event.ID = fmt.Sprintf("record-%x", index)
 		result.Batch.Events = append(result.Batch.Events, event)
 	}
 	projection, _ := currentActivityProjection(result)
@@ -103,10 +103,10 @@ func TestCurrentReadCoalescingRetentionRefreshAndClose(t *testing.T) {
 	if len(a.projections) != 1 || a.current.loading || a.current.workingDirectory != fixture.WorkingDirectory {
 		t.Fatal("initial result not published")
 	}
-	a.selected = &activitySelection{Row: a.projections[0].Rows[0]}
+	a.selected = &activitySelection{CurrentKey: activityRowKey(a.projections[0].Session.Ref, a.projections[0].Rows[0])}
 	a.RefreshCurrent()
-	if a.selected != nil || len(a.projections) != 0 || !a.current.loading || a.current.workingDirectory != "" {
-		t.Fatal("refresh retained old generation")
+	if a.selected == nil || len(a.projections) != 1 || !a.current.loading || a.current.workingDirectory != fixture.WorkingDirectory || a.currentStatus() != "Previous records · refreshing…" {
+		t.Fatal("refresh lost previous records or freshness label")
 	}
 	<-a.current.done
 	late := <-callbacks
@@ -253,7 +253,7 @@ func TestCurrentWorkingLocationIsSeparateFromRecordsAndModel(t *testing.T) {
 					if !tt.HasText(label) {
 						t.Fatal("short location missing", tt.Texts())
 					}
-					a.selected = &activitySelection{Session: projection.Session, Row: projection.Rows[0]}
+					a.selected = &activitySelection{CurrentKey: activityRowKey(projection.Session.Ref, projection.Rows[0])}
 					tt = ui.NewTester(a.View, 450, 700)
 					if !tt.HasText(a.text("Working directory: ", "作業ディレクトリ: ") + tc.want) {
 						t.Fatal("restricted directory detail missing")
@@ -261,5 +261,29 @@ func TestCurrentWorkingLocationIsSeparateFromRecordsAndModel(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestCurrentSelectionResolvesFreshFieldsAndRejectsExpiredKeys(t *testing.T) {
+	a := NewCurrentActivityPreview(false)
+	result := currentFixture()
+	projection, _ := currentActivityProjection(result)
+	a.projections = []activity.Projection{projection}
+	key := activityRowKey(projection.Session.Ref, projection.Rows[0])
+	click := a.currentRowClick(key)
+	click()
+	result.Batch.Events[0].Label = "edit"
+	projection, _ = currentActivityProjection(result)
+	a.projections = []activity.Projection{projection}
+	click()
+	tt := ui.NewTester(a.View, 450, 700)
+	if !tt.HasText("Tool category: Edit") || tt.HasText("Tool category: Command") {
+		t.Fatal("stable key retained old fields instead of current projection", tt.Texts())
+	}
+	a.projections = nil
+	a.selected = nil
+	click()
+	if a.selected != nil {
+		t.Fatal("expired key revived a record")
 	}
 }

@@ -624,9 +624,12 @@ authentication and command outcomes remain unknown. Details exclude raw names,
 identifiers, saved-event file paths, commands, output and conversation text. No real
 records are passed to the model. The latest complete records within a bounded
 tail are considered; truncation and unsupported records remain explicit limits.
-At most 500 normalized records including coverage markers remain in memory.
-Refresh clears the prior view before reading; closing cancels and drains the
-read, clears records and closes the source. A changed or unsafe binding stops
+The [saved-event retention limits](../../docs/SECURITY.md#current-codex-saved-event-trial)
+bound the in-memory records and temporary refresh handoff. During refresh, the
+previous reading stays visible with a refreshing label; selected details survive
+when the same record remains. An unavailable replacement clears the previous
+reading. Closing or hiding cancels and drains the read, clears records and closes
+the source. A changed or unsafe binding stops
 reading without selecting a replacement; reopen from the same task to retry.
 
 Standalone `--activity-current` rejects `--kae-binary`, `--activity-demo`,
@@ -663,8 +666,9 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 ログイン先と結果は不明です。
 詳細にも生のツール名・識別子・記録ファイルの場所・コマンド・出力・会話を出さず、実記録はモデルへ
 送りません。容量を制限した末尾から完全な記録を選び、欠落や未対応の記録を隠しません。
-保持するのは不足を示す項目を含め最大500件で、端末内のメモリだけです。
-再取得時は前の表示を消してから読み、終了時は取消しと読取終了を待って記録を破棄します。
+記録は端末内のメモリだけに保持し、[保存記録の保持上限](../../docs/SECURITY.md#current-codex-saved-event-trial)を適用します。
+再取得中は前回の記録であることを明示して表示を残し、同じ記録が残れば選択した詳細も維持します。
+再取得に失敗した場合は前回の表示を消します。画面を閉じる・隠す際は取消しと読取終了を待ち、記録を破棄します。
 保存先の対応が変わるなど安全に確認できない場合は停止し、別の記録へ切り替えません。
 同じ Codex から開き直すと再試行できます。単独起動の `--activity-current` と
 `--kae-binary`・`--activity-demo`・`--render`・`--render-view`・`--summary-helper` は併用できません。

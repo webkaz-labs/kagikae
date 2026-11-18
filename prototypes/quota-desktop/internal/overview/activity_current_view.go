@@ -12,9 +12,11 @@ import (
 func (a *ActivityPreview) currentContextView(c *ui.Context) {
 	t := c.Theme()
 	description := a.text("Project and theme have not been obtained. Work content is not inferred.", "PJ・テーマの情報は未取得です。作業内容は推測しません。")
-	ui.Row(c).FillWidth().Padding(3, 6).Gap(5).Children(func() {
+	ui.Row(c).FillWidth().Wrap().Padding(3, 6).Gap(5).Children(func() {
 		ui.Icon(c, actionIcons["folder"]).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
 		ui.Text(c, a.text("Project and theme not obtained", "PJ・テーマ未取得")).FontSize(t.Rem(.73)).TextColor(t.TextMuted).Tooltip(description).Description(description)
+		ui.Text(c, "·").FontSize(t.Rem(.73)).TextColor(t.TextMuted).AccessHidden(true)
+		ui.Text(c, a.text("Login and work outcomes unknown", "ログイン・作業結果は不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 	})
 }
 
@@ -34,7 +36,7 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 	}
 	if p.Availability == activity.Unavailable || !hasRecords {
 		if locationLabel != "" {
-			ui.Text(c, locationLabel).FillWidth().MinWidth(0).SingleLine().FontSize(t.Rem(1.07)).Bold()
+			ui.Text(c, locationLabel).FillWidth().MinWidth(0).SingleLine().Tooltip(locationLabel).FontSize(t.Rem(1.07)).Bold()
 		}
 		ui.Text(c, a.summary(p)).FontSize(t.Rem(.81)).Role(ui.RoleStatus)
 		for _, row := range p.Rows {
@@ -66,12 +68,12 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 					ui.Text(c, indicator).AccessHidden(true)
 				})
 				if locationLabel != "" {
-					ui.Text(c, locationLabel).FillWidth().MinWidth(0).SingleLine().FontSize(t.Rem(1.07)).Bold()
+					ui.Text(c, locationLabel).FillWidth().MinWidth(0).SingleLine().Tooltip(locationLabel).FontSize(t.Rem(1.07)).Bold()
 				} else {
 					ui.Text(c, a.text("Records with unspecified content", "内容未特定の記録")).FontSize(t.Rem(1.07)).Bold()
 				}
 				ui.Text(c, a.summary(p)).FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)
-				ui.Text(c, a.text("Work boundaries, purpose and outcomes are unknown.", "作業の区切り・目的・結果は不明です。")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				ui.Text(c, a.text("Work boundaries and purpose unknown", "作業の区切り・目的は不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			})
 		})
 		if a.expanded[ref] {

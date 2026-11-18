@@ -41,7 +41,7 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					actionButton(c.Key("activity-overview"), "back", a.text("Return to overview", "概要に戻る"), false).OnClick(a.ReturnOverview)
 				}
 				if a.current != nil {
-					ui.Text(c, a.text("Current Codex · operation records", "現在のCodex・操作の記録")).Bold().Grow(1).FontSize(t.Rem(.94))
+					ui.Text(c, a.text("Current Codex", "現在のCodex")).Bold().Grow(1).FontSize(t.Rem(.94))
 					actionButton(c.Key("activity-refresh"), "refresh", a.text("Refresh", "再取得"), true).FocusBind(&a.focusTarget, "activity-refresh").Disabled(a.current.loading || a.closed).OnClick(a.RefreshCurrent)
 				} else {
 					ui.Text(c, a.text("Activity preview / Fictional data", "タイムライン試作・架空データ")).Bold().Grow(1).FontSize(t.Rem(.94))
@@ -49,11 +49,14 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				}
 			})
 			if a.current != nil {
-				ui.Text(c, a.text("Source: current Codex saved records", "取得元: 現在のCodexの保存された記録")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				source := a.text("Saved records from the app's launching Codex session", "アプリを起動した Codex セッションの保存記録")
 				if a.ReturnOverview != nil {
-					ui.Text(c, a.text("Launching Codex session; selected account association unverified", "このアプリの起動元 Codex の記録・選択アカウントとの対応は未確認")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+					source += a.text(" · Selected account link unverified", "・選択アカウントとの対応は未確認")
 				}
-				ui.Text(c, a.currentStatus()).FontSize(t.Rem(.73)).Role(ui.RoleStatus)
+				ui.Text(c, source).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				if a.current.loading || a.selected != nil || len(a.projections) == 0 || a.projections[0].Availability == activity.Unavailable {
+					ui.Text(c, a.currentStatus()).FillWidth().FontSize(t.Rem(.73)).Role(ui.RoleStatus)
+				}
 			} else {
 				ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 					ui.Text(c, a.countLabel()).Grow(1).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
@@ -87,11 +90,10 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				}
 			})
 		})
-		footer := a.text("Observed times are labelled. Reports do not verify results.", "取得時刻には「観測」を表示。報告と結果は区別します。")
-		if a.current != nil {
-			footer = a.text("Intermediate source trial · record time ≠ execution time · login and outcomes unknown", "取得元の中間試行・記録時刻と実行時刻は別・ログインと結果は不明")
+		if a.current == nil {
+			footer := a.text("Observed times are labelled. Reports do not verify results.", "取得時刻には「観測」を表示。報告と結果は区別します。")
+			ui.Text(c, footer).Padding(8, 12).FontSize(t.Rem(.67)).TextColor(t.TextMuted)
 		}
-		ui.Text(c, footer).Padding(8, 12).FontSize(t.Rem(.67)).TextColor(t.TextMuted)
 	})
 }
 
@@ -185,13 +187,19 @@ func (a *ActivityPreview) actionView(c *ui.Context, session activity.Session, ro
 	if a.current != nil && row.Kind == activity.Gap {
 		label = a.rowLabel(row)
 	}
-	ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(label).Description(a.text("Open recorded metadata", "記録の詳細を開く")).FocusBind(&a.focusTarget, key).OnClick(func() {
-		a.selectActivitySession(session.Ref)
-		a.selected = &activitySelection{Session: session, Row: row}
-		a.detailScroll = ui.ScrollState{}
-		a.returnFocus = key
-		a.focusTarget = "activity-back"
-	}).Children(func() {
+	var click func()
+	if a.current != nil {
+		click = a.currentRowClick(key)
+	} else {
+		click = func() {
+			a.selectActivitySession(session.Ref)
+			a.selected = &activitySelection{Session: session, Row: row}
+			a.detailScroll = ui.ScrollState{}
+			a.returnFocus = key
+			a.focusTarget = "activity-back"
+		}
+	}
+	ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(label).Description(a.text("Open recorded metadata", "記録の詳細を開く")).FocusBind(&a.focusTarget, key).OnClick(click).Children(func() {
 		if a.current != nil && row.Kind == activity.Gap {
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 				ui.Text(c, a.timeLabel(row)).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
@@ -234,7 +242,10 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 func (a *ActivityPreview) currentMetadataView(c *ui.Context) {
 	t := c.Theme()
 	actionButton(c.Key("activity-back"), "back", a.text("Back", "戻る"), true).FocusBind(&a.focusTarget, "activity-back").OnClick(a.back)
-	row := a.selected.Row
+	_, row, ok := a.currentRow(a.selected.CurrentKey)
+	if !ok {
+		return
+	}
 	ui.Text(c, a.text("Saved record details", "保存された記録の詳細")).Bold()
 	if directory := a.current.workingDirectory; directory != "" {
 		ui.Text(c, a.text("Working directory: ", "作業ディレクトリ: ")+directory).FillWidth().FontSize(t.Rem(.82))
@@ -248,4 +259,5 @@ func (a *ActivityPreview) currentMetadataView(c *ui.Context) {
 	}
 	ui.Text(c, a.text("Observed at: ", "観測時刻: ")+row.ObservedAt.Format("2006-01-02T15:04:05Z07:00")).FontSize(t.Rem(.73))
 	ui.Text(c, a.text("Actual login and command outcome: unknown", "実際のログインとコマンドの結果: 不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+	ui.Text(c, a.text("Source trial · execution times unknown", "取得元の試行・実行時刻は不明")).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 }

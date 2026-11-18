@@ -17,7 +17,7 @@ func currentStructureFixture(count int) *ActivityPreview {
 	result.Batch.Events = nil
 	for index := 0; index < count; index++ {
 		event := template
-		event.ID = fmt.Sprintf("synthetic-%d", index)
+		event.ID = fmt.Sprintf("record-%x", index)
 		event.Label = "other"
 		event.Kind = activity.ToolRequest
 		if index%2 == 1 {
@@ -37,7 +37,7 @@ func currentStructureFixture(count int) *ActivityPreview {
 func TestCurrentStructureCollapsedRecordsStayUnspecified(t *testing.T) {
 	a := currentStructureFixture(80)
 	tt := ui.NewTester(a.View, 450, 500)
-	for _, text := range []string{"PJ・テーマ未取得", "内容未特定の記録", "ツールの記録 80 件", "観測の欠落", "作業の区切り・目的・結果は不明です。"} {
+	for _, text := range []string{"PJ・テーマ未取得", "ログイン・作業結果は不明", "内容未特定の記録", "ツールの記録 80 件", "観測の欠落", "作業の区切り・目的は不明"} {
 		if !tt.HasText(text) {
 			t.Fatal("required unknown or coverage state missing", text)
 		}
@@ -172,7 +172,7 @@ func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
 					a.text("Project and theme not obtained", "PJ・テーマ未取得"),
 					a.summary(a.projections[0]),
 					a.text("Observation gap", "観測の欠落"),
-					a.text("Launching Codex session; selected account association unverified", "このアプリの起動元 Codex の記録・選択アカウントとの対応は未確認"),
+					a.text("Saved records from the app's launching Codex session · Selected account link unverified", "アプリを起動した Codex セッションの保存記録・選択アカウントとの対応は未確認"),
 				} {
 					if !tt.HasText(label) {
 						t.Fatal("unknown context or approved evidence missing", label)
@@ -191,7 +191,7 @@ func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
 					t.Fatal("neutral records reached model descriptors")
 				}
 				if count > 0 {
-					if !tt.HasText(a.text("Work boundaries, purpose and outcomes are unknown.", "作業の区切り・目的・結果は不明です。")) {
+					if !tt.HasText(a.text("Work boundaries and purpose unknown", "作業の区切り・目的は不明")) {
 						t.Fatal("unknown work semantics missing")
 					}
 					open := a.text("Current session / Show records", "現在のセッション / 記録を開く")

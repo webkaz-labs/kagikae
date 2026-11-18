@@ -245,7 +245,7 @@ func TestHerdrSessionViews(t *testing.T) {
 					})
 				}
 				tt := ui.NewTesterWith(view, width, 2400, ui.TesterOptions{Dark: dark})
-				for _, text := range []string{a.text("sessionsSource:herdr"), a.text("herdrSessionsScopeShort"), a.text("herdrStatus") + ": blocked", a.text("observed") + ": " + testNow.Format(time.RFC3339Nano)} {
+				for _, text := range []string{a.text("sessionsSource:herdr"), a.text("herdrSessionsScopeShort"), a.text("herdrStatus") + ": blocked", a.text("observed") + " " + testNow.Local().Format("01/02 15:04")} {
 					if !tt.HasText(text) {
 						t.Fatal("missing source-specific Herdr label", text)
 					}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -103,6 +104,10 @@ func TestHerdrSessionActivityKeepsDistinctReportedLocations(t *testing.T) {
 			a.openSessionActivity(a.sessionDetail, a.herdrSessions, a.sessionActivityGeneration)
 			receiveUpdate(t, updates)()
 			tt := ui.NewTester(a.ManagementView, 560, 650)
+			at := a.herdrSessions.ObservedAt.Local()
+			if node, ok := tt.AccessByRole(ui.RoleGroup, "Observed "+at.Format("01/02 15:04")); !ok || node.Description != "Observed "+at.Format(time.RFC3339Nano) {
+				t.Fatal("embedded observation time lost its accessible timestamp", node)
+			}
 			const herdrLocation = "Herdr-reported directory: side-project"
 			if shown := tt.HasText(herdrLocation); shown != (savedDirectory != "/code/side-project") {
 				t.Fatal("location visibility did not reflect full-path equality")

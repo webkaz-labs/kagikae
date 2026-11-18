@@ -48,7 +48,7 @@ func TestManagedSessionDetailUsesThreadAndRestoresRow(t *testing.T) {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
-		for _, label := range []string{"Thread ID: " + tc.thread, "Session-tree ID: shared-tree", "side-project", "Real-home managed server", tc.status, "Observed: " + testNow.Format(time.RFC3339Nano), "Saved activity unavailable", "Work theme unavailable"} {
+		for _, label := range []string{"Thread ID: " + tc.thread, "Session-tree ID: shared-tree", "side-project", "Real-home managed server", tc.status, "Observed " + testNow.Local().Format("01/02 15:04"), "Saved activity unavailable", "Work theme unavailable"} {
 			if !tt.HasText(label) {
 				t.Error("missing detail evidence", label)
 			}

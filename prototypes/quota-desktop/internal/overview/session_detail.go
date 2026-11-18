@@ -146,10 +146,7 @@ func (a *App) sessionActivityView(c *ui.Context, row observedSession, preview *A
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Padding(t.Space(2), t.Space(4)).Children(func() {
 		ui.Text(c, a.sessionStatusLabel(row)).Bold().FontSize(t.Rem(.85))
-		observed := a.text("observed") + " "
-		fullTime := observed + row.observed.Local().Format(time.RFC3339Nano)
-		ui.Text(c, observed+row.observed.Local().Format("01/02 15:04")).FontSize(t.Rem(.78)).TextColor(t.TextMuted).
-			Tooltip(fullTime).Description(fullTime)
+		a.sessionObservedView(c, row.observed, row.stale)
 		if row.cwd != nil && *row.cwd != preview.current.workingDirectory {
 			location := a.text("herdrSessionCWD") + ": "
 			fullPath := location + *row.cwd
@@ -169,8 +166,8 @@ func (a *App) sessionObservationView(c *ui.Context, row observedSession) {
 	if row.id.threadID == "" {
 		source = sessionSourceHerdr
 	}
-	ui.Text(c, a.text("sessionsSource:"+source)).FillWidth().TextColor(c.Theme().TextMuted)
 	a.sessionStatusView(c, row)
+	ui.Text(c, a.text("sessionsSource:"+source)).FillWidth().FontSize(c.Theme().Rem(.85)).TextColor(c.Theme().TextMuted)
 	a.sessionObservedView(c, row.observed, row.stale)
 }
 

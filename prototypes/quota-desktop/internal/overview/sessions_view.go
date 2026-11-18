@@ -25,7 +25,7 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 				a.Manage()
 			}
 		})
-		ui.Text(c, a.text("observed")+" "+a.sessions.ObservedAt.Local().Format(time.RFC3339)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		a.sessionObservedTime(c, a.sessions.ObservedAt)
 	})
 	shown := 0
 	for _, row := range a.sessions.Sessions {
@@ -259,5 +259,16 @@ func (a *App) sessionObservedView(c *ui.Context, observedAt time.Time, stale boo
 	if stale {
 		ui.Text(c, a.text("sessionsStale")).FillWidth().TextColor(t.Warning)
 	}
-	ui.Text(c, a.text("observed")+": "+observedAt.Format(time.RFC3339Nano)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	a.sessionObservedTime(c, observedAt)
+}
+
+func (a *App) sessionObservedTime(c *ui.Context, at time.Time) {
+	t := c.Theme()
+	label := a.text("observed") + " "
+	local := at.Local()
+	full := label + local.Format(time.RFC3339Nano)
+	short := label + local.Format("01/02 15:04")
+	ui.Box(c).Role(ui.RoleGroup).Label(short).Tooltip(full).Children(func() {
+		ui.Text(c, short).FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
+	})
 }

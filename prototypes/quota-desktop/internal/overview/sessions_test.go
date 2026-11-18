@@ -256,8 +256,10 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	receiveUpdate(t, updates)()
 	panel := ui.NewTester(a.View, 360, 500)
 	label := fmt.Sprintf(a.text("sessionWaitSummary"), 2)
-	if !panel.HasText(a.text("observed") + " " + observedAt.Local().Format(time.RFC3339)) {
-		t.Fatal("compact wait summary omitted observation time")
+	shortTime := a.text("observed") + " " + observedAt.Local().Format("01/02 15:04")
+	exactTime := a.text("observed") + " " + observedAt.Local().Format(time.RFC3339Nano)
+	if node, ok := panel.Access(shortTime); !ok || node.Description != exactTime {
+		t.Fatalf("compact wait summary omitted observation time: %v %+v, want %q", ok, node, exactTime)
 	}
 	firstID, firstVisible := panel.Find("thread-main")
 	secondID, secondVisible := panel.Find("thread-side")
@@ -292,7 +294,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	a.RestoreManagementFocus()
 	panel.Frame()
 	management.Frame()
-	if panel.HasText(label) || !panel.Focused(a.text("sessionsAction")) || !management.HasText(a.text("sessionsStale")) || management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText(sessionsObservedAt) {
+	if node, ok := management.Access(shortTime); !ok || node.Description != exactTime || panel.HasText(label) || !panel.Focused(a.text("sessionsAction")) || !management.HasText(a.text("sessionsStale")) || management.HasText(a.text("sessionFlag:waiting_on_approval")) {
 		t.Fatal("expiry hid the observation time or presented a historical wait as current")
 	}
 }

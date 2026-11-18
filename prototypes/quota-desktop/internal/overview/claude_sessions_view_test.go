@@ -74,7 +74,12 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	}
 	assertObservation := func() {
 		t.Helper()
-		for _, label := range []string{"管理", "/code/side-project", "待機中（プロセスの報告）", "取得元の候補 · claude agents --json", "観測時刻: " + demoClaudeSessionView().ObservedAt.Local().Format(time.RFC3339Nano)} {
+		at := demoClaudeSessionView().ObservedAt.Local()
+		short := "観測時刻 " + at.Format("01/02 15:04")
+		if node, ok := tt.AccessByRole(ui.RoleGroup, short); !ok || node.Description != "観測時刻 "+at.Format(time.RFC3339Nano) {
+			t.Fatal("timeline lost exact observation time", node)
+		}
+		for _, label := range []string{"管理", "/code/side-project", "待機中（プロセスの報告）", "取得元の候補 · claude agents --json", short} {
 			if !tt.HasText(label) {
 				t.Errorf("timeline lost the selected session context %q", label)
 			}

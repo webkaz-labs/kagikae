@@ -565,9 +565,12 @@ and stopped with helper SIGABRT
 not executed. The macOS crash report matches the helper's Mach-O UUID and test
 time. Its stack places the abort in dyld shared-cache initialization, before
 the helper entry point. The active cache resolved outside the profile's
-declared cache roots. The cause of the abort remains unknown, including whether
-the cache-root mismatch contributed. This result establishes neither
-confinement nor session coverage, freshness or authentication.
+declared cache roots. A kernel-log query for the helper's PID and the matching
+crash interval later found denials for metadata reads, sysctl reads and
+`file-read-data` on `/`. None identified an exact shared-cache file. The cause
+of the abort remains unknown, including whether the cache-root mismatch
+contributed. This result establishes neither confinement nor session coverage,
+freshness or authentication.
 
 ## codex resident processes — local acceptance (2026-10-06)
 

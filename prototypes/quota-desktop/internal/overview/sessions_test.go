@@ -505,9 +505,11 @@ func TestSessionManagementViews(t *testing.T) {
 						t.Fatal("management session evidence missing", text)
 					}
 				}
-				button, ok := tt.Access(a.text("sessionsRead"))
-				if !ok || button.Bounds.X < 0 || button.Bounds.X+button.Bounds.W > float32(width)+1 {
-					t.Fatal("manual session action overflowed narrow management", button.Bounds)
+				for _, key := range []string{"sessionsSource:managed_server", "sessionsSource:herdr", "sessionsRead"} {
+					button, ok := tt.AccessByRole(ui.RoleButton, a.text(key))
+					if !ok || !button.Focusable || button.Checked != (key == "sessionsSource:managed_server") || button.Bounds.X < 0 || button.Bounds.X+button.Bounds.W > float32(width)+1 {
+						t.Fatalf("%s is not a visible session control with the expected selection: %+v", key, button)
+					}
 				}
 				writeTestPNG(t, os.Getenv("KAE_SESSIONS_RENDER_DIR"), fmt.Sprintf("sessions-ja%v-dark%v-%d", japanese, dark, width), tt.Image())
 				if err := tt.Click("a-second-long-directory-name / read-thread-"); err != nil {

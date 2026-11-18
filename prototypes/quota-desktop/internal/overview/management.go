@@ -217,13 +217,14 @@ func (a *App) ManagementView(c *ui.Context) {
 			for _, section := range []struct {
 				id    managementSection
 				label string
+				icon  string
 			}{
-				{managementAccount, "managementAccount"},
-				{managementTool, "managementTool"},
-				{managementProject, "managementProject"},
-				{managementApp, "managementApp"},
+				{managementAccount, "managementAccount", "manage"},
+				{managementTool, "managementTool", "sessions"},
+				{managementProject, "managementProject", "folder"},
+				{managementApp, "managementApp", "settings"},
 			} {
-				ui.Button(c.Key(section.label), a.text(section.label)).FocusBind(&a.managementFocusTarget, section.label).Selected(a.managementSection == section.id).OnClick(func() {
+				managementChoice(c.Key(section.label), a.text(section.label), section.icon, a.managementSection == section.id, false).FocusBind(&a.managementFocusTarget, section.label).OnClick(func() {
 					if a.managementSection != section.id {
 						a.setManagementSection(section.id)
 					}

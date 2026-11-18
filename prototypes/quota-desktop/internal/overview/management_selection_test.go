@@ -233,6 +233,12 @@ func TestManagementNavigationViews(t *testing.T) {
 						height = 500
 					}
 					tt := ui.NewTesterWith(a.ManagementView, width, height, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true, ReduceMotion: true}})
+					for _, key := range []string{"managementAccount", "managementTool", "managementProject", "managementApp"} {
+						tab, ok := tt.AccessByRole(ui.RoleButton, a.text(key))
+						if !ok || !tab.Focusable || tab.Checked != (key == "managementProject") || tab.Bounds.X < 0 || tab.Bounds.X+tab.Bounds.W > float32(width) {
+							t.Fatalf("%s is not a visible management choice with the expected selection: %+v", key, tab)
+						}
+					}
 					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), name+"-top", tt.Image())
 					openManagementTab(t, tt, a, "managementApp")
 					location, ok := tt.Find(a.text("settingsLocation"))

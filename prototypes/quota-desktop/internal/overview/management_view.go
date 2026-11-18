@@ -9,12 +9,38 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func managementChoice(c *ui.Context, label, icon string, selected, disabled bool) ui.Element {
+	t := c.Theme()
+	button := ui.ButtonBase(c).Label(label).AccessSelected(selected).Disabled(disabled).
+		Padding(t.Space(1.5)).Radius(t.Radius).TextColor(t.TextMuted)
+	if selected || (!disabled && button.Hovered()) {
+		button.Background(t.SurfaceHover).TextColor(t.Text)
+	}
+	return button.Children(func() {
+		ui.Row(c).Gap(t.Space(1)).Children(func() {
+			if !providerMark(c, icon, 14) {
+				ui.Icon(c, actionIcons[icon]).Size(14, 14).AccessHidden(true)
+			}
+			ui.Text(c, label).FontSize(t.Rem(.9)).SingleLine()
+		})
+		if selected {
+			indicator := t.Accent
+			if c.Preferences().HighContrast {
+				indicator = t.Text
+			}
+			ui.Box(c).Absolute().Left(t.Space(1.5)).Right(t.Space(1.5)).Bottom(0).
+				Height(2).Radius(1).Background(indicator).AccessHidden(true)
+		}
+	})
+}
+
 func (a *App) managementToolPicker(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
 		for _, tool := range []string{"claude", "codex"} {
 			key := "management-tool:" + tool
-			ui.Button(c.Key(key), tool).FocusBind(&a.managementFocusTarget, key).Selected(a.managementTool() == tool).OnClick(func() { a.setManagementTool(tool) })
+			managementChoice(c.Key(key), tool, tool, a.managementTool() == tool, false).
+				FocusBind(&a.managementFocusTarget, key).OnClick(func() { a.setManagementTool(tool) })
 		}
 	})
 }

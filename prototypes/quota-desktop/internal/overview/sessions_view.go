@@ -55,9 +55,11 @@ func (a *App) sessionsView(c *ui.Context) {
 		ui.Text(c, a.text("sessionsTitle")).Bold()
 	})
 	ui.Text(c, a.text("sessionsSource")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-		for _, source := range []string{sessionSourceManaged, sessionSourceHerdr} {
-			ui.Button(c.Key("sessions-source:"+source), a.text("sessionsSource:"+source)).Selected(a.sessionSource == source).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.setSessionSource(source) })
+	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
+		for _, option := range []struct{ source, icon string }{{sessionSourceManaged, "manage"}, {sessionSourceHerdr, "sessions"}} {
+			key := "sessions-source:" + option.source
+			managementChoice(c.Key(key), a.text("sessionsSource:"+option.source), option.icon, a.sessionSource == option.source, a.switchApplying || a.collectionBusy).
+				OnClick(func() { a.setSessionSource(option.source) })
 		}
 	})
 	scope, connection := "sessionsScope", "sessionsConnection"

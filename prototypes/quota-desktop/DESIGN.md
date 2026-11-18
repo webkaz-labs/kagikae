@@ -345,7 +345,9 @@ source uses fixed `kae sessions codex --json`. Opening the window, selecting an 
 changing the project, reading other management information and quota ticks do not
 invoke it. Disable concurrent session reads and reads during switch Apply or
 collection drain. Initialization may cause upstream network access or login
-reload/refresh; show that notice before the action. The CLI owns the socket,
+reload/refresh; show that notice immediately before the action. Keep the
+source scope concise beside the selector. Put the full provenance and limits
+in a disclosure after the results. The CLI owns the socket,
 protocol and resource checks in [Existing Codex session observation](../../docs/SECURITY.md#existing-codex-session-observation).
 The scope is one real-home managed server, excluding standalone terminal and
 embedded desktop servers. Current recorded selection is separate from these
@@ -418,8 +420,11 @@ Codex filter as the initial tool when available. Present the session list before
 tool locations. Select a Codex row to inspect its work location and observation
 in the same management window. The fictional Claude activity keeps the chosen
 row's location, process observation and its source above both activity tabs.
-Back and Escape restore the list scroll and row
-focus. Returning to the overview restores the previous filter, account and
+Keep the observed location and the saved-activity action together above the
+detailed identifiers. Within the embedded history, Back and Escape go from a
+record's details to its activity row, then from the activity list to the session
+details. Returning to sessions restores the list scroll and row focus.
+Returning to the overview restores the previous filter, account and
 opening control, or the Sessions action when a wait expires. A settled wait
 observation keeps its expiry when the management window is hidden. Navigation
 does not request session data. Overview activation retains its cached-account

@@ -81,7 +81,8 @@ server on each launch. Selecting a source performs no read. The separate manual
 session action runs `kae sessions codex --json` for the managed source. It observes
 only the existing real-home managed server; it does not start a server or resume/send input to a thread. Initialization
 can cause Codex-side network access and stored-login reload/refresh, as the notice
-before the action explains. Opening windows, ordinary management reads and quota
+before the action explains. **Source details** below the results explains the
+full scope and interpretation of the selected source. Opening windows, ordinary management reads and quota
 collection do not request sessions. The supplied CLI must support this command.
 
 Choose **Herdr caller pane** for the separate fixed
@@ -111,7 +112,8 @@ state, timestamp and full identifiers in the same window. Back or Escape returns
 to the row. On macOS, a validated Herdr row matching the app's launching Codex
 session can open that caller's saved work records in the same window. Opening
 records is a separate action. The Herdr status stays visible if the saved file
-cannot be verified. Back returns to the session detail. The separate current-caller
+cannot be verified. Back and Escape return one level at a time, from a saved
+record's details to the activity list, then to the session detail. The separate current-caller
 action is also available from the overview.
 
 ## CLI connection and collection
@@ -487,7 +489,9 @@ native版を先に更新するか、CLIと同時に更新してください。
 Codex のセッション行を開くと、作業場所・取得元・観測時の状態・観測時刻・識別子を同じ画面で確認できます。
 「セッション一覧に戻る」または Escape で元の行に戻ります。macOS では、Herdr の行がアプリを起動した
 Codex セッションと一致すると、そのセッションの保存された作業記録を同じウィンドウで開けます。
-保存ファイルを照合できない場合も、Herdr が観測した状態は残ります。戻る操作でセッション詳細に戻れます。
+保存ファイルを照合できない場合も、Herdr が観測した状態は残ります。「戻る」と Escape は一段ずつ戻ります。
+記録の詳細から作業記録の一覧へ、一覧からセッション詳細へ戻れます。
+取得ボタンの直前に接続時の注意を表示し、取得範囲や観測状態の説明は一覧の下にある「取得元の詳細」で確認できます。
 起動元を対象にした「現在の Codex の記録」は、概要から引き続き開けます。
 作業先なしでも共通の一覧は取得できます。ツールの場所には作業先の絶対パスと明示的な再取得が必要です。
 CLI の固定一覧は件数と取得状態を残して閉じています。デモでは作業先の概要を表示します。

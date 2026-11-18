@@ -85,9 +85,11 @@ Acceptance checks:
   not a directory binding or evidence of a running session's login. Watch
   snapshots distinguish the shared recorded selection from global isolated
   selection; unknown selection/mode stays explicitly unknown.
-- Expanding an account adds source and reading age without repeating large usage
-  meters. The management action opens a normal window for the selected account,
-  global recorded selection, directory bindings, tool places and kae locations.
+- A chevron and the account button's accessibility state indicate whether its
+  details are open. Group the source, reading age and stale label in a wrapping
+  row above the detail fields. The management action opens a normal window for
+  the selected account, global recorded selection, directory bindings, tool
+  places and kae locations.
   Recorded global selection and a directory's binding stay distinct.
 - Authentication badges consume the CLI's snapshot `credential`/`relogin_by`
   classification. Missing classification means unknown; it does not establish

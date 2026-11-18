@@ -100,7 +100,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        completion zsh)" (or bash) defines
   kae status [-f] [--json]             status report (alias: kae s);
                                        -f/--full on status, accounts and ls adds
-                                       the Identity and Driver columns
+                                       Identity and Driver, absolute reset times
+                                       and reading ages
   kae preservation list [--json]       list preserved credential records
   kae preservation restore <id>        restore to the original credential store
   kae preservation rm <id>             delete a preserved record with confirmation
@@ -195,7 +196,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        kae のシェル関数が必要
   kae status [-f] [--json]             状態の報告（別名: kae s）。status、
                                        accounts、ls の -f/--full は識別子と
-                                       ドライバーの列を追加
+                                       ドライバーの列、リセット日時、記録の経過を追加
   kae preservation list [--json]       保全記録の一覧
   kae preservation restore <id>        元の認証ストアへ復元
   kae preservation rm <id>             確認のうえ保全記録を削除

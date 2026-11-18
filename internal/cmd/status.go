@@ -535,7 +535,11 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 	for _, item := range items {
 		usage := item.Usage
 		if usage == nil || len(usage.Windows) == 0 {
-			rows = append(rows, []string{item.Tool, item.Account, "-", dim(l10n.Sprintf("no reading"), color), "-", ""})
+			row := []string{item.Tool, item.Account, "-", dim(l10n.Sprintf("no reading"), color), "-"}
+			if full {
+				row = append(row, "-")
+			}
+			rows = append(rows, append(row, ""))
 			continue
 		}
 		age := ""
@@ -550,17 +554,33 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			case usagelimit.LevelHigh:
 				status = constants.StatusWarn
 			}
-			rows = append(rows, []string{
-				item.Tool, item.Account, part.Label, paint(status, part.Percent, color),
-				dim(orDash(part.Reset), color), age,
-			})
+			row := []string{item.Tool, item.Account, part.Label, paint(status, part.Percent, color), dim(orDash(part.Reset), color)}
+			if full {
+				row = append(row, dim(subscriptionResetAt(part.ResetsAt), color))
+			}
+			rows = append(rows, append(row, age))
 			age = ""
 		}
 	}
-	printTable([]string{
-		columnHeader(colTool), columnHeader(colAccount), l10n.Sprintf("Window"),
-		l10n.Sprintf("Used"), l10n.Sprintf("Reset in"), l10n.Sprintf("Reading age"),
-	}, rows, color)
+	header := []string{columnHeader(colTool), columnHeader(colAccount), l10n.Sprintf("Window"), l10n.Sprintf("Used"), l10n.Sprintf("Reset in")}
+	if full {
+		header = append(header, l10n.Sprintf("Reset at"))
+	}
+	header = append(header, l10n.Sprintf("Reading age"))
+	printTable(header, rows, color)
+}
+
+// subscriptionResetAt presents the deadline in the user's local calendar.
+func subscriptionResetAt(reset time.Time) string {
+	if reset.IsZero() {
+		return "-"
+	}
+	local := reset.In(time.Local)
+	weekdays := [...]string{
+		l10n.Sprintf("Sun"), l10n.Sprintf("Mon"), l10n.Sprintf("Tue"),
+		l10n.Sprintf("Wed"), l10n.Sprintf("Thu"), l10n.Sprintf("Fri"), l10n.Sprintf("Sat"),
+	}
+	return local.Format("2006-01-02") + " " + weekdays[local.Weekday()] + " " + local.Format("15:04 -07:00")
 }
 
 // activeMark is the "*" of an Active or Current column.

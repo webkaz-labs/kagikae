@@ -32,7 +32,7 @@ var jaFlags = map[string]string{
 	"do not restart codex's managed daemon when it is not using the account the command leaves live; warn instead": "codex の管理デーモンがコマンドの後に有効なアカウントを使っていなくても再起動せず、警告だけを表示",
 
 	// Account tables (status, accounts, ls).
-	"show every column of the account tables, Identity and Driver included": "アカウント表の全列を表示（識別子とドライバーを含む）",
+	"show all account columns (Identity, Driver), absolute reset times and reading ages": "アカウント表の全列（識別子、ドライバー）、リセット日時、記録の経過を表示",
 	"alias for --full": "--full の別名",
 
 	// Places (ls, open, cd).

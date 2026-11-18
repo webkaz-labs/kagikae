@@ -120,6 +120,7 @@ func TestLsAndStatusShowLocalUsage(t *testing.T) {
 // observed_at with nanoseconds) older than ten minutes shows its age with or
 // without --full, and --json is byte-identical with and without it.
 func TestListingsShowTheRememberedReadingAge(t *testing.T) {
+	withLocalTimezone(t, time.UTC)
 	app, ctx := seedActiveClaudeMain(t)
 	// app.Now() is 2026-06-11T01:23:45Z. The report truncates observed_at to
 	// seconds, so the reading is 22h13m30s old; the five-hour window has
@@ -157,7 +158,7 @@ func TestListingsShowTheRememberedReadingAge(t *testing.T) {
 		}
 		code, out = captureStdout(t, func() int { return run(text(true)) })
 		mustExit(t, constants.ExitOK, code, out)
-		if !strings.Contains(strings.Join(strings.Fields(out), " "), aged) || strings.Count(out, " ago") != 1 || strings.Contains(out, "5h ") {
+		if !strings.Contains(strings.Join(strings.Fields(out), " "), "claude main 7d 23% 4d8h 2026-06-15 Mon 10:00 +00:00 22h13m ago") || strings.Count(out, " ago") != 1 || strings.Contains(out, "5h ") || strings.Contains(out, "\x1b[") {
 			t.Fatalf("%s --full:\n%s", name, out)
 		}
 	}
@@ -178,7 +179,7 @@ func TestListingsShowTheRememberedReadingAge(t *testing.T) {
 	l10ntest.UseJapanese(t)
 	code, out := captureStdout(t, func() int { return runLs(ctx, app, text(true)) })
 	mustExit(t, constants.ExitOK, code, out)
-	if !strings.Contains(strings.Join(strings.Fields(out), " "), "claude main 7d 23% 4d8h 22h13m 前") {
+	if !strings.Contains(strings.Join(strings.Fields(out), " "), "claude main 7d 23% 4d8h 2026-06-15 月 10:00 +00:00 22h13m 前") {
 		t.Fatalf("ja ls --full:\n%s", out)
 	}
 }

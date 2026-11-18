@@ -328,7 +328,8 @@ const helpUsage = `Usage:
                                        completion zsh)" (or bash) defines
   kae status [-f] [--json]             status report (alias: kae s);
                                        -f/--full on status, accounts and ls adds
-                                       the Identity and Driver columns
+                                       Identity and Driver, absolute reset times
+                                       and reading ages
   kae preservation list [--json]       list preserved credential records
   kae preservation restore <id>        restore to the original credential store
   kae preservation rm <id>             delete a preserved record with confirmation

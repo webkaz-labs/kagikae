@@ -42,9 +42,9 @@ func registerNoRestartFlag(fs *flag.FlagSet, noRestart *bool) {
 }
 
 // registerFullFlag is --full and its -f short form, which status, accounts and
-// ls take for their account tables (printAccountTable).
+// ls take for account columns and subscription reading details.
 func registerFullFlag(fs *flag.FlagSet, full *bool) {
-	fs.BoolVar(full, "full", false, "show every column of the account tables, Identity and Driver included")
+	fs.BoolVar(full, "full", false, "show all account columns (Identity, Driver), absolute reset times and reading ages")
 	fs.BoolVar(full, "f", false, "alias for --full")
 }
 

@@ -17,6 +17,13 @@ func withTerminalColumns(t *testing.T, columns int) {
 	t.Cleanup(func() { terminalColumns = prev })
 }
 
+func withLocalTimezone(t *testing.T, zone *time.Location) {
+	t.Helper()
+	previous := time.Local
+	time.Local = zone
+	t.Cleanup(func() { time.Local = previous })
+}
+
 func TestPrintTableAlignsCellsByDisplayWidth(t *testing.T) {
 	withTerminalColumns(t, 0)
 	_, out := captureStdout(t, func() int {
@@ -144,17 +151,24 @@ func TestSubscriptionUsageSeparatesWindowsAndAgeAtListingWidths(t *testing.T) {
 }
 
 func TestSubscriptionUsageColorsPercentAndDimsResetAndAge(t *testing.T) {
+	withLocalTimezone(t, time.FixedZone("JST", 9*60*60))
 	withTerminalColumns(t, 0)
-	_, out := captureStdout(t, func() int {
-		printSubscriptionUsage(subscriptionUsageFixture(), limitCellNow, true, false)
-		return 0
-	})
-	for _, want := range []string{
-		"\x1b[32m16%\x1b[0m", "\x1b[33m95%\x1b[0m", "\x1b[31m100%\x1b[0m",
-		"\x1b[2m2h13m\x1b[0m", "\x1b[2m22h13m ago\x1b[0m", "\x1b[2mno reading\x1b[0m",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("missing %q:\n%s", want, out)
+	for _, full := range []bool{false, true} {
+		_, out := captureStdout(t, func() int {
+			printSubscriptionUsage(subscriptionUsageFixture(), limitCellNow, true, full)
+			return 0
+		})
+		want := []string{
+			"\x1b[32m16%\x1b[0m", "\x1b[33m95%\x1b[0m", "\x1b[31m100%\x1b[0m",
+			"\x1b[2m2h13m\x1b[0m", "\x1b[2m22h13m ago\x1b[0m", "\x1b[2mno reading\x1b[0m",
+		}
+		if full {
+			want = append(want, "\x1b[2m2026-09-29 Tue 21:13 +09:00\x1b[0m")
+		}
+		for _, fragment := range want {
+			if !strings.Contains(out, fragment) {
+				t.Errorf("full %t: missing %q:\n%s", full, fragment, out)
+			}
 		}
 	}
 }
@@ -190,6 +204,109 @@ func TestSubscriptionUsageShowsAgeOnlyForOldOrFullReadings(t *testing.T) {
 				}
 			} else if strings.Count(out, tc.want) != 1 {
 				t.Fatalf("expected age %q once:\n%s", tc.want, out)
+			}
+		})
+	}
+}
+
+func TestSubscriptionUsageFullShowsLocalDatesAtListingWidths(t *testing.T) {
+	withLocalTimezone(t, time.FixedZone("JST", 9*60*60))
+	for _, language := range []string{"en", "ja"} {
+		t.Run(language, func(t *testing.T) {
+			labels := []string{"Window", "Used", "Reset in", "Reset at", "Reading age"}
+			dates := []string{"2026-09-29 Tue 21:13 +09:00", "2026-10-02 Fri 23:00 +09:00"}
+			age, unknown := "22h13m ago", "no reading"
+			if language == "ja" {
+				l10ntest.UseJapanese(t)
+				labels = []string{"期間", "使用率", "リセットまで", "リセット日時", "記録の経過"}
+				dates = []string{"2026-09-29 火 21:13 +09:00", "2026-10-02 金 23:00 +09:00"}
+				age, unknown = "22h13m 前", "記録なし"
+			}
+			for _, longNames := range []bool{false, true} {
+				items := subscriptionUsageFixture()
+				if longNames {
+					items[0].Account, items[1].Account, items[2].Account = "main-subscription-personal", "side-subscription-personal", "alt-subscription-personal"
+				}
+				for _, columns := range []int{0, 80, 120} {
+					withTerminalColumns(t, columns)
+					_, out := captureStdout(t, func() int { printSubscriptionUsage(items, limitCellNow, false, true); return 0 })
+					want := []string{
+						"claude " + items[0].Account + " 5h 16% 2h13m " + dates[0] + " " + age,
+						"claude " + items[0].Account + " 7d 95% 3d4h " + dates[1],
+						"claude " + items[1].Account + " 90m 100% - -",
+						"codex " + items[2].Account + " - " + unknown + " - -",
+					}
+					lineCount := 6
+					if columns == 80 {
+						lineCount = 22
+						want = []string{
+							"claude " + items[0].Account + " " + labels[0] + " 5h " + labels[1] + " 16% " + labels[2] + " 2h13m " + labels[3] + " " + dates[0] + " " + labels[4] + " " + age,
+							"claude " + items[0].Account + " " + labels[0] + " 7d " + labels[1] + " 95% " + labels[2] + " 3d4h " + labels[3] + " " + dates[1],
+							"claude " + items[1].Account + " " + labels[0] + " 90m " + labels[1] + " 100% " + labels[2] + " - " + labels[3] + " -",
+							"codex " + items[2].Account + " " + labels[0] + " - " + labels[1] + " " + unknown + " " + labels[2] + " - " + labels[3] + " -",
+						}
+					}
+					normalized := strings.Join(strings.Fields(out), " ")
+					for _, row := range want {
+						if !strings.Contains(normalized, row) {
+							t.Errorf("width %d: missing %q:\n%s", columns, row, out)
+						}
+					}
+					lines := strings.Split(strings.TrimSpace(out), "\n")
+					if len(lines) != lineCount || strings.Count(out, age) != 1 || strings.Contains(out, "\x1b[") || strings.Contains(out, mainToken) || strings.Contains(out, sideToken) {
+						t.Fatalf("width %d: expected %d plain/redacted lines and one reading age:\n%s", columns, lineCount, out)
+					}
+					for _, line := range lines {
+						if columns > 0 && displayWidth(line) > columns {
+							t.Fatalf("width %d: line exceeds terminal: %q", columns, line)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSubscriptionUsageFullKeepsEachResetAcrossDSTAndYearBoundary(t *testing.T) {
+	withTerminalColumns(t, 120)
+	for _, tc := range []struct {
+		name, zone  string
+		now         time.Time
+		short, long time.Time
+		want        []string
+	}{
+		{
+			"future DST offset", "America/New_York", time.Date(2026, 10, 31, 23, 0, 0, 0, time.UTC),
+			time.Date(2026, 11, 1, 5, 13, 0, 0, time.UTC), time.Date(2026, 11, 1, 7, 13, 0, 0, time.UTC),
+			[]string{"claude main 5h 100% 6h13m 2026-11-01 Sun 01:13 -04:00 5m ago", "claude main 7d 100% 8h13m 2026-11-01 Sun 02:13 -05:00"},
+		},
+		{
+			"local year boundary", "Asia/Tokyo", time.Date(2026, 12, 31, 14, 0, 0, 0, time.UTC),
+			time.Date(2026, 12, 31, 16, 13, 0, 0, time.UTC), time.Date(2027, 1, 3, 18, 0, 0, 0, time.UTC),
+			[]string{"claude main 5h 100% 2h13m 2027-01-01 Fri 01:13 +09:00 5m ago", "claude main 7d 100% 3d4h 2027-01-04 Mon 03:00 +09:00"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			zone, err := time.LoadLocation(tc.zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			withLocalTimezone(t, zone)
+			items := subscriptionUsageFixture()[:1]
+			items[0].Usage.ObservedAt = tc.now.Add(-5 * time.Minute).Format(time.RFC3339)
+			items[0].Usage.Windows = []usagelimit.Window{
+				{ID: constants.UsageWindowSevenDay, UsedPercent: 100, ResetsAt: tc.long},
+				{ID: constants.UsageWindowFiveHour, UsedPercent: 100, ResetsAt: tc.short},
+			}
+			_, out := captureStdout(t, func() int { printSubscriptionUsage(items, tc.now, false, true); return 0 })
+			lines := strings.Split(strings.TrimSpace(out), "\n")
+			if len(lines) != 4 {
+				t.Fatalf("expected two independent windows:\n%s", out)
+			}
+			for i, want := range tc.want {
+				if got := strings.Join(strings.Fields(lines[i+2]), " "); got != want {
+					t.Errorf("row %d = %q, want %q", i, got, want)
+				}
 			}
 		})
 	}

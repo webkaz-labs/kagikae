@@ -49,6 +49,10 @@ func TestFormatAtShowsTheTimeLeftUntilEachReset(t *testing.T) {
 	if got, want := FormatAt(windows, time.Time{}), "5h 16% · 7d 95% · window_60 1%"; got != want {
 		t.Fatalf("FormatAt without now = %q, want %q", got, want)
 	}
+	parts := Parts(windows, now)
+	if len(parts) != 3 || !parts[0].ResetsAt.Equal(windows[1].ResetsAt) || !parts[1].ResetsAt.Equal(windows[0].ResetsAt) || !parts[2].ResetsAt.IsZero() {
+		t.Fatalf("parts must keep each original deadline in display order: %+v", parts)
+	}
 }
 
 func TestCompactDurationKeepsTheTwoLargestUnits(t *testing.T) {

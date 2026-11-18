@@ -32,7 +32,7 @@ Startup adds a menu-bar/tray icon without opening a window. Click it to open
 the compact 450×500 account panel; on Linux, use its Open menu item. The
 default screen uses synthetic `main`/`side` accounts. It makes no account or
 credential reads. Select an account, filter by tool, use Tab and Enter/Space,
-and choose System/Light/Dark from the settings menu. Account rows show a separate duration, used
+and choose System, Light, or Dark directly in App settings. Account rows show a separate duration, used
 percentage for every window. Windows below 100% have a meter; reached-limit windows
 show a labelled countdown and local reset weekday/time on one line instead.
 Other countdowns include the weekday; tooltips retain the full date and time zone. Old readings
@@ -53,6 +53,8 @@ a row to see the source, reading age, and any stale label together. Select it ag
 or use Back or Escape to collapse the details and restore the selected account.
 When a reading is retained, the row can show its original time alongside the
 account's update outcome. The overview header reports the overall refresh.
+Account details group each window's usage, reset and estimate or update outcome.
+Current limits appear first, followed by the windows with the soonest estimates.
 As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
 Eligible live rows also have a separate
@@ -171,9 +173,10 @@ prevent retaining seven full days. See [the CLI collector contract](../../docs/C
 and [history storage](../../docs/DATA-MODEL.md#quota-history).
 
 Settings provides **Stop automatic collection**, **Resume automatic collection**
-and **Stop and delete quota history**. Management keeps progress, results and
-preference warnings visible after the settings menu closes. Stop signals the owned child and waits for
-exit. Delete waits for that exit before running the fixed
+and **Stop and delete quota history**. Settings keeps progress, results and
+preference warnings visible. Stop signals the owned child and waits for exit.
+Delete opens a confirmation with Cancel selected by default. Confirmed deletion
+waits for the child to exit before running the fixed
 `kae quota clear --yes --json`, and keeps collection stopped. A failed clear is
 shown as a failure; it does not clear the separate listing usage cache. Quit also
 signals and waits for the child. The runner falls back to killing only its own
@@ -236,6 +239,9 @@ For an expiring saved credential with a supplied deadline, the existing warning
 shows a compact local month/day. Hover or open details for its recorded
 classification and full local year/time/offset. The clock does not reclassify a
 retained credential snapshot.
+For Claude and Codex, the key icon beside an expiring account opens its recorded
+deadline and recovery steps for shared and directory-bound stores. The steps run
+in a terminal only if you choose to follow them. Back returns to the same account.
 Live-store authentication is not
 checked by this account projection. No account dump is
 saved; upstream stderr and parse diagnostics are replaced with fixed errors.
@@ -370,7 +376,7 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 通常起動ではメニューバーにアイコンだけを追加します。クリックすると450×500の
 パネルに架空の`main`/`side`を表示します。Linuxではトレイの「概要を開く」を
 使います。`KAE_LANG=ja go run .`で
-日本語表示になります。設定メニューからシステム・ライト・ダークを選べます。
+日本語表示になります。アプリ設定でシステム・ライト・ダークを直接選べます。
 一覧でも期間ごとの使用率を独立して確認できます。100%未満はメーター、100%到達時は
 リセットの見出しと残り時間・曜日付き時刻を一行で表示します。ほかの残り時間にも
 曜日を添え、完全な日時とタイムゾーンはツールチップで確認できます。古い記録は行内のラベルと
@@ -447,9 +453,10 @@ CLIは登録済みのClaude/Codexの認証情報で取得し、キャッシュ�
 16 MiBの容量上限があるため、必ず7日分保存できるとは限りません。
 保存形式は[履歴の契約](../../docs/DATA-MODEL.md#quota-history)を参照してください。
 
-設定メニューの「自動計測を停止」は子プロセスへ停止を求め、終了を待ちます。
-メニューを閉じた後も、管理画面には計測操作の進行・結果・設定保存の警告が残ります。
-「停止して使用率の履歴を削除」は終了確認後に`kae quota clear --yes --json`を実行し、
+アプリ設定の「自動計測を停止」は子プロセスへ停止を求め、終了を待ちます。
+計測操作の進行・結果・設定保存の警告は管理画面に表示します。
+「停止して使用率の履歴を削除」では「キャンセル」が初期選択です。削除を選ぶと子プロセスの終了を待ち、
+`kae quota clear --yes --json`を実行して
 計測を停止したままにします。削除失敗は失敗と表示し、一覧用の使用量キャッシュは削除しません。
 アプリ終了時も子プロセスの停止と終了を待ちます。停止要求が失敗するか3秒で終了しない場合は
 自分が起動した子だけを強制終了します。最後の記録や一時ファイルの後始末は保証できません。
@@ -483,6 +490,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 数値を出しません。応答受信時刻は提供元の測定時刻を保証しません。
 100%では曜日付きのリセット表示を優先し、目安の時間が過ぎても100%へ変更しません。
 保持した利用枠には元の観測時刻を表示します。アカウントごとの取得状態は行に、一覧全体の更新状態は上部に表示します。
+アカウント詳細は期間ごとに使用率・リセット・予測または取得結果をまとめ、上限到達済みの枠、予測が早い枠の順に表示します。
 
 自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。
 実行中のセッションの認証は確かめません。自動計測でもCLIが返す保存済み認証の分類と
@@ -494,6 +502,8 @@ native版を先に更新するか、CLIと同時に更新してください。
 期限間近の保存済み認証に期限日時がある場合、警告欄に端末内の月日を短く表示します。
 ツールチップや詳細では記録時の分類と、年・時刻・時差を含む端末内の日時を確認できます。
 時計が進んでも、保持した記録の認証分類を再判定しません。
+ClaudeとCodexでは、期限間近のアカウントの鍵アイコンから、記録された期限と共有先・固定先それぞれの復旧手順を確認できます。
+手順のコマンドは必要に応じて端末で実行します。戻る操作で元のアカウントへ戻ります。
 管理画面は「アカウント」「ツール」「作業先」「アプリ」に分かれます。「アカウント」は認証と切替、
 「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。
 「作業先」に全ツール共通の固定一覧と手動取得をまとめます。「アプリ」には外観、自動計測、

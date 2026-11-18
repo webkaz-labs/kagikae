@@ -79,7 +79,7 @@ Acceptance checks:
   identity slot and tool filters use smaller versions beside their names.
   Provider artwork retains its supplied colors and proportions.
   Selection uses a quiet surface, while focus keeps a distinct native
-  indicator. The theme choices live in the settings menu.
+  indicator. The App settings view presents theme choices directly.
 - The recorded global account has an accent dot and a visible Active (global)
   label, independent of the account selected for inspection. This indicator is
   not a directory binding or evidence of a running session's login. Watch
@@ -157,7 +157,12 @@ Use a compact header with the destination title for the Settings, Sessions and
 switch-result binding entry points. Keep additional CLI source context in the
 source label's tooltip. Focus the settings control on direct Settings entry.
 
-Account owns credential evidence and switch status. Tool owns its recorded
+Account owns credential evidence and switch status. The key shortcut for an
+expiring Claude or Codex credential opens that account's saved verdict and
+read-only recovery guide. Its instructions distinguish shared and bound stores;
+the app runs no recovery command. Back restores the originating shortcut or its
+account row when the classification changes.
+Tool owns its recorded
 global selection, tool locations and its session controls. Project owns the
 shared bound-directory inventory, project selector and manual CLI read. App owns
 appearance, collection and source controls, along with the kae locations. Keep
@@ -223,11 +228,16 @@ after its snapshot, cache replay, observations/snapshots at least fifteen minute
 old, an elapsed ETA or unavailable reset continuity hide the numeric label.
 Details explain the same-pace condition, CLI unavailable state and client response
 time.
+Group usage, reset and estimate or update outcome by window in account details.
+Show currently reached windows first, followed by valid estimates in order of
+remaining time. A shared reading keeps one original observation time.
 Restarting watch requires fresh warmup; saved history is not continuity proof.
 
 Settings shows collection status, cadence/retention and the conditional-pace
 limit, with stop, resume and stop-and-delete actions. Stop requests termination
-and waits for the owned child. Delete serializes exit confirmation before the
+and waits for the owned child. Opening the delete confirmation leaves collection
+and history intact until the explicit delete choice. Cancel is the default.
+Delete serializes child exit confirmation before the
 fixed `kae quota clear --yes --json` and leaves collection stopped; failure stays
 visible. The saved boolean is separate from CLI history. A preference load
 failure leaves collection stopped; a save failure warns that persistence is

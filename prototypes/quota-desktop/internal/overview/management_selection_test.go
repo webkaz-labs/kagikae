@@ -16,6 +16,13 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
+func openManagementTab(t *testing.T, tt *ui.Tester, a *App, label string) {
+	t.Helper()
+	if err := tt.Click(a.text(label)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestManagementAccountChoiceIsExplicitAndInvalidatesPlan(t *testing.T) {
 	var calls atomic.Int32
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
@@ -30,6 +37,7 @@ func TestManagementAccountChoiceIsExplicitAndInvalidatesPlan(t *testing.T) {
 	a.SetManagementAccount("claude/main")
 	a.switchPlan = &switchOutcome{Target: switchTarget{Tool: "claude", Account: "main"}, Confirmed: true}
 	tt := ui.NewTester(a.ManagementView, 450, 1000)
+	openManagementTab(t, tt, a, "managementAccount")
 	if err := tt.Click("codex"); err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +67,12 @@ func TestManagementAccountChoiceIsExplicitAndInvalidatesPlan(t *testing.T) {
 	}
 	a.applySwitch()
 	target, ok := a.switchTarget()
-	if !ok || target.Tool != "codex" || target.Account != "side" || !tt.HasText(a.text("globalRecorded")+": main") || !tt.HasText(a.text("authSnapshot")+": "+a.credentialSummary(a.Accounts[3])) {
+	if !ok || target.Tool != "codex" || target.Account != "side" || !tt.HasText(a.text("authSnapshot")+": "+a.credentialSummary(a.Accounts[3])) {
 		t.Fatal("inspection, saved authentication and recorded global selection were conflated")
+	}
+	openManagementTab(t, tt, a, "managementTool")
+	if !tt.HasText(a.text("globalRecorded") + ": main") {
+		t.Fatal("inspection changed recorded global selection")
 	}
 	if calls.Load() != 0 || a.switchApplying {
 		t.Fatal("navigation or Apply without a matching new preview invoked CLI IO")
@@ -78,6 +90,7 @@ func TestManagementAccountChoicePreservesEligibility(t *testing.T) {
 			a.ManagementAccount = ""
 			a.ManagementTool = "codex"
 			tt := ui.NewTester(a.ManagementView, 360, 1000)
+			openManagementTab(t, tt, a, "managementAccount")
 			if err := tt.Click(a.text("chooseAccount")); err != nil {
 				t.Fatal(err)
 			}
@@ -111,6 +124,7 @@ func TestManagementAccountChoicePreservesEligibility(t *testing.T) {
 				a.managementCLI = state == "unread"
 			}
 			tt := ui.NewTester(a.ManagementView, 360, 1000)
+			openManagementTab(t, tt, a, "managementAccount")
 			if _, ok := tt.AccessByRole(ui.RolePopUpButton, "Inspect account"); ok {
 				t.Fatal("account choice offered absent or synthetic inventory")
 			}
@@ -143,6 +157,7 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 						})
 					}
 					tt := ui.NewTesterWith(view, width, 1000, ui.TesterOptions{Dark: dark})
+					openManagementTab(t, tt, a, "managementAccount")
 					choice, ok := tt.AccessByRole(ui.RolePopUpButton, a.text("inspectAccount"))
 					if !ok || !choice.Focusable || choice.Value != a.text("chooseAccount") || choice.Bounds.X < 0 || choice.Bounds.X+choice.Bounds.W > float32(width)+1 {
 						t.Fatal("account choice is missing, not focusable or overflows narrow management", choice)
@@ -152,10 +167,14 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 					}
 					tt.Key(0, ui.KeyEnd)
 					tt.Key(0, ui.KeySpace)
-					if a.ManagementAccount != "codex/side" || !tt.HasText(a.text("globalRecorded")+": main") {
+					if a.ManagementAccount != "codex/side" {
 						t.Fatal("localized account choice failed or overwrote recorded global account")
 					}
 					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_SELECTION_RENDER_DIR"), name, tt.Image())
+					openManagementTab(t, tt, a, "managementTool")
+					if !tt.HasText(a.text("globalRecorded") + ": main") {
+						t.Fatal("localized account choice overwrote recorded selection")
+					}
 				})
 			}
 		}
@@ -215,23 +234,16 @@ func TestManagementNavigationViews(t *testing.T) {
 					}
 					tt := ui.NewTesterWith(a.ManagementView, width, height, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true, ReduceMotion: true}})
 					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), name+"-top", tt.Image())
-					settings, _ := tt.Find(a.text("settingsLocation"))
-					places, _ := tt.Find(a.text("directories"))
-					t.Logf("initial directoriesY=%.1f settingsY=%.1f", places.Y, settings.Y)
-					scrolls := 0
-					for scrolls < 150 {
-						r, ok := tt.Find(a.text("settingsLocation"))
-						if ok && r.Y >= 0 && r.Y+r.H < float32(height) {
-							break
-						}
-						tt.Scroll(float32(width)/2, float32(height)/2, 0, 250)
-						scrolls++
+					openManagementTab(t, tt, a, "managementApp")
+					location, ok := tt.Find(a.text("settingsLocation"))
+					if !ok || location.Y < 0 || location.Y+location.H >= float32(height) {
+						t.Fatal("kae location heading is outside the App tab's initial viewport", location)
 					}
-					if scrolls == 150 {
-						t.Fatal("kae location heading unreachable")
-					}
-					t.Logf("settings reachability: %d scroll actions of 250 DIP", scrolls)
 					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), name+"-locations", tt.Image())
+					openManagementTab(t, tt, a, "managementTool")
+					if !tt.HasText(a.text("directories")) || tt.HasText(a.text("settingsLocation")) {
+						t.Fatal("tool directories and kae location share an owner")
+					}
 					if calls.Load() != 0 {
 						t.Fatal("opening or scrolling invoked IO")
 					}
@@ -298,7 +310,7 @@ func TestManagementBoundDirectoryReturnsToExplicitRead(t *testing.T) {
 			if !tt.Focused(target) {
 				t.Fatal("selection did not focus explicit read or disabled fallback", target)
 			}
-			if a.focusTarget != "overview-untouched" || !tt.HasText(a.text("oldScope")) {
+			if a.focusTarget != "overview-untouched" || a.management.Scope.Project == a.Project {
 				t.Fatal("management stole overview focus or relabelled old scope")
 			}
 			info, _ = tt.Access(target)
@@ -356,6 +368,7 @@ func TestManagementPlacePathsCanBeCopiedWithoutEditingOrIO(t *testing.T) {
 				path := "/code/side-project/" + strings.Repeat("long-directory-component/", 5) + "side-project/config.json"
 				a.management.Places = []place{{Group: "tool", Kind: "config", Path: path, Exists: true}}
 				tt := ui.NewTester(a.ManagementView, width, 900)
+				openManagementTab(t, tt, a, "managementTool")
 				if _, ok := tt.Find(path); !ok {
 					t.Fatal("long location path is not rendered")
 				}

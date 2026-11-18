@@ -158,6 +158,7 @@ func TestSwitchFixedContract(t *testing.T) {
 			if !got.Confirmed {
 				a.switchResult = &got
 			}
+			a.setManagementSection(managementAccount)
 			tt := ui.NewTester(a.ManagementView, 820, 900)
 			if !got.Confirmed && !tt.HasText(a.text("switchUnknown")) {
 				t.Fatal("unconfirmed operation was described as unchanged")
@@ -196,6 +197,7 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 		return runner.ReadResult{Stdout: []byte(switchJSON(preview, false))}, nil
 	})
 	a.Publish = func(fn func()) { updates <- fn }
+	a.setManagementSection(managementAccount)
 	tt := ui.NewTester(a.ManagementView, 820, 900)
 	if calls != 0 {
 		t.Fatal("opening UI invoked a command")
@@ -315,6 +317,7 @@ func TestSwitchPreviewInvalidationAndEligibility(t *testing.T) {
 			a.switchPlan = &switchOutcome{Target: target, Preview: true, Confirmed: true}
 			a.previewSwitch()
 			a.applySwitch()
+			a.setManagementSection(managementAccount)
 			tt := ui.NewTester(a.ManagementView, 820, 650)
 			expected := "Switching is unavailable for this account name."
 			if japanese {
@@ -370,6 +373,7 @@ func TestClaudeSwitchRestartApplicability(t *testing.T) {
 		}
 		for _, quick := range []bool{false, true} {
 			a.switchPlan = &switchOutcome{Target: switchTarget{Tool: "claude", Account: "main", Restart: true}, Preview: true, Confirmed: true}
+			a.setManagementSection(managementAccount)
 			view := a.ManagementView
 			if quick {
 				a.quickSwitchOpen = true
@@ -420,6 +424,7 @@ func TestSwitchFixtureImages(t *testing.T) {
 			}
 			plan := a.Switcher.execute(context.Background(), target, true)
 			a.switchPlan = &plan
+			a.setManagementSection(managementAccount)
 			view := func(c *ui.Context) {
 				ui.Column(c).Fill().Children(func() {
 					label := "Synthetic CLI fixtures; no operation is executed."
@@ -468,6 +473,7 @@ func TestSwitchAppliedCredentialAndResidentFailureAreSeparate(t *testing.T) {
 		})
 		result := a.Switcher.execute(context.Background(), switchTarget{Tool: "codex", Account: "side"}, false)
 		a.switchResult = &result
+		a.setManagementSection(managementAccount)
 		tt := ui.NewTester(a.ManagementView, 820, 1000)
 		if !result.Confirmed || !result.Applied || !tt.HasText(a.text("switchApplied")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:"+outcome)) {
 			t.Fatal("resident outcome erased credential result", outcome)
@@ -497,6 +503,7 @@ func TestSwitchCurrentPreviewCancellationCanRetry(t *testing.T) {
 	}
 	a.switchCancel()
 	receiveUpdate(t, updates)()
+	a.setManagementSection(managementAccount)
 	tt := ui.NewTester(a.ManagementView, 820, 900)
 	if a.switchPreviewing || a.switchCancel != nil || a.switchPlan == nil || a.switchPlan.Confirmed || !tt.HasText(a.text("switchPreviewFailed")) {
 		t.Fatal("current cancelled preview left loading or an applicable plan")

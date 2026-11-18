@@ -59,14 +59,41 @@ func (a *App) authBadge(row Account) string {
 	}
 }
 
-func (a *App) requestManagement() {
+type managementSection int
+
+const (
+	managementProject managementSection = iota
+	managementAccount
+	managementTool
+	managementApp
+)
+
+func (a *App) setManagementSection(section managementSection) {
+	a.managementSection = section
+	a.managementScroll = ui.ScrollState{}
+	a.managementFocusTarget = ""
+}
+
+func (a *App) requestManagement(section managementSection) {
 	if !a.managementEnabled() {
 		return
 	}
 	a.SetManagementAccount(a.selected)
+	a.setManagementSection(section)
 	if a.Manage != nil {
 		a.Manage(a.selected)
 	}
+}
+
+func (a *App) requestAppSettings() {
+	if a.Manage != nil {
+		a.setManagementSection(managementApp)
+		a.Manage(a.ManagementAccount)
+	}
+}
+
+func (a *App) ShowManagementOperation() {
+	a.setManagementSection(managementAccount)
 }
 
 func (a *App) ManagementView(c *ui.Context) {
@@ -77,25 +104,8 @@ func (a *App) ManagementView(c *ui.Context) {
 		lang = "ja"
 		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
 	}
-	key := a.ManagementAccount
-	if key == "" {
-		key = a.selected
-	}
-	var selected Account
-	for _, row := range a.Accounts {
-		if row.key() == key {
-			selected = row
-			break
-		}
-	}
 	ui.Column(c).Fill().Lang(lang).Font(font).Background(t.Background).TextColor(t.Text).Children(func() {
-		ui.Row(c).FillWidth().Wrap().Padding(t.Space(4)).Gap(t.Space(2)).Children(func() {
-			ui.Text(c, a.text("management")).Bold().FontSize(t.Rem(1.3)).Grow(1)
-			if a.Reader != nil && !a.managementIsCLI() {
-				actionButton(c.Key("management-start-read"), "refresh", a.text("readManagement"), true).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.readManagement)
-			}
-			actionButton(c.Key("management-settings"), "settings", a.text("settingsAction"), false).Menu(a.settingsMenu)
-		})
+		ui.Text(c, a.text("management")).Bold().FontSize(t.Rem(1.3)).FillWidth().Padding(t.Space(4), t.Space(4), t.Space(2))
 		status := "managementDemo"
 		if a.managementIsCLI() {
 			status = "managementCLI"
@@ -110,61 +120,86 @@ func (a *App) ManagementView(c *ui.Context) {
 			}
 			ui.Text(c, a.collectionStatus()).FillWidth().Padding(0, t.Space(4), t.Space(2)).FontSize(t.Rem(.8)).TextColor(color).Role(role)
 		}
-		if a.managementIsCLI() {
-			a.liveManagementView(c, selected)
-			return
-		}
-		ui.Scroll(c.Key("management-content")).Grow(1).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Padding(t.Space(4)).Gap(t.Space(4)).Children(func() {
-				if a.switchApplying || a.switchResult != nil {
-					a.switchView(c)
-				}
-				ui.Row(c).Gap(t.Space(3)).Children(func() {
-					toolIdentity(c, selected.Tool)
-					ui.Text(c, selected.Name).Bold().FontSize(t.Rem(1.15))
-					ui.Text(c, a.authBadge(selected)).TextColor(t.Warning)
-				})
-				ui.Text(c, a.text("globalRecorded")+": "+a.fixture.global[selected.Tool]).Bold()
-				ui.Text(c, a.text("scopeExplanation")).TextColor(t.TextMuted).FontSize(t.Rem(.85))
-				ui.Divider(c)
-				ui.Text(c, a.text("projectBindings")).Bold()
-				if selected.Tool != "claude" {
-					ui.Text(c, a.text("noFixturePins")).TextColor(t.TextMuted)
-				} else {
-					for _, pin := range a.fixture.pins {
-						ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface).Children(func() {
-							ui.Row(c).Gap(t.Space(2)).Children(func() {
-								ui.Icon(c, actionIcons["folder"]).Size(16, 16)
-								ui.Text(c, pin.directory).Bold().Grow(1)
-								ui.Text(c, pin.mode).TextColor(t.TextMuted)
-							})
-							ui.Text(c, "claude / "+pin.account).TextColor(t.Accent)
-							ui.Text(c, pin.store).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-							status := "pathFixture"
-							if pin.missing {
-								status = "missingFixture"
-							}
-							ui.Text(c, a.text(status)).FontSize(t.Rem(.8)).TextColor(t.Warning)
-						})
+		ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(4), t.Space(2)).Gap(t.Space(1)).Children(func() {
+			for _, section := range []struct {
+				id    managementSection
+				label string
+			}{
+				{managementAccount, "managementAccount"},
+				{managementTool, "managementTool"},
+				{managementProject, "managementProject"},
+				{managementApp, "managementApp"},
+			} {
+				ui.Button(c.Key(section.label), a.text(section.label)).Selected(a.managementSection == section.id).OnClick(func() {
+					if a.managementSection != section.id {
+						a.setManagementSection(section.id)
 					}
+				})
+			}
+		})
+		if a.managementSection != managementAccount && (a.switchApplying || a.switchResult != nil) {
+			label := "switchLast"
+			if a.switchApplying {
+				label = "switchApplying"
+			}
+			ui.Row(c).FillWidth().Padding(0, t.Space(4), t.Space(2)).Children(func() {
+				ui.Button(c.Key("management-operation"), a.text(label)).OnClick(a.ShowManagementOperation)
+			})
+		}
+		ui.Divider(c)
+		ui.Scroll(c.Key("management-content")).TrackScroll(&a.managementScroll).Grow(1).FillWidth().Children(func() {
+			ui.Column(c).FillWidth().Padding(t.Space(4)).Gap(t.Space(3)).Children(func() {
+				switch a.managementSection {
+				case managementAccount:
+					a.managementAccountView(c)
+				case managementTool:
+					a.managementToolView(c)
+				case managementProject:
+					a.managementProjectView(c)
+				case managementApp:
+					a.managementAppView(c)
 				}
-				ui.Divider(c)
-				ui.Text(c, a.text("directories")).Bold()
-				if selected.Tool == "claude" {
-					ui.Text(c, a.text("toolUser")+": ~/.claude")
-					ui.Text(c, a.text("toolProject")+": ~/code/side-project/.claude")
-					ui.Text(c, a.text("toolSession")+": ~/.claude/projects/-code-side-project")
-				} else {
-					ui.Text(c, a.text("directoryUnconnected")).TextColor(t.TextMuted)
-				}
-				ui.Text(c, a.text("definitionUnconnected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				ui.Divider(c)
-				ui.Text(c, a.text("settingsLocation")).Bold()
-				ui.Text(c, a.fixture.settings).FontSize(t.Rem(.85))
-				ui.Text(c, a.text("settingsReadOnly")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
 			})
 		})
 	})
+}
+
+func (a *App) managementSelectedAccount() Account {
+	key := a.ManagementAccount
+	if key == "" && !a.managementIsCLI() {
+		key = a.selected
+	}
+	for _, row := range a.Accounts {
+		if row.key() == key {
+			return row
+		}
+	}
+	return Account{}
+}
+
+func (a *App) fixtureBindings(c *ui.Context) {
+	t := c.Theme()
+	label := fmt.Sprintf(a.text("projectBindingsCount"), len(a.fixture.pins))
+	a.managementBindingToggle(c, label)
+	for _, pin := range a.fixture.pins {
+		ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface).Children(func() {
+			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+				ui.Icon(c, actionIcons["folder"]).Size(16, 16)
+				ui.Text(c, pin.directory).Bold().Grow(1)
+				ui.Text(c, pin.mode).TextColor(t.TextMuted)
+			})
+			ui.Text(c, "claude / "+pin.account).TextColor(t.Accent).FontSize(t.Rem(.85))
+			if !a.managementBindingsOpen {
+				return
+			}
+			ui.Text(c, pin.store).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			status := "pathFixture"
+			if pin.missing {
+				status = "missingFixture"
+			}
+			ui.Text(c, a.text(status)).FontSize(t.Rem(.8)).TextColor(t.Warning)
+		})
+	}
 }
 
 func (a *App) managementEnabled() bool { return !a.live || a.Reader != nil }

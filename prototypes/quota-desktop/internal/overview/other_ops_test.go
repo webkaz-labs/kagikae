@@ -64,6 +64,7 @@ func TestManagementCollectionFeedbackSurvivesMenuClose(t *testing.T) {
 				}
 			}
 			tt := ui.NewTester(a.ManagementView, 560, 500)
+			openManagementTab(t, tt, a, "managementApp")
 			if err := tt.Click("Settings"); err != nil {
 				t.Fatal(err)
 			}
@@ -95,7 +96,7 @@ func TestManagementCollectionFeedbackSurvivesMenuClose(t *testing.T) {
 	}
 }
 
-func TestManagementRoutineReadPrecedesOptionalEvidence(t *testing.T) {
+func TestManagementRoutineReadAndOptionalEvidenceHaveSeparateScopes(t *testing.T) {
 	var commands []string
 	a := sessionApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 		commands = append(commands, strings.Join(req.Args, " "))
@@ -113,24 +114,32 @@ func TestManagementRoutineReadPrecedesOptionalEvidence(t *testing.T) {
 		a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: fmt.Sprintf("thread-%d", i), Status: "idle"})
 	}
 	tt := ui.NewTester(a.ManagementView, 820, 650)
-	if len(commands) != 0 || !tt.HasText(a.text("switchTitle")) || !tt.HasText(a.text("sessionsConnection")) {
-		t.Fatal("unread management auto-read or hid advanced actions")
+	if len(commands) != 0 || !tt.HasText(a.text("readManagement")) || tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsConnection")) {
+		t.Fatal("primary read shares space with optional operation evidence or auto-read")
 	}
-	texts := strings.Join(tt.Texts(), "\n")
-	if strings.Index(texts, a.text("readManagement")) > strings.Index(texts, a.text("sessionsTitle")) {
-		t.Fatal("routine read follows optional session evidence")
+	openManagementTab(t, tt, a, "managementAccount")
+	if !tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("settingsAction")) {
+		t.Fatal("account switch is missing or app settings leak into account scope")
 	}
+	openManagementTab(t, tt, a, "managementTool")
+	_, readPresent := tt.Access(a.text("readManagement"))
+	_, settingsPresent := tt.Access(a.text("settingsAction"))
+	if !tt.HasText(a.text("sessionsConnection")) || readPresent || settingsPresent {
+		t.Fatal("session connection is missing or other controls leak into tool scope")
+	}
+	openManagementTab(t, tt, a, "managementProject")
 	if err := tt.Click(a.text("readManagement")); err != nil {
 		t.Fatal(err)
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()
+	openManagementTab(t, tt, a, "managementTool")
 	if !reflect.DeepEqual(commands, []string{"ls pin --json", "ls kae --json"}) || !tt.HasText("Choose an absolute project directory, then read management information.") {
 		t.Fatal("blank-project reading did not preserve independent inventories and explain skipped places", commands, tt.Texts())
 	}
-	texts = strings.Join(tt.Texts(), "\n")
-	if strings.Index(texts, a.text("settingsLocation")) > strings.Index(texts, a.text("switchTitle")) {
-		t.Fatal("routine global/place results follow optional operation evidence")
+	openManagementTab(t, tt, a, "managementApp")
+	if !tt.HasText(a.text("settingsLocation")) || tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsConnection")) {
+		t.Fatal("app locations are missing or share space with optional operation evidence")
 	}
 }
 
@@ -152,7 +161,7 @@ func TestManagementCollectionStatusViews(t *testing.T) {
 					if !ok || status.Offscreen || status.Bounds.X < 0 || status.Bounds.X+status.Bounds.W > 560 || status.Bounds.Y+status.Bounds.H > 500 {
 						t.Fatal("persistent status or warning outside minimum management window", status)
 					}
-					for _, label := range []string{a.text("project"), a.text("readManagement"), a.text("settingsAction")} {
+					for _, label := range []string{a.text("project"), a.text("readManagement"), a.text("managementApp")} {
 						control, ok := tt.Access(label)
 						if !ok || control.Bounds.X < 0 || control.Bounds.X+control.Bounds.W > 560 {
 							t.Fatal("routine control overflows minimum management width", label, control)
@@ -168,5 +177,40 @@ func TestManagementCollectionStatusViews(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestManagementOperationAvailableAcrossTabs(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("operation navigation invoked the CLI")
+		return runner.ReadResult{}, errRead
+	})
+	a.ManagementTool = "claude"
+	a.Manage = func(string) {}
+	a.switchApplying = true
+	a.switchRunningTarget = switchTarget{Tool: "codex", Account: "side"}
+	overview := ui.NewTester(a.View, 450, 500)
+	if err := overview.Click(a.text("settingsAction")); err != nil {
+		t.Fatal(err)
+	}
+	if a.ManagementTool != "claude" || a.managementSection != managementApp {
+		t.Fatal("opening app settings discarded management context")
+	}
+	tt := ui.NewTester(a.ManagementView, 560, 500)
+	if a.CanQuit() {
+		t.Fatal("app settings navigation changed the active execution")
+	}
+	if err := tt.Click(a.text("switchApplying")); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("codex / side (global / shared)") {
+		t.Fatal("operation link lost the running target")
+	}
+	openManagementTab(t, tt, a, "managementProject")
+	a.ShowManagementOperation()
+	tt.Frame()
+	status, ok := tt.AccessByRole(ui.RoleStatus, a.text("switchApplying"))
+	if !ok || status.Offscreen || !tt.HasText("codex / side (global / shared)") {
+		t.Fatal("opening management for blocked Quit hid the running operation")
 	}
 }

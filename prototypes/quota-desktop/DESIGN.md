@@ -148,24 +148,23 @@ preference storage and operational limits. The next slices follow
 
 ## Operation navigation and feedback
 
-The overview labels updates by their current data source. Opening settings,
-management or a management section is navigation only. The settings action is
-named Settings because it also contains collection and source controls; theme
-choices retain their own labels. Management keeps a compact collection-status
-summary outside its long content, including stop/delete progress, failure and
-preference-save warnings after the menu closes. It uses the existing collection
-model and does not introduce another control or persistence path.
+The overview labels updates by their current data source. Settings opens the App
+tab, the toolbar management action opens Project, and account details opens the
+Account tab for the selected row. Opening these views is navigation only.
 
-Bound directory results start collapsed behind a disclosure showing their count,
-with availability visible outside it. Choosing a directory collapses that group
-and returns to the explicit read action (or the project field when disabled),
-using management-specific focus and scroll state. Full paths remain reachable.
+Account owns credential evidence and switch status. Tool owns its recorded
+global selection, tool locations and its session controls. Project owns the
+shared bound-directory inventory, project selector and manual CLI read. App owns
+appearance, collection and source controls, along with the kae locations. Keep
+collection progress and warnings in the management header. During switch Apply,
+a blocked Quit opens Account and prioritizes operation feedback.
 
-Project selection and the explicit management-read action precede long optional
-switch/session evidence. Reading without a project still obtains the independent
-global inventories and explains that project places require an absolute project
-directory and another explicit read. It never guesses desktop cwd or reads upon
-selection. Session connection notices and the separate manual action remain
+Bound-directory details start collapsed behind a disclosure showing the count.
+Keep availability visible. Choosing a directory collapses the group and returns
+to the explicit read action or the project field when the action is disabled.
+Reading without a project still obtains the shared inventories. Tool places
+require an absolute project path and another explicit read. Keep the original
+scope and timestamps on results after selection changes. Session connection notices and the separate manual action remain
 visible together; navigation never initiates that connection.
 
 ## Collection and forecasts

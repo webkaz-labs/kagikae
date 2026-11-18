@@ -30,14 +30,15 @@ func startDesktop(a *overview.App, normal bool, tr func(string, string) string) 
 	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
 		if !a.CanQuit() && !e.SessionEnding {
 			e.PreventDefault()
-			s.showManagement(a, a.ManagementAccount, tr)
+			a.ShowManagementOperation()
+			s.showManagement(a, tr)
 			return
 		}
 		s.quitting = true
 		a.Close()
 	})
 	mygo.App.OnQuitCanceled(func() { s.quitting = false })
-	a.Manage = func(account string) { s.showManagement(a, account, tr) }
+	a.Manage = func(string) { s.showManagement(a, tr) }
 	a.ThemeChanged = func(index int) {
 		mygo.Theme.SetSource([]mygo.ThemeSource{mygo.ThemeSystem, mygo.ThemeLight, mygo.ThemeDark}[index])
 	}
@@ -143,10 +144,9 @@ func (s *desktopShell) show(a *overview.App) {
 
 func trayIcon() ([]byte, error) { return overview.MarkPNG() }
 
-func (s *desktopShell) showManagement(a *overview.App, account string, tr func(string, string) string) {
-	a.SetManagementAccount(account)
+func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) string) {
 	if s.management == nil || s.management.IsDestroyed() {
-		s.management = mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Account management", "kagikae: アカウント管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Content: ui.View(a.ManagementView)})
+		s.management = mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Content: ui.View(a.ManagementView)})
 
 		s.management.OnHide(a.CloseManagement)
 		s.management.OnClosed(a.CloseManagement)

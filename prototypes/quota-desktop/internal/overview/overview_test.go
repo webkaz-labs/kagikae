@@ -564,16 +564,32 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 			if err := tt.Click("claude / side"); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.Click(a.text("manageAction")); err != nil {
+			if err := tt.Click(a.text("manageAccountAction")); err != nil {
 				t.Fatal(err)
 			}
 			if managed != "claude/side" || a.ManagementAccount != "claude/side" {
 				t.Fatal("management did not receive the inspected account", managed)
 			}
 			mt := ui.NewTester(a.ManagementView, 820, 650)
-			for _, text := range []string{a.text("managementDemo"), a.text("globalRecorded") + ": main", "~/code/side-project", "claude / side", "shared", "isolated", a.text("missingFixture"), "~/.config/kagikae/config.toml", a.text("definitionUnconnected")} {
-				if !mt.HasText(text) {
-					t.Fatalf("management fixture omitted %q", text)
+			for _, section := range []struct {
+				label string
+				texts []string
+			}{
+				{"managementAccount", []string{a.text("managementDemo"), a.authBadge(a.Accounts[1])}},
+				{"managementTool", []string{a.text("globalRecorded") + ": main", a.text("definitionUnconnected")}},
+				{"managementProject", []string{"~/code/side-project", "claude / side", "shared", "isolated", a.text("missingFixture")}},
+				{"managementApp", []string{"~/.config/kagikae/config.toml"}},
+			} {
+				openManagementTab(t, mt, a, section.label)
+				if section.label == "managementProject" {
+					if err := mt.Click(fmt.Sprintf(a.text("projectBindingsCount"), len(a.fixture.pins))); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, text := range section.texts {
+					if !mt.HasText(text) {
+						t.Fatalf("management fixture omitted %q from %s", text, section.label)
+					}
 				}
 			}
 			// The retained data owns its attribution during a source transition.
@@ -582,9 +598,9 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 			}{{false, true, false}, {false, false, true}, {true, false, false}, {true, true, false}, {true, false, true}} {
 				a.live, a.loading, a.failed = state.live, state.loading, state.failed
 				tt.Frame()
-				mt.Frame()
+				openManagementTab(t, mt, a, "managementProject")
 				managed = ""
-				a.requestManagement()
+				a.requestManagement(managementProject)
 				control, ok := tt.Access(a.text("manageAction"))
 				if !ok || control.Disabled != state.live {
 					t.Fatal("management availability does not match retained source", state, control)
@@ -604,6 +620,8 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 func TestAppearanceMenuAndCompactAccountVisibility(t *testing.T) {
 	a := testApp()
 	selectedTheme := -1
+	settingsOpened := false
+	a.Manage = func(string) { settingsOpened = true }
 	a.ThemeChanged = func(index int) { selectedTheme = index }
 	tt := ui.NewTester(a.View, 450, 500)
 	for _, name := range []string{"claude / main", "claude / side", "codex / main", "codex / side", "cursor / main"} {
@@ -615,7 +633,12 @@ func TestAppearanceMenuAndCompactAccountVisibility(t *testing.T) {
 	if err := tt.Click("Settings"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Dark"); err != nil {
+	if !settingsOpened || a.managementSection != managementApp {
+		t.Fatal("overview settings did not open app management")
+	}
+	mt := ui.NewTester(a.ManagementView, 450, 500)
+	openManagementTab(t, mt, a, "settingsAction")
+	if err := mt.ChooseMenuItem("Dark"); err != nil {
 		t.Fatal(err)
 	}
 	if selectedTheme != 2 || a.ThemeIndex != 2 {

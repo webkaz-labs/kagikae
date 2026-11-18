@@ -586,6 +586,7 @@ func TestSwitchFailureReasons(t *testing.T) {
 						case "advanced":
 							a.quickSwitchTarget = nil
 							a.switchRestart = true
+							a.setManagementSection(managementAccount)
 							view = a.ManagementView
 						case "result":
 							a.quickSwitchTarget = nil

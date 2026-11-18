@@ -128,7 +128,7 @@ func TestSessionsExplicitReadAndRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.collectionPrefs = prefs
-	a.requestManagement()
+	a.requestManagement(managementProject)
 	a.SetManagementAccount("codex/side")
 	a.setProject(filepath.Join(t.TempDir(), "project"))
 	a.setManagementTool("claude")
@@ -295,6 +295,7 @@ func TestSessionEmptyAndFailedObservationsStayDistinct(t *testing.T) {
 			a.Publish = func(fn func()) { updates <- fn }
 			a.readSessions()
 			receiveUpdate(t, updates)()
+			a.setManagementSection(managementTool)
 			tt := ui.NewTester(a.ManagementView, 450, 1800)
 			if !tt.HasText(a.text("sessions:"+state)) || tt.HasText(a.text("sessionsEmpty")) != (state == "available") {
 				t.Fatal("unavailable/partial/unsupported was presented as no sessions", tt.Texts())
@@ -330,6 +331,7 @@ func TestSessionManagementViews(t *testing.T) {
 				*a.sessions.Sessions[0].SessionID = "session-side"
 				*a.sessions.Sessions[0].CWD = "/fixture/side-project/a-long-directory-name/a-second-long-directory-name"
 				a.sessionState = "partial"
+				a.setManagementSection(managementTool)
 				view := func(c *ui.Context) {
 					ui.Column(c).Fill().Children(func() {
 						ui.Text(c, "Synthetic / 架空データ").Padding(8)

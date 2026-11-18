@@ -213,10 +213,13 @@ ages/countdowns update once per minute while the panel is visible. Expired usage
 windows follow the previous-period presentation above; activation reads use only
 local/cache evidence. No reading means unknown capacity.
 
-The management window places project selection, its manual read and routine
-results before long optional switch/session evidence. Without a project, global
-inventories can still be read; project places explain the required absolute
-directory and explicit reread. The manual read uses the fixed
+The management window separates Account, Tool, Project and App. Account shows
+authentication and switch details. Tool shows the recorded global selection,
+tool locations and Codex sessions. Project holds the shared binding inventory
+and manual CLI read. App holds appearance, collection and source controls and
+kae locations. The overview Settings button opens App directly. Without a
+project, the manual read still obtains shared inventories. Tool places require
+an absolute project directory and an explicit reread. The manual read uses the fixed
 `kae ls pin --json`, `kae ls <tool> --places-only --json`, and
 `kae ls kae --json` reports. Choose an absolute project directory before resolving
 its tool places; the subprocess uses that directory, not the desktop's cwd.
@@ -449,8 +452,11 @@ native版を先に更新するか、CLIと同時に更新してください。
 期限間近の保存済み認証に期限日時がある場合、警告欄に端末内の月日を短く表示します。
 ツールチップや詳細では記録時の分類と、年・時刻・時差を含む端末内の日時を確認できます。
 時計が進んでも、保持した記録の認証分類を再判定しません。
-管理画面では、作業先の選択・手動取得・通常の結果を、長い切替・セッション情報より前に置きます。
-作業先なしでも全体の一覧は取得できますが、作業先の場所には絶対パスの選択と明示的な再取得が必要です。
+管理画面は「アカウント」「ツール」「作業先」「アプリ」に分かれます。「アカウント」は認証と切替、
+「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。
+「作業先」に全ツール共通の固定一覧と手動取得をまとめます。「アプリ」には外観、自動計測、
+取得元の設定と kae の場所を置きます。概要の「設定」から「アプリ」を直接開けます。
+作業先なしでも共通の一覧は取得できます。ツールの場所には作業先の絶対パスと明示的な再取得が必要です。
 固定したディレクトリの一覧は、件数と取得状態を残して閉じています。開くと完全なパスを確認できます。
 作業先を選ぶと一覧を閉じ、明示的な取得操作へ戻ります。選択だけでは取得せず、
 前の結果は再取得するまで元の取得対象を示します。

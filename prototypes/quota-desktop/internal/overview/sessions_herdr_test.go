@@ -126,6 +126,7 @@ func TestSessionSourceSelectionClearsRowsWithoutIO(t *testing.T) {
 		t.Fatal("managed server is not the launch default")
 	}
 	a.sessions = &sessionReport{ObservedAt: testNow, Truncated: new(bool)}
+	a.setManagementSection(managementTool)
 	tt := ui.NewTester(a.ManagementView, 360, 1800)
 	if err := tt.Click(a.text("sessionsSource:herdr")); err != nil {
 		t.Fatal(err)
@@ -168,6 +169,7 @@ func TestHerdrMissingLaunchContextNeverQueries(t *testing.T) {
 		if a.sessionState != "unavailable" || a.sessionLoading || a.herdrSessions != nil {
 			t.Fatal("missing context presented a fresh or empty success")
 		}
+		a.setManagementSection(managementTool)
 		tt := ui.NewTester(a.ManagementView, 360, 1800)
 		if !tt.HasText(a.text("herdrCallerMissing")) || tt.HasText(a.text("sessionsEmpty")) {
 			t.Fatal("missing context notice was not distinct")
@@ -226,6 +228,7 @@ func TestHerdrSessionViews(t *testing.T) {
 				cwd := "/code/side-project/a-long-directory-name/a-second-long-directory-name"
 				a.herdrSessions = &herdrSessionReport{ObservedAt: testNow, State: "available", Sessions: []herdrSessionRow{{SessionRef: herdrSessionReference{Source: "herdr:codex", Agent: "codex", Kind: "id", Value: strings.Repeat("session-", 16)}, HerdrStatus: "blocked", CWD: &cwd}}}
 				a.sessionState = "available"
+				a.setManagementSection(managementTool)
 				view := func(c *ui.Context) {
 					ui.Column(c).Fill().Children(func() {
 						ui.Text(c, "Synthetic / 架空データ").Padding(8)

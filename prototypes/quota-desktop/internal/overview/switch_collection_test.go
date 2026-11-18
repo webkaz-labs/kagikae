@@ -192,6 +192,7 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	default:
 	}
 	// Controls expose the same exclusion as their direct handlers.
+	a.setManagementSection(managementAccount)
 	tt := ui.NewTester(a.ManagementView, 820, 1100)
 	if err := tt.Click(a.text("switchApply")); err != nil {
 		t.Fatal(err)
@@ -281,6 +282,7 @@ func TestManagementGlobalUsesCurrentTool(t *testing.T) {
 		if mode != wantMode || shared != wantShared || isolated != tc.isolated {
 			t.Fatalf("current-tool projection: %q %q %q", mode, shared, isolated)
 		}
+		a.setManagementSection(managementTool)
 		tt := ui.NewTester(a.ManagementView, 820, 1000)
 		if tc.mode == "isolated" && !tt.HasText(a.text("isolatedGlobal")+": side") {
 			t.Fatal("selected other tool supplied isolation")

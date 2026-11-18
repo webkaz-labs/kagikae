@@ -251,17 +251,25 @@ func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
 		t.Fatal("view auto-read or mixed fixture data")
 	}
 	a.SetManagementAccount("claude/side")
-	tt.Frame()
-	if calls != 0 || !tt.HasText(a.text("globalRecorded")+": main") || !tt.HasText("side") || !tt.HasText(a.text("scopeExplanation")) {
+	openManagementTab(t, tt, a, "managementAccount")
+	if !tt.HasText("side") {
+		t.Fatal("inspected account is missing")
+	}
+	openManagementTab(t, tt, a, "managementTool")
+	if calls != 0 || !tt.HasText(a.text("globalRecorded")+": main") || !tt.HasText(a.text("scopeExplanation")) {
 		t.Fatal("inspection lost the independent global selection, context or fetched CLI")
 	}
 	a.setManagementTool("codex")
 	tt.Frame()
-	if !tt.HasText(a.text("globalRecorded")+": main") || !tt.HasText(a.text("accountNotRead")) || calls != 0 {
+	if !tt.HasText(a.text("globalRecorded")+": main") || calls != 0 {
 		t.Fatal("global selection depended on the inspected account's tool")
 	}
+	openManagementTab(t, tt, a, "managementAccount")
+	if !tt.HasText(a.text("accountNotRead")) {
+		t.Fatal("another tool inherited the original account")
+	}
 	a.setManagementTool("claude")
-	tt.Frame()
+	openManagementTab(t, tt, a, "managementProject")
 	if err := tt.Click(a.text("project")); err != nil {
 		t.Fatal(err)
 	}
@@ -280,11 +288,22 @@ func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
 	if err := tt.Click(fmt.Sprintf(a.text("projectBindingsCount"), len(a.management.Pins))); err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{a.text("partial"), filepath.Join(root, "recorded-store"), a.text("storeUninspected"), filepath.Join(root, "config-directory"), a.text("missing"), a.text("readOnlyLimits")} {
+	for _, text := range []string{a.text("partial"), filepath.Join(root, "recorded-store"), a.text("storeUninspected"), a.text("readOnlyLimits")} {
 		if !tt.HasText(text) {
 			t.Fatalf("live management omitted %q", text)
 		}
 	}
+	openManagementTab(t, tt, a, "managementTool")
+	for _, text := range []string{filepath.Join(root, "side-project", ".claude"), a.text("missing")} {
+		if !tt.HasText(text) {
+			t.Fatalf("tool places omitted %q", text)
+		}
+	}
+	openManagementTab(t, tt, a, "managementApp")
+	if !tt.HasText(filepath.Join(root, "config-directory")) {
+		t.Fatal("app location omitted configuration directory")
+	}
+	openManagementTab(t, tt, a, "managementTool")
 	a.setProject(filepath.Join(root, "second"))
 	tt.Frame()
 	if calls != 3 || !tt.HasText(a.text("oldScope")) {
@@ -423,9 +442,14 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 	if err := tt.Click(fmt.Sprintf(a.text("projectBindingsCount"), len(a.management.Pins))); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText(a.text("accountNotRead")) || !tt.HasText("claude / side") {
+	if !tt.HasText("claude / side") {
 		t.Fatal("tool-only view lost unknown attribution or CLI binding")
 	}
+	openManagementTab(t, tt, a, "managementAccount")
+	if !tt.HasText(a.text("accountNotRead")) {
+		t.Fatal("tool-only view lost unknown account attribution")
+	}
+	openManagementTab(t, tt, a, "managementTool")
 	if !tt.HasText(a.text("globalRecorded") + ": " + a.text("globalUnknown")) {
 		t.Fatal("tool-only management inferred a global account before inventory was read")
 	}
@@ -445,7 +469,7 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 		t.Fatal("failed account refresh changed source or credential observation")
 	}
 	a.setManagementTool("codex")
-	tt.Frame()
+	openManagementTab(t, tt, a, "managementAccount")
 	if !tt.HasText(a.text("accountNotRead")) || a.managementScope().Account != "" {
 		t.Fatal("different tool was paired with selected account")
 	}

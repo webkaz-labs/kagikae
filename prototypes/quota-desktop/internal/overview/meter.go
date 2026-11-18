@@ -80,7 +80,11 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 							heading += " " + a.text("resetHeading")
 							size = t.Rem(.75)
 						}
-						ui.Text(c, heading).Grow(1).FontSize(size)
+						label := ui.Text(c, heading).Grow(1).FontSize(size)
+						if w.Used < 100 && a.live && row.QuotaState != "" {
+							reason := a.text("limitEstimate") + " · " + a.forecastExplanation(row, w, now)
+							label.Tooltip(reason).Description(reason)
+						}
 					}
 					if old && w.Used < 100 {
 						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).Shrink(0).TextColor(t.TextMuted).Description(a.text("stale"))

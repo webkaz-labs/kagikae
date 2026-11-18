@@ -6,8 +6,8 @@ var messages = map[string][2]string{
 
 	"quotaRowPending":                    {"Update pending", "取得待ち"},
 	"quotaRowFailed":                     {"Last request failed", "前回の取得に失敗"},
-	"quotaRowUnavailable":                {"Reading unavailable", "取得できず"},
-	"quotaRowReplay":                     {"Cached reading", "保存済み"},
+	"quotaRowUnavailable":                {"Automatic update unavailable", "自動取得できず"},
+	"quotaRowReplay":                     {"No new provider response", "新しい応答なし"},
 	"quotaRowReadingTime":                {"Recorded", "記録"},
 	"quotaRowRefreshing":                 {"Refreshing overview", "概要を更新中"},
 	"quotaRowRefreshFailed":              {"Overview refresh failed", "概要の更新に失敗"},

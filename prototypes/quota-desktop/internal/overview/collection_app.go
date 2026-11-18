@@ -224,6 +224,18 @@ func (a *App) activeLabel(row Account) string {
 }
 
 func (a *App) forecastExplanation(row Account, w Window, now time.Time) string {
+	switch row.QuotaState {
+	case "request_failed":
+		return a.text("forecast_read_failed")
+	case "pending":
+		if a.failed {
+			return a.text("forecast_read_failed")
+		}
+		if a.collectionState == "starting" || a.collectionState == "collecting" {
+			return a.text("forecast_refreshing")
+		}
+		return a.text("forecast_not_collecting")
+	}
 	if text := a.numericForecast(row, w, now); text != "" {
 		return text
 	}
@@ -235,14 +247,21 @@ func (a *App) forecastExplanation(row Account, w Window, now time.Time) string {
 				switch {
 				case !a.live || a.collectionState != "collecting":
 					state = "not_collecting"
-				case a.loading || row.QuotaState == "pending":
+				case a.loading:
 					state = "refreshing"
-				case a.failed || row.QuotaState == "request_failed":
+				case a.failed:
 					state = "read_failed"
 				}
 			}
 			return a.text("forecast_" + state)
 		}
 	}
-	return a.text("forecast_insufficient_history")
+	switch row.QuotaState {
+	case "unavailable":
+		return a.text("quotaRowUnavailable")
+	case "cache_replay":
+		return a.text("quotaRowReplay")
+	default:
+		return a.text("forecast_insufficient_history")
+	}
 }

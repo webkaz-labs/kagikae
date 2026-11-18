@@ -8,7 +8,7 @@ import (
 )
 
 func (a *App) readingStale(row Account, now time.Time) bool {
-	return row.QuotaState == "request_failed" || row.QuotaState == "unavailable" || row.QuotaState == "pending" || stale(row, now) || a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.loading || a.failed || (row.QuotaState != "" && a.quotaStopped())
+	return stale(row, now) || a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.loading || a.failed || (row.QuotaState != "" && a.quotaStopped())
 }
 
 // Use the reading's own time. Snapshot publication and client response times
@@ -17,6 +17,7 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 	if !a.live {
 		return ""
 	}
+	hasReading := row.Usage != nil && len(row.Usage.Windows) > 0
 	var state string
 	switch {
 	case row.QuotaState == "pending" && !a.failed && !a.loading && (a.collectionState == "starting" || a.collectionState == "collecting"):
@@ -27,9 +28,9 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 		state = a.text("quotaRowUnavailable")
 	case row.QuotaState == "cache_replay":
 		state = a.text("quotaRowReplay")
-	case a.loading:
+	case a.loading && hasReading:
 		state = a.text("quotaRowRefreshing")
-	case a.failed:
+	case a.failed && hasReading:
 		state = a.text("quotaRowRefreshFailed")
 	default:
 		if !a.readingStale(row, now) || len(currentWindows(row, now)) == 0 {

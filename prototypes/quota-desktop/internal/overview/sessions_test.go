@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -222,9 +223,23 @@ func TestSessionWaitBadgeFreshEvidence(t *testing.T) {
 
 func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	reads := 0
+	longProject := strings.Repeat("long-project-", 30)
+	var report sessionReport
+	if err := json.Unmarshal([]byte(sessionsJSON), &report); err != nil {
+		t.Fatal(err)
+	}
+	dir := "/fixture/" + longProject
+	report.Sessions[0].CWD = &dir
+	report.Sessions = append(report.Sessions, sessionRow{
+		ThreadID: "thread-side", Status: "active", ActiveFlags: []string{"waiting_on_user_input"},
+	})
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
 	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		reads++
-		return runner.ReadResult{Stdout: []byte(sessionsJSON)}, nil
+		return runner.ReadResult{Stdout: raw}, nil
 	})
 	defer a.Close()
 	observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
@@ -240,11 +255,15 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	a.readSessions()
 	receiveUpdate(t, updates)()
 	panel := ui.NewTester(a.View, 360, 500)
-	label := fmt.Sprintf(a.text("sessionWaitSummary"), 1)
+	label := fmt.Sprintf(a.text("sessionWaitSummary"), 2)
 	if !panel.HasText(a.text("observed") + " " + observedAt.Local().Format(time.RFC3339)) {
 		t.Fatal("compact wait summary omitted observation time")
 	}
-	if !panel.HasText("side-project thread-main") || panel.HasText("thread-alt") {
+	firstID, firstVisible := panel.Find("thread-main")
+	secondID, secondVisible := panel.Find("thread-side")
+	project, projectVisible := panel.Find(longProject)
+	if !firstVisible || !secondVisible || !projectVisible || panel.HasText("thread-alt") ||
+		firstID.W == 0 || secondID.W == 0 || firstID.X+firstID.W > project.X || secondID.Y <= firstID.Y {
 		t.Fatal("compact wait summary did not identify the affected session")
 	}
 	for i := 0; i < 12 && !panel.Focused(label); i++ {

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -16,21 +15,6 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 		return
 	}
 	t := c.Theme()
-	var labels, details []string
-	for _, row := range a.sessions.Sessions {
-		if !sessionRowWaiting(row) {
-			continue
-		}
-		label := row.ThreadID[max(0, len(row.ThreadID)-12):]
-		if row.CWD != nil {
-			label = filepath.Base(*row.CWD) + " " + label
-		}
-		labels = append(labels, label)
-		details = append(details, row.ThreadID)
-		if len(labels) == 3 {
-			break
-		}
-	}
 	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Children(func() {
 		ui.Button(c.Key("session-waits"), fmt.Sprintf(a.text("sessionWaitSummary"), count)).FontSize(t.Rem(.85)).OnClick(func() {
 			if a.freshSessionWaitCount(a.Now()) > 0 {
@@ -41,9 +25,24 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 		})
 		ui.Text(c, a.text("observed")+" "+a.sessions.ObservedAt.Local().Format(time.RFC3339)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 	})
-	ui.Text(c, strings.Join(labels, " · ")).FillWidth().MinWidth(0).SingleLine().
-		Padding(0, t.Space(2), t.Space(1)).FontSize(t.Rem(.75)).TextColor(t.TextMuted).
-		Tooltip(strings.Join(details, " · "))
+	shown := 0
+	for _, row := range a.sessions.Sessions {
+		if !sessionRowWaiting(row) {
+			continue
+		}
+		ui.Row(c).FillWidth().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Children(func() {
+			shortID := row.ThreadID[max(0, len(row.ThreadID)-12):]
+			ui.Text(c, shortID).SingleLine().FontSize(t.Rem(.75)).Tooltip(row.ThreadID)
+			if row.CWD != nil {
+				ui.Text(c, filepath.Base(*row.CWD)).Grow(1).MinWidth(0).SingleLine().
+					FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(*row.CWD)
+			}
+		})
+		shown++
+		if shown == 3 {
+			break
+		}
+	}
 }
 
 func (a *App) sessionsView(c *ui.Context) {

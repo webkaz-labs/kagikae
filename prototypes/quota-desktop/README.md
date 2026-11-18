@@ -44,9 +44,10 @@ names, with initial badges for other tools. [Artwork sources](internal/overview/
 record the unmodified files and ownership. The switch mark identifies kagikae
 in the panel and tray. A fresh managed Codex session reading with an approval
 or input wait adds a small mark to the tray icon for up to one minute from
-observation. The panel shows the waiting count and observation time and links
-to the session rows. The mark clears when the observation expires or is
-invalidated. Read session status using the explicit management action.
+observation. The panel shows the waiting count, observation time and each shown
+session's reported reason. The count opens the session rows. An expired or
+invalidated observation clears the mark. Read session status using the explicit
+management action.
 
 The arrow beside each account name indicates whether its details are open. Select
 a row to see the source, reading age, and any stale label together. Select it again
@@ -377,6 +378,8 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 パネルに架空の`main`/`side`を表示します。Linuxではトレイの「概要を開く」を
 使います。`KAE_LANG=ja go run .`で
 日本語表示になります。アプリ設定でシステム・ライト・ダークを直接選べます。
+Codexの観測で待機を確認すると、パネルに件数・観測時刻・各行の承認待ちや入力待ちを表示します。
+件数を押すとセッション一覧を開けます。
 一覧でも期間ごとの使用率を独立して確認できます。100%未満はメーター、100%到達時は
 リセットの見出しと残り時間・曜日付き時刻を一行で表示します。ほかの残り時間にも
 曜日を添え、完全な日時とタイムゾーンはツールチップで確認できます。古い記録は行内のラベルと
@@ -711,7 +714,9 @@ and counts of request and response records for reading/search, editing,
 commands and remaining records. The remaining group includes coordination,
 unclassified code and other tools. Expand it to see those records in source
 order, with a shared heading for adjacent records in the same supported
-category. Each record can be opened individually. Observation gaps stay visible while the list is
+category. Open a record to see its category and kind at the top, followed by
+record and observation times. Missing record time is labelled unknown.
+Observation gaps stay visible while the list is
 collapsed. A valid supplied working directory's basename is the prominent
 working-location heading, including when no tool records are available. Project
 and theme availability appears just below it, before the latest saved record. The
@@ -760,6 +765,7 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 閉じた状態でも、取得範囲で最後に保存された操作の記録と、呼出・応答を合わせた記録件数を表示します。
 件数は「読み込み・検索」「編集」「コマンド」「残りの記録」に分け、連携、コード未分類、その他のツールは「残りの記録」に含めます。
 「記録を開く」で保存順にたどれます。同じ種類が続く記録には共通の見出しが付き、詳細は個別に開けます。
+詳細には操作の分類・記録の種類を見出しに出し、その下に記録時刻と観測時刻を表示します。元の時刻がない場合は「記録時刻不明」と表示します。
 観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
 末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。続けて PJ・テーマの取得状況、
 最後の保存記録の順に表示します。

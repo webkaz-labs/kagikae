@@ -161,7 +161,8 @@ Account owns credential evidence and switch status. The key shortcut for an
 expiring Claude or Codex credential opens that account's saved verdict and
 read-only recovery guide. Its instructions distinguish shared and bound stores;
 the app runs no recovery command. Back restores the originating shortcut or its
-account row when the classification changes.
+account row when the classification changes. The Account tab returns to the
+regular account controls, and a retained switch result stays reachable.
 Tool owns its recorded
 global selection, tool locations and its session controls. Project owns the
 shared bound-directory inventory, project selector and manual CLI read. App owns
@@ -418,6 +419,8 @@ owns source activation and acceptance. Show the latest activity compactly and
 expand a session's chronological actions on demand. Group repeated reads and
 searches, but preserve failures, supplied input requests, agent boundaries and
 observation gaps. Keep original event time distinct from collection time.
+The saved-record detail leads with its tool category and record kind, and marks
+the record time unknown when only observation time is available.
 Agent-authored progress, observed actions and generated summaries have distinct
 labels; none establishes the running session's authenticated account.
 
@@ -517,7 +520,8 @@ destination to the front. See the
   shortcut and panel pattern.
 - Add a candidate menu-bar indicator when a fresh observation reports any
   approval or input wait. In the panel, show the observation time and a short
-  list of affected sessions, with the count linking to all observed rows.
+  list of affected sessions with their reported wait reasons. The count links
+  to all observed rows.
   Treat missing or stale evidence as unknown. The indicator
   complements the direct keyboard route and can be evaluated without a banner.
 

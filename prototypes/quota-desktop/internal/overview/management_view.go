@@ -79,9 +79,15 @@ func (a *App) managementAccountView(c *ui.Context) {
 func (a *App) managementToolView(c *ui.Context) {
 	t := c.Theme()
 	if !a.managementIsCLI() {
-		tool := a.managementSelectedAccount().Tool
+		tool := a.managementTool()
+		if tool == "" {
+			tool = a.managementSelectedAccount().Tool
+		}
 		if tool != "" {
 			toolIdentity(c, tool)
+		}
+		if tool == "claude" {
+			a.claudeSessionsView(c, demoClaudeSessionView(a.Now()))
 		}
 		global := a.fixture.global[tool]
 		if global == "" {
@@ -106,6 +112,9 @@ func (a *App) managementToolView(c *ui.Context) {
 		return
 	}
 	a.managementToolPicker(c)
+	if a.managementTool() == "claude" {
+		a.claudeSessionsView(c, claudeSessionObservation{})
+	}
 	mode, global, isolated := a.managementGlobal()
 	label := a.text("globalRecorded")
 	if mode != "" {

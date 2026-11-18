@@ -57,6 +57,8 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				if a.current.loading || a.selected != nil || len(a.projections) == 0 || a.projections[0].Availability == activity.Unavailable {
 					ui.Text(c, a.currentStatus()).FillWidth().FontSize(t.Rem(.73)).Role(ui.RoleStatus)
 				}
+			} else if a.scenario == "claude-state" {
+				ui.Text(c, a.text("Claude session observations", "Claudeの状態観測")).FontSize(t.Rem(.78)).TextColor(t.TextMuted)
 			} else {
 				ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 					ui.Text(c, a.countLabel()).Grow(1).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
@@ -92,6 +94,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 		})
 		if a.current == nil {
 			footer := a.text("Observed times are labelled. Reports do not verify results.", "取得時刻には「観測」を表示。報告と結果は区別します。")
+			if a.scenario == "claude-state" {
+				footer = a.text("Each time shows when the state was observed.", "時刻はそれぞれの状態を観測した時刻です。")
+			}
 			ui.Text(c, footer).Padding(8, 12).FontSize(t.Rem(.67)).TextColor(t.TextMuted)
 		}
 	})
@@ -113,7 +118,7 @@ func (a *ActivityPreview) countLabel() string {
 }
 
 func (a *ActivityPreview) examplesMenu(m *ui.Menu) {
-	for _, item := range []struct{ id, en, ja string }{{"parallel", "Parallel work", "並行作業"}, {"repair", "Failed command and correction", "実行失敗と修正"}, {"gap", "Observation gap and unfinished command", "観測の欠落と終了未観測"}, {"review", "Command exit 0 and ongoing report", "終了 0 と進行中の報告"}, {"empty", "Empty observation", "操作の記録なし"}, {"unavailable", "Unavailable observation", "観測できない例"}} {
+	for _, item := range []struct{ id, en, ja string }{{"parallel", "Parallel work", "並行作業"}, {"claude-state", "Claude session observations", "Claudeの状態観測"}, {"repair", "Failed command and correction", "実行失敗と修正"}, {"gap", "Observation gap and unfinished command", "観測の欠落と終了未観測"}, {"review", "Command exit 0 and ongoing report", "終了 0 と進行中の報告"}, {"empty", "Empty observation", "操作の記録なし"}, {"unavailable", "Unavailable observation", "観測できない例"}} {
 		if m.Item(a.text(item.en, item.ja)).Checked(a.scenario == item.id).Chosen() {
 			a.setScenario(item.id)
 		}
@@ -161,11 +166,19 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection) {
 			return
 		}
 		label := a.text("Show actions", "操作を開く")
+		description := a.text("Expand or collapse chronological actions", "時系列の操作を開閉")
 		if a.expanded[ref] {
 			label = a.text("Hide actions", "操作を閉じる")
 		}
+		if a.scenario == "claude-state" {
+			label = a.text("Show observations", "観測を開く")
+			description = a.text("Expand or collapse state observations", "状態の観測を開閉")
+			if a.expanded[ref] {
+				label = a.text("Hide observations", "観測を閉じる")
+			}
+		}
 		last := latestProjectedActivityRow(p)
-		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).FillWidth().Padding(5, 0).Radius(t.Radius).Label(name+" / "+label).Description(a.text("Expand or collapse chronological actions", "時系列の操作を開閉")).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
+		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).FillWidth().Padding(5, 0).Radius(t.Radius).Label(name+" / "+label).Description(description).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
 			ui.Row(c).FillWidth().Gap(5).Children(func() {
 				ui.Text(c, a.timeLabel(last)).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 				ui.Text(c, a.rowLabel(last)).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(a.rowLabel(last))
@@ -212,7 +225,9 @@ func (a *ActivityPreview) actionView(c *ui.Context, session activity.Session, ro
 				ui.Text(c, a.timeLabel(row)).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
 				ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.8)).Grow(1).MinWidth(0)
 			})
-			ui.Text(c, a.resultLabel(row)).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			if row.Kind != activity.SessionState {
+				ui.Text(c, a.resultLabel(row)).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			}
 		})
 	})
 }
@@ -225,6 +240,12 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 	ui.Text(c, a.text("Recorded metadata / Fictional", "記録の詳細・架空データ")).Bold()
 	ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.9))
 	ui.Text(c, a.resultLabel(row)).FontSize(t.Rem(.82))
+	if row.Kind == activity.SessionState {
+		ui.Text(c, selection.Session.Name).FontSize(t.Rem(.82))
+		ui.Text(c, a.timeLabel(row)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		ui.Text(c, a.text("The exact time of the change is unknown.", "状態が変わった正確な時刻は不明です。")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		return
+	}
 	ref := selection.Session.Ref
 	fields := []string{"source: " + ref.Source, "identity_kind: " + ref.Kind, "session_id: " + ref.ID, "kind: " + string(row.Kind), "operation: " + string(row.Operation), "phase: " + string(row.Phase), "actor_ref: " + row.ActorRef, "turn_id: " + row.TurnID, "action_id: " + row.ActionID, "original_time: " + activityTime(row.OccurredAt), "observed_at: " + row.ObservedAt.Format("2006-01-02T15:04:05Z07:00")}
 	if selection.Session.Parent != nil {

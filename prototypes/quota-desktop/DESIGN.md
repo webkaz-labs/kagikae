@@ -329,6 +329,10 @@ Resident collection and forecast controls follow [Collection and forecasts](#col
 The activity priority is recorded in [Approval — existing session visibility priority (2026-11-17)](../../docs/ROADMAP.md#approval--existing-session-visibility-priority-2026-11-17).
 Connection provenance and session/account association remain explicit; an active
 account or matching directory alone is not evidence of a session's login.
+The Claude Tool panel distinguishes fictional, empty, partial and unavailable
+session results and keeps process status and job lifecycle separate. The
+fictional timeline labels when process states were observed. State observations
+do not supply exact transition times or tool results.
 Supported integrations must establish what existing-session state they can
 observe before presenting it. Session context usage stays separate from
 subscription quota and credential health.

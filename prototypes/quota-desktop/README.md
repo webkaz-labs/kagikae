@@ -529,7 +529,10 @@ CLI が報告した適用の成功を取り消すものではなく、成功も�
 It uses fixed fictional session/action batches and never connects to the CLI,
 reads session sources, loads collection preferences, or changes the quota view.
 Choose a fictional example from its menu, expand a session's actions, and open
-recorded metadata. Back and Escape restore the originating control.
+recorded metadata. Back and Escape restore the originating control. The Claude
+session example shows observed state changes for a fictional project. The Tool
+tab uses the same fixture format to show session type, process state, job state
+and waiting reason. Live Claude reads are unavailable in this prototype.
 
 ```sh
 KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo
@@ -556,6 +559,9 @@ startup and its existing session observers are separate.
 固定した架空のセッションと操作だけを表示し、CLI 接続、実際のセッション情報の参照、
 利用枠の計測設定の読込は行いません。メニューから例を選び、セッションの操作と記録の詳細を
 開けます。「戻る」と Escape は元の操作へフォーカスを戻します。
+「Claudeの状態観測」では架空のプロジェクトについて、観測した状態を時系列で確認できます。
+管理画面の「ツール」も同じ架空データ形式を使い、セッションの種別、プロセスとジョブの状態、
+待機理由を表示します。実際の Claude セッションの取得は未接続です。
 
 別途ビルドした Apple ヘルパーの絶対パスを --summary-helper で指定すると、手動の
 「AI 作業名」を利用できます。起動時や画像出力では生成しません。送る内容は選択した

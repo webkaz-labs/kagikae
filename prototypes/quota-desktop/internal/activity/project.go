@@ -124,6 +124,10 @@ func validEvent(event Event) bool {
 			return event.Operation == "" && event.Phase == "" && event.Result == nil && event.ActionID == "" &&
 				event.ActorRef == "" && event.TurnID == "" && validToolCategory(event.Label)
 		}
+		if event.Kind == SessionState {
+			return event.Operation == "" && event.Phase == "" && event.Result == nil && event.ActionID == "" &&
+				event.OccurredAt == nil && event.Label != ""
+		}
 		return (event.Kind == AgentReport || event.Kind == InputRequest || event.Kind == Gap) &&
 			event.Operation == "" && event.Phase == "" && event.Result == nil && event.ActionID == ""
 	}

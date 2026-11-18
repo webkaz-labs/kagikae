@@ -14,6 +14,23 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
+func TestClaudeStateTimelineUsesObservationTimes(t *testing.T) {
+	a := NewActivityPreview(true)
+	a.setScenario("claude-state")
+	tt := ui.NewTester(a.View, 450, 500)
+	for _, label := range []string{"side-project / 入力検証", "実行中", "入力待ち", "待機中"} {
+		if !tt.HasText(label) {
+			t.Fatalf("missing Claude state sequence label %q", label)
+		}
+	}
+	for _, row := range a.projections[0].Rows {
+		if row.Kind != activity.SessionState || row.OccurredAt != nil || row.Result != nil {
+			t.Fatal("a state observation was represented as an action or result")
+		}
+	}
+	writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "claude-state-ja", tt.Image())
+}
+
 func TestActivityPreviewProjectionAndHonestStates(t *testing.T) {
 	a := NewActivityPreview(false)
 	if a.failed || len(a.projections) != 3 || len(a.projections[0].Rows) != 4 || a.projections[0].Rows[0].Count != 8 {
@@ -28,7 +45,7 @@ func TestActivityPreviewProjectionAndHonestStates(t *testing.T) {
 	if got := a.summary(a.projections[2]); got != "Agent report" {
 		t.Fatal(got)
 	}
-	for _, tc := range []struct{ scenario, want string }{{"empty", "No observed actions"}, {"unavailable", "Observation unavailable"}, {"gap", "Observation gap · End not observed"}, {"review", "Agent report"}} {
+	for _, tc := range []struct{ scenario, want string }{{"empty", "No observed actions"}, {"unavailable", "Observation unavailable"}, {"gap", "Observation gap · End not observed"}, {"review", "Agent report"}, {"claude-state", "Session status observed"}} {
 		a.setScenario(tc.scenario)
 		if a.failed || a.summary(a.projections[0]) != tc.want {
 			t.Fatal(tc, a.projections)
@@ -39,6 +56,7 @@ func TestActivityPreviewProjectionAndHonestStates(t *testing.T) {
 		}
 		writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "scenario-"+tc.scenario, tt.Image())
 	}
+	a.setScenario("review")
 	rows := a.projections[0].Rows
 	if got := a.resultLabel(rows[len(rows)-2]); got != "Command exit 0" {
 		t.Fatal("exit code invented test completion", got)

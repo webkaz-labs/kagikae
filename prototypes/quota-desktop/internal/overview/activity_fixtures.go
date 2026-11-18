@@ -28,6 +28,26 @@ func activityDemoBatches(scenario string, japanese bool) []activity.Batch {
 		}
 		return activity.Event{ID: id, Kind: kind, ObservedAt: original.Add(2 * time.Second), OccurredAt: &original, ActionID: actionID, ActorRef: "parent-actor", TurnID: "turn-1", Operation: operation, Phase: phase, Label: label}
 	}
+	if scenario == "claude-state" {
+		claude := makeBatch(root, "claude", tr("side-project / Input validation", "side-project / 入力検証"), nil)
+		for i, example := range []struct{ status, label string }{
+			{"busy", tr("Running", "実行中")},
+			{"waiting", tr("Waiting for input", "入力待ち")},
+			{"idle", tr("Idle", "待機中")},
+		} {
+			observedAt := base.Add(time.Duration(i*2) * time.Minute)
+			report := demoClaudeSessions(observedAt, example.status)
+			if len(report.Rows) == 0 || report.Rows[0].ProcessStatus != example.status {
+				claude.Availability = activity.Unavailable
+				claude.Events = nil
+				break
+			}
+			claude.Events = append(claude.Events, activity.Event{
+				ID: fmt.Sprintf("state-%d", i), Kind: activity.SessionState, ObservedAt: report.ObservedAt, Label: example.label,
+			})
+		}
+		return []activity.Batch{claude}
+	}
 	if scenario == "empty" {
 		return []activity.Batch{batch}
 	}

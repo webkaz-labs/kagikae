@@ -78,6 +78,9 @@ func (a *ActivityPreview) setScenario(scenario string) {
 			return
 		}
 		a.projections = append(a.projections, projection)
+		if scenario == "claude-state" {
+			a.expanded[projection.Session.Ref] = true
+		}
 		if len(a.projections) == 1 {
 			a.selectedSession = projection.Session.Ref
 		}
@@ -163,6 +166,8 @@ func (a *ActivityPreview) resultLabel(row activity.Row) string {
 		return a.text("Response record", "応答の記録")
 	case activity.InputRequest:
 		return a.text("Recorded input request", "入力要求の記録")
+	case activity.SessionState:
+		return a.text("Session status observed", "状態の観測")
 	case activity.AgentReport:
 		return a.text("Agent report", "エージェントの報告")
 	case activity.Gap:

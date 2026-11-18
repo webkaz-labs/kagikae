@@ -43,9 +43,10 @@ Tool identity and filters use supplied Claude, OpenAI and Cursor artwork beside 
 names, with initial badges for other tools. [Artwork sources](internal/overview/assets/README.md)
 record the unmodified files and ownership. The switch mark identifies kagikae
 in the panel and tray. A fresh managed Codex session reading with an approval
-or input wait adds a small mark to the tray icon. The mark clears on expiry or
-when the observation is invalidated. Read session status using the explicit
-management action.
+or input wait adds a small mark to the tray icon for up to one minute from
+observation. The panel shows the waiting count and observation time and links
+to the session rows. The mark clears when the observation expires or is
+invalidated. Read session status using the explicit management action.
 
 Select a row to expand its source and reading age. Select it again, Back or Escape collapses the
 evidence and restores the selected account. As source updates add, remove or resize
@@ -65,7 +66,9 @@ The collection choice described below is saved separately. No login item is inst
 
 To open the existing menu-bar panel from the keyboard, launch with
 `--shortcut 'CmdOrCtrl+Shift+Space'` or another free combination. The shortcut
-is opt-in for that launch. The tray remains usable if registration fails.
+is opt-in for that launch. On macOS, the app reserves the configured keys
+exclusively and reports registration conflicts. The tray remains usable if
+registration fails.
 
 ## Existing Codex sessions
 

@@ -34,7 +34,7 @@ type App struct {
 	Manage                           func()
 	OpenActivity                     func()
 	CloseActivity                    func()
-	SessionWaitChanged               func(time.Duration)
+	SessionWaitChanged               func(bool)
 	ManagementAccount                string
 	ManagementTool                   string
 	managementCLI                    bool
@@ -75,6 +75,7 @@ type App struct {
 	sessionCancel                    context.CancelFunc
 	sessionDone                      chan struct{}
 	sessionGeneration                uint64
+	sessionExpiry                    *time.Timer
 	closed                           bool
 	detailOpen                       bool
 	focusTarget                      string

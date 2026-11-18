@@ -21,7 +21,7 @@ func (s *desktopShell) registerShortcut(a *overview.App, accelerator string, tr 
 			}
 		},
 	}
-	err := mygo.GlobalShortcut.RegisterWith(accelerator, options, func() {
+	unregister, err := registerGlobalShortcut(accelerator, options, func() {
 		if s.quitting {
 			return
 		}
@@ -32,5 +32,5 @@ func (s *desktopShell) registerShortcut(a *overview.App, accelerator string, tr 
 		fmt.Fprintf(os.Stderr, tr("Could not register global shortcut %q. Check the key combination or try another. Open the panel from the tray.\n", "グローバルショートカット %q を登録できませんでした。キーの組み合わせを確認するか、別の組み合わせを指定してください。トレイからパネルを開けます。\n"), accelerator)
 		return
 	}
-	mygo.App.OnQuit(func() { mygo.GlobalShortcut.Unregister(accelerator) })
+	mygo.App.OnQuit(unregister)
 }

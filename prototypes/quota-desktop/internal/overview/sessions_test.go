@@ -128,8 +128,8 @@ func TestSessionsExplicitReadAndRetention(t *testing.T) {
 	a.Publish = func(fn func()) { updates <- fn }
 	observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
 	a.Now = func() time.Time { return observedAt.Add(time.Second) }
-	var wait time.Duration
-	a.SessionWaitChanged = func(remaining time.Duration) { wait = remaining }
+	var wait bool
+	a.SessionWaitChanged = func(waiting bool) { wait = waiting }
 	prefs := CollectionPreferences{Path: filepath.Join(t.TempDir(), "collection.json")}
 	if err := prefs.Save(true); err != nil {
 		t.Fatal(err)
@@ -143,23 +143,23 @@ func TestSessionsExplicitReadAndRetention(t *testing.T) {
 	a.applyQuota(quotaSnapshot{ObservedAt: testNow})
 	a.readManagement()
 	receiveUpdate(t, updates)()
-	if calls != 0 || wait != 0 {
+	if calls != 0 || wait {
 		t.Fatal("opening, selections, quota snapshot or standard management connected sessions")
 	}
 	a.readSessions()
 	a.readSessions()
 	receiveUpdate(t, updates)()
-	if calls != 1 || a.sessions == nil || a.sessionStale || a.sessions.Sessions[0].ThreadID != "thread-main" || wait != 59*time.Second {
+	if calls != 1 || a.sessions == nil || a.sessionStale || a.sessions.Sessions[0].ThreadID != "thread-main" || !wait {
 		t.Fatal("explicit read failed or duplicated")
 	}
 	original := a.sessions
 	fail = true
 	a.readSessions()
-	if !a.sessionStale || wait != 0 {
+	if !a.sessionStale || wait {
 		t.Fatal("loading presented retained observations as fresh")
 	}
 	receiveUpdate(t, updates)()
-	if a.sessions != original || !a.sessionStale || a.sessionState != "unavailable" || a.sessionLoading || wait != 0 {
+	if a.sessions != original || !a.sessionStale || a.sessionState != "unavailable" || a.sessionLoading || wait {
 		t.Fatal("failed read replaced successful snapshot or lost stale/error state")
 	}
 	data, err := os.ReadFile(prefs.Path)
@@ -188,14 +188,15 @@ func TestSessionWaitBadgeFreshEvidence(t *testing.T) {
 	observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
 	for _, test := range []struct {
 		name, raw string
-		age, want time.Duration
+		age       time.Duration
+		want      bool
 	}{
-		{"initial age", sessionsJSON, 0, time.Minute},
-		{"partial input wait", partialInput, time.Second, 59 * time.Second},
-		{"empty", empty, 0, 0},
-		{"partial without wait", strings.Replace(empty, `"available"`, `"partial"`, 1), 0, 0},
-		{"stale", sessionsJSON, time.Minute, 0},
-		{"future", sessionsJSON, -time.Second, 0},
+		{"initial age", sessionsJSON, 0, true},
+		{"partial input wait", partialInput, time.Second, true},
+		{"empty", empty, 0, false},
+		{"partial without wait", strings.Replace(empty, `"available"`, `"partial"`, 1), 0, false},
+		{"stale", sessionsJSON, time.Minute, false},
+		{"future", sessionsJSON, -time.Second, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
@@ -204,16 +205,95 @@ func TestSessionWaitBadgeFreshEvidence(t *testing.T) {
 			updates := make(chan func(), 1)
 			a.Publish = func(fn func()) { updates <- fn }
 			a.Now = func() time.Time { return observedAt.Add(test.age) }
-			var wait time.Duration
-			a.SessionWaitChanged = func(remaining time.Duration) { wait = remaining }
+			var wait bool
+			a.SessionWaitChanged = func(waiting bool) { wait = waiting }
 			a.readSessions()
 			receiveUpdate(t, updates)()
 			if wait != test.want {
-				t.Fatalf("badge remaining = %s, want %s", wait, test.want)
+				t.Fatalf("badge visible = %t, want %t", wait, test.want)
 			}
 			a.setSessionSource(sessionSourceHerdr)
-			if wait != 0 {
+			if wait || a.sessionExpiry != nil {
 				t.Fatal("wait remained after source change")
+			}
+		})
+	}
+}
+
+func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
+	reads := 0
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		reads++
+		return runner.ReadResult{Stdout: []byte(sessionsJSON)}, nil
+	})
+	defer a.Close()
+	observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
+	now := observedAt
+	a.Now = func() time.Time { return now }
+	updates := make(chan func(), 1)
+	a.Publish = func(fn func()) { updates <- fn }
+	opens := 0
+	a.Manage = func() { opens++ }
+	a.Project = t.TempDir()
+	scope := a.managementScope()
+	a.setManagementSection(managementProject)
+	a.readSessions()
+	receiveUpdate(t, updates)()
+	panel := ui.NewTester(a.View, 360, 500)
+	label := fmt.Sprintf(a.text("sessionWaitSummary"), 1)
+	if !panel.HasText(a.text("observed") + " " + observedAt.Local().Format(time.RFC3339)) {
+		t.Fatal("compact wait summary omitted observation time")
+	}
+	for i := 0; i < 12 && !panel.Focused(label); i++ {
+		panel.Key(0, ui.KeyTab)
+	}
+	if !panel.Focused(label) {
+		t.Fatal("compact wait summary was not keyboard focusable")
+	}
+	panel.Key(0, ui.KeyEnter)
+	if opens != 1 || reads != 1 || a.managementSection != managementTool || a.managementScope() != scope {
+		t.Fatal("route triggered a read, changed observation scope or missed the session section")
+	}
+	management := ui.NewTester(a.ManagementView, 450, 900)
+	if !management.Focused(a.text("sessionsRead")) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText(a.text("threadID")+": thread-main") {
+		t.Fatal("route did not focus the observed session section")
+	}
+	now = observedAt.Add(time.Minute)
+	panel.Frame()
+	management.Frame()
+	if panel.HasText(label) || !management.HasText(a.text("sessionsStale")) || management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText(sessionsObservedAt) {
+		t.Fatal("expiry hid the observation time or presented a historical wait as current")
+	}
+}
+
+func TestSessionObservationExpiryPublishesAndRejectsSupersededTimer(t *testing.T) {
+	for _, superseded := range []bool{false, true} {
+		t.Run(fmt.Sprintf("superseded=%t", superseded), func(t *testing.T) {
+			a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(sessionsJSON)}, nil
+			})
+			defer a.Close()
+			observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
+			a.Now = func() time.Time { return observedAt.Add(time.Minute - 20*time.Millisecond) }
+			updates := make(chan func(), 1)
+			a.Publish = func(fn func()) { updates <- fn }
+			var states []bool
+			a.SessionWaitChanged = func(waiting bool) { states = append(states, waiting) }
+			a.readSessions()
+			receiveUpdate(t, updates)()
+			if a.sessionExpiry == nil || !reflect.DeepEqual(states, []bool{false, true}) {
+				t.Fatal("fresh observation did not start the expiry timer")
+			}
+			expired := receiveUpdate(t, updates)
+			if superseded {
+				a.setSessionSource(sessionSourceHerdr)
+			}
+			expired()
+			if a.sessionExpiry != nil || !reflect.DeepEqual(states, []bool{false, true, false}) {
+				t.Fatal("expiry retained the badge or published across a source change", states)
+			}
+			if !superseded && (!a.sessionStale || a.sessions == nil || !a.sessions.ObservedAt.Equal(observedAt)) {
+				t.Fatal("expiry lost the observation instead of marking it stale")
 			}
 		})
 	}
@@ -229,8 +309,8 @@ func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
 			a.Publish = func(fn func()) { updates <- fn }
 			observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
 			a.Now = func() time.Time { return observedAt }
-			var wait time.Duration
-			a.SessionWaitChanged = func(remaining time.Duration) { wait = remaining }
+			var wait bool
+			a.SessionWaitChanged = func(waiting bool) { wait = waiting }
 			a.readSessions()
 			late := receiveUpdate(t, updates)
 			switch change {
@@ -257,7 +337,7 @@ func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
 				receiveUpdate(t, updates)()
 			}
 			late()
-			if a.sessions != nil || a.sessionLoading || wait != 0 {
+			if a.sessions != nil || a.sessionLoading || wait {
 				t.Fatal("late callback crossed request/source/Apply/Close generation")
 			}
 		})
@@ -339,6 +419,8 @@ func TestSessionEmptyAndFailedObservationsStayDistinct(t *testing.T) {
 			a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 				return runner.ReadResult{Stdout: []byte(raw)}, nil
 			})
+			observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
+			a.Now = func() time.Time { return observedAt }
 			updates := make(chan func(), 1)
 			a.Publish = func(fn func()) { updates <- fn }
 			a.readSessions()

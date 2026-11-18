@@ -78,6 +78,10 @@ func (r *Reader) sessions(ctx context.Context) (sessionReport, error) {
 
 func (a *App) invalidateSessions() {
 	a.sessionGeneration++
+	if a.sessionExpiry != nil {
+		a.sessionExpiry.Stop()
+		a.sessionExpiry = nil
+	}
 	if a.sessionCancel != nil {
 		a.sessionCancel()
 		a.sessionCancel = nil
@@ -87,7 +91,7 @@ func (a *App) invalidateSessions() {
 		a.sessionStale = true
 	}
 	if a.SessionWaitChanged != nil {
-		a.SessionWaitChanged(0)
+		a.SessionWaitChanged(false)
 	}
 }
 
@@ -155,17 +159,61 @@ func (a *App) readSessions() {
 				a.sessions = &result
 				a.sessionStale = false
 			}
-			if a.SessionWaitChanged != nil && (result.State == "available" || result.State == "partial") {
-				// The strict decoder allows only approval and input wait flags on active rows.
-				age := a.Now().Sub(result.ObservedAt)
-				if age >= 0 && age < sessionWaitFreshness && slices.ContainsFunc(result.Sessions, func(row sessionRow) bool {
-					return len(row.ActiveFlags) > 0
-				}) {
-					a.SessionWaitChanged(sessionWaitFreshness - age)
-				}
+			if result.State == "available" || result.State == "partial" {
+				a.expireSessionObservation(generation, publish)
 			}
 		})
 	}()
+}
+
+func sessionFreshnessRemaining(observedAt, now time.Time) time.Duration {
+	age := now.Sub(observedAt)
+	if age < 0 || age >= sessionWaitFreshness {
+		return 0
+	}
+	return sessionWaitFreshness - age
+}
+
+func (a *App) freshSessionWaitCount(now time.Time) int {
+	if a.closed || a.sessionStale || a.sessionSource != sessionSourceManaged || a.sessions == nil || sessionFreshnessRemaining(a.sessions.ObservedAt, now) == 0 {
+		return 0
+	}
+	count := 0
+	for _, row := range a.sessions.Sessions {
+		if sessionRowWaiting(row) {
+			count++
+		}
+	}
+	return count
+}
+
+func sessionRowWaiting(row sessionRow) bool {
+	// The decoder accepts flags only for approval and input waits on active rows.
+	return len(row.ActiveFlags) > 0
+}
+
+func (a *App) expireSessionObservation(generation uint64, publish func(func())) {
+	now := a.Now()
+	remaining := sessionFreshnessRemaining(a.sessions.ObservedAt, now)
+	if remaining == 0 {
+		a.sessionStale = true
+		return
+	}
+	a.sessionExpiry = time.AfterFunc(remaining, func() {
+		publish(func() {
+			if a.closed || generation != a.sessionGeneration {
+				return
+			}
+			a.sessionExpiry = nil
+			a.sessionStale = true
+			if a.SessionWaitChanged != nil {
+				a.SessionWaitChanged(false)
+			}
+		})
+	})
+	if a.SessionWaitChanged != nil {
+		a.SessionWaitChanged(a.freshSessionWaitCount(now) > 0)
+	}
 }
 
 func (a *App) sessionRequestBusy() bool {

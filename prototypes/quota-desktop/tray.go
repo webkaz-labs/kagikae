@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"runtime"
-	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -28,6 +27,15 @@ type desktopShell struct {
 func startDesktop(a *overview.App, normal bool, tr func(string, string) string) *desktopShell {
 	s := &desktopShell{}
 	a.Publish = s.publish
+	var setWaitIcon func(bool)
+	a.SessionWaitChanged = func(waiting bool) {
+		if setWaitIcon != nil {
+			setWaitIcon(waiting)
+		}
+		if s.window != nil && !s.window.IsDestroyed() && s.window.IsVisible() {
+			s.window.Invalidate()
+		}
+	}
 	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
 		if !a.CanQuit() && !e.SessionEnding {
 			e.PreventDefault()
@@ -99,7 +107,7 @@ func startDesktop(a *overview.App, normal bool, tr func(string, string) string) 
 	}
 	if waitingIcon, err := overview.MarkPNG(true); err == nil {
 		waitingTooltip := tr("Codex approval or input wait observed", "Codex の承認待ちまたは入力待ちを観測")
-		a.SessionWaitChanged = s.trayWaitIndicator(icon, waitingIcon, tooltip, waitingTooltip)
+		setWaitIcon = s.trayWaitIndicator(icon, waitingIcon, tooltip, waitingTooltip)
 	}
 	if runtime.GOOS == "darwin" {
 		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
@@ -148,10 +156,9 @@ func (s *desktopShell) show(a *overview.App) {
 	a.ActivateOverview()
 }
 
-func (s *desktopShell) trayWaitIndicator(icon, waitingIcon []byte, tooltip, waitingTooltip string) func(time.Duration) {
-	var expiry *time.Timer
+func (s *desktopShell) trayWaitIndicator(icon, waitingIcon []byte, tooltip, waitingTooltip string) func(bool) {
 	badged := false
-	show := func(waiting bool) {
+	return func(waiting bool) {
 		if waiting == badged {
 			return
 		}
@@ -162,25 +169,6 @@ func (s *desktopShell) trayWaitIndicator(icon, waitingIcon []byte, tooltip, wait
 		if s.tray.SetIcon(image, true) == nil {
 			badged = waiting
 			s.tray.SetToolTip(tip)
-		}
-	}
-	return func(remaining time.Duration) {
-		if expiry != nil {
-			expiry.Stop()
-			expiry = nil
-		}
-		show(remaining > 0)
-		if remaining > 0 {
-			var timer *time.Timer
-			timer = time.AfterFunc(remaining, func() {
-				mygo.RunOnMain(func() {
-					if expiry == timer {
-						expiry = nil
-						show(false)
-					}
-				})
-			})
-			expiry = timer
 		}
 	}
 }

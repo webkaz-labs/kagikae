@@ -89,6 +89,7 @@ func (a *App) View(c *ui.Context) {
 			ui.Text(c, a.text(key)).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Danger).Role(ui.RoleAlert)
 		}
 		a.quickSwitchStatus(c)
+		a.sessionWaitSummary(c, now)
 		a.filters(c)
 		a.virtualAccounts(c, now)
 		if a.LiveSource != nil || a.Reader != nil {

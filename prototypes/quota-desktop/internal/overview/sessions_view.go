@@ -1,10 +1,30 @@
 package overview
 
 import (
+	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
+	count := a.freshSessionWaitCount(now)
+	if count == 0 || a.Manage == nil {
+		return
+	}
+	t := c.Theme()
+	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Children(func() {
+		ui.Button(c.Key("session-waits"), fmt.Sprintf(a.text("sessionWaitSummary"), count)).FontSize(t.Rem(.85)).OnClick(func() {
+			if a.freshSessionWaitCount(a.Now()) > 0 {
+				a.setManagementSection(managementTool)
+				a.managementFocusTarget = "sessions-read"
+				a.Manage()
+			}
+		})
+		ui.Text(c, a.text("observed")+" "+a.sessions.ObservedAt.Local().Format(time.RFC3339)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+	})
+}
 
 func (a *App) sessionsView(c *ui.Context) {
 	t := c.Theme()
@@ -29,7 +49,7 @@ func (a *App) sessionsView(c *ui.Context) {
 	if a.sessionSource == sessionSourceHerdr && !a.herdrCallerPresent {
 		ui.Text(c, a.text("herdrCallerMissing")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
 	}
-	actionButton(c.Key("sessions-read"), "refresh", a.text("sessionsRead"), true).Disabled(a.sessionLoading || a.sessionRequestBusy() || a.switchApplying || a.collectionBusy).OnClick(a.readSessions)
+	actionButton(c.Key("sessions-read"), "refresh", a.text("sessionsRead"), true).FocusBind(&a.managementFocusTarget, "sessions-read").Disabled(a.sessionLoading || a.sessionRequestBusy() || a.switchApplying || a.collectionBusy).OnClick(a.readSessions)
 	if a.sessionLoading {
 		ui.Text(c, a.text("sessionsLoading")).FillWidth().Role(ui.RoleStatus)
 	} else if a.sessionState != "" {
@@ -49,17 +69,26 @@ func (a *App) sessionsView(c *ui.Context) {
 	if result == nil {
 		return
 	}
-	a.sessionObservedView(c, result.ObservedAt)
+	usable := result.State == "available" || result.State == "partial"
+	stale := a.sessionStale || usable && sessionFreshnessRemaining(result.ObservedAt, a.Now()) == 0
+	a.sessionObservedView(c, result.ObservedAt, stale)
 	if *result.Truncated {
 		ui.Text(c, a.text("sessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
 	}
-	if len(result.Sessions) == 0 && result.State == "available" && !a.sessionStale {
+	if len(result.Sessions) == 0 && result.State == "available" && !stale {
 		ui.Text(c, a.text("sessionsEmpty")).FillWidth().TextColor(t.TextMuted)
 	}
-	for _, row := range result.Sessions {
+	rows := result.Sessions
+	if !stale && slices.ContainsFunc(rows, sessionRowWaiting) {
+		rows = slices.Clone(rows)
+		slices.SortStableFunc(rows, func(left, right sessionRow) int {
+			return len(right.ActiveFlags) - len(left.ActiveFlags)
+		})
+	}
+	for _, row := range rows {
 		ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(1)).Background(t.Surface).Radius(t.Radius).Children(func() {
 			color := t.TextMuted
-			if !a.sessionStale && !a.sessionLoading {
+			if !stale && !a.sessionLoading {
 				switch row.Status {
 				case "active":
 					color = t.Success
@@ -71,8 +100,10 @@ func (a *App) sessionsView(c *ui.Context) {
 				ui.Box(c).Size(7, 7).Radius(4).Background(color).AccessHidden(true)
 				ui.Text(c, a.text("sessionStatus:"+row.Status)).Grow(1).TextColor(color)
 			})
-			for _, flag := range row.ActiveFlags {
-				ui.Text(c, a.text("sessionFlag:"+flag)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+			if !stale {
+				for _, flag := range row.ActiveFlags {
+					ui.Text(c, a.text("sessionFlag:"+flag)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+				}
 			}
 			ui.Text(c, a.text("threadID")+": "+row.ThreadID).FillWidth().FontSize(t.Rem(.85))
 			if row.SessionID != nil {
@@ -91,7 +122,7 @@ func (a *App) herdrSessionsView(c *ui.Context) {
 	if result == nil {
 		return
 	}
-	a.sessionObservedView(c, result.ObservedAt)
+	a.sessionObservedView(c, result.ObservedAt, a.sessionStale)
 	for _, row := range result.Sessions {
 		ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(1)).Background(t.Surface).Radius(t.Radius).Children(func() {
 			ui.Text(c, a.text("herdrStatus")+": "+row.HerdrStatus).FillWidth().Bold().TextColor(t.TextMuted)
@@ -103,9 +134,9 @@ func (a *App) herdrSessionsView(c *ui.Context) {
 	}
 }
 
-func (a *App) sessionObservedView(c *ui.Context, observedAt time.Time) {
+func (a *App) sessionObservedView(c *ui.Context, observedAt time.Time, stale bool) {
 	t := c.Theme()
-	if a.sessionStale {
+	if stale {
 		ui.Text(c, a.text("sessionsStale")).FillWidth().TextColor(t.Warning)
 	}
 	ui.Text(c, a.text("observed")+": "+observedAt.Format(time.RFC3339Nano)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)

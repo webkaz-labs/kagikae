@@ -523,11 +523,13 @@ existing short descriptor projection, with no raw source payload.
 
 Update only while the activity view is open. Apply the
 [refresh handoff decision](ROADMAP.md#approval--current-record-refresh-handoff-2026-11-18):
-each generation is bounded to 500 normalized metadata identities, with at most
-1000 distinct identities temporarily across the old and incoming generations
-during refresh, returning to 500 after publication. No third generation may
-accumulate. Discard retained generations on view disposal and application exit.
-The bound counts distinct records, not duplicate objects or total heap size.
+each generation contains at most 500 normalized records, including coverage
+markers. During refresh, the previous and incoming generations may together hold
+up to 1000 distinct record identities. Publication drops the previous generation
+and returns to at most 500 records. No third generation may accumulate. Discard
+retained generations on view disposal and application exit. The combined identity
+limit applies to the records represented across both generations, regardless of
+internal copies; it does not bound total heap size.
 Bound metadata enumeration,
 initial/tail reads and individual records; truncation, rotation and unsupported
 records are incomplete evidence, never completion. Do not log raw events,

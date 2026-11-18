@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -45,7 +46,7 @@ type App struct {
 	fixture                          managementFixture
 	Reader                           *Reader
 	Switcher                         *Switcher
-	switchRestart                    bool
+	switchRestartAccount             string
 	switchPlan, switchResult         *switchOutcome
 	switchRunningTarget              switchTarget
 	switchPreviewing, switchApplying bool
@@ -179,6 +180,7 @@ func (a *App) refresh(live bool) {
 	if !live {
 		a.CloseOverview()
 		a.cliIntent = false
+		a.switchRestartAccount = ""
 		a.historyInvalid = true
 		a.overviewPending = false
 		a.discardPrevious()
@@ -263,10 +265,12 @@ func (a *App) back() {
 }
 
 func (a *App) CloseManagement() {
+	a.switchRestartAccount = ""
 	a.closeManagement(false)
 }
 
 func (a *App) HideManagement() {
+	a.switchRestartAccount = ""
 	a.closeManagement(!a.sessionLoading && a.freshSessionWaitCount(a.Now()) > 0)
 }
 
@@ -321,7 +325,10 @@ func (a *App) managementTool() string {
 
 func (a *App) SetManagementAccount(key string) {
 	if a.ManagementAccount != key || a.ManagementTool != "" {
-		a.CloseManagement()
+		a.closeManagement(false)
+		if strings.HasPrefix(key, "codex/") && key != a.switchRestartAccount {
+			a.switchRestartAccount = ""
+		}
 		a.ManagementAccount = key
 		a.ManagementTool = ""
 	}
@@ -363,7 +370,7 @@ func (a *App) readManagement() {
 func (a *App) managementIsCLI() bool { return a.live || a.managementCLI }
 func (a *App) setManagementTool(tool string) {
 	if tools[tool] && a.managementTool() != tool {
-		a.CloseManagement()
+		a.closeManagement(false)
 		a.ManagementTool = tool
 	}
 }

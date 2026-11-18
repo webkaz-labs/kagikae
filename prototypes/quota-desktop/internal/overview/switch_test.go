@@ -234,7 +234,7 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	a.CloseOverview()
 	a.SetManagementAccount("claude/main")
 	a.setSwitchRestart(true)
-	if a.switchRestart || !a.switchApplying {
+	if a.switchRestartAccount != "" || !a.switchApplying {
 		t.Fatal("running operation was changed by another selection")
 	}
 	tt.Frame()
@@ -368,7 +368,7 @@ func TestClaudeSwitchRestartApplicability(t *testing.T) {
 		a.setSwitchRestart(true)
 		a.SetManagementAccount("claude/main")
 		target, ok := a.switchTarget()
-		if !ok || target.Restart || !a.switchRestart {
+		if !ok || target.Restart || a.switchRestartAccount != "codex/side" {
 			t.Fatal("Codex policy leaked into Claude or lost its existing sticky behavior", target)
 		}
 		for _, quick := range []bool{false, true} {
@@ -423,13 +423,51 @@ func TestManagementRestartChoiceInvalidatesPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.switchRestart || a.switchPlan != nil || tt.HasText(a.text("switchApply")) || a.quickSwitchTarget != nil {
+	if a.switchRestartAccount != "codex/side" || a.switchPlan != nil || tt.HasText(a.text("switchApply")) || a.quickSwitchTarget != nil {
 		t.Fatal("restart choice did not invalidate the management preview")
 	}
 	a.collectionBusy = true
 	tt.Frame()
 	if node, ok := tt.Access(choice); !ok || !node.Disabled {
 		t.Fatal("restart choice enabled during collection")
+	}
+}
+
+func TestManagementRestartChoiceIsScopedToAccountAndOperation(t *testing.T) {
+	updates := make(chan func(), 1)
+	a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		if !slices.Equal(request.Args, []string{"use", "-s", "--json", "--yes", "codex", "side"}) {
+			t.Error("explicit permission did not apply to the matching operation", request.Args)
+		}
+		return runner.ReadResult{Stdout: []byte(switchJSON(false, true))}, nil
+	})
+	a.Publish = func(fn func()) { updates <- fn }
+	for _, dismiss := range []func(){a.CloseManagement, a.HideManagement} {
+		a.setSwitchRestart(true)
+		dismiss()
+		if target, ok := a.switchTarget(); !ok || target.Restart {
+			t.Fatal("reopening management retained restart consent", target)
+		}
+	}
+	a.setSwitchRestart(true)
+	a.SetManagementAccount("codex/main")
+	if target, ok := a.switchTarget(); !ok || target.Restart {
+		t.Fatal("another Codex account inherited restart consent", target)
+	}
+	a.SetManagementAccount("codex/side")
+	if target, ok := a.switchTarget(); !ok || target.Restart {
+		t.Fatal("an abandoned draft reappeared", target)
+	}
+	a.setSwitchRestart(true)
+	target, _ := a.switchTarget()
+	a.switchPlan = &switchOutcome{Target: target, Preview: true, Confirmed: true}
+	a.applySwitch()
+	receiveUpdate(t, updates)()
+	if a.switchResult == nil || !a.switchResult.Applied || !a.switchResult.Target.Restart {
+		t.Fatal("the completed operation lost its original consent")
+	}
+	if next, ok := a.switchTarget(); !ok || next.Restart {
+		t.Fatal("the next operation inherited restart consent", next)
 	}
 }
 

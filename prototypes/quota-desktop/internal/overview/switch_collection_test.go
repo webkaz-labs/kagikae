@@ -111,7 +111,7 @@ func TestSwitchCollectionDrainAndGenerations(t *testing.T) {
 			a.CloseManagement()
 			a.SetManagementAccount("claude/main")
 			a.setSwitchRestart(true)
-			if a.switchRestart {
+			if a.switchRestartAccount != "" {
 				t.Fatal("policy retargeted")
 			}
 			close(old.exited)

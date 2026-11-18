@@ -137,7 +137,7 @@ func (a *App) switchTarget() (switchTarget, bool) {
 	key := a.ManagementAccount
 	for _, row := range a.Accounts {
 		if row.key() == key && row.Tool == a.managementTool() {
-			return a.switchAccountTarget(key, a.switchRestart)
+			return a.switchAccountTarget(key, key == a.switchRestartAccount)
 		}
 	}
 	return switchTarget{}, false
@@ -173,8 +173,10 @@ func (a *App) setSwitchRestart(restart bool) {
 		a.invalidateSwitchPreview()
 		if a.quickSwitchTarget != nil {
 			a.quickSwitchTarget.Restart = restart
+		} else if restart {
+			a.switchRestartAccount = a.ManagementAccount
 		} else {
-			a.switchRestart = restart
+			a.switchRestartAccount = ""
 		}
 	}
 }

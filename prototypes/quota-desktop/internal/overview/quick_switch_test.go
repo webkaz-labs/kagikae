@@ -675,7 +675,7 @@ func TestSwitchFailureReasons(t *testing.T) {
 						switch phase {
 						case "advanced":
 							a.quickSwitchTarget = nil
-							a.switchRestart = true
+							a.switchRestartAccount = "codex/side"
 							a.setManagementSection(managementAccount)
 							view = a.ManagementView
 						case "result":

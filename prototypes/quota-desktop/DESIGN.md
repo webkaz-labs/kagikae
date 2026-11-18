@@ -361,6 +361,9 @@ scroll surface, with compact semantic status indicators. Actual authenticated
 account stays unknown. Available empty, partial/truncated, unavailable and
 unsupported results remain distinct. Keep prior successful rows after a failed
 refresh only with their original time and an explicit stale/failed indication.
+Use the same short local observation time in the list, session details and
+embedded activity header. The tooltip and accessibility description retain the
+full date, time and offset.
 Do not persist results or use them in quota forecasts. Cancel/invalidate pending
 reads on Apply, Demo and Close; reject superseded callbacks. Worker completion
 must not wait for the UI publisher while Close waits for worker completion.

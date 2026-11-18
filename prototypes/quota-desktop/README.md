@@ -110,7 +110,9 @@ source keeps its time and is marked stale. These observations stay in memory and
 The interface cannot inventory other terminal or embedded desktop servers.
 
 Open a row from either Codex source to see its working location, source, observed
-state, timestamp and full identifiers in the same window. Back or Escape returns
+state, timestamp and full identifiers in the same window. Observation times use
+a short local format, with the full timestamp and offset in the tooltip and
+accessibility description. Back or Escape returns
 to the row. On macOS, a validated Herdr row matching the app's launching Codex
 session can open that caller's saved work records in the same window. Opening
 records is a separate action. The Herdr status stays visible if the saved file
@@ -490,6 +492,7 @@ native版を先に更新するか、CLIと同時に更新してください。
 概要の「セッション」は、「ツール」を開きます。Claude または Codex で絞り込んでいる場合は、そのツールを選びます。
 「概要に戻る」で直前の絞り込みとアカウント表示に戻れます。画面移動だけではセッション情報を取得しません。
 Codex のセッション行を開くと、作業場所・取得元・観測時の状態・観測時刻・識別子を同じ画面で確認できます。
+観測時刻は端末の現地時刻で短く表示します。年や時差を含む日時はツールチップとアクセシビリティ情報で確認できます。
 「セッション一覧に戻る」または Escape で元の行に戻ります。macOS では、Herdr の行がアプリを起動した
 Codex セッションと一致すると、そのセッションの保存された作業記録を同じウィンドウで開けます。
 保存ファイルを照合できない場合も、Herdr が観測した状態は残ります。「戻る」と Escape は一段ずつ戻ります。

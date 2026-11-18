@@ -7,6 +7,12 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudemetadata"
 )
 
+var demoClaudeProcessStates = [...]string{"busy", "waiting", "idle"}
+
+func demoClaudeObservedAt(index int) time.Time {
+	return time.Date(2026, 11, 17, 5, 30+2*index, 0, 0, time.UTC)
+}
+
 func demoClaudeSessions(observedAt time.Time, status string) claudemetadata.Report {
 	startedAt := time.Date(2026, 11, 17, 4, 0, 0, 0, time.UTC).UnixMilli()
 	interactive := map[string]any{
@@ -33,8 +39,9 @@ func demoClaudeSessions(observedAt time.Time, status string) claudemetadata.Repo
 	return report
 }
 
-func demoClaudeSessionView(observedAt time.Time) claudeSessionObservation {
-	report := demoClaudeSessions(observedAt, "waiting")
+func demoClaudeSessionView() claudeSessionObservation {
+	last := len(demoClaudeProcessStates) - 1
+	report := demoClaudeSessions(demoClaudeObservedAt(last), demoClaudeProcessStates[last])
 	rows := make([]claudeSessionDisplayRow, 0, len(report.Rows))
 	for _, row := range report.Rows {
 		rows = append(rows, claudeSessionDisplayRow{

@@ -44,7 +44,7 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			return
 		}
 		if !report.ObservedAt.IsZero() {
-			ui.Text(c, a.text("observed")+"  "+report.ObservedAt.Format(time.RFC3339)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			ui.Text(c, a.text("observed")+"  "+report.ObservedAt.Local().Format(time.RFC3339)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		}
 		if report.Truncated {
 			ui.Text(c, a.text("claudeSessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)

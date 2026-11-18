@@ -32,6 +32,7 @@ func inventoryKeys(rows []Account) []string {
 }
 
 func (a *App) replaceOverview(rows []Account) {
+	a.closeClaudeTimeline()
 	invalid := a.historyInvalid || !a.live || !slices.Equal(inventoryKeys(a.Accounts), inventoryKeys(rows))
 	lost := false
 	now := a.Now()

@@ -59,6 +59,8 @@ type App struct {
 	managementBindingsOpen           bool
 	managementFocusTarget            string
 	managementScroll                 ui.ScrollState
+	claudeTimeline                   ActivityPreview
+	claudeTimelineOpen               bool
 	managementLoading                bool
 	managementCancel                 context.CancelFunc
 	managementGeneration             uint64
@@ -243,6 +245,7 @@ func (a *App) back() {
 }
 
 func (a *App) CloseManagement() {
+	a.closeClaudeTimeline()
 	if a.quickSwitchTarget == nil {
 		a.invalidateSwitchPreview()
 	}

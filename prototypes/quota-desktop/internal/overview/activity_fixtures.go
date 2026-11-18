@@ -30,20 +30,18 @@ func activityDemoBatches(scenario string, japanese bool) []activity.Batch {
 	}
 	if scenario == "claude-state" {
 		claude := makeBatch(root, "claude", tr("side-project / Input validation", "side-project / 入力検証"), nil)
-		for i, example := range []struct{ status, label string }{
-			{"busy", tr("Running", "実行中")},
-			{"waiting", tr("Waiting for input", "入力待ち")},
-			{"idle", tr("Idle", "待機中")},
-		} {
-			observedAt := base.Add(time.Duration(i*2) * time.Minute)
-			report := demoClaudeSessions(observedAt, example.status)
-			if len(report.Rows) == 0 || report.Rows[0].ProcessStatus != example.status {
+		labels := map[string]string{
+			"busy": tr("Running", "実行中"), "waiting": tr("Waiting for input", "入力待ち"), "idle": tr("Idle", "待機中"),
+		}
+		for i, status := range demoClaudeProcessStates {
+			report := demoClaudeSessions(demoClaudeObservedAt(i), status)
+			if len(report.Rows) == 0 || report.Rows[0].ProcessStatus != status {
 				claude.Availability = activity.Unavailable
 				claude.Events = nil
 				break
 			}
 			claude.Events = append(claude.Events, activity.Event{
-				ID: fmt.Sprintf("state-%d", i), Kind: activity.SessionState, ObservedAt: report.ObservedAt, Label: example.label,
+				ID: fmt.Sprintf("state-%d", i), Kind: activity.SessionState, ObservedAt: report.ObservedAt, Label: labels[status],
 			})
 		}
 		return []activity.Batch{claude}

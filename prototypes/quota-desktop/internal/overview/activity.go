@@ -18,6 +18,7 @@ type ActivityPreview struct {
 	Japanese         bool
 	Publish          func(func())
 	ReturnOverview   func()
+	returnToTool     func()
 	topicRequest     func(context.Context, topic.Input) topic.Result
 	selectedSession  activity.SessionRef
 	topicSession     activity.SessionRef
@@ -226,7 +227,7 @@ func (a *ActivityPreview) timeLabel(row activity.Row) string {
 		return row.OccurredAt.Format("15:04")
 	}
 	observed := row.ObservedAt
-	if a.current != nil {
+	if a.current != nil || row.Kind == activity.SessionState {
 		observed = observed.Local()
 	}
 	return a.text("Observed "+observed.Format("15:04"), observed.Format("15:04")+" に観測")

@@ -24,6 +24,10 @@ func (a *ActivityPreview) View(c *ui.Context) {
 			a.back()
 			return
 		}
+		if a.returnToTool != nil {
+			a.returnToTool()
+			return
+		}
 		ref := a.selectedSession
 		if a.expanded[ref] {
 			a.expanded[ref] = false
@@ -37,6 +41,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 	ui.Column(c).Fill().Lang(lang).Font(font).Background(t.Background).TextColor(t.Text).Children(func() {
 		ui.Column(c).FillWidth().Padding(12).Gap(6).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+				if a.returnToTool != nil {
+					actionButton(c.Key("activity-tool"), "back", a.text("Back to Tool", "ツールに戻る"), true).FocusBind(&a.focusTarget, "activity-tool").OnClick(a.returnToTool)
+				}
 				if a.ReturnOverview != nil {
 					actionButton(c.Key("activity-overview"), "back", a.text("Return to overview", "概要に戻る"), false).OnClick(a.ReturnOverview)
 				}
@@ -45,7 +52,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					actionButton(c.Key("activity-refresh"), "refresh", a.text("Refresh", "再取得"), true).FocusBind(&a.focusTarget, "activity-refresh").Disabled(a.current.loading || a.closed).OnClick(a.RefreshCurrent)
 				} else {
 					ui.Text(c, a.text("Activity preview / Fictional data", "タイムライン試作・架空データ")).Bold().Grow(1).FontSize(t.Rem(.94))
-					actionButton(c.Key("activity-examples"), "settings", a.text("Fictional examples", "架空の例"), false).FocusBind(&a.focusTarget, "activity-examples").Menu(a.examplesMenu)
+					if a.returnToTool == nil {
+						actionButton(c.Key("activity-examples"), "settings", a.text("Fictional examples", "架空の例"), false).FocusBind(&a.focusTarget, "activity-examples").Menu(a.examplesMenu)
+					}
 				}
 			})
 			if a.current != nil {

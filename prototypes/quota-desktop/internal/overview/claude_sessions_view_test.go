@@ -27,7 +27,7 @@ func TestClaudeSessionManagementNavigation(t *testing.T) {
 			t.Fatalf("Claude metadata entry fell outside the initial viewport: %q %+v", label, bounds)
 		}
 	}
-	if tt.HasText("架空データ") || tt.HasText("取得元から返された一覧は空です。") || tt.HasText(a.text("sessionsRead")) {
+	if tt.HasText("架空データ") || tt.HasText("Claudeの架空タイムラインを開く") || tt.HasText("取得元から返された一覧は空です。") || tt.HasText(a.text("sessionsRead")) {
 		t.Fatal("unavailable Claude showed a synthetic observation or Codex controls", tt.Texts())
 	}
 	writeTestPNG(t, os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR"), "claude-unavailable-ja-light-360", tt.Image())
@@ -44,6 +44,85 @@ func TestClaudeSessionManagementNavigation(t *testing.T) {
 	}
 	if tt.HasText("Claude セッション") || !tt.HasText(a.text("sessionsRead")) || !tt.HasText(a.text("sessionsSource:managed_server")) || !tt.HasText(a.text("sessionsSource:herdr")) {
 		t.Fatal("switching the Tool tab replaced its existing Codex controls", tt.Texts())
+	}
+}
+
+func TestClaudeFictionalTimelineRoute(t *testing.T) {
+	a := New(true)
+	a.setManagementTool("claude")
+	a.setManagementSection(managementTool)
+	tt := ui.NewTester(a.ManagementView, 560, 500)
+
+	const entry = "Claudeの架空タイムラインを開く"
+	const back = "ツールに戻る"
+	renderDir := os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR")
+	writeTestPNG(t, renderDir, "claude-tool-with-timeline-ja", tt.Image())
+	if err := tt.Click(entry); err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"タイムライン試作・架空データ", "実行中", "入力待ち", "待機中"} {
+		if !tt.HasText(label) {
+			t.Fatalf("missing fictional timeline label %q", label)
+		}
+	}
+	if !tt.Focused(back) || tt.HasText("現在のCodex") || tt.HasText("架空の例") || tt.HasText("AI 作業名") {
+		t.Fatal("timeline opened with the wrong focus or source controls", tt.Texts())
+	}
+
+	card := demoClaudeSessionView()
+	latest := latestProjectedActivityRow(a.claudeTimeline.projections[0])
+	if !latest.ObservedAt.Equal(card.ObservedAt) || latest.Label != "待機中" || card.Rows[0].Status != "idle" {
+		t.Fatal("the timeline does not end at the latest observation shown in Tool")
+	}
+	writeTestPNG(t, renderDir, "claude-management-timeline-ja", tt.Image())
+
+	const row = "入力待ち / 状態の観測"
+	if err := tt.Click(row); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("戻る") || !tt.HasText("状態が変わった正確な時刻は不明です。") {
+		t.Fatal("observation detail lost its focus or time provenance")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(row) {
+		t.Fatal("Escape did not restore observation focus")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.claudeTimelineOpen || !tt.Focused(entry) {
+		t.Fatal("Escape did not restore the Claude Tool entry")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if err := tt.Click(back); err != nil {
+		t.Fatal(err)
+	}
+	if a.claudeTimelineOpen || !tt.Focused(entry) {
+		t.Fatal("Back did not restore focus to the caller")
+	}
+}
+
+func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		transition func(*App)
+	}{
+		{"close", (*App).CloseManagement},
+		{"switch feedback", (*App).ShowManagementOperation},
+		{"first CLI snapshot", func(a *App) { a.applyQuota(quotaSnapshot{}) }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := New(false)
+			a.setManagementTool("claude")
+			a.setManagementSection(managementTool)
+			tt := ui.NewTester(a.ManagementView, 560, 500)
+			if err := tt.Click("Open fictional Claude timeline"); err != nil {
+				t.Fatal(err)
+			}
+			test.transition(a)
+			tt.Frame()
+			if a.claudeTimelineOpen || len(a.claudeTimeline.projections) != 0 || !tt.HasText("Management") {
+				t.Fatal("management transition retained the fictional preview")
+			}
+		})
 	}
 }
 

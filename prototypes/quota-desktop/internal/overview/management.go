@@ -69,6 +69,7 @@ const (
 )
 
 func (a *App) setManagementSection(section managementSection) {
+	a.closeClaudeTimeline()
 	a.managementSection = section
 	a.managementScroll = ui.ScrollState{}
 	a.managementFocusTarget = ""
@@ -98,7 +99,40 @@ func (a *App) ShowManagementOperation() {
 	a.setManagementSection(managementAccount)
 }
 
+func (a *App) managementFixtureTool() string {
+	if tool := a.managementTool(); tool != "" {
+		return tool
+	}
+	return a.managementSelectedAccount().Tool
+}
+
+func (a *App) openClaudeTimeline() {
+	if a.closed || a.managementIsCLI() || a.switchApplying || a.claudeTimelineOpen ||
+		a.managementSection != managementTool || a.managementFixtureTool() != "claude" {
+		return
+	}
+	a.claudeTimeline = ActivityPreview{Japanese: a.Japanese, returnToTool: func() {
+		a.closeClaudeTimeline()
+		a.managementFocusTarget = "claude-timeline"
+	}}
+	a.claudeTimeline.setScenario("claude-state")
+	a.claudeTimeline.focusTarget = "activity-tool"
+	a.claudeTimelineOpen = true
+}
+
+func (a *App) closeClaudeTimeline() {
+	if a.claudeTimelineOpen {
+		a.claudeTimeline.Close()
+		a.claudeTimeline = ActivityPreview{}
+		a.claudeTimelineOpen = false
+	}
+}
+
 func (a *App) ManagementView(c *ui.Context) {
+	if a.claudeTimelineOpen {
+		a.claudeTimeline.View(c)
+		return
+	}
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
 	t := c.Theme()
 	lang, font := "en", ""

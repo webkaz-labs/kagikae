@@ -330,8 +330,10 @@ The activity priority is recorded in [Approval — existing session visibility p
 Connection provenance and session/account association remain explicit; an active
 account or matching directory alone is not evidence of a session's login.
 The Claude Tool panel distinguishes fictional, empty, partial and unavailable
-session results and keeps process status and job lifecycle separate. The
-fictional timeline labels when process states were observed. State observations
+session results and keeps process status and job lifecycle separate. In the
+fictional Tool view, the session card opens its state timeline in the same
+management window. Back returns to the card and restores the opening control's
+focus. The fictional timeline labels when process states were observed. State observations
 do not supply exact transition times or tool results.
 Supported integrations must establish what existing-session state they can
 observe before presenting it. Session context usage stays separate from

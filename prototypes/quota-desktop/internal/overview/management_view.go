@@ -79,15 +79,13 @@ func (a *App) managementAccountView(c *ui.Context) {
 func (a *App) managementToolView(c *ui.Context) {
 	t := c.Theme()
 	if !a.managementIsCLI() {
-		tool := a.managementTool()
-		if tool == "" {
-			tool = a.managementSelectedAccount().Tool
-		}
+		tool := a.managementFixtureTool()
 		if tool != "" {
 			toolIdentity(c, tool)
 		}
 		if tool == "claude" {
-			a.claudeSessionsView(c, demoClaudeSessionView(a.Now()))
+			actionButton(c.Key("claude-timeline"), "activity", a.text("claudeTimeline"), true).FocusBind(&a.managementFocusTarget, "claude-timeline").Disabled(a.switchApplying).OnClick(a.openClaudeTimeline)
+			a.claudeSessionsView(c, demoClaudeSessionView())
 		}
 		global := a.fixture.global[tool]
 		if global == "" {

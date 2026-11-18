@@ -27,6 +27,7 @@ var messages = map[string][2]string{
 	"quickSwitchViewResult":              {"View result", "結果を確認"},
 	"settingsAction":                     {"Settings", "設定"},
 	"projectPlacesNeedDirectory":         {"Choose an absolute project directory, then read management information.", "絶対パスの作業先を選び、管理情報を取得してください。"},
+	"claudeTimeline":                     {"Open fictional Claude timeline", "Claudeの架空タイムラインを開く"},
 	"claudeSessionsTitle":                {"Claude sessions", "Claude セッション"},
 	"claudeSessionsPreview":              {"Fictional data", "架空データ"},
 	"claudeSessionsSource":               {"Candidate source · claude agents --json", "取得元の候補 · claude agents --json"},

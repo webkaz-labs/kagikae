@@ -56,7 +56,7 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 			description = locationLabel + a.text(". ", "。") + description
 		}
 		key := "activity-expand:" + activitySessionKey(ref)
-		ui.ButtonBase(c.Key(key)).Label(label).Description(description).FocusBind(&a.focusTarget, key).FillWidth().Padding(3, 0).Radius(t.Radius).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
+		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).Label(label).Description(description).FocusBind(&a.focusTarget, key).FillWidth().Padding(3, 0).Radius(t.Radius).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
 			ui.Column(c).FillWidth().Gap(5).Children(func() {
 				ui.Row(c).FillWidth().Gap(6).Children(func() {
 					providerMark(c, "codex", 16)

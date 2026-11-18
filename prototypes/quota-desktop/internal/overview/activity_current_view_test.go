@@ -72,8 +72,14 @@ func TestCurrentStructureDisclosureMetadataAndFocus(t *testing.T) {
 	a.projections = []activity.Projection{projection}
 	a.selectedSession = projection.Session.Ref
 	tt := ui.NewTester(a.View, 450, 700)
+	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, "現在のセッション / 記録を開く"); !ok || disclosure.Expanded {
+		t.Fatal("collapsed records do not expose their disclosure state")
+	}
 	if err := tt.Click("現在のセッション / 記録を開く"); err != nil {
 		t.Fatal(err)
+	}
+	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, "現在のセッション / 記録を閉じる"); !ok || !disclosure.Expanded {
+		t.Fatal("expanded records do not expose their disclosure state")
 	}
 	if !tt.HasText("呼出の記録") || !tt.HasText("応答の記録") || !tt.HasText("コード・未分類") {
 		t.Fatal("approved record detail missing")
@@ -196,7 +202,7 @@ func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
 					}
 					open := a.text("Current session / Show records", "現在のセッション / 記録を開く")
 					node, ok := tt.Access(open)
-					if !ok || node.Role != ui.RoleButton || !node.Focusable || !strings.Contains(node.Description, locationLabel) {
+					if !ok || node.Role != ui.RoleDisclosure || !node.Focusable || !strings.Contains(node.Description, locationLabel) {
 						t.Fatal("location missing from disclosure accessibility metadata", node)
 					}
 					if err := tt.Click(open); err != nil {

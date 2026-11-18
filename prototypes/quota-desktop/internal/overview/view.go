@@ -362,6 +362,7 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 	if row == nil {
 		return
 	}
+	past := pastWindows(*row, now)
 	ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1.5)).Background(t.Surface).Radius(t.Radius).Children(func() {
 		ui.Text(c, a.text("details")+": "+row.key()).Bold().FontSize(t.Rem(.85))
 		if row.Usage != nil && len(row.Usage.Windows) > 0 {
@@ -370,17 +371,21 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 				source = "sourceLocal"
 			}
 			age := a.text("ageUnknown")
+			instant := ""
 			if !row.Usage.ObservedAt.IsZero() {
-				age = a.text("age") + ": " + duration(now.Sub(row.Usage.ObservedAt))
-				if a.live && len(currentWindows(*row, now)) > 0 {
-					age += " · " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
+				local := row.Usage.ObservedAt.Local()
+				instant = local.Format("2006-01-02 15:04 MST (UTC-07:00)")
+				stamp := local.Format("01/02 15:04")
+				if len(past) > 0 {
+					stamp = instant
 				}
+				age = a.text("age") + ": " + duration(now.Sub(row.Usage.ObservedAt))
+				age += " · " + stamp
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 				ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				ageLabel := ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				if !row.Usage.ObservedAt.IsZero() {
-					instant := row.Usage.ObservedAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
+				if instant != "" && len(past) == 0 {
 					ageLabel.Tooltip(instant).Description(instant)
 				}
 				if a.readingStale(*row, now) {
@@ -391,10 +396,7 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 			ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		a.quotaDetail(c, *row, now)
-		a.previousWindows(c, pastWindows(*row, now))
-		if len(pastWindows(*row, now)) > 0 {
-			a.readingEvidence(c, row.Usage)
-		}
+		a.previousWindows(c, past)
 		if a.live {
 			ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(*row)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			if !a.accountObservedAt.IsZero() {

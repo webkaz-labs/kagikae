@@ -249,8 +249,8 @@ var messages = map[string][2]string{
 	"reloginNoDeadline":    {"No deadline was recorded.", "期限の記録はありません。"},
 	"reloginVerifyStore":   {"Verify the account and store first", "先にアカウントと保存先を確認"},
 	"reloginChecks":        {"Run these commands from the intended directory. If the account or store is uncertain, check the tool and its environment. Stop other sessions using that credential before signing in.", "対象のディレクトリで次のコマンドを実行します。アカウントや保存先が不明ならツールと実行環境も確認します。再ログイン前に同じ認証情報を使うセッションを終了します。"},
-	"reloginGlobalCurrent": {"Active global account · outside a bound directory", "グローバルで有効 · 固定ディレクトリの外"},
-	"reloginGlobalSaved":   {"Inactive global account · outside a bound directory", "グローバルで未使用 · 固定ディレクトリの外"},
+	"reloginGlobalCurrent": {"Active global account · outside a bound directory", "グローバルで有効 · 固定したディレクトリの外"},
+	"reloginGlobalSaved":   {"Inactive global account · outside a bound directory", "グローバルで未使用 · 固定したディレクトリの外"},
 	"reloginBound":         {"Bound account · inside that directory", "固定先のアカウント · 対象ディレクトリ内"},
 	"reloginOfficial":      {"Select the verified account in the tool’s official sign-in flow.", "公式のログイン画面で確認したアカウントを選びます。"},
 

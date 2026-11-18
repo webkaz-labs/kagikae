@@ -47,7 +47,8 @@ func (a *App) managementToolPicker(c *ui.Context) {
 
 func (a *App) managementAccountView(c *ui.Context) {
 	t := c.Theme()
-	if key, fromGuide := strings.CutPrefix(a.managementOrigin, reloginGuidePrefix); fromGuide {
+	if a.managementReloginGuide {
+		key := strings.TrimPrefix(a.managementOrigin, reloginGuidePrefix)
 		for _, row := range a.Accounts {
 			if a.live && row.key() == key {
 				a.managementReloginView(c, row)

@@ -65,6 +65,7 @@ type App struct {
 	switchBindingsOpen               bool
 	managementFocusTarget            string
 	managementOrigin                 string
+	managementReloginGuide           bool
 	managementScroll                 ui.ScrollState
 	sessionDetail                    sessionIdentity
 	sessionDetailScroll              ui.ScrollState
@@ -271,6 +272,7 @@ func (a *App) HideManagement() {
 
 func (a *App) closeManagement(keepWaitObservation bool) {
 	a.confirmClearHistory = false
+	a.managementReloginGuide = false
 	a.closeClaudeTimeline()
 	if a.quickSwitchTarget == nil {
 		a.invalidateSwitchPreview()

@@ -117,7 +117,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 						}
 						label := ui.Text(c, heading).Grow(1).FontSize(size)
 						if w.Used < 100 && a.live && row.QuotaState != "" {
-							reason := a.text("limitEstimate") + " · " + a.forecastExplanation(row, w, now)
+							reason := a.text("limitEstimate") + " · " + a.forecastUnavailableReason(row, w)
 							label.Tooltip(reason).Description(reason)
 						}
 					}

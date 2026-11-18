@@ -72,6 +72,12 @@ func TestReloginGuideNavigation(t *testing.T) {
 			namePrefix := fmt.Sprintf("%s-%d-ja", tc.tool, tc.width)
 			writeTestPNG(t, os.Getenv("KAE_RELOGIN_GUIDE_RENDER_DIR"), namePrefix+"-overview", overview.Image())
 			writeTestPNG(t, os.Getenv("KAE_RELOGIN_GUIDE_RENDER_DIR"), namePrefix+"-guide", management.Image())
+			if err := management.Click(a.text("managementAccount")); err != nil {
+				t.Fatal(err)
+			}
+			if management.HasText(a.text("reloginGuide")) || !management.HasText(a.text("inspectAccount")) {
+				t.Fatal("the Account tab did not return to the normal account view", management.Texts())
+			}
 			if err := management.Click(a.text("managementOverview")); err != nil {
 				t.Fatal(err)
 			}
@@ -81,6 +87,16 @@ func TestReloginGuideNavigation(t *testing.T) {
 			}
 			if err := overview.Click(label); err != nil {
 				t.Fatal(err)
+			}
+			management.Frame()
+			if err := management.Click(a.text("managementTool")); err != nil {
+				t.Fatal(err)
+			}
+			if err := management.Click(a.text("managementAccount")); err != nil {
+				t.Fatal(err)
+			}
+			if management.HasText(a.text("reloginGuide")) || !management.HasText(a.text("inspectAccount")) {
+				t.Fatal("returning from Tool reopened the re-login guide")
 			}
 			target.Credential = "ok"
 			management.Frame()

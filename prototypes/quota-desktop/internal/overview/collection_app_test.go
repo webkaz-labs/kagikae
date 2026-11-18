@@ -254,8 +254,8 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 		{"failed", "Reading failed; no numerical estimate", "記録の取得に失敗したため数値の予測は表示しません"},
 		{"pending", "Refreshing readings; no numerical estimate", "記録を更新中のため数値の予測は表示しません"},
 		{"request_failed", "Reading failed; no numerical estimate", "記録の取得に失敗したため数値の予測は表示しません"},
-		{"cache_replay", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
-		{"unavailable", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
+		{"cache_replay", "No new provider response", "新しい応答なし"},
+		{"unavailable", "Automatic update unavailable", "自動取得できず"},
 		{"cache", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"stale", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"future", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
@@ -315,7 +315,7 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 				if got := a.numericForecast(row, w, now); got != "" {
 					t.Fatalf("invented numeric forecast: %q", got)
 				}
-				if got := a.forecastExplanation(row, w, now); got != want {
+				if got := a.forecastUnavailableReason(row, w); got != want {
 					t.Fatalf("Japanese=%t: explanation=%q, want %q", ja, got, want)
 				}
 			}
@@ -573,10 +573,30 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 			if tc.state == "unavailable" && !strings.HasPrefix(a.quotaRowUpdate(row, snapshot.ObservedAt), "Automatic update unavailable") {
 				t.Fatal("unavailable automatic update obscured the local reading")
 			}
-			if got := a.forecastExplanation(row, row.Usage.Windows[0], snapshot.ObservedAt); got != a.text(tc.reason) {
+			if got := a.forecastUnavailableReason(row, row.Usage.Windows[0]); got != a.text(tc.reason) {
 				t.Fatalf("%s with empty forecasts: %q", tc.state, got)
 			}
 		})
+	}
+}
+
+func TestQuotaReplayWindowShowsUpdateOutcome(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &snapshot.Accounts[0]
+	source.State = "cache_replay"
+	source.Usage.Observation.Delivery = "cache_replay"
+	source.Forecasts[0].State = "insufficient_history"
+	source.Forecasts[0].Basis = "unknown"
+	source.Forecasts[0].SecondsToLimit = nil
+	a := testApp()
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, a.Accounts[0], snapshot.ObservedAt) }, 450, 500)
+	if !tt.HasText("No new provider response") || tt.HasText(a.text("forecast_insufficient_history")) {
+		t.Fatal("window did not report its latest update outcome", tt.Texts())
 	}
 }
 

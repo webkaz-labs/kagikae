@@ -71,6 +71,7 @@ const (
 
 func (a *App) setManagementSection(section managementSection) {
 	a.confirmClearHistory = false
+	a.managementReloginGuide = false
 	a.closeClaudeTimeline()
 	a.closeSessionDetail()
 	a.managementSection = section
@@ -109,6 +110,7 @@ func (a *App) openReloginGuide(key string) {
 		if row.key() == key && a.canOpenReloginGuide(row) {
 			a.setManagementSection(managementAccount)
 			a.managementOrigin = reloginGuidePrefix + key
+			a.managementReloginGuide = true
 			a.managementFocusTarget = "management-overview"
 			a.Manage()
 			return
@@ -186,9 +188,6 @@ func (a *App) RestoreManagementFocus() {
 }
 
 func (a *App) ShowManagementOperation() {
-	if strings.HasPrefix(a.managementOrigin, reloginGuidePrefix) {
-		a.managementOrigin = "manage"
-	}
 	a.setManagementSection(managementAccount)
 }
 
@@ -231,7 +230,7 @@ func (a *App) closeClaudeTimeline() {
 func (a *App) managementHeading() string {
 	switch a.managementSection {
 	case managementAccount:
-		if strings.HasPrefix(a.managementOrigin, reloginGuidePrefix) {
+		if a.managementReloginGuide {
 			return a.text("reloginGuide")
 		}
 	case managementApp:
@@ -311,13 +310,13 @@ func (a *App) ManagementView(c *ui.Context) {
 				{managementApp, "managementApp", "settings"},
 			} {
 				managementChoice(c.Key(section.label), a.text(section.label), section.icon, a.managementSection == section.id, false).FocusBind(&a.managementFocusTarget, section.label).OnClick(func() {
-					if a.managementSection != section.id {
+					if a.managementSection != section.id || a.managementReloginGuide {
 						a.setManagementSection(section.id)
 					}
 				})
 			}
 		})
-		if a.managementSection != managementAccount && (a.switchApplying || a.switchResult != nil) {
+		if (a.managementSection != managementAccount || a.managementReloginGuide) && (a.switchApplying || a.switchResult != nil) {
 			label := "switchLast"
 			if a.switchApplying {
 				label = "switchApplying"

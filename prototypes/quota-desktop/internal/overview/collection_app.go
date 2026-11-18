@@ -211,7 +211,11 @@ func (a *App) remainingForecast(row Account, w Window, now time.Time) time.Durat
 }
 
 func (a *App) numericForecast(row Account, w Window, now time.Time) string {
-	if remaining := a.remainingForecast(row, w, now); remaining > 0 {
+	return a.forecastEstimateLabel(a.remainingForecast(row, w, now))
+}
+
+func (a *App) forecastEstimateLabel(remaining time.Duration) string {
+	if remaining > 0 {
 		return a.text("limitEstimate") + " ~" + strings.Replace(duration(remaining), "h0m", "h", 1)
 	}
 	return ""
@@ -230,8 +234,12 @@ func (a *App) activeLabel(row Account) string {
 	return a.text("activeCompact")
 }
 
-func (a *App) forecastExplanation(row Account, w Window, now time.Time) string {
+func (a *App) forecastUnavailableReason(row Account, w Window) string {
 	switch row.QuotaState {
+	case "unavailable":
+		return a.text("quotaRowUnavailable")
+	case "cache_replay":
+		return a.text("quotaRowReplay")
 	case "request_failed":
 		return a.text("forecast_read_failed")
 	case "pending":
@@ -242,9 +250,6 @@ func (a *App) forecastExplanation(row Account, w Window, now time.Time) string {
 			return a.text("forecast_refreshing")
 		}
 		return a.text("forecast_not_collecting")
-	}
-	if text := a.numericForecast(row, w, now); text != "" {
-		return text
 	}
 	for _, f := range row.Forecasts {
 		if windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes) {
@@ -263,12 +268,5 @@ func (a *App) forecastExplanation(row Account, w Window, now time.Time) string {
 			return a.text("forecast_" + state)
 		}
 	}
-	switch row.QuotaState {
-	case "unavailable":
-		return a.text("quotaRowUnavailable")
-	case "cache_replay":
-		return a.text("quotaRowReplay")
-	default:
-		return a.text("forecast_insufficient_history")
-	}
+	return a.text("forecast_insufficient_history")
 }

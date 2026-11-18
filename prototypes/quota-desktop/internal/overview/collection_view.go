@@ -24,18 +24,25 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	}
 	t := c.Theme()
 	old := a.readingStale(row, now)
-	windows := currentWindows(row, now)
-	priority := func(w Window) time.Duration {
-		if !old && w.Used >= 100 {
-			return 0
-		}
-		if remaining := a.remainingForecast(row, w, now); remaining > 0 {
-			return remaining
-		}
-		return math.MaxInt64
+	type period struct {
+		window    Window
+		eta, rank time.Duration
 	}
-	slices.SortStableFunc(windows, func(x, y Window) int { return cmp.Compare(priority(x), priority(y)) })
-	for _, w := range windows {
+	current := currentWindows(row, now)
+	periods := make([]period, 0, len(current))
+	for _, w := range current {
+		eta := a.remainingForecast(row, w, now)
+		rank := time.Duration(math.MaxInt64)
+		if !old && w.Used >= 100 {
+			rank = 0
+		} else if eta > 0 {
+			rank = eta
+		}
+		periods = append(periods, period{window: w, eta: eta, rank: rank})
+	}
+	slices.SortStableFunc(periods, func(x, y period) int { return cmp.Compare(x.rank, y.rank) })
+	for _, p := range periods {
+		w := p.window
 		ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1.5)).Background(t.Background).Radius(t.Radius).Children(func() {
 			used := fmt.Sprintf("%.0f%%", w.Used)
 			if old {
@@ -46,12 +53,16 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 				if row.QuotaState == "" {
 					return
 				}
-				reason := a.forecastExplanation(row, w, now)
-				if w.Used >= 100 && row.QuotaState == "sampled" {
-					reason = a.text("forecast_reached")
+				reason := a.forecastEstimateLabel(p.eta)
+				if reason == "" {
+					if w.Used >= 100 && row.QuotaState == "sampled" {
+						reason = a.text("forecast_reached")
+					} else {
+						reason = a.forecastUnavailableReason(row, w)
+					}
 				}
 				label := ui.Text(c, reason).FontSize(t.Rem(.8)).TextColor(t.Text)
-				if a.remainingForecast(row, w, now) > 0 {
+				if p.eta > 0 {
 					label.Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
 				}
 			})
@@ -70,7 +81,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	if row.QuotaState == "" {
 		return
 	}
-	if len(windows) > 0 {
+	if len(periods) > 0 {
 		ui.Text(c, a.text("conditionalPace")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 	}
 	if row.Usage != nil && row.Usage.Observation != nil {

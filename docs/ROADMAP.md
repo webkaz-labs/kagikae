@@ -317,13 +317,14 @@ remains a candidate for cases without a saved link.
 ### Return-to-session checks
 
 Follow [Return to a running session](../prototypes/quota-desktop/DESIGN.md#return-to-a-running-session).
-Start with a disposable same-server Herdr trial. Verify the agent session
-reference and pane occupant immediately before explicit
-[`agent.focus`](https://herdr.dev/tui/docs/socket-api/#raw-methods). Confirm
-what happens with multiple attached clients and whether the host window needs
-separate activation. Test agent replacement in the same pane and a disconnected
-server. This observation and focus path is separate from the existing
-current-pane-only observer.
+The [Herdr return-to-session trial](ACCEPTANCE.md#herdr-return-to-session-trial-2026-11-18)
+verifies same-server focus, a detected replacement and a disconnected query.
+Before enabling it, verify a destination handle or server-side guard that
+rejects a replacement between lookup and focus. Herdr 0.9.5
+[`agent.focus`](https://herdr.dev/tui/docs/socket-api/#raw-methods) takes a
+target without an expected session reference. Also verify multiple attached
+clients and whether the host window needs separate activation. This path is
+separate from the existing current-pane-only observer.
 
 For a standalone macOS terminal, use the
 [process metadata preflight](ACCEPTANCE.md#macos-terminal-destination-preflight-2026-11-18)

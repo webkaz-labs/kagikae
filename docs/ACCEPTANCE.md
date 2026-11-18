@@ -646,6 +646,24 @@ inspected the dictionaries. The
 [return-to-session checks](ROADMAP.md#return-to-session-checks) cover
 matching a real app tab and changing its focus.
 
+### Herdr return-to-session trial (2026-11-18)
+
+On candidate `59f3534`, Herdr 0.9.5 hosted a disposable Codex terminal in a
+sibling pane. The trial supplied synthetic session references via
+`pane report-agent-session`. After verifying the exact reference against
+`pane get`, `agent focus` moved focus to the selected pane. After replacing
+Codex in the same pane with a different reported session, the trial detected
+the stale reference and skipped focus. A query against a missing socket failed.
+The trial restored caller focus and closed its pane.
+
+The installed `herdr api schema --json` exposes only a `target` string for
+`agent.focus`. It provides no expected session reference with which the
+server could reject a replacement between the read and the focus request.
+Multiple attached clients and host-window activation remain unchecked.
+A separate prompt-free macOS Apple Events preflight from the command runner
+returned `procNotFound` for both Ghostty and Terminal.app. This result leaves
+GUI-runner authorization and terminal focus unverified.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

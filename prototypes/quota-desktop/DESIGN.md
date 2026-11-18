@@ -416,7 +416,9 @@ fields and lifetime.
 Open sessions from the overview into the Tool tab. Use the current Claude or
 Codex filter as the initial tool when available. Present the session list before
 tool locations. Select a Codex row to inspect its work location and observation
-in the same management window. Back and Escape restore the list scroll and row
+in the same management window. The fictional Claude activity keeps the chosen
+row's location, process observation and its source above both activity tabs.
+Back and Escape restore the list scroll and row
 focus. Returning to the overview restores the previous filter, account and
 opening control, or the Sessions action when a wait expires. A settled wait
 observation keeps its expiry when the management window is hidden. Navigation
@@ -628,8 +630,12 @@ request/response record, permitted times and the working-location metadata below
 Keep raw tool names, saved-event source paths,
 session/call identifiers, arguments, output and unprojected metadata private.
 Group current tool records behind one disclosure without asserting semantic work
-boundaries. Show missing project/theme context compactly; unavailable content is
-not inferred from tool categories. Keep observation gaps visible when collapsed.
+boundaries. The collapsed card summarizes the last supported record in source
+order and counts request and response records in four groups: reading/search,
+editing, commands, and remaining records (coordination, unclassified code and
+other tools). A record with no original time has an unknown time. Counts describe records in the loaded
+range. The full list keeps source order. Use a compact indicator for missing
+project or theme context. Keep observation gaps visible when collapsed.
 Real-record details use this restricted projection rather than the fictional
 metadata view. Authentication and command outcomes remain unknown. Missing or
 failed reads never show fictional data or relabel a retained record as fresh.
@@ -659,8 +665,9 @@ owns this additional display slice. Obtain `cwd` only from the selected source's
 identity-verified first session metadata. A valid absolute directory string may
 supply a short working-location name in the list and its path in the restricted
 detail view. Make the basename the prominent heading, including when no tool
-records are available; keep the current-session label, record count and unknown
-work boundaries, purpose and outcomes subordinate. Include the working-location
+records are available. Keep the launching-session scope in the view's source
+caption and keep the record count and unknown work boundaries, purpose and
+outcomes subordinate. Include the working-location
 label in the parent record disclosure's accessibility description.
 Do not treat the basename as verified project identity, a source
 selection key, an account association or evidence of the current theme.

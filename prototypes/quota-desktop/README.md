@@ -569,7 +569,8 @@ for a fictional project. The Tool
 tab uses the same fixture format to show session type, process state, job state
 and waiting reason. Its fictional Claude session card opens with the latest
 saved action inside management. Open the action history or switch to **Process
-observations** for the same session. Back or Escape returns to the session card.
+observations** for the same session. The location, process state and observation
+time stay above both tabs. Back or Escape returns to the session card.
 Live Claude reads are unavailable in this prototype.
 **Claude saved work records** projects fictional Claude JSONL into the timeline.
 The example distinguishes a recorded tool response from a verified exit code
@@ -606,6 +607,7 @@ startup and its existing session observers are separate.
 管理画面の「ツール」も同じ架空データ形式を使い、セッションの種別、プロセスとジョブの状態、
 待機理由を表示します。架空の Claude セッション欄からタイムラインを開くと、最新の保存作業が表示されます。
 操作の履歴を開いたり、同じセッションの「プロセスの観測」に切り替えたりできます。
+どちらのタブでも、選んだセッションの作業場所・プロセス状態・観測時刻を上部で確認できます。
 「ツールに戻る」または Escape でセッション欄に戻ります。実際の Claude セッションの取得は未接続です。
 「Claudeの保存作業記録」では、架空の Claude JSONL から操作を表示します。ツールの応答が
 記録されたことと、終了コードが確認できたことを区別します。作業名には同じ Apple ヘルパーを使えます。
@@ -672,11 +674,15 @@ discovery do not select a session.
 
 The read-only source checks ownership, identity and path binding. It displays
 fixed tool categories and request/response record times with incomplete-coverage
-labels. Records are initially collapsed into one group, with observation gaps
-still visible. A valid supplied working directory's basename is the prominent
+labels. The collapsed card shows the last supported record in the loaded range
+and counts of request and response records for reading/search, editing,
+commands and remaining records. The remaining group includes coordination,
+unclassified code and other tools. Expand it to see those
+records in source order. Observation gaps stay visible while the list is
+collapsed. A valid supplied working directory's basename is the prominent
 working-location heading, including when no tool records are available. The
-current-session label, record count and unknown work boundaries, purpose and
-outcomes remain subordinate. The record disclosure's accessibility description
+source caption identifies the launching session. The record count and unknown
+work boundaries, purpose and outcomes remain subordinate. The record disclosure's accessibility description
 also includes the location; its path is available in record details. Missing or
 invalid location metadata leaves the location unknown. This does not verify a
 project identity, account association or theme, and the directory is not inspected.
@@ -717,10 +723,11 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 
 画面を開いた後と、画面に戻った時に自動で取得します。「再取得」も使えます。
 この中間試行では、フォーカスが変わらない間の定期更新は行いません。
-記録は固定の操作カテゴリと呼出・応答の時刻で表示し、最初は一つにまとめて閉じ、
-観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
+閉じた状態でも、取得範囲で最後に保存された操作の記録と、呼出・応答を合わせた記録件数を表示します。
+件数は「読み込み・検索」「編集」「コマンド」「残りの記録」に分け、連携、コード未分類、その他のツールは「残りの記録」に含めます。
+「記録を開く」で保存順にたどれます。観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
 末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。
-現在のセッション・記録数・作業の区切りや目的・結果が不明であることは補助表示にします。
+取得元の説明でアプリを起動した Codex セッションを示します。記録数と、作業の区切り・目的・結果が不明であることは補助表示にします。
 記録を開閉する親コントロールのアクセシビリティ説明にも作業場所を含め、詳細ではパスを確認できます。
 場所の情報がないか無効な場合は不明のままです。PJの同一性・アカウントとの対応・テーマを確定するものではなく、
 そのディレクトリの中身は調べません。コマンドの実行結果や作業完了とは区別し、

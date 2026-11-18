@@ -84,7 +84,6 @@ func (a *App) managementToolView(c *ui.Context) {
 			toolIdentity(c, tool)
 		}
 		if tool == "claude" {
-			actionButton(c.Key("claude-timeline"), "activity", a.text("claudeTimeline"), true).FocusBind(&a.managementFocusTarget, "claude-timeline").Disabled(a.switchApplying).OnClick(a.openClaudeTimeline)
 			a.claudeSessionsView(c, demoClaudeSessionView())
 		}
 		global := a.fixture.global[tool]

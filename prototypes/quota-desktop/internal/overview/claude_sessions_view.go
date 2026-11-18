@@ -50,12 +50,12 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			ui.Text(c, a.text("claudeSessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
 		}
 		for _, row := range report.Rows {
-			a.claudeSessionRowView(c, row)
+			a.claudeSessionRowView(c, row, report.Preview)
 		}
 	})
 }
 
-func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow) {
+func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, preview bool) {
 	t := c.Theme()
 	color := t.TextMuted
 	status := "claudeStatusUnknown"
@@ -94,6 +94,10 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow) {
 		}
 		if row.CWD != "" {
 			ui.Text(c, row.CWD).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+		}
+		if preview && row.Kind == "interactive" && row.ID == demoClaudeSessionID && a.managementSection == managementTool {
+			actionButton(c.Key("claude-timeline"), "activity", a.text("claudeTimeline"), true).
+				FocusBind(&a.managementFocusTarget, "claude-timeline").Disabled(a.switchApplying).OnClick(a.openClaudeTimeline)
 		}
 	})
 }

@@ -7,6 +7,8 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudemetadata"
 )
 
+const demoClaudeSessionID = "session-main"
+
 var demoClaudeProcessStates = [...]string{"busy", "waiting", "idle"}
 
 func demoClaudeObservedAt(index int) time.Time {
@@ -16,7 +18,7 @@ func demoClaudeObservedAt(index int) time.Time {
 func demoClaudeSessions(observedAt time.Time, status string) claudemetadata.Report {
 	startedAt := time.Date(2026, 11, 17, 4, 0, 0, 0, time.UTC).UnixMilli()
 	interactive := map[string]any{
-		"kind": "interactive", "sessionId": "session-main", "pid": 420, "startedAt": startedAt,
+		"kind": "interactive", "sessionId": demoClaudeSessionID, "pid": 420, "startedAt": startedAt,
 		"cwd": "/code/side-project", "status": status, "name": "Fictional session",
 	}
 	if status == "waiting" {

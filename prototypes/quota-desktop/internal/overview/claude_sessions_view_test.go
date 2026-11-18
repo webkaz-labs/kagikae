@@ -70,8 +70,9 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	}
 
 	card := demoClaudeSessionView()
-	latest := latestProjectedActivityRow(a.claudeTimeline.projections[0])
-	if !latest.ObservedAt.Equal(card.ObservedAt) || latest.Label != "待機中" || card.Rows[0].Status != "idle" {
+	projection := a.claudeTimeline.projections[0]
+	latest := latestProjectedActivityRow(projection)
+	if projection.Session.Ref.ID != card.Rows[0].ID || !latest.ObservedAt.Equal(card.ObservedAt) || latest.Label != "待機中" || card.Rows[0].Status != "idle" {
 		t.Fatal("the timeline does not end at the latest observation shown in Tool")
 	}
 	writeTestPNG(t, renderDir, "claude-management-timeline-ja", tt.Image())

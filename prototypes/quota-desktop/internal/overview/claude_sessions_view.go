@@ -47,7 +47,7 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			ui.Text(c, a.text("observed")+"  "+report.ObservedAt.Format(time.RFC3339)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		}
 		if report.Truncated {
-			ui.Text(c, a.text("sessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+			ui.Text(c, a.text("claudeSessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
 		}
 		for _, row := range report.Rows {
 			a.claudeSessionRowView(c, row)

@@ -150,10 +150,10 @@ func projectRow(input []byte) (projectedRow, error) {
 	}
 	if pidPresent {
 		r.process = processIdentity{pid: pid, startedAt: started}
-	}
-	r.ProcessStatus = known(values["status"], "busy", "waiting", "idle")
-	if r.ProcessStatus == "waiting" {
-		r.WaitingFor = known(values["waitingFor"], "permission prompt", "input needed", "sandbox request", "worker request", "dialog open")
+		r.ProcessStatus = known(values["status"], "busy", "waiting", "idle")
+		if r.ProcessStatus == "waiting" {
+			r.WaitingFor = known(values["waitingFor"], "permission prompt", "input needed", "sandbox request", "worker request", "dialog open")
+		}
 	}
 	if session, exists := values["sessionId"]; exists {
 		if !safeID.MatchString(session) {
@@ -162,7 +162,9 @@ func projectRow(input []byte) (projectedRow, error) {
 		r.SessionID = session
 	}
 	if cwd, exists := values["cwd"]; exists {
-		if len(cwd) > 4096 || !utf8.ValidString(cwd) || !filepath.IsAbs(cwd) || filepath.Clean(cwd) != cwd || strings.IndexFunc(cwd, unicode.IsControl) >= 0 {
+		if len(cwd) > 4096 || !utf8.ValidString(cwd) || !filepath.IsAbs(cwd) || filepath.Clean(cwd) != cwd || strings.IndexFunc(cwd, func(r rune) bool {
+			return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
+		}) >= 0 {
 			return projectedRow{}, errInput
 		}
 		r.CWD, r.CWDState = cwd, "provider_reported"

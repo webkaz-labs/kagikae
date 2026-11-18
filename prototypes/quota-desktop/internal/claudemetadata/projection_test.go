@@ -38,6 +38,13 @@ func projectOK(t *testing.T, input string) Report {
 	return r
 }
 
+func TestJobWithoutProcessDoesNotReportProcessStatus(t *testing.T) {
+	row := projectOK(t, `[{"kind":"background","id":"main","state":"done","status":"busy"}]`).Rows[0]
+	if row.JobState != "done" || row.ProcessStatus != "unknown" || row.WaitingFor != "" {
+		t.Fatal("job-only row exposed a process state", row)
+	}
+}
+
 func TestRepresentativeFixtures(t *testing.T) {
 	fixtures := []struct{ name, input string }{
 		{"background_process_without_job", `[` + backgroundProcess + `]`},
@@ -202,7 +209,7 @@ func TestRejectsUnsafeInputWithoutRawDiagnostics(t *testing.T) {
 		cases[fmt.Sprintf("unsafe_id_%d", index)] = `[{"kind":"background","id":` + mustJSON(t, id) + `}]`
 		cases[fmt.Sprintf("unsafe_session_%d", index)] = `[{"kind":"background","id":"main","sessionId":` + mustJSON(t, id) + `}]`
 	}
-	for index, cwd := range []string{"", "relative", "/code/../side-project", "/code//side-project", "/code/side-project/", "/code/\nCANARY", "/code/" + string(rune(0x7f)), "/" + strings.Repeat("a", 4096)} {
+	for index, cwd := range []string{"", "relative", "/code/../side-project", "/code//side-project", "/code/side-project/", "/code/\nCANARY", "/code/" + string(rune(0x7f)), "/code/\u202Eproject", "/code/\u2028project", "/" + strings.Repeat("a", 4096)} {
 		cases[fmt.Sprintf("cwd_%d", index)] = `[{"kind":"background","id":"main","cwd":` + mustJSON(t, cwd) + `}]`
 	}
 	for name, input := range cases {

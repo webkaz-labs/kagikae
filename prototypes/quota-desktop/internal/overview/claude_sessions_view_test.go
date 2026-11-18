@@ -73,7 +73,7 @@ func TestClaudeSessionObservationViews(t *testing.T) {
 		{
 			name:    "partial",
 			report:  claudeSessionObservation{Preview: true, State: "partial", Truncated: true, ObservedAt: now},
-			want:    []string{"架空データ", "取得元から返された一覧は一部のみです。", "取得元で件数を制限しています。他にもセッションが存在する場合があります。"},
+			want:    []string{"架空データ", "セッション一覧の一部", "表示件数の上限に達しました。"},
 			exclude: []string{empty},
 		},
 		{

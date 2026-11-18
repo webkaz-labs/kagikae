@@ -70,7 +70,11 @@ func (a *ActivityPreview) View(c *ui.Context) {
 		if a.selected != nil {
 			scroll = &a.detailScroll
 		}
-		ui.Scroll(c.Key("activity-content")).Label(a.text("Activity content", "操作の記録")).TrackScroll(scroll).FillWidth().Grow(1).Children(func() {
+		contentLabel := a.text("Activity content", "操作の記録")
+		if a.scenario == "claude-state" {
+			contentLabel = a.text("Session observations", "状態の観測記録")
+		}
+		ui.Scroll(c.Key("activity-content")).Label(contentLabel).TrackScroll(scroll).FillWidth().Grow(1).Children(func() {
 			ui.Column(c).FillWidth().Padding(0, 12, 12).Gap(9).Children(func() {
 				if a.failed {
 					ui.Text(c, a.text("Cannot display this fictional example", "この架空の例を表示できません")).Role(ui.RoleAlert)

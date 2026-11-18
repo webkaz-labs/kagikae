@@ -331,11 +331,26 @@ For a standalone macOS terminal, use the
 to test one exact tab or split in Ghostty or Terminal.app. Compare the source
 PID and start time with the process, then match the terminal TTY. Test duplicate
 working directories, process exit, a reused PID or TTY, missing TTY, and
-unavailable Automation permission. iTerm2's
+unavailable Automation permission. The
+[GUI preflight](ACCEPTANCE.md#herdr-return-to-session-trial-2026-11-18)
+establishes that the test sender needs Automation consent for both targets.
+iTerm2's
 [session activation API](https://iterm2.com/python-api/session.html#iterm2.Session.async_activate)
 is an additional candidate once exact session-to-TTY matching is verified.
 Validate the minimal metadata scope and focus action before enabling either
 route in the native app.
+
+### Native workflow candidates
+
+Follow [Native workflow entry points](../prototypes/quota-desktop/DESIGN.md#native-workflow-entry-points).
+Extend the [shortcut preflight](ACCEPTANCE.md#native-shortcut-and-notification-preflight-2026-11-18)
+with a configurable shortcut that opens the existing panel. Check
+collision handling, focus restoration and release on quit. Then test a waiting
+filter and opt-in notification against synthetic state transitions. Check
+deduplication, stale state, permission denial and a notification clicked after
+relaunch or session replacement. Evaluate App Shortcuts and a WidgetKit
+extension after measuring whether those smaller entry points solve a repeated
+task and what packaging cost they add.
 
 ### Current Codex saved-event trial
 

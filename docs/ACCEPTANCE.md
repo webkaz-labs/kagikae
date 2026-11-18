@@ -664,6 +664,28 @@ A separate prompt-free macOS Apple Events preflight from the command runner
 returned `procNotFound` for both Ghostty and Terminal.app. This result leaves
 GUI-runner authorization and terminal focus unverified.
 
+On candidate `1da9d7d`, a named disposable agent received focus through its
+name. After Codex exited and a new Codex process occupied the same pane,
+the old name failed to focus a target and the replacement stayed unfocused.
+Assigning that name to the replacement made it resolve again. A name can
+protect against ordinary process replacement while it remains assigned to one
+occupant. This trial does not verify conversation changes within one process.
+
+An ad-hoc-signed accessory app launched in the GUI session found both Ghostty
+and Terminal.app running. Its prompt-free Apple Events preflight returned
+`errAEEventWouldRequireUserConsent` for both focus calls. The probe did not
+request consent or send a focus event. Authorization is specific to the
+sending app.
+
+### Native shortcut and notification preflight (2026-11-18)
+
+On candidate `1da9d7d`, a disposable accessory app built with the prototype's
+MyGo v0.9.2 dependency registered a global shortcut in the GUI session,
+rejected a duplicate registration in the same app, and released the shortcut
+before exit. The packaged app reported notification support. The trial did
+not send a notification or a keypress. Delivery, click routing, collisions
+with another app, and focus transfer to the kagikae panel remain unverified.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

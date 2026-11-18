@@ -453,6 +453,34 @@ an existing tab or split. The action brings the existing
 destination to the front. See the
 [return-to-session checks](../../docs/ROADMAP.md#return-to-session-checks).
 
+### Native workflow entry points
+
+- A configurable global shortcut opens the existing compact panel. Give
+  keyboard users a direct path to the sessions that need input or approval.
+  Keep the selected account and project stable as focus moves among apps.
+  [MyGo launchers](https://mygo.run/docs/launchers) documents the native
+  shortcut and panel pattern.
+- Offer optional macOS notifications for a newly observed input or approval
+  wait, a quota threshold crossing, or a known authentication expiry. Use a
+  neutral preview that identifies the event type. A click opens the relevant
+  kagikae row and checks its current state. Use one notification per transition
+  and group related events. [Lunavect](https://github.com/lovach/Lunavect)
+  illustrates some of these events, and
+  [MyGo desktop APIs](https://mygo.run/docs/native#notifications) describes
+  grouping and notification click handling after launch.
+- Evaluate App Shortcuts for “Show sessions waiting for me” and “Show usage
+  and reset times” after the corresponding app views are stable. Use the
+  same view routes from Spotlight and Shortcuts.
+  [Apple's App Intents session](https://developer.apple.com/videos/play/wwdc2025/260/)
+  covers these system entry points.
+- Evaluate a desktop widget for a chosen account's current windows, reset
+  times and observation age. Feed it a compact projection of the existing
+  snapshot. [CodexBar's WidgetKit design](https://github.com/steipete/CodexBar/blob/main/docs/widgets.md)
+  uses a packaged extension and a shared snapshot.
+
+Use the [native workflow checks](../../docs/ROADMAP.md#native-workflow-candidates)
+to decide which candidates to adopt.
+
 ### Subagent activity
 
 For Codex and Claude, show a compact subagent section under the parent session.

@@ -550,6 +550,13 @@ is true. This local generation verifies the installed CLI's schema. The running
 managed server's version and any actual response with a parent ID remain
 unverified.
 
+On candidate `7ca8c3e`, the running task's owner-server `list_threads` call
+with `limit: 32` returned 32 rows. All omitted `parentThreadId` and
+`parent_thread_id`. A separate metadata check found the declared real-home
+managed control socket absent, so the direct probe ended before connection.
+The trial retained aggregate results only. The direct `thread/read` field
+remains unverified.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

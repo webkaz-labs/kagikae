@@ -179,6 +179,18 @@ the supplied expiring classification and recorded deadline; full local timestamp
 offset and saved-account scope remain in accessibility metadata and details.
 These are headless layout checks and image inspection, not live expiry validation.
 
+### Native session-navigation clicks (2026-11-18)
+
+The Japanese macOS prototype built from the runtime changes in `64dab2a` and
+`f4466bd` opened as a normal window with an inert CLI. Computer use clicked
+the Codex filter, Sessions, the explicit session read, and two rows sharing a
+session-tree ID. Each detail showed the correct thread ID and working directory.
+The Back button and Escape restored the respective row's focus. Returning to the
+overview restored the Codex filter and the Sessions button's focus. The settled
+wait remained visible on return and disappeared at expiry. This exercised the
+native window and focus with synthetic metadata. The menu-bar panel and real
+providers were outside this check.
+
 ### Native Herdr manual source
 
 The native app and CLI built from `e123432` were launched directly from the

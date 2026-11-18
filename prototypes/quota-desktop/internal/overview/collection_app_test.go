@@ -386,11 +386,11 @@ func TestForecastSyntheticViews(t *testing.T) {
 				if tt.HasText(a.text("forecast_insufficient_history")) {
 					t.Fatal("dedicated forecast row appeared in list")
 				}
-				account, ok := tt.AccessByRole(ui.RoleButton, "claude / main")
+				account, ok := tt.AccessByRole(ui.RoleDisclosure, "claude / main")
 				if !ok || !strings.Contains(account.Description, "5h "+estimate) || strings.Contains(account.Description, "7d "+a.text("limitEstimate")) || !strings.Contains(account.Description, a.text("conditionalPace")) || !strings.Contains(account.Description, a.text("reset")) {
 					t.Fatal("account accessibility forecast/reset evidence missing", account.Description)
 				}
-				limit, ok := tt.AccessByRole(ui.RoleButton, "codex / side")
+				limit, ok := tt.AccessByRole(ui.RoleDisclosure, "codex / side")
 				if !ok || strings.Contains(limit.Description, a.text("limitEstimate")) || !strings.Contains(limit.Description, "100%") || !strings.Contains(limit.Description, a.text("reset")) {
 					t.Fatal("reached account accessibility invented ETA or lost reset", limit.Description)
 				}

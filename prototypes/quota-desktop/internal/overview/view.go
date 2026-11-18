@@ -243,7 +243,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 		container.Background(t.SurfaceHover)
 	}
 	container.Children(func() {
-		ui.ButtonBase(c.Key("account:"+rowKey)).Label(row.Tool+" / "+row.Name).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
+		ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(row.Tool+" / "+row.Name).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
 			FocusBind(&a.focusTarget, "account:"+rowKey).Description(description).OnClick(func() { a.openDetail(rowKey) }).Children(func() {
 			ui.Row(c).FillWidth().Gap(t.Space(1.5)).Children(func() {
 				ui.Column(c).Width(nameWidth).Shrink(0).Gap(t.Space(.5)).Children(func() {

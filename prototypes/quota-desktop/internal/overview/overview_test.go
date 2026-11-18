@@ -84,13 +84,16 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if tt.HasText("Account details") {
 		t.Fatal("default list eagerly shows detail")
 	}
+	if node, ok := tt.AccessByRole(ui.RoleDisclosure, "codex / side"); !ok || node.Expanded {
+		t.Fatal("fresh account did not expose its collapsed disclosure state")
+	}
 	if err := tt.Click("codex / side"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.detailOpen || a.selected != "codex/side" || !tt.Focused("Back") {
 		t.Fatal("selection did not open focused detail")
 	}
-	if node, ok := tt.Access("codex / side"); !ok || !node.Expanded || !strings.Contains(node.Description, "5h 100%") || !tt.HasText("Source: remembered reading") {
+	if node, ok := tt.AccessByRole(ui.RoleDisclosure, "codex / side"); !ok || !node.Expanded || !strings.Contains(node.Description, "5h 100%") || !tt.HasText("Source: remembered reading") {
 		t.Fatal("account did not expose its expanded state, usage value, or source")
 	}
 	for _, test := range []struct {
@@ -114,7 +117,7 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if err := tt.Click("codex / side"); err != nil {
 		t.Fatal(err)
 	}
-	if node, ok := tt.Access("codex / side"); !ok || node.Expanded || a.detailOpen || !tt.Focused("codex / side") {
+	if node, ok := tt.AccessByRole(ui.RoleDisclosure, "codex / side"); !ok || node.Expanded || a.detailOpen || !tt.Focused("codex / side") {
 		t.Fatal("second row click did not expose the collapsed state and restore focus")
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -751,7 +754,7 @@ func TestAccountViewportSurvivesRefresh(t *testing.T) {
 						t.Fatal("filter did not reconcile its inspection selection")
 					}
 					for _, node := range tt.AccessAll() {
-						if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "claude / ") && node.Bounds.H > 0 {
+						if node.Role == ui.RoleDisclosure && strings.HasPrefix(node.Name, "claude / ") && node.Bounds.H > 0 {
 							t.Fatal("filter retained an account from another tool")
 						}
 					}

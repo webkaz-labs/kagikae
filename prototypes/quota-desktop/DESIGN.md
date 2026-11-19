@@ -185,6 +185,7 @@ read action and returns to its originating overview control. An exact record
 does not establish the account of a running session.
 Keep availability visible. Choosing a directory collapses the group and returns
 to the explicit read action or the project field when the action is disabled.
+Keep instructions next to the project field as hover and keyboard-focus help.
 Reading without a project still obtains the shared inventories. Tool places
 require an absolute project path and another explicit read. Keep the original
 scope and timestamps on results after selection changes. Show session

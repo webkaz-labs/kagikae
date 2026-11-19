@@ -276,6 +276,7 @@ an absolute project directory and an explicit reread. The manual read uses the f
 `kae ls pin --json`, `kae ls <tool> --places-only --json`, and
 `kae ls kae --json` reports. Choose an absolute project directory before resolving
 its tool places; the subprocess uses that directory, not the desktop's cwd.
+Hover over the project field or move keyboard focus to it for path guidance.
 The bound directory group starts collapsed, with its count and availability
 visible in CLI mode. Demo shows compact directory summaries. Expand the group
 to inspect full paths. Choosing a directory collapses the
@@ -555,6 +556,7 @@ CLI の固定一覧は件数と取得状態を残して閉じています。デ�
 管理情報も明示的な手動取得で、`kae ls pin --json`、
 `kae ls <tool> --places-only --json`、`kae ls kae --json`を使います。
 作業先は絶対パスで選び、そのディレクトリをCLIの実行場所にします。
+入力方法は、作業先の欄にポインタを置くか、Tab でフォーカスすると確認できます。
 場所専用の取得には`--places-only`に対応するCLIが必要です。
 一部の取得に失敗しても成功した情報は残し、取得元・対象・取得時刻とともに
 取得不能や部分的な結果を表示します。生の診断文は表示・保存しません。

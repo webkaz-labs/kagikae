@@ -384,7 +384,7 @@ func (a *App) readManagement() {
 	}()
 }
 
-func (a *App) managementIsCLI() bool { return a.live || a.managementCLI }
+func (a *App) managementIsCLI() bool { return a.cliIntent || a.live || a.managementCLI }
 func (a *App) setManagementTool(tool string) {
 	if tools[tool] && a.managementTool() != tool {
 		a.closeManagement(false)

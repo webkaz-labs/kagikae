@@ -26,6 +26,8 @@ func (a *App) View(c *ui.Context) {
 	c.OnShortcut(0, ui.KeyEscape, func() {
 		if a.quickSwitchOpen {
 			a.backFromQuickSwitch()
+		} else if a.forecastOpen {
+			a.toggleForecast()
 		} else if a.accountSearchOpen && a.focusTarget == "account-query" {
 			a.closeAccountSearch()
 		} else if a.detailOpen {
@@ -43,7 +45,7 @@ func (a *App) View(c *ui.Context) {
 			ui.Icon(c, actionIcons["mark"]).Size(18, 18).TextColor(t.Accent).AccessHidden(true)
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
 			ui.Toolbar(c, func() {
-				if a.detailOpen {
+				if a.detailOpen && !a.forecastOpen {
 					actionButton(c.Key("back"), "back", a.text("back"), false).FocusBind(&a.focusTarget, "back").OnClick(a.back)
 				}
 				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
@@ -97,8 +99,12 @@ func (a *App) View(c *ui.Context) {
 		a.quickSwitchStatus(c)
 		a.sessionWaitSummary(c, now)
 		a.filters(c)
-		a.virtualAccounts(c, now)
-		if a.LiveSource != nil || a.Reader != nil {
+		if a.forecastOpen {
+			a.forecastPanel(c, now)
+		} else {
+			a.virtualAccounts(c, now)
+		}
+		if !a.forecastOpen && (a.LiveSource != nil || a.Reader != nil) {
 			ui.Text(c, a.text("cacheCompact")).Padding(t.Space(1), t.Space(2)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 		}
 	})
@@ -113,12 +119,16 @@ func (a *App) filters(c *ui.Context) {
 				filters = append(filters, row.Tool)
 			}
 		}
+		tabPadding := t.Space(2)
+		if len(filters) >= 4 {
+			tabPadding = t.Space(1)
+		}
 		for _, tool := range filters {
 			label := tool
 			if tool == "" {
 				label = a.text("allCompact")
 			}
-			button := ui.ButtonBase(c.Key("filter:"+tool)).Label(label).FontSize(t.Rem(.8)).Padding(t.Space(1), t.Space(2)).Radius(t.Radius).AccessSelected(a.filter == tool).OnClick(func() { a.chooseFilter(tool) }).Children(func() {
+			button := ui.ButtonBase(c.Key("filter:"+tool)).Label(label).FontSize(t.Rem(.8)).Padding(t.Space(1), tabPadding).Radius(t.Radius).AccessSelected(a.filter == tool).OnClick(func() { a.chooseFilter(tool) }).Children(func() {
 				ui.Row(c).Gap(t.Space(1)).Children(func() {
 					if providerIcons[tool][0] != nil {
 						// Keep the existing text-driven tab height while centering the14DIP mark.
@@ -134,6 +144,10 @@ func (a *App) filters(c *ui.Context) {
 			} else {
 				button.TextColor(t.TextMuted)
 			}
+		}
+		clock := actionButton(c.Key("forecast"), "clock", a.text("forecastOverview"), false).Size(24, 24).Padding(0).AccessSelected(a.forecastOpen).FocusBind(&a.focusTarget, "forecast").OnClick(a.toggleForecast)
+		if a.forecastOpen {
+			clock.Background(t.SurfaceHover).TextColor(t.Accent)
 		}
 		key, icon := "accountSearch", "search"
 		if a.accountSearchOpen {

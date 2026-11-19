@@ -155,8 +155,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 							ui.Text(c, a.text("resetUnknown")).Bold().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 							return
 						}
-						moment := fmt.Sprintf(a.text("resetMoment"), weekday+" "+w.ResetsAt.Local().Format("15:04"))
-						ui.Text(c, duration(w.ResetsAt.Sub(now))+moment).Bold().FontSize(t.Rem(.85)).Shrink(0).TextColor(meterColor(c, w, old))
+						ui.Text(c, a.reachedCountdown(w, now)).Bold().FontSize(t.Rem(.85)).Shrink(0).TextColor(meterColor(c, w, old))
 					})
 				} else {
 					reset := a.text("resetUnknown")
@@ -169,6 +168,11 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 			})
 		}
 	})
+}
+
+func (a *App) reachedCountdown(w Window, now time.Time) string {
+	moment := fmt.Sprintf(a.text("resetMoment"), a.localWeekday(w.ResetsAt)+" "+w.ResetsAt.Local().Format("15:04"))
+	return duration(w.ResetsAt.Sub(now)) + moment
 }
 
 func (a *App) resetDescription(w Window, now time.Time, old bool) string {

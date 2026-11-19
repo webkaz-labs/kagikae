@@ -1,6 +1,9 @@
 package overview
 
 var messages = map[string][2]string{
+	"forecastOverview":    {"Quota outlook", "上限の見通し"},
+	"forecastEvents":      {"Limit events", "利用枠とリセットの一覧"},
+	"forecastEmpty":       {"No current limit events", "現在表示できる上限情報はありません"},
 	"overviewSource":      {"Overview source", "概要の取得元"},
 	"collectionSettings":  {"Automatic collection", "自動計測"},
 	"confirmHistoryTitle": {"Delete local quota history?", "端末内の使用率の履歴を削除"},

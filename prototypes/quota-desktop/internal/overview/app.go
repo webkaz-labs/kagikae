@@ -98,6 +98,8 @@ type App struct {
 	detailOpen                       bool
 	focusTarget                      string
 	revealAccountKey                 string
+	forecastOpen                     bool
+	forecastList                     ui.ListState
 	listScroll                       ui.ScrollState
 	Publish                          func(func())
 	LiveSource                       Source

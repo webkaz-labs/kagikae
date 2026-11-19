@@ -467,6 +467,7 @@ func TestInlineSettingsLayout(t *testing.T) {
 			a.ReturnOverview = func() {}
 			a.Collector = &Collector{}
 			a.collectionState = "stopped"
+			a.ShortcutStatus = ShortcutFailed
 			a.Japanese = true
 			a.requestAppSettings()
 			tt := ui.NewTesterWith(a.ManagementView, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale}})
@@ -481,5 +482,31 @@ func TestInlineSettingsLayout(t *testing.T) {
 				t.Fatal("opening settings issued a CLI request")
 			}
 		}
+	}
+}
+
+func TestShortcutStatusInAppSettings(t *testing.T) {
+	a, calls := managementNavigationFixture(t)
+	a.Manage = func() {}
+	a.Japanese = true
+	a.requestAppSettings()
+	tt := ui.NewTester(a.ManagementView, 450, 500)
+	if tt.HasText(a.text("globalShortcut")) {
+		t.Fatal("shortcut status without launch option")
+	}
+	for _, status := range []ShortcutStatus{ShortcutRegistered, ShortcutAssigned, ShortcutUnassigned, ShortcutFailed, ShortcutWindowOnly} {
+		a.ShortcutStatus = status
+		tt.Frame()
+		if !tt.HasText(a.text("globalShortcut")) || !tt.HasText(a.text(string(status))) {
+			t.Fatal(status)
+		}
+	}
+	a.ShortcutStatus, a.ShortcutAssignedKeys = ShortcutAssigned, "Ctrl+Alt+."
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, fmt.Sprintf(a.text("shortcutAssignedKeys"), "Ctrl+Alt+.")); !ok {
+		t.Fatal("assigned accelerator missing from status")
+	}
+	if calls.Load() != 0 {
+		t.Fatal("shortcut status triggered a read")
 	}
 }

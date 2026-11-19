@@ -100,6 +100,8 @@ type App struct {
 	Publish                          func(func())
 	LiveSource                       Source
 	DemoSource                       Source
+	ShortcutStatus                   ShortcutStatus
+	ShortcutAssignedKeys             string
 	ThemeIndex                       int
 	accountSearchOpen                bool
 	accountQuery                     string

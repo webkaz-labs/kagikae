@@ -6,6 +6,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type ShortcutStatus string
+
+const (
+	ShortcutRegistered ShortcutStatus = "shortcutRegistered"
+	ShortcutAssigned   ShortcutStatus = "shortcutAssigned"
+	ShortcutUnassigned ShortcutStatus = "shortcutUnassigned"
+	ShortcutFailed     ShortcutStatus = "shortcutFailed"
+	ShortcutWindowOnly ShortcutStatus = "shortcutWindowOnly"
+)
+
 func (a *App) appSettingsControls(c *ui.Context) {
 	t := c.Theme()
 	ui.Text(c, a.text("theme")).Bold()
@@ -36,9 +46,22 @@ func (a *App) appSettingsControls(c *ui.Context) {
 			actionButton(c.Key("settings-cli"), "refresh", a.text("readCompact"), true).Disabled(a.loading || busy).OnClick(func() { a.refresh(true) })
 		}
 	})
-	if a.Collector == nil {
-		return
+	if a.Collector != nil {
+		a.collectionSettingsControls(c, busy)
 	}
+	if a.ShortcutStatus != "" {
+		ui.Divider(c)
+		ui.Text(c, a.text("globalShortcut")).Bold()
+		message := a.text(string(a.ShortcutStatus))
+		if a.ShortcutStatus == ShortcutAssigned && a.ShortcutAssignedKeys != "" {
+			message = fmt.Sprintf(a.text("shortcutAssignedKeys"), a.ShortcutAssignedKeys)
+		}
+		ui.Text(c, message).FillWidth().FontSize(t.Rem(.85)).Role(ui.RoleStatus)
+	}
+}
+
+func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
+	t := c.Theme()
 	ui.Divider(c)
 	ui.Text(c, a.text("collectionSettings")).Bold()
 	enabled := a.collectionEnabled && a.collectionState != "demo"

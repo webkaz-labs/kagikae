@@ -35,6 +35,8 @@ credential reads. Select an account, filter by tool, use Tab and Enter/Space,
 and choose System, Light, or Dark directly in App settings. Account rows show a separate duration, used
 percentage for every window. Windows below 100% have a meter; reached-limit windows
 show a labelled countdown and local reset weekday/time on one line instead.
+The search icon narrows the current tool filter by account name. Search uses
+case-insensitive partial matching against the accounts already shown.
 Other countdowns include the weekday; tooltips retain the full date and time zone. Old readings
 use neutral colors with an inline stale label; missing readings show an empty outlined
 placeholder. The recorded global account has an accent dot and an Active (global)
@@ -45,7 +47,8 @@ record the unmodified files and ownership. The switch mark identifies kagikae
 in the panel and tray. A fresh managed Codex session reading with an approval
 or input wait adds a small mark to the tray icon for up to one minute from
 observation. The panel shows the waiting count, observation time and each shown
-session's reported reason. The count opens the session rows. An expired or
+session's reported reason. The count opens the session list. Select a waiting
+row to open its observed session detail. An expired or
 invalidated observation clears the mark. Read session status using the explicit
 management action.
 
@@ -380,8 +383,9 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 パネルに架空の`main`/`side`を表示します。Linuxではトレイの「概要を開く」を
 使います。`KAE_LANG=ja go run .`で
 日本語表示になります。アプリ設定でシステム・ライト・ダークを直接選べます。
+虫眼鏡から、選択中のツールのアカウント名を部分一致で検索できます。大文字と小文字は区別しません。
 Codexの観測で待機を確認すると、パネルに件数・観測時刻・各行の承認待ちや入力待ちを表示します。
-件数を押すとセッション一覧を開けます。
+件数を押すとセッション一覧が開き、待機中の行を選ぶとその観測の詳細が開きます。
 一覧でも期間ごとの使用率を独立して確認できます。100%未満はメーター、100%到達時は
 リセットの見出しと残り時間・曜日付き時刻を一行で表示します。ほかの残り時間にも
 曜日を添え、完全な日時とタイムゾーンはツールチップで確認できます。古い記録は行内のラベルと

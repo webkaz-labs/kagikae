@@ -62,7 +62,9 @@ Acceptance checks:
   labelled unknown, never a fabricated zero. Meters do not animate or request
   extra refreshes.
 - Account selection survives refresh when the account remains visible. Changing
-  the tool filter picks the first visible account if needed. Refresh retains old
+  the tool filter or the account-name search picks the first visible account if
+  needed. The search opens on demand and narrows the active tool filter locally
+  by a case-insensitive name match. Refresh retains old
   data while loading, labels it stale and preserves it after a failure.
   Clicking the expanded account again collapses its detail and restores row
   focus; clicking another account opens that account's detail.
@@ -528,7 +530,9 @@ destination to the front. See the
 - Add a candidate menu-bar indicator when a fresh observation reports any
   approval or input wait. In the panel, show the observation time and a short
   list of affected sessions with their reported wait reasons. The count links
-  to all observed rows.
+  to all observed rows. Each displayed wait opens that session's detail
+  from the current observation. Returning restores the row's focus or falls
+  back to Sessions when the row leaves the preview.
   Treat missing or stale evidence as unknown. The indicator
   complements the direct keyboard route and can be evaluated without a banner.
 

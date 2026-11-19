@@ -491,7 +491,8 @@ The adjacent observation-details disclosure exposes both from the keyboard.
 Keep the observed location and the saved-activity action together above the
 detailed identifiers. Within the embedded history, Back and Escape go from a
 record's details to its activity row, then from the activity list to the session
-details. Returning to sessions restores the list scroll and row focus.
+details. Returning to sessions restores the list scroll and row focus. Returning
+from a direct waiting-session entry reveals the focused row in the list.
 Returning to the overview restores the previous filter, account and
 opening control, or the Sessions action when a wait expires. A settled wait
 observation keeps its expiry when the management window is hidden. Navigation

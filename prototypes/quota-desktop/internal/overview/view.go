@@ -97,12 +97,15 @@ func (a *App) View(c *ui.Context) {
 			refreshName := "refresh"
 			if cliRefresh {
 				refreshName = "refreshLive"
+				if a.cliIntent && !a.live {
+					refreshName = "readCompact"
+				}
 				if !a.forecastOpen {
 					source.Tooltip(a.text("cacheCompact"))
 				}
 			}
 			a.overviewRefreshAction(c.Key("refresh"), a.text(refreshName), cliRefresh)
-			if !a.live && (a.LiveSource != nil || a.Reader != nil) {
+			if !a.cliIntent && !a.live && (a.LiveSource != nil || a.Reader != nil) {
 				a.overviewRefreshAction(c.Key("live"), a.text("readCompact"), true)
 			}
 		})

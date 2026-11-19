@@ -322,7 +322,11 @@ func TestOverviewInitialFailuresNeverUseDemo(t *testing.T) {
 					if tt.HasText(initial) != !test.failAfterRead || tt.HasText(a.text("failure")) != test.failAfterRead {
 						t.Fatal("failure message misrepresented previous CLI results", tt.Texts())
 					}
-					if _, ok := tt.AccessByRole(ui.RoleButton, a.text("refreshLive")); !ok {
+					name := "readCompact"
+					if a.live {
+						name = "refreshLive"
+					}
+					if _, ok := tt.AccessByRole(ui.RoleButton, a.text(name)); !ok {
 						t.Fatal("existing manual retry is unavailable")
 					}
 				}

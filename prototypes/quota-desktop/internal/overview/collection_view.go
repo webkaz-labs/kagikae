@@ -49,7 +49,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 				ui.Text(c, windowName(w)+" · "+used).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
-				if row.QuotaState == "" {
+				if row.QuotaState == "" || a.localQuotaOnly() {
 					return
 				}
 				reason := a.forecastEstimateLabel(p.eta)
@@ -80,11 +80,13 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	if row.QuotaState == "" {
 		return
 	}
-	var observation *Observation
-	if row.Usage != nil {
-		observation = row.Usage.Observation
+	if !a.localQuotaOnly() {
+		var observation *Observation
+		if row.Usage != nil {
+			observation = row.Usage.Observation
+		}
+		a.quotaObservationDetails(c.Key("quota-observation:"+row.key()), len(periods) > 0, observation)
 	}
-	a.quotaObservationDetails(c.Key("quota-observation:"+row.key()), len(periods) > 0, observation)
 	if row.GlobalMode == "unknown" {
 		ui.Text(c, a.text("selectionUnknown")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}

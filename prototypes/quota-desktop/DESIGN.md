@@ -237,8 +237,9 @@ provider requests or writes to the cache or history. The outlook explains why
 estimates are unavailable. History deletion is available in the default mode.
 An unsupported local stream leaves the saved overview reads available.
 
-Startup receives the CLI's saved-reading baseline without a manual action, then
-its single provider-probing pipeline. Opening the overview or returning focus
+The default startup receives the CLI's saved-reading baseline without a manual
+action, then its single provider-probing pipeline. Local-only startup receives
+the complete local/cache projection. Opening the overview or returning focus
 revalidates stale/missing usage through fixed `kae ls account --cached-only --json`.
 This is a bounded, coalesced, throttled, network-free and cache-write-free whole
 projection, not another provider poller. Check actual readings, original times
@@ -248,9 +249,10 @@ stays demo. Stop still prevents resident watch/history writes; foreground reads
 may show saved data without changing that preference. Management and session
 reads remain explicit.
 
-Show supported per-account update outcomes alongside retained readings, using
-the reading's own observation time. Keep overview refresh and failure separate
-from per-account watch outcomes. Cache replay does not supply a numeric forecast.
+Show supported per-account provider outcomes alongside retained readings in the
+default mode. Local-only mode uses the readings' source and age. Keep overview
+refresh and failure separate from per-account watch outcomes. Cache replay does
+not supply a numeric forecast.
 
 An elapsed reset removes a value from current-capacity/ETA calculation, not from
 historical presentation. Render the accepted row's past window neutrally as a

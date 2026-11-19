@@ -145,7 +145,7 @@ go run . --kae-binary /absolute/path/to/kae
 ```
 
 With this explicit binary, collection starts after the desktop is ready unless
-previously stopped in settings. The app owns one
+previously stopped in settings. By default the app owns one
 `kae quota watch --include-local-usage --json` child. Its initial saved-reading
 baseline precedes provider requests; completed ticks follow the CLI cadence,
 including while the panel is hidden or the management window is closed. The
@@ -173,8 +173,8 @@ does not trigger these reads.
 Each reading keeps its original source and observation time. After a reset, its
 percentage remains a neutral previous-period record; current capacity is unknown
 and has no ETA. Expired windows share one compact summary line in the account row.
-The source label's help explains retained readings. The refresh control's help
-also explains the CLI cache policy.
+In the default mode the source label's help explains retained readings. The
+refresh control's help describes how the selected mode updates the overview.
 Select the row for its original source and full observation/reset dates. If a later projection
 loses readings, a separate collapsed **Previous overview** disclosure retains at
 most one in-memory record of names, usage sources, windows and original times.
@@ -193,11 +193,12 @@ does not run retention or delete existing history. The 16 MiB capacity bound may
 prevent retaining seven full days. See [the CLI collector contract](../../docs/CLI.md#kae-quota-semantics)
 and [history storage](../../docs/DATA-MODEL.md#quota-history).
 
-Settings provides **Stop automatic collection**, **Resume automatic collection**
-and **Stop and delete quota history**. Settings keeps progress, results and
-preference warnings visible. The information control beside **Automatic
-collection** explains what the estimate means. Stop signals the owned child and waits for exit.
-Delete opens a confirmation with Cancel selected by default. Confirmed deletion
+Settings provides **Stop automatic collection** and **Resume automatic collection**.
+It shows progress, results and preference warnings. The information control
+beside **Automatic collection** explains the estimate or its availability in the
+selected mode. Stop signals the owned child and waits for exit.
+In the default mode **Stop and delete quota history** opens a confirmation with
+Cancel selected by default. Confirmed deletion
 waits for the child to exit before running the fixed
 `kae quota clear --yes --json`, and keeps collection stopped. A failed clear is
 shown as a failure; it does not clear the separate listing usage cache. Quit also
@@ -217,11 +218,13 @@ restart. Locale and appearance are not stored there. **Use synthetic demo**
 pauses the current watch and rejects its late results without changing the saved
 choice; use Resume to collect again. Quitting alone retains the saved choice.
 
-A CLI build supporting `quota watch --include-local-usage --json`,
-`ls account --cached-only --json` and `quota clear --yes --json` is required for
-automatic overview updates. The opt-in stream accepts baseline/complete phases;
-only the baseline permits pending collection rows. Unsupported or invalid streams show collection unavailable. Manual
-reads remain available with a CLI that supports the selected listing mode. The stream accepts schema version 1
+A CLI build needs the watch flags for the selected mode and
+`ls account --cached-only --json`. Deleting history in the default mode requires
+`quota clear --yes --json`. The default stream accepts baseline and complete
+phases, with pending rows allowed in the baseline. The local-only stream accepts
+only complete snapshots. Unsupported or invalid streams show collection unavailable.
+Manual reads remain available with a CLI that supports the selected listing mode.
+The stream accepts schema version 1
 snapshots with the known fields and states, bounded to 1 MiB per line. Raw CLI
 diagnostics are replaced with fixed errors. A stopped or unavailable collector
 marks retained watch readings stale rather than claiming ongoing collection.
@@ -469,7 +472,7 @@ working は Codex の活動を検証した状態ではなく、done は作業完
 blocked は承認待ちの判定ではありません。手動の参照であり、自動監視は行いません。
 
 `--kae-binary /absolute/path/to/kae`を指定すると、設定で停止していなければ
-準備完了後に`kae quota watch --include-local-usage --json`を 1 つ起動します。
+準備完了後に通常は `kae quota watch --include-local-usage --json` を 1 つ起動します。
 提供元への通信前に保存済みの記録を受け取り、その後は CLI の間隔で計測します。
 パネルを隠したり管理ウィンドウを閉じたりしても続けます。接続する起動では最初の結果を
 待つ空の一覧を表示し、ボタンを押さずに記録が届きます。初回の取得失敗と正常な空の一覧を
@@ -506,8 +509,8 @@ CLIは登録済みのClaude/Codexの認証情報で取得し、キャッシュ�
 
 アプリ設定の「自動計測を停止」は子プロセスへ停止を求め、終了を待ちます。
 計測操作の進行・結果・設定保存の警告は管理画面に表示します。「自動計測」の横にある
-情報ボタンから、上限の目安が成り立つ条件を確認できます。
-「停止して使用率の履歴を削除」では「キャンセル」が初期選択です。削除を選ぶと子プロセスの終了を待ち、
+情報ボタンで、通常モードでは上限の目安が成り立つ条件を、端末内モードでは予測が出ない理由を確認できます。
+通常モードの「停止して使用率の履歴を削除」では「キャンセル」が初期選択です。削除を選ぶと子プロセスの終了を待ち、
 `kae quota clear --yes --json`を実行して
 計測を停止したままにします。削除失敗は失敗と表示し、一覧用の使用量キャッシュは削除しません。
 アプリ終了時も子プロセスの停止と終了を待ちます。停止要求が失敗するか3秒で終了しない場合は
@@ -523,9 +526,10 @@ atomic renameを使います。未作成なら計測を標準で有効にし、�
 「架空のデモに切替」は保存済みの選択を変えずに計測を一時停止し、遅れて届いた結果も捨てます。
 「自動計測を再開」で戻れます。アプリの終了だけでは保存済みの選択は変わりません。
 
-自動取得には`quota watch --include-local-usage --json`と
-`ls account --cached-only --json`に対応する CLI が必要です。計測の結果は baseline / complete を
-区別し、取得中の行は baseline だけで受け付けます。古い CLI や不正な結果では計測不能と表示します。
+自動取得には選択中のモードの `quota watch` オプションと
+`ls account --cached-only --json` に対応する CLI が必要です。通常モードは baseline と complete を受け付け、
+取得中の行は baseline だけに含まれます。端末内モードは complete のみ受け付けます。
+古い CLI や不正な結果では計測不能と表示します。
 手動更新には選択中の一覧取得方法に対応した CLI が必要です。通常モードの「CLI から取得」は `kae ls account --json`を実行し、
 CLIの通常のキャッシュ更新や通信が発生しえます。取得失敗時や計測停止時は前回の計測結果を
 古い情報として残します。生の診断文は表示・保存しません。

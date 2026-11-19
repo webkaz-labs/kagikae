@@ -28,6 +28,7 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 		return ""
 	}
 	hasReading := row.Usage != nil && len(row.Usage.Windows) > 0
+	providerWatch := !a.localQuotaOnly()
 	var state string
 	switch {
 	case row.RequestAuthentication == quotaRequestAuthRejected:
@@ -36,9 +37,9 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 		state = a.text("quotaRowPending")
 	case row.QuotaState == "request_failed":
 		state = a.text("quotaRowFailed")
-	case row.QuotaState == "unavailable":
+	case providerWatch && row.QuotaState == "unavailable":
 		state = a.text("quotaRowUnavailable")
-	case row.QuotaState == "cache_replay":
+	case providerWatch && row.QuotaState == "cache_replay":
 		state = a.text("quotaRowReplay")
 	case a.loading && hasReading:
 		state = a.text("quotaRowRefreshing")
@@ -136,7 +137,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 							size = t.Rem(.75)
 						}
 						label := ui.Text(c, heading).Grow(1).FontSize(size)
-						if w.Used < 100 && a.live && row.QuotaState != "" {
+						if w.Used < 100 && a.live && !a.localQuotaOnly() && row.QuotaState != "" {
 							reason := a.text("limitEstimate") + " · " + a.forecastUnavailableReason(row, w)
 							label.Tooltip(reason).Description(reason)
 						}

@@ -54,7 +54,21 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 		t.Fatal("manual local read did not populate the overview")
 	}
 
-	snapshot := `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"state":"unavailable","forecasts":[]},{"tool":"codex","account":"main","active":true,"state":"unavailable","forecasts":[],"usage":{"source":"local","observed_at":"2026-11-17T00:00:00Z","observation":{"delivery":"local_file","time_basis":"unknown"},"windows":[{"id":"five_hour","minutes":300,"used_percent":36,"resets_at":"2026-11-17T02:00:00Z"}]}},{"tool":"codex","account":"side","active":false,"state":"cache_replay","forecasts":[],"usage":{"source":"cache","observed_at":"2026-11-17T00:00:00Z","observation":{"delivery":"cache_replay","time_basis":"unknown"},"windows":[]}}]}`
+	snapshot := `{
+		"schema_version":1,"event":"snapshot","phase":"complete",
+		"observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],
+		"accounts":[
+			{"tool":"claude","account":"main","active":true,"state":"unavailable","forecasts":[]},
+			{"tool":"codex","account":"main","active":true,"state":"unavailable","forecasts":[],
+			 "usage":{"source":"local","observed_at":"2026-11-17T00:00:00Z",
+			 "observation":{"delivery":"local_file","time_basis":"unknown"},
+			 "windows":[{"id":"five_hour","minutes":300,"used_percent":36,"resets_at":"2026-11-17T02:00:00Z"}]}},
+			{"tool":"codex","account":"side","active":false,"state":"cache_replay","forecasts":[],
+			 "usage":{"source":"cache","observed_at":"2026-11-17T00:00:00Z",
+			 "observation":{"delivery":"cache_replay","time_basis":"unknown"},
+			 "windows":[{"id":"five_hour","minutes":300,"used_percent":45,"resets_at":"2026-11-17T02:00:00Z"}]}}
+		]}`
+	a.Now = func() time.Time { return time.Date(2026, 11, 17, 0, 1, 0, 0, time.UTC) }
 	a.StartOverview()
 	p.lines <- []byte(snapshot)
 	receiveUpdate(t, queue)()
@@ -64,6 +78,30 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	}
 	if a.overviewSourceLabel() != a.text("localQuotaCompact") || a.forecastEmptyState(a.Now()) != "forecastLocalOnly" {
 		t.Fatal("overview and outlook did not identify local mode")
+	}
+	list := ui.NewTester(a.View, 450, 580)
+	listText := strings.Join(list.Texts(), "\n")
+	for _, name := range []string{"codex / main", "codex / side"} {
+		row, ok := list.AccessByRole(ui.RoleDisclosure, name)
+		if !ok || !strings.Contains(row.Description, a.text("quotaRowReadingTime")) {
+			t.Fatalf("local account %s lacked its reading time in accessibility", name)
+		}
+		listText += "\n" + row.Description
+	}
+	for _, key := range []string{"quotaRowUnavailable", "quotaRowReplay"} {
+		if strings.Contains(listText, a.text(key)) {
+			t.Fatalf("local rows showed provider status %q", a.text(key))
+		}
+	}
+	reading := &a.Accounts[1]
+	details := ui.NewTester(func(c *ui.Context) { a.detail(c, reading, a.Now()) }, 450, 520)
+	if !details.HasText(a.text("sourceLocal")) || !details.HasText(windowName(reading.Usage.Windows[0])+" · 36%") {
+		t.Fatal("local account details lost source or usage")
+	}
+	for _, key := range []string{"quotaRowUnavailable", "responseTimeUnknown", "quotaObservationDetails"} {
+		if details.HasText(a.text(key)) {
+			t.Fatalf("local details showed provider status %q", a.text(key))
+		}
 	}
 	a.setManagementSection(managementApp)
 	settings := ui.NewTester(a.ManagementView, 450, 500)

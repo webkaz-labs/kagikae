@@ -328,6 +328,10 @@ Apply always requires a successful matching preview. A restart-policy change
 invalidates the plan, and any replacement preview follows an explicit operation
 action. It never applies automatically. Full plan details remain reachable without
 requiring another management-window journey for the default switch.
+In Account, a matching preview keeps the credential and isolation impact,
+restart effects and resident observations visible. The confirmation repeats the
+target, global/shared scope and selected policy next to Apply. The plan-details
+disclosure carries file actions, the full advisory and the repeat-preview action.
 
 Quick-review intent is distinct from ordinary account/project inspection. An
 unrelated management change must not silently retarget or cancel its review.

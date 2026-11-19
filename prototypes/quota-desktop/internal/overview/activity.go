@@ -104,6 +104,9 @@ func activityRowKey(ref activity.SessionRef, row activity.Row) string {
 func (a *ActivityPreview) back() {
 	a.selected = nil
 	a.focusTarget = a.returnFocus
+	if a.current != nil {
+		a.current.contextOpen = false
+	}
 }
 
 func (a *ActivityPreview) summary(p activity.Projection) string {

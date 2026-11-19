@@ -26,6 +26,7 @@ type currentActivity struct {
 	reason                  string
 	workingDirectory        string
 	recordFilter            string
+	contextOpen             bool
 	mailboxMu               sync.Mutex
 	mailbox                 *activity.Projection
 	mailboxReason           string
@@ -108,6 +109,7 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 				state.workingDirectory = workingDirectory
 				if projection.Availability == activity.Unavailable {
 					state.recordFilter = ""
+					state.contextOpen = false
 					a.selected = nil
 					a.listScroll, a.detailScroll = ui.ScrollState{}, ui.ScrollState{}
 					a.focusTarget = "activity-refresh"
@@ -117,6 +119,7 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 				} else if a.selected != nil {
 					if _, row, ok := a.currentRow(a.selected.CurrentKey); !ok {
 						a.selected = nil
+						state.contextOpen = false
 						a.detailScroll = ui.ScrollState{}
 						a.focusTarget = "activity-refresh"
 					} else if !currentRecordVisible(row, state.recordFilter) {
@@ -180,6 +183,7 @@ func (a *ActivityPreview) closeCurrent() {
 	state.canRefresh = nil
 	state.workingDirectory = ""
 	state.recordFilter = ""
+	state.contextOpen = false
 	a.projections, a.selected, a.expanded = nil, nil, nil
 	a.selectedSession, a.topicSession = activity.SessionRef{}, activity.SessionRef{}
 	a.returnFocus, a.focusTarget = "", ""
@@ -307,6 +311,7 @@ func (a *ActivityPreview) currentRowClick(key string) func() {
 			return
 		}
 		a.selectActivitySession(session.Ref)
+		a.current.contextOpen = false
 		a.selected = &activitySelection{CurrentKey: key}
 		a.detailScroll = ui.ScrollState{}
 		a.returnFocus, a.focusTarget = key, "activity-back"

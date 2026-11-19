@@ -228,6 +228,9 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			}
 			a.currentRowClick(survivor)()
 			tt.Frame()
+			if err := tt.Click("この記録について"); err != nil || !a.current.contextOpen {
+				t.Fatal("open help before replacing the selected record", err)
+			}
 			r.append(t, "disjoint")
 			gate = r.begin()
 			close(gate)
@@ -241,7 +244,7 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			if currentRefreshRows(a) != 500 || a.current.mailbox != nil {
 				t.Fatal("old batch retained after publication")
 			}
-			if a.selected != nil || !tt.Focused("再取得") {
+			if a.selected != nil || a.current.contextOpen || !tt.Focused("再取得") {
 				t.Fatal("expired detail did not clear to refresh")
 			}
 			oldClick()
@@ -261,6 +264,7 @@ func TestCurrentRefreshFailureCancelClose(t *testing.T) {
 			oldKey := activityRowKey(a.projections[0].Session.Ref, a.projections[0].Rows[1])
 			oldClick := a.currentRowClick(oldKey)
 			oldClick()
+			a.current.contextOpen = true
 			var late func()
 			if kind == "shrunk" {
 				if err := os.Truncate(r.path, 0); err != nil {
@@ -273,7 +277,7 @@ func TestCurrentRefreshFailureCancelClose(t *testing.T) {
 					t.Fatal("pending failure lost previous evidence or freshness label")
 				}
 				(<-r.queue)()
-				if currentRefreshRows(a) != 0 || a.selected != nil || a.current.workingDirectory != "" || a.projections[0].Availability != activity.Unavailable || a.current.reason != "unsafe_binding" {
+				if currentRefreshRows(a) != 0 || a.selected != nil || a.current.contextOpen || a.current.workingDirectory != "" || a.projections[0].Availability != activity.Unavailable || a.current.reason != "unsafe_binding" {
 					t.Fatal("source binding failure did not fail closed", a.current.reason)
 				}
 				tt := ui.NewTester(a.View, 450, 500)

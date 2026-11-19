@@ -9,32 +9,41 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 )
 
-// A reported working location does not verify project identity or a theme.
-func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel string) {
+const currentContextHelpKey = "current-context-help"
+
+func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, heading string) {
 	t := c.Theme()
-	if locationLabel != "" {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		if locationLabel == "" {
+			ui.Text(c, heading).Grow(1).MinWidth(0).FontSize(t.Rem(.73)).Role(ui.RoleStatus)
+		} else {
 			ui.Box(c).Size(30, 30).Shrink(0).Center().Radius(t.Radius).Background(t.SurfaceHover).AccessHidden(true).Children(func() {
 				providerMark(c, "codex", 19)
 			})
-			ui.Text(c, locationLabel).Grow(1).MinWidth(0).SingleLine().Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
+			ui.Text(c, heading).Grow(1).MinWidth(0).SingleLine().Label(locationLabel).Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
+		}
+		actionButton(c.Key(currentContextHelpKey), "info", a.text("About these records", "この記録について"), false).
+			Shrink(0).Role(ui.RoleDisclosure).Expanded(a.current.contextOpen).FocusBind(&a.focusTarget, currentContextHelpKey).
+			OnClick(func() { a.current.contextOpen = !a.current.contextOpen })
+	})
+	if a.current.contextOpen {
+		ui.Column(c.Key("current-context-detail")).FillWidth().Gap(4).Padding(3, 6).Children(func() {
+			ui.Text(c, a.text("Project and theme not obtained", "PJ・テーマ未取得")).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			ui.Text(c, a.text("Work boundaries and purpose unknown", "作業の区切り・目的は不明")).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			ui.Text(c, a.text("Login and work outcomes unknown", "ログイン・作業結果は不明")).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 		})
 	}
-	description := a.text("Project and theme have not been obtained. Work content is not inferred.", "PJ・テーマの情報は未取得です。作業内容は推測しません。")
-	ui.Row(c).FillWidth().Wrap().Gap(5).Children(func() {
-		ui.Icon(c, actionIcons["folder"]).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
-		ui.Text(c, a.text("Project and theme not obtained", "PJ・テーマ未取得")).FontSize(t.Rem(.73)).TextColor(t.TextMuted).Tooltip(description)
-		ui.Text(c, a.text("Login and work outcomes unknown", "ログイン・作業結果は不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted).Padding(0, 0, 0, 3)
-	})
 }
 
 func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projection) {
 	t := c.Theme()
 	ref := p.Session.Ref
 	locationLabel := a.text("Working location unknown", "作業場所不明")
+	heading := locationLabel
 	hasLocation := a.current.workingDirectory != ""
 	if directory := a.current.workingDirectory; directory != "" {
-		locationLabel = a.text("Working location: ", "作業場所: ") + filepath.Base(directory)
+		heading = filepath.Base(directory)
+		locationLabel = a.text("Working location: ", "作業場所: ") + heading
 	}
 	var last *activity.Row
 	counts := map[string]int{}
@@ -49,14 +58,15 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 		counts[category]++
 	}
 	if p.Availability == activity.Unavailable || last == nil {
-		if !hasLocation {
-			locationLabel = ""
+		if hasLocation {
+			a.currentContextView(c, locationLabel, heading)
+			ui.Text(c, a.summary(p)).FontSize(t.Rem(.81)).Role(ui.RoleStatus)
+		} else {
+			a.currentContextView(c, "", a.summary(p))
 		}
-		ui.Column(c).FillWidth().Gap(7).Children(func() { a.currentContextView(c, locationLabel) })
-		ui.Text(c, a.summary(p)).FontSize(t.Rem(.81)).Role(ui.RoleStatus)
 	} else {
 		ui.Column(c.Key("activity-session:"+activitySessionKey(ref))).FillWidth().Padding(10).Gap(7).Radius(t.Radius).Background(t.Surface).Border(1, t.Border).Children(func() {
-			a.currentContextView(c, locationLabel)
+			a.currentContextView(c, locationLabel, heading)
 			if !a.expanded[ref] {
 				clock := a.text("Record time unknown", "記録時刻不明")
 				if last.OccurredAt != nil {
@@ -94,7 +104,6 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 					}
 				})
 			}
-			ui.Text(c, a.text("Work boundaries and purpose unknown", "作業の区切り・目的は不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			ui.Divider(c)
 			label, indicator := a.text("Show records", "記録を開く"), "›"
 			if a.expanded[ref] {

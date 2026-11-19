@@ -250,7 +250,7 @@ func TestCurrentWorkingLocationIsSeparateFromRecordsAndModel(t *testing.T) {
 				}
 				if tc.want != "" {
 					label := a.text("Working location: side-project", "作業場所: side-project")
-					if !tt.HasText(label) {
+					if _, ok := tt.AccessByRole(ui.RoleHeading, label); !ok || !tt.HasText("side-project") {
 						t.Fatal("short location missing", tt.Texts())
 					}
 					a.selected = &activitySelection{CurrentKey: activityRowKey(projection.Session.Ref, projection.Rows[0])}

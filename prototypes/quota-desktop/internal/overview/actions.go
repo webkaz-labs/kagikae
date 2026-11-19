@@ -23,6 +23,7 @@ var actionIcons = func() map[string]*ui.SVG {
 		"refresh":  "M20 11a8 8 0 1 0-2 7M20 4v7h-7",
 		"settings": "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M10 15v6",
 		"manage":   "M4 5h16v14H4zM4 9h16M10 9v10",
+		"info":     "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v6m0-10h.01",
 		"folder":   "M3 7V5h7l2 2h9v12H3z",
 		"key":      "M14.5 4a4.5 4.5 0 1 1-3.4 7.5L5.5 17v3H3v-3l6-6a4.5 4.5 0 0 1 5.5-7zM15 8h.01",
 	}

@@ -22,6 +22,11 @@ func (a *ActivityPreview) View(c *ui.Context) {
 		c.OnShortcut(ui.Cmd, ui.KeyR, a.RefreshCurrent)
 	}
 	c.OnShortcut(0, ui.KeyEscape, func() {
+		if a.current != nil && a.current.contextOpen {
+			a.current.contextOpen = false
+			a.focusTarget = currentContextHelpKey
+			return
+		}
 		if a.selected != nil {
 			a.back()
 			return
@@ -95,7 +100,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					source += a.text(" · Selected account link unverified", "・選択アカウントとの対応は未確認")
 				}
 				ui.Text(c, source).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
-				if a.current.loading || a.selected != nil || len(a.projections) == 0 || a.projections[0].Availability == activity.Unavailable {
+				if a.selected != nil || len(a.projections) == 0 {
+					a.currentContextView(c, "", a.currentStatus())
+				} else if a.current.loading || a.projections[0].Availability == activity.Unavailable {
 					ui.Text(c, a.currentStatus()).FillWidth().FontSize(t.Rem(.73)).Role(ui.RoleStatus)
 				}
 			} else if a.scenario == "claude-state" {
@@ -132,9 +139,6 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				if a.failed || !valid {
 					ui.Text(c, a.text("Cannot display this fictional example", "この架空の例を表示できません")).Role(ui.RoleAlert)
 					return
-				}
-				if a.current != nil && (a.selected != nil || len(a.projections) == 0) {
-					a.currentContextView(c, "")
 				}
 				if a.selected != nil {
 					if a.current != nil {

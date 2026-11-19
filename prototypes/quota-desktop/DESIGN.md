@@ -390,7 +390,10 @@ account or matching directory alone is not evidence of a session's login.
 The Claude Tool panel distinguishes fictional, empty, partial and unavailable
 session results and keeps process status and job lifecycle separate. In the
 fictional Tool view, the session card opens the latest saved action in the same
-management window. The action history expands on demand. The process tab shows
+management window. Its card leads with the short work location. Process status
+and job state stay visible, and the observation-details control opens the full
+paths, identifiers, candidate source and observation time. The action history
+expands on demand. The process tab shows
 observations for the same session and labels the observation times. Back returns
 to the card and restores the opening control's focus.
 Supported integrations must establish what existing-session state they can

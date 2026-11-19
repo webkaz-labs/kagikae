@@ -769,6 +769,13 @@ after quit. The updated production app launched, while computer use timed
 out attaching to its hidden panel. End-to-end keyboard delivery on this
 candidate and focus restoration to another app remain to verify.
 
+On 2026-11-19, two isolated kagikae fixtures from `0b270e0` launched via
+LaunchServices. The tray registered the configured shortcut while its panel
+stayed closed. The other fixture displayed its window without gaining
+foreground focus. Both fixtures reached their planned quit callbacks. The
+test stopped before sending a key, leaving external key delivery and focus
+restoration unverified.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

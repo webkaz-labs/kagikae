@@ -35,8 +35,8 @@ credential reads. Select an account, filter by tool, use Tab and Enter/Space,
 and choose System, Light, or Dark directly in App settings. Account rows show a separate duration, used
 percentage for every window. Windows below 100% have a meter; reached-limit windows
 show a labelled countdown and local reset weekday/time on one line instead.
-The search icon narrows the current tool filter by account name. Search uses
-case-insensitive partial matching against the accounts already shown.
+The search icon or Command+F (Ctrl+F on Windows and Linux) narrows the current
+tool filter by account name. Search uses case-insensitive partial matching.
 Other countdowns include the weekday; tooltips retain the full date and time zone. Old readings
 use neutral colors with an inline stale label; missing readings show an empty outlined
 placeholder. The recorded global account has an accent dot and an Active (global)
@@ -79,6 +79,8 @@ To open the existing menu-bar panel from the keyboard, launch with
 is opt-in for that launch. On macOS, the app reserves the configured keys
 exclusively and reports registration conflicts. The tray remains usable if
 registration fails.
+App settings shows the registration or key assignment status when `--shortcut`
+is supplied.
 
 ## Existing Codex sessions
 
@@ -383,7 +385,8 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 パネルに架空の`main`/`side`を表示します。Linuxではトレイの「概要を開く」を
 使います。`KAE_LANG=ja go run .`で
 日本語表示になります。アプリ設定でシステム・ライト・ダークを直接選べます。
-虫眼鏡から、選択中のツールのアカウント名を部分一致で検索できます。大文字と小文字は区別しません。
+虫眼鏡または Command+F（Windows・Linux は Ctrl+F）で、選択中のツールのアカウント名を部分一致で検索できます。
+大文字と小文字は区別しません。
 Codexの観測で待機を確認すると、パネルに件数・観測時刻・各行の承認待ちや入力待ちを表示します。
 件数を押すとセッション一覧が開き、待機中の行を選ぶとその観測の詳細が開きます。
 一覧でも期間ごとの使用率を独立して確認できます。100%未満はメーター、100%到達時は
@@ -410,6 +413,7 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 ウィンドウで開く確認用モードで、切替実行中を除き、すべてのウィンドウを閉じると終了します。トレイ作成に失敗した場合も
 通常ウィンドウで開きます。言語と表示設定は保存しません。自動計測の選択は別に保存します。
 ログイン時の自動起動登録は行いません。
+`--shortcut` を指定したときは、アプリ設定でショートカットの登録・割り当て結果を確認できます。
 
 Codex の管理画面では、取得元を選んで専用の手動取得操作で既存セッションを参照できます。
 起動時の取得元は管理サーバーで、選択だけでは取得しません。

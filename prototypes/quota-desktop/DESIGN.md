@@ -525,6 +525,8 @@ destination to the front. See the
 - A configurable global shortcut opens the existing compact panel. Give
   keyboard users a direct path to the sessions that need input or approval.
   Keep the selected account and project stable as focus moves among apps.
+  App settings reports the registration or desktop assignment for a shortcut
+  requested at launch.
   [MyGo launchers](https://mygo.run/docs/launchers) documents the native
   shortcut and panel pattern.
 - Add a candidate menu-bar indicator when a fresh observation reports any

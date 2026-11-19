@@ -216,7 +216,10 @@ from per-account watch outcomes. Cache replay does not supply a numeric forecast
 An elapsed reset removes a value from current-capacity/ETA calculation, not from
 historical presentation. Render the accepted row's past window neutrally as a
 previous period with its original observation/reset time, without a future
-countdown or current-limit emphasis. If a later projection loses those readings,
+countdown or current-limit emphasis. During collection, a watch sample younger
+than ten minutes can still describe another window with a future reset. A
+foreground cache read continues to revalidate elapsed resets. An estimate can
+return when the watch publishes a new eligible sample. If a later projection loses those readings,
 retain at most one independent, collapsed previous-overview snapshot containing
 only original tool/name, usage source, windows and observation time. Never join
 it into current account rows or carry auth, active selection or forecasts into

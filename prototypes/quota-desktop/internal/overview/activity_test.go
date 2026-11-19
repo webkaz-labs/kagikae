@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
@@ -77,6 +78,16 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 	}
 	if !tt.HasText("コマンド") || tt.HasText("編集: internal/input.go") {
 		t.Fatal("collapsed card should show the latest saved action")
+	}
+}
+
+func TestUnverifiedClaudeFixtureDoesNotAttachSubagents(t *testing.T) {
+	parent, err := claudeactivity.ProjectSelected(claudeSavedExampleJSONL, demoClaudeSessionID, "/code/main-app", testNow)
+	if err != nil || parent.Availability != activity.Unavailable || parent.Session.Ref.ID != demoClaudeSessionID {
+		t.Fatalf("wrong launch directory did not leave the selected history unavailable: %v, %+v", err, parent)
+	}
+	if batches := claudeSavedFixtureBatches(parent, false); len(batches) != 1 || len(batches[0].Events) != 0 {
+		t.Fatalf("unverified history acquired related work: %+v", batches)
 	}
 }
 

@@ -29,21 +29,7 @@ func activityDemoBatches(scenario string, japanese bool) []activity.Batch {
 		return activity.Event{ID: id, Kind: kind, ObservedAt: original.Add(2 * time.Second), OccurredAt: &original, ActionID: actionID, ActorRef: "parent-actor", TurnID: "turn-1", Operation: operation, Phase: phase, Label: label}
 	}
 	if scenario == "claude-saved" {
-		parent := claudeSavedExample(japanese)
-		child := func(parent activity.SessionRef, id, name string, record activity.Event) activity.Batch {
-			ref := activity.SessionRef{Source: "fictional", Kind: "agent", ID: id}
-			b := makeBatch(ref, "claude", name, &parent)
-			record.ActorRef = id
-			b.Events = []activity.Event{record}
-			return b
-		}
-		research := child(parent.Session.Ref, "saved-research", tr("Requirements", "仕様調査"),
-			event("report", activity.AgentReport, "", "", tr("Checked input requirements", "入力条件を確認"), 2))
-		boundaries := child(parent.Session.Ref, "saved-boundaries", tr("Boundary cases", "境界値の確認"),
-			event("read", activity.Action, activity.Read, activity.Started, "internal/input_test.go", 3))
-		verification := child(research.Session.Ref, "saved-verification", tr("Fixture check", "入力例の確認"),
-			event("read", activity.Action, activity.Read, activity.Finished, "internal/examples.go", 2))
-		return []activity.Batch{parent, research, boundaries, verification}
+		return claudeSavedFixtureBatches(claudeSavedExample(japanese), japanese)
 	}
 	if scenario == "claude-state" {
 		ref := activity.SessionRef{Source: "fictional", Kind: "session", ID: demoClaudeSessionID}

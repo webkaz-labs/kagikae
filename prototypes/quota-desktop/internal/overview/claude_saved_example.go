@@ -27,3 +27,26 @@ func claudeSavedExample(japanese bool) activity.Batch {
 	}
 	return batch
 }
+
+func claudeSavedFixtureBatches(parent activity.Batch, japanese bool) []activity.Batch {
+	if parent.Availability == activity.Unavailable || parent.Session.Ref.ID == "" {
+		return []activity.Batch{parent}
+	}
+	tr := (&ActivityPreview{Japanese: japanese}).text
+	child := func(ref activity.SessionRef, id, name string, record activity.Event, minutesBefore int) activity.Batch {
+		at := parent.ObservedAt.Add(-time.Duration(minutesBefore) * time.Minute)
+		record.ActorRef, record.TurnID = id, "turn-1"
+		record.OccurredAt, record.ObservedAt = &at, at.Add(2*time.Second)
+		return activity.Batch{
+			Session:      activity.Session{Ref: activity.SessionRef{Source: "fictional", Kind: "agent", ID: id}, Tool: "claude", Name: name, Parent: &ref},
+			Availability: activity.Available, ObservedAt: parent.ObservedAt, Events: []activity.Event{record},
+		}
+	}
+	research := child(parent.Session.Ref, "saved-research", tr("Requirements", "仕様調査"),
+		activity.Event{ID: "report", Kind: activity.AgentReport, Label: tr("Checked input requirements", "入力条件を確認")}, 2)
+	boundaries := child(parent.Session.Ref, "saved-boundaries", tr("Boundary cases", "境界値の確認"),
+		activity.Event{ID: "read", Kind: activity.Action, ActionID: "read", Operation: activity.Read, Phase: activity.Started, Label: "internal/input_test.go"}, 1)
+	verification := child(research.Session.Ref, "saved-verification", tr("Fixture check", "入力例の確認"),
+		activity.Event{ID: "read", Kind: activity.Action, ActionID: "read", Operation: activity.Read, Phase: activity.Finished, Label: "internal/examples.go"}, 2)
+	return []activity.Batch{parent, research, boundaries, verification}
+}

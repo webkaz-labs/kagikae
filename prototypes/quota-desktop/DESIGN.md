@@ -471,7 +471,10 @@ Open sessions from the overview into the Tool tab. Use the current Claude or
 Codex filter as the initial tool when available. Present the session list before
 tool locations. A managed Codex list with multiple observations can be filtered
 locally by reported working directory or thread ID. Keep wait priority and
-observation details on the remaining rows. Entering from the waiting count
+observation details on the remaining rows. After a managed observation arrives,
+put source selection and refresh behind a disclosure. Keep observation time,
+coverage and refresh errors visible. Show the connection warning before the
+explicit read action whenever it is available. Entering from the waiting count
 shows all observations. Preserve the filter on detail return when the exact
 row still matches. Select a Codex row to inspect its work location and observation
 in the same management window. The fictional Claude activity keeps the chosen

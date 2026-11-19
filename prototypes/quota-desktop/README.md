@@ -96,6 +96,9 @@ can cause Codex-side network access and stored-login reload/refresh, as the noti
 before the action explains. **Source details** below the results explains the
 full scope and interpretation of the selected source. Opening windows, ordinary management reads and quota
 collection do not request sessions. The supplied CLI must support this command.
+After the first managed observation, open **Managed server · Source and refresh
+options** to change the source or read again. The observation time, coverage
+and refresh errors stay visible when the options are closed.
 When the managed list has multiple observations, filter them by reported
 working directory or thread ID. Command+F (Ctrl+F on Windows and Linux) focuses
 the search field while it is visible. Searching uses the rows already loaded.
@@ -429,6 +432,8 @@ Codex の管理画面では、取得元を選んで専用の手動取得操作�
 不明とします。空の成功結果と取得不能を区別し、失敗後に残す前回の結果は元の時刻と古い表示を保ちます。
 管理サーバーの観測が複数ある場合は、作業ディレクトリやスレッド ID で絞り込めます。
 検索欄の表示中は Command+F（Windows・Linux は Ctrl+F）で入力欄に移動できます。検索に再取得は不要です。
+取得後は「実ホームの管理サーバー · 取得オプション」から取得元を変更・再取得できます。
+閉じていても観測時刻、観測範囲、再取得時のエラーは表示されます。
 別の端末やデスクトップアプリ内のサーバーは対象外で、結果を保存したり利用枠の予測に使ったりしません。
 「Herdr 呼び出し元ペイン」を選ぶと、手動操作で固定の
 `kae sessions codex --source herdr --json` を実行します。対象の Herdr 内の Codex タスクから

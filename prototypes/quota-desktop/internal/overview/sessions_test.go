@@ -234,7 +234,9 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 		ThreadID: "thread-side", Status: "active", ActiveFlags: []string{"waiting_on_user_input"},
 	})
 	report.Sessions = append(report.Sessions, sessionRow{
-		ThreadID: "thread-both", Status: "active", ActiveFlags: []string{"waiting_on_approval", "waiting_on_user_input"},
+		ThreadID: "thread-observed-abcdef123456", Status: "active", ActiveFlags: []string{"waiting_on_approval", "waiting_on_user_input"},
+	}, sessionRow{
+		ThreadID: "thread-overflow", Status: "active", ActiveFlags: []string{"waiting_on_user_input"},
 	})
 	raw, err := json.Marshal(report)
 	if err != nil {
@@ -262,7 +264,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	a.readSessions()
 	receiveUpdate(t, updates)()
 	panel := ui.NewTester(a.View, 360, 500)
-	label := fmt.Sprintf(a.text("sessionWaitSummary"), 3)
+	label := fmt.Sprintf(a.text("sessionWaitSummary"), 4)
 	shortTime := a.text("observed") + " " + observedAt.Local().Format("01/02 15:04")
 	exactTime := a.text("observed") + " " + observedAt.Local().Format(time.RFC3339Nano)
 	if node, ok := panel.Access(shortTime); !ok || node.Description != exactTime {
@@ -273,7 +275,8 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	project, projectVisible := panel.Find(longProject)
 	approval, approvalVisible := panel.Find("Approval")
 	input, inputVisible := panel.Find("Input")
-	if !firstVisible || !secondVisible || !projectVisible || panel.HasText("thread-alt") ||
+	_, overflowVisible := panel.AccessByRole(ui.RoleButton, "thread-overflow")
+	if !firstVisible || !secondVisible || !projectVisible || panel.HasText("thread-alt") || overflowVisible ||
 		firstID.W == 0 || secondID.W == 0 || project.X <= firstID.X || secondID.Y <= firstID.Y {
 		t.Fatal("compact wait summary did not identify the affected session")
 	}
@@ -282,9 +285,9 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	}
 	for _, width := range []int{360, 450} {
 		a.Japanese = true
-		ja := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
-		both, found := ja.AccessByRole(ui.RoleButton, "thread-both")
-		if !found || !both.Focusable || both.Description != "承認待ち · ユーザーの入力待ち" || !ja.HasText("承認待ち · 入力待ち") {
+		ja := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: width == 360}})
+		both, found := ja.AccessByRole(ui.RoleButton, "thread-observed-abcdef123456")
+		if !found || !both.Focusable || both.Description != "承認待ち · ユーザーの入力待ち" || !ja.HasText("承認待ち · 入力待ち") || !ja.HasText("abcdef123456") {
 			t.Fatalf("%dpx: combined waiting reasons missing from accessibility tree: %+v", width, both)
 		}
 		writeTestPNG(t, os.Getenv("KAE_WAIT_RENDER_DIR"), fmt.Sprintf("wait-ja-%d", width), ja.Image())
@@ -332,9 +335,12 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if !management.Focused(a.text("sessionsRead")) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText("thread-main") {
 		t.Fatal("route did not focus the observed session section")
 	}
+	if row, ok := management.AccessByRole(ui.RoleButton, a.text("sessionCWDUnknown")+" / ead-overflow"); !ok || !strings.Contains(row.Description, "thread-overflow") {
+		t.Fatal("count route lost the waiting session beyond the three-row preview")
+	}
 	a.ReturnOverview()
 	panel.Frame()
-	if !panel.Focused(label) || a.freshSessionWaitCount(now) != 3 {
+	if !panel.Focused(label) || a.freshSessionWaitCount(now) != 4 {
 		t.Fatal("return lost the settled wait or its focus before expiry")
 	}
 	if err := panel.Click("thread-main"); err != nil {

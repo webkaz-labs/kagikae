@@ -139,7 +139,11 @@ func (a *App) filters(c *ui.Context) {
 		if a.accountSearchOpen {
 			key, icon = "accountSearchClose", "close"
 		}
-		actionButton(c.Key("account-search"), icon, a.text(key), false).Size(24, 24).Padding(0).FocusBind(&a.focusTarget, "account-search").OnClick(func() {
+		button := actionButton(c.Key("account-search"), icon, a.text(key), false).Size(24, 24).Padding(0).FocusBind(&a.focusTarget, "account-search")
+		if !a.accountSearchOpen {
+			button.KeyShortcuts(ui.Cmd, ui.KeyF)
+		}
+		button.OnClick(func() {
 			if a.accountSearchOpen {
 				a.closeAccountSearch()
 				return

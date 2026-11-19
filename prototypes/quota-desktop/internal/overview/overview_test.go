@@ -909,9 +909,12 @@ func TestOverviewAccountSearch(t *testing.T) {
 	a.chooseFilter("codex")
 	a.selected = "codex/side"
 	before := manyAccountRows()
-	tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+	tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
 	dir := os.Getenv("KAE_ACCOUNT_SEARCH_RENDER_DIR")
 	writeTestPNG(t, dir, "collapsed", tt.Image())
+	if opener, ok := tt.AccessByRole(ui.RoleButton, a.text("accountSearch")); !ok || opener.KeyShortcuts == "" {
+		t.Fatal("account search shortcut is missing from the accessibility tree", opener)
+	}
 	if err := tt.Click(a.text("accountSearch")); err != nil {
 		t.Fatal(err)
 	}
@@ -920,13 +923,21 @@ func TestOverviewAccountSearch(t *testing.T) {
 		t.Fatalf("query=%q selected=%s rows=%v", a.accountQuery, a.selected, a.visibleAccounts())
 	}
 	writeTestPNG(t, dir, "filtered", tt.Image())
+	newAccount := Account{Tool: "codex", Name: "alt-side"}
+	a.Accounts = append(a.Accounts, newAccount)
+	before = append(before, newAccount)
+	a.reconcile()
+	tt.Frame()
+	if a.accountQuery != "ID" || a.selected != "codex/side" || !tt.HasText("alt-side") {
+		t.Fatal("refreshed inventory lost the matching account or query")
+	}
 	tt.Type("x")
 	if !tt.HasText(a.text("accountSearchEmpty")) || a.selected != "" {
 		t.Fatal("missing search empty state", a.accountQuery, a.selected)
 	}
 	writeTestPNG(t, dir, "empty", tt.Image())
 	tt.Key(0, ui.KeyEscape)
-	if a.accountQuery != "" || !a.accountSearchOpen || len(a.visibleAccounts()) != 50 {
+	if a.accountQuery != "" || !a.accountSearchOpen || len(a.visibleAccounts()) != 51 {
 		t.Fatal("Escape did not clear the search", a.accountSearchOpen, a.accountQuery)
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -935,13 +946,13 @@ func TestOverviewAccountSearch(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("SIDE")
-	if a.accountQuery != "SIDE" || a.selected != "codex/side" {
+	if a.accountQuery != "SIDE" || a.selected != "codex/alt-side" {
 		t.Fatal("keyboard search did not focus the input")
 	}
 	if err := tt.Click("Clear"); err != nil {
 		t.Fatal(err)
 	}
-	if a.accountQuery != "" || a.selected != "codex/side" || !a.accountSearchOpen {
+	if a.accountQuery != "" || a.selected != "codex/alt-side" || !a.accountSearchOpen {
 		t.Fatal("clear displaced matching selection", a.selected)
 	}
 	if calls.Load() != 0 || a.filter != "codex" || a.ManagementAccount != "claude/main" || a.ManagementTool != "claude" || !reflect.DeepEqual(a.Accounts, before) {

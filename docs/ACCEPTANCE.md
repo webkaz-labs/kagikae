@@ -319,6 +319,11 @@ watch PID had already exited. The generic failure appeared in the test view,
 the raw fake diagnostic stayed out of the UI, and collection was stopped. Both
 launches quit.
 
+On candidate `5b80fca`, another isolated native window received no watch stream
+from its fake CLI. The app loaded a cached listing and showed that collection was
+unavailable. A MyGo tester activated manual refresh. The next listing replaced
+the cached value, collection remained unavailable, and the fixture quit.
+
 ### Local activity-model and material trials
 
 On macOS 27.2.1 with the installed Swift 6.4.2 toolchain, an isolated Foundation

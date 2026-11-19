@@ -168,6 +168,13 @@ func (a *App) Close() {
 
 func (a *App) CloseOverview() {
 	a.quickSwitchReadStatus = ""
+	a.cancelOverviewRead()
+}
+
+func (a *App) cancelOverviewRead() {
+	if a.quickSwitchReadStatus == "quickSwitchReading" {
+		a.quickSwitchReadStatus = ""
+	}
 	if a.cancel != nil {
 		a.cancel()
 		a.cancel = nil

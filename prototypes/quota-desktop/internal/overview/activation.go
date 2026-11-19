@@ -68,7 +68,7 @@ func (a *App) readForeground(force bool) {
 	}
 	a.foregroundAttempt = now
 	a.invalidateSwitchPreview()
-	a.CloseOverview()
+	a.cancelOverviewRead()
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.loading = true

@@ -62,7 +62,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	scope := a.managementScope()
 	// Replace saved authentication on every snapshot; an older CLI's omission
 	// cannot carry a classification across a possible credential change.
-	a.CloseOverview()
+	a.cancelOverviewRead()
 	a.invalidateSwitchPreview()
 	rows := make([]Account, 0, len(snapshot.Accounts))
 	for _, source := range snapshot.Accounts {

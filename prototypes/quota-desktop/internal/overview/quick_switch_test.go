@@ -747,6 +747,19 @@ func TestQuickSwitchResultCLIReadFeedback(t *testing.T) {
 	if !tt.HasText(a.text("quickSwitchReadFailure")) || !tt.HasText(a.text("switchApplied")) || a.switchResult != result {
 		t.Fatal("read failure and original outcome must remain visible", tt.Texts())
 	}
+	snapshot := quotaSnapshot{SelectionState: "unknown"}
+	a.applyQuota(snapshot)
+	tt.Frame()
+	if !tt.HasText(a.text("quickSwitchReadFailure")) || !tt.HasText(a.text("switchApplied")) {
+		t.Fatal("watch snapshot erased completed read feedback", tt.Texts())
+	}
+	clickRead()
+	a.applyQuota(snapshot)
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if tt.HasText(a.text("quickSwitchReading")) || tt.HasText(a.text("quickSwitchReadFailure")) {
+		t.Fatal("a watch-replaced read announced a late outcome", tt.Texts())
+	}
 	clickRead()
 	a.backFromQuickSwitch()
 	a.showQuickSwitchOperation()

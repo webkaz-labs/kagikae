@@ -73,7 +73,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	if err != nil {
 		return quotaWatchError(opts, err)
 	}
-	collector := newQuotaCollector(app)
+	collector := newQuotaCollectorWithHistory(app, history.Samples)
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
 	publish := func(report quotaSnapshot) error {

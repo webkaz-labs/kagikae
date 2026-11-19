@@ -38,7 +38,7 @@ func quotaTestAccount(t *testing.T, app *App, tool, name, suffix string) {
 	if err := be.Set(t.Context(), ref, []byte(payload)); err != nil {
 		t.Fatal(err)
 	}
-	acc := account.Account{Version: 1, Tool: tool, Name: name, Identity: quotaIdentityCanary, Artifacts: map[string]account.Artifact{"auth": {Kind: "file", SecretRef: ref, Present: true}}}
+	acc := account.Account{Version: 1, Tool: tool, Name: name, Identity: quotaIdentityCanary, CapturedAt: app.Now().UTC(), Artifacts: map[string]account.Artifact{"auth": {Kind: "file", SecretRef: ref, Present: true}}}
 	if err := account.Save(app.Paths.AccountDir(tool, name), acc); err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +115,9 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if !strings.Contains(string(disk), `"account_generation":"`+accountGeneration(start)+`"`) {
+				t.Fatalf("history omitted account snapshot generation: %s", disk)
+			}
 			if strings.Contains(string(disk), "\n") {
 				t.Fatal("history is not compact JSON")
 			}
@@ -125,7 +128,7 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 			}
 			_, human := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
 			for _, output := range []string{string(b), string(disk), human} {
-				for _, canary := range []string{quotaTokenCanary, quotaIdentityCanary, app.Env.Home, "Authorization", "secret_ref", "source_path", "generation", "anchor"} {
+				for _, canary := range []string{quotaTokenCanary, quotaIdentityCanary, app.Env.Home, "Authorization", "secret_ref", "source_path", "request_scope", "anchor"} {
 					if strings.Contains(output, canary) {
 						t.Fatalf("new output leaked %q", canary)
 					}
@@ -133,9 +136,57 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 			}
 			// A new run can replay the shared cache but cannot seed an estimate
 			// from the persisted three points.
-			replay, samples, err := newQuotaCollector(app).tick(t.Context())
+			replayCollector := newQuotaCollectorWithHistory(app, history.Samples)
+			replay, samples, err := replayCollector.tick(t.Context())
 			if err != nil || len(samples) != 0 || hits != 3 || replay.Accounts[0].State != constants.QuotaCacheReplay || replay.Accounts[0].Forecasts[0].State != constants.ForecastInsufficientHistory || replay.Accounts[0].Forecasts[0].Basis != constants.UsageTimeBasisUnknown {
-				t.Fatalf("restart imported history: %+v samples=%d hits=%d err=%v", replay, len(samples), hits, err)
+				t.Fatalf("cache replay used as a history confirmation: %+v samples=%d hits=%d err=%v", replay, len(samples), hits, err)
+			}
+			clock = start.Add(30 * time.Minute)
+			resumed, newSamples, err := replayCollector.tick(t.Context())
+			if err != nil || len(newSamples) != 1 || hits != 4 || resumed.Accounts[0].State != constants.QuotaSampled || resumed.Accounts[0].Forecasts[0].State != constants.ForecastNumeric {
+				t.Fatalf("restart did not reuse the recent matching chain: %+v samples=%d hits=%d err=%v", resumed, len(newSamples), hits, err)
+			}
+		})
+	}
+}
+
+func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testing.T) {
+	base := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	reset := base.Add(5 * time.Hour)
+	window := quotaWindowKey{id: constants.UsageWindowFiveHour, minutes: 300}
+	key := toolAccount{tool: constants.ToolClaude, account: "main"}
+	sample := func(at time.Time, generation string, deadline time.Time) quotaHistorySample {
+		return quotaHistorySample{
+			Tool: key.tool, Account: key.account, AccountGeneration: generation,
+			Sample: usagelimit.Sample{At: at, Window: usagelimit.Window{ID: window.id, Minutes: window.minutes, UsedPercent: 20, ResetsAt: deadline}},
+		}
+	}
+	generation := base.Add(-time.Hour).Format(time.RFC3339Nano)
+	otherGeneration := base.Add(-30 * time.Minute).Format(time.RFC3339Nano)
+	history := []quotaHistorySample{
+		sample(base.Add(10*time.Minute), generation, reset),
+		sample(base, generation, reset),
+		sample(base.Add(20*time.Minute), generation, reset),
+		sample(base.Add(25*time.Minute), generation, reset),
+	}
+	got := recentQuotaSamples(history, key, generation, window, reset, base.Add(30*time.Minute))
+	if len(got) != 4 || !got[0].At.Equal(base) || !got[3].At.Equal(base.Add(25*time.Minute)) {
+		t.Fatalf("matching continuous history = %+v", got)
+	}
+	for _, tc := range []struct {
+		name       string
+		generation string
+		deadline   time.Time
+		before     time.Time
+	}{
+		{"account snapshot replaced", otherGeneration, reset, base.Add(30 * time.Minute)},
+		{"quota reset rotated", generation, reset.Add(time.Second), base.Add(30 * time.Minute)},
+		{"watch gap exceeded", generation, reset, base.Add(50 * time.Minute)},
+		{"legacy record has no generation", "", reset, base.Add(30 * time.Minute)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := recentQuotaSamples(history, key, tc.generation, window, tc.deadline, tc.before); len(got) != 0 {
+				t.Fatalf("ineligible history joined a series: %+v", got)
 			}
 		})
 	}
@@ -290,6 +341,7 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 		valid  bool
 	}{
 		{"valid-seven-day", func(*quotaHistorySample) {}, true},
+		{"valid-account-generation", func(s *quotaHistorySample) { s.AccountGeneration = now.Add(-time.Hour).Format(time.RFC3339Nano) }, true},
 		{"valid-arbitrary-window", func(s *quotaHistorySample) { s.Window.ID, s.Window.Minutes = "window_90", 90 }, true},
 		{"valid-unknown-reset", func(s *quotaHistorySample) { s.Window.ResetsAt = time.Time{} }, true},
 		{"account-terminal-control", func(s *quotaHistorySample) { s.Account = "main\x1b[31mHISTORY-UNTRUSTED-CANARY" }, false},
@@ -298,6 +350,7 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 		{"window-minutes", func(s *quotaHistorySample) { s.Window.Minutes = 90 }, false},
 		{"window-percent", func(s *quotaHistorySample) { s.Window.UsedPercent = 101 }, false},
 		{"observation-time", func(s *quotaHistorySample) { s.At = time.Time{} }, false},
+		{"invalid-account-generation", func(s *quotaHistorySample) { s.AccountGeneration = "not-a-timestamp" }, false},
 		{"reset-before-observation", func(s *quotaHistorySample) { s.Window.ResetsAt = s.At.Add(-time.Second) }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

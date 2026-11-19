@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -46,18 +47,26 @@ type (
 )
 
 type quotaSeries struct {
-	scope   quotaRequestScope
-	windows map[quotaWindowKey][]usagelimit.Sample
+	scope         quotaRequestScope
+	generation    string
+	seedHistory   bool
+	historySeeded map[quotaWindowKey]bool
+	windows       map[quotaWindowKey][]usagelimit.Sample
 }
 type quotaCollector struct {
 	app      *App
+	history  []quotaHistorySample
 	series   map[toolAccount]*quotaSeries
 	attempts map[toolAccount]time.Time
 	lastTick time.Time
 }
 
 func newQuotaCollector(app *App) *quotaCollector {
-	return &quotaCollector{app: app, series: map[toolAccount]*quotaSeries{}, attempts: map[toolAccount]time.Time{}}
+	return newQuotaCollectorWithHistory(app, nil)
+}
+
+func newQuotaCollectorWithHistory(app *App, history []quotaHistorySample) *quotaCollector {
+	return &quotaCollector{app: app, history: history, series: map[toolAccount]*quotaSeries{}, attempts: map[toolAccount]time.Time{}}
 }
 
 // tick explicitly probes captured credentials without consulting local usage
@@ -180,9 +189,15 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		}
 		scope := quotaRequestScope{req.URL.String(), req.Header.Get("Authorization"), req.Header.Get("ChatGPT-Account-Id")}
 		series := c.series[key]
+		generation := accountGeneration(acc.CapturedAt)
 		changed := series != nil && series.scope != scope
-		if series == nil || changed {
-			series = &quotaSeries{scope: scope, windows: map[quotaWindowKey][]usagelimit.Sample{}}
+		generationChanged := series != nil && series.generation != generation
+		if series == nil || changed || generationChanged {
+			seedHistory := series == nil
+			series = &quotaSeries{
+				scope: scope, generation: generation, seedHistory: seedHistory,
+				historySeeded: map[quotaWindowKey]bool{}, windows: map[quotaWindowKey][]usagelimit.Sample{},
+			}
 			c.series[key] = series
 		}
 		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
@@ -305,6 +320,10 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		wk := quotaWindowKey{w.ID, w.Minutes}
 		present[wk] = true
 		buffer := series.windows[wk]
+		if len(buffer) == 0 && series.seedHistory && !series.historySeeded[wk] {
+			series.historySeeded[wk] = true
+			buffer = recentQuotaSamples(c.history, key, series.generation, wk, w.ResetsAt, view.ResponseAt)
+		}
 		state := ""
 		if len(buffer) > 0 {
 			prev := buffer[len(buffer)-1]
@@ -333,7 +352,9 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		}
 		forecasts = append(forecasts, f)
 		if state != constants.ForecastClockReversed {
-			history = append(history, quotaHistorySample{Tool: key.tool, Account: key.account, Sample: sample})
+			history = append(history, quotaHistorySample{
+				Tool: key.tool, Account: key.account, AccountGeneration: series.generation, Sample: sample,
+			})
 		}
 	}
 	for wk := range series.windows {
@@ -342,4 +363,41 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		}
 	}
 	return forecasts, history
+}
+
+const quotaForecastMaxGap = 20 * time.Minute
+
+func accountGeneration(capturedAt time.Time) string {
+	if capturedAt.IsZero() {
+		return ""
+	}
+	return capturedAt.UTC().Format(time.RFC3339Nano)
+}
+
+func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, window quotaWindowKey, resetAt, before time.Time) []usagelimit.Sample {
+	if generation == "" {
+		return nil
+	}
+	points := make([]usagelimit.Sample, 0, len(history))
+	for _, record := range history {
+		if record.Tool != key.tool || record.Account != key.account || record.AccountGeneration != generation ||
+			record.Window.ID != window.id || record.Window.Minutes != window.minutes ||
+			!record.Window.ResetsAt.Equal(resetAt) || !record.At.Before(before) {
+			continue
+		}
+		points = append(points, record.Sample)
+	}
+	sort.Slice(points, func(i, j int) bool { return points[i].At.Before(points[j].At) })
+	if len(points) == 0 || before.Sub(points[len(points)-1].At) > quotaForecastMaxGap {
+		return nil
+	}
+	start := len(points) - 1
+	for start > 0 {
+		gap := points[start].At.Sub(points[start-1].At)
+		if gap <= 0 || gap > quotaForecastMaxGap {
+			break
+		}
+		start--
+	}
+	return points[start:]
 }

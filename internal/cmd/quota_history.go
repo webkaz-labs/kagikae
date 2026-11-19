@@ -16,8 +16,9 @@ import (
 )
 
 type quotaHistorySample struct {
-	Tool    string `json:"tool"`
-	Account string `json:"account"`
+	Tool              string `json:"tool"`
+	Account           string `json:"account"`
+	AccountGeneration string `json:"account_generation,omitempty"`
 	usagelimit.Sample
 }
 type quotaHistory struct {
@@ -120,6 +121,12 @@ func writeQuotaHistory(path string, h quotaHistory, now time.Time) error {
 func validQuotaHistorySample(s quotaHistorySample) bool {
 	if (s.Tool != constants.ToolClaude && s.Tool != constants.ToolCodex) || !config.ValidFileName(s.Account) || s.At.IsZero() || s.At.Year() < 1 || s.At.Year() > 9999 {
 		return false
+	}
+	if s.AccountGeneration != "" {
+		generation, err := time.Parse(time.RFC3339Nano, s.AccountGeneration)
+		if err != nil || generation.IsZero() || generation.Year() < 1 || generation.Year() > 9999 {
+			return false
+		}
 	}
 	w := s.Window
 	if math.IsNaN(w.UsedPercent) || math.IsInf(w.UsedPercent, 0) || w.UsedPercent < 0 || w.UsedPercent > 100 {

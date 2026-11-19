@@ -162,9 +162,12 @@ source label's tooltip. Focus the settings control on direct Settings entry.
 Account owns credential evidence and switch status. The key shortcut for an
 expiring Claude or Codex credential opens that account's saved verdict and
 read-only recovery guide. Its instructions distinguish shared and bound stores;
-the app runs no recovery command. Back restores the originating shortcut or its
-account row when the classification changes. The Account tab returns to the
-regular account controls, and a retained switch result stays reachable.
+the app runs no recovery command. During refresh, keep the guide on that
+account and show the new verdict. Show recovery steps while that saved credential
+is expiring or stale, and the deadline only while expiring. Back restores the
+originating shortcut or its account row when the classification changes. The
+Account tab returns to the regular account controls, and a retained switch
+result stays reachable.
 Tool owns its recorded
 global selection, tool locations and its session controls. Project owns the
 shared bound-directory inventory, project selector and manual CLI read. App owns

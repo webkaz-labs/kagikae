@@ -246,7 +246,9 @@ shows a compact local month/day. Hover or open details for its recorded
 classification and full local year/time/offset. The clock does not reclassify a
 retained credential snapshot.
 For Claude and Codex, the key icon beside an expiring account opens its recorded
-deadline and recovery steps for shared and directory-bound stores. The steps run
+deadline and recovery steps for shared and directory-bound stores. A refresh
+updates the verdict in place, removing the steps when the verdict is current or
+unavailable. The steps run
 in a terminal only if you choose to follow them. Back returns to the same account.
 Live-store authentication is not
 checked by this account projection. No account dump is
@@ -515,6 +517,8 @@ native版を先に更新するか、CLIと同時に更新してください。
 期限間近の保存済み認証に期限日時がある場合、警告欄に端末内の月日を短く表示します。
 ツールチップや詳細では記録時の分類と、年・時刻・時差を含む端末内の日時を確認できます。
 時計が進んでも、保持した記録の認証分類を再判定しません。
+再ログイン案内を開いたまま新しい判定を受け取ると、そのアカウントの判定を更新します。
+認証が有効、または判定が未取得になった場合は、案内から再ログイン手順を取り下げます。
 ClaudeとCodexでは、期限間近のアカウントの鍵アイコンから、記録された期限と共有先・固定先それぞれの復旧手順を確認できます。
 手順のコマンドは必要に応じて端末で実行します。戻る操作で元のアカウントへ戻ります。
 管理画面は「アカウント」「ツール」「作業先」「アプリ」に分かれます。「アカウント」は認証と切替、

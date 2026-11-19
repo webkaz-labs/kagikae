@@ -98,7 +98,9 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 		if len(events) == 0 {
 			a.forecastList = ui.ListState{}
 			if !a.loading && !a.failed && !a.overviewPending {
-				ui.Text(c, a.text("forecastEmpty")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				if message := a.forecastEmptyState(now); message != "" {
+					ui.Text(c, a.text(message)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				}
 			}
 			return
 		}
@@ -138,4 +140,31 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			})
 		}).FillWidth().Grow(1).Gap(t.Space(1)).Focusable().Label(a.text("forecastEvents"))
 	})
+}
+
+func (a *App) forecastEmptyState(now time.Time) string {
+	rows := a.visibleAccounts()
+	if len(rows) == 0 {
+		if a.accountQuery != "" && len(a.Accounts) > 0 {
+			return "accountSearchEmpty"
+		}
+		return "empty"
+	}
+	if a.collectionState == "starting" {
+		return ""
+	}
+	for _, row := range rows {
+		if row.QuotaState == "pending" {
+			return ""
+		}
+	}
+	if !a.live {
+		return "forecastDemoEmpty"
+	}
+	for _, row := range rows {
+		if a.currentForecastSample(row, now) {
+			return "forecastEmpty"
+		}
+	}
+	return "forecastNeedsCollection"
 }

@@ -103,6 +103,131 @@ func TestForecastPanelPreservesAccountSearch(t *testing.T) {
 	}
 }
 
+func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
+	tests := []struct {
+		name     string
+		want     string
+		japanese bool
+		setup    func(*testing.T, *App)
+	}{
+		{
+			name: "no matching account",
+			want: "accountSearchEmpty",
+			setup: func(t *testing.T, a *App) {
+				snapshot, err := decodeQuota(quotaFixture(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyQuota(snapshot)
+				a.accountQuery = "missing"
+			},
+		},
+		{
+			name:     "Japanese no-match copy at large text",
+			want:     "accountSearchEmpty",
+			japanese: true,
+			setup: func(t *testing.T, a *App) {
+				a.Japanese = true
+				snapshot, err := decodeQuota(quotaFixture(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyQuota(snapshot)
+				a.accountQuery = "missing"
+			},
+		},
+		{
+			name: "empty inventory",
+			want: "empty",
+			setup: func(t *testing.T, a *App) {
+				snapshot, err := decodeQuota(quotaFixture(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyQuota(snapshot)
+				a.Accounts = []Account{}
+			},
+		},
+		{
+			name: "demo source",
+			want: "forecastDemoEmpty",
+			setup: func(_ *testing.T, a *App) {
+				a.Accounts = demo(testNow)
+				a.live = false
+			},
+		},
+		{
+			name:     "saved reading needs collection",
+			want:     "forecastNeedsCollection",
+			japanese: true,
+			setup: func(t *testing.T, a *App) {
+				snapshot, err := decodeQuota(quotaFixture(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyQuota(snapshot)
+				a.Accounts[0].QuotaState = "cache_replay"
+				a.collectionState = "collecting"
+			},
+		},
+		{
+			name: "fresh response without events",
+			want: "forecastEmpty",
+			setup: func(t *testing.T, a *App) {
+				snapshot, err := decodeQuota(quotaFixture(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyQuota(snapshot)
+				a.Accounts[0].QuotaState = "sampled"
+				a.Accounts[0].QuotaObservedAt = testNow
+				a.Accounts[0].Usage.ObservedAt = testNow
+				a.Accounts[0].Usage.Observation.At = testNow
+				a.Accounts[0].Forecasts = []Forecast{{ID: "five_hour", Minutes: 300, State: "insufficient_history", Basis: "client_response", ResetsAt: snapshot.Accounts[0].Forecasts[0].ResetsAt}}
+				a.collectionState = "collecting"
+			},
+		},
+		{
+			name: "pending startup keeps status only",
+			want: "",
+			setup: func(t *testing.T, a *App) {
+				snapshot, err := decodeQuota(quotaFixture(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyQuota(snapshot)
+				a.Accounts[0].QuotaState = "pending"
+				a.collectionState = "starting"
+				a.overviewPending = true
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			tc.setup(t, a)
+			a.Japanese = tc.japanese
+			a.Now = func() time.Time { return testNow.Add(time.Minute) }
+			tt := ui.NewTesterWith(a.View, 450, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+			if err := tt.Click(a.text("forecastOverview")); err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if tt.HasText(a.text("forecastDemoEmpty")) || tt.HasText(a.text("forecastNeedsCollection")) || tt.HasText(a.text("forecastEmpty")) {
+					t.Fatalf("pending state gained a secondary empty explanation: %v", tt.Texts())
+				}
+				if !tt.HasText(a.text("overviewPending")) {
+					t.Fatal("pending status disappeared")
+				}
+				return
+			}
+			if !tt.HasText(a.text(tc.want)) {
+				t.Fatalf("empty state %q missing from outlook: %v", a.text(tc.want), tt.Texts())
+			}
+		})
+	}
+}
+
 func TestForecastPanelKeyboardScroll(t *testing.T) {
 	snapshot, err := decodeQuota(quotaFixture(t))
 	if err != nil {

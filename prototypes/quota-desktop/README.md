@@ -750,9 +750,9 @@ record and observation times. Missing record time is labelled unknown.
 Observation gaps stay visible while the list is
 collapsed. A valid supplied working directory's basename is the prominent
 working-location heading, including when no tool records are available. Project
-and theme availability appears just below it, before the latest saved record. The
-source caption identifies the launching session. The record count and unknown
-work boundaries, purpose and outcomes remain subordinate. The record disclosure's accessibility description
+and theme availability and the limits of what the records reveal are in **About
+these records**, the circled `i` beside the heading or status. The source caption identifies the launching
+session, and the record count remains visible. The record disclosure's accessibility description
 also includes the location; its path is available in record details. Missing or
 invalid location metadata leaves the location unknown. This does not verify a
 project identity, account association or theme, and the directory is not inspected.
@@ -799,9 +799,9 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 「記録を開く」で保存順にたどれます。同じ種類が続く記録には共通の見出しが付き、詳細は個別に開けます。
 詳細には操作の分類・記録の種類を見出しに出し、その下に記録時刻と観測時刻を表示します。元の時刻がない場合は「記録時刻不明」と表示します。
 観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
-末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。続けて PJ・テーマの取得状況、
-最後の保存記録の順に表示します。
-取得元の説明でアプリを起動した Codex セッションを示します。記録数と、作業の区切り・目的・結果が不明であることは補助表示にします。
+末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。続けて最後の保存記録を表示します。
+見出しや状態表示の横にある丸囲みの `i` を開くと、PJ・テーマの取得状況や作業内容・ログイン先について分かる範囲を確認できます。
+取得元の説明でアプリを起動した Codex セッションを示し、記録数も表示します。
 記録を開閉する親コントロールのアクセシビリティ説明にも作業場所を含め、詳細ではパスを確認できます。
 場所の情報がないか無効な場合は不明のままです。PJの同一性・アカウントとの対応・テーマを確定するものではなく、
 そのディレクトリの中身は調べません。コマンドの実行結果や作業完了とは区別し、

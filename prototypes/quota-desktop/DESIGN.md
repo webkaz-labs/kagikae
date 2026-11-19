@@ -737,10 +737,10 @@ owns this additional display slice. Obtain `cwd` only from the selected source's
 identity-verified first session metadata. A valid absolute directory string may
 supply a short working-location name in the list and its path in the restricted
 detail view. Make the basename the prominent heading, including when no tool
-records are available. Put the known location before the project and theme
-availability and the latest saved record. Keep the launching-session scope in the view's source
-caption and keep the record count and unknown work boundaries, purpose and
-outcomes subordinate. Include the working-location
+records are available. Put it before the latest saved record. Keep the
+launching-session scope and record count visible. Put the availability of
+project and theme, work purpose, boundaries, login and outcomes in the
+contextual help beside the heading or status. Include the working-location
 label in the parent record disclosure's accessibility description.
 Do not treat the basename as verified project identity, a source
 selection key, an account association or evidence of the current theme.

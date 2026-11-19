@@ -171,11 +171,11 @@ report why and keep the reading unavailable.
 Acceptance must cover an aged capture with a current matching login becoming
 `sampled` without a manual recapture, a different account's live login remaining
 unavailable, and credential rotation without exposing or persisting token bytes.
-It must also cover a provider `401` becoming `auth_rejected` without a login,
-global account switch or credential write; other failed responses must retain
-their generic request-failure state. The reported rejection is evidence about
-that request, not a claim that the saved credential's offline expiry metadata
-changed.
+It must also cover an optional `request_authentication: "rejected"` field on a
+provider `401`, without a login, global account switch or credential write;
+other failed responses must not set that field. This signal is independent of
+the account `state`, so it preserves `credential_changed` precedence, and is
+not a claim that the saved credential's offline expiry metadata changed.
 This requirement does not settle whether one live store can serve inactive
 accounts; account-specific source coverage is part of the design work.
 

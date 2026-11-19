@@ -219,10 +219,10 @@ The desktop does not load history or call
 providers directly. Cache replay and a file timestamp change alone are not new
 response evidence. Client-response provenance does not prove a new internal
 provider measurement or a running session's authentication.
-An `auth_rejected` account state means the usage endpoint returned HTTP 401 for
-the saved credential. Present it as a rejected credential that may be old or
-revoked; do not claim the offline freshness classification changed. Collection
-does not log in, globally switch accounts or refresh credentials.
+When an account has `request_authentication: "rejected"`, show a compact
+rejection indicator beside its independent saved-credential freshness status.
+The field's contract and collection side effects are defined by
+[kae quota Semantics](../../docs/CLI.md#kae-quota-semantics).
 
 Startup receives the CLI's saved-reading baseline without a manual action, then
 its single provider-probing pipeline. Opening the overview or returning focus

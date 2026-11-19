@@ -1947,16 +1947,17 @@ completion times, not provider measurement timestamps. A replay has
 `cache_replay`/`unknown` and no `at`, even if another invocation fetched it.
 
 Account `state` is `sampled`, `cache_replay`, `cooldown`, `unavailable`,
-`request_failed`, `auth_rejected`, `credential_changed` or `clock_reversed`. It describes this
+`request_failed`, `credential_changed` or `clock_reversed`. It describes this
 collector's outcome, not authentication health or upstream availability in
 general. `sampled` means a successful client response; it does not guarantee a
 new internal provider measurement. `credential_changed` can accompany a new
 first sample or a cache replay, with the previous buffer discarded.
-`auth_rejected` means the usage endpoint returned HTTP 401 for the saved
-credential. It may be old or revoked; this response does not rewrite the saved
-credential's offline freshness classification and does not trigger login,
-account switching or credential refresh. Other non-success responses remain
-`request_failed`.
+When the usage endpoint returns HTTP 401 for the saved credential, the account
+also has optional `request_authentication: "rejected"`. The credential may be
+old or revoked; this request result does not rewrite the saved credential's
+offline freshness classification and does not trigger login, account switching
+or credential refresh. Other responses do not set this field. It is independent
+of `state`, which may remain `credential_changed` when the request scope changed.
 
 `selection_state` is `known` when the tick loads recorded state successfully;
 a missing `state.json` uses the existing known-empty default.
@@ -1980,9 +1981,11 @@ captured credentials read during this tick. Missing fields retain that section's
 unknown meaning; they are not healthy-login assertions. A known classification
 can have no deadline. This is the saved snapshot kae would apply, not a check of
 the live store or a running session. It does not refresh credentials or add a
-provider request. These fields are stream-only and are not saved in history.
-Strict consumers must support these optional fields before adopting this producer;
-use a compatible native build or update CLI and native together.
+provider request. `credential`, `relogin_by` and `request_authentication` are
+stream-only and are not saved in history. Strict consumers must support these
+optional fields before adopting this producer; use a compatible native build or
+update CLI and native together. Older consumers may ignore
+`request_authentication` and therefore omit the rejection detail.
 
 ### Conditional forecasts
 

@@ -45,6 +45,20 @@ func TestWindowsStayIndependent(t *testing.T) {
 	}
 }
 
+func TestNearLimitUsageKeepsItsMeter(t *testing.T) {
+	a := testApp()
+	a.Accounts = a.Accounts[:1]
+	a.Accounts[0].Usage.Windows[0].Used = 99.8
+	tt := ui.NewTester(a.View, 360, 500)
+	row, ok := tt.AccessByRole(ui.RoleDisclosure, "claude / main")
+	if !ok || !strings.Contains(row.Description, "5h <100%") {
+		t.Fatal("account summary lost the below-limit reading", row)
+	}
+	if _, ok := tt.Find("claude/main 5h <100% " + a.text("used")); !ok {
+		t.Fatal("below-limit reading lost its usage meter")
+	}
+}
+
 func TestLiveReadBoundary(t *testing.T) {
 	calls := 0
 	source, err := Live("/fixture/kae", func(ctx context.Context, binary string, args ...string) ([]byte, error) {

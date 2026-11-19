@@ -2,7 +2,6 @@ package overview
 
 import (
 	"cmp"
-	"fmt"
 	"math"
 	"slices"
 	"time"
@@ -44,7 +43,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	for _, p := range periods {
 		w := p.window
 		ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1.5)).Background(t.Background).Radius(t.Radius).Children(func() {
-			used := fmt.Sprintf("%.0f%%", w.Used)
+			used := usagePercent(w.Used)
 			if old {
 				used = a.text("previous") + used
 			}

@@ -2,7 +2,6 @@ package overview
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -113,10 +112,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			tool, _, _ := strings.Cut(e.account, "/")
 			name := strings.Replace(e.account, "/", " / ", 1) + " · " + windowName(e.window)
 			value, hint, color := a.forecastEstimateLabel(e.eta), a.text("conditionalPace"), t.Text
-			usage := fmt.Sprintf("%.0f%%", e.window.Used)
-			if e.eta > 0 && usage == "100%" {
-				usage = "<100%"
-			}
+			usage := usagePercent(e.window.Used)
 			if e.eta == 0 {
 				reset := a.text("resetUnknown")
 				if !e.window.ResetsAt.IsZero() {

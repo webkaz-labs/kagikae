@@ -75,10 +75,18 @@ func meterColor(c *ui.Context, w Window, old bool) ui.Color {
 	return t.Success
 }
 
+func usagePercent(used float64) string {
+	if used >= 99.5 && used < 100 {
+		return "<100%"
+	}
+	return fmt.Sprintf("%.0f%%", used)
+}
+
 func (a *App) meter(c *ui.Context, row Account, w Window, old bool) {
-	label := fmt.Sprintf("%s %s %.0f%% %s", row.key(), windowName(w), w.Used, a.text("used"))
+	value := usagePercent(w.Used) + " " + a.text("used")
+	label := row.key() + " " + windowName(w) + " " + value
 	bar := ui.Progress(c, w.Used/100).FillWidth().TextColor(meterColor(c, w, old)).
-		Background(c.Theme().Border).Label(label).Value(fmt.Sprintf("%.0f%% %s", w.Used, a.text("used"))).IgnoreInput(true)
+		Background(c.Theme().Border).Label(label).Value(value).IgnoreInput(true)
 	if old {
 		bar.Description(a.text("stale"))
 	}
@@ -136,7 +144,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 					if old && w.Used < 100 {
 						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).Shrink(0).TextColor(t.TextMuted).Description(a.text("stale"))
 					}
-					used := fmt.Sprintf("%.0f%%", w.Used)
+					used := usagePercent(w.Used)
 					if old && w.Used >= 100 {
 						used = a.text("previous") + used
 					}

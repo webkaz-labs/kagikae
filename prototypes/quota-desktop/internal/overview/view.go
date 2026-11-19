@@ -1,7 +1,6 @@
 package overview
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -435,7 +434,7 @@ func (a *App) summary(row Account, now time.Time) string {
 		if out != "" {
 			out += " · "
 		}
-		out += fmt.Sprintf("%s %.0f%%", windowName(w), w.Used)
+		out += windowName(w) + " " + usagePercent(w.Used)
 	}
 	if previous {
 		return a.text("previousReading") + " · " + out

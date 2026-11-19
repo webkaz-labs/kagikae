@@ -1,7 +1,6 @@
 package overview
 
 import (
-	"fmt"
 	"slices"
 	"time"
 
@@ -169,7 +168,7 @@ func (a *App) previousWindowText(w Window) string {
 	if !w.ResetsAt.IsZero() {
 		reset = a.text("recordedReset") + " " + w.ResetsAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
 	}
-	return fmt.Sprintf("%s %.0f%% · %s", a.text("previousReading"), w.Used, reset)
+	return a.text("previousReading") + " " + usagePercent(w.Used) + " · " + reset
 }
 
 func (a *App) previousDescription(row Account, now time.Time) string {

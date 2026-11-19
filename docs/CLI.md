@@ -1947,11 +1947,16 @@ completion times, not provider measurement timestamps. A replay has
 `cache_replay`/`unknown` and no `at`, even if another invocation fetched it.
 
 Account `state` is `sampled`, `cache_replay`, `cooldown`, `unavailable`,
-`request_failed`, `credential_changed` or `clock_reversed`. It describes this
+`request_failed`, `auth_rejected`, `credential_changed` or `clock_reversed`. It describes this
 collector's outcome, not authentication health or upstream availability in
 general. `sampled` means a successful client response; it does not guarantee a
 new internal provider measurement. `credential_changed` can accompany a new
 first sample or a cache replay, with the previous buffer discarded.
+`auth_rejected` means the usage endpoint returned HTTP 401 for the saved
+credential. It may be old or revoked; this response does not rewrite the saved
+credential's offline freshness classification and does not trigger login,
+account switching or credential refresh. Other non-success responses remain
+`request_failed`.
 
 `selection_state` is `known` when the tick loads recorded state successfully;
 a missing `state.json` uses the existing known-empty default.

@@ -161,14 +161,21 @@ Quota observation must not depend on the operator manually rerunning
 collector needs a safe way to find a current credential for each account and
 verify that it belongs to that account before requesting usage. A mismatched or
 ambiguous credential must not be attributed to another account. Decide whether
-the source is the live account store or a verified update to the captured copy;
-do not make the collector log in, switch accounts or refresh a token as a side
-effect. When no safely attributable credential is available, report why and keep
-the reading unavailable.
+the source is the live account store or a verified update to the captured copy.
+The collector must not log in, globally switch the selected account, or trigger
+a token refresh as a side effect. If the provider rejects a request as
+unauthorized, report that separately from offline credential freshness and do
+not start a login flow. When no safely attributable credential is available,
+report why and keep the reading unavailable.
 
 Acceptance must cover an aged capture with a current matching login becoming
 `sampled` without a manual recapture, a different account's live login remaining
 unavailable, and credential rotation without exposing or persisting token bytes.
+It must also cover a provider `401` becoming `auth_rejected` without a login,
+global account switch or credential write; other failed responses must retain
+their generic request-failure state. The reported rejection is evidence about
+that request, not a claim that the saved credential's offline expiry metadata
+changed.
 This requirement does not settle whether one live store can serve inactive
 accounts; account-specific source coverage is part of the design work.
 

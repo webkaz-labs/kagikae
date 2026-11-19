@@ -749,25 +749,29 @@ The native preview uses fictional records and does not acquire a live source.
 On 2026-11-20, a macOS fixture opened one exact JSONL constructed from a supplied
 configuration root, project component and session UUID. It matched the UUID
 and launch directory in the transcript and projected one read operation.
-When the selected path was absent, a same-UUID file in another project was ignored.
+When the selected path was absent, a same-UUID file in another project was
+ignored.
 Identity conflicts, oversized or unfinished input, a FIFO, and symlinks at
-the file, project or root all produced no activity. Reopening the path and checking the open file's
-stamp refused rewrites and inode replacement in the fixture. The same symlink
-cases were traversable through Go's `os.OpenRoot` alone. This trial supplied a
+the file, project or root all produced no activity. Reopening the path and
+checking the open file's stamp refused rewrites and inode replacement. The same
+symlink cases were traversable through Go's `os.OpenRoot` alone. This trial supplied a
 fictional project component and tested the complete-input limit. The earlier
 real Herdr transcript exceeded that limit.
 
-A separate synthetic comparison on 2026-11-20 used a 6.1 MiB transcript with a
-matching read request and result near the end. The complete-input parser
-reported unavailable. A suffix prototype read at most 2 MiB and reported the
+A separate synthetic comparison on 2026-11-20 used candidate `1771283` with
+a disposable suffix prototype. The source manifest SHA-256 was
+`15c2aad762b837d4a41c27fc9bb62331a21303c59fcb52a089333d40a4380fba`.
+The 6.1 MiB input contained a matching read request and result near the end.
+The complete-input parser reported unavailable. The suffix prototype read at
+most 2 MiB and reported the
 read as finished with partial coverage. The request and result independently
 matched the supplied UUID and launch directory. A conflict in an inspected
 complete record produced no activity. A conflict outside the inspected range
-did not affect the suffix, which establishes the scope of that evidence.
+did not affect the suffix result.
 An orphaned response, a response without a matching directory and an earlier
 response replayed across the display cutoff did not establish completion.
-The same checked-file path and the Japanese timeline were exercised with
-synthetic inputs. Real launch-root selection, recent-record coverage and live
+Separate synthetic tests exercised the checked-file reader and rendered the
+Japanese timeline. Real launch-root selection, recent-record coverage and live
 activation remain open.
 
 ### Claude standalone session and subagent trial (2026-11-18)

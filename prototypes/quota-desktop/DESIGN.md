@@ -479,7 +479,9 @@ explicit read action whenever it is available. Entering from the waiting count
 shows all observations. Preserve the filter on detail return when the exact
 row still matches. Select a Codex row to inspect its work location and observation
 in the same management window. The fictional Claude activity keeps the chosen
-row's location, process observation and its source above both activity tabs.
+row's short location and process observation above both activity tabs. The
+location and status tooltips carry the full path and the observation source.
+The adjacent observation-details disclosure exposes both from the keyboard.
 Keep the observed location and the saved-activity action together above the
 detailed identifiers. Within the embedded history, Back and Escape go from a
 record's details to its activity row, then from the activity list to the session
@@ -594,6 +596,9 @@ timeline readable during parallel work. Opening a child shows its own activity
 and keeps its place in the parent chain clear. Use a generic label when the
 task name is unavailable. Distinguish a recorded delegation, an observed child
 state and a reported result; a missing end record leaves the outcome unknown.
+In fictional Claude saved work, keep the parent visible and collapse its
+subagents by default. Show the count of direct children for each delegation
+level. Expanding a child opens its own recorded actions.
 
 Associate a child only through supplied, verified parent and child identifiers
 or an explicit delegation link within the source's identity scope. A pane, name

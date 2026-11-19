@@ -632,10 +632,15 @@ for a fictional project. The Tool
 tab uses the same fixture format to show session type, process state, job state
 and waiting reason. Its fictional Claude session card opens with the latest
 saved action inside management. Open the action history or switch to **Process
-observations** for the same session. The location, process state and observation
-time stay above both tabs. Back or Escape returns to the session card.
+observations** for the same session. The short location, process state and
+observation time stay above both tabs. Open **Observation details** with the
+circled `i`, or hover over the location or status, for the full path or source.
+Escape closes the focused observation disclosure in place. From the activity
+list, the Back icon or Escape returns to the session card.
 Live Claude reads are unavailable in this prototype.
 **Claude saved work records** projects fictional Claude JSONL into the timeline.
+The **Subagents** disclosure opens fictional sibling and nested activity
+examples, with a separate timeline and parent trail for each child.
 The example distinguishes a recorded tool response from a verified exit code
 and can use the same manual Apple task-label helper.
 
@@ -672,9 +677,13 @@ startup and its existing session observers are separate.
 待機理由を表示します。架空の Claude セッション欄からタイムラインを開くと、最新の保存作業が表示されます。
 操作の履歴を開いたり、同じセッションの「プロセスの観測」に切り替えたりできます。
 どちらのタブでも、選んだセッションの作業場所・プロセス状態・観測時刻を上部で確認できます。
-「ツールに戻る」または Escape でセッション欄に戻ります。実際の Claude セッションの取得は未接続です。
+丸囲みの `i` で「観測の詳細」を開くか、作業場所やプロセス状態にポインタを置くと、完全なパスや取得元を確認できます。
+「観測の詳細」にフォーカスしている間は Escape で説明を閉じます。
+作業の一覧からは「ツールに戻る」アイコンか Escape でセッション欄に戻ります。実際の Claude セッションの取得は未接続です。
 「Claudeの保存作業記録」では、架空の Claude JSONL から操作を表示します。ツールの応答が
 記録されたことと、終了コードが確認できたことを区別します。作業名には同じ Apple ヘルパーを使えます。
+「サブエージェント」を開くと、並行・入れ子の架空の作業が表示されます。
+子ごとの操作と、親からたどった名前を確認できます。
 
 別途ビルドした Apple ヘルパーの絶対パスを --summary-helper で指定すると、手動の
 「AI 作業名」を利用できます。起動時や画像出力では生成しません。送る内容は選択した

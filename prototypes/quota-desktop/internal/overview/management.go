@@ -331,7 +331,7 @@ func (a *App) ManagementView(c *ui.Context) {
 		}
 		ui.Divider(c)
 		if selection := a.claudeTimelineSelection; selection != nil {
-			a.claudeTimelineView(c, *selection)
+			a.claudeTimelineView(c, selection)
 			return
 		}
 		if showSession {

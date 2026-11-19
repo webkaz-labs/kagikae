@@ -35,7 +35,7 @@ func TestClaudeStateTimelineUsesObservationTimes(t *testing.T) {
 func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 	a := NewActivityPreview(true)
 	a.setScenario("claude-saved")
-	if a.failed || len(a.projections) != 1 {
+	if a.failed || len(a.projections) != 4 {
 		t.Fatal("saved Claude example did not project")
 	}
 	tt := ui.NewTester(a.View, 450, 570)

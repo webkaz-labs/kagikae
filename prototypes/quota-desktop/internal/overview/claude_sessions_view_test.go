@@ -79,14 +79,20 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 		if node, ok := tt.AccessByRole(ui.RoleGroup, short); !ok || node.Description != "観測時刻 "+at.Format(time.RFC3339Nano) {
 			t.Fatal("timeline lost exact observation time", node)
 		}
-		for _, label := range []string{"管理", "/code/side-project", "待機中（プロセスの報告）", "取得元の候補 · claude agents --json", short} {
+		for _, label := range []string{"管理", "side-project", "待機中（プロセスの報告）", short} {
 			if !tt.HasText(label) {
 				t.Errorf("timeline lost the selected session context %q", label)
 			}
 		}
+		if heading, ok := tt.AccessByRole(ui.RoleHeading, "side-project"); !ok || heading.Description != "/code/side-project" {
+			t.Fatal("short location omitted its source path", heading)
+		}
+		if status, ok := tt.Access("待機中（プロセスの報告）"); !ok || !strings.Contains(status.Description, "claude agents --json") {
+			t.Fatal("process status omitted its source", status)
+		}
 	}
 	assertObservation()
-	for _, label := range []string{"Claudeの保存作業記録・架空データ", "保存されたツールの呼び出しと応答", "コマンド", "実行失敗 1 件・観測に欠落"} {
+	for _, label := range []string{"Claudeの保存作業記録・架空データ", "コマンド", "実行失敗 1 件・観測に欠落"} {
 		if !tt.HasText(label) {
 			t.Fatalf("missing saved work label %q", label)
 		}
@@ -195,6 +201,93 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	if a.claudeTimelineSelection != nil || tt.HasText(savedTab) || !tt.HasText(a.text("claudeSessionsUnavailable")) {
 		t.Fatal("connected Claude still shows a fictional session")
 	}
+}
+
+func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
+	a := New(true)
+	a.setManagementTool("claude")
+	a.setManagementSection(managementTool)
+	tt := ui.NewTesterWith(a.ManagementView, 360, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
+	if err := tt.Click("Claudeの架空タイムラインを開く"); err != nil {
+		t.Fatal(err)
+	}
+	const children = "サブエージェント（2件）"
+	const nested = "サブエージェント（1件）"
+	const research = "仕様調査 / 操作を開く"
+	const leaf = "入力例の確認 / 操作を開く"
+	dir := os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR")
+	writeTestPNG(t, dir, "claude-subagents-collapsed-360-ja", tt.Image())
+	const contextHelp = "観測の詳細"
+	for i := 0; i < 20 && !tt.Focused(contextHelp); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(contextHelp) || tt.HasText("取得元の候補 · claude agents --json") {
+		t.Fatal("keyboard could not reach the initially closed observation help")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText("/code/side-project") || !tt.HasText("取得元の候補 · claude agents --json") {
+		t.Fatal("observation help lost the full location or source")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(contextHelp) || tt.HasText("/code/side-project") || a.claudeTimelineSelection == nil {
+		t.Fatal("Escape did not close observation help in place")
+	}
+	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || !disclosure.Focusable || disclosure.Expanded || disclosure.Bounds.Y+disclosure.Bounds.H > 620 || tt.HasText("仕様調査") {
+		t.Fatal("child section is missing or expanded by default", disclosure)
+	}
+	if err := tt.Click(children); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("仕様調査") || !tt.HasText("境界値の確認") || !tt.HasText("終了未観測") || tt.HasText("入力例の確認") {
+		t.Fatal("sibling status or nested disclosure changed before opening a child", tt.Texts())
+	}
+	viewport, ok := tt.Access("操作の記録")
+	if !ok {
+		t.Fatal("missing activity viewport")
+	}
+	tt.Scroll(viewport.Bounds.X+20, viewport.Bounds.Y+20, 0, 150)
+	tt.Frame()
+	writeTestPNG(t, dir, "claude-subagents-expanded-360-ja", tt.Image())
+	if err := tt.Click(research); err != nil {
+		t.Fatal(err)
+	}
+	const report = "報告: 入力条件を確認 / エージェントの報告"
+	if err := tt.Click(report); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("session_id: saved-research") || !tt.HasText("parent_id: "+demoClaudeSessionID) || !tt.HasText("記録の詳細・架空データ") {
+		t.Fatal("child report lost its own record or parent")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(report) {
+		t.Fatal("Back did not focus the exact child record")
+	}
+	if err := tt.Click(nested); err != nil {
+		t.Fatal(err)
+	}
+	tt.Scroll(viewport.Bounds.X+20, viewport.Bounds.Y+20, 0, 147)
+	tt.Frame()
+	if err := tt.Click(leaf); err != nil {
+		t.Fatal(err)
+	}
+	const read = "読み込み: internal/examples.go / 応答あり"
+	if err := tt.Click(read); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("side-project / 入力検証 > 仕様調査 > 入力例の確認") || !tt.HasText("parent_id: saved-research") || tt.HasText("終了未観測") {
+		t.Fatal("nested record lost provenance or inherited a sibling's status", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(read) {
+		t.Fatal("Back did not restore the nested record")
+	}
+	if err := tt.Click("プロセスの観測"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText(children) || tt.HasText("入力例の確認") {
+		t.Fatal("Claude process observations inherited the saved subagents")
+	}
+	writeTestPNG(t, dir, "claude-subagents-process-360-ja", tt.Image())
 }
 
 func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {

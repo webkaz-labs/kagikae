@@ -53,7 +53,8 @@ func (a *ActivityPreview) View(c *ui.Context) {
 		ui.Column(c).FillWidth().Padding(12).Gap(6).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 				if a.returnToTool != nil {
-					actionButton(c.Key("activity-tool"), "back", a.text("Back to Tool", "ツールに戻る"), true).FocusBind(&a.focusTarget, "activity-tool").OnClick(a.returnToTool)
+					label := a.text("Back to Tool", "ツールに戻る")
+					actionButton(c.Key("activity-tool"), "back", label, false).Tooltip(label).FocusBind(&a.focusTarget, "activity-tool").OnClick(a.returnToTool)
 				}
 				if a.returnToSession != nil {
 					if a.selected != nil {
@@ -107,7 +108,7 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				}
 			} else if a.scenario == "claude-state" {
 				ui.Text(c, a.text("Claude session observations", "Claudeの状態観測")).FontSize(t.Rem(.78)).TextColor(t.TextMuted)
-			} else {
+			} else if a.scenario != "claude-saved" || a.returnToTool == nil {
 				ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 					caption := a.countLabel()
 					if a.scenario == "claude-saved" {
@@ -130,10 +131,10 @@ func (a *ActivityPreview) View(c *ui.Context) {
 		}
 		ui.Scroll(c.Key("activity-content")).Label(contentLabel).TrackScroll(scroll).FillWidth().Grow(1).Children(func() {
 			ui.Column(c).FillWidth().Padding(0, 12, 12).Gap(9).Children(func() {
-				parallel := a.current == nil && a.scenario == "parallel"
+				grouped := a.current == nil && (a.scenario == "parallel" || a.scenario == "claude-saved")
 				var groups []activitySessionGroup
 				valid := true
-				if parallel && a.selected == nil {
+				if grouped && a.selected == nil {
 					groups, valid = groupActivitySessions(a.projections)
 				}
 				if a.failed || !valid {
@@ -148,7 +149,7 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					}
 					return
 				}
-				if parallel {
+				if grouped {
 					for _, group := range groups {
 						a.activityGroupView(c, group, 0)
 					}
@@ -206,7 +207,25 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 		section.Padding(0, 0, 0, 12)
 	}
 	section.Children(func() {
-		ui.Text(c, heading).Bold().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		if a.scenario == "claude-saved" {
+			key := "activity-subagents-open:" + activitySessionKey(ref)
+			open := a.subagentsOpen[ref]
+			ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(heading).
+				FillWidth().Justify(ui.Start).Padding(4, 5).FocusBind(&a.focusTarget, key).
+				OnClick(func() { a.subagentsOpen[ref] = !open }).Children(func() {
+				angle := float32(180)
+				if open {
+					angle = -90
+				}
+				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
+				ui.Text(c, heading).FontSize(t.Rem(.75)).AccessHidden(true)
+			})
+			if !open {
+				return
+			}
+		} else {
+			ui.Text(c, heading).Bold().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		}
 		for _, child := range group.children {
 			a.activityGroupView(c, child, depth+1)
 		}
@@ -267,12 +286,13 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 		if c.Preferences().HighContrast {
 			color = t.Text
 		}
-		if child && len(p.Rows) > 0 && a.resultLabel(last) != summary {
+		compactChild := child && a.scenario == "claude-saved" && len(p.Rows) > 0
+		if !compactChild && child && len(p.Rows) > 0 && a.resultLabel(last) != summary {
 			ui.Row(c).Wrap().Gap(6).Children(func() {
 				ui.Text(c, a.resultLabel(last)).FontSize(t.Rem(.8)).Role(ui.RoleStatus)
 				ui.Text(c, summary).FontSize(t.Rem(.75)).TextColor(color).Role(ui.RoleStatus)
 			})
-		} else {
+		} else if !compactChild {
 			ui.Text(c, summary).FontSize(t.Rem(.8)).TextColor(color).Role(ui.RoleStatus)
 		}
 		if len(p.Rows) == 0 {
@@ -283,6 +303,9 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 		}
 		label := a.text("Show actions", "操作を開く")
 		description := a.text("Expand or collapse chronological actions", "時系列の操作を開閉")
+		if compactChild {
+			description = summary + " · " + description
+		}
 		if a.expanded[ref] {
 			label = a.text("Hide actions", "操作を閉じる")
 		}
@@ -308,7 +331,11 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 					ui.Text(c, label).FontSize(t.Rem(.74)).Grow(1)
 				} else {
 					ui.Text(c, timestamp).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
-					ui.Text(c, a.rowLabel(last)).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(a.rowLabel(last))
+					display := a.rowLabel(last)
+					if compactChild {
+						display = summary
+					}
+					ui.Text(c, display).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(display)
 				}
 				ui.Text(c, a.text(fmt.Sprintf("%d rows", len(p.Rows)), fmt.Sprintf("%d 件", len(p.Rows)))).FontSize(t.Rem(.68)).TextColor(t.TextMuted)
 			})
@@ -378,7 +405,7 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 	selection := a.selected
 	row := selection.Row
 	ui.Text(c, a.text("Recorded metadata / Fictional", "記録の詳細・架空データ")).Bold()
-	if a.scenario == "parallel" && selection.Session.Parent != nil {
+	if selection.Session.Parent != nil {
 		if groups, valid := groupActivitySessions(a.projections); valid {
 			trail := activitySessionTrail(groups, selection.Session.Ref, nil)
 			if len(trail) > 1 {

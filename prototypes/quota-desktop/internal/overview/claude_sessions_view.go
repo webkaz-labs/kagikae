@@ -19,8 +19,9 @@ type claudeSessionDisplayRow struct {
 }
 
 type claudeTimelineSelection struct {
-	row        claudeSessionDisplayRow
-	observedAt time.Time
+	row         claudeSessionDisplayRow
+	observedAt  time.Time
+	contextOpen bool
 }
 
 const claudeTimelineKey = "claude-timeline"
@@ -62,21 +63,35 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 	})
 }
 
-func (a *App) claudeTimelineView(c *ui.Context, selection claudeTimelineSelection) {
+func (a *App) claudeTimelineView(c *ui.Context, selection *claudeTimelineSelection) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2), t.Space(4)).Children(func() {
+		const contextKey = "claude-context"
+		label := a.claudeTimeline.text("Observation details", "観測の詳細")
+		source := a.text("claudeSessionsSource")
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-			ui.Text(c, selection.row.CWD).Bold().Grow(1)
-			a.claudeSessionStatusView(c, selection.row.Status)
+			ui.Text(c, a.sessionLocation(&selection.row.CWD)).Bold().Grow(1).MinWidth(t.Rem(6)).SingleLine().
+				Role(ui.RoleHeading).Level(2).Tooltip(selection.row.CWD)
+			a.claudeSessionStatusView(c, selection.row.Status).Tooltip(source)
+			button := actionButton(c.Key(contextKey), "info", label, false).Shrink(0).
+				Role(ui.RoleDisclosure).Expanded(selection.contextOpen).FocusBind(&a.managementFocusTarget, contextKey).
+				OnClick(func() { selection.contextOpen = !selection.contextOpen })
+			if selection.contextOpen {
+				button.OnShortcut(0, ui.KeyEscape, func() { selection.contextOpen = false })
+			}
 		})
-		ui.Text(c, a.text("claudeSessionsSource")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		a.sessionObservedView(c, selection.observedAt.Local(), false)
+		if selection.contextOpen {
+			ui.Text(c, selection.row.CWD).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			ui.Text(c, source).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			ui.Text(c, a.text("claudeSessionsAuth")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
 	})
 	ui.Divider(c)
 	ui.Box(c).FillWidth().Grow(1).Children(func() { a.claudeTimeline.View(c) })
 }
 
-func (a *App) claudeSessionStatusView(c *ui.Context, state string) {
+func (a *App) claudeSessionStatusView(c *ui.Context, state string) ui.Element {
 	t := c.Theme()
 	color := t.TextMuted
 	status := "claudeStatusUnknown"
@@ -88,7 +103,7 @@ func (a *App) claudeSessionStatusView(c *ui.Context, state string) {
 	case "idle":
 		status = "claudeStatusIdle"
 	}
-	ui.Text(c, a.text(status)).Bold().TextColor(color).FontSize(t.Rem(.9))
+	return ui.Text(c, a.text(status)).Bold().TextColor(color).FontSize(t.Rem(.9))
 }
 
 func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, report claudeSessionObservation) {

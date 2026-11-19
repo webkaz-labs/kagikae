@@ -31,15 +31,16 @@ type ActivityPreview struct {
 	topicGeneration  uint64
 	closed           bool
 
-	projections  []activity.Projection
-	scenario     string
-	failed       bool
-	expanded     map[activity.SessionRef]bool
-	selected     *activitySelection
-	focusTarget  string
-	returnFocus  string
-	listScroll   ui.ScrollState
-	detailScroll ui.ScrollState
+	projections   []activity.Projection
+	scenario      string
+	failed        bool
+	expanded      map[activity.SessionRef]bool
+	subagentsOpen map[activity.SessionRef]bool
+	selected      *activitySelection
+	focusTarget   string
+	returnFocus   string
+	listScroll    ui.ScrollState
+	detailScroll  ui.ScrollState
 }
 
 type activitySelection struct {
@@ -68,6 +69,10 @@ func (a *ActivityPreview) setScenario(scenario string) {
 	a.projections = nil
 	a.selected = nil
 	a.expanded = make(map[activity.SessionRef]bool)
+	a.subagentsOpen = nil
+	if scenario == "claude-saved" {
+		a.subagentsOpen = make(map[activity.SessionRef]bool)
+	}
 	a.focusTarget = "activity-examples"
 	a.listScroll = ui.ScrollState{}
 	a.detailScroll = ui.ScrollState{}
@@ -80,7 +85,7 @@ func (a *ActivityPreview) setScenario(scenario string) {
 			return
 		}
 		a.projections = append(a.projections, projection)
-		if scenario == "claude-state" || scenario == "claude-saved" {
+		if scenario == "claude-state" || (scenario == "claude-saved" && projection.Session.Parent == nil) {
 			a.expanded[projection.Session.Ref] = true
 		}
 		if len(a.projections) == 1 {

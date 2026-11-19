@@ -151,8 +151,17 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	decoder := json.NewDecoder(read)
 	check := func(percent float64, at time.Time) {
 		t.Helper()
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil {
+			t.Fatal(err)
+		}
+		for _, forbidden := range []string{quotaTokenCanary, quotaIdentityCanary, "source_path", "secret_ref", "Authorization", filepath.Base(local)} {
+			if strings.Contains(string(raw), forbidden) {
+				t.Fatal("local watch exposed private data")
+			}
+		}
 		var report quotaSnapshot
-		if err := decoder.Decode(&report); err != nil {
+		if err := json.Unmarshal(raw, &report); err != nil {
 			t.Fatal(err)
 		}
 		if report.Phase != constants.QuotaPhaseComplete || len(report.Accounts) != 2 {
@@ -187,6 +196,16 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	}
 	if _, err := os.Stat(app.Paths.LocksDir()); !os.IsNotExist(err) {
 		t.Fatalf("local watcher touched the lock directory: %v", err)
+	}
+	report, err := app.localQuotaSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, localOnly := range []bool{true, false} {
+		_, out := captureStdout(t, func() int { printQuotaSnapshot(report, localOnly); return 0 })
+		if strings.Contains(out, "local usage reading") != localOnly {
+			t.Fatalf("local reading text leaked between modes: localOnly=%t output=%q", localOnly, out)
+		}
 	}
 }
 

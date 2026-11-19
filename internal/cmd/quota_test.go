@@ -126,7 +126,7 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 					t.Fatalf("stream metadata persisted in history: %s", disk)
 				}
 			}
-			_, human := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+			_, human := captureStdout(t, func() int { printQuotaSnapshot(report, false); return 0 })
 			for _, output := range []string{string(b), string(disk), human} {
 				for _, canary := range []string{quotaTokenCanary, quotaIdentityCanary, app.Env.Home, "Authorization", "secret_ref", "source_path", "request_scope", "anchor"} {
 					if strings.Contains(output, canary) {
@@ -515,7 +515,7 @@ func TestQuotaSnapshotSavedCredentialText(t *testing.T) {
 			if tc.japanese {
 				l10ntest.UseJapanese(t)
 			}
-			_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report, false); return 0 })
 			want := now.Format(time.RFC3339) + "\n" + strings.Join(tc.headers, "\n") + "\n    5h 25% (4h0m)\n"
 			if out != want {
 				t.Fatalf("snapshot output = %q, want %q", out, want)
@@ -551,7 +551,7 @@ func TestQuotaSnapshotForecastPeriodAndResetText(t *testing.T) {
 			if tc.name == "Japanese" {
 				l10ntest.UseJapanese(t)
 			}
-			_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report, false); return 0 })
 			if !strings.HasSuffix(out, tc.rows) {
 				t.Fatalf("forecast output = %q, want suffix %q", out, tc.rows)
 			}

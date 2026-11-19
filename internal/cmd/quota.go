@@ -86,7 +86,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		return quotaWatchError(opts, err)
 	}
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
-	return runQuotaStream(ctx, opts, ticks, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
+	return runQuotaStream(ctx, opts, ticks, false, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
 		report, samples, err := collector.tickWithUsage(ctx, includeLocalUsage, publish)
 		if err != nil || ctx.Err() != nil {
 			return report, err
@@ -104,19 +104,19 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 }
 
 func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time) int {
-	return runQuotaStream(ctx, opts, ticks, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
+	return runQuotaStream(ctx, opts, ticks, true, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
 		return app.localQuotaSnapshot(ctx)
 	})
 }
 
-func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
+func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, localOnly bool, tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
 	publish := func(report quotaSnapshot) error {
 		if opts.Format == formatJSON {
 			return encoder.Encode(report)
 		}
-		printQuotaSnapshot(report)
+		printQuotaSnapshot(report, localOnly)
 		return nil
 	}
 	for {
@@ -194,11 +194,11 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 	return constants.ExitOK
 }
 
-func printQuotaSnapshot(report quotaSnapshot) {
+func printQuotaSnapshot(report quotaSnapshot, localOnly bool) {
 	fmt.Println(report.ObservedAt.Format(time.RFC3339))
 	for _, row := range report.Accounts {
 		state := quotaStateText(row.State)
-		if row.State == constants.QuotaUnavailable && row.Usage != nil && row.Usage.Source == constants.UsageSourceLocal {
+		if localOnly && row.State == constants.QuotaUnavailable && row.Usage != nil && row.Usage.Source == constants.UsageSourceLocal {
 			state = l10n.Sprintf("local usage reading")
 		}
 		if row.RequestAuthentication == constants.QuotaRequestAuthRejected {

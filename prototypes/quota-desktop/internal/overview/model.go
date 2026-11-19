@@ -3,7 +3,9 @@ package overview
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -65,6 +67,17 @@ func visible(accounts []Account, tool string) []Account {
 		return out[i].Tool < out[j].Tool
 	})
 	return out
+}
+
+func (a *App) visibleAccounts() []Account {
+	rows := visible(a.Accounts, a.filter)
+	query := strings.ToLower(strings.TrimSpace(a.accountQuery))
+	if query == "" {
+		return rows
+	}
+	return slices.DeleteFunc(rows, func(row Account) bool {
+		return !strings.Contains(strings.ToLower(row.Name), query)
+	})
 }
 
 func currentWindows(a Account, now time.Time) []Window {

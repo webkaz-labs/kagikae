@@ -106,7 +106,7 @@ func (a *App) canOpenReloginGuide(row Account) bool {
 }
 
 func (a *App) openReloginGuide(key string) {
-	for _, row := range visible(a.Accounts, a.filter) {
+	for _, row := range a.visibleAccounts() {
 		if row.key() == key && a.canOpenReloginGuide(row) {
 			a.setManagementSection(managementAccount)
 			a.managementOrigin = reloginGuidePrefix + key
@@ -178,7 +178,7 @@ func (a *App) RestoreManagementFocus() {
 	}
 	if key, fromGuide := strings.CutPrefix(a.managementOrigin, reloginGuidePrefix); fromGuide {
 		a.focusTarget = "manage"
-		for _, row := range visible(a.Accounts, a.filter) {
+		for _, row := range a.visibleAccounts() {
 			if row.key() == key {
 				a.focusTarget = "account:" + key
 				if a.canOpenReloginGuide(row) {

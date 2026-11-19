@@ -31,7 +31,7 @@ func (a *App) backFromQuickSwitch() {
 	if a.switchApplying || a.quickSwitchSource == "" {
 		a.focusTarget = "quick-switch-operation"
 	} else if _, ok := a.switchAccountTarget(a.quickSwitchSource, false); ok {
-		for _, row := range visible(a.Accounts, a.filter) {
+		for _, row := range a.visibleAccounts() {
 			if row.key() == a.quickSwitchSource {
 				a.focusTarget = "quick-switch:" + a.quickSwitchSource
 				break

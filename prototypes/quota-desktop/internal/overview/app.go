@@ -101,6 +101,8 @@ type App struct {
 	LiveSource                       Source
 	DemoSource                       Source
 	ThemeIndex                       int
+	accountSearchOpen                bool
+	accountQuery                     string
 	filter                           string
 	selected                         string
 	loading                          bool
@@ -159,7 +161,7 @@ func (a *App) CloseOverview() {
 }
 func (a *App) chooseFilter(tool string) { a.filter = tool; a.reconcile() }
 func (a *App) reconcile() {
-	rows := visible(a.Accounts, a.filter)
+	rows := a.visibleAccounts()
 	for _, row := range rows {
 		if row.key() == a.selected {
 			return

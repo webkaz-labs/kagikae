@@ -20,9 +20,14 @@ func (a *App) View(c *ui.Context) {
 		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
 	}
 	c.OnShortcut(ui.Cmd, ui.KeyR, func() { a.refresh(a.cliIntent || a.live) })
+	if !a.quickSwitchOpen {
+		c.OnShortcut(ui.Cmd, ui.KeyF, a.openAccountSearch)
+	}
 	c.OnShortcut(0, ui.KeyEscape, func() {
 		if a.quickSwitchOpen {
 			a.backFromQuickSwitch()
+		} else if a.accountSearchOpen && a.focusTarget == "account-query" {
+			a.closeAccountSearch()
 		} else if a.detailOpen {
 			a.back()
 		} else if a.Dismiss != nil {
@@ -101,7 +106,7 @@ func (a *App) View(c *ui.Context) {
 
 func (a *App) filters(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Label(a.text("filter")).Children(func() {
+	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(.5)).Label(a.text("filter")).Children(func() {
 		filters := []string{""}
 		for _, row := range visible(a.Accounts, "") {
 			if filters[len(filters)-1] != row.Tool {
@@ -130,14 +135,42 @@ func (a *App) filters(c *ui.Context) {
 				button.TextColor(t.TextMuted)
 			}
 		}
+		key, icon := "accountSearch", "search"
+		if a.accountSearchOpen {
+			key, icon = "accountSearchClose", "close"
+		}
+		actionButton(c.Key("account-search"), icon, a.text(key), false).Size(24, 24).Padding(0).FocusBind(&a.focusTarget, "account-search").OnClick(func() {
+			if a.accountSearchOpen {
+				a.closeAccountSearch()
+				return
+			}
+			a.openAccountSearch()
+		})
 	})
+	if a.accountSearchOpen {
+		ui.Row(c).FillWidth().Padding(0, t.Space(2), t.Space(1)).Children(func() {
+			ui.SearchField(c.Key("account-query"), &a.accountQuery).Label(a.text("accountSearch")).Placeholder(a.text("accountSearch")).FillWidth().FocusBind(&a.focusTarget, "account-query").OnChange(a.reconcile)
+		})
+	}
+}
+
+func (a *App) openAccountSearch() {
+	a.accountSearchOpen = true
+	a.focusTarget = "account-query"
+}
+
+func (a *App) closeAccountSearch() {
+	a.accountSearchOpen = false
+	a.accountQuery = ""
+	a.reconcile()
+	a.focusTarget = "account-search"
 }
 
 type overviewRowRef struct{ kind, key string }
 
 func (a *App) virtualAccounts(c *ui.Context, now time.Time) {
 	t := c.Theme()
-	rows := visible(a.Accounts, a.filter)
+	rows := a.visibleAccounts()
 	refs := make([]overviewRowRef, 0, len(rows)+8)
 	switchable := make(map[string]bool)
 	last := ""
@@ -178,7 +211,11 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time) {
 					}
 				}
 			case "empty":
-				ui.Text(c, a.text("empty")).TextColor(t.TextMuted)
+				key := "empty"
+				if a.accountQuery != "" && len(a.Accounts) != 0 {
+					key = "accountSearchEmpty"
+				}
+				ui.Text(c, a.text(key)).TextColor(t.TextMuted)
 			case "previous":
 				a.previousOverviewView(c)
 			}

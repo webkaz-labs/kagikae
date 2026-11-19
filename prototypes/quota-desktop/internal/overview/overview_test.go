@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -893,5 +895,56 @@ func TestAccountBackRestoresOffscreenSelection(t *testing.T) {
 				t.Fatal("scrolling changed inspection")
 			}
 		})
+	}
+}
+
+func TestOverviewAccountSearch(t *testing.T) {
+	a := testApp()
+	a.Japanese = true
+	a.Accounts = manyAccountRows()
+	a.ManagementAccount, a.ManagementTool = "claude/main", "claude"
+	var calls atomic.Int32
+	a.LiveSource = func(context.Context) ([]Account, error) { calls.Add(1); return nil, errRead }
+	a.Publish = func(f func()) { f() }
+	a.chooseFilter("codex")
+	a.selected = "codex/side"
+	before := manyAccountRows()
+	tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+	dir := os.Getenv("KAE_ACCOUNT_SEARCH_RENDER_DIR")
+	writeTestPNG(t, dir, "collapsed", tt.Image())
+	if err := tt.Click(a.text("accountSearch")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("ID")
+	if a.accountQuery != "ID" || a.selected != "codex/side" || len(a.visibleAccounts()) != 1 || !tt.HasText("side") || tt.HasText("main") {
+		t.Fatalf("query=%q selected=%s rows=%v", a.accountQuery, a.selected, a.visibleAccounts())
+	}
+	writeTestPNG(t, dir, "filtered", tt.Image())
+	tt.Type("x")
+	if !tt.HasText(a.text("accountSearchEmpty")) || a.selected != "" {
+		t.Fatal("missing search empty state", a.accountQuery, a.selected)
+	}
+	writeTestPNG(t, dir, "empty", tt.Image())
+	tt.Key(0, ui.KeyEscape)
+	if a.accountQuery != "" || !a.accountSearchOpen || len(a.visibleAccounts()) != 50 {
+		t.Fatal("Escape did not clear the search", a.accountSearchOpen, a.accountQuery)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.accountSearchOpen || !tt.Focused(a.text("accountSearch")) {
+		t.Fatal("closing search did not restore trigger focus", a.focusTarget)
+	}
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("SIDE")
+	if a.accountQuery != "SIDE" || a.selected != "codex/side" {
+		t.Fatal("keyboard search did not focus the input")
+	}
+	if err := tt.Click("Clear"); err != nil {
+		t.Fatal(err)
+	}
+	if a.accountQuery != "" || a.selected != "codex/side" || !a.accountSearchOpen {
+		t.Fatal("clear displaced matching selection", a.selected)
+	}
+	if calls.Load() != 0 || a.filter != "codex" || a.ManagementAccount != "claude/main" || a.ManagementTool != "claude" || !reflect.DeepEqual(a.Accounts, before) {
+		t.Fatal("search changed source or management state")
 	}
 }

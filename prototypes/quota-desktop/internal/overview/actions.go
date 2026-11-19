@@ -14,6 +14,7 @@ const markPath = "M5 7h14m-3-3 3 3-3 3M19 17H5m3-3-3 3 3 3"
 // Small geometric action glyphs share a stroke and inherit platform text colors.
 var actionIcons = func() map[string]*ui.SVG {
 	paths := map[string]string{
+		"search":   "M19.5 19.5l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0",
 		"activity": "M5 4v16M10 6h9M10 12h9M10 18h9",
 		"sessions": "M4 5h16v11H4zM8 20h8M8 9l2 2-2 2M13 13h3",
 		"mark":     markPath,

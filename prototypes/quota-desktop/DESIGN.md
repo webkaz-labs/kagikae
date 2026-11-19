@@ -63,6 +63,10 @@ Acceptance checks:
   Back or Escape restores the event if the same period remains visible, or the
   clock control when it does not. An account or live source that disappears
   returns to the outlook without substituting another detail.
+  Empty outlooks distinguish no matching accounts, synthetic demo data, no recent
+  collection response, and a current response with no reached limits or estimates.
+  Reuse the account list's no-match wording. Pending, loading and failed states
+  keep their existing status messages without a second empty-state explanation.
 - Account rows include compact meters for every available window, with its
   duration and numerical used percentage. The list supports comparison without
   opening each detail. Meters use semantic colors below 80%, from 80% and at

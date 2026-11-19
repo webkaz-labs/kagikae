@@ -182,11 +182,12 @@ These names do not establish current account identity, login or capacity.
 Inventory/source changes, credential-change evidence, switching, demo selection
 and clearing discard that retained display record.
 
-The CLI collects Claude/Codex usage with existing captured access tokens; the
-opt-in baseline also includes validated listing-owned local/cache readings. Other
-tools can remain unavailable. It respects remote cache/backoff and does not log
-in or renew credentials. The desktop retains the latest projection in memory;
-the CLI owns local `quota/history.json` under its state directory. History keeps
+In the default mode the CLI collects Claude/Codex usage with existing captured
+access tokens and includes validated local/cache readings in the baseline.
+Other tools can remain unavailable. The collector follows the remote cache and
+backoff policy without logging in or renewing credentials. The desktop retains
+the latest projection in memory. The default-mode CLI writes
+`quota/history.json` under its state directory. History keeps
 tool/account/window context, used percentage, client response time and reset
 information, with seven-day retention applied on writes and reads. Stopping
 does not run retention or delete existing history. The 16 MiB capacity bound may
@@ -229,7 +230,7 @@ snapshots with the known fields and states, bounded to 1 MiB per line. Raw CLI
 diagnostics are replaced with fixed errors. A stopped or unavailable collector
 marks retained watch readings stale rather than claiming ongoing collection.
 
-Each usage-window header can show a distinct conditional CLI estimate badge,
+In the default mode each usage-window header can show a conditional CLI estimate badge,
 for example `Limit ~1h` / `上限目安 ~1h`, beside its duration. Details explain the same-pace condition
 and unavailable states. When a watched window is below its limit and has no
 numeric estimate, hover over its duration to see the reason. The desktop ages
@@ -241,14 +242,14 @@ Numeric labels need a recent client-response observation, a matching future
 reset and a positive ETA before that reset. Cache replays, unknown/future timing, a response after its
 snapshot, stale/elapsed estimates and unavailable continuity supply no numeric
 label. Response time is the client's receipt time, not proof of a new provider
-measurement. At 100%, the
-reset countdown and weekday/time retain priority; an elapsed ETA never changes
-a reading into 100%.
-In account details, **Estimate and response details** shows the estimate's
+measurement. At 100%, the account overview gives priority to the reset countdown
+and weekday/time in both modes. An elapsed ETA never changes a reading into 100%.
+In the default mode, **Estimate and response details** shows the estimate's
 assumptions and recorded response time. An unavailable reason remains beside its
 period. With focus on the expanded disclosure, Escape closes it first.
 The clock icon opens **Quota outlook** for the current tool and account search.
-It shows reached windows with their resets and available conditional estimates.
+The default mode shows reached windows with their resets and available conditional
+estimates. The local-only mode explains estimate availability in this view.
 Select an event to open account details. Back or Escape returns to its event,
 or to the clock if that event has expired or been removed.
 Close the outlook with the clock or Escape. In a filled search field, the first
@@ -256,17 +257,16 @@ Escape clears the query. Press it again to return to the account list.
 
 Watch selection distinguishes the shared recorded account from global isolated
 selection; unknown selection/mode remains unknown. Neither proves a running
-session's login. Watch projects the CLI's optional saved-credential classification
+session's login. The default watch projects the CLI's optional saved-credential classification
 and re-login deadline independently of usage success. Missing fields replace
 prior values with unknown. Older CLI streams without these fields remain
 supported; update the native consumer before the producer, or update both
 together, because older native builds reject unknown stream fields.
 
-Clicking **Read CLI** runs the fixed `kae ls account --json` command,
-with a 20-second timeout and a 1 MiB output
-limit. The command uses that binary's current environment and normal account
-lookup; it can update the CLI's usage cache or make its normal usage request.
-Reading again respects that cache; it does not force a provider request.
+Clicking **Read CLI** runs `kae ls account --json` in the default mode or
+`kae ls account --cached-only --json` in local-only mode, with a 20-second timeout
+and a 1 MiB output limit. In the default mode the CLI can update its usage cache
+or make its normal usage request. Repeated reads follow the CLI cache policy.
 The account projection retains tool/account/active/usage and the CLI's snapshot
 credential classification/re-login deadline. Missing classification means unknown; an absent deadline supplies no countdown.
 Neither absence is a healthy-login assertion.
@@ -498,10 +498,10 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 期間・元の時刻だけを最大 1 回分、メモリに保持します。記録時の名前から現在のアカウントの
 同一性・ログイン先・残量は判断しません。一覧や取得元の変更、認証情報変更の通知、切替、
 デモの選択、削除操作で、この表示用の記録を破棄します。
-CLIは登録済みのClaude/Codexの認証情報で取得し、キャッシュと再試行の待ち時間に従います。
+通常モードでは、CLI が登録済みの Claude/Codex の認証情報で取得し、キャッシュと再試行の待ち時間に従います。
 ログインや認証情報の更新は行わず、ほかのツールは取得不能になる場合があります。
 
-履歴はCLIの状態ディレクトリの`quota/history.json`に保存します。
+通常モードの履歴は CLI の状態ディレクトリの `quota/history.json` に保存します。
 ツール・アカウント・期間に対応する使用率、クライアントの応答受信時刻、リセット情報を
 保持し、読み書き時に7日間の範囲へ整理します。停止中には整理も削除も行いません。
 16 MiBの容量上限があるため、必ず7日分保存できるとは限りません。
@@ -537,25 +537,29 @@ CLIの通常のキャッシュ更新や通信が発生しえます。取得失�
 各期間の上限は独立して表示し、アカウント間の残量を合算しません。
 情報がない場合は残量不明です。画像出力とテストは架空データのみを使います。
 
-各期間の見出しでは、期間名の横に「上限目安 ~1h」を色付きのラベルで表示できます。
+通常モードでは、期間名の横に「上限目安 ~1h」を色付きのラベルで表示できます。
 同じペースが続く場合の目安で、リセットまでの時間とは区別します。
 自動計測の結果で使用率が100%未満の枠に数値の目安が出ないときは、期間名にポインタを置くと理由を読めます。
 CLIの予測を各アカウントの応答受信時刻から経過した時間で補正し、ほかのアカウントの取得中に
 経過した時間も差し引きます。UI側で別の予測式や保存履歴から計算しません。
 応答時刻が不明・未来・全体の結果時刻より後の場合、キャッシュの再表示、古い予測や過ぎた予測、連続性が不明な結果では
 数値を出しません。応答受信時刻は提供元の測定時刻を保証しません。
-100%では曜日付きのリセット表示を優先し、目安の時間が過ぎても100%へ変更しません。
-アカウント詳細の「予測と応答の詳細」で、予測の前提と記録された応答時刻を確認できます。
+どちらのモードでも、アカウント一覧では 100% の枠に曜日付きのリセット表示を優先します。
+目安の時間が過ぎても使用率は変えません。
+通常モードのアカウント詳細では「予測と応答の詳細」で、予測の前提と記録された応答時刻を確認できます。
 予測できない理由は該当する期間の横に表示します。展開した見出しにフォーカスしているときは、Escape で先にその詳細を閉じます。
-時計アイコンの「上限の見通し」では、選択中のツールとアカウント検索の範囲で、到達済みの枠とリセット、数値の目安がある枠を確認できます。
+時計アイコンで「上限の見通し」を開きます。通常モードでは選択中のツールとアカウント検索の範囲で、
+到達済みの枠とリセット、数値の目安がある枠を確認できます。端末内モードでは、見通し画面に予測が出ない理由を表示します。
 枠を選ぶと該当するアカウントの詳細が開きます。「戻る」か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
 同じ時計アイコンでアカウント一覧に戻ります。Escape は、検索欄にフォーカスして検索語が入っている場合は先に検索語を消去します。
-保持した利用枠には元の観測時刻を表示します。アカウントごとの取得状態は行に、一覧全体の更新状態は上部に表示します。
-取得元の表示にポインタを置くと、保持した記録の説明が出ます。再取得ボタンにキーボードでフォーカスすると、CLI のキャッシュ方針も確認できます。
-アカウント詳細は期間ごとに使用率・リセット・予測または取得結果をまとめ、上限到達済みの枠、予測が早い枠の順に表示します。
+保持した利用枠には元の観測時刻を表示します。一覧全体の更新状態は上部に表示します。
+通常モードはアカウントの行に取得状態を表示し、取得元の表示から保持した記録の説明を確認できます。
+再取得ボタンの案内は選択中のモードの更新方法を説明します。
+アカウント詳細は期間ごとに使用率とリセットをまとめます。通常モードでは予測または取得結果もまとめ、
+上限到達済みの枠、予測が早い枠の順に表示します。
 
 自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。
-実行中のセッションの認証は確かめません。自動計測でもCLIが返す保存済み認証の分類と
+実行中のセッションの認証は確かめません。通常モードの自動計測では CLI が返す保存済み認証の分類と
 再ログイン期限を利用量の取得成否とは別に表示し、項目がなければ前回の値を不明へ置き換えます。
 これらの項目がない古いCLIの結果も読み取れます。古いnative版は未知の項目を拒否するため、
 native版を先に更新するか、CLIと同時に更新してください。

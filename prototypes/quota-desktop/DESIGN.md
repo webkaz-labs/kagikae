@@ -216,7 +216,7 @@ The collection policy is recorded in [Approval — native forecast collection po
 By default the app owns one fixed `kae quota watch --include-local-usage --json` child and consumes its versioned
 snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
 bounded local history and estimation under [kae quota Semantics](../../docs/CLI.md#kae-quota-semantics).
-The watch currently builds requests from captured credentials; removing the
+The default watch currently builds requests from captured credentials. Removing the
 manual recapture requirement is mandatory work tracked in the
 [roadmap](../../docs/ROADMAP.md#required--automatic-quota-credential-acquisition).
 The desktop does not load history or call
@@ -267,8 +267,8 @@ it into current account rows or carry auth, active selection or forecasts into
 it. Inventory changes, credential-change evidence, switch, demo and clear discard
 that snapshot. Its collapsed form uses one compact disclosure row.
 
-The estimator and its unavailable states are shared with the CLI rather than
-duplicated in the UI. The header ages a numeric `seconds_to_limit` from the
+In the default mode, the UI uses the CLI estimator and its unavailable states.
+The header ages a numeric `seconds_to_limit` from the
 account's `usage.observation.at` client-response time, including time spent
 collecting later accounts before the snapshot. It does so only while collecting,
 with recent `remote_response` / `client_response` evidence, a matching future
@@ -279,18 +279,21 @@ Account details show the CLI's unavailable reason beside its period. The
 estimate-and-response disclosure explains the same-pace condition and shows the
 recorded client response time in local time. An explicit unknown-time notice
 stays visible. While the expanded disclosure has focus, Escape closes it first.
-Group usage, reset and estimate or update outcome by window in account details.
-Show currently reached windows first, followed by valid estimates in order of
-remaining time. A shared reading keeps one original observation time.
+Group usage and reset by window in account details, with estimates or provider
+outcomes in the default mode. Show currently reached windows first, followed by
+valid estimates in order of remaining time. A shared reading keeps one original
+observation time. In local-only mode, use the outlook or the settings help to
+explain estimate availability.
 After a restart, the CLI may reuse a recent history chain only after a successful
 provider response confirms the captured account generation and exact quota reset.
 Long gaps, account recapture and reset rotation require fresh warmup; the desktop
 does not calculate a separate forecast.
 
-Settings shows collection status, cadence and retention alongside the stop,
-resume and stop-and-delete actions. A focusable information control explains the
-conditional-pace limit. Stop requests termination
-and waits for the owned child. Opening the delete confirmation leaves collection
+Settings shows status, cadence and the stop and resume actions in both modes.
+Stop requests termination and waits for the owned child. In the default mode,
+settings also shows retention and the stop-and-delete action. The information
+control explains the conditional pace in the default mode and estimate
+availability in local-only mode. Opening the delete confirmation leaves collection
 and history intact until the explicit delete choice. Cancel is the default.
 Delete serializes child exit confirmation before the
 fixed `kae quota clear --yes --json` and leaves collection stopped; failure stays
@@ -298,7 +301,8 @@ visible. The saved boolean is separate from CLI history. A preference load
 failure leaves collection stopped; a save failure warns that persistence is
 uncertain. Switching to the synthetic demo pauses collection without changing
 that saved choice and rejects queued old-watch results. An unsupported CLI or
-invalid stream marks collection unavailable while preserving manual Read CLI;
+invalid stream marks collection unavailable. Manual reads remain available with
+a CLI that supports the selected listing mode, and
 retained watch data is stale and carries no numeric ETA.
 
 Desktop acceptance must exercise the built app with an inert CLI fixture:

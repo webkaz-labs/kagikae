@@ -31,6 +31,7 @@ func run() int {
 	flags := flag.NewFlagSet("quota-desktop", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	binary := flags.String("kae-binary", "", tr("absolute kae path; enables resident quota collection, manual CLI reads and explicit switching", "kae の絶対パス。常駐中の使用率計測、手動取得と明示的な切替を有効化"))
+	localQuota := flags.Bool("quota-local-only", false, tr("read quota records without provider requests; requires kae-binary", "プロバイダーに問い合わせずに利用枠を表示。kae-binary が必要"))
 	render := flags.String("render", "", tr("render synthetic data to a PNG and exit", "架空データの PNG 出力と終了"))
 	dark := flags.Bool("dark", false, tr("dark appearance for an offline render", "画像出力のダーク表示"))
 	width := flags.Int("width", panelWidth, tr("activity demo/offline render width, 360–1600", "タイムライン試作・画像の幅（360〜1600）"))
@@ -67,6 +68,10 @@ func run() int {
 	})
 	if (*renderView != "overview" && *renderView != "management") || (*renderView != "overview" && *render == "") || flags.NArg() != 0 || *width < 360 || *width > 1600 || *height < 300 || *height > 1200 {
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments", "引数が正しくありません"))
+		return 2
+	}
+	if *localQuota && *binary == "" {
+		fmt.Fprintln(os.Stderr, tr("quota-local-only requires kae-binary", "quota-local-only には kae-binary が必要です"))
 		return 2
 	}
 	if *activityCurrent && (activityDemoSet || binarySet || renderSet || renderViewSet || summaryHelperSet) {
@@ -123,7 +128,11 @@ func run() int {
 		}
 		a.ConfigureOverview(reader)
 		a.Switcher, _ = overview.NewSwitcher(*binary, runner.SwitchCommand)
-		collector, err := overview.NewCollector(*binary, runner.StartOverviewWatch, runner.ReadCommand)
+		newCollector, start := overview.NewCollector, runner.StartOverviewWatch
+		if *localQuota {
+			newCollector, start = overview.NewLocalCollector, runner.StartLocalOverviewWatch
+		}
+		collector, err := newCollector(*binary, start, runner.ReadCommand)
 		if err != nil {
 			return 2
 		}

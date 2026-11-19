@@ -213,7 +213,7 @@ the results. Fictional Claude paths open from the Tool directories disclosure.
 ## Collection and forecasts
 
 The collection policy is recorded in [Approval — native forecast collection policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-forecast-collection-policy-2026-11-17).
-The app owns one fixed `kae quota watch --include-local-usage --json` child and consumes its versioned
+By default the app owns one fixed `kae quota watch --include-local-usage --json` child and consumes its versioned
 snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
 bounded local history and estimation under [kae quota Semantics](../../docs/CLI.md#kae-quota-semantics).
 The watch currently builds requests from captured credentials; removing the
@@ -227,6 +227,15 @@ When an account has `request_authentication: "rejected"`, show a compact
 rejection indicator beside its independent saved-credential freshness status.
 The field's contract and collection side effects are defined by
 [the watch stream contract](../../docs/CLI.md#watch-stream).
+
+An explicit `--quota-local-only` launch option requires `--kae-binary` and
+selects the fixed `kae quota watch --local-only --json` child. It accepts only
+complete snapshots with local or cached usage and without forecasts or
+authentication fields. Foreground and manual overview refreshes use the
+cached-only listing. The quota paths in this mode read local records without
+provider requests or writes to the cache or history. The outlook explains why
+estimates are unavailable. History deletion is available in the default mode.
+An unsupported local stream leaves the saved overview reads available.
 
 Startup receives the CLI's saved-reading baseline without a manual action, then
 its single provider-probing pipeline. Opening the overview or returning focus

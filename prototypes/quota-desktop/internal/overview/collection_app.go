@@ -21,6 +21,8 @@ func (a *App) ConfigureCollection(c *Collector, prefs CollectionPreferences) err
 	return err
 }
 
+func (a *App) localQuotaOnly() bool { return a.Collector != nil && a.Collector.localOnly }
+
 func (a *App) StartCollection() {
 	if a.closed || a.Collector == nil || !a.collectionEnabled || a.collectionBusy || a.switchApplying || a.Publish == nil {
 		return
@@ -145,7 +147,7 @@ func (a *App) suspendCollection(state string) {
 }
 
 func (a *App) ClearCollection() {
-	if a.closed || a.Collector == nil || a.collectionBusy || a.switchApplying || a.Publish == nil {
+	if a.closed || a.Collector == nil || a.localQuotaOnly() || a.collectionBusy || a.switchApplying || a.Publish == nil {
 		return
 	}
 	a.CloseOverview()

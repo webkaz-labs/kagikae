@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,69 @@ import (
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
+
+func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing.T) {
+	a := testApp()
+	a.Japanese = true
+	queue := make(chan func(), 8)
+	a.Publish = func(fn func()) { queue <- fn }
+	binary := filepath.Join(t.TempDir(), "kae")
+	reader, err := NewReader(binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		if request.Binary != binary || !slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+			t.Errorf("non-local read: %v", request.Args)
+		}
+		return runner.ReadResult{Stdout: []byte(accountJSON)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	p := newFakeWatch()
+	collector, err := NewLocalCollector(binary, func(string) (runner.WatchProcess, error) { return p, nil },
+		func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+			t.Error("local collection attempted to clear history")
+			return runner.ReadResult{}, nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+	if err := collector.Clear(context.Background()); err == nil {
+		t.Fatal("local collector allowed clearing history")
+	}
+	if err := a.ConfigureCollection(collector, CollectionPreferences{filepath.Join(t.TempDir(), "collection.json")}); err != nil {
+		t.Fatal(err)
+	}
+	a.refresh(true)
+	receiveUpdate(t, queue)()
+	if !a.live || a.failed || len(a.Accounts) != 4 {
+		t.Fatal("manual local read did not populate the overview")
+	}
+
+	snapshot := `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"state":"unavailable","forecasts":[]},{"tool":"codex","account":"main","active":true,"state":"unavailable","forecasts":[],"usage":{"source":"local","observed_at":"2026-11-17T00:00:00Z","observation":{"delivery":"local_file","time_basis":"unknown"},"windows":[{"id":"five_hour","minutes":300,"used_percent":36,"resets_at":"2026-11-17T02:00:00Z"}]}},{"tool":"codex","account":"side","active":false,"state":"cache_replay","forecasts":[],"usage":{"source":"cache","observed_at":"2026-11-17T00:00:00Z","observation":{"delivery":"cache_replay","time_basis":"unknown"},"windows":[]}}]}`
+	a.StartOverview()
+	p.lines <- []byte(snapshot)
+	receiveUpdate(t, queue)()
+	if a.collectionState != "collecting" || len(a.Accounts) != 3 || a.Accounts[1].Usage == nil ||
+		a.Accounts[1].Usage.Source != "local" || a.Accounts[2].Usage == nil || a.Accounts[2].Usage.Source != "cache" {
+		t.Fatal("watch lost local or cache provenance")
+	}
+	if a.overviewSourceLabel() != a.text("localQuotaCompact") || a.forecastEmptyState(a.Now()) != "forecastLocalOnly" {
+		t.Fatal("overview and outlook did not identify local mode")
+	}
+	a.setManagementSection(managementApp)
+	settings := ui.NewTester(a.ManagementView, 450, 500)
+	if !settings.HasText(a.text("collectionLocalPolicy")) || settings.HasText(a.text("collectionClear")) {
+		t.Fatal("local-only settings incorrectly offer history deletion")
+	}
+
+	provider := strings.Replace(string(quotaFixture(t)), `"event":"snapshot"`, `"event":"snapshot","phase":"complete"`, 1)
+	p.lines <- []byte(provider)
+	receiveUpdate(t, queue)()
+	if a.collectionState != "unavailable" || !a.collectionWarning || len(a.Accounts) != 3 || len(a.Accounts[0].Forecasts) != 0 {
+		t.Fatal("a provider-capable snapshot replaced local readings")
+	}
+}
 
 func drainCollection(t *testing.T, queue <-chan func(), until func() bool) {
 	t.Helper()

@@ -193,6 +193,7 @@ type Collector struct {
 	binary          string
 	start           runner.WatchStart
 	read            runner.ReadRun
+	localOnly       bool
 	operation       sync.Mutex
 	mu              sync.Mutex
 	process         runner.WatchProcess
@@ -210,6 +211,49 @@ func NewCollector(binary string, start runner.WatchStart, read runner.ReadRun) (
 		return nil, errRead
 	}
 	return &Collector{binary: binary, start: start, read: read}, nil
+}
+
+func NewLocalCollector(binary string, start runner.WatchStart, read runner.ReadRun) (*Collector, error) {
+	c, err := NewCollector(binary, start, read)
+	if err != nil {
+		return nil, err
+	}
+	c.localOnly = true
+	return c, nil
+}
+
+func (s quotaSnapshot) validLocalOnly() bool {
+	if s.Phase != "complete" {
+		return false
+	}
+	for _, row := range s.Accounts {
+		if len(row.Forecasts) > 0 || row.Credential != "" || !row.ReloginBy.IsZero() || row.RequestAuthentication != "" {
+			return false
+		}
+		if row.Usage == nil {
+			if row.State != "unavailable" {
+				return false
+			}
+			continue
+		}
+		o := row.Usage.Observation
+		if o == nil || o.TimeBasis != "unknown" || !o.At.IsZero() {
+			return false
+		}
+		switch row.Usage.Source {
+		case "local":
+			if row.State != "unavailable" || o.Delivery != "local_file" {
+				return false
+			}
+		case "cache":
+			if row.State != "cache_replay" || o.Delivery != "cache_replay" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func (c *Collector) SetEnabled(enabled bool) uint64 {
@@ -254,7 +298,7 @@ func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 		invalid := false
 		for raw := range p.Lines() {
 			snapshot, err := decodeQuota(raw)
-			if err != nil {
+			if err != nil || c.localOnly && !snapshot.validLocalOnly() {
 				invalid = true
 				p.RequestStop()
 				break
@@ -291,6 +335,9 @@ func (c *Collector) Close() {
 }
 
 func (c *Collector) Clear(ctx context.Context) error {
+	if c.localOnly {
+		return errRead
+	}
 	c.operation.Lock()
 	defer c.operation.Unlock()
 	c.mu.Lock()

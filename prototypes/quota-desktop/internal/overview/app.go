@@ -241,13 +241,18 @@ func (a *App) refresh(live bool) {
 	a.loading = true
 	a.failed = false
 	reader, publish := a.Reader, a.Publish
+	localQuota := a.localQuotaOnly()
 	generation := a.collectionGeneration
 	go func() {
 		var rows []Account
 		var err error
 		partial := false
 		if live && reader != nil {
-			result, readErr := reader.accounts(ctx)
+			read := reader.accounts
+			if localQuota {
+				read = reader.cachedAccounts
+			}
+			result, readErr := read(ctx)
 			rows, err, partial = result.accounts, readErr, result.partial
 		} else {
 			rows, err = source(ctx)

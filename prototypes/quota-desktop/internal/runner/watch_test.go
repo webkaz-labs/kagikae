@@ -16,6 +16,9 @@ func TestMain(m *testing.M) {
 		if mode == "overview" {
 			args = []string{"quota", "watch", "--include-local-usage", "--json"}
 		}
+		if mode == "local" {
+			args = []string{"quota", "watch", "--local-only", "--json"}
+		}
 		if !reflect.DeepEqual(os.Args[1:], args) {
 			os.Exit(3)
 		}
@@ -42,13 +45,17 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"normal", "overview", "warning", "oversize"} {
+	for _, mode := range []string{"normal", "overview", "local", "warning", "oversize"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("KAE_INERT_WATCH_HELPER", mode)
 			start := StartWatch
-			if mode == "overview" {
+			switch mode {
+			case "overview":
 				start = StartOverviewWatch
+			case "local":
+				start = StartLocalOverviewWatch
 			}
+			normal := mode == "normal" || mode == "overview" || mode == "local"
 			p, err := start(binary)
 			if err != nil {
 				t.Fatal(err)
@@ -58,7 +65,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 				var lines [][]byte
 				for line := range p.Lines() {
 					lines = append(lines, line)
-					if mode == "normal" || mode == "overview" {
+					if normal {
 						p.RequestStop()
 					}
 				}
@@ -67,7 +74,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 			select {
 			case lines := <-got:
 				result := p.Wait()
-				if (mode == "normal" || mode == "overview") && (len(lines) != 1 || result.Failed) {
+				if normal && (len(lines) != 1 || result.Failed) {
 					t.Fatalf("normal: %#v %#v", lines, result)
 				}
 				if mode == "warning" && (!result.Warning || !result.Failed) {

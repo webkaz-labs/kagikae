@@ -169,6 +169,9 @@ func (a *App) forecastEmptyState(now time.Time) string {
 	if !a.live {
 		return "forecastDemoEmpty"
 	}
+	if a.localQuotaOnly() {
+		return "forecastLocalOnly"
+	}
 	for _, row := range rows {
 		if a.currentForecastSample(row, now) {
 			return "forecastEmpty"

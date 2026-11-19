@@ -41,6 +41,10 @@ func StartOverviewWatch(binary string) (WatchProcess, error) {
 	return startWatch(binary, "quota", "watch", "--include-local-usage", "--json")
 }
 
+func StartLocalOverviewWatch(binary string) (WatchProcess, error) {
+	return startWatch(binary, "quota", "watch", "--local-only", "--json")
+}
+
 func startWatch(binary string, args ...string) (WatchProcess, error) {
 	cmd := exec.CommandContext(context.Background(), binary, args...)
 	cmd.WaitDelay = 100 * time.Millisecond

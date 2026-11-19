@@ -154,6 +154,13 @@ a button press. A failed first read and a successful empty inventory are distinc
 neither uses synthetic accounts. Without `--kae-binary`, startup and offline rendering use
 only synthetic data and do not read or save the collection preference.
 
+Add `--quota-local-only` to use local records and the saved CLI cache for quota
+updates. The app runs `kae quota watch --local-only --json` and uses the cached-only
+listing for manual refreshes. In this mode quota updates make no provider
+requests or writes to the cache or history. The overview identifies the mode,
+and the outlook explains why estimates are unavailable. History deletion is
+available in the default mode.
+
 At readiness with collection stopped, the app reads the saved overview once.
 Opening the overview or returning focus revalidates missing/stale readings with
 `kae ls account --cached-only --json`, bounded to 20 seconds, coalesced while
@@ -213,8 +220,8 @@ choice; use Resume to collect again. Quitting alone retains the saved choice.
 A CLI build supporting `quota watch --include-local-usage --json`,
 `ls account --cached-only --json` and `quota clear --yes --json` is required for
 automatic overview updates. The opt-in stream accepts baseline/complete phases;
-only the baseline permits pending collection rows. Unsupported or invalid streams show collection unavailable; **Read
-CLI** remains usable with older binaries. The stream accepts schema version 1
+only the baseline permits pending collection rows. Unsupported or invalid streams show collection unavailable. Manual
+reads remain available with a CLI that supports the selected listing mode. The stream accepts schema version 1
 snapshots with the known fields and states, bounded to 1 MiB per line. Raw CLI
 diagnostics are replaced with fixed errors. A stopped or unavailable collector
 marks retained watch readings stale rather than claiming ongoing collection.
@@ -468,6 +475,11 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 待つ空の一覧を表示し、ボタンを押さずに記録が届きます。初回の取得失敗と正常な空の一覧を
 区別し、架空データでは補いません。指定なしの起動と画像出力では、計測の設定も読み書きしません。
 
+`--quota-local-only` を追加すると、端末内の記録と CLI のキャッシュから利用枠を表示します。
+常駐時は `kae quota watch --local-only --json`、手動更新はキャッシュ専用の一覧を使います。
+利用枠の更新時に提供元への通信やキャッシュ・履歴への書き込みは行いません。
+一覧にモード名を表示し、予測画面に上限の目安が出ない理由を示します。履歴を削除する操作は通常モードで使えます。
+
 計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くときや
 フォーカスが戻るときに記録が古い、または不足していれば、
 `kae ls account --cached-only --json`で再確認します。20 秒で打ち切り、進行中の取得を
@@ -513,8 +525,8 @@ atomic renameを使います。未作成なら計測を標準で有効にし、�
 
 自動取得には`quota watch --include-local-usage --json`と
 `ls account --cached-only --json`に対応する CLI が必要です。計測の結果は baseline / complete を
-区別し、取得中の行は baseline だけで受け付けます。古い CLI や不正な結果では計測不能と表示しますが、手動の
-「CLI から取得」は利用できます。押すと`kae ls account --json`を実行し、
+区別し、取得中の行は baseline だけで受け付けます。古い CLI や不正な結果では計測不能と表示します。
+手動更新には選択中の一覧取得方法に対応した CLI が必要です。通常モードの「CLI から取得」は `kae ls account --json`を実行し、
 CLIの通常のキャッシュ更新や通信が発生しえます。取得失敗時や計測停止時は前回の計測結果を
 古い情報として残します。生の診断文は表示・保存しません。
 アカウントや場所の手動取得では、切替・認証情報の変更・通知は行いません。既存セッション参照の初期接続に伴う影響は、専用操作の説明に従います。

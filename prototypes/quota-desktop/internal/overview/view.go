@@ -84,11 +84,7 @@ func (a *App) View(c *ui.Context) {
 		})
 		ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(2)).Children(func() {
 			cliRefresh := a.cliIntent || a.live
-			status := "demoCompact"
-			if cliRefresh {
-				status = "liveCompact"
-			}
-			statusText := a.text(status) + " / " + a.text("usedCompact")
+			statusText := a.overviewSourceLabel() + " / " + a.text("usedCompact")
 			if a.Collector != nil {
 				statusText += " · " + a.collectionStatus()
 			}
@@ -99,7 +95,7 @@ func (a *App) View(c *ui.Context) {
 				if a.cliIntent && !a.live {
 					refreshName = "readCompact"
 				}
-				if !a.forecastOpen {
+				if !a.forecastOpen && !a.localQuotaOnly() {
 					source.Tooltip(a.text("cacheCompact"))
 				}
 			}
@@ -138,10 +134,24 @@ func (a *App) View(c *ui.Context) {
 	})
 }
 
+func (a *App) overviewSourceLabel() string {
+	if !a.cliIntent && !a.live {
+		return a.text("demoCompact")
+	}
+	if a.localQuotaOnly() {
+		return a.text("localQuotaCompact")
+	}
+	return a.text("liveCompact")
+}
+
 func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI bool) {
 	button := actionButtonBase(c, "refresh", label, true).
 		Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() { a.refresh(readCLI) })
 	if readCLI {
+		if a.localQuotaOnly() {
+			button.Tooltip(a.text("localQuotaReadHint"))
+			return
+		}
 		if !a.forecastOpen {
 			button.Tooltip(a.text("cacheHint") + "\n" + a.text("cacheCompact"))
 			return

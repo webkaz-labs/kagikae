@@ -34,11 +34,7 @@ func (a *App) appSettingsControls(c *ui.Context) {
 	busy := a.switchApplying || a.collectionBusy
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 		ui.Text(c, a.text("overviewSource")).Bold()
-		source := "demoCompact"
-		if a.live || a.cliIntent {
-			source = "liveCompact"
-		}
-		ui.Text(c, a.text(source)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		ui.Text(c, a.overviewSourceLabel()).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		if a.cliIntent || a.live || a.managementCLI {
 			actionButton(c.Key("settings-demo"), "refresh", a.text("useDemo"), true).Disabled(busy).OnClick(func() { a.refresh(false) })
 		}
@@ -63,12 +59,17 @@ func (a *App) appSettingsControls(c *ui.Context) {
 func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	t := c.Theme()
 	ui.Divider(c)
+	policy, helpLabel, helpText := "collectionPolicy", "collectionForecastHelp", "conditionalPace"
+	localOnly := a.localQuotaOnly()
+	if localOnly {
+		policy, helpLabel, helpText = "collectionLocalPolicy", "collectionLocalHelp", "forecastLocalOnly"
+	}
 	heading := ui.Row(c.Key("collection-heading")).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
 	helpOpen := ui.Local(heading, "forecast-help", func() bool { return false })
 	heading.Children(func() {
 		ui.Text(c, a.text("collectionSettings")).Bold().Role(ui.RoleHeading).Level(2)
-		help := ui.Button(c.Key("collection-forecast-help"), "").Label(a.text("collectionForecastHelp")).
-			Role(ui.RoleDisclosure).Expanded(*helpOpen).Padding(t.Space(1.5)).Tooltip(a.text("conditionalPace")).
+		help := ui.Button(c.Key("collection-forecast-help"), "").Label(a.text(helpLabel)).
+			Role(ui.RoleDisclosure).Expanded(*helpOpen).Padding(t.Space(1.5)).Tooltip(a.text(helpText)).
 			OnClick(func() { *helpOpen = !*helpOpen }).Children(func() {
 			ui.Icon(c, actionIcons["info"]).Size(16, 16).AccessHidden(true)
 		})
@@ -77,7 +78,7 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 		}
 	})
 	if *helpOpen {
-		ui.Text(c, a.text("conditionalPace")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		ui.Text(c, a.text(helpText)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
 	enabled := a.collectionEnabled && a.collectionState != "demo"
 	action := "collectionStart"
@@ -86,9 +87,14 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	}
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 		actionButton(c.Key("settings-collection"), "activity", a.text(action), true).Disabled(busy).OnClick(func() { a.SetCollectionEnabled(!enabled) })
-		actionButton(c.Key("settings-clear"), "close", a.text("collectionClear"), true).Disabled(busy).OnClick(func() { a.confirmClearHistory = true })
+		if !localOnly {
+			actionButton(c.Key("settings-clear"), "close", a.text("collectionClear"), true).Disabled(busy).OnClick(func() { a.confirmClearHistory = true })
+		}
 	})
-	ui.Text(c, a.text("collectionPolicy")).FillWidth().FontSize(t.Rem(.85))
+	ui.Text(c, a.text(policy)).FillWidth().FontSize(t.Rem(.85))
+	if localOnly {
+		return
+	}
 	if busy {
 		a.confirmClearHistory = false
 	}

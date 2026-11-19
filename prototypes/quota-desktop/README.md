@@ -96,6 +96,9 @@ can cause Codex-side network access and stored-login reload/refresh, as the noti
 before the action explains. **Source details** below the results explains the
 full scope and interpretation of the selected source. Opening windows, ordinary management reads and quota
 collection do not request sessions. The supplied CLI must support this command.
+When the managed list has multiple observations, filter them by reported
+working directory or thread ID. Command+F (Ctrl+F on Windows and Linux) focuses
+the search field while it is visible. Searching uses the rows already loaded.
 
 Choose **Herdr caller pane** for the separate fixed
 `kae sessions codex --source herdr --json` read. This source uses only genuine
@@ -424,6 +427,8 @@ Codex の管理画面では、取得元を選んで専用の手動取得操作�
 起きる場合があることを、操作前に表示します。画面を開く操作や通常の管理情報取得、自動計測では接続しません。
 スレッドID・別途提供されたセッションID・状態・作業ディレクトリ・観測時刻を表示し、実際のログイン先は
 不明とします。空の成功結果と取得不能を区別し、失敗後に残す前回の結果は元の時刻と古い表示を保ちます。
+管理サーバーの観測が複数ある場合は、作業ディレクトリやスレッド ID で絞り込めます。
+検索欄の表示中は Command+F（Windows・Linux は Ctrl+F）で入力欄に移動できます。検索に再取得は不要です。
 別の端末やデスクトップアプリ内のサーバーは対象外で、結果を保存したり利用枠の予測に使ったりしません。
 「Herdr 呼び出し元ペイン」を選ぶと、手動操作で固定の
 `kae sessions codex --source herdr --json` を実行します。対象の Herdr 内の Codex タスクから

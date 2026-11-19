@@ -469,7 +469,11 @@ fields and lifetime.
 
 Open sessions from the overview into the Tool tab. Use the current Claude or
 Codex filter as the initial tool when available. Present the session list before
-tool locations. Select a Codex row to inspect its work location and observation
+tool locations. A managed Codex list with multiple observations can be filtered
+locally by reported working directory or thread ID. Keep wait priority and
+observation details on the remaining rows. Entering from the waiting count
+shows all observations. Preserve the filter on detail return when the exact
+row still matches. Select a Codex row to inspect its work location and observation
 in the same management window. The fictional Claude activity keeps the chosen
 row's location, process observation and its source above both activity tabs.
 Keep the observed location and the saved-activity action together above the

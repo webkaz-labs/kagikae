@@ -342,7 +342,8 @@ two turns against a loopback model fixture. The fixture reported 37% and 54%
 usage in that order through Responses headers. A separate loopback proxy recorded
 and refused outbound attempts. The trial used a temporary home and
 repeated the scenario over loopback WebSocket and a custom Unix socket.
-Both transports produced the same results:
+Both transports produced the same results through 300 ms after the second
+turn completed:
 
 | Client | Usage notifications |
 |---|---|
@@ -744,6 +745,18 @@ matched response in the prefix, and a tool error. No numeric exit was projected.
 The runner reported partial coverage, closed the file and recorded aggregate evidence only. This
 trial does not establish freshness, general session coverage or authentication.
 The native preview uses fictional records and does not acquire a live source.
+
+On 2026-11-20, a macOS fixture opened one exact JSONL constructed from a supplied
+configuration root, project component and session UUID. It matched the UUID
+and launch directory in the transcript and projected one read operation.
+Absent paths, an alternate file with the same UUID, identity conflicts,
+oversized or unfinished input, a FIFO, and symlinks at the file, project or
+root all produced no activity. Reopening the path and checking the open file's
+stamp refused rewrites and inode replacement in the fixture. The same symlink
+cases were traversable through Go's `os.OpenRoot` alone. This trial supplied a
+fictional project component and tested the complete-input limit. The earlier
+real Herdr transcript exceeded that limit. Large transcript selection and
+real launch-root verification remain open.
 
 ### Claude standalone session and subagent trial (2026-11-18)
 

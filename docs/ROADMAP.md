@@ -183,9 +183,10 @@ This requirement does not settle whether one live store can serve inactive
 accounts; account-specific source coverage is part of the design work.
 
 Codex's [`account/rateLimits/updated` notification](https://learn.chatgpt.com/docs/app-server#api-overview-1)
-reached the subscribed thread clients in the
+reached the subscribed thread clients that had left it enabled in the
 [isolated delivery trial](ACCEPTANCE.md#codex-quota-notification-schema-preflight).
-Initialization, `thread/loaded/list` and `thread/read` did not subscribe the observer.
+The client that initialized, listed loaded threads and read the selected
+thread's metadata received no quota updates in that trial.
 `thread/resume` delivered turn activity alongside quota updates and falls
 outside [existing session observation](SECURITY.md#existing-codex-session-observation).
 An already subscribed client remains a candidate if it can supply an
@@ -483,7 +484,11 @@ non-Herdr source, validate the full `sessionId`, launch root and project
 directory before opening the exact transcript. The [places-only tool
 listing](CLI.md#kae-ls-semantics) resolves Claude's project session directory
 for its own effective launch context, as verified by the standalone trial.
-A live timeline still needs production selection, coverage and retention checks.
+The exact-file fixture covers complete input with a supplied root and project
+component. The earlier Herdr transcript exceeded the complete-input limit.
+Verify an explicit launch root and bounded recent records before relying on this
+route for live timelines. The production selection and retention checks remain
+open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 A Luna path needs an identified backend before activation.
 

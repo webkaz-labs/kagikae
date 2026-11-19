@@ -110,3 +110,64 @@ func TestReloginGuideNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestReloginGuideRefresh(t *testing.T) {
+	for _, tc := range []struct {
+		name, credential, verdict string
+		wantRecovery              bool
+	}{
+		{"ok", "ok", "CLI 判定: ok", false},
+		{"omitted", "", "保存済みの認証判定はありません。", false},
+		{"stale", "stale", "再ログインが必要", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("guidance invoked switch")
+				return runner.ReadResult{}, errRead
+			})
+			a.Japanese = true
+			a.Manage = func() {}
+			a.ReturnOverview = a.RestoreManagementFocus
+			a.ManagementAccount = "codex/main"
+			expires := a.Now().Add(30 * time.Minute)
+			snapshot := quotaSnapshot{ObservedAt: a.Now(), Accounts: []quotaAccount{
+				{Tool: "codex", Name: "main"}, {Tool: "codex", Name: "side", Credential: "expiring", ReloginBy: expires},
+			}}
+			a.applyQuota(snapshot)
+			overview := ui.NewTester(a.View, 360, 600)
+			if err := overview.Click(a.text("reloginGuide") + " · codex / side"); err != nil {
+				t.Fatal(err)
+			}
+			management := ui.NewTester(a.ManagementView, 360, 600)
+			command := "kae relogin codex"
+			deadline := a.reloginDeadlineLabel(a.Accounts[1])
+			if !management.HasText(command) || deadline == "" || !management.HasText(deadline) {
+				t.Fatal("expiring credential lacks its recovery guide or deadline")
+			}
+			snapshot.Accounts[1].Credential = tc.credential
+			if tc.credential == "" {
+				snapshot.Accounts[1].ReloginBy = time.Time{}
+			}
+			snapshot.ObservedAt = snapshot.ObservedAt.Add(time.Minute)
+			a.applyQuota(snapshot)
+			management.Frame()
+			writeTestPNG(t, os.Getenv("KAE_RELOGIN_GUIDE_RENDER_DIR"), "refreshed-"+tc.name, management.Image())
+			if management.HasText(command) != tc.wantRecovery || management.HasText("kae add --restore codex <account>") != tc.wantRecovery {
+				t.Fatal("recovery instructions disagree with the new saved verdict")
+			}
+			if !management.HasText(a.text("reloginScope")) || management.HasText(deadline) {
+				t.Fatal("refreshed guide lost its scope or retained an expiring-only deadline")
+			}
+			if !management.HasText("side") || !management.HasText(tc.verdict) || a.ManagementAccount != "codex/main" {
+				t.Fatal("refresh lost the guide's account or new verdict", management.Texts())
+			}
+			if err := management.Click(a.text("managementOverview")); err != nil {
+				t.Fatal(err)
+			}
+			overview.Frame()
+			if !overview.Focused("codex / side") {
+				t.Fatal("Back did not focus the guide's account")
+			}
+		})
+	}
+}

@@ -117,19 +117,30 @@ func (a *App) managementAccountView(c *ui.Context) {
 
 func (a *App) managementReloginView(c *ui.Context, row Account) {
 	t := c.Theme()
+	expiring := row.Credential == "expiring"
+	needsRecovery := expiring || row.Credential == "stale"
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			toolIdentity(c, row.Tool)
 			ui.Text(c, row.Name).Bold().FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(2)
 		})
-		ui.Text(c, a.credentialSummary(row)).Bold().FontSize(t.Rem(.9))
-		deadline := a.reloginDeadlineLabel(row)
-		if deadline == "" {
-			deadline = a.text("reloginNoDeadline")
+		verdict := a.credentialSummary(row)
+		if row.Credential == "" {
+			verdict = a.text("reloginVerdictMissing")
 		}
-		ui.Text(c, deadline).FillWidth().FontSize(t.Rem(.9))
+		ui.Text(c, verdict).Bold().FontSize(t.Rem(.9))
+		if expiring {
+			deadline := a.reloginDeadlineLabel(row)
+			if deadline == "" {
+				deadline = a.text("reloginNoDeadline")
+			}
+			ui.Text(c, deadline).FillWidth().FontSize(t.Rem(.9))
+		}
 		ui.Text(c, a.text("reloginScope")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	})
+	if !needsRecovery {
+		return
+	}
 	const commandFont = "Menlo, Monaco, Consolas, monospace"
 	ui.Text(c, a.text("reloginVerifyStore")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
 	ui.Text(c, a.text("reloginChecks")).FillWidth().FontSize(t.Rem(.85))

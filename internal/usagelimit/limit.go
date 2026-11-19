@@ -202,6 +202,9 @@ func percent(p float64) string {
 	if p > fullPercent {
 		p = fullPercent
 	}
+	if p >= fullPercent-0.5 && p < fullPercent {
+		return "<100%"
+	}
 	return fmt.Sprintf("%.0f%%", p)
 }
 

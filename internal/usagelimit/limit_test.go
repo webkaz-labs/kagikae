@@ -73,3 +73,13 @@ func TestCompactDurationKeepsTheTwoLargestUnits(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatDistinguishesNearLimitFromReached(t *testing.T) {
+	windows := []Window{
+		{ID: constants.UsageWindowFiveHour, UsedPercent: 99.8},
+		{ID: constants.UsageWindowSevenDay, UsedPercent: 100},
+	}
+	if got, want := FormatAt(windows, time.Time{}), "5h <100% · 7d 100%"; got != want {
+		t.Fatalf("FormatAt = %q, want %q", got, want)
+	}
+}

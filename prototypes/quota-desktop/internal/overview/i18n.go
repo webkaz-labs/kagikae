@@ -50,6 +50,8 @@ var messages = map[string][2]string{
 	"quickSwitchAdvisory":                {"Preview is advisory; the CLI validates again on Apply.", "計画は参考情報です。実行時に CLI が再検証します。"},
 	"quickSwitchDetails":                 {"Plan details", "計画の詳細"},
 	"quickSwitchApply":                   {"Apply switch", "切替を実行"},
+	"quickSwitchReading":                 {"Reading CLI state…", "CLI の状態を取得中です。"},
+	"quickSwitchReadFailure":             {"Could not read CLI state. Try again.", "CLI の状態を取得できませんでした。再度お試しください。"},
 	"quickSwitchReadState":               {"Read CLI state", "CLI の状態を取得"},
 	"quickSwitchInOverview":              {"The switch review is open in the overview. Account and project inspection do not change its target.", "一覧から切替を確認中です。アカウントや作業先の参照で切替先は変わりません。"},
 	"quickSwitchRunning":                 {"Switch running", "切替を実行中"},

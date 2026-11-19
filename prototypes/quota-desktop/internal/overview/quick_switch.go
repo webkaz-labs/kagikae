@@ -22,6 +22,7 @@ func (a *App) startQuickSwitch(key string) {
 }
 
 func (a *App) backFromQuickSwitch() {
+	a.quickSwitchReadStatus = ""
 	if !a.switchApplying {
 		a.invalidateSwitchPreview()
 	}

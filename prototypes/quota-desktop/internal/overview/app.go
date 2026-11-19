@@ -56,6 +56,7 @@ type App struct {
 	quickSwitchTarget                *switchTarget
 	quickSwitchSource                string
 	quickSwitchDetails               bool
+	quickSwitchReadStatus            string
 	managementPlanDetails            bool
 	quickSwitchScroll                ui.ScrollState
 	accountPartial                   bool
@@ -166,6 +167,7 @@ func (a *App) Close() {
 }
 
 func (a *App) CloseOverview() {
+	a.quickSwitchReadStatus = ""
 	if a.cancel != nil {
 		a.cancel()
 		a.cancel = nil
@@ -228,6 +230,7 @@ func (a *App) refresh(live bool) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
+	a.quickSwitchReadStatus = ""
 	a.loading = true
 	a.failed = false
 	reader, publish := a.Reader, a.Publish
@@ -249,6 +252,12 @@ func (a *App) refresh(live bool) {
 			a.loading = false
 			a.overviewPending = false
 			a.failed = err != nil
+			if a.quickSwitchReadStatus == "quickSwitchReading" {
+				a.quickSwitchReadStatus = ""
+				if err != nil {
+					a.quickSwitchReadStatus = "quickSwitchReadFailure"
+				}
+			}
 			if err == nil {
 				a.CloseManagement()
 				a.management = nil

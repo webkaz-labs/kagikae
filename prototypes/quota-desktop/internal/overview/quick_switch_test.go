@@ -721,3 +721,38 @@ func TestSwitchFailureReasons(t *testing.T) {
 		}
 	}
 }
+
+func TestQuickSwitchResultCLIReadFeedback(t *testing.T) {
+	a := New(false)
+	result := &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side"}, Confirmed: true, Applied: true}
+	a.switchResult = result
+	a.showQuickSwitchOperation()
+	updates := make(chan func(), 1)
+	a.Publish = func(fn func()) { updates <- fn }
+	a.LiveSource = func(context.Context) ([]Account, error) { return nil, context.DeadlineExceeded }
+	tt := ui.NewTester(a.View, 450, 500)
+	clickRead := func() {
+		t.Helper()
+		if err := tt.Click(a.text("quickSwitchReadState")); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !tt.HasText(a.text("quickSwitchReading")) || tt.HasText(a.text("quickSwitchReadFailure")) {
+			t.Fatal("missing read progress or stale failure", tt.Texts())
+		}
+	}
+	clickRead()
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if !tt.HasText(a.text("quickSwitchReadFailure")) || !tt.HasText(a.text("switchApplied")) || a.switchResult != result {
+		t.Fatal("read failure and original outcome must remain visible", tt.Texts())
+	}
+	clickRead()
+	a.backFromQuickSwitch()
+	a.showQuickSwitchOperation()
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if tt.HasText(a.text("quickSwitchReadFailure")) || tt.HasText(a.text("quickSwitchReading")) {
+		t.Fatal("a dismissed read announced its outcome on reentry", tt.Texts())
+	}
+}

@@ -35,6 +35,7 @@ var jaReports = map[string]string{
 	"response received":                       "取得しました",
 	"waiting for next request":                "次の取得まで待機中",
 	"saved reading; no new observation":       "保存済みの値",
+	"local usage reading":                     "端末内の利用枠の記録",
 	"credentials changed; forecast restarted": "認証情報の変更により予測を再開",
 	"request failed":                          "取得できませんでした",
 	"conditional pace estimate":               "このペースでの予測",

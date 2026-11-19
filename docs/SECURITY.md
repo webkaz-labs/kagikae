@@ -297,6 +297,12 @@ attribution checks, but no credential is refreshed, no history is saved and no
 running agent is contacted. It is suitable for foreground overview revalidation
 without competing with the watch's provider probes or cache writer.
 
+`kae quota watch --local-only` repeats the local/cache projection without the
+provider request pipeline. It neither accesses quota history nor takes the
+history lock, and it leaves the cache and history unchanged. The projection may
+read saved account keys for the existing Codex attribution check. Local and
+replayed data produce no forecast samples.
+
 The request keeps the existing HTTPS host allowlist (`api.anthropic.com` and
 `chatgpt.com`), two-second client timeout, 1 MiB response read cap, no redirects
 and unexpired captured access-token requirement. It does not refresh a token or

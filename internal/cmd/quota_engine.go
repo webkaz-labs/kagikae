@@ -11,6 +11,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -77,20 +78,9 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 
 func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bool, publishBaseline func(quotaSnapshot) error) (quotaSnapshot, []quotaHistorySample, error) {
 	now := c.app.Now().UTC()
-	report := quotaSnapshot{SchemaVersion: constants.SchemaVersion, Event: constants.QuotaEventSnapshot, ObservedAt: now, Accounts: []quotaAccount{}}
-	if err := ctx.Err(); err != nil {
-		return report, nil, err
-	}
-	captured, err := account.List(c.app.Paths.AccountsDir())
+	report, captured, st, err := c.app.quotaInventory(ctx, now)
 	if err != nil {
-		return report, nil, l10n.Errorf("cannot read quota accounts")
-	}
-	st, selectionErr := c.app.loadState()
-	report.SelectionState = constants.QuotaSelectionUnknown
-	if selectionErr == nil {
-		report.SelectionState = constants.QuotaSelectionKnown
-		isolated := globalIsolatedStatuses(c.app, st.Synced)
-		report.GlobalIsolated = &isolated
+		return report, nil, err
 	}
 	initial := c.lastTick.IsZero()
 	clockReversed := !c.lastTick.IsZero() && now.Before(c.lastTick)
@@ -139,13 +129,9 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			return report, nil, err
 		}
 		key := toolAccount{acc.Tool, acc.Name}
-		row := quotaAccount{Tool: acc.Tool, Account: acc.Name, State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{}}
+		row := newQuotaAccount(acc, st, report.SelectionState)
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
-		if selectionErr == nil {
-			active := st.Active[acc.Tool] == acc.Name
-			row.Active = &active
-		}
 		if backendErr == nil {
 			requests[i].prober, requests[i].req = quotaProbeRequest(ctx, be, acc, now)
 		}
@@ -284,6 +270,56 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 func quotaRemoteCacheCurrent(entry usageEntry, now time.Time) bool {
 	fresh := usagelimit.Fresh(entry.Windows, now)
 	return entry.Origin == constants.UsageOriginRemote && !usageOld(entry.ObservedAt, now) && len(fresh) > 0 && len(fresh) == len(entry.Windows)
+}
+
+func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapshot, []account.Account, *state.State, error) {
+	report := quotaSnapshot{SchemaVersion: constants.SchemaVersion, Event: constants.QuotaEventSnapshot, ObservedAt: now, Accounts: []quotaAccount{}}
+	if err := ctx.Err(); err != nil {
+		return report, nil, nil, err
+	}
+	captured, err := account.List(app.Paths.AccountsDir())
+	if err != nil {
+		return report, nil, nil, l10n.Errorf("cannot read quota accounts")
+	}
+	st, err := app.loadState()
+	report.SelectionState = constants.QuotaSelectionUnknown
+	if err == nil {
+		report.SelectionState = constants.QuotaSelectionKnown
+		isolated := globalIsolatedStatuses(app, st.Synced)
+		report.GlobalIsolated = &isolated
+	}
+	return report, captured, st, nil
+}
+
+func newQuotaAccount(acc account.Account, st *state.State, selection string) quotaAccount {
+	row := quotaAccount{Tool: acc.Tool, Account: acc.Name, State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{}}
+	if selection == constants.QuotaSelectionKnown {
+		active := st.Active[acc.Tool] == acc.Name
+		row.Active = &active
+	}
+	return row
+}
+
+func (app *App) localQuotaSnapshot(ctx context.Context) (quotaSnapshot, error) {
+	now := app.Now().UTC()
+	report, captured, st, err := app.quotaInventory(ctx, now)
+	if err != nil {
+		return report, err
+	}
+	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+	views := app.cachedAccountUsages(secret.WithReadCache(ctx), captured, st, now, &cache)
+	report.Phase = constants.QuotaPhaseComplete
+	for _, acc := range captured {
+		row := newQuotaAccount(acc, st, report.SelectionState)
+		view := views[toolAccount{acc.Tool, acc.Name}]
+		row.Usage = view.report()
+		if view.Delivery == constants.UsageDeliveryCacheReplay {
+			row.State = constants.QuotaCacheReplay
+		}
+		report.Accounts = append(report.Accounts, row)
+	}
+	report.ObservedAt = app.Now().UTC()
+	return report, ctx.Err()
 }
 
 // quotaProbeRequest reuses each adapter's GET construction; no identity or

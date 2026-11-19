@@ -80,6 +80,7 @@ kae profile default [<name>|--clear] # show or set default_profile
 kae status [-f|--full] [--json]      # status report (alias: kae s; same as bare kae)
 kae backup list [--json]             # list switch backups
 kae quota watch [--json]             # collect subscription usage and conditional forecasts
+kae quota watch --local-only [--json] # watch local and cached subscription readings
 kae statusline claude               # accept Claude's statusline JSON on stdin, save local quota windows
 kae quota history [--json]           # read seven days of usage samples
 kae quota clear [--dry-run] [--yes] [--json] # preview deletion, or delete with --yes after stopping
@@ -1894,10 +1895,21 @@ readings may use the validated fallback with its original source and time.
 Local/cache projections have no numeric forecast and add no history sample.
 Existing ownership, attribution, Codex veto and reset rules still apply. This is
 the native overview's explicit opt-in; ordinary watch keeps its default boundary.
-Only this opt-in adds `phase: "baseline"` and `phase: "complete"` to snapshots.
+This opt-in adds `phase: "baseline"` and `phase: "complete"` to snapshots.
 The initial baseline may mark provider-eligible rows `pending`; its forecasts
 are empty. Complete snapshots have no pending rows. Default watch omits `phase`
 and retains its existing states and one-snapshot-per-tick behavior.
+
+`kae quota watch --local-only [--json]` emits one `phase: "complete"` snapshot
+immediately and on each ten-minute tick. It uses the same local/cache projection
+as `kae ls account --cached-only`, including existing account attribution and
+reset rules. It makes no provider requests, reports no request authentication or
+saved-credential freshness, and leaves the usage cache and quota history untouched.
+It does not take the history lock. Each account has empty `forecasts`. `usage`
+identifies local or cached readings, independently of provider `state`. A local
+file or missing reading has `state: "unavailable"`, and an actual saved cache
+reading has `state: "cache_replay"`. `--local-only` cannot be combined with
+`--include-local-usage`.
 
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request

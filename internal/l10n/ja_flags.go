@@ -5,6 +5,7 @@ package l10n
 // flag package would take as the value's name (docs/L10N-JA.md § 訳さないもの).
 var jaFlags = map[string]string{
 	"include validated local or cached readings without adding provider requests (watch only)": "追加のプロバイダー取得なしでローカルまたは保存済みの記録を表示（watch のみ）",
+	"watch local or cached readings without provider requests or persistence":                  "プロバイダーへの問い合わせや保存をせず、端末内の利用枠を定期表示",
 	"list account readings without provider requests or usage cache writes":                    "プロバイダー取得と利用枠キャッシュの書き込みなしでアカウントの記録を一覧",
 	"session observation source (managed_server or herdr)":                                     "セッションの取得元（managed_server または herdr）",
 	// Common flags (internal/cmd/app.go).

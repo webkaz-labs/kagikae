@@ -104,6 +104,92 @@ func TestQuotaLocalBaselineBeforeBlockedProvider(t *testing.T) {
 	}
 }
 
+func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	quotaTestAccount(t, app, constants.ToolClaude, "side", "side")
+	st := state.New()
+	st.Active[constants.ToolClaude] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	local := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	writeUsage := func(percent int, at time.Time) {
+		t.Helper()
+		writeFile(t, local, fmt.Sprintf(`{"fiveHour":{"usedPercent":%d,"resetsAt":1800000000}}`, percent))
+		if err := os.Chtimes(local, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := app.Now().UTC().Add(-2 * time.Minute)
+	writeUsage(10, first)
+	const oldCache = `{"schema_version":1,"entries":[{"tool":"claude","account":"side","origin":"remote","observed_at":"2026-01-01T00:00:00Z","windows":[{"id":"five_hour","used_percent":30,"minutes":300,"resets_at":"2027-01-01T00:00:00Z"}]}]}`
+	const oldHistory = "invalid history that the local watcher must never read"
+	writeFile(t, app.Paths.UsageCacheFile(), oldCache)
+	writeFile(t, app.quotaHistoryFile(), oldHistory)
+	providerCalls := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		providerCalls++
+		return nil, fmt.Errorf("local watcher reached provider transport")
+	})}
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = write
+	t.Cleanup(func() { os.Stdout = old; read.Close(); write.Close() })
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if err := read.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	ticks := make(chan time.Time, 1)
+	done := make(chan int, 1)
+	go func() { done <- runLocalQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, ticks) }()
+	decoder := json.NewDecoder(read)
+	check := func(percent float64, at time.Time) {
+		t.Helper()
+		var report quotaSnapshot
+		if err := decoder.Decode(&report); err != nil {
+			t.Fatal(err)
+		}
+		if report.Phase != constants.QuotaPhaseComplete || len(report.Accounts) != 2 {
+			t.Fatalf("unexpected snapshot: %+v", report)
+		}
+		row := report.Accounts[0]
+		if row.Active == nil || !*row.Active || row.State != constants.QuotaUnavailable || row.Usage == nil ||
+			row.Usage.Observation == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryLocalFile || row.Usage.Observation.At != "" ||
+			row.Usage.ObservedAt != at.Format(time.RFC3339) || len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != percent ||
+			row.Forecasts == nil || len(row.Forecasts) != 0 || row.Credential != "" || row.RequestAuthentication != "" {
+			t.Fatalf("unexpected local account: %+v", row)
+		}
+		saved := report.Accounts[1]
+		if saved.Account != "side" || saved.State != constants.QuotaCacheReplay || saved.Usage == nil || saved.Usage.Observation == nil ||
+			saved.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay || saved.Usage.ObservedAt != "2026-01-01T00:00:00Z" || len(saved.Forecasts) != 0 {
+			t.Fatalf("unexpected saved account: %+v", saved)
+		}
+	}
+	check(10, first)
+	second := first.Add(time.Minute)
+	writeUsage(25, second)
+	ticks <- second
+	check(25, second)
+	close(ticks)
+	if code := <-done; code != constants.ExitOK || providerCalls != 0 {
+		t.Fatalf("code=%d provider calls=%d", code, providerCalls)
+	}
+	for file, want := range map[string]string{app.Paths.UsageCacheFile(): oldCache, app.quotaHistoryFile(): oldHistory} {
+		if got, err := os.ReadFile(file); err != nil || string(got) != want {
+			t.Fatalf("read-only watch changed %s: %q %v", file, got, err)
+		}
+	}
+	if _, err := os.Stat(app.Paths.LocksDir()); !os.IsNotExist(err) {
+		t.Fatalf("local watcher touched the lock directory: %v", err)
+	}
+}
+
 func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 	for _, tc := range []struct {
 		name                string
@@ -280,6 +366,9 @@ func TestOverviewUsageFlagsRejectBeforeIO(t *testing.T) {
 		{"quota", "history", "--include-local-usage"},
 		{"quota", "history", "--include-local-usage=false"},
 		{"quota", "clear", "--yes", "--include-local-usage"},
+		{"quota", "history", "--local-only=false"},
+		{"quota", "clear", "--yes", "--local-only"},
+		{"quota", "watch", "--include-local-usage", "--local-only"},
 	} {
 		code, out := captureStdout(t, func() int { return Root(args) })
 		if code != constants.ExitUsage || strings.Contains(out, quotaTokenCanary) {
@@ -294,7 +383,8 @@ func TestOverviewUsageFlagsRejectBeforeIO(t *testing.T) {
 }
 
 func TestOverviewUsageFlagCompletionAndPendingText(t *testing.T) {
-	for cmd, flag := range map[string]string{"ls": "--cached-only", "quota": "--include-local-usage"} {
+	for _, spec := range [][2]string{{"ls", "--cached-only"}, {"quota", "--include-local-usage"}, {"quota", "--local-only"}} {
+		cmd, flag := spec[0], spec[1]
 		if !slices.Contains(flagCompletions(cmd), flag) || slices.Contains(valuedFlagCompletions(cmd), flag) {
 			t.Fatalf("wrong boolean flag spec: %s %s", cmd, flag)
 		}

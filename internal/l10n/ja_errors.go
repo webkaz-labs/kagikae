@@ -5,6 +5,8 @@ package l10n
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
 	"--include-local-usage is only valid for quota watch":                                               "--include-local-usage は quota watch でのみ指定できます",
+	"--local-only is only valid for quota watch":                                                        "--local-only は quota watch でのみ指定できます",
+	"--local-only cannot be combined with --include-local-usage":                                        "--local-only と --include-local-usage は同時に指定できません",
 	"--cached-only needs the account target without place selectors; run: kae ls account --cached-only": "--cached-only には場所の指定なしで account を指定してください。kae ls account --cached-only を実行してください",
 	"quota history exceeds the size limit":                                                              "利用枠の記録ファイルが容量の上限を超えています",
 	"quota collection is running; stop it and wait before clearing history":                             "利用枠を取得中です。停止して終了を待ってから記録を削除してください",

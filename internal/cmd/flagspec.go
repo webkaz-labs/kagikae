@@ -61,8 +61,14 @@ func parseFullCommand(name string, flags []string) (commonOpts, bool) {
 	return opts, ok
 }
 
-func registerQuotaFlags(fs *flag.FlagSet, includeLocalUsage *bool) {
-	fs.BoolVar(includeLocalUsage, "include-local-usage", false, "include validated local or cached readings without adding provider requests (watch only)")
+type quotaFlags struct {
+	includeLocalUsage bool
+	localOnly         bool
+}
+
+func registerQuotaFlags(fs *flag.FlagSet, f *quotaFlags) {
+	fs.BoolVar(&f.includeLocalUsage, "include-local-usage", false, "include validated local or cached readings without adding provider requests (watch only)")
+	fs.BoolVar(&f.localOnly, "local-only", false, "watch local or cached readings without provider requests or persistence")
 }
 
 func registerLsFlags(fs *flag.FlagSet, f *lsFlags) {
@@ -183,7 +189,7 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 	}},
 	"completion":   {extra: func(fs *flag.FlagSet) { registerCompletionFlags(fs, new(bool), new(bool), new(bool)) }},
 	"preservation": {dryRun: true},
-	"quota":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerQuotaFlags(fs, new(bool)) }},
+	"quota":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerQuotaFlags(fs, &quotaFlags{}) }},
 	"rollback":     {dryRun: true, extra: func(fs *flag.FlagSet) { registerRollbackFlags(fs, new(string), new(bool)) }},
 	"account": {dryRun: true, extra: func(fs *flag.FlagSet) {
 		registerAccountRmFlags(fs, new(bool)) // account rm --force

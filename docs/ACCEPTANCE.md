@@ -304,8 +304,20 @@ control in the test view. The fake CLI recorded one watch process for the run.
 The fixture quit normally. In a separate run the native Management window showed
 the Account tab, and a MyGo tester drove the switch disclosure and confirmation.
 The disclosure sent no command. The fixture recorded one dry run and one explicit
-fake Apply with `--no-restart` and exited normally. Menu-bar clicks, full Tab
-traversal, VoiceOver and live account changes remain open.
+fake Apply with `--no-restart` and exited normally. A repeat run of the tray
+fixture recorded that the macOS event-posting preflight returned false. No input
+events were sent.
+Menu-bar clicks, full Tab traversal, VoiceOver and live account changes remain open.
+
+On candidate `6f493fd`, an isolated fixture opened the native Management window
+on its settings view and drove collection controls through a MyGo tester. Both
+launches shared a temporary preference directory. The first run stopped the
+watch and quit. The second initially requested only the
+cached listing. Explicit Resume started one new watch. Canceling deletion left
+it running. After explicit confirmation, the fake clear recorded that its owned
+watch PID had already exited. The generic failure appeared in the test view,
+the raw fake diagnostic stayed out of the UI, and collection was stopped. Both
+launches quit.
 
 ### Local activity-model and material trials
 

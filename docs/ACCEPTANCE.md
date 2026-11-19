@@ -258,8 +258,8 @@ Only the private fixture state changed.
 
 The menu-bar fixture's flyout could not be obtained by the automation tools,
 including after the operator opened it. Their window/owner lookup timed out;
-this does not establish an application failure. Tray hide/reopen, full Tab
-traversal and VoiceOver remain unverified. The normal-window checks do not close
+this does not establish an application failure. That run left tray hide/reopen,
+full Tab traversal and VoiceOver unverified. The normal-window checks do not close
 those items or prove automatic monitoring, live-account mutation or an externally
 attachable Codex app-server endpoint.
 
@@ -294,6 +294,18 @@ bundle passed ad-hoc signature verification. Process metadata confirmed the
 new app and its owned `quota watch --include-local-usage --json` child. That proof
 does not establish icon visibility or successful live-provider readings. No
 real-account switch preview or Apply was performed.
+
+On candidate `775c972` with MyGo v0.10.0, an isolated LaunchServices tray fixture
+received its automatic watch snapshot before it had a panel. The harness opened
+the anchored native panel through the app's show function, closed the window
+through its native close path, and reopened the same instance. The query and
+quota outlook survived the round trip, and Escape returned focus to the outlook
+control in the test view. The fake CLI recorded one watch process for the run.
+The fixture quit normally. In a separate run the native Management window showed
+the Account tab, and a MyGo tester drove the switch disclosure and confirmation.
+The disclosure sent no command. The fixture recorded one dry run and one explicit
+fake Apply with `--no-restart` and exited normally. Menu-bar clicks, full Tab
+traversal, VoiceOver and live account changes remain open.
 
 ### Local activity-model and material trials
 

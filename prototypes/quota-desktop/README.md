@@ -1,6 +1,6 @@
 # Native quota prototype
 
-A separate Go module using MyGo **v0.9.2**, with native Go views and no web
+A separate Go module using MyGo **v0.10.0**, with native Go views and no web
 frontend. It is a reviewable prototype, outside the released `kae` binary and
 its dependency graph. See [DESIGN.md](DESIGN.md) for visual and interaction
 acceptance.
@@ -365,7 +365,7 @@ by [../../scripts/smoke-env.sh](../../scripts/smoke-env.sh).
 
 ## 日本語
 
-MyGo v0.9.2のネイティブUIを使う、独立したGoモジュールの試作です。
+MyGo v0.10.0のネイティブUIを使う、独立したGoモジュールの試作です。
 小さい実行ファイルが必要なら、このディレクトリで別のコピーを作れます。
 
 ```sh

@@ -64,6 +64,7 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 			if a.freshSessionWaitCount(a.Now()) > 0 {
 				a.setManagementTool("codex")
 				a.setManagementSection(managementTool)
+				a.sessionFilter = ""
 				a.managementOrigin = sessionWaitSummaryKey
 				a.managementFocusTarget = "sessions-read"
 				a.Manage()
@@ -221,15 +222,38 @@ func (a *App) managedSessionsView(c *ui.Context) {
 		ui.Text(c, a.text("sessionsEmpty")).FillWidth().TextColor(t.TextMuted)
 	}
 	rows := result.Sessions
+	const filterKey = "managed-session-filter"
+	if len(rows) > 1 || a.sessionFilter != "" || a.managementFocusTarget == filterKey {
+		c.OnWindowShortcut(ui.Cmd, ui.KeyF, func() { a.managementFocusTarget = filterKey })
+		ui.SearchField(c.Key(filterKey), &a.sessionFilter).FillWidth().
+			Label(a.text("sessionFilter")).Placeholder(a.text("sessionFilterHint")).
+			FocusBind(&a.managementFocusTarget, filterKey)
+	}
 	if !stale && slices.ContainsFunc(rows, sessionRowWaiting) {
 		rows = slices.Clone(rows)
 		slices.SortStableFunc(rows, func(left, right sessionRow) int {
 			return len(right.ActiveFlags) - len(left.ActiveFlags)
 		})
 	}
+	query := strings.ToLower(strings.TrimSpace(a.sessionFilter))
+	matched := false
 	for _, row := range rows {
+		if !matchesSessionFilter(row.ThreadID, row.CWD, query) {
+			continue
+		}
+		matched = true
 		a.sessionRowView(c, managedSession(row, result.ObservedAt, stale))
 	}
+	ui.Column(c.Key("managed-session-filter-feedback")).FillWidth().Role(ui.RoleStatus).Children(func() {
+		if len(rows) > 0 && !matched {
+			ui.Text(c, a.text("sessionFilterEmpty")).FillWidth().TextColor(t.TextMuted)
+		}
+	})
+}
+
+func matchesSessionFilter(threadID string, cwd *string, normalizedQuery string) bool {
+	return normalizedQuery == "" || strings.Contains(strings.ToLower(threadID), normalizedQuery) ||
+		cwd != nil && strings.Contains(strings.ToLower(*cwd), normalizedQuery)
 }
 
 func (a *App) managedSessionsStale(result *sessionReport) bool {

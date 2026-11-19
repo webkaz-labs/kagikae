@@ -84,6 +84,7 @@ type App struct {
 	herdrSessions                    *herdrSessionReport
 	sessionSource                    string
 	sessionSourceDetailsOpen         bool
+	sessionFilter                    string
 	herdrExpectedSessionID           string
 	herdrCallerPresent               bool
 	sessionState                     string
@@ -200,6 +201,7 @@ func (a *App) refresh(live bool) {
 		a.management = nil
 		a.sessions = nil
 		a.herdrSessions = nil
+		a.sessionFilter = ""
 		a.sessionState = ""
 		a.managementCLI = false
 	}

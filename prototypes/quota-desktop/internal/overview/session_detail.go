@@ -2,6 +2,7 @@ package overview
 
 import (
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -86,6 +87,9 @@ func (a *App) returnFromSessionDetail() {
 	row, found := a.selectedSession()
 	a.closeSessionDetail()
 	if found {
+		if row.id.threadID != "" && !matchesSessionFilter(row.id.threadID, row.cwd, strings.ToLower(strings.TrimSpace(a.sessionFilter))) {
+			a.sessionFilter = ""
+		}
 		a.managementFocusTarget = row.id.key()
 	}
 }

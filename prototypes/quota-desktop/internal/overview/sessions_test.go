@@ -310,6 +310,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if !panel.Focused("thread-side") {
 		t.Fatal("second waiting row was not reachable by Tab")
 	}
+	a.sessionFilter = "thread-main"
 	panel.Key(0, ui.KeyEnter)
 	if opens != 1 || reads != 1 || a.managementSection != managementTool || a.managementScope() != scope {
 		t.Fatal("waiting row triggered a read, changed observation scope or missed the session section")
@@ -318,6 +319,10 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if !management.Focused(a.text("sessionDetailBack")) || !management.HasText(a.text("threadID")+": thread-side") || management.HasText(a.text("sessionsRead")) {
 		t.Fatal("waiting row did not open that session's detail")
 	}
+	management.Key(0, ui.KeyEscape)
+	if a.sessionFilter != "" || !management.Focused(a.text("sessionCWDUnknown")+" / thread-side") {
+		t.Fatal("retained filter hid the exact row when returning from a waiting session")
+	}
 	if err := management.Click(a.text("managementOverview")); err != nil {
 		t.Fatal(err)
 	}
@@ -325,6 +330,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if !panel.Focused("thread-side") || a.listScroll.Y != scroll || a.selected != account || a.sessionSource != sessionSourceManaged {
 		t.Fatal("return lost the originating row, overview scroll, account or source")
 	}
+	a.sessionFilter = "missing"
 	if err := panel.Click(label); err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +338,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if opens != 2 || reads != 1 || a.managementScope() != scope {
 		t.Fatal("count triggered a read, changed observation scope or missed the session section")
 	}
-	if !management.Focused(a.text("sessionsRead")) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText("thread-main") {
+	if a.sessionFilter != "" || !management.Focused(a.text("sessionsRead")) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText("thread-main") {
 		t.Fatal("route did not focus the observed session section")
 	}
 	if row, ok := management.AccessByRole(ui.RoleButton, a.text("sessionCWDUnknown")+" / ead-overflow"); !ok || !strings.Contains(row.Description, "thread-overflow") {

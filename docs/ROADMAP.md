@@ -185,8 +185,11 @@ accounts; account-specific source coverage is part of the design work.
 For Codex, evaluate passive readings from an already running App Server's
 [`account/rateLimits/updated` notification](https://learn.chatgpt.com/docs/app-server#api-overview-1)
 before adding another token-based request. Establish whether the notification
-reaches the intended connection and whether its account and workspace can be
-attributed through a compatible source. The documented `account/rateLimits/read`
+reaches the intended connection. The installed notification schema supplies no
+account or workspace identifier, so account attribution requires independently
+verified identity for the connection and a way to detect identity changes.
+See [ACCEPTANCE.md](ACCEPTANCE.md#codex-quota-notification-schema-preflight) for
+the schema evidence and its limits. The documented `account/rateLimits/read`
 request can trigger credential renewal on the tested build (see the resident
 process acceptance in [ACCEPTANCE.md](ACCEPTANCE.md)). A request with that effect
 does not meet the collector's read-only requirement.

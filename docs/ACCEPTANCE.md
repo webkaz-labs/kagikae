@@ -327,6 +327,17 @@ an `account_generation` value. This history cannot establish arrival-time
 accuracy or forecast continuity after a collector restart. No provider request
 was made for this assessment.
 
+### Codex quota notification schema preflight
+
+On 2026-11-20, `codex app-server generate-json-schema --out <temporary-directory>`
+from installed Codex CLI 0.169.0 generated the V2
+`AccountRateLimitsUpdatedNotification` schema. The notification requires
+`rateLimits`. Its snapshot has quota and plan fields. Its window schema has
+`usedPercent`, `windowDurationMins`, and `resetsAt`. The notification, snapshot,
+and window declare no account or workspace identifier. This preflight generated
+schemas without connecting to an App Server. Notification delivery and the
+connection's identity remain to be verified.
+
 On candidate `6f493fd`, an isolated fixture opened the native Management window
 on its settings view and drove collection controls through a MyGo tester. Both
 launches shared a temporary preference directory. The first run stopped the

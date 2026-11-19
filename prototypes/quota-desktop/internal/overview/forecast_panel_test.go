@@ -90,6 +90,19 @@ func TestForecastPanelPreservesAccountSearch(t *testing.T) {
 	if !ok || !tt.HasText("30%") || !strings.Contains(event.Description, "30% "+a.text("used")) {
 		t.Fatal("forecast event did not expose the observed usage", event)
 	}
+	a.Accounts[0].Usage.Windows[0].Used = 99.8
+	tt.Frame()
+	event, ok = tt.AccessByRole(ui.RoleButton, "claude / main · 5h")
+	if !ok || !strings.Contains(event.Description, "<100% "+a.text("used")) {
+		t.Fatal("forecast rounded a below-limit reading to 100%", event)
+	}
+	for _, label := range []string{"<100%", "上限目安 ~59m"} {
+		bounds, found := tt.Find(label)
+		if !found || bounds.W <= 0 || bounds.H <= 0 || bounds.X < event.Bounds.X || bounds.Y < event.Bounds.Y ||
+			bounds.X+bounds.W > event.Bounds.X+event.Bounds.W || bounds.Y+bounds.H > event.Bounds.Y+event.Bounds.H {
+			t.Fatalf("%q outside forecast row: %+v in %+v", label, bounds, event.Bounds)
+		}
+	}
 	tt.Key(0, ui.KeyEscape)
 	if a.forecastOpen || a.accountQuery != "MAIN" || !tt.Focused(name) || a.forecastList.Key != nil {
 		t.Fatal("return from the forecast lost search or retained projection")

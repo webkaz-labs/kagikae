@@ -484,11 +484,11 @@ non-Herdr source, validate the full `sessionId`, launch root and project
 directory before opening the exact transcript. The [places-only tool
 listing](CLI.md#kae-ls-semantics) resolves Claude's project session directory
 for its own effective launch context, as verified by the standalone trial.
-The exact-file fixture covers complete input with a supplied root and project
-component. The earlier Herdr transcript exceeded the complete-input limit.
-Verify an explicit launch root and bounded recent records before relying on this
-route for live timelines. The production selection and retention checks remain
-open.
+The saved-work preflight covers complete-input and bounded-suffix fixtures with
+a supplied root and project component. A suffix can supply matching recent
+records with partial coverage. Verify the launch root and coverage on the
+intended real source before relying on this route for live timelines. Production
+selection and retention checks remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 A Luna path needs an identified backend before activation.
 

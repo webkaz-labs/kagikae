@@ -28,7 +28,7 @@ func TestClaudeSessionManagementNavigation(t *testing.T) {
 			t.Fatalf("Claude metadata entry fell outside the initial viewport: %q %+v", label, bounds)
 		}
 	}
-	if tt.HasText("架空データ") || tt.HasText("Claudeの架空タイムラインを開く") || tt.HasText("取得元から返された一覧は空です。") || tt.HasText(a.text("sessionsRead")) {
+	if tt.HasText("架空データ") || tt.HasText("保存した作業記録を開く") || tt.HasText("取得元から返された一覧は空です。") || tt.HasText(a.text("sessionsRead")) {
 		t.Fatal("unavailable Claude showed a synthetic observation or Codex controls", tt.Texts())
 	}
 	writeTestPNG(t, os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR"), "claude-unavailable-ja-light-360", tt.Image())
@@ -54,7 +54,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	a.setManagementSection(managementTool)
 	tt := ui.NewTester(a.ManagementView, 560, 500)
 
-	const entry = "Claudeの架空タイムラインを開く"
+	const entry = "保存した作業記録を開く"
 	const back = "ツールに戻る"
 	const savedTab = "保存作業"
 	const stateTab = "プロセスの観測"
@@ -63,6 +63,17 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	const savedRow = "編集: internal/input.go / 応答あり"
 	renderDir := os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR")
 	writeTestPNG(t, renderDir, "claude-tool-with-timeline-ja", tt.Image())
+	if button, ok := tt.AccessByRole(ui.RoleButton, entry); !ok || !strings.HasSuffix(button.Description, "\n"+a.text("claudeSessionsPreview")) {
+		t.Fatal("the activity action lost its fictional-data description", button)
+	}
+	if err := tt.Click(a.text("claudeObservationDetails")); err != nil {
+		t.Fatal(err)
+	}
+	labels := tt.Texts()
+	if action, path := slices.Index(labels, entry), slices.Index(labels, demoClaudeSessionCWD); action < 0 || path <= action {
+		t.Fatal("expanded identifiers interrupted the saved activity entry", labels)
+	}
+	tt.Key(0, ui.KeyEscape)
 	tt.Scroll(220, 350, 0, 48)
 	tt.Frame()
 	listScroll := a.managementScroll.Y
@@ -208,7 +219,7 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 	a.setManagementTool("claude")
 	a.setManagementSection(managementTool)
 	tt := ui.NewTesterWith(a.ManagementView, 360, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
-	if err := tt.Click("Claudeの架空タイムラインを開く"); err != nil {
+	if err := tt.Click("保存した作業記録を開く"); err != nil {
 		t.Fatal(err)
 	}
 	const children = "サブエージェント（2件）"
@@ -305,7 +316,7 @@ func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {
 			a.setManagementTool("claude")
 			a.setManagementSection(managementTool)
 			tt := ui.NewTester(a.ManagementView, 560, 500)
-			if err := tt.Click("Open fictional Claude timeline"); err != nil {
+			if err := tt.Click("Open saved activity"); err != nil {
 				t.Fatal(err)
 			}
 			test.transition(a)
@@ -369,6 +380,27 @@ func TestClaudeSessionObservationViews(t *testing.T) {
 					theme = "dark"
 				}
 				tt := ui.NewTesterWith(view, 360, 500, ui.TesterOptions{Dark: dark})
+				if test.report.State == "available" || test.report.State == "partial" {
+					details := a.text("claudeObservationDetails")
+					info, ok := tt.AccessByRole(ui.RoleDisclosure, details)
+					if !ok || !info.Focusable || info.Expanded || tt.HasText(a.text("claudeSessionsSource")) || !tt.HasText(a.text("claudeSessionsAuth")) {
+						t.Fatal("observation disclosure or login limits missing", info)
+					}
+					if test.name == "available" {
+						heading, ok := tt.AccessByRole(ui.RoleHeading, "work")
+						if !ok || heading.Description != cwd || !tt.HasText(a.text("sessionCWDUnknown")) || tt.HasText(cwd) || tt.HasText("ジョブ ID  job-main") {
+							t.Fatal("compact locations lost their source path or exposed incidental details", heading)
+						}
+					}
+					tt.Key(0, ui.KeyTab)
+					if !tt.Focused(details) {
+						t.Fatal("observation details are not reachable by keyboard")
+					}
+					tt.Key(0, ui.KeySpace)
+					if !tt.HasText(a.text("observed") + "  " + now.Local().Format(time.RFC3339)) {
+						t.Fatal("observation details omitted source time")
+					}
+				}
 				for _, label := range append(test.want, "取得元の候補 · claude agents --json", "実際のログイン先・取得対象の範囲は不明です。") {
 					bounds, ok := tt.Find(label)
 					if !ok || bounds.X < 0 || bounds.X+bounds.W > 361 || bounds.Y < 0 || bounds.Y+bounds.H > 500 {
@@ -381,6 +413,12 @@ func TestClaudeSessionObservationViews(t *testing.T) {
 					}
 				}
 				writeTestPNG(t, os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR"), "claude-card-"+test.name+"-ja-"+theme+"-360", tt.Image())
+				if a.claudeSessionListDetailsOpen {
+					tt.Key(0, ui.KeyEscape)
+					if a.claudeSessionListDetailsOpen || !tt.Focused(a.text("claudeObservationDetails")) {
+						t.Fatal("closing observation details moved focus")
+					}
+				}
 			}
 		})
 	}

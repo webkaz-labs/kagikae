@@ -160,6 +160,32 @@ startup peak and shared/GPU/service cost were not measured; another sample can
 change these values. This resident sample is separate from the executable-size
 trial and does not establish a RAM benefit from the smaller build.
 
+### MyGo upgrade resource comparison (2026-11-19)
+
+On one M4 Mac, isolated Japanese fictional-data fixtures used the same app
+source at `39b90b2` and `0b270e0` with the corresponding modules. Each version
+ran three times in the tray with the panel unopened and once with the regular
+overview visible. The fixtures made no CLI calls and quit after the last
+sample. Process memory uses `proc_pid_rusage` v4. Idle CPU is the change in
+`getrusage` user plus system time over about five seconds, as a percentage of
+one core. Ready time runs from entry into `run` to the fixture sample after
+native setup in `WhenReady`.
+
+| MyGo | Mode | Ready (ms) | RSS at 7 s (MiB) | Physical footprint at 7 s (MiB) | Idle CPU |
+|---|---|---:|---:|---:|---:|
+| 0.9.2 | Tray median | 89 | 90.8 | 22.9 | 0.047% |
+| 0.10.0 | Tray median | 94 | 91.8 | 23.2 | 0.039% |
+| 0.9.2 | Visible window | 101 | 106.7 | 48.4 | 0.057% |
+| 0.10.0 | Visible window | 99 | 104.8 | 36.0 | 0.062% |
+
+Window peak physical footprint was 93.7 and 94.5 MiB in the single launches.
+The uninstrumented stripped executables measured 11,358,498 and 11,393,666
+bytes with Go 1.27.4, `-buildvcs=false`, `mygo_noinspector` and `-trimpath`.
+These samples compare short app-only runs. Disk-cold launch, first paint,
+interaction, collector, model-service and long-running costs remain unmeasured
+in this comparison. A single visible-window sample cannot establish a memory
+improvement from the upgrade.
+
 ### Compact management and credential dates (2026-11-18)
 
 The management change adopted as `c1764d6` was compared with 20 fictional

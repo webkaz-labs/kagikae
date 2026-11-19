@@ -231,6 +231,9 @@ label. Response time is the client's receipt time, not proof of a new provider
 measurement. At 100%, the
 reset countdown and weekday/time retain priority; an elapsed ETA never changes
 a reading into 100%.
+In account details, **Estimate and response details** shows the estimate's
+assumptions and recorded response time. An unavailable reason remains beside its
+period. With focus on the expanded disclosure, Escape closes it first.
 The clock icon opens **Quota outlook** for the current tool and account search.
 It shows reached windows with their resets and available conditional estimates.
 Select an event to open account details. Back or Escape returns to its event,
@@ -523,6 +526,8 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 応答時刻が不明・未来・全体の結果時刻より後の場合、キャッシュの再表示、古い予測や過ぎた予測、連続性が不明な結果では
 数値を出しません。応答受信時刻は提供元の測定時刻を保証しません。
 100%では曜日付きのリセット表示を優先し、目安の時間が過ぎても100%へ変更しません。
+アカウント詳細の「予測と応答の詳細」で、予測の前提と記録された応答時刻を確認できます。
+予測できない理由は該当する期間の横に表示します。展開した見出しにフォーカスしているときは、Escape で先にその詳細を閉じます。
 時計アイコンの「上限の見通し」では、選択中のツールとアカウント検索の範囲で、到達済みの枠とリセット、数値の目安がある枠を確認できます。
 枠を選ぶと該当するアカウントの詳細が開きます。「戻る」か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
 同じ時計アイコンでアカウント一覧に戻ります。Escape は、検索欄にフォーカスして検索語が入っている場合は先に検索語を消去します。

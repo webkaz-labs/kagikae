@@ -252,8 +252,10 @@ with recent `remote_response` / `client_response` evidence, a matching future
 reset and a positive ETA before that reset. Missing or future timing, a response
 after its snapshot, cache replay, observations/snapshots at least fifteen minutes
 old, an elapsed ETA or unavailable reset continuity hide the numeric label.
-Details explain the same-pace condition, CLI unavailable state and client response
-time.
+Account details show the CLI's unavailable reason beside its period. The
+estimate-and-response disclosure explains the same-pace condition and shows the
+recorded client response time in local time. An explicit unknown-time notice
+stays visible. While the expanded disclosure has focus, Escape closes it first.
 Group usage, reset and estimate or update outcome by window in account details.
 Show currently reached windows first, followed by valid estimates in order of
 remaining time. A shared reading keeps one original observation time.

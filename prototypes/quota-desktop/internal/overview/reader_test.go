@@ -490,7 +490,7 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 	}
 }
 
-func TestCLIAccountRowsClearCacheFooter(t *testing.T) {
+func TestCLIAccountRowsAndCacheHelp(t *testing.T) {
 	for _, japanese := range []bool{false, true} {
 		for _, dark := range []bool{false, true} {
 			a := testApp()
@@ -506,16 +506,68 @@ func TestCLIAccountRowsClearCacheFooter(t *testing.T) {
 			a.Accounts[1].Credential = "expiring"
 			a.Accounts[2].Credential = "stale"
 			tt := ui.NewTesterWith(a.View, 450, 500, ui.TesterOptions{Dark: dark})
-			footer, ok := tt.Access(a.text("cacheCompact"))
-			if !ok {
-				t.Fatal("CLI cache attribution missing")
+			status := a.text("liveCompact") + " / " + a.text("usedCompact")
+			source, ok := tt.Access(status)
+			if !ok || source.Description != a.text("cacheCompact") || tt.HasText(a.text("cacheCompact")) {
+				t.Fatal("source help or initial row layout lost", source)
+			}
+			tt.Move(source.Bounds.X+source.Bounds.W/2, source.Bounds.Y+source.Bounds.H/2)
+			tt.Advance(time.Second)
+			if !tt.HasText(a.text("cacheCompact")) {
+				t.Fatal("source hover omitted original attribution")
+			}
+			tt.Move(0, 0)
+			tt.Advance(time.Second)
+			refreshName := a.text("refreshLive")
+			refresh, _ := tt.AccessByRole(ui.RoleButton, refreshName)
+			for i := 0; i < 20 && !refresh.Focused; i++ {
+				tt.Key(0, ui.KeyTab)
+				refresh, _ = tt.AccessByRole(ui.RoleButton, refreshName)
+			}
+			tt.Advance(time.Second)
+			help := a.text("cacheHint") + "\n" + a.text("cacheCompact")
+			if !refresh.Focused || refresh.Description != help || !tt.HasText(help) {
+				t.Fatal("keyboard refresh help must retain policy and attribution", refresh)
 			}
 			for _, name := range []string{"claude / main", "claude / side", "codex / main", "codex / side", "cursor / main"} {
 				row, ok := tt.Access(name)
-				if !ok || row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y+row.Bounds.H > footer.Bounds.Y || row.Bounds.Y+row.Bounds.H > 500 {
-					t.Fatalf("CLI row overlaps cache footer (ja=%v dark=%v) %s row=%+v footer=%+v", japanese, dark, name, row.Bounds, footer.Bounds)
+				if !ok || row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y+row.Bounds.H > 500 {
+					t.Fatalf("CLI row outside account viewport (ja=%v dark=%v) %s row=%+v", japanese, dark, name, row.Bounds)
 				}
 			}
 		}
+	}
+}
+
+func TestConnectedDemoKeepsCacheHelpOnCLIRead(t *testing.T) {
+	a := testApp()
+	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("focusing help invoked the CLI")
+		return runner.ReadResult{}, errRead
+	})
+	tt := ui.NewTester(a.View, 450, 500)
+	demo, _ := tt.AccessByRole(ui.RoleButton, a.text("refresh"))
+	name := a.text("readCompact")
+	cli, _ := tt.AccessByRole(ui.RoleButton, name)
+	help := a.text("cacheHint") + "\n" + a.text("cacheCompact")
+	tt.Move(demo.Bounds.X+demo.Bounds.W/2, demo.Bounds.Y+demo.Bounds.H/2)
+	tt.Advance(time.Second)
+	if tt.HasText(help) {
+		t.Fatal("synthetic refresh showed CLI cache help on hover")
+	}
+	tt.Move(cli.Bounds.X+cli.Bounds.W/2, cli.Bounds.Y+cli.Bounds.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText(help) {
+		t.Fatal("CLI read omitted its cache help on hover")
+	}
+	tt.Move(0, 0)
+	tt.Advance(time.Second)
+	for i := 0; i < 20 && !cli.Focused; i++ {
+		tt.Key(0, ui.KeyTab)
+		cli, _ = tt.AccessByRole(ui.RoleButton, name)
+	}
+	tt.Advance(time.Second)
+	if demo.Description != a.text("refresh") || !cli.Focused || cli.Description != help || !tt.HasText(help) {
+		t.Fatal("connected demo showed cache help on the wrong action", demo, cli)
 	}
 }

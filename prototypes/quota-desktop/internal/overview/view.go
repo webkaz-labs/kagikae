@@ -84,22 +84,26 @@ func (a *App) View(c *ui.Context) {
 			}).Label(a.text("actions"))
 		})
 		ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(2)).Children(func() {
+			cliRefresh := a.cliIntent || a.live
 			status := "demoCompact"
-			if a.cliIntent || a.live {
+			if cliRefresh {
 				status = "liveCompact"
 			}
 			statusText := a.text(status) + " / " + a.text("usedCompact")
 			if a.Collector != nil {
 				statusText += " · " + a.collectionStatus()
 			}
-			ui.Text(c, statusText).Grow(1).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			source := ui.Text(c, statusText).Grow(1).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			refreshName := "refresh"
-			if a.cliIntent || a.live {
+			if cliRefresh {
 				refreshName = "refreshLive"
+				if !a.forecastOpen {
+					source.Tooltip(a.text("cacheCompact"))
+				}
 			}
-			actionButton(c.Key("refresh"), "refresh", a.text(refreshName), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).Description(a.text("cacheHint")).OnClick(func() { a.refresh(a.cliIntent || a.live) })
+			a.overviewRefreshAction(c.Key("refresh"), a.text(refreshName), cliRefresh)
 			if !a.live && (a.LiveSource != nil || a.Reader != nil) {
-				actionButton(c.Key("live"), "refresh", a.text("readCompact"), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).Description(a.text("cacheHint")).OnClick(func() { a.refresh(true) })
+				a.overviewRefreshAction(c.Key("live"), a.text("readCompact"), true)
 			}
 		})
 		if a.loading || a.overviewPending {
@@ -129,10 +133,20 @@ func (a *App) View(c *ui.Context) {
 		} else {
 			a.virtualAccounts(c, now)
 		}
-		if !a.forecastOpen && (a.LiveSource != nil || a.Reader != nil) {
-			ui.Text(c, a.text("cacheCompact")).Padding(t.Space(1), t.Space(2)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-		}
 	})
+}
+
+func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI bool) {
+	button := actionButtonBase(c, "refresh", label, true).
+		Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() { a.refresh(readCLI) })
+	if readCLI {
+		if !a.forecastOpen {
+			button.Tooltip(a.text("cacheHint") + "\n" + a.text("cacheCompact"))
+			return
+		}
+		button.Description(a.text("cacheHint"))
+	}
+	button.Tooltip(label)
 }
 
 func (a *App) filters(c *ui.Context) {

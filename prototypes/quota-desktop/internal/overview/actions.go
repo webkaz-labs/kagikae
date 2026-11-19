@@ -36,16 +36,20 @@ var actionIcons = func() map[string]*ui.SVG {
 }()
 
 func actionButton(c *ui.Context, icon, label string, showText bool) ui.Element {
-	button := ui.Button(c, "").Label(label).FontSize(c.Theme().Rem(.8)).Padding(c.Theme().Space(1.5)).Children(func() {
+	button := actionButtonBase(c, icon, label, showText)
+	if icon != "back" && icon != "close" {
+		button.Tooltip(label)
+	}
+	return button
+}
+
+func actionButtonBase(c *ui.Context, icon, label string, showText bool) ui.Element {
+	return ui.Button(c, "").Label(label).FontSize(c.Theme().Rem(.8)).Padding(c.Theme().Space(1.5)).Children(func() {
 		ui.Icon(c, actionIcons[icon]).Size(16, 16).AccessHidden(true)
 		if showText {
 			ui.Text(c, label)
 		}
 	})
-	if icon != "back" && icon != "close" {
-		button.Tooltip(label)
-	}
-	return button
 }
 
 func toolIdentity(c *ui.Context, tool string) {

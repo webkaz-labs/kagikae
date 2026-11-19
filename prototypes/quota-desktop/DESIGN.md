@@ -52,6 +52,12 @@ Acceptance checks:
   fabricated 100% reading.
   Values are never summed or used to rank accounts. Unknown window lengths use
   their supplied duration. No reading is an explicit unknown state.
+- The clock control opens an optional quota outlook within the current tool
+  and account-name filter. Show reached windows from fresh watch readings
+  with client-response provenance in reset-time order, including a labelled
+  unknown reset. Follow them with eligible conditional estimates from the
+  account rows in time order. Returning to the account list preserves its selection and
+  scroll. Opening the outlook needs no read or history access.
 - Account rows include compact meters for every available window, with its
   duration and numerical used percentage. The list supports comparison without
   opening each detail. Meters use semantic colors below 80%, from 80% and at

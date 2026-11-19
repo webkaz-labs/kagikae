@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo"
+	_ "github.com/egoist/mygo/locales/ja"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
@@ -99,7 +100,7 @@ func run() int {
 		if *renderView == "management" {
 			view = a.ManagementView
 		}
-		tt := ui.NewTesterWith(view, *width, *height, ui.TesterOptions{Dark: *dark})
+		tt := renderTester(view, *width, *height, *dark, tr("en", "ja"))
 		f, err := os.Create(*render)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, tr("image could not be created", "画像ファイルを作成できませんでした"))
@@ -139,9 +140,24 @@ func run() int {
 		s.registerShortcut(a, *shortcut, tr)
 		a.StartOverview()
 	})
-	if err := mygo.App.Run(); err != nil {
+	if err := runNativeApp(tr("en", "ja")); err != nil {
 		fmt.Fprintln(os.Stderr, tr("desktop prototype could not start", "デスクトップ試作を起動できませんでした"))
 		return 1
 	}
 	return 0
+}
+
+func renderTester(view func(*ui.Context), width, height int, dark bool, language string) *ui.Tester {
+	tester := ui.NewTesterWith(view, width, height, ui.TesterOptions{Dark: dark})
+	tester.SetLocale(language)
+	return tester
+}
+
+func runNativeApp(language string) error {
+	// MYGO_LOCALE selects this launch's language before the ready callbacks run.
+	if err := os.Setenv("MYGO_LOCALE", language); err != nil {
+		return err
+	}
+	mygo.App.SetLanguages("en", "ja")
+	return mygo.App.Run()
 }

@@ -71,7 +71,7 @@ func runCurrentActivityPreview(japanese bool, width, height int, tr func(string,
 		}
 	}()
 	mygo.App.WhenReady(func() { lifetime = newCurrentActivityWindow(japanese, width, height, tr, nil) })
-	if err := mygo.App.Run(); err != nil {
+	if err := runNativeApp(tr("en", "ja")); err != nil {
 		fmt.Fprintln(os.Stderr, tr("current activity preview could not start", "現在の操作の記録を起動できませんでした"))
 		return 1
 	}

@@ -19,7 +19,7 @@ func runActivityPreview(japanese bool, render string, dark bool, width, height i
 		preview.ConfigureTopic((topic.Executor{HelperPath: helper}).Summarize)
 	}
 	if render != "" {
-		tester := ui.NewTesterWith(preview.View, width, height, ui.TesterOptions{Dark: dark})
+		tester := renderTester(preview.View, width, height, dark, tr("en", "ja"))
 		file, err := os.Create(render)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, tr("activity preview image could not be created", "タイムライン試作の画像を作成できませんでした"))
@@ -48,7 +48,7 @@ func runActivityPreview(japanese bool, render string, dark bool, width, height i
 		}
 		window.OnClosed(preview.Close)
 	})
-	if err := mygo.App.Run(); err != nil {
+	if err := runNativeApp(tr("en", "ja")); err != nil {
 		fmt.Fprintln(os.Stderr, tr("activity preview could not start", "タイムライン試作を起動できませんでした"))
 		return 1
 	}

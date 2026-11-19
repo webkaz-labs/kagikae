@@ -602,8 +602,9 @@ per line; ordinary listings keep their local-first behavior.
 responses in the current run, with at least three points spanning twenty minutes
 and a stable reset. A cache replay adds no point. Changes in credentials, scope,
 reset or pace can prevent a number; a successful response does not prove a new
-provider measurement or predict the next burst. At the reported limit, the display prioritizes
-reset information. Restarting watch requires new observations to warm up.
+provider measurement or predict the next burst. An at-limit window with a known
+future reset shows the countdown and local date, weekday, time and UTC offset.
+Restarting watch requires new observations to warm up.
 
 History keeps consumed percentages, client response times and reset information
 with tool/account/window labels for seven days, under private file permissions.

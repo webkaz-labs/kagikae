@@ -1909,6 +1909,9 @@ generation id or persistent identity is added to history or reports.
 ### Watch stream
 
 Human output is a timestamped stream of usage and conditional forecast states.
+Forecast rows use the compact window names from the usage summary. A reached
+window with a future reset shows the remaining time and the local date,
+weekday, time and UTC offset.
 Each account heading also shows a compact saved-credential cell using the listing
 freshness formatter (§ Credential freshness in listings), timed from the snapshot;
 `-` means unknown. The label describes the saved snapshot, not a running session's

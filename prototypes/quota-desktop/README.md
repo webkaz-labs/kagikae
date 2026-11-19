@@ -166,6 +166,8 @@ does not trigger these reads.
 Each reading keeps its original source and observation time. After a reset, its
 percentage remains a neutral previous-period record; current capacity is unknown
 and has no ETA. Expired windows share one compact summary line in the account row.
+The source label's help explains retained readings. The refresh control's help
+also explains the CLI cache policy.
 Select the row for its original source and full observation/reset dates. If a later projection
 loses readings, a separate collapsed **Previous overview** disclosure retains at
 most one in-memory record of names, usage sources, windows and original times.
@@ -532,6 +534,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 枠を選ぶと該当するアカウントの詳細が開きます。「戻る」か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
 同じ時計アイコンでアカウント一覧に戻ります。Escape は、検索欄にフォーカスして検索語が入っている場合は先に検索語を消去します。
 保持した利用枠には元の観測時刻を表示します。アカウントごとの取得状態は行に、一覧全体の更新状態は上部に表示します。
+取得元の表示にポインタを置くと、保持した記録の説明が出ます。再取得ボタンにキーボードでフォーカスすると、CLI のキャッシュ方針も確認できます。
 アカウント詳細は期間ごとに使用率・リセット・予測または取得結果をまとめ、上限到達済みの枠、予測が早い枠の順に表示します。
 
 自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。

@@ -40,7 +40,8 @@ Acceptance checks:
   values awaiting a manual button press. Valid empty inventory is distinct from
   a pending or failed read. Manual CLI readings keep the per-reading local/cache source and
   observation age; watch details distinguish client-response provenance from
-  cache replay or unknown timing.
+  cache replay or unknown timing. Cache and original-reading guidance is
+  available from the overview source label and the refresh control's help.
 - Each window has its own used percentage and reset information. Windows below
   100% have a progress bar; reached-limit windows replace the bar with a labelled
   reset countdown and local weekday/time at the same text size on one line.

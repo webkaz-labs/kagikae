@@ -232,6 +232,8 @@ reset countdown and weekday/time retain priority; an elapsed ETA never changes
 a reading into 100%.
 The clock icon opens **Quota outlook** for the current tool and account search.
 It shows reached windows with their resets and available conditional estimates.
+Select an event to open account details. Back or Escape returns to its event,
+or to the clock if that event has expired or been removed.
 Close the outlook with the clock or Escape. In a filled search field, the first
 Escape clears the query. Press it again to return to the account list.
 
@@ -520,6 +522,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 数値を出しません。応答受信時刻は提供元の測定時刻を保証しません。
 100%では曜日付きのリセット表示を優先し、目安の時間が過ぎても100%へ変更しません。
 時計アイコンの「上限の見通し」では、選択中のツールとアカウント検索の範囲で、到達済みの枠とリセット、数値の目安がある枠を確認できます。
+枠を選ぶと該当するアカウントの詳細が開きます。「戻る」か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
 同じ時計アイコンでアカウント一覧に戻ります。Escape は、検索欄にフォーカスして検索語が入っている場合は先に検索語を消去します。
 保持した利用枠には元の観測時刻を表示します。アカウントごとの取得状態は行に、一覧全体の更新状態は上部に表示します。
 アカウント詳細は期間ごとに使用率・リセット・予測または取得結果をまとめ、上限到達済みの枠、予測が早い枠の順に表示します。

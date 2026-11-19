@@ -58,6 +58,10 @@ Acceptance checks:
   unknown reset. Follow them with eligible conditional estimates from the
   account rows in time order. Returning to the account list preserves its selection and
   scroll. Opening the outlook needs no read or history access.
+  Select an event to open its account details without changing the account list.
+  Back or Escape restores the event if the same period remains visible, or the
+  clock control when it does not. An account or live source that disappears
+  returns to the outlook without substituting another detail.
 - Account rows include compact meters for every available window, with its
   duration and numerical used percentage. The list supports comparison without
   opening each detail. Meters use semantic colors below 80%, from 80% and at

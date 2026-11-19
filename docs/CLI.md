@@ -1904,8 +1904,10 @@ Codex, account header in memory. A missing credential/header, changed request
 scope or disappeared account discards the corresponding live buffer. A renamed
 account starts a new buffer. Matching request fields establish only request-scope
 continuity: they do not prove owner identity or expose a replacement that happens
-between ticks with the same label and request bytes. No request value, hash,
-generation id or persistent identity is added to history or reports.
+between ticks with the same label and request bytes. History stores the
+snapshot capture time as `account_generation` for continuity checks. See
+[DATA-MODEL.md](DATA-MODEL.md#quota-history) for the stored fields. Request
+values, hashes and provider identity claims stay out of history and reports.
 
 ### Watch stream
 
@@ -1967,8 +1969,8 @@ Account `active` then describes the shared active selection, and
 selections; known none is `[]`. These are recorded selections, not running-session
 login evidence. A state read/parse failure yields `selection_state: "unknown"`
 and omits both `global_isolated` and every account's `active`; absence must not be
-interpreted as false or none. Selection metadata, identities, credential-health
-classifications and snapshot capture times are not saved in quota history.
+interpreted as false or none. Selection metadata, identities and credential-health
+classifications are not saved in quota history.
 
 A terminal error uses the standard error-report fields (`schema_version`, `ok`,
 `error_code`, `message`) as one compact JSON line, without `event`, followed by a

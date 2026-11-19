@@ -318,6 +318,15 @@ icon again and choosing Open from its context menu each reopened the panel.
 Choosing Quit from the context menu removed the process and its window. Full
 Tab traversal, VoiceOver and live account changes remain open.
 
+On 2026-11-20, `kae quota history --json` built from `dbc002b` was used to
+assess whether the existing machine history could validate the forecast.
+The read-only aggregation grouped samples by tool, account, window duration
+and ID, and exact reset time. Claude and Codex had observations, but no group
+contained both a below-limit reading and a reached reading. No record carried
+an `account_generation` value. This history cannot establish arrival-time
+accuracy or forecast continuity after a collector restart. No provider request
+was made for this assessment.
+
 On candidate `6f493fd`, an isolated fixture opened the native Management window
 on its settings view and drove collection controls through a MyGo tester. Both
 launches shared a temporary preference directory. The first run stopped the

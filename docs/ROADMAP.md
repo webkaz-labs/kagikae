@@ -151,6 +151,27 @@ timing and unavailable continuity distinct from new client responses. Native
 connection and live-provider validation remain separate from the CLI's fake
 clock/HTTP checks.
 
+### Required — automatic quota credential acquisition
+
+> これって自動でできないと現実的ではないのでは？
+> では忘れないようにロードマップか何かに入れといて必須だねこれは。
+
+Quota observation must not depend on the operator manually rerunning
+`kae add --no-login` whenever a saved access token is no longer usable. The
+collector needs a safe way to find a current credential for each account and
+verify that it belongs to that account before requesting usage. A mismatched or
+ambiguous credential must not be attributed to another account. Decide whether
+the source is the live account store or a verified update to the captured copy;
+do not make the collector log in, switch accounts or refresh a token as a side
+effect. When no safely attributable credential is available, report why and keep
+the reading unavailable.
+
+Acceptance must cover an aged capture with a current matching login becoming
+`sampled` without a manual recapture, a different account's live login remaining
+unavailable, and credential rotation without exposing or persisting token bytes.
+This requirement does not settle whether one live store can serve inactive
+accounts; account-specific source coverage is part of the design work.
+
 Saved-credential expiry visibility during collection follows the existing offline
 classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently
 of usage success. Validate its operational read cost and live-provider behavior

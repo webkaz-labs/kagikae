@@ -212,6 +212,9 @@ The collection policy is recorded in [Approval — native forecast collection po
 The app owns one fixed `kae quota watch --include-local-usage --json` child and consumes its versioned
 snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
 bounded local history and estimation under [kae quota Semantics](../../docs/CLI.md#kae-quota-semantics).
+The watch currently builds requests from captured credentials; removing the
+manual recapture requirement is mandatory work tracked in the
+[roadmap](../../docs/ROADMAP.md#required--automatic-quota-credential-acquisition).
 The desktop does not load history or call
 providers directly. Cache replay and a file timestamp change alone are not new
 response evidence. Client-response provenance does not prove a new internal

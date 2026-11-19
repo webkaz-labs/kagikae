@@ -97,11 +97,16 @@ func currentWindows(a Account, now time.Time) []Window {
 	return out
 }
 
+func readingTooOld(reading *Reading, now time.Time) bool {
+	return reading != nil && !reading.ObservedAt.IsZero() && now.Sub(reading.ObservedAt) >= 10*time.Minute
+}
+
+// A reset still prompts revalidation even if a different window remains current.
 func stale(a Account, now time.Time) bool {
 	if a.Usage == nil {
 		return false
 	}
-	if !a.Usage.ObservedAt.IsZero() && now.Sub(a.Usage.ObservedAt) >= 10*time.Minute {
+	if readingTooOld(a.Usage, now) {
 		return true
 	}
 	for _, w := range a.Usage.Windows {

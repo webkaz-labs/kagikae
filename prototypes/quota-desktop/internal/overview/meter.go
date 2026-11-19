@@ -8,7 +8,17 @@ import (
 )
 
 func (a *App) readingStale(row Account, now time.Time) bool {
-	return stale(row, now) || a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.loading || a.failed || (row.QuotaState != "" && a.quotaStopped())
+	if a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.loading || a.failed || (row.QuotaState != "" && a.quotaStopped()) {
+		return true
+	}
+	if !stale(row, now) {
+		return false
+	}
+	reading := row.Usage
+	// A successful watch sample describes the remaining windows until its own reading ages.
+	freshSample := a.live && a.collectionState == "collecting" && row.QuotaState == "sampled" &&
+		reading != nil && !reading.ObservedAt.IsZero() && !now.Before(reading.ObservedAt) && !readingTooOld(reading, now)
+	return !freshSample || len(currentWindows(row, now)) == 0
 }
 
 // Use the reading's own time. Snapshot publication and client response times

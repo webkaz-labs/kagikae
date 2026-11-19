@@ -134,6 +134,64 @@ func TestPreviousPeriodPresentationAndFixedComparisons(t *testing.T) {
 	}
 }
 
+func TestWatchMixedResetPresentation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		age  time.Duration
+		used float64
+		old  bool
+	}{
+		{"fresh-estimate", time.Minute, 82, false},
+		{"fresh-reached", time.Minute, 100, false},
+		{"aged", 16 * time.Minute, 100, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snapshot, err := decodeQuota(quotaFixture(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			observed := snapshot.ObservedAt
+			short := Window{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: observed.Add(time.Minute)}
+			weekly := Window{ID: "seven_day", Minutes: 10080, Used: tc.used, ResetsAt: observed.Add(48 * time.Hour)}
+			forecast := Forecast{ID: weekly.ID, Minutes: weekly.Minutes, State: "reached", Basis: "client_response", ResetsAt: weekly.ResetsAt}
+			if tc.used < 100 {
+				seconds := int64(3600)
+				forecast.State, forecast.SecondsToLimit = "numeric", &seconds
+			}
+			snapshot.Accounts[0].Usage.Windows = []Window{short, weekly}
+			snapshot.Accounts[0].Forecasts = []Forecast{forecast}
+			a := testApp()
+			a.Japanese = true
+			a.applyQuota(snapshot)
+			a.collectionState = "collecting"
+			if a.overviewNeedsRead(short.ResetsAt.Add(-time.Second)) || !a.overviewNeedsRead(short.ResetsAt) {
+				t.Fatal("reset must continue to trigger foreground revalidation")
+			}
+			a.Now = func() time.Time { return observed.Add(tc.age) }
+			row := a.Accounts[0]
+			a.openDetail(row.key())
+			label := fmt.Sprintf("7d · %.0f%%", tc.used)
+			if tc.old {
+				label = fmt.Sprintf("7d · %s%.0f%%", a.text("previous"), tc.used)
+			}
+			for _, width := range []int{360, 450} {
+				tt := ui.NewTesterWith(a.View, width, 660, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+				writeTestPNG(t, os.Getenv("KAE_PERIOD_FRESHNESS_RENDERS"), fmt.Sprintf("%s-ja-%d", tc.name, width), tt.Image())
+				node, ok := tt.AccessByRole(ui.RoleDisclosure, "claude / main")
+				if !ok || strings.Contains(node.Description, a.text("stale")) != tc.old || !tt.HasText(label) {
+					t.Errorf("%dpx: wrong weekly freshness for %q: %q", width, label, node.Description)
+				}
+				if !tt.HasText("5h · "+a.text("previousReading")+" 100%") || !tt.HasText(short.ResetsAt.Local().Format("2006-01-02 15:04")) {
+					t.Errorf("%dpx: the expired short period lost its recorded reset or historical label", width)
+				}
+				if tt.HasText("上限目安 ~59m") != (tc.used < 100) {
+					t.Errorf("%dpx: wrong weekly conditional estimate", width)
+				}
+			}
+		})
+	}
+}
+
 func TestBaselineProtocolStrictness(t *testing.T) {
 	for _, tc := range []struct {
 		phase, state string

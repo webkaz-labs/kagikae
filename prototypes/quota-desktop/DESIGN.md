@@ -259,8 +259,9 @@ Show currently reached windows first, followed by valid estimates in order of
 remaining time. A shared reading keeps one original observation time.
 Restarting watch requires fresh warmup; saved history is not continuity proof.
 
-Settings shows collection status, cadence/retention and the conditional-pace
-limit, with stop, resume and stop-and-delete actions. Stop requests termination
+Settings shows collection status, cadence and retention alongside the stop,
+resume and stop-and-delete actions. A focusable information control explains the
+conditional-pace limit. Stop requests termination
 and waits for the owned child. Opening the delete confirmation leaves collection
 and history intact until the explicit delete choice. Cancel is the default.
 Delete serializes child exit confirmation before the

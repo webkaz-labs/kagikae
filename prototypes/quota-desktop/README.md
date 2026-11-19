@@ -186,7 +186,8 @@ and [history storage](../../docs/DATA-MODEL.md#quota-history).
 
 Settings provides **Stop automatic collection**, **Resume automatic collection**
 and **Stop and delete quota history**. Settings keeps progress, results and
-preference warnings visible. Stop signals the owned child and waits for exit.
+preference warnings visible. The information control beside **Automatic
+collection** explains what the estimate means. Stop signals the owned child and waits for exit.
 Delete opens a confirmation with Cancel selected by default. Confirmed deletion
 waits for the child to exit before running the fixed
 `kae quota clear --yes --json`, and keeps collection stopped. A failed clear is
@@ -486,7 +487,8 @@ CLIは登録済みのClaude/Codexの認証情報で取得し、キャッシュ�
 保存形式は[履歴の契約](../../docs/DATA-MODEL.md#quota-history)を参照してください。
 
 アプリ設定の「自動計測を停止」は子プロセスへ停止を求め、終了を待ちます。
-計測操作の進行・結果・設定保存の警告は管理画面に表示します。
+計測操作の進行・結果・設定保存の警告は管理画面に表示します。「自動計測」の横にある
+情報ボタンから、上限の目安が成り立つ条件を確認できます。
 「停止して使用率の履歴を削除」では「キャンセル」が初期選択です。削除を選ぶと子プロセスの終了を待ち、
 `kae quota clear --yes --json`を実行して
 計測を停止したままにします。削除失敗は失敗と表示し、一覧用の使用量キャッシュは削除しません。

@@ -113,6 +113,7 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 	}{
 		{"success", "", 200, 1, constants.QuotaSampled, constants.UsageDeliveryRemoteResponse},
 		{"failure", "", 500, 1, constants.QuotaRequestFailed, constants.UsageDeliveryLocalFile},
+		{"rejected", "stale", http.StatusUnauthorized, 1, constants.QuotaRequestFailed, constants.UsageDeliveryLocalFile},
 		{"stale-remote-failure", "stale", 500, 1, constants.QuotaRequestFailed, constants.UsageDeliveryLocalFile},
 		{"fresh-remote", "fresh", 200, 0, constants.QuotaCacheReplay, constants.UsageDeliveryLocalFile},
 		{"recent-failure", "backoff", 200, 0, constants.QuotaCooldown, constants.UsageDeliveryLocalFile},
@@ -167,6 +168,9 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 			row := report.Accounts[0]
 			if err != nil || hits != tc.hits || baselines != 1 || report.Phase != constants.QuotaPhaseComplete || row.State != tc.wantState || row.Usage == nil || row.Usage.Observation.Delivery != tc.delivery {
 				t.Fatalf("report=%+v samples=%v hits=%d err=%v", report, samples, hits, err)
+			}
+			if (row.RequestAuthentication == "rejected") != (tc.status == http.StatusUnauthorized) {
+				t.Fatalf("request authentication = %q for status %d", row.RequestAuthentication, tc.status)
 			}
 			if tc.delivery == constants.UsageDeliveryRemoteResponse {
 				if len(samples) != 1 || row.Usage.Windows[0].UsedPercent != 65 {

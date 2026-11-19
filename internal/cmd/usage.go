@@ -624,7 +624,7 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 			continue
 		}
 		attempted = true
-		reading, got := app.doUsageProbe(ctx, prober, req, now)
+		reading, got, _ := app.doUsageProbe(ctx, prober, req, now)
 		if !got {
 			continue
 		}
@@ -641,20 +641,24 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 	return usageView{}, false, attempted
 }
 
-func (app *App) doUsageProbe(ctx context.Context, prober adapter.UsageProber, req *http.Request, now time.Time) (usagelimit.Reading, bool) {
+func (app *App) doUsageProbe(ctx context.Context, prober adapter.UsageProber, req *http.Request, now time.Time) (reading usagelimit.Reading, ok bool, status int) {
 	if app.usageClient == nil || !usageRequestAllowed(req) {
-		return usagelimit.Reading{}, false
+		return usagelimit.Reading{}, false, 0
 	}
 	resp, err := app.usageClient.Do(req.WithContext(ctx))
 	if err != nil {
-		return usagelimit.Reading{}, false
+		return usagelimit.Reading{}, false, 0
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, usageBodyLimit))
-	if err != nil || resp.StatusCode != http.StatusOK {
-		return usagelimit.Reading{}, false
+	if resp.StatusCode != http.StatusOK {
+		return usagelimit.Reading{}, false, resp.StatusCode
 	}
-	return prober.ParseUsageBody(body, now)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, usageBodyLimit))
+	if err != nil {
+		return usagelimit.Reading{}, false, 0
+	}
+	reading, ok = prober.ParseUsageBody(body, now)
+	return reading, ok, resp.StatusCode
 }
 
 func usageRequestAllowed(req *http.Request) bool {

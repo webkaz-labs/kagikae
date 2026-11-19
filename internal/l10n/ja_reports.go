@@ -47,6 +47,8 @@ var jaReports = map[string]string{
 	"usage pace is unstable":                  "使用率の変化が不安定です",
 	"clock moved backwards":                   "時刻が戻ったため予測できません",
 
+	"saved credential rejected (may be old or revoked)": "保存済みの認証情報が拒否されました（古くなったか無効になった可能性があります）",
+
 	// switch.go, useauto.go, usebare.go, capture.go, env.go, text.go (printResultWarnings).
 	"Would switch profile to %s": "プロファイル %s に切り替える予定です",
 	"%s -> %s (driver: %s)":      "%s -> %s（ドライバー: %s）",

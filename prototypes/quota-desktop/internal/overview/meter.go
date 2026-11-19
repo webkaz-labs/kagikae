@@ -30,6 +30,8 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 	hasReading := row.Usage != nil && len(row.Usage.Windows) > 0
 	var state string
 	switch {
+	case row.RequestAuthentication == quotaRequestAuthRejected:
+		state = a.text("quotaRowAuthRejected")
 	case row.QuotaState == "pending" && !a.failed && !a.loading && (a.collectionState == "starting" || a.collectionState == "collecting"):
 		state = a.text("quotaRowPending")
 	case row.QuotaState == "request_failed":

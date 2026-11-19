@@ -39,6 +39,9 @@ func TestQuotaSavedCredentialContract(t *testing.T) {
 		{name: "null-deadline", fields: `,"credential":"ok","relogin_by":null`, invalid: true},
 		{name: "orphan-deadline", fields: `,"relogin_by":"2026-11-18T00:00:00Z"`, invalid: true},
 		{name: "unexpected-auth-payload", fields: `,"credential":"ok","access_token":"CANARY"`, invalid: true},
+		{name: "unknown-request-authentication", fields: `,"request_authentication":"CANARY"`, invalid: true},
+		{name: "empty-request-authentication", fields: `,"request_authentication":""`, invalid: true},
+		{name: "null-request-authentication", fields: `,"request_authentication":null`, invalid: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			snapshot, err := decodeQuota(quotaAuthFixture(t, tc.fields))
@@ -102,6 +105,35 @@ func TestQuotaSavedCredentialReplacesManualAndWatch(t *testing.T) {
 				t.Fatal("legacy watch inherited earlier authentication")
 			}
 		})
+	}
+}
+
+func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
+	raw := `{"schema_version":1,"event":"snapshot","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"main","state":"credential_changed","request_authentication":"rejected","credential":"stale","relogin_by":"2026-11-16T00:00:00Z","forecasts":[]}]}`
+	snapshot, err := decodeQuota([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testApp()
+	a.applyQuota(snapshot)
+	row := a.Accounts[0]
+	if row.QuotaState != "credential_changed" || row.RequestAuthentication != "rejected" || row.Credential != "stale" || row.ReloginBy.Format(time.RFC3339) != "2026-11-16T00:00:00Z" || row.Usage != nil {
+		t.Fatalf("saved credential or rejection lost: %+v", row)
+	}
+	for i, want := range []string{"Saved credential rejected", "保存済みの認証情報が拒否されました"} {
+		a.Japanese = i == 1
+		view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
+		if !view.HasText(want) {
+			t.Fatalf("missing account update %q", want)
+		}
+	}
+	next, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.applyQuota(next)
+	if got := a.Accounts[0].RequestAuthentication; got != "" {
+		t.Fatalf("next snapshot retained a rejection: %q", got)
 	}
 }
 

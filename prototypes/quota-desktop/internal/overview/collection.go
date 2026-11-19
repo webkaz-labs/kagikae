@@ -32,15 +32,19 @@ type isolatedSelection struct {
 	Account string `json:"account"`
 	Home    string `json:"home"`
 }
+
+const quotaRequestAuthRejected = "rejected"
+
 type quotaAccount struct {
-	Tool       string     `json:"tool"`
-	Name       string     `json:"account"`
-	Active     *bool      `json:"active,omitempty"`
-	Credential string     `json:"credential,omitempty"`
-	ReloginBy  time.Time  `json:"relogin_by,omitzero"`
-	State      string     `json:"state"`
-	Usage      *Reading   `json:"usage,omitempty"`
-	Forecasts  []Forecast `json:"forecasts"`
+	Tool                  string     `json:"tool"`
+	Name                  string     `json:"account"`
+	Active                *bool      `json:"active,omitempty"`
+	Credential            string     `json:"credential,omitempty"`
+	ReloginBy             time.Time  `json:"relogin_by,omitzero"`
+	State                 string     `json:"state"`
+	RequestAuthentication string     `json:"request_authentication,omitempty"`
+	Usage                 *Reading   `json:"usage,omitempty"`
+	Forecasts             []Forecast `json:"forecasts"`
 }
 type quotaSnapshot struct {
 	Phase          string               `json:"phase,omitempty"`
@@ -68,9 +72,10 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 	// usage percentage rather than decoding a missing value as zero.
 	var required struct {
 		Accounts []struct {
-			Credential json.RawMessage `json:"credential"`
-			ReloginBy  json.RawMessage `json:"relogin_by"`
-			Usage      *struct {
+			Credential            json.RawMessage `json:"credential"`
+			ReloginBy             json.RawMessage `json:"relogin_by"`
+			RequestAuthentication json.RawMessage `json:"request_authentication"`
+			Usage                 *struct {
 				Windows []struct {
 					Used *float64 `json:"used_percent"`
 				} `json:"windows"`
@@ -83,6 +88,9 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 	for i, account := range required.Accounts {
 		decoded := v.Accounts[i]
 		if len(account.Credential) > 0 && !slices.Contains([]string{"ok", "expiring", "stale"}, decoded.Credential) || len(account.ReloginBy) > 0 && (decoded.ReloginBy.IsZero() || decoded.Credential == "") {
+			return quotaSnapshot{}, errRead
+		}
+		if len(account.RequestAuthentication) > 0 && decoded.RequestAuthentication != quotaRequestAuthRejected {
 			return quotaSnapshot{}, errRead
 		}
 		if account.Usage != nil {

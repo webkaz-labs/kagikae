@@ -18,6 +18,7 @@ var messages = map[string][2]string{
 
 	"quotaRowPending":                    {"Update pending", "取得待ち"},
 	"quotaRowFailed":                     {"Last request failed", "前回の取得に失敗"},
+	"quotaRowAuthRejected":               {"Saved credential rejected", "保存済みの認証情報が拒否されました"},
 	"quotaRowUnavailable":                {"Automatic update unavailable", "自動取得できず"},
 	"quotaRowReplay":                     {"No new provider response", "新しい応答なし"},
 	"quotaRowReadingTime":                {"Recorded", "記録"},

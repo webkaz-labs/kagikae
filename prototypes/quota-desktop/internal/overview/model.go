@@ -22,17 +22,18 @@ type Reading struct {
 	Windows     []Window     `json:"windows"`
 }
 type Account struct {
-	Tool            string     `json:"tool"`
-	Forecasts       []Forecast `json:"-"`
-	QuotaState      string     `json:"-"`
-	QuotaObservedAt time.Time  `json:"-"`
-	IsolatedAccount string     `json:"-"`
-	GlobalMode      string     `json:"-"`
-	Name            string     `json:"account"`
-	Active          bool       `json:"active"`
-	Credential      string     `json:"credential"`
-	ReloginBy       time.Time  `json:"relogin_by"`
-	Usage           *Reading   `json:"usage"`
+	Tool                  string     `json:"tool"`
+	Forecasts             []Forecast `json:"-"`
+	QuotaState            string     `json:"-"`
+	RequestAuthentication string     `json:"-"`
+	QuotaObservedAt       time.Time  `json:"-"`
+	IsolatedAccount       string     `json:"-"`
+	GlobalMode            string     `json:"-"`
+	Name                  string     `json:"account"`
+	Active                bool       `json:"active"`
+	Credential            string     `json:"credential"`
+	ReloginBy             time.Time  `json:"relogin_by"`
+	Usage                 *Reading   `json:"usage"`
 }
 
 func (a Account) key() string { return a.Tool + "/" + a.Name }

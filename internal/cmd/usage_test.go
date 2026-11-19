@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -377,8 +378,37 @@ func TestUsageProbeRefusesAForeignHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+canary)
-	if _, ok := app.doUsageProbe(context.Background(), claude.Claude{}, req, app.Now()); ok {
+	if _, ok, status := app.doUsageProbe(context.Background(), claude.Claude{}, req, app.Now()); ok || status != 0 {
 		t.Fatal("foreign host was accepted")
+	}
+}
+
+func TestUsageProbeKeepsHTTPStatusWhenErrorBodyCannotBeRead(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusOK} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			app := testApp(t, nil)
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: status,
+					Body:       io.NopCloser(failingReader{err: errors.New("body read failed")}),
+					Header:     make(http.Header),
+				}, nil
+			})}
+			req, err := http.NewRequest(http.MethodGet, "https://api.anthropic.com/api/oauth/usage", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, ok, gotStatus := app.doUsageProbe(context.Background(), claude.Claude{}, req, app.Now())
+			if ok {
+				t.Fatal("unreadable response body was accepted")
+			}
+			if status == http.StatusUnauthorized && gotStatus != http.StatusUnauthorized {
+				t.Fatalf("HTTP 401 status lost after body read failure: got %d", gotStatus)
+			}
+			if status != http.StatusUnauthorized && gotStatus == http.StatusUnauthorized {
+				t.Fatalf("doUsageProbe() = ok %v, status %d; response status %d", ok, gotStatus, status)
+			}
+		})
 	}
 }
 
@@ -397,7 +427,7 @@ func TestCodexUsageProbeAnchorsRelativeResetToAppClock(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := app.Now()
-	reading, ok := app.doUsageProbe(context.Background(), codex.Codex{}, req, now)
+	reading, ok, _ := app.doUsageProbe(context.Background(), codex.Codex{}, req, now)
 	if !ok || len(reading.Windows) != 1 {
 		t.Fatalf("reading = %+v, ok = %v", reading, ok)
 	}

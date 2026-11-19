@@ -66,7 +66,12 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	a.invalidateSwitchPreview()
 	rows := make([]Account, 0, len(snapshot.Accounts))
 	for _, source := range snapshot.Accounts {
-		row := Account{Tool: source.Tool, Name: source.Name, Credential: source.Credential, ReloginBy: source.ReloginBy, Usage: source.Usage, Forecasts: source.Forecasts, QuotaState: source.State, QuotaObservedAt: snapshot.ObservedAt, GlobalMode: "unknown"}
+		row := Account{
+			Tool: source.Tool, Name: source.Name, GlobalMode: "unknown",
+			Credential: source.Credential, ReloginBy: source.ReloginBy,
+			Usage: source.Usage, Forecasts: source.Forecasts,
+			QuotaState: source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
+		}
 		if snapshot.SelectionState == "known" {
 			row.Active = source.Active != nil && *source.Active
 			row.GlobalMode = "shared"
@@ -242,6 +247,9 @@ func (a *App) activeLabel(row Account) string {
 }
 
 func (a *App) forecastUnavailableReason(row Account, w Window) string {
+	if row.RequestAuthentication == quotaRequestAuthRejected {
+		return a.text("quotaRowAuthRejected")
+	}
 	switch row.QuotaState {
 	case "unavailable":
 		return a.text("quotaRowUnavailable")

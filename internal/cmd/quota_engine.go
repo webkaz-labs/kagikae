@@ -24,14 +24,15 @@ type quotaSnapshot struct {
 }
 
 type quotaAccount struct {
-	Tool       string                `json:"tool"`
-	Account    string                `json:"account"`
-	Active     *bool                 `json:"active,omitempty"`
-	Credential string                `json:"credential,omitempty"`
-	ReloginBy  string                `json:"relogin_by,omitempty"`
-	State      string                `json:"state"`
-	Usage      *usageJSON            `json:"usage,omitempty"`
-	Forecasts  []usagelimit.Forecast `json:"forecasts"`
+	Tool                  string                `json:"tool"`
+	Account               string                `json:"account"`
+	Active                *bool                 `json:"active,omitempty"`
+	Credential            string                `json:"credential,omitempty"`
+	ReloginBy             string                `json:"relogin_by,omitempty"`
+	State                 string                `json:"state"`
+	RequestAuthentication string                `json:"request_authentication,omitempty"`
+	Usage                 *usageJSON            `json:"usage,omitempty"`
+	Forecasts             []usagelimit.Forecast `json:"forecasts"`
 }
 
 // quotaRequestScope retains only the request fields needed for continuity.
@@ -202,9 +203,12 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			row.State = constants.QuotaCooldown
 		default:
 			c.attempts[key] = now
-			reading, ok := c.app.doUsageProbe(ctx, prober, req, now)
+			reading, ok, status := c.app.doUsageProbe(ctx, prober, req, now)
 			if err := ctx.Err(); err != nil {
 				return report, nil, err
+			}
+			if status == http.StatusUnauthorized {
+				row.RequestAuthentication = constants.QuotaRequestAuthRejected
 			}
 			completed := c.app.Now().UTC()
 			if completed.Before(now) {
@@ -235,7 +239,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			view = fallback[key]
 		}
 		row.Usage = view.report()
-		if !displayProjection && len(row.Forecasts) == 0 {
+		if !displayProjection && row.RequestAuthentication == "" && len(row.Forecasts) == 0 {
 			for _, w := range usagelimit.Normalize(view.Windows) {
 				f := usagelimit.Estimate(series.windows[quotaWindowKey{w.ID, w.Minutes}], c.app.Now().UTC())
 				f.ID, f.Minutes = w.ID, w.Minutes

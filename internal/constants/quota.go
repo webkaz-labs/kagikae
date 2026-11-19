@@ -12,6 +12,7 @@ const (
 	QuotaCacheReplay               = "cache_replay"
 	QuotaUnavailable               = "unavailable"
 	QuotaRequestFailed             = "request_failed"
+	QuotaRequestAuthRejected       = "rejected"
 	QuotaCredentialChanged         = "credential_changed"
 	ForecastNumeric                = "numeric"
 	ForecastReached                = "reached"

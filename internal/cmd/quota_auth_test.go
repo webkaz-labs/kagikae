@@ -19,16 +19,17 @@ import (
 
 func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 	for _, tc := range []struct {
-		name, tool, state, credential                   string
-		payload                                         func(time.Time) string
-		cached, cooldown, failed, missing, backendError bool
-		reads, requests                                 int
-		deadline                                        bool
+		name, tool, state, credential           string
+		payload                                 func(time.Time) string
+		cached, cooldown, missing, backendError bool
+		status, reads, requests                 int
+		deadline                                bool
 	}{
 		{name: "sampled", state: constants.QuotaSampled, credential: constants.CredentialExpiring, reads: 1, requests: 1, deadline: true},
 		{name: "cache replay", state: constants.QuotaCacheReplay, credential: constants.CredentialExpiring, cached: true, reads: 1, deadline: true},
 		{name: "cooldown", state: constants.QuotaCooldown, credential: constants.CredentialExpiring, cooldown: true, reads: 1, deadline: true},
-		{name: "request failure", state: constants.QuotaRequestFailed, credential: constants.CredentialExpiring, failed: true, reads: 1, requests: 1, deadline: true},
+		{name: "HTTP 401", state: constants.QuotaRequestFailed, credential: constants.CredentialExpiring, status: http.StatusUnauthorized, reads: 1, requests: 1, deadline: true},
+		{name: "HTTP 403", state: constants.QuotaRequestFailed, credential: constants.CredentialExpiring, status: http.StatusForbidden, reads: 1, requests: 1, deadline: true},
 		{name: "expired access known refresh expiry", state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
 		{name: "stale marker no deadline", state: constants.QuotaUnavailable, credential: constants.CredentialStale, payload: func(time.Time) string { return `{"expiresAt":0,"accessToken":"","refreshToken":""}` }, reads: 1},
 		{name: "Codex unpublished refresh expiry", tool: constants.ToolCodex, state: constants.QuotaSampled, payload: func(now time.Time) string {
@@ -85,11 +86,15 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 				if req.Method != http.MethodGet || !usageRequestAllowed(req) {
 					t.Fatal("saved credential observation changed GET boundary")
 				}
-				status := http.StatusOK
-				if tc.failed {
-					status = http.StatusUnauthorized
+				status := tc.status
+				if status == 0 {
+					status = http.StatusOK
 				}
-				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(quotaResponse(tool, 10, now.Add(5*time.Hour), false)))}, nil
+				body := quotaResponse(tool, 10, now.Add(5*time.Hour), false)
+				if status != http.StatusOK {
+					body = strings.TrimSuffix(body, "}") + `,"message":"PRIVATE-RESPONSE-BODY"}`
+				}
+				return &http.Response{StatusCode: status, Header: http.Header{"X-Private": []string{"PRIVATE-RESPONSE-HEADER"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
 			start := time.Now()
 			report, samples, err := newQuotaCollector(app).tick(t.Context())
@@ -108,6 +113,9 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 			var fields map[string]json.RawMessage
 			if err := json.Unmarshal(encoded, &fields); err != nil {
 				t.Fatal(err)
+			}
+			if got := string(fields["request_authentication"]); tc.status == http.StatusUnauthorized && got != `"rejected"` || tc.status != http.StatusUnauthorized && got != "" {
+				t.Errorf("request_authentication = %q for HTTP status %d", got, tc.status)
 			}
 			var credential, deadline string
 			if raw, ok := fields["credential"]; ok {
@@ -149,15 +157,30 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 			if err != nil && !os.IsNotExist(err) {
 				t.Fatal(err)
 			}
+			if tc.status != 0 {
+				stored, _ := loadUsageCache(app.Paths.UsageCacheFile())
+				entry, found := stored.byAccount(tool, "main")
+				if row.Usage != nil || len(row.Forecasts) != 0 || len(samples) != 0 || !found || len(entry.Windows) != 0 || entry.ProbedAt == nil || !entry.ProbedAt.Equal(now) {
+					t.Fatal("failed response became a reading or lost its cooldown")
+				}
+				next, _, err := newQuotaCollector(app).tick(t.Context())
+				if err != nil || len(next.Accounts) != 1 || next.Accounts[0].State != constants.QuotaCooldown || hits != tc.requests {
+					t.Fatalf("failed probe retried within cooldown after restart: hits=%d err=%v", hits, err)
+				}
+				nextJSON, err := json.Marshal(next)
+				if err != nil || strings.Contains(string(nextJSON), `"request_authentication"`) {
+					t.Fatalf("cooldown retained request authentication: %s err=%v", nextJSON, err)
+				}
+			}
 			for _, disk := range []string{string(history), string(cache)} {
-				for _, field := range []string{`"credential"`, `"relogin_by"`} {
+				for _, field := range []string{`"credential"`, `"relogin_by"`, `"request_authentication"`} {
 					if strings.Contains(disk, field) {
 						t.Errorf("stream-only field persisted: %s", field)
 					}
 				}
 			}
 			for _, output := range []string{string(encoded), string(history), string(cache)} {
-				for _, canary := range []string{quotaTokenCanary, quotaIdentityCanary, "Authorization", "secret_ref", app.Env.Home} {
+				for _, canary := range []string{quotaTokenCanary, quotaIdentityCanary, "PRIVATE-RESPONSE-BODY", "PRIVATE-RESPONSE-HEADER", "https://api.anthropic.com", "Authorization", "secret_ref", app.Env.Home} {
 					if strings.Contains(output, canary) {
 						t.Errorf("saved credential observation leaked %q", canary)
 					}
@@ -177,18 +200,23 @@ func TestQuotaCollectorSavedCredentialChangesBetweenTicks(t *testing.T) {
 	mem := secrettest.NewMem()
 	counter := &countingBackend{Backend: mem, gets: map[string]int{}}
 	app.backendForTest = counter
-	hits := 0
+	hits, status := 0, http.StatusOK
 	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		hits++
-		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolClaude, 10, start.Add(5*time.Hour), false)))}, nil
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolClaude, 10, start.Add(5*time.Hour), false)))}, nil
 	})}
 	collector := newQuotaCollector(app)
-	for i, tc := range []struct{ payload, credential, deadline, state string }{
-		{endOfLifeClaudeCred(start, 3*24*time.Hour, quotaTokenCanary), constants.CredentialExpiring, start.Add(3 * 24 * time.Hour).Format(time.RFC3339), constants.QuotaSampled},
-		{endOfLifeClaudeCred(start, 30*24*time.Hour, quotaTokenCanary+"-rotated"), constants.CredentialOK, start.Add(30 * 24 * time.Hour).Format(time.RFC3339), constants.QuotaCredentialChanged},
-		{fmt.Sprintf(`{"accessToken":%q,"refreshToken":%q,"expiresAt":%d}`, quotaTokenCanary+"-rotated", quotaTokenCanary, start.Add(30*24*time.Hour).UnixMilli()), "", "", constants.QuotaCacheReplay},
+	for i, tc := range []struct {
+		minute, requests, status             int
+		payload, credential, deadline, state string
+	}{
+		{0, 1, http.StatusOK, endOfLifeClaudeCred(start, 3*24*time.Hour, quotaTokenCanary), constants.CredentialExpiring, start.Add(3 * 24 * time.Hour).Format(time.RFC3339), constants.QuotaSampled},
+		{1, 1, http.StatusOK, endOfLifeClaudeCred(start, 30*24*time.Hour, quotaTokenCanary+"-rotated"), constants.CredentialOK, start.Add(30 * 24 * time.Hour).Format(time.RFC3339), constants.QuotaCredentialChanged},
+		{2, 1, http.StatusOK, fmt.Sprintf(`{"accessToken":%q,"refreshToken":%q,"expiresAt":%d}`, quotaTokenCanary+"-rotated", quotaTokenCanary, start.Add(30*24*time.Hour).UnixMilli()), "", "", constants.QuotaCacheReplay},
+		{10, 2, http.StatusUnauthorized, endOfLifeClaudeCred(start, 30*24*time.Hour, quotaTokenCanary+"-rotated-again"), constants.CredentialOK, start.Add(30 * 24 * time.Hour).Format(time.RFC3339), constants.QuotaCredentialChanged},
 	} {
-		clock = start.Add(time.Duration(i) * time.Minute)
+		clock = start.Add(time.Duration(tc.minute) * time.Minute)
+		status = tc.status
 		mem.Values[ref] = []byte(tc.payload)
 		counter.reset()
 		report, samples, err := collector.tick(t.Context())
@@ -205,11 +233,17 @@ func TestQuotaCollectorSavedCredentialChangesBetweenTicks(t *testing.T) {
 		}
 		credential, _ := fields["credential"].(string)
 		deadline, _ := fields["relogin_by"].(string)
-		if credential != tc.credential || deadline != tc.deadline || report.Accounts[0].State != tc.state || counter.gets[ref] != 1 || hits != 1 {
+		if credential != tc.credential || deadline != tc.deadline || report.Accounts[0].State != tc.state || counter.gets[ref] != 1 || hits != tc.requests {
 			t.Errorf("tick %d credential=%q deadline=%q state=%s reads=%d requests=%d", i, credential, deadline, report.Accounts[0].State, counter.gets[ref], hits)
 		}
 		if i > 0 && len(samples) != 0 {
-			t.Errorf("tick %d added a cache replay sample", i)
+			t.Errorf("tick %d added a sample without a successful request", i)
+		}
+		if tc.status == http.StatusUnauthorized {
+			row := report.Accounts[0]
+			if fields["request_authentication"] != "rejected" || len(row.Forecasts) != 0 || row.Usage == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay {
+				t.Fatalf("rejection lost or changed the provenance of the prior reading: %+v", row)
+			}
 		}
 	}
 }

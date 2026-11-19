@@ -182,17 +182,18 @@ not a claim that the saved credential's offline expiry metadata changed.
 This requirement does not settle whether one live store can serve inactive
 accounts; account-specific source coverage is part of the design work.
 
-For Codex, evaluate passive readings from an already running App Server's
-[`account/rateLimits/updated` notification](https://learn.chatgpt.com/docs/app-server#api-overview-1)
-before adding another token-based request. Establish whether the notification
-reaches the intended connection. The installed notification schema supplies no
-account or workspace identifier, so account attribution requires independently
-verified identity for the connection and a way to detect identity changes.
-See [ACCEPTANCE.md](ACCEPTANCE.md#codex-quota-notification-schema-preflight) for
-the schema evidence and its limits. The documented `account/rateLimits/read`
-request can trigger credential renewal on the tested build (see the resident
-process acceptance in [ACCEPTANCE.md](ACCEPTANCE.md)). A request with that effect
-does not meet the collector's read-only requirement.
+Codex's [`account/rateLimits/updated` notification](https://learn.chatgpt.com/docs/app-server#api-overview-1)
+reached the subscribed thread clients in the
+[isolated delivery trial](ACCEPTANCE.md#codex-quota-notification-schema-preflight).
+Initialization, `thread/loaded/list` and `thread/read` did not subscribe the observer.
+`thread/resume` delivered turn activity alongside quota updates and falls
+outside [existing session observation](SECURITY.md#existing-codex-session-observation).
+An already subscribed client remains a candidate if it can supply an
+independently verified account identity and detect identity changes. The
+notification schema contains no account or workspace identifier. The documented
+`account/rateLimits/read` request can trigger renewal on the build in the
+[resident process acceptance](ACCEPTANCE.md#codex-resident-processes--local-acceptance-2026-10-06).
+That effect exceeds the collector's read-only scope.
 
 Saved-credential expiry visibility during collection follows the existing offline
 classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently

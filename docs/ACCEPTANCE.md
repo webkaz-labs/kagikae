@@ -334,9 +334,30 @@ from installed Codex CLI 0.169.0 generated the V2
 `AccountRateLimitsUpdatedNotification` schema. The notification requires
 `rateLimits`. Its snapshot has quota and plan fields. Its window schema has
 `usedPercent`, `windowDurationMins`, and `resetsAt`. The notification, snapshot,
-and window declare no account or workspace identifier. This preflight generated
-schemas without connecting to an App Server. Notification delivery and the
-connection's identity remain to be verified.
+and window declare no account or workspace identifier. Schema generation opened
+no App Server connection.
+
+On 2026-11-20, a disposable Codex 0.169.0 App Server with no account login ran
+two turns against a loopback model fixture. The fixture reported 37% and 54%
+usage in that order through Responses headers. A separate loopback proxy recorded
+and refused outbound attempts. The trial used a temporary home and
+repeated the scenario over loopback WebSocket and a custom Unix socket.
+Both transports produced the same results:
+
+| Client | Usage notifications |
+|---|---|
+| Started and ran the thread | 37%, 54% |
+| Initialized, then resumed that thread after the first turn | 54% |
+| Initialized, listed loaded threads and read metadata for that thread | None |
+| Connected without initialization | None |
+| Resumed the thread and opted out of `account/rateLimits/updated` | None |
+
+The resumed connection also received the second turn's item and completion
+events. The opted-out client received the completion event, confirming it
+participated in the second turn's notification stream. These results cover
+synthetic model-response notifications on a new fixture server. They establish
+neither real-daemon behavior after connecting nor account identity across
+login changes. The clients sent no auth API or quota request.
 
 On candidate `6f493fd`, an isolated fixture opened the native Management window
 on its settings view and drove collection controls through a MyGo tester. Both

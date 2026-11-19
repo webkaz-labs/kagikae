@@ -222,7 +222,7 @@ provider measurement or a running session's authentication.
 When an account has `request_authentication: "rejected"`, show a compact
 rejection indicator beside its independent saved-credential freshness status.
 The field's contract and collection side effects are defined by
-[kae quota Semantics](../../docs/CLI.md#kae-quota-semantics).
+[the watch stream contract](../../docs/CLI.md#watch-stream).
 
 Startup receives the CLI's saved-reading baseline without a manual action, then
 its single provider-probing pipeline. Opening the overview or returning focus

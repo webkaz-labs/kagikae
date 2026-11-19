@@ -510,3 +510,43 @@ func TestShortcutStatusInAppSettings(t *testing.T) {
 		t.Fatal("shortcut status triggered a read")
 	}
 }
+
+func TestProjectPathContextualHelp(t *testing.T) {
+	for _, width := range []int{360, 560} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			a, calls := managementNavigationFixture(t)
+			a.Japanese = true
+			tt := ui.NewTesterWith(a.ManagementView, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+			read, _ := tt.Access(a.text("readManagement"))
+			hint := a.text("projectHint")
+			t.Logf("read button y=%.0f; hint visible=%v", read.Bounds.Y, tt.HasText(hint))
+			if tt.HasText(hint) || tt.HasText(a.text("readOnlyLimits")) {
+				t.Fatal("Project displays contextual instructions or unrelated feature limits before interaction")
+			}
+			field, found := tt.AccessByRole(ui.RoleTextField, a.text("project"))
+			if !found || field.Description != hint {
+				t.Fatal("project input does not expose its help to assistive technology", field)
+			}
+			tt.Move(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+			tt.Advance(time.Second)
+			if !tt.HasText(hint) {
+				t.Fatal("pointer hover did not reveal path help")
+			}
+			tt.Move(0, 0)
+			tt.Advance(time.Second)
+			for i := 0; i < 12 && !tt.Focused(a.text("project")); i++ {
+				tt.Key(0, ui.KeyTab)
+			}
+			tt.Frame()
+			tip, ok := tt.Find(hint)
+			if !tt.Focused(a.text("project")) || !ok || tip.X < 0 || tip.X+tip.W > float32(width)+1 {
+				t.Fatal("keyboard focus did not reveal the path instructions within the window", tip)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if tt.HasText(hint) || !tt.Focused(a.text("project")) || calls.Load() != 0 {
+				t.Fatal("dismissing path help moved focus or read management data")
+			}
+		})
+	}
+}

@@ -253,9 +253,11 @@ func (a *App) managementProjectView(c *ui.Context) {
 			ui.Text(c, a.text("managementTool")+": "+tool).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		}
 		if a.managementIsCLI() {
-			ui.Text(c, a.text("projectHint")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			project := a.Project
-			ui.TextInput(c.Key("project-path"), &project).FocusBind(&a.managementFocusTarget, "project").Label(a.text("project")).Placeholder("/code/side-project").FillWidth().OnChange(func() { a.setProject(project) })
+			ui.Field(c, a.text("project"), func() {
+				ui.TextInput(c.Key("project-path"), &project).FocusBind(&a.managementFocusTarget, "project").
+					Placeholder("/code/side-project").Tooltip(a.text("projectHint")).FillWidth().OnChange(func() { a.setProject(project) })
+			}).FillWidth()
 			if a.Project != "" && !absolutePath(a.Project) {
 				ui.Text(c, a.text("pathInvalid")).TextColor(t.Warning)
 			}
@@ -278,7 +280,6 @@ func (a *App) managementProjectView(c *ui.Context) {
 	result := a.management
 	if result == nil {
 		ui.Text(c, a.text("notRead")).TextColor(t.TextMuted)
-		ui.Text(c, a.text("readOnlyLimits")).FontSize(t.Rem(.85))
 		return
 	}
 	a.managementInventoryContext(c, result)
@@ -347,7 +348,6 @@ func (a *App) managementProjectView(c *ui.Context) {
 			ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
 		}
 	}
-	ui.Text(c, a.text("readOnlyLimits")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 }
 
 func (a *App) managementBindingToggle(c *ui.Context, label string, open *bool) {

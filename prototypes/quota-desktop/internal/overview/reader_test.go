@@ -288,7 +288,7 @@ func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
 	if err := tt.Click(fmt.Sprintf(a.text("projectBindingsCount"), len(a.management.Pins))); err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{a.text("partial"), filepath.Join(root, "recorded-store"), a.text("storeUninspected"), a.text("readOnlyLimits")} {
+	for _, text := range []string{a.text("partial"), filepath.Join(root, "recorded-store"), a.text("storeUninspected")} {
 		if !tt.HasText(text) {
 			t.Fatalf("live management omitted %q", text)
 		}
@@ -300,8 +300,8 @@ func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
 		}
 	}
 	openManagementTab(t, tt, a, "managementApp")
-	if !tt.HasText(filepath.Join(root, "config-directory")) {
-		t.Fatal("app location omitted configuration directory")
+	if !tt.HasText(filepath.Join(root, "config-directory")) || !tt.HasText(a.text("readOnlyLimits")) {
+		t.Fatal("app omitted its configuration directory or feature limits")
 	}
 	openManagementTab(t, tt, a, "managementTool")
 	a.setProject(filepath.Join(root, "second"))

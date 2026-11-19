@@ -55,10 +55,9 @@ management action.
 The arrow beside each account name indicates whether its details are open. Select
 a row to see the source, reading age, and any stale label together. Select it again
 or use Back or Escape to collapse the details and restore the selected account.
-When a reading is retained, the row can show its original time alongside the
-account's update outcome. The overview header reports the overall refresh.
-Account details group each window's usage, reset and estimate or update outcome.
-Current limits appear first, followed by the windows with the soonest estimates.
+The overview header reports the overall refresh. Account details group usage and
+reset by window. [CLI connection and collection](#cli-connection-and-collection)
+describes the update and estimate information available in each mode.
 As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
 Eligible live rows also have a separate
@@ -249,7 +248,8 @@ assumptions and recorded response time. An unavailable reason remains beside its
 period. With focus on the expanded disclosure, Escape closes it first.
 The clock icon opens **Quota outlook** for the current tool and account search.
 The default mode shows reached windows with their resets and available conditional
-estimates. The local-only mode explains estimate availability in this view.
+estimates. With matching accounts, the local-only outlook explains estimate
+availability. Empty and failed reads retain their own messages.
 Select an event to open account details. Back or Escape returns to its event,
 or to the clock if that event has expired or been removed.
 Close the outlook with the clock or Escape. In a filled search field, the first
@@ -362,8 +362,9 @@ Apply pauses the app-owned watch, waits for child exit, then invokes the CLI.
 The saved collection preference stays unchanged. Reads, source changes, collection
 controls and further switch requests are blocked through that drain and execution.
 Late readings from the old generation are discarded. After any terminal outcome,
-collection resumes once if enabled and the app remains open, with fresh forecast
-warmup. Independently started watchers are not controlled.
+collection resumes once in the selected mode if enabled and the app remains open.
+The default mode can resume an eligible forecast chain from history.
+Independently started watchers are outside this scope.
 
 Apply runs once at a time and survives closing/hiding a view or changing the
 inspected account. Switching to Demo is disabled while it runs. Ordinary Quit
@@ -379,10 +380,9 @@ every session changed. The running operation and its results retain their origin
 even when another account is inspected.
 Selection, global mode and authentication become unknown; usage stays stale
 without a numerical estimate until a new observation. Watch confirms selection
-and mode and can supply saved authentication; **Read CLI** uses the same saved
-credential classification. Fake tests and
-synthetic renders do not verify real-account
-switching or restarts.
+and mode. The default watch and **Read CLI** can provide the saved-credential
+classification. Tests and synthetic renders use fixture accounts for switching
+and restarts.
 
 Offline visual inspection uses only synthetic data:
 
@@ -431,7 +431,7 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 パネルとメニューバーにはkagikaeの切り替えマークを使います。
 アカウント名の横の矢印が詳細の開閉を示します。行を選ぶと、取得元・記録の経過・古い記録の表示を
-まとめて確認でき、予測の条件も読めます。同じ行を再選択するか、「戻る」または Escape で閉じます。
+まとめて確認できます。通常モードでは予測の条件も表示します。同じ行を再選択するか、「戻る」または Escape で閉じます。
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
 残る場合は、その行を目印にスクロール位置を保ちます。
 実データの対象行には別の「切替」操作があり、同じパネル内で計画確認と実行ができます。
@@ -638,7 +638,8 @@ Claude は CLI による再起動の対象外であることを示し、常に `
 実行前に、このアプリの計測だけを一時停止し、子プロセスの終了を確認します。
 保存済みの計測設定は変えません。停止待ちと実行中は情報取得・デモへの切替・計測の操作・
 新たな計画や実行を無効にし、古い世代の結果は捨てます。成功・失敗・結果不明のいずれでも、
-計測が有効でアプリが開いていれば一度だけ再開し、予測のための観測を新しく集めます。
+計測が有効でアプリが開いていれば、選択中のモードで一度だけ再開します。
+通常モードの予測は条件を満たす履歴を引き継げます。
 別に起動した計測は操作しません。
 
 切替は同時に一件だけ実行します。画面を閉じたり隠したり、別のアカウントを参照しても
@@ -653,7 +654,8 @@ Claude は CLI による再起動の対象外であることを示し、常に `
 CLI が報告した適用の成功を取り消すものではなく、成功も全セッションの切替を示しません。
 別のアカウントを参照しても、実行中の表示と結果は元の対象・方針を保持します。選択・全体のモード・保存済み認証は不明に戻し、
 新しい観測までは使用率を古い記録として残し、数値の予測は隠します。
-計測結果は選択とモードを確認し、保存済み認証は「CLI から取得」で再確認します。架空データのテストや画像出力は、実アカウントの切替や
+計測結果は選択とモードを確認します。保存済み認証の分類は、通常モードの計測結果または
+「CLI から取得」で確認できます。架空データのテストや画像出力は、実アカウントの切替や
 再起動を検証したものではありません。
 
 ## Fictional activity preview

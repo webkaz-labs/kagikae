@@ -39,9 +39,10 @@ Acceptance checks:
   A CLI-connected startup has empty pending/stopped/failed states, never demo
   values awaiting a manual button press. Valid empty inventory is distinct from
   a pending or failed read. Manual CLI readings keep the per-reading local/cache source and
-  observation age; watch details distinguish client-response provenance from
-  cache replay or unknown timing. Cache and original-reading guidance is
-  available from the overview source label and the refresh control's help.
+  observation age. Default-mode watch details distinguish client-response
+  provenance from cache replay or unknown timing. The refresh control explains
+  the selected mode's read path. The default source label explains retained
+  readings.
 - Each window has its own used percentage and reset information. Windows below
   100% have a progress bar; reached-limit windows replace the bar with a labelled
   reset countdown and local weekday/time at the same text size on one line.
@@ -54,8 +55,8 @@ Acceptance checks:
   Values are never summed or used to rank accounts. Unknown window lengths use
   their supplied duration. No reading is an explicit unknown state.
 - The clock control opens an optional quota outlook within the current tool
-  and account-name filter. Show reached windows from fresh watch readings
-  with client-response provenance in reset-time order, including a labelled
+  and account-name filter. In the default mode, show reached windows from fresh
+  watch readings with client-response provenance in reset-time order, including a labelled
   unknown reset. Follow them with eligible conditional estimates from the
   account rows in time order. Returning to the account list preserves its selection and
   scroll. Opening the outlook needs no read or history access.
@@ -63,8 +64,9 @@ Acceptance checks:
   Back or Escape restores the event if the same period remains visible, or the
   clock control when it does not. An account or live source that disappears
   returns to the outlook without substituting another detail.
-  Empty outlooks distinguish no matching accounts, synthetic demo data, no recent
-  collection response, and a current response with no reached limits or estimates.
+  Empty outlooks distinguish no matching accounts, synthetic demo data, local-only
+  mode, no recent collection response, and a current response with no reached
+  limits or estimates.
   Reuse the account list's no-match wording. Pending, loading and failed states
   keep their existing status messages without a second empty-state explanation.
 - Account rows include compact meters for every available window, with its
@@ -171,8 +173,8 @@ The overview labels updates by their current data source. Settings opens the App
 tab, the toolbar management action opens Project, and account details opens the
 Account tab for the selected row. Opening these views is navigation only.
 Use a compact header with the destination title for the Settings, Sessions and
-switch-result binding entry points. Keep additional CLI source context in the
-source label's tooltip. Focus the settings control on direct Settings entry.
+switch-result binding entry points. Focus the settings control on direct
+Settings entry.
 
 Account owns credential evidence and switch status. The key shortcut for an
 expiring Claude or Codex credential opens that account's saved verdict and
@@ -232,9 +234,10 @@ An explicit `--quota-local-only` launch option requires `--kae-binary` and
 selects the fixed `kae quota watch --local-only --json` child. It accepts only
 complete snapshots with local or cached usage and without forecasts or
 authentication fields. Foreground and manual overview refreshes use the
-cached-only listing. The quota paths in this mode read local records without
-provider requests or writes to the cache or history. The outlook explains why
-estimates are unavailable. History deletion is available in the default mode.
+cached-only listing, which can report saved-credential freshness. The quota
+paths read local records without provider requests or writes to the cache or
+history. With matching accounts in the outlook, explain why estimates are
+unavailable. History deletion is available in the default mode.
 An unsupported local stream leaves the saved overview reads available.
 
 The default startup receives the CLI's saved-reading baseline without a manual
@@ -389,9 +392,9 @@ the drain and execution, source changes, manual reads, collection controls,
 previews and further Apply requests are blocked. Existing account/management
 reads and previews are cancelled; old watch snapshots and terminal events cannot
 revive the previous generation. After any terminal outcome, one watch resumes
-if collection remains enabled and the app has not closed. The CLI may restore a
-recent forecast chain from quota history after a successful response confirms
-the same captured account generation and reset. Independently started watchers
+if collection remains enabled and the app has not closed. The default watch may
+restore a recent forecast chain from quota history after a successful response
+confirms the same captured account generation and reset. Independently started watchers
 remain outside this boundary.
 Close waits for owned watch/collection IO, never for the unbounded Apply worker
 or a main-thread result callback.
@@ -414,10 +417,10 @@ changed. Results retain the original target/policy. Previous selection, global
 mode and saved authentication become unknown at Apply;
 usage remains stale without numerical forecasts until a new observation. The
 requested target is never assigned optimistically. A fresh watch snapshot can
-confirm selection/mode and, when supplied, the CLI's saved credential
-classification; manual account reads use the same classification. In-memory/fake tests and
-renders do not establish
-real-account switching or restart behavior; those are separate acceptance concerns.
+confirm selection and mode. A default watch snapshot and account listing can
+provide the CLI's saved-credential classification when available. In-memory tests
+and renders use fixtures. Real-account switching and restarts have separate
+acceptance checks.
 
 ## Subsequent management
 

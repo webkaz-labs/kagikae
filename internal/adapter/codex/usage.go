@@ -231,7 +231,7 @@ func newestJSONL(dir string, n int) []string {
 			return nil
 		}
 		info, err := d.Info()
-		if err != nil {
+		if err != nil || !info.Mode().IsRegular() {
 			return nil
 		}
 		hits = append(hits, hit{mod: info.ModTime(), path: path})
@@ -282,7 +282,7 @@ func readTail(path string, n int64) ([]byte, error) {
 			return nil, err
 		}
 	}
-	return io.ReadAll(f)
+	return io.ReadAll(io.LimitReader(f, n))
 }
 
 var _ adapter.UsageCreator = Codex{}

@@ -39,6 +39,34 @@ func TestLocalUsageUsesTheNewestSessionTail(t *testing.T) {
 	}
 }
 
+func TestLocalUsageSkipsRolloutLinks(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "sessions")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const event = `{"payload":{"rate_limits":{"primary":{"used_percent":42,"window_minutes":300}}}}` + "\n"
+	real := filepath.Join(dir, "rollout-local.jsonl")
+	if err := os.WriteFile(real, []byte(event), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Unix(100, 0)
+	if err := os.Chtimes(real, old, old); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "outside.jsonl")
+	if err := os.WriteFile(target, []byte(event), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, "rollout-linked.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	reading, ok := (Codex{}).LocalUsage(home)
+	if !ok || reading.Path != real {
+		t.Fatalf("local usage chose %+v, ok=%t", reading, ok)
+	}
+}
+
 func TestParseUsageBodyReadsWindowSeconds(t *testing.T) {
 	body := []byte(`{"plan_type":"plus","rate_limit":{"primary_window":{"used_percent":25,"limit_window_seconds":18000,"resets_at":1800000000},"secondary_window":{"used_percent":5,"limit_window_seconds":604800,"resets_at":1800003600}}}`)
 	reading, ok := (Codex{}).ParseUsageBody(body, time.Time{})

@@ -112,6 +112,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae quota history [--json]           show seven days of quota samples
   kae quota clear [--dry-run] [--yes] [--json]
                                       preview deletion; stop watch and use --yes to delete
+  kae statusline claude               read Claude statusline JSON, save quota windows and print them
   kae rollback [--to <backup-id>]      restore a backup
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the
@@ -207,6 +208,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae quota history [--json]           7日分の利用枠の記録を表示
   kae quota clear [--dry-run] [--yes] [--json]
                                       削除予定を確認。削除には取得を止めて --yes を指定
+  kae statusline claude               Claude の statusline JSON から利用枠を保存して表示
   kae rollback [--to <backup-id>]      バックアップを復元
   kae completion <bash|zsh|fish>       シェル補完のスクリプトと kae のシェル関数を
                                        表示（--no-function: 補完だけ。補完ファイル用）

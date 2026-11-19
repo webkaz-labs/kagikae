@@ -249,6 +249,7 @@ var positionalCommands = map[string]bool{
 	"backup":       true,  // list
 	"sessions":     true,  // codex
 	"quota":        true,  // watch/history/clear
+	"statusline":   true,  // claude
 	"rollback":     false, // the backup id is --to's value, not a positional
 	"completion":   true,  // <bash|zsh|fish>
 	"version":      false,

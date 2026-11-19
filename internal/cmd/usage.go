@@ -122,8 +122,8 @@ func (app *App) accountReadings(ctx context.Context, captured []account.Account,
 // accountUsages resolves a compact subscription-window reading for every
 // captured account that has one.
 //
-// Local first. usage-exact.json in Claude's config directory is written by a
-// user's statusline script, not by Claude Code; Codex appends rate_limits to
+// Local first. usage-exact.json in Claude's config directory is written by an
+// explicit statusline consumer, not by Claude Code; Codex appends rate_limits to
 // the session rollout. A file that does not name an
 // account — the shared home, which the next switch keeps until the tool
 // rewrites it — stays attributed to the account that owned it at that mtime.

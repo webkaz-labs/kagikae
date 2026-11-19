@@ -230,7 +230,7 @@ child could rotate the live credential unseen — a cached value would be stale.
 - `kae`, `kae ls` and `kae accounts` may read subscription windows, and `kae use`
   reads a shared home's local record (and, for codex, the veto's account ids)
   to remember it under the outgoing account; it sends nothing. The local
-  read (`usage-exact.json` when a statusline script writes it, Codex session rollouts) is offline and
+  read (`usage-exact.json` when a statusline script or explicit `kae statusline claude` command writes it, Codex session rollouts) is offline and
   does not open the live credential. The codex veto ([CLI.md](CLI.md)
   § Subscription windows in listings) reads the captured codex snapshots'
   account ids from kae's own secret store, only when a shared home's rollout
@@ -263,6 +263,17 @@ child could rotate the live credential unseen — a cached value would be stale.
   `open -b` through `runner.Launch`.
 
 ## Quota collection
+
+`kae statusline claude` is an explicit local bridge for Claude Code's documented
+statusline stdin. It accepts at most 1 MiB, extracts only the 5-hour and 7-day
+`rate_limits` windows, and atomically writes the existing `usage-exact.json`
+record with mode `0600`. It ignores session IDs, transcript paths, credentials,
+and all other input fields; it makes no provider request and does not read the
+credential store. Missing or malformed windows leave the previous record intact.
+The command never edits Claude settings or hooks. The user opts in by configuring
+their statusline and must compose an existing custom statusline themselves. The
+payload does not prove account identity; existing shared-home mtime attribution
+continues to apply.
 
 `kae quota watch` is an explicit, foreground subscription-usage collector
 ([CLI.md](CLI.md) § kae quota Semantics). It reads captured credentials to build

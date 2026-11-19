@@ -127,6 +127,8 @@ func Root(args []string) int {
 		return CmdSessions(ctx, args[1:])
 	case "quota":
 		return CmdQuota(ctx, args[1:])
+	case "statusline":
+		return CmdStatusline(ctx, args[1:])
 	case "rollback":
 		return CmdRollback(ctx, args[1:])
 	case "completion":
@@ -340,6 +342,7 @@ const helpUsage = `Usage:
   kae quota history [--json]           show seven days of quota samples
   kae quota clear [--dry-run] [--yes] [--json]
                                       preview deletion; stop watch and use --yes to delete
+  kae statusline claude               read Claude statusline JSON, save quota windows and print them
   kae rollback [--to <backup-id>]      restore a backup
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the

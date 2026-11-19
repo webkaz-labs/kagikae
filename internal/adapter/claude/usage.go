@@ -2,9 +2,11 @@ package claude
 
 import (
 	"encoding/json"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +21,78 @@ import (
 // from the statusline's rate_limits input. Names with a random suffix are temp
 // files; only the stable name is a record.
 const usageExactFile = "usage-exact.json"
+
+// UsageFromStatusline extracts only the documented subscription windows from
+// Claude Code's statusline input and returns the existing local-record format.
+// Other statusline fields, including session and transcript identifiers, are
+// deliberately ignored.
+func UsageFromStatusline(data []byte) ([]byte, []usagelimit.Window, bool) {
+	var input struct {
+		RateLimits json.RawMessage `json:"rate_limits"`
+	}
+	if err := json.Unmarshal(data, &input); err != nil || len(input.RateLimits) == 0 || string(input.RateLimits) == "null" {
+		return nil, nil, false
+	}
+	var limits map[string]json.RawMessage
+	if err := json.Unmarshal(input.RateLimits, &limits); err != nil || limits == nil {
+		return nil, nil, false
+	}
+
+	record := usageExactSnapshot{SchemaVersion: 2}
+	var windows []usagelimit.Window
+	if window, exact, ok := parseStatuslineWindow(limits["five_hour"], constants.UsageWindowFiveHour, 300); ok {
+		record.FiveHour = exact
+		windows = append(windows, window)
+	}
+	if window, exact, ok := parseStatuslineWindow(limits["seven_day"], constants.UsageWindowSevenDay, 10080); ok {
+		record.SevenDay = exact
+		windows = append(windows, window)
+	}
+	if len(windows) == 0 {
+		return nil, nil, false
+	}
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		return nil, nil, false
+	}
+	return encoded, usagelimit.Normalize(windows), true
+}
+
+type usageExactSnapshot struct {
+	SchemaVersion int               `json:"schemaVersion"`
+	FiveHour      *usageExactWindow `json:"fiveHour,omitempty"`
+	SevenDay      *usageExactWindow `json:"sevenDay,omitempty"`
+}
+
+func parseStatuslineWindow(data json.RawMessage, id string, minutes int) (usagelimit.Window, *usageExactWindow, bool) {
+	if len(data) == 0 || string(data) == "null" {
+		return usagelimit.Window{}, nil, false
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
+		return usagelimit.Window{}, nil, false
+	}
+	var used float64
+	usedRaw := fields["used_percentage"]
+	if len(usedRaw) == 0 || string(usedRaw) == "null" || json.Unmarshal(usedRaw, &used) != nil || math.IsNaN(used) || math.IsInf(used, 0) || used < 0 || used > 100 {
+		return usagelimit.Window{}, nil, false
+	}
+	exact := &usageExactWindow{UsedPercent: used}
+	window := usagelimit.Window{ID: id, UsedPercent: used, Minutes: minutes}
+	if raw := fields["resets_at"]; len(raw) > 0 && string(raw) != "null" {
+		var number json.Number
+		if err := json.Unmarshal(raw, &number); err != nil {
+			return usagelimit.Window{}, nil, false
+		}
+		seconds, err := strconv.ParseInt(number.String(), 10, 64)
+		if err != nil || seconds <= 0 || seconds >= 1e12 {
+			return usagelimit.Window{}, nil, false
+		}
+		exact.ResetsAt = float64(seconds)
+		window.ResetsAt = freshness.EpochToTime(float64(seconds))
+	}
+	return window, exact, true
+}
 
 // usageEndpoint is the read Claude Code's own usage view makes. The beta
 // header and the client User-Agent are what that view sends; a different

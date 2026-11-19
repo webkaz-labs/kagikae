@@ -71,6 +71,7 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		{"quota-local-finished", []string{"quota", "watch", "--include-local-usage", ""}, nil},
 		{"ls-cached-only-account", []string{"ls", "account", "--cached-only", ""}, nil},
 		{"quota-verbs", []string{"quota", ""}, []string{"watch", "history", "clear"}},
+		{"statusline-verbs", []string{"statusline", ""}, []string{"claude"}},
 		{"quota-finished", []string{"quota", "history", ""}, nil},
 		{"preservation-restore", []string{"preservation", "restore", ""}, []string{"0123456789abcdef0123456789abcdef"}},
 		{"preservation-rm", []string{"preservation", "rm", ""}, []string{"0123456789abcdef0123456789abcdef"}},

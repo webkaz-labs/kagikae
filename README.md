@@ -550,6 +550,7 @@ binary does not imply support for every adapter.
 | `kae ls --pins` | Alias of `kae ls pin`: every directory bound with `kae pin` — one row per bound directory or worktree. |
 | `kae sessions codex [--source herdr] [--json]` | Observe the existing managed server by default, or explicitly read inherited Herdr caller metadata; login stays unknown. |
 | `kae quota watch / history / clear --yes` | Collect conditional quota forecasts, read retained statistics, or delete them after stopping the collector. Watch `--json` is an NDJSON stream. |
+| `kae statusline claude` | Opt in to Claude's local statusline usage input; reads JSON from stdin and writes only the 5-hour / 7-day windows. |
 | `kae open [<target>]` | Open a place in the file manager (`open` on macOS, `xdg-open` on Linux; without one, print the path): the current place, `--at N`, or `--pick` (the picker), with `kae ls`'s targets and selectors. |
 | `kae cd [<target>]` | Move the shell to a place, chosen as `kae open` chooses (including `--pick`); needs the kae shell function that sourcing `kae completion <shell>` defines. |
 | `kae account rm\|rename` | Delete or rename a captured account. Both refuse while the account is selected by global isolation and print the safe teardown-and-retry sequence; `--force` on removal permits only the active-account case. |
@@ -605,6 +606,14 @@ reset or pace can prevent a number; a successful response does not prove a new
 provider measurement or predict the next burst. An at-limit window with a known
 future reset shows the countdown and local date, weekday, time and UTC offset.
 Restarting watch requires new observations to warm up.
+
+To use Claude Code's documented statusline input as a local usage source, set
+`statusLine.command` to `kae statusline claude` in the intended Claude settings
+file. This is opt in; kae never edits settings or hooks. If you already have a
+custom statusline, compose it yourself so its existing display remains. The
+command ignores session and transcript metadata and does not identify the
+account; shared-home mtime attribution still applies. See
+[the CLI contract](docs/CLI.md#claude-statusline-input).
 
 History keeps consumed percentages, client response times and reset information
 with tool/account/window labels for seven days, under private file permissions.

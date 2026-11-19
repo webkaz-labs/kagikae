@@ -15,7 +15,7 @@ import (
 var completionCommands = []string{
 	"init", "edit", "doctor", "add", "use", "pin", "unpin", "uninstall", "relogin", "run", "env",
 	"companion", "mise", "accounts", "ls", "open", "cd", "account", "profile", "status",
-	"backup", "preservation", "sessions", "quota", "rollback", "completion", "version", "help",
+	"backup", "preservation", "sessions", "quota", "statusline", "rollback", "completion", "version", "help",
 }
 
 // completionCommandAliases are the one-letter command aliases Root() routes
@@ -358,6 +358,11 @@ _kae() {
         COMPREPLY=( $(compgen -W "watch history clear" -- "$cur") )
       fi
       ;;
+    statusline)
+      if [ "$np" -eq 0 ]; then
+        COMPREPLY=( $(compgen -W "claude" -- "$cur") )
+      fi
+      ;;
     backup)
       if [ "$np" -eq 0 ]; then
         COMPREPLY=( $(compgen -W "list" -- "$cur") )
@@ -506,6 +511,11 @@ _kae() {
     quota)
       if (( np == 0 )); then
         compadd -- watch history clear
+      fi
+      ;;
+    statusline)
+      if (( np == 0 )); then
+        compadd -- claude
       fi
       ;;
     backup)
@@ -659,6 +669,10 @@ function __kae_complete
         case quota
             if test $np -eq 0
                 printf '%s\n' watch history clear
+            end
+        case statusline
+            if test $np -eq 0
+                printf '%s\n' claude
             end
         case backup
             if test $np -eq 0

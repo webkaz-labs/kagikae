@@ -12,6 +12,9 @@ var jaErrors = map[string]string{
 	"cannot read quota history":                                                                         "利用枠の記録を読み込めません",
 	"cannot write quota history":                                                                        "利用枠の記録を書き込めません",
 	"cannot clear quota history":                                                                        "利用枠の記録を削除できません",
+	"Claude statusline input exceeds the size limit":                                                    "Claude の statusline 入力がサイズ上限を超えています",
+	"cannot find the home directory":                                                                    "ホームディレクトリが見つかりません",
+	"cannot write Claude statusline usage":                                                              "Claude の statusline 利用枠を書き込めません",
 
 	// Shared fragments.
 	" — did you mean %q?": "。もしかして: %q",

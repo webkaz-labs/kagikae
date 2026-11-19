@@ -234,3 +234,41 @@ func TestManagementOperationAvailableAcrossTabs(t *testing.T) {
 		t.Fatal("opening management for blocked Quit hid the running operation")
 	}
 }
+
+func TestCollectionForecastHelp(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		a := testApp()
+		a.Japanese, a.live, a.collectionEnabled = true, true, enabled
+		a.Collector = &Collector{}
+		a.collectionState = "stopped"
+		action := "collectionStart"
+		if enabled {
+			a.collectionState, action = "collecting", "collectionStop"
+		}
+		a.setManagementSection(managementApp)
+		tt := ui.NewTesterWith(a.ManagementView, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
+		label, limit := a.text("collectionForecastHelp"), a.text("conditionalPace")
+		help, ok := tt.AccessByRole(ui.RoleDisclosure, label)
+		if !ok || !help.Focusable || help.Expanded || help.Description != limit || tt.HasText(limit) ||
+			!tt.HasText(a.collectionStatus()) || !tt.HasText(a.text("collectionPolicy")) || !tt.HasText(a.text(action)) || !tt.HasText(a.text("collectionClear")) {
+			t.Fatal("collection controls or forecast limit missing", help)
+		}
+		for i := 0; i < 24 && !help.Focused; i++ {
+			tt.Key(0, ui.KeyTab)
+			help, _ = tt.AccessByRole(ui.RoleDisclosure, label)
+		}
+		if !help.Focused {
+			t.Fatal("help unreachable by keyboard")
+		}
+		tt.Key(0, ui.KeySpace)
+		help, _ = tt.AccessByRole(ui.RoleDisclosure, label)
+		if !help.Expanded || !tt.HasText(limit) {
+			t.Fatal("forecast limit missing on activation", help)
+		}
+		tt.Key(0, ui.KeyEscape)
+		help, _ = tt.AccessByRole(ui.RoleDisclosure, label)
+		if help.Expanded || !help.Focused || tt.HasText(limit) || a.collectionEnabled != enabled || a.collectionBusy || a.confirmClearHistory {
+			t.Fatal("dismissal lost focus or changed collection", help)
+		}
+	}
+}

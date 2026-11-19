@@ -63,7 +63,22 @@ func (a *App) appSettingsControls(c *ui.Context) {
 func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	t := c.Theme()
 	ui.Divider(c)
-	ui.Text(c, a.text("collectionSettings")).Bold()
+	heading := ui.Row(c.Key("collection-heading")).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
+	helpOpen := ui.Local(heading, "forecast-help", func() bool { return false })
+	heading.Children(func() {
+		ui.Text(c, a.text("collectionSettings")).Bold().Role(ui.RoleHeading).Level(2)
+		help := ui.Button(c.Key("collection-forecast-help"), "").Label(a.text("collectionForecastHelp")).
+			Role(ui.RoleDisclosure).Expanded(*helpOpen).Padding(t.Space(1.5)).Tooltip(a.text("conditionalPace")).
+			OnClick(func() { *helpOpen = !*helpOpen }).Children(func() {
+			ui.Icon(c, actionIcons["info"]).Size(16, 16).AccessHidden(true)
+		})
+		if *helpOpen {
+			help.OnShortcut(0, ui.KeyEscape, func() { *helpOpen = false })
+		}
+	})
+	if *helpOpen {
+		ui.Text(c, a.text("conditionalPace")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	}
 	enabled := a.collectionEnabled && a.collectionState != "demo"
 	action := "collectionStart"
 	if enabled {
@@ -74,7 +89,6 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 		actionButton(c.Key("settings-clear"), "close", a.text("collectionClear"), true).Disabled(busy).OnClick(func() { a.confirmClearHistory = true })
 	})
 	ui.Text(c, a.text("collectionPolicy")).FillWidth().FontSize(t.Rem(.85))
-	ui.Text(c, a.text("conditionalPace")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	if busy {
 		a.confirmClearHistory = false
 	}

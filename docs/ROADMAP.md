@@ -129,10 +129,12 @@ Automatic overview acquisition and stale-record presentation follow the
 [collection design](../prototypes/quota-desktop/DESIGN.md#collection-and-forecasts).
 The [bounded overview acceptance](ACCEPTANCE.md#automatic-overview-and-previous-period-records)
 distinguishes normal-window fixture checks from the real menu-bar launch.
-Complete physical tray clicks and live-provider acceptance, and keep those separate
-from the isolated startup, foreground freshness, late-result, reset/backoff and
-historical-retention regressions. Management/session connections remain manual
-and the stopped collection preference remains unchanged.
+The Japanese demo has passed the physical tray open, dismiss, reopen and Quit
+checks recorded there. Complete live-provider acceptance, physical keyboard
+traversal and VoiceOver separately from the isolated startup, foreground
+freshness, late-result, reset/backoff and historical-retention regressions.
+Management/session connections remain manual and the stopped collection
+preference remains unchanged.
 
 The [prototype README](../prototypes/quota-desktop/README.md) owns account, binding
 and place views, resident collection and explicit global/shared switching.

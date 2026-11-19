@@ -307,7 +307,16 @@ The disclosure sent no command. The fixture recorded one dry run and one explici
 fake Apply with `--no-restart` and exited normally. A repeat run of the tray
 fixture recorded that the macOS event-posting preflight returned false. No input
 events were sent.
-Menu-bar clicks, full Tab traversal, VoiceOver and live account changes remain open.
+
+On 2026-11-20, the Japanese demo build from `fe7c51f` passed the macOS tray
+interaction checks with Agent Desktop v1.3.1. The app's status item was absent
+from the accessibility snapshot. Comparing the menu bar with the test process
+running and stopped identified the icon for a coordinate click. The click
+opened the Japanese overview. Both the panel's Hide control and a click outside
+the panel dismissed it while the same process remained resident. Clicking the
+icon again and choosing Open from its context menu each reopened the panel.
+Choosing Quit from the context menu removed the process and its window. Full
+Tab traversal, VoiceOver and live account changes remain open.
 
 On candidate `6f493fd`, an isolated fixture opened the native Management window
 on its settings view and drove collection controls through a MyGo tester. Both

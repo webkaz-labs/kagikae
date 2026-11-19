@@ -196,6 +196,10 @@ Reading without a project still obtains the shared inventories. Tool places
 require an absolute project path and another explicit read. Keep the original
 scope and timestamps on results after selection changes. Show session
 connection notices alongside the manual action.
+The Tool tab keeps the current global selection, directory results and their
+availability visible. Reading details opens the original scope and timestamp.
+If selection changes, keep the scope warning and original scope visible with
+the results. Fictional Claude paths open from the Tool directories disclosure.
 
 ## Collection and forecasts
 

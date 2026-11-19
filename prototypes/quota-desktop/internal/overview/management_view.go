@@ -180,12 +180,15 @@ func (a *App) managementToolView(c *ui.Context) {
 		ui.Text(c, a.text("globalRecorded")+": "+global).Bold()
 		ui.Text(c, a.text("scopeExplanation")).TextColor(t.TextMuted).FontSize(t.Rem(.85))
 		ui.Divider(c)
-		ui.Text(c, a.text("directories")).Bold()
 		if tool == "claude" {
-			ui.Text(c, a.text("toolUser")+": ~/.claude")
-			ui.Text(c, a.text("toolProject")+": ~/code/side-project/.claude")
-			ui.Text(c, a.text("toolSession")+": ~/.claude/projects/-code-side-project")
+			a.sessionDisclosure(c, "tool-demo-directories", a.text("directories"), &a.managementFixtureDirectoriesOpen)
+			if a.managementFixtureDirectoriesOpen {
+				ui.Text(c, a.text("toolUser")+": ~/.claude")
+				ui.Text(c, a.text("toolProject")+": ~/code/side-project/.claude")
+				ui.Text(c, a.text("toolSession")+": ~/.claude/projects/-code-side-project")
+			}
 		} else {
+			ui.Text(c, a.text("directories")).Bold()
 			ui.Text(c, a.text("directoryUnconnected")).TextColor(t.TextMuted)
 		}
 		ui.Text(c, a.text("definitionUnconnected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
@@ -216,17 +219,23 @@ func (a *App) managementToolView(c *ui.Context) {
 	}
 	ui.Text(c, a.text("scopeExplanation")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	if result := a.management; result != nil {
-		scopeLabel := result.Scope.Tool
-		if result.Scope.Account != "" {
-			scopeLabel = result.Scope.Account
+		stale := result.Scope != a.managementScope()
+		if stale {
+			ui.Text(c, a.text("oldScope")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
 		}
-		if result.Scope.Project != "" {
-			scopeLabel += " / " + result.Scope.Project
+		a.sessionDisclosure(c, "tool-reading-details", a.text("toolReadingDetails"), &a.managementToolDetailsOpen)
+		if stale || a.managementToolDetailsOpen {
+			scopeLabel := result.Scope.Tool
+			if result.Scope.Account != "" {
+				scopeLabel = result.Scope.Account
+			}
+			if result.Scope.Project != "" {
+				scopeLabel += " / " + result.Scope.Project
+			}
+			ui.Text(c, a.text("resultScope")+": "+scopeLabel).FillWidth().Bold().FontSize(t.Rem(.85))
 		}
-		ui.Text(c, a.text("resultScope")+": "+scopeLabel).Bold().FontSize(t.Rem(.85))
-		ui.Text(c, a.text("observed")+": "+result.ObservedAt.Format(time.RFC3339)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		if result.Scope != a.managementScope() {
-			ui.Text(c, a.text("oldScope")).FontSize(t.Rem(.85)).TextColor(t.Warning)
+		if a.managementToolDetailsOpen {
+			ui.Text(c, a.text("observed")+": "+result.ObservedAt.Format(time.RFC3339)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if result.PlacesState == "notRead" && result.Scope.Project == "" {
 			a.groupState(c, "directories", "projectPlacesNeedDirectory")

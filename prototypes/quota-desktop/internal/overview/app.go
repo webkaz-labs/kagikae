@@ -64,6 +64,8 @@ type App struct {
 	management                       *managementResult
 	managementSection                managementSection
 	managementBindingsOpen           bool
+	managementFixtureDirectoriesOpen bool
+	managementToolDetailsOpen        bool
 	switchBindingsOpen               bool
 	managementFocusTarget            string
 	managementOrigin                 string

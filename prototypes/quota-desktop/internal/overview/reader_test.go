@@ -299,6 +299,21 @@ func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
 			t.Fatalf("tool places omitted %q", text)
 		}
 	}
+	label := a.text("toolReadingDetails")
+	scope := a.text("resultScope") + ": claude/side / " + a.Project
+	at := a.text("observed") + ": " + testNow.Format(time.RFC3339)
+	if tt.HasText(scope) || tt.HasText(at) {
+		t.Fatal("matching results expanded provenance by default")
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	if node, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok || !node.Expanded || !tt.HasText(scope) || !tt.HasText(at) {
+		t.Fatal("reading details lost the original provenance", node)
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
 	openManagementTab(t, tt, a, "managementApp")
 	if !tt.HasText(filepath.Join(root, "config-directory")) || !tt.HasText(a.text("readOnlyLimits")) {
 		t.Fatal("app omitted its configuration directory or feature limits")
@@ -306,7 +321,7 @@ func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
 	openManagementTab(t, tt, a, "managementTool")
 	a.setProject(filepath.Join(root, "second"))
 	tt.Frame()
-	if calls != 3 || !tt.HasText(a.text("oldScope")) {
+	if calls != 3 || !tt.HasText(a.text("oldScope")) || !tt.HasText(scope) || tt.HasText(at) {
 		t.Fatal("changed project silently reused previous scope")
 	}
 }

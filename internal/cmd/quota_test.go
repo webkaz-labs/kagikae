@@ -461,6 +461,38 @@ func TestQuotaSnapshotSavedCredentialText(t *testing.T) {
 	}
 }
 
+func TestQuotaSnapshotForecastPeriodAndResetText(t *testing.T) {
+	withLocalTimezone(t, time.FixedZone("JST", 9*60*60))
+	now := time.Date(2026, time.June, 11, 12, 0, 0, 0, time.UTC)
+	estimate := int64(4200)
+	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{{
+		Tool: constants.ToolCodex, Account: "main", State: constants.QuotaSampled,
+		Forecasts: []usagelimit.Forecast{
+			{ID: constants.UsageWindowFiveHour, State: constants.ForecastNumeric, SecondsToLimit: &estimate},
+			{ID: constants.UsageWindowSevenDay, State: constants.ForecastReached, ResetsAt: now.Add(210 * time.Minute)},
+			{ID: "window_360", Minutes: 360, State: constants.ForecastReached, ResetsAt: now},
+		},
+	}}}
+	for _, tc := range []struct{ name, rows string }{
+		{"English", "    5h: at this pace, about 1h10m until the limit\n" +
+			"    7d: at the limit. Resets in 3h30m (2026-06-12 Fri 00:30 +09:00)\n" +
+			"    6h: at the limit\n"},
+		{"Japanese", "    5h: このペースで上限まで約1h10m\n" +
+			"    7d: 上限に達しています。リセットまで 3h30m（2026-06-12 金 00:30 +09:00）\n" +
+			"    6h: 上限に達しています\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.name == "Japanese" {
+				l10ntest.UseJapanese(t)
+			}
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+			if !strings.HasSuffix(out, tc.rows) {
+				t.Fatalf("forecast output = %q, want suffix %q", out, tc.rows)
+			}
+		})
+	}
+}
+
 func TestQuotaClearDryRun(t *testing.T) {
 	savedTransport := http.DefaultTransport
 	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {

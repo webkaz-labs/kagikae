@@ -127,7 +127,7 @@ func plain(s string) string { return s }
 func Parts(windows []Window, now time.Time) []Part {
 	parts := make([]Part, 0, len(windows))
 	for _, w := range Normalize(windows) {
-		part := Part{Label: label(w), Percent: percent(w.UsedPercent), Level: w.Level(), ResetsAt: w.ResetsAt}
+		part := Part{Label: w.Label(), Percent: percent(w.UsedPercent), Level: w.Level(), ResetsAt: w.ResetsAt}
 		if !now.IsZero() && w.ResetsAt.After(now) {
 			part.Reset = CompactDuration(w.ResetsAt.Sub(now))
 		}
@@ -175,7 +175,8 @@ func CompactDuration(d time.Duration) string {
 	}
 }
 
-func label(w Window) string {
+// Label is the compact period name used in human subscription reports.
+func (w Window) Label() string {
 	switch w.ID {
 	case constants.UsageWindowFiveHour:
 		return "5h"

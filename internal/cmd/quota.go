@@ -184,9 +184,9 @@ func printQuotaSnapshot(report quotaSnapshot) {
 				text = l10n.Sprintf("at this pace, about %s until the limit", usagelimit.CompactDuration(time.Duration(*f.SecondsToLimit)*time.Second))
 			}
 			if f.State == constants.ForecastReached && f.ResetsAt.After(report.ObservedAt) {
-				text = l10n.Sprintf("at the limit; resets in %s", usagelimit.CompactDuration(f.ResetsAt.Sub(report.ObservedAt)))
+				text = l10n.Sprintf("at the limit. Resets in %s (%s)", usagelimit.CompactDuration(f.ResetsAt.Sub(report.ObservedAt)), subscriptionResetAt(f.ResetsAt))
 			}
-			fmt.Printf("    %s: %s\n", f.ID, text)
+			fmt.Printf("    %s: %s\n", usagelimit.Window{ID: f.ID, Minutes: f.Minutes}.Label(), text)
 		}
 	}
 }

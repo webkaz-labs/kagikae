@@ -483,9 +483,11 @@ nested children, matching the direct-delegation field in the standalone trial.
 and [ccstatusline's JSON consumer](https://github.com/sirmalloc/ccstatusline/blob/0c94df755665ed7794f082863821fd5f428cdf60/src/ccstatusline.ts#L82)
 are alternative references, not interchangeable observation sources.
 [Official statusline data](https://code.claude.com/docs/en/statusline#available-data)
-may supplement context and conditional rate-limit readings through a separately
-designed cooperative integration; context usage and subscription limits remain
-different measurements. Existing statusline/hooks must be preserved.
+feeds the opt-in `kae statusline claude` stdin bridge for local rate-limit
+windows; it does not install or edit statusline settings or hooks. Existing
+custom statuslines require user composition. Context usage and subscription
+limits remain different measurements, and statusline input does not establish
+account identity. Codex continues to use local session rollout rate limits.
 
 ### Current-session event trial
 

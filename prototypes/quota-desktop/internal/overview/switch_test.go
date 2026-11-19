@@ -207,14 +207,25 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()
-	if calls != 1 || !tt.HasText(a.text("switchApply")) || !tt.HasText(a.text("switchAdvisory")) {
+	if calls != 1 || !tt.HasText(a.text("switchConfirm")) || !tt.HasText(a.text("quickSwitchAdvisory")) {
 		t.Fatal("preview did not enable separate apply")
 	}
-	if _, ok := tt.Access(a.text("switchApply")); !ok {
-		t.Fatal("apply has no accessible name")
+	context := "codex / side · " + a.text("quickSwitchScope") + " · " + a.quickSwitchPolicy(a.switchPlan.Target)
+	if confirm, ok := tt.AccessByRole(ui.RoleButton, a.text("switchConfirm")); !ok || confirm.Description != context || !tt.HasText(context) {
+		t.Fatal("confirmation lost its target, scope or policy", confirm)
+	}
+	details, file := a.text("quickSwitchDetails"), a.text("switchAction:file")+": ~/.codex/auth.json"
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, details); !ok || tt.HasText(file) || tt.HasText(a.text("switchPreview")) {
+		t.Fatal("plan details are not tucked behind a disclosure")
+	}
+	if err := tt.Click(details); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(file) || !tt.HasText(a.text("switchAdvisory")) || !tt.HasText(a.text("switchPreview")) || a.switchApplying || a.switchPreviewing || calls != 1 {
+		t.Fatal("expanding details did not preserve the confirmed preview without another operation")
 	}
 	before := append([]Account(nil), a.Accounts...)
-	if err := tt.Click(a.text("switchApply")); err != nil {
+	if err := tt.Click(a.text("switchConfirm")); err != nil {
 		t.Fatal(err)
 	}
 	a.applySwitch()
@@ -323,7 +334,7 @@ func TestSwitchPreviewInvalidationAndEligibility(t *testing.T) {
 			if japanese {
 				expected = "この名前での切替には対応していません。"
 			}
-			if !tt.HasText(expected) || tt.HasText(a.text("switchUnavailable")) || tt.HasText(a.text("switchPreview")) || tt.HasText(a.text("switchApply")) || a.switchApplying || a.switchPreviewing {
+			if !tt.HasText(expected) || tt.HasText(a.text("switchUnavailable")) || tt.HasText(a.text("switchPreview")) || tt.HasText(a.text("switchConfirm")) || a.switchApplying || a.switchPreviewing {
 				t.Fatal("rejected inventoried account was actionable or mislabelled", name, japanese)
 			}
 		}
@@ -386,7 +397,7 @@ func TestClaudeSwitchRestartApplicability(t *testing.T) {
 				t.Fatal("old Claude preview was normalized or applied")
 			}
 			tt := ui.NewTester(view, 820, 900)
-			if !tt.HasText(a.text("switchRestartUnavailable")) || tt.HasText(a.text("switchLeave")) || tt.HasText(a.text("switchRestart")) || tt.HasText(a.text("switchApply")) {
+			if !tt.HasText(a.text("switchRestartUnavailable")) || tt.HasText(a.text("switchLeave")) || tt.HasText(a.text("switchRestart")) || tt.HasText(a.text("switchConfirm")) {
 				t.Fatal("Claude view offered an inapplicable choice or stale Apply", tt.Texts())
 			}
 			if quick {
@@ -416,14 +427,14 @@ func TestManagementRestartChoiceInvalidatesPreview(t *testing.T) {
 	a.setManagementSection(managementAccount)
 	tt := ui.NewTester(a.ManagementView, 450, 900)
 	choice := a.text("quickSwitchRestart")
-	if !tt.HasText(a.text("switchApply")) {
+	if !tt.HasText(a.text("switchConfirm")) {
 		t.Fatal("matching preview did not expose Apply")
 	}
 	if err := tt.Click(choice); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.switchRestartAccount != "codex/side" || a.switchPlan != nil || tt.HasText(a.text("switchApply")) || a.quickSwitchTarget != nil {
+	if a.switchRestartAccount != "codex/side" || a.switchPlan != nil || tt.HasText(a.text("switchConfirm")) || a.quickSwitchTarget != nil {
 		t.Fatal("restart choice did not invalidate the management preview")
 	}
 	a.collectionBusy = true
@@ -522,7 +533,7 @@ func TestSwitchFixtureImages(t *testing.T) {
 			if err := f.Close(); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText(a.text("switchApply")) || !tt.HasText(a.text("switchImpact")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText(a.text("residentKind:session")+": "+a.text("residentOutcome:warned")) || !tt.HasText(a.text("switchAction:file")+": ~/.codex/auth.json") {
+			if !tt.HasText(a.text("switchConfirm")) || !tt.HasText(a.text("switchImpact")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText(a.text("residentKind:session")+": "+a.text("residentOutcome:warned")) || tt.HasText(a.text("switchAction:file")+": ~/.codex/auth.json") {
 				t.Fatal("switch review or default policy labels are missing")
 			}
 			for _, raw := range []string{"daemon: differs / planned", "session: unknown / warned"} {

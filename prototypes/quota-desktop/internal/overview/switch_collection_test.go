@@ -194,7 +194,7 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	// Controls expose the same exclusion as their direct handlers.
 	a.setManagementSection(managementAccount)
 	tt := ui.NewTester(a.ManagementView, 820, 1100)
-	if err := tt.Click(a.text("switchApply")); err != nil {
+	if err := tt.Click(a.text("switchConfirm")); err != nil {
 		t.Fatal(err)
 	}
 	if a.switchApplying {

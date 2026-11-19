@@ -711,7 +711,7 @@ func TestSwitchFailureReasons(t *testing.T) {
 							if !ok || !apply.Disabled || !tt.HasText(a.text("switchPreview")) {
 								t.Fatal("failure authorized Apply or hid explicit Preview")
 							}
-						} else if tt.HasText(a.text("switchApply")) {
+						} else if tt.HasText(a.text("switchConfirm")) {
 							t.Fatal("advanced failure authorized Apply")
 						}
 						a.backFromQuickSwitch()

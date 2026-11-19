@@ -56,6 +56,7 @@ type App struct {
 	quickSwitchTarget                *switchTarget
 	quickSwitchSource                string
 	quickSwitchDetails               bool
+	managementPlanDetails            bool
 	quickSwitchScroll                ui.ScrollState
 	accountPartial                   bool
 	accountObservedAt                time.Time

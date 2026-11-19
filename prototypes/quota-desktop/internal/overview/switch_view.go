@@ -21,9 +21,11 @@ func (a *App) switchView(c *ui.Context) {
 	}
 	if ok && !a.switchApplying {
 		ui.Text(c, target.Tool+" / "+target.Account).Bold()
-		ui.Text(c, a.text("switchImpact")).FontSize(t.Rem(.85))
-		a.switchPolicyView(c, "switch-restart", target, a.collectionBusy)
-		actionButton(c.Key("switch-preview"), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy || a.switchPreviewing).OnClick(a.previewSwitch)
+		ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
+		a.switchPolicyView(c, "switch-restart", "switchRestartClients", target, a.collectionBusy)
+		if a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed {
+			a.switchPreviewButton(c)
+		}
 	}
 	if a.switchPreviewing {
 		ui.Text(c, a.text("switchPreviewing")).Role(ui.RoleStatus)
@@ -33,15 +35,27 @@ func (a *App) switchView(c *ui.Context) {
 			ui.Text(c, a.text("switchPreviewFailed")).TextColor(t.Warning)
 			a.switchReasonView(c, plan.ErrorCode)
 		} else {
-			ui.Text(c, a.text("switchAdvisory")).FontSize(t.Rem(.85))
-			a.switchPlanDetails(c, plan)
-			ui.PrimaryButton(c.Key("switch-apply"), a.text("switchApply")).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.applySwitch)
+			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			a.switchResidentView(c, plan)
+			a.sessionDisclosure(c, "switch-plan-details", a.text("quickSwitchDetails"), &a.managementPlanDetails)
+			if a.managementPlanDetails {
+				ui.Text(c, a.text("switchAdvisory")).FillWidth().FontSize(t.Rem(.8))
+				a.switchPlanActions(c, plan)
+				a.switchPreviewButton(c)
+			}
+			context := target.Tool + " / " + target.Account + " · " + a.text("quickSwitchScope") + " · " + a.quickSwitchPolicy(target)
+			ui.Text(c, context).FillWidth().Bold().FontSize(t.Rem(.8))
+			ui.PrimaryButton(c.Key("switch-apply"), a.text("switchConfirm")).FillWidth().Description(context).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.applySwitch)
 		}
 	}
 	a.switchOperationView(c)
 }
 
-func (a *App) switchPolicyView(c *ui.Context, key string, target switchTarget, disabled bool) {
+func (a *App) switchPreviewButton(c *ui.Context) {
+	actionButton(c.Key("switch-preview"), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy || a.switchPreviewing).OnClick(a.previewSwitch)
+}
+
+func (a *App) switchPolicyView(c *ui.Context, key, restartLabel string, target switchTarget, disabled bool) {
 	t := c.Theme()
 	policy := "switchLeave"
 	if target.managedRestart() {
@@ -53,17 +67,12 @@ func (a *App) switchPolicyView(c *ui.Context, key string, target switchTarget, d
 			choice.LabelledBy(label)
 		})
 		if restart {
-			policy = "switchRestart"
+			policy = restartLabel
 		}
 	} else if target.Tool == "claude" {
 		policy = "switchRestartUnavailable"
 	}
 	ui.Text(c, a.text(policy)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-}
-
-func (a *App) switchPlanDetails(c *ui.Context, plan *switchOutcome) {
-	a.switchPlanActions(c, plan)
-	a.switchResidentView(c, plan)
 }
 
 func (a *App) switchPlanActions(c *ui.Context, plan *switchOutcome) {

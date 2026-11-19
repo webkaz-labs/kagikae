@@ -40,7 +40,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 				ui.Text(c, a.text("quickSwitchCredentialImpact")).FillWidth().FontSize(t.Rem(.85))
 				ui.Text(c, a.text("quickSwitchSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			})
-			a.switchPolicyView(c, "quick-switch-restart", intent, !ok || a.collectionBusy)
+			a.switchPolicyView(c, "quick-switch-restart", "switchRestart", intent, !ok || a.collectionBusy)
 			if !ok {
 				ui.Text(c, a.text("switchUnavailable")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
 				a.quickSwitchReadState(c)

@@ -165,6 +165,7 @@ func (a *App) switchTargetForAccount(row Account, restart bool) (switchTarget, b
 }
 
 func (a *App) invalidateSwitchPreview() {
+	a.managementPlanDetails = false
 	a.switchGeneration++
 	if a.switchCancel != nil {
 		a.switchCancel()

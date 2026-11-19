@@ -25,6 +25,7 @@ type currentActivity struct {
 	now                     func() time.Time
 	reason                  string
 	workingDirectory        string
+	recordFilter            string
 	mailboxMu               sync.Mutex
 	mailbox                 *activity.Projection
 	mailboxReason           string
@@ -106,6 +107,7 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 				a.selectedSession = projection.Session.Ref
 				state.workingDirectory = workingDirectory
 				if projection.Availability == activity.Unavailable {
+					state.recordFilter = ""
 					a.selected = nil
 					a.listScroll, a.detailScroll = ui.ScrollState{}, ui.ScrollState{}
 					a.focusTarget = "activity-refresh"
@@ -113,15 +115,43 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 						a.focusTarget = "activity-session"
 					}
 				} else if a.selected != nil {
-					if _, _, ok := a.currentRow(a.selected.CurrentKey); !ok {
+					if _, row, ok := a.currentRow(a.selected.CurrentKey); !ok {
 						a.selected = nil
 						a.detailScroll = ui.ScrollState{}
 						a.focusTarget = "activity-refresh"
+					} else if !currentRecordVisible(row, state.recordFilter) {
+						state.recordFilter = ""
 					}
 				}
+				a.reconcileCurrentFilter(*projection)
 			}
 		})
 	}()
+}
+
+func (a *ActivityPreview) reconcileCurrentFilter(p activity.Projection) {
+	filter := a.current.recordFilter
+	if filter == "" {
+		return
+	}
+	if _, row, ok := a.currentRow(a.focusTarget); ok && !currentRecordVisible(row, filter) {
+		a.current.recordFilter = ""
+		return
+	}
+	fallback := "activity-refresh"
+	for _, row := range p.Rows {
+		category := currentDigestCategory(row)
+		if category == filter {
+			return
+		}
+		if category != "" {
+			fallback = "activity-expand:" + activitySessionKey(p.Session.Ref)
+		}
+	}
+	a.current.recordFilter = ""
+	if a.focusTarget == "record-filter-all" {
+		a.focusTarget = fallback
+	}
 }
 
 func (a *ActivityPreview) closeCurrent() {
@@ -149,6 +179,7 @@ func (a *ActivityPreview) closeCurrent() {
 	state.loading, state.read, state.reason = false, nil, ""
 	state.canRefresh = nil
 	state.workingDirectory = ""
+	state.recordFilter = ""
 	a.projections, a.selected, a.expanded = nil, nil, nil
 	a.selectedSession, a.topicSession = activity.SessionRef{}, activity.SessionRef{}
 	a.returnFocus, a.focusTarget = "", ""

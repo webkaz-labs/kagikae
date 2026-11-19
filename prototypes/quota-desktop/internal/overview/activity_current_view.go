@@ -37,24 +37,16 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 		locationLabel = a.text("Working location: ", "作業場所: ") + filepath.Base(directory)
 	}
 	var last *activity.Row
-	var reads, edits, commands, others int
+	counts := map[string]int{}
 	for i := range p.Rows {
 		row := &p.Rows[i]
-		if row.Kind != activity.ToolRequest && row.Kind != activity.ToolResponse {
+		category := currentDigestCategory(*row)
+		if category == "" {
 			continue
 		}
 		// The projection preserves saved source order, including records without a source time.
 		last = row
-		switch row.Label {
-		case "read", "search":
-			reads++
-		case "edit":
-			edits++
-		case "command":
-			commands++
-		default:
-			others++
-		}
+		counts[category]++
 	}
 	if p.Availability == activity.Unavailable || last == nil {
 		if !hasLocation {
@@ -89,17 +81,15 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 			if !a.expanded[ref] {
 				grouping := a.text("Remaining records include coordination, unclassified code and other tools.", "残りの記録には連携・コード未分類・その他のツールが含まれます。")
 				ui.Row(c).Role(ui.RoleGroup).Label(a.text("Tool records by category", "分類別のツール記録")).Description(grouping).Tooltip(grouping).FillWidth().Wrap().Gap(4).Children(func() {
-					for _, category := range []struct {
-						label string
-						count int
-					}{
-						{a.text("Read / search", "読み込み・検索"), reads},
-						{a.currentCategoryLabel("edit"), edits},
-						{a.currentCategoryLabel("command"), commands},
-						{a.text("Remaining records", "残りの記録"), others},
-					} {
-						if category.count > 0 {
-							ui.Text(c, a.text(fmt.Sprintf("%s %d", category.label, category.count), fmt.Sprintf("%s %d 件", category.label, category.count))).FontSize(t.Rem(.76)).TextColor(t.Text).Padding(3, 6).Radius(t.Radius).Background(t.SurfaceHover)
+					for _, category := range []string{"read", "edit", "command", "other"} {
+						if count := counts[category]; count > 0 {
+							label := a.currentFilterLabel(category, count)
+							ui.Button(c.Key("record-filter:"+category), label).FontSize(t.Rem(.76)).Padding(3, 6).TextColor(t.Accent).OnClick(func() {
+								a.selectActivitySession(ref)
+								a.expanded[ref] = true
+								a.current.recordFilter = category
+								a.focusTarget = "record-filter-all"
+							})
 						}
 					}
 				})
@@ -111,13 +101,26 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 				label, indicator = a.text("Hide records", "記録を閉じる"), "⌃"
 			}
 			key := "activity-expand:" + activitySessionKey(ref)
-			ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).Label(label).Description(locationLabel).FocusBind(&a.focusTarget, key).FillWidth().Padding(3, 0).Radius(t.Radius).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
+			ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).Label(label).Description(locationLabel).FocusBind(&a.focusTarget, key).FillWidth().Padding(3, 0).Radius(t.Radius).OnClick(func() {
+				a.selectActivitySession(ref)
+				a.expanded[ref] = !a.expanded[ref]
+				a.current.recordFilter = ""
+			}).Children(func() {
 				ui.Row(c).FillWidth().Gap(6).Children(func() {
 					ui.Text(c, label).FontSize(t.Rem(.8)).Bold().Grow(1).MinWidth(0).AccessHidden(true)
 					ui.Text(c, indicator).TextColor(t.Accent).AccessHidden(true)
 				})
 			})
 			if a.expanded[ref] {
+				if category := a.current.recordFilter; category != "" {
+					ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
+						ui.Text(c, a.currentFilterLabel(category, counts[category])).Bold().FontSize(t.Rem(.8)).Role(ui.RoleStatus)
+						ui.Button(c.Key("record-filter-all"), a.text("Show all records", "全件を表示")).FocusBind(&a.focusTarget, "record-filter-all").FontSize(t.Rem(.8)).OnClick(func() {
+							a.current.recordFilter = ""
+							a.focusTarget = key
+						})
+					})
+				}
 				ui.Column(c.Key("current-record-list")).FillWidth().Children(func() {
 					a.currentRecordGroups(c, p)
 				})
@@ -134,8 +137,8 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 	}
 }
 
-func currentRecordGroupCategory(row activity.Row) string {
-	if (row.Kind != activity.ToolRequest && row.Kind != activity.ToolResponse) || row.Result != nil {
+func currentDigestCategory(row activity.Row) string {
+	if row.Kind != activity.ToolRequest && row.Kind != activity.ToolResponse {
 		return ""
 	}
 	switch row.Label {
@@ -143,6 +146,33 @@ func currentRecordGroupCategory(row activity.Row) string {
 		return "read"
 	case "edit", "command":
 		return row.Label
+	default:
+		return "other"
+	}
+}
+
+func (a *ActivityPreview) currentFilterLabel(category string, count int) string {
+	label := a.currentCategoryLabel(category)
+	switch category {
+	case "read":
+		label = a.text("Read / search", "読み込み・検索")
+	case "other":
+		label = a.text("Remaining records", "残りの記録")
+	}
+	return fmt.Sprintf(a.text("%s %d", "%s %d 件"), label, count)
+}
+
+func currentRecordVisible(row activity.Row, filter string) bool {
+	category := currentDigestCategory(row)
+	return filter == "" || category == "" || row.Result != nil || category == filter
+}
+
+func currentRecordGroupCategory(row activity.Row) string {
+	if row.Result != nil {
+		return ""
+	}
+	if category := currentDigestCategory(row); category != "other" {
+		return category
 	}
 	return ""
 }
@@ -159,6 +189,9 @@ func (a *ActivityPreview) currentRecordGroups(c *ui.Context, p activity.Projecti
 		}
 		rows := p.Rows[start:end]
 		start = end
+		if !currentRecordVisible(rows[0], a.current.recordFilter) {
+			continue
+		}
 		spacing := float32(0)
 		if end < len(p.Rows) {
 			spacing = 7

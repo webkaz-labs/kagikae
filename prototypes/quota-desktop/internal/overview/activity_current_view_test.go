@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 )
 
 func TestCurrentSavedRecordDigest(t *testing.T) {
@@ -389,5 +391,164 @@ func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestCurrentDigestCategoryOpensFilteredRecords(t *testing.T) {
+	result := currentFixture()
+	result.Batch.Events = nil
+	add := func(kind activity.Kind, label string) {
+		prefix := "record-"
+		if kind == activity.Gap {
+			prefix = "coverage-"
+		}
+		result.Batch.Events = append(result.Batch.Events, activity.Event{
+			ID: fmt.Sprintf("%s%x", prefix, len(result.Batch.Events)+1), Kind: kind, Label: label, ObservedAt: result.Batch.ObservedAt,
+		})
+	}
+	for range 15 {
+		add(activity.ToolRequest, "read")
+	}
+	add(activity.ToolResponse, "edit")
+	add(activity.Gap, "partial_coverage")
+	for range 15 {
+		add(activity.ToolRequest, "search")
+	}
+	add(activity.ToolResponse, "command")
+	projection, _ := currentActivityProjection(result)
+	// Model a projection with a recorded failure; the current-reader allowlist
+	// still does not import results from saved log payloads.
+	projection.Rows[len(projection.Rows)-2].Result = &activity.Result{ToolError: true}
+	for _, width := range []int{360, 450} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			a := NewCurrentActivityPreview(true)
+			a.current.started = true
+			a.projections = []activity.Projection{projection}
+			ref := projection.Session.Ref
+			a.selectedSession = ref
+			tt := ui.NewTester(a.View, width, 650)
+			if err := tt.Click("編集 1 件"); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.Focused("全件を表示") || tt.HasText("読み込み / 呼出の記録") || tt.HasText("検索 / 呼出の記録") {
+				t.Fatal("category navigation failed", a.focusTarget)
+			}
+			for _, label := range []string{"編集 / 応答の記録", "コマンド / ツールの実行失敗", "観測の欠落"} {
+				if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok {
+					t.Fatal("missing", label)
+				}
+			}
+			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-filtered-edit-%d", width), tt.Image())
+			if err := tt.Click("編集 / 応答の記録"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEscape)
+			if !tt.Focused("編集 / 応答の記録") || a.current.recordFilter != "edit" {
+				t.Fatal("back lost exact row or filter")
+			}
+			if err := tt.Click("全件を表示"); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.Focused("記録を閉じる") || !tt.HasText("読み込み・検索の記録 15 件") {
+				t.Fatal("all records not restored")
+			}
+			if err := tt.Click("記録を閉じる"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click("読み込み・検索 30 件"); err != nil {
+				t.Fatal(err)
+			}
+			var groups, gaps int
+			for _, node := range tt.AccessAll() {
+				if node.Role == ui.RoleHeading && node.Name == "読み込み・検索の記録 15 件" {
+					groups++
+				}
+				if node.Role == ui.RoleButton && node.Name == "観測の欠落" {
+					if groups != gaps+1 {
+						t.Fatal("gap lost its source position", groups, gaps)
+					}
+					gaps++
+				}
+			}
+			if groups != 2 || gaps != 2 || tt.HasText("編集 / 応答の記録") {
+				t.Fatal("filtered groups crossed observation boundary", groups, gaps)
+			}
+			a.Close()
+			if a.current.recordFilter != "" {
+				t.Fatal("closed current session retained filter")
+			}
+		})
+	}
+}
+
+func TestCurrentFilterReconcilesAfterRefresh(t *testing.T) {
+	result := currentFixture()
+	event := func(id string, kind activity.Kind, category string) activity.Event {
+		return activity.Event{ID: id, Kind: kind, Label: category, ObservedAt: result.Batch.ObservedAt}
+	}
+	edit := event("record-1", activity.ToolRequest, "edit")
+	response := event("record-2", activity.ToolResponse, "edit")
+	command := event("record-3", activity.ToolRequest, "command")
+	result.Batch.Events = []activity.Event{edit, response, command}
+	a := NewCurrentActivityPreview(true)
+	t.Cleanup(a.Close)
+	queue := make(chan func(), 1)
+	a.Publish = func(fn func()) { queue <- fn }
+	a.StartCurrent(func(context.Context) currentactivity.Result { return result }, nil)
+	(<-queue)()
+	tt := ui.NewTester(a.View, 360, 500)
+	if err := tt.Click("編集 2 件"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("編集 / 応答の記録"); err != nil {
+		t.Fatal(err)
+	}
+	key := a.selected.CurrentKey
+	refresh := func(events ...activity.Event) {
+		result.Batch.Events = events
+		a.RefreshCurrent()
+		(<-queue)()
+		tt.Frame()
+	}
+	response.Label = "other"
+	refresh(response, command, event("record-4", activity.ToolRequest, "edit"))
+	if a.selected == nil || a.selected.CurrentKey != key || a.current.recordFilter != "" {
+		t.Fatal("reclassification lost the exact detail or hid its return row")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("その他 / 応答の記録") {
+		t.Fatal("Back did not focus the reclassified response", a.focusTarget)
+	}
+	if err := tt.Click("記録を閉じる"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("編集 1 件"); err != nil {
+		t.Fatal(err)
+	}
+	refresh(response, command)
+	if a.current.recordFilter != "" || !tt.Focused("記録を閉じる") {
+		t.Fatal("empty category retained a hidden filter or focus", a.focusTarget)
+	}
+	if err := tt.Click("記録を閉じる"); err != nil {
+		t.Fatal(err)
+	}
+	original := response
+	original.Label = "edit"
+	refresh(edit, original, command)
+	if err := tt.Click("編集 2 件"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("編集 / 応答の記録") || a.selected != nil {
+		t.Fatal("list response did not receive keyboard focus", a.focusTarget)
+	}
+	result.Batch.Events = []activity.Event{response, command, event("record-4", activity.ToolRequest, "edit")}
+	tt.Key(ui.Cmd, ui.KeyR)
+	(<-queue)()
+	tt.Frame()
+	if a.current.recordFilter != "" || !tt.Focused("その他 / 応答の記録") {
+		t.Fatal("refresh hid the focused reclassified response", a.focusTarget)
 	}
 }

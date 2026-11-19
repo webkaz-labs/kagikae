@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -28,11 +29,20 @@ func TestConnectedManagementDoesNotFallBackToDemoBeforeFirstReading(t *testing.T
 			}
 			a := testApp()
 			a.Reader = reader
-			a.Publish = func(fn func()) { fn() }
+			published := make(chan struct{}, 1)
+			a.Publish = func(fn func()) {
+				fn()
+				published <- struct{}{}
+			}
 			a.ConfigureOverview(reader)
 			a.DemoSource = func(context.Context) ([]Account, error) { return demo(testNow), nil }
 			if failed {
 				a.refresh(true)
+				select {
+				case <-published:
+				case <-time.After(2 * time.Second):
+					t.Fatal("failed CLI read did not publish its result")
+				}
 			}
 			if !a.managementIsCLI() || !a.cliIntent || a.live {
 				t.Fatal("connected source was not retained before a successful reading")
@@ -59,6 +69,11 @@ func TestConnectedManagementDoesNotFallBackToDemoBeforeFirstReading(t *testing.T
 			}
 
 			a.refresh(false)
+			select {
+			case <-published:
+			case <-time.After(2 * time.Second):
+				t.Fatal("explicit demo read did not publish its result")
+			}
 			tt.Frame()
 			if a.managementIsCLI() || a.cliIntent || !tt.HasText(a.text("managementDemo")) || len(a.Accounts) == 0 {
 				t.Fatal("explicit demo selection did not restore labelled synthetic management", tt.Texts())

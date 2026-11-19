@@ -81,23 +81,56 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	if row.QuotaState == "" {
 		return
 	}
-	if len(periods) > 0 {
-		ui.Text(c, a.text("conditionalPace")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+	var observation *Observation
+	if row.Usage != nil {
+		observation = row.Usage.Observation
 	}
-	if row.Usage != nil && row.Usage.Observation != nil {
-		o := row.Usage.Observation
-		if o.TimeBasis == "client_response" && !o.At.IsZero() {
-			ui.Text(c, a.text("clientResponseTime")+": "+o.At.Local().Format("2006-01-02 15:04:05 MST (UTC-07:00)")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-		} else {
-			ui.Text(c, a.text("responseTimeUnknown")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-		}
-	}
+	a.quotaObservationDetails(c.Key("quota-observation:"+row.key()), len(periods) > 0, observation)
 	if row.GlobalMode == "unknown" {
 		ui.Text(c, a.text("selectionUnknown")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
 	if row.GlobalMode == "isolated" {
 		ui.Text(c, a.text("isolatedGlobal")+": "+row.IsolatedAccount).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
+}
+
+func (a *App) quotaObservationDetails(c *ui.Context, hasPeriods bool, observation *Observation) {
+	t := c.Theme()
+	stamp := ""
+	if observation != nil {
+		if observation.TimeBasis == "client_response" && !observation.At.IsZero() {
+			stamp = a.text("clientResponseTime") + ": " + observation.At.Local().Format("2006-01-02 15:04:05 MST (UTC-07:00)")
+		} else {
+			ui.Text(c, a.text("responseTimeUnknown")).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		}
+	}
+	if !hasPeriods && stamp == "" {
+		return
+	}
+	group := ui.Column(c).FillWidth().Gap(t.Space(1))
+	open := ui.Local(group, "expanded", func() bool { return false })
+	group.Children(func() {
+		disclosure := ui.CollapsibleBase(c, open)
+		trigger := disclosure.Trigger.Label(a.text("quotaObservationDetails")).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Radius(t.Radius)
+		if trigger.Hovered() {
+			trigger.Background(t.SurfaceHover)
+		}
+		trigger.Children(func() {
+			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180 + 90*disclosure.Progress()).AccessHidden(true)
+			ui.Text(c, a.text("quotaObservationDetails")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		})
+		if *open {
+			trigger.OnShortcut(0, ui.KeyEscape, func() { *open = false })
+		}
+		disclosure.Panel(func() {
+			if hasPeriods {
+				ui.Text(c, a.text("conditionalPace")).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			}
+			if stamp != "" {
+				ui.Text(c, stamp).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			}
+		}).FillWidth().Gap(t.Space(1))
+	})
 }
 
 func globalMarked(row Account) bool {

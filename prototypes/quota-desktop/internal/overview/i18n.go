@@ -157,6 +157,7 @@ var messages = map[string][2]string{
 	"collectionPolicy":                   {"Every 10 min while running · Local history up to 7 days", "常駐中10分ごと・履歴は端末に最長7日"},
 	"limitEstimate":                      {"Limit", "上限目安"},
 	"conditionalPace":                    {"Conditional on the same pace; not provider freshness or login health", "同じペースが続く場合の目安。提供元の更新時刻や認証の健全性は示しません"},
+	"quotaObservationDetails":            {"Estimate and response details", "予測と応答の詳細"},
 	"clientResponseTime":                 {"Client response received", "クライアントの応答受信時刻"},
 	"responseTimeUnknown":                {"Response time unknown; no numerical estimate", "応答時刻が不明のため数値の予測は表示しません"},
 	"sharedRecorded":                     {"Shared selection (recorded)", "共有先の選択（記録上）"},

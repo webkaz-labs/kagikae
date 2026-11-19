@@ -428,8 +428,27 @@ func TestForecastSyntheticViews(t *testing.T) {
 					t.Fatal(err)
 				}
 				writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), name, tt.Image())
-				if !tt.HasText(a.text("forecast_insufficient_history")) || !tt.HasText(a.text("conditionalPace")) {
-					t.Fatal("forecast reason or condition missing from detail")
+				label := a.text("quotaObservationDetails")
+				help, ok := tt.AccessByRole(ui.RoleDisclosure, label)
+				if !ok || !help.Focusable || help.Expanded || tt.HasText(a.text("conditionalPace")) || !tt.HasText(a.text("forecast_insufficient_history")) {
+					t.Fatal("forecast evidence or unavailable reason missing from detail", help)
+				}
+				for i := 0; i < 32 && !help.Focused; i++ {
+					tt.Key(0, ui.KeyTab)
+					help, _ = tt.AccessByRole(ui.RoleDisclosure, label)
+				}
+				if !help.Focused {
+					t.Fatal("quota details not reachable by Tab")
+				}
+				tt.Key(0, ui.KeySpace)
+				stamp := snapshot.Accounts[0].Usage.Observation.At.Local().Format("2006-01-02 15:04:05 MST (UTC-07:00)")
+				if !tt.HasText(a.text("conditionalPace")) || !tt.HasText(a.text("clientResponseTime")+": "+stamp) {
+					t.Fatal("details lost the estimate condition or exact response time")
+				}
+				tt.Key(0, ui.KeyEscape)
+				help, _ = tt.AccessByRole(ui.RoleDisclosure, label)
+				if help.Expanded || !help.Focused || !a.detailOpen {
+					t.Fatal("Escape left the account or lost disclosure focus", help)
 				}
 			})
 		}
@@ -655,5 +674,14 @@ func TestManualQuotaDetailsKeepPeriodsWithoutForecastClaims(t *testing.T) {
 		if tt.HasText(a.text(key)) {
 			t.Fatalf("manual detail invented %q", a.text(key))
 		}
+	}
+}
+
+func TestQuotaDetailKeepsMissingResponseTimeVisible(t *testing.T) {
+	a := testApp()
+	row := Account{Tool: "claude", Name: "main", QuotaState: "sampled", Usage: &Reading{Observation: &Observation{TimeBasis: "unknown"}}}
+	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 360, 500)
+	if !tt.HasText(a.text("responseTimeUnknown")) || tt.HasText(a.text("quotaObservationDetails")) || tt.HasText(a.text("conditionalPace")) {
+		t.Fatal("missing source time hidden or empty help offered without a period", tt.Texts())
 	}
 }

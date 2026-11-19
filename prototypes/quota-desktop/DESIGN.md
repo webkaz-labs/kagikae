@@ -431,6 +431,10 @@ owns source activation and acceptance. Show the latest activity compactly and
 expand a session's chronological actions on demand. Group repeated reads and
 searches, but preserve failures, supplied input requests, agent boundaries and
 observation gaps. Keep original event time distinct from collection time.
+The current Codex digest counts open the corresponding tool category. Keep
+gaps and explicit results visible in a filtered list and provide a way to show
+all records. If a refresh would hide the focused record or the row behind an
+open detail, clear the filter so that the same record remains reachable.
 The saved-record detail leads with its tool category and record kind, and marks
 the record time unknown when only observation time is available.
 Agent-authored progress, observed actions and generated summaries have distinct

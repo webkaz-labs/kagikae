@@ -149,12 +149,19 @@ func (a *App) switchAccountTarget(key string, restart bool) (switchTarget, bool)
 	}
 	for _, row := range a.Accounts {
 		if row.key() == key {
-			target := switchTarget{Tool: row.Tool, Account: row.Name, Restart: restart}
-			target.Restart = target.Restart && target.managedRestart()
-			return target, target.eligible()
+			return a.switchTargetForAccount(row, restart)
 		}
 	}
 	return switchTarget{}, false
+}
+
+func (a *App) switchTargetForAccount(row Account, restart bool) (switchTarget, bool) {
+	if !a.live || a.Switcher == nil || a.loading || a.failed {
+		return switchTarget{}, false
+	}
+	target := switchTarget{Tool: row.Tool, Account: row.Name, Restart: restart}
+	target.Restart = target.Restart && target.managedRestart()
+	return target, target.eligible()
 }
 
 func (a *App) invalidateSwitchPreview() {

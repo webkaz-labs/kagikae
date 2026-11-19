@@ -143,7 +143,7 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time) {
 	last := ""
 	for _, row := range rows {
 		key := row.key()
-		if _, ok := a.switchAccountTarget(key, false); ok {
+		if _, ok := a.switchTargetForAccount(row, false); ok {
 			switchable[row.Tool] = true
 		}
 		if row.Tool != last {
@@ -199,7 +199,7 @@ func (a *App) providerRow(c *ui.Context, tool string, switchable bool) {
 func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	t := c.Theme()
 	rowKey := row.key()
-	quickTarget, quickEligible := a.switchAccountTarget(rowKey, false)
+	quickTarget, quickEligible := a.switchTargetForAccount(row, false)
 	authEligible := a.canOpenReloginGuide(row)
 	nameWidth := float32(80)
 	if quickEligible || authEligible {

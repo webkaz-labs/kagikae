@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 )
@@ -31,6 +34,28 @@ var (
 // newline-terminated records count. The optional cwd is a caller-supplied
 // lexical base for explicit absolute tool targets. The projection never opens paths.
 func Project(input io.Reader, sessionID, cwd string, observedAt time.Time) (activity.Batch, error) {
+	return project(input, sessionID, cwd, observedAt, false)
+}
+
+// ProjectSelected projects a complete supplied transcript only when its parent
+// records establish the selected session UUID and the independently supplied
+// launch directory. A conflicting identity or incomplete input leaves the
+// selected history unavailable.
+func ProjectSelected(input, sessionID, launchCWD string, observedAt time.Time) (activity.Batch, error) {
+	if sessionID != strings.ToLower(sessionID) || len(launchCWD) > 4096 ||
+		!utf8.ValidString(launchCWD) || !filepath.IsAbs(launchCWD) || filepath.Clean(launchCWD) != launchCWD ||
+		strings.IndexFunc(launchCWD, func(r rune) bool {
+			return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
+		}) >= 0 {
+		return activity.Batch{}, errSelection
+	}
+	if len(input) > MaxBytes || !strings.HasSuffix(input, "\n") || strings.Count(input, "\n") > MaxLines {
+		input = ""
+	}
+	return project(strings.NewReader(input), sessionID, launchCWD, observedAt, true)
+}
+
+func project(input io.Reader, sessionID, cwd string, observedAt time.Time, requireBinding bool) (activity.Batch, error) {
 	if input == nil || !sessionUUID.MatchString(sessionID) || observedAt.IsZero() {
 		return activity.Batch{}, errSelection
 	}
@@ -47,25 +72,39 @@ func Project(input io.Reader, sessionID, cwd string, observedAt time.Time) (acti
 	reader := bufio.NewReaderSize(io.LimitReader(input, MaxBytes), MaxLineBytes+1)
 	calls := callIndex{byID: make(map[string]*toolCall), turns: make(map[turnKey]string)}
 	inLongLine := false
-	for line := 1; line <= MaxLines && len(calls.order) < activity.MaxEvents-1; {
+	verified, projected := false, false
+	for line := 1; line <= MaxLines && (requireBinding || len(calls.order) < activity.MaxEvents-1); {
 		raw, err := reader.ReadSlice('\n')
 		if err == io.EOF {
 			break
 		}
 		if err == bufio.ErrBufferFull {
+			if requireBinding {
+				return batch, nil
+			}
 			inLongLine = true
 			continue
 		}
 		if err != nil {
 			return activity.Batch{}, errRead
 		}
-		if !inLongLine && calls.consume(raw, batch.Session.Ref.ID, cwd, line, batch.ObservedAt) {
-			batch.Availability = activity.Partial
+		if !inLongLine {
+			record, err := decodeRecord(raw)
+			if requireBinding {
+				if err != nil || record.conflictsWith(sessionID, cwd) {
+					return batch, nil
+				}
+				verified = verified || record.verifies(sessionID, cwd)
+			}
+			if err == nil && len(calls.order) < activity.MaxEvents-1 && calls.consume(record, raw, batch.Session.Ref.ID, cwd, line, batch.ObservedAt) {
+				projected = true
+			}
 		}
 		inLongLine = false
 		line++
 	}
-	if batch.Availability == activity.Partial {
+	if projected && (!requireBinding || verified) {
+		batch.Availability = activity.Partial
 		batch.Events = calls.events()
 	}
 	return batch, nil

@@ -26,6 +26,10 @@ type claudeTimelineSelection struct {
 
 const claudeTimelineKey = "claude-timeline"
 
+func (row claudeSessionDisplayRow) hasDemoSavedActivity() bool {
+	return row.Kind == "interactive" && row.ID == demoClaudeSessionID && row.CWD == demoClaudeSessionCWD
+}
+
 func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation) {
 	t := c.Theme()
 	compact := report.Preview && (report.State == "available" || report.State == "partial")
@@ -146,7 +150,7 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 				ui.Text(c, a.text(reason)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.Warning)
 			}
 		}
-		if report.Preview && row.Kind == "interactive" && row.ID == demoClaudeSessionID && a.managementSection == managementTool {
+		if report.Preview && row.hasDemoSavedActivity() && a.managementSection == managementTool {
 			selection := claudeTimelineSelection{row: row, observedAt: report.ObservedAt}
 			actionButton(c.Key(claudeTimelineKey), "activity", a.text("claudeTimeline"), true).
 				Description(a.text("claudeSessionsPreview")).

@@ -14,8 +14,9 @@ import (
 
 type savedRecord struct {
 	Type          string         `json:"type"`
-	SessionID     string         `json:"sessionId"`
+	SessionID     jsontext.Value `json:"sessionId"`
 	SessionIDCopy jsontext.Value `json:"session_id"`
+	CWD           jsontext.Value `json:"cwd"`
 	RequestID     string         `json:"requestId"`
 	Timestamp     string         `json:"timestamp"`
 	IsSidechain   jsontext.Value `json:"isSidechain"`
@@ -46,18 +47,41 @@ const (
 	resultUncertain
 )
 
-func (c *callIndex) consume(raw []byte, selectedID, cwd string, line int, observedAt time.Time) bool {
+func decodeRecord(raw []byte) (savedRecord, error) {
 	var record savedRecord
-	if json.Unmarshal(raw, &record) != nil || !strings.EqualFold(record.SessionID, selectedID) ||
-		!absentOrFalse(record.IsSidechain) || record.Type != "assistant" && record.Type != "user" ||
-		record.Message.Role != "" && record.Message.Role != record.Type {
-		return false
+	err := json.Unmarshal(raw, &record)
+	return record, err
+}
+
+func (r savedRecord) isParentMessage() bool {
+	return absentOrFalse(r.IsSidechain) && (r.Type == "assistant" || r.Type == "user") &&
+		(r.Message.Role == "" || r.Message.Role == r.Type)
+}
+
+func (r savedRecord) conflictsWith(sessionID, cwd string) bool {
+	return len(r.SessionID) != 0 && savedString(r.SessionID) != sessionID ||
+		len(r.SessionIDCopy) != 0 && savedString(r.SessionIDCopy) != sessionID ||
+		len(r.CWD) != 0 && savedString(r.CWD) != cwd
+}
+
+func (r savedRecord) verifies(sessionID, cwd string) bool {
+	contentKind := r.Message.Content.Kind()
+	return r.isParentMessage() && (contentKind == jsontext.KindBeginArray || r.Type == "user" && contentKind == jsontext.KindString) &&
+		savedString(r.SessionID) == sessionID && savedString(r.CWD) == cwd
+}
+
+func savedString(raw jsontext.Value) string {
+	var value string
+	if json.Unmarshal(raw, &value) != nil {
+		return ""
 	}
-	if len(record.SessionIDCopy) != 0 {
-		var copyID string
-		if json.Unmarshal(record.SessionIDCopy, &copyID) != nil || !strings.EqualFold(copyID, selectedID) {
-			return false
-		}
+	return value
+}
+
+func (c *callIndex) consume(record savedRecord, raw []byte, selectedID, cwd string, line int, observedAt time.Time) bool {
+	if !record.isParentMessage() || !strings.EqualFold(savedString(record.SessionID), selectedID) ||
+		len(record.SessionIDCopy) != 0 && !strings.EqualFold(savedString(record.SessionIDCopy), selectedID) {
+		return false
 	}
 	if record.Message.Content.Kind() != jsontext.KindBeginArray {
 		return record.Type == "user" && record.Message.Content.Kind() == jsontext.KindString

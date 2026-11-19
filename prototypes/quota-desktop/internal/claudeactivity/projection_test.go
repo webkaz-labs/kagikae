@@ -229,6 +229,64 @@ func TestProjectSelectionAndBounds(t *testing.T) {
 	}
 }
 
+func TestProjectSelectedBindsFullSessionAndLaunchDirectory(t *testing.T) {
+	t.Parallel()
+	const cwdSide = "/fictional/main-app"
+	atLaunch := fmt.Sprintf(`,"cwd":%q`, cwdMain)
+	use := fixtureUse("toolu_main", "Read", `{"file_path":"/fictional/side-project/docs/guide.md"}`)
+	matching := fixtureRecord("assistant", sessionMain, atLaunch, use)
+	result := fixtureRecord("user", sessionMain, "", fixtureResult("toolu_main", ""))
+	foreign := fixtureRecord("assistant", sessionSide, atLaunch, use)
+	var capped strings.Builder
+	for n := range activity.MaxEvents {
+		capped.WriteString(fixtureRecord("assistant", sessionMain, atLaunch, fixtureUse(fmt.Sprintf("toolu_%d", n), "Read", `{}`)))
+	}
+	for _, tc := range []struct {
+		name  string
+		input string
+	}{
+		{"missing launch directory", fixtureRecord("assistant", sessionMain, "", use) + result},
+		{"different launch directory", matching + fixtureRecord("assistant", sessionMain, fmt.Sprintf(`,"cwd":%q`, cwdSide), use)},
+		{"foreign session in the same directory", foreign},
+		{"conflicting session in the same directory", matching + result + foreign},
+		{"conflicting identity copy", matching + fixtureRecord("assistant", sessionMain, fmt.Sprintf(`,"session_id":%q`, sessionSide), use)},
+		{"only sidechain supplies launch directory", fixtureRecord("assistant", sessionMain, atLaunch+`,"isSidechain":true`, use) + result},
+		{"only malformed message supplies launch directory", fixtureRecord("assistant", sessionMain, atLaunch, `null`) + result},
+		{"conflict after projected event limit", capped.String() + foreign},
+		{"malformed record after matching activity", matching + "{bad}\n"},
+		{"incomplete record after matching activity", matching + strings.TrimSuffix(result, "\n")},
+		{"transcript over byte limit", matching + strings.Repeat("x", MaxBytes) + "\n"},
+		{"transcript over line byte limit", matching + strings.Repeat("x", MaxLineBytes+1) + "\n"},
+		{"transcript over line count limit", strings.Repeat(matching, MaxLines+1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			batch, err := ProjectSelected(tc.input, sessionMain, cwdMain, observedAt)
+			if err != nil || batch.Session.Ref.ID != sessionMain || batch.Availability != activity.Unavailable || len(batch.Events) != 0 {
+				t.Fatalf("unbound history must keep the selection and emit no activity: %+v, %v", batch, err)
+			}
+		})
+	}
+	batch, err := ProjectSelected(matching+result, sessionMain, cwdMain, observedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projection, err := activity.Project(batch.Session.Ref, batch)
+	if err != nil || projection.Session.Ref.ID != sessionMain || projection.Availability != activity.Partial || len(projection.Rows) != 2 ||
+		projection.Rows[0].Phase != activity.Finished || projection.Rows[0].Label != "docs/guide.md" {
+		t.Fatalf("bound activity does not match the selected session: %+v, %v", projection, err)
+	}
+	for _, tc := range []struct{ id, cwd string }{
+		{"job-side", cwdMain},
+		{strings.ToUpper(sessionMain), cwdMain},
+		{sessionMain, "side-project"},
+		{sessionMain, cwdMain + "/../side-project"},
+	} {
+		if _, err := ProjectSelected(matching, tc.id, tc.cwd, observedAt); err != errSelection {
+			t.Fatalf("invalid selection was accepted: %v", err)
+		}
+	}
+}
+
 func TestRelativeTarget(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ target, cwd, want string }{

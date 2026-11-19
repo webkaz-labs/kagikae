@@ -208,7 +208,7 @@ func (a *App) managementFixtureTool() string {
 
 func (a *App) openClaudeTimeline(selection claudeTimelineSelection) {
 	if a.closed || a.managementIsCLI() || a.switchApplying || a.claudeTimelineSelection != nil ||
-		a.managementSection != managementTool || a.managementFixtureTool() != "claude" {
+		a.managementSection != managementTool || a.managementFixtureTool() != "claude" || !selection.row.hasDemoSavedActivity() {
 		return
 	}
 	a.claudeTimeline = ActivityPreview{Japanese: a.Japanese, returnToTool: func() {

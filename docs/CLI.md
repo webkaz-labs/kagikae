@@ -1984,8 +1984,9 @@ the live store or a running session. It does not refresh credentials or add a
 provider request. `credential`, `relogin_by` and `request_authentication` are
 stream-only and are not saved in history. Strict consumers must support these
 optional fields before adopting this producer; use a compatible native build or
-update CLI and native together. Older consumers may ignore
-`request_authentication` and therefore omit the rejection detail.
+update CLI and native together. A consumer that ignores unknown fields may omit
+`request_authentication` and its rejection detail; a strict older consumer may
+reject the snapshot.
 
 ### Conditional forecasts
 

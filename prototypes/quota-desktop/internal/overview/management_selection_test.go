@@ -460,21 +460,26 @@ func TestManagementPurposeEntry(t *testing.T) {
 }
 
 func TestInlineSettingsLayout(t *testing.T) {
-	for _, width := range []int{360, 560} {
-		a, calls := managementNavigationFixture(t)
-		a.Manage = func() {}
-		a.ReturnOverview = func() {}
-		a.Collector = &Collector{}
-		a.collectionState = "stopped"
-		a.Japanese = true
-		a.requestAppSettings()
-		tt := ui.NewTesterWith(a.ManagementView, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
-		if node, ok := tt.AccessByRole(ui.RoleButton, a.text("collectionStart")); !ok || node.Offscreen || node.Bounds.Y+node.Bounds.H > 500 {
-			t.Fatal("collection action is outside the initial settings viewport", node)
-		}
-		writeTestPNG(t, os.Getenv("KAE_INLINE_SETTINGS_RENDER_DIR"), fmt.Sprintf("settings-%d", width), tt.Image())
-		if calls.Load() != 0 {
-			t.Fatal("opening settings issued a CLI request")
+	for _, width := range []int{360, 450, 560} {
+		for _, scale := range []float32{1, 1.5} {
+			a, calls := managementNavigationFixture(t)
+			a.Manage = func() {}
+			a.ReturnOverview = func() {}
+			a.Collector = &Collector{}
+			a.collectionState = "stopped"
+			a.Japanese = true
+			a.requestAppSettings()
+			tt := ui.NewTesterWith(a.ManagementView, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale}})
+			for _, key := range []string{"collectionStart", "collectionClear"} {
+				node, ok := tt.AccessByRole(ui.RoleButton, a.text(key))
+				if !ok || node.Offscreen || node.Bounds.Y+node.Bounds.H > 500 || node.Bounds.X+node.Bounds.W > float32(width) {
+					t.Fatalf("%s outside %d×500 at scale %.1f: %+v", key, width, scale, node)
+				}
+			}
+			writeTestPNG(t, os.Getenv("KAE_INLINE_SETTINGS_RENDER_DIR"), fmt.Sprintf("settings-%d-%.1f", width, scale), tt.Image())
+			if calls.Load() != 0 {
+				t.Fatal("opening settings issued a CLI request")
+			}
 		}
 	}
 }

@@ -2,6 +2,7 @@ package overview
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -109,8 +110,10 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 		}
 		ui.List(c.Key("events"), &a.forecastList, len(events), func(i int) {
 			e := events[i]
+			tool, _, _ := strings.Cut(e.account, "/")
 			name := strings.Replace(e.account, "/", " / ", 1) + " · " + windowName(e.window)
 			value, hint, color := a.forecastEstimateLabel(e.eta), a.text("conditionalPace"), t.Text
+			usage := fmt.Sprintf("%.0f%%", e.window.Used)
 			if e.eta == 0 {
 				reset := a.text("resetUnknown")
 				if !e.window.ResetsAt.IsZero() {
@@ -118,6 +121,8 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 				}
 				value, hint = "100% · "+reset, a.resetDescription(e.window, now, false)
 				color = meterColor(c, e.window, false)
+			} else {
+				hint = usage + " " + a.text("used") + " · " + hint
 			}
 			key := e.key()
 			open := func() {
@@ -131,10 +136,14 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			}
 			button.Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+					providerMark(c, tool, 16)
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 						ui.Text(c, name).FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted)
 						ui.Text(c, value).FillWidth().FontSize(t.Rem(.85)).Bold().TextColor(color).Tooltip(hint)
 					})
+					if e.eta > 0 {
+						ui.Text(c, usage).Shrink(0).FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
+					}
 					ui.Icon(c, actionIcons["back"]).Size(14, 14).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
 				})
 			})

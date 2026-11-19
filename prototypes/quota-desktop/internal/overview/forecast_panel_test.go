@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,6 +85,10 @@ func TestForecastPanelPreservesAccountSearch(t *testing.T) {
 	}
 	if !a.forecastOpen || !tt.HasText("上限目安 ~59m") || a.forecastList.Key == nil {
 		t.Fatal("forecast did not open the matching window")
+	}
+	event, ok := tt.AccessByRole(ui.RoleButton, "claude / main · 5h")
+	if !ok || !tt.HasText("30%") || !strings.Contains(event.Description, "30% "+a.text("used")) {
+		t.Fatal("forecast event did not expose the observed usage", event)
 	}
 	tt.Key(0, ui.KeyEscape)
 	if a.forecastOpen || a.accountQuery != "MAIN" || !tt.Focused(name) || a.forecastList.Key != nil {

@@ -132,7 +132,8 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	}
 	writeTestPNG(t, renderDir, "claude-management-saved-expanded-ja", tt.Image())
 
-	if err := tt.Click(savedRow); err != nil {
+	savedRowName := activityAccessibleName(t, tt, savedRow)
+	if err := tt.Click(savedRowName); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.Focused("戻る") || !tt.HasText("session_id: "+savedRef.ID) ||
@@ -140,7 +141,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 		t.Fatal("saved detail lost its identity, focus or time provenance", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
-	if !tt.Focused(savedRow) {
+	if !tt.Focused(savedRowName) {
 		t.Fatal("Escape did not restore saved action focus")
 	}
 	if err := tt.Click(stateTab); err != nil {
@@ -166,7 +167,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	}
 	writeTestPNG(t, renderDir, "claude-management-timeline-ja", tt.Image())
 
-	const row = "入力待ち / 状態の観測"
+	row := activityAccessibleName(t, tt, "入力待ち / 状態の観測")
 	if err := tt.Click(row); err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +263,7 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 	if err := tt.Click(research); err != nil {
 		t.Fatal(err)
 	}
-	const report = "報告: 入力条件を確認 / エージェントの報告"
+	report := activityAccessibleName(t, tt, "報告: 入力条件を確認 / エージェントの報告")
 	if err := tt.Click(report); err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +282,7 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 	if err := tt.Click(leaf); err != nil {
 		t.Fatal(err)
 	}
-	const read = "読み込み: internal/examples.go / 応答あり"
+	read := activityAccessibleName(t, tt, "読み込み: internal/examples.go / 応答あり")
 	if err := tt.Click(read); err != nil {
 		t.Fatal(err)
 	}

@@ -468,6 +468,8 @@ The saved-record detail leads with its tool category and record kind, and marks
 the record time unknown when only observation time is available.
 Agent-authored progress, observed actions and generated summaries have distinct
 labels; none establishes the running session's authenticated account.
+Each record button's accessible name includes the displayed record or observation
+time, so repeated actions remain distinguishable to assistive technology.
 
 For AI summaries on macOS, prefer the available Apple on-device model through
 Foundation Models. Luna is an explicitly selected alternative, never an

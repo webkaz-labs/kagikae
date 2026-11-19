@@ -59,12 +59,13 @@ func TestHerdrSavedRecordBackReturnsOneLevel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const row, open, record = "side-project / main", "保存された作業記録を開く", "コマンド / 呼出の記録"
+	const row, open, recordLabel = "side-project / main", "保存された作業記録を開く", "コマンド / 呼出の記録"
 	click(row)
 	click(open)
 	receiveUpdate(t, updates)()
 	tt.Frame()
 	click("記録を開く")
+	record := activityAccessibleName(t, tt, recordLabel)
 	for _, escape := range []bool{false, true} {
 		click(record)
 		if !tt.Focused("作業記録に戻る") || tt.HasText("セッション詳細に戻る") {

@@ -153,7 +153,8 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			if err := tt.Click("記録を開く"); err != nil {
 				t.Fatal(err)
 			}
-			rect, ok := tt.Find("編集 / 呼出の記録")
+			editRequest := activityAccessibleName(t, tt, "編集 / 呼出の記録")
+			rect, ok := tt.Find(editRequest)
 			if !ok {
 				t.Fatal("record absent")
 			}
@@ -161,7 +162,7 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			tt.Frame()
 			beforeScroll := a.listScroll.Y
 			if width == 450 {
-				if err := tt.Click("編集 / 呼出の記録"); err != nil {
+				if err := tt.Click(editRequest); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -202,10 +203,10 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 					t.Fatal("unchanged chosen key lost")
 				}
 				tt.Key(0, ui.KeyEscape)
-				if !tt.Focused("編集 / 呼出の記録") {
+				if !tt.Focused(activityAccessibleName(t, tt, "編集 / 呼出の記録")) {
 					t.Fatal("back focus not restored")
 				}
-				if err := tt.Click("編集 / 呼出の記録"); err != nil {
+				if err := tt.Click(activityAccessibleName(t, tt, "編集 / 呼出の記録")); err != nil {
 					t.Fatal(err)
 				}
 			}

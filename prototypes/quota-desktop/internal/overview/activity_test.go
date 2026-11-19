@@ -15,6 +15,24 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
+func activityAccessibleName(t *testing.T, tt *ui.Tester, label string) string {
+	t.Helper()
+	var found string
+	for _, node := range tt.AccessAll() {
+		if node.Role != ui.RoleButton || (node.Name != label && !strings.HasPrefix(node.Name, label+" · ")) {
+			continue
+		}
+		if found != "" && found != node.Name {
+			t.Fatalf("activity label %q is ambiguous; supply its event time", label)
+		}
+		found = node.Name
+	}
+	if found == "" {
+		t.Fatalf("activity button %q is missing", label)
+	}
+	return found
+}
+
 func TestClaudeStateTimelineUsesObservationTimes(t *testing.T) {
 	a := NewActivityPreview(true)
 	a.setScenario("claude-state")
@@ -108,7 +126,7 @@ func TestActivityDisclosureMetadataAndEscapeFocus(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "chronology-en-light", tt.Image())
-	rowLabel := "Related tests: go test ./internal/input/... / Command exit 1"
+	rowLabel := activityAccessibleName(t, tt, "Related tests: go test ./internal/input/... / Command exit 1")
 	if err := tt.Click(rowLabel); err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +234,7 @@ func TestActivityParallelChildDisclosuresKeepDistinctActions(t *testing.T) {
 	if err := tt.Click(researchOpen); err != nil {
 		t.Fatal(err)
 	}
-	const requestRow = "Choose whether empty input is accepted / Recorded input request"
+	requestRow := activityAccessibleName(t, tt, "Choose whether empty input is accepted / Recorded input request")
 	if a.selectedSession != research.Session.Ref || a.expanded[parent.Session.Ref] || a.expanded[implementation.Session.Ref] || !tt.HasText("Read: internal/rules.go") || tt.HasText("Edit: internal/input_test.go") {
 		t.Fatal("opening Claude child mixed session actions or selected the wrong topic target")
 	}

@@ -372,7 +372,8 @@ func (a *ActivityPreview) activityRecordView(c *ui.Context, session activity.Ses
 			a.focusTarget = "activity-back"
 		}
 	}
-	button := ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(label).Description(a.text("Open recorded metadata", "記録の詳細を開く")).FocusBind(&a.focusTarget, key).OnClick(click)
+	accessibleLabel := label + " · " + a.timeLabel(row)
+	button := ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(accessibleLabel).Description(a.text("Open recorded metadata", "記録の詳細を開く")).FocusBind(&a.focusTarget, key).OnClick(click)
 	if grouped {
 		button.Padding(4, 8).Radius(0).Background(t.SurfaceHover)
 	}

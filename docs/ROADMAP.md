@@ -141,8 +141,9 @@ execution. Global isolated switching needs
 its own mode projection; directory pin changes need a machine-readable
 plan/result contract before native mutation integration.
 
-Usage history/forecasting and agent activity remain independent slices. The native
-lifecycle delegates to one [CLI collector](CLI.md#kae-quota-semantics); its
+Usage history feeds the CLI forecast after a new response verifies a recent,
+same-generation and same-reset history chain; agent activity remains a separate
+slice. The native lifecycle delegates to one [CLI collector](CLI.md#kae-quota-semantics); its
 [collection and switch contracts](../prototypes/quota-desktop/DESIGN.md) govern
 temporary suspension, exit confirmation and stale-result rejection. Compare the endpoint estimator against
 actual usage before treating its initial thresholds as settled; synthetic

@@ -225,9 +225,10 @@ and unavailable states. When a watched window is below its limit and has no
 numeric estimate, hover over its duration to see the reason. The desktop ages
 the CLI's ETA from each account's
 client-response time, including collection time before the snapshot; it does not
-calculate a second pace estimate or load saved history for forecasting. Numeric
-labels need a recent client-response observation, a matching future reset and a positive
-ETA before that reset. Cache replays, unknown/future timing, a response after its
+calculate a second pace estimate. The CLI can seed a fresh watch from a recent,
+same-generation, same-reset history chain after a successful provider response.
+Numeric labels need a recent client-response observation, a matching future
+reset and a positive ETA before that reset. Cache replays, unknown/future timing, a response after its
 snapshot, stale/elapsed estimates and unavailable continuity supply no numeric
 label. Response time is the client's receipt time, not proof of a new provider
 measurement. At 100%, the

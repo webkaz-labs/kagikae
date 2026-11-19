@@ -305,14 +305,18 @@ existing account header used for that request. Network errors and response bodie
 are not echoed into watch errors.
 
 Only actual endpoint/Authorization/account-header values are retained for
-in-memory request-scope comparison; no hash or opaque identity/generation id is
-written. A fresh secret read cache is scoped to each tick. The offline saved-credential
-classifier reuses this cache independently of usage success and adds no provider
-GET or token refresh. Dateable tools without a usage prober can require an
-additional secret read. Read errors are not cached and may be retried; this is
-not an atomic snapshot of external credential stores. Missing/changed request
-scope or a disappeared account drops its forecast buffer. Matching request fields
-are not owner identity proof and cannot reveal an unobserved replacement with
+in-memory request-scope comparison; they are not written. Each successful quota
+history sample also stores the captured account's `CapturedAt` timestamp as its
+snapshot-generation marker. It is not an identity proof or credential
+fingerprint. A newly successful provider response must match that generation,
+window and reset deadline before recent history can seed a forecast. A fresh
+secret read cache is scoped to each tick. The offline saved-credential classifier
+reuses this cache independently of usage success and adds no provider GET or
+token refresh. Dateable tools without a usage prober can require an additional
+secret read. Read errors are not cached and may be retried; this is not an atomic
+snapshot of external credential stores. Missing/changed request scope or a
+disappeared account drops its live forecast buffer. Matching request fields are
+not owner identity proof and cannot reveal an unobserved replacement with
 identical fields. A successful response is client-response provenance, not a
 guarantee of a new provider internal measurement. Unknown continuity supplies no
 numeric forecast.
@@ -322,7 +326,7 @@ identities and raw snapshot data. Stream-only selection metadata uses the existi
 status global isolated `{tool, account, home}` shape; that published home path is
 not a usage provenance path. Disk history contains only the statistics/context
 in [DATA-MODEL.md](DATA-MODEL.md) § Quota history, under its private permissions.
-No request ledger, persistent scope anchor or identity key is added.
+No request ledger, persistent request-scope anchor or identity key is added.
 History reads/writes enforce the bounded file size and sample validation in that
 contract; malformed fields and oversize contents are not echoed into output.
 

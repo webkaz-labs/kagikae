@@ -267,7 +267,10 @@ stays visible. While the expanded disclosure has focus, Escape closes it first.
 Group usage, reset and estimate or update outcome by window in account details.
 Show currently reached windows first, followed by valid estimates in order of
 remaining time. A shared reading keeps one original observation time.
-Restarting watch requires fresh warmup; saved history is not continuity proof.
+After a restart, the CLI may reuse a recent history chain only after a successful
+provider response confirms the captured account generation and exact quota reset.
+Long gaps, account recapture and reset rotation require fresh warmup; the desktop
+does not calculate a separate forecast.
 
 Settings shows collection status, cadence and retention alongside the stop,
 resume and stop-and-delete actions. A focusable information control explains the
@@ -367,8 +370,10 @@ the drain and execution, source changes, manual reads, collection controls,
 previews and further Apply requests are blocked. Existing account/management
 reads and previews are cancelled; old watch snapshots and terminal events cannot
 revive the previous generation. After any terminal outcome, one watch resumes
-if collection remains enabled and the app has not closed. This starts fresh
-forecast warmup; independently started watchers remain outside this boundary.
+if collection remains enabled and the app has not closed. The CLI may restore a
+recent forecast chain from quota history after a successful response confirms
+the same captured account generation and reset. Independently started watchers
+remain outside this boundary.
 Close waits for owned watch/collection IO, never for the unbounded Apply worker
 or a main-thread result callback.
 

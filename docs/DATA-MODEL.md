@@ -448,6 +448,7 @@ percentage, client response time and reset information:
   "samples": [{
     "tool": "claude",
     "account": "main",
+    "account_generation": "2026-06-11T01:00:00Z",
     "observed_at": "2026-06-11T01:20:00.000000123Z",
     "window": {"id": "five_hour", "minutes": 300, "used_percent": 30, "resets_at": "2026-06-11T06:00:00Z"}
   }]
@@ -458,10 +459,13 @@ percentage, client response time and reset information:
 client clock after the response body is read; it is not a provider measurement
 timestamp or the listing cache's legacy request-start `observed_at`. The window
 shape is the usage window from [CLI.md](CLI.md) § Subscription windows in listings;
-a zero reset is not a known deadline. History contains no identity, email,
-credential, source path, request value/hash, generation id, active selection or
-global isolated home. It cannot prove that records with the same account label
-belong to one continuous account/reset series.
+a zero reset is not a known deadline. `account_generation` is the captured
+account's `CapturedAt` timestamp. It is a snapshot-generation marker, not an
+identity proof or credential fingerprint. History contains no identity, email,
+credential, source path, request value/hash, active selection or global isolated
+home. Records without this field remain readable as statistics but cannot seed
+a forecast after restart. The marker prevents samples from a replaced kae
+account snapshot with the same tool/account label from joining its new series.
 
 The file has a 16 MiB read/write cap and compact JSON storage. Oversize input
 or output fails with a fixed safe error; a rejected write keeps the prior file.
@@ -493,11 +497,16 @@ a clear from racing that response. Forced termination limits are in
 [SECURITY.md](SECURITY.md)
 § Quota collection.
 
-History is a statistics view, not persisted forecast input. Every watch process
-starts with an empty live buffer and warms up with new eligible responses. Its
-request-scope comparison lives only in memory; no persistent identity or
-generation identifier joins history across restarts. The common estimator's
-conditions and unavailable states are in [CLI.md](CLI.md) § Conditional forecasts.
+Recent history may seed a watch process's forecast buffer only after a new
+successful provider response for the same tool/account snapshot generation,
+window id/length and exact reset deadline. Only the newest contiguous chain is
+eligible, and each adjacent observation must be no more than 20 minutes apart.
+This lets a quick restart retain an estimate while longer gaps, snapshot
+replacement and quota-window resets begin a fresh series. Cache replays and local
+statusline files never seed it. Request-scope comparison remains in memory; the
+persisted generation marker stores no identity or credential material. The
+common estimator's conditions and unavailable states are in [CLI.md](CLI.md)
+§ Conditional forecasts.
 
 ## Backups
 

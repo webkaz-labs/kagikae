@@ -1991,14 +1991,16 @@ reject the snapshot.
 
 ### Conditional forecasts
 
-`internal/usagelimit` supplies the shared estimator. Its input is only the
-current watch run's own successful responses in an unchanged request scope,
-with the same window id/length and exactly equal reset deadlines. Disk history,
-cache replays and file modification times are not forecast input. A missing
-reset, changed deadline, percentage decrease or backward clock prevents a
-numeric forecast; discontinuities discard the previous live series. Relative
-Codex resets that move with successive requests remain continuity-unknown;
-there is no deadline tolerance or rounding to join them.
+`internal/usagelimit` supplies the shared estimator. Its input is the current
+watch run's successful responses plus an eligible recent chain from quota
+history. Historical points are used only after a new successful provider
+response confirms the current tool/account snapshot generation, window id/length
+and exact reset deadline. No adjacent point gap may exceed 20 minutes. Cache
+replays, local usage files and Claude statusline records are not forecast input.
+A missing reset, changed deadline, percentage decrease or backward clock
+prevents a numeric forecast; discontinuities discard the previous live series.
+Relative Codex resets that move with successive requests remain
+continuity-unknown; there is no deadline tolerance or rounding to join them.
 
 The endpoint candidate requires at least three distinct response times spanning
 at least twenty minutes. It uses the nearest earlier endpoint at least twenty
@@ -2031,11 +2033,13 @@ the reset countdown.
 | `clock_reversed` | Response times repeat or move backward, or the client clock moves backward |
 
 `kae quota history [--json]` reads retained statistics; it does not request usage
-or make a forecast. Its schema and retention are in
-[DATA-MODEL.md](DATA-MODEL.md) § Quota history. Each watch restart warms up from
-new responses; saved points cannot establish continuity across runs. Invalid or
-oversize history is rejected with a safe error; the 16 MiB capacity bound can
-stop collection before seven days fill for a sufficiently large account set.
+or make a forecast by itself. Its schema and retention are in
+[DATA-MODEL.md](DATA-MODEL.md) § Quota history. After a restart, only the newest
+same-generation, same-window, same-reset chain with gaps of at most 20 minutes
+can seed a forecast, and only after a new provider response. Longer gaps and
+resets warm up from new responses. Invalid or oversize history is rejected with
+a safe error; the 16 MiB capacity bound can stop collection before seven days
+fill for a sufficiently large account set.
 
 To stop collection, interrupt/terminate watch and wait for it to exit. Then
 `kae quota clear --yes [--json]` removes its history file and reports

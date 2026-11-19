@@ -11,6 +11,25 @@ func (a *App) View(c *ui.Context) {
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
 	t := c.Theme()
 	now := a.Now()
+	var forecastAccount *Account
+	if a.forecastDetail.event != "" {
+		if a.live {
+			for _, row := range a.visibleAccounts() {
+				if row.key() == a.forecastDetail.account {
+					forecastAccount = &row
+					break
+				}
+			}
+		}
+		if forecastAccount == nil {
+			a.returnToForecast()
+		}
+	}
+	var forecastEvents []limitEvent
+	if !a.quickSwitchOpen && a.forecastOpen && forecastAccount == nil {
+		forecastEvents = a.limitEvents(now)
+		a.restoreForecastEvent(forecastEvents)
+	}
 	if !c.WindowHidden() {
 		c.After(time.Minute)
 	}
@@ -45,8 +64,12 @@ func (a *App) View(c *ui.Context) {
 			ui.Icon(c, actionIcons["mark"]).Size(18, 18).TextColor(t.Accent).AccessHidden(true)
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
 			ui.Toolbar(c, func() {
-				if a.detailOpen && !a.forecastOpen {
-					actionButton(c.Key("back"), "back", a.text("back"), false).FocusBind(&a.focusTarget, "back").OnClick(a.back)
+				if forecastAccount != nil || (a.detailOpen && !a.forecastOpen) {
+					back := a.back
+					if forecastAccount != nil {
+						back = a.returnToForecast
+					}
+					actionButton(c.Key("back"), "back", a.text("back"), false).FocusBind(&a.focusTarget, "back").OnClick(back)
 				}
 				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
 				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), true).FocusBind(&a.focusTarget, "sessions-open").Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
@@ -99,8 +122,10 @@ func (a *App) View(c *ui.Context) {
 		a.quickSwitchStatus(c)
 		a.sessionWaitSummary(c, now)
 		a.filters(c)
-		if a.forecastOpen {
-			a.forecastPanel(c, now)
+		if forecastAccount != nil {
+			ui.Scroll(c.Key("forecast-account-detail")).FillWidth().Grow(1).Children(func() { a.detail(c, forecastAccount, now) })
+		} else if a.forecastOpen {
+			a.forecastPanel(c, now, forecastEvents)
 		} else {
 			a.virtualAccounts(c, now)
 		}
@@ -356,7 +381,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 		}
 	})
 	if expanded {
-		a.detail(c, now)
+		a.detail(c, &row, now)
 	}
 }
 
@@ -404,19 +429,8 @@ func (a *App) summary(row Account, now time.Time) string {
 	return out
 }
 
-func (a *App) detail(c *ui.Context, now time.Time) {
+func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 	t := c.Theme()
-	var row *Account
-	for _, account := range a.Accounts {
-		if account.key() == a.selected {
-			copy := account
-			row = &copy
-			break
-		}
-	}
-	if row == nil {
-		return
-	}
 	past := pastWindows(*row, now)
 	ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1.5)).Background(t.Surface).Radius(t.Radius).Children(func() {
 		ui.Text(c, a.text("details")+": "+row.key()).Bold().FontSize(t.Rem(.85))
@@ -464,6 +478,6 @@ func (a *App) detail(c *ui.Context, now time.Time) {
 				ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
 			}
 		}
-		actionButton(c.Key("detail-manage"), "manage", a.text("manageAccountAction"), true).FocusBind(&a.focusTarget, "detail-manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementAccount) })
+		actionButton(c.Key("detail-manage"), "manage", a.text("manageAccountAction"), true).FocusBind(&a.focusTarget, "detail-manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagementFor(managementAccount, row.key()) })
 	})
 }

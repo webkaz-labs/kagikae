@@ -104,6 +104,8 @@ type App struct {
 	focusTarget                      string
 	revealAccountKey                 string
 	forecastOpen                     bool
+	forecastDetail                   forecastDetailRoute
+	forecastReturnKey                string
 	forecastList                     ui.ListState
 	listScroll                       ui.ScrollState
 	Publish                          func(func())

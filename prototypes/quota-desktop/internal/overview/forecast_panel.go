@@ -3,15 +3,25 @@ package overview
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
+type forecastDetailRoute struct {
+	account string
+	event   string
+}
+
 type limitEvent struct {
 	account string
 	window  Window
 	eta     time.Duration
+}
+
+func (e limitEvent) key() string {
+	return "forecast-event:" + e.account + "/" + windowKey(e.window.ID, e.window.Minutes) + "/" + e.window.ResetsAt.UTC().Format(time.RFC3339Nano)
 }
 
 func (a *App) limitEvents(now time.Time) []limitEvent {
@@ -24,7 +34,7 @@ func (a *App) limitEvents(now time.Time) []limitEvent {
 		for _, w := range currentWindows(row, now) {
 			eta := a.remainingForecast(row, w, now)
 			if (currentUsage && w.Used == 100) || eta > 0 {
-				events = append(events, limitEvent{row.Tool + " / " + row.Name, w, eta})
+				events = append(events, limitEvent{row.key(), w, eta})
 			}
 		}
 	}
@@ -50,14 +60,39 @@ func (a *App) limitEvents(now time.Time) []limitEvent {
 }
 
 func (a *App) toggleForecast() {
+	if a.forecastDetail.event != "" {
+		a.returnToForecast()
+		return
+	}
 	a.forecastOpen = !a.forecastOpen
+	a.forecastReturnKey = ""
 	a.focusTarget = "forecast"
 	a.forecastList = ui.ListState{}
 }
 
-func (a *App) forecastPanel(c *ui.Context, now time.Time) {
+func (a *App) returnToForecast() {
+	a.forecastReturnKey = a.forecastDetail.event
+	a.forecastDetail = forecastDetailRoute{}
+}
+
+func (a *App) restoreForecastEvent(events []limitEvent) {
+	if a.forecastReturnKey == "" {
+		return
+	}
+	event := a.forecastReturnKey
+	a.forecastReturnKey = ""
+	a.focusTarget = "forecast"
+	for i, candidate := range events {
+		if candidate.key() == event {
+			a.forecastList.ScrollIntoView(i)
+			a.focusTarget = event
+			return
+		}
+	}
+}
+
+func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 	t := c.Theme()
-	events := a.limitEvents(now)
 	ui.Column(c.Key("forecast-panel")).FillWidth().Grow(1).Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).Children(func() {
 		ui.Text(c, a.text("forecastOverview")).Role(ui.RoleHeading).Level(2).Bold().FontSize(t.Rem(.88))
 		if len(events) == 0 {
@@ -68,23 +103,38 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time) {
 			return
 		}
 		a.forecastList.Key = func(i int) any {
-			e := events[i]
-			return e.account + "/" + windowKey(e.window.ID, e.window.Minutes)
+			return events[i].key()
 		}
 		ui.List(c.Key("events"), &a.forecastList, len(events), func(i int) {
 			e := events[i]
-			ui.Column(c).FillWidth().Children(func() {
-				ui.Text(c, e.account+" · "+windowName(e.window)).FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted)
-				value, hint, color := a.forecastEstimateLabel(e.eta), a.text("conditionalPace"), t.Text
-				if e.eta == 0 {
-					reset := a.text("resetUnknown")
-					if !e.window.ResetsAt.IsZero() {
-						reset = a.text("reset") + " " + a.reachedCountdown(e.window, now)
-					}
-					value, hint = "100% · "+reset, a.resetDescription(e.window, now, false)
-					color = meterColor(c, e.window, false)
+			name := strings.Replace(e.account, "/", " / ", 1) + " · " + windowName(e.window)
+			value, hint, color := a.forecastEstimateLabel(e.eta), a.text("conditionalPace"), t.Text
+			if e.eta == 0 {
+				reset := a.text("resetUnknown")
+				if !e.window.ResetsAt.IsZero() {
+					reset = a.text("reset") + " " + a.reachedCountdown(e.window, now)
 				}
-				ui.Text(c, value).FillWidth().FontSize(t.Rem(.85)).Bold().TextColor(color).Description(hint).Tooltip(hint)
+				value, hint = "100% · "+reset, a.resetDescription(e.window, now, false)
+				color = meterColor(c, e.window, false)
+			}
+			key := e.key()
+			open := func() {
+				a.forecastDetail = forecastDetailRoute{account: e.account, event: key}
+				a.focusTarget = "back"
+			}
+			button := ui.ButtonBase(c.Key(key)).FillWidth().Radius(t.Radius).Label(name).Description(value+" · "+hint+" · "+a.text("forecastOpenAccount")).
+				FocusBind(&a.focusTarget, key).OnClick(open)
+			if button.Hovered() {
+				button.Background(t.SurfaceHover)
+			}
+			button.Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+						ui.Text(c, name).FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+						ui.Text(c, value).FillWidth().FontSize(t.Rem(.85)).Bold().TextColor(color).Tooltip(hint)
+					})
+					ui.Icon(c, actionIcons["back"]).Size(14, 14).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
+				})
 			})
 		}).FillWidth().Grow(1).Gap(t.Space(1)).Focusable().Label(a.text("forecastEvents"))
 	})

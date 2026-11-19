@@ -80,11 +80,15 @@ func (a *App) setManagementSection(section managementSection) {
 }
 
 func (a *App) requestManagement(section managementSection) {
+	a.requestManagementFor(section, a.selected)
+}
+
+func (a *App) requestManagementFor(section managementSection, account string) {
 	if !a.managementEnabled() {
 		return
 	}
 	if section == managementAccount || (a.ManagementAccount == "" && a.ManagementTool == "" && a.management == nil && !a.managementLoading) {
-		a.SetManagementAccount(a.selected)
+		a.SetManagementAccount(account)
 	}
 	a.setManagementSection(section)
 	a.managementOrigin = "manage"

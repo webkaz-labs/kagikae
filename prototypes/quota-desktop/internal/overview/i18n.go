@@ -3,6 +3,7 @@ package overview
 var messages = map[string][2]string{
 	"forecastOverview":    {"Quota outlook", "上限の見通し"},
 	"forecastEvents":      {"Limit events", "利用枠とリセットの一覧"},
+	"forecastOpenAccount": {"Open account details", "アカウントの詳細を開く"},
 	"forecastEmpty":       {"No current limit events", "現在表示できる上限情報はありません"},
 	"overviewSource":      {"Overview source", "概要の取得元"},
 	"collectionSettings":  {"Automatic collection", "自動計測"},

@@ -138,3 +138,138 @@ func TestForecastPanelKeyboardScroll(t *testing.T) {
 		t.Fatal("Escape did not restore focus to the outlook control")
 	}
 }
+
+func TestForecastEventAccountRoundTrip(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		expanded bool
+		change   string
+	}{
+		{"closed/click/back", false, ""},
+		{"other-expanded/keyboard/escape", true, ""},
+		{"elapsed", true, "elapsed"},
+		{"elapsed-before-return-render", false, "render boundary"},
+		{"removed", false, "removed"},
+		{"source-changed", false, "demo"},
+		{"period-replaced", true, "period"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snapshot, err := decodeQuota(quotaFixture(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			other := snapshot.Accounts[0]
+			other.Name = "alt"
+			snapshot.Accounts = append(snapshot.Accounts, other)
+			a := testApp()
+			a.applyQuota(snapshot)
+			a.collectionState = "collecting"
+			now := snapshot.ObservedAt.Add(time.Minute)
+			a.Now = func() time.Time { return now }
+			a.Reader = &Reader{}
+			a.Manage = func() {}
+			a.chooseFilter("claude")
+			a.accountQuery = "A"
+			a.selected, a.detailOpen = "claude/alt", tc.expanded
+			tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+			clock, event := a.text("forecastOverview"), "claude / main · 5h"
+			if err := tt.Click(clock); err != nil {
+				t.Fatal(err)
+			}
+			if tc.expanded {
+				button, _ := tt.AccessByRole(ui.RoleButton, event)
+				for i := 0; i < 20 && !button.Focused; i++ {
+					tt.Key(0, ui.KeyTab)
+					button, _ = tt.AccessByRole(ui.RoleButton, event)
+				}
+				if !button.Focused {
+					t.Fatal("event absent from keyboard order")
+				}
+				tt.Key(0, ui.KeyEnter)
+			} else if err := tt.Click(event); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.HasText(a.text("details")+": claude/main") || !tt.Focused(a.text("back")) || a.selected != "claude/alt" || a.quickSwitchOpen || a.loading {
+				t.Fatal("event did not open its own inert account details", tt.Texts())
+			}
+			if err := tt.Click(a.text("manageAccountAction")); err != nil {
+				t.Fatal(err)
+			}
+			if a.ManagementAccount != "claude/main" || a.managementLoading {
+				t.Fatal("management route targeted a different account or read data")
+			}
+			focus := event
+			switch tc.change {
+			case "elapsed":
+				now = now.Add(time.Hour)
+				focus = clock
+			case "render boundary":
+				a.returnToForecast()
+				now = now.Add(time.Hour)
+				focus = clock
+			case "removed":
+				snapshot.Accounts = snapshot.Accounts[1:]
+				a.applyQuota(snapshot)
+				focus = clock
+			case "demo":
+				a.live = false
+				focus = clock
+			case "period":
+				window := &a.Accounts[0].Usage.Windows[0]
+				window.ResetsAt = window.ResetsAt.Add(time.Hour)
+				a.Accounts[0].Forecasts[0].ResetsAt = window.ResetsAt
+				focus = clock
+			}
+			tt.Frame()
+			if a.forecastDetail.event != "" {
+				if tc.expanded {
+					tt.Key(0, ui.KeyEscape)
+				} else if err := tt.Click(a.text("back")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			button, _ := tt.AccessByRole(ui.RoleButton, focus)
+			if !a.forecastOpen || !button.Focused || a.accountQuery != "A" || a.filter != "claude" || a.selected != "claude/alt" || a.detailOpen != tc.expanded {
+				t.Fatal("outlook navigation lost originating context", focus, tt.Texts())
+			}
+			tt.Key(0, ui.KeyEscape)
+			if a.forecastOpen || !tt.Focused(clock) || tt.HasText(a.text("details")+": claude/alt") != tc.expanded {
+				t.Fatal("account list lost its previous disclosure")
+			}
+		})
+	}
+}
+
+func TestForecastEventReturnsAfterReorder(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testApp()
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	a.Now = func() time.Time { return snapshot.ObservedAt.Add(time.Minute) }
+	for i := range 40 {
+		row := a.Accounts[0]
+		row.Name = fmt.Sprintf("alt-%02d", i)
+		a.Accounts = append(a.Accounts, row)
+	}
+	tt := ui.NewTester(a.View, 360, 420)
+	if err := tt.Click(a.text("forecastOverview")); err != nil {
+		t.Fatal(err)
+	}
+	event := "claude / alt-00 · 5h"
+	if err := tt.Click(event); err != nil {
+		t.Fatal(err)
+	}
+	row := &a.Accounts[1]
+	row.Forecasts = append([]Forecast(nil), row.Forecasts...)
+	later := int64(5400)
+	row.Forecasts[0].SecondsToLimit = &later
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	node, ok := tt.AccessByRole(ui.RoleButton, event)
+	if !ok || !node.Focused || node.Offscreen || node.Bounds.H <= 0 {
+		t.Fatal("reordered event was not revealed and focused", node, a.forecastList)
+	}
+}

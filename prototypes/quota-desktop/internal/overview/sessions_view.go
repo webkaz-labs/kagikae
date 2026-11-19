@@ -10,57 +10,102 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
+const (
+	sessionWaitSummaryKey = "session-waits"
+	sessionWaitRowPrefix  = "session-wait:"
+	sessionWaitPreviewMax = 3
+)
+
+func (a *App) visibleSessionWaitRows(now time.Time) (int, []sessionRow) {
 	count := a.freshSessionWaitCount(now)
+	if count == 0 {
+		return 0, nil
+	}
+	rows := make([]sessionRow, 0, min(count, sessionWaitPreviewMax))
+	for _, row := range a.sessions.Sessions {
+		if sessionRowWaiting(row) {
+			rows = append(rows, row)
+			if len(rows) == sessionWaitPreviewMax {
+				break
+			}
+		}
+	}
+	return count, rows
+}
+
+func (a *App) sessionWaitRowVisible(threadID string) bool {
+	_, rows := a.visibleSessionWaitRows(a.Now())
+	return slices.ContainsFunc(rows, func(row sessionRow) bool { return row.ThreadID == threadID })
+}
+
+func (a *App) canOpenSessionWaitRow() bool {
+	return a.Manage != nil && a.managementIsCLI() && a.managementTool() == "codex" && !a.switchApplying && !a.collectionBusy
+}
+
+func (a *App) openSessionWaitRow(threadID string, report *sessionReport, generation uint64) {
+	if generation != a.sessionGeneration || report != a.sessions || !a.canOpenSessionWaitRow() || !a.sessionWaitRowVisible(threadID) {
+		return
+	}
+	a.setManagementSection(managementTool)
+	a.managementOrigin = sessionWaitRowPrefix + threadID
+	a.openSessionDetail(sessionIdentity{threadID: threadID})
+	a.Manage()
+}
+
+func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
+	count, rows := a.visibleSessionWaitRows(now)
 	if count == 0 || a.Manage == nil {
 		return
 	}
 	t := c.Theme()
+	report, generation := a.sessions, a.sessionGeneration
 	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Children(func() {
-		actionButton(c.Key("session-waits"), "sessions", fmt.Sprintf(a.text("sessionWaitSummary"), count), true).FocusBind(&a.focusTarget, "session-waits").OnClick(func() {
+		actionButton(c.Key(sessionWaitSummaryKey), "sessions", fmt.Sprintf(a.text("sessionWaitSummary"), count), true).FocusBind(&a.focusTarget, sessionWaitSummaryKey).OnClick(func() {
 			if a.freshSessionWaitCount(a.Now()) > 0 {
 				a.setManagementTool("codex")
 				a.setManagementSection(managementTool)
-				a.managementOrigin = "session-waits"
+				a.managementOrigin = sessionWaitSummaryKey
 				a.managementFocusTarget = "sessions-read"
 				a.Manage()
 			}
 		})
-		a.sessionObservedTime(c, a.sessions.ObservedAt)
+		a.sessionObservedTime(c, report.ObservedAt)
 	})
-	shown := 0
-	for _, row := range a.sessions.Sessions {
-		if !sessionRowWaiting(row) {
-			continue
+	for _, row := range rows {
+		key := sessionWaitRowPrefix + row.ThreadID
+		var short, full []string
+		for _, flag := range row.ActiveFlags {
+			short = append(short, a.text("sessionWait:"+flag))
+			full = append(full, a.text("sessionFlag:"+flag))
 		}
-		ui.Row(c).FillWidth().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Children(func() {
+		reason := strings.Join(short, " · ")
+		fullReason := strings.Join(full, " · ")
+		description := fullReason
+		if row.CWD != nil {
+			description += " · " + *row.CWD
+		}
+		ui.ButtonBase(c.Key(fmt.Sprintf("%s@%d", key, generation))).Role(ui.RoleButton).
+			Label(row.ThreadID).Description(description).FillWidth().Gap(t.Space(1)).
+			Padding(t.Space(.5), t.Space(2)).Radius(t.Radius).FocusBind(&a.focusTarget, key).
+			Disabled(!a.canOpenSessionWaitRow()).OnClick(func() { a.openSessionWaitRow(row.ThreadID, report, generation) }).Children(func() {
 			shortID := row.ThreadID[max(0, len(row.ThreadID)-12):]
-			ui.Text(c, shortID).Shrink(0).SingleLine().FontSize(t.Rem(.75)).Tooltip(row.ThreadID)
+			ui.Text(c, shortID).Shrink(0).SingleLine().FontSize(t.Rem(.75)).Tooltip(row.ThreadID).AccessHidden(true)
 			if row.CWD != nil {
 				ui.Text(c, filepath.Base(*row.CWD)).Grow(1).MinWidth(0).SingleLine().
-					FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(*row.CWD)
+					FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(*row.CWD).AccessHidden(true)
 			} else {
 				ui.Box(c).Grow(1)
 			}
-			var short, full []string
-			for _, flag := range row.ActiveFlags {
-				short = append(short, a.text("sessionWait:"+flag))
-				full = append(full, a.text("sessionFlag:"+flag))
-			}
-			reason := strings.Join(short, " · ")
 			background := t.Warning.Alpha(.12)
 			if c.Preferences().HighContrast {
 				background = t.SurfaceHover
 			}
 			ui.Box(c).Shrink(0).Padding(0, t.Space(1)).Radius(t.Radius).Background(background).
-				Role(ui.RoleGroup).Label(reason).Tooltip(strings.Join(full, " · ")).Children(func() {
-				ui.Text(c, reason).SingleLine().FontSize(t.Rem(.75)).TextColor(t.Text).AccessHidden(true)
+				Tooltip(fullReason).AccessHidden(true).Children(func() {
+				ui.Text(c, reason).SingleLine().FontSize(t.Rem(.75)).TextColor(t.Text)
 			})
+			ui.Icon(c, actionIcons["back"]).Size(12, 12).Shrink(0).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
 		})
-		shown++
-		if shown == 3 {
-			break
-		}
 	}
 }
 

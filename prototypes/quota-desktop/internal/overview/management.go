@@ -169,7 +169,11 @@ func (a *App) requestSessions() {
 
 func (a *App) RestoreManagementFocus() {
 	a.focusTarget = a.managementOrigin
-	if a.focusTarget == "session-waits" && a.freshSessionWaitCount(a.Now()) == 0 {
+	if a.focusTarget == sessionWaitSummaryKey && a.freshSessionWaitCount(a.Now()) == 0 {
+		a.focusTarget = "sessions-open"
+	}
+	if threadID, fromWait := strings.CutPrefix(a.managementOrigin, sessionWaitRowPrefix); fromWait &&
+		(!a.canOpenSessionWaitRow() || !a.sessionWaitRowVisible(threadID)) {
 		a.focusTarget = "sessions-open"
 	}
 	if key, fromGuide := strings.CutPrefix(a.managementOrigin, reloginGuidePrefix); fromGuide {
@@ -238,7 +242,7 @@ func (a *App) managementHeading() string {
 			return a.text("managementAppSettings")
 		}
 	case managementTool:
-		if a.managementOrigin == "sessions-open" || a.managementOrigin == "session-waits" {
+		if a.managementOrigin == "sessions-open" || a.managementOrigin == sessionWaitSummaryKey || strings.HasPrefix(a.managementOrigin, sessionWaitRowPrefix) {
 			return a.text("sessionsAction")
 		}
 	case managementProject:

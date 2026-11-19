@@ -252,6 +252,10 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	a.Publish = func(fn func()) { updates <- fn }
 	opens := 0
 	a.Manage = func() { opens++ }
+	a.ReturnOverview = func() {
+		a.HideManagement()
+		a.RestoreManagementFocus()
+	}
 	a.Project = t.TempDir()
 	scope := a.managementScope()
 	a.setManagementSection(managementProject)
@@ -270,7 +274,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	approval, approvalVisible := panel.Find("Approval")
 	input, inputVisible := panel.Find("Input")
 	if !firstVisible || !secondVisible || !projectVisible || panel.HasText("thread-alt") ||
-		firstID.W == 0 || secondID.W == 0 || firstID.X+firstID.W > project.X || secondID.Y <= firstID.Y {
+		firstID.W == 0 || secondID.W == 0 || project.X <= firstID.X || secondID.Y <= firstID.Y {
 		t.Fatal("compact wait summary did not identify the affected session")
 	}
 	if !approvalVisible || !inputVisible || approval.X < project.X+project.W || input.Y <= approval.Y {
@@ -279,41 +283,103 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	for _, width := range []int{360, 450} {
 		a.Japanese = true
 		ja := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
-		both, found := ja.Access("承認待ち · 入力待ち")
-		if !found || both.Description != "承認待ち · ユーザーの入力待ち" {
+		both, found := ja.AccessByRole(ui.RoleButton, "thread-both")
+		if !found || !both.Focusable || both.Description != "承認待ち · ユーザーの入力待ち" || !ja.HasText("承認待ち · 入力待ち") {
 			t.Fatalf("%dpx: combined waiting reasons missing from accessibility tree: %+v", width, both)
 		}
 		writeTestPNG(t, os.Getenv("KAE_WAIT_RENDER_DIR"), fmt.Sprintf("wait-ja-%d", width), ja.Image())
 	}
 	a.Japanese = false
+	a.listScroll.Y = a.listScroll.MaxY
+	panel.Frame()
+	scroll, account := a.listScroll.Y, a.selected
+	if scroll == 0 {
+		t.Fatal("expected a scrollable account list")
+	}
 	for i := 0; i < 12 && !panel.Focused(label); i++ {
 		panel.Key(0, ui.KeyTab)
 	}
 	if !panel.Focused(label) {
 		t.Fatal("compact wait summary was not keyboard focusable")
 	}
+	panel.Key(0, ui.KeyTab)
+	panel.Key(0, ui.KeyTab)
+	if !panel.Focused("thread-side") {
+		t.Fatal("second waiting row was not reachable by Tab")
+	}
 	panel.Key(0, ui.KeyEnter)
 	if opens != 1 || reads != 1 || a.managementSection != managementTool || a.managementScope() != scope {
-		t.Fatal("route triggered a read, changed observation scope or missed the session section")
+		t.Fatal("waiting row triggered a read, changed observation scope or missed the session section")
 	}
 	management := ui.NewTester(a.ManagementView, 450, 900)
+	if !management.Focused(a.text("sessionDetailBack")) || !management.HasText(a.text("threadID")+": thread-side") || management.HasText(a.text("sessionsRead")) {
+		t.Fatal("waiting row did not open that session's detail")
+	}
+	if err := management.Click(a.text("managementOverview")); err != nil {
+		t.Fatal(err)
+	}
+	panel.Frame()
+	if !panel.Focused("thread-side") || a.listScroll.Y != scroll || a.selected != account || a.sessionSource != sessionSourceManaged {
+		t.Fatal("return lost the originating row, overview scroll, account or source")
+	}
+	if err := panel.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	management.Frame()
+	if opens != 2 || reads != 1 || a.managementScope() != scope {
+		t.Fatal("count triggered a read, changed observation scope or missed the session section")
+	}
 	if !management.Focused(a.text("sessionsRead")) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText("thread-main") {
 		t.Fatal("route did not focus the observed session section")
 	}
-	a.HideManagement()
-	a.RestoreManagementFocus()
+	a.ReturnOverview()
 	panel.Frame()
 	if !panel.Focused(label) || a.freshSessionWaitCount(now) != 3 {
 		t.Fatal("return lost the settled wait or its focus before expiry")
 	}
-	panel.Key(0, ui.KeyEnter)
+	if err := panel.Click("thread-main"); err != nil {
+		t.Fatal(err)
+	}
+	management.Frame()
+	if !management.HasText(a.text("threadID") + ": thread-main") {
+		t.Fatal("pointer activation missed the first waiting row")
+	}
 	now = observedAt.Add(time.Minute)
-	a.HideManagement()
-	a.RestoreManagementFocus()
+	a.ReturnOverview()
 	panel.Frame()
 	management.Frame()
 	if node, ok := management.Access(shortTime); !ok || node.Description != exactTime || panel.HasText(label) || !panel.Focused(a.text("sessionsAction")) || !management.HasText(a.text("sessionsStale")) || management.HasText(a.text("sessionFlag:waiting_on_approval")) {
 		t.Fatal("expiry hid the observation time or presented a historical wait as current")
+	}
+}
+
+func TestSessionWaitRowRejectsOutdatedTarget(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		change func(*App)
+	}{
+		{"generation changed", func(a *App) { a.sessionGeneration++ }},
+		{"report replaced with same thread and time", func(a *App) { report := *a.sessions; a.sessions = &report }},
+		{"thread replaced with another wait", func(a *App) { a.sessions.Sessions[0].ThreadID = "thread-side" }},
+		{"expired", func(a *App) { a.Now = func() time.Time { return a.sessions.ObservedAt.Add(sessionWaitFreshness) } }},
+		{"switch applying", func(a *App) { a.switchApplying = true }},
+		{"collection busy", func(a *App) { a.collectionBusy = true }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := sessionApp(t, nil)
+			a.Now = func() time.Time { return testNow }
+			a.Manage = func() { t.Fatal("stale or blocked activation opened management") }
+			a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Sessions: []sessionRow{{
+				ThreadID: "thread-main", Status: "active", ActiveFlags: []string{"waiting_on_approval"},
+			}}}
+			a.setManagementSection(managementProject)
+			report, generation := a.sessions, a.sessionGeneration
+			test.change(a)
+			a.openSessionWaitRow("thread-main", report, generation)
+			if a.managementSection != managementProject || a.managementOrigin != "" || a.sessionDetail != (sessionIdentity{}) {
+				t.Fatal("stale or blocked activation changed navigation")
+			}
+		})
 	}
 }
 

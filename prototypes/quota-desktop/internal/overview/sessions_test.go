@@ -338,7 +338,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if opens != 2 || reads != 1 || a.managementScope() != scope {
 		t.Fatal("count triggered a read, changed observation scope or missed the session section")
 	}
-	if a.sessionFilter != "" || !management.Focused(a.text("sessionsRead")) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText("thread-main") {
+	if a.sessionFilter != "" || !management.Focused(a.text("sessionsManagedActions")) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText("thread-main") {
 		t.Fatal("route did not focus the observed session section")
 	}
 	if row, ok := management.AccessByRole(ui.RoleButton, a.text("sessionCWDUnknown")+" / ead-overflow"); !ok || !strings.Contains(row.Description, "thread-overflow") {
@@ -598,6 +598,9 @@ func TestSessionManagementViews(t *testing.T) {
 					})
 				}
 				tt := ui.NewTesterWith(view, width, 1800, ui.TesterOptions{Dark: dark})
+				if err := tt.Click(a.text("sessionsManagedActions")); err != nil {
+					t.Fatal(err)
+				}
 				for _, text := range []string{a.text("sessionsRead"), a.text("sessionsScopeShort"), a.text("sessionsConnectionWarning"), a.text("sessions:partial"), a.text("sessionFlag:waiting_on_user_input")} {
 					if !tt.HasText(text) {
 						t.Fatal("management session evidence missing", text)

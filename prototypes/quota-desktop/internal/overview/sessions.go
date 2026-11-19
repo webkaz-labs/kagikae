@@ -103,6 +103,7 @@ func (a *App) setSessionSource(source string) {
 	a.invalidateSessions()
 	a.sessionSource = source
 	a.sessionFilter = ""
+	a.sessionControlsOpen = false
 	a.sessions, a.herdrSessions = nil, nil
 	a.sessionState = ""
 	a.sessionStale = false

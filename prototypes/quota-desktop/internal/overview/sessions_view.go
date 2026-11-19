@@ -119,38 +119,16 @@ func (a *App) sessionsView(c *ui.Context) {
 			toolIdentity(c, "codex")
 			ui.Text(c, a.text("sessionsTitle")).Bold()
 		})
-		ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("sessionsSource")).Children(func() {
-			for _, option := range []struct{ source, icon string }{{sessionSourceManaged, "manage"}, {sessionSourceHerdr, "sessions"}} {
-				key := "sessions-source:" + option.source
-				managementChoice(c.Key(key), a.text("sessionsSource:"+option.source), option.icon, a.sessionSource == option.source, a.switchApplying || a.collectionBusy).
-					OnClick(func() { a.setSessionSource(option.source) })
-			}
-		})
-		scope := "sessionsScopeShort"
-		if herdr {
-			scope = "herdrSessionsScopeShort"
+		managedResult := !herdr && a.sessions != nil && (a.sessions.State == "available" || a.sessions.State == "partial")
+		readKey := "sessions-read"
+		if managedResult {
+			a.sessionDisclosure(c, readKey, a.text("sessionsManagedActions"), &a.sessionControlsOpen)
+			readKey = "sessions-reread"
 		}
-		ui.Text(c, a.text(scope)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-		missingCaller := herdr && !a.herdrCallerPresent
-		var notice string
-		if missingCaller {
-			notice = a.text("herdrCallerMissingShort")
-		} else if !herdr {
-			notice = a.text("sessionsConnectionWarning")
+		if !managedResult || a.sessionControlsOpen {
+			a.sessionReadControls(c, herdr, readKey)
 		}
-		if notice != "" {
-			color := t.Warning
-			if c.Preferences().HighContrast {
-				color = t.Text
-			}
-			ui.Text(c, notice).FillWidth().FontSize(t.Rem(.85)).TextColor(color).Role(ui.RoleStatus)
-		}
-		actionButton(c.Key("sessions-read"), "refresh", a.text("sessionsRead"), true).
-			Description(notice).
-			FocusBind(&a.managementFocusTarget, "sessions-read").
-			Disabled(missingCaller || a.sessionLoading || a.sessionRequestBusy() || a.switchApplying || a.collectionBusy).
-			OnClick(a.readSessions)
-		if !missingCaller {
+		if (!herdr || a.herdrCallerPresent) && (!managedResult || a.sessionLoading || a.sessionState == "unavailable" || a.sessionState == "unsupported") {
 			a.sessionReadStatus(c)
 		}
 	})
@@ -160,6 +138,41 @@ func (a *App) sessionsView(c *ui.Context) {
 		a.managedSessionsView(c)
 	}
 	a.sessionSourceDetails(c)
+}
+
+func (a *App) sessionReadControls(c *ui.Context, herdr bool, readKey string) {
+	t := c.Theme()
+	ui.Row(c.Key("sessions-source-selector")).FillWidth().Wrap().Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("sessionsSource")).Children(func() {
+		for _, option := range []struct{ source, icon string }{{sessionSourceManaged, "manage"}, {sessionSourceHerdr, "sessions"}} {
+			key := "sessions-source:" + option.source
+			managementChoice(c.Key(key), a.text("sessionsSource:"+option.source), option.icon, a.sessionSource == option.source, a.switchApplying || a.collectionBusy).
+				OnClick(func() { a.setSessionSource(option.source) })
+		}
+	})
+	scope := "sessionsScopeShort"
+	if herdr {
+		scope = "herdrSessionsScopeShort"
+	}
+	ui.Text(c, a.text(scope)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	missingCaller := herdr && !a.herdrCallerPresent
+	var notice string
+	if missingCaller {
+		notice = a.text("herdrCallerMissingShort")
+	} else if !herdr {
+		notice = a.text("sessionsConnectionWarning")
+	}
+	if notice != "" {
+		color := t.Warning
+		if c.Preferences().HighContrast {
+			color = t.Text
+		}
+		ui.Text(c, notice).FillWidth().FontSize(t.Rem(.85)).TextColor(color).Role(ui.RoleStatus)
+	}
+	actionButton(c.Key(readKey), "refresh", a.text("sessionsRead"), true).
+		Description(notice).
+		FocusBind(&a.managementFocusTarget, readKey).
+		Disabled(missingCaller || a.sessionLoading || a.sessionRequestBusy() || a.switchApplying || a.collectionBusy).
+		OnClick(a.readSessions)
 }
 
 func (a *App) sessionReadStatus(c *ui.Context) {
@@ -177,21 +190,25 @@ func (a *App) sessionReadStatus(c *ui.Context) {
 	}
 }
 
-func (a *App) sessionSourceDetails(c *ui.Context) {
+func (a *App) sessionDisclosure(c *ui.Context, key, label string, open *bool) {
 	t := c.Theme()
-	label := a.text("sessionsSourceDetails")
-	ui.ButtonBase(c.Key("sessions-source-details")).Role(ui.RoleDisclosure).FillWidth().Justify(ui.Start).
-		Padding(t.Space(1)).Radius(t.Radius).Label(label).Expanded(a.sessionSourceDetailsOpen).
-		OnClick(func() { a.sessionSourceDetailsOpen = !a.sessionSourceDetailsOpen }).Children(func() {
+	ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).FillWidth().Justify(ui.Start).
+		Padding(t.Space(1)).Radius(t.Radius).Label(label).Expanded(*open).FocusBind(&a.managementFocusTarget, key).
+		OnClick(func() { *open = !*open }).Children(func() {
 		ui.Row(c).Gap(t.Space(1)).Children(func() {
 			angle := float32(180)
-			if a.sessionSourceDetailsOpen {
+			if *open {
 				angle = -90
 			}
 			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
 			ui.Text(c, label).FontSize(t.Rem(.85))
 		})
 	})
+}
+
+func (a *App) sessionSourceDetails(c *ui.Context) {
+	t := c.Theme()
+	a.sessionDisclosure(c, "sessions-source-details", a.text("sessionsSourceDetails"), &a.sessionSourceDetailsOpen)
 	if !a.sessionSourceDetailsOpen {
 		return
 	}
@@ -214,10 +231,19 @@ func (a *App) managedSessionsView(c *ui.Context) {
 		return
 	}
 	stale := a.managedSessionsStale(result)
-	a.sessionObservedView(c, result.ObservedAt, stale)
-	if *result.Truncated {
-		ui.Text(c, a.text("sessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+	if result.State == "available" || result.State == "partial" {
+		statusColor := t.TextMuted
+		if result.State == "partial" {
+			statusColor = t.Warning
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+			ui.Text(c, a.text("sessions:"+result.State)).FontSize(t.Rem(.85)).TextColor(statusColor).Role(ui.RoleStatus)
+			if *result.Truncated {
+				ui.Text(c, a.text("sessionsTruncated")).FontSize(t.Rem(.85)).TextColor(t.Warning)
+			}
+		})
 	}
+	a.sessionObservedView(c, result.ObservedAt, stale)
 	if len(result.Sessions) == 0 && result.State == "available" && !stale {
 		ui.Text(c, a.text("sessionsEmpty")).FillWidth().TextColor(t.TextMuted)
 	}

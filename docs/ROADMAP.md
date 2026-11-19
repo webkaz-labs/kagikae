@@ -178,6 +178,12 @@ not evidence of a running session's login. The policy decisions are recorded in 
 
 > 試作モジュールのv0.9.2への更新・依存取得を承認する
 
+### Approval — native prototype dependency update (2026-11-19)
+
+> MyGo の公式最新版 v0.10.0 には、macOS のメニューバーパネルのホバーとツールチップ、および狭い画面のポップアップの修正があります。試作専用の Go モジュールを一時ディレクトリに複製し、v0.10.0 と必要な依存を取得して現行版と比較してよいですか？ AGENTS.md のパッケージ取得の承認が必要です。既存 CLI とグローバル環境の依存は対象外です。
+
+> Mygoは最新版を取得して使って良い
+
 ### Approval — inert native interaction checks (2026-11-17)
 
 > このセッション中、架空CLIに接続したkagikae試作だけを対象に、座標クリック・キー入力による実機UX確認を継続してよいですか？ 実アカウントの切替・削除、ほかのアプリの操作、OS権限設定の変更は行いません。撮影はできていますが、このnativeウィンドウはアクセシビリティ操作に非対応です。Agent Desktop内蔵の操作規則は、物理入力への明示許可を要求し、失敗後の自動切替を禁止しているため、今回の確認方法として許可を求めています。規則の抽出先: /private/tmp/kagikae-agent-desktop/skills/agent-desktop/SKILL.md

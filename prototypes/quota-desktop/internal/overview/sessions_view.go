@@ -48,7 +48,9 @@ func (a *App) openSessionWaitRow(threadID string, report *sessionReport, generat
 	}
 	a.setManagementSection(managementTool)
 	a.managementOrigin = sessionWaitRowPrefix + threadID
-	a.openSessionDetail(sessionIdentity{threadID: threadID})
+	id := sessionIdentity{threadID: threadID}
+	a.openSessionDetail(id)
+	a.revealSessionKey = id.key()
 	a.Manage()
 }
 
@@ -322,7 +324,8 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession) {
 	button := ui.ButtonBase(c.Key(key)).Label(label).Description(description).FillWidth().Padding(t.Space(3)).Background(t.Surface).Radius(t.Radius).
 		Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.openSessionDetail(row.id) })
 	if a.managementFocusTarget == key {
-		button.Focus(ui.FocusOptions{PreventScroll: true})
+		button.Focus(ui.FocusOptions{PreventScroll: a.revealSessionKey != key})
+		a.revealSessionKey = ""
 		a.managementFocusTarget = ""
 	}
 	button.Children(func() {

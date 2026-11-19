@@ -69,6 +69,7 @@ func (a *App) openSessionDetail(id sessionIdentity) {
 	}
 	a.CloseSessionActivity()
 	a.sessionDetail = id
+	a.revealSessionKey = ""
 	a.sessionDetailScroll = ui.ScrollState{}
 	a.managementFocusTarget = sessionDetailBackKey
 }
@@ -79,17 +80,20 @@ func (a *App) closeSessionDetail() {
 	}
 	a.CloseSessionActivity()
 	a.sessionDetail = sessionIdentity{}
+	a.revealSessionKey = ""
 	a.sessionDetailScroll = ui.ScrollState{}
 	a.managementFocusTarget = "managementTool"
 }
 
 func (a *App) returnFromSessionDetail() {
 	row, found := a.selectedSession()
+	reveal := a.revealSessionKey
 	a.closeSessionDetail()
 	if found {
 		if row.id.threadID != "" && !matchesSessionFilter(row.id.threadID, row.cwd, strings.ToLower(strings.TrimSpace(a.sessionFilter))) {
 			a.sessionFilter = ""
 		}
+		a.revealSessionKey = reveal
 		a.managementFocusTarget = row.id.key()
 	}
 }

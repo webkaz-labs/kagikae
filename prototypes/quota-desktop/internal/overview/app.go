@@ -68,6 +68,7 @@ type App struct {
 	managementOrigin                 string
 	managementReloginGuide           bool
 	managementScroll                 ui.ScrollState
+	revealSessionKey                 string
 	sessionDetail                    sessionIdentity
 	sessionDetailScroll              ui.ScrollState
 	callerActivityID                 string

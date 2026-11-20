@@ -56,7 +56,7 @@ management action.
 
 The arrow beside each account name indicates whether its details are open. Select
 a row to see the source, reading age, and any stale label together. Select it again,
-use **Back to account list**, or press Escape to collapse the details and restore
+use the **Accounts** arrow, or press Escape to collapse the details and restore
 the selected account.
 For a Codex quota record with a timestamp, details show when it was recorded.
 The timestamp's tooltip also shows when the file was updated.
@@ -271,7 +271,7 @@ labelled **From outlook**. If that period disappears, the account details
 stay open and identify the missing window. A current reached window's known
 reset is prominent in the details.
 If the reset is unknown, selection follows the response you opened.
-**Back to quota outlook** or Escape returns to its event,
+The **Outlook** arrow or Escape returns to its event,
 or to the clock if that event has expired or been removed.
 Close the outlook with the clock or Escape. While the search field has focus,
 Escape clears the query if present. When the field is empty, Escape closes the
@@ -478,7 +478,7 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 まとめて確認できます。Codex の利用枠に時刻の記録があれば「記録時刻」を表示し、そのツールチップで
 ファイル更新時刻も確認できます。記録時刻がない場合は「ファイル更新」と「取得時刻不明」を表示します。
 通常モードでは予測の条件も表示します。同じ行を再選択するか、
-「アカウント一覧に戻る」または Escape で閉じます。
+「一覧」の矢印または Escape で閉じます。
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
 残る場合は、その行を目印にスクロール位置を保ちます。
 実データの対象行には別の「切替」操作があり、同じパネル内で計画確認と実行ができます。
@@ -609,7 +609,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 選んだ期間が現在の表示から外れた場合は、アカウント詳細に元の枠名を表示します。
 リセット時刻が不明な枠の選択は、開いた応答の記録にひも付きます。
 上限に達した現在の枠は、分かっているリセット時刻と残り時間を詳細でも強調します。
-「上限の見通しに戻る」か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
+「見通し」の矢印か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
 同じ時計アイコンまたは Escape でアカウント一覧に戻ります。検索欄にフォーカスしている間、Escape は入力済みの検索語を消去します。空欄で押すと検索欄を閉じ、虫眼鏡ボタンにフォーカスを戻します。
 保持した利用枠には元の観測時刻を表示します。一覧全体の更新状態は上部に表示します。
 通常モードはアカウントの行に取得状態を表示し、取得元の表示から保持した記録の説明を確認できます。

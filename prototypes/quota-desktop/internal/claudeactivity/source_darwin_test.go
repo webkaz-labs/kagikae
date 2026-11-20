@@ -1,0 +1,160 @@
+package claudeactivity
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/ownedfile"
+)
+
+const selectedProject = "-fictional-side-project"
+
+func transcriptFixture(t *testing.T) (FileSelection, string) {
+	t.Helper()
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(parent, "config")
+	selection := FileSelection{ConfigRoot: root, ProjectComponent: selectedProject, SessionID: sessionMain, LaunchCWD: cwdMain}
+	project := filepath.Join(root, "projects", selectedProject)
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return selection, filepath.Join(project, sessionMain+".jsonl")
+}
+
+func transcriptRecord(session, cwd string) string {
+	return fixtureRecord("assistant", session, fmt.Sprintf(`,"cwd":%q`, cwd),
+		fixtureUse("toolu_main", "Read", `{"file_path":"/fictional/side-project/docs/guide.md","ignored":"SYNTHETIC_PRIVATE_TEXT"}`))
+}
+
+func writeTranscriptFixture(t *testing.T, path, data string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantUnavailableFile(t *testing.T, selection FileSelection, wantErr error) {
+	t.Helper()
+	batch, err := ReadSelectedFile(selection, observedAt)
+	if err != wantErr || batch.Session.Ref.ID != sessionMain || batch.Availability != activity.Unavailable || len(batch.Events) != 0 {
+		t.Fatalf("wanted unavailable selected history, got %+v, %v", batch, err)
+	}
+}
+
+func TestReadSelectedFile(t *testing.T) {
+	t.Parallel()
+	selection, path := transcriptFixture(t)
+	writeTranscriptFixture(t, path, transcriptRecord(sessionMain, cwdMain))
+	batch, err := ReadSelectedFile(selection, observedAt)
+	if err != nil || batch.Session.Ref.ID != sessionMain || batch.Availability != activity.Partial || len(batch.Events) != 1 {
+		t.Fatalf("wanted one selected event, got %+v, %v", batch, err)
+	}
+	event := batch.Events[0]
+	if event.Kind != activity.Action || event.Operation != activity.Read || event.Phase != activity.Started || event.Label != "docs/guide.md" {
+		t.Fatalf("wanted the redacted read action, got %+v", event)
+	}
+
+	selection.ProjectComponent = "-fictional-main-project"
+	wantUnavailableFile(t, selection, nil)
+	selection.ProjectComponent = "../projects/" + selectedProject
+	wantUnavailableFile(t, selection, errSelection)
+}
+
+func TestReadSelectedFileRefusesUnboundOrIncompleteTranscript(t *testing.T) {
+	t.Parallel()
+	good := transcriptRecord(sessionMain, cwdMain)
+	for _, tc := range []struct{ name, data string }{
+		{"conflicting UUID", good + transcriptRecord(sessionSide, cwdMain)},
+		{"mismatched launch directory", transcriptRecord(sessionMain, "/fictional/main-app")},
+		{"over byte limit", good + strings.Repeat("x", MaxBytes) + "\n"},
+		{"unfinished record", good + `{"type":"assistant"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selection, path := transcriptFixture(t)
+			writeTranscriptFixture(t, path, tc.data)
+			wantUnavailableFile(t, selection, nil)
+		})
+	}
+}
+
+func TestReadSelectedFileRefusesSymlinks(t *testing.T) {
+	t.Parallel()
+	for _, location := range []string{"leaf", "project", "projects", "root"} {
+		t.Run(location, func(t *testing.T) {
+			selection, path := transcriptFixture(t)
+			writeTranscriptFixture(t, path, transcriptRecord(sessionMain, cwdMain))
+			link := path
+			switch location {
+			case "project":
+				link = filepath.Dir(path)
+			case "projects":
+				link = filepath.Dir(filepath.Dir(path))
+			case "root":
+				link = selection.ConfigRoot
+			}
+			target := link + "-real"
+			if err := os.Rename(link, target); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Base(target), link); err != nil {
+				t.Fatal(err)
+			}
+			wantUnavailableFile(t, selection, nil)
+		})
+	}
+}
+
+func TestReadSelectedFileRefusesFIFO(t *testing.T) {
+	t.Parallel()
+	selection, path := transcriptFixture(t)
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantUnavailableFile(t, selection, nil)
+}
+
+func TestTranscriptStampRefusesChanges(t *testing.T) {
+	t.Parallel()
+	for _, mutation := range []string{"same-size rewrite", "replacement"} {
+		t.Run(mutation, func(t *testing.T) {
+			_, path := transcriptFixture(t)
+			good := transcriptRecord(sessionMain, cwdMain)
+			writeTranscriptFixture(t, path, good)
+			oldTime := time.Unix(1, 0)
+			if err := os.Chtimes(path, oldTime, oldTime); err != nil {
+				t.Fatal(err)
+			}
+			file, stamp, ok := ownedfile.Open(path, false)
+			if !ok {
+				t.Fatal("could not open the fixture transcript")
+			}
+			defer file.Close()
+			if !transcriptUnchanged(file, path, stamp) {
+				t.Fatal("rejected unchanged transcript")
+			}
+
+			switch mutation {
+			case "same-size rewrite":
+				writeTranscriptFixture(t, path, strings.Replace(good, "guide.md", "other.md", 1))
+			case "replacement":
+				replacement := path + "-replacement"
+				writeTranscriptFixture(t, replacement, good)
+				if err := os.Rename(replacement, path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if transcriptUnchanged(file, path, stamp) {
+				t.Fatal("accepted changed transcript")
+			}
+		})
+	}
+}

@@ -11,71 +11,38 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/ownedfile"
 )
 
-// O_NOFOLLOW_ANY is defined by the macOS SDK's sys/fcntl.h. Unlike
-// O_NOFOLLOW it rejects symlinks in every path component; no fallback is used.
-const nofollowAny = 0x20000000
-
-type stamp struct {
-	dev               int32
-	ino               uint64
-	size              int64
-	modified, changed syscall.Timespec
-}
 type directoryBinding struct {
 	path  string
-	stamp stamp
+	stamp ownedfile.Stamp
 }
+
 type binding struct {
 	path        string
-	file        stamp
+	file        ownedfile.Stamp
 	directories []directoryBinding
 	header      [32]byte
 	headerEnd   int64
 	size        int64
 }
 
-func fileStamp(info os.FileInfo) (stamp, bool) {
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || stat.Uid != uint32(os.Getuid()) {
-		return stamp{}, false
-	}
-	return stamp{stat.Dev, stat.Ino, stat.Size, stat.Mtimespec, stat.Ctimespec}, true
-}
-
 // Same-inode growth can happen while the bounded observation is collected.
 // It does not prove that the bytes preceding the append were immutable.
-func compatibleSample(before, after stamp) bool {
-	return before.dev == after.dev && before.ino == after.ino &&
-		(after.size > before.size || after == before)
+func compatibleSample(before, after ownedfile.Stamp) bool {
+	return before.SameFile(after) && (after.Size > before.Size || after == before)
 }
 
-func checkedOpen(path string, directory bool) (*os.File, stamp, string) {
-	flags := syscall.O_RDONLY | syscall.O_NONBLOCK | syscall.O_CLOEXEC | nofollowAny
-	if directory {
-		flags |= syscall.O_DIRECTORY
-	}
-	fd, err := syscall.Open(path, flags, 0)
-	if err != nil {
-		return nil, stamp{}, "unsafe_source"
-	}
-	file := os.NewFile(uintptr(fd), path)
-	info, err := file.Stat()
-	if err != nil {
-		_ = file.Close()
-		return nil, stamp{}, "unsafe_source"
-	}
-	st, valid := fileStamp(info)
-	if !valid || directory && !info.IsDir() || !directory && !info.Mode().IsRegular() {
-		_ = file.Close()
-		return nil, stamp{}, "unsafe_source"
+func checkedOpen(path string, directory bool) (*os.File, ownedfile.Stamp, string) {
+	file, st, ok := ownedfile.Open(path, directory)
+	if !ok {
+		return nil, ownedfile.Stamp{}, "unsafe_source"
 	}
 	return file, st, ""
 }
@@ -149,7 +116,7 @@ func (s *Source) selectSource(ctx context.Context) string {
 					if depth != 3 || !info.Mode().IsRegular() {
 						return "unsafe_source"
 					}
-					if _, valid := fileStamp(info); !valid {
+					if _, valid := ownedfile.StampOf(info); !valid {
 						return "unsafe_source"
 					}
 					matches = append(matches, child)
@@ -166,7 +133,7 @@ func (s *Source) selectSource(ctx context.Context) string {
 		if err != nil {
 			return "source_changed"
 		}
-		after, ok := fileStamp(info)
+		after, ok := ownedfile.StampOf(info)
 		if !ok || before != after {
 			return "source_changed"
 		}
@@ -217,7 +184,7 @@ func (s *Source) selectSource(ctx context.Context) string {
 		}
 	}
 	s.file = file
-	s.binding = &binding{path: matches[0], file: st, directories: selectedBindings, size: st.size}
+	s.binding = &binding{path: matches[0], file: st, directories: selectedBindings, size: st.Size}
 	return ""
 }
 
@@ -231,7 +198,7 @@ func (s *Source) verifyBinding(ctx context.Context) string {
 			return reason
 		}
 		_ = file.Close()
-		if st.dev != dir.stamp.dev || st.ino != dir.stamp.ino {
+		if !st.SameFile(dir.stamp) {
 			return "source_changed"
 		}
 	}
@@ -243,14 +210,14 @@ func (s *Source) verifyBinding(ctx context.Context) string {
 		return reason
 	}
 	_ = file.Close()
-	if !compatibleSample(s.binding.file, st) || st.size < s.binding.size {
+	if !compatibleSample(s.binding.file, st) || st.Size < s.binding.size {
 		return "source_changed"
 	}
 	info, err := s.file.Stat()
 	if err != nil {
 		return "source_changed"
 	}
-	held, ok := fileStamp(info)
+	held, ok := ownedfile.StampOf(info)
 	if !ok || !compatibleSample(st, held) {
 		return "source_changed"
 	}
@@ -313,7 +280,7 @@ func (s *Source) read(ctx context.Context, now time.Time) ([]activity.Event, str
 	if err != nil {
 		return nil, "", "source_changed"
 	}
-	before, ok := fileStamp(info)
+	before, ok := ownedfile.StampOf(info)
 	if !ok {
 		return nil, "", "unsafe_source"
 	}
@@ -325,10 +292,10 @@ func (s *Source) read(ctx context.Context, now time.Time) ([]activity.Event, str
 		return nil, "", "source_changed"
 	}
 	start := headerEnd
-	if before.size-maxTail > start {
-		start = before.size - maxTail
+	if before.Size-maxTail > start {
+		start = before.Size - maxTail
 	}
-	length := before.size - start
+	length := before.Size - start
 	if length < 0 || length > maxTail {
 		return nil, "", "source_changed"
 	}
@@ -371,7 +338,7 @@ func (s *Source) read(ctx context.Context, now time.Time) ([]activity.Event, str
 	if err != nil {
 		return nil, "", "source_changed"
 	}
-	after, ok := fileStamp(info)
+	after, ok := ownedfile.StampOf(info)
 	if !ok || !compatibleSample(before, after) {
 		return nil, "", "source_changed"
 	}
@@ -382,11 +349,11 @@ func (s *Source) read(ctx context.Context, now time.Time) ([]activity.Event, str
 	if err != nil {
 		return nil, "", "source_changed"
 	}
-	final, ok := fileStamp(info)
+	final, ok := ownedfile.StampOf(info)
 	if !ok || !compatibleSample(after, final) {
 		return nil, "", "source_changed"
 	}
-	s.binding.header, s.binding.headerEnd, s.binding.size = header, headerEnd, final.size
+	s.binding.header, s.binding.headerEnd, s.binding.size = header, headerEnd, final.Size
 	s.binding.file = final
 	return events, workingDirectory, ""
 }

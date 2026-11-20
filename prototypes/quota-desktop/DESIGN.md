@@ -608,6 +608,13 @@ The fictional Claude management view exercises this correlation. Its observation
 disclosure signals a conflict and shows each report's status, source, observation
 time, freshness and available waiting reason. The selected row keeps its context
 when a saved history or process timeline is unavailable.
+The macOS Claude exact-file fixture reader takes an explicitly supplied
+configuration root, project component, full UUID and launch directory. It opens
+one owned regular JSONL with strict no-symlink checks, revalidates its file stamp
+across the bounded complete read, and uses the existing saved record projection.
+Other project files remain outside the selection. Oversized
+input leaves the history unavailable. The fixture reader is separate from the
+live source and the recent-records trial.
 Saved tool events retain their own recorded times, and a saved response alone
 does not establish a successful command or a completed task. This correlation
 design adds no automatic fallback, monitoring, or access to another transcript.

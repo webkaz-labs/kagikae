@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/ownedfile"
 )
 
 const (
@@ -459,7 +460,7 @@ func TestDeclaredRootCanonicalizationAndOwnerCheck(t *testing.T) {
 	if result := s.Read(context.Background()); result.Batch.Availability != activity.Partial {
 		t.Fatalf("explicit root canonicalization failed: %s", result.Reason)
 	}
-	if _, valid := fileStamp(syntheticFileInfo{stat: &syscall.Stat_t{Uid: uint32(os.Getuid() + 1)}}); valid {
+	if _, valid := ownedfile.StampOf(syntheticFileInfo{stat: &syscall.Stat_t{Uid: uint32(os.Getuid() + 1)}}); valid {
 		t.Fatal("foreign owner accepted")
 	}
 }

@@ -269,6 +269,106 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	}
 }
 
+func TestLocalQuotaWatchKeepsCodexRecordOwnerAcrossUnrelatedAppend(t *testing.T) {
+	for _, tc := range []struct {
+		name, sideID, nextOwner string
+	}{
+		{"shared workspace", vetoMainID, "side"},
+		{"different workspace", vetoSideID, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chdirTemp(t)
+			app := testApp(t, nil)
+			_, st := seedVetoCodex(t, app, vetoMainID, tc.sideID)
+			selectAccount := func(name string) {
+				t.Helper()
+				st.Active[constants.ToolCodex] = name
+				if err := state.Save(app.Paths.StateFile(), st); err != nil {
+					t.Fatal(err)
+				}
+			}
+			selectAccount("main")
+			rollout := writeRollout(t, sharedCodexHome(app), vetoMainID)
+			_, quotaLine, ok := strings.Cut(readFile(t, rollout), "\n")
+			if !ok || !strings.HasSuffix(quotaLine, "\n") || strings.Count(quotaLine, "\n") != 1 {
+				t.Fatal("expected one complete quota line after session metadata")
+			}
+			setMtime := func(at time.Time) {
+				t.Helper()
+				if err := os.Chtimes(rollout, at, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			appendLine := func(line string, at time.Time) {
+				t.Helper()
+				f, err := os.OpenFile(rollout, os.O_WRONLY|os.O_APPEND, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, writeErr := f.WriteString(line)
+				closeErr := f.Close()
+				if writeErr != nil || closeErr != nil {
+					t.Fatalf("append rollout: write=%v close=%v", writeErr, closeErr)
+				}
+				setMtime(at)
+			}
+			first := app.Now().Add(-3 * time.Minute)
+			setMtime(first)
+			const history = "invalid history that the local watcher must never read"
+			writeFile(t, app.quotaHistoryFile(), history)
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				t.Error("local watcher reached provider transport")
+				return nil, fmt.Errorf("unexpected provider call")
+			})}
+
+			var owners sharedUsageOwners
+			check := func(active, owner string, at time.Time) {
+				t.Helper()
+				report, err := app.localQuotaSnapshot(t.Context(), &owners)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(report.Accounts) != 2 {
+					t.Fatalf("account rows = %d, want 2", len(report.Accounts))
+				}
+				for _, row := range report.Accounts {
+					if row.Active == nil || *row.Active != (row.Account == active) || row.State != constants.QuotaUnavailable || len(row.Forecasts) != 0 {
+						t.Fatalf("unexpected account metadata: %+v", row)
+					}
+					if row.Account != owner {
+						if row.Usage != nil {
+							t.Fatalf("unexpected usage for %s while display owner is %q: %+v", row.Account, owner, row.Usage)
+						}
+						continue
+					}
+					if row.Usage == nil || row.Usage.Source != constants.UsageSourceLocal || row.Usage.ObservedAt != at.Format(time.RFC3339) ||
+						usagelimit.Format(row.Usage.Windows) != "5h 42% · 7d 7%" {
+						t.Fatalf("unexpected local usage for %s: %+v", owner, row.Usage)
+					}
+				}
+			}
+			check("main", "main", first)
+			selectAccount("side")
+			check("side", "main", first)
+
+			second := first.Add(time.Minute)
+			appendLine(`{"type":"response_item"}`+"\n", second)
+			// A concurrent listing can cache the updated file version under side.
+			cache := fmt.Sprintf(`{"schema_version":1,"entries":[{"tool":"codex","account":"side","origin":"local","source_path":%q,"mod_time_unix":%d,"observed_at":%q,"windows":[{"id":"five_hour","used_percent":42,"minutes":300,"resets_at":"2027-01-15T08:00:00Z"}]}]}`,
+				rollout, second.UnixNano(), second.Format(time.RFC3339))
+			writeFile(t, app.Paths.UsageCacheFile(), cache)
+			check("side", "main", second)
+
+			third := second.Add(time.Minute)
+			appendLine(quotaLine, third)
+			check("side", tc.nextOwner, third)
+			if readFile(t, app.Paths.UsageCacheFile()) != cache || readFile(t, app.quotaHistoryFile()) != history {
+				t.Fatal("local watcher changed the usage cache or quota history")
+			}
+		})
+	}
+}
+
 func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 	for _, tc := range []struct {
 		name                string

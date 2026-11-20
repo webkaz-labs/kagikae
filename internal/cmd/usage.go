@@ -256,10 +256,16 @@ type sharedUsageHome struct{ tool, path string }
 type sharedUsageOwner struct {
 	file, account string
 	modTime       time.Time
+	record        *usagelimit.LocalRecord
 }
 
-// sharedUsageOwners remembers the last attributed file version per shared home
-// for the lifetime of a local-only watch.
+func (owner sharedUsageOwner) retains(reading usagelimit.Reading) bool {
+	return owner.account != "" && owner.file == reading.Path &&
+		(owner.modTime.Equal(reading.ModTime) || owner.record.Same(reading.Record))
+}
+
+// sharedUsageOwners remembers the last attributed record per shared home
+// for the lifetime of a watch that tracks local ownership.
 type sharedUsageOwners map[sharedUsageHome]sharedUsageOwner
 
 // localAccountUsages applies the listing's ownership, veto and reset rules to
@@ -287,10 +293,7 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 					previous = owner
 					nextOwners[sharedHome] = owner
 					// A concurrent listing may have cached this version under the new selection.
-					cache.Entries = slices.DeleteFunc(cache.Entries, func(entry usageEntry) bool {
-						return entry.Tool == tool && entry.Account != owner.account &&
-							entry.SourcePath == owner.file && entry.ModTimeUnix == owner.modTime.UnixNano()
-					})
+					cache.forgetOtherOwners(toolAccount{tool, owner.account}, owner.file, owner.modTime)
 				}
 			}
 			reading, creator, ok := readLocalUsage(reader, home.path, func(reading usagelimit.Reading) bool {
@@ -304,12 +307,15 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 				continue
 			}
 			key := toolAccount{tool, accountName}
+			if previous.retains(reading) && !previous.modTime.Equal(reading.ModTime) {
+				cache.forgetOtherOwners(key, reading.Path, reading.ModTime)
+			}
 			if keys.vetoes(ctx, ad, key, creator) {
 				cache.forget(key, reading)
 				continue
 			}
 			if owners != nil && !home.pathOwned {
-				nextOwners[sharedHome] = sharedUsageOwner{reading.Path, accountName, reading.ModTime}
+				nextOwners[sharedHome] = sharedUsageOwner{file: reading.Path, account: accountName, modTime: reading.ModTime, record: reading.Record}
 			}
 			if prev, exists := newest[key]; exists && !reading.ModTime.After(prev.ModTime) {
 				continue
@@ -452,7 +458,7 @@ func (home usageHome) accountForReading(reading usagelimit.Reading, previous sha
 	if home.pathOwned {
 		return home.account
 	}
-	if previous.account != "" && previous.file == reading.Path && previous.modTime.Equal(reading.ModTime) {
+	if previous.retains(reading) {
 		return previous.account
 	}
 	if entry, found := cache.bySource(reading.Path, reading.ModTime); found {
@@ -818,6 +824,14 @@ func (c *usageCache) forget(key toolAccount, reading usagelimit.Reading) {
 			return
 		}
 	}
+}
+
+func (c *usageCache) forgetOtherOwners(key toolAccount, path string, modTime time.Time) {
+	modNano := modTime.UnixNano()
+	c.Entries = slices.DeleteFunc(c.Entries, func(entry usageEntry) bool {
+		return entry.Tool == key.tool && entry.Account != key.account &&
+			entry.SourcePath == path && entry.ModTimeUnix == modNano
+	})
 }
 
 func (c *usageCache) upsert(entry usageEntry) {

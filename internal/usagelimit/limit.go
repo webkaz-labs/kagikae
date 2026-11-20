@@ -6,6 +6,7 @@ package usagelimit
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -35,6 +36,19 @@ type Window struct {
 	Minutes     int       `json:"minutes,omitempty"`
 }
 
+// LocalRecord identifies the selected complete line in an opened local file.
+// It is kept in memory by the watch for its display assignment.
+type LocalRecord struct {
+	File   os.FileInfo
+	Offset int64
+	Digest [32]byte
+}
+
+func (r *LocalRecord) Same(other *LocalRecord) bool {
+	return r != nil && other != nil && os.SameFile(r.File, other.File) &&
+		r.Offset == other.Offset && r.Digest == other.Digest
+}
+
 // Reading is what a local file or a response body yielded. Path and ModTime
 // identify the file a later listing must not reassign to a different account
 // while the file is unchanged. Both are empty for a remote reading.
@@ -42,6 +56,7 @@ type Reading struct {
 	Path       string
 	ModTime    time.Time
 	RecordedAt time.Time
+	Record     *LocalRecord `json:"-"`
 	Windows    []Window
 }
 

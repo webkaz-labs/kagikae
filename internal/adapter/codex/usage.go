@@ -3,6 +3,7 @@ package codex
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -234,19 +235,41 @@ func rolloutRecordedAt(data []byte) time.Time {
 	return recordedAt
 }
 
-func newestRateLimits(tail []byte) (usagelimit.Reading, bool) {
-	var candidates [][]byte
+type rolloutLine struct {
+	data   []byte
+	offset int
+}
+
+func newestRateLimits(tail []byte) (usagelimit.Reading, rolloutLine, bool) {
+	var candidates []rolloutLine
+	offset := 0
 	for line := range bytes.Lines(tail) {
 		if bytes.Contains(line, []byte("rate_limit")) {
-			candidates = append(candidates, line)
+			candidates = append(candidates, rolloutLine{data: line, offset: offset})
 		}
+		offset += len(line)
 	}
 	for i := len(candidates) - 1; i >= 0; i-- {
-		if reading, ok := readingFromCodexJSON(bytes.TrimSpace(candidates[i]), time.Time{}, false); ok {
-			return reading, true
+		line := candidates[i]
+		if reading, ok := readingFromCodexJSON(bytes.TrimSpace(line.data), time.Time{}, false); ok {
+			return reading, line, true
 		}
 	}
-	return usagelimit.Reading{}, false
+	return usagelimit.Reading{}, rolloutLine{}, false
+}
+
+func (line rolloutLine) record(f *os.File, info os.FileInfo, tailLength int) *usagelimit.LocalRecord {
+	if !bytes.HasSuffix(line.data, []byte{'\n'}) {
+		return nil
+	}
+	offset := info.Size() - int64(tailLength) + int64(line.offset)
+	if line.offset == 0 && offset > 0 {
+		var prior [1]byte
+		if _, err := f.ReadAt(prior[:], offset-1); err != nil || prior[0] != '\n' {
+			return nil
+		}
+	}
+	return &usagelimit.LocalRecord{File: info, Offset: offset, Digest: sha256.Sum256(line.data)}
 }
 
 type rolloutCandidate struct {
@@ -294,12 +317,13 @@ func (c rolloutCandidate) readUsage(wantCreator func(usagelimit.Reading) bool) (
 	if err != nil {
 		return usagelimit.Reading{}, nil, false
 	}
-	reading, ok := newestRateLimits(tail)
+	reading, line, ok := newestRateLimits(tail)
 	if !ok {
 		return usagelimit.Reading{}, nil, false
 	}
 	reading.Path = c.path
 	reading.ModTime = before.ModTime()
+	reading.Record = line.record(f, before, len(tail))
 	if reading.RecordedAt.After(reading.ModTime) {
 		reading.RecordedAt = time.Time{}
 	}

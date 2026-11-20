@@ -94,6 +94,30 @@ func TestLocalUsageLooksInOnlyTheNewestRollouts(t *testing.T) {
 	}
 }
 
+func TestLocalUsageRecordRequiresCompleteLine(t *testing.T) {
+	const line = `{"payload":{"rate_limits":{"primary":{"used_percent":42,"window_minutes":300}}}}` + "\n"
+	padding := strings.Repeat("x", sessionTail-len(line)-1) + "\n"
+	for _, tc := range []struct {
+		name, body string
+		hasRecord  bool
+	}{
+		{"complete", line, true},
+		{"tail on a line boundary", "{}\n" + line + padding, true},
+		{"tail starts midline", "x" + line + padding, false},
+		{"missing terminal newline", strings.TrimSuffix(line, "\n"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			path := filepath.Join(home, "sessions", "rollout-local.jsonl")
+			writeRollout(t, path, tc.body, time.Unix(100, 0))
+			reading, ok := (Codex{}).LocalUsage(home)
+			if !ok || usagelimit.Format(reading.Windows) != "5h 42%" || (reading.Record != nil) != tc.hasRecord {
+				t.Fatalf("valid windows = %t, record present = %t, want record %t", ok, reading.Record != nil, tc.hasRecord)
+			}
+		})
+	}
+}
+
 func writeRollout(t *testing.T, path, body string, mod time.Time) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

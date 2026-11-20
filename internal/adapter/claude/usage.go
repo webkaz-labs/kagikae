@@ -71,12 +71,11 @@ func parseStatuslineWindow(data json.RawMessage, id string, minutes int) (usagel
 	if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
 		return usagelimit.Window{}, nil, false
 	}
-	var used float64
-	usedRaw := fields["used_percentage"]
-	if len(usedRaw) == 0 || string(usedRaw) == "null" || json.Unmarshal(usedRaw, &used) != nil || !usagelimit.ValidPercent(used) {
+	used, ok := usagelimit.ParsePercent(fields["used_percentage"])
+	if !ok {
 		return usagelimit.Window{}, nil, false
 	}
-	exact := &usageExactWindow{UsedPercent: &used}
+	exact := &usageExactWindow{UsedPercent: used}
 	window := usagelimit.Window{ID: id, UsedPercent: used, Minutes: minutes}
 	if raw := fields["resets_at"]; len(raw) > 0 && string(raw) != "null" {
 		var number json.Number
@@ -122,8 +121,8 @@ func (Claude) LocalUsage(home string) (usagelimit.Reading, bool) {
 
 func parseUsageExact(data []byte) ([]usagelimit.Window, bool) {
 	var doc struct {
-		FiveHour *usageExactWindow `json:"fiveHour"`
-		SevenDay *usageExactWindow `json:"sevenDay"`
+		FiveHour *storedUsageWindow `json:"fiveHour"`
+		SevenDay *storedUsageWindow `json:"sevenDay"`
 	}
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return nil, false
@@ -139,16 +138,25 @@ func parseUsageExact(data []byte) ([]usagelimit.Window, bool) {
 }
 
 type usageExactWindow struct {
-	UsedPercent *float64 `json:"usedPercent"`
-	ResetsAt    float64  `json:"resetsAt"`
+	UsedPercent float64 `json:"usedPercent"`
+	ResetsAt    float64 `json:"resetsAt"`
 }
 
-func (w *usageExactWindow) window(id string, minutes int) (usagelimit.Window, bool) {
-	if w == nil || w.UsedPercent == nil || !usagelimit.ValidPercent(*w.UsedPercent) {
+type storedUsageWindow struct {
+	UsedPercent json.RawMessage `json:"usedPercent"`
+	ResetsAt    float64         `json:"resetsAt"`
+}
+
+func (w *storedUsageWindow) window(id string, minutes int) (usagelimit.Window, bool) {
+	if w == nil {
+		return usagelimit.Window{}, false
+	}
+	used, ok := usagelimit.ParsePercent(w.UsedPercent)
+	if !ok {
 		return usagelimit.Window{}, false
 	}
 	return usagelimit.Window{
-		ID: id, UsedPercent: *w.UsedPercent, Minutes: minutes,
+		ID: id, UsedPercent: used, Minutes: minutes,
 		ResetsAt: freshness.EpochToTime(w.ResetsAt),
 	}, true
 }
@@ -190,15 +198,19 @@ func (Claude) ParseUsageBody(body []byte, _ time.Time) (usagelimit.Reading, bool
 }
 
 type apiUsageWindow struct {
-	Utilization *float64 `json:"utilization"`
-	ResetsAt    string   `json:"resets_at"`
+	Utilization json.RawMessage `json:"utilization"`
+	ResetsAt    string          `json:"resets_at"`
 }
 
 func (w *apiUsageWindow) window(id string, minutes int) (usagelimit.Window, bool) {
-	if w == nil || w.Utilization == nil || !usagelimit.ValidPercent(*w.Utilization) {
+	if w == nil {
 		return usagelimit.Window{}, false
 	}
-	out := usagelimit.Window{ID: id, UsedPercent: *w.Utilization, Minutes: minutes}
+	used, ok := usagelimit.ParsePercent(w.Utilization)
+	if !ok {
+		return usagelimit.Window{}, false
+	}
+	out := usagelimit.Window{ID: id, UsedPercent: used, Minutes: minutes}
 	if w.ResetsAt != "" {
 		if t, err := time.Parse(time.RFC3339, w.ResetsAt); err == nil {
 			out.ResetsAt = t.UTC()

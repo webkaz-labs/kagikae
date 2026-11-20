@@ -99,7 +99,7 @@ func TestParseUsageBodyAnchorsRelativeResetsToNow(t *testing.T) {
 }
 
 func TestParseUsageBodyRequiresAnExplicitPercentage(t *testing.T) {
-	for _, fields := range []string{"", `,"used_percent":null`, `,"used_percent":-1`, `,"used_percent":101`} {
+	for _, fields := range []string{"", `,"used_percent":null`, `,"used_percent":-1`, `,"used_percent":101`, `,"used_percent":1e309`, `,"used_percent":"0"`} {
 		body := []byte(`{"rate_limit":{"primary_window":{"limit_window_seconds":18000` + fields +
 			`},"secondary_window":{"limit_window_seconds":604800,"used_percent":0}}}`)
 		reading, ok := (Codex{}).ParseUsageBody(body, time.Time{})

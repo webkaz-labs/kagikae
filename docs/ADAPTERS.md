@@ -1590,7 +1590,9 @@ The shapes are what the parsers accept. They are not a claim that every
 installed build was re-measured.
 
 Both tools' local and provider inputs require an explicit numeric used
-percentage from 0 through 100 for each window, including zero.
+percentage from 0 through 100 for each window, including zero. The decoders
+validate each percentage separately so a malformed value leaves other valid
+windows eligible.
 
 For Codex **network** usage responses, reset precedence is a valid legacy
 `resets_at`, then a positive integer `reset_at` within the upstream signed

@@ -4,6 +4,7 @@
 package usagelimit
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -45,6 +46,16 @@ type Reading struct {
 
 // ValidPercent reports whether a measured percentage is within the window's bounds.
 func ValidPercent(used float64) bool { return used >= 0 && used <= fullPercent }
+
+// ParsePercent reads a single JSON value so a malformed percentage cannot
+// discard another window in the same record.
+func ParsePercent(data []byte) (float64, bool) {
+	var used *float64
+	if json.Unmarshal(data, &used) != nil || used == nil || !ValidPercent(*used) {
+		return 0, false
+	}
+	return *used, true
+}
 
 // Fresh keeps valid windows whose reset is still ahead or unknown.
 func Fresh(windows []Window, now time.Time) []Window {

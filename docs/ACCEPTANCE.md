@@ -132,6 +132,25 @@ replacement. Process metadata confirmed one new app and its owned CLI child;
 the inspected launch log was empty. This verifies launch ownership, not panel
 visibility, live switching, timeline rollout or forecast accuracy.
 
+### Global isolated switch with synthetic accounts (2026-11-21)
+
+A Japanese AppKit normal window from `670566b` exercised the native switch
+handlers through a temporary overlay. The app ran the actual CLI against two
+synthetic Codex accounts in a separate HOME and XDG roots using the file backend.
+The commands were the shared dry run, the isolated dry run and the isolated
+Apply in that order, each with `--no-restart`. The isolated choice invalidated
+the shared plan. The local-only watch resumed, and the overview marked the
+isolated target as effective and the original account as the recorded shared
+selection. The synthetic shared auth file was byte-identical after Apply. The
+harness closed its window and exited.
+
+`TestQuickSwitchRequiresPreviewForNewEnvironment` covers keyboard traversal and
+late-plan rejection. `TestIsolatedSwitchManualListingShowsOnlyRecordedSharedSelection`
+covers the direct CLI listing when the watch is stopped. The AppKit trial used
+handler calls for activation. Native keyboard traversal, VoiceOver, menu-bar
+interaction for this flow, real-account switching and a new client's login
+after the mise prompt remain outside this evidence.
+
 ### Native executable size and resident memory (2026-11-18)
 
 An isolated same-source build comparison used `9beb3d4`, Go 1.27.4 and MyGo

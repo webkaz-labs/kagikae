@@ -39,8 +39,10 @@ The search icon or Command+F (Ctrl+F on Windows and Linux) narrows the current
 tool filter by account name. Search uses case-insensitive partial matching.
 Other countdowns include the weekday; tooltips retain the full date and time zone. Old readings
 use neutral colors with an inline stale label; missing readings show an empty outlined
-placeholder. The recorded global account has an accent dot and an Active (global)
-label, distinct from inspection selection and running-session authentication.
+placeholder. When the global mode is known, an accent dot marks the effective
+account with its mode label. A shared selection shown only from the saved record
+has a neutral label. Both indicators are separate from inspection selection and
+running-session authentication.
 Tool identity and filters use supplied Claude, OpenAI and Cursor artwork beside visible
 names, with initial badges for other tools. [Artwork sources](internal/overview/assets/README.md)
 record the unmodified files and ownership. The switch mark identifies kagikae
@@ -458,8 +460,9 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 一覧でも期間ごとの使用率を独立して確認できます。100%未満はメーター、100%到達時は
 リセットの見出しと残り時間・曜日付き時刻を一行で表示します。ほかの残り時間にも
 曜日を添え、完全な日時とタイムゾーンはツールチップで確認できます。古い記録は行内のラベルと
-無彩色で示し、記録なしは空の枠で示します。グローバルの選択の記録は色付きの印と
-「全体で有効」で示し、詳細の選択や実行中のセッションの認証とは区別します。
+無彩色で示し、記録なしは空の枠で示します。グローバルのモードが確認できる場合は、
+有効なアカウントに色付きの印とラベルが付きます。共有先の記録だけを表示する場合は、
+ラベルで示します。詳しく参照している行と実行中のセッションの認証は別に扱います。
 ツールの見出しと絞り込みはClaude・OpenAI・Cursorの配布素材と名前で
 識別し、ほかのツールは略字のバッジを使います。出典は
 [素材の案内](internal/overview/assets/README.md)を参照してください。
@@ -652,17 +655,18 @@ CLI の固定一覧は件数と取得状態を残して閉じています。デ�
 場所専用の取得には`--places-only`に対応するCLIが必要です。
 一部の取得に失敗しても成功した情報は残し、取得元・対象・取得時刻とともに
 取得不能や部分的な結果を表示します。生の診断文は表示・保存しません。
-設定値・サブエージェントの定義内容・独立モードの切替・固定の変更・履歴のグラフ・
+設定値・サブエージェントの定義内容・固定の変更・履歴のグラフ・
 ACP接続は、この試作には含みません。
 
-### グローバルの共有モード切替
+### グローバルのアカウント切替
 
 CLI の有効な一覧を取得した後、Claude または Codex の対象行の「切替」を押すと、
-計画を取得して同じパネル内で切替先・全体の範囲・共有モードを確認できます。
-別の実行操作には、対象と方針が一致する計画が必要です。実行前に一覧へ戻ると確認を取り消し、
+同じパネルに既定の共有環境の計画を表示します。「独立環境」を選ぶと計画を再確認できます。
+実行には、対象・環境・再起動方針が一致する計画が必要です。実行前に一覧へ戻ると確認を取り消し、
 元の位置と操作へフォーカスを戻します。実行中も一覧へ戻れます。パネルを隠して開き直した後も、
 一覧で元の対象・範囲・再起動方針・報告された結果をまとめて確認できます。
-現在のアカウント選択は CLI の新しい取得結果で確認できます。管理画面にも詳細な切替操作があります。
+グローバルの環境は利用枠の収集結果で確認できます。CLI のアカウント一覧を直接取得した場合は、
+共有先の記録を表示し、グローバルのモードは不明です。管理画面にも詳細な切替操作があります。
 一覧の切替結果から、選択中の作業先と一致する固定の記録を開けます。作業先が未選択の場合は固定一覧を開きます。
 一覧の取得は作業先タブで明示的に行い、戻ると切替結果の操作にフォーカスが戻ります。
 作業先タブでは、選択したパスに完全一致する固定先があれば、一覧を閉じても表示します。
@@ -671,20 +675,22 @@ CLI の有効な一覧を取得した後、Claude または Codex の対象行�
 情報取得や切替は実行せず、グローバルの選択の記録は別に表示します。
 この試作では、一覧に取得済みでも、
 `-`で始まる名前（`-`、`--`、`--config`、`--yes`など）のアカウントは切替コマンドを
-呼ぶ前に拒否し、この名前での切替には未対応と表示します。切替は実ホームの認証情報を置換し、
-そのツールのグローバルな独立環境の設定を解除します。作業先の固定は変更せず、
-起動済みセッションへの反映も保証しません。認証ストアの読み書きは CLI に任せ、
-ネイティブ側で別の認証情報の書込処理を実装しません。
+呼ぶ前に拒否し、この名前での切替には未対応と表示します。独立環境では `.` と `..` も使えません。
+共有環境は実ホームの認証情報を置き換え、ツールのグローバルな独立環境の指定を解除します。
+独立環境はアカウントの専用ホームを設定します。mise が有効なターミナルで、
+固定のない作業先の次のプロンプトからツールを起動してください。作業先の固定はそのままです。
+実行中のセッションは元のアカウントを使い続ける場合があります。認証ストアは CLI が管理します。
 
 既定は「既存クライアントを再起動しない」です。安全用のフラグを検証済みの対象名より
 前に置きます。計画は固定した
 `kae use -s --json --dry-run --no-restart <tool> <account>`で取得し、別の実行ボタンが
-同じ対象・方針から`--dry-run`だけを外して実行します。管理された再起動の選択は Codex にだけ表示し、許可する場合は
+同じ対象・方針から`--dry-run`だけを外して実行します。再起動の選択は共有環境の Codex に表示し、許可する場合は
 `--no-restart`を`--yes`に置き換えます。これは CLI が管理する codex の常駐処理と、
 該当する場合の ChatGPT の終了・再起動を許可するため、作業を中断する可能性があります。
 Claude は CLI による再起動の対象外であることを示し、常に `--no-restart` を使います。
 前に選んだ Codex の再起動方針を Claude の操作へ引き継ぎません。
-単なる確認の省略ではありません。対象や方針を変えると、計画を再取得する必要があります。
+独立環境の切替は `-i` と `--no-restart` を使います。対象・環境・再起動方針を変えると、
+計画を再取得する必要があります。
 計画は参考情報で、予約や完全な事前検査の保証ではありません。
 
 実行前に、このアプリの計測だけを一時停止し、子プロセスの終了を確認します。

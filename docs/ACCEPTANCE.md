@@ -633,9 +633,16 @@ from one disposable rollout. An Agent Desktop v1.3.1 click on the last-record
 card opened its detail directly. The captured detail showed the supplied
 working directory under the record heading. The detail remained visible after
 a separate Back click. The subsequent Escape request was refused before key
-delivery when window focus could not be confirmed. Native input acceptance for
-the return path remains open. The focused MyGo test verified Escape and focus
-restoration. Only the newly launched fixture process was terminated.
+delivery when window focus could not be confirmed. The focused MyGo test
+verified Escape and focus restoration. Only the newly launched fixture process
+was terminated.
+
+On 2026-11-20, candidate `728ae9a` used the same isolated rollout in the
+standalone Japanese view. Agent Desktop v1.3.1 confirmed the foreground window
+before each coordinate click. The latest-record card opened its detail.
+Clicking the header Back arrow returned to the collapsed list, as verified
+in the window captures. Physical Escape and keyboard focus restoration
+remain unverified. The newly launched fixture process exited after the check.
 
 Two extracted publisher diagnostics completed their state callbacks without an
 immediate ready View at particular idle checkpoints; exposure was unmeasured.

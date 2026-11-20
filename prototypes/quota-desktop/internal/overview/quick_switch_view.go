@@ -32,7 +32,10 @@ func (a *App) quickSwitchView(c *ui.Context) {
 			ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 					providerMark(c, intent.Tool, 24)
-					ui.Text(c, intent.Tool+" / "+intent.Account).Grow(1).MinWidth(0).Bold()
+					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+						ui.Text(c, intent.Tool+" / "+intent.Account).FillWidth().Bold()
+						ui.Text(c, a.switchScope(intent)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+					})
 				})
 				a.switchModeView(c.Key("quick-switch-mode"), intent, !ok || a.collectionBusy)
 				if intent.Mode == switchIsolated {
@@ -111,12 +114,16 @@ func (a *App) quickSwitchReadState(c *ui.Context) {
 	if a.Reader == nil && a.LiveSource == nil {
 		return
 	}
-	actionButton(c.Key("quick-switch-read"), "refresh", a.text("quickSwitchReadState"), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() {
+	read := actionButton(c.Key("quick-switch-read"), "refresh", a.text("quickSwitchReadState"), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() {
 		a.refresh(true)
 		if a.quickSwitchTarget == nil && a.switchResult != nil && a.loading {
 			a.quickSwitchReadStatus = "quickSwitchReading"
 		}
 	})
+	if a.switchResult != nil && a.switchResult.Target.Mode == switchIsolated && !a.watchOwnsRefresh() {
+		hint := a.text("switchIsolatedListingHint")
+		read.Tooltip(hint).Description(hint)
+	}
 	if a.quickSwitchReadStatus != "" {
 		ui.Text(c, a.text(a.quickSwitchReadStatus)).FillWidth().Role(ui.RoleStatus)
 	}

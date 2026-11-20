@@ -322,11 +322,15 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	if update != "" {
 		description += " · " + update
 	}
-	if globalMarked(row) {
+	marked := globalMarked(row)
+	effective := marked && row.GlobalMode != "unknown" &&
+		(row.GlobalMode != "isolated" || row.IsolatedAccount == row.Name)
+	selectionLabel := a.activeLabel(row)
+	if marked {
 		if row.GlobalMode == "" {
 			description += " · " + a.text("globalRecorded") + " / " + a.text("active")
 		} else {
-			description += " · " + a.activeLabel(row)
+			description += " · " + selectionLabel
 		}
 	}
 	authDescription := ""
@@ -368,7 +372,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 			ui.Row(c).FillWidth().Gap(t.Space(1.5)).Children(func() {
 				ui.Column(c).Width(nameWidth).Shrink(0).Gap(t.Space(.5)).Children(func() {
 					ui.Row(c).FillWidth().Gap(t.Space(.75)).Children(func() {
-						if globalMarked(row) {
+						if effective {
 							ui.Box(c).Size(5, 5).Radius(2.5).Background(t.Accent).AccessHidden(true)
 						}
 						ui.Text(c, row.Name).Grow(1).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
@@ -388,8 +392,11 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 							badgeText.Tooltip(authDescription)
 						}
 					}
-					if globalMarked(row) {
-						ui.Text(c, a.activeLabel(row)).FillWidth().FontSize(t.Rem(.7)).Description(a.text("active"))
+					if marked {
+						label := ui.Text(c, selectionLabel).FillWidth().FontSize(t.Rem(.7))
+						if effective {
+							label.Description(a.text("active"))
+						}
 					}
 				})
 				ui.Column(c).Grow(1).Children(func() {

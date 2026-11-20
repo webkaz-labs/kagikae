@@ -141,6 +141,41 @@ func TestQuickSwitchRequiresPreviewForNewEnvironment(t *testing.T) {
 	}
 }
 
+func TestIsolatedSwitchManualListingShowsOnlyRecordedSharedSelection(t *testing.T) {
+	a := testApp()
+	a.live = true
+	updates := make(chan func(), 1)
+	a.Publish = func(fn func()) { updates <- fn }
+	var err error
+	a.Reader, err = NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":true},{"tool":"codex","account":"side","active":false}]}`)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.chooseFilter("codex")
+	a.switchResult = &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side", Mode: switchIsolated}, Confirmed: true, Applied: true}
+	a.showQuickSwitchOperation()
+	tt := ui.NewTester(a.View, 450, 500)
+	if read, ok := tt.Access(a.text("quickSwitchReadState")); !ok || !strings.Contains(read.Description, a.text("switchIsolatedListingHint")) {
+		t.Fatal("the manual read did not describe its selection limit")
+	}
+	if err := tt.Click(a.text("quickSwitchReadState")); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if !tt.HasText(a.text("switchIsolatedApplied")) {
+		t.Fatal("manual read erased the completed isolated report")
+	}
+	if err := tt.Click(a.text("quickSwitchBack")); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(a.text("sharedRecorded")) || tt.HasText(a.text("activeCompact")) || tt.HasText(a.text("isolatedGlobal")) {
+		t.Fatal("manual listing implied the recorded shared pointer was the effective global environment")
+	}
+}
+
 func TestQuickSwitchReviewIndependentOfManagement(t *testing.T) {
 	for _, tool := range []string{"codex", "claude"} {
 		for _, change := range []string{"account", "tool", "project", "management closed"} {

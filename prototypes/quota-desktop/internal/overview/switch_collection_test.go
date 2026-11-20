@@ -264,7 +264,11 @@ func TestManagementGlobalUsesCurrentTool(t *testing.T) {
 		mode, isolated  string
 		active, missing bool
 	}{
-		{mode: "shared", active: true}, {mode: "isolated", isolated: "side", active: true}, {mode: "unknown"}, {missing: true},
+		{mode: "shared", active: true},
+		{mode: "isolated", isolated: "side", active: true},
+		{mode: "unknown"},
+		{mode: "unknown", active: true},
+		{missing: true},
 	} {
 		a.Accounts = []Account{{Tool: "claude", Name: "main", Active: true, GlobalMode: "isolated", IsolatedAccount: "main"}}
 		if !tc.missing {

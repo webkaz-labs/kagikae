@@ -465,7 +465,7 @@ func (a *App) managementGlobal() (mode, shared, isolated string) {
 			count++
 		}
 	}
-	if count != 1 || mode == "unknown" {
+	if count != 1 {
 		shared = a.text("globalUnknown")
 	}
 	return

@@ -44,11 +44,16 @@ func decode(raw []byte) ([]Account, error) {
 	}
 	seen := map[string]bool{}
 	now := time.Now()
-	for _, a := range report.Accounts {
+	for i := range report.Accounts {
+		a := &report.Accounts[i]
 		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[a.key()] {
 			return nil, errRead
 		}
 		seen[a.key()] = true
+		if a.Tool == "claude" || a.Tool == "codex" {
+			// The listing's active field identifies only the recorded shared account.
+			a.GlobalMode = "unknown"
+		}
 		if a.Credential != "" && a.Credential != "ok" && a.Credential != "expiring" && a.Credential != "stale" {
 			return nil, errRead
 		}

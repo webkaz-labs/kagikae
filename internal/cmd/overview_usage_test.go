@@ -117,7 +117,7 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	local := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
 	writeUsage := func(percent int, at time.Time) {
 		t.Helper()
-		writeFile(t, local, fmt.Sprintf(`{"fiveHour":{"usedPercent":%d,"resetsAt":1800000000}}`, percent))
+		writeFile(t, local, fmt.Sprintf(`{"fiveHour":{"usedPercent":%d,"resetsAt":1800000000},"sevenDay":{"resetsAt":1800003600}}`, percent))
 		if err := os.Chtimes(local, at, at); err != nil {
 			t.Fatal(err)
 		}
@@ -182,9 +182,9 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	}
 	check(10, first)
 	second := first.Add(time.Minute)
-	writeUsage(25, second)
+	writeUsage(0, second)
 	ticks <- second
-	check(25, second)
+	check(0, second)
 	close(ticks)
 	if code := <-done; code != constants.ExitOK || providerCalls != 0 {
 		t.Fatalf("code=%d provider calls=%d", code, providerCalls)

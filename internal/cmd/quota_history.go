@@ -3,7 +3,6 @@ package cmd
 import (
 	"encoding/json"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -139,7 +138,7 @@ func validQuotaHistorySample(s quotaHistorySample) bool {
 		}
 	}
 	w := s.Window
-	if math.IsNaN(w.UsedPercent) || math.IsInf(w.UsedPercent, 0) || w.UsedPercent < 0 || w.UsedPercent > 100 {
+	if !usagelimit.ValidPercent(w.UsedPercent) {
 		return false
 	}
 	minutes := w.Minutes

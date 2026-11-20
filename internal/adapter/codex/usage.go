@@ -119,7 +119,7 @@ func headerSafe(s string) bool {
 }
 
 type rateWindow struct {
-	UsedPercent        float64         `json:"used_percent"`
+	UsedPercent        *float64        `json:"used_percent"`
 	WindowMinutes      int             `json:"window_minutes"`
 	LimitWindowSeconds int             `json:"limit_window_seconds"`
 	ResetsAt           float64         `json:"resets_at"`
@@ -128,15 +128,12 @@ type rateWindow struct {
 }
 
 func (w *rateWindow) window(now time.Time) (usagelimit.Window, bool) {
-	if w == nil {
+	if w == nil || w.UsedPercent == nil || !usagelimit.ValidPercent(*w.UsedPercent) {
 		return usagelimit.Window{}, false
 	}
 	minutes := w.WindowMinutes
 	if minutes == 0 && w.LimitWindowSeconds > 0 {
 		minutes = w.LimitWindowSeconds / 60
-	}
-	if w.ResetsAt <= 0 && minutes == 0 && w.UsedPercent == 0 {
-		return usagelimit.Window{}, false
 	}
 	id := usagelimit.IDForMinutes(minutes)
 	if id == "" {
@@ -147,7 +144,7 @@ func (w *rateWindow) window(now time.Time) (usagelimit.Window, bool) {
 		resetsAt = now.Add(time.Duration(w.ResetAfterSeconds * float64(time.Second)))
 	}
 	return usagelimit.Window{
-		ID: id, UsedPercent: w.UsedPercent, Minutes: minutes,
+		ID: id, UsedPercent: *w.UsedPercent, Minutes: minutes,
 		ResetsAt: resetsAt,
 	}, true
 }

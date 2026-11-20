@@ -2617,6 +2617,8 @@ instant, including a future daylight-saving change. It is dim, like `Reset in`.
 A window without a reset time, or an account with no reading, gets `-` under
 `Reset at`. Each window keeps its own countdown and reset instant; one window's
 reset does not indicate that the account's other windows have reset.
+Displayed windows require a used percentage from 0 through 100. The input
+decoders distinguish an explicit zero from a missing or null percentage.
 
 A reading ten minutes old or older (the threshold of the cache rule below) shows
 its age under `Reading age`, with or without `--full`. With `--full`, every

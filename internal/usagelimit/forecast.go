@@ -54,7 +54,7 @@ func Estimate(samples []Sample, now time.Time) Forecast {
 		return f
 	}
 	for i, s := range samples {
-		if math.IsNaN(s.Window.UsedPercent) || math.IsInf(s.Window.UsedPercent, 0) || s.Window.UsedPercent < 0 || s.Window.UsedPercent > 100 {
+		if !ValidPercent(s.Window.UsedPercent) {
 			f.State = constants.ForecastUnstable
 			return f
 		}

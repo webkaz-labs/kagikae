@@ -1,6 +1,7 @@
 package usagelimit
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -24,12 +25,15 @@ func TestFormatOrdersTheShortWindowFirst(t *testing.T) {
 	}
 }
 
-func TestFreshDropsAWindowThatHasReset(t *testing.T) {
+func TestFreshKeepsValidWindowsUntilTheirReset(t *testing.T) {
 	now := time.Date(2026, 6, 11, 0, 0, 0, 0, time.UTC)
 	windows := Fresh([]Window{
 		{ID: constants.UsageWindowFiveHour, UsedPercent: 10, ResetsAt: now.Add(-time.Minute)},
 		{ID: constants.UsageWindowSevenDay, UsedPercent: 4, ResetsAt: now.Add(time.Hour)},
 		{ID: "kept", UsedPercent: 1},
+		{ID: "negative", UsedPercent: -1},
+		{ID: "above-limit", UsedPercent: 101},
+		{ID: "not-a-number", UsedPercent: math.NaN()},
 	}, now)
 	if len(windows) != 2 || windows[0].ID != constants.UsageWindowSevenDay || windows[1].ID != "kept" {
 		t.Fatalf("fresh windows = %+v", windows)

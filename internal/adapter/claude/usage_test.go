@@ -101,6 +101,15 @@ func TestLocalUsageReadsTheStableFile(t *testing.T) {
 	}
 }
 
+func TestLocalUsageRequiresAnExplicitPercentage(t *testing.T) {
+	for _, fields := range []string{`"resetsAt":1800000000`, `"usedPercent":null`, `"usedPercent":-1`, `"usedPercent":101`} {
+		windows, ok := parseUsageExact([]byte(`{"fiveHour":{` + fields + `},"sevenDay":{"usedPercent":0}}`))
+		if !ok || len(windows) != 1 || windows[0].ID != constants.UsageWindowSevenDay || windows[0].UsedPercent != 0 {
+			t.Errorf("local percentage %s: windows=%+v ok=%t", fields, windows, ok)
+		}
+	}
+}
+
 func TestProbeUsageRefusesAnExpiredToken(t *testing.T) {
 	now := time.Date(2026, 6, 11, 0, 0, 0, 0, time.UTC)
 	payload := []byte(`{"accessToken":"sk-ant-oat01-CANARY","expiresAt":1000}`)
@@ -131,6 +140,10 @@ func TestParseUsageBody(t *testing.T) {
 	}
 	if reading.Windows[0].ID != constants.UsageWindowFiveHour {
 		t.Fatalf("id = %s", reading.Windows[0].ID)
+	}
+	reading, ok = (Claude{}).ParseUsageBody([]byte(`{"five_hour":{"utilization":101},"seven_day":{"utilization":0}}`), time.Time{})
+	if !ok || len(reading.Windows) != 1 || usagelimit.Format(reading.Windows) != "7d 0%" {
+		t.Fatalf("invalid utilization contaminated valid sibling: %+v ok=%t", reading, ok)
 	}
 }
 

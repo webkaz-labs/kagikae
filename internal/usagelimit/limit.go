@@ -43,12 +43,14 @@ type Reading struct {
 	Windows []Window
 }
 
-// Fresh drops windows whose reset is already past. A zero reset is kept: kae
-// has a percent and no deadline it can retire.
+// ValidPercent reports whether a measured percentage is within the window's bounds.
+func ValidPercent(used float64) bool { return used >= 0 && used <= fullPercent }
+
+// Fresh keeps valid windows whose reset is still ahead or unknown.
 func Fresh(windows []Window, now time.Time) []Window {
 	out := make([]Window, 0, len(windows))
 	for _, w := range windows {
-		if w.ID == "" {
+		if w.ID == "" || !ValidPercent(w.UsedPercent) {
 			continue
 		}
 		if !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {

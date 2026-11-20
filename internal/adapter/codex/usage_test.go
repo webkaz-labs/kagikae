@@ -31,6 +31,7 @@ func TestLocalUsageUsesTheNewestSessionTail(t *testing.T) {
 	write(older, `{"payload":{"rate_limits":{"primary":{"used_percent":90,"window_minutes":300,"resets_at":1800000000},"secondary":{"used_percent":80,"window_minutes":10080,"resets_at":1800003600}}}}`, time.Unix(100, 0))
 	write(newer, `{"payload":{"rate_limits":{"primary":{"used_percent":65,"window_minutes":300}}}}`+"\n"+
 		`{"payload":{"type":"event","rate_limits":{"primary":{"used_percent":1,"window_minutes":10080,"resets_at":1800000000},"secondary":null}}}`+"\n"+
+		`{"payload":{"rate_limits":{"primary":{"window_minutes":300,"resets_at":1800000000}}}}`+"\n"+
 		`{"payload":{"type":"token_count","rate_limits":`, time.Unix(200, 0))
 	reading, ok := (Codex{}).LocalUsage(home)
 	if !ok || reading.Path != newer {
@@ -93,6 +94,17 @@ func TestParseUsageBodyAnchorsRelativeResetsToNow(t *testing.T) {
 	for i, want := range []time.Time{now.Add(2 * time.Minute), now.Add(12 * time.Hour)} {
 		if got := reading.Windows[i].ResetsAt; !got.Equal(want) {
 			t.Errorf("window %d ResetsAt = %s, want %s", i, got, want)
+		}
+	}
+}
+
+func TestParseUsageBodyRequiresAnExplicitPercentage(t *testing.T) {
+	for _, fields := range []string{"", `,"used_percent":null`, `,"used_percent":-1`, `,"used_percent":101`} {
+		body := []byte(`{"rate_limit":{"primary_window":{"limit_window_seconds":18000` + fields +
+			`},"secondary_window":{"limit_window_seconds":604800,"used_percent":0}}}`)
+		reading, ok := (Codex{}).ParseUsageBody(body, time.Time{})
+		if !ok || len(reading.Windows) != 1 || usagelimit.Format(reading.Windows) != "7d 0%" {
+			t.Errorf("network percentage %s: reading=%+v ok=%t", fields, reading, ok)
 		}
 	}
 }

@@ -1589,6 +1589,9 @@ each tool's local record lives and how its adapter parses reset times.
 The shapes are what the parsers accept. They are not a claim that every
 installed build was re-measured.
 
+Both tools' local and provider inputs require an explicit numeric used
+percentage from 0 through 100 for each window, including zero.
+
 For Codex **network** usage responses, reset precedence is a valid legacy
 `resets_at`, then a positive integer `reset_at` within the upstream signed
 32-bit Unix-seconds range, then a positive `reset_after_seconds` relative to the

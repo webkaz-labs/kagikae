@@ -2,7 +2,6 @@ package claude
 
 import (
 	"encoding/json"
-	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -74,10 +73,10 @@ func parseStatuslineWindow(data json.RawMessage, id string, minutes int) (usagel
 	}
 	var used float64
 	usedRaw := fields["used_percentage"]
-	if len(usedRaw) == 0 || string(usedRaw) == "null" || json.Unmarshal(usedRaw, &used) != nil || math.IsNaN(used) || math.IsInf(used, 0) || used < 0 || used > 100 {
+	if len(usedRaw) == 0 || string(usedRaw) == "null" || json.Unmarshal(usedRaw, &used) != nil || !usagelimit.ValidPercent(used) {
 		return usagelimit.Window{}, nil, false
 	}
-	exact := &usageExactWindow{UsedPercent: used}
+	exact := &usageExactWindow{UsedPercent: &used}
 	window := usagelimit.Window{ID: id, UsedPercent: used, Minutes: minutes}
 	if raw := fields["resets_at"]; len(raw) > 0 && string(raw) != "null" {
 		var number json.Number
@@ -140,16 +139,16 @@ func parseUsageExact(data []byte) ([]usagelimit.Window, bool) {
 }
 
 type usageExactWindow struct {
-	UsedPercent float64 `json:"usedPercent"`
-	ResetsAt    float64 `json:"resetsAt"`
+	UsedPercent *float64 `json:"usedPercent"`
+	ResetsAt    float64  `json:"resetsAt"`
 }
 
 func (w *usageExactWindow) window(id string, minutes int) (usagelimit.Window, bool) {
-	if w == nil {
+	if w == nil || w.UsedPercent == nil || !usagelimit.ValidPercent(*w.UsedPercent) {
 		return usagelimit.Window{}, false
 	}
 	return usagelimit.Window{
-		ID: id, UsedPercent: w.UsedPercent, Minutes: minutes,
+		ID: id, UsedPercent: *w.UsedPercent, Minutes: minutes,
 		ResetsAt: freshness.EpochToTime(w.ResetsAt),
 	}, true
 }
@@ -196,7 +195,7 @@ type apiUsageWindow struct {
 }
 
 func (w *apiUsageWindow) window(id string, minutes int) (usagelimit.Window, bool) {
-	if w == nil || w.Utilization == nil {
+	if w == nil || w.Utilization == nil || !usagelimit.ValidPercent(*w.Utilization) {
 		return usagelimit.Window{}, false
 	}
 	out := usagelimit.Window{ID: id, UsedPercent: *w.Utilization, Minutes: minutes}

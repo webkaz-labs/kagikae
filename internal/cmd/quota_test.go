@@ -1263,6 +1263,52 @@ func TestQuotaRefreshIgnoresSharedFileCachedUnderAnotherAccount(t *testing.T) {
 	}
 }
 
+func TestQuotaProviderWatchKeepsExistingLocalCacheAssignment(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	_, st := seedVetoCodex(t, app, vetoMainID, vetoMainID)
+	st.Active[constants.ToolCodex] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	path := writeRollout(t, sharedCodexHome(app), vetoMainID)
+	initial := app.Now().Add(-2 * time.Minute)
+	if err := os.Chtimes(path, initial, initial); err != nil {
+		t.Fatal(err)
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("fixture attempted a provider request")
+		return nil, nil
+	})}
+	collector := newQuotaCollector(app)
+	collector.owners = new(sharedUsageOwners)
+	tick := func() {
+		t.Helper()
+		if _, _, err := collector.tickWithUsage(t.Context(), true, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick()
+	st.Active[constants.ToolCodex] = "side"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, readFile(t, path)+`{"type":"response_item"}`+"\n")
+	appended := initial.Add(time.Minute)
+	if err := os.Chtimes(path, appended, appended); err != nil {
+		t.Fatal(err)
+	}
+	tick()
+	cache, readable := loadUsageCache(app.Paths.UsageCacheFile())
+	if !readable {
+		t.Fatal("provider watch wrote an unreadable usage cache")
+	}
+	entry, ok := cache.byAccount(constants.ToolCodex, "side")
+	if !ok || entry.SourcePath != path || entry.ModTimeUnix != appended.UnixNano() {
+		t.Fatal("provider watch did not preserve its existing local cache assignment")
+	}
+}
+
 func TestQuotaProjectionScopeBreakPreventsHistoryReseed(t *testing.T) {
 	for _, change := range []string{
 		"rotated credential", "missing credential", "removed account", "missing at scheduled tick",

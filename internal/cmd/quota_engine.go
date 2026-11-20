@@ -338,6 +338,9 @@ func newQuotaAccount(acc account.Account, st *state.State, selection string) quo
 }
 
 func (app *App) localQuotaSnapshot(ctx context.Context, owners *sharedUsageOwners) (quotaSnapshot, error) {
+	if owners != nil {
+		owners.localOnly = true
+	}
 	return app.projectQuotaSnapshot(ctx, owners, nil)
 }
 

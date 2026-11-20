@@ -241,19 +241,16 @@ type rolloutLine struct {
 }
 
 func newestRateLimits(tail []byte) (usagelimit.Reading, rolloutLine, bool) {
-	var candidates []rolloutLine
-	offset := 0
-	for line := range bytes.Lines(tail) {
+	for end := len(tail); end > 0; {
+		// Excluding the final byte also skips the current line's newline.
+		start := bytes.LastIndexByte(tail[:end-1], '\n') + 1
+		line := tail[start:end]
 		if bytes.Contains(line, []byte("rate_limit")) {
-			candidates = append(candidates, rolloutLine{data: line, offset: offset})
+			if reading, ok := readingFromCodexJSON(bytes.TrimSpace(line), time.Time{}, false); ok {
+				return reading, rolloutLine{data: line, offset: start}, true
+			}
 		}
-		offset += len(line)
-	}
-	for i := len(candidates) - 1; i >= 0; i-- {
-		line := candidates[i]
-		if reading, ok := readingFromCodexJSON(bytes.TrimSpace(line.data), time.Time{}, false); ok {
-			return reading, line, true
-		}
+		end = start
 	}
 	return usagelimit.Reading{}, rolloutLine{}, false
 }

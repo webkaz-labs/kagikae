@@ -114,8 +114,29 @@ func TestLocalUsageRecordRequiresCompleteLine(t *testing.T) {
 			if !ok || usagelimit.Format(reading.Windows) != "5h 42%" || (reading.Record != nil) != tc.hasRecord {
 				t.Fatalf("valid windows = %t, record present = %t, want record %t", ok, reading.Record != nil, tc.hasRecord)
 			}
+			if tc.hasRecord && reading.Record.Offset != int64(strings.Index(tc.body, line)) {
+				t.Fatalf("selected line has a tail-relative offset: %d", reading.Record.Offset)
+			}
 		})
 	}
+	t.Run("same path replacement", func(t *testing.T) {
+		home := t.TempDir()
+		path := filepath.Join(home, "sessions", "rollout-local.jsonl")
+		mtime := time.Unix(100, 0)
+		writeRollout(t, path, line, mtime)
+		old, ok := (Codex{}).LocalUsage(home)
+		if !ok || old.Record == nil {
+			t.Fatal("first file did not produce a record identity")
+		}
+		writeRollout(t, path+".replacement", line, mtime)
+		if err := os.Rename(path+".replacement", path); err != nil {
+			t.Fatal(err)
+		}
+		replacement, ok := (Codex{}).LocalUsage(home)
+		if !ok || replacement.Record == nil || old.Record.Same(replacement.Record) {
+			t.Fatal("identical bytes at the same path reused a replaced file's identity")
+		}
+	})
 }
 
 func writeRollout(t *testing.T, path, body string, mod time.Time) {

@@ -322,7 +322,7 @@ func TestLocalQuotaWatchKeepsCodexRecordOwnerAcrossUnrelatedAppend(t *testing.T)
 			})}
 
 			var owners sharedUsageOwners
-			check := func(active, owner string, at time.Time) {
+			check := func(active, owner, cachedOwner string, at time.Time) {
 				t.Helper()
 				report, err := app.localQuotaSnapshot(t.Context(), &owners)
 				if err != nil {
@@ -332,36 +332,60 @@ func TestLocalQuotaWatchKeepsCodexRecordOwnerAcrossUnrelatedAppend(t *testing.T)
 					t.Fatalf("account rows = %d, want 2", len(report.Accounts))
 				}
 				for _, row := range report.Accounts {
-					if row.Active == nil || *row.Active != (row.Account == active) || row.State != constants.QuotaUnavailable || len(row.Forecasts) != 0 {
-						t.Fatalf("unexpected account metadata: %+v", row)
+					wantState := constants.QuotaUnavailable
+					if row.Account == cachedOwner {
+						wantState = constants.QuotaCacheReplay
+					}
+					if row.Active == nil || *row.Active != (row.Account == active) || row.State != wantState || len(row.Forecasts) != 0 {
+						t.Errorf("poll at %s: unexpected account metadata: %+v", at.Format(time.RFC3339), row)
+					}
+					if row.Account == cachedOwner {
+						if row.Usage == nil || row.Usage.Source != constants.UsageSourceCache || row.Usage.ObservedAt != at.Format(time.RFC3339) {
+							t.Errorf("poll at %s: unexpected cached usage for %s: %+v", at.Format(time.RFC3339), cachedOwner, row.Usage)
+						}
+						continue
 					}
 					if row.Account != owner {
 						if row.Usage != nil {
-							t.Fatalf("unexpected usage for %s while display owner is %q: %+v", row.Account, owner, row.Usage)
+							t.Errorf("poll at %s: unexpected usage for %s while display owner is %q: %+v", at.Format(time.RFC3339), row.Account, owner, row.Usage)
 						}
 						continue
 					}
 					if row.Usage == nil || row.Usage.Source != constants.UsageSourceLocal || row.Usage.ObservedAt != at.Format(time.RFC3339) ||
 						usagelimit.Format(row.Usage.Windows) != "5h 42% · 7d 7%" {
-						t.Fatalf("unexpected local usage for %s: %+v", owner, row.Usage)
+						t.Errorf("poll at %s: unexpected local usage for %s: %+v", at.Format(time.RFC3339), owner, row.Usage)
 					}
 				}
 			}
-			check("main", "main", first)
+			check("main", "main", "", first)
 			selectAccount("side")
-			check("side", "main", first)
+			check("side", "main", "", first)
+			cacheCopy := func(owner string, at time.Time) string {
+				return fmt.Sprintf(`{"schema_version":1,"entries":[{"tool":"codex","account":%q,"origin":"local","source_path":%q,"mod_time_unix":%d,"observed_at":%q,"windows":[{"id":"five_hour","used_percent":42,"minutes":300,"resets_at":"2027-01-15T08:00:00Z"}]}]}`,
+					owner, rollout, at.UnixNano(), at.Format(time.RFC3339))
+			}
 
 			second := first.Add(time.Minute)
 			appendLine(`{"type":"response_item"}`+"\n", second)
 			// A concurrent listing can cache the updated file version under side.
-			cache := fmt.Sprintf(`{"schema_version":1,"entries":[{"tool":"codex","account":"side","origin":"local","source_path":%q,"mod_time_unix":%d,"observed_at":%q,"windows":[{"id":"five_hour","used_percent":42,"minutes":300,"resets_at":"2027-01-15T08:00:00Z"}]}]}`,
-				rollout, second.UnixNano(), second.Format(time.RFC3339))
+			cache := cacheCopy("side", second)
 			writeFile(t, app.Paths.UsageCacheFile(), cache)
-			check("side", "main", second)
+			check("side", "main", "", second)
 
 			third := second.Add(time.Minute)
-			appendLine(quotaLine, third)
-			check("side", tc.nextOwner, third)
+			fourth := third.Add(time.Minute)
+			for _, at := range []time.Time{third, fourth} {
+				appendLine(`{"type":"response_item"}`+"\n", at)
+				check("side", "main", "", at)
+			}
+			if readFile(t, app.Paths.UsageCacheFile()) != cache {
+				t.Fatal("local watcher changed the original cached entry")
+			}
+			// A new occurrence has different file position even when both its bytes and mtime match.
+			cache = cacheCopy("main", fourth)
+			writeFile(t, app.Paths.UsageCacheFile(), cache)
+			appendLine(quotaLine, fourth)
+			check("side", tc.nextOwner, "main", fourth)
 			if readFile(t, app.Paths.UsageCacheFile()) != cache || readFile(t, app.quotaHistoryFile()) != history {
 				t.Fatal("local watcher changed the usage cache or quota history")
 			}

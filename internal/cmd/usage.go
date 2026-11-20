@@ -257,30 +257,81 @@ type sharedUsageOwner struct {
 	file, account string
 	modTime       time.Time
 	record        *usagelimit.LocalRecord
+	excluded      map[sharedUsageCopy]struct{}
+}
+
+type sharedUsageCopy struct {
+	file, account string
+	modTime       int64
+}
+
+func (owner sharedUsageOwner) sameVersion(reading usagelimit.Reading) bool {
+	return owner.file == reading.Path && owner.modTime.Equal(reading.ModTime)
 }
 
 func (owner sharedUsageOwner) retains(reading usagelimit.Reading) bool {
-	return owner.account != "" && owner.file == reading.Path &&
-		(owner.modTime.Equal(reading.ModTime) || owner.record.Same(reading.Record))
+	if owner.account == "" || owner.file != reading.Path {
+		return false
+	}
+	if owner.record != nil && reading.Record != nil {
+		return owner.record.Same(reading.Record)
+	}
+	return owner.sameVersion(reading)
+}
+
+func (owner sharedUsageOwner) versionCollision(reading usagelimit.Reading) bool {
+	return owner.sameVersion(reading) && owner.record != nil && reading.Record != nil && !owner.record.Same(reading.Record)
+}
+
+// excludeCachedCopies keeps an exclusion only while that exact entry is
+// present in the cache. A newer poll may reload the same on-disk copy.
+func (owner sharedUsageOwner) excludeCachedCopies(cache *usageCache, tool string, reading usagelimit.Reading) map[sharedUsageCopy]struct{} {
+	var remaining map[sharedUsageCopy]struct{}
+	collision := owner.versionCollision(reading)
+	retained := owner.retains(reading)
+	priorTime, currentTime := owner.modTime.UnixNano(), reading.ModTime.UnixNano()
+	cache.Entries = slices.DeleteFunc(cache.Entries, func(entry usageEntry) bool {
+		if entry.Tool != tool {
+			return false
+		}
+		copy := sharedUsageCopy{file: entry.SourcePath, account: entry.Account, modTime: entry.ModTimeUnix}
+		_, excluded := owner.excluded[copy]
+		if entry.Account != owner.account && entry.SourcePath == owner.file {
+			excluded = excluded || (!collision && entry.ModTimeUnix == priorTime) ||
+				(retained && entry.ModTimeUnix == currentTime)
+		}
+		if excluded {
+			if remaining == nil {
+				remaining = make(map[sharedUsageCopy]struct{})
+			}
+			remaining[copy] = struct{}{}
+		}
+		return excluded
+	})
+	return remaining
 }
 
 // sharedUsageOwners remembers the last attributed record per shared home
 // for the lifetime of a watch that tracks local ownership.
-type sharedUsageOwners map[sharedUsageHome]sharedUsageOwner
+type sharedUsageOwners struct {
+	homes     map[sharedUsageHome]sharedUsageOwner
+	localOnly bool
+}
 
 // localAccountUsages applies the listing's ownership, veto and reset rules to
 // the caller's working cache without provider requests or persistence.
 func (app *App) localAccountUsages(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners) map[toolAccount]usageView {
 	homes := app.usageHomes(captured, st)
 	local := map[toolAccount]usageView{}
-	var nextOwners sharedUsageOwners
+	var nextOwners map[sharedUsageHome]sharedUsageOwner
 	if owners != nil {
-		nextOwners = make(sharedUsageOwners, len(*owners))
+		nextOwners = make(map[sharedUsageHome]sharedUsageOwner, len(owners.homes))
 	}
 	// Homes are visited in no particular order; keep the newest file per account.
 	newest := map[toolAccount]usagelimit.Reading{}
 	keys := &credentialKeys{app: app, captured: captured}
 	for tool, candidates := range homes {
+		matchRecords := owners != nil && owners.localOnly && tool == constants.ToolCodex
 		ad, reader, ok := localUsageReader(tool)
 		if !ok {
 			continue
@@ -289,16 +340,21 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 			var previous sharedUsageOwner
 			sharedHome := sharedUsageHome{tool, home.path}
 			if owners != nil && !home.pathOwned {
-				if owner, exists := (*owners)[sharedHome]; exists {
-					previous = owner
-					nextOwners[sharedHome] = owner
+				previous = owners.homes[sharedHome]
+				if previous.account != "" && !matchRecords {
 					// A concurrent listing may have cached this version under the new selection.
-					cache.forgetOtherOwners(toolAccount{tool, owner.account}, owner.file, owner.modTime)
+					cache.forgetOtherOwners(toolAccount{tool, previous.account}, previous.file, previous.modTime)
 				}
 			}
 			reading, creator, ok := readLocalUsage(reader, home.path, func(reading usagelimit.Reading) bool {
 				return !home.pathOwned && home.accountForReading(reading, previous, cache) != ""
 			})
+			if previous.account != "" {
+				if matchRecords {
+					previous.excluded = previous.excludeCachedCopies(cache, tool, reading)
+				}
+				nextOwners[sharedHome] = previous
+			}
 			if !ok {
 				continue
 			}
@@ -307,15 +363,16 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 				continue
 			}
 			key := toolAccount{tool, accountName}
-			if previous.retains(reading) && !previous.modTime.Equal(reading.ModTime) {
-				cache.forgetOtherOwners(key, reading.Path, reading.ModTime)
-			}
 			if keys.vetoes(ctx, ad, key, creator) {
 				cache.forget(key, reading)
 				continue
 			}
 			if owners != nil && !home.pathOwned {
-				nextOwners[sharedHome] = sharedUsageOwner{file: reading.Path, account: accountName, modTime: reading.ModTime, record: reading.Record}
+				next := sharedUsageOwner{file: reading.Path, account: accountName, modTime: reading.ModTime}
+				if matchRecords {
+					next.record, next.excluded = reading.Record, previous.excluded
+				}
+				nextOwners[sharedHome] = next
 			}
 			if prev, exists := newest[key]; exists && !reading.ModTime.After(prev.ModTime) {
 				continue
@@ -324,7 +381,7 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 		}
 	}
 	if owners != nil {
-		*owners = nextOwners
+		owners.homes = nextOwners
 	}
 	for key, reading := range newest {
 		fresh := usagelimit.Fresh(reading.Windows, now)
@@ -460,6 +517,9 @@ func (home usageHome) accountForReading(reading usagelimit.Reading, previous sha
 	}
 	if previous.retains(reading) {
 		return previous.account
+	}
+	if previous.versionCollision(reading) {
+		return home.account
 	}
 	if entry, found := cache.bySource(reading.Path, reading.ModTime); found {
 		return entry.Account

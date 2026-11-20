@@ -1054,6 +1054,16 @@ input to 2960014 bytes, the complete-input reader reported unavailable and the
 suffix reader projected the same row types and counts with partial coverage.
 The fixture supplied the launch root, project component and session UUID.
 
+On 2026-11-21, a synthetic view test on `664a92c` connected the existing Claude
+fixture row action to the selected-file reader with a temporary root. Opening
+the row initiated the first read and showed the selected transcript's action.
+Hiding management discarded the timeline. After the selected file was removed,
+reopening reported unavailable saved activity and kept the idle session status.
+Same-UUID files in another root and another project stayed out of the timeline
+throughout. The CLI-backed view exposed no read action. The test supplied the
+root and project and used a synchronous fixture reader. Real launch-root
+selection, in-flight cancellation and provider coverage remain open.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without

@@ -757,3 +757,52 @@ func TestClaudeSessionObservationViews(t *testing.T) {
 		})
 	}
 }
+
+func TestClaudeSavedEscapeUsesFocusedChild(t *testing.T) {
+	a := New(true)
+	a.setManagementTool("claude")
+	a.setManagementSection(managementTool)
+	tt := ui.NewTesterWith(a.ManagementView, 820, 1200, ui.TesterOptions{})
+	const children = "サブエージェント（2件）"
+	const researchOpen = "仕様調査 / 操作を開く"
+	const researchClose = "仕様調査 / 操作を閉じる"
+	const boundaryOpen = "境界値の確認 / 操作を開く"
+	const boundaryClose = "境界値の確認 / 操作を閉じる"
+	const entry = "保存した作業記録を開く · side-project / 入力検証"
+	for _, label := range []string{entry, children, researchOpen, boundaryOpen} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	researchRow := activityAccessibleName(t, tt, "読み込み: internal/requirements.go / 応答あり")
+	for i := 0; i < 32 && !tt.Focused(researchRow); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(researchRow) {
+		t.Fatal("keyboard did not reach the research record")
+	}
+	if research, ok := tt.AccessByRole(ui.RoleDisclosure, researchClose); !ok || !research.Expanded {
+		t.Fatal("research actions must start expanded")
+	}
+	if boundary, ok := tt.AccessByRole(ui.RoleDisclosure, boundaryClose); !ok || !boundary.Expanded {
+		t.Fatal("boundary actions must start expanded")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.claudeTimelineSelection == nil {
+		t.Fatal("Escape left Claude saved activity")
+	}
+	research, researchFound := tt.AccessByRole(ui.RoleDisclosure, researchOpen)
+	boundary, boundaryFound := tt.AccessByRole(ui.RoleDisclosure, boundaryClose)
+	if !researchFound || research.Expanded || !tt.Focused(researchOpen) || !boundaryFound || !boundary.Expanded {
+		t.Fatalf("Escape should close and focus research while keeping boundary expanded; research collapsed=%t, research focused=%t, boundary expanded=%t, boundary focused=%t",
+			researchFound && !research.Expanded, tt.Focused(researchOpen), boundaryFound && boundary.Expanded, tt.Focused(boundaryOpen))
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.claudeTimelineSelection == nil || !tt.Focused(boundaryOpen) {
+		t.Fatal("with focus on collapsed actions, Escape did not collapse and focus the selected boundary actions")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.claudeTimelineSelection != nil || !tt.Focused(entry) {
+		t.Fatal("Escape did not restore the Tool entry after the child actions closed")
+	}
+}

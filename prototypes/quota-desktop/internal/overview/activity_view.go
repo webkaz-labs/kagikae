@@ -37,8 +37,7 @@ func (a *ActivityPreview) View(c *ui.Context) {
 			(a.returnToTool == nil || a.scenario == "claude-saved" && slices.ContainsFunc(a.projections, func(p activity.Projection) bool {
 				return p.Session.Ref == ref && p.Session.Parent != nil
 			})) {
-			a.expanded[ref] = false
-			a.focusTarget = "activity-expand:" + activitySessionKey(ref)
+			a.collapseActivityActions(ref)
 			return
 		}
 		if a.returnToTool != nil {
@@ -294,6 +293,11 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 	})
 }
 
+func (a *ActivityPreview) collapseActivityActions(ref activity.SessionRef) {
+	a.expanded[ref] = false
+	a.focusTarget = "activity-expand:" + activitySessionKey(ref)
+}
+
 func (a *ActivityPreview) activitySessionName(session activity.Session, child bool) string {
 	if child && session.Name == "" {
 		return a.text("Subagent", "サブエージェント")
@@ -312,6 +316,9 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 	card := ui.Column(c.Key("activity-session:" + activitySessionKey(ref))).FillWidth().Gap(6).Padding(10).Radius(t.Radius).Background(t.Surface)
 	if child {
 		card.Gap(4).Padding(8)
+		if a.returnToTool != nil && a.scenario == "claude-saved" && a.expanded[ref] {
+			card.OnShortcut(0, ui.KeyEscape, func() { a.collapseActivityActions(ref) })
+		}
 	}
 	if a.selectedSession == ref && a.scenario != codexMetadataScenario {
 		card.Background(t.SurfaceHover)

@@ -225,6 +225,12 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		if row.Usage == nil {
 			continue
 		}
+		if recorded := row.Usage.recordedAt(); !recorded.IsZero() {
+			untilStale := recorded.Add(readingFreshness).Sub(now)
+			if untilStale > 0 && untilStale < delay && !a.readingStale(row, now) && len(currentWindows(row, now)) > 0 {
+				delay = untilStale
+			}
+		}
 		for _, w := range row.Usage.Windows {
 			if untilReset := w.ResetsAt.Sub(now); untilReset > 0 {
 				delay = min(delay, untilReset)

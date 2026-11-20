@@ -16,6 +16,7 @@ type PreviousOverviewSnapshot struct {
 type PreviousOverviewRecord struct {
 	Tool, Name, Source string
 	ObservedAt         time.Time
+	RecordedAt         time.Time
 	Windows            []Window
 }
 
@@ -76,7 +77,11 @@ func (a *App) replaceOverview(rows []Account) {
 			if old.Usage == nil || len(old.Usage.Windows) == 0 {
 				continue
 			}
-			previous.Records = append(previous.Records, PreviousOverviewRecord{Tool: old.Tool, Name: old.Name, Source: old.Usage.Source, ObservedAt: old.Usage.ObservedAt, Windows: append([]Window(nil), old.Usage.Windows...)})
+			previous.Records = append(previous.Records, PreviousOverviewRecord{
+				Tool: old.Tool, Name: old.Name, Source: old.Usage.Source,
+				ObservedAt: old.Usage.ObservedAt, RecordedAt: old.Usage.recordedAt(),
+				Windows: append([]Window(nil), old.Usage.Windows...),
+			})
 		}
 		if len(previous.Records) > 0 {
 			a.previousOverview = previous
@@ -135,7 +140,12 @@ func (a *App) previousOverviewView(c *ui.Context) {
 				angle = -90
 			}
 			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
-			ui.Text(c, a.text("previousOverview")+" · "+p.ObservedAt.Local().Format("Jan 2 15:04")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			layout := "Jan 2 15:04"
+			if a.Japanese {
+				layout = "01/02 15:04"
+			}
+			snapshotTime := p.ObservedAt.Local().Format(layout)
+			ui.Text(c, a.text("previousOverview")+" · "+snapshotTime).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 		})
 	})
 	if !a.previousOpen {
@@ -146,21 +156,30 @@ func (a *App) previousOverviewView(c *ui.Context) {
 		for _, record := range p.Records {
 			ui.Text(c, record.Tool+" / "+record.Name).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			a.previousWindows(c, record.Windows)
-			a.readingEvidence(c, &Reading{Source: record.Source, ObservedAt: record.ObservedAt})
+			a.readingEvidence(c, record)
 		}
 	})
 }
 
-func (a *App) readingEvidence(c *ui.Context, usage *Reading) {
+func (a *App) readingEvidence(c *ui.Context, record PreviousOverviewRecord) {
+	usage := Reading{Source: record.Source, ObservedAt: record.ObservedAt}
+	if !record.RecordedAt.IsZero() {
+		usage.Observation = &Observation{RecordedAt: quotaRecordTime{Time: record.RecordedAt}}
+	}
 	source := "sourceCache"
 	if usage.Source == "local" {
 		source = "sourceLocal"
 	}
+	const layout = "2006-01-02 15:04 MST (UTC-07:00)"
 	text := a.text(source) + " · " + a.text("ageUnknown")
 	if !usage.ObservedAt.IsZero() {
-		text = a.text(source) + " · " + a.quotaEvidenceTime(usage, "2006-01-02 15:04 MST (UTC-07:00)")
+		text = a.text(source) + " · " + a.quotaEvidenceTime(&usage, layout)
 	}
-	ui.Text(c, text).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
+	label := ui.Text(c, text).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
+	if !record.RecordedAt.IsZero() && !record.ObservedAt.IsZero() {
+		fileTime := a.text("quotaFileUpdated") + " " + record.ObservedAt.Local().Format(layout)
+		label.Description(fileTime).Tooltip(fileTime)
+	}
 }
 
 func (a *App) previousWindowText(w Window) string {

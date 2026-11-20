@@ -635,6 +635,51 @@ func TestOutlookRedrawsAtReachedWindowReset(t *testing.T) {
 	}
 }
 
+func TestOutlookRedrawsWhenCodexQuotaRecordExpires(t *testing.T) {
+	const fileTime = "2026-11-17T00:00:00Z"
+	const mainRecord = "2026-11-16T23:53:00.123456789Z"
+	const observation = `{"delivery":"local_file","time_basis":"unknown","recorded_at":%q}`
+	main := fmt.Sprintf(quotaRecordAccount, "codex", "unavailable", "local", fileTime,
+		fmt.Sprintf(observation, mainRecord))
+	side := fmt.Sprintf(quotaRecordAccount, "codex", "unavailable", "local", fileTime,
+		fmt.Sprintf(observation, "2026-11-16T23:59:12.345Z"))
+	side = strings.Replace(side, `"account":"main"`, `"account":"side"`, 1)
+	snapshot, err := decodeQuota(quotaRecordSnapshot(main + "," + side))
+	if err != nil || !snapshot.validLocalOnly() {
+		t.Fatalf("invalid local quota fixture: %v", err)
+	}
+
+	a := testApp()
+	a.Collector = &Collector{localOnly: true}
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	a.forecastOpen = true
+	initial := mustQuotaTestTime(t, "2026-11-17T00:02:40.123456789Z")
+	var tt *ui.Tester
+	var start time.Time
+	a.Now = func() time.Time {
+		if tt == nil {
+			return initial
+		}
+		return initial.Add(tt.Now().Sub(start))
+	}
+	tt = ui.NewTester(a.View, 450, 500)
+	start = tt.Now()
+
+	const mainWindow, sideWindow = "codex / main · 5h", "codex / side · 5h"
+	tt.Advance(20*time.Second - time.Nanosecond)
+	if !tt.HasText(mainWindow) || !tt.HasText(sideWindow) {
+		t.Fatalf("expected both reached windows before the recording expires: %v", tt.Texts())
+	}
+	tt.Advance(time.Nanosecond)
+	if tt.HasText(mainWindow) || !tt.HasText(sideWindow) {
+		t.Fatalf("recording expiry should remove only its own reached window: %v", tt.Texts())
+	}
+	if got := a.Accounts[0].Usage.recordedAt(); !got.Equal(mustQuotaTestTime(t, mainRecord)) {
+		t.Fatalf("redraw changed the original recording time: %v", got)
+	}
+}
+
 func TestForecastSyntheticViews(t *testing.T) {
 	snapshot, err := decodeQuota(quotaAuthFixture(t, `,"credential":"expiring","relogin_by":"2026-11-18T00:00:00Z"`))
 	if err != nil {

@@ -301,7 +301,8 @@ than ten minutes can still describe another window with a future reset.
 Foreground refresh continues to revalidate elapsed resets. An estimate can
 return when the watch publishes a new eligible sample. If a later projection loses those readings,
 retain at most one independent, collapsed previous-overview snapshot containing
-only original tool/name, usage source, windows and observation time. Never join
+only original tool/name, usage source, windows and their evidence times. A
+retained Codex recording time stays distinct from the file update time. Never join
 it into current account rows or carry auth, active selection or forecasts into
 it. Inventory changes, credential-change evidence, switch, demo and clear discard
 that snapshot. Its collapsed form uses one compact disclosure row.
@@ -314,8 +315,9 @@ with recent `remote_response` / `client_response` evidence, a matching future
 reset and a positive ETA before that reset. Missing or future timing, a response
 after its snapshot, cache replay, observations/snapshots at least fifteen minutes
 old, an elapsed ETA or unavailable reset continuity hide the numeric label.
-The visible overview schedules a redraw at the earliest reset, eligible
-estimate arrival or estimate freshness deadline before the regular minute redraw.
+The visible overview schedules a redraw for the earliest reset, Codex record
+expiry, estimate arrival or estimate freshness deadline before the regular
+minute redraw.
 This redraw uses the same carried evidence and does not request a new reading.
 The overview shows a compact learning label in a period with fresh observations
 and insufficient history. The period cards use one column at larger text sizes.

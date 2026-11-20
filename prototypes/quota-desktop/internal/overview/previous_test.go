@@ -63,6 +63,43 @@ func TestPreviousOverviewIsIndependentAndInvalidated(t *testing.T) {
 	}
 }
 
+func TestPreviousOverviewKeepsCodexQuotaRecordingTime(t *testing.T) {
+	a := testApp()
+	a.Japanese = true
+	a.live = true
+	a.cliIntent = true
+	a.accountObservedAt = testNow
+	recorded := testNow.Add(-45 * time.Minute)
+	fileUpdated := testNow.Add(-time.Minute)
+	observation := &Observation{
+		Delivery: "local_file", TimeBasis: "unknown",
+		RecordedAt: quotaRecordTime{Time: recorded},
+	}
+	a.Accounts = []Account{{Tool: "codex", Name: "main", Usage: &Reading{
+		Source: "local", ObservedAt: fileUpdated, Observation: observation,
+		Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(time.Hour)}},
+	}}}
+	a.replaceOverview([]Account{{Tool: "codex", Name: "main"}})
+	observation.RecordedAt.Time = testNow
+	tt := ui.NewTester(a.View, 360, 500)
+	if err := tt.Click(a.text("previousOverview")); err != nil {
+		t.Fatal(err)
+	}
+	const layout = "2006-01-02 15:04 MST (UTC-07:00)"
+	want := "記録時刻 " + recorded.Local().Format(layout)
+	if !tt.HasText("前回の概要 · "+testNow.Local().Format("01/02 15:04")) ||
+		!tt.HasText(want) || !tt.HasText("前回の記録 100%") || a.Accounts[0].Usage != nil {
+		t.Fatalf("previous snapshot did not keep the original record time independently: %v", tt.Texts())
+	}
+	fileLabel := "ファイル更新 " + fileUpdated.Local().Format(layout)
+	for _, node := range tt.AccessAll() {
+		if strings.Contains(node.Name, want) && strings.Contains(node.Description, fileLabel) {
+			return
+		}
+	}
+	t.Fatal("previous reading did not expose the file timestamp separately")
+}
+
 func TestPreviousPeriodPresentationAndFixedComparisons(t *testing.T) {
 	for _, tc := range []struct {
 		name                 string

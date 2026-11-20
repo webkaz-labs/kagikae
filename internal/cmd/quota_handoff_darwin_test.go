@@ -27,6 +27,17 @@ func TestQuotaHandoffProcess(t *testing.T) {
 		os.Exit(CmdUse(t.Context(), []string{"-s", "--json", "--no-restart", "codex", target}))
 	}
 	switch action {
+	case "delegate-parent-check":
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestQuotaHandoffProcess$")
+		cmd.Env = append(os.Environ(), "KAE_TEST_QUOTA_HANDOFF_ACTION=check-unrelated-parent")
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("parent check: %v\n%s", err, output)
+		}
+	case "check-unrelated-parent":
+		if conn := connectQuotaHandoff(os.Getenv(quotaHandoffEnv)); conn != nil {
+			_ = conn.Close()
+			t.Fatal("CLI accepted a socket owned by a process other than its parent")
+		}
 	case "watch":
 		os.Exit(CmdQuota(t.Context(), []string{"watch", "--include-local-usage", "--json", "--refresh-stdin"}))
 	case "local":
@@ -35,6 +46,55 @@ func TestQuotaHandoffProcess(t *testing.T) {
 		os.Exit(CmdLs(t.Context(), []string{"account", "--cached-only", "--json"}))
 	default:
 		t.Fatalf("unexpected synthetic action %q", action)
+	}
+}
+
+func listenQuotaHandoffTest(t *testing.T) *net.UnixListener {
+	t.Helper()
+	dir, err := os.MkdirTemp("/private/tmp", "kae-handoff-test.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(dir) })
+	socket := filepath.Join(dir, "s")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	return listener
+}
+
+func TestQuotaHandoffRejectsUnrelatedListener(t *testing.T) {
+	listener := listenQuotaHandoffTest(t)
+	if err := listener.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestQuotaHandoffProcess$")
+	cmd.Env = []string{
+		"HOME=" + t.TempDir(), "PATH=/usr/bin:/bin", "GORACE=atexit_sleep_ms=0",
+		"KAE_TEST_QUOTA_HANDOFF_ACTION=delegate-parent-check", quotaHandoffEnv + "=" + listener.Addr().String(),
+	}
+	var combined strings.Builder
+	cmd.Stdout, cmd.Stderr = &combined, &combined
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if cmd.ProcessState == nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	}()
+	conn, err := listener.AcceptUnix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("unrelated listener: %v\n%s", err, combined.String())
 	}
 }
 
@@ -99,16 +159,7 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 			}
 			launch := func(action string, payload []byte, output bool) ([]byte, []byte) {
 				t.Helper()
-				dir, err := os.MkdirTemp("/private/tmp", "kae-handoff-test.")
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer os.Remove(dir)
-				socket := filepath.Join(dir, "s")
-				listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				listener := listenQuotaHandoffTest(t)
 				defer listener.Close()
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
@@ -118,7 +169,7 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 					"XDG_CONFIG_HOME=" + filepath.Dir(app.Paths.ConfigDir),
 					"XDG_DATA_HOME=" + filepath.Dir(app.Paths.DataDir),
 					"XDG_STATE_HOME=" + filepath.Dir(app.Paths.StateDir),
-					"KAE_TEST_QUOTA_HANDOFF_ACTION=" + action, quotaHandoffEnv + "=" + socket, "GORACE=atexit_sleep_ms=0",
+					"KAE_TEST_QUOTA_HANDOFF_ACTION=" + action, quotaHandoffEnv + "=" + listener.Addr().String(), "GORACE=atexit_sleep_ms=0",
 				}
 				cmd.Stdin = strings.NewReader("")
 				var combined strings.Builder

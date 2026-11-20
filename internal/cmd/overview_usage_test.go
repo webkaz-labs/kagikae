@@ -404,6 +404,15 @@ func TestLocalQuotaWatchKeepsCodexRecordOwnerAcrossUnrelatedAppend(t *testing.T)
 			if readFile(t, app.Paths.UsageCacheFile()) != cache || readFile(t, app.quotaHistoryFile()) != history {
 				t.Fatal("local watcher changed the usage cache or quota history")
 			}
+			if tc.nextOwner == "" {
+				// A vetoed occurrence still shows that the file version can
+				// identify more than one quota record.
+				writeFile(t, app.Paths.UsageCacheFile(), cacheCopy("side", fourth))
+				if err := os.Rename(rollout, hiddenFile); err != nil {
+					t.Fatal(err)
+				}
+				check("side", "", "side", fourth)
+			}
 		})
 	}
 }

@@ -289,8 +289,7 @@ func (owner sharedUsageOwner) versionCollision(reading usagelimit.Reading) bool 
 // present in the cache. A newer poll may reload the same on-disk copy.
 func (owner sharedUsageOwner) excludeCachedCopies(cache *usageCache, tool string, reading usagelimit.Reading) map[sharedUsageCopy][]usagelimit.Window {
 	var remaining map[sharedUsageCopy][]usagelimit.Window
-	ambiguousPrior := owner.ambiguousVersion || owner.versionCollision(reading)
-	ambiguousCurrent := owner.sameVersion(reading) && ambiguousPrior
+	ambiguousCurrent := owner.sameVersion(reading) && owner.ambiguousVersion
 	retained := owner.retains(reading)
 	priorTime, currentTime := owner.modTime.UnixNano(), reading.ModTime.UnixNano()
 	cache.Entries = slices.DeleteFunc(cache.Entries, func(entry usageEntry) bool {
@@ -301,7 +300,7 @@ func (owner sharedUsageOwner) excludeCachedCopies(cache *usageCache, tool string
 		oldWindows, knownCopy := owner.excluded[copy]
 		excluded := knownCopy && sameUsageWindows(oldWindows, entry.Windows)
 		if entry.Account != owner.account && entry.SourcePath == owner.file && sameUsageWindows(owner.windows, entry.Windows) {
-			excluded = excluded || (!ambiguousPrior && entry.ModTimeUnix == priorTime) ||
+			excluded = excluded || (!owner.ambiguousVersion && entry.ModTimeUnix == priorTime) ||
 				(retained && !ambiguousCurrent && entry.ModTimeUnix == currentTime)
 		}
 		if excluded {
@@ -361,6 +360,7 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 			})
 			if previous.account != "" {
 				if matchRecords {
+					previous.ambiguousVersion = previous.ambiguousVersion || previous.versionCollision(reading)
 					previous.excluded = previous.excludeCachedCopies(cache, tool, reading)
 				}
 				nextOwners[sharedHome] = previous
@@ -382,8 +382,7 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 				if matchRecords {
 					next.record, next.excluded = reading.Record, previous.excluded
 					next.windows = usagelimit.Normalize(reading.Windows)
-					next.ambiguousVersion = previous.sameVersion(reading) &&
-						(previous.ambiguousVersion || previous.versionCollision(reading))
+					next.ambiguousVersion = previous.sameVersion(reading) && previous.ambiguousVersion
 				}
 				nextOwners[sharedHome] = next
 			}

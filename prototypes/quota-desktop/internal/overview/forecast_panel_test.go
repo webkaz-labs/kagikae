@@ -113,6 +113,66 @@ func TestLocalLimitEventsRequireFreshEvidenceAndKnownReset(t *testing.T) {
 	}
 }
 
+func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testApp()
+	a.Japanese, a.collectionState = true, "collecting"
+	a.Now = func() time.Time { return snapshot.ObservedAt.Add(time.Minute) }
+	a.applyQuota(snapshot)
+	estimate := &a.Accounts[0]
+	weekly := Window{ID: "seven_day", Minutes: 10080, Used: 92, ResetsAt: a.Now().Add(24 * time.Hour)}
+	weeklyETA := int64(19 * 60)
+	estimate.Usage.Windows = append(estimate.Usage.Windows, weekly)
+	estimate.Forecasts = append(estimate.Forecasts, Forecast{
+		ID: weekly.ID, Minutes: weekly.Minutes, State: "numeric", Basis: "client_response",
+		SecondsToLimit: &weeklyETA, ResetsAt: weekly.ResetsAt,
+	})
+	reached := *estimate.Usage
+	reached.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: a.Now().Add(time.Hour)}, weekly}
+	reached.Windows[1].Used = 100
+	for _, name := range []string{"main", "side", "alt", "beta", "zeta"} {
+		a.Accounts = append(a.Accounts, Account{
+			Tool: "codex", Name: name, Usage: &reached,
+			QuotaState: "sampled", QuotaObservedAt: snapshot.ObservedAt,
+		})
+	}
+	tt := ui.NewTester(a.View, 360, 420)
+	const clock, jump, event = "上限の見通し", "次の上限目安 ~18m · 7d", "claude / main · 7d"
+	if err := tt.Click(clock); err != nil {
+		t.Fatal(err)
+	}
+	if node, found := tt.AccessByRole(ui.RoleButton, event); found && !node.Offscreen {
+		t.Fatal("fixture must put the estimated window below the visible reset rows")
+	}
+	if err := tt.Click(jump); err != nil {
+		t.Fatal(err)
+	}
+	if node, found := tt.AccessByRole(ui.RoleButton, event); !found || node.Offscreen || !node.Focused {
+		t.Fatalf("jump did not scroll and focus the shortest estimate: %+v", node)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.Focused(a.text("back")) || !tt.HasText(a.text("forecastSelected")) {
+		t.Fatal("keyboard activation did not open the selected window details")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(event) {
+		t.Fatal("Back did not restore focus to the selected event")
+	}
+	a.focusTarget = "forecast-next"
+	tt.Frame()
+	if !tt.Focused(jump) {
+		t.Fatal("forecast shortcut did not accept focus")
+	}
+	a.chooseFilter("codex")
+	tt.Frame()
+	if !tt.Focused(clock) || tt.HasText(jump) {
+		t.Fatal("shortcut for an out-of-scope estimate remained visible or retained focus")
+	}
+}
+
 func TestOutlookShowsResetDateAndReturnsToClockAfterExpiry(t *testing.T) {
 	for _, tc := range []struct {
 		name, availability, reached string

@@ -286,7 +286,7 @@ func (a *App) numericForecast(row Account, w Window, now time.Time) string {
 
 func (a *App) forecastEstimateLabel(remaining time.Duration) string {
 	if remaining > 0 {
-		return a.text("limitEstimate") + " ~" + strings.Replace(duration(remaining), "h0m", "h", 1)
+		return a.text("limitEstimate") + " " + forecastETALabel(remaining)
 	}
 	return ""
 }
@@ -343,4 +343,8 @@ func (a *App) forecastUnavailableReason(row Account, w Window) string {
 		return a.text("forecast_" + state)
 	}
 	return a.text("forecast_insufficient_history")
+}
+
+func forecastETALabel(remaining time.Duration) string {
+	return "~" + strings.Replace(duration(remaining), "h0m", "h", 1)
 }

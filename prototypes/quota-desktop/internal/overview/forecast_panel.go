@@ -95,22 +95,22 @@ func (a *App) toggleForecast() {
 	}
 	a.cancelSavedAuthCheck()
 	a.forecastOpen = !a.forecastOpen
-	a.forecastReturnKey = ""
+	a.forecastRevealKey = ""
 	a.focusTarget = "forecast"
 	a.forecastList = ui.ListState{}
 }
 
 func (a *App) returnToForecast() {
-	a.forecastReturnKey = a.forecastDetail.event
+	a.forecastRevealKey = a.forecastDetail.event
 	a.forecastDetail = forecastDetailRoute{}
 }
 
-func (a *App) restoreForecastEvent(events []limitEvent) {
-	if a.forecastReturnKey == "" {
+func (a *App) revealForecastEvent(events []limitEvent) {
+	if a.forecastRevealKey == "" {
 		return
 	}
-	event := a.forecastReturnKey
-	a.forecastReturnKey = ""
+	event := a.forecastRevealKey
+	a.forecastRevealKey = ""
 	a.focusTarget = "forecast"
 	for i, candidate := range events {
 		if candidate.key == event {
@@ -121,11 +121,23 @@ func (a *App) restoreForecastEvent(events []limitEvent) {
 	}
 }
 
+const forecastNextKey = "forecast-next"
+
 func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 	t := c.Theme()
+
 	localOnly := a.localQuotaOnly()
+	earliest := slices.IndexFunc(events, func(event limitEvent) bool { return event.eta > 0 })
+	if earliest <= 0 && a.focusTarget == forecastNextKey {
+		a.focusTarget = "forecast"
+	}
 	ui.Column(c.Key("forecast-panel")).FillWidth().Grow(1).Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).Children(func() {
-		ui.Text(c, a.text("forecastOverview")).Role(ui.RoleHeading).Level(2).Bold().FontSize(t.Rem(.88))
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+			ui.Text(c, a.text("forecastOverview")).Grow(1).Role(ui.RoleHeading).Level(2).Bold().FontSize(t.Rem(.88))
+			if earliest > 0 {
+				a.forecastNextAction(c.Key(forecastNextKey), events[earliest])
+			}
+		})
 		if len(events) == 0 {
 			a.forecastList = ui.ListState{}
 			if !a.loading && !a.failed && !a.overviewPending {
@@ -183,6 +195,23 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 				})
 			})
 		}).FillWidth().Grow(1).Gap(t.Space(1)).Focusable().Label(a.text("forecastEvents"))
+	})
+}
+
+func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {
+	t := c.Theme()
+	window := windowName(event.window)
+	label := a.text("forecastNext") + " " + forecastETALabel(event.eta) + " · " + window
+	hint := strings.Replace(event.account, "/", " / ", 1) + " · " + a.text("forecastJumpToEstimate")
+	ui.ButtonBase(c).Radius(t.Radius).Padding(t.Space(1)).Background(t.SurfaceHover).
+		Label(label).Description(hint+" · "+a.text("conditionalPace")).Tooltip(hint).
+		FocusBind(&a.focusTarget, forecastNextKey).OnClick(func() {
+		a.forecastRevealKey = event.key
+	}).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+			ui.Text(c, label).FontSize(t.Rem(.8)).Bold().TextColor(t.Text)
+			ui.Icon(c, actionIcons["back"]).Size(14, 14).Rotate(-90).TextColor(t.TextMuted).AccessHidden(true)
+		})
 	})
 }
 

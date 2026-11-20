@@ -4,6 +4,8 @@ var messages = map[string][2]string{
 	"forecastSelected":        {"From outlook", "見通しで選択"},
 	"forecastSelectionLost":   {"Selected period has no current reading", "選んだ期間の現在の記録なし"},
 	"forecastOverview":        {"Quota outlook", "上限の見通し"},
+	"forecastNext":            {"Next estimate", "次の上限目安"},
+	"forecastJumpToEstimate":  {"Jump to this estimate", "この予測行へ移動"},
 	"forecastEvents":          {"Limit events", "利用枠とリセットの一覧"},
 	"forecastOpenAccount":     {"Open account details", "アカウントの詳細を開く"},
 	"forecastEmpty":           {"No current limits or estimates to show.", "現在表示できる上限到達や予測はありません。"},

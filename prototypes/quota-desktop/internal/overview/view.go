@@ -27,7 +27,7 @@ func (a *App) View(c *ui.Context) {
 	var forecastEvents []limitEvent
 	if !a.quickSwitchOpen && a.forecastOpen && forecastAccount == nil {
 		forecastEvents = a.limitEvents(now)
-		a.restoreForecastEvent(forecastEvents)
+		a.revealForecastEvent(forecastEvents)
 	}
 	if c.WindowHidden() {
 		a.HideOverview()

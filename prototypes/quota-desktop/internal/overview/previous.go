@@ -164,11 +164,7 @@ func (a *App) readingEvidence(c *ui.Context, usage *Reading) {
 }
 
 func (a *App) previousWindowText(w Window) string {
-	reset := a.text("resetUnknown")
-	if !w.ResetsAt.IsZero() {
-		reset = a.text("recordedReset") + " " + w.ResetsAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
-	}
-	return a.text("previousReading") + " " + usagePercent(w.Used) + " · " + reset
+	return a.text("previousReading") + " " + usagePercent(w.Used) + " · " + a.recordedResetDescription(w.ResetsAt)
 }
 
 func (a *App) previousDescription(row Account, now time.Time) string {

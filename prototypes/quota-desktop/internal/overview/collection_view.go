@@ -89,11 +89,11 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 			})
 			reset := a.text("resetUnknown")
 			if !w.ResetsAt.IsZero() {
-				key := "reset"
 				if old {
-					key = "recordedReset"
+					reset = a.recordedResetLabel(w.ResetsAt)
+				} else {
+					reset = a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + a.localResetTime(w.ResetsAt, true)
 				}
-				reset = a.text(key) + " " + duration(w.ResetsAt.Sub(now)) + " · " + w.ResetsAt.Local().Format("01/02 ") + a.localWeekday(w.ResetsAt) + w.ResetsAt.Local().Format(" 15:04")
 			}
 			resetDetails := a.resetDescription(w, now, old)
 			label := ui.Text(c, reset).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(resetDetails).Tooltip(resetDetails)

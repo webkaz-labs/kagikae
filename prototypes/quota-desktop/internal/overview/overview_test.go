@@ -390,7 +390,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 				a.loading = false
 				tt.Frame()
 				fresh, _ := tt.Access("claude / main")
-				if math.Abs(float64(oldHeight-fresh.Bounds.H)) > .01 {
+				if oldHeight > fresh.Bounds.H+.01 {
 					t.Fatalf("stale label added vertical space: old=%v fresh=%v", oldHeight, fresh.Bounds.H)
 				}
 				row.Usage.ObservedAt = observed
@@ -456,7 +456,8 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 				{"full7d", 16, 100, false, false, false, "5h 16% · 7d 100%", []string{"4h0m"}, []bool{true, false}},
 				{"both full", 100, 100, false, false, false, "5h 100% · 7d 100%", []string{"2h12m", "4h0m"}, []bool{false, false}},
 				{"unknown reset", 100, 95, false, true, false, "5h 100% · 7d 95%", nil, []bool{false, true}},
-				{"stale full", 100, 100, false, false, true, "5h 100% · 7d 100%", []string{"2h12m", "4h0m"}, []bool{false, false}},
+				{"stale full", 100, 100, false, false, true, "5h 100% · 7d 100%", nil, []bool{false, false}},
+				{"stale below limit", 16, 95, false, false, true, "5h 16% · 7d 95%", nil, []bool{true, true}},
 			} {
 				t.Run(fmt.Sprintf("%s/%d/ja=%v", test.name, width, japanese), func(t *testing.T) {
 					a := testApp()
@@ -467,6 +468,7 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					row.Usage.ObservedAt = now.Add(-time.Minute)
 					if test.old {
 						row.Usage.ObservedAt = now.Add(-22 * time.Minute)
+						row.QuotaState = "sampled"
 					}
 					row.Usage.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: test.short, ResetsAt: shortReset}, {ID: "seven_day", Minutes: 10080, Used: test.long, ResetsAt: longReset}}
 					if test.unknown {
@@ -551,8 +553,27 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					if test.unknown && (!tt.HasText(a.text("resetUnknown")) || tt.HasText("11/16 20:12") || tt.HasText("2h12m")) {
 						t.Fatal("unknown reset fabricated countdown or datetime")
 					}
-					if test.old && (!tt.HasText(a.text("previous")+"100%") || !strings.Contains(account.Description, a.text("stale")) || !strings.Contains(account.Description, a.text("recordedReset"))) {
-						t.Fatal("stale100% was shown as a definite current limit")
+					var recorded []string
+					if test.old {
+						day := "Mon"
+						if japanese {
+							day = "月"
+						}
+						for _, clock := range []string{"20:12", "22:00"} {
+							date := "11/16 " + day + " " + clock
+							recorded = append(recorded, a.text("recordedReset")+" "+date)
+							if !tt.HasText(a.text("recordedReset")) || !tt.HasText(date) {
+								t.Fatalf("stale reset needs its recorded date and weekday: %q", date)
+							}
+						}
+						if !strings.Contains(account.Description, a.text("stale")) ||
+							!strings.Contains(account.Description, a.text("recordedReset")) ||
+							strings.Contains(account.Description, "2h12m") || strings.Contains(account.Description, "4h0m") {
+							t.Fatal("stale reset was announced as a current countdown")
+						}
+						if test.short == 100 && !tt.HasText(a.text("previous")+"100%") {
+							t.Fatal("stale 100% was shown as a definite current limit")
+						}
 					}
 					if err := tt.Click("claude / main"); err != nil {
 						t.Fatal(err)
@@ -564,6 +585,11 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					}
 					if _, ok := tt.AccessByRole(ui.RoleProgress, ""); ok {
 						t.Fatal("expanded evidence repeated list meters")
+					}
+					for _, label := range recorded {
+						if !tt.HasText(label) {
+							t.Fatalf("expanded evidence lost the recorded reset: %q", label)
+						}
 					}
 				})
 			}

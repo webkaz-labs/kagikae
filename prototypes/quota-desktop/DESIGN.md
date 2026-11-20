@@ -290,7 +290,9 @@ not supply a numeric forecast.
 An elapsed reset removes a value from current-capacity/ETA calculation, not from
 historical presentation. Render the accepted row's past window neutrally as a
 previous period with its original observation/reset time, without a future
-countdown or current-limit emphasis. During collection, a watch sample younger
+countdown or current-limit emphasis. For a stale reading whose recorded reset
+is still in the future, show the recorded date, weekday and time. Reserve the
+reset countdown for a current reading. During collection, a watch sample younger
 than ten minutes can still describe another window with a future reset.
 Foreground refresh continues to revalidate elapsed resets. An estimate can
 return when the watch publishes a new eligible sample. If a later projection loses those readings,

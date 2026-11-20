@@ -142,7 +142,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 					} else {
 						heading := windowName(w)
 						size := t.Rem(.8)
-						if w.Used >= 100 {
+						if w.Used >= 100 && !old {
 							heading += " " + a.text("resetHeading")
 							size = t.Rem(.75)
 						} else if warmup := a.forecastWarmupLabel(row, w, now, old); warmup != "" {
@@ -169,13 +169,8 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 				if w.Used < 100 {
 					a.meter(c, row, w, old)
 				}
-				resetLabel := "reset"
-				if old {
-					resetLabel = "recordedResetCompact"
-				}
-				weekday := a.localWeekday(w.ResetsAt)
 				description := a.resetDescription(w, now, old)
-				if w.Used >= 100 {
+				if w.Used >= 100 && !old {
 					ui.Row(c).FillWidth().Gap(t.Space(.25)).Description(description).Tooltip(description).Children(func() {
 						if w.ResetsAt.IsZero() {
 							ui.Text(c, a.text("resetUnknown")).Bold().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
@@ -183,11 +178,17 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 						}
 						ui.Text(c, a.reachedCountdown(w, now, false)).Bold().FontSize(t.Rem(.85)).Shrink(0).TextColor(meterColor(c, w, old))
 					})
+				} else if old && !w.ResetsAt.IsZero() {
+					ui.Row(c).FillWidth().Wrap().Gap(t.Space(.25)).FontSize(t.Rem(.65)).TextColor(t.TextMuted).
+						Description(description).Tooltip(description).Children(func() {
+						ui.Text(c, a.text("recordedReset"))
+						ui.Text(c, a.localResetTime(w.ResetsAt, true)).SingleLine().Shrink(0)
+					})
 				} else {
 					reset := a.text("resetUnknown")
 					if !w.ResetsAt.IsZero() {
-						moment := fmt.Sprintf(a.text("resetMoment"), weekday)
-						reset = a.text(resetLabel) + " " + duration(w.ResetsAt.Sub(now)) + moment
+						moment := fmt.Sprintf(a.text("resetMoment"), a.localWeekday(w.ResetsAt))
+						reset = a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + moment
 					}
 					ui.Text(c, reset).FontSize(t.Rem(.65)).TextColor(t.TextMuted).Description(description).Tooltip(description)
 				}
@@ -197,23 +198,38 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 }
 
 func (a *App) reachedCountdown(w Window, now time.Time, showDate bool) string {
-	reset := w.ResetsAt.Local()
-	moment := a.localWeekday(reset) + " " + reset.Format("15:04")
+	return duration(w.ResetsAt.Sub(now)) + fmt.Sprintf(a.text("resetMoment"), a.localResetTime(w.ResetsAt, showDate))
+}
+
+func (a *App) localResetTime(reset time.Time, showDate bool) string {
+	local := reset.Local()
+	moment := a.localWeekday(local) + " " + local.Format("15:04")
 	if showDate {
-		moment = reset.Format("01/02") + " " + moment
+		moment = local.Format("01/02 ") + moment
 	}
-	return duration(reset.Sub(now)) + fmt.Sprintf(a.text("resetMoment"), moment)
+	return moment
+}
+
+func (a *App) recordedResetLabel(reset time.Time) string {
+	return a.text("recordedReset") + " " + a.localResetTime(reset, true)
 }
 
 func (a *App) resetDescription(w Window, now time.Time, old bool) string {
-	if w.ResetsAt.IsZero() {
+	if old || !w.ResetsAt.After(now) {
+		return a.recordedResetDescription(w.ResetsAt)
+	}
+	return a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + a.fullResetTime(w.ResetsAt)
+}
+
+func (a *App) recordedResetDescription(reset time.Time) string {
+	if reset.IsZero() {
 		return a.text("resetUnknown")
 	}
-	label := "reset"
-	if old {
-		label = "recordedReset"
-	}
-	return a.text(label) + " " + duration(w.ResetsAt.Sub(now)) + "; " + w.ResetsAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
+	return a.text("recordedReset") + " " + a.fullResetTime(reset)
+}
+
+func (a *App) fullResetTime(reset time.Time) string {
+	return reset.Local().Format("2006-01-02 15:04 MST (UTC-07:00)") + " " + a.localWeekday(reset)
 }
 
 func (a *App) localWeekday(instant time.Time) string {

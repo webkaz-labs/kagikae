@@ -19,6 +19,7 @@ type ActivityPreview struct {
 	Publish          func(func())
 	ReturnOverview   func()
 	returnToTool     func()
+	claudeFixture    claudeFixtureActivity
 	returnToSession  func()
 	topicRequest     func(context.Context, topic.Input) topic.Result
 	selectedSession  activity.SessionRef
@@ -64,9 +65,14 @@ func (a *ActivityPreview) text(en, ja string) string {
 }
 
 func (a *ActivityPreview) setScenario(scenario string) {
+	a.setScenarioBatches(scenario, activityDemoBatches(scenario, a.Japanese))
+}
+
+func (a *ActivityPreview) setScenarioBatches(scenario string, batches []activity.Batch) {
 	a.invalidateTopic()
 	a.scenario = scenario
 	a.projections = nil
+	a.selectedSession = activity.SessionRef{}
 	a.selected = nil
 	a.expanded = make(map[activity.SessionRef]bool)
 	a.subagentsOpen = nil
@@ -77,7 +83,7 @@ func (a *ActivityPreview) setScenario(scenario string) {
 	a.listScroll = ui.ScrollState{}
 	a.detailScroll = ui.ScrollState{}
 	a.failed = false
-	for _, batch := range activityDemoBatches(scenario, a.Japanese) {
+	for _, batch := range batches {
 		projection, err := activity.Project(batch.Session.Ref, batch)
 		if err != nil {
 			a.failed = true

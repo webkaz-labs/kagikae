@@ -718,9 +718,11 @@ tab uses the same fixture format to show session type, process state, job state
 and waiting reason. Its fictional Claude session card opens with the latest
 saved action inside management. Open the action history or switch to **Process
 observations** for the same session. The short location, process state and
-observation time stay above both tabs. Open **Observation details** with the
-circled `i`, or hover over the location or status, for the full path or
-candidate source.
+observation time stay above both tabs. A warning icon marks a disagreement
+between the fictional CLI and Herdr observations. Open **Observation details**
+for each source's state, time and waiting reason when available. Hover over the
+location or status for the full path or source. If saved work is unavailable,
+the selected session's status stays visible.
 Escape closes the focused observation disclosure in place. In the saved-work
 list, Escape collapses the selected subagent's open actions and restores focus
 to its disclosure. From the list with those actions closed, Escape returns
@@ -765,7 +767,8 @@ startup and its existing session observers are separate.
 待機理由を表示します。架空の Claude セッション欄からタイムラインを開くと、最新の保存作業が表示されます。
 操作の履歴を開いたり、同じセッションの「プロセスの観測」に切り替えたりできます。
 どちらのタブでも、選んだセッションの作業場所・プロセス状態・観測時刻を上部で確認できます。
-丸囲みの `i` で「観測の詳細」を開くか、作業場所やプロセス状態にポインタを置くと、完全なパスや取得元の候補を確認できます。
+架空の CLI と Herdr の観測が食い違うと警告アイコンが表示されます。「観測の詳細」では取得元ごとの状態・時刻・待機理由を確認できます。
+作業場所やプロセス状態にポインタを置くと、完全なパスや取得元が分かります。保存作業を取得できない場合も、選んだセッションの状態は表示されます。
 「観測の詳細」にフォーカスしている間は Escape で説明を閉じます。
 保存作業の一覧では、選択中の子エージェントの操作が開いているとき、Escape でその操作を閉じ、開閉ボタンにフォーカスを戻します。
 選択中の子の操作を閉じたあとは、Escape でセッション欄に戻ります。「ツールに戻る」アイコンも使えます。

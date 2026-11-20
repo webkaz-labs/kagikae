@@ -206,14 +206,18 @@ func (a *App) managementFixtureTool() string {
 	return a.managementSelectedAccount().Tool
 }
 
-func (a *App) openClaudeTimeline(selection claudeTimelineSelection) {
+func (a *App) openClaudeTimeline(selection claudeTimelineSelection, loadFixture func(bool) claudeFixtureActivity) {
 	if a.closed || a.managementIsCLI() || a.switchApplying || a.claudeTimelineSelection != nil ||
-		a.managementSection != managementTool || a.managementFixtureTool() != "claude" || !selection.row.hasDemoSavedActivity() {
+		a.managementSection != managementTool || a.managementFixtureTool() != "claude" || selection.row.fixtureKey == "" {
 		return
 	}
-	a.claudeTimeline = ActivityPreview{Japanese: a.Japanese, returnToTool: func() {
+	var fixture claudeFixtureActivity
+	if loadFixture != nil {
+		fixture = loadFixture(a.Japanese).forRow(selection.row)
+	}
+	a.claudeTimeline = ActivityPreview{Japanese: a.Japanese, claudeFixture: fixture, returnToTool: func() {
 		a.closeClaudeTimeline()
-		a.managementFocusTarget = claudeTimelineKey
+		a.managementFocusTarget = selection.row.fixtureKey
 	}}
 	a.claudeTimeline.setClaudeManagementScenario("claude-saved")
 	a.claudeTimeline.focusTarget = "activity-tool"
@@ -221,9 +225,11 @@ func (a *App) openClaudeTimeline(selection claudeTimelineSelection) {
 }
 
 func (a *ActivityPreview) setClaudeManagementScenario(scenario string) {
-	a.setScenario(scenario)
 	if scenario == "claude-saved" {
+		a.setScenarioBatches(scenario, a.claudeFixture.saved)
 		delete(a.expanded, a.selectedSession)
+	} else {
+		a.setScenarioBatches(scenario, a.claudeFixture.process)
 	}
 }
 

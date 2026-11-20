@@ -149,6 +149,14 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					ui.Text(c, a.text("Cannot display this fictional example", "この架空の例を表示できません")).Role(ui.RoleAlert)
 					return
 				}
+				if a.returnToTool != nil && len(a.projections) == 0 {
+					label := a.text("Saved activity unavailable", "保存した作業記録を取得できません。")
+					if a.scenario == "claude-state" {
+						label = a.text("Process observations unavailable", "プロセスの観測記録を取得できません。")
+					}
+					ui.Text(c, label).Role(ui.RoleStatus)
+					return
+				}
 				if a.selected != nil {
 					if a.current != nil {
 						a.currentMetadataView(c)

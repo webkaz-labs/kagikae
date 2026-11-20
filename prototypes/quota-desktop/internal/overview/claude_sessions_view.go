@@ -1,39 +1,47 @@
 package overview
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
 type claudeSessionObservation struct {
-	Preview    bool
-	State      string
-	ObservedAt time.Time
-	Truncated  bool
-	Rows       []claudeSessionDisplayRow
+	Preview         bool
+	State           string
+	ObservedAt      time.Time
+	Truncated       bool
+	Rows            []claudeSessionDisplayRow
+	fixtureActivity func(bool) claudeFixtureActivity
 }
 
 type claudeSessionDisplayRow struct {
 	ID, JobID, Kind, Status, Lifecycle, WaitingFor, CWD string
+	fixtureScope                                        claudeFixtureScope
+	fixtureKey                                          string
+	source                                              string
+	observedAt                                          time.Time
+	stale                                               bool
+	otherObservations                                   []claudeStatusObservation
+}
+
+type claudeStatusObservation struct {
+	status, waitingFor, source string
+	observedAt                 time.Time
+	stale                      bool
 }
 
 type claudeTimelineSelection struct {
 	row         claudeSessionDisplayRow
-	observedAt  time.Time
 	contextOpen bool
-}
-
-const claudeTimelineKey = "claude-timeline"
-
-func (row claudeSessionDisplayRow) hasDemoSavedActivity() bool {
-	return row.Kind == "interactive" && row.ID == demoClaudeSessionID && row.CWD == demoClaudeSessionCWD
 }
 
 func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation) {
 	t := c.Theme()
 	compact := report.Preview && (report.State == "available" || report.State == "partial")
 	details := !compact || a.claudeSessionListDetailsOpen
+	rowProvenance := slices.ContainsFunc(report.Rows, func(row claudeSessionDisplayRow) bool { return row.source != "" })
 	ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			ui.Text(c, a.text("claudeSessionsTitle")).Bold().Role(ui.RoleHeading).Level(2)
@@ -41,10 +49,11 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 				ui.Text(c, a.text("claudeSessionsPreview")).FontSize(t.Rem(.85)).TextColor(t.Warning)
 			}
 			if compact {
-				a.claudeObservationControl(c, "claude-session-list-details", &a.claudeSessionListDetailsOpen)
+				conflict := slices.ContainsFunc(report.Rows, claudeSessionDisplayRow.hasStatusConflict)
+				a.claudeObservationControl(c, "claude-session-list-details", &a.claudeSessionListDetailsOpen, conflict)
 			}
 		})
-		if details {
+		if details && !rowProvenance {
 			ui.Text(c, a.text("claudeSessionsSource")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		}
 		stateLabel, stateColor := "claudeSessionsUnavailable", t.Warning
@@ -62,7 +71,7 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 		if report.State != "available" && report.State != "partial" {
 			return
 		}
-		if details && !report.ObservedAt.IsZero() {
+		if details && !rowProvenance && !report.ObservedAt.IsZero() {
 			ui.Text(c, a.text("observed")+"  "+report.ObservedAt.Local().Format(time.RFC3339)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		}
 		if report.Truncated {
@@ -74,10 +83,31 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 	})
 }
 
-func (a *App) claudeObservationControl(c *ui.Context, key string, open *bool) {
-	button := actionButton(c.Key(key), "info", a.text("claudeObservationDetails"), false).Shrink(0).
+func (row claudeSessionDisplayRow) hasStatusConflict() bool {
+	return slices.ContainsFunc(row.otherObservations, func(other claudeStatusObservation) bool {
+		if row.Status == "" || other.status == "" {
+			return false
+		}
+		return row.Status != other.status || (row.Status == "waiting" && row.WaitingFor != "" && other.waitingFor != "" && row.WaitingFor != other.waitingFor)
+	})
+}
+
+func (a *App) claudeObservationControl(c *ui.Context, key string, open *bool, conflict bool) {
+	icon := "info"
+	label := a.text("claudeObservationDetails")
+	if conflict {
+		icon = "warning"
+	}
+	button := actionButton(c.Key(key), icon, label, false).Shrink(0).
 		Role(ui.RoleDisclosure).Expanded(*open).FocusBind(&a.managementFocusTarget, key).
 		OnClick(func() { *open = !*open })
+	if conflict {
+		reason := a.text("claudeObservationConflict")
+		button.Description(reason).Tooltip(reason)
+		if !c.Preferences().HighContrast {
+			button.TextColor(c.Theme().Warning)
+		}
+	}
 	if *open {
 		button.OnShortcut(0, ui.KeyEscape, func() { *open = false })
 	}
@@ -86,18 +116,20 @@ func (a *App) claudeObservationControl(c *ui.Context, key string, open *bool) {
 func (a *App) claudeTimelineView(c *ui.Context, selection *claudeTimelineSelection) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2), t.Space(4)).Children(func() {
-		source := a.text("claudeSessionsSource")
+		row := selection.row
+		source := a.text(row.source)
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 			ui.Text(c, a.sessionLocation(&selection.row.CWD)).Bold().Grow(1).MinWidth(t.Rem(6)).SingleLine().
 				Role(ui.RoleHeading).Level(2).Tooltip(selection.row.CWD)
 			a.claudeSessionStatusView(c, selection.row.Status).Tooltip(source)
-			a.claudeObservationControl(c, "claude-context", &selection.contextOpen)
+			a.claudeObservationControl(c, "claude-context", &selection.contextOpen, row.hasStatusConflict())
 		})
-		a.sessionObservedView(c, selection.observedAt.Local(), false)
+		a.sessionObservedView(c, row.observedAt, row.stale)
 		if selection.contextOpen {
 			ui.Text(c, selection.row.CWD).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			ui.Text(c, source).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			ui.Text(c, a.text("claudeSessionsAuth")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			a.claudeAdditionalStatusView(c, row.otherObservations)
 		}
 	})
 	ui.Divider(c)
@@ -140,7 +172,7 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 			ui.Text(c, a.text(kind)).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		})
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-			a.claudeSessionStatusView(c, row.Status)
+			a.claudeSessionStatusView(c, row.Status).Tooltip(a.text(row.source))
 			if row.JobID != "" {
 				ui.Text(c, a.text(claudeJobLabel(row.Lifecycle))).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
@@ -150,13 +182,20 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 				ui.Text(c, a.text(reason)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.Warning)
 			}
 		}
-		if report.Preview && row.hasDemoSavedActivity() && a.managementSection == managementTool {
-			selection := claudeTimelineSelection{row: row, observedAt: report.ObservedAt}
-			actionButton(c.Key(claudeTimelineKey), "activity", a.text("claudeTimeline"), true).
+		if report.Preview && row.fixtureKey != "" && a.managementSection == managementTool {
+			selection := claudeTimelineSelection{row: row}
+			actionButton(c.Key(row.fixtureKey), "activity", a.text("claudeTimeline"), true).
 				Description(a.text("claudeSessionsPreview")).
-				FocusBind(&a.managementFocusTarget, claudeTimelineKey).Disabled(a.switchApplying).OnClick(func() { a.openClaudeTimeline(selection) })
+				FocusBind(&a.managementFocusTarget, row.fixtureKey).Disabled(a.switchApplying).
+				OnClick(func() { a.openClaudeTimeline(selection, report.fixtureActivity) })
 		}
 		if details {
+			if row.source != "" {
+				ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+					a.claudeObservationProvenance(c, a.text(row.source), row.observedAt, row.stale)
+				})
+			}
+			a.claudeAdditionalStatusView(c, row.otherObservations)
 			if row.JobID != "" {
 				ui.Text(c, a.text("claudeJobID")+"  "+row.JobID).FillWidth().FontSize(t.Rem(.85))
 			}
@@ -168,6 +207,31 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 			}
 		}
 	})
+}
+
+func (a *App) claudeAdditionalStatusView(c *ui.Context, observations []claudeStatusObservation) {
+	t := c.Theme()
+	for _, observation := range observations {
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+			source := a.text(observation.source)
+			a.claudeSessionStatusView(c, observation.status).Tooltip(source)
+			if reason := claudeWaitingLabel(observation.waitingFor); observation.status == "waiting" && reason != "" {
+				ui.Text(c, a.text(reason)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+			a.claudeObservationProvenance(c, source, observation.observedAt, observation.stale)
+		})
+	}
+}
+
+func (a *App) claudeObservationProvenance(c *ui.Context, source string, observedAt time.Time, stale bool) {
+	t := c.Theme()
+	ui.Text(c, source).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	if !observedAt.IsZero() {
+		a.sessionObservedTime(c, observedAt)
+	}
+	if stale {
+		ui.Text(c, a.text("sessionsStale")).FontSize(t.Rem(.8)).TextColor(t.Warning)
+	}
 }
 
 func claudeWaitingLabel(reason string) string {

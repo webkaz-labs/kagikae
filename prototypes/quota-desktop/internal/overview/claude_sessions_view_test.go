@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
@@ -111,6 +112,24 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	if !tt.Focused(back) || tt.HasText("現在のCodex") || tt.HasText("架空の例") || tt.HasText("AI 作業名") || slices.Contains(tt.Texts(), "待機中") || tt.HasText(editLabel) {
 		t.Fatal("timeline opened with the wrong focus or source controls", tt.Texts())
 	}
+	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, a.text("claudeObservationDetails")); !ok || disclosure.Expanded ||
+		!strings.Contains(disclosure.Description, a.text("claudeObservationConflict")) || tt.HasText(a.text("claudeWaitingPermission")) {
+		t.Fatal("the collapsed header did not disclose the conflicting report", disclosure)
+	}
+	if err := tt.Click(a.text("claudeObservationDetails")); err != nil {
+		t.Fatal(err)
+	}
+	if status, ok := tt.Access(a.text("claudeStatusWaiting")); !ok || status.Description != a.text("claudeHerdrFixtureSource") || !tt.HasText(a.text("claudeWaitingPermission")) {
+		t.Fatal("the alternate status lost its source", status)
+	}
+	at := demoClaudeSessionView().ObservedAt.Add(-time.Minute).Local()
+	if node, ok := tt.AccessByRole(ui.RoleGroup, "観測時刻 "+at.Format("01/02 15:04")); !ok ||
+		node.Description != "観測時刻 "+at.Format(time.RFC3339Nano) ||
+		!tt.HasText(a.text("sessionsStale")) || !tt.HasText(a.text("claudeStatusIdle")) {
+		t.Fatal("the alternate source lost its own time or freshness", tt.Texts())
+	}
+	writeTestPNG(t, renderDir, "claude-management-source-conflict-ja", tt.Image())
+	tt.Key(0, ui.KeyEscape)
 	if tab, ok := tt.AccessByRole(ui.RoleTab, savedTab); !ok || !tab.Selected {
 		t.Fatalf("saved work is not the accessible selection: %+v", tab)
 	}
@@ -212,6 +231,169 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	tt.Frame()
 	if a.claudeTimelineSelection != nil || tt.HasText(savedTab) || !tt.HasText(a.text("claudeSessionsUnavailable")) {
 		t.Fatal("connected Claude still shows a fictional session")
+	}
+}
+
+func TestClaudeFixtureActivityBindsFullSessionInVerifiedScope(t *testing.T) {
+	const otherUUID = "29bd6470-1727-43e1-b58b-a0c1a1c563a1"
+	tests := []struct {
+		name, kind, id string
+		scope          claudeFixtureScope
+		want           bool
+	}{
+		{"Claude UUID in the same verified scope joins once", "interactive", demoClaudeSessionID, demoClaudeScope, true},
+		{"short job ID", "background", "job-side", demoClaudeScope, false},
+		{"short session ID", "interactive", "19bd6470", demoClaudeScope, false},
+		{"full identifier on a background job", "background", demoClaudeSessionID, demoClaudeScope, false},
+		{"unknown scope", "interactive", demoClaudeSessionID, 0, false},
+		{"different verified scope", "interactive", demoClaudeSessionID, demoClaudeScope + 1, false},
+		{"different UUID", "interactive", otherUUID, demoClaudeScope, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := demoClaudeFixtureActivity(false)
+			row := claudeSessionDisplayRow{Kind: test.kind, ID: test.id, fixtureScope: test.scope, CWD: demoClaudeSessionCWD}
+			if test.want {
+				row.CWD = "/code/main-app"
+			}
+			bound := fixture.forRow(row)
+			if !test.want {
+				if len(bound.saved) != 0 || len(bound.process) != 0 {
+					t.Fatalf("unmatched row received fixture activity: %+v", row)
+				}
+				return
+			}
+			savedRoots := 0
+			for _, batch := range bound.saved {
+				if batch.Session.Parent == nil {
+					savedRoots++
+					if batch.Session.Ref.ID != row.ID || batch.Session.Ref.Source != "claude_saved" {
+						t.Fatalf("saved root changed its identity or source: %+v", batch.Session)
+					}
+				}
+			}
+			if savedRoots != 1 || len(bound.process) != 1 || bound.process[0].Session.Ref.ID != row.ID {
+				t.Fatal("expected one saved root and one process timeline for the selected UUID")
+			}
+		})
+	}
+}
+
+func TestClaudeFixtureSessionStatusCorrelation(t *testing.T) {
+	const differentUUID = "29bd6470-1727-43e1-b58b-a0c1a1c563a1"
+	at := demoClaudeObservedAt(2)
+	primary := claudeSessionDisplayRow{
+		ID: demoClaudeSessionID, Kind: "interactive", Status: "idle", CWD: demoClaudeSessionCWD,
+		fixtureScope: demoClaudeScope, fixtureKey: "cli", source: "claudeSessionsSource", observedAt: at,
+	}
+	alternate := claudeSessionDisplayRow{
+		ID: demoClaudeSessionID, Kind: "interactive", Status: "busy", CWD: "/code/main-app",
+		fixtureScope: demoClaudeScope, fixtureKey: "herdr", source: "claudeHerdrFixtureSource", observedAt: at.Add(-time.Minute), stale: true,
+	}
+	for _, test := range []struct {
+		name   string
+		change func(*claudeSessionDisplayRow)
+	}{
+		{"short job ID", func(row *claudeSessionDisplayRow) { row.Kind, row.ID, row.JobID = "background", "", "job-side" }},
+		{"uncertain scope", func(row *claudeSessionDisplayRow) { row.fixtureScope = 0 }},
+		{"different scope", func(row *claudeSessionDisplayRow) { row.fixtureScope++ }},
+		{"conflicting identities", func(row *claudeSessionDisplayRow) { row.ID = differentUUID }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			other := alternate
+			other.CWD = primary.CWD
+			test.change(&other)
+			rows := correlateClaudeFixtureRows([]claudeSessionDisplayRow{primary, other})
+			if len(rows) != 2 || rows[0].Status != "idle" || rows[1].Status != "busy" || rows[0].fixtureKey == rows[1].fixtureKey {
+				t.Fatalf("unmatched observations did not remain separate: %+v", rows)
+			}
+		})
+	}
+	rows := correlateClaudeFixtureRows([]claudeSessionDisplayRow{primary, alternate})
+	wantAlternate := claudeStatusObservation{status: "busy", source: "claudeHerdrFixtureSource", observedAt: at.Add(-time.Minute), stale: true}
+	if len(rows) != 1 || rows[0].Status != "idle" || rows[0].source != "claudeSessionsSource" || !rows[0].observedAt.Equal(at) ||
+		!slices.Equal(rows[0].otherObservations, []claudeStatusObservation{wantAlternate}) {
+		t.Fatalf("matching observations lost status provenance: %+v", rows)
+	}
+	refreshed := correlateClaudeFixtureRows([]claudeSessionDisplayRow{alternate})
+	if len(refreshed) != 1 || refreshed[0].fixtureKey != rows[0].fixtureKey ||
+		refreshed[0].Status != "busy" || len(refreshed[0].otherObservations) != 0 || !refreshed[0].stale {
+		t.Fatalf("loss of one source changed the other observation or its row key: %+v", refreshed)
+	}
+	a := New(false)
+	a.claudeSessionListDetailsOpen = true
+	view := ui.NewTester(func(c *ui.Context) {
+		a.claudeSessionsView(c, claudeSessionObservation{Preview: true, State: "available", Rows: refreshed})
+	}, 560, 500)
+	if !view.HasText(a.text("claudeHerdrFixtureSource")) || !view.HasText(a.text("sessionsStale")) || view.HasText(a.text("claudeSessionsSource")) {
+		t.Fatal("the remaining observation was attributed to the source that disappeared", view.Texts())
+	}
+}
+
+func TestClaudeMissingOrMismatchedHistoryKeepsSelectedRow(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*claudeFixtureActivity)
+	}{
+		{"missing saved history", func(fixture *claudeFixtureActivity) { fixture.saved = nil }},
+		{"mismatched saved history", func(fixture *claudeFixtureActivity) {
+			fixture.saved[0].Session.Ref.ID = "29bd6470-1727-43e1-b58b-a0c1a1c563a1"
+		}},
+		{"saved history for another tool", func(fixture *claudeFixtureActivity) { fixture.saved[0].Session.Tool = "codex" }},
+		{"unavailable saved history", func(fixture *claudeFixtureActivity) { fixture.saved[0].Availability = activity.Unavailable }},
+		{"unrelated later root", func(fixture *claudeFixtureActivity) {
+			unrelated := fixture.saved[0]
+			unrelated.Session.Ref.ID = "29bd6470-1727-43e1-b58b-a0c1a1c563a1"
+			fixture.saved = append(fixture.saved, unrelated)
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			a := New(false)
+			a.setManagementTool("claude")
+			a.setManagementSection(managementTool)
+			report := demoClaudeSessionView()
+			wanted := report.Rows[0]
+			report.fixtureActivity = func(japanese bool) claudeFixtureActivity {
+				fixture := demoClaudeFixtureActivity(japanese)
+				test.change(&fixture)
+				return fixture
+			}
+			view := func(c *ui.Context) {
+				if a.claudeTimelineSelection != nil {
+					a.ManagementView(c)
+					return
+				}
+				a.claudeSessionsView(c, report)
+			}
+			tt := ui.NewTester(view, 650, 720)
+			entry := a.text("claudeTimeline")
+			if err := tt.Click(entry); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.HasText("Saved activity unavailable") || !tt.HasText(a.text("claudeStatusIdle")) ||
+				!tt.HasText("side-project") || len(a.claudeTimeline.projections) != 0 {
+				t.Fatal("missing history hid the selected session or showed unrelated activity", tt.Texts())
+			}
+			if err := tt.Click("Process observations"); err != nil {
+				t.Fatal(err)
+			}
+			if len(a.claudeTimeline.projections) != 1 || a.claudeTimeline.projections[0].Session.Ref.ID != wanted.ID ||
+				!tt.HasText(a.text("claudeStatusIdle")) {
+				t.Fatal("missing saved work changed the separate process observations", tt.Texts())
+			}
+			other := wanted
+			other.ID, other.CWD, other.fixtureKey = "29bd6470-1727-43e1-b58b-a0c1a1c563a1", "/code/main-app", "other-fixture-observation"
+			report.Rows = append([]claudeSessionDisplayRow{other}, report.Rows...)
+			tt.Key(0, ui.KeyEscape)
+			if a.claudeTimelineSelection != nil || a.managementFocusTarget != wanted.fixtureKey {
+				t.Fatal("return did not restore the opening row after a list reorder")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if a.claudeTimelineSelection == nil || a.claudeTimelineSelection.row.ID != wanted.ID {
+				t.Fatal("keyboard re-entry selected a different row")
+			}
+		})
 	}
 }
 

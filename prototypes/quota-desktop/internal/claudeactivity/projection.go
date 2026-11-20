@@ -55,8 +55,13 @@ func ProjectSelected(input, sessionID, launchCWD string, observedAt time.Time) (
 	return project(strings.NewReader(input), sessionID, launchCWD, observedAt, true)
 }
 
+// IsSessionUUID reports whether id has the full Claude session UUID form.
+func IsSessionUUID(id string) bool {
+	return sessionUUID.MatchString(id)
+}
+
 func project(input io.Reader, sessionID, cwd string, observedAt time.Time, requireBinding bool) (activity.Batch, error) {
-	if input == nil || !sessionUUID.MatchString(sessionID) || observedAt.IsZero() {
+	if input == nil || !IsSessionUUID(sessionID) || observedAt.IsZero() {
 		return activity.Batch{}, errSelection
 	}
 	batch := activity.Batch{

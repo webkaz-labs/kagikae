@@ -604,6 +604,10 @@ account selection and timestamps do not establish identity or authentication.
 Keep the source, observation time and freshness with each status. If reports
 conflict, expose both with their provenance. A missing source says nothing
 about another source's status, and missing history leaves the status visible.
+The fictional Claude management view exercises this correlation. Its observation
+disclosure signals a conflict and shows each report's status, source, observation
+time, freshness and available waiting reason. The selected row keeps its context
+when a saved history or process timeline is unavailable.
 Saved tool events retain their own recorded times, and a saved response alone
 does not establish a successful command or a completed task. This correlation
 design adds no automatic fallback, monitoring, or access to another transcript.

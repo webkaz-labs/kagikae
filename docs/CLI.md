@@ -866,6 +866,15 @@ missing readings remain missing. It does not save quota history or refresh a
 credential. The flag is valid only for the exact `account` target; other targets
 are usage errors before store or provider work. Ordinary listings are unchanged.
 
+For `kae ls account --json`, a client can set `KAE_LS_GLOBAL_SELECTION=1`
+to include `global_isolated` in the same schema-v1 report. It uses the same
+loaded state as the accounts' shared `active` flags. The array contains
+`{tool, account, home}` rows in the same shape as `kae status --json`; an empty
+array indicates that no global isolated selection is recorded. This opt-in
+also works with `--cached-only`. A report without the field leaves global
+isolation unknown to a consumer. The recorded selections do not establish a
+running session's login.
+
 **Places-only tool listing.** `kae ls <tool> --places-only` lists that tool's
 places without building account or subscription readings. It does not query the
 secret backend or usage providers. Explicit user-level forms (`-s <tool>` and

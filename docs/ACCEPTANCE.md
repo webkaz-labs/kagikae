@@ -144,12 +144,19 @@ isolated target as effective and the original account as the recorded shared
 selection. The synthetic shared auth file was byte-identical after Apply. The
 harness closed its window and exited.
 
+A second Japanese AppKit trial started with collection stopped. The same
+synthetic switch and `kae ls account --cached-only --json` showed the isolated
+target in the overview. The command trace contained only the preparations,
+Apply and cached account listings. The stopped preference and synthetic shared
+auth file retained their bytes. The app closed its window and exited.
+`TestIsolatedSwitchManualReadbackWithoutCollection` covers the manual action
+with and without the CLI's selection metadata.
+
 `TestQuickSwitchRequiresPreviewForNewEnvironment` covers keyboard traversal and
-late-plan rejection. `TestIsolatedSwitchManualListingShowsOnlyRecordedSharedSelection`
-covers the direct CLI listing when the watch is stopped. The AppKit trial used
-handler calls for activation. Native keyboard traversal, VoiceOver, menu-bar
-interaction for this flow, real-account switching and a new client's login
-after the mise prompt remain outside this evidence.
+late-plan rejection. The AppKit trials used handler calls for activation.
+Native keyboard traversal, VoiceOver, menu-bar interaction for this flow,
+real-account switching and a new client's login after the mise prompt remain
+outside this evidence.
 
 ### Native executable size and resident memory (2026-11-18)
 

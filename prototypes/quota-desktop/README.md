@@ -358,9 +358,9 @@ panel; the separate Apply executes only a matching successful plan. Back before
 Apply cancels the review and restores the list position and source control.
 During execution, Back returns to the list. The overview keeps the original
 target, scope, restart policy and reported outcome together, including after
-hiding and reopening. Watch refresh confirms the recorded global environment.
-A direct account listing shows the recorded shared account with the global
-mode unknown.
+hiding and reopening. Watch refresh and a current CLI both confirm the
+recorded global environment. With collection stopped, **Read CLI state** uses
+local and cached data. An older CLI can confirm only the recorded shared account.
 From the result, open the selected project's exact binding record or the list of
 bound directories when no project is selected. Use the Project tab's explicit
 read to obtain an inventory. Returning restores focus to the result's shortcut.
@@ -661,12 +661,13 @@ ACP接続は、この試作には含みません。
 ### グローバルのアカウント切替
 
 CLI の有効な一覧を取得した後、Claude または Codex の対象行の「切替」を押すと、
-同じパネルに既定の共有環境の計画を表示します。「独立環境」を選ぶと計画を再確認できます。
+同じパネルに既定の共有環境の計画を表示します。「独立環境」を選んだら「切替の計画を確認」を押します。
 実行には、対象・環境・再起動方針が一致する計画が必要です。実行前に一覧へ戻ると確認を取り消し、
 元の位置と操作へフォーカスを戻します。実行中も一覧へ戻れます。パネルを隠して開き直した後も、
 一覧で元の対象・範囲・再起動方針・報告された結果をまとめて確認できます。
-グローバルの環境は利用枠の収集結果で確認できます。CLI のアカウント一覧を直接取得した場合は、
-共有先の記録を表示し、グローバルのモードは不明です。管理画面にも詳細な切替操作があります。
+グローバルの環境は利用枠の収集結果や対応 CLI で確認できます。収集を停止している場合は、
+「CLI の状態を取得」が端末内のデータで更新します。旧版の CLI では共有先の記録まで確認できます。
+管理画面にも詳細な切替操作があります。
 一覧の切替結果から、選択中の作業先と一致する固定の記録を開けます。作業先が未選択の場合は固定一覧を開きます。
 一覧の取得は作業先タブで明示的に行い、戻ると切替結果の操作にフォーカスが戻ります。
 作業先タブでは、選択したパスに完全一致する固定先があれば、一覧を閉じても表示します。

@@ -384,10 +384,12 @@ fragment. Use the new selection by starting a new client from the next prompt
 in a mise-enabled shell outside any bound directory. Existing directory
 selections and running sessions stay in place. The isolated plan exposes the
 home and fragment in its details. Its
-successful execution report establishes the reported setup. Watch snapshots
-confirm the recorded global mode and isolated account. The direct account
-listing reports only the shared selection. Its rows use a shared-recorded
-label without a global active accent when the mode is unknown.
+successful execution report establishes the reported setup. Watch snapshots and
+direct account listings with the opt-in selection field confirm the recorded
+global mode and isolated account. The explicit result read uses the active
+refreshable watch or `kae ls account --cached-only --json`, preserving the
+collection preference. An older CLI without the selection field keeps the
+mode unknown. Its shared selection uses a neutral label.
 
 The row's switch action uses a quiet circular opposed-arrow mark, visible without
 hover, with a localized Switch caption in the provider heading. Its accessible

@@ -640,9 +640,11 @@ was terminated.
 On 2026-11-20, candidate `728ae9a` used the same isolated rollout in the
 standalone Japanese view. Agent Desktop v1.3.1 confirmed the foreground window
 before each coordinate click. The latest-record card opened its detail.
-Clicking the header Back arrow returned to the collapsed list, as verified
-in the window captures. Physical Escape and keyboard focus restoration
-remain unverified. The newly launched fixture process exited after the check.
+Clicking the header Back arrow returned to the collapsed list. A separate run
+opened the detail, sent Escape to the fixture window, then sent Enter without
+pointer input between the keys. The captures showed the collapsed list after
+Escape and the same record detail after Enter, confirming keyboard activation
+of the original card. Both newly launched fixture processes exited.
 
 Two extracted publisher diagnostics completed their state callbacks without an
 immediate ready View at particular idle checkpoints; exposure was unmeasured.

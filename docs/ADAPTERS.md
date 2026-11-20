@@ -1599,8 +1599,8 @@ from that same point. The reader skips the candidate if validation finds a
 different file at that path, truncation, or a same-size change in modification time.
 When the selected quota record is a `token_count` event with a timestamp
 at or before that modification time, the reader also carries its recording time.
-For the local-only watch's in-memory display assignment, a complete selected line can
-carry the opened file identity, absolute byte offset and a digest of the line.
+For a watch's in-memory display assignment, a complete selected line can carry
+the opened file identity, absolute byte offset and a digest of the line.
 A tail boundary inside a line or a missing terminating newline leaves that
 identity unavailable.
 

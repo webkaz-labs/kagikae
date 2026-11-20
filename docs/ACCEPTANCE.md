@@ -490,6 +490,16 @@ The fixture received seven loopback model requests. Its separate proxy refused
 three requests. Real subscribed account and workspace attribution remains
 unverified.
 
+On 2026-11-21, a separate Go overlay used synthetic files and the existing
+bounded rollout reader to test identifying the selected line. Appending an
+unrelated record slid the tail boundary and kept the selected line's absolute
+byte position. Appending an identical quota record moved that position. The
+fixture gave position evidence only to complete newline-terminated records.
+The existing reader detected replacement during a read. A later read of the
+replacement could select the same position on a different file. The trial
+covers local record identity within an append-only file, with attribution and
+continuity across rollouts still open.
+
 ### Local activity-model and material trials
 
 On macOS 27.2.1 with the installed Swift 6.4.2 toolchain, an isolated Foundation

@@ -212,6 +212,10 @@ In the [isolated Codex trial](ACCEPTANCE.md#codex-quota-rollout-evidence), equal
 usage in different responses produced distinct records, and reverting the
 same paginated thread created another rollout with a lower quota ordinal.
 Treat the ordinal as scoped to the rollout.
+The [bounded reader fixture](ACCEPTANCE.md#codex-quota-rollout-evidence)
+exercises absolute line position on the same append-only file, including
+identical records and a moving tail boundary. Evaluate this evidence with the
+continuity consumer, including what invalidates a file generation across polls.
 
 Saved-credential expiry visibility during collection follows the existing offline
 classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently

@@ -22,8 +22,10 @@ type limitEvent struct {
 	key     string
 }
 
+const forecastEventPrefix = "forecast-event:"
+
 func forecastEventKey(account string, reading *Reading, w Window) string {
-	key := "forecast-event:" + account + "/" + windowKey(w.ID, w.Minutes) + "/"
+	key := forecastEventPrefix + account + "/" + windowKey(w.ID, w.Minutes) + "/"
 	if !w.ResetsAt.IsZero() {
 		return key + w.ResetsAt.UTC().Format(time.RFC3339Nano)
 	}
@@ -106,10 +108,15 @@ func (a *App) returnToForecast() {
 }
 
 func (a *App) revealForecastEvent(events []limitEvent) {
-	if a.forecastRevealKey == "" {
+	event := a.forecastRevealKey
+	if event == "" {
+		if strings.HasPrefix(a.focusTarget, forecastEventPrefix) && !slices.ContainsFunc(events, func(candidate limitEvent) bool {
+			return candidate.key == a.focusTarget
+		}) {
+			a.focusTarget = "forecast"
+		}
 		return
 	}
-	event := a.forecastRevealKey
 	a.forecastRevealKey = ""
 	a.focusTarget = "forecast"
 	for i, candidate := range events {
@@ -127,6 +134,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 	t := c.Theme()
 
 	localOnly := a.localQuotaOnly()
+	// Reset rows sort first. A positive index means the estimates follow them.
 	earliest := slices.IndexFunc(events, func(event limitEvent) bool { return event.eta > 0 })
 	if earliest <= 0 && a.focusTarget == forecastNextKey {
 		a.focusTarget = "forecast"

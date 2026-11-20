@@ -120,7 +120,8 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	}
 	a := testApp()
 	a.Japanese, a.collectionState = true, "collecting"
-	a.Now = func() time.Time { return snapshot.ObservedAt.Add(time.Minute) }
+	now := snapshot.ObservedAt.Add(time.Minute)
+	a.Now = func() time.Time { return now }
 	a.applyQuota(snapshot)
 	estimate := &a.Accounts[0]
 	weekly := Window{ID: "seven_day", Minutes: 10080, Used: 92, ResetsAt: a.Now().Add(24 * time.Hour)}
@@ -161,14 +162,22 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	if !tt.Focused(event) {
 		t.Fatal("Back did not restore focus to the selected event")
 	}
+	weeklyETA = 2 * 60
+	tt.Frame()
+	now = now.Add(time.Minute)
+	tt.Frame()
+	const nextJump = "次の上限目安 ~58m · 5h"
+	if !tt.Focused(clock) || !tt.HasText(nextJump) {
+		t.Fatal("an elapsed estimate did not return focus and reveal the next window")
+	}
 	a.focusTarget = "forecast-next"
 	tt.Frame()
-	if !tt.Focused(jump) {
+	if !tt.Focused(nextJump) {
 		t.Fatal("forecast shortcut did not accept focus")
 	}
 	a.chooseFilter("codex")
 	tt.Frame()
-	if !tt.Focused(clock) || tt.HasText(jump) {
+	if !tt.Focused(clock) || tt.HasText(nextJump) {
 		t.Fatal("shortcut for an out-of-scope estimate remained visible or retained focus")
 	}
 }

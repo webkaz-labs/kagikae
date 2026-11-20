@@ -422,6 +422,9 @@ func TestForecastEventAccountRoundTrip(t *testing.T) {
 			if !tt.HasText(a.text("details")+": claude/main") || !tt.Focused(a.text("back")) || a.selected != "claude/alt" || a.quickSwitchOpen || a.loading {
 				t.Fatal("event did not open its own inert account details", tt.Texts())
 			}
+			if !tt.HasText("Limit ~59m") {
+				t.Fatal("detail lost the selected window's estimate", tt.Texts())
+			}
 			if err := tt.Click(a.text("manageAccountAction")); err != nil {
 				t.Fatal(err)
 			}
@@ -451,6 +454,9 @@ func TestForecastEventAccountRoundTrip(t *testing.T) {
 				focus = clock
 			}
 			tt.Frame()
+			if tc.change == "elapsed" && (!tt.HasText(a.text("details")+": claude/main") || tt.HasText(a.text("limitEstimate")) || !tt.HasText(a.text("forecast_stale"))) {
+				t.Fatal("expired estimate remained visible or closed its account detail", tt.Texts())
+			}
 			if a.forecastDetail.event != "" {
 				if tc.expanded {
 					tt.Key(0, ui.KeyEscape)

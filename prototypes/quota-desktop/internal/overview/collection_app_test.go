@@ -418,6 +418,7 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 				a.collectionState = "stopped"
 			case "reset-first-old-period":
 				row.Forecasts[0].State = "reset_first"
+				row.Forecasts[0].SecondsToLimit = nil
 				w.ResetsAt = w.ResetsAt.Add(time.Hour)
 			case "reached":
 				row.Forecasts[0].State = "reached"

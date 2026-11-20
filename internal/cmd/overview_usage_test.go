@@ -361,7 +361,7 @@ func TestLocalQuotaWatchKeepsCodexRecordOwnerAcrossUnrelatedAppend(t *testing.T)
 			selectAccount("side")
 			check("side", "main", "", first)
 			cacheCopy := func(owner string, at time.Time) string {
-				return fmt.Sprintf(`{"schema_version":1,"entries":[{"tool":"codex","account":%q,"origin":"local","source_path":%q,"mod_time_unix":%d,"observed_at":%q,"windows":[{"id":"five_hour","used_percent":42,"minutes":300,"resets_at":"2027-01-15T08:00:00Z"}]}]}`,
+				return fmt.Sprintf(`{"schema_version":1,"entries":[{"tool":"codex","account":%q,"origin":"local","source_path":%q,"mod_time_unix":%d,"observed_at":%q,"windows":[{"id":"five_hour","used_percent":42,"minutes":300,"resets_at":"2027-01-15T08:00:00Z"},{"id":"seven_day","used_percent":7,"minutes":10080,"resets_at":"2027-01-15T09:00:00Z"}]}]}`,
 					owner, rollout, at.UnixNano(), at.Format(time.RFC3339))
 			}
 
@@ -381,10 +381,25 @@ func TestLocalQuotaWatchKeepsCodexRecordOwnerAcrossUnrelatedAppend(t *testing.T)
 			if readFile(t, app.Paths.UsageCacheFile()) != cache {
 				t.Fatal("local watcher changed the original cached entry")
 			}
+
+			// A different cached observation sharing the excluded path and mtime
+			// must survive even if the rollout is no longer readable.
+			changed := strings.Replace(cache, `"used_percent":42`, `"used_percent":65`, 1)
+			writeFile(t, app.Paths.UsageCacheFile(), changed)
+			hiddenFile := rollout + ".unavailable"
+			if err := os.Rename(rollout, hiddenFile); err != nil {
+				t.Fatal(err)
+			}
+			check("side", "", "side", second)
+			if err := os.Rename(hiddenFile, rollout); err != nil {
+				t.Fatal(err)
+			}
+
 			// A new occurrence has different file position even when both its bytes and mtime match.
 			cache = cacheCopy("main", fourth)
 			writeFile(t, app.Paths.UsageCacheFile(), cache)
 			appendLine(quotaLine, fourth)
+			check("side", tc.nextOwner, "main", fourth)
 			check("side", tc.nextOwner, "main", fourth)
 			if readFile(t, app.Paths.UsageCacheFile()) != cache || readFile(t, app.quotaHistoryFile()) != history {
 				t.Fatal("local watcher changed the usage cache or quota history")

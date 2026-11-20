@@ -254,10 +254,12 @@ func (app *App) cachedAccountUsages(ctx context.Context, captured []account.Acco
 type sharedUsageHome struct{ tool, path string }
 
 type sharedUsageOwner struct {
-	file, account string
-	modTime       time.Time
-	record        *usagelimit.LocalRecord
-	excluded      map[sharedUsageCopy]struct{}
+	file, account    string
+	modTime          time.Time
+	record           *usagelimit.LocalRecord
+	windows          []usagelimit.Window
+	excluded         map[sharedUsageCopy][]usagelimit.Window
+	ambiguousVersion bool
 }
 
 type sharedUsageCopy struct {
@@ -285,30 +287,38 @@ func (owner sharedUsageOwner) versionCollision(reading usagelimit.Reading) bool 
 
 // excludeCachedCopies keeps an exclusion only while that exact entry is
 // present in the cache. A newer poll may reload the same on-disk copy.
-func (owner sharedUsageOwner) excludeCachedCopies(cache *usageCache, tool string, reading usagelimit.Reading) map[sharedUsageCopy]struct{} {
-	var remaining map[sharedUsageCopy]struct{}
-	collision := owner.versionCollision(reading)
+func (owner sharedUsageOwner) excludeCachedCopies(cache *usageCache, tool string, reading usagelimit.Reading) map[sharedUsageCopy][]usagelimit.Window {
+	var remaining map[sharedUsageCopy][]usagelimit.Window
+	ambiguousPrior := owner.ambiguousVersion || owner.versionCollision(reading)
+	ambiguousCurrent := owner.sameVersion(reading) && ambiguousPrior
 	retained := owner.retains(reading)
 	priorTime, currentTime := owner.modTime.UnixNano(), reading.ModTime.UnixNano()
 	cache.Entries = slices.DeleteFunc(cache.Entries, func(entry usageEntry) bool {
-		if entry.Tool != tool {
+		if entry.Tool != tool || entry.Origin != constants.UsageOriginLocal {
 			return false
 		}
 		copy := sharedUsageCopy{file: entry.SourcePath, account: entry.Account, modTime: entry.ModTimeUnix}
-		_, excluded := owner.excluded[copy]
-		if entry.Account != owner.account && entry.SourcePath == owner.file {
-			excluded = excluded || (!collision && entry.ModTimeUnix == priorTime) ||
-				(retained && entry.ModTimeUnix == currentTime)
+		oldWindows, knownCopy := owner.excluded[copy]
+		excluded := knownCopy && sameUsageWindows(oldWindows, entry.Windows)
+		if entry.Account != owner.account && entry.SourcePath == owner.file && sameUsageWindows(owner.windows, entry.Windows) {
+			excluded = excluded || (!ambiguousPrior && entry.ModTimeUnix == priorTime) ||
+				(retained && !ambiguousCurrent && entry.ModTimeUnix == currentTime)
 		}
 		if excluded {
 			if remaining == nil {
-				remaining = make(map[sharedUsageCopy]struct{})
+				remaining = make(map[sharedUsageCopy][]usagelimit.Window)
 			}
-			remaining[copy] = struct{}{}
+			remaining[copy] = entry.Windows
 		}
 		return excluded
 	})
 	return remaining
+}
+
+func sameUsageWindows(left, right []usagelimit.Window) bool {
+	return slices.EqualFunc(left, right, func(a, b usagelimit.Window) bool {
+		return a.ID == b.ID && a.Minutes == b.Minutes && a.UsedPercent == b.UsedPercent && a.ResetsAt.Equal(b.ResetsAt)
+	})
 }
 
 // sharedUsageOwners remembers the last attributed record per shared home
@@ -371,6 +381,9 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 				next := sharedUsageOwner{file: reading.Path, account: accountName, modTime: reading.ModTime}
 				if matchRecords {
 					next.record, next.excluded = reading.Record, previous.excluded
+					next.windows = usagelimit.Normalize(reading.Windows)
+					next.ambiguousVersion = previous.sameVersion(reading) &&
+						(previous.ambiguousVersion || previous.versionCollision(reading))
 				}
 				nextOwners[sharedHome] = next
 			}

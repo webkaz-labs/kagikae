@@ -66,8 +66,6 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if positional[0] == "watch" {
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		ticker := time.NewTicker(usageReadingTTL)
-		defer ticker.Stop()
 		var refresh *quotaRefreshInput
 		if mode.refreshStdin {
 			var stopRefresh func()
@@ -79,9 +77,11 @@ func CmdQuota(ctx context.Context, args []string) int {
 			defer stopRefresh()
 		}
 		if mode.localOnly {
+			ticker := time.NewTicker(usageReadingTTL)
+			defer ticker.Stop()
 			return runLocalQuotaWatch(ctx, app, opts, ticker.C, refresh)
 		}
-		return runQuotaWatchWithUsage(ctx, app, opts, ticker.C, mode.includeLocalUsage, refresh)
+		return runQuotaWatchWithUsage(ctx, app, opts, nil, mode.includeLocalUsage, refresh)
 	}
 	return runQuotaHistory(app, opts, clear)
 }
@@ -103,6 +103,13 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	// Future records are excluded from stats, but can disqualify a history seed.
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
 	history.prune(app.Now().UTC())
+	var timer *time.Timer
+	if ticks == nil {
+		timer = time.NewTimer(usageReadingTTL)
+		timer.Stop()
+		defer timer.Stop()
+		ticks = timer.C
+	}
 	var project func() (quotaSnapshot, error)
 	if refresh != nil {
 		collector.owners = new(sharedUsageOwners)
@@ -124,6 +131,10 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 			return report, err
 		}
 		history.prune(app.Now().UTC())
+		if timer != nil {
+			// The cache and request cooldown measure age from the actual tick.
+			timer.Reset(time.Until(collector.lastTick.Add(usageReadingTTL)))
+		}
 		return report, nil
 	})
 }

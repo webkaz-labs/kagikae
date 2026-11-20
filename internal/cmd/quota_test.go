@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -250,6 +251,54 @@ func TestQuotaWatchClockRollbackDoesNotSeedFromPrunedHistory(t *testing.T) {
 	if row.State != constants.QuotaSampled || len(row.Forecasts) != 1 ||
 		row.Forecasts[0].State != constants.ForecastInsufficientHistory || row.Forecasts[0].SecondsToLimit != nil {
 		t.Fatalf("watch joined samples across a backward clock jump: %+v", row)
+	}
+}
+
+func TestQuotaWatchSchedulesNextProbeFromCollectionStart(t *testing.T) {
+	var starts []time.Time
+	code, out := captureStdout(t, func() int {
+		var exit int
+		synctest.Test(t, func(t *testing.T) {
+			app := testApp(t, nil)
+			app.Now = time.Now
+			quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+			reset := time.Now().Add(5 * time.Hour)
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				starts = append(starts, time.Now())
+				time.Sleep(75 * time.Millisecond)
+				body := quotaResponse(constants.ToolClaude, float64(10+len(starts)*10), reset, false)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			app.Now = func() time.Time {
+				// Simulate a small pause in startup before the first collection.
+				app.Now = time.Now
+				time.Sleep(35 * time.Millisecond)
+				return time.Now()
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 2*usageReadingTTL+time.Second)
+			defer cancel()
+			exit = runQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, nil)
+		})
+		return exit
+	})
+	if code != constants.ExitOK || len(starts) != 3 {
+		t.Fatalf("watch must collect a response on each scheduled interval: exit=%d requests=%d", code, len(starts))
+	}
+	for i := 1; i < len(starts); i++ {
+		if gap := starts[i].Sub(starts[i-1]); gap != usageReadingTTL {
+			t.Fatalf("request spacing = %v, want %v", gap, usageReadingTTL)
+		}
+	}
+	decoder := json.NewDecoder(strings.NewReader(out))
+	var snapshot quotaSnapshot
+	for range starts {
+		if err := decoder.Decode(&snapshot); err != nil || len(snapshot.Accounts) != 1 || snapshot.Accounts[0].State != constants.QuotaSampled {
+			t.Fatalf("scheduled emission did not contain a fresh sample: %v, %+v", err, snapshot)
+		}
+	}
+	forecasts := snapshot.Accounts[0].Forecasts
+	if len(forecasts) != 1 || forecasts[0].SecondsToLimit == nil {
+		t.Fatalf("fresh scheduled observations did not warm up the forecast: %+v", forecasts)
 	}
 }
 

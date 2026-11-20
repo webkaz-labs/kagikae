@@ -97,7 +97,8 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 }
 
 func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bool, publishBaseline func(quotaSnapshot) error) (quotaSnapshot, []quotaHistorySample, error) {
-	now := c.app.Now().UTC()
+	start := c.app.Now()
+	now := start.UTC()
 	report, captured, st, err := c.app.quotaInventory(ctx, now)
 	if err != nil {
 		return report, nil, err
@@ -107,7 +108,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	if clockReversed {
 		c.series = map[toolAccount]*quotaSeries{}
 	}
-	c.lastTick = now
+	c.lastTick = start
 	cache, writable := loadUsageCache(c.app.Paths.UsageCacheFile())
 	be, backendErr := c.app.secretBackend()
 	if backendErr == nil {

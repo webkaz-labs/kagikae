@@ -170,6 +170,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	present := map[toolAccount]bool{}
 	samples := []quotaHistorySample{}
 	cacheChanged := false
+	clear(c.retained)
 	for i, acc := range captured {
 		if err := ctx.Err(); err != nil {
 			return report, nil, err
@@ -180,7 +181,10 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		row.State = constants.QuotaUnavailable
 		prober, req, scope := requests[i].prober, requests[i].req, requests[i].scope
 		if scope == (quotaRequestScope{}) {
-			delete(c.series, key)
+			if c.series[key] != nil {
+				c.discardQuotaContinuity(key)
+				delete(c.series, key)
+			}
 			report.Accounts[i] = row
 			continue
 		}
@@ -261,9 +265,17 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			}
 		}
 		report.Accounts[i] = row
+		if c.retained != nil && row.State == constants.QuotaSampled && series.generation != "" &&
+			view.Delivery == constants.UsageDeliveryRemoteResponse && !view.ResponseAt.IsZero() {
+			c.retained[key] = quotaSampledRow{
+				scope: scope, generation: series.generation, responseAt: view.ResponseAt,
+				usage: *row.Usage, forecasts: row.Forecasts,
+			}
+		}
 	}
 	for key := range c.series {
 		if !present[key] {
+			c.discardQuotaContinuity(key)
 			delete(c.series, key)
 		}
 	}
@@ -274,25 +286,9 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		saveUsageCache(c.app.Paths.UsageCacheFile(), cache)
 	}
 	report.ObservedAt = c.app.Now().UTC()
-	if c.retained != nil {
-		clear(c.retained)
-		for _, row := range report.Accounts {
-			if row.State != constants.QuotaSampled || row.RequestAuthentication != "" || row.Usage == nil || row.Usage.Observation == nil {
-				continue
-			}
-			key := toolAccount{row.Tool, row.Account}
-			series := c.series[key]
-			observation := row.Usage.Observation
-			responseAt, err := time.Parse(time.RFC3339Nano, observation.At)
-			if series != nil && series.generation != "" && err == nil &&
-				observation.Delivery == constants.UsageDeliveryRemoteResponse &&
-				observation.TimeBasis == constants.UsageTimeBasisClientResponse {
-				c.retained[key] = quotaSampledRow{
-					scope: series.scope, generation: series.generation, snapshotAt: report.ObservedAt,
-					responseAt: responseAt, usage: *row.Usage, forecasts: row.Forecasts,
-				}
-			}
-		}
+	for key, prior := range c.retained {
+		prior.snapshotAt = report.ObservedAt
+		c.retained[key] = prior
 	}
 	return report, samples, nil
 }
@@ -387,7 +383,11 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 			collector.noteQuotaScopeBreak(key, generation, scope)
 			if prior, ok := collector.retained[key]; ok && prior.generation == generation && prior.scope == scope {
 				entry, _ := originalCache.byAccount(key.tool, key.account)
-				if prior.project(&row, view, entry, report.ObservedAt) {
+				projected, _ := cache.byAccount(key.tool, key.account)
+				// The local resolver can replace a remote entry with a fully elapsed
+				// local reading. A missing view here is affirmative reset evidence.
+				localReset := projected.Origin == constants.UsageOriginLocal && len(view.Windows) == 0
+				if !localReset && prior.project(&row, view, entry, report.ObservedAt) {
 					next[key] = prior
 				}
 			}
@@ -411,8 +411,8 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 // dropping a live series cannot reseed across it from earlier history.
 func (c *quotaCollector) noteQuotaScopeBreak(key toolAccount, generation string, scope quotaRequestScope) {
 	series := c.series[key]
-	generationChanged := generation != "" && generation != series.generation
-	scopeChanged := scope != (quotaRequestScope{}) && scope != series.scope
+	generationChanged := generation != series.generation
+	scopeChanged := scope != series.scope
 	if !generationChanged && !scopeChanged {
 		return
 	}
@@ -440,11 +440,9 @@ func (c *quotaCollector) discardQuotaContinuity(key toolAccount) {
 	}
 }
 
-const quotaRetainedSampleMaxAge = 15 * time.Minute
-
 func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {
 	if prior.responseAt.After(prior.snapshotAt) || now.Before(prior.snapshotAt) ||
-		now.Sub(prior.responseAt) >= quotaRetainedSampleMaxAge ||
+		now.Sub(prior.responseAt) >= usagelimit.ForecastMaxAge ||
 		(entry.ProbedAt != nil && !entry.ProbedAt.Before(prior.responseAt)) {
 		return false
 	}
@@ -458,7 +456,7 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 		}
 	}
 	if len(live) == 0 || quotaProjectionContradicts(live, view.Windows, view.ObservedAt, prior.responseAt) ||
-		quotaProjectionContradicts(live, usagelimit.Fresh(entry.Windows, now), entry.ObservedAt, prior.responseAt) {
+		(entry.Origin == constants.UsageOriginRemote && quotaProjectionContradicts(live, usagelimit.Fresh(entry.Windows, now), entry.ObservedAt, prior.responseAt)) {
 		return false
 	}
 

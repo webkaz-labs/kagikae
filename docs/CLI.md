@@ -1929,8 +1929,10 @@ includes `sampled_snapshot_at`, the time of the complete scheduled snapshot that
 supplied it. The envelope's `observed_at` is the refresh time. Retention requires
 the same capture generation and request scope, an unexpired window and compatible
 reset evidence. A refresh adds no provider request or history sample and leaves
-the cache and history files untouched. Observed account or request-scope changes
-invalidate the corresponding in-memory forecast evidence and history seed.
+the cache and history files untouched. Rows without a retained sample show the
+local/cache state. Provider request outcomes are reported by scheduled ticks.
+Observed account or request-scope changes, including a missing credential or
+header, invalidate the corresponding in-memory forecast evidence and history seed.
 
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request

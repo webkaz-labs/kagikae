@@ -236,7 +236,7 @@ the results. Fictional Claude paths open from the Tool directories disclosure.
 ## Collection and forecasts
 
 The collection policy is recorded in [Approval — native forecast collection policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-forecast-collection-policy-2026-11-17).
-By default the app owns one fixed `kae quota watch --include-local-usage --json` child and consumes its versioned
+By default the app owns one `kae quota watch --include-local-usage --json --refresh-stdin` child and consumes its versioned
 snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
 bounded local history and estimation under [kae quota Semantics](../../docs/CLI.md#kae-quota-semantics).
 The default watch currently builds requests from captured credentials. Removing the
@@ -264,8 +264,7 @@ history. The outlook shows eligible recorded resets. History deletion is
 available in the default mode.
 An unsupported local stream leaves the saved overview reads available.
 
-The default startup uses `kae quota watch --include-local-usage --json --refresh-stdin`.
-It receives the CLI's saved-reading baseline, then complete scheduled snapshots.
+The default startup receives the CLI's saved-reading baseline, then complete scheduled snapshots.
 Local-only startup receives the complete local/cache projection. Once a
 refresh-capable watch is collecting, opening the overview, returning focus
 with stale or missing usage, and manual refresh reuse that child's read-only

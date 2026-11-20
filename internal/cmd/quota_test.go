@@ -846,7 +846,7 @@ func TestQuotaSelectionMetadataIsFreshAndStreamOnly(t *testing.T) {
 func TestQuotaCollectorRefreshRetainsOnlyLiveScheduledEvidence(t *testing.T) {
 	for _, change := range []string{
 		"recapture at next nanosecond", "same-generation credential rotation",
-		"rotation after retained evidence aged out", "conflicting local reading", "later failed probe", "age limit",
+		"rotation after retained evidence aged out", "conflicting local reading", "elapsed local reset", "later failed probe", "age limit",
 	} {
 		t.Run(change, func(t *testing.T) {
 			chdirTemp(t)
@@ -1031,13 +1031,17 @@ func TestQuotaCollectorRefreshRetainsOnlyLiveScheduledEvidence(t *testing.T) {
 				if err := be.Set(ctx, acc.Artifacts["auth"].SecretRef, []byte(payload)); err != nil {
 					t.Fatal(err)
 				}
-			case "conflicting local reading":
+			case "conflicting local reading", "elapsed local reset":
 				st.Active[tool] = name
 				if err := state.Save(app.Paths.StateFile(), st); err != nil {
 					t.Fatal(err)
 				}
 				path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
-				writeFile(t, path, fmt.Sprintf(`{"sevenDay":{"usedPercent":90,"resetsAt":%d}}`, weeklyReset.Unix()))
+				localReset := weeklyReset
+				if change == "elapsed local reset" {
+					localReset = at.Add(-time.Second)
+				}
+				writeFile(t, path, fmt.Sprintf(`{"sevenDay":{"usedPercent":90,"resetsAt":%d}}`, localReset.Unix()))
 				if err := os.Chtimes(path, at, at); err != nil {
 					t.Fatal(err)
 				}
@@ -1116,17 +1120,75 @@ func TestQuotaCollectorRefreshRetainsOnlyLiveScheduledEvidence(t *testing.T) {
 	}
 }
 
-func TestQuotaProjectionScopeBreakPreventsHistoryReseed(t *testing.T) {
-	for _, disappearance := range []bool{false, true} {
-		name := "rotated credential"
-		if disappearance {
-			name = "removed account"
+func TestQuotaRefreshIgnoresSharedFileCachedUnderAnotherAccount(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	const tool = constants.ToolClaude
+	start := app.Now()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	quotaTestAccount(t, app, tool, "main", "")
+	quotaTestAccount(t, app, tool, "side", "-side")
+	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	writeFile(t, path, fmt.Sprintf(`{"fiveHour":{"usedPercent":77,"resetsAt":%d}}`, start.Add(time.Hour).Unix()))
+	mtime := start.Add(-time.Minute)
+	if err := os.Chtimes(path, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+	st := state.New()
+	st.Active[tool] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		body := quotaResponse(tool, float64(calls*10), start.Add(3*time.Hour), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	collector.owners = new(sharedUsageOwners)
+	collector.retained = map[toolAccount]quotaSampledRow{}
+	ctx := t.Context()
+	for i := range 3 {
+		clock = start.Add(time.Duration(i) * usageReadingTTL)
+		if _, _, err := collector.tickWithUsage(ctx, true, nil); err != nil {
+			t.Fatal(err)
 		}
-		t.Run(name, func(t *testing.T) { checkQuotaProjectionScopeBreak(t, disappearance) })
+	}
+	clock = clock.Add(time.Minute)
+	st.Active[tool] = "side"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := account.List(app.Paths.AccountsDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An independent listing reads the unchanged file under the new selection.
+	app.accountUsages(ctx, accounts, st)
+	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+	entry, ok := cache.byAccount(tool, "side")
+	if !ok || entry.SourcePath != path {
+		t.Fatalf("fixture lacks the duplicate file cache entry: %+v", entry)
+	}
+	report, err := app.projectQuotaSnapshot(ctx, collector.owners, collector)
+	if err != nil || len(report.Accounts) != 2 || report.Accounts[1].Account != "side" || calls != 6 {
+		t.Fatalf("refresh inventory or provider calls: %+v calls=%d err=%v", report, calls, err)
+	}
+	row := report.Accounts[1]
+	if row.SampledSnapshotAt == "" || len(row.Forecasts) != 1 || row.Forecasts[0].State != constants.ForecastNumeric {
+		t.Fatalf("unattributed shared file invalidated the side account forecast: %+v", row)
 	}
 }
 
-func checkQuotaProjectionScopeBreak(t *testing.T, disappearance bool) {
+func TestQuotaProjectionScopeBreakPreventsHistoryReseed(t *testing.T) {
+	for _, change := range []string{"rotated credential", "missing credential", "removed account", "missing at scheduled tick"} {
+		t.Run(change, func(t *testing.T) { checkQuotaProjectionScopeBreak(t, change) })
+	}
+}
+
+func checkQuotaProjectionScopeBreak(t *testing.T, change string) {
 	t.Helper()
 	chdirTemp(t)
 	app := testApp(t, nil)
@@ -1173,27 +1235,32 @@ func checkQuotaProjectionScopeBreak(t *testing.T, disappearance bool) {
 	changed := `{"claudeAiOauth":{"accessToken":"` + quotaTokenCanary + `-new","expiresAt":1800000000000}}`
 	path := app.Paths.AccountDir(tool, name)
 	backup := filepath.Join(t.TempDir(), "snapshot")
-	if disappearance {
+	switch change {
+	case "removed account":
 		if err := os.Rename(path, backup); err != nil {
 			t.Fatal(err)
 		}
-	} else if err := be.Set(ctx, ref, []byte(changed)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := app.projectQuotaSnapshot(ctx, nil, collector); err != nil {
-		t.Fatal(err)
-	}
-	if disappearance {
-		if err := os.Rename(backup, path); err != nil {
+	case "rotated credential":
+		if err := be.Set(ctx, ref, []byte(changed)); err != nil {
+			t.Fatal(err)
+		}
+	case "missing credential", "missing at scheduled tick":
+		if err := be.Delete(ctx, ref); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := be.Delete(ctx, ref); err != nil {
+	if change == "missing at scheduled tick" {
+		clock = start.Add(time.Minute)
+		if _, samples, err := collector.tickWithUsage(ctx, true, nil); err != nil || len(samples) != 0 {
+			t.Fatalf("missing credential supplied evidence: samples=%d err=%v", len(samples), err)
+		}
+	} else if _, err := app.projectQuotaSnapshot(ctx, nil, collector); err != nil {
 		t.Fatal(err)
 	}
-	clock = start.Add(time.Minute)
-	if _, samples, err := collector.tickWithUsage(ctx, true, nil); err != nil || len(samples) != 0 {
-		t.Fatalf("missing credential supplied evidence: samples=%d err=%v", len(samples), err)
+	if change == "removed account" {
+		if err := os.Rename(backup, path); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := be.Set(ctx, ref, original); err != nil {
 		t.Fatal(err)

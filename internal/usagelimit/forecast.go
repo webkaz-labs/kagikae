@@ -25,8 +25,9 @@ type Forecast struct {
 }
 
 const (
-	forecastSpan   = 20 * time.Minute
-	forecastMaxAge = 15 * time.Minute
+	forecastSpan = 20 * time.Minute
+	// ForecastMaxAge bounds use of a response as current forecast evidence.
+	ForecastMaxAge = 15 * time.Minute
 )
 
 // Estimate uses the nearest endpoint at least twenty minutes before the last
@@ -45,7 +46,7 @@ func Estimate(samples []Sample, now time.Time) Forecast {
 		f.State = constants.ForecastClockReversed
 		return f
 	}
-	if now.Sub(last.At) >= forecastMaxAge {
+	if now.Sub(last.At) >= ForecastMaxAge {
 		f.State = constants.ForecastStale
 		return f
 	}

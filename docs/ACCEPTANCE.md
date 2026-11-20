@@ -564,7 +564,20 @@ original modification time followed the new active account. A separate pipe
 probe timed out an unanswered read, rejected a regular file and verified that
 a subsequent exec did not inherit the descriptor. These are isolated transport
 and projection results. The application runner and native Apply integration
-remain open.
+were outside that fixture.
+
+A Japanese AppKit window used overlays on `cb56d06` to drive shared Apply
+against the CLI in a synthetic home. The fixture appended an unrelated line
+after Apply and before the replacement watch's first read. The local-only
+watch displayed the original reading on the outgoing row and marked the
+incoming row active. The isolated window closed. A reused fixture had also
+displayed an earlier cached reading on the incoming row. The repeat used a
+fresh cache to isolate the switch.
+
+An isolated macOS transport probe verified the kernel-reported direct-child
+PID on an accepted Unix connection and the parent PID on the connecting
+side. This supports testing a peer-verified handoff. It does not establish
+that the app's pipe transport verifies the connecting process.
 
 ### Local activity-model and material trials
 

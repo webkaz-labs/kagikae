@@ -758,8 +758,8 @@ to its disclosure. From the list with those actions closed, Escape returns
 to the session card. **Back to Tool** also returns to the session card.
 Live Claude reads are unavailable in this prototype.
 **Claude saved work records** projects fictional Claude JSONL into the timeline.
-The **Subagents** disclosure opens fictional sibling and nested activity
-examples, with a separate timeline and parent trail for each child.
+The **Subagents** disclosure opens the sibling and nested activity from
+those fictional records. Each verified child has its own timeline and parent trail.
 The example distinguishes a recorded tool response from a verified exit code
 and can use the same manual Apple task-label helper.
 
@@ -808,7 +808,7 @@ startup and its existing session observers are separate.
 実際の Claude セッションの取得は未接続です。
 「Claudeの保存作業記録」では、架空の Claude JSONL から操作を表示します。ツールの応答が
 記録されたことと、終了コードが確認できたことを区別します。作業名には同じ Apple ヘルパーを使えます。
-「サブエージェント」を開くと、並行・入れ子の架空の作業が表示されます。
+「サブエージェント」を開くと、架空の記録から照合できた兄弟や入れ子の作業が表示されます。
 子ごとの操作と、親からたどった名前を確認できます。
 
 別途ビルドした Apple ヘルパーの絶対パスを --summary-helper で指定すると、手動の

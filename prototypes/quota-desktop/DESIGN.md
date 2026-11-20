@@ -780,7 +780,8 @@ complete, bounded transcripts supplied by the caller. It checks each link
 against the spawner's launch and the child messages' session UUID, actor
 identifier, launch directory and sidechain marker. API trace records do not
 contribute tool events. For a nested fixture, the caller supplies the sibling
-transcripts in the same scope. A competing grandchild claim from the main
+transcripts in the same scope. The saved-work preview projects both sibling
+branches from their supplied records. A competing grandchild claim from the main
 transcript or a sibling with a verified launch suppresses the grandchild.
 A supplied sibling whose root launch claim or transcript cannot be verified
 also leaves the grandchild unresolved. The independently verified direct child

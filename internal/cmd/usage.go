@@ -237,6 +237,10 @@ func (app *App) accountUsages(ctx context.Context, captured []account.Account, s
 // caller owns the loaded cache; this path neither probes nor persists it.
 func (app *App) cachedAccountUsages(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners) map[toolAccount]usageView {
 	views := app.localAccountUsages(ctx, captured, st, now, cache, owners)
+	return replayCachedUsage(views, captured, now, cache)
+}
+
+func replayCachedUsage(views map[toolAccount]usageView, captured []account.Account, now time.Time, cache *usageCache) map[toolAccount]usageView {
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
 		if _, ok := views[key]; ok {
@@ -323,79 +327,124 @@ func sameUsageWindows(left, right []usagelimit.Window) bool {
 // sharedUsageOwners remembers the last attributed record per shared home
 // for the lifetime of a watch that tracks local ownership.
 type sharedUsageOwners struct {
-	homes     map[sharedUsageHome]sharedUsageOwner
-	localOnly bool
+	homes        map[sharedUsageHome]sharedUsageOwner
+	matchRecords bool
 }
 
 // localAccountUsages applies the listing's ownership, veto and reset rules to
 // the caller's working cache without provider requests or persistence.
 func (app *App) localAccountUsages(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners) map[toolAccount]usageView {
-	homes := app.usageHomes(captured, st)
-	local := map[toolAccount]usageView{}
-	var nextOwners map[sharedUsageHome]sharedUsageOwner
+	projection := newLocalUsageProjection(cache, owners)
+	app.resolveLocalUsage(ctx, captured, st, &projection, nil)
+	return projection.views(now)
+}
+
+type localUsageProjection struct {
+	cache      *usageCache
+	owners     *sharedUsageOwners
+	nextOwners map[sharedUsageHome]sharedUsageOwner
+	newest     map[toolAccount]usagelimit.Reading
+}
+
+func newLocalUsageProjection(cache *usageCache, owners *sharedUsageOwners) localUsageProjection {
+	p := localUsageProjection{cache: cache, owners: owners, newest: map[toolAccount]usagelimit.Reading{}}
 	if owners != nil {
-		nextOwners = make(map[sharedUsageHome]sharedUsageOwner, len(owners.homes))
+		p.nextOwners = make(map[sharedUsageHome]sharedUsageOwner, len(owners.homes))
 	}
-	// Homes are visited in no particular order; keep the newest file per account.
-	newest := map[toolAccount]usagelimit.Reading{}
+	return p
+}
+
+func (p *localUsageProjection) tracksRecord(home sharedUsageHome) bool {
+	return p.owners != nil && p.owners.matchRecords && home.tool == constants.ToolCodex
+}
+
+func (p *localUsageProjection) previousOwner(home sharedUsageHome, pathOwned bool) sharedUsageOwner {
+	if p.owners == nil || pathOwned {
+		return sharedUsageOwner{}
+	}
+	previous := p.owners.homes[home]
+	if previous.account != "" && !p.tracksRecord(home) {
+		// A concurrent listing may have cached this version under the new selection.
+		p.cache.forgetOtherOwners(toolAccount{home.tool, previous.account}, previous.file, previous.modTime)
+	}
+	return previous
+}
+
+func (p *localUsageProjection) assign(ctx context.Context, keys *credentialKeys, ad adapter.Adapter, sharedHome sharedUsageHome, home usageHome, previous sharedUsageOwner, reading usagelimit.Reading, creator *adapter.ResidentAccount, readable bool) {
+	matchRecords := p.tracksRecord(sharedHome)
+	if previous.account != "" {
+		if matchRecords {
+			previous.ambiguousVersion = previous.ambiguousVersion || previous.versionCollision(reading)
+			previous.excluded = previous.excludeCachedCopies(p.cache, sharedHome.tool, reading)
+		}
+		p.nextOwners[sharedHome] = previous
+	}
+	if !readable {
+		return
+	}
+	accountName := home.accountForReading(reading, previous, p.cache)
+	if accountName == "" {
+		return
+	}
+	key := toolAccount{sharedHome.tool, accountName}
+	if keys.vetoes(ctx, ad, key, creator) {
+		p.cache.forget(key, reading)
+		return
+	}
+	if p.owners != nil && !home.pathOwned {
+		next := sharedUsageOwner{file: reading.Path, account: accountName, modTime: reading.ModTime}
+		if matchRecords {
+			next.record, next.excluded = reading.Record, previous.excluded
+			next.windows = usagelimit.Normalize(reading.Windows)
+			next.ambiguousVersion = previous.sameVersion(reading) && previous.ambiguousVersion
+		}
+		p.nextOwners[sharedHome] = next
+	}
+	if prev, exists := p.newest[key]; !exists || reading.ModTime.After(prev.ModTime) {
+		p.newest[key] = reading
+	}
+}
+
+// resolveLocalUsage gives both projections the same bounded file observation.
+func (app *App) resolveLocalUsage(ctx context.Context, captured []account.Account, st *state.State, display, saved *localUsageProjection) {
+	homes := app.usageHomes(captured, st)
 	keys := &credentialKeys{app: app, captured: captured}
 	for tool, candidates := range homes {
-		matchRecords := owners != nil && owners.localOnly && tool == constants.ToolCodex
 		ad, reader, ok := localUsageReader(tool)
 		if !ok {
 			continue
 		}
 		for _, home := range candidates {
-			var previous sharedUsageOwner
 			sharedHome := sharedUsageHome{tool, home.path}
-			if owners != nil && !home.pathOwned {
-				previous = owners.homes[sharedHome]
-				if previous.account != "" && !matchRecords {
-					// A concurrent listing may have cached this version under the new selection.
-					cache.forgetOtherOwners(toolAccount{tool, previous.account}, previous.file, previous.modTime)
-				}
+			previous := display.previousOwner(sharedHome, home.pathOwned)
+			var savedPrevious sharedUsageOwner
+			if saved != nil {
+				savedPrevious = saved.previousOwner(sharedHome, home.pathOwned)
 			}
 			reading, creator, ok := readLocalUsage(reader, home.path, func(reading usagelimit.Reading) bool {
-				return !home.pathOwned && home.accountForReading(reading, previous, cache) != ""
+				return !home.pathOwned && (home.accountForReading(reading, previous, display.cache) != "" ||
+					(saved != nil && home.accountForReading(reading, savedPrevious, saved.cache) != ""))
 			})
-			if previous.account != "" {
-				if matchRecords {
-					previous.ambiguousVersion = previous.ambiguousVersion || previous.versionCollision(reading)
-					previous.excluded = previous.excludeCachedCopies(cache, tool, reading)
-				}
-				nextOwners[sharedHome] = previous
+			display.assign(ctx, keys, ad, sharedHome, home, previous, reading, creator, ok)
+			if saved != nil {
+				saved.assign(ctx, keys, ad, sharedHome, home, savedPrevious, reading, creator, ok)
 			}
-			if !ok {
-				continue
-			}
-			accountName := home.accountForReading(reading, previous, cache)
-			if accountName == "" {
-				continue
-			}
-			key := toolAccount{tool, accountName}
-			if keys.vetoes(ctx, ad, key, creator) {
-				cache.forget(key, reading)
-				continue
-			}
-			if owners != nil && !home.pathOwned {
-				next := sharedUsageOwner{file: reading.Path, account: accountName, modTime: reading.ModTime}
-				if matchRecords {
-					next.record, next.excluded = reading.Record, previous.excluded
-					next.windows = usagelimit.Normalize(reading.Windows)
-					next.ambiguousVersion = previous.sameVersion(reading) && previous.ambiguousVersion
-				}
-				nextOwners[sharedHome] = next
-			}
-			if prev, exists := newest[key]; exists && !reading.ModTime.After(prev.ModTime) {
-				continue
-			}
-			newest[key] = reading
 		}
 	}
-	if owners != nil {
-		owners.homes = nextOwners
+}
+
+func (p *localUsageProjection) views(now time.Time) map[toolAccount]usageView {
+	local := make(map[toolAccount]usageView, len(p.newest))
+	p.complete(now, local)
+	return local
+}
+
+func (p *localUsageProjection) complete(now time.Time, local map[toolAccount]usageView) {
+	if p.owners != nil {
+		p.owners.homes = p.nextOwners
 	}
-	for key, reading := range newest {
+	cache := p.cache
+	for key, reading := range p.newest {
 		fresh := usagelimit.Fresh(reading.Windows, now)
 		if len(fresh) == 0 {
 			// The tool rewrote the file and every window in it has reset.
@@ -407,7 +456,7 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 				len(usagelimit.Fresh(prev.Windows, now)) > 0 {
 				continue
 			}
-		} else {
+		} else if local != nil {
 			recordedAt := reading.RecordedAt
 			if recordedAt.After(now) {
 				recordedAt = time.Time{}
@@ -427,7 +476,6 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 		}
 		cache.upsert(entry)
 	}
-	return local
 }
 
 // localUsageEntry is the cache's memory of a local file's reading for key.

@@ -56,15 +56,16 @@ type quotaSeries struct {
 	windows       map[quotaWindowKey][]usagelimit.Sample
 }
 type quotaCollector struct {
-	app          *App
-	history      []quotaHistorySample
-	canSeed      map[toolAccount]bool
-	series       map[toolAccount]*quotaSeries
-	attempts     map[toolAccount]time.Time
-	lastTick     time.Time
-	scheduleFrom time.Time
-	owners       *sharedUsageOwners
-	retained     map[toolAccount]quotaSampledRow
+	app           *App
+	history       []quotaHistorySample
+	canSeed       map[toolAccount]bool
+	series        map[toolAccount]*quotaSeries
+	attempts      map[toolAccount]time.Time
+	lastTick      time.Time
+	scheduleFrom  time.Time
+	owners        *sharedUsageOwners
+	displayOwners sharedUsageOwners
+	retained      map[toolAccount]quotaSampledRow
 }
 
 type quotaSampledRow struct {
@@ -126,7 +127,12 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	fallback := map[toolAccount]usageView{}
 	if includeLocalUsage {
 		report.Phase = constants.QuotaPhaseComplete
-		fallback = c.app.cachedAccountUsages(ctx, captured, st, now, &cache, c.owners)
+		if c.owners == nil {
+			fallback = c.app.cachedAccountUsages(ctx, captured, st, now, &cache, nil)
+		} else {
+			displayCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
+			fallback = c.projectLocalUsage(ctx, captured, st, now, &displayCache, &cache)
+		}
 		for _, entry := range remoteCache.Entries {
 			if quotaRemoteCacheCurrent(entry, now) {
 				// A current remote record must survive a local display projection,
@@ -339,9 +345,18 @@ func newQuotaAccount(acc account.Account, st *state.State, selection string) quo
 
 func (app *App) localQuotaSnapshot(ctx context.Context, owners *sharedUsageOwners) (quotaSnapshot, error) {
 	if owners != nil {
-		owners.localOnly = true
+		owners.matchRecords = true
 	}
 	return app.projectQuotaSnapshot(ctx, owners, nil)
+}
+
+func (c *quotaCollector) projectLocalUsage(ctx context.Context, captured []account.Account, st *state.State, now time.Time, displayCache, savedCache *usageCache) map[toolAccount]usageView {
+	c.displayOwners.matchRecords = true
+	display := newLocalUsageProjection(displayCache, &c.displayOwners)
+	saved := newLocalUsageProjection(savedCache, c.owners)
+	c.app.resolveLocalUsage(ctx, captured, st, &display, &saved)
+	saved.complete(now, nil)
+	return replayCachedUsage(display.views(now), captured, now, displayCache)
 }
 
 func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwners, collector *quotaCollector) (quotaSnapshot, error) {
@@ -363,7 +378,15 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 			credentials = app.credentialStates(ctx, be, captured)
 		}
 	}
-	views := app.cachedAccountUsages(ctx, captured, st, now, &cache, owners)
+	var views map[toolAccount]usageView
+	if collector != nil && owners != nil {
+		// Advance the saved-cache ownership on refresh as on a scheduled tick.
+		// This copy is temporary. The display also uses an independent owner map.
+		savedCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
+		views = collector.projectLocalUsage(ctx, captured, st, now, &cache, &savedCache)
+	} else {
+		views = app.cachedAccountUsages(ctx, captured, st, now, &cache, owners)
+	}
 	report.Phase = constants.QuotaPhaseComplete
 	report.ObservedAt = app.Now().UTC()
 	next := map[toolAccount]quotaSampledRow{}

@@ -1263,7 +1263,7 @@ func TestQuotaRefreshIgnoresSharedFileCachedUnderAnotherAccount(t *testing.T) {
 	}
 }
 
-func TestQuotaProviderWatchKeepsExistingLocalCacheAssignment(t *testing.T) {
+func TestQuotaProviderWatchKeepsCodexDisplayAndCacheAssignments(t *testing.T) {
 	chdirTemp(t)
 	app := testApp(t, nil)
 	_, st := seedVetoCodex(t, app, vetoMainID, vetoMainID)
@@ -1282,13 +1282,40 @@ func TestQuotaProviderWatchKeepsExistingLocalCacheAssignment(t *testing.T) {
 	})}
 	collector := newQuotaCollector(app)
 	collector.owners = new(sharedUsageOwners)
-	tick := func() {
+	checkDisplay := func(report quotaSnapshot, active string) {
 		t.Helper()
-		if _, _, err := collector.tickWithUsage(t.Context(), true, nil); err != nil {
-			t.Fatal(err)
+		if len(report.Accounts) != 2 {
+			t.Fatalf("account rows = %d, want 2", len(report.Accounts))
+		}
+		for _, row := range report.Accounts {
+			if row.Active == nil || *row.Active != (row.Account == active) || len(row.Forecasts) != 0 {
+				t.Errorf("unexpected account state during %s: %+v", report.Phase, row)
+			}
+			if row.Account == "main" {
+				if row.Usage == nil || row.Usage.Source != constants.UsageSourceLocal ||
+					usagelimit.Format(row.Usage.Windows) != "5h 42% · 7d 7%" {
+					t.Errorf("main usage during %s = %+v", report.Phase, row.Usage)
+				}
+			} else if row.Usage != nil {
+				t.Errorf("unexpected %s usage during %s: %+v", row.Account, report.Phase, row.Usage)
+			}
 		}
 	}
-	tick()
+	tick := func(active string, baseline func(quotaSnapshot) error) {
+		t.Helper()
+		report, samples, err := collector.tickWithUsage(t.Context(), true, baseline)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(samples) != 0 {
+			t.Fatalf("local display supplied forecast samples: %+v", samples)
+		}
+		checkDisplay(report, active)
+	}
+	tick("main", func(report quotaSnapshot) error {
+		checkDisplay(report, "main")
+		return nil
+	})
 	st.Active[constants.ToolCodex] = "side"
 	if err := state.Save(app.Paths.StateFile(), st); err != nil {
 		t.Fatal(err)
@@ -1298,7 +1325,22 @@ func TestQuotaProviderWatchKeepsExistingLocalCacheAssignment(t *testing.T) {
 	if err := os.Chtimes(path, appended, appended); err != nil {
 		t.Fatal(err)
 	}
-	tick()
+	const history = "history stays untouched on refresh"
+	writeFile(t, app.quotaHistoryFile(), history)
+	refresh := func() {
+		t.Helper()
+		cache := readFile(t, app.Paths.UsageCacheFile())
+		report, err := app.projectQuotaSnapshot(t.Context(), collector.owners, collector)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkDisplay(report, "side")
+		if readFile(t, app.Paths.UsageCacheFile()) != cache || readFile(t, app.quotaHistoryFile()) != history {
+			t.Fatal("refresh changed the cache or history")
+		}
+	}
+	refresh()
+	tick("side", nil)
 	cache, readable := loadUsageCache(app.Paths.UsageCacheFile())
 	if !readable {
 		t.Fatal("provider watch wrote an unreadable usage cache")
@@ -1307,6 +1349,7 @@ func TestQuotaProviderWatchKeepsExistingLocalCacheAssignment(t *testing.T) {
 	if !ok || entry.SourcePath != path || entry.ModTimeUnix != appended.UnixNano() {
 		t.Fatal("provider watch did not preserve its existing local cache assignment")
 	}
+	refresh()
 }
 
 func TestQuotaProjectionScopeBreakPreventsHistoryReseed(t *testing.T) {

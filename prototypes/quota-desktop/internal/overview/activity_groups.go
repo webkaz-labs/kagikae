@@ -16,6 +16,14 @@ func (g activitySessionGroup) hasInputRequest() bool {
 		slices.ContainsFunc(g.children, activitySessionGroup.hasInputRequest)
 }
 
+func (g activitySessionGroup) sharesPartialCoverage() bool {
+	rows := g.projection.Rows
+	return g.projection.Availability == activity.Partial && len(rows) > 1 &&
+		projectedCoverage(rows[len(rows)-1]) &&
+		!slices.ContainsFunc(rows[:len(rows)-1], func(row activity.Row) bool { return row.Kind == activity.Gap }) &&
+		!slices.ContainsFunc(g.children, func(child activitySessionGroup) bool { return !child.sharesPartialCoverage() })
+}
+
 func groupActivitySessions(projections []activity.Projection) ([]activitySessionGroup, bool) {
 	byRef := make(map[activity.SessionRef]int, len(projections))
 	for i, p := range projections {

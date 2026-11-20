@@ -449,7 +449,8 @@ func TestClaudeSavedChildPairsLatestOutcomeWithItsTime(t *testing.T) {
 	}
 	earlierFailure := failure
 	earlierFailure.ObservedAt = failure.ObservedAt.Add(-time.Minute)
-	child.Rows = []activity.Row{earlierFailure, failure, latest, {Kind: activity.Gap, ObservedAt: latest.ObservedAt.Add(time.Minute)}}
+	gap := activity.Event{ID: "recorded-gap", Kind: activity.Gap, Label: "partial_coverage", ObservedAt: latest.ObservedAt.Add(time.Minute)}
+	child.Rows = []activity.Row{earlierFailure, failure, latest, {Kind: gap.Kind, Label: gap.Label, ObservedAt: gap.ObservedAt, Events: []activity.Event{gap}}}
 	tt := ui.NewTester(a.View, 450, 620)
 	if err := tt.Click("サブエージェント（2件）"); err != nil {
 		t.Fatal(err)
@@ -462,6 +463,89 @@ func TestClaudeSavedChildPairsLatestOutcomeWithItsTime(t *testing.T) {
 		t.Fatal("child timestamp and outcome were not tied to the latest record, or prior warnings were lost", node, tt.Texts())
 	}
 	writeTestPNG(t, os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR"), "claude-child-outcome-and-warnings-ja", tt.Image())
+}
+
+func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
+	const (
+		children = "サブエージェント（2件）"
+		shared   = "子の記録は一部"
+		gap      = "観測に欠落"
+		failure  = "実行失敗 1 件"
+		pending  = "終了未観測"
+	)
+	for _, tc := range []struct {
+		name              string
+		leafAvailability  activity.Availability
+		recordedGap       bool
+		wantSignal        string
+		wantIndividualGap int
+	}{
+		{"all partial", activity.Partial, false, shared, 0},
+		{"recorded gap", activity.Partial, true, "", 2},
+		{"mixed coverage", activity.Available, false, "", 2},
+		{"unavailable history", activity.Unavailable, false, "", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := NewActivityPreview(true)
+			defer a.Close()
+			batches := claudeSavedFixtureBatches(claudeSavedExample(true), true)
+			for i := range batches {
+				batch := &batches[i]
+				switch batch.Session.Name {
+				case "境界値の確認":
+					batch.Events = slices.Insert(batch.Events, 0, activity.Event{
+						ID: "prior-failure", Kind: activity.Action, Operation: activity.Edit, Phase: activity.Finished,
+						Result: &activity.Result{ToolError: true}, ObservedAt: batch.ObservedAt,
+					})
+				case "入力例の確認":
+					batch.Availability = tc.leafAvailability
+					if tc.recordedGap {
+						batch.Events = append(batch.Events, activity.Event{
+							ID: "recorded-gap", Kind: activity.Gap, Label: "partial_coverage", ObservedAt: batch.ObservedAt,
+						})
+					}
+					if tc.leafAvailability == activity.Unavailable {
+						batch.Events = nil
+					}
+				}
+			}
+			a.setScenarioBatches("claude-saved", batches)
+			tt := ui.NewTesterWith(a.View, 360, 620, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
+			if err := tt.Click("side-project / 入力検証 / 操作を閉じる"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyTab)
+			if node, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || node.Expanded || node.Description != tc.wantSignal || !tt.Focused(children) {
+				t.Fatalf("collapsed subagent disclosure: %+v, want keyboard focus and description %q", node, tc.wantSignal)
+			}
+			if bounds, ok := tt.Find(shared); ok != (tc.wantSignal == shared) || ok && (bounds.X < 0 || bounds.X+bounds.W > 360) {
+				t.Fatalf("collapsed coverage label: bounds %+v, found %t, want %q", bounds, ok, tc.wantSignal)
+			}
+			baseline := strings.Join(tt.Texts(), "\n")
+			tt.Key(0, ui.KeyEnter)
+			if node, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || !node.Expanded || node.Description != tc.wantSignal {
+				t.Fatalf("expanded subagent disclosure: %+v, want description %q", node, tc.wantSignal)
+			}
+			visible := strings.Join(tt.Texts(), "\n")
+			if strings.Count(visible, shared) != strings.Count(tc.wantSignal, shared) || strings.Count(visible, gap)-strings.Count(baseline, gap) != tc.wantIndividualGap ||
+				strings.Count(visible, pending)-strings.Count(baseline, pending) != 1 || strings.Count(visible, failure)-strings.Count(baseline, failure) != 1 {
+				t.Fatalf("subagent status or coverage warning was repeated or lost: %v", tt.Texts())
+			}
+			for _, child := range []struct{ name, at, status, warnings string }{
+				{"仕様調査", "2026-11-17T05:32:05Z", "応答あり", gap},
+				{"境界値の確認", "2026-11-17T05:33:00Z", pending, failure + "・" + gap},
+			} {
+				at, err := time.Parse(time.RFC3339, child.at)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := "記録 " + at.Local().Format("15:04") + " · " + child.status + " · 時系列の操作を開閉 · " + child.warnings
+				if node, ok := tt.AccessByRole(ui.RoleDisclosure, child.name+" / 操作を開く"); !ok || node.Description != want {
+					t.Fatalf("%s disclosure: %+v, want description %q", child.name, node, want)
+				}
+			}
+		})
+	}
 }
 
 func TestActivityCompactBoundsAndRenders(t *testing.T) {

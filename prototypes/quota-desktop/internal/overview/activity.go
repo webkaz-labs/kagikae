@@ -149,12 +149,28 @@ func (a *ActivityPreview) summary(p activity.Projection) string {
 	if len(p.Rows) == 0 {
 		return a.text("No observed actions", "観測した操作はありません")
 	}
+	parts := a.activityWarnings(p, false)
+	if len(parts) > 0 {
+		latest := a.latestActivityRow(p)
+		if latest.Kind == activity.Action && latest.Phase != activity.Finished {
+			parts = append(parts, a.text("End not observed", "終了未観測"))
+		}
+		return strings.Join(parts, a.text(" · ", "・"))
+	}
+	return a.resultLabel(latestProjectedActivityRow(p))
+}
+
+func projectedCoverage(row activity.Row) bool {
+	return row.Kind == activity.Gap && row.Label == "partial_coverage" && len(row.Events) == 0
+}
+
+func (a *ActivityPreview) activityWarnings(p activity.Projection, sharedCoverage bool) []string {
 	input, failures, gaps := 0, 0, 0
 	for _, row := range p.Rows {
 		if row.Kind == activity.InputRequest {
 			input++
 		}
-		if row.Kind == activity.Gap {
+		if row.Kind == activity.Gap && !(sharedCoverage && projectedCoverage(row)) {
 			gaps++
 		}
 		if row.Result != nil && (row.Result.ToolError || (row.Result.ExitCode != nil && *row.Result.ExitCode != 0)) {
@@ -171,14 +187,7 @@ func (a *ActivityPreview) summary(p activity.Projection) string {
 	if gaps > 0 {
 		parts = append(parts, a.text("Observation gap", "観測に欠落"))
 	}
-	if len(parts) > 0 {
-		latest := a.latestActivityRow(p)
-		if latest.Kind == activity.Action && latest.Phase != activity.Finished {
-			parts = append(parts, a.text("End not observed", "終了未観測"))
-		}
-		return strings.Join(parts, a.text(" · ", "・"))
-	}
-	return a.resultLabel(latestProjectedActivityRow(p))
+	return parts
 }
 
 func (a *ActivityPreview) latestActivityRow(p activity.Projection) activity.Row {

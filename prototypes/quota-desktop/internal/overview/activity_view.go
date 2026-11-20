@@ -171,12 +171,14 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				}
 				if grouped {
 					for _, group := range groups {
-						a.activityGroupView(c, group, 0)
+						sharedCoverage := a.scenario == "claude-saved" && len(group.children) > 0 &&
+							!slices.ContainsFunc(group.children, func(child activitySessionGroup) bool { return !child.sharesPartialCoverage() })
+						a.activityGroupView(c, group, 0, sharedCoverage)
 					}
 					return
 				}
 				for _, projection := range a.projections {
-					a.sessionView(c, projection, false)
+					a.sessionView(c, projection, false, false)
 				}
 			})
 		})
@@ -223,8 +225,8 @@ func (a *ActivityPreview) examplesMenu(m *ui.Menu) {
 	}
 }
 
-func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySessionGroup, depth int) {
-	a.sessionView(c, group.projection, depth > 0)
+func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySessionGroup, depth int, sharedCoverage bool) {
+	a.sessionView(c, group.projection, depth > 0, sharedCoverage)
 	if len(group.children) == 0 {
 		return
 	}
@@ -247,7 +249,16 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 		if !open && slices.ContainsFunc(group.children, activitySessionGroup.hasInputRequest) {
 			signal = a.resultLabel(activity.Row{Kind: activity.InputRequest})
 		}
-		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(label).Description(signal).
+		coverage := ""
+		hints := []string{}
+		if depth == 0 && sharedCoverage {
+			coverage = a.text("Partial child records", "子の記録は一部")
+			hints = append(hints, coverage)
+		}
+		if signal != "" {
+			hints = append(hints, signal)
+		}
+		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(label).Description(strings.Join(hints, " · ")).
 			FillWidth().Justify(ui.Start).Padding(4, 5).FocusBind(&a.focusTarget, key).
 			OnClick(func() {
 				a.subagentsOpen[ref] = !open
@@ -259,21 +270,26 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 			if open {
 				angle = -90
 			}
-			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
-			ui.Text(c, heading).FontSize(t.Rem(.75)).AccessHidden(true)
-			if signal != "" {
-				color := t.Warning
-				if c.Preferences().HighContrast {
-					color = t.Text
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(5).Children(func() {
+				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
+				ui.Text(c, heading).FontSize(t.Rem(.75)).AccessHidden(true)
+				if coverage != "" {
+					ui.Text(c, coverage).FontSize(t.Rem(.7)).TextColor(t.TextMuted).AccessHidden(true)
 				}
-				ui.Text(c, signal).FontSize(t.Rem(.7)).TextColor(color).AccessHidden(true)
-			}
+				if signal != "" {
+					color := t.Warning
+					if c.Preferences().HighContrast {
+						color = t.Text
+					}
+					ui.Text(c, signal).FontSize(t.Rem(.7)).TextColor(color).AccessHidden(true)
+				}
+			})
 		})
 		if !open {
 			return
 		}
 		for _, child := range group.children {
-			a.activityGroupView(c, child, depth+1)
+			a.activityGroupView(c, child, depth+1, sharedCoverage)
 		}
 	})
 }
@@ -285,7 +301,7 @@ func (a *ActivityPreview) activitySessionName(session activity.Session, child bo
 	return session.Name
 }
 
-func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, child bool) {
+func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, child, sharedCoverage bool) {
 	if a.current != nil {
 		a.currentSessionView(c, p)
 		return
@@ -309,7 +325,10 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 				size, level = t.Rem(.85), 3
 				source += a.text(" · Fictional", "・架空")
 			}
-			ui.Text(c, name).Bold().Grow(1).MinWidth(0).SingleLine().Tooltip(name).FontSize(size).Role(ui.RoleHeading).Level(level)
+			title := ui.Text(c, name).Bold().Grow(1).MinWidth(0).Tooltip(name).FontSize(size).Role(ui.RoleHeading).Level(level)
+			if child || a.scenario != "claude-saved" {
+				title.SingleLine()
+			}
 			if a.scenario != codexMetadataScenario {
 				ui.Text(c, source).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
 			}
@@ -331,7 +350,7 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 			})
 			return
 		}
-		summary := a.summary(p)
+		compactChild := child && a.scenario == "claude-saved" && len(p.Rows) > 0
 		color := t.TextMuted
 		for _, row := range p.Rows {
 			if row.Kind == activity.InputRequest || row.Kind == activity.Gap {
@@ -347,14 +366,16 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 		if c.Preferences().HighContrast {
 			color = t.Text
 		}
-		compactChild := child && a.scenario == "claude-saved" && len(p.Rows) > 0
-		if !compactChild && child && len(p.Rows) > 0 && a.resultLabel(last) != summary {
-			ui.Row(c).Wrap().Gap(6).Children(func() {
-				ui.Text(c, a.resultLabel(last)).FontSize(t.Rem(.8)).Role(ui.RoleStatus)
-				ui.Text(c, summary).FontSize(t.Rem(.75)).TextColor(color).Role(ui.RoleStatus)
-			})
-		} else if !compactChild {
-			ui.Text(c, summary).FontSize(t.Rem(.8)).TextColor(color).Role(ui.RoleStatus)
+		if !compactChild {
+			summary := a.summary(p)
+			if child && len(p.Rows) > 0 && a.resultLabel(last) != summary {
+				ui.Row(c).Wrap().Gap(6).Children(func() {
+					ui.Text(c, a.resultLabel(last)).FontSize(t.Rem(.8)).Role(ui.RoleStatus)
+					ui.Text(c, summary).FontSize(t.Rem(.75)).TextColor(color).Role(ui.RoleStatus)
+				})
+			} else {
+				ui.Text(c, summary).FontSize(t.Rem(.8)).TextColor(color).Role(ui.RoleStatus)
+			}
 		}
 		if len(p.Rows) == 0 {
 			if child {
@@ -372,9 +393,13 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 		if compactChild {
 			display = a.resultLabel(last)
 			description = timestamp + " · " + display + " · " + description
-			if summary != display {
-				warning = summary
-				description += " · " + warning
+			warnings := slices.DeleteFunc(a.activityWarnings(p, sharedCoverage), func(part string) bool { return part == display })
+			warning = strings.Join(warnings, a.text(" · ", "・"))
+			if sharedCoverage {
+				warnings = append(warnings, a.text("Observation gap", "観測に欠落"))
+			}
+			if len(warnings) != 0 {
+				description += " · " + strings.Join(warnings, a.text(" · ", "・"))
 			}
 		} else {
 			display = a.rowLabel(last)
@@ -400,7 +425,10 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 					ui.Text(c, label).FontSize(t.Rem(.74)).Grow(1)
 				} else {
 					ui.Text(c, timestamp).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
-					ui.Text(c, display).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(display)
+					status := ui.Text(c, display).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).Tooltip(display)
+					if !compactChild {
+						status.SingleLine()
+					}
 				}
 				ui.Text(c, a.text(fmt.Sprintf("%d rows", len(p.Rows)), fmt.Sprintf("%d 件", len(p.Rows)))).FontSize(t.Rem(.68)).TextColor(t.TextMuted)
 			})

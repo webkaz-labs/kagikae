@@ -101,6 +101,39 @@ func TestLocalUsageReadsTheStableFile(t *testing.T) {
 	}
 }
 
+func TestLocalUsageDiscardsReplacedFile(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, usageExactFile)
+	replacement := path + ".next"
+	modTime := time.Unix(1700000000, 0)
+	for _, fixture := range []struct{ path, content string }{
+		{path, `{"fiveHour":{"usedPercent":16}}`},
+		{replacement, `{"fiveHour":{"usedPercent":72}}`},
+	} {
+		if err := os.WriteFile(fixture.path, []byte(fixture.content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(fixture.path, modTime, modTime); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := os.Rename(replacement, path); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := readUsageExact(f); ok {
+		t.Fatalf("combined retired bytes with the current path: %+v", got)
+	}
+	reading, ok := (Claude{}).LocalUsage(home)
+	if !ok || reading.Path != path || !reading.ModTime.Equal(modTime) || usagelimit.Format(reading.Windows) != "5h 72%" {
+		t.Fatalf("fresh read did not use the replaced record: %+v, ok=%v", reading, ok)
+	}
+}
+
 func TestLocalUsageRequiresAnExplicitPercentage(t *testing.T) {
 	for _, fields := range []string{`"resetsAt":1800000000`, `"usedPercent":null`, `"usedPercent":-1`, `"usedPercent":101`, `"usedPercent":1e309`, `"usedPercent":"0"`} {
 		windows, ok := parseUsageExact([]byte(`{"fiveHour":{` + fields + `},"sevenDay":{"usedPercent":0}}`))

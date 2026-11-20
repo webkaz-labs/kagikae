@@ -1589,6 +1589,10 @@ each tool's local record lives and how its adapter parses reset times.
 The shapes are what the parsers accept. They are not a claim that every
 installed build was re-measured.
 
+For Claude, the local read checks that the stable path still names the opened
+file with the same size and modification time. A replacement or detected
+change during the read supplies no local windows for that lookup.
+
 Both tools' local and provider inputs require an explicit numeric used
 percentage from 0 through 100 for each window, including zero. The decoders
 validate each percentage separately so a malformed value leaves other valid

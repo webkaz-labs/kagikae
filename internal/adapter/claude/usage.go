@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -104,7 +105,21 @@ func (Claude) UsageHome(env adapter.Env) string { return configDir(env) }
 
 func (Claude) LocalUsage(home string) (usagelimit.Reading, bool) {
 	path := filepath.Join(home, usageExactFile)
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
+	if err != nil {
+		return usagelimit.Reading{}, false
+	}
+	defer f.Close()
+	return readUsageExact(f)
+}
+
+func readUsageExact(f *os.File) (usagelimit.Reading, bool) {
+	before, err := f.Stat()
+	if err != nil {
+		return usagelimit.Reading{}, false
+	}
+	path := f.Name()
+	data, err := io.ReadAll(f)
 	if err != nil {
 		return usagelimit.Reading{}, false
 	}
@@ -113,10 +128,10 @@ func (Claude) LocalUsage(home string) (usagelimit.Reading, bool) {
 		return usagelimit.Reading{}, false
 	}
 	info, err := os.Stat(path)
-	if err != nil {
+	if err != nil || !os.SameFile(before, info) || before.Size() != info.Size() || !before.ModTime().Equal(info.ModTime()) {
 		return usagelimit.Reading{}, false
 	}
-	return usagelimit.Reading{Path: path, ModTime: info.ModTime(), Windows: windows}, true
+	return usagelimit.Reading{Path: path, ModTime: before.ModTime(), Windows: windows}, true
 }
 
 func parseUsageExact(data []byte) ([]usagelimit.Window, bool) {

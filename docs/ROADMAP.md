@@ -468,6 +468,12 @@ result must not establish a running session's login. Verify the installed versio
 configuration-root scope, current-task coverage and service/configuration side
 effects in isolation before activating a live source. Discard names and content;
 keep only bounded, validated session metadata with explicit provenance.
+The documented JSON fields include an optional session `name`. The Agent View
+[row summary](https://code.claude.com/docs/en/agent-view#row-summaries) is a
+separate display feature outside the documented JSON fields. Herdr exposes an
+[optional terminal title](https://herdr.dev/tui/docs/socket-api/#agent-state-reporting)
+as display metadata. A future work-label trial needs an explicit source and
+field scope for either label. Keep both out of identity and status matching.
 The dated [Claude session-list source preflight](ACCEPTANCE.md#claude-session-list-source-preflight-2026-11-18)
 records installed help, static migration, cleanup and socket paths, and the
 confinement helper's pre-main abort. The native prototype projects fictional

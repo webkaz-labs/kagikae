@@ -326,6 +326,17 @@ weekly meter. Agent Desktop v1.3.1 captured the identified window. Its window
 accessibility and focus checks returned `ACTION_NOT_SUPPORTED`. Account detail
 input was unverified. The fixture app quit normally, and its watch child exited.
 
+On 2026-11-20, candidate `ff73c44` used the built `kae` with a disposable HOME
+and file backend. Claude's fixture windows entered through `kae statusline
+claude`. Codex's fixture windows came from supplied rollout records. Both
+`kae ls account --cached-only --json` and `kae quota watch --local-only --json`
+returned the expected five-hour and weekly readings for shared and isolated
+homes of both tools. The reads preserved the input files, usage cache and
+quota history. The Japanese normal window started that same `kae` as its local
+watch child and displayed four accounts, with Claude's five-hour window and
+Codex's weekly window reached. The app and child exited after a normal quit.
+Account detail input and live-provider readings were unverified.
+
 On 2026-11-20, `kae quota history --json` built from `dbc002b` was used to
 assess whether the existing machine history could validate the forecast.
 The read-only aggregation grouped samples by tool, account, window duration

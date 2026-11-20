@@ -760,7 +760,7 @@ Live Claude reads are unavailable in this prototype.
 **Claude saved work records** projects fictional Claude JSONL into the timeline.
 The **Subagents** disclosure opens the sibling and nested activity from
 those fictional records. Each verified child has its own timeline and parent trail.
-When the child records all have partial coverage, the disclosure shows it once.
+A default partial-coverage note shared by all descendants appears once on the disclosure.
 Individual outcomes and warnings stay with each child.
 The example distinguishes a recorded tool response from a verified exit code
 and can use the same manual Apple task-label helper.
@@ -812,7 +812,8 @@ startup and its existing session observers are separate.
 記録されたことと、終了コードが確認できたことを区別します。作業名には同じ Apple ヘルパーを使えます。
 「サブエージェント」を開くと、架空の記録から照合できた兄弟や入れ子の作業が表示されます。
 子ごとの操作と、親からたどった名前を確認できます。
-子の記録がすべて一部しかない場合は、見出しにまとめて表示します。個別の結果や警告は各カードで確認できます。
+すべての子孫に共通する記録範囲の注記は、見出しに一度だけ表示します。
+個別の結果や警告は各カードで確認できます。
 
 別途ビルドした Apple ヘルパーの絶対パスを --summary-helper で指定すると、手動の
 「AI 作業名」を利用できます。起動時や画像出力では生成しません。送る内容は選択した

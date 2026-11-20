@@ -544,6 +544,45 @@ func TestOverviewRedrawsWhenForecastExpires(t *testing.T) {
 	}
 }
 
+func TestOutlookRedrawsAtReachedWindowReset(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := &snapshot.Accounts[0]
+	reset := snapshot.ObservedAt.Add(30 * time.Second)
+	account.Usage.Windows[0].Used = 100
+	account.Usage.Windows[0].ResetsAt = reset
+	account.Forecasts = nil
+	account.Usage.Windows = append(account.Usage.Windows, Window{
+		ID: "seven_day", Minutes: 10080, Used: 100, ResetsAt: reset.AddDate(0, 0, 1),
+	})
+	a := testApp()
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	a.forecastOpen = true
+	initial := reset.Add(-20 * time.Second)
+	var tt *ui.Tester
+	var start time.Time
+	a.Now = func() time.Time {
+		if tt == nil {
+			return initial
+		}
+		return initial.Add(tt.Now().Sub(start))
+	}
+	tt = ui.NewTester(a.View, 450, 500)
+	start = tt.Now()
+	const short, week = "claude / main · 5h", "claude / main · 7d"
+	tt.Advance(19 * time.Second)
+	if !tt.HasText(short) || !tt.HasText(week) {
+		t.Fatal("a reached window disappeared before its reset")
+	}
+	tt.Advance(time.Second)
+	if tt.HasText(short) || !tt.HasText(week) {
+		t.Fatalf("reset should remove only its own reached window without a refresh: %v", tt.Texts())
+	}
+}
+
 func TestForecastSyntheticViews(t *testing.T) {
 	snapshot, err := decodeQuota(quotaAuthFixture(t, `,"credential":"expiring","relogin_by":"2026-11-18T00:00:00Z"`))
 	if err != nil {

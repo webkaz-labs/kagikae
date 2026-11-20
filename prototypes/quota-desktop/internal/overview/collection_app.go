@@ -222,12 +222,15 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		return delay
 	}
 	for _, row := range a.Accounts {
-		if !a.currentForecastSample(row, now) {
+		if row.Usage == nil {
 			continue
 		}
-		freshFor := forecastFreshness - now.Sub(row.Usage.Observation.At)
 		for _, w := range row.Usage.Windows {
+			if untilReset := w.ResetsAt.Sub(now); untilReset > 0 {
+				delay = min(delay, untilReset)
+			}
 			if eta := a.remainingForecast(row, w, now); eta > 0 {
+				freshFor := forecastFreshness - now.Sub(row.Usage.Observation.At)
 				delay = min(delay, freshFor, eta)
 			}
 		}

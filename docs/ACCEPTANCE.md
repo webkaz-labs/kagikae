@@ -518,7 +518,17 @@ through an open file descriptor.
 For a follow-up resume trial, the isolation control reached both fixture
 endpoints, refused unlisted TCP and Unix sockets and bound the fixture Unix
 socket. The Codex process exited with an operation-permission error before its
-listener was available. Warm and cold resume remain separate acceptance work.
+listener was available. The standard-input/output transport started Codex
+0.169.0 under the same isolation controls with a loopback model fixture and
+an empty credential store.
+
+On the same connection, `thread/resume` kept the rollout byte-for-byte.
+EOF stopped the first server. The thread was unloaded at the start of the
+second process. Resuming by ID preserved the same rollout path, device and inode
+and its exact byte prefix. Later turns extended that prefix and added their
+quota records. Both server processes exited successfully. This trial compared
+snapshots of one ordinary rollout. A cold resume of reverted history and
+writer-level tracing remain open.
 
 ### Local activity-model and material trials
 

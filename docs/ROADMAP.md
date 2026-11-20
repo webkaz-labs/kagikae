@@ -219,7 +219,9 @@ shows that a match at one retained line can survive a rewrite of earlier bytes.
 Verify the writer's lifecycle or a source-supplied generation signal across
 polls before treating that match as continuity evidence.
 The paginated revert trial supplies a separate rollout ID and a source-named
-prefix. Verify selection and append behavior for warm and cold resume before
+prefix. The confined standard-input/output trial compares unchanged prefixes
+across resume on the same connection and after restarting an ordinary thread.
+Verify cold resume of reverted history and the writer's operations before
 using that lineage in the collector.
 
 Saved-credential expiry visibility during collection follows the existing offline

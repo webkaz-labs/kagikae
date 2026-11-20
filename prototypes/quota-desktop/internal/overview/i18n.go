@@ -1,6 +1,8 @@
 package overview
 
 var messages = map[string][2]string{
+	"forecastSelected":        {"From outlook", "見通しで選択"},
+	"forecastSelectionLost":   {"Selected period has no current reading", "選んだ期間の現在の記録なし"},
 	"forecastOverview":        {"Quota outlook", "上限の見通し"},
 	"forecastEvents":          {"Limit events", "利用枠とリセットの一覧"},
 	"forecastOpenAccount":     {"Open account details", "アカウントの詳細を開く"},
@@ -175,7 +177,7 @@ var messages = map[string][2]string{
 	"isolatedGlobal":                     {"Isolated (global)", "独立して有効（全体）"},
 	"selectionUnknown":                   {"Global selection/mode unknown", "全体の選択とモードは不明"},
 	"forecast_insufficient_history":      {"Not enough observations", "観測がまだ不足しています"},
-	"forecast_reached":                   {"Observed limit; see reset time", "観測時は上限に到達。リセット時刻を確認してください"},
+	"forecast_reached":                   {"Reached at observation", "観測時に上限到達"},
 	"forecast_flat":                      {"Usage is flat; no numerical estimate", "使用率の変化がないため数値の予測はありません"},
 	"forecast_not_collecting":            {"No numerical estimate while collection is inactive", "計測していないため数値の予測は表示しません"},
 	"forecast_refreshing":                {"Refreshing readings; no numerical estimate", "記録を更新中のため数値の予測は表示しません"},

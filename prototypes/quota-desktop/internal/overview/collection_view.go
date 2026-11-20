@@ -46,6 +46,10 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 		periods = append(periods, period{window: w, eta: eta, rank: rank, selected: selected})
 	}
 	slices.SortStableFunc(periods, func(x, y period) int { return cmp.Compare(x.rank, y.rank) })
+	if fromOutlook && (len(periods) == 0 || !periods[0].selected) {
+		ui.Text(c, a.forecastDetail.windowLabel+" · "+a.text("forecastSelectionLost")).
+			FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+	}
 	for _, p := range periods {
 		w := p.window
 		card := ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1.5)).Background(t.Background).Radius(t.Radius)
@@ -62,7 +66,11 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 				used = a.text("previous") + used
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-				ui.Text(c, windowName(w)+" · "+used).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
+				heading := windowName(w) + " · " + used
+				if p.selected {
+					heading += " · " + a.text("forecastSelected")
+				}
+				ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
 				if row.QuotaState == "" || a.localQuotaOnly() {
 					return
 				}
@@ -88,7 +96,10 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 				reset = a.text(key) + " " + duration(w.ResetsAt.Sub(now)) + " · " + w.ResetsAt.Local().Format("01/02 ") + a.localWeekday(w.ResetsAt) + w.ResetsAt.Local().Format(" 15:04")
 			}
 			resetDetails := a.resetDescription(w, now, old)
-			ui.Text(c, reset).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(resetDetails).Tooltip(resetDetails)
+			label := ui.Text(c, reset).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(resetDetails).Tooltip(resetDetails)
+			if !old && w.Used == 100 && !w.ResetsAt.IsZero() {
+				label.Bold().FontSize(t.Rem(.85)).TextColor(t.Text)
+			}
 		})
 	}
 	if row.QuotaState == "" {

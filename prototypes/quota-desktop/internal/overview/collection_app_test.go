@@ -377,7 +377,7 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 		{"elapsed", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"reset-first", "At this pace, reset comes first", "このペースでは先にリセットされる見込みです"},
 		{"reset-first-old-period", "Reset continuity unknown", "リセットの連続性を確認できません"},
-		{"reached", "Observed limit; see reset time", "観測時は上限に到達。リセット時刻を確認してください"},
+		{"reached", "Reached at observation", "観測時に上限到達"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			snapshot, err := decodeQuota(quotaFixture(t))

@@ -10,8 +10,9 @@ import (
 )
 
 type forecastDetailRoute struct {
-	account string
-	event   string
+	account     string
+	event       string
+	windowLabel string
 }
 
 type limitEvent struct {
@@ -120,7 +121,8 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 		ui.List(c.Key("events"), &a.forecastList, len(events), func(i int) {
 			e := events[i]
 			tool, _, _ := strings.Cut(e.account, "/")
-			name := strings.Replace(e.account, "/", " / ", 1) + " · " + windowName(e.window)
+			windowLabel := windowName(e.window)
+			name := strings.Replace(e.account, "/", " / ", 1) + " · " + windowLabel
 			value, hint, color := a.forecastEstimateLabel(e.eta), a.text("conditionalPace"), t.Text
 			usage := usagePercent(e.window.Used)
 			if e.eta == 0 {
@@ -139,7 +141,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			}
 			key := e.key()
 			open := func() {
-				a.forecastDetail = forecastDetailRoute{account: e.account, event: key}
+				a.forecastDetail = forecastDetailRoute{account: e.account, event: key, windowLabel: windowLabel}
 				a.focusTarget = "back"
 			}
 			button := ui.ButtonBase(c.Key(key)).FillWidth().Radius(t.Radius).Label(name).Description(value+" · "+hint+" · "+a.text("forecastOpenAccount")).

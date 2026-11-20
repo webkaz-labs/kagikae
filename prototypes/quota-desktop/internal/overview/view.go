@@ -459,7 +459,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 	t := c.Theme()
 	past := pastWindows(*row, now)
 	ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1.5)).Background(t.Surface).Radius(t.Radius).Children(func() {
-		ui.Text(c, a.text("details")+": "+row.key()).Bold().FontSize(t.Rem(.85))
+		ui.Text(c, a.text("details")+": "+row.key()).Bold().Role(ui.RoleHeading).Level(2).FontSize(t.Rem(.85))
 		if row.Usage != nil && len(row.Usage.Windows) > 0 {
 			localFile := row.Usage.Source == "local"
 			source := "sourceCache"

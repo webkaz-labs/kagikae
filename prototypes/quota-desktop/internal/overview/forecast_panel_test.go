@@ -534,19 +534,28 @@ func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 	if err := tt.Click(weeklyEvent); err != nil {
 		t.Fatal(err)
 	}
-	expected, hasExpected := tt.Find("7d · 36%")
-	other, hasOther := tt.Find("5h · 100%")
-	if !hasExpected || !hasOther || expected.Y >= other.Y || !tt.HasText("上限目安 ~3h") {
+	const selected = "7d · 36% · 見通しで選択"
+	expected, hasExpected := tt.AccessByRole(ui.RoleHeading, selected)
+	other, hasOther := tt.AccessByRole(ui.RoleHeading, "5h · 100%")
+	if !hasExpected || !hasOther || expected.Bounds.Y >= other.Bounds.Y || !tt.HasText("上限目安 ~3h") || !tt.HasText(selected) {
 		t.Fatalf("weekly ETA did not open the weekly window first: weekly=%+v short=%+v", expected, other)
 	}
-	writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), "outlook-weekly-first-ja", tt.Image())
+	shortReset := "リセットまで 1h0m · " + short.ResetsAt.Local().Format("01/02 ") + a.localWeekday(short.ResetsAt) + short.ResetsAt.Local().Format(" 15:04")
+	if !tt.HasText("観測時に上限到達") || !tt.HasText(shortReset) {
+		t.Fatal("the reached five-hour period lost its reset time or observation label", tt.Texts())
+	}
+	renderDir := os.Getenv("KAE_WINDOW_DETAIL_RENDERS")
+	writeTestPNG(t, renderDir, "outlook-weekly-first-ja", tt.Image())
 	row.Usage.Windows[1].ResetsAt = week.ResetsAt.Add(time.Hour)
 	tt.Frame()
-	replacement, hasReplacement := tt.Find("7d · 36%")
-	other, hasOther = tt.Find("5h · 100%")
-	if !hasReplacement || !hasOther || replacement.Y <= other.Y {
+	replacement, hasReplacement := tt.AccessByRole(ui.RoleHeading, "7d · 36%")
+	other, hasOther = tt.AccessByRole(ui.RoleHeading, "5h · 100%")
+	const unavailable = "7d · 選んだ期間の現在の記録なし"
+	_, hasNotice := tt.AccessByRole(ui.RoleStatus, unavailable)
+	if !hasReplacement || !hasOther || replacement.Bounds.Y <= other.Bounds.Y || !hasNotice || !tt.HasText(unavailable) || tt.HasText(selected) {
 		t.Fatal("a replacement weekly window inherited selection from an earlier period")
 	}
+	writeTestPNG(t, renderDir, "outlook-weekly-replaced-ja", tt.Image())
 	row.Usage.Windows[1] = week
 	tt.Key(0, ui.KeyEscape)
 	if !tt.Focused(weeklyEvent) || !a.forecastOpen {

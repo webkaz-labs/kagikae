@@ -327,13 +327,16 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 		if last.OccurredAt != nil && a.scenario != "claude-saved" {
 			timestamp = a.text("Recorded ", "記録 ") + timestamp
 		}
-		display := a.rowLabel(last)
+		var display, warning string
 		if compactChild {
 			display = a.resultLabel(last)
 			description = timestamp + " · " + display + " · " + description
 			if summary != display {
-				description += " · " + summary
+				warning = summary
+				description += " · " + warning
 			}
+		} else {
+			display = a.rowLabel(last)
 		}
 		if a.expanded[ref] {
 			label = a.text("Hide actions", "操作を閉じる")
@@ -356,15 +359,14 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 					ui.Text(c, label).FontSize(t.Rem(.74)).Grow(1)
 				} else {
 					ui.Text(c, timestamp).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
-					tooltip := display
-					if compactChild && summary != display {
-						tooltip += " · " + summary
-					}
-					ui.Text(c, display).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(tooltip)
+					ui.Text(c, display).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(display)
 				}
 				ui.Text(c, a.text(fmt.Sprintf("%d rows", len(p.Rows)), fmt.Sprintf("%d 件", len(p.Rows)))).FontSize(t.Rem(.68)).TextColor(t.TextMuted)
 			})
 		})
+		if warning != "" {
+			ui.Text(c, warning).FillWidth().SingleLine().Tooltip(warning).FontSize(t.Rem(.72)).TextColor(color).AccessHidden(true)
+		}
 		if a.expanded[ref] {
 			for _, row := range p.Rows {
 				a.actionView(c, p.Session, row)

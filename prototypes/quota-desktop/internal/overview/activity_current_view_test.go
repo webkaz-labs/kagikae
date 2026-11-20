@@ -400,8 +400,12 @@ func TestCurrentStructureEmptyUnavailableAndReadability(t *testing.T) {
 			}
 			if tc.count > 0 {
 				r, ok := tt.Find("作業場所不明")
-				if !ok || r.X < 0 || r.X+r.W > float32(tc.width) {
-					t.Fatal("narrow title clipped", r)
+				if _, ok := tt.AccessByRole(ui.RoleHeading, "作業場所不明"); !ok {
+					t.Fatal("location uncertainty lost its accessible heading")
+				}
+				topicBounds, topicVisible := tt.Find("テーマ未取得")
+				if !ok || r.X < 0 || r.X+r.W > float32(tc.width) || !topicVisible || topicBounds.X < r.X+r.W || topicBounds.X+topicBounds.W > float32(tc.width) {
+					t.Fatal("location or theme uncertainty clipped or overlapped", r, topicBounds)
 				}
 			}
 			if strings.Contains(strings.Join(tt.Texts(), " "), "private") {

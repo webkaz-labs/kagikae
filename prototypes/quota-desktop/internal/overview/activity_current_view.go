@@ -24,9 +24,7 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 				providerMark(c, "codex", 19)
 			})
 			ui.Text(c, heading).Grow(1).MinWidth(0).SingleLine().Label(locationLabel).Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
-			if a.current.workingDirectory != "" {
-				ui.Text(c, a.text("Theme not obtained", "テーマ未取得")).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
-			}
+			ui.Text(c, a.text("Theme not obtained", "テーマ未取得")).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 		}
 		actionButton(c.Key(currentContextHelpKey), "info", a.text("About these records", "この記録について"), false).
 			Shrink(0).Role(ui.RoleDisclosure).Expanded(a.current.contextOpen).FocusBind(&a.focusTarget, currentContextHelpKey).

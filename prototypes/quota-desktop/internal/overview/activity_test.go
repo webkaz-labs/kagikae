@@ -304,17 +304,21 @@ func TestClaudeSavedChildPairsLatestOutcomeWithItsTime(t *testing.T) {
 		Kind: activity.Action, Phase: activity.Finished, Operation: activity.Edit,
 		Result: &activity.Result{ToolError: true}, ObservedAt: latest.ObservedAt.Add(-time.Minute),
 	}
-	child.Rows = []activity.Row{failure, latest, {Kind: activity.Gap, ObservedAt: latest.ObservedAt.Add(time.Minute)}}
+	earlierFailure := failure
+	earlierFailure.ObservedAt = failure.ObservedAt.Add(-time.Minute)
+	child.Rows = []activity.Row{earlierFailure, failure, latest, {Kind: activity.Gap, ObservedAt: latest.ObservedAt.Add(time.Minute)}}
 	tt := ui.NewTester(a.View, 450, 620)
 	if err := tt.Click("サブエージェント（2件）"); err != nil {
 		t.Fatal(err)
 	}
 	wantLatest := a.timeLabel(latest) + " · エージェントの報告"
 	node, ok := tt.AccessByRole(ui.RoleDisclosure, "仕様調査 / 操作を開く")
+	const warnings = "実行失敗 2 件・観測に欠落"
 	if !ok || !tt.HasText("エージェントの報告") || !strings.HasPrefix(node.Description, wantLatest) ||
-		!strings.Contains(node.Description, "実行失敗 1 件・観測に欠落") {
+		!tt.HasText(warnings) || !strings.Contains(node.Description, warnings) {
 		t.Fatal("child timestamp and outcome were not tied to the latest record, or prior warnings were lost", node, tt.Texts())
 	}
+	writeTestPNG(t, os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR"), "claude-child-outcome-and-warnings-ja", tt.Image())
 }
 
 func TestActivityCompactBoundsAndRenders(t *testing.T) {

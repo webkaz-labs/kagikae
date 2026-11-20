@@ -485,7 +485,11 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 				} else {
 					instant = local.Format(fullTimeLayout)
 				}
-				if localFile {
+				if !row.Usage.recordedAt().IsZero() {
+					age = a.quotaEvidenceTime(row.Usage, layout)
+					instant = a.quotaEvidenceTime(row.Usage, time.RFC3339Nano) + " · " +
+						a.text("quotaFileUpdated") + " " + local.Format(time.RFC3339Nano)
+				} else if localFile {
 					age = a.quotaEvidenceTime(row.Usage, layout) + " · " + a.text("ageUnknown")
 				} else {
 					age = a.text("age") + ": " + duration(now.Sub(row.Usage.ObservedAt)) + " · " + local.Format(layout)

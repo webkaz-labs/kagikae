@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,10 +24,29 @@ type Forecast struct {
 	ResetsAt       time.Time `json:"resets_at,omitempty"`
 }
 type Observation struct {
-	Delivery  string    `json:"delivery"`
-	TimeBasis string    `json:"time_basis"`
-	At        time.Time `json:"at,omitempty"`
+	Delivery   string          `json:"delivery"`
+	TimeBasis  string          `json:"time_basis"`
+	At         time.Time       `json:"at,omitempty"`
+	RecordedAt quotaRecordTime `json:"recorded_at,omitzero"`
 }
+
+type quotaRecordTime struct{ time.Time }
+
+// Invalid optional evidence leaves the original quota reading usable.
+func (r *quotaRecordTime) UnmarshalJSON(raw []byte) error {
+	*r = quotaRecordTime{}
+	var value string
+	if json.Unmarshal(raw, &value) != nil || len(value) < 20 || len(value) > 30 || !strings.HasSuffix(value, "Z") {
+		return nil
+	}
+	const seconds = "2006-01-02T15:04:05"
+	at, err := time.Parse(time.RFC3339Nano, value)
+	if err == nil && value[:len(seconds)] == at.Format(seconds) && (len(value) == 20 || value[len(seconds)] == '.') {
+		r.Time = at
+	}
+	return nil
+}
+
 type isolatedSelection struct {
 	Tool    string `json:"tool"`
 	Account string `json:"account"`
@@ -119,6 +139,10 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		}
 	}
 	seen := map[string]bool{}
+	recordTimeLimit := time.Now()
+	if v.ObservedAt.Before(recordTimeLimit) {
+		recordTimeLimit = v.ObservedAt
+	}
 	for _, a := range v.Accounts {
 		key := a.Tool + "/" + a.Name
 		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[key] || a.Forecasts == nil || !slices.Contains([]string{"sampled", "cooldown", "cache_replay", "unavailable", "request_failed", "credential_changed", "clock_reversed", "pending"}, a.State) || (a.Active != nil) != (v.SelectionState == "known") {
@@ -146,6 +170,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 					return quotaSnapshot{}, errRead
 				}
 			}
+			u.validateRecordTime(a.Tool, recordTimeLimit)
 		}
 		forecastSeen := map[string]bool{}
 		for _, f := range a.Forecasts {

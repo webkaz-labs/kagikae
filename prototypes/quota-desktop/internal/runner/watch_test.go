@@ -14,6 +14,14 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if os.Getenv("KAE_INERT_QUOTA_ACCOUNT_HELPER") == "1" {
+		if !reflect.DeepEqual(os.Args[1:], []string{"ls", "account", "--cached-only", "--json"}) ||
+			os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" {
+			os.Exit(3)
+		}
+		fmt.Println(`{"schema_version":1,"accounts":[]}`)
+		os.Exit(0)
+	}
 	if mode := os.Getenv("KAE_INERT_WATCH_HELPER"); mode != "" {
 		args := []string{"quota", "watch", "--json"}
 		if mode == "overview" {
@@ -22,7 +30,7 @@ func TestMain(m *testing.M) {
 		if strings.HasPrefix(mode, "refresh-") {
 			args = []string{"quota", "watch", "--local-only", "--json", "--refresh-stdin"}
 		}
-		if !reflect.DeepEqual(os.Args[1:], args) {
+		if !reflect.DeepEqual(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" {
 			os.Exit(3)
 		}
 		signals := make(chan os.Signal, 1)
@@ -56,6 +64,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
+	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

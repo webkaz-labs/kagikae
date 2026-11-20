@@ -543,7 +543,11 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			continue
 		}
 		age := ""
-		if observed, err := time.Parse(time.RFC3339, usage.ObservedAt); err == nil && (full || usageOld(observed, now)) {
+		observed := usage.recordedAt
+		if observed.IsZero() || observed.After(now) {
+			observed, _ = time.Parse(time.RFC3339, usage.ObservedAt)
+		}
+		if !observed.IsZero() && (full || usageOld(observed, now)) {
 			age = dim(l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed))), color)
 		}
 		for _, part := range usagelimit.Parts(usage.Windows, now) {

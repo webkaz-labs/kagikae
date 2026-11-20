@@ -129,6 +129,58 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	}
 }
 
+func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
+	const fileTime = "2026-11-17T00:00:00Z"
+	for _, tc := range []struct {
+		name, recordTime string
+		stale            bool
+	}{
+		{"fresh", "2026-11-16T23:59:12.345Z", false},
+		{"stale after unrelated append", "2026-11-16T23:50:12.345Z", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			observation := fmt.Sprintf(`{"delivery":"local_file","time_basis":"unknown","recorded_at":%q}`, tc.recordTime)
+			account := fmt.Sprintf(quotaRecordAccount, "codex", "unavailable", "local", fileTime, observation)
+			snapshot, err := decodeQuota(quotaRecordSnapshot(account))
+			if err != nil || !snapshot.validLocalOnly() {
+				t.Fatalf("invalid local quota fixture: %v", err)
+			}
+			a := testApp()
+			a.Japanese = true
+			a.Collector = &Collector{localOnly: true}
+			a.collectionState = "collecting"
+			now := snapshot.ObservedAt.Add(time.Minute)
+			a.Now = func() time.Time { return now }
+			a.applyQuota(snapshot)
+			row := a.Accounts[0]
+			if stale(row, now) || a.readingStale(row, now) != tc.stale ||
+				(len(a.limitEvents(now)) == 0) != tc.stale {
+				t.Fatalf("record time changed refresh or failed to govern UI freshness/outlook")
+			}
+
+			list := ui.NewTester(func(c *ui.Context) { a.accountRow(c, row, now) }, 360, 500)
+			recorded := mustQuotaTestTime(t, tc.recordTime).Local()
+			short := "記録時刻 " + recorded.Format("01/02 15:04")
+			node, ok := list.AccessByRole(ui.RoleDisclosure, "codex / main")
+			if !ok || !strings.Contains(node.Description, "記録時刻 ") || list.HasText(short) != tc.stale {
+				t.Fatalf("unexpected account row evidence: %+v; %v", node, list.Texts())
+			}
+			details := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, now) }, 360, 500)
+			file := mustQuotaTestTime(t, fileTime).Local()
+			node, ok = details.AccessByRole(ui.RoleText, short)
+			if !details.HasText(short) || !ok || !strings.Contains(node.Description, "記録時刻 "+recorded.Format(time.RFC3339Nano)) ||
+				!strings.Contains(node.Description, "ファイル更新 "+file.Format(time.RFC3339Nano)) || strings.Contains(strings.Join(details.Texts(), "\n"), "取得時刻不明") {
+				t.Fatalf("unexpected account detail evidence: %+v; %v", node, details.Texts())
+			}
+			if tc.stale {
+				directory := os.Getenv("KAE_QUOTA_STATE_RENDERS")
+				writeTestPNG(t, directory, "codex-quota-record-time-list-ja", list.Image())
+				writeTestPNG(t, directory, "codex-quota-record-time-detail-ja", details.Image())
+			}
+		})
+	}
+}
+
 func drainCollection(t *testing.T, queue <-chan func(), until func() bool) {
 	t.Helper()
 	deadline := time.NewTimer(3 * time.Second)

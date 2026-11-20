@@ -55,6 +55,8 @@ management action.
 The arrow beside each account name indicates whether its details are open. Select
 a row to see the source, reading age, and any stale label together. Select it again
 or use Back or Escape to collapse the details and restore the selected account.
+For a Codex quota record with a timestamp, details show when it was recorded.
+The timestamp's tooltip also shows when the file was updated.
 The overview header reports the overall refresh. Account details group usage and
 reset by window. [CLI connection and collection](#cli-connection-and-collection)
 describes the update and estimate information available in each mode.
@@ -457,7 +459,8 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 パネルとメニューバーにはkagikaeの切り替えマークを使います。
 アカウント名の横の矢印が詳細の開閉を示します。行を選ぶと、取得元・記録の経過・古い記録の表示を
-まとめて確認できます。端末内のファイルから読んだ値には「ファイル更新」と「取得時刻不明」を表示します。
+まとめて確認できます。Codex の利用枠に時刻の記録があれば「記録時刻」を表示し、そのツールチップで
+ファイル更新時刻も確認できます。記録時刻がない場合は「ファイル更新」と「取得時刻不明」を表示します。
 通常モードでは予測の条件も表示します。同じ行を再選択するか、
 「戻る」または Escape で閉じます。
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が

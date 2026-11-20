@@ -67,6 +67,7 @@ func StartLocalOverviewWatch(binary string) (WatchProcess, error) {
 
 func startWatch(binary string, withRefresh bool, args ...string) (WatchProcess, error) {
 	cmd := exec.CommandContext(context.Background(), binary, args...)
+	cmd.Env = append(cmd.Environ(), localUsageRecordedAtEnv)
 	cmd.WaitDelay = 100 * time.Millisecond
 	p := &watchProcess{cmd: cmd, lines: make(chan []byte, 1), done: make(chan struct{}), stopping: make(chan struct{})}
 	var warning diagnosticPresence

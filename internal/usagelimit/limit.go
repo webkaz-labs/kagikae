@@ -39,9 +39,10 @@ type Window struct {
 // identify the file a later listing must not reassign to a different account
 // while the file is unchanged. Both are empty for a remote reading.
 type Reading struct {
-	Path    string
-	ModTime time.Time
-	Windows []Window
+	Path       string
+	ModTime    time.Time
+	RecordedAt time.Time
+	Windows    []Window
 }
 
 // ValidPercent reports whether a measured percentage is within the window's bounds.

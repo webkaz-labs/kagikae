@@ -1597,6 +1597,8 @@ For Codex, the tail and any creator check use one open rollout, bounded by
 its size at the start of the read. The reading carries the modification time
 from that same point. The reader skips the candidate if validation finds a
 different file at that path, truncation, or a same-size change in modification time.
+When the selected quota record is a `token_count` event with a timestamp
+at or before that modification time, the reader also carries its recording time.
 
 Both tools' local and provider inputs require an explicit numeric used
 percentage from 0 through 100 for each window, including zero. The decoders

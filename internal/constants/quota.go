@@ -1,6 +1,7 @@
 package constants
 
 const (
+	UsageRecordedAtEnv             = "KAE_LOCAL_USAGE_RECORDED_AT"
 	QuotaPhaseBaseline             = "baseline"
 	QuotaPhaseComplete             = "complete"
 	QuotaPending                   = "pending"

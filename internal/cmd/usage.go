@@ -45,6 +45,7 @@ type usageView struct {
 	Windows    []usagelimit.Window
 	Delivery   string
 	ResponseAt time.Time
+	RecordedAt time.Time
 }
 
 func (v usageView) empty() bool { return len(v.Windows) == 0 }
@@ -64,19 +65,25 @@ func (v usageView) report() *usageJSON {
 			observation.TimeBasis = constants.UsageTimeBasisClientResponse
 			observation.At = v.ResponseAt.UTC().Format(time.RFC3339Nano)
 		}
+		if v.Source == constants.UsageSourceLocal && v.Delivery == constants.UsageDeliveryLocalFile &&
+			!v.RecordedAt.IsZero() && os.Getenv(constants.UsageRecordedAtEnv) == "1" {
+			observation.RecordedAt = v.RecordedAt.UTC().Format(time.RFC3339Nano)
+		}
 	}
 	return &usageJSON{
 		Source: v.Source, ObservedAt: observed,
 		Windows:     usagelimit.Normalize(v.Windows),
 		Observation: observation,
+		recordedAt:  v.RecordedAt,
 	}
 }
 
 // usageObservation describes delivery, not provider freshness or forecast eligibility.
 type usageObservation struct {
-	Delivery  string `json:"delivery"`
-	TimeBasis string `json:"time_basis"`
-	At        string `json:"at,omitempty"`
+	Delivery   string `json:"delivery"`
+	TimeBasis  string `json:"time_basis"`
+	At         string `json:"at,omitempty"`
+	RecordedAt string `json:"recorded_at,omitempty"`
 }
 
 // usageJSON is the additive `usage` object on account and status rows.
@@ -85,6 +92,7 @@ type usageJSON struct {
 	ObservedAt  string              `json:"observed_at,omitempty"`
 	Windows     []usagelimit.Window `json:"windows"`
 	Observation *usageObservation   `json:"observation,omitempty"`
+	recordedAt  time.Time
 }
 
 type usageHome struct {
@@ -327,8 +335,9 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 		} else {
 			local[key] = usageView{
 				Source: constants.UsageSourceLocal, ObservedAt: reading.ModTime.UTC(),
-				Windows:  usagelimit.Normalize(fresh),
-				Delivery: constants.UsageDeliveryLocalFile,
+				Windows:    usagelimit.Normalize(fresh),
+				Delivery:   constants.UsageDeliveryLocalFile,
+				RecordedAt: reading.RecordedAt,
 			}
 		}
 		entry := localUsageEntry(key, reading)

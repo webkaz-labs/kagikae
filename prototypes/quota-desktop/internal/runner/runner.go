@@ -14,6 +14,8 @@ var (
 	ErrSwitch = errors.New("CLI operation outcome could not be confirmed")
 )
 
+const localUsageRecordedAtEnv = "KAE_LOCAL_USAGE_RECORDED_AT=1"
+
 // Run accepts the account reader's fixed argv without a shell.
 type Run func(context.Context, string, ...string) ([]byte, error)
 
@@ -67,6 +69,9 @@ func ReadCommand(ctx context.Context, request ReadRequest) (ReadResult, error) {
 	}
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
 	cmd.Dir = request.Dir
+	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
+		cmd.Env = append(cmd.Environ(), localUsageRecordedAtEnv)
+	}
 	// Bound pipe cleanup if a child leaves inherited output descriptors open.
 	cmd.WaitDelay = 100 * time.Millisecond
 	var out boundedOutput

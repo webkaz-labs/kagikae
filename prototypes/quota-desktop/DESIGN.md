@@ -282,8 +282,11 @@ may show saved data without changing that preference. Management and session
 reads remain explicit.
 
 Show supported per-account provider outcomes alongside retained readings in the
-default mode. Label timestamps for local-file readings as file updates. In
-account details, show that the reading time is unknown next to the file timestamp.
+default mode. The native CLI children opt in to optional Codex quota recording
+times. Account details show a supplied recording time and make the original
+file update time available in the tooltip and accessibility description. Use
+the recording time for the display's stale state. Without recording time, show
+the file update time and the unknown reading time in details.
 Keep overview
 refresh and failure separate from per-account watch outcomes. Cache replay does
 not supply a numeric forecast.

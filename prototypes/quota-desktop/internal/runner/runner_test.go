@@ -33,6 +33,24 @@ func TestCommandBoundaries(t *testing.T) {
 	}
 }
 
+func TestAccountReadOptsIntoLocalQuotaRecordingTime(t *testing.T) {
+	t.Setenv("KAE_INERT_QUOTA_ACCOUNT_HELPER", "1")
+	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	result, err := ReadCommand(ctx, ReadRequest{
+		Binary: binary,
+		Args:   []string{"ls", "account", "--cached-only", "--json"},
+	})
+	if err != nil || strings.TrimSpace(string(result.Stdout)) != `{"schema_version":1,"accounts":[]}` {
+		t.Fatalf("account read did not use the compatible opt-in: %+v, %v", result, err)
+	}
+}
+
 func TestRunnerProcess(t *testing.T) {
 	args := os.Args
 	if len(args) < 3 || args[len(args)-2] != "quota-runner" {

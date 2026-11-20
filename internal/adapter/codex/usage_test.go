@@ -33,6 +33,47 @@ func TestLocalUsageUsesTheNewestSessionTail(t *testing.T) {
 	}
 }
 
+func TestLocalUsageRecordsTheSelectedQuotaEventTime(t *testing.T) {
+	const quota = `"rate_limits":{"primary":{"used_percent":42,"window_minutes":300}}`
+	const tokenCount = `"type":"event_msg","payload":{"type":"token_count",` + quota + `}`
+	const timestamp = `"timestamp":"2026-11-21T01:02:03.456789123Z",`
+	const recorded = `{` + timestamp + tokenCount + `}` + "\n"
+	const newerTimestamp = `"timestamp":"2026-11-21T01:03:00Z",`
+	recordedAt := time.Date(2026, 11, 21, 1, 2, 3, 456789123, time.UTC)
+	fileTime := time.Date(2026, 11, 21, 1, 4, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name       string
+		body       string
+		recordedAt time.Time
+		windows    string
+	}{
+		{name: "unrelated append", body: recorded + `{` + newerTimestamp + `"type":"response_item"}` + "\n", recordedAt: recordedAt},
+		{name: "token count without quotas", body: recorded + `{` + newerTimestamp + `"type":"event_msg","payload":{"type":"token_count"}}` + "\n", recordedAt: recordedAt},
+		{name: "invalid timestamp", body: `{"timestamp":"invalid",` + tokenCount + `}` + "\n"},
+		{name: "non-string timestamp", body: `{"timestamp":123,` + tokenCount + `}` + "\n"},
+		{name: "timestamp later than file", body: `{"timestamp":"2026-11-21T01:04:00.000000001Z",` + tokenCount + `}` + "\n"},
+		{name: "timestamp equal to file", body: `{"timestamp":"2026-11-21T01:04:00Z",` + tokenCount + `}` + "\n", recordedAt: fileTime},
+		{name: "newer quotas without timestamp", body: recorded + `{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":54,"window_minutes":300}}}}` + "\n", windows: "5h 54%"},
+		{name: "wrong payload type", body: `{` + timestamp + `"type":"event_msg","payload":{"type":"message",` + quota + `}}` + "\n"},
+		{name: "legacy envelope", body: `{` + timestamp + `"payload":{` + quota + `}}` + "\n"},
+		{name: "legacy windows", body: `{` + timestamp + `"type":"event_msg","payload":{"type":"token_count"},"rate_limit":{"primary_window":{"used_percent":42,"limit_window_seconds":18000}}}` + "\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			path := filepath.Join(home, "sessions", "rollout-local.jsonl")
+			writeRollout(t, path, tc.body, fileTime)
+			reading, ok := (Codex{}).LocalUsage(home)
+			wantWindows := tc.windows
+			if wantWindows == "" {
+				wantWindows = "5h 42%"
+			}
+			if !ok || reading.Path != path || !reading.ModTime.Equal(fileTime) || usagelimit.Format(reading.Windows) != wantWindows || !reading.RecordedAt.Equal(tc.recordedAt) {
+				t.Fatalf("reading = %+v, ok = %t, want windows %q recorded at %s", reading, ok, wantWindows, tc.recordedAt)
+			}
+		})
+	}
+}
+
 func TestLocalUsageLooksInOnlyTheNewestRollouts(t *testing.T) {
 	home := t.TempDir()
 	dir := filepath.Join(home, "sessions")
@@ -309,8 +350,8 @@ func TestParseUsageBodyNetworkResetAt(t *testing.T) {
 					t.Fatalf("deadline moved with probe clock: %+v", later)
 				}
 			}
-			local, ok := windowsFromCodexJSON(body, time.Time{}, false)
-			if tc.name == "absolute" && (!ok || !local[0].ResetsAt.IsZero()) {
+			local, ok := readingFromCodexJSON(body, time.Time{}, false)
+			if tc.name == "absolute" && (!ok || !local.Windows[0].ResetsAt.IsZero()) {
 				t.Fatalf("network reset_at accepted as local: %+v", local)
 			}
 		})

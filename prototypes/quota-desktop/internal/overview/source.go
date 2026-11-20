@@ -43,6 +43,7 @@ func decode(raw []byte) ([]Account, error) {
 		return nil, errRead
 	}
 	seen := map[string]bool{}
+	now := time.Now()
 	for _, a := range report.Accounts {
 		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[a.key()] {
 			return nil, errRead
@@ -60,6 +61,7 @@ func decode(raw []byte) ([]Account, error) {
 					return nil, errRead
 				}
 			}
+			a.Usage.validateRecordTime(a.Tool, now)
 		}
 	}
 	return report.Accounts, nil

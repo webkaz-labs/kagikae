@@ -98,11 +98,7 @@ func (Codex) ProbeUsage(payload []byte, now time.Time) (*http.Request, bool) {
 }
 
 func (Codex) ParseUsageBody(body []byte, now time.Time) (usagelimit.Reading, bool) {
-	windows, ok := windowsFromCodexJSON(body, now, true)
-	if !ok {
-		return usagelimit.Reading{}, false
-	}
-	return usagelimit.Reading{Windows: windows}, true
+	return readingFromCodexJSON(body, now, true)
 }
 
 func codexAccess(payload []byte) (token, accountID string, expires time.Time, ok bool) {
@@ -172,10 +168,10 @@ func windowsFromPair(primary, secondary *rateWindow, now time.Time) ([]usagelimi
 	return windows, len(windows) > 0
 }
 
-// windowsFromCodexJSON accepts both shapes Codex leaves behind: a session
+// readingFromCodexJSON accepts both shapes Codex leaves behind: a session
 // event's rate_limits (primary / secondary, minutes) and the usage response's
 // rate_limit (primary_window / secondary_window, seconds).
-func windowsFromCodexJSON(data []byte, now time.Time, network bool) ([]usagelimit.Window, bool) {
+func readingFromCodexJSON(data []byte, now time.Time, network bool) (usagelimit.Reading, bool) {
 	var event struct {
 		Payload struct {
 			RateLimits *struct {
@@ -189,11 +185,15 @@ func windowsFromCodexJSON(data []byte, now time.Time, network bool) ([]usagelimi
 		} `json:"rate_limit"`
 	}
 	if err := json.Unmarshal(data, &event); err != nil {
-		return nil, false
+		return usagelimit.Reading{}, false
 	}
 	if event.Payload.RateLimits != nil {
 		if windows, ok := windowsFromPair(event.Payload.RateLimits.Primary, event.Payload.RateLimits.Secondary, now); ok {
-			return windows, true
+			reading := usagelimit.Reading{Windows: windows}
+			if !network {
+				reading.RecordedAt = rolloutRecordedAt(data)
+			}
+			return reading, true
 		}
 	}
 	if event.RateLimit != nil {
@@ -210,12 +210,31 @@ func windowsFromCodexJSON(data []byte, now time.Time, network bool) ([]usagelimi
 				}
 			}
 		}
-		return windowsFromPair(event.RateLimit.Primary, event.RateLimit.Secondary, now)
+		windows, ok := windowsFromPair(event.RateLimit.Primary, event.RateLimit.Secondary, now)
+		return usagelimit.Reading{Windows: windows}, ok
 	}
-	return nil, false
+	return usagelimit.Reading{}, false
 }
 
-func newestRateLimits(tail []byte) ([]usagelimit.Window, bool) {
+func rolloutRecordedAt(data []byte) time.Time {
+	var event struct {
+		Type      string `json:"type"`
+		Timestamp string `json:"timestamp"`
+		Payload   struct {
+			Type string `json:"type"`
+		} `json:"payload"`
+	}
+	if json.Unmarshal(data, &event) != nil || event.Type != "event_msg" || event.Payload.Type != "token_count" {
+		return time.Time{}
+	}
+	recordedAt, err := time.Parse(time.RFC3339Nano, event.Timestamp)
+	if err != nil {
+		return time.Time{}
+	}
+	return recordedAt
+}
+
+func newestRateLimits(tail []byte) (usagelimit.Reading, bool) {
 	var candidates [][]byte
 	for line := range bytes.Lines(tail) {
 		if bytes.Contains(line, []byte("rate_limit")) {
@@ -223,11 +242,11 @@ func newestRateLimits(tail []byte) ([]usagelimit.Window, bool) {
 		}
 	}
 	for i := len(candidates) - 1; i >= 0; i-- {
-		if windows, ok := windowsFromCodexJSON(bytes.TrimSpace(candidates[i]), time.Time{}, false); ok {
-			return windows, true
+		if reading, ok := readingFromCodexJSON(bytes.TrimSpace(candidates[i]), time.Time{}, false); ok {
+			return reading, true
 		}
 	}
-	return nil, false
+	return usagelimit.Reading{}, false
 }
 
 type rolloutCandidate struct {
@@ -275,11 +294,15 @@ func (c rolloutCandidate) readUsage(wantCreator func(usagelimit.Reading) bool) (
 	if err != nil {
 		return usagelimit.Reading{}, nil, false
 	}
-	windows, ok := newestRateLimits(tail)
+	reading, ok := newestRateLimits(tail)
 	if !ok {
 		return usagelimit.Reading{}, nil, false
 	}
-	reading := usagelimit.Reading{Path: c.path, ModTime: before.ModTime(), Windows: windows}
+	reading.Path = c.path
+	reading.ModTime = before.ModTime()
+	if reading.RecordedAt.After(reading.ModTime) {
+		reading.RecordedAt = time.Time{}
+	}
 	var creator *adapter.ResidentAccount
 	if wantCreator != nil && wantCreator(reading) {
 		creator, err = readUsageCreator(f, before.Size())

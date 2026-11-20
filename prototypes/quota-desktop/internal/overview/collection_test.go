@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -41,6 +42,68 @@ func TestQuotaContractAndSafeFailures(t *testing.T) {
 			t.Fatalf("case %d: %v", i, err)
 		}
 	}
+}
+
+const quotaRecordAccount = `{"tool":%q,"account":"main","state":%q,"forecasts":[],
+	"usage":{"source":%q,"observed_at":%q,"observation":%s,
+	"windows":[{"id":"five_hour","minutes":300,"used_percent":100,"resets_at":"2026-11-17T02:00:00Z"}]}}`
+
+func quotaRecordSnapshot(account string) []byte {
+	return []byte(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:01Z","selection_state":"unknown","accounts":[` + account + `]}`)
+}
+
+func TestOptionalQuotaRecordTime(t *testing.T) {
+	const recorded = `,"recorded_at":"2026-11-17T00:00:00.123456789Z"`
+	for _, tc := range []struct {
+		name, tool, source, state, observation string
+		localOnly, valid                       bool
+	}{
+		{"same second with nanoseconds", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown"` + recorded, true, true},
+		{"old CLI", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown"`, true, false},
+		{"malformed", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown","recorded_at":{"CANARY":true}`, true, false},
+		{"non-UTC", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown","recorded_at":"2026-11-17T09:00:00+09:00"`, true, false},
+		{"after file update", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown","recorded_at":"2026-11-17T00:00:01Z"`, true, false},
+		{"future", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown","recorded_at":"2999-11-17T00:00:00Z"`, true, false},
+		{"Claude", "claude", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown"` + recorded, true, false},
+		{"cache", "codex", "cache", "cache_replay", `"delivery":"cache_replay","time_basis":"unknown"` + recorded, true, false},
+		{"remote response", "codex", "cache", "sampled", `"delivery":"remote_response","time_basis":"client_response","at":"2026-11-17T00:00:00Z"` + recorded, false, false},
+		{"local with response time", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown","at":"2026-11-17T00:00:00Z"` + recorded, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mtime := "2026-11-17T00:00:00Z"
+			if tc.name == "future" {
+				mtime = "2999-11-17T00:00:00Z"
+			}
+			account := fmt.Sprintf(quotaRecordAccount, tc.tool, tc.state, tc.source, mtime, "{"+tc.observation+"}")
+			s, err := decodeQuota(quotaRecordSnapshot(account))
+			if err != nil || s.validLocalOnly() != tc.localOnly {
+				t.Fatalf("snapshot profile changed: %v, local-only %v", err, s.validLocalOnly())
+			}
+			rows, err := decode([]byte(`{"schema_version":1,"accounts":[` + account + `]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := testApp()
+			for _, usage := range []*Reading{s.Accounts[0].Usage, rows[0].Usage} {
+				at := a.quotaEvidenceTime(usage, time.RFC3339Nano)
+				if got := strings.HasPrefix(at, "Recorded at "); got != tc.valid {
+					t.Errorf("reading time = %q", at)
+				}
+				if !usage.ObservedAt.Equal(mustQuotaTestTime(t, mtime)) || len(usage.Windows) != 1 || usage.Windows[0].Used != 100 {
+					t.Errorf("lost original reading: %+v", usage)
+				}
+			}
+		})
+	}
+}
+
+func mustQuotaTestTime(t *testing.T, value string) time.Time {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at
 }
 
 func TestCollectionPreferences(t *testing.T) {

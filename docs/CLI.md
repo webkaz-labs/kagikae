@@ -2654,12 +2654,11 @@ truncated to the two largest units: `22h13m ago`, for example. Under a minute, o
 an `observed_at` that is not in the past, reads `1m ago`. The age is dim and has
 no status color. A missing reading or unusable `observed_at` gets no age.
 
-A codex local reading's `observed_at` is the session rollout file's modification
-time, so an event the tool appends after its last `rate_limits` makes the age
-shorter than the reading's. A Claude local reading's `observed_at` is the file's
-modification time, which whatever writes the file may refresh without new data.
-The age shows how old a reading may be. `--json` is unchanged by `--full` and by
-the age and reset-date rules: `observed_at` and `resets_at` already carry the instants.
+For a Codex local reading with a usable rollout recording time, the age column
+uses that time. Other local readings use the file's modification time, which
+can advance without new data. JSON `observed_at` keeps the file modification
+time for local readings. The age and reset-date columns do not change
+`--json` output, including when combined with `--full`.
 
 ```json
 "usage": {
@@ -2688,6 +2687,12 @@ reading, separately from `source` and the existing `observed_at` age:
 | `delivery` | `local_file` for a local file read, `cache_replay` for a remembered reading, or `remote_response` for a successful usage request in this invocation |
 | `time_basis` | `client_response` for the client clock after a successful remote response; `unknown` when no such time is available |
 | `at` | UTC RFC3339Nano time, present only with `client_response`; not the provider's measurement time |
+| `recorded_at` | UTC RFC3339Nano time of the Codex rollout record supplying the local windows, when the reader requests it and the timestamp is usable |
+
+The native reader requests `recorded_at` with `KAE_LOCAL_USAGE_RECORDED_AT=1`
+for its listing and watch children. Existing readers receive the legacy
+shape by default. Existing CLI builds may omit the field. It is display
+metadata and adds no forecast sample or cache/history field.
 
 Local file modification times are not promoted to `at`. Cache replays use
 `unknown` and omit `at`; this metadata is not persisted in the usage cache.

@@ -32,6 +32,7 @@ var messages = map[string][2]string{
 	"quotaRowReplay":                     {"No new provider response", "新しい応答なし"},
 	"quotaRowReadingTime":                {"Recorded", "記録"},
 	"quotaFileUpdated":                   {"File updated", "ファイル更新"},
+	"quotaRecordTime":                    {"Recorded at", "記録時刻"},
 	"quotaRowRefreshing":                 {"Refreshing overview", "概要を更新中"},
 	"quotaRowRefreshFailed":              {"Overview refresh failed", "概要の更新に失敗"},
 	"previousPeriodHint":                 {"Current capacity is unknown for these previous windows. Open details for the recorded dates and reset times.", "過去の期間から現在の残量は判断できません。詳細で記録の日時とリセット日時を確認できます。"},

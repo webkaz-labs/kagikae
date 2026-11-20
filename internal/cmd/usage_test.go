@@ -185,6 +185,48 @@ func TestListingsShowTheRememberedReadingAge(t *testing.T) {
 	}
 }
 
+func TestCodexLocalUsageAgeUsesRecordTimeWithoutChangingLegacyJSON(t *testing.T) {
+	app := testApp(t, nil)
+	_, st := seedVetoCodex(t, app, "", "")
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	now := app.Now()
+	recorded := now.Add(-32 * time.Minute)
+	fileUpdated := now.Add(-time.Minute)
+	rollout := filepath.Join(sharedCodexHome(app), "sessions", "rollout-time.jsonl")
+	line := `{"timestamp":"` + recorded.UTC().Format(time.RFC3339Nano) + `","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":42,"window_minutes":300,"resets_at":1800000000}}}}`
+	writeFile(t, rollout, line+"\n"+`{"type":"event_msg","payload":{"type":"warning"}}`+"\n")
+	if err := os.Chtimes(rollout, fileUpdated, fileUpdated); err != nil {
+		t.Fatal(err)
+	}
+	run := func(format string) string {
+		t.Helper()
+		code, out := captureStdout(t, func() int {
+			return runLs(context.Background(), app, commonOpts{Format: format, NoColor: true})
+		})
+		mustExit(t, constants.ExitOK, code, out)
+		return out
+	}
+	t.Setenv(constants.UsageRecordedAtEnv, "")
+	if text := run(formatText); !strings.Contains(text, "32m ago") {
+		t.Fatalf("listing did not use the quota record's age: %s", text)
+	}
+	legacy := run(formatJSON)
+	if strings.Contains(legacy, "recorded_at") || !strings.Contains(legacy, fileUpdated.UTC().Format(time.RFC3339)) {
+		t.Fatalf("default JSON did not preserve the file timestamp: %s", legacy)
+	}
+	t.Setenv(constants.UsageRecordedAtEnv, "1")
+	enriched := run(formatJSON)
+	if !strings.Contains(enriched, `"recorded_at": "`+recorded.UTC().Format(time.RFC3339Nano)+`"`) ||
+		!strings.Contains(enriched, fileUpdated.UTC().Format(time.RFC3339)) || strings.Contains(enriched, `"time_basis": "client_response"`) {
+		t.Fatalf("opt-in JSON did not separate the two time sources: %s", enriched)
+	}
+	if cache := readFile(t, app.Paths.UsageCacheFile()); strings.Contains(cache, "recorded_at") {
+		t.Fatal("the display timestamp was persisted in the cache")
+	}
+}
+
 func TestUsageIsolatedHomeBelongsToThatAccount(t *testing.T) {
 	app := testApp(t, nil)
 	st := state.New()

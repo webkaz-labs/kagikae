@@ -11,6 +11,9 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 	if a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.loading || a.failed || (row.QuotaState != "" && a.quotaStopped()) {
 		return true
 	}
+	if recorded := row.Usage.recordedAt(); !recorded.IsZero() && (now.Before(recorded) || now.Sub(recorded) >= readingFreshness) {
+		return true
+	}
 	if !stale(row, now) {
 		return false
 	}
@@ -23,8 +26,8 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 	return !freshSample || len(currentWindows(row, now)) == 0
 }
 
-// Use the reading's own time. Snapshot publication and client response times
-// describe different events, especially when a collector replays a cache.
+// Snapshot publication and client response times describe different events,
+// especially when a collector replays a cache.
 func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 	if !a.live {
 		return ""
@@ -62,6 +65,9 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 }
 
 func (a *App) quotaEvidenceTime(reading *Reading, layout string) string {
+	if recorded := reading.recordedAt(); !recorded.IsZero() {
+		return a.text("quotaRecordTime") + " " + recorded.Local().Format(layout)
+	}
 	key := "quotaRowReadingTime"
 	if reading.Source == "local" {
 		key = "quotaFileUpdated"

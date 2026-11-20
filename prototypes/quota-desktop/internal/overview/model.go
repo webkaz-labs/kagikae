@@ -98,8 +98,34 @@ func currentWindows(a Account, now time.Time) []Window {
 	return out
 }
 
+func (r *Reading) recordedAt() time.Time {
+	if r == nil || r.Observation == nil {
+		return time.Time{}
+	}
+	return r.Observation.RecordedAt.Time
+}
+
+func (r *Reading) validateRecordTime(tool string, latest time.Time) {
+	recorded := r.recordedAt()
+	if recorded.IsZero() {
+		return
+	}
+	// The CLI can serialize the file's modification time at second precision.
+	// Keep the full record time when both timestamps fall in that same second.
+	fileTime := r.ObservedAt
+	if fileTime.Nanosecond() == 0 {
+		recorded = recorded.Truncate(time.Second)
+	}
+	if tool != "codex" || r.Source != "local" || !r.hasLocalQuotaProvenance() ||
+		fileTime.IsZero() || recorded.After(fileTime) || r.recordedAt().After(latest) {
+		r.Observation.RecordedAt = quotaRecordTime{}
+	}
+}
+
+const readingFreshness = 10 * time.Minute
+
 func readingTooOld(reading *Reading, now time.Time) bool {
-	return reading != nil && !reading.ObservedAt.IsZero() && now.Sub(reading.ObservedAt) >= 10*time.Minute
+	return reading != nil && !reading.ObservedAt.IsZero() && now.Sub(reading.ObservedAt) >= readingFreshness
 }
 
 // A reset still prompts revalidation even if a different window remains current.

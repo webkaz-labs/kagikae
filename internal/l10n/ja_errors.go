@@ -5,6 +5,9 @@ package l10n
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
 	"--include-local-usage is only valid for quota watch":                                               "--include-local-usage は quota watch でのみ指定できます",
+	"--refresh-stdin requires quota watch --local-only --json":                                          "quota watch --local-only --json でのみ --refresh-stdin を指定できます",
+	"--refresh-stdin requires a stdin pipe":                                                             "標準入力がパイプの場合のみ --refresh-stdin を指定できます",
+	"cannot read quota refresh stdin":                                                                   "標準入力から quota の更新要求を読み込めません",
 	"--local-only is only valid for quota watch":                                                        "--local-only は quota watch でのみ指定できます",
 	"--local-only cannot be combined with --include-local-usage":                                        "--local-only と --include-local-usage は同時に指定できません",
 	"--cached-only needs the account target without place selectors; run: kae ls account --cached-only": "--cached-only には場所の指定なしで account を指定してください。kae ls account --cached-only を実行してください",

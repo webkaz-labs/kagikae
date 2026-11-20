@@ -303,6 +303,9 @@ history lock, and it leaves the cache and history unchanged. The projection may
 read saved account keys for the existing Codex attribution check. The watch
 keeps the last attributed file path, modification time and account per shared
 home in process memory. Local and replayed data produce no forecast samples.
+The opt-in local JSON refresh pipe accepts only newline triggers. It does not
+parse commands or carry account or credential data. A requested refresh uses
+the same read-only projection and retention as a scheduled tick.
 
 The request keeps the existing HTTPS host allowlist (`api.anthropic.com` and
 `chatgpt.com`), two-second client timeout, 1 MiB response read cap, no redirects

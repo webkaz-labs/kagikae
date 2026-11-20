@@ -36,13 +36,15 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if len(positional) != 1 || (positional[0] != "watch" && positional[0] != "history" && positional[0] != "clear") {
 		return usageLine(quotaSynopsis)
 	}
-	includeGiven, localGiven := false, false
+	includeGiven, localGiven, refreshGiven := false, false, false
 	extraFlags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "include-local-usage":
 			includeGiven = true
 		case "local-only":
 			localGiven = true
+		case "refresh-stdin":
+			refreshGiven = true
 		}
 	})
 	if includeGiven && positional[0] != "watch" {
@@ -54,6 +56,9 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if includeGiven && localGiven {
 		return usageError("--local-only cannot be combined with --include-local-usage")
 	}
+	if refreshGiven && (positional[0] != "watch" || !mode.localOnly || opts.Format != formatJSON) {
+		return usageError("--refresh-stdin requires quota watch --local-only --json")
+	}
 	if clear && !opts.Yes && !opts.DryRun {
 		return usageLine(quotaSynopsis)
 	}
@@ -64,7 +69,17 @@ func CmdQuota(ctx context.Context, args []string) int {
 		ticker := time.NewTicker(usageReadingTTL)
 		defer ticker.Stop()
 		if mode.localOnly {
-			return runLocalQuotaWatch(ctx, app, opts, ticker.C)
+			var refresh *quotaRefreshInput
+			if mode.refreshStdin {
+				var stopRefresh func()
+				var err error
+				refresh, stopRefresh, err = startQuotaRefreshInput(os.Stdin)
+				if err != nil {
+					return quotaWatchError(opts, err)
+				}
+				defer stopRefresh()
+			}
+			return runLocalQuotaWatch(ctx, app, opts, ticker.C, refresh)
 		}
 		return runQuotaWatchWithUsage(ctx, app, opts, ticker.C, mode.includeLocalUsage)
 	}
@@ -88,7 +103,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	// Future records are excluded from stats, but can disqualify a history seed.
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
 	history.prune(app.Now().UTC())
-	return runQuotaStream(ctx, opts, ticks, false, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
+	return runQuotaStream(ctx, opts, ticks, nil, false, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
 		report, samples, err := collector.tickWithUsage(ctx, includeLocalUsage, publish)
 		if err != nil || ctx.Err() != nil {
 			return report, err
@@ -105,14 +120,14 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	})
 }
 
-func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time) int {
+func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput) int {
 	var owners sharedUsageOwners
-	return runQuotaStream(ctx, opts, ticks, true, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
+	return runQuotaStream(ctx, opts, ticks, refresh, true, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
 		return app.localQuotaSnapshot(ctx, &owners)
 	})
 }
 
-func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, localOnly bool, tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
+func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput, localOnly bool, tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
 	publish := func(report quotaSnapshot) error {
@@ -121,6 +136,10 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 		}
 		printQuotaSnapshot(report, localOnly)
 		return nil
+	}
+	var requests <-chan struct{}
+	if refresh != nil {
+		requests = refresh.ready
 	}
 	for {
 		report, err := tick(publish)
@@ -136,6 +155,13 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 		select {
 		case <-ctx.Done():
 			return constants.ExitOK
+		case _, open := <-requests:
+			if !open {
+				if refresh.err != nil {
+					return quotaWatchError(opts, refresh.err)
+				}
+				return constants.ExitOK
+			}
 		case _, open := <-ticks:
 			if !open {
 				return constants.ExitOK

@@ -1914,6 +1914,13 @@ file or missing reading has `state: "unavailable"`, and an actual saved cache
 reading has `state: "cache_replay"`. `--local-only` cannot be combined with
 `--include-local-usage`.
 
+An owner of a local JSON watch can add `--refresh-stdin` and give it a stdin
+pipe that only the watch reads. Each ASCII newline requests a complete snapshot
+from the same watch and its in-memory attribution. The watch coalesces pending
+requests and serializes them with scheduled ticks. Other bytes are ignored.
+The stream keeps the same schema. On pipe EOF the watch handles a pending refresh
+and exits. Without the flag, the watch leaves stdin alone.
+
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request
 scope or disappeared account discards the corresponding live buffer. A renamed

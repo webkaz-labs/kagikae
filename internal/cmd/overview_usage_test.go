@@ -146,8 +146,33 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	ticks := make(chan time.Time, 1)
-	done := make(chan int, 1)
-	go func() { done <- runLocalQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, ticks) }()
+	stdin, requests, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stdin.Close()
+	defer requests.Close()
+	refresh, stopRefresh, err := startQuotaRefreshInput(stdin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stopRefresh()
+	requestRefresh := func() {
+		t.Helper()
+		if _, err := requests.Write([]byte{'\n'}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done := make(chan struct{})
+	var code int
+	go func() {
+		defer close(done)
+		code = runLocalQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, ticks, refresh)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
 	decoder := json.NewDecoder(read)
 	check := func(active, owner string, percent float64, at time.Time) {
 		t.Helper()
@@ -201,11 +226,11 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	third := second.Add(15 * time.Second)
-	ticks <- third
+	requestRefresh()
 	check("side", "main", 0, second)
 	fourth := third.Add(15 * time.Second)
 	writeUsage(55, fourth)
-	ticks <- fourth
+	requestRefresh()
 	check("side", "side", 55, fourth)
 	// Another process can cache the same file version under another account.
 	conflictingCache := fmt.Sprintf(`{"schema_version":1,"entries":[{"tool":"claude","account":"main","origin":"local","source_path":%q,"mod_time_unix":%d,"observed_at":%q,"windows":[{"id":"five_hour","used_percent":55,"minutes":300,"resets_at":"2027-01-15T08:00:00Z"}]}]}`,
@@ -213,8 +238,15 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	writeFile(t, app.Paths.UsageCacheFile(), conflictingCache)
 	ticks <- fourth.Add(15 * time.Second)
 	check("side", "side", 55, fourth)
-	close(ticks)
-	if code := <-done; code != constants.ExitOK || providerCalls != 0 {
+	if err := requests.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("closing stdin did not stop the owned watch")
+	}
+	if code != constants.ExitOK || providerCalls != 0 {
 		t.Fatalf("code=%d provider calls=%d", code, providerCalls)
 	}
 	for file, want := range map[string]string{app.Paths.UsageCacheFile(): conflictingCache, app.quotaHistoryFile(): oldHistory} {
@@ -416,6 +448,9 @@ func TestOverviewUsageFlagsRejectBeforeIO(t *testing.T) {
 		{"quota", "history", "--local-only=false"},
 		{"quota", "clear", "--yes", "--local-only"},
 		{"quota", "watch", "--include-local-usage", "--local-only"},
+		{"quota", "history", "--refresh-stdin=false"},
+		{"quota", "watch", "--local-only", "--refresh-stdin"},
+		{"quota", "watch", "--json", "--refresh-stdin"},
 	} {
 		code, out := captureStdout(t, func() int { return Root(args) })
 		if code != constants.ExitUsage || strings.Contains(out, quotaTokenCanary) {
@@ -430,7 +465,7 @@ func TestOverviewUsageFlagsRejectBeforeIO(t *testing.T) {
 }
 
 func TestOverviewUsageFlagCompletionAndPendingText(t *testing.T) {
-	for _, spec := range [][2]string{{"ls", "--cached-only"}, {"quota", "--include-local-usage"}, {"quota", "--local-only"}} {
+	for _, spec := range [][2]string{{"ls", "--cached-only"}, {"quota", "--include-local-usage"}, {"quota", "--local-only"}, {"quota", "--refresh-stdin"}} {
 		cmd, flag := spec[0], spec[1]
 		if !slices.Contains(flagCompletions(cmd), flag) || slices.Contains(valuedFlagCompletions(cmd), flag) {
 			t.Fatalf("wrong boolean flag spec: %s %s", cmd, flag)

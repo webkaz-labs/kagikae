@@ -61,6 +61,7 @@ type App struct {
 	quickSwitchScroll                ui.ScrollState
 	accountPartial                   bool
 	accountObservedAt                time.Time
+	savedAuth                        *savedAuthCheck
 	Project                          string
 	management                       *managementResult
 	managementSection                managementSection
@@ -167,6 +168,7 @@ func (a *App) Close() {
 }
 
 func (a *App) CloseOverview() {
+	a.HideOverview()
 	a.quickSwitchReadStatus = ""
 	a.cancelOverviewRead()
 }
@@ -189,6 +191,7 @@ func (a *App) reconcile() {
 			return
 		}
 	}
+	a.cancelSavedAuthCheck()
 	a.detailOpen = false
 	a.selected = ""
 	if len(rows) > 0 {
@@ -296,12 +299,14 @@ func (a *App) openDetail(key string) {
 		a.back()
 		return
 	}
+	a.cancelSavedAuthCheck()
 	a.selected = key
 	a.detailOpen = true
 	a.focusTarget = "back"
 }
 
 func (a *App) back() {
+	a.cancelSavedAuthCheck()
 	a.detailOpen = false
 	a.focusTarget = "account:" + a.selected
 	a.revealAccountKey = a.selected

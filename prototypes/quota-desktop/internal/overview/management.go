@@ -421,7 +421,11 @@ func (a *App) credentialCheckedLabel(row Account) string {
 	if !a.live || row.Credential == "" || a.accountObservedAt.IsZero() {
 		return ""
 	}
-	return a.text("authCheckedAt") + ": " + a.accountObservedAt.Local().Format("2006-01-02 15:04:05 -07:00")
+	return a.savedCredentialCheckedLabel(a.accountObservedAt)
+}
+
+func (a *App) savedCredentialCheckedLabel(at time.Time) string {
+	return a.text("authCheckedAt") + ": " + at.Local().Format("2006-01-02 15:04:05 -07:00")
 }
 
 func (a *App) credentialDescription(row Account) string {

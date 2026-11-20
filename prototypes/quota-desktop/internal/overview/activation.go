@@ -8,6 +8,9 @@ import (
 // ConfigureOverview distinguishes an intentional demo from a connected app
 // whose first reading has not arrived yet.
 func (a *App) ConfigureOverview(reader *Reader) {
+	if a.Reader != reader {
+		a.cancelSavedAuthCheck()
+	}
 	a.Reader = reader
 	a.connectOverview()
 }

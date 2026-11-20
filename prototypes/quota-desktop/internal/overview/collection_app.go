@@ -10,6 +10,9 @@ import (
 // Tests inject a temporary preferences path; demo construction never reads it.
 func (a *App) ConfigureCollection(c *Collector, prefs CollectionPreferences) error {
 	a.connectOverview()
+	if a.Collector != c {
+		a.cancelSavedAuthCheck()
+	}
 	a.Collector = c
 	a.collectionPrefs = prefs
 	enabled, err := prefs.Load()

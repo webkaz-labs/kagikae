@@ -498,13 +498,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 		a.quotaDetail(c, *row, now)
 		a.previousWindows(c, past)
 		if a.live {
-			ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(*row)).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(a.text("authSessionState"))
-			if deadline := a.reloginDeadlineLabel(*row); deadline != "" {
-				ui.Text(c, deadline).FontSize(t.Rem(.8))
-			}
-			if checked := a.credentialCheckedLabel(*row); checked != "" {
-				ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			}
+			a.credentialDetail(c, *row)
 			if a.Reader == nil {
 				ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
 			}

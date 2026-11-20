@@ -88,6 +88,7 @@ func (a *App) toggleForecast() {
 		a.returnToForecast()
 		return
 	}
+	a.cancelSavedAuthCheck()
 	a.forecastOpen = !a.forecastOpen
 	a.forecastReturnKey = ""
 	a.focusTarget = "forecast"

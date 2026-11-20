@@ -134,6 +134,11 @@ Acceptance checks:
   projection using its optional fields, independently of usage success. Missing
   fields replace prior values with unknown; late snapshots from a stopped or
   superseded collector are rejected. Live-store checks are outside this projection.
+  In local-only mode, the expanded account detail offers an explicit expiry check
+  using the cached-only listing. It reads saved accounts and presents the selected
+  account's result in the credential section with its own check time. The result
+  stays separate from the overview rows, active selection and re-login guidance.
+  Leaving that detail or hiding the panel discards the read and its result.
 - Management uses explicit manual read-only CLI requests. Account/row selection,
   opening settings or opening a management window does not start collection.
   Select an absolute project path explicitly before resolving project places;

@@ -274,6 +274,13 @@ var messages = map[string][2]string{
 	"reloginBy":        {"Re-login deadline", "再ログイン期限"},
 	"authCheckedAt":    {"Saved credential checked", "保存済み認証の確認時刻"},
 
+	"savedAuthAction":             {"Check expiry", "期限を確認"},
+	"savedAuthHelp":               {"Reads the saved accounts listing on this device and shows only this account’s result. Running sessions are outside the check.", "端末内の保存済みアカウント一覧を読み、このアカウントの結果だけを表示します。実行中のセッションは確認対象外です。"},
+	"savedAuthResult":             {"Saved auth check", "確認結果"},
+	"savedAuthChecking":           {"Reading…", "確認中"},
+	"savedAuthFailed":             {"Could not read saved accounts", "保存済みアカウントを取得できません"},
+	"savedAuthAccountUnavailable": {"Account unavailable in this read", "今回の取得結果にアカウントがありません"},
+
 	"reloginGuide":          {"Re-login guide", "再ログイン案内"},
 	"reloginScope":          {"Saved sign-in only. Running sessions have not been checked.", "対象は保存済みの認証情報です。実行中のセッションは未確認です。"},
 	"reloginNoDeadline":     {"No deadline was recorded.", "期限の記録はありません。"},

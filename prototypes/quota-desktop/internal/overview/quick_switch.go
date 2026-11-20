@@ -12,6 +12,7 @@ func (a *App) startQuickSwitch(key string) {
 		return
 	}
 	a.invalidateSwitchPreview()
+	a.cancelSavedAuthCheck()
 	a.quickSwitchTarget = &target
 	a.quickSwitchSource = key
 	a.quickSwitchOpen = true
@@ -47,6 +48,7 @@ func (a *App) showQuickSwitchOperation() {
 	}
 	a.invalidateSwitchPreview()
 	a.quickSwitchTarget = nil
+	a.cancelSavedAuthCheck()
 	a.quickSwitchSource = ""
 	a.quickSwitchOpen = true
 	a.quickSwitchDetails = false

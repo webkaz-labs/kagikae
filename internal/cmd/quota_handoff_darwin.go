@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"os"
 	"syscall"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -34,12 +33,7 @@ func openQuotaHandoffPipe(fd int, writing bool) *os.File {
 		_ = unix.Close(fd)
 		return nil
 	}
-	f := os.NewFile(uintptr(fd), "quota handoff")
-	if f != nil && !writing && f.SetReadDeadline(time.Now().Add(quotaHandoffWait)) != nil {
-		_ = f.Close()
-		return nil
-	}
-	return f
+	return os.NewFile(uintptr(fd), "quota handoff")
 }
 
 func quotaRecordDigest(record *usagelimit.LocalRecord) string {

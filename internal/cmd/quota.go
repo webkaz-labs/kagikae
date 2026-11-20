@@ -65,7 +65,7 @@ func CmdQuota(ctx context.Context, args []string) int {
 	app := newApp(opts.ConfigPath)
 	if positional[0] == "watch" {
 		if opts.Format == formatJSON && (mode.localOnly || mode.includeLocalUsage) {
-			app.quotaHandoff = readQuotaHandoff()
+			app.quotaHandoff, _ = readQuotaHandoff()
 		}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()

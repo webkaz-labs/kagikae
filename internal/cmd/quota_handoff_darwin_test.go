@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"io"
 	"os"
@@ -104,6 +105,12 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 				}
 				defer inputR.Close()
 				defer inputW.Close()
+				readyR, readyW, err := os.Pipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer readyR.Close()
+				defer readyW.Close()
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
 				cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestQuotaHandoffProcess$")
@@ -115,7 +122,7 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 					"KAE_TEST_QUOTA_HANDOFF_ACTION=" + action, quotaHandoffEnv + "=1", "GORACE=atexit_sleep_ms=0",
 				}
 				cmd.Stdin = strings.NewReader("")
-				cmd.ExtraFiles = []*os.File{inputR}
+				cmd.ExtraFiles = []*os.File{inputR, nil, readyW}
 				var receipt []byte
 				var pipeRead chan error
 				var outputW *os.File
@@ -126,7 +133,7 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 					}
 					defer receiptR.Close()
 					outputW = receiptW
-					cmd.ExtraFiles = append(cmd.ExtraFiles, receiptW)
+					cmd.ExtraFiles[1] = receiptW
 					pipeRead = make(chan error, 1)
 					go func() {
 						var e error
@@ -134,8 +141,6 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 						pipeRead <- e
 					}()
 				}
-				inDone := make(chan error, 1)
-				go func() { _, e := inputW.Write(payload); _ = inputW.Close(); inDone <- e }()
 				var combined strings.Builder
 				cmd.Stdout = &combined
 				cmd.Stderr = &combined
@@ -148,11 +153,20 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 				if outputW != nil {
 					_ = outputW.Close()
 				}
+				_ = readyW.Close()
+				if err := readyR.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				ack, err := io.ReadAll(io.LimitReader(readyR, 10))
+				if err != nil || len(ack) != 9 || ack[0] != 1 || binary.BigEndian.Uint64(ack[1:]) != uint64(cmd.Process.Pid) {
+					t.Fatalf("%s: missing valid private readiness: %v", action, err)
+				}
+				if _, err := inputW.Write(payload); err != nil {
+					t.Fatal(err)
+				}
+				_ = inputW.Close()
 				if err := cmd.Wait(); (err != nil) != (action == "switch-missing") {
 					t.Fatalf("%s: %v\n%s", action, err, combined.String())
-				}
-				if err := <-inDone; err != nil {
-					t.Fatal(err)
 				}
 				if pipeRead != nil {
 					if err := <-pipeRead; err != nil {

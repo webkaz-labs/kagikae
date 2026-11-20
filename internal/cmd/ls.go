@@ -82,7 +82,7 @@ func CmdLs(ctx context.Context, args []string) int {
 	}
 	app := newApp(opts.ConfigPath)
 	if f.cachedOnly && opts.Format == formatJSON {
-		app.quotaHandoff = readQuotaHandoff()
+		app.quotaHandoff, _ = readQuotaHandoff()
 	}
 	return runLsRequest(ctx, app, opts, req)
 }

@@ -107,11 +107,14 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 	if opts.Format == formatJSON && !opts.DryRun && target == constants.ToolCodex && name != "" {
 		if pipe := openQuotaHandoffPipe(4, true); pipe != nil {
 			defer pipe.Close()
-			app.quotaHandoff = readQuotaHandoff()
-			app.nextQuotaHandoff = make(quotaHandoff)
-			publishHandoff = func() {
-				writeQuotaHandoff(pipe, app.nextQuotaHandoff)
-				_ = pipe.Close()
+			handoff, ready := readQuotaHandoff()
+			if ready {
+				app.quotaHandoff = handoff
+				app.nextQuotaHandoff = make(quotaHandoff)
+				publishHandoff = func() {
+					writeQuotaHandoff(pipe, app.nextQuotaHandoff)
+					_ = pipe.Close()
+				}
 			}
 		}
 	}

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -36,18 +37,39 @@ type quotaHandoffReceipt struct {
 	Expires    time.Time `json:"expires"`
 }
 
-func readQuotaHandoff() quotaHandoff {
+func readQuotaHandoff() (quotaHandoff, bool) {
+	if os.Getenv(quotaHandoffEnv) != "1" {
+		return nil, false
+	}
+	defer os.Unsetenv(quotaHandoffEnv)
 	f := openQuotaHandoffPipe(3, false)
 	if f == nil {
-		return nil
+		return nil, false
 	}
 	defer f.Close()
+	ready := openQuotaHandoffPipe(5, true)
+	if ready == nil {
+		return nil, false
+	}
+	if !sendQuotaHandoffReady(ready) || f.SetReadDeadline(time.Now().Add(quotaHandoffWait)) != nil {
+		return nil, false
+	}
 	raw, err := io.ReadAll(io.LimitReader(f, quotaHandoffLimit+1))
 	var handoff quotaHandoff
 	if err != nil || len(raw) > quotaHandoffLimit || json.Unmarshal(raw, &handoff) != nil {
-		return nil
+		return nil, true
 	}
-	return handoff
+	return handoff, true
+}
+
+func sendQuotaHandoffReady(f *os.File) bool {
+	defer f.Close()
+	if f.SetWriteDeadline(time.Now().Add(quotaHandoffWait)) != nil {
+		return false
+	}
+	hello := binary.BigEndian.AppendUint64([]byte{1}, uint64(os.Getpid()))
+	_, err := f.Write(hello)
+	return err == nil
 }
 
 func writeQuotaHandoff(f *os.File, handoff quotaHandoff) {

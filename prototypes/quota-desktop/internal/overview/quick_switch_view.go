@@ -22,7 +22,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 	ui.Scroll(c.Key("quick-switch-content")).TrackScroll(&a.quickSwitchScroll).Grow(1).FillWidth().Children(func() {
 		ui.Column(c).FillWidth().Padding(0, t.Space(3), t.Space(2)).Gap(t.Space(2)).Children(func() {
 			if a.switchApplying || a.quickSwitchTarget == nil {
-				a.switchOperationView(c)
+				a.switchOperation(c, a.Reader != nil || a.LiveSource != nil)
 				if !a.switchApplying && a.switchResult != nil {
 					a.quickSwitchReadState(c)
 				}
@@ -67,7 +67,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 				return
 			}
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			a.switchResidentView(c, plan)
+			a.switchResidentView(c, plan, false)
 			disclosure := ui.ButtonBase(c.Key("quick-switch-details")).Label(a.text("quickSwitchDetails")).AccessSelected(a.quickSwitchDetails).Expanded(a.quickSwitchDetails).Justify(ui.Start).FillWidth().Padding(t.Space(1.5), t.Space(1)).Radius(t.Radius).TextColor(t.TextMuted).OnClick(func() { a.quickSwitchDetails = !a.quickSwitchDetails })
 			if disclosure.Hovered() {
 				disclosure.Background(t.SurfaceHover)
@@ -114,7 +114,14 @@ func (a *App) quickSwitchReadState(c *ui.Context) {
 	if a.Reader == nil && a.LiveSource == nil {
 		return
 	}
-	actionButton(c.Key("quick-switch-read"), "refresh", a.text("quickSwitchReadState"), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() {
+	label := "quickSwitchReadState"
+	if result := a.switchResult; a.quickSwitchTarget == nil && result != nil && result.Confirmed && result.Applied && result.Target.Mode == switchShared {
+		label = "quickSwitchCheckSelection"
+		if a.localQuotaOnly() && a.watchOwnsRefresh() {
+			label = "quickSwitchCheckLocalSelection"
+		}
+	}
+	actionButton(c.Key("quick-switch-read"), "refresh", a.text(label), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() {
 		a.refreshOverview(true, true)
 		if a.quickSwitchTarget == nil && a.switchResult != nil && a.loading {
 			a.quickSwitchReadStatus = "quickSwitchReading"
@@ -184,7 +191,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 				ui.Span{Text: outcome, Color: color},
 				ui.Span{Text: " · " + context, Color: t.TextMuted},
 			).FillWidth().Padding(0, t.Space(1)).FontSize(t.Rem(.8)).Role(ui.RoleStatus).
-				Label(label + " / " + a.switchScope(target) + " / " + outcome)
+				Label(label + " / " + context + " / " + outcome)
 		})
 	})
 }

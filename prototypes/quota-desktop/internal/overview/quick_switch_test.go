@@ -69,7 +69,7 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	tt.Frame()
 	request = <-requests
 	want = []string{"use", "-s", "--json", "--no-restart", "codex", "side"}
-	if !reflect.DeepEqual(request.Args, want) || len(requests) != 0 || managed || a.switchResult == nil || !a.switchResult.Applied || !tt.HasText(a.text("switchApplied")) || tt.HasText(a.text("quickSwitchApply")) {
+	if !reflect.DeepEqual(request.Args, want) || len(requests) != 0 || managed || a.switchResult == nil || !a.switchResult.Applied || !tt.HasText(a.text("quickSwitchApplied")) || tt.HasText(a.text("quickSwitchApply")) {
 		t.Fatal("second intentional action did not apply exactly the reviewed operation", request)
 	}
 }
@@ -445,15 +445,15 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 			if confirmed {
 				outcome = "quickSwitchApplied"
 			}
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "codex / side / Global / shared / "+a.text(outcome)); !ok {
-				t.Fatal("overview status omitted the original target or scope")
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "codex / side / Global / shared · Restart not allowed / "+a.text(outcome)); !ok {
+				t.Fatal("overview status omitted the original target, scope, or restart policy")
 			}
 			if err := tt.Click(a.text("quickSwitchViewResult")); err != nil {
 				t.Fatal(err)
 			}
 			status := "switchUnknown"
 			if confirmed {
-				status = "switchApplied"
+				status = "quickSwitchApplied"
 			}
 			if !tt.HasText(a.text(status)) || !tt.HasText("Last operation · codex / side") || tt.HasText(a.text("quickSwitchApply")) || tt.HasText("private credential diagnostic") || len(requests) != 2 {
 				t.Fatal("reopening repeated execution or misreported its outcome", tt.Texts())
@@ -884,6 +884,68 @@ func TestSwitchFailureReasons(t *testing.T) {
 	}
 }
 
+func TestQuickSwitchResultReadActionAtNarrowWidth(t *testing.T) {
+	for _, tc := range []struct {
+		locale, label string
+		japanese      bool
+	}{
+		{"en", "Check selection and saved credentials", false},
+		{"ja", "現在の選択と保存済み認証を確認", true},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			a := New(tc.japanese)
+			a.switchResult = &switchOutcome{
+				Target:    switchTarget{Tool: "codex", Account: "side"},
+				Confirmed: true, Applied: true,
+				Residents: []switchResident{{Kind: "daemon", Observed: "present", Outcome: "opted_out"}},
+			}
+			a.showQuickSwitchOperation()
+			updates := make(chan func(), 1)
+			a.Publish = func(fn func()) { updates <- fn }
+			a.LiveSource = func(context.Context) ([]Account, error) { return nil, context.DeadlineExceeded }
+			defer a.Close()
+			tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+			tt.SetLocale(tc.locale)
+			node, ok := tt.AccessByRole(ui.RoleButton, tc.label)
+			if !ok || node.Offscreen || node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > 361 {
+				t.Fatalf("read action outside the narrow panel: %+v", node)
+			}
+			if !tt.HasText(a.text("quickSwitchApplied")) || tt.HasText(a.text("switchApplied")) ||
+				!tt.HasText(a.text("residentObserved:present")) || tt.HasText(a.text("switchResidents")) {
+				t.Fatal("short result or resident observation missing", tt.Texts())
+			}
+			heading, ok := tt.Access(a.text("switchResidentsTitle"))
+			if !ok || heading.Description != a.text("switchResidents") {
+				t.Fatal("resident report scope missing from the accessible description")
+			}
+			if directory := os.Getenv("KAE_QUICK_SWITCH_RENDER_DIR"); directory != "" {
+				writeTestPNG(t, directory, "read-result-360-"+tc.locale, tt.Image())
+			}
+			if !tt.Focused(a.text("quickSwitchBack")) {
+				t.Fatal("result opened without focus on Back")
+			}
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused(tc.label) || len(updates) != 0 {
+				t.Fatal("keyboard focus bypassed the read action or requested data early")
+			}
+			tt.Key(0, ui.KeyEnter)
+			receiveUpdate(t, updates)()
+			a.Collector = &Collector{localOnly: true}
+			a.collectionState = "collecting"
+			tt.Frame()
+			if !tt.HasText(a.text("quickSwitchCheckLocalSelection")) || tt.HasText(tc.label) {
+				t.Fatal("local-only watch read advertised a saved credential check", tt.Texts())
+			}
+			a.Collector = nil
+			a.LiveSource = nil
+			tt.Frame()
+			if !tt.HasText(a.text("switchApplied")) || tt.HasText(tc.label) {
+				t.Fatal("result lost its explicit status guidance without a read action", tt.Texts())
+			}
+		})
+	}
+}
+
 func TestQuickSwitchResultCLIReadFeedback(t *testing.T) {
 	a := New(false)
 	result := &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side"}, Confirmed: true, Applied: true}
@@ -895,7 +957,7 @@ func TestQuickSwitchResultCLIReadFeedback(t *testing.T) {
 	tt := ui.NewTester(a.View, 450, 500)
 	clickRead := func() {
 		t.Helper()
-		if err := tt.Click(a.text("quickSwitchReadState")); err != nil {
+		if err := tt.Click(a.text("quickSwitchCheckSelection")); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -906,13 +968,13 @@ func TestQuickSwitchResultCLIReadFeedback(t *testing.T) {
 	clickRead()
 	receiveUpdate(t, updates)()
 	tt.Frame()
-	if !tt.HasText(a.text("quickSwitchReadFailure")) || !tt.HasText(a.text("switchApplied")) || a.switchResult != result {
+	if !tt.HasText(a.text("quickSwitchReadFailure")) || !tt.HasText(a.text("quickSwitchApplied")) || a.switchResult != result {
 		t.Fatal("read failure and original outcome must remain visible", tt.Texts())
 	}
 	snapshot := quotaSnapshot{SelectionState: "unknown"}
 	a.applyQuota(snapshot)
 	tt.Frame()
-	if !tt.HasText(a.text("quickSwitchReadFailure")) || !tt.HasText(a.text("switchApplied")) {
+	if !tt.HasText(a.text("quickSwitchReadFailure")) || !tt.HasText(a.text("quickSwitchApplied")) {
 		t.Fatal("watch snapshot erased completed read feedback", tt.Texts())
 	}
 	clickRead()

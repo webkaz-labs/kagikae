@@ -41,7 +41,7 @@ func (a *App) switchView(c *ui.Context) {
 			a.switchReasonView(c, plan.ErrorCode)
 		} else {
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			a.switchResidentView(c, plan)
+			a.switchResidentView(c, plan, false)
 			a.sessionDisclosure(c, "switch-plan-details", a.text("quickSwitchDetails"), &a.managementPlanDetails)
 			if a.managementPlanDetails {
 				ui.Text(c, a.text("switchAdvisory")).FillWidth().FontSize(t.Rem(.8))
@@ -147,6 +147,10 @@ func (a *App) switchPlanActions(c *ui.Context, plan *switchOutcome) {
 }
 
 func (a *App) switchOperationView(c *ui.Context) {
+	a.switchOperation(c, false)
+}
+
+func (a *App) switchOperation(c *ui.Context, hasReadAction bool) {
 	t := c.Theme()
 	if a.switchApplying {
 		ui.Text(c, a.text("switchApplying")).Bold().Role(ui.RoleStatus)
@@ -177,6 +181,8 @@ func (a *App) switchOperationView(c *ui.Context) {
 			status = "switchApplied"
 			if result.Target.Mode == switchIsolated {
 				status = "switchIsolatedApplied"
+			} else if hasReadAction {
+				status = "quickSwitchApplied"
 			}
 		}
 		ui.Text(c, a.text(status)).Role(ui.RoleStatus)
@@ -184,19 +190,27 @@ func (a *App) switchOperationView(c *ui.Context) {
 			a.switchReasonView(c, result.ErrorCode)
 		}
 		if result.Confirmed {
-			a.switchResidentView(c, result)
+			a.switchResidentView(c, result, status == "quickSwitchApplied")
 		}
 	}
 }
 
-func (a *App) switchResidentView(c *ui.Context, result *switchOutcome) {
+func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact bool) {
 	if result.Target.Mode == switchIsolated {
 		if result.Warning {
 			ui.Text(c, a.text("switchWarnings")).FillWidth().TextColor(c.Theme().Warning).FontSize(c.Theme().Rem(.85))
 		}
 		return
 	}
-	ui.Text(c, a.text("switchResidents")).FillWidth().Bold().FontSize(c.Theme().Rem(.85))
+	heading := a.text("switchResidents")
+	title := heading
+	if compact {
+		title = a.text("switchResidentsTitle")
+	}
+	label := ui.Text(c, title).FillWidth().Bold().FontSize(c.Theme().Rem(.85))
+	if compact {
+		label.Description(heading).Tooltip(heading)
+	}
 	if len(result.Residents) == 0 {
 		ui.Text(c, a.text("switchNoResidents")).FillWidth().FontSize(c.Theme().Rem(.85))
 	}

@@ -490,6 +490,10 @@ result must not establish a running session's login. Verify the installed versio
 configuration-root scope, current-task coverage and service/configuration side
 effects in isolation before activating a live source. Discard names and content;
 keep only bounded, validated session metadata with explicit provenance.
+The [project-filter trial](ACCEPTANCE.md#claude-session-list-source-preflight-2026-11-18)
+verified that `--cwd` includes descendants for interactive sessions.
+Use that filter to narrow provider output and retain exact session identity
+and directory checks for saved activity.
 The documented JSON fields include an optional session `name`. The Agent View
 [row summary](https://code.claude.com/docs/en/agent-view#row-summaries) is a
 separate display feature outside the documented JSON fields. Herdr exposes an

@@ -863,6 +863,18 @@ A repeat against the first root left the scanned tree unchanged. This comparison
 measures empty-root writes only. Running-session coverage, existing-supervisor
 effects and OS-enforced confinement remain unverified by it.
 
+The same Claude Code build was also exercised with disposable interactive PTYs
+in sibling and nested projects. `claude agents --json --cwd <path>` included
+sessions started at the path and in its descendants, excluded the sibling,
+and returned an empty list for an absent path. Each returned fixture session
+matched its launch UUID, PID and CWD. With the fixture PTY groups suspended,
+the same filter results held and the bounded configuration metadata and content
+comparison found no changes. Earlier samples during concurrent PTY activity
+showed changes, with the writer unconfirmed. The launcher reaped its tracked
+PTY children.
+This establishes interactive path filtering and observed file differences in
+the disposable root. Existing supervisor coverage and confinement remain open.
+
 A separate confinement-helper controls preflight used helper SHA-256
 `cf255a440a113509ff59a0b5dddce7fd70ef8bd40288eb5f585bb6872086d98b`
 and stopped with helper SIGABRT

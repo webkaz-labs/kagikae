@@ -132,8 +132,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		}
 		history.prune(app.Now().UTC())
 		if timer != nil {
-			// The cache and request cooldown measure age from the actual tick.
-			timer.Reset(time.Until(collector.lastTick.Add(usageReadingTTL)))
+			timer.Reset(time.Until(collector.scheduleFrom.Add(usageReadingTTL)))
 		}
 		return report, nil
 	})

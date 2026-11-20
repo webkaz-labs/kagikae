@@ -1872,8 +1872,9 @@ before relogin or restore; kae's locks do not stop an upstream refresh.
 ## kae quota Semantics
 
 `kae quota watch [--json]` is an explicit, foreground collector for captured
-accounts. It takes an initial tick, then schedules the next tick ten minutes
-from the preceding tick's start. It uses the existing Claude/Codex usage GET
+accounts. It takes an initial tick and schedules the next one ten minutes
+after that tick's last request begins. If no request runs, it uses the tick's
+start time. It uses the existing Claude/Codex usage GET
 adapters, including their unexpired captured access token requirement. Other
 accounts remain in the inventory with `unavailable`; the command does not log
 in or refresh tokens.

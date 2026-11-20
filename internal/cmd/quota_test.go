@@ -254,51 +254,78 @@ func TestQuotaWatchClockRollbackDoesNotSeedFromPrunedHistory(t *testing.T) {
 	}
 }
 
-func TestQuotaWatchSchedulesNextProbeFromCollectionStart(t *testing.T) {
-	var starts []time.Time
-	code, out := captureStdout(t, func() int {
-		var exit int
-		synctest.Test(t, func(t *testing.T) {
-			app := testApp(t, nil)
-			app.Now = time.Now
-			quotaTestAccount(t, app, constants.ToolClaude, "main", "")
-			reset := time.Now().Add(5 * time.Hour)
-			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-				starts = append(starts, time.Now())
-				time.Sleep(75 * time.Millisecond)
-				body := quotaResponse(constants.ToolClaude, float64(10+len(starts)*10), reset, false)
-				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
-			})}
-			app.Now = func() time.Time {
-				// Simulate a small pause in startup before the first collection.
-				app.Now = time.Now
-				time.Sleep(35 * time.Millisecond)
-				return time.Now()
+func TestQuotaWatchSchedulesFromActualRequests(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		accounts []string
+	}{
+		{"startup delay", []string{"main"}},
+		{"earlier account finishes faster on the next tick", []string{"main", "side"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			starts := make(map[string][]time.Time)
+			code, out := captureStdout(t, func() int {
+				var exit int
+				synctest.Test(t, func(t *testing.T) {
+					app := testApp(t, nil)
+					app.Now = time.Now
+					for _, name := range tc.accounts {
+						quotaTestAccount(t, app, constants.ToolClaude, name, "-"+name)
+					}
+					reset := time.Now().Add(5 * time.Hour)
+					app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+						_, name, _ := strings.Cut(req.Header.Get("Authorization"), quotaTokenCanary+"-")
+						starts[name] = append(starts[name], time.Now())
+						if name == "main" && (len(tc.accounts) == 1 || len(starts[name]) == 1) {
+							time.Sleep(75 * time.Millisecond)
+						}
+						body := quotaResponse(constants.ToolClaude, float64(10+len(starts[name])*10), reset, false)
+						return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+					})}
+					app.Now = func() time.Time {
+						// Simulate a small pause in startup before the first collection.
+						app.Now = time.Now
+						time.Sleep(35 * time.Millisecond)
+						return time.Now()
+					}
+					ctx, cancel := context.WithTimeout(t.Context(), 2*usageReadingTTL+time.Second)
+					defer cancel()
+					exit = runQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, nil)
+				})
+				return exit
+			})
+			if code != constants.ExitOK {
+				t.Fatalf("unexpected watch exit %d", code)
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), 2*usageReadingTTL+time.Second)
-			defer cancel()
-			exit = runQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, nil)
+			for _, name := range tc.accounts {
+				times := starts[name]
+				if len(times) != 3 {
+					t.Fatalf("%s collected %d requests, want 3", name, len(times))
+				}
+				for i := 1; i < len(times); i++ {
+					if gap := times[i].Sub(times[i-1]); gap < usageReadingTTL || gap > usageReadingTTL+75*time.Millisecond {
+						t.Fatalf("%s request spacing = %v, want %v plus at most the earlier request delay", name, gap, usageReadingTTL)
+					}
+				}
+			}
+			decoder := json.NewDecoder(strings.NewReader(out))
+			var snapshot quotaSnapshot
+			for range 3 {
+				if err := decoder.Decode(&snapshot); err != nil || len(snapshot.Accounts) != len(tc.accounts) {
+					t.Fatalf("scheduled emission did not contain the account inventory: %v, %+v", err, snapshot)
+				}
+				for _, row := range snapshot.Accounts {
+					if row.State != constants.QuotaSampled {
+						t.Fatalf("scheduled emission did not contain a fresh sample for %s: %s", row.Account, row.State)
+					}
+				}
+			}
+			for _, row := range snapshot.Accounts {
+				if len(row.Forecasts) != 1 || row.Forecasts[0].SecondsToLimit == nil {
+					t.Fatalf("fresh scheduled observations did not warm up %s: %+v", row.Account, row.Forecasts)
+				}
+			}
 		})
-		return exit
-	})
-	if code != constants.ExitOK || len(starts) != 3 {
-		t.Fatalf("watch must collect a response on each scheduled interval: exit=%d requests=%d", code, len(starts))
-	}
-	for i := 1; i < len(starts); i++ {
-		if gap := starts[i].Sub(starts[i-1]); gap != usageReadingTTL {
-			t.Fatalf("request spacing = %v, want %v", gap, usageReadingTTL)
-		}
-	}
-	decoder := json.NewDecoder(strings.NewReader(out))
-	var snapshot quotaSnapshot
-	for range starts {
-		if err := decoder.Decode(&snapshot); err != nil || len(snapshot.Accounts) != 1 || snapshot.Accounts[0].State != constants.QuotaSampled {
-			t.Fatalf("scheduled emission did not contain a fresh sample: %v, %+v", err, snapshot)
-		}
-	}
-	forecasts := snapshot.Accounts[0].Forecasts
-	if len(forecasts) != 1 || forecasts[0].SecondsToLimit == nil {
-		t.Fatalf("fresh scheduled observations did not warm up the forecast: %+v", forecasts)
 	}
 }
 

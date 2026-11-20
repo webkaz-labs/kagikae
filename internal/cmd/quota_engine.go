@@ -56,14 +56,15 @@ type quotaSeries struct {
 	windows       map[quotaWindowKey][]usagelimit.Sample
 }
 type quotaCollector struct {
-	app      *App
-	history  []quotaHistorySample
-	canSeed  map[toolAccount]bool
-	series   map[toolAccount]*quotaSeries
-	attempts map[toolAccount]time.Time
-	lastTick time.Time
-	owners   *sharedUsageOwners
-	retained map[toolAccount]quotaSampledRow
+	app          *App
+	history      []quotaHistorySample
+	canSeed      map[toolAccount]bool
+	series       map[toolAccount]*quotaSeries
+	attempts     map[toolAccount]time.Time
+	lastTick     time.Time
+	scheduleFrom time.Time
+	owners       *sharedUsageOwners
+	retained     map[toolAccount]quotaSampledRow
 }
 
 type quotaSampledRow struct {
@@ -109,6 +110,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		c.series = map[toolAccount]*quotaSeries{}
 	}
 	c.lastTick = start
+	c.scheduleFrom = start
 	cache, writable := loadUsageCache(c.app.Paths.UsageCacheFile())
 	be, backendErr := c.app.secretBackend()
 	if backendErr == nil {
@@ -211,24 +213,28 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			c.series[key] = series
 		}
 		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
+		probeStart := c.app.Now()
+		probeAt := probeStart.UTC()
 		var view usageView
 		if cached && entry.Origin == constants.UsageOriginRemote {
-			view = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, now), Delivery: constants.UsageDeliveryCacheReplay}
+			view = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, probeAt), Delivery: constants.UsageDeliveryCacheReplay}
 		}
 		switch {
-		case clockReversed:
+		case clockReversed || probeAt.Before(now):
 			row.State = constants.ForecastClockReversed
 		case !writable:
 			row.State = constants.QuotaUnavailable
-		case cached && quotaRemoteCacheCurrent(entry, now):
+		case cached && quotaRemoteCacheCurrent(entry, probeAt):
 			row.State = constants.QuotaCacheReplay
-		case cached && entry.ProbedAt != nil && now.Sub(*entry.ProbedAt) < usageReadingTTL:
+		case cached && entry.ProbedAt != nil && probeAt.Sub(*entry.ProbedAt) < usageReadingTTL:
 			row.State = constants.QuotaCooldown
-		case !c.attempts[key].IsZero() && now.Sub(c.attempts[key]) < usageReadingTTL:
+		case !c.attempts[key].IsZero() && probeStart.Sub(c.attempts[key]) < usageReadingTTL:
 			row.State = constants.QuotaCooldown
 		default:
-			c.attempts[key] = now
-			reading, ok, status := c.app.doUsageProbe(ctx, prober, req, now)
+			c.attempts[key] = probeStart
+			// Earlier accounts may finish faster on the following tick.
+			c.scheduleFrom = probeStart
+			reading, ok, status := c.app.doUsageProbe(ctx, prober, req, probeAt)
 			if err := ctx.Err(); err != nil {
 				return report, nil, err
 			}
@@ -236,7 +242,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 				row.RequestAuthentication = constants.QuotaRequestAuthRejected
 			}
 			completed := c.app.Now().UTC()
-			if completed.Before(now) {
+			if completed.Before(probeAt) {
 				delete(c.series, key)
 				series.windows = map[quotaWindowKey][]usagelimit.Sample{}
 				row.State = constants.ForecastClockReversed
@@ -244,14 +250,14 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			}
 			windows := usagelimit.Normalize(usagelimit.Fresh(reading.Windows, completed))
 			if ok && len(windows) > 0 {
-				view = usageView{Source: constants.UsageSourceCache, ObservedAt: now, Windows: windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: completed}
+				view = usageView{Source: constants.UsageSourceCache, ObservedAt: probeAt, Windows: windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: completed}
 				row.State = constants.QuotaSampled
 				row.Forecasts, samples = c.appendSamples(key, series, view, samples)
-				cache.upsert(usageEntry{Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote, ObservedAt: now, Windows: windows})
+				cache.upsert(usageEntry{Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote, ObservedAt: probeAt, Windows: windows})
 			} else {
 				row.State = constants.QuotaRequestFailed
 				entry, _ = cache.byAccount(acc.Tool, acc.Name)
-				entry.Tool, entry.Account, entry.ProbedAt = acc.Tool, acc.Name, &now
+				entry.Tool, entry.Account, entry.ProbedAt = acc.Tool, acc.Name, &probeAt
 				cache.upsert(entry)
 			}
 			cacheChanged = true

@@ -49,6 +49,8 @@ func (c *directChildClaim) add(toolID string) {
 	c.ambiguous = c.ambiguous || c.toolID != toolID
 }
 
+func (c directChildClaim) present() bool { return c.toolID != "" || c.ambiguous }
+
 // ProjectDirectChild projects a pair of complete, caller-supplied fixture
 // transcripts. It requires a unique parent-side launch for the selected child.
 // A missing launch yields an empty batch. An established launch with
@@ -103,17 +105,25 @@ type ChildFixture struct {
 	Transcript string
 }
 
-// ProjectNestedChild projects an explicitly supplied root, child and grandchild.
-// Each link must be established in the spawner's transcript. A disputed
-// grandchild link leaves any independently verified direct child available.
-func ProjectNestedChild(rootInput string, direct, nested ChildFixture, sessionID, launchCWD string, observedAt time.Time) (activity.Batch, activity.Batch, error) {
-	if !toolID.MatchString(direct.AgentID) || !toolID.MatchString(nested.AgentID) || direct.AgentID == nested.AgentID {
+// ProjectNestedChild projects a selected branch, checking the root and supplied
+// sibling transcripts for competing claims. A disputed grandchild link leaves
+// the independently verified direct child available.
+func ProjectNestedChild(rootInput string, direct, nested ChildFixture, sessionID, launchCWD string, observedAt time.Time, siblings ...ChildFixture) (activity.Batch, activity.Batch, error) {
+	if !toolID.MatchString(direct.AgentID) || !toolID.MatchString(nested.AgentID) || direct.AgentID == nested.AgentID ||
+		len(siblings) >= activity.MaxEvents {
 		return activity.Batch{}, activity.Batch{}, errSelection
 	}
 	var toDirect, toGrandchild, competingRoot directChildClaim
 	selection := transcriptSelection{
 		sessionID: sessionID, cwd: launchCWD,
 		childClaims: map[string]*directChildClaim{direct.AgentID: &toDirect, nested.AgentID: &competingRoot},
+	}
+	rootClaims := selection.childClaims
+	for _, sibling := range siblings {
+		if !toolID.MatchString(sibling.AgentID) || rootClaims[sibling.AgentID] != nil {
+			return activity.Batch{}, activity.Batch{}, errSelection
+		}
+		rootClaims[sibling.AgentID] = new(directChildClaim)
 	}
 	root, err := projectSelected(rootInput, selection, observedAt)
 	launch := root.launchRequest(toDirect)
@@ -128,8 +138,23 @@ func ProjectNestedChild(rootInput string, direct, nested ChildFixture, sessionID
 	}
 	directBatch := middle.linkedChild(root.batch.Session.Ref, launch)
 	launch = middle.launchRequest(toGrandchild)
-	if launch == "" || competingRoot.toolID != "" || competingRoot.ambiguous {
+	if launch == "" || competingRoot.present() {
 		return directBatch, activity.Batch{}, nil
+	}
+	for _, sibling := range siblings {
+		if root.launchRequest(*rootClaims[sibling.AgentID]) == "" {
+			continue
+		}
+		var competingSibling directChildClaim
+		selection.childID = sibling.AgentID
+		selection.childClaims = map[string]*directChildClaim{nested.AgentID: &competingSibling}
+		other, err := projectSelected(sibling.Transcript, selection, observedAt)
+		if err != nil {
+			return directBatch, activity.Batch{}, err
+		}
+		if other.calls == nil || competingSibling.present() {
+			return directBatch, activity.Batch{}, nil
+		}
 	}
 	selection.childID, selection.childClaims = nested.AgentID, nil
 	leaf, err := projectSelected(nested.Transcript, selection, observedAt)

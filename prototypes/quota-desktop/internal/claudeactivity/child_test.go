@@ -3,6 +3,7 @@ package claudeactivity
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -105,20 +106,23 @@ func TestProjectNestedChild(t *testing.T) {
 		return row("assistant", actor, "", fixtureUse(tool, "Agent", "{}")) +
 			row("user", actor, `,"toolUseResult":{"status":"async_launched","agentId":"`+target+`"}`, fixtureResult(tool, ""))
 	}
+	read := func(actor, file string) string {
+		return row("assistant", actor, "", fixtureUse("toolu_read", "Read", fmt.Sprintf(`{"file_path":%q}`, cwdMain+"/"+file))) +
+			row("user", actor, "", fixtureResult("toolu_read", ""))
+	}
 	root := launch("", childFixtureID, "toolu_launch")
 	middle := launch(childFixtureID, grandchildID, "toolu_launch")
-	read := row("assistant", grandchildID, "", fixtureUse("toolu_read", "Read", `{"file_path":"`+cwdMain+`/leaf.txt"}`)) +
-		row("user", grandchildID, "", fixtureResult("toolu_read", ""))
+	leafRead := read(grandchildID, "leaf.txt")
 	cases := []struct {
 		name, root, middle, leaf string
 		linked, history          bool
 	}{
-		{"independent records at each depth", root, middle, read, true, true},
-		{"competing direct launch", root + launch("", grandchildID, "toolu_other"), middle, read, false, false},
-		{"disputed direct launch", root + row("user", "", `,"toolUseResult":{"status":"async_launched","agentId":"`+grandchildID+`"}`, `{}`), middle, read, false, false},
-		{"missing middle launch", root, "", read, false, false},
-		{"incorrect middle actor", root, launch("unrelated", grandchildID, "toolu_launch"), read, false, false},
-		{"wrong leaf transcript", root, middle, strings.ReplaceAll(read, grandchildID, "unrelated"), true, false},
+		{"independent records at each depth", root, middle, leafRead, true, true},
+		{"competing direct launch", root + launch("", grandchildID, "toolu_other"), middle, leafRead, false, false},
+		{"disputed direct launch", root + row("user", "", `,"toolUseResult":{"status":"async_launched","agentId":"`+grandchildID+`"}`, `{}`), middle, leafRead, false, false},
+		{"missing middle launch", root, "", leafRead, false, false},
+		{"incorrect middle actor", root, launch("unrelated", grandchildID, "toolu_launch"), leafRead, false, false},
+		{"wrong leaf transcript", root, middle, strings.ReplaceAll(leafRead, grandchildID, "unrelated"), true, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -145,6 +149,47 @@ func TestProjectNestedChild(t *testing.T) {
 			raw, err := json.Marshal(leaf)
 			if err != nil || strings.Contains(string(raw), childFixtureID) || strings.Contains(string(raw), grandchildID) {
 				t.Fatal("a provider actor identifier escaped projection")
+			}
+		})
+	}
+
+	const siblingID = "a789sibling"
+	parallelRoot := root + launch("", siblingID, "toolu_sibling")
+	first := ChildFixture{AgentID: childFixtureID, Transcript: read(childFixtureID, "first.txt") + middle}
+	second := ChildFixture{AgentID: siblingID, Transcript: read(siblingID, "second.txt") + launch(siblingID, grandchildID, "toolu_leaf")}
+	unrelated := ChildFixture{AgentID: siblingID, Transcript: launch(siblingID, "unrelated", "toolu_leaf")}
+	incomplete := ChildFixture{AgentID: siblingID, Transcript: strings.TrimSuffix(unrelated.Transcript, "\n")}
+	grandchild := ChildFixture{AgentID: grandchildID, Transcript: leafRead}
+	for _, tc := range []struct {
+		name, root, directRead string
+		selected, sibling      ChildFixture
+		linked                 bool
+	}{
+		{"first sibling's competing claim", parallelRoot, "first.txt", first, second, false},
+		{"second sibling's competing claim", parallelRoot, "second.txt", second, first, false},
+		{"verified sibling delegates to another actor", parallelRoot, "first.txt", first, unrelated, true},
+		{"verified sibling transcript is incomplete", parallelRoot, "first.txt", first, incomplete, false},
+		{"supplied actor with no root launch", root, "first.txt", first, second, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			direct, leaf, err := ProjectNestedChild(tc.root, tc.selected, grandchild, sessionMain, cwdMain, observedAt, tc.sibling)
+			if err != nil || direct.Session.Parent == nil || direct.Session.Parent.ID != sessionMain {
+				t.Fatalf("selected sibling lost its parent: %+v, %v", direct.Session, err)
+			}
+			projected, err := activity.Project(direct.Session.Ref, direct)
+			if err != nil || !slices.ContainsFunc(projected.Rows, func(row activity.Row) bool {
+				return row.Operation == activity.Read && row.Phase == activity.Finished && row.Label == tc.directRead
+			}) {
+				t.Fatalf("selected sibling lost its own read: %+v, %v", projected.Rows, err)
+			}
+			if !tc.linked {
+				if leaf.Session.Parent != nil || leaf.Session.Ref.ID != "" || len(leaf.Events) != 0 {
+					t.Fatal("competing sibling claims produced a grandchild link or history")
+				}
+				return
+			}
+			if leaf.Session.Parent == nil || *leaf.Session.Parent != direct.Session.Ref {
+				t.Fatal("an unrelated claim suppressed the verified grandchild link")
 			}
 		})
 	}

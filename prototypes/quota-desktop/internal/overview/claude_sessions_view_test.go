@@ -77,6 +77,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 		t.Fatal("expanded identifiers interrupted the saved activity entry", labels)
 	}
 	tt.Key(0, ui.KeyEscape)
+	tt.SetSize(560, 460)
 	tt.Scroll(220, 350, 0, 48)
 	tt.Frame()
 	listScroll := a.managementScroll.Y
@@ -615,8 +616,14 @@ func TestClaudeSessionObservationViews(t *testing.T) {
 				if test.report.State == "available" || test.report.State == "partial" {
 					details := a.text("claudeObservationDetails")
 					info, ok := tt.AccessByRole(ui.RoleDisclosure, details)
-					if !ok || !info.Focusable || info.Expanded || tt.HasText(a.text("claudeSessionsSource")) || !tt.HasText(a.text("claudeSessionsAuth")) {
-						t.Fatal("observation disclosure or login limits missing", info)
+					if !ok || !info.Focusable || info.Expanded || tt.HasText(a.text("claudeSessionsSource")) ||
+						tt.HasText(a.text("claudeSessionsAuth")) || tt.HasText(a.text("claudeSessionsObserved")) {
+						t.Fatal("observation details leaked into the compact list or lost their control", info)
+					}
+					if test.report.State == "partial" && !tt.HasText(a.text("claudeSessionsPartial")) ||
+						test.report.Truncated && !tt.HasText(a.text("claudeSessionsTruncated")) ||
+						len(test.report.Rows) == 0 && !test.report.Truncated && !tt.HasText(a.text("claudeSessionsEmpty")) {
+						t.Fatal("compact list omitted an exceptional state", tt.Texts())
 					}
 					if test.name == "available" {
 						heading, ok := tt.AccessByRole(ui.RoleHeading, "work")
@@ -629,8 +636,8 @@ func TestClaudeSessionObservationViews(t *testing.T) {
 						t.Fatal("observation details are not reachable by keyboard")
 					}
 					tt.Key(0, ui.KeySpace)
-					if !tt.HasText(a.text("observed") + "  " + now.Local().Format(time.RFC3339)) {
-						t.Fatal("observation details omitted source time")
+					if !tt.HasText(a.text("observed")+"  "+now.Local().Format(time.RFC3339)) || !tt.HasText(a.text("claudeSessionsAuth")) {
+						t.Fatal("observation details omitted source time or login limits")
 					}
 				}
 				for _, label := range append(test.want, "取得元の候補 · claude agents --json", "実際のログイン先・取得対象の範囲は不明です。") {

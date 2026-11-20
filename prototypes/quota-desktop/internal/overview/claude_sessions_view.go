@@ -67,10 +67,14 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 		case "partial":
 			stateLabel = "claudeSessionsPartial"
 		}
-		ui.Text(c, a.text(stateLabel)).FillWidth().FontSize(t.Rem(.9)).TextColor(stateColor).Role(ui.RoleStatus)
-		ui.Text(c, a.text("claudeSessionsAuth")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
-		if details && report.cliUnavailable {
-			ui.Text(c, a.text("claudeSessionCLIUnavailable")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+		if details || stateLabel != "claudeSessionsObserved" {
+			ui.Text(c, a.text(stateLabel)).FillWidth().FontSize(t.Rem(.9)).TextColor(stateColor).Role(ui.RoleStatus)
+		}
+		if details {
+			ui.Text(c, a.text("claudeSessionsAuth")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			if report.cliUnavailable {
+				ui.Text(c, a.text("claudeSessionCLIUnavailable")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			}
 		}
 		if report.State != "available" && report.State != "partial" {
 			return

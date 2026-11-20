@@ -31,6 +31,7 @@ func Project(selected SessionRef, batch Batch) (Projection, error) {
 	seen := make(map[string]Event, len(batch.Events))
 	type actionKey struct{ actor, action string }
 	paired := make(map[actionKey]int)
+	delegated := make(map[string]bool)
 	var rows []Row
 	var epochs []int
 	epoch, hasGap := 0, false
@@ -46,6 +47,7 @@ func Project(selected SessionRef, batch Batch) (Projection, error) {
 		}
 		event := cloneEvent(input)
 		seen[event.ID] = event
+		previousID := projection.LatestEventID
 		projection.LatestEventID = event.ID
 		if event.Kind == Gap {
 			hasGap = true
@@ -70,6 +72,19 @@ func Project(selected SessionRef, batch Batch) (Projection, error) {
 			Kind: event.Kind, Operation: event.Operation, Phase: event.Phase, Result: event.Result,
 			Label: event.Label, ActorRef: event.ActorRef, TurnID: event.TurnID, ActionID: event.ActionID,
 			ObservedAt: event.ObservedAt, OccurredAt: event.OccurredAt, Count: 1, Events: []Event{event},
+		}
+		if event.Result != nil && event.Result.DelegationRequestID != "" {
+			request, ok := seen[event.Result.DelegationRequestID]
+			if !ok || request.Kind != ToolRequest || request.Label != event.Label || delegated[request.ID] {
+				return Projection{}, ErrInvalidBatch
+			}
+			delegated[request.ID] = true
+			if previousID == request.ID {
+				row.Events = []Event{request, event}
+				rows[len(rows)-1] = row
+				epoch++
+				continue
+			}
 		}
 		if !groupable(row) {
 			epoch++
@@ -122,8 +137,8 @@ func validEvent(event Event) bool {
 	if event.Kind != Action {
 		if event.Kind == ToolRequest || event.Kind == ToolResponse {
 			validResult := event.Result == nil || event.Kind == ToolResponse && event.Result.ExitCode == nil &&
-				(event.Result.ToolError && !event.Result.DelegationLaunched ||
-					event.Result.DelegationLaunched && !event.Result.ToolError && event.Label == "coordination")
+				(event.Result.ToolError && event.Result.DelegationRequestID == "" ||
+					!event.Result.ToolError && event.Label == "coordination" && safeRef.MatchString(event.Result.DelegationRequestID))
 			return event.Operation == "" && event.Phase == "" && validResult && event.ActionID == "" &&
 				event.ActorRef == "" && event.TurnID == "" && validToolCategory(event.Label)
 		}
@@ -138,7 +153,7 @@ func validEvent(event Event) bool {
 		event.Phase != Started && event.Phase != Updated && event.Phase != Finished {
 		return false
 	}
-	return event.Result == nil || !event.Result.DelegationLaunched &&
+	return event.Result == nil || event.Result.DelegationRequestID == "" &&
 		event.Phase == Finished && (event.Result.ExitCode != nil || event.Result.ToolError)
 }
 

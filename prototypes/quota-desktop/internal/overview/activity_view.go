@@ -454,6 +454,17 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 		}
 	}
 	ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.9))
+	if row.Result != nil && row.Result.DelegationRequestID != "" {
+		for _, event := range row.Events {
+			record := activity.Row{Kind: event.Kind, Result: event.Result, OccurredAt: event.OccurredAt, ObservedAt: event.ObservedAt}
+			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+				ui.Text(c, a.timeLabelWithClock(record, "15:04:05")).FontSize(t.Rem(.74)).TextColor(t.TextMuted)
+				ui.Text(c, a.resultLabel(record)).FontSize(t.Rem(.82))
+			})
+		}
+		ui.Text(c, a.text("Claude saved history", "Claude の保存履歴")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+		return
+	}
 	ui.Text(c, a.resultLabel(row)).FontSize(t.Rem(.82))
 	if row.Kind == activity.SessionState {
 		ui.Text(c, selection.Session.Name).FontSize(t.Rem(.82))

@@ -208,7 +208,7 @@ func (c *callIndex) events() []activity.Event {
 		case activity.ToolRequest:
 			event.Kind, event.Label = activity.ToolResponse, start.Label
 			if _, shadowed := c.shadows[obs.toolID]; !shadowed && start.Label == "coordination" && obs.result == resultDelegationLaunched {
-				event.Result = &activity.Result{DelegationLaunched: true}
+				event.Result = &activity.Result{DelegationRequestID: start.ID}
 			}
 		case activity.Action:
 			event.Kind, event.Operation, event.Phase = activity.Action, start.Operation, activity.Finished

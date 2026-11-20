@@ -88,12 +88,28 @@ func TestClaudeSavedTimelineDistinguishesLaunchFromOutcome(t *testing.T) {
 	parent.Events = slices.DeleteFunc(parent.Events, func(event activity.Event) bool { return event.Label != "coordination" })
 	a.setScenarioBatches("claude-saved", []activity.Batch{parent})
 	tt := ui.NewTester(a.View, 360, 610)
-	activityAccessibleName(t, tt, "サブエージェントへの委譲 / 起動の記録あり・結果不明")
-	if !tt.HasText("呼出の記録") || !tt.HasText("起動の記録あり・結果不明") {
-		t.Fatal("the Claude timeline must distinguish the delegation request and the launch")
+	label := activityAccessibleName(t, tt, "サブエージェントへの委譲 / 起動の記録あり・結果不明")
+	if tt.HasText("呼出の記録") || !tt.HasText("起動の記録あり・結果不明") {
+		t.Fatal("the Claude list must fit the paired launch in one row")
 	}
 	if len(activityTopicInput(a.projections[0]).Events) != 0 {
 		t.Fatal("delegation state must stay out of summary input")
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"呼出の記録", "起動の記録あり・結果不明", "Claude の保存履歴"} {
+		if !tt.HasText(text) {
+			t.Fatalf("delegation detail is missing %q", text)
+		}
+	}
+	for _, event := range parent.Events {
+		if event.OccurredAt == nil || !tt.HasText("記録 "+event.OccurredAt.Local().Format("15:04:05")) {
+			t.Fatal("detail must retain each source time to the second")
+		}
+	}
+	if tt.HasText("a123fixture") || tt.HasText("fixture launch response") {
+		t.Fatal("the source identifier or response body reached the detail")
 	}
 }
 

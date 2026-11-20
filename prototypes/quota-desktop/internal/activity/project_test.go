@@ -25,8 +25,9 @@ func TestNeutralToolRecordsCannotClaimActionSemantics(t *testing.T) {
 				t.Fatalf("unexpected tool error acceptance: %v", err)
 			}
 			launch := event
-			launch.Label, launch.Result = "coordination", &Result{DelegationLaunched: true}
-			_, err = Project(fixtureBatch().Session.Ref, fixtureBatch(launch))
+			launch.Label, launch.Result = "coordination", &Result{DelegationRequestID: "delegation"}
+			request := Event{ID: "delegation", Kind: ToolRequest, Label: "coordination", ObservedAt: fixtureTime}
+			_, err = Project(fixtureBatch().Session.Ref, fixtureBatch(request, launch))
 			if (err == nil) != (kind == ToolResponse) {
 				t.Fatalf("unexpected delegation launch acceptance: %v", err)
 			}
@@ -35,11 +36,13 @@ func TestNeutralToolRecordsCannotClaimActionSemantics(t *testing.T) {
 				func(e *Event) { zero := 0; e.Result = &Result{ExitCode: &zero} },
 				func(e *Event) { e.ActorRef = "main" }, func(e *Event) { e.TurnID = "main" },
 				func(e *Event) { e.ActionID = "main" }, func(e *Event) { e.Label = "raw tool name" },
-				func(e *Event) { e.Result = &Result{DelegationLaunched: true} },
-				func(e *Event) { e.Label, e.Result = "coordination", &Result{DelegationLaunched: true, ToolError: true} },
+				func(e *Event) { e.Result = &Result{DelegationRequestID: request.ID} },
+				func(e *Event) {
+					e.Label, e.Result = "coordination", &Result{DelegationRequestID: request.ID, ToolError: true}
+				},
 				func(e *Event) {
 					zero := 0
-					e.Label, e.Result = "coordination", &Result{DelegationLaunched: true, ExitCode: &zero}
+					e.Label, e.Result = "coordination", &Result{DelegationRequestID: request.ID, ExitCode: &zero}
 				},
 			} {
 				invalid := event
@@ -49,6 +52,34 @@ func TestNeutralToolRecordsCannotClaimActionSemantics(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDelegationLaunchCombinesOnlyItsAdjacentRequest(t *testing.T) {
+	request := Event{ID: "delegation", Kind: ToolRequest, Label: "coordination", ObservedAt: fixtureTime}
+	other := request
+	other.ID = "unrelated-request"
+	launch := Event{
+		ID: "launch", Kind: ToolResponse, Label: "coordination", ObservedAt: fixtureTime.Add(time.Minute),
+		Result: &Result{DelegationRequestID: request.ID},
+	}
+	combined := projectFixture(t, fixtureBatch(request, launch))
+	if len(combined.Rows) != 1 || len(combined.Rows[0].Events) != 2 ||
+		combined.Rows[0].Events[0].ID != request.ID || !combined.Rows[0].ObservedAt.Equal(launch.ObservedAt) ||
+		combined.LatestEventID != launch.ID {
+		t.Fatal("adjacent pair lost source evidence or launch time")
+	}
+	separate := projectFixture(t, fixtureBatch(request, other, launch))
+	if len(separate.Rows) != 3 || len(separate.Rows[2].Events) != 1 || separate.Rows[1].Events[0].ID != other.ID {
+		t.Fatal("an intervening request was absorbed into another launch")
+	}
+	for _, events := range [][]Event{{other, launch}, {launch, request}, {request, launch, {
+		ID: "other-launch", Kind: launch.Kind, Label: launch.Label, ObservedAt: launch.ObservedAt, Result: launch.Result,
+	}}} {
+		batch := fixtureBatch(events...)
+		if _, err := Project(batch.Session.Ref, batch); !errors.Is(err, ErrInvalidBatch) {
+			t.Fatal("missing, late or already-used request was accepted")
+		}
 	}
 }
 

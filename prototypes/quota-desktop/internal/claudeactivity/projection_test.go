@@ -196,7 +196,7 @@ func TestProjectRecognizesRecordedDelegationLaunch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			batch, projection := projectFixture(t, tc.input, cwdMain)
 			launched := slices.ContainsFunc(projection.Rows, func(row activity.Row) bool {
-				return row.Result != nil && row.Result.DelegationLaunched
+				return row.Result != nil && row.Result.DelegationRequestID != ""
 			})
 			if launched != tc.want {
 				t.Fatalf("launch = %t, want %t", launched, tc.want)
@@ -241,7 +241,7 @@ func TestProjectSelectedChecksDelegationReplaysAfterDisplayBudget(t *testing.T) 
 				t.Run(project.name, func(t *testing.T) {
 					batch, err := project.run()
 					launched := slices.ContainsFunc(batch.Events, func(event activity.Event) bool {
-						return event.Result != nil && event.Result.DelegationLaunched
+						return event.Result != nil && event.Result.DelegationRequestID != ""
 					})
 					if err != nil || launched != tc.want || len(batch.Events) >= activity.MaxEvents {
 						t.Fatalf("launch = %t, want %t; events = %d; err = %v", launched, tc.want, len(batch.Events), err)

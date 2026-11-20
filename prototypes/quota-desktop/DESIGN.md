@@ -706,8 +706,10 @@ task name is unavailable. Distinguish a recorded delegation, an observed child
 state and a reported result; a missing end record leaves the outcome unknown.
 In Claude saved work, a matched `Agent` or `Task` response with
 `status: async_launched` and an agent identifier records the launch.
-Show the launch with an unknown outcome. The projected row carries the
-launch flag without the provider's child identifier or result text.
+Show the launch with an unknown outcome. Adjacent matched request and launch
+records share one row with separate times in its details. If other records
+come between them, keep their timeline positions. The launch references the
+projected request without carrying the provider's child identifier or result text.
 In fictional parallel work and Claude saved work, keep the parent visible and
 collapse its subagents by default. Show the count of direct children for each
 delegation level. A collapsed section signals a recorded input request in its

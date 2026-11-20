@@ -63,9 +63,10 @@ const (
 )
 
 type Result struct {
-	ExitCode           *int
-	ToolError          bool
-	DelegationLaunched bool
+	ExitCode  *int
+	ToolError bool
+	// DelegationRequestID points to the projected request for a recorded launch.
+	DelegationRequestID string
 }
 
 type Event struct {

@@ -192,7 +192,7 @@ func (a *ActivityPreview) resultLabel(row activity.Row) string {
 		if row.Result != nil && row.Result.ToolError {
 			return a.text("Tool failed", "ツールの実行失敗")
 		}
-		if row.Result != nil && row.Result.DelegationLaunched {
+		if row.Result != nil && row.Result.DelegationRequestID != "" {
 			return a.text("Launch recorded · Outcome unknown", "起動の記録あり・結果不明")
 		}
 		return a.text("Response record", "応答の記録")
@@ -266,25 +266,29 @@ func (a *ActivityPreview) rowLabel(row activity.Row) string {
 }
 
 func (a *ActivityPreview) timeLabel(row activity.Row) string {
+	return a.timeLabelWithClock(row, "15:04")
+}
+
+func (a *ActivityPreview) timeLabelWithClock(row activity.Row, clock string) string {
 	if row.OccurredAt != nil {
 		if a.current != nil || a.scenario == "claude-saved" {
 			recorded, observed := row.OccurredAt.Local(), row.ObservedAt.Local()
-			layout := "15:04"
+			layout := clock
 			switch {
 			case observed.IsZero() || recorded.Year() != observed.Year():
-				layout = "2006-01-02 15:04"
+				layout = "2006-01-02 " + clock
 			case recorded.YearDay() != observed.YearDay():
-				layout = "01/02 15:04"
+				layout = "01/02 " + clock
 			}
 			return a.text("Recorded ", "記録 ") + recorded.Format(layout)
 		}
-		return row.OccurredAt.Format("15:04")
+		return row.OccurredAt.Format(clock)
 	}
 	observed := row.ObservedAt
 	if a.current != nil || a.scenario == "claude-saved" || row.Kind == activity.SessionState {
 		observed = observed.Local()
 	}
-	return a.text("Observed "+observed.Format("15:04"), observed.Format("15:04")+" に観測")
+	return a.text("Observed "+observed.Format(clock), observed.Format(clock)+" に観測")
 }
 
 func activityTime(value *time.Time) string {

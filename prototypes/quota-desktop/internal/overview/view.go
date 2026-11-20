@@ -66,11 +66,11 @@ func (a *App) View(c *ui.Context) {
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
 			ui.Toolbar(c, func() {
 				if forecastAccount != nil || (a.detailOpen && !a.forecastOpen) {
-					back := a.back
+					back, short, label := a.back, a.text("backAccountsShort"), a.text("backToAccounts")
 					if forecastAccount != nil {
-						back = a.returnToForecast
+						back, short, label = a.returnToForecast, a.text("forecastBackShort"), a.text("forecastBack")
 					}
-					actionButton(c.Key("back"), "back", a.text("back"), false).FocusBind(&a.focusTarget, "back").OnClick(back)
+					actionButton(c.Key("back"), "back", short, true).Label(label).FocusBind(&a.focusTarget, "back").OnClick(back)
 				}
 				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
 				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), true).FocusBind(&a.focusTarget, "sessions-open").Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)

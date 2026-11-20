@@ -155,7 +155,7 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 		t.Fatalf("jump did not scroll and focus the shortest estimate: %+v", node)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if !tt.Focused(a.text("back")) || !tt.HasText(a.text("forecastSelected")) {
+	if !tt.Focused("上限の見通しに戻る") || !tt.HasText("見通し") || !tt.HasText(a.text("forecastSelected")) {
 		t.Fatal("keyboard activation did not open the selected window details")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -233,7 +233,7 @@ func testOutlookResetDate(t *testing.T, localOnly bool, availability, reached st
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.Focused(a.text("back")) {
+	if !tt.Focused(a.text("forecastBack")) {
 		t.Fatal("opening the reset did not focus Back")
 	}
 	now = reset
@@ -551,7 +551,8 @@ func TestForecastEventAccountRoundTrip(t *testing.T) {
 			} else if err := tt.Click(event); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText(a.text("details")+": claude/main") || !tt.Focused(a.text("back")) || a.selected != "claude/alt" || a.quickSwitchOpen || a.loading {
+			const back = "Back to quota outlook"
+			if !tt.HasText(a.text("details")+": claude/main") || !tt.Focused(back) || a.selected != "claude/alt" || a.quickSwitchOpen || a.loading {
 				t.Fatal("event did not open its own inert account details", tt.Texts())
 			}
 			if !tt.HasText("Limit ~59m") {
@@ -592,7 +593,7 @@ func TestForecastEventAccountRoundTrip(t *testing.T) {
 			if a.forecastDetail.event != "" {
 				if tc.expanded {
 					tt.Key(0, ui.KeyEscape)
-				} else if err := tt.Click(a.text("back")); err != nil {
+				} else if err := tt.Click(back); err != nil {
 					t.Fatal(err)
 				}
 			}

@@ -106,7 +106,7 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if err := tt.Click("codex / side"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.detailOpen || a.selected != "codex/side" || !tt.Focused("Back") {
+	if !a.detailOpen || a.selected != "codex/side" || !tt.Focused(a.text("backToAccounts")) {
 		t.Fatal("selection did not open focused detail")
 	}
 	if node, ok := tt.AccessByRole(ui.RoleDisclosure, "codex / side"); !ok || !node.Expanded || !strings.Contains(node.Description, "5h 100%") || !tt.HasText("Source: remembered reading") {
@@ -149,7 +149,7 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if err := tt.Click("codex / side"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Back"); err != nil {
+	if err := tt.Click(a.text("backToAccounts")); err != nil {
 		t.Fatal(err)
 	}
 	if a.detailOpen || !tt.Focused("codex / side") {
@@ -215,6 +215,10 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 
 func TestViewStatesAndLocales(t *testing.T) {
 	for _, japanese := range []bool{false, true} {
+		back, short := "Back to account list", "Accounts"
+		if japanese {
+			back, short = "アカウント一覧に戻る", "一覧"
+		}
 		for _, dark := range []bool{false, true} {
 			for _, highContrast := range []bool{false, true} {
 				a := testApp()
@@ -223,12 +227,15 @@ func TestViewStatesAndLocales(t *testing.T) {
 				a.Dismiss = func() { dismissed = true }
 				a.openDetail("claude/main")
 				tt := ui.NewTesterWith(a.View, 450, 500, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: 1.5, HighContrast: highContrast, Accent: ui.Hex("#0066cc")}})
-				for _, name := range []string{a.text("back"), a.text("settingsAction"), a.text("hide")} {
+				for _, name := range []string{back, a.text("settingsAction"), a.text("hide")} {
 					control, ok := tt.Access(name)
 					bounds := control.Bounds
 					if !ok || bounds.W <= 0 || bounds.H <= 0 || bounds.X < 0 || bounds.X+bounds.W > 450 || bounds.Y < 0 || bounds.Y+bounds.H > 500 {
 						t.Fatalf("detail header control %q is outside450x500 (ja=%v dark=%v highContrast=%v): %+v", name, japanese, dark, highContrast, bounds)
 					}
+				}
+				if !tt.HasText(short) {
+					t.Fatal("Back arrow did not name the account list")
 				}
 				if err := tt.Click(a.text("hide")); err != nil {
 					t.Fatal(err)
@@ -236,7 +243,7 @@ func TestViewStatesAndLocales(t *testing.T) {
 				if !dismissed {
 					t.Fatal("visible Hide action did not dismiss panel")
 				}
-				if err := tt.Click(a.text("back")); err != nil {
+				if err := tt.Click(back); err != nil {
 					t.Fatal(err)
 				}
 				if !tt.HasText("kagikae") || !tt.HasText(a.text("demoCompact")) {
@@ -426,7 +433,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 				t.Fatalf("meter color=%v want=%v", got, want)
 			}
 			tt.ClickAt(float32(x), float32(y))
-			if a.selected != "claude/main" || !a.detailOpen || !tt.Focused("Back") {
+			if a.selected != "claude/main" || !a.detailOpen || !tt.Focused(a.text("backToAccounts")) {
 				t.Fatal("meter click did not open focused account detail")
 			}
 			account, _ = tt.Access("claude / main")
@@ -829,7 +836,7 @@ func TestAccountKeyboardReachesRowsBeyondViewport(t *testing.T) {
 	if err := tt.Click("claude / alt00"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Back"); err != nil {
+	if err := tt.Click(a.text("backToAccounts")); err != nil {
 		t.Fatal(err)
 	}
 	for i := 1; i <= 15; i++ {
@@ -905,21 +912,21 @@ func TestAccountBackRestoresOffscreenSelection(t *testing.T) {
 			if err := tt.Click(label); err != nil {
 				t.Fatal(err)
 			}
-			if !a.detailOpen || !tt.Focused("Back") {
+			if !a.detailOpen || !tt.Focused(a.text("backToAccounts")) {
 				t.Fatal("detail did not open with toolbar focus")
 			}
-			viewport, ok := tt.Find(a.text("accounts"))
+			viewport, ok := tt.AccessByRole(ui.RoleList, a.text("accounts"))
 			if !ok {
 				t.Fatal("account viewport is unavailable")
 			}
-			tt.Scroll(220, viewport.Y+30, 0, 1500.375)
+			tt.Scroll(220, viewport.Bounds.Y+30, 0, 1500.375)
 			tt.Frame()
 			if bounds, built := tt.Find(label); built && bounds.H > 0 {
 				t.Fatal("fixture did not scroll the selected account out of view")
 			}
 			if mode == "Escape" {
 				tt.Key(0, ui.KeyEscape)
-			} else if err := tt.Click("Back"); err != nil {
+			} else if err := tt.Click(a.text("backToAccounts")); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
@@ -928,8 +935,8 @@ func TestAccountBackRestoresOffscreenSelection(t *testing.T) {
 				t.Fatal("Back did not reveal and focus the offscreen selected account")
 			}
 			restored := a.listScroll.Y
-			viewport, _ = tt.Find(a.text("accounts"))
-			tt.Scroll(220, viewport.Y+30, 0, 700.375)
+			viewport, _ = tt.AccessByRole(ui.RoleList, a.text("accounts"))
+			tt.Scroll(220, viewport.Bounds.Y+30, 0, 700.375)
 			tt.Frame()
 			tt.Frame()
 			if a.listScroll.Y < restored+500 {

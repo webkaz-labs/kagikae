@@ -333,11 +333,15 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 				continue
 			}
 		} else {
+			recordedAt := reading.RecordedAt
+			if recordedAt.After(now) {
+				recordedAt = time.Time{}
+			}
 			local[key] = usageView{
 				Source: constants.UsageSourceLocal, ObservedAt: reading.ModTime.UTC(),
 				Windows:    usagelimit.Normalize(fresh),
 				Delivery:   constants.UsageDeliveryLocalFile,
-				RecordedAt: reading.RecordedAt,
+				RecordedAt: recordedAt,
 			}
 		}
 		entry := localUsageEntry(key, reading)

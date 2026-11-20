@@ -225,6 +225,16 @@ func TestCodexLocalUsageAgeUsesRecordTimeWithoutChangingLegacyJSON(t *testing.T)
 	if cache := readFile(t, app.Paths.UsageCacheFile()); strings.Contains(cache, "recorded_at") {
 		t.Fatal("the display timestamp was persisted in the cache")
 	}
+	future := now.Add(time.Minute)
+	futureFile := future.Add(time.Minute)
+	writeFile(t, rollout, strings.Replace(line, recorded.UTC().Format(time.RFC3339Nano), future.UTC().Format(time.RFC3339Nano), 1)+"\n")
+	if err := os.Chtimes(rollout, futureFile, futureFile); err != nil {
+		t.Fatal(err)
+	}
+	if report := run(formatJSON); strings.Contains(report, "recorded_at") ||
+		!strings.Contains(report, futureFile.UTC().Format(time.RFC3339)) || !strings.Contains(report, `"used_percent": 42`) {
+		t.Fatalf("future recording time changed available quota or JSON metadata: %s", report)
+	}
 }
 
 func TestUsageIsolatedHomeBelongsToThatAccount(t *testing.T) {

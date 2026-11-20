@@ -2656,8 +2656,7 @@ no status color. A missing reading or unusable `observed_at` gets no age.
 
 For a Codex local reading with a usable rollout recording time, the age column
 uses that time. Other local readings use the file's modification time, which
-can advance without new data. JSON `observed_at` keeps the file modification
-time for local readings. The age and reset-date columns do not change
+can advance without new data. The age and reset-date columns do not change
 `--json` output, including when combined with `--full`.
 
 ```json
@@ -2673,14 +2672,15 @@ time for local readings. The age and reset-date columns do not change
 ```
 
 `source` is `local` when this process read a file the tool wrote, and `cache`
-when the number is a remembered reading. `observed_at` is when that reading was
-taken. `id` is `five_hour`, `seven_day`, or `window_<minutes>` when the length is
-neither. `minutes` is the length the tool stated, in minutes. A window whose
+when the number is a remembered reading. Local readings use the file
+modification time for `observed_at`. `id` is `five_hour`, `seven_day`, or
+`window_<minutes>` when the length is neither. `minutes` is the length the
+tool stated, in minutes. A window whose
 `resets_at` is already past is dropped; a window with no `resets_at` is kept.
 The whole object is omitted when nothing remains. `schema_version` stays 1.
 
 The optional `observation` object describes how this invocation obtained the
-reading, separately from `source` and the existing `observed_at` age:
+reading, separately from `source` and `observed_at`:
 
 | Field | Values and meaning |
 |-------|--------------------|
@@ -2691,8 +2691,9 @@ reading, separately from `source` and the existing `observed_at` age:
 
 The native reader requests `recorded_at` with `KAE_LOCAL_USAGE_RECORDED_AT=1`
 for its listing and watch children. Existing readers receive the legacy
-shape by default. Existing CLI builds may omit the field. It is display
-metadata and adds no forecast sample or cache/history field.
+shape by default. Existing CLI builds may omit the field. A malformed or
+future recording time is omitted. It is display metadata and adds no
+forecast sample or cache/history field.
 
 Local file modification times are not promoted to `at`. Cache replays use
 `unknown` and omit `at`; this metadata is not persisted in the usage cache.
@@ -2704,8 +2705,8 @@ There is no shared `is_new` flag: each consumer has its own receipt history.
 This metadata does not prove a new provider measurement, account continuity or
 forecast eligibility. Local-first selection, cache expiry, backoff and request
 counts remain the same. A local file can continue to answer with unknown timing;
-polling does not force a remote request. Human output and the meaning of
-`source`/`observed_at` remain unchanged.
+polling does not force a remote request. The meaning of `source` and
+`observed_at` stays the same.
 
 ### Claude statusline input
 

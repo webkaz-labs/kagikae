@@ -1,8 +1,11 @@
 package codex
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,31 +17,52 @@ import (
 func TestLocalUsageUsesTheNewestSessionTail(t *testing.T) {
 	home := t.TempDir()
 	dir := filepath.Join(home, "sessions", "2026", "09", "27")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
 	older := filepath.Join(dir, "rollout-old.jsonl")
 	newer := filepath.Join(dir, "rollout-new.jsonl")
-	write := func(path, line string, mod time.Time) {
-		t.Helper()
-		if err := os.WriteFile(path, []byte(line+"\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(path, mod, mod); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write(older, `{"payload":{"rate_limits":{"primary":{"used_percent":90,"window_minutes":300,"resets_at":1800000000},"secondary":{"used_percent":80,"window_minutes":10080,"resets_at":1800003600}}}}`, time.Unix(100, 0))
-	write(newer, `{"payload":{"rate_limits":{"primary":{"used_percent":65,"window_minutes":300}}}}`+"\n"+
+	writeRollout(t, older, `{"payload":{"rate_limits":{"primary":{"used_percent":90,"window_minutes":300,"resets_at":1800000000},"secondary":{"used_percent":80,"window_minutes":10080,"resets_at":1800003600}}}}`+"\n", time.Unix(100, 0))
+	writeRollout(t, newer, `{"payload":{"rate_limits":{"primary":{"used_percent":65,"window_minutes":300}}}}`+"\n"+
 		`{"payload":{"type":"event","rate_limits":{"primary":{"used_percent":1,"window_minutes":10080,"resets_at":1800000000},"secondary":null}}}`+"\n"+
 		`{"payload":{"rate_limits":{"primary":{"window_minutes":300,"resets_at":1800000000}}}}`+"\n"+
-		`{"payload":{"type":"token_count","rate_limits":`, time.Unix(200, 0))
+		`{"payload":{"type":"token_count","rate_limits":`+"\n", time.Unix(200, 0))
 	reading, ok := (Codex{}).LocalUsage(home)
 	if !ok || reading.Path != newer {
 		t.Fatalf("reading = %+v ok=%v", reading, ok)
 	}
 	if got, want := usagelimit.Format(reading.Windows), "7d 1%"; got != want {
 		t.Fatalf("Format = %q, want %q", got, want)
+	}
+}
+
+func TestLocalUsageLooksInOnlyTheNewestRollouts(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "sessions")
+	const event = `{"payload":{"rate_limits":{"primary":{"used_percent":42,"window_minutes":300}}}}` + "\n"
+	// This valid candidate sorts late by path but starts older than the eight
+	// unusable rollouts. Only its modification time may move it into the set.
+	valid := filepath.Join(dir, "rollout-z.jsonl")
+	writeRollout(t, valid, event, time.Unix(10, 0))
+	for i := range 8 {
+		writeRollout(t, filepath.Join(dir, "rollout-"+strconv.Itoa(i)+".jsonl"), "{}\n", time.Unix(int64(20-i), 0))
+	}
+	if reading, ok := (Codex{}).LocalUsage(home); ok {
+		t.Fatalf("read older rollout outside the candidate limit: %+v", reading)
+	}
+	writeRollout(t, valid, event, time.Unix(30, 0))
+	if reading, ok := (Codex{}).LocalUsage(home); !ok || reading.Path != valid {
+		t.Fatalf("newest valid rollout was not considered: %+v, ok=%t", reading, ok)
+	}
+}
+
+func writeRollout(t *testing.T, path, body string, mod time.Time) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, mod, mod); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -67,6 +91,120 @@ func TestLocalUsageSkipsRolloutLinks(t *testing.T) {
 	reading, ok := (Codex{}).LocalUsage(home)
 	if !ok || reading.Path != real {
 		t.Fatalf("local usage chose %+v, ok=%t", reading, ok)
+	}
+}
+
+func TestLocalUsageWithCreatorMakesHeadReadOptional(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, "sessions", "rollout-local.jsonl")
+	mod := time.Unix(100, 0)
+	const head = `{"type":"session_meta","payload":{"creator_account_id":"acct-creator-0000"}}` + "\n"
+	const event = `{"payload":{"rate_limits":{"primary":{"used_percent":42,"window_minutes":300}}}}` + "\n"
+	writeRollout(t, path, head+event, mod)
+	wantKey, _ := (Codex{}).CredentialAccount([]byte(`{"tokens":{"account_id":"acct-creator-0000"}}`))
+	for _, tc := range []struct {
+		name        string
+		wantCreator func(usagelimit.Reading) bool
+		wantKey     bool
+	}{
+		{name: "no predicate"},
+		{name: "predicate declines", wantCreator: func(usagelimit.Reading) bool { return false }},
+		{name: "predicate accepts", wantCreator: func(reading usagelimit.Reading) bool {
+			return reading.Path == path && reading.ModTime.Equal(mod) && usagelimit.Format(reading.Windows) == "5h 42%"
+		}, wantKey: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reading, creator, ok := (Codex{}).LocalUsageWithCreator(home, tc.wantCreator)
+			if !ok || reading.Path != path || !reading.ModTime.Equal(mod) || usagelimit.Format(reading.Windows) != "5h 42%" {
+				t.Fatalf("reading = %+v, ok = %t", reading, ok)
+			}
+			if (creator != nil) != tc.wantKey || (creator != nil && !creator.Same(wantKey)) {
+				t.Fatalf("creator presence or key mismatch, want key present = %t", tc.wantKey)
+			}
+		})
+	}
+}
+
+func TestLocalUsageWithCreatorRejectsReplacedRollout(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, "sessions", "rollout-local.jsonl")
+	replacement := filepath.Join(home, "replacement.jsonl")
+	before, after := time.Unix(100, 0), time.Unix(200, 0)
+	writeRollout(t, path, `{"type":"session_meta","payload":{"creator_account_id":"acct-creator-0000"}}`+"\n"+
+		`{"payload":{"rate_limits":{"primary":{"used_percent":42,"window_minutes":300}}}}`+"\n", before)
+	writeRollout(t, replacement, `{"type":"session_meta","payload":{"creator_account_id":"acct-other-1111"}}`+"\n"+
+		`{"payload":{"rate_limits":{"primary":{"used_percent":65,"window_minutes":300}}}}`+"\n", after)
+	reading, creator, ok := (Codex{}).LocalUsageWithCreator(home, func(candidate usagelimit.Reading) bool {
+		if candidate.Path != path || !candidate.ModTime.Equal(before) || usagelimit.Format(candidate.Windows) != "5h 42%" {
+			t.Fatalf("candidate = %+v", candidate)
+		}
+		if err := os.Rename(replacement, path); err != nil {
+			t.Fatal(err)
+		}
+		return true
+	})
+	if ok || creator != nil || reading.Path != "" {
+		t.Fatalf("replaced rollout returned reading = %+v, creator present = %t, ok = %t", reading, creator != nil, ok)
+	}
+	reading, creator, ok = (Codex{}).LocalUsageWithCreator(home, func(usagelimit.Reading) bool { return true })
+	wantKey, _ := (Codex{}).CredentialAccount([]byte(`{"tokens":{"account_id":"acct-other-1111"}}`))
+	if !ok || reading.Path != path || !reading.ModTime.Equal(after) || usagelimit.Format(reading.Windows) != "5h 65%" ||
+		creator == nil || !creator.Same(wantKey) {
+		t.Fatalf("replacement returned reading = %+v, creator present = %t, ok = %t", reading, creator != nil, ok)
+	}
+}
+
+func TestLocalUsageWithCreatorKeepsTheCapturedPrefix(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, "sessions", "rollout-local.jsonl")
+	before, after := time.Unix(100, 0), time.Unix(200, 0)
+	// Appending mid-line invalidates the originally complete first record in
+	// the grown file. The captured-size head must still see the original line.
+	const original = `{"type":"session_meta","payload":{"creator_account_id":"acct-creator-0000","rate_limits":{"primary":{"used_percent":42,"window_minutes":300}}}}`
+	const appendData = "invalid suffix\n" + `{"payload":{"rate_limits":{"primary":{"used_percent":65,"window_minutes":300}}}}` + "\n"
+	writeRollout(t, path, original, before)
+	reading, creator, ok := (Codex{}).LocalUsageWithCreator(home, func(usagelimit.Reading) bool {
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, writeErr := f.WriteString(appendData)
+		if closeErr := f.Close(); writeErr != nil || closeErr != nil {
+			t.Fatalf("append error = %v, close error = %v", writeErr, closeErr)
+		}
+		if err := os.Chtimes(path, after, after); err != nil {
+			t.Fatal(err)
+		}
+		return true
+	})
+	wantKey, _ := (Codex{}).CredentialAccount([]byte(`{"tokens":{"account_id":"acct-creator-0000"}}`))
+	if !ok || reading.Path != path || !reading.ModTime.Equal(before) || usagelimit.Format(reading.Windows) != "5h 42%" ||
+		creator == nil || !creator.Same(wantKey) {
+		t.Fatalf("concurrent append returned reading = %+v, creator present = %t, ok = %t", reading, creator != nil, ok)
+	}
+	reading, creator, ok = (Codex{}).LocalUsageWithCreator(home, func(usagelimit.Reading) bool { return true })
+	if !ok || reading.Path != path || !reading.ModTime.Equal(after) || usagelimit.Format(reading.Windows) != "5h 65%" || creator != nil {
+		t.Fatalf("next read returned reading = %+v, creator present = %t, ok = %t", reading, creator != nil, ok)
+	}
+}
+
+func TestReadTailUsesCapturedSize(t *testing.T) {
+	for _, size := range []int{32, sessionTail + 60} {
+		path := filepath.Join(t.TempDir(), "rollout.jsonl")
+		body := strings.Repeat("x", size-5) + "quota"
+		writeRollout(t, path, body+"later", time.Unix(100, 0))
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tail, readErr := readTail(f, int64(size))
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		want := body[max(0, size-sessionTail):]
+		if readErr != nil || string(tail) != want {
+			t.Fatalf("captured size %d returned %d bytes, want %d captured suffix bytes, err = %v", size, len(tail), len(want), readErr)
+		}
 	}
 }
 
@@ -173,7 +311,7 @@ func TestUsageHomeIsCodexHome(t *testing.T) {
 	}
 }
 
-func TestUsageCreatorReadsTheFirstSessionMeta(t *testing.T) {
+func TestReadUsageCreatorReadsTheFirstSessionMeta(t *testing.T) {
 	const creator = "acct-creator-0000"
 	dir := t.TempDir()
 	event := `{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":1,"window_minutes":300,"resets_at":1800000000}}}}`
@@ -199,11 +337,16 @@ func TestUsageCreatorReadsTheFirstSessionMeta(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			got, ok := (Codex{}).UsageCreator(path)
-			if ok != tc.want {
-				t.Fatalf("ok = %v, want %v", ok, tc.want)
+			f, err := os.Open(path)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if !ok {
+			defer f.Close()
+			got, err := readUsageCreator(f, int64(len(tc.body)))
+			if err != nil || (got != nil) != tc.want {
+				t.Fatalf("creator present = %t, want %t, err = %v", got != nil, tc.want, err)
+			}
+			if got == nil {
 				return
 			}
 			// The key is the one CredentialAccount reads for the same id.
@@ -214,7 +357,25 @@ func TestUsageCreatorReadsTheFirstSessionMeta(t *testing.T) {
 			}
 		})
 	}
-	if _, ok := (Codex{}).UsageCreator(filepath.Join(dir, "missing.jsonl")); ok {
+	if _, got, ok := (Codex{}).LocalUsageWithCreator(t.TempDir(), func(usagelimit.Reading) bool { return true }); ok || got != nil {
 		t.Fatal("a missing file names no creator")
+	}
+}
+
+func TestRolloutReadersRejectShortReads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	const body = `{"type":"session_meta","payload":{"creator_account_id":"acct-creator-0000"}}`
+	writeRollout(t, path, body, time.Unix(100, 0))
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	capturedSize := int64(len(body) + 1)
+	if _, err := readTail(f, capturedSize); !errors.Is(err, io.EOF) {
+		t.Errorf("short tail read error = %v, want EOF", err)
+	}
+	if creator, err := readUsageCreator(f, capturedSize); creator != nil || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("short head returned creator present = %t, err = %v, want unexpected EOF", creator != nil, err)
 	}
 }

@@ -154,13 +154,13 @@ type LocalUsage interface {
 }
 
 // UsageCreator is implemented by a tool whose local usage record names the
-// account that created it (codex). UsageCreator reads that account's key from
-// the record at path, a Reading.Path, as the opaque key
-// ResidentHolder.CredentialAccount returns, so the two compare with Same. ok is
-// false when the record names no account. cmd uses it only to veto a shared
-// home's reading (docs/CLI.md § Subscription windows in listings).
+// account that created it (codex). If wantCreator requests it for a reading,
+// LocalUsageWithCreator returns the creator from the same open record as the
+// reading. A nil key means no creator was requested or available. Compare the
+// opaque key with ResidentHolder.CredentialAccount's using Same. cmd uses it
+// only to veto a shared home's reading (docs/CLI.md § Subscription windows in listings).
 type UsageCreator interface {
-	UsageCreator(path string) (ResidentAccount, bool)
+	LocalUsageWithCreator(home string, wantCreator func(usagelimit.Reading) bool) (usagelimit.Reading, *ResidentAccount, bool)
 }
 
 // UsageProber builds a read of the subscription windows from a captured

@@ -1593,6 +1593,11 @@ For Claude, the local read checks that the stable path still names the opened
 file with the same size and modification time. A replacement or detected
 change during the read supplies no local windows for that lookup.
 
+For Codex, the tail and any creator check use one open rollout, bounded by
+its size at the start of the read. The reading carries the modification time
+from that same point. The reader skips the candidate if validation finds a
+different file at that path, truncation, or a same-size change in modification time.
+
 Both tools' local and provider inputs require an explicit numeric used
 percentage from 0 through 100 for each window, including zero. The decoders
 validate each percentage separately so a malformed value leaves other valid

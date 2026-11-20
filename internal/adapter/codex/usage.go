@@ -33,33 +33,37 @@ const sessionTail = 2 << 20
 
 func (Codex) UsageHome(env adapter.Env) string { return codexHome(env) }
 
-func (Codex) LocalUsage(home string) (usagelimit.Reading, bool) {
-	files := newestJSONL(filepath.Join(home, "sessions"), 8)
-	for _, path := range files {
-		data, err := readTail(path, sessionTail)
-		if err != nil {
-			continue
-		}
-		windows, ok := newestRateLimits(data)
-		if !ok {
-			continue
-		}
-		info, err := os.Stat(path)
-		if err != nil {
-			continue
-		}
-		return usagelimit.Reading{Path: path, ModTime: info.ModTime(), Windows: windows}, true
-	}
-	return usagelimit.Reading{}, false
+func (c Codex) LocalUsage(home string) (usagelimit.Reading, bool) {
+	reading, _, ok := c.LocalUsageWithCreator(home, nil)
+	return reading, ok
 }
 
-// UsageCreator reads payload.creator_account_id from the rollout's first line
-// when that line is session_meta: the account of the login that created the
-// session, not of each reading in it. Rollouts of 0.154 and earlier have none.
-func (Codex) UsageCreator(path string) (adapter.ResidentAccount, bool) {
-	line, ok := firstLine(path, sessionHead)
-	if !ok {
-		return adapter.ResidentAccount{}, false
+// LocalUsageWithCreator reads the creator key only when wantCreator accepts
+// the candidate reading. Both reads are bounded by the size captured at open.
+func (Codex) LocalUsageWithCreator(home string, wantCreator func(usagelimit.Reading) bool) (usagelimit.Reading, *adapter.ResidentAccount, bool) {
+	files := newestJSONL(filepath.Join(home, "sessions"), 8)
+	for _, candidate := range files {
+		if reading, creator, ok := candidate.readUsage(wantCreator); ok {
+			return reading, creator, true
+		}
+	}
+	return usagelimit.Reading{}, nil, false
+}
+
+// readUsageCreator reads the creating login from the first line. A missing
+// or unrecognized header has no creator, while an I/O failure discards the read.
+func readUsageCreator(f *os.File, size int64) (*adapter.ResidentAccount, error) {
+	n := min(size, sessionHead+1)
+	line, err := bufio.NewReader(io.NewSectionReader(f, 0, n)).ReadBytes('\n')
+	if err == io.EOF && int64(len(line)) != n {
+		return nil, io.ErrUnexpectedEOF
+	}
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	line = bytes.TrimRight(line, "\r\n")
+	if len(line) > sessionHead {
+		return nil, nil
 	}
 	var doc struct {
 		Type    string `json:"type"`
@@ -68,9 +72,13 @@ func (Codex) UsageCreator(path string) (adapter.ResidentAccount, bool) {
 		} `json:"payload"`
 	}
 	if json.Unmarshal(line, &doc) != nil || doc.Type != "session_meta" {
-		return adapter.ResidentAccount{}, false
+		return nil, nil
 	}
-	return adapter.NewResidentAccount(doc.Payload.CreatorAccountID)
+	creator, ok := adapter.NewResidentAccount(doc.Payload.CreatorAccountID)
+	if !ok {
+		return nil, nil
+	}
+	return &creator, nil
 }
 
 func (Codex) ProbeUsage(payload []byte, now time.Time) (*http.Request, bool) {
@@ -222,12 +230,13 @@ func newestRateLimits(tail []byte) ([]usagelimit.Window, bool) {
 	return nil, false
 }
 
-func newestJSONL(dir string, n int) []string {
-	type hit struct {
-		mod  time.Time
-		path string
-	}
-	var hits []hit
+type rolloutCandidate struct {
+	path string
+	info os.FileInfo
+}
+
+func newestJSONL(dir string, n int) []rolloutCandidate {
+	hits := make([]rolloutCandidate, 0, n)
 	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d == nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
 			return nil
@@ -236,55 +245,64 @@ func newestJSONL(dir string, n int) []string {
 		if err != nil || !info.Mode().IsRegular() {
 			return nil
 		}
-		hits = append(hits, hit{mod: info.ModTime(), path: path})
+		at := sort.Search(len(hits), func(i int) bool {
+			return info.ModTime().After(hits[i].info.ModTime())
+		})
+		if at == n {
+			return nil
+		}
+		if len(hits) < n {
+			hits = append(hits, rolloutCandidate{})
+		}
+		copy(hits[at+1:], hits[at:])
+		hits[at] = rolloutCandidate{path: path, info: info}
 		return nil
 	})
-	sort.Slice(hits, func(i, j int) bool { return hits[i].mod.After(hits[j].mod) })
-	if len(hits) > n {
-		hits = hits[:n]
-	}
-	out := make([]string, len(hits))
-	for i, h := range hits {
-		out[i] = h.path
-	}
-	return out
+	return hits
 }
 
-// firstLine reads path's first line, without its newline. ok is false when the
-// file cannot be read or the line is longer than limit.
-func firstLine(path string, limit int64) ([]byte, bool) {
-	f, err := os.Open(path)
+func (c rolloutCandidate) readUsage(wantCreator func(usagelimit.Reading) bool) (usagelimit.Reading, *adapter.ResidentAccount, bool) {
+	f, err := os.Open(c.path)
 	if err != nil {
-		return nil, false
+		return usagelimit.Reading{}, nil, false
 	}
 	defer f.Close()
-	line, err := bufio.NewReader(io.LimitReader(f, limit+1)).ReadBytes('\n')
-	if err != nil && err != io.EOF {
-		return nil, false
+	before, err := f.Stat()
+	if err != nil || !before.Mode().IsRegular() || !os.SameFile(c.info, before) {
+		return usagelimit.Reading{}, nil, false
 	}
-	line = bytes.TrimRight(line, "\r\n")
-	if int64(len(line)) > limit {
-		return nil, false
-	}
-	return line, true
-}
-
-func readTail(path string, n int64) ([]byte, error) {
-	f, err := os.Open(path)
+	tail, err := readTail(f, before.Size())
 	if err != nil {
-		return nil, err
+		return usagelimit.Reading{}, nil, false
 	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, err
+	windows, ok := newestRateLimits(tail)
+	if !ok {
+		return usagelimit.Reading{}, nil, false
 	}
-	if info.Size() > n {
-		if _, err := f.Seek(info.Size()-n, io.SeekStart); err != nil {
-			return nil, err
+	reading := usagelimit.Reading{Path: c.path, ModTime: before.ModTime(), Windows: windows}
+	var creator *adapter.ResidentAccount
+	if wantCreator != nil && wantCreator(reading) {
+		creator, err = readUsageCreator(f, before.Size())
+		if err != nil {
+			return usagelimit.Reading{}, nil, false
 		}
 	}
-	return io.ReadAll(io.LimitReader(f, n))
+	after, err := os.Lstat(c.path)
+	if err != nil || !os.SameFile(before, after) {
+		return usagelimit.Reading{}, nil, false
+	}
+	// Growth is expected for an append-only rollout. Keep its captured prefix
+	// and time while rejecting observable truncation and same-size rewrites.
+	if after.Size() < before.Size() || (after.Size() == before.Size() && !after.ModTime().Equal(before.ModTime())) {
+		return usagelimit.Reading{}, nil, false
+	}
+	return reading, creator, true
+}
+
+func readTail(f *os.File, size int64) ([]byte, error) {
+	tail := make([]byte, min(size, sessionTail))
+	_, err := f.ReadAt(tail, size-int64(len(tail)))
+	return tail, err
 }
 
 var _ adapter.UsageCreator = Codex{}

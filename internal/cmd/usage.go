@@ -285,23 +285,18 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 					})
 				}
 			}
-			reading, ok := reader.LocalUsage(home.path)
+			reading, creator, ok := readLocalUsage(reader, home.path, func(reading usagelimit.Reading) bool {
+				return !home.pathOwned && home.accountForReading(reading, previous, cache) != ""
+			})
 			if !ok {
 				continue
 			}
-			accountName := home.account
-			if !home.pathOwned {
-				if previous.account != "" && previous.file == reading.Path && previous.modTime.Equal(reading.ModTime) {
-					accountName = previous.account
-				} else if entry, found := cache.bySource(reading.Path, reading.ModTime); found {
-					accountName = entry.Account
-				}
-			}
+			accountName := home.accountForReading(reading, previous, cache)
 			if accountName == "" {
 				continue
 			}
 			key := toolAccount{tool, accountName}
-			if !home.pathOwned && keys.vetoes(ctx, ad, key, reading) {
+			if keys.vetoes(ctx, ad, key, creator) {
 				cache.forget(key, reading)
 				continue
 			}
@@ -395,15 +390,19 @@ func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets 
 			if home.pathOwned || home.account != outgoing {
 				continue
 			}
-			reading, ok := reader.LocalUsage(home.path)
+			needsReading := func(reading usagelimit.Reading) bool {
+				_, seen := cache.bySource(reading.Path, reading.ModTime)
+				return !seen
+			}
+			reading, creator, ok := readLocalUsage(reader, home.path, needsReading)
 			if !ok {
 				continue
 			}
-			if _, seen := cache.bySource(reading.Path, reading.ModTime); seen {
+			if !needsReading(reading) {
 				continue
 			}
 			key := toolAccount{tool, outgoing}
-			if keys.vetoes(ctx, ad, key, reading) {
+			if keys.vetoes(ctx, ad, key, creator) {
 				continue
 			}
 			if prev, found := cache.byAccount(tool, outgoing); found && prev.ObservedAt.After(reading.ModTime) {
@@ -426,6 +425,27 @@ func localUsageReader(tool string) (adapter.Adapter, adapter.LocalUsage, bool) {
 	}
 	reader, ok := ad.(adapter.LocalUsage)
 	return ad, reader, ok
+}
+
+func readLocalUsage(reader adapter.LocalUsage, home string, wantCreator func(usagelimit.Reading) bool) (usagelimit.Reading, *adapter.ResidentAccount, bool) {
+	if withCreator, ok := reader.(adapter.UsageCreator); ok {
+		return withCreator.LocalUsageWithCreator(home, wantCreator)
+	}
+	reading, ok := reader.LocalUsage(home)
+	return reading, nil, ok
+}
+
+func (home usageHome) accountForReading(reading usagelimit.Reading, previous sharedUsageOwner, cache *usageCache) string {
+	if home.pathOwned {
+		return home.account
+	}
+	if previous.account != "" && previous.file == reading.Path && previous.modTime.Equal(reading.ModTime) {
+		return previous.account
+	}
+	if entry, found := cache.bySource(reading.Path, reading.ModTime); found {
+		return entry.Account
+	}
+	return home.account
 }
 
 // usageHomes lists the directories that can hold a tool's own window record,
@@ -536,26 +556,21 @@ type credentialKeys struct {
 // not owner's account but is another captured account's of the same tool. Any
 // key it cannot read leaves the reading attributed (docs/CLI.md § Subscription
 // windows in listings, Codex veto).
-func (k *credentialKeys) vetoes(ctx context.Context, ad adapter.Adapter, owner toolAccount, reading usagelimit.Reading) bool {
-	creatorOf, ok := ad.(adapter.UsageCreator)
-	if !ok {
+func (k *credentialKeys) vetoes(ctx context.Context, ad adapter.Adapter, owner toolAccount, creator *adapter.ResidentAccount) bool {
+	if creator == nil {
 		return false
 	}
 	holder, ok := ad.(adapter.ResidentHolder)
 	if !ok {
 		return false
 	}
-	creator, ok := creatorOf.UsageCreator(reading.Path)
-	if !ok {
-		return false
-	}
 	keys := k.forTool(ctx, holder, owner.tool)
 	ownerKey, ok := keys[owner.account]
-	if !ok || ownerKey.Same(creator) {
+	if !ok || ownerKey.Same(*creator) {
 		return false
 	}
 	for name, key := range keys {
-		if name != owner.account && key.Same(creator) {
+		if name != owner.account && key.Same(*creator) {
 			return true
 		}
 	}

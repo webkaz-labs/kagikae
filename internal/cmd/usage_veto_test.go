@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
-	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -189,16 +188,20 @@ func TestCodexUsageVetoReadsAToolsKeysOnce(t *testing.T) {
 	app := testApp(t, nil)
 	counter := countSecretReads(t, app)
 	captured, _ := seedVetoCodex(t, app, vetoMainID, vetoSideID)
-	path := writeRollout(t, sharedCodexHome(app), vetoMainID)
-	ad, err := adapter.ForTool(constants.ToolCodex)
-	if err != nil {
-		t.Fatal(err)
+	home := sharedCodexHome(app)
+	writeRollout(t, home, vetoMainID)
+	ad, reader, ok := localUsageReader(constants.ToolCodex)
+	if !ok {
+		t.Fatal("local Codex reader is unavailable")
+	}
+	_, creator, ok := readLocalUsage(reader, home, func(usagelimit.Reading) bool { return true })
+	if !ok || creator == nil {
+		t.Fatal("fixture rollout did not supply a creator")
 	}
 	keys := &credentialKeys{app: app, captured: captured}
-	reading := usagelimit.Reading{Path: path}
 	counter.reset()
 	for range 3 {
-		if !keys.vetoes(context.Background(), ad, toolAccount{constants.ToolCodex, "side"}, reading) {
+		if !keys.vetoes(context.Background(), ad, toolAccount{constants.ToolCodex, "side"}, creator) {
 			t.Fatal("the reading is vetoed")
 		}
 	}

@@ -673,8 +673,8 @@ section containing the selection returns the topic target to its parent.
 In the embedded Claude saved-work view, Escape returns from record details
 to the originating row, then collapses the selected child's actions and
 focuses its disclosure. A child disclosure pairs the latest recorded status or
-outcome with its timestamp. Hover and accessibility descriptions convey
-warnings from that child's history.
+outcome with its timestamp. A separate compact line, also available in the
+disclosure's accessibility description, shows distinct history warnings.
 
 Associate a child only through supplied, verified parent and child identifiers
 or an explicit delegation link within the source's identity scope. A pane, name
@@ -790,7 +790,7 @@ other tools). A record with no original time has an unknown time. Counts describ
 range. The full list keeps source order and gives consecutive records of the
 same supported category a shared heading. Each record remains directly
 openable. Gaps and unclassified records interrupt a group. Show a compact
-missing-theme label alongside a known working location. Keep the full context
+missing-theme label beside the working-location heading. Keep the full context
 explanation in the information disclosure and observation gaps visible when
 collapsed.
 Real-record details use this restricted projection rather than the fictional

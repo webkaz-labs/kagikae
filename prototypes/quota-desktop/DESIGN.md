@@ -782,8 +782,8 @@ identifier, launch directory and sidechain marker. API trace records do not
 contribute tool events. For a nested fixture, the caller supplies the sibling
 transcripts in the same scope. A competing grandchild claim from the main
 transcript or a sibling with a verified launch suppresses the grandchild.
-A supplied sibling with a verified launch and unavailable transcript also
-leaves the grandchild unresolved. The independently verified direct child
+A supplied sibling whose root launch claim or transcript cannot be verified
+also leaves the grandchild unresolved. The independently verified direct child
 remains visible. Each child view uses a reference derived from its spawner's
 projected request and shows its own activity with partial coverage.
 The accessible name of a nested disclosure includes its spawner.

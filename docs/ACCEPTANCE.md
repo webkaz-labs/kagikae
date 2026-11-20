@@ -100,6 +100,16 @@ for real-data menu-bar use. Process metadata confirmed one app and its owned
 `quota watch --json` child. No real-account preview or Apply was performed.
 Tray hide/reopen and Quit during Apply remain separate acceptance items.
 
+On 2026-11-21, a normal-window fixture built from `01f717f` with MyGo v0.10.0
+exposed separate AppKit account disclosures. The active account's `AXHelp`
+included `No reading`, `Unknown usage` and `Active (global)`. The measured
+account's `AXHelp` included `5h 0%` and its reset time. The visual layout
+showed both `No reading` and `0%`. Neither disclosure exposed child elements.
+A standalone test meter exposed `AXProgressIndicator` and value `0`, verifying
+that the probe could detect that role. This was an in-process read of AppKit
+elements in a temporary home. The app exited normally. External AX delivery,
+physical keyboard traversal and VoiceOver remain separate checks.
+
 ### Switch decision context and resident update (2026-11-18)
 
 An isolated inert harness preserved the production switch views from `1ace85a`

@@ -348,7 +348,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	} else if len(currentWindows(row, now)) == 0 {
 		description += " · " + a.text("unknown")
 	} else if a.live && !row.Usage.ObservedAt.IsZero() && update == "" {
-		description += " · " + a.text("quotaRowReadingTime") + " " + row.Usage.ObservedAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
+		description += " · " + a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)")
 	}
 	expanded := a.detailOpen && rowKey == a.selected
 	container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
@@ -470,17 +470,21 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 			if !row.Usage.ObservedAt.IsZero() {
 				local := row.Usage.ObservedAt.Local()
 				instant = local.Format("2006-01-02 15:04 MST (UTC-07:00)")
-				stamp := local.Format("01/02 15:04")
+				layout := "01/02 15:04"
 				if len(past) > 0 {
-					stamp = instant
+					layout = "2006-01-02 15:04 MST (UTC-07:00)"
 				}
-				age = a.text("age") + ": " + duration(now.Sub(row.Usage.ObservedAt))
-				age += " · " + stamp
+				if row.Usage.Source == "local" {
+					age = a.quotaEvidenceTime(row.Usage, layout)
+					instant = a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)") + " · " + a.text("ageUnknown")
+				} else {
+					age = a.text("age") + ": " + duration(now.Sub(row.Usage.ObservedAt)) + " · " + local.Format(layout)
+				}
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 				ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				ageLabel := ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				if instant != "" && len(past) == 0 {
+				if instant != "" && (row.Usage.Source == "local" || len(past) == 0) {
 					ageLabel.Tooltip(instant).Description(instant)
 				}
 				if a.readingStale(*row, now) {

@@ -81,10 +81,10 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	}
 	list := ui.NewTester(a.View, 450, 580)
 	listText := strings.Join(list.Texts(), "\n")
-	for _, name := range []string{"codex / main", "codex / side"} {
-		row, ok := list.AccessByRole(ui.RoleDisclosure, name)
-		if !ok || !strings.Contains(row.Description, a.text("quotaRowReadingTime")) {
-			t.Fatalf("local account %s lacked its reading time in accessibility", name)
+	for _, want := range []struct{ name, timeLabel string }{{"codex / main", "ファイル更新"}, {"codex / side", "記録"}} {
+		row, ok := list.AccessByRole(ui.RoleDisclosure, want.name)
+		if !ok || !strings.Contains(row.Description, want.timeLabel) {
+			t.Fatalf("local account %s lacked its source-specific time label: %q", want.name, row.Description)
 		}
 		listText += "\n" + row.Description
 	}
@@ -98,6 +98,11 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	if !details.HasText(a.text("sourceLocal")) || !details.HasText(windowName(reading.Usage.Windows[0])+" · 36%") {
 		t.Fatal("local account details lost source or usage")
 	}
+	fileTime := "ファイル更新 " + reading.Usage.ObservedAt.Local().Format("01/02 15:04")
+	if evidence, ok := details.Access(fileTime); !ok || !strings.Contains(evidence.Description, "取得時刻不明") {
+		t.Fatal("file time must be distinguished from an unknown reading time", evidence)
+	}
+	writeTestPNG(t, os.Getenv("KAE_QUOTA_STATE_RENDERS"), "local-file-evidence-ja", details.Image())
 	for _, key := range []string{"quotaRowUnavailable", "responseTimeUnknown", "quotaObservationDetails"} {
 		if details.HasText(a.text(key)) {
 			t.Fatalf("local details showed provider status %q", a.text(key))
@@ -626,7 +631,14 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 						status = "新しい応答なし"
 					}
 				}
-				want := status + " · " + a.text("quotaRowReadingTime") + " " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
+				timeLabel := a.text("quotaRowReadingTime")
+				if i == 2 {
+					timeLabel = "File updated"
+					if tc.japanese {
+						timeLabel = "ファイル更新"
+					}
+				}
+				want := status + " · " + timeLabel + " " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
 				node, ok := tt.AccessByRole(ui.RoleDisclosure, label)
 				if !ok || !strings.Contains(node.Description, want) || !tt.HasText(want) {
 					t.Fatalf("%s lacks its own update status and recording time: %q", label, node.Description)

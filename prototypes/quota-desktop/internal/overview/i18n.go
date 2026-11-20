@@ -28,6 +28,7 @@ var messages = map[string][2]string{
 	"quotaRowUnavailable":                {"Automatic update unavailable", "自動取得できず"},
 	"quotaRowReplay":                     {"No new provider response", "新しい応答なし"},
 	"quotaRowReadingTime":                {"Recorded", "記録"},
+	"quotaFileUpdated":                   {"File updated", "ファイル更新"},
 	"quotaRowRefreshing":                 {"Refreshing overview", "概要を更新中"},
 	"quotaRowRefreshFailed":              {"Overview refresh failed", "概要の更新に失敗"},
 	"previousPeriodHint":                 {"Current capacity is unknown for the previous windows listed below. Open details for original observation and reset times.", "以下に示す過去の期間について、現在の残量は不明です。詳細で元の観測時刻とリセット日時を確認できます。"},

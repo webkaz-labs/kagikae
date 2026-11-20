@@ -256,7 +256,9 @@ may show saved data without changing that preference. Management and session
 reads remain explicit.
 
 Show supported per-account provider outcomes alongside retained readings in the
-default mode. Local-only mode uses the readings' source and age. Keep overview
+default mode. Label timestamps for local-file readings as file updates. In
+account details the time's tooltip and accessible description explain that the
+reading time is unknown. Keep overview
 refresh and failure separate from per-account watch outcomes. Cache replay does
 not supply a numeric forecast.
 

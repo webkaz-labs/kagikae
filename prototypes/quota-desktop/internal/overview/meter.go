@@ -58,7 +58,15 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 	if state != "" {
 		state += " · "
 	}
-	return state + a.text("quotaRowReadingTime") + " " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
+	return state + a.quotaEvidenceTime(row.Usage, "01/02 15:04")
+}
+
+func (a *App) quotaEvidenceTime(reading *Reading, layout string) string {
+	key := "quotaRowReadingTime"
+	if reading.Source == "local" {
+		key = "quotaFileUpdated"
+	}
+	return a.text(key) + " " + reading.ObservedAt.Local().Format(layout)
 }
 
 func meterColor(c *ui.Context, w Window, old bool) ui.Color {

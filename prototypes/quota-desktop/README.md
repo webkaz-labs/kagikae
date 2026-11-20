@@ -169,8 +169,10 @@ change the saved stop choice. A newer watch snapshot cancels an older foreground
 read. Explicit demo selection stays synthetic. Management/session navigation
 does not trigger these reads.
 
-Each reading keeps its original source and observation time. After a reset, its
-percentage remains a neutral previous-period record; current capacity is unknown
+Each reading keeps its original source and timestamp. For a local file, the
+account details label its update time and explain the unknown reading time in
+the tooltip. After a reset, its percentage remains a neutral previous-period
+record; current capacity is unknown
 and has no ETA. Expired windows share one compact summary line in the account row.
 In the default mode the source label's help explains retained readings. The
 refresh control's help describes how the selected mode updates the overview.
@@ -432,7 +434,9 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 パネルとメニューバーにはkagikaeの切り替えマークを使います。
 アカウント名の横の矢印が詳細の開閉を示します。行を選ぶと、取得元・記録の経過・古い記録の表示を
-まとめて確認できます。通常モードでは予測の条件も表示します。同じ行を再選択するか、「戻る」または Escape で閉じます。
+まとめて確認できます。端末内のファイルから読んだ値には「ファイル更新」を表示し、利用率の取得時刻が
+不明であることをツールチップに示します。通常モードでは予測の条件も表示します。同じ行を再選択するか、
+「戻る」または Escape で閉じます。
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
 残る場合は、その行を目印にスクロール位置を保ちます。
 実データの対象行には別の「切替」操作があり、同じパネル内で計画確認と実行ができます。

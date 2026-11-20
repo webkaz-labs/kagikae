@@ -260,7 +260,9 @@ assumptions and recorded response time. An unavailable reason remains beside its
 period. With focus on the expanded disclosure, Escape closes it first.
 The clock icon opens **Quota outlook** for the current tool and account search.
 The default mode shows reached windows with their resets and available conditional
-estimates. The local-only outlook shows fresh local or cached readings at 100%
+estimates. When both appear, **Next estimate** shows the shortest estimate and
+its window. Select it to jump to that row.
+The local-only outlook shows fresh local or cached readings at 100%
 when a future reset is known. A recorded reset shows its countdown and local
 date, weekday and time. Empty and failed reads retain their own messages.
 Select an event to open account details with its window first, outlined and
@@ -597,7 +599,9 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 通常モードのアカウント詳細では「予測と応答の詳細」で、予測の前提と記録された応答時刻を確認できます。
 予測できない理由は該当する期間の横に表示します。展開した見出しにフォーカスしているときは、Escape で先にその詳細を閉じます。
 時計アイコンで「上限の見通し」を開きます。通常モードでは選択中のツールとアカウント検索の範囲で、
-到達済みの枠とリセット、数値の目安がある枠を確認できます。端末内モードでは、新しい端末内の記録やキャッシュで
+到達済みの枠とリセット、数値の目安がある枠を確認できます。両方がある場合は「次の上限目安」に
+最短の目安と枠が表示されます。選ぶと該当する行に移動します。
+端末内モードでは、新しい端末内の記録やキャッシュで
 100% に達し、今後のリセット時刻が分かる枠を表示します。リセットまでの時間と月日・曜日・時刻を確認できます。
 枠を選ぶとアカウント詳細が開き、選んだ枠を先頭に「見通しで選択」と表示して輪郭を強調します。
 選んだ期間が現在の表示から外れた場合は、アカウント詳細に元の枠名を表示します。

@@ -58,7 +58,9 @@ Acceptance checks:
   and account-name filter. In the default mode, show reached windows from fresh
   watch readings with client-response provenance in reset-time order, including a labelled
   unknown reset. Follow them with eligible conditional estimates from the
-  account rows in time order. In local-only mode, show recorded 100% windows
+  account rows in time order. When both appear, a compact action beside the
+  heading shows the shortest estimate and its window. Activate it to scroll
+  and focus the corresponding event. In local-only mode, show recorded 100% windows
   with a known future reset and a recent, attributable local or cached reading.
   Show the countdown and the local date, weekday and time.
   Returning to the account list preserves its selection and

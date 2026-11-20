@@ -75,6 +75,11 @@ func (a *App) quotaEvidenceTime(reading *Reading, layout string) string {
 	return a.text(key) + " " + reading.ObservedAt.Local().Format(layout)
 }
 
+func (a *App) quotaRecordingTimeDetails(reading *Reading) string {
+	return a.quotaEvidenceTime(reading, time.RFC3339Nano) + " · " +
+		a.text("quotaFileUpdated") + " " + reading.ObservedAt.Local().Format(time.RFC3339Nano)
+}
+
 func meterColor(c *ui.Context, w Window, old bool) ui.Color {
 	t := c.Theme()
 	if c.Preferences().HighContrast {

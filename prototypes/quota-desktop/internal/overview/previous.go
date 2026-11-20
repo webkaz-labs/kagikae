@@ -177,8 +177,8 @@ func (a *App) readingEvidence(c *ui.Context, record PreviousOverviewRecord) {
 	}
 	label := ui.Text(c, text).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
 	if !record.RecordedAt.IsZero() && !record.ObservedAt.IsZero() {
-		fileTime := a.text("quotaFileUpdated") + " " + record.ObservedAt.Local().Format(layout)
-		label.Description(fileTime).Tooltip(fileTime)
+		details := a.quotaRecordingTimeDetails(&usage)
+		label.Description(details).Tooltip(details)
 	}
 }
 

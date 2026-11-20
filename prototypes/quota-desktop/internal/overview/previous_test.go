@@ -69,8 +69,8 @@ func TestPreviousOverviewKeepsCodexQuotaRecordingTime(t *testing.T) {
 	a.live = true
 	a.cliIntent = true
 	a.accountObservedAt = testNow
-	recorded := testNow.Add(-45 * time.Minute)
-	fileUpdated := testNow.Add(-time.Minute)
+	recorded := testNow.Add(-time.Minute + 100*time.Millisecond)
+	fileUpdated := recorded.Add(500 * time.Millisecond)
 	observation := &Observation{
 		Delivery: "local_file", TimeBasis: "unknown",
 		RecordedAt: quotaRecordTime{Time: recorded},
@@ -91,9 +91,11 @@ func TestPreviousOverviewKeepsCodexQuotaRecordingTime(t *testing.T) {
 		!tt.HasText(want) || !tt.HasText("前回の記録 100%") || a.Accounts[0].Usage != nil {
 		t.Fatalf("previous snapshot did not keep the original record time independently: %v", tt.Texts())
 	}
-	fileLabel := "ファイル更新 " + fileUpdated.Local().Format(layout)
+	recordLabel := "記録時刻 " + recorded.Local().Format(time.RFC3339Nano)
+	fileLabel := "ファイル更新 " + fileUpdated.Local().Format(time.RFC3339Nano)
 	for _, node := range tt.AccessAll() {
-		if strings.Contains(node.Name, want) && strings.Contains(node.Description, fileLabel) {
+		if strings.Contains(node.Name, want) &&
+			strings.Contains(node.Description, recordLabel) && strings.Contains(node.Description, fileLabel) {
 			return
 		}
 	}

@@ -67,6 +67,8 @@ Acceptance checks:
   Put the selected window first with an outline and a labelled heading while
   its exact period remains in the current detail. If the selected period
   disappears, keep the account open and name the missing window.
+  With an unknown reset, bind selection and return focus to the originating
+  client response.
   Give a current reached window's known reset emphasis in account details,
   with its countdown and local date on the same line when space permits.
   Back or Escape restores the event if the same period remains visible, or the

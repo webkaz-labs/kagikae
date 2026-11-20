@@ -98,10 +98,11 @@ func (h *QuotaHandoff) ReadCommand(ctx context.Context, request ReadRequest) (Re
 	if !slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
 		h = nil
 	}
-	_, err := h.start(cmd, false)
+	exchange, err := h.start(cmd, false)
 	if err == nil {
 		err = cmd.Wait()
 	}
+	exchange.finish()
 	code := 0
 	if err != nil {
 		code = -1
@@ -145,11 +146,11 @@ func (h *QuotaHandoff) SwitchCommand(ctx context.Context, request ReadRequest) (
 	if !request.CaptureQuotaHandoff {
 		h = nil
 	}
-	pipe, err := h.start(cmd, true)
+	exchange, err := h.start(cmd, true)
 	if err == nil {
 		err = cmd.Wait()
 	}
-	receipt := pipe.finish()
+	receipt := exchange.finish()
 	result := ReadResult{Stdout: out.buffer.Bytes(), Warning: bool(warning), ExitCode: 0}
 	if err != nil {
 		result.ExitCode = -1

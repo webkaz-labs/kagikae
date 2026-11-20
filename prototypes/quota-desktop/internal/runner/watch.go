@@ -82,7 +82,8 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 			return nil, ErrRead
 		}
 	}
-	if _, err := h.start(cmd, false); err != nil {
+	exchange, err := h.start(cmd, false)
+	if err != nil {
 		return nil, ErrRead
 	}
 	var watch WatchProcess = p
@@ -98,6 +99,7 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 	}
 	go func() {
 		err := cmd.Wait()
+		exchange.finish()
 		if refreshDone != nil {
 			p.once.Do(func() { close(p.stopping) })
 			<-refreshDone

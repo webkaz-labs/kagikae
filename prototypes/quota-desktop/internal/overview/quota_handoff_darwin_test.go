@@ -2,13 +2,116 @@ package overview
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner/runnertest"
 )
+
+func TestMain(m *testing.M) {
+	if os.Getenv("KAE_INERT_OVERVIEW_SOCKET_HELPER") == "1" {
+		os.Exit(runOverviewSocketHelper(strings.Join(os.Args[1:], " ")))
+	}
+	os.Exit(m.Run())
+}
+
+func runOverviewSocketHelper(args string) int {
+	if os.Getenv("KAE_QUOTA_SWITCH_HANDOFF") != "" {
+		return 10
+	}
+	publicOnly := func() bool { return os.Getenv(runnertest.QuotaSocketEnv) == "" }
+	readExpected := func(expected string) bool {
+		conn, receipt, err := runnertest.ReadQuotaSocket()
+		if conn != nil {
+			_ = conn.Close()
+		}
+		return err == nil && string(receipt) == expected
+	}
+	const snapshot = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":[{"tool":"codex","account":"side","active":true,"state":"unavailable","forecasts":[]}]}`
+	switch args {
+	case "ls account --cached-only --json":
+		if os.Getenv("KAE_INERT_CLOSED") == "1" {
+			if !publicOnly() {
+				return 11
+			}
+		} else if !readExpected(os.Getenv("KAE_INERT_PROJECTION_INPUT")) {
+			return 12
+		}
+		fmt.Println(`{"schema_version":1,"accounts":[{"tool":"codex","account":"side"}]}`)
+	case "ls pin --json", "ls kae --json":
+		if !publicOnly() {
+			return 13
+		}
+		if args == "ls pin --json" {
+			fmt.Println(`{"schema_version":1,"bound_directories":[]}`)
+		} else {
+			fmt.Println(`{"schema_version":1,"group":"kae","places":[]}`)
+		}
+	case "quota watch --include-local-usage --json --refresh-stdin", "quota watch --include-local-usage --json":
+		if !readExpected(os.Getenv("KAE_INERT_PROJECTION_INPUT")) {
+			return 14
+		}
+		if strings.HasSuffix(args, "--refresh-stdin") {
+			if os.Getenv("KAE_INERT_LEGACY_WATCH") == "1" {
+				return 64
+			}
+			fmt.Println(snapshot)
+			var refresh [1]byte
+			_, _ = io.ReadFull(os.Stdin, refresh[:])
+		} else {
+			fmt.Println(snapshot)
+		}
+	case "use -s --json --dry-run --no-restart codex side", "use -s --json --no-restart claude side", "use -i --json --no-restart codex side":
+		if !publicOnly() {
+			return 15
+		}
+		fmt.Println(os.Getenv("KAE_INERT_APPLY_REPORT"))
+	case "use -s --json --no-restart codex side":
+		mode := os.Getenv("KAE_INERT_OLD_APPLY")
+		if mode == "nested forges" || mode == "reject then connect" {
+			if err := exec.Command(os.Args[0], "old-descendant").Run(); err != nil {
+				return 16
+			}
+		}
+		if mode == "" || mode == "reject then connect" {
+			conn, receipt, err := runnertest.ReadQuotaSocket()
+			if conn != nil {
+				defer conn.Close()
+			}
+			if err != nil || string(receipt) != os.Getenv("KAE_INERT_APPLY_INPUT") {
+				return 17
+			}
+			if _, err := io.WriteString(conn, os.Getenv("KAE_INERT_APPLY_OUTPUT")); err != nil {
+				return 18
+			}
+		}
+		fmt.Println(os.Getenv("KAE_INERT_APPLY_REPORT"))
+		if os.Getenv("KAE_INERT_APPLY_EXIT") == "1" {
+			return 1
+		}
+	case "old-descendant":
+		conn, receipt, err := runnertest.ReadQuotaSocket()
+		if conn == nil {
+			return 19
+		}
+		defer conn.Close()
+		if len(receipt) != 0 {
+			return 20
+		}
+		if err == nil {
+			_, _ = io.WriteString(conn, "inert-forged")
+		}
+	default:
+		return 21
+	}
+	return 0
+}
 
 func TestAppQuotaHandoffAcrossApplyAndProjections(t *testing.T) {
 	a := switchApp(t, runner.SwitchCommand)
@@ -16,8 +119,12 @@ func TestAppQuotaHandoffAcrossApplyAndProjections(t *testing.T) {
 	queue := make(chan func(), 32)
 	a.Publish = func(fn func()) { queue <- fn }
 	handoff := a.QuotaHandoff()
-	var err error
-	a.Switcher, err = NewSwitcher(a.Switcher.binary, handoff.SwitchCommand)
+	t.Setenv("KAE_INERT_OVERVIEW_SOCKET_HELPER", "1")
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Switcher, err = NewSwitcher(binary, handoff.SwitchCommand)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,80 +145,9 @@ func TestAppQuotaHandoffAcrossApplyAndProjections(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	script := `#!/bin/sh
-acknowledge() {
-  pid_bytes=$(printf '\\0%03o' "$(( ($$ >> 24) & 255 ))" "$(( ($$ >> 16) & 255 ))" "$(( ($$ >> 8) & 255 ))" "$(( $$ & 255 ))")
-  printf '\001\000\000\000\000%b' "$pid_bytes" >&5 || exit 18
-  exec 5>&-
-}
-private_input() {
-  [ "${KAE_QUOTA_SWITCH_HANDOFF-}" = 1 ] || exit 10
-  acknowledge
-  receipt=$(/bin/cat <&3) || exit 11
-  [ "$receipt" = "$1" ] || exit 12
-}
-no_output_pipe() {
-  if ( : >&4 ) 2>/dev/null; then exit 13; fi
-}
-public_only() {
-  [ "${KAE_QUOTA_SWITCH_HANDOFF+present}" != present ] || exit 14
-  if ( : <&3 ) 2>/dev/null; then exit 15; fi
-  if ( : >&5 ) 2>/dev/null; then exit 19; fi
-  no_output_pipe
-}
-snapshot() {
-  printf '%s\n' '{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":[{"tool":"codex","account":"side","active":true,"state":"unavailable","forecasts":[]}]}'
-}
-case "$*" in
-  'ls account --cached-only --json')
-    if [ "$KAE_INERT_CLOSED" = 1 ]; then public_only
-    else private_input "$KAE_INERT_PROJECTION_INPUT"; no_output_pipe
-    fi
-    printf '%s\n' '{"schema_version":1,"accounts":[{"tool":"codex","account":"side"}]}' ;;
-  'ls pin --json')
-    public_only
-    printf '%s\n' '{"schema_version":1,"bound_directories":[]}' ;;
-  'ls kae --json')
-    public_only
-    printf '%s\n' '{"schema_version":1,"group":"kae","places":[]}' ;;
-  'quota watch --include-local-usage --json --refresh-stdin')
-    private_input "$KAE_INERT_PROJECTION_INPUT"
-    no_output_pipe
-    if [ "$KAE_INERT_LEGACY_WATCH" = 1 ]; then exit 64; fi
-    snapshot
-    IFS= read -r refresh ;;
-  'quota watch --include-local-usage --json')
-    private_input "$KAE_INERT_PROJECTION_INPUT"
-    no_output_pipe
-    snapshot ;;
-  'use -s --json --dry-run --no-restart codex side'|'use -s --json --no-restart claude side'|'use -i --json --no-restart codex side')
-    public_only
-    printf '%s\n' "$KAE_INERT_APPLY_REPORT" ;;
-  'use -s --json --no-restart codex side')
-    if [ -z "$KAE_INERT_OLD_APPLY" ]; then
-      private_input "$KAE_INERT_APPLY_INPUT"
-      printf '%s' "$KAE_INERT_APPLY_OUTPUT" >&4 || exit 16
-    else
-      "$0" old-descendant &
-      child=$!
-      exec 5>&-
-      wait "$child" || exit 20
-    fi
-    printf '%s\n' "$KAE_INERT_APPLY_REPORT"
-    exit "$KAE_INERT_APPLY_EXIT" ;;
-  'old-descendant')
-    printf 'inert-forged' >&4 || exit 21
-    if [ "$KAE_INERT_OLD_APPLY" = 'nested ack' ]; then acknowledge; fi
-    receipt=$(/bin/cat <&3) || exit 22
-    [ -z "$receipt" ] || exit 23 ;;
-  *) exit 17 ;;
-esac
-`
-	if err := os.WriteFile(a.Switcher.binary, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	// A marker in the app's environment cannot opt ordinary children in.
+	// Inherited values cannot opt ordinary children in.
 	t.Setenv("KAE_QUOTA_SWITCH_HANDOFF", "1")
+	t.Setenv(runnertest.QuotaSocketEnv, "/inert/not-a-handoff")
 	t.Setenv("KAE_INERT_CLOSED", "0")
 	t.Setenv("KAE_INERT_PROJECTION_INPUT", "")
 	a.StartOverview()
@@ -158,21 +194,21 @@ esac
 
 	t.Setenv("KAE_INERT_APPLY_REPORT", switchJSON(true, false))
 	if got := a.Switcher.execute(context.Background(), switchTarget{Tool: "codex", Account: "side"}, true); !got.Confirmed {
-		t.Fatal("Codex preview received private descriptors")
+		t.Fatal("Codex preview received a private handoff address")
 	}
 	t.Setenv("KAE_INERT_APPLY_REPORT", switchToolJSON("claude", false, false))
 	if got := a.Switcher.execute(context.Background(), switchTarget{Tool: "claude", Account: "side"}, false); !got.Confirmed {
-		t.Fatal("Claude Apply received private descriptors")
+		t.Fatal("Claude Apply received a private handoff address")
 	}
 	t.Setenv("KAE_INERT_APPLY_REPORT", strings.Replace(isolatedSwitchReportJSON, `"dry_run":true`, `"dry_run":false`, 1))
 	if got := a.Switcher.execute(context.Background(), switchTarget{Tool: "codex", Account: "side", Mode: switchIsolated}, false); !got.Confirmed {
-		t.Fatal("isolated Apply received private descriptors")
+		t.Fatal("isolated Apply received a private handoff address")
 	}
 	if got := reader.management(context.Background(), managementScope{}); got.PinsState != "available" || got.KaeState != "available" {
-		t.Fatal("ordinary management reads received private descriptors")
+		t.Fatal("ordinary management reads received a private handoff address")
 	}
 
-	for _, old := range []string{"no ack", "nested ack"} {
+	for _, old := range []string{"no connection", "nested forges"} {
 		apply("inert-first", "", valid, "0", old, true)
 		foreground("")
 		apply("", "inert-first", valid, "0", "", true)
@@ -184,7 +220,7 @@ esac
 	drainCollection(t, queue, func() bool { return a.collectionState == "collecting" && !a.collectionBusy })
 	t.Setenv("KAE_INERT_PROJECTION_INPUT", "inert-replacement")
 	t.Setenv("KAE_INERT_LEGACY_WATCH", "1")
-	apply("inert-first", "inert-replacement", valid, "0", "", true)
+	apply("inert-first", "inert-replacement", valid, "0", "reject then connect", true)
 	drainCollection(t, queue, func() bool { return a.collectionState == "collecting" })
 	if len(a.Accounts) != 1 || !a.Accounts[0].Active {
 		t.Fatal("replacement watch and its legacy fallback missed the new receipt")

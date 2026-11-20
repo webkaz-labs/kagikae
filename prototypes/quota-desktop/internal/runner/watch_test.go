@@ -11,9 +11,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner/runnertest"
 )
 
 func TestMain(m *testing.M) {
+	if mode := os.Getenv("KAE_INERT_QUOTA_SOCKET_HELPER"); mode != "" {
+		os.Exit(runQuotaSocketHelper(mode))
+	}
 	if os.Getenv("KAE_INERT_QUOTA_ACCOUNT_HELPER") == "1" {
 		if !reflect.DeepEqual(os.Args[1:], []string{"ls", "account", "--cached-only", "--json"}) ||
 			os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" || os.Getenv("KAE_LS_GLOBAL_SELECTION") != "1" {
@@ -61,6 +66,41 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+func runQuotaSocketHelper(mode string) int {
+	if mode == "closed before connect" {
+		path := os.Getenv(runnertest.QuotaSocketEnv)
+		fmt.Println(path)
+		var release string
+		if _, err := fmt.Fscanln(os.Stdin, &release); err != nil || release != "release" {
+			return 3
+		}
+		if conn, _, err := runnertest.ReadQuotaSocket(); err == nil {
+			_ = conn.Close()
+			return 4
+		}
+		return 0
+	}
+	args := []string{"quota", "watch", "--local-only", "--json", "--refresh-stdin"}
+	if mode != "local" || !reflect.DeepEqual(os.Args[1:], args) {
+		return 5
+	}
+	conn, receipt, err := runnertest.ReadQuotaSocket()
+	valid := err == nil && string(receipt) == strings.Repeat("a", 4096) && quotaSocketPeerPID(conn) == os.Getppid()
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if !valid {
+		return 6
+	}
+	fmt.Println(`{"synthetic":true}`)
+	var input [1]byte
+	if _, err := io.ReadFull(os.Stdin, input[:]); err != nil || input[0] != '\n' {
+		return 7
+	}
+	fmt.Println(`{"refreshed":true}`)
+	return 0
 }
 
 func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {

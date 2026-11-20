@@ -562,3 +562,42 @@ func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 		t.Fatal("Back did not return to the weekly event")
 	}
 }
+
+func TestForecastUnknownResetSelectionFollowsItsResponse(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testApp()
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	now := snapshot.ObservedAt.Add(2 * time.Minute)
+	a.Now = func() time.Time { return now }
+	row := &a.Accounts[0]
+	row.Usage.Windows[0].Used, row.Usage.Windows[0].ResetsAt = 100, time.Time{}
+	tt := ui.NewTester(a.View, 450, 550)
+	clock := a.text("forecastOverview")
+	if err := tt.Click(clock); err != nil {
+		t.Fatal(err)
+	}
+	const event = "claude / main · 5h"
+	if err := tt.Click(event); err != nil {
+		t.Fatal(err)
+	}
+	const selected = "5h · 100% · From outlook"
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleHeading, selected); !ok {
+		t.Fatal("the original unknown-reset response lost its selection")
+	}
+	row.Usage.Observation.At = now
+	row.Usage.ObservedAt, row.QuotaObservedAt = now, now
+	tt.Frame()
+	const missing = "5h · Selected period has no current reading"
+	if _, ok := tt.AccessByRole(ui.RoleStatus, missing); !ok || tt.HasText(selected) {
+		t.Fatal("the newer unknown-reset response inherited selection", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if _, ok := tt.AccessByRole(ui.RoleButton, event); !ok || !tt.Focused(clock) {
+		t.Fatal("return from the original response focused a different response")
+	}
+}

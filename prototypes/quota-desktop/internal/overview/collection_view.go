@@ -34,7 +34,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	fromOutlook := a.forecastDetail.account == accountKey && a.forecastDetail.event != ""
 	for _, w := range current {
 		eta := a.remainingForecast(row, w, now)
-		selected := fromOutlook && a.forecastDetail.event == (limitEvent{account: accountKey, window: w}).key()
+		selected := fromOutlook && a.forecastDetail.event == forecastEventKey(accountKey, row.Usage, w)
 		rank := time.Duration(math.MaxInt64)
 		if selected {
 			rank = -1

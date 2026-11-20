@@ -19,10 +19,23 @@ type limitEvent struct {
 	account string
 	window  Window
 	eta     time.Duration
+	key     string
 }
 
-func (e limitEvent) key() string {
-	return "forecast-event:" + e.account + "/" + windowKey(e.window.ID, e.window.Minutes) + "/" + e.window.ResetsAt.UTC().Format(time.RFC3339Nano)
+func forecastEventKey(account string, reading *Reading, w Window) string {
+	key := "forecast-event:" + account + "/" + windowKey(w.ID, w.Minutes) + "/"
+	if !w.ResetsAt.IsZero() {
+		return key + w.ResetsAt.UTC().Format(time.RFC3339Nano)
+	}
+	if reading == nil || reading.Observation == nil {
+		return ""
+	}
+	// Without a reset deadline, only the original response can identify this reading.
+	o := reading.Observation
+	if o.Delivery != "remote_response" || o.TimeBasis != "client_response" || o.At.IsZero() {
+		return ""
+	}
+	return key + "response/" + o.At.UTC().Format(time.RFC3339Nano)
 }
 
 func (a *App) limitEvents(now time.Time) []limitEvent {
@@ -44,7 +57,8 @@ func (a *App) limitEvents(now time.Time) []limitEvent {
 			}
 			reached := currentUsage && w.Used == 100 && (!localOnly || !w.ResetsAt.IsZero())
 			if reached || eta > 0 {
-				events = append(events, limitEvent{row.key(), w, eta})
+				account := row.key()
+				events = append(events, limitEvent{account: account, window: w, eta: eta, key: forecastEventKey(account, row.Usage, w)})
 			}
 		}
 	}
@@ -93,7 +107,7 @@ func (a *App) restoreForecastEvent(events []limitEvent) {
 	a.forecastReturnKey = ""
 	a.focusTarget = "forecast"
 	for i, candidate := range events {
-		if candidate.key() == event {
+		if candidate.key == event {
 			a.forecastList.ScrollIntoView(i)
 			a.focusTarget = event
 			return
@@ -116,7 +130,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			return
 		}
 		a.forecastList.Key = func(i int) any {
-			return events[i].key()
+			return events[i].key
 		}
 		ui.List(c.Key("events"), &a.forecastList, len(events), func(i int) {
 			e := events[i]
@@ -139,7 +153,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			} else {
 				hint = usage + " " + a.text("used") + " · " + hint
 			}
-			key := e.key()
+			key := e.key
 			open := func() {
 				a.forecastDetail = forecastDetailRoute{account: e.account, event: key, windowLabel: windowLabel}
 				a.focusTarget = "back"

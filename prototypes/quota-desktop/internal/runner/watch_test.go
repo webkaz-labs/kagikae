@@ -31,6 +31,11 @@ func TestMain(m *testing.M) {
 		case "refresh-legacy":
 			fmt.Fprintln(os.Stderr, "unknown flag: --refresh-stdin")
 			os.Exit(2)
+		case "refresh-no-stdin":
+			if err := os.Stdin.Close(); err != nil {
+				os.Exit(4)
+			}
+			fmt.Println(`{"synthetic":true}`)
 		case "refresh-unresponsive":
 			fmt.Println(`{"synthetic":true}`)
 			for range signals {
@@ -175,6 +180,35 @@ func TestRefreshableLocalWatchStartAndLegacyFailure(t *testing.T) {
 	}
 }
 
+func TestRefreshableLocalWatchStopsChildThatLosesInput(t *testing.T) {
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KAE_INERT_WATCH_HELPER", "refresh-no-stdin")
+	p := startInertRefreshWatch(t, binary)
+	expectInertWatchLine(t, p, `{"synthetic":true}`)
+	if !p.RequestRefresh() {
+		t.Fatal("expected the first write to discover the closed pipe")
+	}
+	if result := waitInertRefreshWatch(t, p); result.Failed || p.RequestRefresh() {
+		t.Fatalf("child should exit cleanly after the write fails: %#v", result)
+	}
+}
+
+type enteringRefreshWriter struct {
+	io.WriteCloser
+	entered chan struct{}
+}
+
+func (w enteringRefreshWriter) Write(data []byte) (int, error) {
+	select {
+	case w.entered <- struct{}{}:
+	default:
+	}
+	return w.WriteCloser.Write(data)
+}
+
 func TestRefreshWriteCoalescesWhilePending(t *testing.T) {
 	read, write := io.Pipe()
 	p := &refreshableWatch{
@@ -182,7 +216,8 @@ func TestRefreshWriteCoalescesWhilePending(t *testing.T) {
 		requests:     make(chan struct{}, 1),
 		finished:     make(chan struct{}),
 	}
-	go p.writeRequests(write)
+	entered := make(chan struct{}, 1)
+	go p.writeRequests(enteringRefreshWriter{WriteCloser: write, entered: entered})
 	t.Cleanup(func() {
 		close(p.stopping)
 		_ = read.Close()
@@ -192,10 +227,21 @@ func TestRefreshWriteCoalescesWhilePending(t *testing.T) {
 			t.Error("refresh writer did not stop")
 		}
 	})
+	if !p.RequestRefresh() {
+		t.Fatal("initial refresh was not queued")
+	}
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh writer did not begin the first write")
+	}
 	for range 100 {
 		if !p.RequestRefresh() {
 			t.Fatal("pending refresh should be coalesced")
 		}
+	}
+	if len(p.requests) != 0 {
+		t.Fatalf("queued %d additional requests while the first write was blocked", len(p.requests))
 	}
 	got := make(chan []byte, 1)
 	go func() {
@@ -205,8 +251,8 @@ func TestRefreshWriteCoalescesWhilePending(t *testing.T) {
 	}()
 	select {
 	case b := <-got:
-		if string(b) != "\n" || len(p.requests) != 0 {
-			t.Fatalf("got bytes %q with %d requests still pending", b, len(p.requests))
+		if string(b) != "\n" {
+			t.Fatalf("got bytes %q, want one LF", b)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("refresh writer did not send LF")

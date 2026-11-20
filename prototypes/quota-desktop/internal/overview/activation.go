@@ -67,10 +67,8 @@ func (a *App) readForeground(force bool) {
 		return
 	}
 	if a.localWatchOwnsRefresh() {
-		if a.collectionState == "collecting" {
-			a.foregroundAttempt = now
-			a.requestLocalRefresh()
-		}
+		a.foregroundAttempt = now
+		a.requestLocalRefresh()
 		return
 	}
 	if a.Reader == nil {
@@ -110,7 +108,7 @@ func (a *App) readForeground(force bool) {
 }
 
 func (a *App) localWatchOwnsRefresh() bool {
-	return a.localQuotaOnly() && (a.collectionState == "starting" || a.collectionState == "collecting")
+	return a.localQuotaOnly() && a.collectionState == "collecting"
 }
 
 func (a *App) requestLocalRefresh() {

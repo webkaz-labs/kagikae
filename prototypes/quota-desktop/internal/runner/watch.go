@@ -81,7 +81,11 @@ func startWatch(binary string, withRefresh bool, args ...string) (WatchProcess, 
 	if withRefresh {
 		refresh := &refreshableWatch{watchProcess: p, requests: make(chan struct{}, 1), finished: make(chan struct{})}
 		watch, refreshDone = refresh, refresh.finished
-		go refresh.writeRequests(stdin)
+		go func() {
+			if err := refresh.writeRequests(stdin); err != nil {
+				p.RequestStop()
+			}
+		}()
 	}
 	go func() {
 		err := cmd.Wait()
@@ -138,16 +142,16 @@ func (p *refreshableWatch) RequestRefresh() bool {
 	return true
 }
 
-func (p *refreshableWatch) writeRequests(stdin io.WriteCloser) {
+func (p *refreshableWatch) writeRequests(stdin io.WriteCloser) error {
 	defer close(p.finished)
 	defer stdin.Close()
 	for {
 		select {
 		case <-p.stopping:
-			return
+			return nil
 		case <-p.requests:
 			if _, err := stdin.Write([]byte{'\n'}); err != nil {
-				return
+				return err
 			}
 			p.pending.Store(false)
 		}

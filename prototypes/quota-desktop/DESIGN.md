@@ -245,11 +245,11 @@ The field's contract and collection side effects are defined by
 
 An explicit `--quota-local-only` launch option requires `--kae-binary` and
 selects the fixed `kae quota watch --local-only --json --refresh-stdin` child.
-It accepts only
-complete snapshots with local or cached usage and without forecasts or
-authentication fields. Foreground and manual overview refreshes ask the owned
-child for a new snapshot so the same process resolves file attribution. With
-the stream stopped or unavailable, the app can read the cached-only listing,
+It accepts only complete snapshots with local or cached usage and without
+forecasts or authentication fields. After the first snapshot, foreground and
+manual overview refreshes ask the owned child for a new snapshot so the same
+process resolves file attribution. While the stream is starting, stopped or
+unavailable, the app can read the cached-only listing,
 which can report saved-credential freshness from that read. The quota
 paths read local records without provider requests or writes to the cache or
 history. The outlook shows eligible recorded resets. History deletion is
@@ -280,8 +280,8 @@ An elapsed reset removes a value from current-capacity/ETA calculation, not from
 historical presentation. Render the accepted row's past window neutrally as a
 previous period with its original observation/reset time, without a future
 countdown or current-limit emphasis. During collection, a watch sample younger
-than ten minutes can still describe another window with a future reset. A
-foreground cache read continues to revalidate elapsed resets. An estimate can
+than ten minutes can still describe another window with a future reset.
+Foreground refresh continues to revalidate elapsed resets. An estimate can
 return when the watch publishes a new eligible sample. If a later projection loses those readings,
 retain at most one independent, collapsed previous-overview snapshot containing
 only original tool/name, usage source, windows and observation time. Never join

@@ -17,7 +17,7 @@ import (
 )
 
 func TestOverviewStartupWithoutPanel(t *testing.T) {
-	for _, mode := range []string{"watch", "stopped", "prefs-failed", "unavailable", "local-unsupported", "demo"} {
+	for _, mode := range []string{"watch", "stopped", "prefs-failed", "unavailable", "local-unsupported", "local-starting", "demo"} {
 		t.Run(mode, func(t *testing.T) {
 			a := testApp()
 			queue := make(chan func(), 16)
@@ -36,8 +36,10 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 			p := newFakeWatch()
 			starts := make(chan struct{}, 4)
 			newCollector := NewCollector
-			if mode == "local-unsupported" {
+			if mode == "local-unsupported" || mode == "local-starting" {
 				newCollector = NewLocalCollector
+			}
+			if mode == "local-unsupported" {
 				p.result = runner.WatchResult{Warning: true, Failed: true}
 			}
 			c, _ := newCollector("/tmp/kae", func(string) (runner.WatchProcess, error) {
@@ -121,6 +123,9 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 				if mode == "unavailable" || mode == "local-unsupported" {
 					drainCollection(t, queue, func() bool { return a.collectionState == "unavailable" })
 				}
+				if mode == "local-starting" {
+					a.refresh(true)
+				}
 				select {
 				case request := <-calls:
 					if !reflect.DeepEqual(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
@@ -137,7 +142,7 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 				if !a.live || len(a.Accounts) != 4 {
 					t.Fatal("saved overview missing")
 				}
-				if mode != "unavailable" && mode != "local-unsupported" {
+				if mode != "unavailable" && mode != "local-unsupported" && mode != "local-starting" {
 					select {
 					case <-starts:
 						t.Fatal("stopped started watch")

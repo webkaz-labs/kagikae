@@ -155,8 +155,9 @@ only synthetic data and do not read or save the collection preference.
 
 Add `--quota-local-only` to use local records and the saved CLI cache for quota
 updates. The app runs `kae quota watch --local-only --json --refresh-stdin`
-and requests a new snapshot from that child on refresh. When the stream is
-stopped or unavailable, it uses the cached-only listing. Quota updates make no provider
+and requests a new snapshot from that child on refresh after its first snapshot.
+While the stream is starting, stopped or unavailable, it can use the cached-only
+listing. Quota updates make no provider
 requests or writes to the cache or history. The overview identifies the mode.
 Settings explains estimate availability. History deletion is available in the
 default mode.
@@ -497,8 +498,9 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 区別し、架空データでは補いません。指定なしの起動と画像出力では、計測の設定も読み書きしません。
 
 `--quota-local-only` を追加すると、端末内の記録と CLI のキャッシュから利用枠を表示します。
-常駐時は `kae quota watch --local-only --json --refresh-stdin` を使い、更新は起動済みの
-watch に依頼します。計測が停止中または利用できない場合は、キャッシュ専用の一覧を使います。
+常駐時は `kae quota watch --local-only --json --refresh-stdin` を使います。最初の結果が届いた
+後は、更新を同じ watch に依頼します。起動中、停止中、または計測を利用できない場合は、
+キャッシュ専用の一覧から取得できます。
 利用枠の更新時に提供元への通信やキャッシュ・履歴への書き込みは行いません。
 一覧にモード名を表示します。上限の目安が出る条件はアプリ設定で確認できます。履歴を削除する操作は通常モードで使えます。
 

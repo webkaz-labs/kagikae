@@ -207,13 +207,14 @@ func windowsFromCodexJSON(data []byte, now time.Time, network bool) ([]usagelimi
 }
 
 func newestRateLimits(tail []byte) ([]usagelimit.Window, bool) {
-	lines := strings.Split(string(tail), "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		line := strings.TrimSpace(lines[i])
-		if line == "" || !strings.Contains(line, "rate_limit") {
-			continue
+	var candidates [][]byte
+	for line := range bytes.Lines(tail) {
+		if bytes.Contains(line, []byte("rate_limit")) {
+			candidates = append(candidates, line)
 		}
-		if windows, ok := windowsFromCodexJSON([]byte(line), time.Time{}, false); ok {
+	}
+	for i := len(candidates) - 1; i >= 0; i-- {
+		if windows, ok := windowsFromCodexJSON(bytes.TrimSpace(candidates[i]), time.Time{}, false); ok {
 			return windows, true
 		}
 	}

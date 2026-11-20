@@ -29,7 +29,9 @@ func TestLocalUsageUsesTheNewestSessionTail(t *testing.T) {
 		}
 	}
 	write(older, `{"payload":{"rate_limits":{"primary":{"used_percent":90,"window_minutes":300,"resets_at":1800000000},"secondary":{"used_percent":80,"window_minutes":10080,"resets_at":1800003600}}}}`, time.Unix(100, 0))
-	write(newer, `{"payload":{"type":"event","rate_limits":{"primary":{"used_percent":1,"window_minutes":10080,"resets_at":1800000000},"secondary":null}}}`, time.Unix(200, 0))
+	write(newer, `{"payload":{"rate_limits":{"primary":{"used_percent":65,"window_minutes":300}}}}`+"\n"+
+		`{"payload":{"type":"event","rate_limits":{"primary":{"used_percent":1,"window_minutes":10080,"resets_at":1800000000},"secondary":null}}}`+"\n"+
+		`{"payload":{"type":"token_count","rate_limits":`, time.Unix(200, 0))
 	reading, ok := (Codex{}).LocalUsage(home)
 	if !ok || reading.Path != newer {
 		t.Fatalf("reading = %+v ok=%v", reading, ok)

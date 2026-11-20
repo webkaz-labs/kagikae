@@ -110,6 +110,17 @@ that the probe could detect that role. This was an in-process read of AppKit
 elements in a temporary home. The app exited normally. External AX delivery,
 physical keyboard traversal and VoiceOver remain separate checks.
 
+On 2026-11-21, a normal-window trial used the Back labels from `cc3a4d5`
+and one synthetic CLI forecast. The inline account detail showed `Accounts`
+with the AppKit accessibility name `Back to account list`. The forecast detail
+showed `Outlook` with the name `Back to quota outlook`. An in-process AppKit
+press on each button returned to the originating account or forecast event and
+restored its reported accessibility focus. The window was unfocused and the
+probe captured a frame at each stage to expose the updated view. It exited 0.
+The trial covers the native button actions and names. The focused-view test
+covers one-press Escape. Physical input and normal foreground redraw remain
+separate checks.
+
 ### Switch decision context and resident update (2026-11-18)
 
 An isolated inert harness preserved the production switch views from `1ace85a`
@@ -1060,8 +1071,8 @@ the row initiated the first read and showed the selected transcript's action.
 Hiding management discarded the timeline. After the selected file was removed,
 reopening reported unavailable saved activity and kept the idle session status.
 Same-UUID files in another root and another project stayed out of the timeline
-throughout. The CLI-backed view exposed no read action. The test supplied the
-root and project and used a synchronous fixture reader. Real launch-root
+throughout. The unavailable CLI-backed view exposed no fixture read action.
+The test supplied the root and project and used a synchronous fixture reader. Real launch-root
 selection, in-flight cancellation and provider coverage remain open.
 
 ### Claude standalone session and subagent trial (2026-11-18)

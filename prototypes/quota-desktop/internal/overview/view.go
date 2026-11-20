@@ -337,11 +337,14 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 		description += " · " + badge
 	}
 	hasForecast := false
+	old := a.readingStale(row, now)
 	for _, window := range currentWindows(row, now) {
-		description += " · " + windowName(window) + " " + a.resetDescription(window, now, a.readingStale(row, now))
+		description += " · " + windowName(window) + " " + a.resetDescription(window, now, old)
 		if estimate := a.numericForecast(row, window, now); estimate != "" {
 			description += " · " + windowName(window) + " " + estimate
 			hasForecast = true
+		} else if warmup := a.forecastWarmupLabel(row, window, now, old); warmup != "" {
+			description += " · " + windowName(window) + " " + warmup
 		}
 	}
 	if hasForecast {

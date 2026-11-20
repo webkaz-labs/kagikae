@@ -241,6 +241,17 @@ func windowForecast(row Account, w Window) Forecast {
 	return Forecast{}
 }
 
+func (a *App) forecastWarmupLabel(row Account, w Window, now time.Time, old bool) string {
+	if old || w.Used >= 100 || a.localQuotaOnly() || !a.currentForecastSample(row, now) {
+		return ""
+	}
+	f := windowForecast(row, w)
+	if f.State == "insufficient_history" && f.Basis == "client_response" && !w.ResetsAt.IsZero() && f.ResetsAt.Equal(w.ResetsAt) {
+		return a.text("forecastWarmupCompact")
+	}
+	return ""
+}
+
 func (a *App) numericForecast(row Account, w Window, now time.Time) string {
 	return a.forecastEstimateLabel(a.remainingForecast(row, w, now))
 }

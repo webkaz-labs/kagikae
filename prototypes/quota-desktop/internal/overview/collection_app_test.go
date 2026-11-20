@@ -745,12 +745,14 @@ func TestForecastOverviewShowsLearningBesideEstimateAtCompactWidth(t *testing.T)
 	long, longOK := view.Find("7d 観測中")
 	account, accountOK := view.AccessByRole(ui.RoleDisclosure, "claude / main")
 	if !shortOK || !longOK || !accountOK || long.X <= short.X || long.X+long.W > width ||
-		long.Y < account.Bounds.Y || long.Y+long.H > account.Bounds.Y+account.Bounds.H || !view.HasText("45%") {
+		long.Y < account.Bounds.Y || long.Y+long.H > account.Bounds.Y+account.Bounds.H || !view.HasText("45%") ||
+		!strings.Contains(account.Description, "7d 観測中") {
 		t.Fatalf("compact overview lost a meter or its status: short=%+v long=%+v", short, long)
 	}
 	a.collectionState = "stopped"
 	view = ui.NewTester(a.View, width, 340)
-	if view.HasText("7d 観測中") || !view.HasText("計測を停止中") {
+	account, accountOK = view.AccessByRole(ui.RoleDisclosure, "claude / main")
+	if !accountOK || view.HasText("7d 観測中") || strings.Contains(account.Description, "観測中") || !view.HasText("計測を停止中") {
 		t.Fatal("stopped collection showed an active learning state")
 	}
 }

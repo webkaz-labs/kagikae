@@ -145,11 +145,8 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 						if w.Used >= 100 {
 							heading += " " + a.text("resetHeading")
 							size = t.Rem(.75)
-						} else if !old && !a.localQuotaOnly() && a.currentForecastSample(row, now) {
-							f := windowForecast(row, w)
-							if f.State == "insufficient_history" && f.Basis == "client_response" && !w.ResetsAt.IsZero() && f.ResetsAt.Equal(w.ResetsAt) {
-								heading += " " + a.text("forecastWarmupCompact")
-							}
+						} else if warmup := a.forecastWarmupLabel(row, w, now, old); warmup != "" {
+							heading += " " + warmup
 						}
 						label := ui.Text(c, heading).Grow(1).MinWidth(0).FontSize(size)
 						if w.Used < 100 {

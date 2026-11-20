@@ -715,11 +715,12 @@ Show the launch with an unknown outcome. Adjacent matched request and launch
 records share one row with separate times in its details. If other records
 come between them, keep their timeline positions. The launch references the
 projected request without carrying the provider's child identifier or result text.
-In fictional parallel work and Claude saved work, keep the parent visible and
-collapse its subagents by default. Show the count of direct children for each
-delegation level. A collapsed section signals a recorded input request in its
-descendants. Expanding a child opens its own recorded actions. Closing a
-section containing the selection returns the topic target to its parent.
+In fictional parallel work, the Codex session tree and Claude saved work,
+keep the parent visible and collapse its subagents by default. Show the count
+of direct children for each delegation level. In the action examples, a
+collapsed section signals a recorded input request in its descendants.
+Expanding a child opens its own recorded actions. Closing a section containing
+the selection returns the topic target to its parent.
 In the embedded Claude saved-work view, Escape returns from record details
 to the originating row, then collapses the selected child's actions and
 focuses its disclosure. A child disclosure pairs the latest recorded status or

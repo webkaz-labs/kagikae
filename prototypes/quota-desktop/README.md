@@ -712,8 +712,8 @@ recorded metadata. In **Parallel work**, the parent's collapsed **Subagents**
 section shows the direct child count and whether a child has a recorded input
 request. Expand it to open each subagent's own activity. Child record details
 display the path from the parent session by name. Back and Escape restore the originating
-control. **Codex session tree** shows a fictional project, its subagents and
-nested delegations, with the state and observation time on each card.
+control. **Codex session tree** shows a fictional project. Expand **Subagents**
+to follow nested delegations. Each card shows its state and observation time.
 The Claude session example shows observed state changes
 for a fictional project. The Tool
 tab uses the same fixture format to show session type, process state, job state
@@ -764,8 +764,8 @@ startup and its existing session observers are separate.
 「並行作業」では、親セッションの下に折りたたんだ「サブエージェント」を表示します。
 直属の件数と、子に入力要求の記録があるかを確認できます。展開すると、各エージェントの操作を開けます。
 子の操作の詳細には、親からたどったセッション名が表示されます。
-「Codexのセッションツリー」では、架空のプロジェクトと入れ子のサブエージェントを表示します。
-各カードでセッションの状態と観測時刻を確認できます。
+「Codexのセッションツリー」では、架空のプロジェクトを表示します。
+「サブエージェント」を開くと入れ子の委譲をたどれます。各カードで状態と観測時刻を確認できます。
 「Claudeの状態観測」では架空のプロジェクトについて、観測した状態を時系列で確認できます。
 管理画面の「ツール」も同じ架空データ形式を使い、セッションの種別、プロセスとジョブの状態、
 待機理由を表示します。架空の Claude セッション欄からタイムラインを開くと、最新の保存作業が表示されます。

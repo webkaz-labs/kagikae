@@ -153,24 +153,38 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 		}
 	}
 	ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Children(func() {
-		ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1)).Radius(t.Radius).Background(t.Surface).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-				ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Bold().Tooltip(label)
-				actionButton(c.Key("quick-switch-operation"), "activity", a.text(action), true).
-					Description(label+" / "+context+" / "+outcome).
+		ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(1), t.Space(1.5)).Gap(t.Space(.5)).
+			Radius(t.Radius).Background(t.Surface).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+				button := ui.ButtonBase(c.Key("quick-switch-operation")).Grow(1).MinWidth(0).MinHeight(36).
+					Padding(t.Space(.5), t.Space(1)).Radius(t.Radius).Label(a.text(action)).
+					Tooltip(a.text(action)+" · "+label).Description(label+" / "+context+" / "+outcome).
 					FocusBind(&a.focusTarget, "quick-switch-operation").OnClick(a.showQuickSwitchOperation)
-			})
-			ui.Text(c, context).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-			ui.Text(c.Key("quick-switch-status"), outcome).FillWidth().FontSize(t.Rem(.85)).TextColor(color).
-				Role(ui.RoleStatus).Label(label + " / " + a.switchScope(target) + " / " + outcome)
-			if !a.switchApplying && a.Manage != nil && a.Reader != nil && a.managementIsCLI() {
-				destination := a.text("quickSwitchDirectoryList")
-				if absolutePath(a.Project) {
-					destination = a.text("quickSwitchProjectBinding")
+				if button.Hovered() {
+					button.Background(t.SurfaceHover)
 				}
-				actionButton(c.Key(switchBindingsKey), "folder", destination, true).
-					FocusBind(&a.focusTarget, switchBindingsKey).OnClick(a.requestSwitchBindings)
-			}
+				button.Children(func() {
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+						ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Bold().FontSize(t.Rem(.9))
+						ui.Icon(c, actionIcons["back"]).Size(14, 14).Rotate(180).Shrink(0).AccessHidden(true)
+					})
+				})
+				if !a.switchApplying && a.Manage != nil && a.Reader != nil && a.managementIsCLI() {
+					destination := a.text("quickSwitchDirectoryList")
+					if absolutePath(a.Project) {
+						destination = a.text("quickSwitchProjectBinding")
+					}
+					actionButton(c.Key(switchBindingsKey), "folder", destination, false).
+						Size(36, 36).Padding(0).Shrink(0).
+						FocusBind(&a.focusTarget, switchBindingsKey).OnClick(a.requestSwitchBindings)
+				}
+			})
+			ui.RichText(
+				c.Key("quick-switch-status"),
+				ui.Span{Text: outcome, Color: color},
+				ui.Span{Text: " · " + context, Color: t.TextMuted},
+			).FillWidth().Padding(0, t.Space(1)).FontSize(t.Rem(.8)).Role(ui.RoleStatus).
+				Label(label + " / " + a.switchScope(target) + " / " + outcome)
 		})
 	})
 }

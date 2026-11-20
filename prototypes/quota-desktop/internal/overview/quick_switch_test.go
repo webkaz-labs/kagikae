@@ -427,7 +427,8 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 			a.startQuickSwitch("codex/main")
 			a.refresh(false)
 			tt := ui.NewTester(a.View, 450, 500)
-			if !a.live || !a.switchApplying || !tt.HasText(a.text("quickSwitchViewProgress")) || a.switchRunningTarget != (switchTarget{Tool: "codex", Account: "side"}) {
+			_, progressAction := tt.AccessByRole(ui.RoleButton, a.text("quickSwitchViewProgress"))
+			if !a.live || !a.switchApplying || !progressAction || !tt.HasText(a.text("quickSwitchRunning")) || a.switchRunningTarget != (switchTarget{Tool: "codex", Account: "side"}) {
 				t.Fatal("navigation retargeted, hid or cancelled quick Apply")
 			}
 			close(release)
@@ -569,7 +570,15 @@ func TestQuickSwitchBindingNavigation(t *testing.T) {
 					t.Fatal("fixture must exercise nonzero overview scroll")
 				}
 				scroll := a.listScroll.Y
-				if err := overview.Click(destination); err != nil {
+				if width == 360 && project == "/code/side-project" {
+					a.focusTarget = "quick-switch-operation"
+					overview.Frame()
+					overview.Key(0, ui.KeyTab)
+					if !overview.Focused(destination) {
+						t.Fatal("the folder shortcut is not a separate keyboard target")
+					}
+					overview.Key(0, ui.KeySpace)
+				} else if err := overview.Click(destination); err != nil {
 					t.Fatal(err)
 				}
 				management := ui.NewTester(a.ManagementView, width, 600)

@@ -15,8 +15,10 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 		return false
 	}
 	reading := row.Usage
-	// A successful watch sample describes the remaining windows until its own reading ages.
-	freshSample := a.live && a.collectionState == "collecting" && row.QuotaState == "sampled" &&
+	// An elapsed sibling window prompts a refresh without expiring another window.
+	watchSample := a.collectionState == "collecting" && row.QuotaState == "sampled"
+	localReading := a.localQuotaOnly() && reading.hasLocalQuotaProvenance()
+	freshSample := a.live && (watchSample || localReading) &&
 		reading != nil && !reading.ObservedAt.IsZero() && !now.Before(reading.ObservedAt) && !readingTooOld(reading, now)
 	return !freshSample || len(currentWindows(row, now)) == 0
 }
@@ -166,7 +168,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 							ui.Text(c, a.text("resetUnknown")).Bold().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 							return
 						}
-						ui.Text(c, a.reachedCountdown(w, now)).Bold().FontSize(t.Rem(.85)).Shrink(0).TextColor(meterColor(c, w, old))
+						ui.Text(c, a.reachedCountdown(w, now, false)).Bold().FontSize(t.Rem(.85)).Shrink(0).TextColor(meterColor(c, w, old))
 					})
 				} else {
 					reset := a.text("resetUnknown")
@@ -181,9 +183,13 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 	})
 }
 
-func (a *App) reachedCountdown(w Window, now time.Time) string {
-	moment := fmt.Sprintf(a.text("resetMoment"), a.localWeekday(w.ResetsAt)+" "+w.ResetsAt.Local().Format("15:04"))
-	return duration(w.ResetsAt.Sub(now)) + moment
+func (a *App) reachedCountdown(w Window, now time.Time, showDate bool) string {
+	reset := w.ResetsAt.Local()
+	moment := a.localWeekday(reset) + " " + reset.Format("15:04")
+	if showDate {
+		moment = reset.Format("01/02") + " " + moment
+	}
+	return duration(reset.Sub(now)) + fmt.Sprintf(a.text("resetMoment"), moment)
 }
 
 func (a *App) resetDescription(w Window, now time.Time, old bool) string {

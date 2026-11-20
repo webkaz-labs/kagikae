@@ -156,9 +156,9 @@ only synthetic data and do not read or save the collection preference.
 Add `--quota-local-only` to use local records and the saved CLI cache for quota
 updates. The app runs `kae quota watch --local-only --json` and uses the cached-only
 listing for manual refreshes. In this mode quota updates make no provider
-requests or writes to the cache or history. The overview identifies the mode,
-and the outlook explains why estimates are unavailable. History deletion is
-available in the default mode.
+requests or writes to the cache or history. The overview identifies the mode.
+Settings explains estimate availability. History deletion is available in the
+default mode.
 
 At readiness with collection stopped, the app reads the saved overview once.
 Opening the overview or returning focus revalidates missing/stale readings with
@@ -248,8 +248,9 @@ assumptions and recorded response time. An unavailable reason remains beside its
 period. With focus on the expanded disclosure, Escape closes it first.
 The clock icon opens **Quota outlook** for the current tool and account search.
 The default mode shows reached windows with their resets and available conditional
-estimates. With matching accounts, the local-only outlook explains estimate
-availability. Empty and failed reads retain their own messages.
+estimates. The local-only outlook shows fresh local or cached readings at 100%
+when a future reset is known. A recorded reset shows its countdown and local
+date, weekday and time. Empty and failed reads retain their own messages.
 Select an event to open account details. Back or Escape returns to its event,
 or to the clock if that event has expired or been removed.
 Close the outlook with the clock or Escape. In a filled search field, the first
@@ -481,7 +482,7 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 `--quota-local-only` を追加すると、端末内の記録と CLI のキャッシュから利用枠を表示します。
 常駐時は `kae quota watch --local-only --json`、手動更新はキャッシュ専用の一覧を使います。
 利用枠の更新時に提供元への通信やキャッシュ・履歴への書き込みは行いません。
-一覧にモード名を表示し、予測画面に上限の目安が出ない理由を示します。履歴を削除する操作は通常モードで使えます。
+一覧にモード名を表示します。上限の目安が出る条件はアプリ設定で確認できます。履歴を削除する操作は通常モードで使えます。
 
 計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くときや
 フォーカスが戻るときに記録が古い、または不足していれば、
@@ -549,7 +550,8 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 通常モードのアカウント詳細では「予測と応答の詳細」で、予測の前提と記録された応答時刻を確認できます。
 予測できない理由は該当する期間の横に表示します。展開した見出しにフォーカスしているときは、Escape で先にその詳細を閉じます。
 時計アイコンで「上限の見通し」を開きます。通常モードでは選択中のツールとアカウント検索の範囲で、
-到達済みの枠とリセット、数値の目安がある枠を確認できます。端末内モードでは、見通し画面に予測が出ない理由を表示します。
+到達済みの枠とリセット、数値の目安がある枠を確認できます。端末内モードでは、新しい端末内の記録やキャッシュで
+100% に達し、今後のリセット時刻が分かる枠を表示します。リセットまでの時間と月日・曜日・時刻を確認できます。
 枠を選ぶと該当するアカウントの詳細が開きます。「戻る」か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
 同じ時計アイコンでアカウント一覧に戻ります。Escape は、検索欄にフォーカスして検索語が入っている場合は先に検索語を消去します。
 保持した利用枠には元の観測時刻を表示します。一覧全体の更新状態は上部に表示します。

@@ -26,14 +26,23 @@ func (e limitEvent) key() string {
 
 func (a *App) limitEvents(now time.Time) []limitEvent {
 	var events []limitEvent
+	localOnly := a.localQuotaOnly()
 	for _, row := range a.visibleAccounts() {
-		if !a.currentForecastSample(row, now) {
+		eligible := a.currentForecastSample(row, now)
+		if localOnly {
+			eligible = a.live && row.Usage.hasLocalQuotaProvenance()
+		}
+		if !eligible {
 			continue
 		}
 		currentUsage := !a.readingStale(row, now) && !row.Usage.ObservedAt.IsZero() && !row.Usage.ObservedAt.After(now)
 		for _, w := range currentWindows(row, now) {
-			eta := a.remainingForecast(row, w, now)
-			if (currentUsage && w.Used == 100) || eta > 0 {
+			var eta time.Duration
+			if !localOnly {
+				eta = a.remainingForecast(row, w, now)
+			}
+			reached := currentUsage && w.Used == 100 && (!localOnly || !w.ResetsAt.IsZero())
+			if reached || eta > 0 {
 				events = append(events, limitEvent{row.key(), w, eta})
 			}
 		}
@@ -93,6 +102,7 @@ func (a *App) restoreForecastEvent(events []limitEvent) {
 
 func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 	t := c.Theme()
+	localOnly := a.localQuotaOnly()
 	ui.Column(c.Key("forecast-panel")).FillWidth().Grow(1).Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).Children(func() {
 		ui.Text(c, a.text("forecastOverview")).Role(ui.RoleHeading).Level(2).Bold().FontSize(t.Rem(.88))
 		if len(events) == 0 {
@@ -116,9 +126,13 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			if e.eta == 0 {
 				reset := a.text("resetUnknown")
 				if !e.window.ResetsAt.IsZero() {
-					reset = a.text("reset") + " " + a.reachedCountdown(e.window, now)
+					reset = a.text("reset") + " " + a.reachedCountdown(e.window, now, localOnly)
 				}
-				value, hint = "100% · "+reset, a.resetDescription(e.window, now, false)
+				reached := "100%"
+				if localOnly {
+					reached = a.text("forecastLocalReached")
+				}
+				value, hint = reached+" · "+reset, a.resetDescription(e.window, now, false)
 				color = meterColor(c, e.window, false)
 			} else {
 				hint = usage + " " + a.text("used") + " · " + hint
@@ -170,7 +184,7 @@ func (a *App) forecastEmptyState(now time.Time) string {
 		return "forecastDemoEmpty"
 	}
 	if a.localQuotaOnly() {
-		return "forecastLocalOnly"
+		return "forecastLocalEmpty"
 	}
 	for _, row := range rows {
 		if a.currentForecastSample(row, now) {

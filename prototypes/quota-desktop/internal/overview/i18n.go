@@ -8,6 +8,8 @@ var messages = map[string][2]string{
 	"forecastNeedsCollection": {"A recent collection response is needed for current limits and estimates.", "現在の上限や予測には直近の収集応答が必要です。"},
 	"forecastDemoEmpty":       {"Demo readings are illustrative; the live outlook uses collected responses.", "デモの記録は参考値です。ライブ予測には収集した応答を使います。"},
 	"forecastLocalOnly":       {"Estimates are unavailable in local-only mode.", "端末内の記録のみを表示するモードでは、上限の目安は表示できません。"},
+	"forecastLocalReached":    {"100% recorded", "記録 100%"},
+	"forecastLocalEmpty":      {"No upcoming resets in recent local readings.", "最近の端末内の記録に、リセット待ちの枠はありません。"},
 	"overviewSource":          {"Overview source", "概要の取得元"},
 	"collectionForecastHelp":  {"About quota estimates", "上限の目安について"},
 	"collectionLocalHelp":     {"About local-only quota readings", "端末内の利用枠記録について"},

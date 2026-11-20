@@ -76,7 +76,7 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 		a.Accounts[1].Usage.Source != "local" || a.Accounts[2].Usage == nil || a.Accounts[2].Usage.Source != "cache" {
 		t.Fatal("watch lost local or cache provenance")
 	}
-	if a.overviewSourceLabel() != a.text("localQuotaCompact") || a.forecastEmptyState(a.Now()) != "forecastLocalOnly" {
+	if a.overviewSourceLabel() != a.text("localQuotaCompact") || a.forecastEmptyState(a.Now()) != "forecastLocalEmpty" {
 		t.Fatal("overview and outlook did not identify local mode")
 	}
 	list := ui.NewTester(a.View, 450, 580)

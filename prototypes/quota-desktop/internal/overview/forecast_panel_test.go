@@ -66,6 +66,92 @@ func TestLimitEventsFollowScopedWindows(t *testing.T) {
 	}
 }
 
+func TestLocalLimitEventsRequireFreshEvidenceAndKnownReset(t *testing.T) {
+	now := testNow
+	for _, tc := range []struct {
+		name string
+		edit func(*App, *Reading, *Window)
+		want bool
+	}{
+		{"local record", func(_ *App, _ *Reading, _ *Window) {}, true},
+		{"cached record", func(_ *App, r *Reading, _ *Window) {
+			r.Source, r.Observation.Delivery = "cache", "cache_replay"
+		}, true},
+		{"expired sibling", func(_ *App, r *Reading, _ *Window) {
+			r.Windows = append(r.Windows, Window{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: now})
+		}, true},
+		{"stale record", func(_ *App, r *Reading, _ *Window) { r.ObservedAt = now.Add(-10 * time.Minute) }, false},
+		{"future record", func(_ *App, r *Reading, _ *Window) { r.ObservedAt = now.Add(time.Second) }, false},
+		{"unknown observation", func(_ *App, r *Reading, _ *Window) { r.ObservedAt = time.Time{} }, false},
+		{"unknown reset", func(_ *App, _ *Reading, w *Window) { w.ResetsAt = time.Time{} }, false},
+		{"elapsed reset", func(_ *App, _ *Reading, w *Window) { w.ResetsAt = now }, false},
+		{"near limit", func(_ *App, _ *Reading, w *Window) { w.Used = 99.8 }, false},
+		{"legacy reading", func(_ *App, r *Reading, _ *Window) { r.Observation = nil }, false},
+		{"source mismatch", func(_ *App, r *Reading, _ *Window) { r.Observation.Delivery = "cache_replay" }, false},
+		{"demo", func(a *App, _ *Reading, _ *Window) { a.live = false }, false},
+		{"switching", func(a *App, _ *Reading, _ *Window) { a.switchApplying = true }, false},
+		{"refresh failure", func(a *App, _ *Reading, _ *Window) { a.failed = true }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.live = true
+			a.Collector = &Collector{localOnly: true}
+			a.collectionState = "collecting"
+			r := &Reading{
+				Source: "local", ObservedAt: now.Add(-time.Minute),
+				Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
+				Windows:     []Window{{ID: "seven_day", Minutes: 10080, Used: 100, ResetsAt: now.Add(time.Hour)}},
+			}
+			tc.edit(a, r, &r.Windows[0])
+			a.Accounts = []Account{{Tool: "codex", Name: "main", Usage: r}}
+			got := a.limitEvents(now)
+			if tc.want && (len(got) != 1 || got[0].eta != 0 || got[0].window.ID != "seven_day") || !tc.want && len(got) != 0 {
+				t.Fatalf("unexpected reached events: %+v", got)
+			}
+		})
+	}
+}
+
+func TestLocalOutlookShowsResetDateAndReturnsToClockAfterExpiry(t *testing.T) {
+	a := testApp()
+	a.Japanese, a.live = true, true
+	a.Collector = &Collector{localOnly: true}
+	a.collectionState = "collecting"
+	now := time.Date(2026, 11, 16, 21, 30, 0, 0, time.Local)
+	reset := now.Add(30 * time.Minute)
+	a.Now = func() time.Time { return now }
+	a.Accounts = []Account{{Tool: "codex", Name: "main", Usage: &Reading{
+		Source: "local", ObservedAt: now.Add(-time.Minute),
+		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
+		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: reset}},
+	}}}
+	tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{
+		Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true},
+	})
+	clock := a.text("forecastOverview")
+	if err := tt.Click(clock); err != nil {
+		t.Fatal(err)
+	}
+	label := "codex / main · 5h"
+	value := "記録 100% · リセットまで 30m（11/16 月 22:00）"
+	button, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok || !tt.HasText(value) || !strings.Contains(button.Description, value) ||
+		!strings.Contains(button.Description, "2026-11-16 22:00") {
+		t.Fatalf("local reset date not visible or accessible: %+v", button)
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused(a.text("back")) {
+		t.Fatal("opening the recorded reset did not focus Back")
+	}
+	now = reset
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(clock) || !tt.HasText(a.text("forecastLocalEmpty")) || tt.HasText(value) {
+		t.Fatal("expired reset remained or focus was lost")
+	}
+}
+
 func TestForecastPanelPreservesAccountSearch(t *testing.T) {
 	snapshot, err := decodeQuota(quotaFixture(t))
 	if err != nil {

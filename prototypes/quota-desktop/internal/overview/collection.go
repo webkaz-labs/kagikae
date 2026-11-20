@@ -236,24 +236,26 @@ func (s quotaSnapshot) validLocalOnly() bool {
 			}
 			continue
 		}
-		o := row.Usage.Observation
-		if o == nil || o.TimeBasis != "unknown" || !o.At.IsZero() {
+		if !row.Usage.hasLocalQuotaProvenance() {
 			return false
 		}
-		switch row.Usage.Source {
-		case "local":
-			if row.State != "unavailable" || o.Delivery != "local_file" {
-				return false
-			}
-		case "cache":
-			if row.State != "cache_replay" || o.Delivery != "cache_replay" {
-				return false
-			}
-		default:
+		state := "cache_replay"
+		if row.Usage.Source == "local" {
+			state = "unavailable"
+		}
+		if row.State != state {
 			return false
 		}
 	}
 	return true
+}
+
+func (r *Reading) hasLocalQuotaProvenance() bool {
+	if r == nil || r.Observation == nil || r.Observation.TimeBasis != "unknown" || !r.Observation.At.IsZero() {
+		return false
+	}
+	return r.Source == "local" && r.Observation.Delivery == "local_file" ||
+		r.Source == "cache" && r.Observation.Delivery == "cache_replay"
 }
 
 func (c *Collector) SetEnabled(enabled bool) uint64 {

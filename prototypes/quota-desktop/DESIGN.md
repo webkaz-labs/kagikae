@@ -58,7 +58,10 @@ Acceptance checks:
   and account-name filter. In the default mode, show reached windows from fresh
   watch readings with client-response provenance in reset-time order, including a labelled
   unknown reset. Follow them with eligible conditional estimates from the
-  account rows in time order. Returning to the account list preserves its selection and
+  account rows in time order. In local-only mode, show recorded 100% windows
+  with a known future reset and a recent, attributable local or cached reading.
+  Show the countdown and the local date, weekday and time.
+  Returning to the account list preserves its selection and
   scroll. Opening the outlook needs no read or history access.
   Select an event to open its account details without changing the account list.
   Back or Escape restores the event if the same period remains visible, or the
@@ -236,8 +239,8 @@ complete snapshots with local or cached usage and without forecasts or
 authentication fields. Foreground and manual overview refreshes use the
 cached-only listing, which can report saved-credential freshness. The quota
 paths read local records without provider requests or writes to the cache or
-history. With matching accounts in the outlook, explain why estimates are
-unavailable. History deletion is available in the default mode.
+history. The outlook shows eligible recorded resets. History deletion is
+available in the default mode.
 An unsupported local stream leaves the saved overview reads available.
 
 The default startup receives the CLI's saved-reading baseline without a manual
@@ -285,8 +288,8 @@ stays visible. While the expanded disclosure has focus, Escape closes it first.
 Group usage and reset by window in account details, with estimates or provider
 outcomes in the default mode. Show currently reached windows first, followed by
 valid estimates in order of remaining time. A shared reading keeps one original
-observation time. In local-only mode, use the outlook or the settings help to
-explain estimate availability.
+observation time. In local-only mode, the settings help explains estimate
+availability.
 After a restart, the CLI may reuse a recent history chain only after a successful
 provider response confirms the captured account generation and exact quota reset.
 Long gaps, account recapture and reset rotation require fresh warmup; the desktop

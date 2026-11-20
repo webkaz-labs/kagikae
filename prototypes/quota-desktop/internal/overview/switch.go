@@ -14,13 +14,22 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
-// Switcher delegates credential work exclusively to the CLI's explicit shared use.
+// Switcher delegates global account changes to the CLI's explicit use modes.
 type Switcher struct {
 	binary string
 	run    runner.SwitchRun
 }
+
+type switchMode string
+
+const (
+	switchShared   switchMode = ""
+	switchIsolated switchMode = "isolated"
+)
+
 type switchTarget struct {
 	Tool, Account string
+	Mode          switchMode
 	Restart       bool
 }
 type switchAction struct {
@@ -39,6 +48,7 @@ type switchOutcome struct {
 	Actions                              []switchAction
 	Residents                            []switchResident
 	ErrorCode                            string
+	Fragment, Home                       string
 }
 
 func NewSwitcher(binary string, run runner.SwitchRun) (*Switcher, error) {
@@ -50,14 +60,21 @@ func NewSwitcher(binary string, run runner.SwitchRun) (*Switcher, error) {
 
 // The CLI separates hyphen-leading tokens as flags, not account positionals.
 func (target switchTarget) eligible() bool {
-	return (target.Tool == "claude" || target.Tool == "codex") && len(target.Account) <= 64 && safeName.MatchString(target.Account) && !strings.HasPrefix(target.Account, "-")
+	return (target.Mode == switchShared || target.Mode == switchIsolated) &&
+		(target.Mode != switchIsolated || (target.Account != "." && target.Account != "..")) &&
+		(target.Tool == "claude" || target.Tool == "codex") && len(target.Account) <= 64 && safeName.MatchString(target.Account) && !strings.HasPrefix(target.Account, "-")
 }
 
-func (target switchTarget) managedRestart() bool { return target.Tool == "codex" }
+func (target switchTarget) managedRestart() bool {
+	return target.Mode == switchShared && target.Tool == "codex"
+}
 
 func (s *Switcher) execute(ctx context.Context, target switchTarget, preview bool) switchOutcome {
 	if !target.eligible() {
 		return switchOutcome{Target: target, Preview: preview}
+	}
+	if target.Mode == switchIsolated {
+		return s.executeIsolated(ctx, target, preview)
 	}
 	target.Restart = target.Restart && target.managedRestart()
 	result := switchOutcome{Target: target, Preview: preview}
@@ -96,8 +113,8 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 		return result
 	}
 	if raw.ExitCode != 0 {
-		if !*report.OK && slices.Contains([]string{"error", "invalid_config", "auth_missing", "lock_busy", "unsupported", "cli_missing", "not_found", "permission", "secret_store", "unsafe_refused", "auth_unchanged", "usage", "cancelled"}, report.ErrorCode) {
-			result.ErrorCode = report.ErrorCode
+		if !*report.OK {
+			result.ErrorCode = switchErrorCode(report.ErrorCode)
 		}
 		return result
 	}
@@ -126,18 +143,31 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 	return result
 }
 
+func switchErrorCode(code string) string {
+	if slices.Contains([]string{"error", "invalid_config", "auth_missing", "lock_busy", "unsupported", "cli_missing", "not_found", "permission", "secret_store", "unsafe_refused", "auth_unchanged", "usage", "cancelled"}, code) {
+		return code
+	}
+	return ""
+}
+
 func safeSwitchText(s string) bool {
 	return s != "" && len(s) <= 4096 && utf8.ValidString(s) && strings.IndexFunc(s, unicode.IsControl) < 0
 }
 
 func (a *App) switchTarget() (switchTarget, bool) {
 	if target := a.quickSwitchTarget; target != nil {
-		return a.switchAccountTarget(target.Tool+"/"+target.Account, target.Restart)
+		current, ok := a.switchAccountTarget(target.Tool+"/"+target.Account, target.Restart)
+		current.Mode = target.Mode
+		current.Restart = current.Restart && current.managedRestart()
+		return current, ok && current.eligible()
 	}
 	key := a.ManagementAccount
 	for _, row := range a.Accounts {
 		if row.key() == key && row.Tool == a.managementTool() {
-			return a.switchAccountTarget(key, key == a.switchRestartAccount)
+			target, ok := a.switchAccountTarget(key, key == a.switchRestartAccount)
+			target.Mode = a.managementSwitchMode
+			target.Restart = target.Restart && target.managedRestart()
+			return target, ok && target.eligible()
 		}
 	}
 	return switchTarget{}, false
@@ -173,6 +203,26 @@ func (a *App) invalidateSwitchPreview() {
 	}
 	a.switchPreviewing = false
 	a.switchPlan = nil
+}
+
+func (a *App) setSwitchMode(mode switchMode) {
+	target, ok := a.switchTarget()
+	if !ok || a.closed || a.collectionBusy || a.switchApplying || target.Mode == mode {
+		return
+	}
+	target.Mode = mode
+	if !target.eligible() {
+		return
+	}
+	a.invalidateSwitchPreview()
+	a.quickSwitchDetails = false
+	if a.quickSwitchTarget != nil {
+		a.quickSwitchTarget.Mode = mode
+		a.quickSwitchTarget.Restart = false
+	} else {
+		a.managementSwitchMode = mode
+		a.switchRestartAccount = ""
+	}
 }
 
 func (a *App) setSwitchRestart(restart bool) {

@@ -21,7 +21,12 @@ func (a *App) switchView(c *ui.Context) {
 	}
 	if ok && !a.switchApplying {
 		ui.Text(c, target.Tool+" / "+target.Account).Bold()
-		ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
+		a.switchModeView(c.Key("management-switch-mode"), target, a.collectionBusy)
+		if target.Mode == switchIsolated {
+			a.switchIsolatedImpactView(c)
+		} else {
+			ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
+		}
 		a.switchPolicyView(c, "switch-restart", "switchRestartClients", target, a.collectionBusy)
 		if a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed {
 			a.switchPreviewButton(c)
@@ -43,7 +48,7 @@ func (a *App) switchView(c *ui.Context) {
 				a.switchPlanActions(c, plan)
 				a.switchPreviewButton(c)
 			}
-			context := target.Tool + " / " + target.Account + " · " + a.text("quickSwitchScope") + " · " + a.quickSwitchPolicy(target)
+			context := target.Tool + " / " + target.Account + " · " + a.switchScope(target) + " · " + a.quickSwitchPolicy(target)
 			ui.Text(c, context).FillWidth().Bold().FontSize(t.Rem(.8))
 			ui.PrimaryButton(c.Key("switch-apply"), a.text("switchConfirm")).FillWidth().Description(context).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.applySwitch)
 		}
@@ -51,11 +56,61 @@ func (a *App) switchView(c *ui.Context) {
 	a.switchOperationView(c)
 }
 
+func (a *App) switchModeView(c *ui.Context, target switchTarget, disabled bool) {
+	t := c.Theme()
+	modes := [...]switchMode{switchShared, switchIsolated}
+	selected := 0
+	if target.Mode == switchIsolated {
+		selected = 1
+	}
+	labels := [...]string{a.text("switchModeShared"), a.text("switchModeIsolated")}
+	parts := ui.SegmentedBase(c, &selected, len(modes))
+	parts.Track.Label(a.text("switchModeLabel")).Padding(t.Space(.5)).Gap(t.Space(.5)).
+		Radius(t.Radius).Background(t.Surface).Border(1, t.Border).
+		OnChange(func() { a.setSwitchMode(modes[selected]) }).Children(func() {
+		for i, label := range labels {
+			option := target
+			option.Mode = modes[i]
+			choice := parts.Segment(i).Label(label).Disabled(disabled || !option.eligible()).
+				Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius)
+			isSelected := i == selected
+			if isSelected {
+				choice.Background(t.Background).Border(1, t.Border)
+			}
+			choice.Children(func() {
+				ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+					if isSelected {
+						ui.Icon(c, actionIcons["check"]).Size(14, 14).AccessHidden(true)
+					}
+					ui.Text(c, label).SingleLine().FontSize(t.Rem(.85))
+				})
+			})
+		}
+	})
+	parts.Track.FillEqually()
+}
+
+func (a *App) switchScope(target switchTarget) string {
+	if target.Mode == switchIsolated {
+		return a.text("switchIsolatedScope")
+	}
+	return a.text("quickSwitchScope")
+}
+
+func (a *App) switchIsolatedImpactView(c *ui.Context) {
+	t := c.Theme()
+	ui.Text(c, a.text("switchIsolatedImpact")).FillWidth().FontSize(t.Rem(.85))
+	ui.Text(c, a.text("switchIsolatedSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+}
+
 func (a *App) switchPreviewButton(c *ui.Context) {
 	actionButton(c.Key("switch-preview"), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy || a.switchPreviewing).OnClick(a.previewSwitch)
 }
 
 func (a *App) switchPolicyView(c *ui.Context, key, restartLabel string, target switchTarget, disabled bool) {
+	if target.Mode == switchIsolated {
+		return
+	}
 	t := c.Theme()
 	policy := "switchLeave"
 	if target.managedRestart() {
@@ -76,6 +131,11 @@ func (a *App) switchPolicyView(c *ui.Context, key, restartLabel string, target s
 }
 
 func (a *App) switchPlanActions(c *ui.Context, plan *switchOutcome) {
+	if plan.Target.Mode == switchIsolated {
+		ui.Text(c, a.text("switchIsolatedHome")+" · "+plan.Home).FillWidth().FontSize(c.Theme().Rem(.85))
+		ui.Text(c, a.text("switchIsolatedFragment")+" · "+plan.Fragment).FillWidth().FontSize(c.Theme().Rem(.85))
+		return
+	}
 	ui.Text(c, a.text("switchActions")).Bold()
 	for _, action := range plan.Actions {
 		label := a.text("switchAction:" + action.Kind)
@@ -106,7 +166,7 @@ func (a *App) switchOperationView(c *ui.Context) {
 					heading = a.text("switchLast") + " · " + heading
 				}
 				ui.Text(c, heading).FillWidth().Bold()
-				context := a.text("quickSwitchScope") + " · " + a.quickSwitchPolicy(*operation)
+				context := a.switchScope(*operation) + " · " + a.quickSwitchPolicy(*operation)
 				ui.Text(c, context).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			})
 		})
@@ -115,6 +175,9 @@ func (a *App) switchOperationView(c *ui.Context) {
 		status := "switchUnknown"
 		if result.Confirmed && result.Applied {
 			status = "switchApplied"
+			if result.Target.Mode == switchIsolated {
+				status = "switchIsolatedApplied"
+			}
 		}
 		ui.Text(c, a.text(status)).Role(ui.RoleStatus)
 		if !result.Confirmed {
@@ -127,6 +190,12 @@ func (a *App) switchOperationView(c *ui.Context) {
 }
 
 func (a *App) switchResidentView(c *ui.Context, result *switchOutcome) {
+	if result.Target.Mode == switchIsolated {
+		if result.Warning {
+			ui.Text(c, a.text("switchWarnings")).FillWidth().TextColor(c.Theme().Warning).FontSize(c.Theme().Rem(.85))
+		}
+		return
+	}
 	ui.Text(c, a.text("switchResidents")).FillWidth().Bold().FontSize(c.Theme().Rem(.85))
 	if len(result.Residents) == 0 {
 		ui.Text(c, a.text("switchNoResidents")).FillWidth().FontSize(c.Theme().Rem(.85))

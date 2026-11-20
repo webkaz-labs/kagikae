@@ -47,6 +47,7 @@ type App struct {
 	Reader                           *Reader
 	Switcher                         *Switcher
 	switchRestartAccount             string
+	managementSwitchMode             switchMode
 	switchPlan, switchResult         *switchOutcome
 	switchRunningTarget              switchTarget
 	switchPreviewing, switchApplying bool
@@ -208,6 +209,7 @@ func (a *App) refresh(live bool) {
 		a.CloseOverview()
 		a.cliIntent = false
 		a.switchRestartAccount = ""
+		a.managementSwitchMode = switchShared
 		a.historyInvalid = true
 		a.overviewPending = false
 		a.discardPrevious()
@@ -325,6 +327,7 @@ func (a *App) HideManagement() {
 func (a *App) closeManagement(keepWaitObservation bool) {
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
+	a.managementSwitchMode = switchShared
 	a.closeClaudeTimeline()
 	if a.quickSwitchTarget == nil {
 		a.invalidateSwitchPreview()

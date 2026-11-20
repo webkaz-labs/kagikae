@@ -32,13 +32,15 @@ func (a *App) quickSwitchView(c *ui.Context) {
 			ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 					providerMark(c, intent.Tool, 24)
-					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						ui.Text(c, intent.Tool+" / "+intent.Account).FillWidth().Bold()
-						ui.Text(c, a.text("quickSwitchScope")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-					})
+					ui.Text(c, intent.Tool+" / "+intent.Account).Grow(1).MinWidth(0).Bold()
 				})
-				ui.Text(c, a.text("quickSwitchCredentialImpact")).FillWidth().FontSize(t.Rem(.85))
-				ui.Text(c, a.text("quickSwitchSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				a.switchModeView(c.Key("quick-switch-mode"), intent, !ok || a.collectionBusy)
+				if intent.Mode == switchIsolated {
+					a.switchIsolatedImpactView(c)
+				} else {
+					ui.Text(c, a.text("quickSwitchCredentialImpact")).FillWidth().FontSize(t.Rem(.85))
+					ui.Text(c, a.text("quickSwitchSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				}
 			})
 			a.switchPolicyView(c, "quick-switch-restart", "switchRestart", intent, !ok || a.collectionBusy)
 			if !ok {
@@ -89,12 +91,18 @@ func (a *App) quickSwitchView(c *ui.Context) {
 		ready := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchPreviewing && !a.collectionBusy
 		label := intent.Tool + " / " + intent.Account
 		policy := a.quickSwitchPolicy(intent)
+		footer := policy
+		apply := "switchApply"
+		if intent.Mode == switchIsolated {
+			apply = "switchIsolatedApply"
+			footer = a.switchScope(intent)
+		}
 		ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1)).Children(func() {
 			ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
 				ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Tooltip(label).Bold().FontSize(t.Rem(.8))
-				ui.Text(c, policy).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+				ui.Text(c, footer).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 			})
-			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text("quickSwitchApply")).FillWidth().Disabled(!ready).Description(a.text("switchApply") + ": " + label + " / " + a.text("quickSwitchScope") + " / " + policy).OnClick(a.applySwitch)
+			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text("quickSwitchApply")).FillWidth().Disabled(!ready).Description(a.text(apply) + ": " + label + " / " + a.switchScope(intent) + " / " + policy).OnClick(a.applySwitch)
 		})
 	}
 }
@@ -123,13 +131,16 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 		target, status = result.Target, "quickSwitchUnconfirmed"
 		if result.Confirmed && result.Applied {
 			status = "quickSwitchApplied"
+			if target.Mode == switchIsolated {
+				status = "switchIsolatedAppliedCompact"
+			}
 		}
 	} else {
 		return
 	}
 	t := c.Theme()
 	label := target.Tool + " / " + target.Account
-	context := a.text("quickSwitchScope") + " · " + a.quickSwitchPolicy(target)
+	context := a.switchScope(target) + " · " + a.quickSwitchPolicy(target)
 	outcome := a.text(status)
 	color := t.TextMuted
 	if status == "quickSwitchUnconfirmed" {
@@ -148,7 +159,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 			})
 			ui.Text(c, context).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 			ui.Text(c.Key("quick-switch-status"), outcome).FillWidth().FontSize(t.Rem(.85)).TextColor(color).
-				Role(ui.RoleStatus).Label(label + " / " + a.text("quickSwitchScope") + " / " + outcome)
+				Role(ui.RoleStatus).Label(label + " / " + a.switchScope(target) + " / " + outcome)
 			if !a.switchApplying && a.Manage != nil && a.Reader != nil && a.managementIsCLI() {
 				destination := a.text("quickSwitchDirectoryList")
 				if absolutePath(a.Project) {
@@ -162,6 +173,9 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 }
 
 func (a *App) quickSwitchPolicy(target switchTarget) string {
+	if target.Mode == switchIsolated {
+		return a.text("switchIsolatedPolicy")
+	}
 	if target.Restart {
 		return a.text("quickSwitchPolicyRestart")
 	}

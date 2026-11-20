@@ -74,6 +74,73 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	}
 }
 
+func TestQuickSwitchRequiresPreviewForNewEnvironment(t *testing.T) {
+	updates := make(chan func(), 4)
+	requests := make(chan runner.ReadRequest, 4)
+	a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		requests <- request
+		preview := slices.Contains(request.Args, "--dry-run")
+		if request.Args[1] == "-i" {
+			return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"ok":true,"dry_run":%t,"fragment":"/test/mise/kagikae.toml","results":[{"tool":"codex","account":"side","home":"/test/global/codex/side"}]}`, preview)}, nil
+		}
+		return runner.ReadResult{Stdout: []byte(switchJSON(preview, false))}, nil
+	})
+	a.Publish = func(fn func()) { updates <- fn }
+	a.Japanese = true
+	a.chooseFilter("codex")
+	tt := ui.NewTester(a.View, 450, 500)
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	click("切替 codex / side (グローバル / 共有モード)")
+	lateShared := receiveUpdate(t, updates)
+	if request := <-requests; request.Args[1] != "-s" {
+		t.Fatal("initial review did not request shared preview", request)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("共有環境") {
+		t.Fatal("keyboard traversal did not enter the selected environment")
+	}
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("独立環境") {
+		t.Fatal("moving right did not focus the isolated environment")
+	}
+	lateShared()
+	tt.Frame()
+	if a.quickSwitchTarget.Mode != switchIsolated || a.switchPlan != nil || a.switchPreviewing || !tt.HasText(a.text("switchIsolatedImpact")) {
+		t.Fatal("mode change did not discard the outstanding preview or show its impact")
+	}
+	if apply, ok := tt.Access(a.text("quickSwitchApply")); !ok || !apply.Disabled {
+		t.Fatal("an unreviewed isolated switch could be applied")
+	}
+	if _, ok := tt.Access(a.text("quickSwitchRestart")); ok || len(requests) != 0 {
+		t.Fatal("mode change offered restart or implicitly previewed isolated mode")
+	}
+
+	click(a.text("switchPreview"))
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	want := []string{"use", "-i", "--json", "--dry-run", "--no-restart", "codex", "side"}
+	if request := <-requests; !slices.Equal(request.Args, want) {
+		t.Fatal("wrong isolated preview", request)
+	}
+	click(a.text("quickSwitchApply"))
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	want = []string{"use", "-i", "--json", "--no-restart", "codex", "side"}
+	if request := <-requests; !slices.Equal(request.Args, want) {
+		t.Fatal("apply did not keep the preview environment", request)
+	}
+	if !tt.HasText(a.text("switchIsolatedApplied")) || tt.HasText(a.text("switchApplied")) {
+		t.Fatal("result did not explain how to use the isolated environment")
+	}
+}
+
 func TestQuickSwitchReviewIndependentOfManagement(t *testing.T) {
 	for _, tool := range []string{"codex", "claude"} {
 		for _, change := range []string{"account", "tool", "project", "management closed"} {

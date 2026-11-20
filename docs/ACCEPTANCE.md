@@ -318,6 +318,14 @@ icon again and choosing Open from its context menu each reopened the panel.
 Choosing Quit from the context menu removed the process and its window. Full
 Tab traversal, VoiceOver and live account changes remain open.
 
+On 2026-11-20, candidate `cd2339a` opened a Japanese normal window with a
+disposable fake CLI and the local-only option. The fixture logged one
+`quota watch --local-only --json` invocation. A window capture showed the
+reached five-hour limit with its weekday and reset time, and a below-limit
+weekly meter. Agent Desktop v1.3.1 captured the identified window. Its window
+accessibility and focus checks returned `ACTION_NOT_SUPPORTED`. Account detail
+input was unverified. The fixture app quit normally, and its watch child exited.
+
 On 2026-11-20, `kae quota history --json` built from `dbc002b` was used to
 assess whether the existing machine history could validate the forecast.
 The read-only aggregation grouped samples by tool, account, window duration

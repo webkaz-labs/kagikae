@@ -51,6 +51,39 @@ func TestClaudeStateTimelineUsesObservationTimes(t *testing.T) {
 	writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "claude-state-ja", tt.Image())
 }
 
+func TestCodexMetadataTreeShowsNestedSessionStates(t *testing.T) {
+	a := NewActivityPreview(true)
+	a.setScenario(codexMetadataScenario)
+	tt := ui.NewTester(a.View, 360, 440)
+	for _, label := range []string{"Codexのセッションツリー・架空データ", "main-app / 入力検証", "ユーザーの入力待ち"} {
+		if !tt.HasText(label) {
+			t.Fatalf("missing session tree label %q", label)
+		}
+	}
+	if tt.HasText("活動中") {
+		t.Fatal("collapsed tree exposed a child status")
+	}
+	if err := tt.Click("サブエージェント（2件）"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("活動中") || !tt.HasText("待機中") || tt.HasText("システムエラー") {
+		t.Fatal("opening the parent did not show only its direct children's states")
+	}
+	if err := tt.Click("実装 / サブエージェント（1件）"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("システムエラー") || !tt.HasText("に観測") || tt.HasText("操作を開く") || tt.HasText("AI 作業名") {
+		t.Fatal("metadata-only state should show an observation without action or summary controls")
+	}
+	writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "codex-session-tree-ja", tt.Image())
+	if err := tt.Click("サブエージェント（2件）"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("ユーザーの入力待ち") || tt.HasText("活動中") || tt.HasText("システムエラー") {
+		t.Fatal("closing the child tree did not keep the parent visible on its own")
+	}
+}
+
 func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 	a := NewActivityPreview(true)
 	a.setScenario("claude-saved")

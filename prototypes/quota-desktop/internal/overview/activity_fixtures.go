@@ -8,6 +8,9 @@ import (
 )
 
 func activityDemoBatches(scenario string, japanese bool) []activity.Batch {
+	if scenario == codexMetadataScenario {
+		return codexMetadataFixtureBatches(japanese)
+	}
 	tr := func(en, ja string) string {
 		if japanese {
 			return ja

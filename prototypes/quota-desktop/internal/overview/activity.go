@@ -12,6 +12,8 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
+const codexMetadataScenario = "codex-metadata"
+
 // ActivityPreview presents fictional examples or the restricted current-caller projection.
 type ActivityPreview struct {
 	current          *currentActivity
@@ -76,7 +78,7 @@ func (a *ActivityPreview) setScenarioBatches(scenario string, batches []activity
 	a.selected = nil
 	a.expanded = make(map[activity.SessionRef]bool)
 	a.subagentsOpen = nil
-	if scenario == "parallel" || scenario == "claude-saved" {
+	if a.groupedSessions() {
 		a.subagentsOpen = make(map[activity.SessionRef]bool)
 	}
 	a.focusTarget = "activity-examples"
@@ -98,6 +100,11 @@ func (a *ActivityPreview) setScenarioBatches(scenario string, batches []activity
 			a.selectedSession = projection.Session.Ref
 		}
 	}
+}
+
+func (a *ActivityPreview) groupedSessions() bool {
+	return a.current == nil && (a.scenario == "parallel" || a.scenario == "claude-saved" ||
+		a.scenario == codexMetadataScenario)
 }
 
 func activitySessionKey(ref activity.SessionRef) string {

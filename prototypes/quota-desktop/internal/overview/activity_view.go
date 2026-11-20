@@ -85,6 +85,8 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					title := a.text("Activity preview / Fictional data", "タイムライン試作・架空データ")
 					if a.scenario == "claude-saved" {
 						title = a.text("Claude saved work records · Fictional", "Claudeの保存作業記録・架空データ")
+					} else if a.scenario == codexMetadataScenario {
+						title = a.text("Codex session tree · Fictional", "Codexのセッションツリー・架空データ")
 					}
 					ui.Text(c, title).Bold().Grow(1).FontSize(t.Rem(.94))
 					if a.returnToTool == nil {
@@ -116,6 +118,8 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				}
 			} else if a.scenario == "claude-state" {
 				ui.Text(c, a.text("Claude session observations", "Claudeの状態観測")).FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+			} else if a.scenario == codexMetadataScenario {
+				ui.Text(c, a.text("Codex app-server · Session status", "Codex app-server・セッションの状態")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			} else if a.scenario != "claude-saved" || a.returnToTool == nil {
 				ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 					caption := a.countLabel()
@@ -134,12 +138,12 @@ func (a *ActivityPreview) View(c *ui.Context) {
 			scroll = &a.detailScroll
 		}
 		contentLabel := a.text("Activity content", "操作の記録")
-		if a.scenario == "claude-state" {
+		if a.scenario == "claude-state" || a.scenario == codexMetadataScenario {
 			contentLabel = a.text("Session observations", "状態の観測記録")
 		}
 		ui.Scroll(c.Key("activity-content")).Label(contentLabel).TrackScroll(scroll).FillWidth().Grow(1).Children(func() {
 			ui.Column(c).FillWidth().Padding(0, 12, 12).Gap(9).Children(func() {
-				grouped := a.current == nil && (a.scenario == "parallel" || a.scenario == "claude-saved")
+				grouped := a.groupedSessions()
 				var groups []activitySessionGroup
 				valid := true
 				if grouped && a.selected == nil {
@@ -176,7 +180,7 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				}
 			})
 		})
-		if a.current == nil && a.scenario != "claude-saved" {
+		if a.current == nil && a.scenario != "claude-saved" && a.scenario != codexMetadataScenario {
 			footer := a.text("Observed times are labelled. Reports do not verify results.", "取得時刻には「観測」を表示。報告と結果は区別します。")
 			if a.scenario == "claude-state" {
 				footer = a.text("Each time shows when the state was observed.", "時刻はそれぞれの状態を観測した時刻です。")
@@ -202,7 +206,17 @@ func (a *ActivityPreview) countLabel() string {
 }
 
 func (a *ActivityPreview) examplesMenu(m *ui.Menu) {
-	for _, item := range []struct{ id, en, ja string }{{"parallel", "Parallel work", "並行作業"}, {"claude-state", "Claude session observations", "Claudeの状態観測"}, {"claude-saved", "Claude saved work records", "Claudeの保存作業記録"}, {"repair", "Failed command and correction", "実行失敗と修正"}, {"gap", "Observation gap and unfinished command", "観測の欠落と終了未観測"}, {"review", "Command exit 0 and ongoing report", "終了 0 と進行中の報告"}, {"empty", "Empty observation", "操作の記録なし"}, {"unavailable", "Unavailable observation", "観測できない例"}} {
+	for _, item := range []struct{ id, en, ja string }{
+		{"parallel", "Parallel work", "並行作業"},
+		{codexMetadataScenario, "Codex session tree", "Codexのセッションツリー"},
+		{"claude-state", "Claude session observations", "Claudeの状態観測"},
+		{"claude-saved", "Claude saved work records", "Claudeの保存作業記録"},
+		{"repair", "Failed command and correction", "実行失敗と修正"},
+		{"gap", "Observation gap and unfinished command", "観測の欠落と終了未観測"},
+		{"review", "Command exit 0 and ongoing report", "終了 0 と進行中の報告"},
+		{"empty", "Empty observation", "操作の記録なし"},
+		{"unavailable", "Unavailable observation", "観測できない例"},
+	} {
 		if m.Item(a.text(item.en, item.ja)).Checked(a.scenario == item.id).Chosen() {
 			a.setScenario(item.id)
 		}
@@ -283,7 +297,7 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 	if child {
 		card.Gap(4).Padding(8)
 	}
-	if a.selectedSession == ref {
+	if a.selectedSession == ref && a.scenario != codexMetadataScenario {
 		card.Background(t.SurfaceHover)
 	}
 	card.Children(func() {
@@ -296,11 +310,26 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 				source += a.text(" · Fictional", "・架空")
 			}
 			ui.Text(c, name).Bold().Grow(1).MinWidth(0).SingleLine().Tooltip(name).FontSize(size).Role(ui.RoleHeading).Level(level)
-			ui.Text(c, source).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+			if a.scenario != codexMetadataScenario {
+				ui.Text(c, source).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+			}
 		})
 		var last activity.Row
 		if len(p.Rows) > 0 {
 			last = a.latestActivityRow(p)
+		}
+		if a.scenario == codexMetadataScenario {
+			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+				status := a.text("Status unavailable", "状態を取得できません")
+				observation := activity.Row{Kind: activity.SessionState, ObservedAt: p.ObservedAt}
+				if last.Kind == activity.SessionState {
+					status = a.rowLabel(last)
+					observation = last
+				}
+				ui.Text(c, status).Grow(1).FontSize(t.Rem(.8)).Role(ui.RoleStatus)
+				ui.Text(c, a.timeLabel(observation)).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+			})
+			return
 		}
 		summary := a.summary(p)
 		color := t.TextMuted

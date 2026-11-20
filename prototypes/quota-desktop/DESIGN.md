@@ -728,7 +728,12 @@ disclosure's accessibility description, shows distinct history warnings.
 
 Associate a child through supplied, verified identifiers or an explicit
 delegation link within the source's identity scope. A pane, name or nearby
-timestamp cannot establish parentage. The Claude fixture projector accepts
+timestamp cannot establish parentage. The fictional Codex app-server tree
+groups supplied `thread/read` summaries by exact `parentThreadId` matches
+within the example. Each card shows the observed session state and time.
+The example has no action history or outcome data.
+
+The Claude fixture projector accepts
 complete, bounded transcripts supplied by the caller. It checks each link
 against the spawner's launch and the child messages' session UUID, actor
 identifier, launch directory and sidechain marker. API trace records do not

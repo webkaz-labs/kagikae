@@ -359,7 +359,8 @@ parent/child link for each provider and the approved fields before connecting
 live child activity. Check child transcripts separately from parent logs.
 For Codex, the [Herdr app-server trial](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
 confirms that the installed server supplies a matching `parentThreadId` on the
-metadata-only read. The current projection omits it.
+metadata-only read. The fictional session tree exercises sibling and nested
+links from that field. The live projection omits it.
 For Claude, the [standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
 verified direct and nested delegation. Both child files can share the same
 session directory. Bind each edge to the matched `Agent` result in the

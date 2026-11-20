@@ -74,6 +74,7 @@ var messages = map[string][2]string{
 	"claudeSessionsSource":               {"Candidate source · claude agents --json", "取得元の候補 · claude agents --json"},
 	"claudeHerdrFixtureSource":           {"Fictional Herdr pane", "架空の Herdr ペイン"},
 	"claudeObservationConflict":          {"Sources reported different states", "取得元で報告された状態が異なります"},
+	"claudeSessionCLIUnavailable":        {"Claude CLI observation unavailable", "Claude CLI の観測を取得できません"},
 	"claudeSessionsUnavailable":          {"Live session readings are unavailable.", "実際のセッションは取得できません。"},
 	"claudeSessionsObserved":             {"Session list received", "セッション一覧を取得済み"},
 	"claudeSessionsEmpty":                {"The source returned an empty list.", "取得元から返された一覧は空です。"},

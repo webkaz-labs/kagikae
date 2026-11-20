@@ -51,8 +51,26 @@ func demoClaudeSessions(observedAt time.Time, status string) claudemetadata.Repo
 func demoClaudeSessionView() claudeSessionObservation {
 	last := len(demoClaudeProcessStates) - 1
 	report := demoClaudeSessions(demoClaudeObservedAt(last), demoClaudeProcessStates[last])
-	rows := make([]claudeSessionDisplayRow, 0, len(report.Rows)+1)
-	for _, row := range report.Rows {
+	herdr := claudeSessionDisplayRow{
+		ID: demoClaudeSessionID, Kind: "interactive", Status: "waiting", WaitingFor: "permission prompt", CWD: demoClaudeSessionCWD,
+		fixtureScope: demoClaudeScope, fixtureKey: "claude-timeline:fixture-herdr",
+		source: "claudeHerdrFixtureSource", observedAt: demoClaudeObservedAt(last).Add(-time.Minute), stale: true,
+	}
+	return claudeFixtureSessionView(report, []claudeSessionDisplayRow{herdr})
+}
+
+func claudeFixtureSessionView(report claudemetadata.Report, herdr []claudeSessionDisplayRow) claudeSessionObservation {
+	state := report.State
+	cliUnavailable := state != "available" && state != "partial"
+	registry := report.Rows
+	if cliUnavailable {
+		registry = nil
+		if len(herdr) > 0 {
+			state = "partial"
+		}
+	}
+	rows := make([]claudeSessionDisplayRow, 0, len(registry)+len(herdr))
+	for _, row := range registry {
 		display := claudeSessionDisplayRow{
 			ID: row.SessionID, JobID: row.JobID, Kind: row.Kind, Status: row.ProcessStatus,
 			Lifecycle: row.JobState, WaitingFor: row.WaitingFor, CWD: row.CWD,
@@ -68,13 +86,9 @@ func demoClaudeSessionView() claudeSessionObservation {
 		}
 		rows = append(rows, display)
 	}
-	rows = append(rows, claudeSessionDisplayRow{
-		ID: demoClaudeSessionID, Kind: "interactive", Status: "waiting", WaitingFor: "permission prompt", CWD: demoClaudeSessionCWD,
-		fixtureScope: demoClaudeScope, fixtureKey: "claude-timeline:fixture-herdr",
-		source: "claudeHerdrFixtureSource", observedAt: demoClaudeObservedAt(last).Add(-time.Minute), stale: true,
-	})
+	rows = append(rows, herdr...)
 	return claudeSessionObservation{
-		Preview: true, State: report.State, ObservedAt: report.ObservedAt,
+		Preview: true, State: state, ObservedAt: report.ObservedAt, cliUnavailable: cliUnavailable && len(rows) > 0,
 		Truncated: report.Truncated, Rows: correlateClaudeFixtureRows(rows), fixtureActivity: demoClaudeFixtureActivity,
 	}
 }
@@ -132,18 +146,18 @@ func (fixture claudeFixtureActivity) forRow(row claudeSessionDisplayRow) claudeF
 		return claudeFixtureActivity{}
 	}
 	return claudeFixtureActivity{
-		saved:   claudeActivityForSession(fixture.saved, id.id),
-		process: claudeActivityForSession(fixture.process, id.id),
+		saved:   claudeActivityForSession(fixture.saved, id.id, "claude_saved"),
+		process: claudeActivityForSession(fixture.process, id.id, "fictional"),
 	}
 }
 
-func claudeActivityForSession(batches []activity.Batch, id string) []activity.Batch {
+func claudeActivityForSession(batches []activity.Batch, id, source string) []activity.Batch {
 	if len(batches) == 0 {
 		return nil
 	}
 	root := batches[0]
 	if root.Availability == activity.Unavailable || root.Session.Parent != nil ||
-		root.Session.Tool != "claude" || root.Session.Ref.Kind != "session" || root.Session.Ref.ID != id {
+		root.Session.Tool != "claude" || root.Session.Ref.Kind != "session" || root.Session.Ref.ID != id || root.Session.Ref.Source != source {
 		return nil
 	}
 	// Fixture families supply each parent before its children.

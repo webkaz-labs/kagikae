@@ -13,6 +13,7 @@ type claudeSessionObservation struct {
 	ObservedAt      time.Time
 	Truncated       bool
 	Rows            []claudeSessionDisplayRow
+	cliUnavailable  bool
 	fixtureActivity func(bool) claudeFixtureActivity
 }
 
@@ -68,6 +69,9 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 		}
 		ui.Text(c, a.text(stateLabel)).FillWidth().FontSize(t.Rem(.9)).TextColor(stateColor).Role(ui.RoleStatus)
 		ui.Text(c, a.text("claudeSessionsAuth")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+		if details && report.cliUnavailable {
+			ui.Text(c, a.text("claudeSessionCLIUnavailable")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+		}
 		if report.State != "available" && report.State != "partial" {
 			return
 		}
@@ -84,11 +88,16 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 }
 
 func (row claudeSessionDisplayRow) hasStatusConflict() bool {
+	states := []string{"busy", "waiting", "idle"}
+	if !slices.Contains(states, row.Status) {
+		return false
+	}
 	return slices.ContainsFunc(row.otherObservations, func(other claudeStatusObservation) bool {
-		if row.Status == "" || other.status == "" {
+		if !slices.Contains(states, other.status) {
 			return false
 		}
-		return row.Status != other.status || (row.Status == "waiting" && row.WaitingFor != "" && other.waitingFor != "" && row.WaitingFor != other.waitingFor)
+		primaryReason, otherReason := claudeWaitingLabel(row.WaitingFor), claudeWaitingLabel(other.waitingFor)
+		return row.Status != other.status || (row.Status == "waiting" && primaryReason != "" && otherReason != "" && primaryReason != otherReason)
 	})
 }
 
@@ -125,6 +134,7 @@ func (a *App) claudeTimelineView(c *ui.Context, selection *claudeTimelineSelecti
 			a.claudeObservationControl(c, "claude-context", &selection.contextOpen, row.hasStatusConflict())
 		})
 		a.sessionObservedView(c, row.observedAt, row.stale)
+		a.claudeWaitingReason(c, row.Status, row.WaitingFor, t.Warning)
 		if selection.contextOpen {
 			ui.Text(c, selection.row.CWD).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			ui.Text(c, source).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
@@ -177,11 +187,7 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 				ui.Text(c, a.text(claudeJobLabel(row.Lifecycle))).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
 		})
-		if row.Status == "waiting" {
-			if reason := claudeWaitingLabel(row.WaitingFor); reason != "" {
-				ui.Text(c, a.text(reason)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.Warning)
-			}
-		}
+		a.claudeWaitingReason(c, row.Status, row.WaitingFor, t.Warning)
 		if report.Preview && row.fixtureKey != "" && a.managementSection == managementTool {
 			selection := claudeTimelineSelection{row: row}
 			actionButton(c.Key(row.fixtureKey), "activity", a.text("claudeTimeline"), true).
@@ -215,11 +221,15 @@ func (a *App) claudeAdditionalStatusView(c *ui.Context, observations []claudeSta
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 			source := a.text(observation.source)
 			a.claudeSessionStatusView(c, observation.status).Tooltip(source)
-			if reason := claudeWaitingLabel(observation.waitingFor); observation.status == "waiting" && reason != "" {
-				ui.Text(c, a.text(reason)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			}
+			a.claudeWaitingReason(c, observation.status, observation.waitingFor, t.TextMuted)
 			a.claudeObservationProvenance(c, source, observation.observedAt, observation.stale)
 		})
+	}
+}
+
+func (a *App) claudeWaitingReason(c *ui.Context, status, waitingFor string, color ui.Color) {
+	if reason := claudeWaitingLabel(waitingFor); status == "waiting" && reason != "" {
+		ui.Text(c, a.text(reason)).FontSize(c.Theme().Rem(.82)).TextColor(color)
 	}
 }
 

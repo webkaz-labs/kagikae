@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudemetadata"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
@@ -277,6 +278,12 @@ func TestClaudeFixtureActivityBindsFullSessionInVerifiedScope(t *testing.T) {
 			}
 		})
 	}
+	fixture := demoClaudeFixtureActivity(false)
+	fixture.saved, fixture.process = fixture.process, fixture.saved
+	row := claudeSessionDisplayRow{Kind: "interactive", ID: demoClaudeSessionID, fixtureScope: demoClaudeScope}
+	if bound := fixture.forRow(row); len(bound.saved) != 0 || len(bound.process) != 0 {
+		t.Fatal("swapped sources populated the saved work or process observations tab")
+	}
 }
 
 func TestClaudeFixtureSessionStatusCorrelation(t *testing.T) {
@@ -320,13 +327,39 @@ func TestClaudeFixtureSessionStatusCorrelation(t *testing.T) {
 		refreshed[0].Status != "busy" || len(refreshed[0].otherObservations) != 0 || !refreshed[0].stale {
 		t.Fatalf("loss of one source changed the other observation or its row key: %+v", refreshed)
 	}
+	unknown := primary
+	unknown.Status = "unknown"
+	if rows := correlateClaudeFixtureRows([]claudeSessionDisplayRow{unknown, alternate}); len(rows) != 1 || rows[0].hasStatusConflict() {
+		t.Fatal("an unknown state was treated as a contradictory report", rows)
+	}
+}
+
+func TestClaudeFixtureTimelineRetainsHerdrWhenCLIUnavailable(t *testing.T) {
 	a := New(false)
+	a.setManagementTool("claude")
+	a.setManagementSection(managementTool)
 	a.claudeSessionListDetailsOpen = true
+	at := demoClaudeObservedAt(2).Add(-time.Minute)
+	report := claudeFixtureSessionView(claudemetadata.Report{State: "unavailable"}, []claudeSessionDisplayRow{{
+		ID: demoClaudeSessionID, Kind: "interactive", Status: "waiting", WaitingFor: "permission prompt", CWD: demoClaudeSessionCWD,
+		fixtureScope: demoClaudeScope, source: "claudeHerdrFixtureSource", observedAt: at, stale: true,
+	}})
 	view := ui.NewTester(func(c *ui.Context) {
-		a.claudeSessionsView(c, claudeSessionObservation{Preview: true, State: "available", Rows: refreshed})
-	}, 560, 500)
-	if !view.HasText(a.text("claudeHerdrFixtureSource")) || !view.HasText(a.text("sessionsStale")) || view.HasText(a.text("claudeSessionsSource")) {
-		t.Fatal("the remaining observation was attributed to the source that disappeared", view.Texts())
+		if a.claudeTimelineSelection == nil {
+			a.claudeSessionsView(c, report)
+		} else {
+			a.ManagementView(c)
+		}
+	}, 560, 620)
+	if !view.HasText(a.text("claudeSessionCLIUnavailable")) || !view.HasText(a.text("claudeHerdrFixtureSource")) ||
+		!view.HasText(a.text("sessionsStale")) || view.HasText(a.text("claudeSessionsSource")) {
+		t.Fatal("CLI unavailability hid or relabelled the remaining observation", view.Texts())
+	}
+	if err := view.Click(a.text("claudeTimeline")); err != nil {
+		t.Fatal(err)
+	}
+	if !view.HasText(a.text("claudeStatusWaiting")) || !view.HasText(a.text("claudeWaitingPermission")) || !view.HasText(a.text("sessionsStale")) {
+		t.Fatal("opening the standalone Herdr row dropped its evidence", view.Texts())
 	}
 }
 

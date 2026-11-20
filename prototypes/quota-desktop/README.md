@@ -38,8 +38,8 @@ show a labelled countdown and local reset weekday/time on one line instead.
 The search icon or Command+F (Ctrl+F on Windows and Linux) narrows the current
 tool filter by account name. Search uses case-insensitive partial matching.
 Other countdowns include the weekday; tooltips retain the full date and time zone. Old readings
-use neutral colors with an inline stale label; missing readings show an empty outlined
-placeholder. When the global mode is known, an accent dot marks the effective
+use neutral colors with an inline stale label. Missing readings show the label
+“No reading.” When the global mode is known, an accent dot marks the effective
 account with its mode label. A shared selection shown only from the saved record
 has a neutral label. Both indicators are separate from inspection selection and
 running-session authentication.
@@ -465,7 +465,7 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 一覧でも期間ごとの使用率を独立して確認できます。100%未満はメーター、100%到達時は
 リセットの見出しと残り時間・曜日付き時刻を一行で表示します。ほかの残り時間にも
 曜日を添え、完全な日時とタイムゾーンはツールチップで確認できます。古い記録は行内のラベルと
-無彩色で示し、記録なしは空の枠で示します。グローバルのモードが確認できる場合は、
+無彩色で示します。利用枠の記録がない行には「記録なし」と表示します。グローバルのモードが確認できる場合は、
 有効なアカウントに色付きの印とラベルが付きます。共有先の記録だけを表示する場合は、
 ラベルで示します。詳しく参照している行と実行中のセッションの認証は別に扱います。
 ツールの見出しと絞り込みはClaude・OpenAI・Cursorの配布素材と名前で

@@ -308,7 +308,7 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 			if confirmed {
 				status = "switchApplied"
 			}
-			if !tt.HasText(a.text(status)) || !tt.HasText("codex / side (global / shared)") || tt.HasText(a.text("quickSwitchApply")) || tt.HasText("private credential diagnostic") || len(requests) != 2 {
+			if !tt.HasText(a.text(status)) || !tt.HasText("Last operation · codex / side") || tt.HasText(a.text("quickSwitchApply")) || tt.HasText("private credential diagnostic") || len(requests) != 2 {
 				t.Fatal("reopening repeated execution or misreported its outcome", tt.Texts())
 			}
 			tt.Key(0, ui.KeyEscape)
@@ -703,7 +703,11 @@ func TestSwitchFailureReasons(t *testing.T) {
 							t.Fatal("unrecognized diagnostic displayed")
 						}
 						if phase == "result" {
-							if !tt.HasText(a.text("switchUnknown")) || !tt.HasText(a.text("switchRestart")) || !tt.HasText("codex / side (global / shared)") {
+							contextLabel := "Global / shared · Restart allowed"
+							if japanese {
+								contextLabel = "グローバル / 共有モード · 再起動を許可"
+							}
+							if !tt.HasText(a.text("switchUnknown")) || !tt.HasText(contextLabel) || !tt.HasText("codex / side") {
 								t.Fatal("reason changed unconfirmed outcome or provenance")
 							}
 						} else if phase != "advanced" {

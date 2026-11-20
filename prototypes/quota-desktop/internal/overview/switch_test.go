@@ -249,7 +249,7 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 		t.Fatal("running operation was changed by another selection")
 	}
 	tt.Frame()
-	if !tt.HasText("codex / side (global / shared)") || !tt.HasText(a.text("switchLeave")) || !tt.HasText(a.text("switchApplying")) || tt.HasText("claude / main") {
+	if !tt.HasText("codex / side") || !tt.HasText("Global / shared · Restart not allowed") || !tt.HasText(a.text("switchApplying")) || tt.HasText("claude / main") {
 		t.Fatal("running operation did not retain its original target, scope and restart policy", tt.Texts())
 	}
 	close(release)
@@ -263,7 +263,7 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 			t.Fatal("switch inferred current account or authentication")
 		}
 	}
-	if !tt.HasText(a.text("switchApplied")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText(a.text("switchLast")+": codex / side (global / shared)") {
+	if !tt.HasText(a.text("switchApplied")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText(a.text("residentObserved:differs")) || !tt.HasText("Last operation · codex / side") {
 		t.Fatal("credential and resident results not independently shown")
 	}
 }

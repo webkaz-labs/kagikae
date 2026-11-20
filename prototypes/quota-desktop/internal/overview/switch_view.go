@@ -98,16 +98,18 @@ func (a *App) switchOperationView(c *ui.Context) {
 		operation = &a.switchResult.Target
 	}
 	if operation != nil {
-		heading := operation.Tool + " / " + operation.Account + " (global / shared)"
-		if !a.switchApplying {
-			heading = a.text("switchLast") + ": " + heading
-		}
-		ui.Text(c, heading).Bold()
-		policy := "switchLeave"
-		if operation.Restart {
-			policy = "switchRestart"
-		}
-		ui.Text(c, a.text(policy)).FontSize(t.Rem(.85))
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+			providerMark(c, operation.Tool, 20)
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				heading := operation.Tool + " / " + operation.Account
+				if !a.switchApplying {
+					heading = a.text("switchLast") + " · " + heading
+				}
+				ui.Text(c, heading).FillWidth().Bold()
+				context := a.text("quickSwitchScope") + " · " + a.quickSwitchPolicy(*operation)
+				ui.Text(c, context).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			})
+		})
 	}
 	if result := a.switchResult; result != nil {
 		status := "switchUnknown"
@@ -135,7 +137,12 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome) {
 			ui.Text(c, a.text("unavailable")).FillWidth().FontSize(c.Theme().Rem(.85))
 			continue
 		}
-		ui.Text(c, kind+": "+outcome).FillWidth().Description(observed).FontSize(c.Theme().Rem(.85))
+		line := ui.Text(c, kind+": "+outcome).FillWidth().FontSize(c.Theme().Rem(.85))
+		if result.Applied {
+			ui.Text(c, observed).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
+		} else {
+			line.Description(observed)
+		}
 	}
 	if result.Warning {
 		ui.Text(c, a.text("switchWarnings")).FillWidth().TextColor(c.Theme().Warning).FontSize(c.Theme().Rem(.85))

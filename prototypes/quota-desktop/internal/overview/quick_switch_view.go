@@ -103,7 +103,7 @@ func (a *App) quickSwitchReadState(c *ui.Context) {
 	if a.Reader == nil && a.LiveSource == nil {
 		return
 	}
-	ui.Button(c.Key("quick-switch-read"), a.text("quickSwitchReadState")).Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() {
+	actionButton(c.Key("quick-switch-read"), "refresh", a.text("quickSwitchReadState"), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() {
 		a.refresh(true)
 		if a.quickSwitchTarget == nil && a.switchResult != nil && a.loading {
 			a.quickSwitchReadStatus = "quickSwitchReading"
@@ -142,7 +142,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 		ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1)).Radius(t.Radius).Background(t.Surface).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Bold().Tooltip(label)
-				ui.Button(c.Key("quick-switch-operation"), a.text(action)).FontSize(t.Rem(.8)).
+				actionButton(c.Key("quick-switch-operation"), "activity", a.text(action), true).
 					Description(label+" / "+context+" / "+outcome).
 					FocusBind(&a.focusTarget, "quick-switch-operation").OnClick(a.showQuickSwitchOperation)
 			})

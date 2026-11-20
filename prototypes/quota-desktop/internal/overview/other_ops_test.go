@@ -223,14 +223,14 @@ func TestManagementOperationAvailableAcrossTabs(t *testing.T) {
 	if err := tt.Click(a.text("switchApplying")); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("codex / side (global / shared)") {
+	if !tt.HasText("codex / side") || !tt.HasText("Global / shared") {
 		t.Fatal("operation link lost the running target")
 	}
 	openManagementTab(t, tt, a, "managementProject")
 	a.ShowManagementOperation()
 	tt.Frame()
 	status, ok := tt.AccessByRole(ui.RoleStatus, a.text("switchApplying"))
-	if !ok || status.Offscreen || !tt.HasText("codex / side (global / shared)") {
+	if !ok || status.Offscreen || !tt.HasText("codex / side") || !tt.HasText("Global / shared") {
 		t.Fatal("opening management for blocked Quit hid the running operation")
 	}
 }

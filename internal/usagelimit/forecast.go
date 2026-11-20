@@ -7,8 +7,8 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-// Sample is one successful client response in a caller-verified request scope.
-// Disk history and cache replays must not be passed to Estimate.
+// Sample is one successful client response. Callers verify continuity before
+// combining live and retained responses. Cache replays are not samples.
 type Sample struct {
 	At     time.Time `json:"observed_at"`
 	Window Window    `json:"window"`

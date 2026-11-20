@@ -181,12 +181,30 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 	}{
 		{"account snapshot replaced", otherGeneration, reset, base.Add(30 * time.Minute)},
 		{"quota reset rotated", generation, reset.Add(time.Second), base.Add(30 * time.Minute)},
+		{"latest response time reused", generation, reset, base.Add(25 * time.Minute)},
+		{"latest historical response is in the future", generation, reset, base.Add(21 * time.Minute)},
 		{"watch gap exceeded", generation, reset, base.Add(50 * time.Minute)},
 		{"legacy record has no generation", "", reset, base.Add(30 * time.Minute)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := recentQuotaSamples(history, key, tc.generation, window, tc.deadline, tc.before); len(got) != 0 {
 				t.Fatalf("ineligible history joined a series: %+v", got)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name    string
+		barrier quotaHistorySample
+	}{
+		{"intervening reset", sample(base.Add(15*time.Minute), generation, reset.Add(time.Second))},
+		{"intervening generation", sample(base.Add(15*time.Minute), otherGeneration, reset)},
+		{"ambiguous response time", sample(base.Add(10*time.Minute), generation, reset)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			interrupted := append([]quotaHistorySample{tc.barrier}, history...)
+			got := recentQuotaSamples(interrupted, key, generation, window, reset, base.Add(30*time.Minute))
+			if len(got) != 2 || !got[0].At.Equal(base.Add(20*time.Minute)) || !got[1].At.Equal(base.Add(25*time.Minute)) {
+				t.Fatalf("history crossed a continuity break: %+v", got)
 			}
 		})
 	}

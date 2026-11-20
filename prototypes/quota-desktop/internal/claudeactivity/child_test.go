@@ -154,32 +154,48 @@ func TestProjectNestedChild(t *testing.T) {
 	}
 
 	const siblingID = "a789sibling"
+	const quietSiblingID = "a124quiet"
 	parallelRoot := root + launch("", siblingID, "toolu_sibling")
+	var crowdedRoot strings.Builder
+	crowdedRoot.WriteString(root)
+	for i := range activity.MaxEvents - 3 {
+		crowdedRoot.WriteString(row("assistant", "", "", fixtureUse(fmt.Sprintf("toolu_root_read_%d", i), "Read", "{}")))
+	}
+	crowdedRoot.WriteString(launch("", siblingID, "toolu_sibling"))
 	first := ChildFixture{AgentID: childFixtureID, Transcript: read(childFixtureID, "first.txt") + middle}
 	second := ChildFixture{AgentID: siblingID, Transcript: read(siblingID, "second.txt") + launch(siblingID, grandchildID, "toolu_leaf")}
 	unrelated := ChildFixture{AgentID: siblingID, Transcript: launch(siblingID, "unrelated", "toolu_leaf")}
 	incomplete := ChildFixture{AgentID: siblingID, Transcript: strings.TrimSuffix(unrelated.Transcript, "\n")}
+	quiet := ChildFixture{AgentID: quietSiblingID, Transcript: read(quietSiblingID, "other.txt")}
 	grandchild := ChildFixture{AgentID: grandchildID, Transcript: leafRead}
 	for _, tc := range []struct {
 		name, root, directRead string
-		selected, sibling      ChildFixture
+		selected               ChildFixture
+		siblings               []ChildFixture
 		linked                 bool
 	}{
-		{"first sibling's competing claim", parallelRoot, "first.txt", first, second, false},
-		{"second sibling's competing claim", parallelRoot, "second.txt", second, first, false},
-		{"verified sibling delegates to another actor", parallelRoot, "first.txt", first, unrelated, true},
-		{"verified sibling transcript is incomplete", parallelRoot, "first.txt", first, incomplete, false},
-		{"supplied actor with no root launch", root, "first.txt", first, second, true},
+		{"first sibling's competing claim", parallelRoot, "first.txt", first, []ChildFixture{second}, false},
+		{"second sibling's competing claim", parallelRoot, "second.txt", second, []ChildFixture{first}, false},
+		{"verified sibling delegates to another actor", parallelRoot, "first.txt", first, []ChildFixture{unrelated}, true},
+		{"verified sibling transcript is incomplete", parallelRoot, "first.txt", first, []ChildFixture{incomplete}, false},
+		{"supplied actor with no root launch", root, "first.txt", first, []ChildFixture{second}, true},
+		{"root also launches the selected grandchild as a sibling", root + launch("", grandchildID, "toolu_root_leaf"), "first.txt", first, []ChildFixture{grandchild}, false},
+		{"root sibling launch falls beyond displayed actions", crowdedRoot.String(), "first.txt", first, []ChildFixture{second}, false},
+		{"later sibling claims the selected grandchild", parallelRoot + launch("", quietSiblingID, "toolu_quiet"), "first.txt", first, []ChildFixture{quiet, second}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			direct, leaf, err := ProjectNestedChild(tc.root, tc.selected, grandchild, sessionMain, cwdMain, observedAt, tc.sibling)
+			direct, leaf, err := ProjectNestedChild(tc.root, tc.selected, grandchild, sessionMain, cwdMain, observedAt, tc.siblings...)
 			if err != nil || direct.Session.Parent == nil || direct.Session.Parent.ID != sessionMain {
 				t.Fatalf("selected sibling lost its parent: %+v, %v", direct.Session, err)
 			}
 			projected, err := activity.Project(direct.Session.Ref, direct)
-			if err != nil || !slices.ContainsFunc(projected.Rows, func(row activity.Row) bool {
-				return row.Operation == activity.Read && row.Phase == activity.Finished && row.Label == tc.directRead
-			}) {
+			var reads []string
+			for _, row := range projected.Rows {
+				if row.Operation == activity.Read && row.Phase == activity.Finished {
+					reads = append(reads, row.Label)
+				}
+			}
+			if err != nil || !slices.Equal(reads, []string{tc.directRead}) {
 				t.Fatalf("selected sibling lost its own read: %+v, %v", projected.Rows, err)
 			}
 			if !tc.linked {

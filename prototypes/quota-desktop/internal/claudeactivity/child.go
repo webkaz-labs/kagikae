@@ -120,6 +120,10 @@ func ProjectNestedChild(rootInput string, direct, nested ChildFixture, sessionID
 	}
 	rootClaims := selection.childClaims
 	for _, sibling := range siblings {
+		if sibling.AgentID == nested.AgentID {
+			// The root claim for this actor already participates in the check.
+			continue
+		}
 		if !toolID.MatchString(sibling.AgentID) || rootClaims[sibling.AgentID] != nil {
 			return activity.Batch{}, activity.Batch{}, errSelection
 		}
@@ -142,8 +146,12 @@ func ProjectNestedChild(rootInput string, direct, nested ChildFixture, sessionID
 		return directBatch, activity.Batch{}, nil
 	}
 	for _, sibling := range siblings {
-		if root.launchRequest(*rootClaims[sibling.AgentID]) == "" {
+		rootClaim := *rootClaims[sibling.AgentID]
+		if !rootClaim.present() {
 			continue
+		}
+		if root.launchRequest(rootClaim) == "" {
+			return directBatch, activity.Batch{}, nil
 		}
 		var competingSibling directChildClaim
 		selection.childID = sibling.AgentID

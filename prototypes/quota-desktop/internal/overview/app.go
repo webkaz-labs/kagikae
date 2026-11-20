@@ -244,7 +244,7 @@ func (a *App) refresh(live bool) {
 	a.quickSwitchReadStatus = ""
 	a.loading = true
 	a.failed = false
-	reader, publish := a.Reader, a.Publish
+	reader, publish, clock := a.Reader, a.Publish, a.Now
 	localQuota := a.localQuotaOnly()
 	generation := a.collectionGeneration
 	go func() {
@@ -261,6 +261,7 @@ func (a *App) refresh(live bool) {
 		} else {
 			rows, err = source(ctx)
 		}
+		completedAt := clock()
 		publish(func() {
 			if a.closed || ctx.Err() != nil || generation != a.collectionGeneration {
 				return
@@ -278,7 +279,7 @@ func (a *App) refresh(live bool) {
 				a.CloseManagement()
 				a.management = nil
 				a.accountPartial = partial
-				a.accountObservedAt = a.Now()
+				a.accountObservedAt = completedAt
 				a.replaceOverview(rows)
 				a.overviewPending = false
 				a.live = live

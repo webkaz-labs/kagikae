@@ -345,7 +345,7 @@ var messages = map[string][2]string{
 	"settingsReadOnly":      {"Location preview only. No configuration values are loaded.", "場所の表示だけの試作です。設定値は取得していません。"},
 	"authSoon":              {"Re-login in", "再ログインまで"},
 	"authStale":             {"Re-login needed", "再ログインが必要"},
-	"authUnknown":           {"Auth unknown", "認証期限不明"},
+	"authUnknown":           {"Credential status unknown", "認証の判定不明"},
 	"authUnconnected":       {"Auth not connected", "認証情報未接続"},
 	"back":                  {"Back", "戻る"},
 	"hide":                  {"Hide", "隠す"},

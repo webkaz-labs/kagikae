@@ -104,10 +104,45 @@ func TestQuotaSavedCredentialReplacesManualAndWatch(t *testing.T) {
 			if a.Accounts[0].Credential != "" || !a.Accounts[0].ReloginBy.IsZero() || a.authBadge(a.Accounts[0]) != a.text("authUnknown") {
 				t.Fatal("legacy watch inherited earlier authentication")
 			}
+			a.Japanese = true
+			const unknown = "認証の判定不明"
 			view := ui.NewTester(a.View, 450, 500)
 			node, ok := view.Access("claude / main")
-			if view.HasText(a.text("authUnknown")) || !ok || !strings.Contains(node.Description, a.text("authUnknown")) || strings.Contains(node.Description, a.text("authCheckedAt")) {
+			if view.HasText(unknown) || !ok || !strings.Contains(node.Description, unknown) || strings.Contains(node.Description, a.text("authCheckedAt")) {
 				t.Fatal("unknown classification should be available without a visible warning or invented check time", node)
+			}
+			if err := view.Click("claude / main"); err != nil || !view.HasText("保存済み認証: "+unknown) {
+				t.Fatal("detail should report that the verdict is unknown", err, view.Texts())
+			}
+		})
+	}
+}
+
+func TestSavedCredentialListTimePrecedesQueuedPresentation(t *testing.T) {
+	for _, path := range []string{"foreground", "manual"} {
+		t.Run(path, func(t *testing.T) {
+			a := testApp()
+			t.Cleanup(a.Close)
+			queue := make(chan func(), 1)
+			a.Publish = func(fn func()) { queue <- fn }
+			reader, err := NewReader("/tmp/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(accountJSON)}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.ConfigureOverview(reader)
+			if path == "manual" {
+				a.refresh(true)
+			} else {
+				a.readForeground(true)
+			}
+			apply := receiveUpdate(t, queue)
+			a.Now = func() time.Time { return testNow.Add(time.Hour) }
+			apply()
+			want := "Saved credential checked: " + testNow.Local().Format("2006-01-02 15:04:05 -07:00")
+			if len(a.Accounts) == 0 || a.credentialCheckedLabel(a.Accounts[0]) != want {
+				t.Fatal("saved credential should use the list's completion time", a.accountObservedAt)
 			}
 		})
 	}

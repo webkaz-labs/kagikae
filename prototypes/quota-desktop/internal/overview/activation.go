@@ -80,9 +80,10 @@ func (a *App) readForeground(force bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.loading = true
-	reader, publish, generation := a.Reader, a.Publish, a.collectionGeneration
+	reader, publish, generation, clock := a.Reader, a.Publish, a.collectionGeneration, a.Now
 	go func() {
 		result, err := reader.cachedAccounts(ctx)
+		completedAt := clock()
 		publish(func() {
 			if a.closed || ctx.Err() != nil || generation != a.collectionGeneration || !a.cliIntent {
 				return
@@ -94,7 +95,7 @@ func (a *App) readForeground(force bool) {
 				scope := a.managementScope()
 				a.replaceOverview(result.accounts)
 				a.accountPartial = result.partial
-				a.accountObservedAt = a.Now()
+				a.accountObservedAt = completedAt
 				a.live = true
 				a.managementCLI = true
 				a.reconcile()

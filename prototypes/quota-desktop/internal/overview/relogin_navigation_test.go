@@ -43,6 +43,8 @@ func TestReloginGuideNavigation(t *testing.T) {
 			}
 			target.Credential = "expiring"
 			target.ReloginBy = time.Date(2026, 11, 20, 17, 48, 21, 0, time.Local)
+			a.accountObservedAt = testNow
+			checked := "保存済み認証の確認時刻: " + testNow.Local().Format("2006-01-02 15:04:05 -07:00")
 			opened := false
 			a.Manage = func() { opened = true }
 			a.ReturnOverview = func() { opened = false; a.RestoreManagementFocus() }
@@ -51,8 +53,8 @@ func TestReloginGuideNavigation(t *testing.T) {
 			name := tc.tool + " / side"
 			label := a.text("reloginGuide") + " · " + name
 			access, ok := overview.AccessByRole(ui.RoleButton, label)
-			if !ok || !strings.Contains(access.Description, a.reloginDeadlineLabel(*target)) || !strings.Contains(access.Description, a.credentialCheckedLabel(*target)) {
-				t.Fatal("separate guidance button lacks its full saved deadline", access)
+			if !ok || !strings.Contains(access.Description, a.reloginDeadlineLabel(*target)) || !strings.Contains(access.Description, checked) {
+				t.Fatal("guidance button lacks its full deadline or check time", access)
 			}
 			if err := overview.Click(label); err != nil {
 				t.Fatal(err)
@@ -61,7 +63,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if !opened || a.managementSection != managementAccount || a.managementOrigin != reloginGuidePrefix+target.key() || !management.Focused(a.text("managementOverview")) {
 				t.Fatal("did not open exact account with return focus")
 			}
-			for _, text := range []string{a.text("reloginGuide"), "side", a.text("authExpiring"), a.reloginDeadlineLabel(*target), a.text("reloginScope"), a.text("reloginChecks"), "kae status\nkae ls --pins", "kae relogin " + tc.tool, "kae add --restore " + tc.tool + " <account>"} {
+			for _, text := range []string{a.text("reloginGuide"), "side", a.text("authExpiring"), a.reloginDeadlineLabel(*target), checked, a.text("reloginScope"), a.text("reloginChecks"), "kae status\nkae ls --pins", "kae relogin " + tc.tool, "kae add --restore " + tc.tool + " <account>"} {
 				if !management.HasText(text) {
 					t.Fatal("guidance missing", text, management.Texts())
 				}

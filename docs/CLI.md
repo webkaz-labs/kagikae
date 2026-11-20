@@ -1921,6 +1921,17 @@ requests and serializes them with scheduled ticks. Other bytes are ignored.
 The stream keeps the same schema. On pipe EOF the watch handles a pending refresh
 and exits. Without the flag, the watch leaves stdin alone.
 
+`kae quota watch --include-local-usage --json --refresh-stdin` uses the same
+pipe for read-only refreshes between scheduled provider ticks. A refresh reads
+the current inventory and local/cache view with the watch's shared-file
+attribution. A retained sampled row keeps its original response time and
+includes `sampled_snapshot_at`, the time of the complete scheduled snapshot that
+supplied it. The envelope's `observed_at` is the refresh time. Retention requires
+the same capture generation and request scope, an unexpired window and compatible
+reset evidence. A refresh adds no provider request or history sample and leaves
+the cache and history files untouched. Observed account or request-scope changes
+invalidate the corresponding in-memory forecast evidence and history seed.
+
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request
 scope or disappeared account discards the corresponding live buffer. A renamed

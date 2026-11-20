@@ -5,7 +5,7 @@ package l10n
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
 	"--include-local-usage is only valid for quota watch":                                               "--include-local-usage は quota watch でのみ指定できます",
-	"--refresh-stdin requires quota watch --local-only --json":                                          "quota watch --local-only --json でのみ --refresh-stdin を指定できます",
+	"--refresh-stdin requires quota watch --json with --local-only or --include-local-usage":            "--refresh-stdin には quota watch --json と --local-only または --include-local-usage が必要です",
 	"--refresh-stdin requires a stdin pipe":                                                             "標準入力がパイプの場合のみ --refresh-stdin を指定できます",
 	"cannot read quota refresh stdin":                                                                   "標準入力から quota の更新要求を読み込めません",
 	"--local-only is only valid for quota watch":                                                        "--local-only は quota watch でのみ指定できます",

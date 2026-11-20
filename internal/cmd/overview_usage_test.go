@@ -62,7 +62,7 @@ func TestQuotaLocalBaselineBeforeBlockedProvider(t *testing.T) {
 	ticks := make(chan time.Time)
 	close(ticks)
 	done := make(chan int, 1)
-	go func() { done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, ticks, true) }()
+	go func() { done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, ticks, true, nil) }()
 	decoder := json.NewDecoder(read)
 	var baseline quotaSnapshot
 	if err := decoder.Decode(&baseline); err != nil {

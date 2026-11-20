@@ -842,3 +842,366 @@ func TestQuotaSelectionMetadataIsFreshAndStreamOnly(t *testing.T) {
 		})
 	}
 }
+
+func TestQuotaCollectorRefreshRetainsOnlyLiveScheduledEvidence(t *testing.T) {
+	for _, change := range []string{
+		"recapture at next nanosecond", "same-generation credential rotation",
+		"rotation after retained evidence aged out", "conflicting local reading", "later failed probe", "age limit",
+	} {
+		t.Run(change, func(t *testing.T) {
+			chdirTemp(t)
+			app := testApp(t, nil)
+			const tool, name = constants.ToolClaude, "main"
+			start := app.Now().Add(123 * time.Nanosecond)
+			accountDir := app.Paths.AccountDir(tool, name)
+			app.Now = func() time.Time { return start }
+			quotaTestAccount(t, app, tool, name, "")
+			acc, ok, err := account.Load(accountDir)
+			if err != nil || !ok || !acc.CapturedAt.Equal(start) {
+				t.Fatalf("fixture account: found=%v captured=%v err=%v", ok, acc.CapturedAt, err)
+			}
+			st := state.New()
+			st.Active[tool] = name
+			if err := state.Save(app.Paths.StateFile(), st); err != nil {
+				t.Fatal(err)
+			}
+			reset := start.Truncate(time.Second).Add(21 * time.Minute)
+			weeklyReset := start.Truncate(time.Second).Add(6 * time.Hour)
+			clock := start
+			clockChanges := make(chan time.Time, 1)
+			app.Now = func() time.Time {
+				select {
+				case clock = <-clockChanges:
+				default:
+				}
+				clock = clock.Add(11 * time.Nanosecond)
+				return clock
+			}
+			hits := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				hits++
+				body := fmt.Sprintf(`{"five_hour":{"utilization":%d,"resets_at":%q},"seven_day":{"utilization":%d,"resets_at":%q}}`,
+					1+(hits-1)*49, reset.Format(time.RFC3339), hits*10, weeklyReset.Format(time.RFC3339))
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+
+			inputRead, inputWrite, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer inputRead.Close()
+			defer inputWrite.Close()
+			input, stopInput, err := startQuotaRefreshInput(inputRead)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stopInput()
+			outputRead, outputWrite, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer outputRead.Close()
+			defer outputWrite.Close()
+			oldOutput := os.Stdout
+			os.Stdout = outputWrite
+			defer func() { os.Stdout = oldOutput }()
+			if err := outputRead.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			ticks := make(chan time.Time, 1)
+			done := make(chan int, 1)
+			go func() { done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, ticks, true, input) }()
+			defer func() {
+				cancel()
+				if done != nil {
+					<-done
+				}
+			}()
+			decoder := json.NewDecoder(outputRead)
+			snapshot := func() (quotaSnapshot, quotaAccount) {
+				t.Helper()
+				var report quotaSnapshot
+				if err := decoder.Decode(&report); err != nil || len(report.Accounts) != 1 {
+					t.Fatalf("decode watch snapshot: %+v %v", report, err)
+				}
+				wire, err := json.Marshal(report)
+				if err != nil || strings.Contains(string(wire), quotaTokenCanary) || strings.Contains(string(wire), quotaIdentityCanary) {
+					t.Fatal("snapshot leaked scope material or could not be encoded")
+				}
+				return report, report.Accounts[0]
+			}
+			refresh := func(at time.Time) (quotaSnapshot, quotaAccount) {
+				t.Helper()
+				clockChanges <- at
+				if _, err := inputWrite.WriteString("ignored bytes\n"); err != nil {
+					t.Fatal(err)
+				}
+				return snapshot()
+			}
+
+			baseline, row := snapshot()
+			if baseline.Phase != constants.QuotaPhaseBaseline || row.State != constants.QuotaPending || row.SampledSnapshotAt != "" {
+				t.Fatalf("initial baseline: %+v %+v", baseline, row)
+			}
+			sampledReport, sampled := snapshot()
+			for i := 1; i <= 2; i++ {
+				at := start.Add(time.Duration(i)*usageReadingTTL + time.Second)
+				clockChanges <- at
+				ticks <- at
+				sampledReport, sampled = snapshot()
+			}
+			if sampled.State != constants.QuotaSampled || len(sampled.Forecasts) != 2 || sampled.Usage == nil ||
+				sampled.SampledSnapshotAt != "" || sampled.Forecasts[0].State != constants.ForecastNumeric || sampled.Forecasts[1].State != constants.ForecastNumeric {
+				t.Fatalf("expected a sampled complete row with two numeric forecasts: %+v", sampled)
+			}
+			if sampled.Usage.Observation == nil || sampled.Usage.Observation.At == sampledReport.ObservedAt.Format(time.RFC3339Nano) {
+				t.Fatalf("fixture needs distinct remote and snapshot timestamps: %+v", sampled)
+			}
+			cachePath, historyPath := app.Paths.UsageCacheFile(), app.quotaHistoryFile()
+			cacheBefore, historyBefore := readFile(t, cachePath), readFile(t, historyPath)
+			cacheInfo, err := os.Stat(cachePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			historyInfo, err := os.Stat(historyPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertUnwritten := func(path, want string, info os.FileInfo) {
+				t.Helper()
+				after, err := os.Stat(path)
+				if err != nil || !os.SameFile(after, info) || !after.ModTime().Equal(info.ModTime()) || readFile(t, path) != want {
+					t.Fatalf("requested projection wrote %s: %v", filepath.Base(path), err)
+				}
+			}
+
+			st.Active[tool] = "side"
+			if err := state.Save(app.Paths.StateFile(), st); err != nil {
+				t.Fatal(err)
+			}
+			be, err := app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			expiresAt := start.Add(2 * time.Hour)
+			payload := fmt.Sprintf(`{"claudeAiOauth":{"accessToken":%q,"expiresAt":%d}}`, quotaTokenCanary, expiresAt.UnixMilli())
+			if err := be.Set(ctx, acc.Artifacts["auth"].SecretRef, []byte(payload)); err != nil {
+				t.Fatal(err)
+			}
+			observed, retained := refresh(sampledReport.ObservedAt.Add(time.Second))
+			gotForecasts, _ := json.Marshal(retained.Forecasts)
+			wantForecasts, _ := json.Marshal(sampled.Forecasts)
+			if observed.Phase != constants.QuotaPhaseComplete || !observed.ObservedAt.After(sampledReport.ObservedAt) ||
+				retained.State != constants.QuotaSampled || retained.Active == nil || *retained.Active ||
+				sampled.Credential != constants.CredentialOK || retained.Credential != constants.CredentialExpiring ||
+				retained.ReloginBy != expiresAt.Format(time.RFC3339) ||
+				retained.SampledSnapshotAt != sampledReport.ObservedAt.Format(time.RFC3339Nano) ||
+				retained.Usage == nil || retained.Usage.Observation == nil || *retained.Usage.Observation != *sampled.Usage.Observation ||
+				retained.Usage.ObservedAt != sampled.Usage.ObservedAt || string(gotForecasts) != string(wantForecasts) {
+				t.Fatalf("refresh should preserve evidence and project current selection: %v %+v forecasts=%s", observed.ObservedAt, retained, gotForecasts)
+			}
+			_, retained = refresh(reset)
+			if retained.SampledSnapshotAt == "" || retained.Usage == nil || len(retained.Usage.Windows) != 1 ||
+				retained.Usage.Windows[0].ID != constants.UsageWindowSevenDay || len(retained.Forecasts) != 1 || retained.Forecasts[0].State != constants.ForecastNumeric {
+				t.Fatalf("reset boundary should leave the independent future window: %+v", retained)
+			}
+			assertUnwritten(cachePath, cacheBefore, cacheInfo)
+			assertUnwritten(historyPath, historyBefore, historyInfo)
+
+			at := reset.Add(time.Minute)
+			agedOut := change == "rotation after retained evidence aged out"
+			rotated := change == "same-generation credential rotation" || agedOut
+			if agedOut {
+				at = sampledReport.ObservedAt.Add(15 * time.Minute)
+				_, expired := refresh(at)
+				if expired.SampledSnapshotAt != "" || len(expired.Forecasts) != 0 {
+					t.Fatalf("expired evidence remained visible before rotation: %+v", expired)
+				}
+				at = at.Add(time.Second)
+			}
+			switch change {
+			case "recapture at next nanosecond":
+				acc.CapturedAt = start.Add(time.Nanosecond)
+				if err := account.Save(accountDir, acc); err != nil {
+					t.Fatal(err)
+				}
+			case "same-generation credential rotation", "rotation after retained evidence aged out":
+				payload := `{"claudeAiOauth":{"accessToken":"` + quotaTokenCanary + `-new","expiresAt":1800000000000}}`
+				if err := be.Set(ctx, acc.Artifacts["auth"].SecretRef, []byte(payload)); err != nil {
+					t.Fatal(err)
+				}
+			case "conflicting local reading":
+				st.Active[tool] = name
+				if err := state.Save(app.Paths.StateFile(), st); err != nil {
+					t.Fatal(err)
+				}
+				path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+				writeFile(t, path, fmt.Sprintf(`{"sevenDay":{"usedPercent":90,"resetsAt":%d}}`, weeklyReset.Unix()))
+				if err := os.Chtimes(path, at, at); err != nil {
+					t.Fatal(err)
+				}
+			case "later failed probe":
+				cache, _ := loadUsageCache(cachePath)
+				entry, _ := cache.byAccount(tool, name)
+				entry.ProbedAt = &at
+				cache.upsert(entry)
+				saveUsageCache(cachePath, cache)
+			case "age limit":
+				at = sampledReport.ObservedAt.Add(15 * time.Minute)
+			}
+			_, fallback := refresh(at)
+			if fallback.SampledSnapshotAt != "" || len(fallback.Forecasts) != 0 || fallback.State == constants.QuotaSampled ||
+				(fallback.Usage != nil && fallback.Usage.Observation.Delivery == constants.UsageDeliveryRemoteResponse) {
+				t.Fatalf("unsafe evidence retained: %+v", fallback)
+			}
+			if change == "later failed probe" {
+				writeFile(t, cachePath, cacheBefore)
+			}
+			if rotated {
+				if err := be.Set(ctx, acc.Artifacts["auth"].SecretRef, []byte(payload)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, fallback = refresh(at.Add(time.Second))
+			if fallback.SampledSnapshotAt != "" || len(fallback.Forecasts) != 0 {
+				t.Fatalf("invalidated evidence revived: %+v", fallback)
+			}
+			assertUnwritten(historyPath, historyBefore, historyInfo)
+			if change != "later failed probe" {
+				assertUnwritten(cachePath, cacheBefore, cacheInfo)
+			}
+			wantHits := 3
+			if agedOut {
+				// An intervening scheduled inventory without a request drops the
+				// live series. Recovering this key must still honor the barrier.
+				ref := acc.Artifacts["auth"].SecretRef
+				if err := be.Delete(ctx, ref); err != nil {
+					t.Fatal(err)
+				}
+				missingAt := start.Add(38 * time.Minute)
+				clockChanges <- missingAt
+				ticks <- missingAt
+				_, missing := snapshot()
+				if missing.State == constants.QuotaSampled {
+					t.Fatalf("missing request produced a sample: %+v", missing)
+				}
+				if err := be.Set(ctx, ref, []byte(payload)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if rotated {
+				wantHits++
+				nextTick := start.Add(3*usageReadingTTL + 2*time.Second)
+				if agedOut {
+					nextTick = start.Add(39 * time.Minute)
+				}
+				clockChanges <- nextTick
+				ticks <- nextTick
+				_, restarted := snapshot()
+				if restarted.State != constants.QuotaSampled || len(restarted.Forecasts) != 1 ||
+					restarted.Forecasts[0].State != constants.ForecastInsufficientHistory {
+					t.Fatalf("scheduled sampling bridged a scope change already observed on LF: %+v, forecasts=%+v", restarted, restarted.Forecasts)
+				}
+			}
+			if err := inputWrite.Close(); err != nil {
+				t.Fatal(err)
+			}
+			code := <-done
+			done = nil
+			if code != constants.ExitOK || hits != wantHits {
+				t.Fatalf("closing input should exit after exactly %d scheduled provider probes: code=%d hits=%d", wantHits, code, hits)
+			}
+		})
+	}
+}
+
+func TestQuotaProjectionScopeBreakPreventsHistoryReseed(t *testing.T) {
+	for _, disappearance := range []bool{false, true} {
+		name := "rotated credential"
+		if disappearance {
+			name = "removed account"
+		}
+		t.Run(name, func(t *testing.T) { checkQuotaProjectionScopeBreak(t, disappearance) })
+	}
+}
+
+func checkQuotaProjectionScopeBreak(t *testing.T, disappearance bool) {
+	t.Helper()
+	chdirTemp(t)
+	app := testApp(t, nil)
+	const tool, name = constants.ToolClaude, "main"
+	start := app.Now()
+	capture := start.Add(-time.Hour)
+	clock := capture
+	app.Now = func() time.Time { return clock }
+	quotaTestAccount(t, app, tool, name, "")
+	ref := account.SecretRef(tool, name, "auth")
+	be, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	original, found, err := be.Get(ctx, ref)
+	if err != nil || !found {
+		t.Fatalf("missing fixture credential: %v", err)
+	}
+	reset := start.Add(5 * time.Hour)
+	history := []quotaHistorySample{}
+	for i := 1; i <= 2; i++ {
+		history = append(history, quotaHistorySample{
+			Tool: tool, Account: name, AccountGeneration: accountGeneration(capture),
+			Sample: usagelimit.Sample{
+				At: start.Add(time.Duration(i-3) * usageReadingTTL),
+				Window: usagelimit.Window{
+					ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: float64(i * 10), ResetsAt: reset,
+				},
+			},
+		})
+	}
+	collector := newQuotaCollectorWithHistory(app, history)
+	usedPercent := 30.0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		body := quotaResponse(tool, usedPercent, reset, false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	clock = start
+	row, _, err := collector.tickWithUsage(ctx, true, nil)
+	if err != nil || len(row.Accounts) != 1 || len(row.Accounts[0].Forecasts) != 1 || row.Accounts[0].Forecasts[0].State != constants.ForecastNumeric {
+		t.Fatalf("cold start did not seed matching history: %+v %v", row, err)
+	}
+	changed := `{"claudeAiOauth":{"accessToken":"` + quotaTokenCanary + `-new","expiresAt":1800000000000}}`
+	path := app.Paths.AccountDir(tool, name)
+	backup := filepath.Join(t.TempDir(), "snapshot")
+	if disappearance {
+		if err := os.Rename(path, backup); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := be.Set(ctx, ref, []byte(changed)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.projectQuotaSnapshot(ctx, nil, collector); err != nil {
+		t.Fatal(err)
+	}
+	if disappearance {
+		if err := os.Rename(backup, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := be.Delete(ctx, ref); err != nil {
+		t.Fatal(err)
+	}
+	clock = start.Add(time.Minute)
+	if _, samples, err := collector.tickWithUsage(ctx, true, nil); err != nil || len(samples) != 0 {
+		t.Fatalf("missing credential supplied evidence: samples=%d err=%v", len(samples), err)
+	}
+	if err := be.Set(ctx, ref, original); err != nil {
+		t.Fatal(err)
+	}
+	usedPercent, clock = 40, start.Add(usageReadingTTL)
+	row, samples, err := collector.tickWithUsage(ctx, true, nil)
+	if err != nil || len(samples) != 1 || len(row.Accounts) != 1 || len(row.Accounts[0].Forecasts) != 1 ||
+		row.Accounts[0].Forecasts[0].State != constants.ForecastInsufficientHistory {
+		t.Fatalf("recovered request should collect without reseeding: %+v samples=%d err=%v", row, len(samples), err)
+	}
+}

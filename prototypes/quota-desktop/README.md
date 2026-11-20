@@ -145,7 +145,7 @@ go run . --kae-binary /absolute/path/to/kae
 
 With this explicit binary, collection starts after the desktop is ready unless
 previously stopped in settings. By default the app owns one
-`kae quota watch --include-local-usage --json` child. Its initial saved-reading
+`kae quota watch --include-local-usage --json --refresh-stdin` child. Its initial saved-reading
 baseline precedes provider requests; completed ticks follow the CLI cadence,
 including while the panel is hidden or the management window is closed. The
 connected app starts with an empty pending overview and displays readings without
@@ -164,7 +164,10 @@ default mode.
 
 At readiness with collection stopped, the app reads the saved overview once.
 Opening the overview or returning focus revalidates missing/stale readings.
-The default mode and local-only fallback use `kae ls account --cached-only --json`.
+A refresh-capable watch provides an updated view and retains eligible estimates
+at their original times. Otherwise foreground refresh uses
+`kae ls account --cached-only --json`. Older CLIs that reject the refresh flag
+are retried with the original default watch command.
 Automatic refresh is bounded to 20 seconds, coalesced while running and
 throttled to one attempt per 30 seconds. It reads local/cache data
 without provider requests or cache writes, and does not restart collection or
@@ -274,11 +277,12 @@ prior values with unknown. Older CLI streams without these fields remain
 supported; update the native consumer before the producer, or update both
 together, because older native builds reject unknown stream fields.
 
-Clicking **Read CLI** runs `kae ls account --json` in the default mode. In
-local-only mode it refreshes via the running watch or falls back to
+Clicking **Read CLI** or pressing **Cmd+R** requests a read-only snapshot from
+a refresh-capable watch once it is collecting. Otherwise the default mode uses
+`kae ls account --json`, and local-only mode uses
 `kae ls account --cached-only --json`. Reads time out after 20 seconds and are
-limited to 1 MiB per listing or stream line. In the default mode the CLI can update its usage cache
-or make its normal usage request. Repeated reads follow the CLI cache policy.
+limited to 1 MiB per listing or stream line. The ordinary listing can update
+the CLI usage cache or make a request under its cache policy.
 The account projection retains tool/account/active/usage and the CLI's snapshot
 credential classification/re-login deadline. Missing classification means unknown; an absent deadline supplies no countdown.
 Neither absence is a healthy-login assertion.
@@ -496,7 +500,7 @@ working は Codex の活動を検証した状態ではなく、done は作業完
 blocked は承認待ちの判定ではありません。手動の参照であり、自動監視は行いません。
 
 `--kae-binary /absolute/path/to/kae`を指定すると、設定で停止していなければ
-準備完了後に通常は `kae quota watch --include-local-usage --json` を 1 つ起動します。
+準備完了後に通常は `kae quota watch --include-local-usage --json --refresh-stdin` を 1 つ起動します。
 提供元への通信前に保存済みの記録を受け取り、その後は CLI の間隔で計測します。
 パネルを隠したり管理ウィンドウを閉じたりしても続けます。接続する起動では最初の結果を
 待つ空の一覧を表示し、ボタンを押さずに記録が届きます。初回の取得失敗と正常な空の一覧を
@@ -510,9 +514,11 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 一覧にモード名を表示します。上限の目安が出る条件はアプリ設定で確認できます。履歴を削除する操作は通常モードで使えます。
 
 計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くときや
-フォーカスが戻るときに記録が古い、または不足していれば再確認します。通常モードと、
-端末内の記録のみを表示するモードで常駐の計測を使えない場合は
-`kae ls account --cached-only --json` を使います。20 秒で打ち切り、進行中の取得を
+フォーカスが戻るときに記録が古い、または不足していれば再確認します。対応する watch が計測中なら、
+自動更新と ⌘R は同じ watch に読み取り専用の更新を依頼します。条件を満たす予測は元の時刻で表示します。
+古い CLI が更新オプションを拒否した場合は、従来のコマンドで計測を起動します。
+対応する watch を利用できない場合の自動更新には `kae ls account --cached-only --json` を使います。
+20 秒で打ち切り、進行中の取得を
 重ねず、再試行は 30 秒に 1 回までに制限します。ローカルとキャッシュを読み、提供元への通信や
 キャッシュの保存、計測の再開、停止設定の変更は行いません。新しい計測結果が届けば古い
 再確認を取り消します。明示的にデモを選んだ後は自動取得しません。管理情報とセッションの

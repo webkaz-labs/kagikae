@@ -264,11 +264,15 @@ history. The outlook shows eligible recorded resets. History deletion is
 available in the default mode.
 An unsupported local stream leaves the saved overview reads available.
 
-The default startup receives the CLI's saved-reading baseline without a manual
-action, then its single provider-probing pipeline. Local-only startup receives
-the complete local/cache projection. Opening the overview or returning focus
-revalidates stale/missing usage. The default mode and the local-only fallback
-revalidate through fixed `kae ls account --cached-only --json`.
+The default startup uses `kae quota watch --include-local-usage --json --refresh-stdin`.
+It receives the CLI's saved-reading baseline, then complete scheduled snapshots.
+Local-only startup receives the complete local/cache projection. Once a
+refresh-capable watch is collecting, opening the overview, returning focus
+with stale or missing usage, and manual refresh reuse that child's read-only
+projection. A retained sample uses its original response and snapshot time for
+forecast eligibility. An older default CLI that exits with a usage error before
+emitting output is retried with the original watch command. With no refresh-capable
+watch ready, foreground reads use `kae ls account --cached-only --json`.
 This is a bounded, coalesced, throttled, network-free and cache-write-free whole
 projection, not another provider poller. Check actual readings, original times
 and reset boundaries rather than the enclosing snapshot's age alone. A newer

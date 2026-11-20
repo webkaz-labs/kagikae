@@ -307,6 +307,12 @@ The opt-in local JSON refresh pipe accepts only newline triggers. It does not
 parse commands or carry account or credential data. A requested refresh uses
 the same read-only projection and retention as a scheduled tick.
 
+In `--include-local-usage --json --refresh-stdin` mode, an input trigger may
+recheck saved credentials through the existing backend to verify continuity of
+the watch's previously sampled rows. That recheck uses request fields only in
+memory. It changes neither the provider cadence nor persisted quota data.
+Reports carry the original sample timestamps and the current projection time.
+
 The request keeps the existing HTTPS host allowlist (`api.anthropic.com` and
 `chatgpt.com`), two-second client timeout, 1 MiB response read cap, no redirects
 and unexpired captured access-token requirement. It does not refresh a token or

@@ -56,8 +56,8 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if includeGiven && localGiven {
 		return usageError("--local-only cannot be combined with --include-local-usage")
 	}
-	if refreshGiven && (positional[0] != "watch" || !mode.localOnly || opts.Format != formatJSON) {
-		return usageError("--refresh-stdin requires quota watch --local-only --json")
+	if refreshGiven && (positional[0] != "watch" || (!mode.localOnly && !mode.includeLocalUsage) || opts.Format != formatJSON) {
+		return usageError("--refresh-stdin requires quota watch --json with --local-only or --include-local-usage")
 	}
 	if clear && !opts.Yes && !opts.DryRun {
 		return usageLine(quotaSynopsis)
@@ -68,29 +68,29 @@ func CmdQuota(ctx context.Context, args []string) int {
 		defer stop()
 		ticker := time.NewTicker(usageReadingTTL)
 		defer ticker.Stop()
-		if mode.localOnly {
-			var refresh *quotaRefreshInput
-			if mode.refreshStdin {
-				var stopRefresh func()
-				var err error
-				refresh, stopRefresh, err = startQuotaRefreshInput(os.Stdin)
-				if err != nil {
-					return quotaWatchError(opts, err)
-				}
-				defer stopRefresh()
+		var refresh *quotaRefreshInput
+		if mode.refreshStdin {
+			var stopRefresh func()
+			var err error
+			refresh, stopRefresh, err = startQuotaRefreshInput(os.Stdin)
+			if err != nil {
+				return quotaWatchError(opts, err)
 			}
+			defer stopRefresh()
+		}
+		if mode.localOnly {
 			return runLocalQuotaWatch(ctx, app, opts, ticker.C, refresh)
 		}
-		return runQuotaWatchWithUsage(ctx, app, opts, ticker.C, mode.includeLocalUsage)
+		return runQuotaWatchWithUsage(ctx, app, opts, ticker.C, mode.includeLocalUsage, refresh)
 	}
 	return runQuotaHistory(app, opts, clear)
 }
 
 func runQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time) int {
-	return runQuotaWatchWithUsage(ctx, app, opts, ticks, false)
+	return runQuotaWatchWithUsage(ctx, app, opts, ticks, false, nil)
 }
 
-func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, includeLocalUsage bool) int {
+func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, includeLocalUsage bool, refresh *quotaRefreshInput) int {
 	l, err := app.acquireNamedLock("quota-history", quotaBusy)
 	if err != nil {
 		return quotaWatchError(opts, err)
@@ -103,7 +103,15 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	// Future records are excluded from stats, but can disqualify a history seed.
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
 	history.prune(app.Now().UTC())
-	return runQuotaStream(ctx, opts, ticks, nil, false, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
+	var project func() (quotaSnapshot, error)
+	if refresh != nil {
+		collector.owners = new(sharedUsageOwners)
+		collector.retained = map[toolAccount]quotaSampledRow{}
+		project = func() (quotaSnapshot, error) {
+			return app.projectQuotaSnapshot(ctx, collector.owners, collector)
+		}
+	}
+	return runQuotaStream(ctx, opts, ticks, refresh, false, project, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
 		report, samples, err := collector.tickWithUsage(ctx, includeLocalUsage, publish)
 		if err != nil || ctx.Err() != nil {
 			return report, err
@@ -122,12 +130,13 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 
 func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput) int {
 	var owners sharedUsageOwners
-	return runQuotaStream(ctx, opts, ticks, refresh, true, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
-		return app.localQuotaSnapshot(ctx, &owners)
+	project := func() (quotaSnapshot, error) { return app.localQuotaSnapshot(ctx, &owners) }
+	return runQuotaStream(ctx, opts, ticks, refresh, true, project, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
+		return project()
 	})
 }
 
-func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput, localOnly bool, tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
+func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput, localOnly bool, project func() (quotaSnapshot, error), tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
 	publish := func(report quotaSnapshot) error {
@@ -141,8 +150,15 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 	if refresh != nil {
 		requests = refresh.ready
 	}
+	requested := false
 	for {
-		report, err := tick(publish)
+		var report quotaSnapshot
+		var err error
+		if requested {
+			report, err = project()
+		} else {
+			report, err = tick(publish)
+		}
 		if ctx.Err() != nil {
 			return constants.ExitOK
 		}
@@ -162,10 +178,12 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 				}
 				return constants.ExitOK
 			}
+			requested = true
 		case _, open := <-ticks:
 			if !open {
 				return constants.ExitOK
 			}
+			requested = false
 		}
 	}
 }

@@ -231,7 +231,7 @@ func (a *App) refresh(live bool) {
 	if a.closed || a.loading || a.Publish == nil {
 		return
 	}
-	if live && a.localWatchOwnsRefresh() {
+	if live && a.watchOwnsRefresh() {
 		a.readForeground(true)
 		return
 	}

@@ -69,9 +69,9 @@ func (a *App) readForeground(force bool) {
 	if !force && (!a.overviewNeedsRead(now) || !a.foregroundAttempt.IsZero() && now.Sub(a.foregroundAttempt) < 30*time.Second) {
 		return
 	}
-	if a.localWatchOwnsRefresh() {
+	if a.watchOwnsRefresh() {
 		a.foregroundAttempt = now
-		a.requestLocalRefresh()
+		a.requestWatchRefresh()
 		return
 	}
 	if a.Reader == nil {
@@ -111,11 +111,12 @@ func (a *App) readForeground(force bool) {
 	}()
 }
 
-func (a *App) localWatchOwnsRefresh() bool {
-	return a.localQuotaOnly() && a.collectionState == "collecting"
+func (a *App) watchOwnsRefresh() bool {
+	return a.Collector != nil && a.collectionState == "collecting" &&
+		(a.localQuotaOnly() || a.Collector.refreshWatch(a.collectionGeneration) != nil)
 }
 
-func (a *App) requestLocalRefresh() {
+func (a *App) requestWatchRefresh() {
 	a.invalidateSwitchPreview()
 	if !a.Collector.requestRefresh(a.collectionGeneration) {
 		a.failed = true
@@ -134,14 +135,14 @@ func (a *App) requestLocalRefresh() {
 		case <-timer.C:
 			publish(func() {
 				if ctx.Err() == nil {
-					a.failLocalRefresh()
+					a.failWatchRefresh()
 				}
 			})
 		}
 	}()
 }
 
-func (a *App) failLocalRefresh() {
+func (a *App) failWatchRefresh() {
 	quick := a.quickSwitchReadStatus == "quickSwitchReading"
 	a.cancelOverviewRead()
 	if quick {

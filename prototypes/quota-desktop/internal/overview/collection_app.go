@@ -49,13 +49,14 @@ func (a *App) StartCollection() {
 				}
 			}
 			if event.Unavailable {
+				refreshPending := a.loading && (a.localQuotaOnly() || a.watchOwnsRefresh())
 				a.overviewPending = false
 				a.collectionState = "unavailable"
 				if !a.live {
 					a.failed = true
 					a.readForeground(true)
-				} else if a.localQuotaOnly() && a.loading {
-					a.failLocalRefresh()
+				} else if refreshPending {
+					a.failWatchRefresh()
 				}
 			}
 			if event.Warning {
@@ -78,6 +79,9 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			Credential: source.Credential, ReloginBy: source.ReloginBy,
 			Usage: source.Usage, Forecasts: source.Forecasts,
 			QuotaState: source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
+		}
+		if !source.SampledSnapshotAt.IsZero() {
+			row.QuotaObservedAt = source.SampledSnapshotAt
 		}
 		if snapshot.SelectionState == "known" {
 			row.Active = source.Active != nil && *source.Active

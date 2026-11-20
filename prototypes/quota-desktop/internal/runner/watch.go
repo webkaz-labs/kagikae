@@ -13,7 +13,10 @@ import (
 
 const WatchLineLimit = 1 << 20
 
-type WatchResult struct{ Warning, Failed bool }
+type WatchResult struct {
+	Warning, Failed        bool
+	UsageErrorBeforeOutput bool
+}
 
 // WatchProcess owns only the child it starts. RequestStop sends its signal
 // before returning; Wait confirms exit without requiring a UI callback.
@@ -23,7 +26,7 @@ type WatchProcess interface {
 	Wait() WatchResult
 }
 
-// RefreshableWatch can send a refresh request to the owned local-only child.
+// RefreshableWatch can send a refresh request to the owned quota child.
 // A true result means a write is queued or already in flight. It is not an
 // acknowledgment from the child. A false result means the writer is unavailable.
 type RefreshableWatch interface {
@@ -47,8 +50,13 @@ func StartWatch(binary string) (WatchProcess, error) {
 	return startWatch(binary, false, "quota", "watch", "--json")
 }
 
-// StartOverviewWatch opts into the listing-owned local/cache baseline.
+// StartOverviewWatch requests the saved projection over the owned normal watch.
 func StartOverviewWatch(binary string) (WatchProcess, error) {
+	return startWatch(binary, true, "quota", "watch", "--include-local-usage", "--json", "--refresh-stdin")
+}
+
+// StartLegacyOverviewWatch uses the normal CLI protocol before stdin refresh.
+func StartLegacyOverviewWatch(binary string) (WatchProcess, error) {
 	return startWatch(binary, false, "quota", "watch", "--include-local-usage", "--json")
 }
 
@@ -93,7 +101,10 @@ func startWatch(binary string, withRefresh bool, args ...string) (WatchProcess, 
 			p.once.Do(func() { close(p.stopping) })
 			<-refreshDone
 		}
-		p.result = WatchResult{Warning: bool(warning), Failed: err != nil || output.failed || len(output.pending) > 0}
+		p.result = WatchResult{
+			Warning: bool(warning), Failed: err != nil || output.failed || len(output.pending) > 0,
+			UsageErrorBeforeOutput: !output.wrote && cmd.ProcessState.ExitCode() == 64,
+		}
 		close(p.lines)
 		close(p.done)
 	}()
@@ -164,10 +175,12 @@ type watchOutput struct {
 	process *watchProcess
 	pending []byte
 	failed  bool
+	wrote   bool
 }
 
 func (w *watchOutput) Write(data []byte) (int, error) {
 	total := len(data)
+	w.wrote = w.wrote || total > 0
 	for len(data) > 0 {
 		end := bytes.IndexByte(data, '\n')
 		size := len(data)

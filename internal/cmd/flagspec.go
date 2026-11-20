@@ -70,7 +70,7 @@ type quotaFlags struct {
 func registerQuotaFlags(fs *flag.FlagSet, f *quotaFlags) {
 	fs.BoolVar(&f.includeLocalUsage, "include-local-usage", false, "include validated local or cached readings without adding provider requests (watch only)")
 	fs.BoolVar(&f.localOnly, "local-only", false, "watch local or cached readings without provider requests or persistence")
-	fs.BoolVar(&f.refreshStdin, "refresh-stdin", false, "trigger a local JSON watch snapshot on a newline from a pipe")
+	fs.BoolVar(&f.refreshStdin, "refresh-stdin", false, "trigger a read-only JSON watch snapshot on a newline from a pipe")
 }
 
 func registerLsFlags(fs *flag.FlagSet, f *lsFlags) {

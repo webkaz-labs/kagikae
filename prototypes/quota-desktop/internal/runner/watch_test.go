@@ -17,7 +17,7 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv("KAE_INERT_WATCH_HELPER"); mode != "" {
 		args := []string{"quota", "watch", "--json"}
 		if mode == "overview" {
-			args = []string{"quota", "watch", "--include-local-usage", "--json"}
+			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin"}
 		}
 		if strings.HasPrefix(mode, "refresh-") {
 			args = []string{"quota", "watch", "--local-only", "--json", "--refresh-stdin"}
@@ -73,8 +73,8 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := p.(RefreshableWatch); ok {
-				t.Fatal("ordinary watch exposed stdin refresh")
+			if _, ok := p.(RefreshableWatch); ok != (mode == "overview") {
+				t.Fatalf("stdin refresh capability = %v for mode %s", ok, mode)
 			}
 			got := make(chan [][]byte, 1)
 			go func() {

@@ -154,6 +154,10 @@ func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI bool) {
 			button.Tooltip(a.text("localQuotaReadHint"))
 			return
 		}
+		if a.watchOwnsRefresh() {
+			button.Tooltip(a.text("watchRefreshHint"))
+			return
+		}
 		if !a.forecastOpen {
 			button.Tooltip(a.text("cacheHint") + "\n" + a.text("cacheCompact"))
 			return

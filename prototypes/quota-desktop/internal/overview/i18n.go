@@ -403,6 +403,7 @@ var messages = map[string][2]string{
 	"independent":           {"Windows are independent. Capacity is never added across accounts.", "各期間の上限は独立しています。アカウント間の残量は合算しません。"},
 	"cacheHint":             {"Manual reads respect the CLI cache; they do not force a provider request.", "手動取得でも CLI のキャッシュが適用されます。通信の強制更新ではありません。"},
 	"localQuotaReadHint":    {"Refresh from local records and the saved CLI cache.", "端末内の記録と CLI のキャッシュから更新します。"},
+	"watchRefreshHint":      {"Reload saved readings between scheduled usage checks.", "定期計測の間に、保存済みの記録を読み直します。"},
 	"legend":                {"Percentages show used quota.", "数字は使用率です。"},
 	"accounts":              {"Accounts", "アカウント"},
 	"all":                   {"All tools", "すべてのツール"},

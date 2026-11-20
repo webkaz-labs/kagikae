@@ -42,6 +42,7 @@ type quotaAccount struct {
 	Credential            string     `json:"credential,omitempty"`
 	ReloginBy             time.Time  `json:"relogin_by,omitzero"`
 	State                 string     `json:"state"`
+	SampledSnapshotAt     time.Time  `json:"sampled_snapshot_at,omitzero"`
 	RequestAuthentication string     `json:"request_authentication,omitempty"`
 	Usage                 *Reading   `json:"usage,omitempty"`
 	Forecasts             []Forecast `json:"forecasts"`
@@ -74,6 +75,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		Accounts []struct {
 			Credential            json.RawMessage `json:"credential"`
 			ReloginBy             json.RawMessage `json:"relogin_by"`
+			SampledSnapshotAt     json.RawMessage `json:"sampled_snapshot_at"`
 			RequestAuthentication json.RawMessage `json:"request_authentication"`
 			Usage                 *struct {
 				Windows []struct {
@@ -91,6 +93,9 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			return quotaSnapshot{}, errRead
 		}
 		if len(account.RequestAuthentication) > 0 && decoded.RequestAuthentication != quotaRequestAuthRejected {
+			return quotaSnapshot{}, errRead
+		}
+		if len(account.SampledSnapshotAt) > 0 && !decoded.validRetainedSample(v.Phase, v.ObservedAt) {
 			return quotaSnapshot{}, errRead
 		}
 		if account.Usage != nil {
@@ -161,6 +166,17 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 	return v, nil
 }
 
+func (a quotaAccount) validRetainedSample(phase string, observedAt time.Time) bool {
+	at := a.SampledSnapshotAt
+	if at.IsZero() || at.After(observedAt) || phase != "complete" || a.State != "sampled" ||
+		a.RequestAuthentication != "" || a.Usage == nil || a.Usage.Source != "cache" {
+		return false
+	}
+	o := a.Usage.Observation
+	return o != nil && o.Delivery == "remote_response" && o.TimeBasis == "client_response" &&
+		!o.At.IsZero() && !o.At.After(at)
+}
+
 func validQuotaWindow(w Window) bool {
 	if math.IsNaN(w.Used) || math.IsInf(w.Used, 0) || w.Used < 0 || w.Used > 100 || w.Minutes < 0 {
 		return false
@@ -227,7 +243,7 @@ func (s quotaSnapshot) validLocalOnly() bool {
 		return false
 	}
 	for _, row := range s.Accounts {
-		if len(row.Forecasts) > 0 || row.Credential != "" || !row.ReloginBy.IsZero() || row.RequestAuthentication != "" {
+		if len(row.Forecasts) > 0 || !row.SampledSnapshotAt.IsZero() || row.Credential != "" || !row.ReloginBy.IsZero() || row.RequestAuthentication != "" {
 			return false
 		}
 		if row.Usage == nil {
@@ -269,14 +285,19 @@ func (c *Collector) SetEnabled(enabled bool) uint64 {
 	return c.generation
 }
 
-func (c *Collector) requestRefresh(generation uint64) bool {
+func (c *Collector) refreshWatch(generation uint64) runner.RefreshableWatch {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || !c.enabled || !c.localOnly || generation != c.generation {
-		return false
+	if c.closed || !c.enabled || generation != c.generation {
+		return nil
 	}
-	p, ok := c.process.(runner.RefreshableWatch)
-	return ok && p.RequestRefresh()
+	p, _ := c.process.(runner.RefreshableWatch)
+	return p
+}
+
+func (c *Collector) requestRefresh(generation uint64) bool {
+	p := c.refreshWatch(generation)
+	return p != nil && p.RequestRefresh()
 }
 
 func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
@@ -306,7 +327,13 @@ func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 	}
 	c.process = p
 	c.mu.Unlock()
-	go func() {
+	go c.consume(generation, p, emit)
+}
+
+func (c *Collector) consume(generation uint64, p runner.WatchProcess, emit func(CollectionEvent)) {
+	_, canRetryLegacy := p.(runner.RefreshableWatch)
+	canRetryLegacy = canRetryLegacy && !c.localOnly
+	for {
 		invalid := false
 		for raw := range p.Lines() {
 			snapshot, err := decodeQuota(raw)
@@ -318,8 +345,26 @@ func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 			emit(CollectionEvent{Generation: generation, Snapshot: &snapshot})
 		}
 		result := p.Wait()
+		if !invalid && canRetryLegacy && result.UsageErrorBeforeOutput {
+			canRetryLegacy = false
+			c.mu.Lock()
+			if c.closed || !c.enabled || c.generation != generation || c.process != p {
+				c.mu.Unlock()
+				return
+			}
+			legacy, err := runner.StartLegacyOverviewWatch(c.binary)
+			if err == nil {
+				c.process = legacy
+			}
+			c.mu.Unlock()
+			if err == nil {
+				p = legacy
+				continue
+			}
+		}
 		emit(CollectionEvent{Generation: generation, Unavailable: true, Warning: result.Warning || invalid})
-	}()
+		return
+	}
 }
 
 func (c *Collector) WaitStopped() {

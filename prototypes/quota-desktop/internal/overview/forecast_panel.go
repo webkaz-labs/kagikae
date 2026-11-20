@@ -49,7 +49,7 @@ func (a *App) limitEvents(now time.Time) []limitEvent {
 		if !eligible {
 			continue
 		}
-		currentUsage := !a.readingStale(row, now) && !row.Usage.ObservedAt.IsZero() && !row.Usage.ObservedAt.After(now)
+		currentUsage := a.currentOutlookUsage(row, now)
 		for _, w := range currentWindows(row, now) {
 			var eta time.Duration
 			if !localOnly {
@@ -81,6 +81,11 @@ func (a *App) limitEvents(now time.Time) []limitEvent {
 		return cmp.Or(cmp.Compare(x.account, y.account), cmp.Compare(x.window.Minutes, y.window.Minutes), cmp.Compare(x.window.ID, y.window.ID))
 	})
 	return events
+}
+
+func (a *App) currentOutlookUsage(row Account, now time.Time) bool {
+	return row.Usage != nil && !row.Usage.ObservedAt.IsZero() &&
+		!row.Usage.ObservedAt.After(now) && !a.readingStale(row, now)
 }
 
 func (a *App) toggleForecast() {
@@ -201,7 +206,12 @@ func (a *App) forecastEmptyState(now time.Time) string {
 		return "forecastDemoEmpty"
 	}
 	if a.localQuotaOnly() {
-		return "forecastLocalEmpty"
+		for _, row := range rows {
+			if row.Usage.hasLocalQuotaProvenance() && a.currentOutlookUsage(row, now) && len(currentWindows(row, now)) > 0 {
+				return "forecastLocalEmpty"
+			}
+		}
+		return "forecastLocalNoCurrent"
 	}
 	for _, row := range rows {
 		if a.currentForecastSample(row, now) {

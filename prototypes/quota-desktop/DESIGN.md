@@ -74,9 +74,10 @@ Acceptance checks:
   Back or Escape restores the event if the same period remains visible, or the
   clock control when it does not. An account or live source that disappears
   returns to the outlook without substituting another detail.
-  Empty outlooks distinguish no matching accounts, synthetic demo data, local-only
-  mode, no recent collection response, and a current response with no reached
-  limits or estimates.
+  Empty outlooks distinguish no matching accounts, synthetic demo data, no
+  recent collection response, and a current response with no reached limits or
+  estimates. In local-only mode, distinguish an absence of current readings
+  from an absence of recorded limits with a known reset time.
   Reuse the account list's no-match wording. Pending, loading and failed states
   keep their existing status messages without a second empty-state explanation.
 - Account rows include compact meters for every available window, with its

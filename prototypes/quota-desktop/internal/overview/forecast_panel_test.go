@@ -119,7 +119,7 @@ func TestOutlookShowsResetDateAndReturnsToClockAfterExpiry(t *testing.T) {
 		localOnly                   bool
 	}{
 		{name: "provider response", availability: "forecastEmpty", reached: "100%"},
-		{name: "local record", availability: "forecastLocalEmpty", reached: "記録 100%", localOnly: true},
+		{name: "local record", availability: "forecastLocalNoCurrent", reached: "記録 100%", localOnly: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			testOutlookResetDate(t, tc.localOnly, tc.availability, tc.reached)
@@ -171,6 +171,43 @@ func testOutlookResetDate(t *testing.T, localOnly bool, availability, reached st
 	tt.Key(0, ui.KeyEscape)
 	if !tt.Focused(clock) || !tt.HasText(a.text(availability)) || tt.HasText(value) {
 		t.Fatal("expired reset remained or focus was lost")
+	}
+}
+
+func TestLocalOutlookDistinguishesMissingReadingsFromNoKnownReset(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		age  time.Duration
+		used float64
+		want string
+	}{
+		{"missing reading", 0, 0, "端末内に現在の利用枠の記録がありません。"},
+		{"stale reading", 10 * time.Minute, 30, "端末内に現在の利用枠の記録がありません。"},
+		{"below limit", time.Minute, 30, "リセット時刻が分かる上限到達の記録はありません。"},
+		{"at limit with unknown reset", time.Minute, 100, "リセット時刻が分かる上限到達の記録はありません。"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.Japanese, a.live = true, true
+			a.Collector = &Collector{localOnly: true}
+			a.collectionState = "collecting"
+			row := Account{Tool: "claude", Name: "main", QuotaState: "unavailable"}
+			if tc.age > 0 {
+				row.Usage = &Reading{
+					Source: "local", ObservedAt: testNow.Add(-tc.age),
+					Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
+					Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: tc.used}},
+				}
+			}
+			a.Accounts = []Account{row}
+			tt := ui.NewTester(a.View, 360, 500)
+			if err := tt.Click(a.text("forecastOverview")); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.HasText(tc.want) {
+				t.Fatalf("expected %q in local outlook: %v", tc.want, tt.Texts())
+			}
+		})
 	}
 }
 

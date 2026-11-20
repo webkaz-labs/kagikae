@@ -479,6 +479,57 @@ func TestQuotaEstimateAgesFromResponse(t *testing.T) {
 	}
 }
 
+func TestOverviewRedrawsWhenForecastExpires(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		age     time.Duration
+		seconds int64
+		outlook bool
+	}{
+		{"elapsed estimate in overview", 10 * time.Second, 30, false},
+		{"stale response in outlook", 14*time.Minute + 40*time.Second, 3600, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snapshot, err := decodeQuota(quotaFixture(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot.Accounts[0].Forecasts[0].SecondsToLimit = &tc.seconds
+			a := testApp()
+			a.applyQuota(snapshot)
+			a.collectionState = "collecting"
+			a.forecastOpen = tc.outlook
+			initial := snapshot.ObservedAt.Add(tc.age)
+			var tt *ui.Tester
+			var start time.Time
+			a.Now = func() time.Time {
+				if tt == nil {
+					return initial
+				}
+				return initial.Add(tt.Now().Sub(start))
+			}
+			tt = ui.NewTester(a.View, 450, 500)
+			start = tt.Now()
+			row := a.Accounts[0]
+			text := a.numericForecast(row, row.Usage.Windows[0], initial)
+			if text == "" || !tt.HasText(text) {
+				t.Fatalf("expected an initial visible forecast: %v", tt.Texts())
+			}
+			tt.Advance(19 * time.Second)
+			if !tt.HasText(text) {
+				t.Fatal("forecast disappeared before its deadline")
+			}
+			tt.Advance(time.Second)
+			if tt.HasText(text) {
+				t.Fatal("forecast remained visible at its deadline without input")
+			}
+			if !a.Accounts[0].Usage.Observation.At.Equal(snapshot.ObservedAt) {
+				t.Fatal("a redraw must preserve the original response time")
+			}
+		})
+	}
+}
+
 func TestForecastSyntheticViews(t *testing.T) {
 	snapshot, err := decodeQuota(quotaAuthFixture(t, `,"credential":"expiring","relogin_by":"2026-11-18T00:00:00Z"`))
 	if err != nil {

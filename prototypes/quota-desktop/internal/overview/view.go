@@ -32,7 +32,7 @@ func (a *App) View(c *ui.Context) {
 	if c.WindowHidden() {
 		a.HideOverview()
 	} else {
-		c.After(time.Minute)
+		c.After(a.overviewFrameDelay(now))
 	}
 	lang, font := "en", ""
 	if a.Japanese {

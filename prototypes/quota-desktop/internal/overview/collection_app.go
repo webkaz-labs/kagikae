@@ -203,15 +203,36 @@ func (a *App) quotaStopped() bool {
 	return a.Collector != nil && a.collectionState != "collecting" && a.live
 }
 
+const forecastFreshness = 15 * time.Minute
+
 func (a *App) currentForecastSample(row Account, now time.Time) bool {
 	if !a.live || a.loading || a.failed || a.collectionState != "collecting" || row.QuotaState != "sampled" || row.Usage == nil || row.Usage.Observation == nil {
 		return false
 	}
 	o := row.Usage.Observation
-	if o.Delivery != "remote_response" || o.TimeBasis != "client_response" || o.At.IsZero() || now.Before(o.At) || now.Sub(o.At) >= 15*time.Minute || row.QuotaObservedAt.IsZero() || o.At.After(row.QuotaObservedAt) || now.Before(row.QuotaObservedAt) || now.Sub(row.QuotaObservedAt) >= 15*time.Minute {
+	if o.Delivery != "remote_response" || o.TimeBasis != "client_response" || o.At.IsZero() || now.Before(o.At) || now.Sub(o.At) >= forecastFreshness || row.QuotaObservedAt.IsZero() || o.At.After(row.QuotaObservedAt) || now.Before(row.QuotaObservedAt) || now.Sub(row.QuotaObservedAt) >= forecastFreshness {
 		return false
 	}
 	return true
+}
+
+func (a *App) overviewFrameDelay(now time.Time) time.Duration {
+	delay := time.Minute
+	if a.quickSwitchOpen {
+		return delay
+	}
+	for _, row := range a.Accounts {
+		if !a.currentForecastSample(row, now) {
+			continue
+		}
+		freshFor := forecastFreshness - now.Sub(row.Usage.Observation.At)
+		for _, w := range row.Usage.Windows {
+			if eta := a.remainingForecast(row, w, now); eta > 0 {
+				delay = min(delay, freshFor, eta)
+			}
+		}
+	}
+	return delay
 }
 
 // remainingForecast only ages the CLI's conditional ETA; it never derives pace

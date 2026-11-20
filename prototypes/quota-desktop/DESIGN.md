@@ -60,8 +60,10 @@ Acceptance checks:
   unknown reset. Follow them with eligible conditional estimates from the
   account rows in time order. When both appear, a compact action beside the
   heading shows the shortest estimate and its window. Activate it to scroll
-  and focus the corresponding event. In local-only mode, show recorded 100% windows
-  with a known future reset and a recent, attributable local or cached reading.
+  and focus the corresponding event. If focus is on an estimate or its shortcut
+  when it disappears, focus returns to the clock control. In local-only mode,
+  show recorded 100% windows with a known future reset and a recent, attributable
+  local or cached reading.
   Show the countdown and the local date, weekday and time.
   Returning to the account list preserves its selection and
   scroll. Opening the outlook needs no read or history access.

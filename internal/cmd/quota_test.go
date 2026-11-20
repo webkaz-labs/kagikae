@@ -289,6 +289,49 @@ func TestQuotaCollectorFailedBackoffAndMissingCredential(t *testing.T) {
 	}
 }
 
+func TestQuotaCollectorWarmsUpAfterLongResponseGap(t *testing.T) {
+	app := testApp(t, nil)
+	start := app.Now()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		elapsed := clock.Sub(start)
+		status, body := http.StatusServiceUnavailable, "unavailable"
+		if elapsed < 20*time.Minute || elapsed >= 40*time.Minute {
+			status = http.StatusOK
+			body = quotaResponse(constants.ToolClaude, 10+elapsed.Minutes(), start.Add(5*time.Hour), false)
+		}
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	for i := range 7 {
+		clock = start.Add(time.Duration(i) * 10 * time.Minute)
+		report, samples, err := collector.tick(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := report.Accounts[0]
+		if i == 2 || i == 3 {
+			if row.State != constants.QuotaRequestFailed || len(samples) != 0 {
+				t.Fatalf("tick %d: failed response supplied a sample: %+v", i, row)
+			}
+			continue
+		}
+		if row.State != constants.QuotaSampled || len(samples) != 1 || len(row.Forecasts) != 1 {
+			t.Fatalf("tick %d: expected one successful observation: %+v", i, row)
+		}
+		f := row.Forecasts[0]
+		if i < 6 {
+			if f.State != constants.ForecastInsufficientHistory || f.SecondsToLimit != nil {
+				t.Fatalf("tick %d: forecast crossed the response gap: %+v", i, f)
+			}
+		} else if f.State != constants.ForecastNumeric || f.SecondsToLimit == nil || *f.SecondsToLimit != 1800 {
+			t.Fatalf("forecast did not recover with consecutive observations: %+v", f)
+		}
+	}
+}
+
 func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 	app := testApp(t, nil)
 	quotaTestAccount(t, app, constants.ToolClaude, "main", "")

@@ -371,7 +371,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 			case w.UsedPercent < prev.Window.UsedPercent:
 				state = constants.ForecastUnstable
 			}
-			if state != "" {
+			if state != "" || view.ResponseAt.Sub(prev.At) > quotaForecastMaxGap {
 				buffer = nil
 			}
 		}

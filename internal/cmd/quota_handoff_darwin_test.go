@@ -2,19 +2,18 @@ package cmd
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -23,64 +22,18 @@ func TestQuotaHandoffProcess(t *testing.T) {
 	if action == "" {
 		return
 	}
-	home := os.Getenv("KAE_TEST_QUOTA_HANDOFF_HOME")
-	app := testApp(t, nil)
-	app.Env.Home = home
-	app.Paths = paths.Resolve(app.Env.Getenv, home)
-	app.ConfigPath = app.Paths.ConfigFile()
-	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		t.Fatal("unexpected provider call")
-		return nil, nil
-	})}
 	if target, ok := strings.CutPrefix(action, "switch-"); ok {
-		opts := commonOpts{Format: formatJSON, NoRestart: true}
-		code, _ := captureStdout(t, func() int { return runSwitch(t.Context(), app, opts, constants.ToolCodex, target) })
-		if target == "missing" {
-			if code == 0 {
-				t.Fatal("uncaptured target unexpectedly switched")
-			}
-		} else if code != 0 {
-			t.Fatalf("switch exit %d", code)
-		}
-		return
+		os.Exit(CmdUse(t.Context(), []string{"-s", "--json", "--no-restart", "codex", target}))
 	}
-	app.quotaHandoff = readQuotaHandoff()
-	var report quotaSnapshot
-	var err error
 	switch action {
 	case "watch":
-		c := newQuotaCollector(app)
-		c.owners = new(sharedUsageOwners)
-		var samples []quotaHistorySample
-		report, samples, err = c.tickWithUsage(t.Context(), true, nil)
-		if len(samples) != 0 {
-			t.Fatal("passive reading produced a sample")
-		}
+		os.Exit(CmdQuota(t.Context(), []string{"watch", "--include-local-usage", "--json", "--refresh-stdin"}))
 	case "local":
-		report, err = app.localQuotaSnapshot(t.Context(), new(sharedUsageOwners))
+		os.Exit(CmdQuota(t.Context(), []string{"watch", "--local-only", "--json", "--refresh-stdin"}))
 	case "fallback":
-		_, captured, stateReport, err := app.quotaInventory(t.Context(), app.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		loaded, _ := loadUsageCache(app.Paths.UsageCacheFile())
-		rows := app.cachedAccountUsages(t.Context(), captured, stateReport, app.Now(), &loaded, &sharedUsageOwners{matchRecords: true})
-		for _, name := range []string{"main", "side", "alt"} {
-			if view, ok := rows[toolAccount{constants.ToolCodex, name}]; ok {
-				fmt.Printf("row %s source=%s\n", name, view.Source)
-			}
-		}
-		return
+		os.Exit(CmdLs(t.Context(), []string{"account", "--cached-only", "--json"}))
 	default:
 		t.Fatalf("unexpected synthetic action %q", action)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range report.Accounts {
-		if row.Usage != nil {
-			fmt.Printf("row %s source=%s\n", row.Account, row.Usage.Source)
-		}
 	}
 }
 
@@ -119,14 +72,27 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			chdirTemp(t)
 			app := testApp(t, nil)
-			_, st := seedVetoCodex(t, app, vetoMainID, vetoMainID)
+			captured, st := seedVetoCodex(t, app, vetoMainID, vetoMainID)
+			now := time.Now().UTC()
+			app.Now = func() time.Time { return now }
+			for _, acc := range captured {
+				acc.CapturedAt = now.Add(-time.Hour)
+				if err := account.Save(app.Paths.AccountDir(acc.Tool, acc.Name), acc); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n")
 			st.Active[constants.ToolCodex] = "main"
 			if err := state.Save(app.Paths.StateFile(), st); err != nil {
 				t.Fatal(err)
 			}
 			writeFile(t, filepath.Join(sharedCodexHome(app), "auth.json"), codexChatGPTAuth(vetoMainID, "codex-main-token"))
 			path := writeRollout(t, sharedCodexHome(app), vetoMainID)
-			modified := app.Now().Add(-2 * time.Minute)
+			future := strconv.FormatInt(now.Add(5*time.Hour).Unix(), 10)
+			weekly := strconv.FormatInt(now.Add(7*24*time.Hour).Unix(), 10)
+			rollout := strings.ReplaceAll(readFile(t, path), "1800000000", future)
+			writeFile(t, path, strings.ReplaceAll(rollout, "1800003600", weekly))
+			modified := now.Add(-3 * time.Minute)
 			if err := os.Chtimes(path, modified, modified); err != nil {
 				t.Fatal(err)
 			}
@@ -141,7 +107,14 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
 				cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestQuotaHandoffProcess$")
-				cmd.Env = append(os.Environ(), "KAE_TEST_QUOTA_HANDOFF_ACTION="+action, "KAE_TEST_QUOTA_HANDOFF_HOME="+app.Env.Home, quotaHandoffEnv+"=1", "GORACE=atexit_sleep_ms=0")
+				cmd.Env = []string{
+					"HOME=" + app.Env.Home, "PATH=/usr/bin:/bin",
+					"XDG_CONFIG_HOME=" + filepath.Dir(app.Paths.ConfigDir),
+					"XDG_DATA_HOME=" + filepath.Dir(app.Paths.DataDir),
+					"XDG_STATE_HOME=" + filepath.Dir(app.Paths.StateDir),
+					"KAE_TEST_QUOTA_HANDOFF_ACTION=" + action, quotaHandoffEnv + "=1", "GORACE=atexit_sleep_ms=0",
+				}
+				cmd.Stdin = strings.NewReader("")
 				cmd.ExtraFiles = []*os.File{inputR}
 				var receipt []byte
 				var pipeRead chan error
@@ -175,7 +148,7 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 				if outputW != nil {
 					_ = outputW.Close()
 				}
-				if err := cmd.Wait(); err != nil {
+				if err := cmd.Wait(); (err != nil) != (action == "switch-missing") {
 					t.Fatalf("%s: %v\n%s", action, err, combined.String())
 				}
 				if err := <-inDone; err != nil {
@@ -211,6 +184,9 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 				cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
 				app.localAccountUsages(t.Context(), captured, current, app.Now(), &cache, nil)
 				saveUsageCache(app.Paths.UsageCacheFile(), cache)
+				tc.change(t, path, modified.Add(time.Minute))
+				// The legacy replay now refers to the intervening version.
+				checkHandoffCommand(t, launch, "fallback", receipt, "main")
 			}
 			if tc.repeat {
 				accs, err := account.List(app.Paths.AccountsDir())
@@ -235,22 +211,51 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 				if len(failed) != 0 {
 					t.Fatal("unsuccessful switch wrote a private receipt")
 				}
-				_, continued := launch("switch-alt", receipt, true)
+				_, reapplied := launch("switch-side", receipt, true)
+				if len(reapplied) < 64 {
+					t.Fatal("reapplying the selected account lost the receipt")
+				}
+				_, continued := launch("switch-alt", reapplied, true)
 				if len(continued) < 64 {
 					t.Fatal("second successful switch dropped the receipt")
 				}
 				receipt = continued
 			}
 			for _, action := range []string{"fallback", "local", "watch"} {
-				raw, _ := launch(action, receipt, false)
-				t.Logf("%s: %s", action, strings.TrimSpace(string(raw)))
-				if !strings.Contains(string(raw), "row "+tc.wantOwner+" source=local") {
-					t.Errorf("expected local owner %s from %s", tc.wantOwner, action)
-				}
-				if tc.wantOwner == "main" && (strings.Contains(string(raw), "row side source=") || strings.Contains(string(raw), "row alt source=")) {
-					t.Errorf("wrong account had duplicate usage from %s", action)
-				}
+				checkHandoffCommand(t, launch, action, receipt, tc.wantOwner)
 			}
 		})
+	}
+}
+
+func checkHandoffCommand(t *testing.T, launch func(string, []byte, bool) ([]byte, []byte), action string, receipt []byte, owner string) {
+	t.Helper()
+	raw, _ := launch(action, receipt, false)
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	reports := 0
+	for dec.More() {
+		var report quotaSnapshot
+		if err := dec.Decode(&report); err != nil {
+			t.Fatalf("%s report: %v; %s", action, err, raw)
+		}
+		reports++
+		localOwner := ""
+		for _, row := range report.Accounts {
+			if row.Usage != nil && row.Usage.Source == constants.UsageSourceLocal {
+				localOwner = row.Account
+			}
+			if len(row.Forecasts) > 0 {
+				t.Errorf("%s: handoff supplied a forecast", action)
+			}
+			if owner == "main" && row.Account != "main" && row.Usage != nil {
+				t.Errorf("%s %s: duplicate usage on %s", action, report.Phase, row.Account)
+			}
+		}
+		if localOwner != owner {
+			t.Errorf("%s %s: local owner %q, want %q", action, report.Phase, localOwner, owner)
+		}
+	}
+	if reports == 0 {
+		t.Fatalf("%s emitted no reports", action)
 	}
 }

@@ -127,7 +127,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	fallback := map[toolAccount]usageView{}
 	if includeLocalUsage {
 		report.Phase = constants.QuotaPhaseComplete
-		if c.owners == nil {
+		if c.owners == nil && len(c.app.quotaHandoff) == 0 {
 			fallback = c.app.cachedAccountUsages(ctx, captured, st, now, &cache, nil)
 		} else {
 			displayCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}

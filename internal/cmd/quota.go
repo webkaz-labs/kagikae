@@ -114,10 +114,8 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		ticks = timer.C
 	}
 	var project func() (quotaSnapshot, error)
-	if refresh != nil || (includeLocalUsage && len(app.quotaHandoff) > 0) {
-		collector.owners = new(sharedUsageOwners)
-	}
 	if refresh != nil {
+		collector.owners = new(sharedUsageOwners)
 		collector.retained = map[toolAccount]quotaSampledRow{}
 		project = func() (quotaSnapshot, error) {
 			return app.projectQuotaSnapshot(ctx, collector.owners, collector)

@@ -31,6 +31,7 @@ type quotaHandoffReceipt struct {
 	CapturedAt time.Time `json:"captured_at"`
 	File       string    `json:"file"`
 	Version    int64     `json:"version"`
+	Start      int64     `json:"start"`
 	Record     string    `json:"record"`
 	Expires    time.Time `json:"expires"`
 }
@@ -64,7 +65,8 @@ func quotaPathDigest(path string) string {
 }
 
 func (r quotaHandoffReceipt) valid(now time.Time, captured []account.Account) bool {
-	return len(r.Record) == sha256.Size*2 && len(r.File) == sha256.Size*2 &&
+	return !r.CapturedAt.IsZero() && r.Start <= r.Version &&
+		len(r.Record) == sha256.Size*2 && len(r.File) == sha256.Size*2 &&
 		r.Expires.After(now) && r.Expires.Sub(now) <= usageReadingTTL &&
 		slices.ContainsFunc(captured, func(a account.Account) bool {
 			return a.Tool == constants.ToolCodex && a.Name == r.Account && a.CapturedAt.Equal(r.CapturedAt)
@@ -81,7 +83,7 @@ func (r quotaHandoffReceipt) previousOwner(reading usagelimit.Reading) sharedUsa
 	}
 	return sharedUsageOwner{
 		file: reading.Path, account: r.Account, modTime: time.Unix(0, r.Version),
-		record: reading.Record, windows: usagelimit.Normalize(reading.Windows),
+		record: reading.Record, windows: usagelimit.Normalize(reading.Windows), handoffStart: time.Unix(0, r.Start),
 	}
 }
 
@@ -98,14 +100,20 @@ func (app *App) rememberQuotaHandoff(ctx context.Context, captured []account.Acc
 	if !previous.valid(now, captured) {
 		previous = quotaHandoffReceipt{}
 	}
-	owner := home.accountForReading(reading, previous.previousOwner(reading), cache)
+	priorOwner := previous.previousOwner(reading)
+	owner := home.accountForReading(reading, priorOwner, cache)
 	tool := constants.ToolCodex
 	index := slices.IndexFunc(captured, func(a account.Account) bool { return a.Tool == tool && a.Name == owner })
-	if index < 0 || keys.vetoes(ctx, ad, toolAccount{tool, owner}, creator) {
+	if index < 0 || captured[index].CapturedAt.IsZero() || keys.vetoes(ctx, ad, toolAccount{tool, owner}, creator) {
 		return
+	}
+	version := reading.ModTime.UnixNano()
+	start := version
+	if priorOwner.account != "" {
+		start = min(start, previous.Start)
 	}
 	app.nextQuotaHandoff[homeID] = quotaHandoffReceipt{
 		Account: owner, CapturedAt: captured[index].CapturedAt, File: quotaPathDigest(reading.Path),
-		Version: reading.ModTime.UnixNano(), Record: record, Expires: now.Add(usageReadingTTL),
+		Version: version, Start: start, Record: record, Expires: now.Add(usageReadingTTL),
 	}
 }

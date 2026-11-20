@@ -263,6 +263,7 @@ type sharedUsageOwner struct {
 	record             *usagelimit.LocalRecord
 	windows            []usagelimit.Window
 	excluded           map[sharedUsageCopy][]usagelimit.Window
+	handoffStart       time.Time
 	ambiguousVersion   bool
 	ignoreCacheVersion bool
 }
@@ -305,8 +306,13 @@ func (owner sharedUsageOwner) excludeCachedCopies(cache *usageCache, tool string
 		oldWindows, knownCopy := owner.excluded[copy]
 		excluded := knownCopy && sameUsageWindows(oldWindows, entry.Windows)
 		if entry.Account != owner.account && entry.SourcePath == owner.file && sameUsageWindows(owner.windows, entry.Windows) {
+			// The disk cache has no record identity. While the exact handed-off
+			// line still matches, copies between the observed versions are
+			// ambiguous. Hide them from this projection and keep them on disk.
+			inHandoff := !owner.handoffStart.IsZero() &&
+				entry.ModTimeUnix >= owner.handoffStart.UnixNano() && entry.ModTimeUnix <= currentTime
 			excluded = excluded || (!owner.ambiguousVersion && entry.ModTimeUnix == priorTime) ||
-				(retained && !ambiguousCurrent && entry.ModTimeUnix == currentTime)
+				(retained && !ambiguousCurrent && (entry.ModTimeUnix == currentTime || inHandoff))
 		}
 		if excluded {
 			if remaining == nil {
@@ -398,6 +404,9 @@ func (p *localUsageProjection) assign(ctx context.Context, keys *credentialKeys,
 			next.record, next.excluded = reading.Record, previous.excluded
 			next.windows = usagelimit.Normalize(reading.Windows)
 			next.ambiguousVersion = previous.sameVersion(reading) && previous.ambiguousVersion
+			if previous.retains(reading) {
+				next.handoffStart = previous.handoffStart
+			}
 		}
 		p.nextOwners[sharedHome] = next
 	}
@@ -540,7 +549,9 @@ func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets 
 	changed := false
 	for tool, candidates := range app.usageHomes(captured, st) {
 		outgoing := st.Active[tool]
-		if outgoing == "" || outgoing == targets[tool] {
+		handoff := tool == constants.ToolCodex && app.nextQuotaHandoff != nil
+		sameTarget := outgoing == targets[tool]
+		if outgoing == "" || (sameTarget && !handoff) {
 			continue
 		}
 		ad, reader, ok := localUsageReader(tool)
@@ -551,7 +562,6 @@ func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets 
 			if home.pathOwned || home.account != outgoing {
 				continue
 			}
-			handoff := tool == constants.ToolCodex && app.nextQuotaHandoff != nil
 			needsReading := func(reading usagelimit.Reading) bool {
 				_, seen := cache.bySource(reading.Path, reading.ModTime)
 				return !seen
@@ -565,7 +575,7 @@ func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets 
 			if handoff {
 				app.rememberQuotaHandoff(ctx, captured, keys, ad, home, reading, creator, &cache)
 			}
-			if !writable || !needsReading(reading) {
+			if sameTarget || !writable || !needsReading(reading) {
 				continue
 			}
 			key := toolAccount{tool, outgoing}

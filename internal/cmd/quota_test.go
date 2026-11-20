@@ -1327,20 +1327,26 @@ func TestQuotaProviderWatchKeepsCodexDisplayAndCacheAssignments(t *testing.T) {
 	}
 	const history = "history stays untouched on refresh"
 	writeFile(t, app.quotaHistoryFile(), history)
-	refresh := func() {
+	refresh := func(active string) {
 		t.Helper()
 		cache := readFile(t, app.Paths.UsageCacheFile())
 		report, err := app.projectQuotaSnapshot(t.Context(), collector.owners, collector)
 		if err != nil {
 			t.Fatal(err)
 		}
-		checkDisplay(report, "side")
+		checkDisplay(report, active)
 		if readFile(t, app.Paths.UsageCacheFile()) != cache || readFile(t, app.quotaHistoryFile()) != history {
 			t.Fatal("refresh changed the cache or history")
 		}
 	}
-	refresh()
-	tick("side", nil)
+	refresh("side")
+	// The refresh advances the cache's legacy owner for this file version.
+	// The scheduled tick must retain that owner even after selection changes again.
+	st.Active[constants.ToolCodex] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	tick("main", nil)
 	cache, readable := loadUsageCache(app.Paths.UsageCacheFile())
 	if !readable {
 		t.Fatal("provider watch wrote an unreadable usage cache")
@@ -1349,7 +1355,7 @@ func TestQuotaProviderWatchKeepsCodexDisplayAndCacheAssignments(t *testing.T) {
 	if !ok || entry.SourcePath != path || entry.ModTimeUnix != appended.UnixNano() {
 		t.Fatal("provider watch did not preserve its existing local cache assignment")
 	}
-	refresh()
+	refresh("main")
 }
 
 func TestQuotaProjectionScopeBreakPreventsHistoryReseed(t *testing.T) {

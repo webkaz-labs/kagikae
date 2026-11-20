@@ -322,7 +322,7 @@ func TestLocalQuotaWatchKeepsCodexRecordOwnerAcrossUnrelatedAppend(t *testing.T)
 			})}
 
 			var owners sharedUsageOwners
-			check := func(active, owner, cachedOwner string, at time.Time) {
+			check := func(active, owner, cachedOwner string, at time.Time) quotaSnapshot {
 				t.Helper()
 				report, err := app.localQuotaSnapshot(t.Context(), &owners)
 				if err != nil {
@@ -356,6 +356,7 @@ func TestLocalQuotaWatchKeepsCodexRecordOwnerAcrossUnrelatedAppend(t *testing.T)
 						t.Errorf("poll at %s: unexpected local usage for %s: %+v", at.Format(time.RFC3339), owner, row.Usage)
 					}
 				}
+				return report
 			}
 			check("main", "main", "", first)
 			selectAccount("side")
@@ -390,7 +391,12 @@ func TestLocalQuotaWatchKeepsCodexRecordOwnerAcrossUnrelatedAppend(t *testing.T)
 			if err := os.Rename(rollout, hiddenFile); err != nil {
 				t.Fatal(err)
 			}
-			check("side", "", "side", second)
+			replay := check("side", "", "side", second)
+			for _, row := range replay.Accounts {
+				if row.Account == "side" && row.Usage != nil && usagelimit.Format(row.Usage.Windows) != "5h 65% · 7d 7%" {
+					t.Errorf("updated cached windows = %+v", row.Usage.Windows)
+				}
+			}
 			if err := os.Rename(hiddenFile, rollout); err != nil {
 				t.Fatal(err)
 			}

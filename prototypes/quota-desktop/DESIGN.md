@@ -90,9 +90,9 @@ Acceptance checks:
   100%, while selection and focus retain the desktop accent. High contrast uses
   the platform foreground.
   Stale readings have neutral meters and an explicit inline label; a remembered 100% value says Previous rather than asserting a current limit.
-  A missing reading has an empty neutral placeholder
-  labelled unknown, never a fabricated zero. Meters do not animate or request
-  extra refreshes.
+  A missing reading uses a neutral text label and is announced as unknown in
+  the account row. A measured zero has its period, percentage and meter.
+  Meters do not animate or request extra refreshes.
 - Account selection survives refresh when the account remains visible. Changing
   the tool filter or the account-name search picks the first visible account if
   needed. The search opens on demand and narrows the active tool filter locally

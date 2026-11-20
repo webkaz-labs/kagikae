@@ -486,6 +486,13 @@ original file's last quota ordinal, 38. The fork and revert rollouts contained
 no inherited quota records in this trial. After shutdown, an unrelated fixture
 append advanced the file's modification time with no change to the quota rows.
 
+In the same paginated revert fixture, the new filename carried a distinct
+rollout ID and the session metadata kept its original thread ID. Its
+`history_base` named the original rollout and the exclusive byte position
+recorded after the second turn. The pinned
+[HistoryPosition definition](https://github.com/openai/codex/blob/35145aba212e923f987ccefaf9086ceba31e3b7c/codex-rs/protocol/src/protocol.rs#L3491-L3504)
+describes the referenced rollout as an immutable prefix.
+
 The fixture received seven loopback model requests. Its separate proxy refused
 three requests. Real subscribed account and workspace attribution remains
 unverified.

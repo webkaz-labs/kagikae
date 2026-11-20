@@ -218,6 +218,9 @@ identical records and a moving tail boundary. The same-file rewrite fixture
 shows that a match at one retained line can survive a rewrite of earlier bytes.
 Verify the writer's lifecycle or a source-supplied generation signal across
 polls before treating that match as continuity evidence.
+The paginated revert trial supplies a separate rollout ID and a source-named
+prefix. Verify selection and append behavior for warm and cold resume before
+using that lineage in the collector.
 
 Saved-credential expiry visibility during collection follows the existing offline
 classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently

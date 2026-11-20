@@ -255,6 +255,7 @@ func TestQuotaWatchClockRollbackDoesNotSeedFromPrunedHistory(t *testing.T) {
 }
 
 func TestQuotaWatchSchedulesFromActualRequests(t *testing.T) {
+	const responseDelay = 75 * time.Millisecond
 	for _, tc := range []struct {
 		name     string
 		accounts []string
@@ -277,7 +278,7 @@ func TestQuotaWatchSchedulesFromActualRequests(t *testing.T) {
 						_, name, _ := strings.Cut(req.Header.Get("Authorization"), quotaTokenCanary+"-")
 						starts[name] = append(starts[name], time.Now())
 						if name == "main" && (len(tc.accounts) == 1 || len(starts[name]) == 1) {
-							time.Sleep(75 * time.Millisecond)
+							time.Sleep(responseDelay)
 						}
 						body := quotaResponse(constants.ToolClaude, float64(10+len(starts[name])*10), reset, false)
 						return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
@@ -303,8 +304,12 @@ func TestQuotaWatchSchedulesFromActualRequests(t *testing.T) {
 					t.Fatalf("%s collected %d requests, want 3", name, len(times))
 				}
 				for i := 1; i < len(times); i++ {
-					if gap := times[i].Sub(times[i-1]); gap < usageReadingTTL || gap > usageReadingTTL+75*time.Millisecond {
-						t.Fatalf("%s request spacing = %v, want %v plus at most the earlier request delay", name, gap, usageReadingTTL)
+					want := usageReadingTTL
+					if len(tc.accounts) > 1 && name == "main" && i == 1 {
+						want += responseDelay
+					}
+					if gap := times[i].Sub(times[i-1]); gap != want {
+						t.Fatalf("%s request spacing = %v, want %v", name, gap, want)
 					}
 				}
 			}

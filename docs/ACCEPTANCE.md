@@ -337,6 +337,18 @@ watch child and displayed four accounts, with Claude's five-hour window and
 Codex's weekly window reached. The app and child exited after a normal quit.
 Account detail input and live-provider readings were unverified.
 
+On 2026-11-21, the quota collector built from `af82847` generated a numeric
+five-hour forecast from synthetic HTTP responses. A Japanese native normal
+window received the unmodified snapshot through its owned watch process.
+The overview showed the estimate and the outlook opened the same five-hour
+period. Expanding the prediction and response disclosure in the view
+harness showed the conditional pace and original response time.
+With the display clock advanced to the end of the forecast freshness period,
+the number and outlook item disappeared while the response time remained
+unchanged. The harness opened views through their handlers and closed the
+window and watch process. This exercises the wire and presentation with a
+fixture. Live forecast accuracy remains open.
+
 On 2026-11-21, an isolated Japanese native harness built from `595a191`
 opened both a normal window and the menu-bar flyout. It invoked the account
 detail's expiry-check handler and captured the result in each window. The

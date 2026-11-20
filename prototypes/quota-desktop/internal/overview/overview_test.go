@@ -321,6 +321,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 		old, loading, highContrast, missing bool
 		color                               string
 	}{
+		{name: "known zero", used: 0},
 		{name: "below warning", used: 79, color: "#217b5c"},
 		{name: "warning", used: 80, color: "#8b6015"},
 		{name: "at limit", used: 100, color: "#b43f4f"},
@@ -349,10 +350,10 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 				if _, ok := tt.AccessByRole(ui.RoleProgress, ""); ok {
 					t.Fatal("missing reading fabricated a numerical meter")
 				}
-				_, ok := tt.Find("claude/main Unknown usage")
 				account, _ := tt.Access("claude / main")
-				if !ok || !strings.Contains(account.Description, "Unknown usage") || !tt.HasText("No reading") {
-					t.Fatal("missing reading lacks its unknown placeholder")
+				_, hasPlaceholderBar := tt.Find("claude/main Unknown usage")
+				if hasPlaceholderBar || !strings.Contains(account.Description, "Unknown usage") || !tt.HasText("No reading") {
+					t.Fatal("missing reading must be identified without a meter")
 				}
 				before := append([]byte(nil), tt.Image().Pix...)
 				tt.Advance(100 * time.Millisecond)
@@ -398,9 +399,12 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 				tt.Frame()
 			}
 			want := ui.Hex("#000000")
+			if test.used == 0 && !tt.HasText("0%") {
+				t.Fatal("measured zero lacks a visible percentage")
+			}
 			if test.highContrast {
 				want = ui.LightTheme().WithPreferences(prefs).Text
-			} else {
+			} else if test.color != "" {
 				want = ui.Hex(test.color)
 			}
 			x, y := int(bounds.X+bounds.W*.1), int(bounds.Y+bounds.H/2)
@@ -418,7 +422,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 				if !matched {
 					t.Fatal("reached-limit value lost semantic/neutral text color")
 				}
-			} else if math.Abs(float64(got.R)-float64(want.R)) > 1 || math.Abs(float64(got.G)-float64(want.G)) > 1 || math.Abs(float64(got.B)-float64(want.B)) > 1 {
+			} else if test.used > 0 && (math.Abs(float64(got.R)-float64(want.R)) > 1 || math.Abs(float64(got.G)-float64(want.G)) > 1 || math.Abs(float64(got.B)-float64(want.B)) > 1) {
 				t.Fatalf("meter color=%v want=%v", got, want)
 			}
 			tt.ClickAt(float32(x), float32(y))

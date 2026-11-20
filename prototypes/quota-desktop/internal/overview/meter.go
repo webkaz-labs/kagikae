@@ -124,11 +124,8 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 			ui.Text(c, a.summary(row, now)).FillWidth().SingleLine().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(description).Tooltip(description)
 			return
 		}
-		ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.TextMuted).Children(func() {
-			ui.Text(c, a.text("noReading")).FontSize(t.Rem(.85))
-			ui.Box(c).FillWidth().Height(t.Space(1.5)).Radius(t.Space(.75)).Background(ui.Transparent).Border(1, t.TextMuted).
-				Role(ui.RoleImage).Label(row.key() + " " + a.text("unknown")).Description(a.text("noReadingHint")).IgnoreInput(true)
-		})
+		ui.Text(c, a.text("noReading")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted).
+			Tooltip(a.text("noReadingHint"))
 		return
 	}
 	columns := min(2, len(windows))

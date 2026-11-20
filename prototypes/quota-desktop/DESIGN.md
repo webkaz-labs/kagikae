@@ -308,6 +308,8 @@ with recent `remote_response` / `client_response` evidence, a matching future
 reset and a positive ETA before that reset. Missing or future timing, a response
 after its snapshot, cache replay, observations/snapshots at least fifteen minutes
 old, an elapsed ETA or unavailable reset continuity hide the numeric label.
+The overview shows a compact learning label in a period with fresh observations
+and insufficient history. The period cards use one column at larger text sizes.
 Account details show the CLI's unavailable reason beside its period. The
 estimate-and-response disclosure explains the same-pace condition and shows the
 recorded client response time in local time. An explicit unknown-time notice

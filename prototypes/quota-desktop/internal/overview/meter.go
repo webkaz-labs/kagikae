@@ -120,13 +120,13 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 		})
 		return
 	}
-	windowWidth := float32(90)
+	columns := min(2, len(windows))
 	if c.Preferences().TextScale > 1 {
-		windowWidth = t.Rem(9)
+		columns = 1
 	}
-	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Start).Gap(t.Space(1)).Children(func() {
+	ui.Grid(c).FillWidth().Columns(columns).AlignItems(ui.Start).Gap(t.Space(1)).Children(func() {
 		for _, w := range windows {
-			ui.Column(c).Width(windowWidth).Grow(1).Gap(t.Space(1)).Padding(t.Space(.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.Text).Children(func() {
+			ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(1)).Padding(t.Space(.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.Text).Children(func() {
 				header := ui.Row(c).FillWidth().Gap(t.Space(1))
 				if w.Used >= 100 {
 					header.Gap(t.Space(.5))
@@ -138,15 +138,23 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 						if c.Preferences().HighContrast {
 							background = t.SurfaceHover
 						}
-						ui.Text(c, estimate).Grow(1).Bold().FontSize(t.Rem(.82)).Padding(1, 3).Radius(3).TextColor(t.Text).Background(background).Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
+						ui.Text(c, estimate).Grow(1).MinWidth(0).Bold().FontSize(t.Rem(.82)).Padding(1, 3).Radius(3).TextColor(t.Text).Background(background).Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
 					} else {
 						heading := windowName(w)
 						size := t.Rem(.8)
 						if w.Used >= 100 {
 							heading += " " + a.text("resetHeading")
 							size = t.Rem(.75)
+						} else if !old && !a.localQuotaOnly() && a.currentForecastSample(row, now) {
+							f := windowForecast(row, w)
+							if f.State == "insufficient_history" && f.Basis == "client_response" && !w.ResetsAt.IsZero() && f.ResetsAt.Equal(w.ResetsAt) {
+								heading += " " + a.text("forecastWarmupCompact")
+							}
 						}
-						label := ui.Text(c, heading).Grow(1).FontSize(size)
+						label := ui.Text(c, heading).Grow(1).MinWidth(0).FontSize(size)
+						if w.Used < 100 {
+							label.SingleLine()
+						}
 						if w.Used < 100 && a.live && !a.localQuotaOnly() && row.QuotaState != "" {
 							reason := a.text("limitEstimate") + " · " + a.forecastUnavailableReason(row, w)
 							label.Tooltip(reason).Description(reason)

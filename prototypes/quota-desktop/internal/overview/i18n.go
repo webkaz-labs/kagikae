@@ -176,6 +176,7 @@ var messages = map[string][2]string{
 	"isolatedGlobal":                     {"Isolated (global)", "独立して有効（全体）"},
 	"selectionUnknown":                   {"Global selection/mode unknown", "全体の選択とモードは不明"},
 	"forecast_insufficient_history":      {"Not enough observations", "観測がまだ不足しています"},
+	"forecastWarmupCompact":              {"Learning", "観測中"},
 	"forecast_reached":                   {"Reached at observation", "観測時に上限到達"},
 	"forecast_flat":                      {"Usage is flat; no numerical estimate", "使用率の変化がないため数値の予測はありません"},
 	"forecast_not_collecting":            {"No numerical estimate while collection is inactive", "計測していないため数値の予測は表示しません"},

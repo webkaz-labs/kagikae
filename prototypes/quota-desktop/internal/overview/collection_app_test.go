@@ -723,6 +723,38 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 	}
 }
 
+func TestForecastOverviewShowsLearningBesideEstimateAtCompactWidth(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := snapshot.ObservedAt.Add(time.Minute)
+	a := testApp()
+	a.Now = func() time.Time { return now }
+	a.Japanese = true
+	a.Collector = &Collector{}
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	row := &a.Accounts[0]
+	weekly := now.Add(49 * time.Hour)
+	row.Usage.Windows = append(row.Usage.Windows, Window{ID: "seven_day", Used: 45, Minutes: 10080, ResetsAt: weekly})
+	row.Forecasts = append(row.Forecasts, Forecast{ID: "seven_day", Minutes: 10080, State: "insufficient_history", Basis: "client_response", ResetsAt: weekly})
+	const width = 360
+	view := ui.NewTester(a.View, width, 340)
+	short, shortOK := view.Find("上限目安 ~59m")
+	long, longOK := view.Find("7d 観測中")
+	account, accountOK := view.AccessByRole(ui.RoleDisclosure, "claude / main")
+	if !shortOK || !longOK || !accountOK || long.X <= short.X || long.X+long.W > width ||
+		long.Y < account.Bounds.Y || long.Y+long.H > account.Bounds.Y+account.Bounds.H || !view.HasText("45%") {
+		t.Fatalf("compact overview lost a meter or its status: short=%+v long=%+v", short, long)
+	}
+	a.collectionState = "stopped"
+	view = ui.NewTester(a.View, width, 340)
+	if view.HasText("7d 観測中") || !view.HasText("計測を停止中") {
+		t.Fatal("stopped collection showed an active learning state")
+	}
+}
+
 func TestQuotaReplayWindowShowsUpdateOutcome(t *testing.T) {
 	snapshot, err := decodeQuota(quotaFixture(t))
 	if err != nil {

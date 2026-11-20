@@ -220,17 +220,25 @@ func (a *App) remainingForecast(row Account, w Window, now time.Time) time.Durat
 	if w.Used >= 100 || !a.currentForecastSample(row, now) {
 		return 0
 	}
-	for _, f := range row.Forecasts {
-		if windowKey(f.ID, f.Minutes) != windowKey(w.ID, w.Minutes) || f.State != "numeric" || f.Basis != "client_response" || f.SecondsToLimit == nil || !f.ResetsAt.Equal(w.ResetsAt) || !f.ResetsAt.After(now) {
-			continue
-		}
-		remaining := time.Duration(*f.SecondsToLimit)*time.Second - now.Sub(row.Usage.Observation.At)
-		if remaining <= 0 || remaining >= f.ResetsAt.Sub(now) {
-			return 0
-		}
-		return remaining
+	f := windowForecast(row, w)
+	if f.State != "numeric" || f.Basis != "client_response" || f.SecondsToLimit == nil || !f.ResetsAt.Equal(w.ResetsAt) || !f.ResetsAt.After(now) {
+		return 0
 	}
-	return 0
+	remaining := time.Duration(*f.SecondsToLimit)*time.Second - now.Sub(row.Usage.Observation.At)
+	if remaining <= 0 || remaining >= f.ResetsAt.Sub(now) {
+		return 0
+	}
+	return remaining
+}
+
+func windowForecast(row Account, w Window) Forecast {
+	key := windowKey(w.ID, w.Minutes)
+	for _, f := range row.Forecasts {
+		if windowKey(f.ID, f.Minutes) == key {
+			return f
+		}
+	}
+	return Forecast{}
 }
 
 func (a *App) numericForecast(row Account, w Window, now time.Time) string {
@@ -277,25 +285,23 @@ func (a *App) forecastUnavailableReason(row Account, w Window) string {
 		}
 		return a.text("forecast_not_collecting")
 	}
-	for _, f := range row.Forecasts {
-		if windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes) {
-			if !f.ResetsAt.IsZero() && !f.ResetsAt.Equal(w.ResetsAt) {
-				return a.text("forecast_reset_continuity_unknown")
-			}
-			state := f.State
-			if state == "numeric" {
-				state = "stale"
-				switch {
-				case !a.live || a.collectionState != "collecting":
-					state = "not_collecting"
-				case a.loading:
-					state = "refreshing"
-				case a.failed:
-					state = "read_failed"
-				}
-			}
-			return a.text("forecast_" + state)
+	if f := windowForecast(row, w); f.State != "" {
+		if !f.ResetsAt.IsZero() && !f.ResetsAt.Equal(w.ResetsAt) {
+			return a.text("forecast_reset_continuity_unknown")
 		}
+		state := f.State
+		if state == "numeric" {
+			state = "stale"
+			switch {
+			case !a.live || a.collectionState != "collecting":
+				state = "not_collecting"
+			case a.loading:
+				state = "refreshing"
+			case a.failed:
+				state = "read_failed"
+			}
+		}
+		return a.text("forecast_" + state)
 	}
 	return a.text("forecast_insufficient_history")
 }

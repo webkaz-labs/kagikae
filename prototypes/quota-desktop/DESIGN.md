@@ -64,6 +64,8 @@ Acceptance checks:
   Returning to the account list preserves its selection and
   scroll. Opening the outlook needs no read or history access.
   Select an event to open its account details without changing the account list.
+  Put the selected window first with an outline while its exact period remains
+  in the current detail.
   Back or Escape restores the event if the same period remains visible, or the
   clock control when it does not. An account or live source that disappears
   returns to the outlook without substituting another detail.
@@ -288,8 +290,8 @@ estimate-and-response disclosure explains the same-pace condition and shows the
 recorded client response time in local time. An explicit unknown-time notice
 stays visible. While the expanded disclosure has focus, Escape closes it first.
 Group usage and reset by window in account details, with estimates or provider
-outcomes in the default mode. Show currently reached windows first, followed by
-valid estimates in order of remaining time. A shared reading keeps one original
+outcomes in the default mode. In the standard order, reached windows come first,
+followed by valid estimates in order of remaining time. A shared reading keeps one original
 observation time. In local-only mode, the settings help explains estimate
 availability.
 After a restart, the CLI may reuse a recent history chain only after a successful

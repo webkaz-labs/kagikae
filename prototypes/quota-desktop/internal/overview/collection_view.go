@@ -26,23 +26,37 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	type period struct {
 		window    Window
 		eta, rank time.Duration
+		selected  bool
 	}
 	current := currentWindows(row, now)
 	periods := make([]period, 0, len(current))
+	accountKey := row.key()
+	fromOutlook := a.forecastDetail.account == accountKey && a.forecastDetail.event != ""
 	for _, w := range current {
 		eta := a.remainingForecast(row, w, now)
+		selected := fromOutlook && a.forecastDetail.event == (limitEvent{account: accountKey, window: w}).key()
 		rank := time.Duration(math.MaxInt64)
-		if !old && w.Used >= 100 {
+		if selected {
+			rank = -1
+		} else if !old && w.Used >= 100 {
 			rank = 0
 		} else if eta > 0 {
 			rank = eta
 		}
-		periods = append(periods, period{window: w, eta: eta, rank: rank})
+		periods = append(periods, period{window: w, eta: eta, rank: rank, selected: selected})
 	}
 	slices.SortStableFunc(periods, func(x, y period) int { return cmp.Compare(x.rank, y.rank) })
 	for _, p := range periods {
 		w := p.window
-		ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1.5)).Background(t.Background).Radius(t.Radius).Children(func() {
+		card := ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1.5)).Background(t.Background).Radius(t.Radius)
+		if p.selected {
+			outline := t.Accent
+			if c.Preferences().HighContrast {
+				outline = t.Text
+			}
+			card.Border(1, outline)
+		}
+		card.Children(func() {
 			used := usagePercent(w.Used)
 			if old {
 				used = a.text("previous") + used

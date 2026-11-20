@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -500,5 +501,49 @@ func TestForecastEventReturnsAfterReorder(t *testing.T) {
 	node, ok := tt.AccessByRole(ui.RoleButton, event)
 	if !ok || !node.Focused || node.Offscreen || node.Bounds.H <= 0 {
 		t.Fatal("reordered event was not revealed and focused", node, a.forecastList)
+	}
+}
+
+func TestForecastEventOpensItsWindowFirst(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testApp()
+	a.Japanese = true
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	a.Now = func() time.Time { return snapshot.ObservedAt }
+	row := &a.Accounts[0]
+	short := Window{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: a.Now().Add(time.Hour)}
+	week := Window{ID: "seven_day", Minutes: 10080, Used: 36, ResetsAt: a.Now().Add(48 * time.Hour)}
+	row.Usage.Windows = []Window{short, week}
+	eta := int64(3 * 60 * 60)
+	row.Forecasts = []Forecast{{ID: week.ID, Minutes: week.Minutes, State: "numeric", Basis: "client_response", SecondsToLimit: &eta, ResetsAt: week.ResetsAt}}
+	tt := ui.NewTesterWith(a.View, 360, 650, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
+	if err := tt.Click(a.text("forecastOverview")); err != nil {
+		t.Fatal(err)
+	}
+	const weeklyEvent = "claude / main · 7d"
+	if err := tt.Click(weeklyEvent); err != nil {
+		t.Fatal(err)
+	}
+	expected, hasExpected := tt.Find("7d · 36%")
+	other, hasOther := tt.Find("5h · 100%")
+	if !hasExpected || !hasOther || expected.Y >= other.Y || !tt.HasText("上限目安 ~3h") {
+		t.Fatalf("weekly ETA did not open the weekly window first: weekly=%+v short=%+v", expected, other)
+	}
+	writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), "outlook-weekly-first-ja", tt.Image())
+	row.Usage.Windows[1].ResetsAt = week.ResetsAt.Add(time.Hour)
+	tt.Frame()
+	replacement, _ := tt.Find("7d · 36%")
+	other, _ = tt.Find("5h · 100%")
+	if replacement.Y <= other.Y {
+		t.Fatal("a replacement weekly window inherited selection from an earlier period")
+	}
+	row.Usage.Windows[1] = week
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(weeklyEvent) || !a.forecastOpen {
+		t.Fatal("Back did not return to the weekly event")
 	}
 }

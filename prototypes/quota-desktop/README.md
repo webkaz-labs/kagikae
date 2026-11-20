@@ -253,7 +253,8 @@ The default mode shows reached windows with their resets and available condition
 estimates. The local-only outlook shows fresh local or cached readings at 100%
 when a future reset is known. A recorded reset shows its countdown and local
 date, weekday and time. Empty and failed reads retain their own messages.
-Select an event to open account details. Back or Escape returns to its event,
+Select an event to open account details with its window first and outlined.
+Back or Escape returns to its event,
 or to the clock if that event has expired or been removed.
 Close the outlook with the clock or Escape. In a filled search field, the first
 Escape clears the query. Press it again to return to the account list.
@@ -556,13 +557,14 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 時計アイコンで「上限の見通し」を開きます。通常モードでは選択中のツールとアカウント検索の範囲で、
 到達済みの枠とリセット、数値の目安がある枠を確認できます。端末内モードでは、新しい端末内の記録やキャッシュで
 100% に達し、今後のリセット時刻が分かる枠を表示します。リセットまでの時間と月日・曜日・時刻を確認できます。
-枠を選ぶと該当するアカウントの詳細が開きます。「戻る」か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
+枠を選ぶとアカウント詳細が開き、選んだ枠を先頭に表示して輪郭を強調します。
+「戻る」か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
 同じ時計アイコンでアカウント一覧に戻ります。Escape は、検索欄にフォーカスして検索語が入っている場合は先に検索語を消去します。
 保持した利用枠には元の観測時刻を表示します。一覧全体の更新状態は上部に表示します。
 通常モードはアカウントの行に取得状態を表示し、取得元の表示から保持した記録の説明を確認できます。
 再取得ボタンの案内は選択中のモードの更新方法を説明します。
 アカウント詳細は期間ごとに使用率とリセットをまとめます。通常モードでは予測または取得結果もまとめ、
-上限到達済みの枠、予測が早い枠の順に表示します。
+標準の並び順は上限到達済みの枠、予測が早い枠の順です。
 
 自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。
 実行中のセッションの認証は確かめません。通常モードの自動計測では CLI が返す保存済み認証の分類と

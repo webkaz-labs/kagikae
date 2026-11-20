@@ -156,8 +156,7 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 func TestClaudeSavedTimelineDistinguishesLaunchFromOutcome(t *testing.T) {
 	a := NewActivityPreview(true)
 	defer a.Close()
-	parent := claudeSavedExample(true)
-	parent.Events = slices.DeleteFunc(parent.Events, func(event activity.Event) bool { return event.Label != "coordination" })
+	parent := firstClaudeSavedLaunchPair(t)
 	launchTime := parent.Events[0].OccurredAt.Add(200 * time.Millisecond)
 	parent.Events[1].OccurredAt = &launchTime
 	a.setScenarioBatches("claude-saved", []activity.Batch{parent})
@@ -190,8 +189,7 @@ func TestClaudeSavedTimelineDistinguishesLaunchFromOutcome(t *testing.T) {
 func TestClaudeSavedDelegationDetailMarksUnknownRecordTime(t *testing.T) {
 	a := NewActivityPreview(true)
 	defer a.Close()
-	parent := claudeSavedExample(true)
-	parent.Events = slices.DeleteFunc(parent.Events, func(event activity.Event) bool { return event.Label != "coordination" })
+	parent := firstClaudeSavedLaunchPair(t)
 	parent.Events[0].OccurredAt = nil
 	a.setScenarioBatches("claude-saved", []activity.Batch{parent})
 	tt := ui.NewTester(a.View, 360, 610)
@@ -203,6 +201,17 @@ func TestClaudeSavedDelegationDetailMarksUnknownRecordTime(t *testing.T) {
 			t.Fatalf("detail is missing %q", text)
 		}
 	}
+}
+
+func firstClaudeSavedLaunchPair(t *testing.T) activity.Batch {
+	t.Helper()
+	parent := claudeSavedExample(true)
+	delegations := slices.DeleteFunc(parent.Events, func(event activity.Event) bool { return event.Label != "coordination" })
+	if len(delegations) < 2 || delegations[0].Kind != activity.ToolRequest || delegations[1].Kind != activity.ToolResponse {
+		t.Fatal("saved Claude fixture is missing its first launch pair")
+	}
+	parent.Events = delegations[:2]
+	return parent
 }
 
 func TestUnverifiedClaudeFixtureDoesNotAttachSubagents(t *testing.T) {
@@ -422,8 +431,18 @@ func TestActivityParallelChildDisclosuresKeepDistinctActions(t *testing.T) {
 func TestClaudeSavedChildPairsLatestOutcomeWithItsTime(t *testing.T) {
 	a := NewActivityPreview(true)
 	a.setScenario("claude-saved")
-	child := &a.projections[1]
-	latest := child.Rows[0]
+	index := slices.IndexFunc(a.projections, func(p activity.Projection) bool { return p.Session.Name == "仕様調査" })
+	if index < 0 {
+		t.Fatal("requirements child is missing from saved history")
+	}
+	child := &a.projections[index]
+	index = slices.IndexFunc(child.Rows, func(row activity.Row) bool {
+		return row.Operation == activity.Read && row.Phase == activity.Finished && row.Label == "internal/requirements.go"
+	})
+	if index < 0 {
+		t.Fatal("requirements child is missing its finished read")
+	}
+	latest := child.Rows[index]
 	failure := activity.Row{
 		Kind: activity.Action, Phase: activity.Finished, Operation: activity.Edit,
 		Result: &activity.Result{ToolError: true}, ObservedAt: latest.ObservedAt.Add(-time.Minute),
@@ -435,10 +454,10 @@ func TestClaudeSavedChildPairsLatestOutcomeWithItsTime(t *testing.T) {
 	if err := tt.Click("サブエージェント（2件）"); err != nil {
 		t.Fatal(err)
 	}
-	wantLatest := a.timeLabel(latest) + " · エージェントの報告"
+	wantLatest := a.timeLabel(latest) + " · 応答あり"
 	node, ok := tt.AccessByRole(ui.RoleDisclosure, "仕様調査 / 操作を開く")
 	const warnings = "実行失敗 2 件・観測に欠落"
-	if !ok || !tt.HasText("エージェントの報告") || !strings.HasPrefix(node.Description, wantLatest) ||
+	if !ok || !tt.HasText("応答あり") || !strings.HasPrefix(node.Description, wantLatest) ||
 		!tt.HasText(warnings) || !strings.Contains(node.Description, warnings) {
 		t.Fatal("child timestamp and outcome were not tied to the latest record, or prior warnings were lost", node, tt.Texts())
 	}

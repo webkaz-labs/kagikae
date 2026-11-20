@@ -155,6 +155,12 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	writeTestPNG(t, renderDir, "claude-management-saved-expanded-ja", tt.Image())
 
 	savedRowName := activityAccessibleName(t, tt, savedRow)
+	viewport, ok := tt.Access("操作の記録")
+	if !ok {
+		t.Fatal("missing activity viewport")
+	}
+	tt.Scroll(viewport.Bounds.X+20, viewport.Bounds.Y+20, 0, 104)
+	tt.Frame()
 	if err := tt.Click(savedRowName); err != nil {
 		t.Fatal(err)
 	}
@@ -450,6 +456,18 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 	const nested = "仕様調査 / サブエージェント（1件）"
 	const research = "仕様調査 / 操作を開く"
 	const leaf = "入力例の確認 / 操作を開く"
+	assertSavedDetail := func(trail, path string) {
+		t.Helper()
+		if a.claudeTimeline.selected == nil || !tt.HasText(trail) || !tt.HasText("読み込み: "+path) ||
+			!tt.HasText("応答あり") || !tt.HasText("Claude の保存履歴") || !tt.HasText("記録の詳細・架空データ") {
+			t.Fatal("child detail lost its own record or saved-history provenance", tt.Texts())
+		}
+		for _, forbidden := range []string{"parent_id:", "session_id:", claudeSavedResearchID, claudeSavedResearchGrandchildID} {
+			if tt.HasText(forbidden) {
+				t.Fatalf("child detail exposed internal identity %q", forbidden)
+			}
+		}
+	}
 	dir := os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR")
 	writeTestPNG(t, dir, "claude-subagents-collapsed-360-ja", tt.Image())
 	const contextHelp = "観測の詳細"
@@ -486,31 +504,41 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 	if err := tt.Click(research); err != nil {
 		t.Fatal(err)
 	}
-	report := activityAccessibleName(t, tt, "報告: 入力条件を確認 / エージェントの報告")
-	if err := tt.Click(report); err != nil {
+	const requirements = "internal/requirements.go"
+	readRequirements := activityAccessibleName(t, tt, "読み込み: "+requirements+" / 応答あり")
+	if err := tt.Click(readRequirements); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("session_id: saved-research") || !tt.HasText("parent_id: "+demoClaudeSessionID) || !tt.HasText("記録の詳細・架空データ") {
-		t.Fatal("child report lost its own record or parent")
+	assertSavedDetail("side-project / 入力検証 > 仕様調査", requirements)
+	direct := a.claudeTimeline.selected.Session
+	if direct.Parent == nil || *direct.Parent != a.claudeTimeline.projections[0].Session.Ref {
+		t.Fatal("direct record lost its projected spawner", direct)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if !tt.Focused(report) {
+	if !tt.Focused(readRequirements) {
 		t.Fatal("Back did not focus the exact child record")
 	}
-	if err := tt.Click(nested); err != nil {
-		t.Fatal(err)
+	for i := 0; i < 5 && !tt.Focused(nested); i++ {
+		tt.Key(0, ui.KeyTab)
 	}
+	if !tt.Focused(nested) {
+		t.Fatal("keyboard could not reach the requirements child's subagent disclosure")
+	}
+	tt.Key(0, ui.KeyEnter)
 	tt.Scroll(viewport.Bounds.X+20, viewport.Bounds.Y+20, 0, 147)
 	tt.Frame()
 	if err := tt.Click(leaf); err != nil {
 		t.Fatal(err)
 	}
-	read := activityAccessibleName(t, tt, "読み込み: internal/examples.go / 応答あり")
+	const examples = "internal/examples.go"
+	read := activityAccessibleName(t, tt, "読み込み: "+examples+" / 応答あり")
 	if err := tt.Click(read); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("side-project / 入力検証 > 仕様調査 > 入力例の確認") || !tt.HasText("parent_id: saved-research") || tt.HasText("終了未観測") {
-		t.Fatal("nested record lost provenance or inherited a sibling's status", tt.Texts())
+	assertSavedDetail("side-project / 入力検証 > 仕様調査 > 入力例の確認", examples)
+	if parent := a.claudeTimeline.selected.Session.Parent; parent == nil || *parent != direct.Ref ||
+		tt.HasText("終了未観測") || tt.HasText("読み込み: "+requirements) {
+		t.Fatal("nested record lost its projected spawner or inherited other activity", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
 	if !tt.Focused(read) {
@@ -532,6 +560,73 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 		t.Fatal("Claude process observations inherited the saved subagents")
 	}
 	writeTestPNG(t, dir, "claude-subagents-process-360-ja", tt.Image())
+}
+
+func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T) {
+	branches := claudeSavedBranches()
+	transcript := branches[0].direct.Transcript
+	records := strings.SplitN(transcript, "\n", 3)
+	if len(records) < 3 || !strings.Contains(records[0], "toolu_research_delegate") || !strings.Contains(records[1], claudeSavedResearchGrandchildID) {
+		t.Fatal("requirements fixture is missing its grandchild launch")
+	}
+	competing := strings.NewReplacer(
+		"toolu_research_delegate", "toolu_research_competing_delegate",
+		claudeSavedResearchGrandchildID, claudeSavedGrandchildID,
+		"T14:29:08", "T14:32:06",
+		"T14:29:09", "T14:32:07",
+	)
+	branches[0].direct.Transcript += competing.Replace(records[0] + "\n" + records[1] + "\n")
+	a := New(true)
+	defer a.Close()
+	a.setManagementTool("claude")
+	a.setManagementSection(managementTool)
+	report := demoClaudeSessionView()
+	report.fixtureActivity = func(japanese bool) claudeFixtureActivity {
+		fixture := demoClaudeFixtureActivity(japanese)
+		fixture.saved = projectClaudeSavedBranches(claudeSavedExample(japanese), japanese, branches)
+		return fixture
+	}
+	view := func(c *ui.Context) {
+		if a.claudeTimelineSelection != nil {
+			a.ManagementView(c)
+			return
+		}
+		a.claudeSessionsView(c, report)
+	}
+	tt := ui.NewTester(view, 360, 620)
+	for _, control := range []string{"保存した作業記録を開く · side-project / 入力検証", "サブエージェント（2件）"} {
+		if err := tt.Click(control); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, child := range []struct{ name, read string }{
+		{"仕様調査", "読み込み: internal/requirements.go / 応答あり"},
+		{"境界値の確認", "読み込み: internal/input_test.go / 終了未観測"},
+	} {
+		open := child.name + " / 操作を開く"
+		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, open); !ok || !disclosure.Focusable || disclosure.Expanded {
+			t.Fatalf("verified direct child %q lost its action disclosure: %+v", child.name, disclosure)
+		}
+		if err := tt.Click(open); err != nil {
+			t.Fatal(err)
+		}
+		activityAccessibleName(t, tt, child.read)
+		if err := tt.Click(child.name + " / 操作を閉じる"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "境界値の確認 / サブエージェント（1件）"); ok {
+		t.Fatal("disputed grandchild is still disclosed under the boundary child")
+	}
+	if len(a.claudeTimeline.projections) != 4 || tt.HasText("回帰ケースの確認") {
+		t.Fatal("the saved timeline must keep just the undisputed grandchild", tt.Texts())
+	}
+	for _, control := range []string{"仕様調査 / サブエージェント（1件）", "入力例の確認 / 操作を開く"} {
+		if err := tt.Click(control); err != nil {
+			t.Fatal(err)
+		}
+	}
+	activityAccessibleName(t, tt, "読み込み: internal/examples.go / 応答あり")
 }
 
 func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {

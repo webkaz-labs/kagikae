@@ -204,7 +204,10 @@ a blocked Quit opens Account and prioritizes operation feedback.
 
 Bound-directory details start collapsed behind a disclosure showing the count.
 In Project, a selected path with an exact record keeps a compact binding card
-visible when the inventory is collapsed.
+visible when the inventory is collapsed. If an available or partial inventory
+has no exact match, identify the absence in that reading. Show the binding
+mode in the current UI language. Include the full directory path in each
+selection action's accessible name.
 The overview's switch result links to Project. With a valid selected path, show
 any exact record for that path from the available binding inventory. Without a
 selected path, open the inventory disclosure. The route retains the manual

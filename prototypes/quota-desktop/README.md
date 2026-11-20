@@ -310,7 +310,11 @@ its tool places; the subprocess uses that directory, not the desktop's cwd.
 Hover over the project field or move keyboard focus to it for path guidance.
 The bound directory group starts collapsed, with its count and availability
 visible in CLI mode. Demo shows compact directory summaries. Expand the group
-to inspect full paths. Choosing a directory collapses the
+to inspect full paths. Directory selection buttons include the full path in
+their accessible names, and binding modes follow the language of the UI.
+With the list collapsed, the Project tab shows the selected path's exact
+binding or whether the available reading has no matching entry.
+Choosing a directory collapses the
 group and returns focus to the explicit read action; selection alone does not
 read. Existing results keep their original scope until another explicit read.
 Tool and kae location paths are selectable text. Copy uses the displayed path;
@@ -603,7 +607,9 @@ Codex セッションと一致すると、そのセッションの保存され�
 起動元を対象にした「現在の Codex の記録」は、概要から引き続き開けます。
 作業先なしでも共通の一覧は取得できます。ツールの場所には作業先の絶対パスと明示的な再取得が必要です。
 CLI の固定一覧は件数と取得状態を残して閉じています。デモでは作業先の概要を表示します。
-一覧を開くと詳しい保存先を確認できます。
+一覧を開くと詳しい保存先を確認できます。作業先を選ぶボタンの読み上げ名には完全なパスを含め、
+固定のモードは画面の言語で表示します。一覧を閉じた状態では選択中のパスと完全に一致する
+固定を表示し、取得結果に一致がなければその旨を表示します。
 作業先を選ぶと一覧を閉じ、明示的な取得操作へ戻ります。選択だけでは取得せず、
 前の結果は再取得するまで元の取得対象を示します。
 ツールと kae の場所のパスは、文字列を選択してコピーできます。

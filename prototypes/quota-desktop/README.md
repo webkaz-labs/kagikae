@@ -362,8 +362,9 @@ hiding and reopening. Watch refresh and a current CLI both confirm the
 recorded global environment. With collection stopped, **Read CLI state** uses
 local and cached data. If that listing succeeds without the global selection
 field, it shows the recorded shared account and leaves the global mode unknown.
-From the result, open the selected project's exact binding record or the list of
-bound directories when no project is selected. Use the Project tab's explicit
+Select the result row to open its details. The folder shortcut opens the selected
+project's exact binding record or the list of bound directories when no project
+is selected. Use the Project tab's explicit
 read to obtain an inventory. Returning restores focus to the result's shortcut.
 Project keeps a matching selected binding visible when the full inventory is
 collapsed.
@@ -671,7 +672,8 @@ CLI の有効な一覧を取得した後、Claude または Codex の対象行�
 「CLI の状態を取得」が端末内のデータで更新します。取得に成功してグローバルの選択情報が
 含まれない場合は、共有先の記録を表示し、グローバルのモードは不明です。
 管理画面にも詳細な切替操作があります。
-一覧の切替結果から、選択中の作業先と一致する固定の記録を開けます。作業先が未選択の場合は固定一覧を開きます。
+切替結果の行を押すと詳細が開きます。フォルダーのアイコンから、選択中の作業先と一致する固定の記録を開けます。
+作業先が未選択の場合は固定一覧を開きます。
 一覧の取得は作業先タブで明示的に行い、戻ると切替結果の操作にフォーカスが戻ります。
 作業先タブでは、選択したパスに完全一致する固定先があれば、一覧を閉じても表示します。
 架空のデモアカウントからは実行できません。管理画面のアカウント選択には、

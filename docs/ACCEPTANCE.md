@@ -152,6 +152,11 @@ auth file retained their bytes. The app closed its window and exited.
 `TestIsolatedSwitchManualReadbackWithoutCollection` covers the manual action
 with and without the CLI's selection metadata.
 
+The compact result row was also rendered in the stopped-collection AppKit
+trial. The recorded target and outcome were visible beside the disclosure
+and separate Project shortcut. Narrow Japanese fixture tests covered keyboard
+activation of the Project shortcut and focus restoration.
+
 `TestQuickSwitchRequiresPreviewForNewEnvironment` covers keyboard traversal and
 late-plan rejection. The AppKit trials used handler calls for activation.
 Native keyboard traversal, VoiceOver, menu-bar interaction for this flow,

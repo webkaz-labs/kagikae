@@ -444,8 +444,12 @@ unrelated management change must not silently retarget or cancel its review.
 Back before Apply invalidates that review and restores its source action's focus,
 filter and scroll; Back after Apply is navigation rather than cancellation.
 Running and completed outcomes stay available from the overview after dismissal.
-The overview shows the original target, scope, policy and reported outcome
-together. The account rows show selection from the CLI inventory.
+The compact overview result keeps the original target, scope, policy and
+reported outcome together. The target and chevron open progress or result
+details. The separate folder shortcut opens Project after completion and
+retains the destination name in hover help and accessibility. Status is
+available to assistive technology independently of either control. The account
+rows show selection from the CLI inventory.
 Reopening never repeats a preview or Apply.
 
 Apply temporarily pauses only the app-owned watch and waits for its actual child

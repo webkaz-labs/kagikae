@@ -600,12 +600,13 @@ not refresh tokens, and does not switch accounts. `--json` streams one snapshot
 per line; ordinary listings keep their local-first behavior.
 
 "at this pace, about … until the limit" is a conditional estimate from eligible
-responses in the current run, with at least three points spanning twenty minutes
-and a stable reset. A cache replay adds no point. Changes in credentials, scope,
+responses, with a stable reset and at least three points spanning twenty minutes.
+A cache replay adds no point. Changes in credentials, scope,
 reset or pace can prevent a number; a successful response does not prove a new
 provider measurement or predict the next burst. An at-limit window with a known
 future reset shows the countdown and local date, weekday, time and UTC offset.
-Restarting watch requires new observations to warm up.
+After restart, resuming recent, continuous history for the same account
+snapshot and reset period requires a new provider response.
 
 To use Claude Code's documented statusline input as a local usage source, set
 `statusLine.command` to `kae statusline claude` in the intended Claude settings
@@ -617,9 +618,9 @@ account; shared-home mtime attribution still applies. See
 
 History keeps consumed percentages, client response times and reset information
 with tool/account/window labels for seven days, under private file permissions.
-It contains no credential and does not seed forecasts after restart. Stopping
-alone does not delete history; no process prunes the file while stopped. Stop and
-await watch before deletion; a running collector makes deletion fail.
+It contains no credential. Stopping watch keeps history on disk and suspends
+pruning. Stop and await watch before deletion. A running collector makes
+deletion fail.
 `clear --dry-run` previews deletion without requiring `--yes`. It does not acquire
 a writer lock or change storage, even while collection is running. For the stream,
 unavailable states, retention and deletion limits, see

@@ -2,9 +2,12 @@ package runner
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,8 +19,8 @@ func TestMain(m *testing.M) {
 		if mode == "overview" {
 			args = []string{"quota", "watch", "--include-local-usage", "--json"}
 		}
-		if mode == "local" {
-			args = []string{"quota", "watch", "--local-only", "--json"}
+		if strings.HasPrefix(mode, "refresh-") {
+			args = []string{"quota", "watch", "--local-only", "--json", "--refresh-stdin"}
 		}
 		if !reflect.DeepEqual(os.Args[1:], args) {
 			os.Exit(3)
@@ -25,6 +28,13 @@ func TestMain(m *testing.M) {
 		signals := make(chan os.Signal, 1)
 		signal.Notify(signals, os.Interrupt)
 		switch mode {
+		case "refresh-legacy":
+			fmt.Fprintln(os.Stderr, "unknown flag: --refresh-stdin")
+			os.Exit(2)
+		case "refresh-unresponsive":
+			fmt.Println(`{"synthetic":true}`)
+			for range signals {
+			}
 		case "oversize":
 			fmt.Println(strings.Repeat("x", WatchLineLimit+1))
 		case "warning":
@@ -45,20 +55,21 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"normal", "overview", "local", "warning", "oversize"} {
+	for _, mode := range []string{"normal", "overview", "warning", "oversize"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("KAE_INERT_WATCH_HELPER", mode)
 			start := StartWatch
 			switch mode {
 			case "overview":
 				start = StartOverviewWatch
-			case "local":
-				start = StartLocalOverviewWatch
 			}
-			normal := mode == "normal" || mode == "overview" || mode == "local"
+			normal := mode == "normal" || mode == "overview"
 			p, err := start(binary)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if _, ok := p.(RefreshableWatch); ok {
+				t.Fatal("ordinary watch exposed stdin refresh")
 			}
 			got := make(chan [][]byte, 1)
 			go func() {
@@ -88,5 +99,156 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 				t.Fatal("owned child did not stop")
 			}
 		})
+	}
+}
+
+func TestRefreshableLocalWatchSendsLF(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX inert child script")
+	}
+	binary := filepath.Join(t.TempDir(), "inert-watch")
+	script := `#!/bin/sh
+[ "$#" -eq 5 ] && [ "$*" = 'quota watch --local-only --json --refresh-stdin' ] || exit 3
+printf '%s\n' '{"synthetic":true}'
+IFS= read -r request || exit 4
+[ -z "$request" ] || exit 5
+printf '%s\n' '{"refreshed":true}'
+`
+	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p := startInertRefreshWatch(t, binary)
+	expectInertWatchLine(t, p, `{"synthetic":true}`)
+	if !p.RequestRefresh() {
+		t.Fatal("running child rejected refresh")
+	}
+	expectInertWatchLine(t, p, `{"refreshed":true}`)
+	if result := waitInertRefreshWatch(t, p); result.Failed || result.Warning {
+		t.Fatalf("refresh stream: %#v", result)
+	}
+	if p.RequestRefresh() {
+		t.Fatal("exited child accepted refresh")
+	}
+}
+
+func TestRefreshableLocalWatchReleasesUnresponsiveChild(t *testing.T) {
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KAE_INERT_WATCH_HELPER", "refresh-unresponsive")
+	p := startInertRefreshWatch(t, binary)
+	expectInertWatchLine(t, p, `{"synthetic":true}`)
+	requestsDone := make(chan struct{})
+	go func() {
+		defer close(requestsDone)
+		for range 100_000 {
+			p.RequestRefresh()
+		}
+	}()
+	select {
+	case <-requestsDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh caller blocked on stdin")
+	}
+	p.RequestStop()
+	if p.RequestRefresh() {
+		t.Fatal("stopping child accepted refresh")
+	}
+	if result := waitInertRefreshWatch(t, p); !result.Failed {
+		t.Fatalf("ignoring stop should force owned child exit: %#v", result)
+	}
+}
+
+func TestRefreshableLocalWatchStartAndLegacyFailure(t *testing.T) {
+	if p, err := StartLocalOverviewWatch(filepath.Join(t.TempDir(), "missing")); p != nil || err != ErrRead {
+		t.Fatalf("missing binary: process %v, error %v", p, err)
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KAE_INERT_WATCH_HELPER", "refresh-legacy")
+	p := startInertRefreshWatch(t, binary)
+	if result := waitInertRefreshWatch(t, p); !result.Failed || !result.Warning || p.RequestRefresh() {
+		t.Fatalf("legacy binary should surface an unsupported stream: %#v", result)
+	}
+}
+
+func TestRefreshWriteCoalescesWhilePending(t *testing.T) {
+	read, write := io.Pipe()
+	p := &refreshableWatch{
+		watchProcess: &watchProcess{stopping: make(chan struct{})},
+		requests:     make(chan struct{}, 1),
+		finished:     make(chan struct{}),
+	}
+	go p.writeRequests(write)
+	t.Cleanup(func() {
+		close(p.stopping)
+		_ = read.Close()
+		select {
+		case <-p.finished:
+		case <-time.After(5 * time.Second):
+			t.Error("refresh writer did not stop")
+		}
+	})
+	for range 100 {
+		if !p.RequestRefresh() {
+			t.Fatal("pending refresh should be coalesced")
+		}
+	}
+	got := make(chan []byte, 1)
+	go func() {
+		var b [1]byte
+		n, _ := io.ReadFull(read, b[:])
+		got <- b[:n]
+	}()
+	select {
+	case b := <-got:
+		if string(b) != "\n" || len(p.requests) != 0 {
+			t.Fatalf("got bytes %q with %d requests still pending", b, len(p.requests))
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh writer did not send LF")
+	}
+}
+
+func startInertRefreshWatch(t *testing.T, binary string) RefreshableWatch {
+	t.Helper()
+	p, err := StartLocalOverviewWatch(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.RequestStop)
+	refresh, ok := p.(RefreshableWatch)
+	if !ok {
+		t.Fatal("local refresh watch lacks refresh capability")
+	}
+	return refresh
+}
+
+func expectInertWatchLine(t *testing.T, p WatchProcess, want string) {
+	t.Helper()
+	select {
+	case line := <-p.Lines():
+		if string(line) != want {
+			t.Fatalf("line = %q, want %q", line, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("watch did not emit %q", want)
+	}
+}
+
+func waitInertRefreshWatch(t *testing.T, p WatchProcess) WatchResult {
+	t.Helper()
+	select {
+	case line, ok := <-p.Lines():
+		if ok {
+			t.Fatalf("extra watch line: %q", line)
+		}
+		return p.Wait()
+	case <-time.After(8 * time.Second):
+		t.Fatal("owned child did not stop")
+		return WatchResult{}
 	}
 }

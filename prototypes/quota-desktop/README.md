@@ -154,16 +154,18 @@ neither uses synthetic accounts. Without `--kae-binary`, startup and offline ren
 only synthetic data and do not read or save the collection preference.
 
 Add `--quota-local-only` to use local records and the saved CLI cache for quota
-updates. The app runs `kae quota watch --local-only --json` and uses the cached-only
-listing for manual refreshes. In this mode quota updates make no provider
+updates. The app runs `kae quota watch --local-only --json --refresh-stdin`
+and requests a new snapshot from that child on refresh. When the stream is
+stopped or unavailable, it uses the cached-only listing. Quota updates make no provider
 requests or writes to the cache or history. The overview identifies the mode.
 Settings explains estimate availability. History deletion is available in the
 default mode.
 
 At readiness with collection stopped, the app reads the saved overview once.
-Opening the overview or returning focus revalidates missing/stale readings with
-`kae ls account --cached-only --json`, bounded to 20 seconds, coalesced while
-running and throttled to one attempt per 30 seconds. This reads local/cache data
+Opening the overview or returning focus revalidates missing/stale readings.
+The default mode and local-only fallback use `kae ls account --cached-only --json`.
+Automatic refresh is bounded to 20 seconds, coalesced while running and
+throttled to one attempt per 30 seconds. It reads local/cache data
 without provider requests or cache writes, and does not restart collection or
 change the saved stop choice. A newer watch snapshot cancels an older foreground
 read. Explicit demo selection stays synthetic. Management/session navigation
@@ -271,9 +273,10 @@ prior values with unknown. Older CLI streams without these fields remain
 supported; update the native consumer before the producer, or update both
 together, because older native builds reject unknown stream fields.
 
-Clicking **Read CLI** runs `kae ls account --json` in the default mode or
-`kae ls account --cached-only --json` in local-only mode, with a 20-second timeout
-and a 1 MiB output limit. In the default mode the CLI can update its usage cache
+Clicking **Read CLI** runs `kae ls account --json` in the default mode. In
+local-only mode it refreshes via the running watch or falls back to
+`kae ls account --cached-only --json`. Reads time out after 20 seconds and are
+limited to 1 MiB per listing or stream line. In the default mode the CLI can update its usage cache
 or make its normal usage request. Repeated reads follow the CLI cache policy.
 The account projection retains tool/account/active/usage and the CLI's snapshot
 credential classification/re-login deadline. Missing classification means unknown; an absent deadline supplies no countdown.
@@ -494,13 +497,15 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 区別し、架空データでは補いません。指定なしの起動と画像出力では、計測の設定も読み書きしません。
 
 `--quota-local-only` を追加すると、端末内の記録と CLI のキャッシュから利用枠を表示します。
-常駐時は `kae quota watch --local-only --json`、手動更新はキャッシュ専用の一覧を使います。
+常駐時は `kae quota watch --local-only --json --refresh-stdin` を使い、更新は起動済みの
+watch に依頼します。計測が停止中または利用できない場合は、キャッシュ専用の一覧を使います。
 利用枠の更新時に提供元への通信やキャッシュ・履歴への書き込みは行いません。
 一覧にモード名を表示します。上限の目安が出る条件はアプリ設定で確認できます。履歴を削除する操作は通常モードで使えます。
 
 計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くときや
-フォーカスが戻るときに記録が古い、または不足していれば、
-`kae ls account --cached-only --json`で再確認します。20 秒で打ち切り、進行中の取得を
+フォーカスが戻るときに記録が古い、または不足していれば再確認します。通常モードと、
+端末内の記録のみを表示するモードで常駐の計測を使えない場合は
+`kae ls account --cached-only --json` を使います。20 秒で打ち切り、進行中の取得を
 重ねず、再試行は 30 秒に 1 回までに制限します。ローカルとキャッシュを読み、提供元への通信や
 キャッシュの保存、計測の再開、停止設定の変更は行いません。新しい計測結果が届けば古い
 再確認を取り消します。明示的にデモを選んだ後は自動取得しません。管理情報とセッションの

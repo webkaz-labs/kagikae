@@ -51,6 +51,8 @@ func (a *App) StartCollection() {
 				if !a.live {
 					a.failed = true
 					a.readForeground(true)
+				} else if a.localQuotaOnly() && a.loading {
+					a.failLocalRefresh()
 				}
 			}
 			if event.Warning {

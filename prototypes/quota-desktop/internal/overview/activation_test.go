@@ -17,7 +17,7 @@ import (
 )
 
 func TestOverviewStartupWithoutPanel(t *testing.T) {
-	for _, mode := range []string{"watch", "stopped", "prefs-failed", "unavailable", "demo"} {
+	for _, mode := range []string{"watch", "stopped", "prefs-failed", "unavailable", "local-unsupported", "demo"} {
 		t.Run(mode, func(t *testing.T) {
 			a := testApp()
 			queue := make(chan func(), 16)
@@ -35,10 +35,18 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 			})
 			p := newFakeWatch()
 			starts := make(chan struct{}, 4)
-			c, _ := NewCollector("/tmp/kae", func(string) (runner.WatchProcess, error) {
+			newCollector := NewCollector
+			if mode == "local-unsupported" {
+				newCollector = NewLocalCollector
+				p.result = runner.WatchResult{Warning: true, Failed: true}
+			}
+			c, _ := newCollector("/tmp/kae", func(string) (runner.WatchProcess, error) {
 				starts <- struct{}{}
 				if mode == "unavailable" {
 					return nil, errors.New("CANARY")
+				}
+				if mode == "local-unsupported" {
+					p.RequestStop()
 				}
 				return p, nil
 			}, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
@@ -110,7 +118,7 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 				default:
 				}
 			} else {
-				if mode == "unavailable" {
+				if mode == "unavailable" || mode == "local-unsupported" {
 					drainCollection(t, queue, func() bool { return a.collectionState == "unavailable" })
 				}
 				select {
@@ -129,7 +137,7 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 				if !a.live || len(a.Accounts) != 4 {
 					t.Fatal("saved overview missing")
 				}
-				if mode != "unavailable" {
+				if mode != "unavailable" && mode != "local-unsupported" {
 					select {
 					case <-starts:
 						t.Fatal("stopped started watch")
@@ -434,4 +442,97 @@ func TestActivationFailureThrottlesAttemptsAndRecovers(t *testing.T) {
 		t.Fatal("activation retry did not recover")
 	}
 	a.Close()
+}
+
+type refreshableFakeWatch struct {
+	*fakeWatch
+	refreshes int
+}
+
+func (p *refreshableFakeWatch) RequestRefresh() bool {
+	p.refreshes++
+	return true
+}
+
+func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
+	a := testApp()
+	queue := make(chan func(), 8)
+	a.Publish = func(fn func()) { queue <- fn }
+	listing := func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("local refresh launched a separate account listing")
+		return runner.ReadResult{}, errRead
+	}
+	reader, err := NewReader("/tmp/kae", listing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	p := &refreshableFakeWatch{fakeWatch: newFakeWatch()}
+	collector, err := NewLocalCollector("/tmp/kae", func(string) (runner.WatchProcess, error) {
+		return p, nil
+	}, listing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ConfigureCollection(collector, CollectionPreferences{filepath.Join(t.TempDir(), "prefs.json")}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot.Phase = "complete"
+	snapshot.ObservedAt = testNow
+	local := &Reading{
+		Source: "local", Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"}, ObservedAt: testNow.Add(-time.Minute),
+		Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 42, ResetsAt: testNow.Add(time.Hour)}},
+	}
+	active, inactive := true, false
+	snapshot.Accounts = []quotaAccount{
+		{Tool: "claude", Name: "main", Active: &active, State: "unavailable", Forecasts: []Forecast{}, Usage: local},
+		{Tool: "claude", Name: "side", Active: &inactive, State: "unavailable", Forecasts: []Forecast{}},
+	}
+	deliver := func() {
+		t.Helper()
+		raw, err := json.Marshal(snapshot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.lines <- raw
+		receiveUpdate(t, queue)()
+	}
+
+	a.StartOverview()
+	deliver()
+	if a.collectionState != "collecting" {
+		t.Fatal(a.collectionState)
+	}
+	a.ActivateOverview()
+	a.ActivateOverview()
+	if p.refreshes != 1 || !a.loading {
+		t.Fatal("focus did not coalesce into one request to the owned watch")
+	}
+
+	active, inactive = false, true
+	deliver()
+	main, side := a.Accounts[0], a.Accounts[1]
+	if a.loading || main.Active || !side.Active || side.Usage != nil || main.Usage == nil || main.Usage.Windows[0].Used != 42 {
+		t.Fatalf("refresh moved the old reading: main=%+v side=%+v", main, side)
+	}
+
+	a.refresh(true)
+	if p.refreshes != 2 || !a.loading {
+		t.Fatal("manual refresh did not request a current watch snapshot")
+	}
+	local.ObservedAt = testNow
+	local.Windows[0].Used = 55
+	snapshot.Accounts[0].Usage = nil
+	snapshot.Accounts[1].Usage = local
+	deliver()
+	main, side = a.Accounts[0], a.Accounts[1]
+	if a.loading || main.Usage != nil || side.Usage == nil || side.Usage.Windows[0].Used != 55 {
+		t.Fatalf("refresh missed newly available usage: main=%+v side=%+v", main, side)
+	}
 }

@@ -59,11 +59,21 @@ func (a *App) overviewNeedsRead(now time.Time) bool {
 }
 
 func (a *App) readForeground(force bool) {
-	if a.closed || !a.cliIntent || a.Reader == nil || a.Publish == nil || a.loading || a.switchApplying || a.collectionBusy {
+	if a.closed || !a.cliIntent || a.Publish == nil || a.loading || a.switchApplying || a.collectionBusy {
 		return
 	}
 	now := a.Now()
 	if !force && (!a.overviewNeedsRead(now) || !a.foregroundAttempt.IsZero() && now.Sub(a.foregroundAttempt) < 30*time.Second) {
+		return
+	}
+	if a.localWatchOwnsRefresh() {
+		if a.collectionState == "collecting" {
+			a.foregroundAttempt = now
+			a.requestLocalRefresh()
+		}
+		return
+	}
+	if a.Reader == nil {
 		return
 	}
 	a.foregroundAttempt = now
@@ -97,4 +107,43 @@ func (a *App) readForeground(force bool) {
 			cancel()
 		})
 	}()
+}
+
+func (a *App) localWatchOwnsRefresh() bool {
+	return a.localQuotaOnly() && (a.collectionState == "starting" || a.collectionState == "collecting")
+}
+
+func (a *App) requestLocalRefresh() {
+	a.invalidateSwitchPreview()
+	if !a.Collector.requestRefresh(a.collectionGeneration) {
+		a.failed = true
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.cancel = cancel
+	a.loading = true
+	a.failed = false
+	publish := a.Publish
+	go func() {
+		timer := time.NewTimer(20 * time.Second)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+		case <-timer.C:
+			publish(func() {
+				if ctx.Err() == nil {
+					a.failLocalRefresh()
+				}
+			})
+		}
+	}()
+}
+
+func (a *App) failLocalRefresh() {
+	quick := a.quickSwitchReadStatus == "quickSwitchReading"
+	a.cancelOverviewRead()
+	if quick {
+		a.quickSwitchReadStatus = "quickSwitchReadFailure"
+	}
+	a.failed = true
 }

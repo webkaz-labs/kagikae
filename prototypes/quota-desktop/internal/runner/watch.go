@@ -3,9 +3,11 @@ package runner
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -20,6 +22,15 @@ type WatchProcess interface {
 	RequestStop()
 	Wait() WatchResult
 }
+
+// RefreshableWatch can send a refresh request to the owned local-only child.
+// A true result means a write is queued or already in flight. It is not an
+// acknowledgment from the child. A false result means the writer is unavailable.
+type RefreshableWatch interface {
+	WatchProcess
+	RequestRefresh() bool
+}
+
 type (
 	WatchStart   func(string) (WatchProcess, error)
 	watchProcess struct {
@@ -33,19 +44,20 @@ type (
 )
 
 func StartWatch(binary string) (WatchProcess, error) {
-	return startWatch(binary, "quota", "watch", "--json")
+	return startWatch(binary, false, "quota", "watch", "--json")
 }
 
 // StartOverviewWatch opts into the listing-owned local/cache baseline.
 func StartOverviewWatch(binary string) (WatchProcess, error) {
-	return startWatch(binary, "quota", "watch", "--include-local-usage", "--json")
+	return startWatch(binary, false, "quota", "watch", "--include-local-usage", "--json")
 }
 
+// StartLocalOverviewWatch opts into the local-only stdin protocol.
 func StartLocalOverviewWatch(binary string) (WatchProcess, error) {
-	return startWatch(binary, "quota", "watch", "--local-only", "--json")
+	return startWatch(binary, true, "quota", "watch", "--local-only", "--json", "--refresh-stdin")
 }
 
-func startWatch(binary string, args ...string) (WatchProcess, error) {
+func startWatch(binary string, withRefresh bool, args ...string) (WatchProcess, error) {
 	cmd := exec.CommandContext(context.Background(), binary, args...)
 	cmd.WaitDelay = 100 * time.Millisecond
 	p := &watchProcess{cmd: cmd, lines: make(chan []byte, 1), done: make(chan struct{}), stopping: make(chan struct{})}
@@ -53,16 +65,35 @@ func startWatch(binary string, args ...string) (WatchProcess, error) {
 	output := &watchOutput{process: p}
 	cmd.Stdout = output
 	cmd.Stderr = &warning
+	var stdin io.WriteCloser
+	if withRefresh {
+		var err error
+		stdin, err = cmd.StdinPipe()
+		if err != nil {
+			return nil, ErrRead
+		}
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, ErrRead
 	}
+	var watch WatchProcess = p
+	var refreshDone <-chan struct{}
+	if withRefresh {
+		refresh := &refreshableWatch{watchProcess: p, requests: make(chan struct{}, 1), finished: make(chan struct{})}
+		watch, refreshDone = refresh, refresh.finished
+		go refresh.writeRequests(stdin)
+	}
 	go func() {
 		err := cmd.Wait()
+		if refreshDone != nil {
+			p.once.Do(func() { close(p.stopping) })
+			<-refreshDone
+		}
 		p.result = WatchResult{Warning: bool(warning), Failed: err != nil || output.failed || len(output.pending) > 0}
 		close(p.lines)
 		close(p.done)
 	}()
-	return p, nil
+	return watch, nil
 }
 func (p *watchProcess) Lines() <-chan []byte { return p.lines }
 func (p *watchProcess) RequestStop() {
@@ -84,6 +115,44 @@ func (p *watchProcess) RequestStop() {
 	})
 }
 func (p *watchProcess) Wait() WatchResult { <-p.done; return p.result }
+
+type refreshableWatch struct {
+	*watchProcess
+	requests chan struct{}
+	finished chan struct{}
+	pending  atomic.Bool
+}
+
+func (p *refreshableWatch) RequestRefresh() bool {
+	select {
+	case <-p.stopping:
+		return false
+	case <-p.finished:
+		return false
+	default:
+	}
+	if !p.pending.Swap(true) {
+		// The writer clears pending after consuming the token and writing.
+		p.requests <- struct{}{}
+	}
+	return true
+}
+
+func (p *refreshableWatch) writeRequests(stdin io.WriteCloser) {
+	defer close(p.finished)
+	defer stdin.Close()
+	for {
+		select {
+		case <-p.stopping:
+			return
+		case <-p.requests:
+			if _, err := stdin.Write([]byte{'\n'}); err != nil {
+				return
+			}
+			p.pending.Store(false)
+		}
+	}
+}
 
 // watchOutput bounds the pending NDJSON line, including a producer that never
 // supplies a newline. exec's pipe cleanup remains governed by WaitDelay.

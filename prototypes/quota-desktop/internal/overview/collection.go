@@ -269,6 +269,16 @@ func (c *Collector) SetEnabled(enabled bool) uint64 {
 	return c.generation
 }
 
+func (c *Collector) requestRefresh(generation uint64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || !c.enabled || !c.localOnly || generation != c.generation {
+		return false
+	}
+	p, ok := c.process.(runner.RefreshableWatch)
+	return ok && p.RequestRefresh()
+}
+
 func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 	c.operation.Lock()
 	defer c.operation.Unlock()

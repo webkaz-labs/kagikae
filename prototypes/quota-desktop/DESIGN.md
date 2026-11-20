@@ -244,10 +244,13 @@ The field's contract and collection side effects are defined by
 [the watch stream contract](../../docs/CLI.md#watch-stream).
 
 An explicit `--quota-local-only` launch option requires `--kae-binary` and
-selects the fixed `kae quota watch --local-only --json` child. It accepts only
+selects the fixed `kae quota watch --local-only --json --refresh-stdin` child.
+It accepts only
 complete snapshots with local or cached usage and without forecasts or
-authentication fields. Foreground and manual overview refreshes use the
-cached-only listing, which can report saved-credential freshness. The quota
+authentication fields. Foreground and manual overview refreshes ask the owned
+child for a new snapshot so the same process resolves file attribution. With
+the stream stopped or unavailable, the app can read the cached-only listing,
+which can report saved-credential freshness from that read. The quota
 paths read local records without provider requests or writes to the cache or
 history. The outlook shows eligible recorded resets. History deletion is
 available in the default mode.
@@ -256,7 +259,8 @@ An unsupported local stream leaves the saved overview reads available.
 The default startup receives the CLI's saved-reading baseline without a manual
 action, then its single provider-probing pipeline. Local-only startup receives
 the complete local/cache projection. Opening the overview or returning focus
-revalidates stale/missing usage through fixed `kae ls account --cached-only --json`.
+revalidates stale/missing usage. The default mode and the local-only fallback
+revalidate through fixed `kae ls account --cached-only --json`.
 This is a bounded, coalesced, throttled, network-free and cache-write-free whole
 projection, not another provider poller. Check actual readings, original times
 and reset boundaries rather than the enclosing snapshot's age alone. A newer

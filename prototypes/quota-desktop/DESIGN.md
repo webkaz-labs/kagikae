@@ -776,8 +776,10 @@ come between them, keep their timeline positions. The launch references the
 projected request without carrying the provider's child identifier or result text.
 In fictional parallel work, the Codex session tree and Claude saved work,
 keep the parent visible and collapse its subagents by default. Show the count
-of direct children for each delegation level. In the action examples, a
-collapsed section signals a recorded input request in its descendants.
+of direct children for each delegation level. A collapsed section names the
+child branch containing a recorded input request. If several child branches
+contain requests, show their count. The accessibility description identifies
+these as recorded requests.
 Expanding a child opens its own recorded actions. Closing a section containing
 the selection returns the topic target to its parent.
 In the embedded Claude saved-work view, Escape returns from record details

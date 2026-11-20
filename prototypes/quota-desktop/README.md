@@ -737,8 +737,9 @@ It uses fixed fictional session/action batches and never connects to the CLI,
 reads session sources, loads collection preferences, or changes the quota view.
 Choose a fictional example from its menu, expand a session's actions, and open
 recorded metadata. In **Parallel work**, the parent's collapsed **Subagents**
-section shows the direct child count and whether a child has a recorded input
-request. Expand it to open each subagent's own activity. Child record details
+section shows the direct child count and names the child branch with a recorded
+input request. If several branches have requests, it shows their count. Expand
+the section to open each subagent's own activity. Child record details
 display the path from the parent session by name. Back and Escape restore the originating
 control. **Codex session tree** shows a fictional project. Expand **Subagents**
 to follow nested delegations. Each card shows its state and observation time.
@@ -794,7 +795,8 @@ startup and its existing session observers are separate.
 利用枠の計測設定の読込は行いません。メニューから例を選び、セッションの操作と記録の詳細を
 開けます。「戻る」と Escape は元の操作へフォーカスを戻します。
 「並行作業」では、親セッションの下に折りたたんだ「サブエージェント」を表示します。
-直属の件数と、子に入力要求の記録があるかを確認できます。展開すると、各エージェントの操作を開けます。
+直属の件数に加え、入力要求の記録を含む子の名前を表示します。該当する子が複数なら、その件数を表示します。
+展開すると、各エージェントの操作を開けます。
 子の操作の詳細には、親からたどったセッション名が表示されます。
 「Codexのセッションツリー」では、架空のプロジェクトを表示します。
 「サブエージェント」を開くと入れ子の委譲をたどれます。各カードで状態と観測時刻を確認できます。

@@ -86,6 +86,8 @@ func TestClaudeSavedTimelineDistinguishesLaunchFromOutcome(t *testing.T) {
 	defer a.Close()
 	parent := claudeSavedExample(true)
 	parent.Events = slices.DeleteFunc(parent.Events, func(event activity.Event) bool { return event.Label != "coordination" })
+	launchTime := parent.Events[0].OccurredAt.Add(200 * time.Millisecond)
+	parent.Events[1].OccurredAt = &launchTime
 	a.setScenarioBatches("claude-saved", []activity.Batch{parent})
 	tt := ui.NewTester(a.View, 360, 610)
 	label := activityAccessibleName(t, tt, "サブエージェントへの委譲 / 起動の記録あり・結果不明")
@@ -104,12 +106,30 @@ func TestClaudeSavedTimelineDistinguishesLaunchFromOutcome(t *testing.T) {
 		}
 	}
 	for _, event := range parent.Events {
-		if event.OccurredAt == nil || !tt.HasText("記録 "+event.OccurredAt.Local().Format("15:04:05")) {
-			t.Fatal("detail must retain each source time to the second")
+		if event.OccurredAt == nil || !tt.HasText("記録 "+event.OccurredAt.Local().Format("15:04:05.999")) {
+			t.Fatal("detail must distinguish source times within the same second")
 		}
 	}
 	if tt.HasText("a123fixture") || tt.HasText("fixture launch response") {
 		t.Fatal("the source identifier or response body reached the detail")
+	}
+}
+
+func TestClaudeSavedDelegationDetailMarksUnknownRecordTime(t *testing.T) {
+	a := NewActivityPreview(true)
+	defer a.Close()
+	parent := claudeSavedExample(true)
+	parent.Events = slices.DeleteFunc(parent.Events, func(event activity.Event) bool { return event.Label != "coordination" })
+	parent.Events[0].OccurredAt = nil
+	a.setScenarioBatches("claude-saved", []activity.Batch{parent})
+	tt := ui.NewTester(a.View, 360, 610)
+	if err := tt.Click(activityAccessibleName(t, tt, "サブエージェントへの委譲 / 起動の記録あり・結果不明")); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"記録時刻不明", parent.Events[0].ObservedAt.Local().Format("2006-01-02 15:04:05") + " に観測"} {
+		if !tt.HasText(text) {
+			t.Fatalf("detail is missing %q", text)
+		}
 	}
 }
 

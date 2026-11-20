@@ -455,14 +455,32 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 	}
 	ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.9))
 	if row.Result != nil && row.Result.DelegationRequestID != "" {
+		sharedObservation := !slices.ContainsFunc(row.Events, func(event activity.Event) bool {
+			return !event.ObservedAt.Equal(row.ObservedAt)
+		})
 		for _, event := range row.Events {
 			record := activity.Row{Kind: event.Kind, Result: event.Result, OccurredAt: event.OccurredAt, ObservedAt: event.ObservedAt}
+			recordTime := a.text("Record time unknown", "記録時刻不明")
+			if record.OccurredAt != nil {
+				recordTime = a.timeLabelWithClock(record, "15:04:05.999")
+			}
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-				ui.Text(c, a.timeLabelWithClock(record, "15:04:05")).FontSize(t.Rem(.74)).TextColor(t.TextMuted)
+				timestamp := ui.Text(c, recordTime).FontSize(t.Rem(.74)).TextColor(t.TextMuted)
+				if record.OccurredAt != nil {
+					timestamp.Tooltip(activityTime(record.OccurredAt))
+				}
 				ui.Text(c, a.resultLabel(record)).FontSize(t.Rem(.82))
 			})
+			if !sharedObservation {
+				ui.Text(c, a.timeLabelWithClock(activity.Row{ObservedAt: event.ObservedAt}, "2006-01-02 15:04:05")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			}
 		}
-		ui.Text(c, a.text("Claude saved history", "Claude の保存履歴")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+			ui.Text(c, a.text("Claude saved history", "Claude の保存履歴")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			if sharedObservation {
+				ui.Text(c, a.timeLabelWithClock(activity.Row{ObservedAt: row.ObservedAt}, "2006-01-02 15:04:05")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			}
+		})
 		return
 	}
 	ui.Text(c, a.resultLabel(row)).FontSize(t.Rem(.82))

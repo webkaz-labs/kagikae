@@ -356,7 +356,9 @@ panel; the separate Apply executes only a matching successful plan. Back before
 Apply cancels the review and restores the list position and source control.
 During execution, Back returns to the list. The overview keeps the original
 target, scope, restart policy and reported outcome together, including after
-hiding and reopening. A fresh CLI reading supplies the current account selection.
+hiding and reopening. Watch refresh confirms the recorded global environment.
+A direct account listing shows the recorded shared account with the global
+mode unknown.
 From the result, open the selected project's exact binding record or the list of
 bound directories when no project is selected. Use the Project tab's explicit
 read to obtain an inventory. Returning restores focus to the result's shortcut.
@@ -371,9 +373,10 @@ names starting with `-` (including `-`, `--`, `--config` and `--yes`) before any
 switch request, even when present in the inventory, and labels them unavailable for
 switching. The switch section identifies the tool, account, global scope and
 selected environment. Shared replaces real-home credentials and removes that
-tool's global isolation setting. Isolated configures an account-specific home for
-the next prompt in a mise-enabled terminal and new tool launches. Directory
-bindings stay in place, and running sessions can keep their original account.
+tool's global isolation setting. Isolated configures an account-specific home.
+Outside a bound directory, start a new client from the next prompt in a
+mise-enabled terminal. Directory bindings stay in place, and running sessions
+can keep their original account.
 The CLI owns the credential-store work in both modes.
 
 Leave clients running is the default. Safety flags precede the validated target.

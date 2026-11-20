@@ -380,11 +380,14 @@ CLI without reading or writing credential stores itself; the CLI owns validation
 preservation, locks and writes.
 
 Isolated use selects the account's private home and regenerates the global mise
-fragment. Use the new selection from the next prompt with mise active and a
-new client process. Existing directory selections and running sessions stay in
-place. The isolated plan exposes the home and fragment in its details. Its
-successful execution report establishes the reported setup, and inventory
-readback supplies recorded state when available.
+fragment. Use the new selection by starting a new client from the next prompt
+in a mise-enabled shell outside any bound directory. Existing directory
+selections and running sessions stay in place. The isolated plan exposes the
+home and fragment in its details. Its
+successful execution report establishes the reported setup. Watch snapshots
+confirm the recorded global mode and isolated account. The direct account
+listing reports only the shared selection. Its rows use a shared-recorded
+label without a global active accent when the mode is unknown.
 
 The row's switch action uses a quiet circular opposed-arrow mark, visible without
 hover, with a localized Switch caption in the provider heading. Its accessible
@@ -419,19 +422,20 @@ the preview. A preview is advisory, not a reservation or a guarantee of complete
 preflight; the CLI resolves and validates again at execution. Failed or timed-out
 previews enable a new preview, never Apply.
 
-The compact route groups the target, global/shared scope and credential and
-isolation effects. The restart choice or fixed explanation follows that group.
-Leave-running stays the default.
+The compact route groups the target, global scope, environment selector and
+the selected environment's effects. Shared mode also shows the restart choice
+or its fixed explanation. Leave-running stays the default.
 The first dedicated Switch action may obtain its preview immediately; a separate
 Apply always requires a successful matching preview. A restart-policy change
 invalidates the plan, and any replacement preview follows an explicit operation
 action. It never applies automatically. Isolated uses the same preview/Apply
 structure with `-i` and always uses `--no-restart`. Full plan details remain reachable without
 requiring another management-window journey for the default switch.
-In Account, a matching preview keeps the credential and isolation impact,
-restart effects and resident observations visible. The confirmation repeats the
-target, global/shared scope and selected policy next to Apply. The plan-details
-disclosure carries file actions, the full advisory and the repeat-preview action.
+In Account, a matching preview keeps the selected environment's effects visible,
+including shared-mode restart effects and resident observations when applicable.
+The confirmation repeats the target, selected global mode and policy next to
+Apply. The plan-details disclosure carries shared-mode file actions or isolated
+paths, the full advisory and the repeat-preview action.
 
 Quick-review intent is distinct from ordinary account/project inspection. An
 unrelated management change must not silently retarget or cancel its review.

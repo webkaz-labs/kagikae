@@ -149,7 +149,7 @@ func (a *ActivityPreview) summary(p activity.Projection) string {
 	if len(p.Rows) == 0 {
 		return a.text("No observed actions", "観測した操作はありません")
 	}
-	parts := a.activityWarnings(p, false)
+	parts := a.activityWarnings(p, false, "")
 	if len(parts) > 0 {
 		latest := a.latestActivityRow(p)
 		if latest.Kind == activity.Action && latest.Phase != activity.Finished {
@@ -164,7 +164,7 @@ func projectedCoverage(row activity.Row) bool {
 	return row.Kind == activity.Gap && row.Label == "partial_coverage" && len(row.Events) == 0
 }
 
-func (a *ActivityPreview) activityWarnings(p activity.Projection, sharedCoverage bool) []string {
+func (a *ActivityPreview) activityWarnings(p activity.Projection, sharedCoverage bool, shownKind activity.Kind) []string {
 	input, failures, gaps := 0, 0, 0
 	for _, row := range p.Rows {
 		if row.Kind == activity.InputRequest {
@@ -178,13 +178,13 @@ func (a *ActivityPreview) activityWarnings(p activity.Projection, sharedCoverage
 		}
 	}
 	parts := []string{}
-	if input > 0 {
+	if input > 0 && shownKind != activity.InputRequest {
 		parts = append(parts, a.text("Recorded input request", "入力要求の記録"))
 	}
 	if failures > 0 {
 		parts = append(parts, a.text(fmt.Sprintf("%d failed action(s)", failures), fmt.Sprintf("実行失敗 %d 件", failures)))
 	}
-	if gaps > 0 {
+	if gaps > 0 && shownKind != activity.Gap {
 		parts = append(parts, a.text("Observation gap", "観測に欠落"))
 	}
 	return parts

@@ -392,8 +392,13 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 		var display, warning string
 		if compactChild {
 			display = a.resultLabel(last)
+			shownKind := last.Kind
+			if projectedCoverage(last) {
+				display = a.text("No observed actions", "観測した操作はありません")
+				shownKind = ""
+			}
 			description = timestamp + " · " + display + " · " + description
-			warnings := slices.DeleteFunc(a.activityWarnings(p, sharedCoverage), func(part string) bool { return part == display })
+			warnings := a.activityWarnings(p, sharedCoverage, shownKind)
 			warning = strings.Join(warnings, a.text(" · ", "・"))
 			if sharedCoverage {
 				warnings = append(warnings, a.text("Observation gap", "観測に欠落"))

@@ -477,13 +477,15 @@ func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
 		name              string
 		leafAvailability  activity.Availability
 		recordedGap       bool
+		emptyLeaf         bool
 		wantSignal        string
 		wantIndividualGap int
 	}{
-		{"all partial", activity.Partial, false, shared, 0},
-		{"recorded gap", activity.Partial, true, "", 2},
-		{"mixed coverage", activity.Available, false, "", 2},
-		{"unavailable history", activity.Unavailable, false, "", 2},
+		{"all partial", activity.Partial, false, false, shared, 0},
+		{"partial with a coverage-only descendant", activity.Partial, false, true, shared, 0},
+		{"recorded gap", activity.Partial, true, false, "", 2},
+		{"mixed coverage", activity.Available, false, false, "", 2},
+		{"unavailable history", activity.Unavailable, false, true, "", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := NewActivityPreview(true)
@@ -504,7 +506,7 @@ func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
 							ID: "recorded-gap", Kind: activity.Gap, Label: "partial_coverage", ObservedAt: batch.ObservedAt,
 						})
 					}
-					if tc.leafAvailability == activity.Unavailable {
+					if tc.emptyLeaf {
 						batch.Events = nil
 					}
 				}
@@ -542,6 +544,16 @@ func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
 				want := "記録 " + at.Local().Format("15:04") + " · " + child.status + " · 時系列の操作を開閉 · " + child.warnings
 				if node, ok := tt.AccessByRole(ui.RoleDisclosure, child.name+" / 操作を開く"); !ok || node.Description != want {
 					t.Fatalf("%s disclosure: %+v, want description %q", child.name, node, want)
+				}
+			}
+			if tc.emptyLeaf && tc.leafAvailability == activity.Partial {
+				if err := tt.Click("仕様調査 / サブエージェント（1件）"); err != nil {
+					t.Fatal(err)
+				}
+				leaf, ok := tt.AccessByRole(ui.RoleDisclosure, "入力例の確認 / 操作を開く")
+				const empty = "観測した操作はありません"
+				if !ok || !tt.HasText(empty) || !strings.Contains(leaf.Description, empty) || strings.Count(leaf.Description, gap) != 1 {
+					t.Fatal("coverage-only descendant lost its empty status or recorded coverage", leaf)
 				}
 			}
 		})

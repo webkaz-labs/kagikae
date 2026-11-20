@@ -1183,7 +1183,10 @@ func TestQuotaRefreshIgnoresSharedFileCachedUnderAnotherAccount(t *testing.T) {
 }
 
 func TestQuotaProjectionScopeBreakPreventsHistoryReseed(t *testing.T) {
-	for _, change := range []string{"rotated credential", "missing credential", "removed account", "missing at scheduled tick"} {
+	for _, change := range []string{
+		"rotated credential", "missing credential", "removed account", "missing at scheduled tick",
+		"missing on first refresh", "missing on first scheduled tick",
+	} {
 		t.Run(change, func(t *testing.T) { checkQuotaProjectionScopeBreak(t, change) })
 	}
 }
@@ -1228,9 +1231,12 @@ func checkQuotaProjectionScopeBreak(t *testing.T, change string) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
 	clock = start
-	row, _, err := collector.tickWithUsage(ctx, true, nil)
-	if err != nil || len(row.Accounts) != 1 || len(row.Accounts[0].Forecasts) != 1 || row.Accounts[0].Forecasts[0].State != constants.ForecastNumeric {
-		t.Fatalf("cold start did not seed matching history: %+v %v", row, err)
+	cold := change == "missing on first refresh" || change == "missing on first scheduled tick"
+	if !cold {
+		row, _, err := collector.tickWithUsage(ctx, true, nil)
+		if err != nil || len(row.Accounts) != 1 || len(row.Accounts[0].Forecasts) != 1 || row.Accounts[0].Forecasts[0].State != constants.ForecastNumeric {
+			t.Fatalf("cold start did not seed matching history: %+v %v", row, err)
+		}
 	}
 	changed := `{"claudeAiOauth":{"accessToken":"` + quotaTokenCanary + `-new","expiresAt":1800000000000}}`
 	path := app.Paths.AccountDir(tool, name)
@@ -1244,12 +1250,12 @@ func checkQuotaProjectionScopeBreak(t *testing.T, change string) {
 		if err := be.Set(ctx, ref, []byte(changed)); err != nil {
 			t.Fatal(err)
 		}
-	case "missing credential", "missing at scheduled tick":
+	case "missing credential", "missing at scheduled tick", "missing on first refresh", "missing on first scheduled tick":
 		if err := be.Delete(ctx, ref); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if change == "missing at scheduled tick" {
+	if change == "missing at scheduled tick" || change == "missing on first scheduled tick" {
 		clock = start.Add(time.Minute)
 		if _, samples, err := collector.tickWithUsage(ctx, true, nil); err != nil || len(samples) != 0 {
 			t.Fatalf("missing credential supplied evidence: samples=%d err=%v", len(samples), err)
@@ -1266,6 +1272,10 @@ func checkQuotaProjectionScopeBreak(t *testing.T, change string) {
 		t.Fatal(err)
 	}
 	usedPercent, clock = 40, start.Add(usageReadingTTL)
+	if cold {
+		// An immediate recovery could otherwise use both old responses.
+		clock = start.Add(2 * time.Minute)
+	}
 	row, samples, err := collector.tickWithUsage(ctx, true, nil)
 	if err != nil || len(samples) != 1 || len(row.Accounts) != 1 || len(row.Accounts[0].Forecasts) != 1 ||
 		row.Accounts[0].Forecasts[0].State != constants.ForecastInsufficientHistory {

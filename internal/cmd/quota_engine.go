@@ -58,6 +58,7 @@ type quotaSeries struct {
 type quotaCollector struct {
 	app      *App
 	history  []quotaHistorySample
+	canSeed  map[toolAccount]bool
 	series   map[toolAccount]*quotaSeries
 	attempts map[toolAccount]time.Time
 	lastTick time.Time
@@ -79,7 +80,14 @@ func newQuotaCollector(app *App) *quotaCollector {
 }
 
 func newQuotaCollectorWithHistory(app *App, history []quotaHistorySample) *quotaCollector {
-	return &quotaCollector{app: app, history: history, series: map[toolAccount]*quotaSeries{}, attempts: map[toolAccount]time.Time{}}
+	canSeed := map[toolAccount]bool{}
+	for _, sample := range history {
+		canSeed[toolAccount{sample.Tool, sample.Account}] = true
+	}
+	return &quotaCollector{
+		app: app, history: history, canSeed: canSeed,
+		series: map[toolAccount]*quotaSeries{}, attempts: map[toolAccount]time.Time{},
+	}
 }
 
 // tick explicitly probes captured credentials without consulting local usage
@@ -181,10 +189,8 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		row.State = constants.QuotaUnavailable
 		prober, req, scope := requests[i].prober, requests[i].req, requests[i].scope
 		if scope == (quotaRequestScope{}) {
-			if c.series[key] != nil {
-				c.discardQuotaContinuity(key)
-				delete(c.series, key)
-			}
+			c.discardQuotaContinuity(key)
+			delete(c.series, key)
 			report.Accounts[i] = row
 			continue
 		}
@@ -192,8 +198,11 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		generation := accountGeneration(acc.CapturedAt)
 		changed := series != nil && series.scope != scope
 		generationChanged := series != nil && series.generation != generation
+		if changed || generationChanged {
+			delete(c.canSeed, key)
+		}
 		if series == nil || changed || generationChanged {
-			seedHistory := series == nil
+			seedHistory := series == nil && c.canSeed[key]
 			series = &quotaSeries{
 				scope: scope, generation: generation, seedHistory: seedHistory,
 				historySeeded: map[quotaWindowKey]bool{}, windows: map[quotaWindowKey][]usagelimit.Sample{},
@@ -273,12 +282,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			}
 		}
 	}
-	for key := range c.series {
-		if !present[key] {
-			c.discardQuotaContinuity(key)
-			delete(c.series, key)
-		}
-	}
+	c.discardAbsentQuotaContinuity(present)
 	if err := ctx.Err(); err != nil {
 		return report, nil, err
 	}
@@ -373,14 +377,17 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		if view.Delivery == constants.UsageDeliveryCacheReplay {
 			row.State = constants.QuotaCacheReplay
 		}
-		if collector != nil && collector.series[key] != nil {
+		if collector != nil && (collector.series[key] != nil || collector.canSeed[key]) {
 			generation := accountGeneration(acc.CapturedAt)
 			var scope quotaRequestScope
 			if be != nil {
 				_, req := quotaProbeRequest(ctx, be, acc, report.ObservedAt)
 				scope = quotaProbeScope(req, acc.Tool)
 			}
-			collector.noteQuotaScopeBreak(key, generation, scope)
+			series := collector.series[key]
+			if scope == (quotaRequestScope{}) || (series != nil && (series.generation != generation || series.scope != scope)) {
+				collector.discardQuotaContinuity(key)
+			}
 			if prior, ok := collector.retained[key]; ok && prior.generation == generation && prior.scope == scope {
 				entry, _ := originalCache.byAccount(key.tool, key.account)
 				projected, _ := cache.byAccount(key.tool, key.account)
@@ -395,48 +402,31 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		report.Accounts = append(report.Accounts, row)
 	}
 	if collector != nil {
-		for key := range collector.series {
-			if !present[key] {
-				collector.discardQuotaContinuity(key)
-				delete(collector.series, key)
-			}
-		}
+		collector.discardAbsentQuotaContinuity(present)
 		collector.retained = next
 	}
 	return report, ctx.Err()
 }
 
-// A scope change between scheduled ticks breaks continuity even if the old
-// scope returns before the next GET. Keep that barrier for this watch so
-// dropping a live series cannot reseed across it from earlier history.
-func (c *quotaCollector) noteQuotaScopeBreak(key toolAccount, generation string, scope quotaRequestScope) {
-	series := c.series[key]
-	generationChanged := generation != series.generation
-	scopeChanged := scope != series.scope
-	if !generationChanged && !scopeChanged {
-		return
+// Keep the barrier even if the same request scope returns before the next GET.
+func (c *quotaCollector) discardQuotaContinuity(key toolAccount) {
+	delete(c.canSeed, key)
+	if series := c.series[key]; series != nil {
+		clear(series.windows)
+		series.seedHistory = false
 	}
-	c.discardQuotaContinuity(key)
 }
 
-func (c *quotaCollector) discardQuotaContinuity(key toolAccount) {
-	series := c.series[key]
-	clear(series.windows)
-	series.seedHistory = false
-	for i, sample := range c.history {
-		if sample.Tool != key.tool || sample.Account != key.account {
-			continue
+func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bool) {
+	for key := range c.canSeed {
+		if !present[key] {
+			delete(c.canSeed, key)
 		}
-		// Make a private copy before removing the seed entries. The watch
-		// owns the original slice for ordinary scheduled persistence.
-		remaining := append([]quotaHistorySample{}, c.history[:i]...)
-		for _, later := range c.history[i+1:] {
-			if later.Tool != key.tool || later.Account != key.account {
-				remaining = append(remaining, later)
-			}
+	}
+	for key := range c.series {
+		if !present[key] {
+			delete(c.series, key)
 		}
-		c.history = remaining
-		return
 	}
 }
 

@@ -72,10 +72,11 @@ func TestReadSelectedFile(t *testing.T) {
 func TestReadSelectedFileRefusesUnboundOrIncompleteTranscript(t *testing.T) {
 	t.Parallel()
 	good := transcriptRecord(sessionMain, cwdMain)
+	padding := `{"type":"system","padding":"` + strings.Repeat("x", 4096) + "\"}\n"
 	for _, tc := range []struct{ name, data string }{
 		{"conflicting UUID", good + transcriptRecord(sessionSide, cwdMain)},
 		{"mismatched launch directory", transcriptRecord(sessionMain, "/fictional/main-app")},
-		{"over byte limit", good + strings.Repeat("x", MaxBytes) + "\n"},
+		{"over byte limit with a valid recent record", strings.Repeat(padding, MaxBytes/len(padding)+1) + good},
 		{"unfinished record", good + `{"type":"assistant"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -124,7 +125,7 @@ func TestReadSelectedFileRefusesFIFO(t *testing.T) {
 
 func TestTranscriptStampRefusesChanges(t *testing.T) {
 	t.Parallel()
-	for _, mutation := range []string{"same-size rewrite", "replacement"} {
+	for _, mutation := range []string{"same-size rewrite with restored mtime", "same-inode append", "replacement"} {
 		t.Run(mutation, func(t *testing.T) {
 			_, path := transcriptFixture(t)
 			good := transcriptRecord(sessionMain, cwdMain)
@@ -143,8 +144,20 @@ func TestTranscriptStampRefusesChanges(t *testing.T) {
 			}
 
 			switch mutation {
-			case "same-size rewrite":
+			case "same-size rewrite with restored mtime":
 				writeTranscriptFixture(t, path, strings.Replace(good, "guide.md", "other.md", 1))
+				if err := os.Chtimes(path, oldTime, oldTime); err != nil {
+					t.Fatal(err)
+				}
+			case "same-inode append":
+				writer, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, writeErr := writer.WriteString(good)
+				if closeErr := writer.Close(); writeErr != nil || closeErr != nil {
+					t.Fatalf("append failed: %v, close: %v", writeErr, closeErr)
+				}
 			case "replacement":
 				replacement := path + "-replacement"
 				writeTranscriptFixture(t, replacement, good)

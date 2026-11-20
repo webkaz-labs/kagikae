@@ -157,6 +157,17 @@ trial. The recorded target and outcome were visible beside the disclosure
 and separate Project shortcut. Narrow Japanese fixture tests covered keyboard
 activation of the Project shortcut and focus restoration.
 
+A menu-bar build from `9e892f8` opened its real flyout in the same synthetic
+configuration. The harness issued the isolated Apply, hid the native panel
+while the operation was in flight, and observed completion while it stayed
+hidden. Reopening the same panel showed the retained result and accepted a
+cached account refresh. The trace recorded one isolated Apply and a normal
+process exit, with the stopped preference and synthetic shared auth unchanged.
+In a separate input trial, Codex computer use could not acquire the flyout.
+Agent Desktop could see the application but could not obtain an actionable
+status item. A pointer event at the reported item position did not produce
+an observed application click or open the panel.
+
 `TestQuickSwitchRequiresPreviewForNewEnvironment` covers keyboard traversal and
 late-plan rejection. The AppKit trials used handler calls for activation.
 Native keyboard traversal, VoiceOver, menu-bar interaction for this flow,

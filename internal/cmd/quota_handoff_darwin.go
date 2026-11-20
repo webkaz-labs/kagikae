@@ -4,7 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"net"
 	"os"
+	"path/filepath"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -12,28 +14,38 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-func openQuotaHandoffPipe(fd int, writing bool) *os.File {
-	if os.Getenv(quotaHandoffEnv) != "1" {
+func connectQuotaHandoff(path string) *net.UnixConn {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return nil
 	}
-	var info unix.Stat_t
-	if err := unix.Fstat(fd, &info); err != nil || info.Mode&unix.S_IFMT != unix.S_IFIFO {
+	dialer := net.Dialer{Timeout: quotaHandoffWait}
+	connected, err := dialer.Dial("unix", path)
+	if err != nil {
 		return nil
 	}
-	direction := unix.O_RDONLY
-	if writing {
-		direction = unix.O_WRONLY
-	}
-	flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0)
-	if err != nil || flags&unix.O_ACCMODE != direction {
+	conn := connected.(*net.UnixConn)
+	parent := os.Getppid()
+	pid, err := quotaHandoffPeerPID(conn)
+	if err != nil || parent <= 1 || pid != parent {
+		_ = conn.Close()
 		return nil
 	}
-	unix.CloseOnExec(fd)
-	if unix.SetNonblock(fd, true) != nil {
-		_ = unix.Close(fd)
-		return nil
+	return conn
+}
+
+func quotaHandoffPeerPID(conn *net.UnixConn) (int, error) {
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		return 0, err
 	}
-	return os.NewFile(uintptr(fd), "quota handoff")
+	var pid int
+	var peerErr error
+	if err := raw.Control(func(fd uintptr) {
+		pid, peerErr = unix.GetsockoptInt(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERPID)
+	}); err != nil {
+		return 0, err
+	}
+	return pid, peerErr
 }
 
 func quotaRecordDigest(record *usagelimit.LocalRecord) string {

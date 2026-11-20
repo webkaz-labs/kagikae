@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
@@ -103,19 +104,14 @@ func parseUseFlags(flags []string) (commonOpts, useFlagValues, bool) {
 }
 
 func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name string) int {
-	var publishHandoff func()
+	var handoffConn *net.UnixConn
 	if opts.Format == formatJSON && !opts.DryRun && target == constants.ToolCodex && name != "" {
-		if pipe := openQuotaHandoffPipe(4, true); pipe != nil {
-			defer pipe.Close()
-			handoff, ready := readQuotaHandoff()
-			if ready {
-				app.quotaHandoff = handoff
-				app.nextQuotaHandoff = make(quotaHandoff)
-				publishHandoff = func() {
-					writeQuotaHandoff(pipe, app.nextQuotaHandoff)
-					_ = pipe.Close()
-				}
-			}
+		var handoff quotaHandoff
+		handoff, handoffConn = readQuotaHandoff()
+		if handoffConn != nil {
+			defer handoffConn.Close()
+			app.quotaHandoff = handoff
+			app.nextQuotaHandoff = make(quotaHandoff)
 		}
 	}
 	report, err := buildSwitch(ctx, app, opts, target, name)
@@ -130,8 +126,8 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 		if err := app.teardownSynced(toolNames(report.Results)); err != nil {
 			return finish(opts, err)
 		}
-		if publishHandoff != nil {
-			publishHandoff()
+		if handoffConn != nil {
+			writeQuotaHandoff(handoffConn, app.nextQuotaHandoff)
 		}
 	}
 	app.reconcileResidents(ctx, report.Results)

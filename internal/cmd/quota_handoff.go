@@ -3,10 +3,10 @@ package cmd
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"net"
 	"os"
 	"slices"
 	"time"
@@ -18,13 +18,13 @@ import (
 )
 
 const (
-	quotaHandoffEnv   = "KAE_QUOTA_SWITCH_HANDOFF"
+	quotaHandoffEnv   = "KAE_QUOTA_HANDOFF_SOCKET"
 	quotaHandoffLimit = 4096
-	quotaHandoffWait  = 50 * time.Millisecond
+	quotaHandoffWait  = 250 * time.Millisecond
 )
 
 // The native parent keeps this display assignment in memory across children.
-// Paths, account credentials and rollout contents are never sent on the pipe.
+// Paths, account credentials and rollout contents are never sent on the socket.
 type quotaHandoff map[string]quotaHandoffReceipt
 
 type quotaHandoffReceipt struct {
@@ -37,47 +37,42 @@ type quotaHandoffReceipt struct {
 	Expires    time.Time `json:"expires"`
 }
 
-func readQuotaHandoff() (quotaHandoff, bool) {
-	if os.Getenv(quotaHandoffEnv) != "1" {
-		return nil, false
+func readQuotaHandoff() (quotaHandoff, *net.UnixConn) {
+	path := os.Getenv(quotaHandoffEnv)
+	if path == "" {
+		return nil, nil
 	}
-	defer os.Unsetenv(quotaHandoffEnv)
-	f := openQuotaHandoffPipe(3, false)
-	if f == nil {
-		return nil, false
+	_ = os.Unsetenv(quotaHandoffEnv)
+	conn := connectQuotaHandoff(path)
+	if conn == nil {
+		return nil, nil
 	}
-	defer f.Close()
-	ready := openQuotaHandoffPipe(5, true)
-	if ready == nil {
-		return nil, false
+	if conn.SetReadDeadline(time.Now().Add(quotaHandoffWait)) != nil {
+		_ = conn.Close()
+		return nil, nil
 	}
-	if !sendQuotaHandoffReady(ready) || f.SetReadDeadline(time.Now().Add(quotaHandoffWait)) != nil {
-		return nil, false
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, quotaHandoffLimit+1))
+	raw, err := io.ReadAll(io.LimitReader(conn, quotaHandoffLimit+1))
 	var handoff quotaHandoff
-	if err != nil || len(raw) > quotaHandoffLimit || json.Unmarshal(raw, &handoff) != nil {
-		return nil, true
+	if err != nil || len(raw) > quotaHandoffLimit || (len(raw) != 0 && json.Unmarshal(raw, &handoff) != nil) {
+		_ = conn.Close()
+		return nil, nil
 	}
-	return handoff, true
+	return handoff, conn
 }
 
-func sendQuotaHandoffReady(f *os.File) bool {
-	defer f.Close()
-	if f.SetWriteDeadline(time.Now().Add(quotaHandoffWait)) != nil {
-		return false
+func (app *App) loadQuotaHandoff() {
+	handoff, conn := readQuotaHandoff()
+	if conn != nil {
+		_ = conn.Close()
+		app.quotaHandoff = handoff
 	}
-	hello := binary.BigEndian.AppendUint64([]byte{1}, uint64(os.Getpid()))
-	_, err := f.Write(hello)
-	return err == nil
 }
 
-func writeQuotaHandoff(f *os.File, handoff quotaHandoff) {
+func writeQuotaHandoff(conn *net.UnixConn, handoff quotaHandoff) {
+	defer conn.Close()
 	data, err := json.Marshal(handoff)
-	if err == nil && len(data) <= quotaHandoffLimit {
-		if f.SetWriteDeadline(time.Now().Add(quotaHandoffWait)) == nil {
-			_, _ = f.Write(data)
-		}
+	if err == nil && len(data) <= quotaHandoffLimit && conn.SetWriteDeadline(time.Now().Add(quotaHandoffWait)) == nil {
+		_, _ = conn.Write(data)
 	}
 }
 

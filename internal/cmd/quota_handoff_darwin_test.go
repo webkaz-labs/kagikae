@@ -2,9 +2,9 @@ package cmd
 
 import (
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -99,18 +99,17 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 			}
 			launch := func(action string, payload []byte, output bool) ([]byte, []byte) {
 				t.Helper()
-				inputR, inputW, err := os.Pipe()
+				dir, err := os.MkdirTemp("/private/tmp", "kae-handoff-test.")
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer inputR.Close()
-				defer inputW.Close()
-				readyR, readyW, err := os.Pipe()
+				defer os.Remove(dir)
+				socket := filepath.Join(dir, "s")
+				listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer readyR.Close()
-				defer readyW.Close()
+				defer listener.Close()
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
 				cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestQuotaHandoffProcess$")
@@ -119,59 +118,50 @@ func TestQuotaHandoffSurvivesSwitchAndProcessReplacement(t *testing.T) {
 					"XDG_CONFIG_HOME=" + filepath.Dir(app.Paths.ConfigDir),
 					"XDG_DATA_HOME=" + filepath.Dir(app.Paths.DataDir),
 					"XDG_STATE_HOME=" + filepath.Dir(app.Paths.StateDir),
-					"KAE_TEST_QUOTA_HANDOFF_ACTION=" + action, quotaHandoffEnv + "=1", "GORACE=atexit_sleep_ms=0",
+					"KAE_TEST_QUOTA_HANDOFF_ACTION=" + action, quotaHandoffEnv + "=" + socket, "GORACE=atexit_sleep_ms=0",
 				}
 				cmd.Stdin = strings.NewReader("")
-				cmd.ExtraFiles = []*os.File{inputR, nil, readyW}
-				var receipt []byte
-				var pipeRead chan error
-				var outputW *os.File
-				if output {
-					receiptR, receiptW, err := os.Pipe()
-					if err != nil {
-						t.Fatal(err)
-					}
-					defer receiptR.Close()
-					outputW = receiptW
-					cmd.ExtraFiles[1] = receiptW
-					pipeRead = make(chan error, 1)
-					go func() {
-						var e error
-						receipt, e = io.ReadAll(io.LimitReader(receiptR, quotaHandoffLimit+1))
-						pipeRead <- e
-					}()
-				}
 				var combined strings.Builder
 				cmd.Stdout = &combined
 				cmd.Stderr = &combined
 				if err := cmd.Start(); err != nil {
-					if outputW != nil {
-						_ = outputW.Close()
+					t.Fatal(err)
+				}
+				defer func() {
+					if cmd.ProcessState == nil {
+						_ = cmd.Process.Kill()
+						_ = cmd.Wait()
 					}
+				}()
+				if err := listener.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
 					t.Fatal(err)
 				}
-				if outputW != nil {
-					_ = outputW.Close()
-				}
-				_ = readyW.Close()
-				if err := readyR.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+				conn, err := listener.AcceptUnix()
+				if err != nil {
 					t.Fatal(err)
 				}
-				ack, err := io.ReadAll(io.LimitReader(readyR, 10))
-				if err != nil || len(ack) != 9 || ack[0] != 1 || binary.BigEndian.Uint64(ack[1:]) != uint64(cmd.Process.Pid) {
-					t.Fatalf("%s: missing valid private readiness: %v", action, err)
+				defer conn.Close()
+				if pid, err := quotaHandoffPeerPID(conn); err != nil || pid != cmd.Process.Pid {
+					t.Fatalf("%s: unexpected kernel socket peer: %v", action, err)
 				}
-				if _, err := inputW.Write(payload); err != nil {
+				if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
 					t.Fatal(err)
 				}
-				_ = inputW.Close()
-				if err := cmd.Wait(); (err != nil) != (action == "switch-missing") {
-					t.Fatalf("%s: %v\n%s", action, err, combined.String())
+				if _, err := conn.Write(payload); err != nil {
+					t.Fatal(err)
 				}
-				if pipeRead != nil {
-					if err := <-pipeRead; err != nil {
+				if err := conn.CloseWrite(); err != nil {
+					t.Fatal(err)
+				}
+				var receipt []byte
+				if output {
+					receipt, err = io.ReadAll(io.LimitReader(conn, quotaHandoffLimit+1))
+					if err != nil {
 						t.Fatal(err)
 					}
+				}
+				if err := cmd.Wait(); (err != nil) != (action == "switch-missing") {
+					t.Fatalf("%s: %v\n%s", action, err, combined.String())
 				}
 				return []byte(combined.String()), receipt
 			}

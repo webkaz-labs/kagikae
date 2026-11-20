@@ -3,10 +3,10 @@
 package cmd
 
 import (
-	"os"
+	"net"
 
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-func openQuotaHandoffPipe(int, bool) *os.File          { return nil }
+func connectQuotaHandoff(string) *net.UnixConn         { return nil }
 func quotaRecordDigest(*usagelimit.LocalRecord) string { return "" }

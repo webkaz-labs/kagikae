@@ -494,12 +494,26 @@ func TestOverviewRedrawsWhenForecastExpires(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			snapshot.Accounts[0].Forecasts[0].SecondsToLimit = &tc.seconds
+			account := &snapshot.Accounts[0]
+			responseAt := account.Usage.Observation.At
+			snapshot.ObservedAt = responseAt.Add(5 * time.Second)
+			window := account.Usage.Windows[0]
+			account.Forecasts[0].SecondsToLimit = &tc.seconds
+			if !tc.outlook {
+				later := int64(200)
+				weekly := Window{ID: "seven_day", Minutes: 10080, Used: 30, ResetsAt: window.ResetsAt}
+				weeklyForecast := Forecast{
+					ID: weekly.ID, Minutes: weekly.Minutes, State: "numeric",
+					Basis: "client_response", SecondsToLimit: &later, ResetsAt: weekly.ResetsAt,
+				}
+				account.Usage.Windows = append([]Window{weekly}, account.Usage.Windows...)
+				account.Forecasts = append([]Forecast{weeklyForecast}, account.Forecasts...)
+			}
 			a := testApp()
 			a.applyQuota(snapshot)
 			a.collectionState = "collecting"
 			a.forecastOpen = tc.outlook
-			initial := snapshot.ObservedAt.Add(tc.age)
+			initial := responseAt.Add(tc.age)
 			var tt *ui.Tester
 			var start time.Time
 			a.Now = func() time.Time {
@@ -511,7 +525,7 @@ func TestOverviewRedrawsWhenForecastExpires(t *testing.T) {
 			tt = ui.NewTester(a.View, 450, 500)
 			start = tt.Now()
 			row := a.Accounts[0]
-			text := a.numericForecast(row, row.Usage.Windows[0], initial)
+			text := a.numericForecast(row, window, initial)
 			if text == "" || !tt.HasText(text) {
 				t.Fatalf("expected an initial visible forecast: %v", tt.Texts())
 			}
@@ -523,7 +537,7 @@ func TestOverviewRedrawsWhenForecastExpires(t *testing.T) {
 			if tt.HasText(text) {
 				t.Fatal("forecast remained visible at its deadline without input")
 			}
-			if !a.Accounts[0].Usage.Observation.At.Equal(snapshot.ObservedAt) {
+			if !a.Accounts[0].Usage.Observation.At.Equal(responseAt) {
 				t.Fatal("a redraw must preserve the original response time")
 			}
 		})

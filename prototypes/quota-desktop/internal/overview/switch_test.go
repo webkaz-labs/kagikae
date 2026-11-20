@@ -37,6 +37,9 @@ func switchToolJSON(tool string, preview, restart bool) string {
 		}
 		raw = strings.Replace(raw, `"opted_out"`, `"`+outcome+`"`, 1)
 	}
+	if preview || !restart {
+		raw = strings.Replace(raw, `"observed":"differs"`, `"observed":"present"`, 1)
+	}
 	if preview {
 		return raw
 	}
@@ -263,7 +266,7 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 			t.Fatal("switch inferred current account or authentication")
 		}
 	}
-	if !tt.HasText(a.text("switchApplied")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText(a.text("residentObserved:differs")) || !tt.HasText("Last operation · codex / side") {
+	if !tt.HasText(a.text("switchApplied")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText("Presence only; account not checked") || !tt.HasText("Last operation · codex / side") {
 		t.Fatal("credential and resident results not independently shown")
 	}
 }
@@ -476,6 +479,15 @@ func TestManagementRestartChoiceIsScopedToAccountAndOperation(t *testing.T) {
 	receiveUpdate(t, updates)()
 	if a.switchResult == nil || !a.switchResult.Applied || !a.switchResult.Target.Restart {
 		t.Fatal("the completed operation lost its original consent")
+	}
+	tt := ui.NewTester(a.switchOperationView, 450, 500)
+	if !tt.HasText("Restart completed (CLI report)") || !tt.HasText("Before any restart · Target account was not reported") {
+		t.Fatal("initial daemon observation was not distinguished from the restart outcome", tt.Texts())
+	}
+	a.Japanese = true
+	tt.Frame()
+	if !tt.HasText("再起動完了（CLI の報告）") || !tt.HasText("再起動前の確認 · 対象アカウントの報告なし") {
+		t.Fatal("Japanese result omitted the timing or meaning of the daemon observation", tt.Texts())
 	}
 	if next, ok := a.switchTarget(); !ok || next.Restart {
 		t.Fatal("the next operation inherited restart consent", next)

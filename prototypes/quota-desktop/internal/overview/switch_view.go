@@ -139,6 +139,9 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome) {
 		}
 		line := ui.Text(c, kind+": "+outcome).FillWidth().FontSize(c.Theme().Rem(.85))
 		if result.Applied {
+			if result.Target.Restart {
+				observed = a.text("residentBeforeRestart") + " · " + observed
+			}
 			ui.Text(c, observed).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 		} else {
 			line.Description(observed)

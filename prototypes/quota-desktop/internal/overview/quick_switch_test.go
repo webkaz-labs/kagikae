@@ -199,6 +199,9 @@ func TestIsolatedSwitchManualReadbackWithoutCollection(t *testing.T) {
 			if err := tt.Click(a.text("quickSwitchBack")); err != nil {
 				t.Fatal(err)
 			}
+			if len(a.Accounts) != 2 || a.Accounts[1].key() != "codex/side" {
+				t.Fatalf("manual listing did not preserve the two fixtures and target: %v", a.Accounts)
+			}
 			if a.Accounts[1].GlobalMode != test.wantMode || !tt.HasText(a.text("sharedRecorded")) || tt.HasText(a.text("activeCompact")) ||
 				tt.HasText(a.text("isolatedGlobal")) != (test.wantMode == "isolated") {
 				t.Fatal("manual listing misidentified the effective global environment", tt.Texts())

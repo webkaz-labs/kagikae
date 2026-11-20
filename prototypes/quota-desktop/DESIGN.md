@@ -765,8 +765,10 @@ the selection returns the topic target to its parent.
 In the embedded Claude saved-work view, Escape returns from record details
 to the originating row, then collapses the selected child's actions and
 focuses its disclosure. A child disclosure pairs the latest recorded status or
-outcome with its timestamp. A separate compact line, also available in the
-disclosure's accessibility description, shows distinct history warnings.
+outcome with its timestamp and can wrap at narrow widths. When all descendants
+share the default partial-coverage marker, show that coverage once on the
+top-level subagent disclosure. Retain each child's coverage in its accessibility
+description. Individual history warnings stay on their cards.
 
 Associate a child through supplied, verified identifiers or an explicit
 delegation link within the source's identity scope. A pane, name or nearby

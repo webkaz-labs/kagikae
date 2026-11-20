@@ -219,10 +219,16 @@ shows that a match at one retained line can survive a rewrite of earlier bytes.
 Verify the writer's lifecycle or a source-supplied generation signal across
 polls before treating that match as continuity evidence.
 The paginated revert trial supplies a separate rollout ID and a source-named
-prefix. The confined standard-input/output trial compares unchanged prefixes
-across resume on the same connection and after restarting an ordinary thread.
-Verify cold resume of reverted history and the writer's operations before
-using that lineage in the collector.
+prefix. The confined standard-input/output trials compare unchanged prefixes
+across same-connection resume and restart of both ordinary and reverted
+history. Keep rollout identity in any continuity comparison, including when
+the usage and reset match. Verify the writer's operations before treating
+snapshot agreement as an append-only guarantee.
+The local-only watch fixture also reproduces an unchanged Codex record moving
+to the incoming account after an unrelated append. Keep the observed record's
+display assignment across polls when the same selected record can be
+recognized. Establish account and workspace attribution independently before
+accepting a new passive sample into forecast history.
 
 Saved-credential expiry visibility during collection follows the existing offline
 classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently

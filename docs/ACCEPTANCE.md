@@ -527,8 +527,25 @@ EOF stopped the first server. The thread was unloaded at the start of the
 second process. Resuming by ID preserved the same rollout path, device and inode
 and its exact byte prefix. Later turns extended that prefix and added their
 quota records. Both server processes exited successfully. This trial compared
-snapshots of one ordinary rollout. A cold resume of reverted history and
-writer-level tracing remain open.
+snapshots of one ordinary rollout.
+
+A second confined stdio trial reverted the thread to its second turn and
+found a distinct rollout with the same thread ID. The new `history_base`
+pointed to the original rollout at the exact retained prefix. After restarting
+the server, resuming by thread ID kept the new rollout's path, file identity
+and bytes. Each later turn appended to the new rollout, including equal usage
+at the same reset with distinct ordinals. The original rollout stayed
+byte-for-byte unchanged through the second process exit. This trial compared
+snapshots of the fixture files. Writer-level tracing remains open.
+
+An isolated local-only watch projection then switched its synthetic selection
+with a Codex quota row already observed in the shared home. The same-workspace
+fixture kept the original row after selection alone. An unrelated append moved
+the reading to the new selection while its quota record and recording time
+stayed the same. With distinct workspace keys, the creator veto suppressed
+the shared reading after that append. The isolated-home control kept the
+display on its path owner. All fixture forecasts were empty, and the cache and
+history remained byte-for-byte unchanged.
 
 ### Local activity-model and material trials
 

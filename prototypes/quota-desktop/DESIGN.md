@@ -670,6 +670,11 @@ collapse its subagents by default. Show the count of direct children for each
 delegation level. A collapsed section signals a recorded input request in its
 descendants. Expanding a child opens its own recorded actions. Closing a
 section containing the selection returns the topic target to its parent.
+In the embedded Claude saved-work view, Escape returns from record details
+to the originating row, then collapses the selected child's actions and
+focuses its disclosure. A child disclosure pairs the latest recorded status or
+outcome with its timestamp. Hover and accessibility descriptions convey
+warnings from that child's history.
 
 Associate a child only through supplied, verified parent and child identifiers
 or an explicit delegation link within the source's identity scope. A pane, name
@@ -784,8 +789,10 @@ editing, commands, and remaining records (coordination, unclassified code and
 other tools). A record with no original time has an unknown time. Counts describe records in the loaded
 range. The full list keeps source order and gives consecutive records of the
 same supported category a shared heading. Each record remains directly
-openable. Gaps and unclassified records interrupt a group. Use a compact indicator for missing
-project or theme context. Keep observation gaps visible when collapsed.
+openable. Gaps and unclassified records interrupt a group. Show a compact
+missing-theme label alongside a known working location. Keep the full context
+explanation in the information disclosure and observation gaps visible when
+collapsed.
 Real-record details use this restricted projection rather than the fictional
 metadata view. Authentication and command outcomes remain unknown. Missing or
 failed reads never show fictional data or relabel a retained record as fresh.

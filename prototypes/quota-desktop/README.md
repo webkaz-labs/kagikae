@@ -685,8 +685,10 @@ saved action inside management. Open the action history or switch to **Process
 observations** for the same session. The short location, process state and
 observation time stay above both tabs. Open **Observation details** with the
 circled `i`, or hover over the location or status, for the full path or source.
-Escape closes the focused observation disclosure in place. From the activity
-list, the Back icon or Escape returns to the session card.
+Escape closes the focused observation disclosure in place. In the saved-work
+list, Escape collapses the selected subagent's open actions and restores focus
+to its disclosure. From the list with those actions closed, Escape returns
+to the session card. The Back icon also returns to the session card.
 Live Claude reads are unavailable in this prototype.
 **Claude saved work records** projects fictional Claude JSONL into the timeline.
 The **Subagents** disclosure opens fictional sibling and nested activity
@@ -729,7 +731,9 @@ startup and its existing session observers are separate.
 どちらのタブでも、選んだセッションの作業場所・プロセス状態・観測時刻を上部で確認できます。
 丸囲みの `i` で「観測の詳細」を開くか、作業場所やプロセス状態にポインタを置くと、完全なパスや取得元を確認できます。
 「観測の詳細」にフォーカスしている間は Escape で説明を閉じます。
-作業の一覧からは「ツールに戻る」アイコンか Escape でセッション欄に戻ります。実際の Claude セッションの取得は未接続です。
+子エージェントの操作を開いているときは、Escape で操作を閉じ、その開閉ボタンに戻ります。
+選択中の子の操作を閉じたあとは、Escape でセッション欄に戻ります。「ツールに戻る」アイコンも使えます。
+実際の Claude セッションの取得は未接続です。
 「Claudeの保存作業記録」では、架空の Claude JSONL から操作を表示します。ツールの応答が
 記録されたことと、終了コードが確認できたことを区別します。作業名には同じ Apple ヘルパーを使えます。
 「サブエージェント」を開くと、並行・入れ子の架空の作業が表示されます。
@@ -809,8 +813,9 @@ category. Open a record to see its category and kind at the top, followed by
 record and observation times. Missing record time is labelled unknown.
 Observation gaps stay visible while the list is
 collapsed. A valid supplied working directory's basename is the prominent
-working-location heading, including when no tool records are available. Project
-and theme availability and the limits of what the records reveal are in **About
+working-location heading, including when no tool records are available. A compact
+label beside it shows that the work theme is unavailable. Project and theme
+availability and the limits of what the records reveal are in **About
 these records**, the circled `i` beside the heading or status. The source caption identifies the launching
 session, and the record count remains visible. The record disclosure's accessibility description
 also includes the location; its path is available in record details. Missing or
@@ -860,7 +865,8 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 「記録を開く」で保存順にたどれます。同じ種類が続く記録には共通の見出しが付き、詳細は個別に開けます。
 詳細には操作の分類・記録の種類を見出しに出し、その下に記録時刻と観測時刻を表示します。元の時刻がない場合は「記録時刻不明」と表示します。
 観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
-末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。続けて最後の保存記録を表示します。
+末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。見出しの横には
+「テーマ未取得」と表示します。取得できた最後の保存記録は、見出しの下で確認できます。
 見出しや状態表示の横にある丸囲みの `i` を開くと、PJ・テーマの取得状況や作業内容・ログイン先について分かる範囲を確認できます。
 取得元の説明でアプリを起動した Codex セッションを示し、記録数も表示します。
 記録を開閉する親コントロールのアクセシビリティ説明にも作業場所を含め、詳細ではパスを確認できます。

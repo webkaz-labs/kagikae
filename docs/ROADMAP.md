@@ -484,9 +484,10 @@ non-Herdr source, validate the full `sessionId`, launch root and project
 directory before opening the exact transcript. The [places-only tool
 listing](CLI.md#kae-ls-semantics) resolves Claude's project session directory
 for its own effective launch context, as verified by the standalone trial.
-The saved-work preflight covers complete-input and bounded-suffix fixtures with
-a supplied root and project component. A suffix can supply matching recent
-records with partial coverage. Verify the launch root and coverage on the
+The saved-work preflight replayed a Claude-generated fixture transcript using
+a supplied root and project component. The bounded suffix recovered a recent
+tool request and response after leading padding exceeded the complete-input
+limit. Coverage remained partial. Verify the launch root and coverage on the
 intended real source before relying on this route for live timelines. Production
 selection and retention checks remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).

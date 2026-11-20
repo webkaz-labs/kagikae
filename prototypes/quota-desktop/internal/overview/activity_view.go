@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -207,24 +208,36 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 		section.Padding(0, 0, 0, 12)
 	}
 	section.Children(func() {
-		if a.scenario == "claude-saved" {
-			key := "activity-subagents-open:" + activitySessionKey(ref)
-			open := a.subagentsOpen[ref]
-			ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(heading).
-				FillWidth().Justify(ui.Start).Padding(4, 5).FocusBind(&a.focusTarget, key).
-				OnClick(func() { a.subagentsOpen[ref] = !open }).Children(func() {
-				angle := float32(180)
-				if open {
-					angle = -90
+		key := "activity-subagents-open:" + activitySessionKey(ref)
+		open := a.subagentsOpen[ref]
+		signal := ""
+		if !open && slices.ContainsFunc(group.children, activitySessionGroup.hasInputRequest) {
+			signal = a.resultLabel(activity.Row{Kind: activity.InputRequest})
+		}
+		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(heading).Description(signal).
+			FillWidth().Justify(ui.Start).Padding(4, 5).FocusBind(&a.focusTarget, key).
+			OnClick(func() {
+				a.subagentsOpen[ref] = !open
+				if open && len(activitySessionTrail(group.children, a.selectedSession, nil)) > 0 {
+					a.selectActivitySession(ref)
 				}
-				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
-				ui.Text(c, heading).FontSize(t.Rem(.75)).AccessHidden(true)
-			})
-			if !open {
-				return
+			}).Children(func() {
+			angle := float32(180)
+			if open {
+				angle = -90
 			}
-		} else {
-			ui.Text(c, heading).Bold().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
+			ui.Text(c, heading).FontSize(t.Rem(.75)).AccessHidden(true)
+			if signal != "" {
+				color := t.Warning
+				if c.Preferences().HighContrast {
+					color = t.Text
+				}
+				ui.Text(c, signal).FontSize(t.Rem(.7)).TextColor(color).AccessHidden(true)
+			}
+		})
+		if !open {
+			return
 		}
 		for _, child := range group.children {
 			a.activityGroupView(c, child, depth+1)

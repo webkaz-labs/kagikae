@@ -1,10 +1,19 @@
 package overview
 
-import "github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+import (
+	"slices"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+)
 
 type activitySessionGroup struct {
 	projection activity.Projection
 	children   []activitySessionGroup
+}
+
+func (g activitySessionGroup) hasInputRequest() bool {
+	return slices.ContainsFunc(g.projection.Rows, func(row activity.Row) bool { return row.Kind == activity.InputRequest }) ||
+		slices.ContainsFunc(g.children, activitySessionGroup.hasInputRequest)
 }
 
 func groupActivitySessions(projections []activity.Projection) ([]activitySessionGroup, bool) {

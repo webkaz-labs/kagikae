@@ -667,10 +667,10 @@ CLI が報告した適用の成功を取り消すものではなく、成功も�
 It uses fixed fictional session/action batches and never connects to the CLI,
 reads session sources, loads collection preferences, or changes the quota view.
 Choose a fictional example from its menu, expand a session's actions, and open
-recorded metadata. In **Parallel work**, the parent groups its subagents. Each
-subagent can be expanded to show its own activity. Child record details display
-the path from the parent session by name. Each parent section shows its direct
-subagent count. Back and Escape restore the originating
+recorded metadata. In **Parallel work**, the parent's collapsed **Subagents**
+section shows the direct child count and whether a child has a recorded input
+request. Expand it to open each subagent's own activity. Child record details
+display the path from the parent session by name. Back and Escape restore the originating
 control. The Claude session example shows observed state changes
 for a fictional project. The Tool
 tab uses the same fixture format to show session type, process state, job state
@@ -713,8 +713,8 @@ startup and its existing session observers are separate.
 固定した架空のセッションと操作だけを表示し、CLI 接続、実際のセッション情報の参照、
 利用枠の計測設定の読込は行いません。メニューから例を選び、セッションの操作と記録の詳細を
 開けます。「戻る」と Escape は元の操作へフォーカスを戻します。
-「並行作業」では親セッションの下にサブエージェントがまとまります。各行を開くと、そのエージェントの操作を確認できます。
-親ごとの見出しに、直属のサブエージェントの件数を表示します。
+「並行作業」では、親セッションの下に折りたたんだ「サブエージェント」を表示します。
+直属の件数と、子に入力要求の記録があるかを確認できます。展開すると、各エージェントの操作を開けます。
 子の操作の詳細には、親からたどったセッション名が表示されます。
 「Claudeの状態観測」では架空のプロジェクトについて、観測した状態を時系列で確認できます。
 管理画面の「ツール」も同じ架空データ形式を使い、セッションの種別、プロセスとジョブの状態、

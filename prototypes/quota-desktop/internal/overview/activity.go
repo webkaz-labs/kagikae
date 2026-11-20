@@ -70,7 +70,7 @@ func (a *ActivityPreview) setScenario(scenario string) {
 	a.selected = nil
 	a.expanded = make(map[activity.SessionRef]bool)
 	a.subagentsOpen = nil
-	if scenario == "claude-saved" {
+	if scenario == "parallel" || scenario == "claude-saved" {
 		a.subagentsOpen = make(map[activity.SessionRef]bool)
 	}
 	a.focusTarget = "activity-examples"

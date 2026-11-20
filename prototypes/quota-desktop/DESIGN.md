@@ -661,9 +661,11 @@ timeline readable during parallel work. Opening a child shows its own activity
 and keeps its place in the parent chain clear. Use a generic label when the
 task name is unavailable. Distinguish a recorded delegation, an observed child
 state and a reported result; a missing end record leaves the outcome unknown.
-In fictional Claude saved work, keep the parent visible and collapse its
-subagents by default. Show the count of direct children for each delegation
-level. Expanding a child opens its own recorded actions.
+In fictional parallel work and Claude saved work, keep the parent visible and
+collapse its subagents by default. Show the count of direct children for each
+delegation level. A collapsed section signals a recorded input request in its
+descendants. Expanding a child opens its own recorded actions. Closing a
+section containing the selection returns the topic target to its parent.
 
 Associate a child only through supplied, verified parent and child identifiers
 or an explicit delegation link within the source's identity scope. A pane, name

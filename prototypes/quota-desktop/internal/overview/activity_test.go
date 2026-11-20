@@ -229,6 +229,9 @@ func TestActivityParallelChildStatusUsesLatestRecord(t *testing.T) {
 	})
 	child.LatestEventID = event.ID
 	tt := ui.NewTester(a.View, 450, 500)
+	if err := tt.Click("Subagents (2)"); err != nil {
+		t.Fatal(err)
+	}
 	if !tt.HasText("Command exit 0") || !tt.HasText("Recorded input request") || !tt.HasText("1 failed action(s) · End not observed") {
 		t.Fatal("the child's latest outcome and earlier request should stay visible alongside the parent summary")
 	}
@@ -238,9 +241,19 @@ func TestActivityParallelChildDisclosuresKeepDistinctActions(t *testing.T) {
 	a := NewActivityPreview(false)
 	parent, research, implementation := a.projections[0], a.projections[1], a.projections[2]
 	tt := ui.NewTester(a.View, 450, 500)
+	dir := os.Getenv("KAE_ACTIVITY_RENDER_DIR")
+	writeTestPNG(t, dir, "parallel-subagents-default", tt.Image())
 	if group, ok := tt.AccessByRole(ui.RoleGroup, "Subagents (2) / Parent session / Input validation"); !ok || group.Bounds.W >= 450 {
 		t.Fatal("compact parent-labelled subagent section is missing", group)
 	}
+	const children = "Subagents (2)"
+	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || !disclosure.Focusable || disclosure.Expanded || tt.HasText("Research") {
+		t.Fatal("parallel child rows should start behind a focusable disclosure", disclosure)
+	}
+	if err := tt.Click(children); err != nil {
+		t.Fatal(err)
+	}
+	writeTestPNG(t, dir, "parallel-subagents-expanded", tt.Image())
 	const researchOpen = "Research / Show actions"
 	if err := tt.Click(researchOpen); err != nil {
 		t.Fatal(err)
@@ -274,6 +287,12 @@ func TestActivityParallelChildDisclosuresKeepDistinctActions(t *testing.T) {
 	if a.selectedSession != implementation.Session.Ref || !tt.HasText("Edit: internal/input_test.go") || tt.HasText("Read: internal/rules.go") {
 		t.Fatal("opening Codex child mixed session actions or selected the wrong topic target")
 	}
+	if err := tt.Click(children); err != nil {
+		t.Fatal(err)
+	}
+	if a.selectedSession != parent.Session.Ref || tt.HasText("Implementation") {
+		t.Fatal("closing the child section should return the topic target to the visible parent")
+	}
 }
 
 func TestActivityCompactBoundsAndRenders(t *testing.T) {
@@ -287,6 +306,15 @@ func TestActivityCompactBoundsAndRenders(t *testing.T) {
 			a := NewActivityPreview(tc.ja)
 			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{TextScale: tc.scale, HighContrast: tc.high}})
 			viewport, _ := tt.Access(a.text("Activity content", "操作の記録"))
+			children := a.text("Subagents (2)", "サブエージェント（2件）")
+			signal := a.text("Recorded input request", "入力要求の記録")
+			if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || disclosure.Description != signal || disclosure.Bounds.X+disclosure.Bounds.W > float32(tc.width)+1 || disclosure.Bounds.Y+disclosure.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H || !tt.HasText(signal) {
+				t.Fatalf("collapsed group lost its input request signal: %+v", disclosure)
+			}
+			writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), tc.name, tt.Image())
+			if err := tt.Click(children); err != nil {
+				t.Fatal(err)
+			}
 			for _, p := range a.projections[:2] {
 				heading, hasHeading := tt.AccessByRole(ui.RoleHeading, p.Session.Name)
 				node, ok := tt.Access(a.summary(p))
@@ -297,7 +325,6 @@ func TestActivityCompactBoundsAndRenders(t *testing.T) {
 			if !tt.HasText(a.text("Recorded 14:33", "記録 14:33")) {
 				t.Fatal("parent event time missing its record label")
 			}
-			writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), tc.name, tt.Image())
 		})
 	}
 }
@@ -494,6 +521,9 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 		tt := ui.NewTester(a.View, 450, 700)
 		if !tt.HasText(want) {
 			t.Fatal("collapsed card hid the recorded input request")
+		}
+		if err := tt.Click(a.text("Subagents (2)", "サブエージェント（2件）")); err != nil {
+			t.Fatal(err)
 		}
 		if err := tt.Click(projection.Session.Name + " / " + a.text("Show actions", "操作を開く")); err != nil {
 			t.Fatal(err)

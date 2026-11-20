@@ -360,7 +360,8 @@ During execution, Back returns to the list. The overview keeps the original
 target, scope, restart policy and reported outcome together, including after
 hiding and reopening. Watch refresh and a current CLI both confirm the
 recorded global environment. With collection stopped, **Read CLI state** uses
-local and cached data. An older CLI can confirm only the recorded shared account.
+local and cached data. If that listing succeeds without the global selection
+field, it shows the recorded shared account and leaves the global mode unknown.
 From the result, open the selected project's exact binding record or the list of
 bound directories when no project is selected. Use the Project tab's explicit
 read to obtain an inventory. Returning restores focus to the result's shortcut.
@@ -415,8 +416,9 @@ restart failure does not erase reported credential success, nor does success mea
 every session changed. The running operation and its results retain their original target and policy,
 even when another account is inspected.
 Selection, global mode and authentication become unknown; usage stays stale
-without a numerical estimate until a new observation. Watch confirms selection
-and mode. The default watch and **Read CLI** can provide the saved-credential
+without a numerical estimate until a new observation. Watch and the manual
+read with selection metadata confirm the recorded selection and mode.
+The default watch and **Read CLI** can provide the saved-credential
 classification. Tests and synthetic renders use fixture accounts for switching
 and restarts.
 
@@ -666,7 +668,8 @@ CLI の有効な一覧を取得した後、Claude または Codex の対象行�
 元の位置と操作へフォーカスを戻します。実行中も一覧へ戻れます。パネルを隠して開き直した後も、
 一覧で元の対象・範囲・再起動方針・報告された結果をまとめて確認できます。
 グローバルの環境は利用枠の収集結果や対応 CLI で確認できます。収集を停止している場合は、
-「CLI の状態を取得」が端末内のデータで更新します。旧版の CLI では共有先の記録まで確認できます。
+「CLI の状態を取得」が端末内のデータで更新します。取得に成功してグローバルの選択情報が
+含まれない場合は、共有先の記録を表示し、グローバルのモードは不明です。
 管理画面にも詳細な切替操作があります。
 一覧の切替結果から、選択中の作業先と一致する固定の記録を開けます。作業先が未選択の場合は固定一覧を開きます。
 一覧の取得は作業先タブで明示的に行い、戻ると切替結果の操作にフォーカスが戻ります。
@@ -713,7 +716,8 @@ Claude は CLI による再起動の対象外であることを示し、常に `
 CLI が報告した適用の成功を取り消すものではなく、成功も全セッションの切替を示しません。
 別のアカウントを参照しても、実行中の表示と結果は元の対象・方針を保持します。選択・全体のモード・保存済み認証は不明に戻し、
 新しい観測までは使用率を古い記録として残し、数値の予測は隠します。
-計測結果は選択とモードを確認します。保存済み認証の分類は、通常モードの計測結果または
+収集結果または選択情報を含む手動取得で、記録上の選択とモードを確認できます。
+保存済み認証の分類は、通常モードの収集結果または
 「CLI から取得」で確認できます。架空データのテストや画像出力は、実アカウントの切替や
 再起動を検証したものではありません。
 

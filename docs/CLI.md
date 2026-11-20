@@ -2852,7 +2852,9 @@ write it.
 
 `accounts` reuses the `kae accounts` row shape (same ordering); `profiles`
 reuses the `kae status` profile row shape (name ascending). Both are `[]` when
-empty, and `kae ls account --json` is exactly these three keys without `places`.
+empty. By default `kae ls account --json` contains only `schema_version`,
+`accounts` and `profiles`. See [kae ls Semantics](#kae-ls-semantics) for the
+optional global selection field.
 
 `places` holds every other group's rows, in the order bare `kae ls` shows them
 (pin, the relevant tools, repo, kae), and is `[]` when empty. Each row has:

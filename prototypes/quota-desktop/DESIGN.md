@@ -478,8 +478,9 @@ credential application, and success does not establish that every running sessio
 changed. Results retain the original target/policy. Previous selection, global
 mode and saved authentication become unknown at Apply;
 usage remains stale without numerical forecasts until a new observation. The
-requested target is never assigned optimistically. A fresh watch snapshot can
-confirm selection and mode. A default watch snapshot and account listing can
+requested target is never assigned optimistically. A fresh watch snapshot or
+an account listing with the selection field can confirm the recorded global
+selection and mode. A default watch snapshot and account listing can
 provide the CLI's saved-credential classification when available. In-memory tests
 and renders use fixtures. Real-account switching and restarts have separate
 acceptance checks.

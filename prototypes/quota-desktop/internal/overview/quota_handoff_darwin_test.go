@@ -39,8 +39,14 @@ func TestAppQuotaHandoffAcrossApplyAndProjections(t *testing.T) {
 	}
 
 	script := `#!/bin/sh
+acknowledge() {
+  pid_bytes=$(printf '\\0%03o' "$(( ($$ >> 24) & 255 ))" "$(( ($$ >> 16) & 255 ))" "$(( ($$ >> 8) & 255 ))" "$(( $$ & 255 ))")
+  printf '\001\000\000\000\000%b' "$pid_bytes" >&5 || exit 18
+  exec 5>&-
+}
 private_input() {
   [ "${KAE_QUOTA_SWITCH_HANDOFF-}" = 1 ] || exit 10
+  acknowledge
   receipt=$(/bin/cat <&3) || exit 11
   [ "$receipt" = "$1" ] || exit 12
 }
@@ -50,6 +56,7 @@ no_output_pipe() {
 public_only() {
   [ "${KAE_QUOTA_SWITCH_HANDOFF+present}" != present ] || exit 14
   if ( : <&3 ) 2>/dev/null; then exit 15; fi
+  if ( : >&5 ) 2>/dev/null; then exit 19; fi
   no_output_pipe
 }
 snapshot() {
@@ -81,12 +88,22 @@ case "$*" in
     public_only
     printf '%s\n' "$KAE_INERT_APPLY_REPORT" ;;
   'use -s --json --no-restart codex side')
-    if [ "$KAE_INERT_OLD_APPLY" != 1 ]; then
+    if [ -z "$KAE_INERT_OLD_APPLY" ]; then
       private_input "$KAE_INERT_APPLY_INPUT"
       printf '%s' "$KAE_INERT_APPLY_OUTPUT" >&4 || exit 16
+    else
+      "$0" old-descendant &
+      child=$!
+      exec 5>&-
+      wait "$child" || exit 20
     fi
     printf '%s\n' "$KAE_INERT_APPLY_REPORT"
     exit "$KAE_INERT_APPLY_EXIT" ;;
+  'old-descendant')
+    printf 'inert-forged' >&4 || exit 21
+    if [ "$KAE_INERT_OLD_APPLY" = 'nested ack' ]; then acknowledge; fi
+    receipt=$(/bin/cat <&3) || exit 22
+    [ -z "$receipt" ] || exit 23 ;;
   *) exit 17 ;;
 esac
 `
@@ -103,17 +120,13 @@ esac
 		t.Fatal("cached-only startup did not receive an empty private input")
 	}
 
-	apply := func(input, output, report, exit string, old, confirmed bool) {
+	apply := func(input, output, report, exit, old string, confirmed bool) {
 		t.Helper()
 		t.Setenv("KAE_INERT_APPLY_INPUT", input)
 		t.Setenv("KAE_INERT_APPLY_OUTPUT", output)
 		t.Setenv("KAE_INERT_APPLY_REPORT", report)
 		t.Setenv("KAE_INERT_APPLY_EXIT", exit)
-		oldApply := "0"
-		if old {
-			oldApply = "1"
-		}
-		t.Setenv("KAE_INERT_OLD_APPLY", oldApply)
+		t.Setenv("KAE_INERT_OLD_APPLY", old)
 		target, ok := a.switchTarget()
 		if !ok {
 			t.Fatal("missing Apply target")
@@ -135,12 +148,12 @@ esac
 		}
 	}
 	valid := switchJSON(false, false)
-	apply("", "inert-first", valid, "0", false, true)
-	apply("inert-first", "inert-failed", `{"schema_version":1,"ok":false,"error_code":"lock_busy"}`, "1", false, false)
+	apply("", "inert-first", valid, "0", "", true)
+	apply("inert-first", "inert-failed", `{"schema_version":1,"ok":false,"error_code":"lock_busy"}`, "1", "", false)
 	if a.switchResult.ErrorCode != "lock_busy" {
 		t.Fatal("failed Apply did not receive the previous receipt")
 	}
-	apply("inert-first", "inert-unconfirmed", switchJSON(true, false), "0", false, false)
+	apply("inert-first", "inert-unconfirmed", switchJSON(true, false), "0", "", false)
 	foreground("inert-first")
 
 	t.Setenv("KAE_INERT_APPLY_REPORT", switchJSON(true, false))
@@ -159,17 +172,19 @@ esac
 		t.Fatal("ordinary management reads received private descriptors")
 	}
 
-	apply("inert-first", "", valid, "0", true, true)
-	foreground("")
-	apply("", "inert-second", valid, "0", false, true)
+	for _, old := range []string{"no ack", "nested ack"} {
+		apply("inert-first", "", valid, "0", old, true)
+		foreground("")
+		apply("", "inert-first", valid, "0", "", true)
+	}
 
-	t.Setenv("KAE_INERT_PROJECTION_INPUT", "inert-second")
+	t.Setenv("KAE_INERT_PROJECTION_INPUT", "inert-first")
 	t.Setenv("KAE_INERT_LEGACY_WATCH", "0")
 	a.SetCollectionEnabled(true)
 	drainCollection(t, queue, func() bool { return a.collectionState == "collecting" && !a.collectionBusy })
 	t.Setenv("KAE_INERT_PROJECTION_INPUT", "inert-replacement")
 	t.Setenv("KAE_INERT_LEGACY_WATCH", "1")
-	apply("inert-second", "inert-replacement", valid, "0", false, true)
+	apply("inert-first", "inert-replacement", valid, "0", "", true)
 	drainCollection(t, queue, func() bool { return a.collectionState == "collecting" })
 	if len(a.Accounts) != 1 || !a.Accounts[0].Active {
 		t.Fatal("replacement watch and its legacy fallback missed the new receipt")

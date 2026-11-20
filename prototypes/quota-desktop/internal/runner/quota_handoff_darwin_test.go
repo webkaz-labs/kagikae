@@ -1,20 +1,32 @@
 package runner
 
 import (
+	"bufio"
 	"bytes"
+	"context"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 )
 
+const inertQuotaAcknowledge = `#!/bin/sh
+acknowledge() {
+  pid_bytes=$(printf '\\0%03o' "$(( ($$ >> 24) & 255 ))" "$(( ($$ >> 16) & 255 ))" "$(( ($$ >> 8) & 255 ))" "$(( $$ & 255 ))")
+  printf '\001\000\000\000\000%b' "$pid_bytes" >&5 || exit 10
+  exec 5>&-
+}
+`
+
 func TestLocalWatchReceivesPrivateInputAndRetainsStdinRefresh(t *testing.T) {
 	handoff := &QuotaHandoff{}
 	handoff.replace(bytes.Repeat([]byte{'a'}, 4096))
 	binary := filepath.Join(t.TempDir(), "inert-watch")
-	script := `#!/bin/sh
-[ "$*" = 'quota watch --local-only --json --refresh-stdin' ] || exit 3
+	script := inertQuotaAcknowledge + `[ "$*" = 'quota watch --local-only --json --refresh-stdin' ] || exit 3
 [ "$KAE_QUOTA_SWITCH_HANDOFF" = 1 ] || exit 4
+acknowledge
 receipt=$(/bin/cat <&3) || exit 5
 [ "${#receipt}" -eq 4096 ] || exit 6
 if ( : >&4 ) 2>/dev/null; then exit 7; fi
@@ -42,6 +54,51 @@ printf '%s\n' '{"refreshed":true}'
 	expectInertWatchLine(t, p, `{"refreshed":true}`)
 	if result := waitInertRefreshWatch(t, p); result.Failed || result.Warning {
 		t.Fatalf("refresh stream: %#v", result)
+	}
+}
+
+func TestQuotaHandoffClosesBeforeChildAcknowledgment(t *testing.T) {
+	handoff := &QuotaHandoff{}
+	handoff.replace([]byte("inert-receipt"))
+	binary := filepath.Join(t.TempDir(), "inert-delayed-child")
+	script := inertQuotaAcknowledge + `printf 'waiting\n'
+IFS= read -r release || exit 3
+acknowledge
+receipt=$(/bin/cat <&3) || exit 4
+[ -z "$receipt" ] || exit 5
+`
+	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handoff.start(cmd, false); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if cmd.ProcessState == nil {
+			cancel()
+			_ = cmd.Wait()
+		}
+	}()
+	if line, err := bufio.NewReader(stdout).ReadString('\n'); err != nil || line != "waiting\n" {
+		t.Fatalf("child did not wait before acknowledgment: %q, %v", line, err)
+	}
+	handoff.Close()
+	if _, err := io.WriteString(stdin, "\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("late acknowledgment supplied a receipt: %v", err)
 	}
 }
 

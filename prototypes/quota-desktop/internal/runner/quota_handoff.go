@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"encoding/binary"
 	"io"
 	"os"
 	"os/exec"
@@ -15,6 +16,8 @@ const (
 	quotaHandoffEnv   = "KAE_QUOTA_SWITCH_HANDOFF"
 	quotaHandoffLimit = 4096
 	quotaHandoffWait  = 100 * time.Millisecond
+	quotaReadySize    = 1 + 8
+	quotaReadyWait    = time.Second
 )
 
 // QuotaHandoff keeps the latest opaque receipt for one app lifetime.
@@ -31,13 +34,13 @@ func (h *QuotaHandoff) Close() {
 	h.receipt = nil
 }
 
-func (h *QuotaHandoff) snapshot() ([]byte, bool) {
+func (h *QuotaHandoff) enabled() bool {
 	if h == nil || runtime.GOOS != "darwin" {
-		return nil, false
+		return false
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.receipt, !h.closed
+	return !h.closed
 }
 
 func (h *QuotaHandoff) replace(receipt []byte) {
@@ -56,15 +59,14 @@ func withoutQuotaHandoff(env []string) []string {
 }
 
 type quotaReceiptReader struct {
-	pipe *os.File
-	done chan []byte
+	pipe, ready *os.File
+	done        chan []byte
 }
 
-// start supplies an already complete input, including EOF for an empty receipt.
-// Older children can ignore both inherited descriptors.
+// start leaves the input empty until the child acknowledges that its private
+// descriptors are close-on-exec. Legacy children may pass empty pipes to descendants.
 func (h *QuotaHandoff) start(cmd *exec.Cmd, capture bool) (*quotaReceiptReader, error) {
-	receipt, enabled := h.snapshot()
-	if !enabled {
+	if !h.enabled() {
 		return nil, cmd.Start()
 	}
 	input, output, err := os.Pipe()
@@ -72,42 +74,75 @@ func (h *QuotaHandoff) start(cmd *exec.Cmd, capture bool) (*quotaReceiptReader, 
 		return nil, cmd.Start()
 	}
 	defer input.Close()
-	if len(receipt) > 0 {
-		err = output.SetWriteDeadline(time.Now().Add(quotaHandoffWait))
-		if err == nil {
-			_, err = output.Write(receipt)
-		}
-	}
-	_ = output.Close()
+	ready, childReady, err := os.Pipe()
 	if err != nil {
+		_ = output.Close()
 		return nil, cmd.Start()
 	}
+	defer childReady.Close()
 
-	files := []*os.File{input}
-	var receiptPipe *os.File
+	var receiptPipe, childReceipt *os.File
 	if capture {
-		read, write, err := os.Pipe()
+		receiptPipe, childReceipt, err = os.Pipe()
 		if err != nil {
+			_ = output.Close()
+			_ = ready.Close()
 			return nil, cmd.Start()
 		}
-		defer write.Close()
-		files = append(files, write)
-		receiptPipe = read
+		defer childReceipt.Close()
 	}
-	cmd.ExtraFiles = files
+	cmd.ExtraFiles = []*os.File{input, childReceipt, childReady}
 	cmd.Env = append(cmd.Env, quotaHandoffEnv+"=1")
 	if err := cmd.Start(); err != nil {
+		_ = output.Close()
+		_ = ready.Close()
 		if receiptPipe != nil {
 			_ = receiptPipe.Close()
 		}
 		return nil, err
 	}
-	if receiptPipe == nil {
-		return nil, nil
+	var reader *quotaReceiptReader
+	if capture {
+		reader = &quotaReceiptReader{pipe: receiptPipe, ready: ready, done: make(chan []byte, 1)}
 	}
-	reader := &quotaReceiptReader{pipe: receiptPipe, done: make(chan []byte, 1)}
-	go reader.read()
+	childPID := uint64(cmd.Process.Pid)
+	go func() {
+		acknowledged := awaitQuotaHandoffReadiness(ready, childPID)
+		if acknowledged {
+			h.writeReceipt(output)
+		}
+		_ = output.Close()
+		if reader == nil {
+			return
+		}
+		if !acknowledged {
+			_ = reader.pipe.Close()
+			reader.done <- nil
+			return
+		}
+		reader.read()
+	}()
 	return reader, nil
+}
+
+func awaitQuotaHandoffReadiness(ready *os.File, childPID uint64) bool {
+	defer ready.Close()
+	if err := ready.SetReadDeadline(time.Now().Add(quotaReadyWait)); err != nil {
+		return false
+	}
+	data, err := io.ReadAll(io.LimitReader(ready, quotaReadySize+1))
+	return err == nil && len(data) == quotaReadySize && data[0] == 1 && binary.BigEndian.Uint64(data[1:]) == childPID
+}
+
+func (h *QuotaHandoff) writeReceipt(pipe *os.File) {
+	if err := pipe.SetWriteDeadline(time.Now().Add(quotaHandoffWait)); err != nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.closed && len(h.receipt) != 0 {
+		_, _ = pipe.Write(h.receipt)
+	}
 }
 
 func (r *quotaReceiptReader) read() {
@@ -131,6 +166,9 @@ func (r *quotaReceiptReader) finish() []byte {
 	case receipt := <-r.done:
 		return receipt
 	case <-timer.C:
+		if r.ready != nil {
+			_ = r.ready.Close()
+		}
 		_ = r.pipe.Close()
 		<-r.done
 		return nil

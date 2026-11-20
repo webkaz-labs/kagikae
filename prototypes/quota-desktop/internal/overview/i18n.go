@@ -214,7 +214,7 @@ var messages = map[string][2]string{
 	"residentObserved:unknown":           {"State not confirmed", "状態は未確認"},
 	"residentObserved:present":           {"Presence only; account not checked", "存在の記録のみ。アカウントは未確認"},
 	"residentObserved:running":           {"App was detected running", "アプリが起動していた"},
-	"residentBeforeRestart":              {"Before daemon restart", "常駐処理の再起動前"},
+	"residentInitialDaemonCheck":         {"Initial daemon check", "常駐処理の初回確認"},
 
 	"managementOperation":         {"Synthetic reference data below. The separately labelled CLI operation is not part of the demo.", "下の参照情報は架空データです。別記した CLI の操作はデモとは独立しています。"},
 	"switchTitle":                 {"Switch account: global / shared", "アカウント切替: グローバル / 共有モード"},

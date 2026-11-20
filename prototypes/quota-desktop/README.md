@@ -253,7 +253,10 @@ The default mode shows reached windows with their resets and available condition
 estimates. The local-only outlook shows fresh local or cached readings at 100%
 when a future reset is known. A recorded reset shows its countdown and local
 date, weekday and time. Empty and failed reads retain their own messages.
-Select an event to open account details with its window first and outlined.
+Select an event to open account details with its window first, outlined and
+labelled **From outlook**. If that period disappears, the account details
+stay open and identify the missing window. A current reached window's known
+reset is prominent in the details.
 Back or Escape returns to its event,
 or to the clock if that event has expired or been removed.
 Close the outlook with the clock or Escape. In a filled search field, the first
@@ -557,7 +560,9 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 時計アイコンで「上限の見通し」を開きます。通常モードでは選択中のツールとアカウント検索の範囲で、
 到達済みの枠とリセット、数値の目安がある枠を確認できます。端末内モードでは、新しい端末内の記録やキャッシュで
 100% に達し、今後のリセット時刻が分かる枠を表示します。リセットまでの時間と月日・曜日・時刻を確認できます。
-枠を選ぶとアカウント詳細が開き、選んだ枠を先頭に表示して輪郭を強調します。
+枠を選ぶとアカウント詳細が開き、選んだ枠を先頭に「見通しで選択」と表示して輪郭を強調します。
+選んだ期間が現在の表示から外れた場合は、アカウント詳細に元の枠名を表示します。
+上限に達した現在の枠は、分かっているリセット時刻と残り時間を詳細でも強調します。
 「戻る」か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
 同じ時計アイコンでアカウント一覧に戻ります。Escape は、検索欄にフォーカスして検索語が入っている場合は先に検索語を消去します。
 保持した利用枠には元の観測時刻を表示します。一覧全体の更新状態は上部に表示します。

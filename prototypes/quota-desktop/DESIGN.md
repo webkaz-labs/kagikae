@@ -64,8 +64,11 @@ Acceptance checks:
   Returning to the account list preserves its selection and
   scroll. Opening the outlook needs no read or history access.
   Select an event to open its account details without changing the account list.
-  Put the selected window first with an outline while its exact period remains
-  in the current detail.
+  Put the selected window first with an outline and a labelled heading while
+  its exact period remains in the current detail. If the selected period
+  disappears, keep the account open and name the missing window.
+  Give a current reached window's known reset emphasis in account details,
+  with its countdown and local date on the same line when space permits.
   Back or Escape restores the event if the same period remains visible, or the
   clock control when it does not. An account or live source that disappears
   returns to the outlook without substituting another detail.

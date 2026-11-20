@@ -113,19 +113,40 @@ func TestLocalLimitEventsRequireFreshEvidenceAndKnownReset(t *testing.T) {
 	}
 }
 
-func TestLocalOutlookShowsResetDateAndReturnsToClockAfterExpiry(t *testing.T) {
+func TestOutlookShowsResetDateAndReturnsToClockAfterExpiry(t *testing.T) {
+	for _, tc := range []struct {
+		name, availability, reached string
+		localOnly                   bool
+	}{
+		{name: "provider response", availability: "forecastEmpty", reached: "100%"},
+		{name: "local record", availability: "forecastLocalEmpty", reached: "記録 100%", localOnly: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testOutlookResetDate(t, tc.localOnly, tc.availability, tc.reached)
+		})
+	}
+}
+
+func testOutlookResetDate(t *testing.T, localOnly bool, availability, reached string) {
+	t.Helper()
 	a := testApp()
 	a.Japanese, a.live = true, true
-	a.Collector = &Collector{localOnly: true}
 	a.collectionState = "collecting"
-	now := time.Date(2026, 11, 16, 21, 30, 0, 0, time.Local)
-	reset := now.Add(30 * time.Minute)
+	now := time.Date(2026, 11, 16, 21, 54, 0, 0, time.Local)
+	reset := now.Add(6 * time.Minute)
+	observed := now.Add(-time.Minute)
 	a.Now = func() time.Time { return now }
-	a.Accounts = []Account{{Tool: "codex", Name: "main", Usage: &Reading{
-		Source: "local", ObservedAt: now.Add(-time.Minute),
-		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
+	reading := &Reading{
+		Source: "cache", ObservedAt: observed,
+		Observation: &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: observed},
 		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: reset}},
-	}}}
+	}
+	if localOnly {
+		a.Collector = &Collector{localOnly: true}
+		reading.Source = "local"
+		reading.Observation = &Observation{Delivery: "local_file", TimeBasis: "unknown"}
+	}
+	a.Accounts = []Account{{Tool: "codex", Name: "main", QuotaState: "sampled", QuotaObservedAt: observed, Usage: reading}}
 	tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{
 		Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true},
 	})
@@ -134,21 +155,21 @@ func TestLocalOutlookShowsResetDateAndReturnsToClockAfterExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	label := "codex / main · 5h"
-	value := "記録 100% · リセットまで 30m（11/16 月 22:00）"
+	value := reached + " · リセットまで 6m（11/16 月 22:00）"
 	button, ok := tt.AccessByRole(ui.RoleButton, label)
 	if !ok || !tt.HasText(value) || !strings.Contains(button.Description, value) ||
 		!strings.Contains(button.Description, "2026-11-16 22:00") {
-		t.Fatalf("local reset date not visible or accessible: %+v", button)
+		t.Fatalf("reset date not visible or accessible: %+v", button)
 	}
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.Focused(a.text("back")) {
-		t.Fatal("opening the recorded reset did not focus Back")
+		t.Fatal("opening the reset did not focus Back")
 	}
 	now = reset
 	tt.Key(0, ui.KeyEscape)
-	if !tt.Focused(clock) || !tt.HasText(a.text("forecastLocalEmpty")) || tt.HasText(value) {
+	if !tt.Focused(clock) || !tt.HasText(a.text(availability)) || tt.HasText(value) {
 		t.Fatal("expired reset remained or focus was lost")
 	}
 }

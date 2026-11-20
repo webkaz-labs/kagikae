@@ -143,7 +143,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			if e.eta == 0 {
 				reset := a.text("resetUnknown")
 				if !e.window.ResetsAt.IsZero() {
-					reset = a.text("reset") + " " + a.reachedCountdown(e.window, now, localOnly)
+					reset = a.text("reset") + " " + a.reachedCountdown(e.window, now, true)
 				}
 				reached := "100%"
 				if localOnly {

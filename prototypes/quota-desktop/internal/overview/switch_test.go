@@ -481,12 +481,12 @@ func TestManagementRestartChoiceIsScopedToAccountAndOperation(t *testing.T) {
 		t.Fatal("the completed operation lost its original consent")
 	}
 	tt := ui.NewTester(a.switchOperationView, 450, 500)
-	if !tt.HasText("Restart completed (CLI report)") || !tt.HasText("Before any restart · Target account was not reported") {
+	if !tt.HasText("Restart completed (CLI report)") || !tt.HasText("Before daemon restart · Target account was not reported") || tt.HasText("Before daemon restart · State not confirmed") {
 		t.Fatal("initial daemon observation was not distinguished from the restart outcome", tt.Texts())
 	}
 	a.Japanese = true
 	tt.Frame()
-	if !tt.HasText("再起動完了（CLI の報告）") || !tt.HasText("再起動前の確認 · 対象アカウントの報告なし") {
+	if !tt.HasText("再起動完了（CLI の報告）") || !tt.HasText("常駐処理の再起動前 · 対象アカウントの報告なし") {
 		t.Fatal("Japanese result omitted the timing or meaning of the daemon observation", tt.Texts())
 	}
 	if next, ok := a.switchTarget(); !ok || next.Restart {

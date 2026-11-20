@@ -293,6 +293,15 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 	if !tt.Focused(read) {
 		t.Fatal("Back did not restore the nested record")
 	}
+	tt.Key(0, ui.KeyEscape)
+	if a.claudeTimelineSelection == nil || !tt.Focused(leaf) || tt.HasText("internal/examples.go") ||
+		!tt.HasText("仕様調査") || !tt.HasText("入力例の確認") {
+		t.Fatal("Escape left the timeline or lost the parent chain instead of collapsing the nested actions", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText("internal/examples.go") {
+		t.Fatal("keyboard could not reopen the same nested actions")
+	}
 	if err := tt.Click("プロセスの観測"); err != nil {
 		t.Fatal(err)
 	}

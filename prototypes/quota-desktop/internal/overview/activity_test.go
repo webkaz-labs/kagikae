@@ -295,6 +295,28 @@ func TestActivityParallelChildDisclosuresKeepDistinctActions(t *testing.T) {
 	}
 }
 
+func TestClaudeSavedChildPairsLatestOutcomeWithItsTime(t *testing.T) {
+	a := NewActivityPreview(true)
+	a.setScenario("claude-saved")
+	child := &a.projections[1]
+	latest := child.Rows[0]
+	failure := activity.Row{
+		Kind: activity.Action, Phase: activity.Finished, Operation: activity.Edit,
+		Result: &activity.Result{ToolError: true}, ObservedAt: latest.ObservedAt.Add(-time.Minute),
+	}
+	child.Rows = []activity.Row{failure, latest, {Kind: activity.Gap, ObservedAt: latest.ObservedAt.Add(time.Minute)}}
+	tt := ui.NewTester(a.View, 450, 620)
+	if err := tt.Click("サブエージェント（2件）"); err != nil {
+		t.Fatal(err)
+	}
+	wantLatest := a.timeLabel(latest) + " · エージェントの報告"
+	node, ok := tt.AccessByRole(ui.RoleDisclosure, "仕様調査 / 操作を開く")
+	if !ok || !tt.HasText("エージェントの報告") || !strings.HasPrefix(node.Description, wantLatest) ||
+		!strings.Contains(node.Description, "実行失敗 1 件・観測に欠落") {
+		t.Fatal("child timestamp and outcome were not tied to the latest record, or prior warnings were lost", node, tt.Texts())
+	}
+}
+
 func TestActivityCompactBoundsAndRenders(t *testing.T) {
 	for _, tc := range []struct {
 		name           string

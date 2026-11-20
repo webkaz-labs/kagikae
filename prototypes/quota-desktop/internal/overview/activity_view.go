@@ -32,18 +32,21 @@ func (a *ActivityPreview) View(c *ui.Context) {
 			a.back()
 			return
 		}
+		ref := a.selectedSession
+		if a.expanded[ref] && a.returnToSession == nil &&
+			(a.returnToTool == nil || a.scenario == "claude-saved" && slices.ContainsFunc(a.projections, func(p activity.Projection) bool {
+				return p.Session.Ref == ref && p.Session.Parent != nil
+			})) {
+			a.expanded[ref] = false
+			a.focusTarget = "activity-expand:" + activitySessionKey(ref)
+			return
+		}
 		if a.returnToTool != nil {
 			a.returnToTool()
 			return
 		}
 		if a.returnToSession != nil {
 			a.returnToSession()
-			return
-		}
-		ref := a.selectedSession
-		if a.expanded[ref] {
-			a.expanded[ref] = false
-			a.focusTarget = "activity-expand:" + activitySessionKey(ref)
 			return
 		}
 		if a.ReturnOverview != nil {
@@ -320,8 +323,17 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 		}
 		label := a.text("Show actions", "操作を開く")
 		description := a.text("Expand or collapse chronological actions", "時系列の操作を開閉")
+		timestamp := a.timeLabel(last)
+		if last.OccurredAt != nil && a.scenario != "claude-saved" {
+			timestamp = a.text("Recorded ", "記録 ") + timestamp
+		}
+		display := a.rowLabel(last)
 		if compactChild {
-			description = summary + " · " + description
+			display = a.resultLabel(last)
+			description = timestamp + " · " + display + " · " + description
+			if summary != display {
+				description += " · " + summary
+			}
 		}
 		if a.expanded[ref] {
 			label = a.text("Hide actions", "操作を閉じる")
@@ -333,10 +345,6 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 				label = a.text("Hide observations", "観測を閉じる")
 			}
 		}
-		timestamp := a.timeLabel(last)
-		if last.OccurredAt != nil && a.scenario != "claude-saved" {
-			timestamp = a.text("Recorded ", "記録 ") + timestamp
-		}
 		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).FillWidth().Padding(5, 0).Radius(t.Radius).Label(name+" / "+label).Description(description).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
 			ui.Row(c).FillWidth().Gap(5).Children(func() {
 				angle := float32(180)
@@ -344,15 +352,15 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 					angle = -90
 				}
 				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
-				if a.scenario == "claude-saved" && a.expanded[ref] {
+				if a.scenario == "claude-saved" && a.expanded[ref] && !compactChild {
 					ui.Text(c, label).FontSize(t.Rem(.74)).Grow(1)
 				} else {
 					ui.Text(c, timestamp).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
-					display := a.rowLabel(last)
-					if compactChild {
-						display = summary
+					tooltip := display
+					if compactChild && summary != display {
+						tooltip += " · " + summary
 					}
-					ui.Text(c, display).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(display)
+					ui.Text(c, display).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).SingleLine().Tooltip(tooltip)
 				}
 				ui.Text(c, a.text(fmt.Sprintf("%d rows", len(p.Rows)), fmt.Sprintf("%d 件", len(p.Rows)))).FontSize(t.Rem(.68)).TextColor(t.TextMuted)
 			})

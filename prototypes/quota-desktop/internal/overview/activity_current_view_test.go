@@ -433,6 +433,7 @@ func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
 				}
 				for _, label := range []string{
 					a.summary(a.projections[0]),
+					a.text("Theme not obtained", "テーマ未取得"),
 					a.text("Observation gap", "観測の欠落"),
 					a.text("Saved records from the app's launching Codex session · Selected account link unverified", "アプリを起動した Codex セッションの保存記録・選択アカウントとの対応は未確認"),
 				} {
@@ -451,6 +452,7 @@ func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
 				if len(activityTopicInput(a.projections[0]).Events) != 0 {
 					t.Fatal("neutral records reached model descriptors")
 				}
+				writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-location-ja%t-records%d", japanese, count), tt.Image())
 				help := a.text("About these records", "この記録について")
 				if err := tt.Click(help); err != nil {
 					t.Fatal(err)

@@ -9,7 +9,10 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 )
 
-const currentContextHelpKey = "current-context-help"
+const (
+	currentContextHelpKey = "current-context-help"
+	currentLatestKey      = "current-latest-record"
+)
 
 func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, heading string) {
 	t := c.Theme()
@@ -76,14 +79,21 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 				if c.Preferences().HighContrast {
 					background = t.SurfaceHover
 				}
-				ui.Row(c).FillWidth().Padding(7, 8).Gap(6).Radius(t.Radius).Background(background).Children(func() {
-					ui.Icon(c, actionIcons["activity"]).Size(14, 14).Shrink(0).TextColor(t.Accent).AccessHidden(true)
-					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-						ui.Text(c, a.text("Last record in this read", "最後の記録（取得範囲）")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
-						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-							ui.Text(c, a.rowLabel(*last)+" / "+a.resultLabel(*last)).FontSize(t.Rem(.86)).Bold()
-							ui.Text(c, clock).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				record := a.rowLabel(*last) + " / " + a.resultLabel(*last)
+				key := activityRowKey(ref, *last)
+				ui.ButtonBase(c.Key(currentLatestKey)).FillWidth().Padding(7, 8).Radius(t.Radius).Background(background).
+					Label(a.text("Open the last record", "最後の記録を開く")).Description(record+" · "+clock).
+					FocusBind(&a.focusTarget, currentLatestKey).OnClick(a.currentRowClick(key, currentLatestKey)).Children(func() {
+					ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, actionIcons["activity"]).Size(14, 14).Shrink(0).TextColor(t.Accent).AccessHidden(true)
+						ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+							ui.Text(c, a.text("Last record in this read", "最後の記録（取得範囲）")).FontSize(t.Rem(.73)).TextColor(t.TextMuted).AccessHidden(true)
+							ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+								ui.Text(c, record).FontSize(t.Rem(.86)).Bold().AccessHidden(true)
+								ui.Text(c, clock).FontSize(t.Rem(.73)).TextColor(t.TextMuted).AccessHidden(true)
+							})
 						})
+						ui.Icon(c, actionIcons["back"]).Size(12, 12).Shrink(0).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
 					})
 				})
 			}

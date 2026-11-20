@@ -62,6 +62,24 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			if tt.HasText("記録 "+observed.Local().Format("15:04")) || tt.HasText("編集 / 呼出の記録") {
 				t.Fatal("collection time labelled as record time or details left open")
 			}
+			const openLatest = "最後の記録を開く"
+			latestButton, ok := tt.AccessByRole(ui.RoleButton, openLatest)
+			if !ok || !latestButton.Focusable || !strings.Contains(latestButton.Description, recordTime) {
+				t.Fatal("the latest record is not a direct, focusable route", latestButton)
+			}
+			if err := tt.Click(openLatest); err != nil {
+				t.Fatal(err)
+			}
+			path, pathOK := tt.Find("作業ディレクトリ: /code/side-project")
+			observedTime, observedOK := tt.Find("観測時刻: " + observed.Format(time.RFC3339))
+			if !pathOK || !observedOK || path.Y >= observedTime.Y || !tt.HasText("コマンド / 応答の記録") || !tt.Focused("戻る") {
+				t.Fatal("latest detail lost its working location or record", tt.Texts())
+			}
+			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-latest-detail-%d-missing-%t", tc.width, tc.missingTime), tt.Image())
+			tt.Key(0, ui.KeyEscape)
+			if a.selected != nil || !tt.Focused(openLatest) || a.expanded[projection.Session.Ref] || tt.HasText("作業ディレクトリ: /code/side-project") {
+				t.Fatal("return lost the latest-record control or exposed the full path in the list")
+			}
 			if err := tt.Click("記録を開く"); err != nil {
 				t.Fatal(err)
 			}

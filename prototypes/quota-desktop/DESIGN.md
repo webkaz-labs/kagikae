@@ -776,8 +776,9 @@ request/response record, permitted times and the working-location metadata below
 Keep raw tool names, saved-event source paths,
 session/call identifiers, arguments, output and unprojected metadata private.
 Group current tool records behind one disclosure without asserting semantic work
-boundaries. The collapsed card summarizes the last supported record in source
-order and counts request and response records in four groups: reading/search,
+boundaries. In the collapsed view, the last supported record in source order
+opens directly. Returning restores focus to its card. The view counts request
+and response records in four groups: reading/search,
 editing, commands, and remaining records (coordination, unclassified code and
 other tools). A record with no original time has an unknown time. Counts describe records in the loaded
 range. The full list keeps source order and gives consecutive records of the

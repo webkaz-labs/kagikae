@@ -168,7 +168,7 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			}
 			oldFirst := activityRowKey(a.projections[0].Session.Ref, a.projections[0].Rows[0])
 			survivor := activityRowKey(a.projections[0].Session.Ref, a.projections[0].Rows[1])
-			oldClick := a.currentRowClick(oldFirst)
+			oldClick := a.currentRowClick(oldFirst, oldFirst)
 			gate := r.begin()
 			tt.Frame()
 			if !a.current.loading || currentRefreshRows(a) != 500 || !tt.HasText("前回の記録・再取得中…") || a.listScroll.Y != beforeScroll {
@@ -227,7 +227,7 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			if a.selected != saved {
 				t.Fatal("expired callback selected reused ordinal")
 			}
-			a.currentRowClick(survivor)()
+			a.currentRowClick(survivor, survivor)()
 			tt.Frame()
 			if err := tt.Click("この記録について"); err != nil || !a.current.contextOpen {
 				t.Fatal("open help before replacing the selected record", err)
@@ -263,7 +263,7 @@ func TestCurrentRefreshFailureCancelClose(t *testing.T) {
 			r := newCurrentRefreshFixture(t)
 			a := r.a
 			oldKey := activityRowKey(a.projections[0].Session.Ref, a.projections[0].Rows[1])
-			oldClick := a.currentRowClick(oldKey)
+			oldClick := a.currentRowClick(oldKey, oldKey)
 			oldClick()
 			a.current.contextOpen = true
 			var late func()

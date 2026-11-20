@@ -270,7 +270,7 @@ func TestCurrentSelectionResolvesFreshFieldsAndRejectsExpiredKeys(t *testing.T) 
 	projection, _ := currentActivityProjection(result)
 	a.projections = []activity.Projection{projection}
 	key := activityRowKey(projection.Session.Ref, projection.Rows[0])
-	click := a.currentRowClick(key)
+	click := a.currentRowClick(key, key)
 	click()
 	tt := ui.NewTester(a.View, 450, 700)
 	result.Batch.Events[0].Label = "edit"

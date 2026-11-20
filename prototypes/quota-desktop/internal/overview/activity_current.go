@@ -304,7 +304,7 @@ func (a *ActivityPreview) currentRow(key string) (activity.Session, activity.Row
 	return activity.Session{}, activity.Row{}, false
 }
 
-func (a *ActivityPreview) currentRowClick(key string) func() {
+func (a *ActivityPreview) currentRowClick(key, returnKey string) func() {
 	return func() {
 		session, _, ok := a.currentRow(key)
 		if !ok {
@@ -314,6 +314,6 @@ func (a *ActivityPreview) currentRowClick(key string) func() {
 		a.current.contextOpen = false
 		a.selected = &activitySelection{CurrentKey: key}
 		a.detailScroll = ui.ScrollState{}
-		a.returnFocus, a.focusTarget = key, "activity-back"
+		a.returnFocus, a.focusTarget = returnKey, "activity-back"
 	}
 }

@@ -295,13 +295,19 @@ func TestManagementBoundDirectoryReturnsToExplicitRead(t *testing.T) {
 					t.Fatal("full path missing", pin.Directory)
 				}
 			}
+			for _, pin := range a.management.Pins[18:] {
+				label := "Choose this project · " + pin.Directory
+				if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok {
+					t.Fatal("same-name directory lacked a distinct action", label)
+				}
+			}
 			a.collectionBusy = busy
 			tt.Frame()
 			// Disclosure retains focus; the next twenty Tab presses traverse the existing cards.
 			for i := 0; i < 20; i++ {
 				tt.Key(0, ui.KeyTab)
 			}
-			if !tt.Focused(a.text("chooseProject")) {
+			if !tt.Focused("Choose this project · " + a.management.Pins[19].Directory) {
 				t.Fatal("twentieth bound directory not keyboard reachable")
 			}
 			tt.Key(0, ui.KeySpace)
@@ -360,7 +366,7 @@ func TestManagementCollapsedProjectBinding(t *testing.T) {
 			a.setProject(pin.Directory)
 			tt := ui.NewTester(a.ManagementView, width, 900)
 			writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), fmt.Sprintf("selected-pin-%d", width), tt.Image())
-			if !tt.HasText("固定の内容 · "+filepath.Base(pin.Directory)) || !tt.HasText("tree / main") || !tt.HasText("codex / side") || !tt.HasText("claude / main") {
+			if !tt.HasText("固定の内容 · "+filepath.Base(pin.Directory)) || !tt.HasText("ツリーモード / main") || !tt.HasText("codex / side") || !tt.HasText("claude / main") {
 				t.Fatal("collapsed Project omits the recorded mode, profile or accounts")
 			}
 			if tt.HasText(pin.Stores["codex"]) || tt.HasText(a.text("chooseProject")) {
@@ -368,8 +374,9 @@ func TestManagementCollapsedProjectBinding(t *testing.T) {
 			}
 			a.setProject(filepath.Join(pin.Directory, "nested"))
 			tt.Frame()
-			if tt.HasText("tree / main") || tt.HasText(a.text("switchBindingAbsent")) || calls.Load() != 0 {
-				t.Fatal("nested project retained another directory's record, showed switch guidance or invoked IO")
+			const missing = "この取得結果に、選択したパスと完全一致する固定はありません。"
+			if _, ok := tt.AccessByRole(ui.RoleStatus, missing); !ok || !tt.HasText(a.text("partial")) || tt.HasText("ツリーモード / main") || calls.Load() != 0 {
+				t.Fatal("nested project lacked scoped guidance, retained another directory's record or invoked IO", tt.Texts())
 			}
 		})
 	}
@@ -383,6 +390,9 @@ func TestManagementUnavailableBindingsStayVisible(t *testing.T) {
 	label := fmt.Sprintf(a.text("projectBindingsCount"), 0)
 	if _, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok || !tt.HasText(a.text("unavailable")) || tt.HasText(a.text("noEntries")) {
 		t.Fatal("unavailable collapsed inventory presented as successful empty result")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "This reading has no exact binding for the selected directory."); ok {
+		t.Fatal("unavailable inventory claimed a missing binding")
 	}
 	if calls.Load() != 0 {
 		t.Fatal("unavailable inventory invoked IO")

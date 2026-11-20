@@ -437,8 +437,11 @@ func TestQuickSwitchBindingNavigation(t *testing.T) {
 				if !opened || a.managementLoading || a.managementSection != managementProject || !management.Focused(focus) || !management.HasText(a.text("switchBindingContext")) {
 					t.Fatal("destination or focus was lost", management.Texts(), focus)
 				}
-				if management.HasText("isolated / main") != (project == "") || management.HasText("isolated / side") != (project == "" || project == "/code/side-project") || management.HasText(a.text("switchBindingAbsent")) != (project == "/code/side-project/nested") {
+				if management.HasText("独立モード / main") != (project == "") || management.HasText("独立モード / side") != (project == "" || project == "/code/side-project") || management.HasText(a.text("projectBindingAbsent")) != (project == "/code/side-project/nested") {
 					t.Fatal("recorded inventory was presented under the wrong project", management.Texts())
+				}
+				if management.HasText(a.text("storeUninspected")) {
+					t.Fatal("binding without store paths displayed a store disclaimer")
 				}
 				name := fmt.Sprintf("binding-%s-%d", filepath.Base(project), width)
 				writeTestPNG(t, os.Getenv("KAE_QUICK_SWITCH_RENDER_DIR"), name, management.Image())

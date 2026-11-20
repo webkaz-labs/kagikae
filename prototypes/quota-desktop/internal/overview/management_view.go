@@ -314,11 +314,11 @@ func (a *App) managementProjectView(c *ui.Context) {
 			found = true
 			ui.Column(c).FillWidth().Padding(t.Space(3)).Gap(t.Space(2)).Background(t.Surface).Radius(t.Radius).Children(func() {
 				if compact {
-					ui.Text(c, a.text("selectedBinding")+" · "+filepath.Base(pin.Directory)).FillWidth().MinWidth(0).SingleLine().Bold().Tooltip(pin.Directory)
+					ui.Text(c, a.text("selectedBinding")+" · "+filepath.Base(pin.Directory)).FillWidth().MinWidth(0).SingleLine().Bold().Role(ui.RoleHeading).Level(3).Tooltip(pin.Directory)
 				} else {
-					ui.Text(c, pin.Directory).Bold()
+					ui.Text(c, pin.Directory).Bold().Role(ui.RoleHeading).Level(3)
 				}
-				bindingLabel := pin.Mode
+				bindingLabel := a.text("bindingMode:" + pin.Mode)
 				if pin.Profile != "" {
 					bindingLabel += " / " + pin.Profile
 				}
@@ -328,19 +328,26 @@ func (a *App) managementProjectView(c *ui.Context) {
 					keys = append(keys, tool)
 				}
 				sort.Strings(keys)
+				hasVisibleStore := false
 				for _, tool := range keys {
-					ui.Text(c, tool+" / "+pin.Accounts[tool]).FontSize(t.Rem(.85))
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+						providerMark(c, tool, 14)
+						ui.Text(c, tool+" / "+pin.Accounts[tool]).FontSize(t.Rem(.85))
+					})
 					if path := pin.Stores[tool]; !compact && path != "" {
+						hasVisibleStore = true
 						ui.Text(c, path).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 					}
 				}
-				if !compact {
+				if hasVisibleStore {
 					ui.Text(c, a.text("storeUninspected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				}
 				if selectedOnly {
 					return
 				}
-				ui.Button(c.Key("project:"+pin.Directory), a.text("chooseProject")).OnClick(func() {
+				choose := a.text("chooseProject")
+				actionButtonBase(c.Key("project:"+pin.Directory), "folder", choose, true).
+					Label(choose + " · " + pin.Directory).Tooltip(pin.Directory).OnClick(func() {
 					a.setProject(pin.Directory)
 					*open = false
 					a.managementScroll = ui.ScrollState{}
@@ -351,8 +358,8 @@ func (a *App) managementProjectView(c *ui.Context) {
 				})
 			})
 		}
-		if fromSwitch && selectedOnly && !found && (result.PinsState == "available" || result.PinsState == "partial") {
-			ui.Text(c, a.text("switchBindingAbsent")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		if selectedOnly && !found && (result.PinsState == "available" || result.PinsState == "partial") {
+			ui.Text(c, a.text("projectBindingAbsent")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		} else if *open && len(result.Pins) == 0 && result.PinsState != "unavailable" {
 			ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
 		}

@@ -385,7 +385,7 @@ func (a *App) fixtureBindings(c *ui.Context) {
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 				ui.Icon(c, actionIcons["folder"]).Size(16, 16)
 				ui.Text(c, pin.directory).Bold().Grow(1)
-				ui.Text(c, pin.mode).TextColor(t.TextMuted)
+				ui.Text(c, a.text("bindingMode:"+pin.mode)).TextColor(t.TextMuted)
 			})
 			ui.Text(c, "claude / "+pin.account).TextColor(t.Accent).FontSize(t.Rem(.85))
 			if !a.managementBindingsOpen {

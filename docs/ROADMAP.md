@@ -196,6 +196,16 @@ notification schema contains no account or workspace identifier. The documented
 [resident process acceptance](ACCEPTANCE.md#codex-resident-processes--local-acceptance-2026-10-06).
 That effect exceeds the collector's read-only scope.
 
+For passive forecasts, validate the time and identity of each quota-bearing
+record before collecting a series. The upstream
+[Codex rollout fixture](https://github.com/openai/codex/blob/35145aba212e923f987ccefaf9086ceba31e3b7c/codex-rs/rollout/src/tests.rs#L50-L54)
+shows a `token_count` event with quota windows, a timestamp and an ordinal.
+The [rollout writer](https://github.com/openai/codex/blob/35145aba212e923f987ccefaf9086ceba31e3b7c/codex-rs/rollout/src/recorder.rs#L1998-L2014)
+sets the timestamp when it writes the record. Establish event continuity across
+polls, unrelated appends and rollout rotation. A file modification time or
+repeated record does not establish a new quota observation. Verify account and
+workspace attribution separately before using those records for estimates.
+
 Saved-credential expiry visibility during collection follows the existing offline
 classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently
 of usage success. Validate its operational read cost and live-provider behavior

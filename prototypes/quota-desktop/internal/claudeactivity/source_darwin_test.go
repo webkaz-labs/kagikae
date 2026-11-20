@@ -87,6 +87,26 @@ func TestReadSelectedFileRefusesUnboundOrIncompleteTranscript(t *testing.T) {
 	}
 }
 
+func TestReadSelectedFileWithRecentKeepsTheExactBinding(t *testing.T) {
+	t.Parallel()
+	selection, path := transcriptFixture(t)
+	use := transcriptRecord(sessionMain, cwdMain)
+	response := fixtureRecord("user", sessionMain, fmt.Sprintf(`,"cwd":%q`, cwdMain), fixtureResult("toolu_main", ""))
+	writeTranscriptFixture(t, path, strings.Repeat("x", MaxBytes)+"\n"+use+response)
+	wantUnavailableFile(t, selection, nil)
+	batch, err := ReadSelectedFileWithRecent(selection, observedAt)
+	if err != nil || batch.Availability != activity.Partial || len(batch.Events) != 2 ||
+		batch.Events[0].ID != fmt.Sprintf("claude-recent-%d-0", MaxBytes+1) || batch.Events[1].Phase != activity.Finished ||
+		batch.Events[1].ActionID != batch.Events[0].ID {
+		t.Fatalf("expected the recent matched pair: %+v, err=%v", batch, err)
+	}
+	selection.LaunchCWD = "/fictional/main-app"
+	batch, err = ReadSelectedFileWithRecent(selection, observedAt)
+	if err != nil || batch.Availability != activity.Unavailable || len(batch.Events) != 0 {
+		t.Fatalf("wrong launch directory projected activity: %+v, err=%v", batch, err)
+	}
+}
+
 func TestReadSelectedFileRefusesSymlinks(t *testing.T) {
 	t.Parallel()
 	for _, location := range []string{"leaf", "project", "projects", "root"} {

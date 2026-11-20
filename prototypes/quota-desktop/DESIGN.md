@@ -611,10 +611,13 @@ when a saved history or process timeline is unavailable.
 The macOS Claude exact-file fixture reader takes an explicitly supplied
 configuration root, project component, full UUID and launch directory. It opens
 one owned regular JSONL with strict no-symlink checks, revalidates its file stamp
-across the bounded complete read, and uses the existing saved record projection.
-Other project files remain outside the selection. Oversized
-input leaves the history unavailable. The fixture reader is separate from the
-live source and the recent-records trial.
+across the bounded read, and uses the existing saved record projection. Other
+project files remain outside the selection. An oversized transcript can use a
+separate recent projection of complete rows within the byte and line limits.
+The recent projection requires the selected UUID and launch directory on both
+records of a pair, retains their original times, and reports partial coverage.
+Its row IDs use absolute byte positions and content-block indices. These
+fixture readers remain separate from live acquisition.
 Saved tool events retain their own recorded times, and a saved response alone
 does not establish a successful command or a completed task. This correlation
 design adds no automatic fallback, monitoring, or access to another transcript.

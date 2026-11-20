@@ -1,0 +1,184 @@
+package claudeactivity
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+)
+
+func TestProjectRecentBoundsAndEventIDs(t *testing.T) {
+	t.Parallel()
+	atLaunch := fmt.Sprintf(`,"cwd":%q`, cwdMain)
+	use := fixtureRecord("assistant", sessionMain, atLaunch,
+		`[{"type":"text","text":"SYNTHETIC_PRIVATE_TEXT"},`+
+			strings.TrimPrefix(fixtureUse("toolu_main", "Read", `{"file_path":"/fictional/side-project/docs/guide.md"}`), "["))
+	result := strings.Replace(fixtureRecord("user", sessionMain, atLaunch, fixtureResult("toolu_main", "")),
+		"08:59:00Z", "08:58:00Z", 1)
+	// The suffix starts inside the padding first, and on a newline on the
+	// next observation. The later append does not renumber either event.
+	padding := strings.Repeat("x", MaxBytes) + "\n"
+	for _, tail := range []string{
+		"", `{"sessionId":"` + sessionSide + `"}`,
+		strings.Repeat("y", MaxBytes-len(use)-len(result)-1),
+	} {
+		input := padding + use + result + tail
+		reader := &recentReaderAt{Reader: strings.NewReader(input)}
+		batch, err := ProjectRecent(reader, int64(len(input)), sessionMain, cwdMain, observedAt)
+		if err != nil || batch.Availability != activity.Partial || len(batch.Events) != 2 {
+			t.Fatalf("bound pair = %+v, %v", batch, err)
+		}
+		if reader.calls != 1 || reader.bytes != MaxBytes || reader.offset != int64(len(input)-MaxBytes) {
+			t.Fatalf("suffix read = %d call(s), %d bytes from %d", reader.calls, reader.bytes, reader.offset)
+		}
+		start, finish := batch.Events[0], batch.Events[1]
+		if start.ID != "claude-recent-2097153-1" || finish.ID != fmt.Sprintf("claude-recent-%d-0", len(padding)+len(use)) ||
+			finish.ActionID != start.ID || start.Phase != activity.Started || finish.Phase != activity.Finished ||
+			start.OccurredAt == nil || start.OccurredAt.Format(time.RFC3339) != "2026-11-18T08:59:00Z" ||
+			finish.OccurredAt == nil || finish.OccurredAt.Format(time.RFC3339) != "2026-11-18T08:58:00Z" ||
+			!start.ObservedAt.Equal(observedAt) || !finish.ObservedAt.Equal(observedAt) ||
+			start.Label != "docs/guide.md" || finish.Result != nil {
+			t.Fatalf("event identity, labels or times = %+v", batch.Events)
+		}
+		projection, err := activity.Project(batch.Session.Ref, batch)
+		if err != nil || len(projection.Rows) != 2 ||
+			projection.Rows[1].Kind != activity.Gap || projection.Rows[1].Label != "partial_coverage" {
+			t.Fatalf("partial coverage = %+v, %v", projection, err)
+		}
+		if complete, err := ProjectSelected(input, sessionMain, cwdMain, observedAt); err != nil ||
+			complete.Availability != activity.Unavailable || len(complete.Events) != 0 {
+			t.Fatalf("complete projector changed on oversized input: %+v, %v", complete, err)
+		}
+	}
+}
+
+func TestProjectRecentIndependentEvidence(t *testing.T) {
+	t.Parallel()
+	atLaunch := fmt.Sprintf(`,"cwd":%q`, cwdMain)
+	use := fixtureRecord("assistant", sessionMain, atLaunch, fixtureUse("toolu_main", "Read", "{}"))
+	result := fixtureRecord("user", sessionMain, atLaunch, fixtureResult("toolu_main", ""))
+	wrongCWD := fixtureRecord("user", sessionMain, `,"cwd":"/fictional/main-app"`, fixtureResult("toolu_main", ""))
+	missingCWD := fixtureRecord("user", sessionMain, "", fixtureResult("toolu_main", ""))
+	missingUUID := strings.Replace(result, fmt.Sprintf(`,"sessionId":%q`, sessionMain), "", 1)
+	for _, tc := range []struct {
+		name, body string
+		events     int
+	}{
+		{"bound request and response", use + result, 2},
+		{"missing launch directory", use + missingCWD, 1},
+		{"missing full identity", use + missingUUID, 1},
+		{"unbound earlier response", missingCWD + use + result, 1},
+		{"unbound later response", use + result + missingCWD, 1},
+		{"wrong launch directory", use + result + wrongCWD, 0},
+		{"foreign full identity", use + result + strings.Replace(result, sessionMain, sessionSide, 1), 0},
+		{"conflicting identity copy", use + result + strings.Replace(result, atLaunch, atLaunch+fmt.Sprintf(`,"session_id":%q`, sessionSide), 1), 0},
+		{"orphan", result, 0},
+		{"earlier orphan replayed", result + use + result, 1},
+		{"compatible replays inside display", use + use + result + result, 2},
+		{"fully valid JSON at unfinished right boundary", use + strings.TrimSuffix(result, "\n"), 1},
+		{"malformed complete line", use + result + "{bad}\n", 0},
+		{"non-object complete line", use + result + "null\n", 0},
+		{"oversized complete line", use + result + `{"pad":"` + strings.Repeat("x", MaxLineBytes) + `"}` + "\n", 0},
+		{"over complete-line budget", wrongCWD + strings.Repeat("{}\n", MaxLines-2) + use + result, 2},
+		{"conflict within the retained line budget", strings.Repeat("{}\n", MaxLines-1) + wrongCWD + use + result, 0},
+		{"exact complete-line budget", strings.Repeat("{}\n", MaxLines-2) + use + result, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// An unseen conflict outside the byte window has no effect.
+			input := wrongCWD + strings.Repeat("x", MaxBytes) + "\n" + tc.body
+			batch, err := ProjectRecent(strings.NewReader(input), int64(len(input)), sessionMain, cwdMain, observedAt)
+			want := activity.Partial
+			if tc.events == 0 {
+				want = activity.Unavailable
+			}
+			if err != nil || len(batch.Events) != tc.events || batch.Availability != want ||
+				tc.events == 1 && batch.Events[0].Phase != activity.Started ||
+				tc.events == 2 && batch.Events[1].Phase != activity.Finished {
+				t.Fatalf("projected %d event(s), availability = %s, error = %v", len(batch.Events), batch.Availability, err)
+			}
+		})
+	}
+}
+
+func TestProjectRecentWholeRecordsAndReplayAcrossDisplayCut(t *testing.T) {
+	t.Parallel()
+	atLaunch := fmt.Sprintf(`,"cwd":%q`, cwdMain)
+	use := fixtureRecord("assistant", sessionMain, atLaunch, fixtureUse("toolu_main", "Read", "{}"))
+	result := fixtureRecord("user", sessionMain, atLaunch, fixtureResult("toolu_main", ""))
+	var filler strings.Builder
+	for i := range activity.MaxEvents - 3 {
+		filler.WriteString(fixtureRecord("assistant", sessionMain, atLaunch, fixtureUse(fmt.Sprintf("toolu_fill_%d", i), "Read", "{}")))
+	}
+	twoUses := "[" + strings.Trim(fixtureUse("toolu_left_one", "Read", "{}"), "[]") + "," +
+		strings.Trim(fixtureUse("toolu_left_two", "Read", "{}"), "[]") + "]"
+	whole := fixtureRecord("assistant", sessionMain, atLaunch, twoUses)
+	for _, tc := range []struct {
+		name         string
+		early        string
+		suffix       string
+		events       int
+		completion   bool
+		earliestKept bool
+	}{
+		{"whole pair fits", "", result, activity.MaxEvents - 1, true, true},
+		{"earlier response would be orphaned", result, result, activity.MaxEvents - 2, false, true},
+		{"earlier request could belong to a different action", strings.Replace(use, "Read", "Edit", 1), result, activity.MaxEvents - 2, false, true},
+		{"old conflicting selection outside display still refuses", strings.Replace(use, sessionMain, sessionSide, 1), result, 0, false, false},
+		{"uncut multi-block request", whole, "", activity.MaxEvents - 2, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prefix := strings.Repeat("x", MaxBytes) + "\n" + tc.early + filler.String()
+			input := prefix + use + tc.suffix
+			batch, err := ProjectRecent(strings.NewReader(input), int64(len(input)), sessionMain, cwdMain, observedAt)
+			if err != nil || len(batch.Events) != tc.events {
+				t.Fatalf("display cap = %d events, %v", len(batch.Events), err)
+			}
+			if tc.earliestKept {
+				if want := fmt.Sprintf("claude-recent-%d-0", MaxBytes+1+len(tc.early)); batch.Events[0].ID != want {
+					t.Fatalf("display cut retained the wrong record: %s, want %s", batch.Events[0].ID, want)
+				}
+				last := batch.Events[len(batch.Events)-1]
+				if (last.Phase == activity.Finished) != tc.completion {
+					t.Fatalf("completion = %+v, want %t", last, tc.completion)
+				}
+			}
+		})
+	}
+}
+
+func TestProjectRecentRejectsFailedReadsAndInvalidSelection(t *testing.T) {
+	t.Parallel()
+	reader := &recentReaderAt{Reader: strings.NewReader("x")}
+	if batch, err := ProjectRecent(reader, MaxBytes+1, "job-side", cwdMain, observedAt); err != errSelection ||
+		len(batch.Events) != 0 || reader.calls != 0 {
+		t.Fatalf("invalid selection read input or projected evidence: %+v, %v", batch, err)
+	}
+	if batch, err := ProjectRecent(reader, MaxBytes+1, sessionMain, cwdMain, observedAt); err != errRead || len(batch.Events) != 0 {
+		t.Fatalf("short read = %+v, %v", batch, err)
+	}
+	if batch, err := ProjectRecent(recentBrokenReaderAt{}, MaxBytes+1, sessionMain, cwdMain, observedAt); err != errRead || len(batch.Events) != 0 {
+		t.Fatalf("read failure should return a fixed error: %+v, %v", batch, err)
+	}
+}
+
+type recentReaderAt struct {
+	*strings.Reader
+	calls, bytes int
+	offset       int64
+}
+
+func (r *recentReaderAt) ReadAt(out []byte, offset int64) (int, error) {
+	r.calls++
+	r.bytes += len(out)
+	r.offset = offset
+	return r.Reader.ReadAt(out, offset)
+}
+
+type recentBrokenReaderAt struct{}
+
+func (recentBrokenReaderAt) ReadAt(out []byte, _ int64) (int, error) {
+	return len(out), errors.New(marker)
+}

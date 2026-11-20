@@ -26,6 +26,16 @@ type FileSelection struct {
 // ReadSelectedFile projects one bounded, complete Darwin transcript from the
 // supplied selection. Missing, unsafe or changed files leave history unavailable.
 func ReadSelectedFile(selection FileSelection, observedAt time.Time) (activity.Batch, error) {
+	return readSelectedFile(selection, observedAt, false)
+}
+
+// ReadSelectedFileWithRecent uses a bounded recent projection for an oversized
+// transcript. The exact-file selection and stamp validation apply in both modes.
+func ReadSelectedFileWithRecent(selection FileSelection, observedAt time.Time) (activity.Batch, error) {
+	return readSelectedFile(selection, observedAt, true)
+}
+
+func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent bool) (activity.Batch, error) {
 	unavailable, err := ProjectSelected("", selection.SessionID, selection.LaunchCWD, observedAt)
 	if err != nil {
 		return unavailable, err
@@ -42,7 +52,14 @@ func ReadSelectedFile(selection FileSelection, observedAt time.Time) (activity.B
 	defer file.Close()
 
 	if before.Size > MaxBytes {
-		return unavailable, nil
+		if !allowRecent {
+			return unavailable, nil
+		}
+		batch, err := ProjectRecent(file, before.Size, selection.SessionID, selection.LaunchCWD, observedAt)
+		if err != nil || !transcriptUnchanged(file, path, before) {
+			return unavailable, nil
+		}
+		return batch, nil
 	}
 	data, err := io.ReadAll(io.LimitReader(file, MaxBytes+1))
 	if err != nil || int64(len(data)) != before.Size || !transcriptUnchanged(file, path, before) {

@@ -101,7 +101,7 @@ func project(input io.Reader, sessionID, cwd string, observedAt time.Time, requi
 				}
 				verified = verified || record.verifies(sessionID, cwd)
 			}
-			if err == nil && len(calls.order) < activity.MaxEvents-1 && calls.consume(record, raw, batch.Session.Ref.ID, cwd, line, batch.ObservedAt) {
+			if err == nil && len(calls.order) < activity.MaxEvents-1 && calls.consume(record, raw, batch.Session.Ref.ID, cwd, fmt.Sprintf("claude-%d", line), batch.ObservedAt) {
 				projected = true
 			}
 		}
@@ -216,8 +216,4 @@ func (c *callIndex) events() []activity.Event {
 		events = append(events, event)
 	}
 	return events
-}
-
-func eventRef(line, block int) string {
-	return fmt.Sprintf("claude-%d-%d", line, block)
 }

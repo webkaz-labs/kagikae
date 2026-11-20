@@ -6,6 +6,7 @@ import (
 	json "encoding/json/v2"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,7 +79,52 @@ func savedString(raw jsontext.Value) string {
 	return value
 }
 
-func (c *callIndex) consume(record savedRecord, raw []byte, selectedID, cwd string, line int, observedAt time.Time) bool {
+type toolBlock struct {
+	contentBlock
+	index int
+	id    string
+	use   bool
+}
+
+type toolBlocks struct {
+	entries       []toolBlock
+	siblingResult resultKind
+}
+
+func (r savedRecord) toolBlocks() (toolBlocks, bool) {
+	var rawBlocks []jsontext.Value
+	if json.Unmarshal(r.Message.Content, &rawBlocks) != nil {
+		return toolBlocks{}, false
+	}
+	var tools toolBlocks
+	resultBlocks, malformedBlocks := 0, false
+	for i, raw := range rawBlocks {
+		var block contentBlock
+		if raw.Kind() != jsontext.KindBeginObject || json.Unmarshal(raw, &block) != nil {
+			malformedBlocks = true
+			continue
+		}
+		if block.Type == "tool_result" {
+			resultBlocks++
+		}
+		switch {
+		case r.Type == "assistant" && block.Type == "tool_use" && toolID.MatchString(block.ID) && block.Name != "" && block.Input.Kind() == jsontext.KindBeginObject:
+			tools.entries = append(tools.entries, toolBlock{contentBlock: block, index: i, id: block.ID, use: true})
+		case r.Type == "user" && block.Type == "tool_result" && toolID.MatchString(block.ToolUseID):
+			tools.entries = append(tools.entries, toolBlock{contentBlock: block, index: i, id: block.ToolUseID})
+		}
+	}
+	if r.Type == "user" {
+		// The sibling envelope has no per-block ID.
+		tools.siblingResult = envelopeResult(r.ToolUseResult)
+		if tools.siblingResult != resultRecorded && (resultBlocks != 1 || malformedBlocks) {
+			tools.siblingResult = resultUncertain
+		}
+	}
+	return tools, true
+}
+
+func (c *callIndex) consume(record savedRecord, raw []byte, selectedID, cwd, recordRef string, observedAt time.Time) bool {
 	if !record.isParentMessage() || !strings.EqualFold(savedString(record.SessionID), selectedID) ||
 		len(record.SessionIDCopy) != 0 && !strings.EqualFold(savedString(record.SessionIDCopy), selectedID) {
 		return false
@@ -86,62 +132,44 @@ func (c *callIndex) consume(record savedRecord, raw []byte, selectedID, cwd stri
 	if record.Message.Content.Kind() != jsontext.KindBeginArray {
 		return record.Type == "user" && record.Message.Content.Kind() == jsontext.KindString
 	}
-	var rawBlocks []jsontext.Value
-	if json.Unmarshal(record.Message.Content, &rawBlocks) != nil {
+	tools, ok := record.toolBlocks()
+	if !ok {
 		return false
 	}
-	blocks := make([]contentBlock, len(rawBlocks))
-	resultBlocks, malformedBlocks := 0, false
-	for i, rawBlock := range rawBlocks {
-		if rawBlock.Kind() != jsontext.KindBeginObject || json.Unmarshal(rawBlock, &blocks[i]) != nil {
-			blocks[i] = contentBlock{}
-			malformedBlocks = true
-			continue
-		}
-		if blocks[i].Type == "tool_result" {
-			resultBlocks++
-		}
-	}
+	c.consumeTools(record, raw, tools, cwd, recordRef, observedAt)
+	return true
+}
+
+func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlocks, cwd, recordRef string, observedAt time.Time) {
 	fingerprint := sha256.Sum256(raw)
 	var occurredAt *time.Time
 	if stamp, err := time.Parse(time.RFC3339Nano, record.Timestamp); err == nil && !stamp.IsZero() {
 		stamp = stamp.UTC()
 		occurredAt = &stamp
 	}
-	siblingResult := resultRecorded
-	if record.Type == "user" {
-		// The sibling envelope has no per-block ID.
-		siblingResult = envelopeResult(record.ToolUseResult)
-		if siblingResult != resultRecorded && (resultBlocks != 1 || malformedBlocks) {
-			siblingResult = resultUncertain
-		}
-	}
-	for i, block := range blocks {
+	for _, block := range tools.entries {
 		if len(c.order) >= activity.MaxEvents-1 {
 			break
 		}
-		event := activity.Event{ID: eventRef(line, i), ObservedAt: observedAt, OccurredAt: occurredAt}
-		obs := observation{fingerprint: fingerprint, block: i, event: event}
-		switch {
-		case record.Type == "assistant" && block.Type == "tool_use" && toolID.MatchString(block.ID) && block.Name != "" && block.Input.Kind() == jsontext.KindBeginObject:
+		event := activity.Event{ID: recordRef + "-" + strconv.Itoa(block.index), ObservedAt: observedAt, OccurredAt: occurredAt}
+		obs := observation{fingerprint: fingerprint, block: block.index, event: event}
+		if block.use {
 			obs.event, obs.result = block.startEvent(event, cwd)
 			if obs.event.Kind == activity.Action {
 				obs.event.TurnID = c.turnID(record.RequestID, record.Message.ID)
 			}
-			c.add(block.ID, true, obs)
-		case record.Type == "user" && block.Type == "tool_result" && toolID.MatchString(block.ToolUseID):
+		} else {
 			switch {
 			case block.IsError.Kind() == jsontext.KindTrue:
 				obs.result = resultError
 			case !absentOrFalse(block.IsError) || block.Content.Kind() != jsontext.KindString && block.Content.Kind() != jsontext.KindBeginArray:
 				obs.result = resultUncertain
 			default:
-				obs.result = siblingResult
+				obs.result = tools.siblingResult
 			}
-			c.add(block.ToolUseID, false, obs)
 		}
+		c.add(block.id, block.use, obs)
 	}
-	return true
 }
 
 func absentOrFalse(raw jsontext.Value) bool {

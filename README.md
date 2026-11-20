@@ -605,8 +605,9 @@ A cache replay adds no point. Changes in credentials, scope,
 reset or pace can prevent a number; a successful response does not prove a new
 provider measurement or predict the next burst. An at-limit window with a known
 future reset shows the countdown and local date, weekday, time and UTC offset.
-After restart, resuming recent, continuous history for the same account
-snapshot and reset period requires a new provider response.
+After restart, watch can resume forecasts using recent, continuous history
+for the same account snapshot and reset period once it receives a new
+provider response.
 
 To use Claude Code's documented statusline input as a local usage source, set
 `statusLine.command` to `kae statusline claude` in the intended Claude settings

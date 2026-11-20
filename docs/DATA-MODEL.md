@@ -483,9 +483,9 @@ Writes prune observations older than seven days and observations after the
 current client clock. The history command reports observations in the same range.
 When watch starts and the file contains an observation ahead of a new response,
 that record prevents the same account and window from seeding a forecast.
-Retention is applied on writer ticks and reads. Collection must be running to
-prune stored observations. The quota directory is `0700`, the file is `0600`,
-and writes use a same-directory temporary file and atomic rename. History reads
+Collection must be running to prune stored observations. The quota directory
+is `0700`, the file is `0600`, and writes use a same-directory temporary file
+and atomic rename. History reads
 reject a symlink history file or quota directory. Writes and clear reject a
 symlink quota directory.
 

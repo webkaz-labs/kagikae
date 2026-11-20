@@ -14,17 +14,33 @@ func TestQuotaRefreshInputCoalescesBurstAndDrainsBeforeEOF(t *testing.T) {
 	}
 	defer stdin.Close()
 	defer writer.Close()
-	if _, err := writer.WriteString("ignored" + strings.Repeat("\n", 128)); err != nil {
+	refresh, stopRefresh, err := startQuotaRefreshInput(stdin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		// A regression can leave the producer blocked on a full queue.
+		go func() {
+			for range refresh.ready {
+			}
+		}()
+		stopRefresh()
+	}()
+	if err := writer.SetWriteDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	// More than one read contains a trigger, with no consumer until EOF.
+	if _, err := writer.WriteString("ignored" + strings.Repeat("\n", quotaRefreshChunkBytes+1)); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
-	refresh, stopRefresh, err := startQuotaRefreshInput(stdin)
-	if err != nil {
-		t.Fatal(err)
+	select {
+	case <-refresh.done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("multiple reads blocked with one refresh pending")
 	}
-	defer stopRefresh()
 	count := 0
 	for range refresh.ready {
 		count++

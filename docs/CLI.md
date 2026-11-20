@@ -1914,7 +1914,7 @@ file or missing reading has `state: "unavailable"`, and an actual saved cache
 reading has `state: "cache_replay"`. `--local-only` cannot be combined with
 `--include-local-usage`.
 
-An owner of a local JSON watch can add `--refresh-stdin` and give it a stdin
+`kae quota watch --local-only --json --refresh-stdin` accepts an owned stdin
 pipe that only the watch reads. Each ASCII newline requests a complete snapshot
 from the same watch and its in-memory attribution. The watch coalesces pending
 requests and serializes them with scheduled ticks. Other bytes are ignored.

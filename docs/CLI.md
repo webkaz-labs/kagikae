@@ -1939,7 +1939,10 @@ and exits. Without the flag, the watch leaves stdin alone.
 `kae quota watch --include-local-usage --json --refresh-stdin` uses the same
 pipe for read-only refreshes between scheduled provider ticks. A refresh reads
 the current inventory and local/cache view with the watch's shared-file
-attribution. A retained sampled row keeps its original response time and
+attribution. Both scheduled and requested snapshots keep an already observed
+Codex record on its previous account across unrelated appends, under the same
+record comparison as `--local-only`. This display assignment lasts for the
+running watch. A retained sampled row keeps its original response time and
 includes `sampled_snapshot_at`, the time of the complete scheduled snapshot that
 supplied it. The envelope's `observed_at` is the refresh time. Retention requires
 the same capture generation and request scope, an unexpired window and compatible

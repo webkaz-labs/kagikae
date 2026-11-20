@@ -249,6 +249,20 @@ interaction, collector, model-service and long-running costs remain unmeasured
 in this comparison. A single visible-window sample cannot establish a memory
 improvement from the upgrade.
 
+On 2026-11-21, the same resource fixture compared `54137fe` with `0b270e0` on
+the same Mac. Both used the identical MyGo v0.10.0 module and Go 1.27.4. Each
+revision ran three times with the tray panel unopened, no CLI child, and an
+isolated home. Launch order alternated and every fixture quit normally.
+The instrumented tray medians and separate uninstrumented stripped sizes were:
+
+| Revision | Ready (ms) | RSS at 7 s (MiB) | Physical footprint at 7 s (MiB) | Idle CPU | Stripped executable (bytes) |
+|---|---:|---:|---:|---:|---:|
+| `0b270e0` | 89.5 | 92.4 | 22.4 | 0.037% | 11,393,666 |
+| `54137fe` | 87.9 | 92.2 | 22.1 | 0.036% | 11,796,322 |
+
+These short app-only measurements leave first paint, panel use and collector
+cost open. They do not establish a change in startup time or idle memory.
+
 ### Compact management and credential dates (2026-11-18)
 
 The management change adopted as `c1764d6` was compared with 20 fictional
@@ -357,6 +371,16 @@ bundle passed ad-hoc signature verification. Process metadata confirmed the
 new app and its owned `quota watch --include-local-usage --json` child. That proof
 does not establish icon visibility or successful live-provider readings. No
 real-account switch preview or Apply was performed.
+
+On 2026-11-21, two instrumented `54137fe` launches used a synthetic CLI child
+in separate temporary homes. The normal window applied the initial 30% sample.
+The tray case opened the overview, opened Management, hid the overview and
+applied a new 45% sample. It used the app's show path to reopen the overview.
+AppKit reported both overview windows occluded, including after a normal-window
+focus request and after tray reopen. The in-process AX tree did not publish the
+new values during the occluded wait. Both fixtures exited. The tray check
+establishes collection and model update while the panel was hidden. First paint
+and passive refresh of an unoccluded panel remain open.
 
 On candidate `775c972` with MyGo v0.10.0, an isolated LaunchServices tray fixture
 received its automatic watch snapshot before it had a panel. The harness opened

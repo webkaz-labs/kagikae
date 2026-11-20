@@ -26,7 +26,10 @@ type quotaHistory struct {
 	Samples       []quotaHistorySample `json:"samples"`
 }
 
-const quotaHistoryByteLimit = 16 << 20
+const (
+	quotaHistoryByteLimit = 16 << 20
+	quotaHistoryRetention = 7 * 24 * time.Hour
+)
 
 const quotaHistoryTooLarge = "quota history exceeds the size limit"
 
@@ -35,6 +38,14 @@ func (app *App) quotaHistoryFile() string {
 }
 
 func readQuotaHistory(path string, now time.Time) (quotaHistory, error) {
+	h, err := loadQuotaHistory(path)
+	if err == nil {
+		h.prune(now)
+	}
+	return h, err
+}
+
+func loadQuotaHistory(path string) (quotaHistory, error) {
 	h := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{}}
 	dir, dirErr := os.Lstat(filepath.Dir(path))
 	if dirErr == nil && (!dir.IsDir() || dir.Mode()&os.ModeSymlink != 0) {
@@ -70,14 +81,13 @@ func readQuotaHistory(path string, now time.Time) (quotaHistory, error) {
 			return quotaHistory{}, l10n.Errorf("cannot read quota history")
 		}
 	}
-	h.prune(now)
 	return h, nil
 }
 
 func (h *quotaHistory) prune(now time.Time) {
 	kept := make([]quotaHistorySample, 0, len(h.Samples))
 	for _, sample := range h.Samples {
-		if !sample.At.Before(now.Add(-7*24*time.Hour)) && !sample.At.After(now) {
+		if !sample.At.Before(now.Add(-quotaHistoryRetention)) && !sample.At.After(now) {
 			kept = append(kept, sample)
 		}
 	}

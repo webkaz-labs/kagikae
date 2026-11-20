@@ -414,29 +414,30 @@ func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generatio
 	if generation == "" {
 		return nil
 	}
-	var points []quotaHistorySample
-	for _, record := range history {
+	oldest := before.Add(-quotaHistoryRetention)
+	var points []int
+	for index, record := range history {
 		if record.Tool == key.tool && record.Account == key.account &&
-			record.Window.ID == window.id && record.Window.Minutes == window.minutes {
-			points = append(points, record)
+			record.Window.ID == window.id && record.Window.Minutes == window.minutes && !record.At.Before(oldest) {
+			points = append(points, index)
 		}
 	}
-	sort.Slice(points, func(i, j int) bool { return points[i].At.Before(points[j].At) })
+	sort.Slice(points, func(i, j int) bool { return history[points[i]].At.Before(history[points[j]].At) })
 	// Walk the immediate predecessors; filtering mismatches first could bridge a break.
 	start := len(points)
 	for i := start - 1; i >= 0; i-- {
-		point := points[i]
+		point := history[points[i]]
 		gap := before.Sub(point.At)
 		if gap <= 0 || gap > quotaForecastMaxGap ||
 			point.AccountGeneration != generation || !point.Window.ResetsAt.Equal(resetAt) ||
-			(i > 0 && point.At.Equal(points[i-1].At)) {
+			(i > 0 && point.At.Equal(history[points[i-1]].At)) {
 			break
 		}
 		start, before = i, point.At
 	}
 	var samples []usagelimit.Sample
-	for _, point := range points[start:] {
-		samples = append(samples, point.Sample)
+	for _, index := range points[start:] {
+		samples = append(samples, history[index].Sample)
 	}
 	return samples
 }

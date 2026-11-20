@@ -210,6 +210,49 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 	}
 }
 
+func TestQuotaWatchClockRollbackDoesNotSeedFromPrunedHistory(t *testing.T) {
+	app := testApp(t, nil)
+	now := app.Now().UTC()
+	clock := now.Add(-time.Hour)
+	app.Now = func() time.Time { return clock }
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	reset := now.Add(5 * time.Hour)
+	history := quotaHistory{SchemaVersion: constants.SchemaVersion}
+	for index, offset := range []time.Duration{-20 * time.Minute, -10 * time.Minute, 5 * time.Minute} {
+		history.Samples = append(history.Samples, quotaHistorySample{
+			Tool: constants.ToolClaude, Account: "main", AccountGeneration: accountGeneration(clock),
+			Sample: usagelimit.Sample{At: now.Add(offset), Window: usagelimit.Window{
+				ID: constants.UsageWindowFiveHour, Minutes: 300, ResetsAt: reset, UsedPercent: float64((index + 1) * 10),
+			}},
+		})
+	}
+	if err := writeQuotaHistory(app.quotaHistoryFile(), history, now.Add(5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	clock = now
+	reported, err := readQuotaHistory(app.quotaHistoryFile(), now)
+	if err != nil || len(reported.Samples) != 2 {
+		t.Fatalf("statistics included a future observation: %v, %v", reported, err)
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolClaude, 30, reset, false)))}, nil
+	})}
+	ticks := make(chan time.Time)
+	close(ticks)
+	code, out := captureStdout(t, func() int {
+		return runQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks)
+	})
+	var snapshot quotaSnapshot
+	if err := json.Unmarshal([]byte(out), &snapshot); code != 0 || err != nil || len(snapshot.Accounts) != 1 {
+		t.Fatalf("watch failed: code=%d err=%v out=%s", code, err, out)
+	}
+	row := snapshot.Accounts[0]
+	if row.State != constants.QuotaSampled || len(row.Forecasts) != 1 ||
+		row.Forecasts[0].State != constants.ForecastInsufficientHistory || row.Forecasts[0].SecondsToLimit != nil {
+		t.Fatalf("watch joined samples across a backward clock jump: %+v", row)
+	}
+}
+
 func TestQuotaCollectorContinuityAndCache(t *testing.T) {
 	for _, tc := range []struct{ name, tool, state, forecast string }{
 		{"relative-reset-drift", constants.ToolCodex, constants.QuotaSampled, constants.ForecastResetContinuityUnknown},

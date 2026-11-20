@@ -81,11 +81,13 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		return quotaWatchError(opts, err)
 	}
 	defer l.Release()
-	history, err := readQuotaHistory(app.quotaHistoryFile(), app.Now().UTC())
+	history, err := loadQuotaHistory(app.quotaHistoryFile())
 	if err != nil {
 		return quotaWatchError(opts, err)
 	}
+	// Future records are excluded from stats, but can disqualify a history seed.
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
+	history.prune(app.Now().UTC())
 	return runQuotaStream(ctx, opts, ticks, false, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
 		report, samples, err := collector.tickWithUsage(ctx, includeLocalUsage, publish)
 		if err != nil || ctx.Err() != nil {

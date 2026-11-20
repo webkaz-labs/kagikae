@@ -1,0 +1,111 @@
+package cmd
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
+	"slices"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+const (
+	quotaHandoffEnv   = "KAE_QUOTA_SWITCH_HANDOFF"
+	quotaHandoffLimit = 4096
+	quotaHandoffWait  = 50 * time.Millisecond
+)
+
+// The native parent keeps this display assignment in memory across children.
+// Paths, account credentials and rollout contents are never sent on the pipe.
+type quotaHandoff map[string]quotaHandoffReceipt
+
+type quotaHandoffReceipt struct {
+	Account    string    `json:"account"`
+	CapturedAt time.Time `json:"captured_at"`
+	File       string    `json:"file"`
+	Version    int64     `json:"version"`
+	Record     string    `json:"record"`
+	Expires    time.Time `json:"expires"`
+}
+
+func readQuotaHandoff() quotaHandoff {
+	f := openQuotaHandoffPipe(3, false)
+	if f == nil {
+		return nil
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, quotaHandoffLimit+1))
+	var handoff quotaHandoff
+	if err != nil || len(raw) > quotaHandoffLimit || json.Unmarshal(raw, &handoff) != nil {
+		return nil
+	}
+	return handoff
+}
+
+func writeQuotaHandoff(f *os.File, handoff quotaHandoff) {
+	data, err := json.Marshal(handoff)
+	if err == nil && len(data) <= quotaHandoffLimit {
+		if f.SetWriteDeadline(time.Now().Add(quotaHandoffWait)) == nil {
+			_, _ = f.Write(data)
+		}
+	}
+}
+
+func quotaPathDigest(path string) string {
+	digest := sha256.Sum256([]byte(path))
+	return hex.EncodeToString(digest[:])
+}
+
+func (r quotaHandoffReceipt) valid(now time.Time, captured []account.Account) bool {
+	return len(r.Record) == sha256.Size*2 && len(r.File) == sha256.Size*2 &&
+		r.Expires.After(now) && r.Expires.Sub(now) <= usageReadingTTL &&
+		slices.ContainsFunc(captured, func(a account.Account) bool {
+			return a.Tool == constants.ToolCodex && a.Name == r.Account && a.CapturedAt.Equal(r.CapturedAt)
+		})
+}
+
+func (r quotaHandoffReceipt) previousOwner(reading usagelimit.Reading) sharedUsageOwner {
+	if r.Account == "" || r.File != quotaPathDigest(reading.Path) {
+		return sharedUsageOwner{}
+	}
+	record := quotaRecordDigest(reading.Record)
+	if record == "" || record != r.Record {
+		return sharedUsageOwner{ignoreCacheVersion: record != "" && r.Version == reading.ModTime.UnixNano()}
+	}
+	return sharedUsageOwner{
+		file: reading.Path, account: r.Account, modTime: time.Unix(0, r.Version),
+		record: reading.Record, windows: usagelimit.Normalize(reading.Windows),
+	}
+}
+
+// Capture the pre-switch record separately from the legacy per-account cache.
+// That cache may already have a newer provider response for its display owner.
+func (app *App) rememberQuotaHandoff(ctx context.Context, captured []account.Account, keys *credentialKeys, ad adapter.Adapter, home usageHome, reading usagelimit.Reading, creator *adapter.ResidentAccount, cache *usageCache) {
+	record := quotaRecordDigest(reading.Record)
+	if record == "" {
+		return
+	}
+	now := app.Now()
+	homeID := quotaPathDigest(home.path)
+	previous := app.quotaHandoff[homeID]
+	if !previous.valid(now, captured) {
+		previous = quotaHandoffReceipt{}
+	}
+	owner := home.accountForReading(reading, previous.previousOwner(reading), cache)
+	tool := constants.ToolCodex
+	index := slices.IndexFunc(captured, func(a account.Account) bool { return a.Tool == tool && a.Name == owner })
+	if index < 0 || keys.vetoes(ctx, ad, toolAccount{tool, owner}, creator) {
+		return
+	}
+	app.nextQuotaHandoff[homeID] = quotaHandoffReceipt{
+		Account: owner, CapturedAt: captured[index].CapturedAt, File: quotaPathDigest(reading.Path),
+		Version: reading.ModTime.UnixNano(), Record: record, Expires: now.Add(usageReadingTTL),
+	}
+}

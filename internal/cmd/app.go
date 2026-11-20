@@ -56,7 +56,9 @@ type App struct {
 	// usageClient fetches subscription windows when no local record and no
 	// fresh cache entry exist. Nil skips the network. Production sets it;
 	// tests leave it nil unless a case is about that fetch.
-	usageClient *http.Client
+	usageClient      *http.Client
+	quotaHandoff     quotaHandoff
+	nextQuotaHandoff quotaHandoff
 	// openTerminal opens the controlling terminal for an interactive chooser, or
 	// says there is none (textui.Open). Nil in tests means no terminal, so a
 	// test never depends on where it runs; production sets it.

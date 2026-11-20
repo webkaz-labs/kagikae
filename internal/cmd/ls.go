@@ -80,7 +80,11 @@ func CmdLs(ctx context.Context, args []string) int {
 	if code != constants.ExitOK {
 		return code
 	}
-	return runLsRequest(ctx, newApp(opts.ConfigPath), opts, req)
+	app := newApp(opts.ConfigPath)
+	if f.cachedOnly && opts.Format == formatJSON {
+		app.quotaHandoff = readQuotaHandoff()
+	}
+	return runLsRequest(ctx, app, opts, req)
 }
 
 func runLsPins(app *App, opts commonOpts) int {
@@ -264,7 +268,11 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 		ctx = secret.WithReadCache(ctx)
 		states = app.capturedCredentialStates(ctx, captured)
 		cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
-		usages = app.cachedAccountUsages(ctx, captured, st, app.Now(), &cache, nil)
+		var owners *sharedUsageOwners
+		if len(app.quotaHandoff) > 0 {
+			owners = &sharedUsageOwners{matchRecords: true}
+		}
+		usages = app.cachedAccountUsages(ctx, captured, st, app.Now(), &cache, owners)
 	} else {
 		states, usages = app.accountReadings(ctx, captured, st)
 	}

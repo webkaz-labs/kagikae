@@ -258,12 +258,13 @@ func replayCachedUsage(views map[toolAccount]usageView, captured []account.Accou
 type sharedUsageHome struct{ tool, path string }
 
 type sharedUsageOwner struct {
-	file, account    string
-	modTime          time.Time
-	record           *usagelimit.LocalRecord
-	windows          []usagelimit.Window
-	excluded         map[sharedUsageCopy][]usagelimit.Window
-	ambiguousVersion bool
+	file, account      string
+	modTime            time.Time
+	record             *usagelimit.LocalRecord
+	windows            []usagelimit.Window
+	excluded           map[sharedUsageCopy][]usagelimit.Window
+	ambiguousVersion   bool
+	ignoreCacheVersion bool
 }
 
 type sharedUsageCopy struct {
@@ -417,15 +418,39 @@ func (app *App) resolveLocalUsage(ctx context.Context, captured []account.Accoun
 		for _, home := range candidates {
 			sharedHome := sharedUsageHome{tool, home.path}
 			previous := display.previousOwner(sharedHome, home.pathOwned)
+			var receipt quotaHandoffReceipt
+			if previous.account == "" && !home.pathOwned && display.tracksRecord(sharedHome) && len(app.quotaHandoff) > 0 {
+				receipt = app.quotaHandoff[quotaPathDigest(home.path)]
+				if !receipt.valid(app.Now(), captured) {
+					receipt = quotaHandoffReceipt{}
+				}
+			}
 			var savedPrevious sharedUsageOwner
 			if saved != nil {
 				savedPrevious = saved.previousOwner(sharedHome, home.pathOwned)
 			}
 			reading, creator, ok := readLocalUsage(reader, home.path, func(reading usagelimit.Reading) bool {
-				return !home.pathOwned && (home.accountForReading(reading, previous, display.cache) != "" ||
+				displayPrevious := previous
+				if receipt.Account != "" {
+					displayPrevious = receipt.previousOwner(reading)
+				}
+				return !home.pathOwned && (home.accountForReading(reading, displayPrevious, display.cache) != "" ||
 					(saved != nil && home.accountForReading(reading, savedPrevious, saved.cache) != ""))
 			})
-			display.assign(ctx, keys, ad, sharedHome, home, previous, reading, creator, ok)
+			displayAllowed := true
+			if ok && receipt.Account != "" {
+				previous = receipt.previousOwner(reading)
+				if previous.account != "" {
+					key := toolAccount{tool, previous.account}
+					if keys.vetoes(ctx, ad, key, creator) {
+						display.cache.forget(key, reading)
+						displayAllowed = false
+					}
+				}
+			}
+			if displayAllowed {
+				display.assign(ctx, keys, ad, sharedHome, home, previous, reading, creator, ok)
+			}
 			if saved != nil {
 				saved.assign(ctx, keys, ad, sharedHome, home, savedPrevious, reading, creator, ok)
 			}
@@ -508,7 +533,7 @@ func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets 
 		}
 	}
 	cache, writable := loadUsageCache(app.Paths.UsageCacheFile())
-	if !writable {
+	if !writable && app.nextQuotaHandoff == nil {
 		return
 	}
 	keys := &credentialKeys{app: app, captured: captured}
@@ -526,15 +551,21 @@ func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets 
 			if home.pathOwned || home.account != outgoing {
 				continue
 			}
+			handoff := tool == constants.ToolCodex && app.nextQuotaHandoff != nil
 			needsReading := func(reading usagelimit.Reading) bool {
 				_, seen := cache.bySource(reading.Path, reading.ModTime)
 				return !seen
 			}
-			reading, creator, ok := readLocalUsage(reader, home.path, needsReading)
+			reading, creator, ok := readLocalUsage(reader, home.path, func(reading usagelimit.Reading) bool {
+				return handoff || needsReading(reading)
+			})
 			if !ok {
 				continue
 			}
-			if !needsReading(reading) {
+			if handoff {
+				app.rememberQuotaHandoff(ctx, captured, keys, ad, home, reading, creator, &cache)
+			}
+			if !writable || !needsReading(reading) {
 				continue
 			}
 			key := toolAccount{tool, outgoing}
@@ -578,7 +609,7 @@ func (home usageHome) accountForReading(reading usagelimit.Reading, previous sha
 	if previous.retains(reading) {
 		return previous.account
 	}
-	if previous.versionCollision(reading) {
+	if previous.ignoreCacheVersion || previous.versionCollision(reading) {
 		return home.account
 	}
 	if entry, found := cache.bySource(reading.Path, reading.ModTime); found {

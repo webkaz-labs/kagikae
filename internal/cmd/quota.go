@@ -64,6 +64,9 @@ func CmdQuota(ctx context.Context, args []string) int {
 	}
 	app := newApp(opts.ConfigPath)
 	if positional[0] == "watch" {
+		if opts.Format == formatJSON && (mode.localOnly || mode.includeLocalUsage) {
+			app.quotaHandoff = readQuotaHandoff()
+		}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		var refresh *quotaRefreshInput
@@ -111,8 +114,10 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		ticks = timer.C
 	}
 	var project func() (quotaSnapshot, error)
-	if refresh != nil {
+	if refresh != nil || (includeLocalUsage && len(app.quotaHandoff) > 0) {
 		collector.owners = new(sharedUsageOwners)
+	}
+	if refresh != nil {
 		collector.retained = map[toolAccount]quotaSampledRow{}
 		project = func() (quotaSnapshot, error) {
 			return app.projectQuotaSnapshot(ctx, collector.owners, collector)

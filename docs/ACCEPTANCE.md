@@ -866,6 +866,21 @@ and the child transcript contained its own assistant record after the run.
 The parent result had `status: async_launched`, which establishes the
 delegation link and launch, with completion requiring separate evidence.
 
+On 2026-11-21, the standalone trial was repeated with Claude Code 2.1.323
+and `CLAUDE_CODE_PROJECT_DIR_NAME=fixture`. In the populated configuration
+root, the listing returned the expected UUID and CWD as `idle` and then
+`busy`. Its PID, owner and controlling terminal matched the disposable
+process. An empty configuration root returned no rows and created
+`.claude.json` and `backups/`. The parent transcript was written under
+`projects/fixture/`. The parent tool result again linked by ID to the child
+filename and embedded child ID. The child carried the parent session UUID.
+
+A macOS preview harness passed that exact parent file to the native timeline
+with its known UUID and launch directory. The 360-point Japanese preview
+rendered a coordination request, its response and a coverage gap, then
+closed. Child linkage was checked separately in the fixture. This trial
+covers disposable roots and synthetic model replies.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

@@ -419,6 +419,35 @@ from its fake CLI. The app loaded a cached listing and showed that collection wa
 unavailable. A MyGo tester activated manual refresh. The next listing replaced
 the cached value, collection remained unavailable, and the fixture quit.
 
+### Codex quota rollout evidence
+
+On 2026-11-21, installed Codex 0.169.0 ran through a Unix socket in a disposable
+home with no account login. Its model endpoint was a loopback Responses fixture.
+The observer read only generated fixture rollouts. The original thread logged
+five `token_count` records with parseable timestamps and increasing ordinals:
+
+| Response | Recorded usage | Recorded reset |
+|----------|----------------|----------------|
+| Initial | 37% | Original deadline |
+| Changed | 54% | Original deadline |
+| Flat | 54% | Original deadline |
+| Missing quota headers | Unavailable | Unavailable |
+| New reset | 54% | New deadline |
+
+Both 54% responses on the original deadline had their own record. Rereading
+unchanged rows across turns preserved their timestamps and ordinals. The
+observed records carried no account or workspace field in their quota
+metadata. A persistent fork had one quota record from its new 63% response.
+Reverting the original paginated thread before its third turn produced a new
+rollout for the same thread. Its new 71% response had ordinal 26, below the
+original file's last quota ordinal, 38. The fork and revert rollouts contained
+no inherited quota records in this trial. After shutdown, an unrelated fixture
+append advanced the file's modification time with no change to the quota rows.
+
+The fixture received seven loopback model requests. Its separate proxy refused
+three requests. Real subscribed account and workspace attribution remains
+unverified.
+
 ### Local activity-model and material trials
 
 On macOS 27.2.1 with the installed Swift 6.4.2 toolchain, an isolated Foundation

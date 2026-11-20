@@ -205,6 +205,10 @@ sets the timestamp when it writes the record. Establish event continuity across
 polls, unrelated appends and rollout rotation. A file modification time or
 repeated record does not establish a new quota observation. Verify account and
 workspace attribution separately before using those records for estimates.
+In the [isolated Codex trial](ACCEPTANCE.md#codex-quota-rollout-evidence), equal
+usage in different responses produced distinct records, and reverting the
+same paginated thread created another rollout with a lower quota ordinal.
+Treat the ordinal as scoped to the rollout.
 
 Saved-credential expiry visibility during collection follows the existing offline
 classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently
@@ -530,7 +534,10 @@ feeds the opt-in `kae statusline claude` stdin bridge for local rate-limit
 windows; it does not install or edit statusline settings or hooks. Existing
 custom statuslines require user composition. Context usage and subscription
 limits remain different measurements, and statusline input does not establish
-account identity. Codex continues to use local session rollout rate limits.
+account identity. The statusline's documented rate windows provide usage and
+the reset deadline. UI updates and timers can deliver the same value again,
+so statusline invocations do not establish distinct quota observations.
+Codex continues to use local session rollout rate limits.
 
 ### Current-session event trial
 

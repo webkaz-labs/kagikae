@@ -754,9 +754,10 @@ for source states, times, waiting reasons and login/scope notes. Hover over the
 location or status for the full path or source. If saved work is unavailable,
 the selected session's status stays visible.
 Escape closes the focused observation disclosure in place. In the saved-work
-list, Escape collapses the selected subagent's open actions and restores focus
-to its disclosure. From the list with those actions closed, Escape returns
-to the session card. **Back to Tool** also returns to the session card.
+list, Escape first looks for open actions on the focused subagent, then on the
+selected subagent. When it closes actions, focus returns to that subagent's
+disclosure. If neither has open actions, Escape returns to the session card.
+**Back to Tool** also returns to the session card.
 Live Claude reads are unavailable in this prototype.
 **Claude saved work records** projects fictional Claude JSONL into the timeline.
 The **Subagents** disclosure opens the sibling and nested activity from
@@ -806,8 +807,8 @@ startup and its existing session observers are separate.
 「観測の詳細」では取得元ごとの状態・時刻・待機理由と、ログイン先や取得範囲についての補足を確認できます。
 作業場所やプロセス状態にポインタを置くと、完全なパスや取得元が分かります。保存作業を取得できない場合も、選んだセッションの状態は表示されます。
 「観測の詳細」にフォーカスしている間は Escape で説明を閉じます。
-保存作業の一覧では、選択中の子エージェントの操作が開いているとき、Escape でその操作を閉じ、開閉ボタンにフォーカスを戻します。
-選択中の子の操作を閉じたあとは、Escape でセッション欄に戻ります。「ツールに戻る」アイコンも使えます。
+保存作業の一覧では、Escape でフォーカス中の子エージェントの操作を閉じます。そこに閉じる操作がなければ、選択中の子の操作を閉じます。
+閉じた子の開閉ボタンにフォーカスが戻ります。どちらにも閉じる操作がなければ、Escape でセッション欄に戻ります。「ツールに戻る」アイコンも使えます。
 実際の Claude セッションの取得は未接続です。
 「Claudeの保存作業記録」では、架空の Claude JSONL から操作を表示します。ツールの応答が
 記録されたことと、終了コードが確認できたことを区別します。作業名には同じ Apple ヘルパーを使えます。

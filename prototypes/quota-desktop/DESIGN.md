@@ -778,8 +778,10 @@ collapsed section signals a recorded input request in its descendants.
 Expanding a child opens its own recorded actions. Closing a section containing
 the selection returns the topic target to its parent.
 In the embedded Claude saved-work view, Escape returns from record details
-to the originating row, then collapses the selected child's actions and
-focuses its disclosure. A child disclosure pairs the latest recorded status or
+to the originating row. In the list, it collapses the open actions on the child
+whose disclosure or action has focus. Otherwise, it collapses the selected
+child's open actions. Focus returns to the collapsed child's disclosure.
+A child disclosure pairs the latest recorded status or
 outcome with its timestamp and can wrap at narrow widths. When all descendants
 share the default partial-coverage marker, show that coverage once on the
 top-level subagent disclosure. Retain each child's coverage in its accessibility

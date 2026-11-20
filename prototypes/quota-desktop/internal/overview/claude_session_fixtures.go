@@ -3,6 +3,7 @@ package overview
 import (
 	"encoding/json"
 	"fmt"
+	"path"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
@@ -17,6 +18,14 @@ const (
 )
 
 var demoClaudeProcessStates = [...]string{"busy", "waiting", "idle"}
+
+func demoClaudeSessionName(japanese bool) string {
+	topic := "Input validation"
+	if japanese {
+		topic = "入力検証"
+	}
+	return path.Base(demoClaudeSessionCWD) + " / " + topic
+}
 
 func demoClaudeObservedAt(index int) time.Time {
 	return time.Date(2026, 11, 17, 5, 30+2*index, 0, 0, time.UTC)
@@ -105,6 +114,14 @@ func (row claudeSessionDisplayRow) fixtureIdentity() (claudeFixtureIdentity, boo
 		return claudeFixtureIdentity{}, false
 	}
 	return claudeFixtureIdentity{scope: row.fixtureScope, id: row.ID}, true
+}
+
+func (row claudeSessionDisplayRow) demoWorkName(japanese bool) string {
+	id, comparable := row.fixtureIdentity()
+	if !comparable || id.scope != demoClaudeScope || id.id != demoClaudeSessionID || row.CWD != demoClaudeSessionCWD {
+		return ""
+	}
+	return demoClaudeSessionName(japanese)
 }
 
 func correlateClaudeFixtureRows(observations []claudeSessionDisplayRow) []claudeSessionDisplayRow {

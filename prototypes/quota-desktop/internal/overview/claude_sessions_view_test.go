@@ -56,7 +56,8 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	a.setManagementSection(managementTool)
 	tt := ui.NewTester(a.ManagementView, 560, 500)
 
-	const entry = "保存した作業記録を開く"
+	const entryText = "保存した作業記録を開く"
+	const entry = entryText + " · side-project / 入力検証"
 	const back = "ツールに戻る"
 	const savedTab = "保存作業"
 	const stateTab = "プロセスの観測"
@@ -72,7 +73,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	labels := tt.Texts()
-	if action, path := slices.Index(labels, entry), slices.Index(labels, demoClaudeSessionCWD); action < 0 || path <= action {
+	if action, path := slices.Index(labels, entryText), slices.Index(labels, demoClaudeSessionCWD); action < 0 || path <= action {
 		t.Fatal("expanded identifiers interrupted the saved activity entry", labels)
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -355,7 +356,7 @@ func TestClaudeFixtureTimelineRetainsHerdrWhenCLIUnavailable(t *testing.T) {
 		!view.HasText(a.text("sessionsStale")) || view.HasText(a.text("claudeSessionsSource")) {
 		t.Fatal("CLI unavailability hid or relabelled the remaining observation", view.Texts())
 	}
-	if err := view.Click(a.text("claudeTimeline")); err != nil {
+	if err := view.Click("Open saved activity · side-project / Input validation"); err != nil {
 		t.Fatal(err)
 	}
 	if !view.HasText(a.text("claudeStatusWaiting")) || !view.HasText(a.text("claudeWaitingPermission")) || !view.HasText(a.text("sessionsStale")) {
@@ -400,7 +401,7 @@ func TestClaudeMissingOrMismatchedHistoryKeepsSelectedRow(t *testing.T) {
 				a.claudeSessionsView(c, report)
 			}
 			tt := ui.NewTester(view, 650, 720)
-			entry := a.text("claudeTimeline")
+			const entry = "Open saved activity · side-project / Input validation"
 			if err := tt.Click(entry); err != nil {
 				t.Fatal(err)
 			}
@@ -416,11 +417,17 @@ func TestClaudeMissingOrMismatchedHistoryKeepsSelectedRow(t *testing.T) {
 				t.Fatal("missing saved work changed the separate process observations", tt.Texts())
 			}
 			other := wanted
-			other.ID, other.CWD, other.fixtureKey = "29bd6470-1727-43e1-b58b-a0c1a1c563a1", "/code/main-app", "other-fixture-observation"
+			other.ID, other.fixtureKey = "29bd6470-1727-43e1-b58b-a0c1a1c563a1", "other-fixture-observation"
 			report.Rows = append([]claudeSessionDisplayRow{other}, report.Rows...)
 			tt.Key(0, ui.KeyEscape)
-			if a.claudeTimelineSelection != nil || a.managementFocusTarget != wanted.fixtureKey {
+			if a.claudeTimelineSelection != nil || !tt.Focused(entry) || a.managementFocusTarget != wanted.fixtureKey {
 				t.Fatal("return did not restore the opening row after a list reorder")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleHeading, "side-project / Input validation"); !ok {
+				t.Fatal("the verified session's work name was missing from the list")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleHeading, "side-project"); !ok {
+				t.Fatal("the unrelated session in the same workspace inherited the work name")
 			}
 			tt.Key(0, ui.KeyEnter)
 			if a.claudeTimelineSelection == nil || a.claudeTimelineSelection.row.ID != wanted.ID {
@@ -435,7 +442,7 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 	a.setManagementTool("claude")
 	a.setManagementSection(managementTool)
 	tt := ui.NewTesterWith(a.ManagementView, 360, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
-	if err := tt.Click("保存した作業記録を開く"); err != nil {
+	if err := tt.Click("保存した作業記録を開く · side-project / 入力検証"); err != nil {
 		t.Fatal(err)
 	}
 	const children = "サブエージェント（2件）"
@@ -541,7 +548,7 @@ func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {
 			a.setManagementTool("claude")
 			a.setManagementSection(managementTool)
 			tt := ui.NewTester(a.ManagementView, 560, 500)
-			if err := tt.Click("Open saved activity"); err != nil {
+			if err := tt.Click("Open saved activity · side-project / Input validation"); err != nil {
 				t.Fatal(err)
 			}
 			test.transition(a)

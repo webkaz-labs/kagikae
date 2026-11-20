@@ -36,7 +36,7 @@ func activityDemoBatches(scenario string, japanese bool) []activity.Batch {
 	}
 	if scenario == "claude-state" {
 		ref := activity.SessionRef{Source: "fictional", Kind: "session", ID: demoClaudeSessionID}
-		claude := makeBatch(ref, "claude", tr("side-project / Input validation", "side-project / 入力検証"), nil)
+		claude := makeBatch(ref, "claude", demoClaudeSessionName(japanese), nil)
 		labels := map[string]string{
 			"busy": tr("Running", "実行中"), "waiting": tr("Waiting for input", "入力待ち"), "idle": tr("Idle", "待機中"),
 		}

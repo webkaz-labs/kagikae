@@ -163,6 +163,10 @@ func (a *App) claudeSessionStatusView(c *ui.Context, state string) ui.Element {
 
 func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, report claudeSessionObservation, details bool) {
 	t := c.Theme()
+	workName := ""
+	if report.Preview {
+		workName = row.demoWorkName(a.Japanese)
+	}
 	kind := "claudeKindUnknown"
 	switch row.Kind {
 	case "interactive":
@@ -177,8 +181,13 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 			if row.CWD != "" {
 				location = a.sessionLocation(&row.CWD)
 			}
+			help := row.CWD
+			if workName != "" {
+				location = workName
+				help = workName + "\n" + row.CWD
+			}
 			ui.Text(c, location).Bold().Grow(1).MinWidth(0).SingleLine().
-				Role(ui.RoleHeading).Level(3).Tooltip(row.CWD)
+				Role(ui.RoleHeading).Level(3).Tooltip(help)
 			ui.Text(c, a.text(kind)).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		})
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
@@ -190,7 +199,12 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 		a.claudeWaitingReason(c, row.Status, row.WaitingFor, t.Warning)
 		if report.Preview && row.fixtureKey != "" && a.managementSection == managementTool {
 			selection := claudeTimelineSelection{row: row}
-			actionButton(c.Key(row.fixtureKey), "activity", a.text("claudeTimeline"), true).
+			label := a.text("claudeTimeline")
+			name := label
+			if workName != "" {
+				name += " · " + workName
+			}
+			actionButton(c.Key(row.fixtureKey), "activity", label, true).Label(name).
 				Description(a.text("claudeSessionsPreview")).
 				FocusBind(&a.managementFocusTarget, row.fixtureKey).Disabled(a.switchApplying).
 				OnClick(func() { a.openClaudeTimeline(selection, report.fixtureActivity) })

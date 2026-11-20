@@ -37,10 +37,7 @@ func claudeSavedExample(japanese bool) activity.Batch {
 	if err != nil {
 		return activity.Batch{}
 	}
-	batch.Session.Name = "side-project / Input validation"
-	if japanese {
-		batch.Session.Name = "side-project / 入力検証"
-	}
+	batch.Session.Name = demoClaudeSessionName(japanese)
 	return batch
 }
 

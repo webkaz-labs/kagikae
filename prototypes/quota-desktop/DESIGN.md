@@ -466,6 +466,16 @@ if collection remains enabled and the app has not closed. The default watch may
 restore a recent forecast chain from quota history after a successful response
 confirms the same captured account generation and reset. Independently started watchers
 remain outside this boundary.
+
+On macOS, a confirmed shared Codex Apply can hand an exact local record's
+display assignment to the replacement watch and cached-only overview reads.
+The app retains the bounded handoff in memory and passes it through private
+child descriptors. The next CLI read checks the same complete record, captured
+account generation and creator veto. This display evidence supplies no forecast
+sample. The handoff expires after ten minutes and closing the app discards it.
+When a different complete record shares the old file timestamp, the resolver
+uses the current account and reapplies the creator veto.
+
 Close waits for owned watch/collection IO, never for the unbounded Apply worker
 or a main-thread result callback.
 

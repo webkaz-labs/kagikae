@@ -439,7 +439,7 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	const children = "サブエージェント（2件）"
-	const nested = "サブエージェント（1件）"
+	const nested = "仕様調査 / サブエージェント（1件）"
 	const research = "仕様調査 / 操作を開く"
 	const leaf = "入力例の確認 / 操作を開く"
 	dir := os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR")

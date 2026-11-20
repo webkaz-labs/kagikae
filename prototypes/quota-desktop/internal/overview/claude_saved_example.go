@@ -17,9 +17,18 @@ const claudeSavedExampleJSONL = `{"type":"assistant","sessionId":"` + demoClaude
 {"type":"user","sessionId":"` + demoClaudeSessionID + `","timestamp":"2026-11-17T14:32:02+09:00","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_example_command","is_error":true,"content":"fixture error output"}]}}
 `
 
-const claudeSavedChildID = "a123fixture"
+const (
+	claudeSavedChildID      = "a123fixture"
+	claudeSavedGrandchildID = "a456fixture"
+)
 
-const claudeSavedChildExampleJSONL = `{"type":"assistant","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","agentId":"` + claudeSavedChildID + `","isSidechain":true,"timestamp":"2026-11-17T14:33:00+09:00","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_child_read","name":"Read","input":{"file_path":"` + demoClaudeSessionCWD + `/internal/input_test.go"}}]}}
+const claudeSavedChildExampleJSONL = `{"type":"assistant","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","agentId":"` + claudeSavedChildID + `","isSidechain":true,"timestamp":"2026-11-17T14:29:02+09:00","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_child_delegate","name":"Agent","input":{}}]}}
+{"type":"user","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","agentId":"` + claudeSavedChildID + `","isSidechain":true,"timestamp":"2026-11-17T14:29:03+09:00","toolUseResult":{"status":"async_launched","agentId":"` + claudeSavedGrandchildID + `"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_child_delegate","content":"fixture nested launch"}]}}
+{"type":"assistant","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","agentId":"` + claudeSavedChildID + `","isSidechain":true,"timestamp":"2026-11-17T14:33:00+09:00","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_child_read","name":"Read","input":{"file_path":"` + demoClaudeSessionCWD + `/internal/input_test.go"}}]}}
+`
+
+const claudeSavedGrandchildExampleJSONL = `{"type":"assistant","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","agentId":"` + claudeSavedGrandchildID + `","isSidechain":true,"timestamp":"2026-11-17T14:29:04+09:00","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_nested_read","name":"Read","input":{"file_path":"` + demoClaudeSessionCWD + `/internal/cases.go"}}]}}
+{"type":"user","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","agentId":"` + claudeSavedGrandchildID + `","isSidechain":true,"timestamp":"2026-11-17T14:29:05+09:00","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_nested_read","content":"fixture nested read"}]}}
 `
 
 func claudeSavedExample(japanese bool) activity.Batch {
@@ -54,11 +63,17 @@ func claudeSavedFixtureBatches(parent activity.Batch, japanese bool) []activity.
 	verification := child(research.Session.Ref, "saved-verification", tr("Fixture check", "入力例の確認"),
 		activity.Event{ID: "read", Kind: activity.Action, ActionID: "read", Operation: activity.Read, Phase: activity.Finished, Label: "internal/examples.go"}, 2)
 	batches := []activity.Batch{parent, research}
-	boundaries, err := claudeactivity.ProjectDirectChild(claudeSavedExampleJSONL, claudeSavedChildExampleJSONL,
-		demoClaudeSessionID, demoClaudeSessionCWD, claudeSavedChildID, parent.ObservedAt)
+	boundaries, nested, err := claudeactivity.ProjectNestedChild(claudeSavedExampleJSONL,
+		claudeactivity.ChildFixture{AgentID: claudeSavedChildID, Transcript: claudeSavedChildExampleJSONL},
+		claudeactivity.ChildFixture{AgentID: claudeSavedGrandchildID, Transcript: claudeSavedGrandchildExampleJSONL},
+		demoClaudeSessionID, demoClaudeSessionCWD, parent.ObservedAt)
 	if err == nil && boundaries.Session.Parent != nil && *boundaries.Session.Parent == parent.Session.Ref {
 		boundaries.Session.Name = tr("Boundary cases", "境界値の確認")
 		batches = append(batches, boundaries)
+		if nested.Session.Parent != nil {
+			nested.Session.Name = tr("Regression cases", "回帰ケースの確認")
+			batches = append(batches, nested)
+		}
 	}
 	return append(batches, verification)
 }

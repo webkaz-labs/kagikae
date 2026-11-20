@@ -724,11 +724,14 @@ disclosure's accessibility description, shows distinct history warnings.
 Associate a child through supplied, verified identifiers or an explicit
 delegation link within the source's identity scope. A pane, name or nearby
 timestamp cannot establish parentage. The Claude fixture projector accepts
-two complete, bounded transcripts supplied by the caller. It requires a
-unique parent launch and matching session UUID, child identifier, launch
-directory and sidechain marker on child messages. API trace records do not
-contribute tool events. The child view uses a reference derived from the
-parent's projected request and shows its own activity with partial coverage.
+complete, bounded transcripts supplied by the caller. It checks each link
+against the spawner's launch and the child messages' session UUID, actor
+identifier, launch directory and sidechain marker. API trace records do not
+contribute tool events. In the nested fixture, a competing grandchild launch
+claim in the main transcript leaves the independently verified direct child
+visible. Each child view uses a reference derived from its spawner's
+projected request and shows its own activity with partial coverage.
+The accessible name of a nested disclosure includes its spawner.
 Opening live child transcripts or consuming additional provider events
 requires source-specific approval and verification.
 

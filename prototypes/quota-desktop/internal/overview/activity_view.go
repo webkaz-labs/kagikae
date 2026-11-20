@@ -217,6 +217,10 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 	t := c.Theme()
 	ref := group.projection.Session.Ref
 	heading := fmt.Sprintf(a.text("Subagents (%d)", "サブエージェント（%d件）"), len(group.children))
+	label := heading
+	if depth > 0 {
+		label = a.activitySessionName(group.projection.Session, true) + " / " + heading
+	}
 	section := ui.Column(c.Key("activity-subagents:" + activitySessionKey(ref))).FillWidth().Gap(6).
 		Role(ui.RoleGroup).Label(heading + " / " + a.activitySessionName(group.projection.Session, depth > 0))
 	if depth < 2 {
@@ -229,7 +233,7 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 		if !open && slices.ContainsFunc(group.children, activitySessionGroup.hasInputRequest) {
 			signal = a.resultLabel(activity.Row{Kind: activity.InputRequest})
 		}
-		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(heading).Description(signal).
+		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(label).Description(signal).
 			FillWidth().Justify(ui.Start).Padding(4, 5).FocusBind(&a.focusTarget, key).
 			OnClick(func() {
 				a.subagentsOpen[ref] = !open

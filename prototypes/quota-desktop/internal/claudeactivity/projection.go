@@ -50,7 +50,7 @@ func ProjectSelected(input, sessionID, launchCWD string, observedAt time.Time) (
 type transcriptSelection struct {
 	sessionID, cwd, childID string
 	requireBinding          bool
-	childClaim              *directChildClaim
+	childClaims             map[string]*directChildClaim
 }
 
 type inspectedTranscript struct {
@@ -94,7 +94,7 @@ func project(input io.Reader, selection transcriptSelection, observedAt time.Tim
 	}
 	unavailable := inspectedTranscript{batch: batch}
 	reader := bufio.NewReaderSize(io.LimitReader(input, MaxBytes), MaxLineBytes+1)
-	calls := callIndex{byID: make(map[string]*toolCall), turns: make(map[turnKey]string), childClaim: selection.childClaim}
+	calls := callIndex{byID: make(map[string]*toolCall), turns: make(map[turnKey]string), childClaims: selection.childClaims}
 	inLongLine := false
 	verified, projected := false, false
 	for line := 1; line <= MaxLines; {
@@ -145,11 +145,11 @@ func project(input io.Reader, selection transcriptSelection, observedAt time.Tim
 }
 
 type callIndex struct {
-	byID       map[string]*toolCall
-	order      []*observation
-	turns      map[turnKey]string
-	shadows    map[string]struct{}
-	childClaim *directChildClaim
+	byID        map[string]*toolCall
+	order       []*observation
+	turns       map[turnKey]string
+	shadows     map[string]struct{}
+	childClaims map[string]*directChildClaim
 }
 
 type turnKey struct {

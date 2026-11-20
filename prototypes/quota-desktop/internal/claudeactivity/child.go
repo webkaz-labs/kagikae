@@ -13,7 +13,7 @@ func (s transcriptSelection) classify(r savedRecord) (eligible, bound, conflict 
 		return false, false, true
 	}
 	if s.childID == "" {
-		if s.childClaim != nil && len(r.AgentID) != 0 {
+		if len(s.childClaims) != 0 && len(r.AgentID) != 0 {
 			return false, false, false
 		}
 		eligible = r.isParentMessage() && strings.EqualFold(savedString(r.SessionID), s.sessionID) &&
@@ -34,8 +34,8 @@ func (s transcriptSelection) classify(r savedRecord) (eligible, bound, conflict 
 }
 
 type directChildClaim struct {
-	agentID, toolID string
-	ambiguous       bool
+	toolID    string
+	ambiguous bool
 }
 
 func (c *directChildClaim) add(toolID string) {
@@ -57,29 +57,84 @@ func ProjectDirectChild(parentInput, childInput, sessionID, launchCWD, childID s
 	if !toolID.MatchString(childID) {
 		return activity.Batch{}, errSelection
 	}
-	claim := directChildClaim{agentID: childID}
-	selection := transcriptSelection{sessionID: sessionID, cwd: launchCWD, childClaim: &claim}
+	var claim directChildClaim
+	selection := transcriptSelection{
+		sessionID: sessionID, cwd: launchCWD,
+		childClaims: map[string]*directChildClaim{childID: &claim},
+	}
 	parent, err := projectSelected(parentInput, selection, observedAt)
-	if err != nil || parent.calls == nil || claim.ambiguous {
+	launch := parent.launchRequest(claim)
+	if err != nil || launch == "" {
 		return activity.Batch{}, err
 	}
-	call := parent.calls.byID[claim.toolID]
-	if call == nil || call.response == nil || !call.response.matchesRequest() ||
-		!parent.calls.recordedDelegation(call.response) || !call.response.bound || !call.use.bound {
-		return activity.Batch{}, nil
-	}
-
-	launch := call.use.event.ID
-	selection.childID, selection.childClaim = childID, nil
+	selection.childID, selection.childClaims = childID, nil
 	child, err := projectSelected(childInput, selection, observedAt)
 	if err != nil {
 		return activity.Batch{}, err
 	}
-	parentRef := parent.batch.Session.Ref
-	child.batch.Session = activity.Session{
+	return child.linkedChild(parent.batch.Session.Ref, launch), nil
+}
+
+func (parent inspectedTranscript) launchRequest(claim directChildClaim) string {
+	if parent.calls == nil || claim.ambiguous {
+		return ""
+	}
+	call := parent.calls.byID[claim.toolID]
+	if call == nil || call.response == nil || !call.response.matchesRequest() ||
+		!parent.calls.recordedDelegation(call.response) || !call.response.bound || !call.use.bound {
+		return ""
+	}
+	return call.use.event.ID
+}
+
+func (child inspectedTranscript) linkedChild(parentRef activity.SessionRef, launch string) activity.Batch {
+	batch := child.batch
+	batch.Session = activity.Session{
 		Ref:    activity.SessionRef{Source: parentRef.Source, Kind: "agent", ID: parentRef.ID + "-" + launch},
 		Tool:   "claude",
 		Parent: &parentRef,
 	}
-	return child.batch, nil
+	return batch
+}
+
+// ChildFixture supplies one selected actor and its complete transcript.
+type ChildFixture struct {
+	AgentID    string
+	Transcript string
+}
+
+// ProjectNestedChild projects an explicitly supplied root, child and grandchild.
+// Each link must be established in the spawner's transcript. A disputed
+// grandchild link leaves any independently verified direct child available.
+func ProjectNestedChild(rootInput string, direct, nested ChildFixture, sessionID, launchCWD string, observedAt time.Time) (activity.Batch, activity.Batch, error) {
+	if !toolID.MatchString(direct.AgentID) || !toolID.MatchString(nested.AgentID) || direct.AgentID == nested.AgentID {
+		return activity.Batch{}, activity.Batch{}, errSelection
+	}
+	var toDirect, toGrandchild, competingRoot directChildClaim
+	selection := transcriptSelection{
+		sessionID: sessionID, cwd: launchCWD,
+		childClaims: map[string]*directChildClaim{direct.AgentID: &toDirect, nested.AgentID: &competingRoot},
+	}
+	root, err := projectSelected(rootInput, selection, observedAt)
+	launch := root.launchRequest(toDirect)
+	if err != nil || launch == "" {
+		return activity.Batch{}, activity.Batch{}, err
+	}
+	selection.childID = direct.AgentID
+	selection.childClaims = map[string]*directChildClaim{nested.AgentID: &toGrandchild}
+	middle, err := projectSelected(direct.Transcript, selection, observedAt)
+	if err != nil {
+		return activity.Batch{}, activity.Batch{}, err
+	}
+	directBatch := middle.linkedChild(root.batch.Session.Ref, launch)
+	launch = middle.launchRequest(toGrandchild)
+	if launch == "" || competingRoot.toolID != "" || competingRoot.ambiguous {
+		return directBatch, activity.Batch{}, nil
+	}
+	selection.childID, selection.childClaims = nested.AgentID, nil
+	leaf, err := projectSelected(nested.Transcript, selection, observedAt)
+	if err != nil {
+		return directBatch, activity.Batch{}, err
+	}
+	return directBatch, leaf.linkedChild(directBatch.Session.Ref, launch), nil
 }

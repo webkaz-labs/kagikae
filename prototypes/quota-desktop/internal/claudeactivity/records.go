@@ -164,9 +164,10 @@ func (r savedRecord) malformedToolID(raw jsontext.Value) string {
 
 func (c *callIndex) consume(record savedRecord, raw []byte, cwd, recordRef string, observedAt time.Time, bound bool) bool {
 	if record.Message.Content.Kind() != jsontext.KindBeginArray {
-		if record.Type == "user" && c.childClaim != nil {
-			if _, agent := envelopeResult(record.ToolUseResult); agent == c.childClaim.agentID {
-				c.childClaim.add("")
+		if record.Type == "user" && len(c.childClaims) != 0 {
+			_, agent := envelopeResult(record.ToolUseResult)
+			if claim := c.childClaims[agent]; claim != nil {
+				claim.add("")
 			}
 		}
 		return record.Type == "user" && record.Message.Content.Kind() == jsontext.KindString
@@ -180,11 +181,11 @@ func (c *callIndex) consume(record savedRecord, raw []byte, cwd, recordRef strin
 }
 
 func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlocks, cwd, recordRef string, observedAt time.Time, bound bool) {
-	if c.childClaim != nil && tools.delegatedAgent == c.childClaim.agentID {
+	if claim := c.childClaims[tools.delegatedAgent]; claim != nil {
 		if tools.siblingResult == resultDelegationLaunched && len(tools.entries) == 1 {
-			c.childClaim.add(tools.entries[0].id)
+			claim.add(tools.entries[0].id)
 		} else {
-			c.childClaim.add("")
+			claim.add("")
 		}
 	}
 	if len(tools.shadowIDs) != 0 && c.shadows == nil {

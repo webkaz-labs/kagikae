@@ -90,3 +90,62 @@ func TestProjectDirectChild(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectNestedChild(t *testing.T) {
+	t.Parallel()
+	const grandchildID = "a456fixture"
+	row := func(role, actor, extra, content string) string {
+		scope := `,"cwd":"` + cwdMain + `"`
+		if actor != "" {
+			scope += `,"agentId":"` + actor + `","isSidechain":true`
+		}
+		return fixtureRecord(role, sessionMain, scope+extra, content)
+	}
+	launch := func(actor, target, tool string) string {
+		return row("assistant", actor, "", fixtureUse(tool, "Agent", "{}")) +
+			row("user", actor, `,"toolUseResult":{"status":"async_launched","agentId":"`+target+`"}`, fixtureResult(tool, ""))
+	}
+	root := launch("", childFixtureID, "toolu_launch")
+	middle := launch(childFixtureID, grandchildID, "toolu_launch")
+	read := row("assistant", grandchildID, "", fixtureUse("toolu_read", "Read", `{"file_path":"`+cwdMain+`/leaf.txt"}`)) +
+		row("user", grandchildID, "", fixtureResult("toolu_read", ""))
+	cases := []struct {
+		name, root, middle, leaf string
+		linked, history          bool
+	}{
+		{"independent records at each depth", root, middle, read, true, true},
+		{"competing direct launch", root + launch("", grandchildID, "toolu_other"), middle, read, false, false},
+		{"disputed direct launch", root + row("user", "", `,"toolUseResult":{"status":"async_launched","agentId":"`+grandchildID+`"}`, `{}`), middle, read, false, false},
+		{"missing middle launch", root, "", read, false, false},
+		{"incorrect middle actor", root, launch("unrelated", grandchildID, "toolu_launch"), read, false, false},
+		{"wrong leaf transcript", root, middle, strings.ReplaceAll(read, grandchildID, "unrelated"), true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			direct, leaf, err := ProjectNestedChild(tc.root,
+				ChildFixture{AgentID: childFixtureID, Transcript: tc.middle},
+				ChildFixture{AgentID: grandchildID, Transcript: tc.leaf}, sessionMain, cwdMain, observedAt)
+			if err != nil || direct.Session.Parent == nil || direct.Session.Parent.ID != sessionMain ||
+				(leaf.Session.Parent != nil) != tc.linked {
+				t.Fatalf("unexpected chain: direct=%+v leaf=%+v err=%v", direct.Session, leaf.Session, err)
+			}
+			if tc.linked && (*leaf.Session.Parent != direct.Session.Ref || leaf.Session.Ref == direct.Session.Ref) {
+				t.Fatal("grandchild was not bound to its own spawner")
+			}
+			if !tc.history {
+				if len(leaf.Events) != 0 {
+					t.Fatal("an unavailable grandchild produced events")
+				}
+				return
+			}
+			p, err := activity.Project(leaf.Session.Ref, leaf)
+			if err != nil || len(p.Rows) != 2 || p.Rows[0].Label != "leaf.txt" || p.Rows[0].Phase != activity.Finished {
+				t.Fatal("grandchild did not retain its own read and result", err)
+			}
+			raw, err := json.Marshal(leaf)
+			if err != nil || strings.Contains(string(raw), childFixtureID) || strings.Contains(string(raw), grandchildID) {
+				t.Fatal("a provider actor identifier escaped projection")
+			}
+		})
+	}
+}

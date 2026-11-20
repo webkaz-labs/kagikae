@@ -54,7 +54,7 @@ func TestClaudeStateTimelineUsesObservationTimes(t *testing.T) {
 func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 	a := NewActivityPreview(true)
 	a.setScenario("claude-saved")
-	if a.failed || len(a.projections) != 4 {
+	if a.failed || len(a.projections) != 5 {
 		t.Fatal("saved Claude example did not project")
 	}
 	tt := ui.NewTester(a.View, 450, 570)
@@ -101,6 +101,22 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 	}
 	if !tt.HasText("観測の欠落") || !tt.HasText("Claude の保存履歴") || tt.HasText("parent_id: "+demoClaudeSessionID) {
 		t.Fatal("child coverage detail exposed internal fields instead of its source")
+	}
+	for _, name := range []string{
+		"戻る", "境界値の確認 / 操作を閉じる",
+		"境界値の確認 / サブエージェント（1件）", "回帰ケースの確認 / 操作を開く",
+	} {
+		if err := tt.Click(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nested := activityAccessibleName(t, tt, "読み込み: internal/cases.go / 応答あり")
+	if err := tt.Click(nested); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("side-project / 入力検証 > 境界値の確認 > 回帰ケースの確認") ||
+		!tt.HasText("読み込み: internal/cases.go") || tt.HasText("読み込み: internal/input_test.go") {
+		t.Fatal("grandchild detail lost the spawner chain or inherited the spawner's work")
 	}
 }
 

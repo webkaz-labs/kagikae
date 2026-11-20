@@ -363,9 +363,10 @@ metadata-only read. The current projection omits it.
 For Claude, the [standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
 verified direct and nested delegation. Both child files can share the same
 session directory. Bind each edge to the matched `Agent` result in the
-spawner's own transcript. The direct-child fixture uses this evidence.
-Verify the full chain in the app against the nested fixture before using
-it for [nested subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents).
+spawner's own transcript. The prototype exercises both the direct and
+grandchild links using supplied fixtures. Verify sibling conflicts and
+resumed branches before connecting a live source for
+[nested subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents).
 An `async_launched` result describes launch. Verify completion and resumed
 children separately. The [official `PostToolUse` hook for `Agent`](https://code.claude.com/docs/en/hooks#agent)
 remains a candidate for cases without a saved link.

@@ -903,6 +903,9 @@ launch for the grandchild. The run used a disposable configuration and
 loopback model fixture, as in the direct-child trial.
 On `51d7eb9`, the fixture replay projected the direct child and returned no
 binding when given the grandchild as a direct child of the main transcript.
+The nested fixture was then replayed in the 360-point Japanese macOS preview.
+The grandchild appeared under its spawner. Its detail showed the full
+parent trail and the grandchild's `Read` request and response.
 
 ### macOS terminal destination preflight (2026-11-18)
 

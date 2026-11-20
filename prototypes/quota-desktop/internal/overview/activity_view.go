@@ -63,8 +63,12 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					} else {
 						actionButton(c.Key("activity-session"), "back", a.text("Back to session", "セッション詳細に戻る"), true).FocusBind(&a.focusTarget, "activity-session").OnClick(a.returnToSession)
 					}
+				} else if a.current != nil && a.selected != nil {
+					label := a.text("Back", "戻る")
+					actionButton(c.Key("activity-back"), "back", label, false).Tooltip(label).
+						FocusBind(&a.focusTarget, "activity-back").OnClick(a.back)
 				}
-				if a.ReturnOverview != nil {
+				if a.ReturnOverview != nil && (a.current == nil || a.selected == nil) {
 					actionButton(c.Key("activity-overview"), "back", a.text("Return to overview", "概要に戻る"), false).OnClick(a.ReturnOverview)
 				}
 				if a.current != nil {
@@ -455,9 +459,6 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 
 func (a *ActivityPreview) currentMetadataView(c *ui.Context) {
 	t := c.Theme()
-	if a.returnToSession == nil {
-		actionButton(c.Key("activity-back"), "back", a.text("Back", "戻る"), true).FocusBind(&a.focusTarget, "activity-back").OnClick(a.back)
-	}
 	_, row, ok := a.currentRow(a.selected.CurrentKey)
 	if !ok {
 		return

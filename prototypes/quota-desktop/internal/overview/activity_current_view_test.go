@@ -72,11 +72,16 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			}
 			path, pathOK := tt.Find("作業ディレクトリ: /code/side-project")
 			observedTime, observedOK := tt.Find("観測時刻: " + observed.Format(time.RFC3339))
-			if !pathOK || !observedOK || path.Y >= observedTime.Y || !tt.HasText("コマンド / 応答の記録") || !tt.Focused("戻る") {
+			back, backOK := tt.AccessByRole(ui.RoleButton, "戻る")
+			if !pathOK || !observedOK || !backOK || back.Bounds.W >= float32(tc.width)/3 || path.Y >= observedTime.Y || !tt.HasText("コマンド / 応答の記録") || !tt.Focused("戻る") {
 				t.Fatal("latest detail lost its working location or record", tt.Texts())
 			}
 			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-latest-detail-%d-missing-%t", tc.width, tc.missingTime), tt.Image())
-			tt.Key(0, ui.KeyEscape)
+			if tc.missingTime {
+				tt.Key(0, ui.KeyEscape)
+			} else if err := tt.Click("戻る"); err != nil {
+				t.Fatal(err)
+			}
 			if a.selected != nil || !tt.Focused(openLatest) || a.expanded[projection.Session.Ref] || tt.HasText("作業ディレクトリ: /code/side-project") {
 				t.Fatal("return lost the latest-record control or exposed the full path in the list")
 			}

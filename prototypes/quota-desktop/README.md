@@ -290,7 +290,7 @@ The clock does not reclassify a
 retained credential snapshot.
 In local-only mode, **Check expiry** in account details reads the saved
 accounts listing and displays the selected account's verdict, deadline and
-check time. The result is kept in the detail until it is closed or hidden.
+check time. Leaving the detail or losing window visibility clears the result.
 For Claude and Codex, the key icon beside an expiring account opens its recorded
 deadline and recovery steps for shared and directory-bound stores. A refresh
 updates the verdict in place, removing the steps when the verdict is current or
@@ -602,7 +602,7 @@ native版を先に更新するか、CLIと同時に更新してください。
 日時は端末の時刻に合わせ、年・時差も表示します。分類がなければ、詳細と読み上げで不明と分かります。
 時計が進んでも、保持した記録の認証分類を再判定しません。
 端末内の記録のみを表示するモードでは、アカウント詳細の「期限を確認」で保存済みの一覧を読み、
-選んだアカウントの判定・期限・確認時刻を表示します。詳細を閉じるかパネルを隠すと結果を破棄します。
+選んだアカウントの判定・期限・確認時刻を表示します。詳細を閉じるか、ウィンドウが見えなくなると結果を破棄します。
 再ログイン案内を開いたまま新しい判定を受け取ると、そのアカウントの判定を更新します。
 認証が有効、または判定が未取得になった場合は、案内から再ログイン手順を取り下げます。
 ClaudeとCodexでは、期限間近のアカウントの鍵アイコンから、記録された期限と共有先・固定先それぞれの復旧手順を確認できます。

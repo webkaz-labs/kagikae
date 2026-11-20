@@ -56,6 +56,7 @@ func startDesktop(a *overview.App, normal bool, tr func(string, string) string) 
 		a.Publish = s.publish
 		s.window.OnClosed(a.CloseOverview)
 		s.window.OnHide(a.HideOverview)
+		s.window.OnMinimize(a.HideOverview)
 		s.window.OnFocus(a.ActivateOverview)
 	}
 	showOverview := func() {

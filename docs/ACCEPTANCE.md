@@ -337,6 +337,19 @@ watch child and displayed four accounts, with Claude's five-hour window and
 Codex's weekly window reached. The app and child exited after a normal quit.
 Account detail input and live-provider readings were unverified.
 
+On 2026-11-21, an isolated Japanese native harness built from `595a191`
+opened both a normal window and the menu-bar flyout. It invoked the account
+detail's expiry-check handler and captured the result in each window. The
+fixture returned 42% and an active account from the watch, then 99%, an inactive
+account and an expiring saved credential from the cached-only listing. The
+detail showed the deadline and check time while the overview retained 42% and
+the recorded active account. Each launch logged one local-only watch and one
+cached-only listing and exited normally. Actual pointer activation and
+VoiceOver were outside this harness. A follow-up native run confirmed that
+minimizing the window, hiding the app and dismissing the flyout each cleared a
+completed check. The view test also confirmed cancellation of an in-flight
+read when the window became hidden.
+
 On 2026-11-20, `kae quota history --json` built from `dbc002b` was used to
 assess whether the existing machine history could validate the forecast.
 The read-only aggregation grouped samples by tool, account, window duration

@@ -84,7 +84,15 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 				t.Fatal("overview row is absent")
 			}
 			writeTestPNG(t, os.Getenv("KAE_SAVED_AUTH_RENDER_DIR"), fmt.Sprintf("before-360-ja%t", japanese), view.Image())
-			if err := view.Click(action); err != nil {
+			if !japanese {
+				for i := 0; i < 30 && !view.Focused(action); i++ {
+					view.Key(0, ui.KeyTab)
+				}
+				if !view.Focused(action) {
+					t.Fatal("keyboard focus did not reach the expiry check")
+				}
+				view.Key(0, ui.KeyEnter)
+			} else if err := view.Click(action); err != nil {
 				t.Fatal(err)
 			}
 			receiveUpdate(t, updates)()
@@ -110,6 +118,9 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 					t.Fatal("unselected or non-credential listing data was shown", unwanted)
 				}
 			}
+			if _, ok := view.AccessByRole(ui.RoleStatus, a.text("savedAuthResult")+": "+a.text("authExpiring")); !ok {
+				t.Fatal("expiry result is missing from the status announcement")
+			}
 			writeTestPNG(t, os.Getenv("KAE_SAVED_AUTH_RENDER_DIR"), fmt.Sprintf("after-360-ja%t", japanese), view.Image())
 			view.Key(0, ui.KeyEscape)
 			if a.savedAuth != nil || view.HasText(action) || view.HasText(a.text("savedAuthResult")) {
@@ -119,6 +130,32 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 				t.Fatalf("reopening detail ran a read: %v", err)
 			}
 		})
+	}
+}
+
+func TestExplicitSavedAuthEndsWhenWindowBecomesHidden(t *testing.T) {
+	started := make(chan context.Context, 1)
+	a, updates := savedAuthApp(t, func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+		started <- ctx
+		<-ctx.Done()
+		return runner.ReadResult{}, ctx.Err()
+	})
+	a.openDetail("claude/main")
+	view := ui.NewTester(a.View, 450, 640)
+	a.checkSavedAuth(a.selected)
+	select {
+	case ctx := <-started:
+		view.SetWindowHidden(true)
+		if a.savedAuth != nil || ctx.Err() != context.Canceled {
+			t.Fatal("hidden window retained the saved credential check")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("explicit read did not start")
+	}
+	receiveUpdate(t, updates)()
+	view.SetWindowHidden(false)
+	if !view.HasText(a.text("savedAuthAction")) || a.savedAuth != nil {
+		t.Fatal("showing the window did not offer a fresh check")
 	}
 }
 

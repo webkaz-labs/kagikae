@@ -29,7 +29,9 @@ func (a *App) View(c *ui.Context) {
 		forecastEvents = a.limitEvents(now)
 		a.restoreForecastEvent(forecastEvents)
 	}
-	if !c.WindowHidden() {
+	if c.WindowHidden() {
+		a.HideOverview()
+	} else {
 		c.After(time.Minute)
 	}
 	lang, font := "en", ""

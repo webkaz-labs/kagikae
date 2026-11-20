@@ -28,7 +28,14 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	a.Manage = func() { managed = true }
 	a.chooseFilter("codex")
 	tt := ui.NewTester(a.View, 450, 500)
-	if _, ok := tt.Access("Switch codex / side (global / shared)"); !ok {
+	a.Japanese = true
+	tt.Frame()
+	if _, ok := tt.Access("切替 codex / side (グローバル / 共有モード)"); !ok {
+		t.Fatal("Japanese list action omitted the localized scope")
+	}
+	a.Japanese = false
+	tt.Frame()
+	if _, ok := tt.Access("Switch codex / side (Global / shared)"); !ok {
 		t.Fatal("initial list has no dedicated global switch action")
 	}
 	for _, label := range []string{"codex / side", "Back"} {
@@ -39,7 +46,7 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	if len(requests) != 0 || len(updates) != 0 {
 		t.Fatal("ordinary inspection requested a switch")
 	}
-	if err := tt.Click("Switch codex / side (global / shared)"); err != nil {
+	if err := tt.Click("Switch codex / side (Global / shared)"); err != nil {
 		t.Fatal(err)
 	}
 	receiveUpdate(t, updates)()
@@ -339,14 +346,14 @@ func TestQuickSwitchBackRestoresSourceAndRejectsLatePreview(t *testing.T) {
 	if scroll <= 0 {
 		t.Fatal("scroll regression fixture did not scroll")
 	}
-	if err := tt.Click("Switch codex / side (global / shared)"); err != nil {
+	if err := tt.Click("Switch codex / side (Global / shared)"); err != nil {
 		t.Fatal(err)
 	}
 	late := receiveUpdate(t, updates)
 	tt.Key(0, ui.KeyEscape)
 	late()
 	tt.Frame()
-	if a.quickSwitchOpen || a.switchPlan != nil || a.filter != "codex" || a.selected != "codex/main" || !tt.Focused("Switch codex / side (global / shared)") || math.Abs(float64(a.listScroll.Y-scroll)) > 1 {
+	if a.quickSwitchOpen || a.switchPlan != nil || a.filter != "codex" || a.selected != "codex/main" || !tt.Focused("Switch codex / side (Global / shared)") || math.Abs(float64(a.listScroll.Y-scroll)) > 1 {
 		t.Fatal("Escape did not restore the source action or accepted a late preview")
 	}
 }

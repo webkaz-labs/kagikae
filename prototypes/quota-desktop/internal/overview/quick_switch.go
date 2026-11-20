@@ -3,7 +3,7 @@ package overview
 import "github.com/egoist/mygo/ui"
 
 func (a *App) quickSwitchLabel(target switchTarget) string {
-	return a.text("quickSwitchLabel") + " " + target.Tool + " / " + target.Account + " (global / shared)"
+	return a.text("quickSwitchLabel") + " " + target.Tool + " / " + target.Account + " (" + a.text("quickSwitchScope") + ")"
 }
 
 func (a *App) startQuickSwitch(key string) {

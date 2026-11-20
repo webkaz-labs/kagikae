@@ -78,6 +78,9 @@ Acceptance checks:
   Back or Escape restores the event if the same period remains visible, or the
   clock control when it does not. An account or live source that disappears
   returns to the outlook without substituting another detail.
+  While the search field has focus, Escape clears a filled field or closes an
+  empty field and restores focus to its search button. Escape from the button
+  follows the current screen's Back action.
   Empty outlooks distinguish no matching accounts, synthetic demo data, no
   recent collection response, and a current response with no reached limits or
   estimates. In local-only mode, distinguish an absence of current readings

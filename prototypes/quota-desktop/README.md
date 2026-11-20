@@ -272,8 +272,9 @@ reset is prominent in the details.
 If the reset is unknown, selection follows the response you opened.
 Back or Escape returns to its event,
 or to the clock if that event has expired or been removed.
-Close the outlook with the clock or Escape. In a filled search field, the first
-Escape clears the query. Press it again to return to the account list.
+Close the outlook with the clock or Escape. While the search field has focus,
+Escape clears the query if present. When the field is empty, Escape closes the
+field and focuses the search button.
 
 Watch selection distinguishes the shared recorded account from global isolated
 selection; unknown selection/mode remains unknown. Neither proves a running
@@ -608,7 +609,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 リセット時刻が不明な枠の選択は、開いた応答の記録にひも付きます。
 上限に達した現在の枠は、分かっているリセット時刻と残り時間を詳細でも強調します。
 「戻る」か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
-同じ時計アイコンでアカウント一覧に戻ります。Escape は、検索欄にフォーカスして検索語が入っている場合は先に検索語を消去します。
+同じ時計アイコンまたは Escape でアカウント一覧に戻ります。検索欄にフォーカスしている間、Escape は入力済みの検索語を消去します。空欄で押すと検索欄を閉じ、虫眼鏡ボタンにフォーカスを戻します。
 保持した利用枠には元の観測時刻を表示します。一覧全体の更新状態は上部に表示します。
 通常モードはアカウントの行に取得状態を表示し、取得元の表示から保持した記録の説明を確認できます。
 再取得ボタンの案内は選択中のモードの更新方法を説明します。

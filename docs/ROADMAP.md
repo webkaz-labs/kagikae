@@ -382,8 +382,8 @@ For Claude, the [standalone trial](ACCEPTANCE.md#claude-standalone-session-and-s
 verified direct and nested delegation. Both child files can share the same
 session directory. Bind each edge to the matched `Agent` result in the
 spawner's own transcript. The prototype exercises both the direct and
-grandchild links using supplied fixtures. Verify sibling conflicts and
-resumed branches before connecting a live source for
+grandchild links and rejects competing claims among supplied sibling fixtures.
+Verify sibling coverage and resumed branches before connecting a live source for
 [nested subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents).
 An `async_launched` result describes launch. Verify completion and resumed
 children separately. The [official `PostToolUse` hook for `Agent`](https://code.claude.com/docs/en/hooks#agent)

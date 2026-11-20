@@ -779,9 +779,12 @@ The Claude fixture projector accepts
 complete, bounded transcripts supplied by the caller. It checks each link
 against the spawner's launch and the child messages' session UUID, actor
 identifier, launch directory and sidechain marker. API trace records do not
-contribute tool events. In the nested fixture, a competing grandchild launch
-claim in the main transcript leaves the independently verified direct child
-visible. Each child view uses a reference derived from its spawner's
+contribute tool events. For a nested fixture, the caller supplies the sibling
+transcripts in the same scope. A competing grandchild claim from the main
+transcript or a sibling with a verified launch suppresses the grandchild.
+A supplied sibling with a verified launch and unavailable transcript also
+leaves the grandchild unresolved. The independently verified direct child
+remains visible. Each child view uses a reference derived from its spawner's
 projected request and shows its own activity with partial coverage.
 The accessible name of a nested disclosure includes its spawner.
 Opening live child transcripts or consuming additional provider events

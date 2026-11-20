@@ -628,6 +628,15 @@ explains why these separate observations left the held-read check open. The
 [original-progress evidence](#original-progress-display-preparation-2026-11-18)
 records the subsequent integrated fixture pass.
 
+On 2026-11-20, candidate `8cbc2cd` opened the standalone Japanese record view
+from one disposable rollout. An Agent Desktop v1.3.1 click on the last-record
+card opened its detail directly. The captured detail showed the supplied
+working directory under the record heading. The detail remained visible after
+a separate Back click. The subsequent Escape request was refused before key
+delivery when window focus could not be confirmed. Native input acceptance for
+the return path remains open. The focused MyGo test verified Escape and focus
+restoration. Only the newly launched fixture process was terminated.
+
 Two extracted publisher diagnostics completed their state callbacks without an
 immediate ready View at particular idle checkpoints; exposure was unmeasured.
 A separately instrumented SDK copy observed an exposed manual refresh rebuild

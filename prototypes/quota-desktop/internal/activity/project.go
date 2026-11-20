@@ -121,7 +121,9 @@ func validEvent(event Event) bool {
 	}
 	if event.Kind != Action {
 		if event.Kind == ToolRequest || event.Kind == ToolResponse {
-			validResult := event.Result == nil || event.Kind == ToolResponse && event.Result.ToolError && event.Result.ExitCode == nil
+			validResult := event.Result == nil || event.Kind == ToolResponse && event.Result.ExitCode == nil &&
+				(event.Result.ToolError && !event.Result.DelegationLaunched ||
+					event.Result.DelegationLaunched && !event.Result.ToolError && event.Label == "coordination")
 			return event.Operation == "" && event.Phase == "" && validResult && event.ActionID == "" &&
 				event.ActorRef == "" && event.TurnID == "" && validToolCategory(event.Label)
 		}
@@ -136,7 +138,8 @@ func validEvent(event Event) bool {
 		event.Phase != Started && event.Phase != Updated && event.Phase != Finished {
 		return false
 	}
-	return event.Result == nil || event.Phase == Finished && (event.Result.ExitCode != nil || event.Result.ToolError)
+	return event.Result == nil || !event.Result.DelegationLaunched &&
+		event.Phase == Finished && (event.Result.ExitCode != nil || event.Result.ToolError)
 }
 
 func validToolCategory(label string) bool {

@@ -63,8 +63,9 @@ const (
 )
 
 type Result struct {
-	ExitCode  *int
-	ToolError bool
+	ExitCode           *int
+	ToolError          bool
+	DelegationLaunched bool
 }
 
 type Event struct {

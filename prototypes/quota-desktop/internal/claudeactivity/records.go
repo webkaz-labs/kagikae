@@ -45,6 +45,7 @@ const (
 	resultRecorded resultKind = iota
 	resultError
 	resultBackground
+	resultDelegationLaunched
 	resultUncertain
 )
 
@@ -177,6 +178,12 @@ func (c *callIndex) consume(record savedRecord, raw []byte, selectedID, cwd, rec
 }
 
 func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlocks, cwd, recordRef string, observedAt time.Time) {
+	if len(tools.shadowIDs) != 0 && c.shadows == nil {
+		c.shadows = make(map[string]struct{})
+	}
+	for _, id := range tools.shadowIDs {
+		c.shadows[id] = struct{}{}
+	}
 	fingerprint := sha256.Sum256(raw)
 	var occurredAt *time.Time
 	if stamp, err := time.Parse(time.RFC3339Nano, record.Timestamp); err == nil && !stamp.IsZero() {
@@ -226,6 +233,7 @@ func envelopeResult(raw jsontext.Value) resultKind {
 		BackgroundTask  string         `json:"backgroundTaskId"`
 		AutoBackground  bool           `json:"assistantAutoBackgrounded"`
 		Status          jsontext.Value `json:"status"`
+		AgentID         jsontext.Value `json:"agentId"`
 	}
 	if json.Unmarshal(raw, &envelope) != nil {
 		return resultUncertain
@@ -242,6 +250,9 @@ func envelopeResult(raw jsontext.Value) resultKind {
 	}
 	if !absentOrFalse(envelope.Interrupted) || len(envelope.TimedOutAfterMS) != 0 {
 		return resultUncertain
+	}
+	if status == "async_launched" && toolID.MatchString(savedString(envelope.AgentID)) {
+		return resultDelegationLaunched
 	}
 	if envelope.BackgroundTask != "" || envelope.AutoBackground {
 		return resultBackground

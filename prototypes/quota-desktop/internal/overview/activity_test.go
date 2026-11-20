@@ -81,6 +81,22 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 	}
 }
 
+func TestClaudeSavedTimelineDistinguishesLaunchFromOutcome(t *testing.T) {
+	a := NewActivityPreview(true)
+	defer a.Close()
+	parent := claudeSavedExample(true)
+	parent.Events = slices.DeleteFunc(parent.Events, func(event activity.Event) bool { return event.Label != "coordination" })
+	a.setScenarioBatches("claude-saved", []activity.Batch{parent})
+	tt := ui.NewTester(a.View, 360, 610)
+	activityAccessibleName(t, tt, "サブエージェントへの委譲 / 起動の記録あり・結果不明")
+	if !tt.HasText("呼出の記録") || !tt.HasText("起動の記録あり・結果不明") {
+		t.Fatal("the Claude timeline must distinguish the delegation request and the launch")
+	}
+	if len(activityTopicInput(a.projections[0]).Events) != 0 {
+		t.Fatal("delegation state must stay out of summary input")
+	}
+}
+
 func TestUnverifiedClaudeFixtureDoesNotAttachSubagents(t *testing.T) {
 	parent, err := claudeactivity.ProjectSelected(claudeSavedExampleJSONL, demoClaudeSessionID, "/code/main-app", testNow)
 	if err != nil || parent.Availability != activity.Unavailable || parent.Session.Ref.ID != demoClaudeSessionID {

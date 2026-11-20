@@ -116,9 +116,10 @@ func project(input io.Reader, sessionID, cwd string, observedAt time.Time, requi
 }
 
 type callIndex struct {
-	byID  map[string]*toolCall
-	order []*observation
-	turns map[turnKey]string
+	byID    map[string]*toolCall
+	order   []*observation
+	turns   map[turnKey]string
+	shadows map[string]struct{}
 }
 
 type turnKey struct {
@@ -156,6 +157,7 @@ type observation struct {
 	conflict    bool
 	event       activity.Event
 	call        *toolCall
+	toolID      string
 	result      resultKind
 }
 
@@ -175,7 +177,7 @@ func (c *callIndex) add(id string, isUse bool, obs observation) {
 		previous.conflict = previous.conflict || previous.fingerprint != obs.fingerprint || previous.block != obs.block
 		return
 	}
-	obs.call, obs.position = call, len(c.order)
+	obs.call, obs.toolID, obs.position = call, id, len(c.order)
 	*entry = &obs
 	c.order = append(c.order, &obs)
 }
@@ -198,11 +200,14 @@ func (c *callIndex) events() []activity.Event {
 			event.Kind, event.Label = activity.ToolResponse, "other"
 		case activity.ToolRequest:
 			event.Kind, event.Label = activity.ToolResponse, start.Label
+			if _, shadowed := c.shadows[obs.toolID]; !shadowed && start.Label == "coordination" && obs.result == resultDelegationLaunched {
+				event.Result = &activity.Result{DelegationLaunched: true}
+			}
 		case activity.Action:
 			event.Kind, event.Operation, event.Phase = activity.Action, start.Operation, activity.Finished
 			event.ActionID, event.ActorRef, event.TurnID, event.Label = start.ActionID, start.ActorRef, start.TurnID, start.Label
 			switch obs.result {
-			case resultBackground, resultUncertain:
+			case resultBackground, resultDelegationLaunched, resultUncertain:
 				event.Phase = activity.Updated
 			case resultRecorded:
 				if call.use.result == resultUncertain {

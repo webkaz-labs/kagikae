@@ -192,6 +192,9 @@ func (a *ActivityPreview) resultLabel(row activity.Row) string {
 		if row.Result != nil && row.Result.ToolError {
 			return a.text("Tool failed", "ツールの実行失敗")
 		}
+		if row.Result != nil && row.Result.DelegationLaunched {
+			return a.text("Launch recorded · Outcome unknown", "起動の記録あり・結果不明")
+		}
 		return a.text("Response record", "応答の記録")
 	case activity.InputRequest:
 		return a.text("Recorded input request", "入力要求の記録")
@@ -225,6 +228,9 @@ func (a *ActivityPreview) resultLabel(row activity.Row) string {
 
 func (a *ActivityPreview) rowLabel(row activity.Row) string {
 	if row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse {
+		if a.scenario == "claude-saved" && row.Label == "coordination" {
+			return a.text("Subagent delegation", "サブエージェントへの委譲")
+		}
 		return a.currentCategoryLabel(row.Label)
 	}
 	if row.Kind == activity.Gap {

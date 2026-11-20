@@ -704,6 +704,10 @@ timeline readable during parallel work. Opening a child shows its own activity
 and keeps its place in the parent chain clear. Use a generic label when the
 task name is unavailable. Distinguish a recorded delegation, an observed child
 state and a reported result; a missing end record leaves the outcome unknown.
+In Claude saved work, a matched `Agent` or `Task` response with
+`status: async_launched` and an agent identifier records the launch.
+Show the launch with an unknown outcome. The projected row carries the
+launch flag without the provider's child identifier or result text.
 In fictional parallel work and Claude saved work, keep the parent visible and
 collapse its subagents by default. Show the count of direct children for each
 delegation level. A collapsed section signals a recorded input request in its

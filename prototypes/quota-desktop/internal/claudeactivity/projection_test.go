@@ -165,6 +165,50 @@ func TestProjectSeparatesMultiBlockResults(t *testing.T) {
 	}
 }
 
+func TestProjectRecognizesRecordedDelegationLaunch(t *testing.T) {
+	t.Parallel()
+	const launch = `,"toolUseResult":{"status":"async_launched","agentId":"a123fixture"}`
+	request := func(tool string) string {
+		return fixtureRecord("assistant", sessionMain, "", fixtureUse("toolu_child", tool, `{"prompt":"SYNTHETIC_PRIVATE_TEXT"}`))
+	}
+	response := func(envelope, fields string) string {
+		return fixtureRecord("user", sessionMain, envelope, fixtureResult("toolu_child", fields))
+	}
+	cases := []struct {
+		name  string
+		input string
+		want  bool
+	}{
+		{"agent launch", request("Agent") + response(launch, ""), true},
+		{"legacy task launch", request("Task") + response(launch, ""), true},
+		{"failed launch", request("Agent") + response(launch, `,"is_error":true`), false},
+		{"no child identifier", request("Agent") + response(`,"toolUseResult":{"status":"async_launched"}`, ""), false},
+		{"unknown child identifier form", request("Agent") + response(`,"toolUseResult":{"status":"async_launched","agentId":"../../child"}`, ""), false},
+		{"child ID without launch status", request("Agent") + response(`,"toolUseResult":{"status":"completed","agentId":"a123fixture"}`, ""), false},
+		{"conflicting results", request("Agent") + response(launch, "") + response("", ""), false},
+		{"malformed duplicate request", request("Agent") + response(launch, "") +
+			fixtureRecord("assistant", sessionMain, "", fixtureUse("toolu_child", "Agent", "null")), false},
+		{"unrelated tool", request("Bash") + response(launch, ""), false},
+		{"multiple result blocks", request("Agent") + fixtureRecord("user", sessionMain, launch,
+			strings.TrimSuffix(fixtureResult("toolu_child", ""), "]")+","+strings.TrimPrefix(fixtureResult("toolu_other", ""), "[")), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			batch, projection := projectFixture(t, tc.input, cwdMain)
+			launched := slices.ContainsFunc(projection.Rows, func(row activity.Row) bool {
+				return row.Result != nil && row.Result.DelegationLaunched
+			})
+			if launched != tc.want {
+				t.Fatalf("launch = %t, want %t", launched, tc.want)
+			}
+			wire, err := json.Marshal(batch)
+			if err != nil || strings.Contains(string(wire), "a123fixture") || strings.Contains(string(wire), marker) {
+				t.Fatal("a source child ID or raw prompt escaped the projection")
+			}
+		})
+	}
+}
+
 func TestProjectUsesOpaqueTurnIdentity(t *testing.T) {
 	t.Parallel()
 	first := fixtureRecord("assistant", sessionMain, `,"requestId":"SYNTHETIC_PRIVATE_TEXT"`, fixtureUse("toolu_a", "Read", "{}"))

@@ -7,7 +7,9 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
 )
 
-const claudeSavedExampleJSONL = `{"type":"assistant","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","timestamp":"2026-11-17T14:30:00+09:00","requestId":"req_read","message":{"content":[{"type":"tool_use","id":"toolu_example_read","name":"Read","input":{"file_path":"` + demoClaudeSessionCWD + `/internal/input.go"}}]}}
+const claudeSavedExampleJSONL = `{"type":"assistant","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","timestamp":"2026-11-17T14:29:00+09:00","requestId":"req_delegate","message":{"content":[{"type":"tool_use","id":"toolu_example_delegate","name":"Agent","input":{}}]}}
+{"type":"user","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","timestamp":"2026-11-17T14:29:01+09:00","toolUseResult":{"status":"async_launched","agentId":"a123fixture"},"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_example_delegate","content":"fixture launch response"}]}}
+{"type":"assistant","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","timestamp":"2026-11-17T14:30:00+09:00","requestId":"req_read","message":{"content":[{"type":"tool_use","id":"toolu_example_read","name":"Read","input":{"file_path":"` + demoClaudeSessionCWD + `/internal/input.go"}}]}}
 {"type":"user","sessionId":"` + demoClaudeSessionID + `","timestamp":"2026-11-17T14:30:01+09:00","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_example_read","content":"fixture file body"}]}}
 {"type":"assistant","sessionId":"` + demoClaudeSessionID + `","timestamp":"2026-11-17T14:31:00+09:00","requestId":"req_edit","message":{"content":[{"type":"tool_use","id":"toolu_example_edit","name":"Edit","input":{"file_path":"` + demoClaudeSessionCWD + `/internal/input.go","new_string":"fixture edit body"}}]}}
 {"type":"user","sessionId":"` + demoClaudeSessionID + `","timestamp":"2026-11-17T14:31:01+09:00","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_example_edit","content":"fixture edit output"}]}}

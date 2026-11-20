@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -147,7 +148,7 @@ func (app *App) accountReadings(ctx context.Context, captured []account.Account,
 func (app *App) accountUsages(ctx context.Context, captured []account.Account, st *state.State) map[toolAccount]usageView {
 	now := app.Now()
 	cache, writable := loadUsageCache(app.Paths.UsageCacheFile())
-	views := app.localAccountUsages(ctx, captured, st, now, &cache)
+	views := app.localAccountUsages(ctx, captured, st, now, &cache, nil)
 	var probe []account.Account
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
@@ -226,8 +227,8 @@ func (app *App) accountUsages(ctx context.Context, captured []account.Account, s
 
 // cachedAccountUsages resolves the listing projection in memory only. The
 // caller owns the loaded cache; this path neither probes nor persists it.
-func (app *App) cachedAccountUsages(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache) map[toolAccount]usageView {
-	views := app.localAccountUsages(ctx, captured, st, now, cache)
+func (app *App) cachedAccountUsages(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners) map[toolAccount]usageView {
+	views := app.localAccountUsages(ctx, captured, st, now, cache, owners)
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
 		if _, ok := views[key]; ok {
@@ -242,11 +243,26 @@ func (app *App) cachedAccountUsages(ctx context.Context, captured []account.Acco
 	return views
 }
 
+type sharedUsageHome struct{ tool, path string }
+
+type sharedUsageOwner struct {
+	file, account string
+	modTime       time.Time
+}
+
+// sharedUsageOwners remembers the last attributed file version per shared home
+// for the lifetime of a local-only watch.
+type sharedUsageOwners map[sharedUsageHome]sharedUsageOwner
+
 // localAccountUsages applies the listing's ownership, veto and reset rules to
 // the caller's working cache without provider requests or persistence.
-func (app *App) localAccountUsages(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache) map[toolAccount]usageView {
+func (app *App) localAccountUsages(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners) map[toolAccount]usageView {
 	homes := app.usageHomes(captured, st)
 	local := map[toolAccount]usageView{}
+	var nextOwners sharedUsageOwners
+	if owners != nil {
+		nextOwners = make(sharedUsageOwners, len(*owners))
+	}
 	// Homes are visited in no particular order; keep the newest file per account.
 	newest := map[toolAccount]usagelimit.Reading{}
 	keys := &credentialKeys{app: app, captured: captured}
@@ -256,13 +272,28 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 			continue
 		}
 		for _, home := range candidates {
+			var previous sharedUsageOwner
+			sharedHome := sharedUsageHome{tool, home.path}
+			if owners != nil && !home.pathOwned {
+				if owner, exists := (*owners)[sharedHome]; exists {
+					previous = owner
+					nextOwners[sharedHome] = owner
+					// A concurrent listing may have cached this version under the new selection.
+					cache.Entries = slices.DeleteFunc(cache.Entries, func(entry usageEntry) bool {
+						return entry.Tool == tool && entry.Account != owner.account &&
+							entry.SourcePath == owner.file && entry.ModTimeUnix == owner.modTime.UnixNano()
+					})
+				}
+			}
 			reading, ok := reader.LocalUsage(home.path)
 			if !ok {
 				continue
 			}
 			accountName := home.account
 			if !home.pathOwned {
-				if entry, found := cache.bySource(reading.Path, reading.ModTime); found {
+				if previous.account != "" && previous.file == reading.Path && previous.modTime.Equal(reading.ModTime) {
+					accountName = previous.account
+				} else if entry, found := cache.bySource(reading.Path, reading.ModTime); found {
 					accountName = entry.Account
 				}
 			}
@@ -274,11 +305,17 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 				cache.forget(key, reading)
 				continue
 			}
+			if owners != nil && !home.pathOwned {
+				nextOwners[sharedHome] = sharedUsageOwner{reading.Path, accountName, reading.ModTime}
+			}
 			if prev, exists := newest[key]; exists && !reading.ModTime.After(prev.ModTime) {
 				continue
 			}
 			newest[key] = reading
 		}
+	}
+	if owners != nil {
+		*owners = nextOwners
 	}
 	for key, reading := range newest {
 		fresh := usagelimit.Fresh(reading.Windows, now)

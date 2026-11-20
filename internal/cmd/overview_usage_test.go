@@ -149,7 +149,7 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	done := make(chan int, 1)
 	go func() { done <- runLocalQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, ticks) }()
 	decoder := json.NewDecoder(read)
-	check := func(percent float64, at time.Time) {
+	check := func(active, owner string, percent float64, at time.Time) {
 		t.Helper()
 		var raw json.RawMessage
 		if err := decoder.Decode(&raw); err != nil {
@@ -167,29 +167,57 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 		if report.Phase != constants.QuotaPhaseComplete || len(report.Accounts) != 2 {
 			t.Fatalf("unexpected snapshot: %+v", report)
 		}
-		row := report.Accounts[0]
-		if row.Active == nil || !*row.Active || row.State != constants.QuotaUnavailable || row.Usage == nil ||
-			row.Usage.Observation == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryLocalFile || row.Usage.Observation.At != "" ||
-			row.Usage.ObservedAt != at.Format(time.RFC3339) || len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != percent ||
-			row.Forecasts == nil || len(row.Forecasts) != 0 || row.Credential != "" || row.RequestAuthentication != "" {
-			t.Fatalf("unexpected local account: %+v", row)
-		}
-		saved := report.Accounts[1]
-		if saved.Account != "side" || saved.State != constants.QuotaCacheReplay || saved.Usage == nil || saved.Usage.Observation == nil ||
-			saved.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay || saved.Usage.ObservedAt != "2026-01-01T00:00:00Z" || len(saved.Forecasts) != 0 {
-			t.Fatalf("unexpected saved account: %+v", saved)
+		for _, row := range report.Accounts {
+			if row.Active == nil || *row.Active != (row.Account == active) || row.Forecasts == nil || len(row.Forecasts) != 0 ||
+				row.Credential != "" || row.RequestAuthentication != "" {
+				t.Fatalf("unexpected account metadata: %+v", row)
+			}
+			switch row.Account {
+			case owner:
+				if row.State != constants.QuotaUnavailable || row.Usage == nil || row.Usage.Observation == nil ||
+					row.Usage.Observation.Delivery != constants.UsageDeliveryLocalFile || row.Usage.Observation.At != "" ||
+					row.Usage.ObservedAt != at.Format(time.RFC3339) || len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != percent {
+					t.Fatalf("unexpected local account %s: %s", owner, raw)
+				}
+			case "side":
+				if row.State != constants.QuotaCacheReplay || row.Usage == nil || row.Usage.Observation == nil ||
+					row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay || row.Usage.ObservedAt != "2026-01-01T00:00:00Z" {
+					t.Fatalf("unexpected saved account: %+v", row)
+				}
+			default:
+				if row.State != constants.QuotaUnavailable || row.Usage != nil {
+					t.Fatalf("unexpected usage for unobserved account: %+v", row)
+				}
+			}
 		}
 	}
-	check(10, first)
+	check("main", "main", 10, first)
 	second := first.Add(time.Minute)
 	writeUsage(0, second)
 	ticks <- second
-	check(0, second)
+	check("main", "main", 0, second)
+	st.Active[constants.ToolClaude] = "side"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	third := second.Add(15 * time.Second)
+	ticks <- third
+	check("side", "main", 0, second)
+	fourth := third.Add(15 * time.Second)
+	writeUsage(55, fourth)
+	ticks <- fourth
+	check("side", "side", 55, fourth)
+	// Another process can cache the same file version under another account.
+	conflictingCache := fmt.Sprintf(`{"schema_version":1,"entries":[{"tool":"claude","account":"main","origin":"local","source_path":%q,"mod_time_unix":%d,"observed_at":%q,"windows":[{"id":"five_hour","used_percent":55,"minutes":300,"resets_at":"2027-01-15T08:00:00Z"}]}]}`,
+		local, fourth.UnixNano(), fourth.Format(time.RFC3339))
+	writeFile(t, app.Paths.UsageCacheFile(), conflictingCache)
+	ticks <- fourth.Add(15 * time.Second)
+	check("side", "side", 55, fourth)
 	close(ticks)
 	if code := <-done; code != constants.ExitOK || providerCalls != 0 {
 		t.Fatalf("code=%d provider calls=%d", code, providerCalls)
 	}
-	for file, want := range map[string]string{app.Paths.UsageCacheFile(): oldCache, app.quotaHistoryFile(): oldHistory} {
+	for file, want := range map[string]string{app.Paths.UsageCacheFile(): conflictingCache, app.quotaHistoryFile(): oldHistory} {
 		if got, err := os.ReadFile(file); err != nil || string(got) != want {
 			t.Fatalf("read-only watch changed %s: %q %v", file, got, err)
 		}
@@ -197,7 +225,7 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	if _, err := os.Stat(app.Paths.LocksDir()); !os.IsNotExist(err) {
 		t.Fatalf("local watcher touched the lock directory: %v", err)
 	}
-	report, err := app.localQuotaSnapshot(ctx)
+	report, err := app.localQuotaSnapshot(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,17 +456,17 @@ func TestCachedUsageReusesCodexVeto(t *testing.T) {
 		t.Fatal(err)
 	}
 	cache := usageCache{Entries: []usageEntry{localUsageEntry(toolAccount{constants.ToolCodex, "side"}, usagelimit.Reading{Path: path, ModTime: info.ModTime(), Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 42}}})}}
-	views := app.cachedAccountUsages(t.Context(), captured, st, app.Now(), &cache)
+	views := app.cachedAccountUsages(t.Context(), captured, st, app.Now(), &cache, nil)
 	if len(views) != 0 || len(cache.Entries) != 0 {
 		t.Fatalf("veto reattributed reading: %+v %+v", views, cache)
 	}
 	// A path-owned home is already attributable and is not vetoed by creator.
 	writeRollout(t, app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "side"), vetoMainID)
-	views = app.cachedAccountUsages(t.Context(), captured, st, app.Now(), &cache)
+	views = app.cachedAccountUsages(t.Context(), captured, st, app.Now(), &cache, nil)
 	if view := views[toolAccount{constants.ToolCodex, "side"}]; view.Source != constants.UsageSourceLocal || len(view.Windows) != 2 {
 		t.Fatalf("isolated ownership lost: %+v", views)
 	}
-	views = app.cachedAccountUsages(t.Context(), captured, st, time.Unix(1800003601, 0), &cache)
+	views = app.cachedAccountUsages(t.Context(), captured, st, time.Unix(1800003601, 0), &cache, nil)
 	if len(views) != 0 {
 		t.Fatalf("reset windows survived the cached projection: %+v", views)
 	}

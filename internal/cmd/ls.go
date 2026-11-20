@@ -263,7 +263,7 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 		ctx = secret.WithReadCache(ctx)
 		states = app.capturedCredentialStates(ctx, captured)
 		cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
-		usages = app.cachedAccountUsages(ctx, captured, st, app.Now(), &cache)
+		usages = app.cachedAccountUsages(ctx, captured, st, app.Now(), &cache, nil)
 	} else {
 		states, usages = app.accountReadings(ctx, captured, st)
 	}

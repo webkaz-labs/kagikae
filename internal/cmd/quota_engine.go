@@ -103,7 +103,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	fallback := map[toolAccount]usageView{}
 	if includeLocalUsage {
 		report.Phase = constants.QuotaPhaseComplete
-		fallback = c.app.cachedAccountUsages(ctx, captured, st, now, &cache)
+		fallback = c.app.cachedAccountUsages(ctx, captured, st, now, &cache, nil)
 		for _, entry := range remoteCache.Entries {
 			if quotaRemoteCacheCurrent(entry, now) {
 				// A current remote record must survive a local display projection,
@@ -300,14 +300,14 @@ func newQuotaAccount(acc account.Account, st *state.State, selection string) quo
 	return row
 }
 
-func (app *App) localQuotaSnapshot(ctx context.Context) (quotaSnapshot, error) {
+func (app *App) localQuotaSnapshot(ctx context.Context, owners *sharedUsageOwners) (quotaSnapshot, error) {
 	now := app.Now().UTC()
 	report, captured, st, err := app.quotaInventory(ctx, now)
 	if err != nil {
 		return report, err
 	}
 	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
-	views := app.cachedAccountUsages(secret.WithReadCache(ctx), captured, st, now, &cache)
+	views := app.cachedAccountUsages(secret.WithReadCache(ctx), captured, st, now, &cache, owners)
 	report.Phase = constants.QuotaPhaseComplete
 	for _, acc := range captured {
 		row := newQuotaAccount(acc, st, report.SelectionState)

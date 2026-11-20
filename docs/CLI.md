@@ -1903,7 +1903,10 @@ and retains its existing states and one-snapshot-per-tick behavior.
 `kae quota watch --local-only [--json]` emits one `phase: "complete"` snapshot
 immediately and on each ten-minute tick. It uses the same local/cache projection
 as `kae ls account --cached-only`, including existing account attribution and
-reset rules. It makes no provider requests, reports no request authentication or
+reset rules. During a running watch, changing the selection alone leaves an
+already attributed shared usage file with the same path and modification time
+under its previous account. The watch keeps that attribution in memory.
+It makes no provider requests, reports no request authentication or
 saved-credential freshness, and leaves the usage cache and quota history untouched.
 It does not take the history lock. Each account has empty `forecasts`. `usage`
 identifies local or cached readings, independently of provider `state`. A local

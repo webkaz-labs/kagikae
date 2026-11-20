@@ -106,8 +106,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 }
 
 func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time) int {
+	var owners sharedUsageOwners
 	return runQuotaStream(ctx, opts, ticks, true, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
-		return app.localQuotaSnapshot(ctx)
+		return app.localQuotaSnapshot(ctx, &owners)
 	})
 }
 

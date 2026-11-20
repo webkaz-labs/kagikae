@@ -536,9 +536,9 @@ func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 	writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), "outlook-weekly-first-ja", tt.Image())
 	row.Usage.Windows[1].ResetsAt = week.ResetsAt.Add(time.Hour)
 	tt.Frame()
-	replacement, _ := tt.Find("7d · 36%")
-	other, _ = tt.Find("5h · 100%")
-	if replacement.Y <= other.Y {
+	replacement, hasReplacement := tt.Find("7d · 36%")
+	other, hasOther = tt.Find("5h · 100%")
+	if !hasReplacement || !hasOther || replacement.Y <= other.Y {
 		t.Fatal("a replacement weekly window inherited selection from an earlier period")
 	}
 	row.Usage.Windows[1] = week

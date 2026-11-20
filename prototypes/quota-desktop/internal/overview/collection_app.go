@@ -270,6 +270,9 @@ func (a *App) forecastUnavailableReason(row Account, w Window) string {
 	}
 	for _, f := range row.Forecasts {
 		if windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes) {
+			if !f.ResetsAt.IsZero() && !f.ResetsAt.Equal(w.ResetsAt) {
+				return a.text("forecast_reset_continuity_unknown")
+			}
 			state := f.State
 			if state == "numeric" {
 				state = "stale"

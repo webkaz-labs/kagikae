@@ -376,6 +376,7 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 		{"missing-timing", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"elapsed", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"reset-first", "At this pace, reset comes first", "このペースでは先にリセットされる見込みです"},
+		{"reset-first-old-period", "Reset continuity unknown", "リセットの連続性を確認できません"},
 		{"reached", "Observed limit; see reset time", "観測時は上限に到達。リセット時刻を確認してください"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -415,6 +416,9 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 			case "reset-first":
 				row.Forecasts[0].State = "reset_first"
 				a.collectionState = "stopped"
+			case "reset-first-old-period":
+				row.Forecasts[0].State = "reset_first"
+				w.ResetsAt = w.ResetsAt.Add(time.Hour)
 			case "reached":
 				row.Forecasts[0].State = "reached"
 				w.Used = 100

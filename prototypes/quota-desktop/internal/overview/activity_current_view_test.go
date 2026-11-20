@@ -18,13 +18,18 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 	for _, tc := range []struct {
 		width       int
 		missingTime bool
-	}{{360, false}, {450, false}, {360, true}} {
-		t.Run(fmt.Sprintf("width=%d/missing-time=%t", tc.width, tc.missingTime), func(t *testing.T) {
+		previousDay bool
+	}{{360, false, false}, {450, false, false}, {360, true, false}, {360, false, true}} {
+		t.Run(fmt.Sprintf("width=%d/missing-time=%t/previous-day=%t", tc.width, tc.missingTime, tc.previousDay), func(t *testing.T) {
 			result := currentFixture()
 			result.WorkingDirectory = "/code/side-project"
-			observed := result.Batch.ObservedAt
+			observed := time.Date(2026, 11, 17, 12, 0, 0, 0, time.Local).UTC()
+			result.Batch.ObservedAt = observed
 			older := observed.Add(-2 * time.Hour)
 			latest := observed.Add(-time.Hour)
+			if tc.previousDay {
+				latest = observed.AddDate(0, 0, -1)
+			}
 			result.Batch.Events = []activity.Event{
 				{ID: "record-1", Kind: activity.ToolRequest, Label: "read", ObservedAt: observed, OccurredAt: &older},
 				{ID: "record-2", Kind: activity.ToolResponse, Label: "search", ObservedAt: observed, OccurredAt: &older},
@@ -34,6 +39,9 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 				{ID: "record-6", Kind: activity.ToolResponse, Label: "command", ObservedAt: observed, OccurredAt: &latest},
 			}
 			recordTime := "記録 " + latest.Local().Format("15:04")
+			if tc.previousDay {
+				recordTime = "記録 " + latest.Local().Format("01/02 15:04")
+			}
 			if tc.missingTime {
 				result.Batch.Events[5].OccurredAt = nil
 				recordTime = "記録時刻不明"
@@ -45,7 +53,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			a.projections = []activity.Projection{projection}
 			a.selectedSession = projection.Session.Ref
 			tt := ui.NewTester(a.View, tc.width, 650)
-			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-digest-%d-missing-%t", tc.width, tc.missingTime), tt.Image())
+			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-digest-%d-missing-%t-old-%t", tc.width, tc.missingTime, tc.previousDay), tt.Image())
 			heading, ok := tt.AccessByRole(ui.RoleHeading, "作業場所: side-project")
 			context, contextOK := tt.AccessByRole(ui.RoleDisclosure, "この記録について")
 			digest, digestOK := tt.Find("コマンド / 応答の記録")
@@ -76,7 +84,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			if !pathOK || !observedOK || !backOK || back.Bounds.W >= float32(tc.width)/3 || path.Y >= observedTime.Y || !tt.HasText("コマンド / 応答の記録") || !tt.Focused("戻る") {
 				t.Fatal("latest detail lost its working location or record", tt.Texts())
 			}
-			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-latest-detail-%d-missing-%t", tc.width, tc.missingTime), tt.Image())
+			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-latest-detail-%d-missing-%t-old-%t", tc.width, tc.missingTime, tc.previousDay), tt.Image())
 			if tc.missingTime {
 				tt.Key(0, ui.KeyEscape)
 			} else if err := tt.Click("戻る"); err != nil {

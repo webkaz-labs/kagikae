@@ -200,6 +200,32 @@ func TestCurrentTimeLabelsUseOneClock(t *testing.T) {
 	}
 }
 
+func TestSavedActivityTimeLabelShowsDateAcrossLocalMidnight(t *testing.T) {
+	observed := time.Date(2026, 11, 17, 0, 5, 0, 0, time.Local)
+	for _, tc := range []struct {
+		name     string
+		recorded time.Time
+		want     string
+	}{
+		{"observation day", observed.Add(-time.Minute), "00:04"},
+		{"previous day", observed.Add(-10 * time.Minute), "11/16 23:55"},
+		{"previous year", time.Date(2025, 12, 31, 23, 55, 0, 0, time.Local), "2025-12-31 23:55"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recordedUTC := tc.recorded.UTC()
+			row := activity.Row{OccurredAt: &recordedUTC, ObservedAt: observed.UTC()}
+			codex := NewCurrentActivityPreview(true)
+			claude := &ActivityPreview{scenario: "claude-saved"}
+			if got := codex.timeLabel(row); got != "記録 "+tc.want {
+				t.Errorf("Codex record time = %q", got)
+			}
+			if got := claude.timeLabel(row); got != "Recorded "+tc.want {
+				t.Errorf("Claude record time = %q", got)
+			}
+		})
+	}
+}
+
 func TestCurrentWorkingLocationIsSeparateFromRecordsAndModel(t *testing.T) {
 	for _, tc := range []struct {
 		name, directory, want string

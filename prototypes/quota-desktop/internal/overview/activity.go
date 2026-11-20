@@ -256,7 +256,15 @@ func (a *ActivityPreview) rowLabel(row activity.Row) string {
 func (a *ActivityPreview) timeLabel(row activity.Row) string {
 	if row.OccurredAt != nil {
 		if a.current != nil || a.scenario == "claude-saved" {
-			return a.text("Recorded ", "記録 ") + row.OccurredAt.Local().Format("15:04")
+			recorded, observed := row.OccurredAt.Local(), row.ObservedAt.Local()
+			layout := "15:04"
+			switch {
+			case observed.IsZero() || recorded.Year() != observed.Year():
+				layout = "2006-01-02 15:04"
+			case recorded.YearDay() != observed.YearDay():
+				layout = "01/02 15:04"
+			}
+			return a.text("Recorded ", "記録 ") + recorded.Format(layout)
 		}
 		return row.OccurredAt.Format("15:04")
 	}

@@ -104,6 +104,11 @@ func TestQuotaSavedCredentialReplacesManualAndWatch(t *testing.T) {
 			if a.Accounts[0].Credential != "" || !a.Accounts[0].ReloginBy.IsZero() || a.authBadge(a.Accounts[0]) != a.text("authUnknown") {
 				t.Fatal("legacy watch inherited earlier authentication")
 			}
+			view := ui.NewTester(a.View, 450, 500)
+			node, ok := view.Access("claude / main")
+			if view.HasText(a.text("authUnknown")) || !ok || !strings.Contains(node.Description, a.text("authUnknown")) || strings.Contains(node.Description, a.text("authCheckedAt")) {
+				t.Fatal("unknown classification should be available without a visible warning or invented check time", node)
+			}
 		})
 	}
 }
@@ -152,7 +157,8 @@ func TestQuotaRetainedSavedCredentialKeepsObservation(t *testing.T) {
 			a.selected = a.Accounts[0].key()
 			a.detailOpen = true
 			view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
-			for _, text := range []string{a.text("authSnapshot") + ": " + a.text("authExpiring"), a.text("observed") + ": " + snapshot.ObservedAt.Format(time.RFC3339), a.recordedReloginDeadline(a.Accounts[0])} {
+			checked := "Saved credential checked: " + snapshot.ObservedAt.Local().Format("2006-01-02 15:04:05 -07:00")
+			for _, text := range []string{a.text("authSnapshot") + ": " + a.text("authExpiring"), checked, a.reloginDeadlineLabel(a.Accounts[0])} {
 				if !view.HasText(text) {
 					t.Fatal("saved observation lost its scope/time", text)
 				}
@@ -196,7 +202,8 @@ func TestSavedCredentialDeadlinePresentation(t *testing.T) {
 						}
 						node, ok := tt.Access(a.Accounts[i].Tool + " / " + a.Accounts[i].Name)
 						t.Logf("ROW index=%d bounds=%+v visible=%t", i, node.Bounds, node.Bounds.Y+node.Bounds.H <= 500)
-						if !ok || (!strings.Contains(node.Description, a.recordedReloginDeadline(a.Accounts[i])) || !strings.Contains(node.Description, a.text("authExpiring"))) {
+						if !ok || !strings.Contains(node.Description, a.reloginDeadlineLabel(a.Accounts[i])) ||
+							!strings.Contains(node.Description, a.text("authExpiring")) || !strings.Contains(node.Description, a.credentialCheckedLabel(a.Accounts[i])) {
 							t.Fatal("deadline inaccessible", node)
 						}
 					}
@@ -219,13 +226,13 @@ func TestRecordedCredentialDeadlineLocalInstant(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := a.recordedReloginDeadline(Account{Credential: "expiring", ReloginBy: instant})
+		got := a.reloginDeadlineLabel(Account{Credential: "expiring", ReloginBy: instant})
 		if !strings.HasSuffix(got, "2026-11-19 03:30:00 +09:00") {
 			t.Fatal(got)
 		}
 	}
 	for _, row := range []Account{{Credential: "expiring"}, {ReloginBy: testNow}} {
-		if a.recordedReloginDeadline(row) != "" {
+		if a.reloginDeadlineLabel(row) != "" || a.credentialCheckedLabel(row) != "" {
 			t.Fatal("invented deadline")
 		}
 	}

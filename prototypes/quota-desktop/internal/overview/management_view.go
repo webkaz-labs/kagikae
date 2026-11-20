@@ -102,12 +102,12 @@ func (a *App) managementAccountView(c *ui.Context) {
 	if !a.live || selected.Tool == "" || selected.Tool != a.managementTool() {
 		ui.Text(c, a.text("accountNotRead")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	} else {
-		ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(selected)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-		if !selected.ReloginBy.IsZero() {
-			ui.Text(c, a.text("reloginBy")+": "+selected.ReloginBy.Format(time.RFC3339)).FontSize(t.Rem(.85))
+		ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(selected)).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Description(a.text("authSessionState"))
+		if deadline := a.reloginDeadlineLabel(selected); deadline != "" {
+			ui.Text(c, deadline).FontSize(t.Rem(.85))
 		}
-		if !a.accountObservedAt.IsZero() {
-			ui.Text(c, a.text("observed")+": "+a.accountObservedAt.Format(time.RFC3339)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		if checked := a.credentialCheckedLabel(selected); checked != "" {
+			ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 	}
 	if !a.switchApplying && a.switchResult == nil {
@@ -135,6 +135,9 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 				deadline = a.text("reloginNoDeadline")
 			}
 			ui.Text(c, deadline).FillWidth().FontSize(t.Rem(.9))
+		}
+		if checked := a.credentialCheckedLabel(row); checked != "" {
+			ui.Text(c, checked).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		ui.Text(c, a.text("reloginScope")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	})

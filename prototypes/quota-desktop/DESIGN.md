@@ -125,7 +125,10 @@ Acceptance checks:
   healthy authentication. Usage reset, access-token renewal and re-login deadline
   are separate facts. Expiring snapshots with a supplied deadline use the existing
   warning space for a short local month/day. Tooltip, accessibility and details
-  retain the recorded classification and full local year/time/offset. The clock
+  show the recorded classification, full local deadline and the time of the CLI
+  report that supplied the classification. The check time is the watch report's
+  observation time or the completion time of a manual list read. A missing
+  classification stays explicit in details and screen-reader output. The clock
   does not reclassify retained credentials.
   Each watch snapshot replaces the saved-authentication
   projection using its optional fields, independently of usage success. Missing

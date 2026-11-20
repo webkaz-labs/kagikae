@@ -410,16 +410,27 @@ func (a *App) credentialSummary(row Account) string {
 	return a.authBadge(row)
 }
 
-func (a *App) recordedReloginDeadline(row Account) string {
-	if label := a.reloginDeadlineLabel(row); label != "" {
-		return a.text("authSnapshot") + " / " + label
-	}
-	return ""
-}
-
 func (a *App) reloginDeadlineLabel(row Account) string {
 	if !a.live || row.Credential == "" || row.ReloginBy.IsZero() {
 		return ""
 	}
 	return a.text("reloginBy") + ": " + row.ReloginBy.In(time.Local).Format("2006-01-02 15:04:05 -07:00")
+}
+
+func (a *App) credentialCheckedLabel(row Account) string {
+	if !a.live || row.Credential == "" || a.accountObservedAt.IsZero() {
+		return ""
+	}
+	return a.text("authCheckedAt") + ": " + a.accountObservedAt.Local().Format("2006-01-02 15:04:05 -07:00")
+}
+
+func (a *App) credentialDescription(row Account) string {
+	fields := []string{a.text("authSnapshot") + ": " + a.credentialSummary(row)}
+	if deadline := a.reloginDeadlineLabel(row); deadline != "" {
+		fields = append(fields, deadline)
+	}
+	if checked := a.credentialCheckedLabel(row); checked != "" {
+		fields = append(fields, checked)
+	}
+	return strings.Join(append(fields, a.text("authSessionState")), " · ")
 }

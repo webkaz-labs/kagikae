@@ -51,7 +51,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			name := tc.tool + " / side"
 			label := a.text("reloginGuide") + " · " + name
 			access, ok := overview.AccessByRole(ui.RoleButton, label)
-			if !ok || !strings.Contains(access.Description, a.recordedReloginDeadline(*target)) {
+			if !ok || !strings.Contains(access.Description, a.reloginDeadlineLabel(*target)) || !strings.Contains(access.Description, a.credentialCheckedLabel(*target)) {
 				t.Fatal("separate guidance button lacks its full saved deadline", access)
 			}
 			if err := overview.Click(label); err != nil {

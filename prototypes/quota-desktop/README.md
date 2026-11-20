@@ -283,8 +283,10 @@ The account projection retains tool/account/active/usage and the CLI's snapshot
 credential classification/re-login deadline. Missing classification means unknown; an absent deadline supplies no countdown.
 Neither absence is a healthy-login assertion.
 For an expiring saved credential with a supplied deadline, the existing warning
-shows a compact local month/day. Hover or open details for its recorded
-classification and full local year/time/offset. The clock does not reclassify a
+shows a compact local month/day. Hover or open details for the classification,
+full local deadline and check time recorded with the CLI result. When the
+classification is missing, details and screen-reader output show it as unknown.
+The clock does not reclassify a
 retained credential snapshot.
 For Claude and Codex, the key icon beside an expiring account opens its recorded
 deadline and recovery steps for shared and directory-bound stores. A refresh
@@ -593,7 +595,8 @@ native版を先に更新するか、CLIと同時に更新してください。
 手動取得も同じ保存済み認証の分類と再ログイン期限を使います。不明な場合は
 不明と表示し、実際に使われている認証が正常であるとはみなしません。
 期限間近の保存済み認証に期限日時がある場合、警告欄に端末内の月日を短く表示します。
-ツールチップや詳細では記録時の分類と、年・時刻・時差を含む端末内の日時を確認できます。
+ツールチップや詳細では、記録時の分類と再ログイン期限、保存済み認証の確認時刻を確認できます。
+日時は端末の時刻に合わせ、年・時差も表示します。分類がなければ、詳細と読み上げで不明と分かります。
 時計が進んでも、保持した記録の認証分類を再判定しません。
 再ログイン案内を開いたまま新しい判定を受け取ると、そのアカウントの判定を更新します。
 認証が有効、または判定が未取得になった場合は、案内から再ログイン手順を取り下げます。

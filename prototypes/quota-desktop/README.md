@@ -739,8 +739,9 @@ to follow nested delegations. Each card shows its state and observation time.
 The Claude session example shows observed state changes
 for a fictional project. The Tool
 tab uses the same fixture format to show session type, process state, job state
-and waiting reason. Its fictional Claude session card opens with the latest
-saved action inside management. Open the action history or switch to **Process
+and waiting reason. The identified fictional Claude session shows its project
+and work name in the list. Its activity button opens with the latest saved
+action inside management. Open the action history or switch to **Process
 observations** for the same session. The short location, process state and
 observation time stay above both tabs. A warning icon marks a disagreement
 between the fictional CLI and Herdr observations. Open **Observation details**
@@ -790,7 +791,8 @@ startup and its existing session observers are separate.
 「サブエージェント」を開くと入れ子の委譲をたどれます。各カードで状態と観測時刻を確認できます。
 「Claudeの状態観測」では架空のプロジェクトについて、観測した状態を時系列で確認できます。
 管理画面の「ツール」も同じ架空データ形式を使い、セッションの種別、プロセスとジョブの状態、
-待機理由を表示します。架空の Claude セッション欄からタイムラインを開くと、最新の保存作業が表示されます。
+待機理由を表示します。対応する架空の Claude セッションには、一覧にプロジェクト名と作業名が表示されます。
+タイムラインを開くと、最新の保存作業が表示されます。
 操作の履歴を開いたり、同じセッションの「プロセスの観測」に切り替えたりできます。
 どちらのタブでも、選んだセッションの作業場所・プロセス状態・観測時刻を上部で確認できます。
 架空の CLI と Herdr の観測が食い違うと警告アイコンが表示されます。「観測の詳細」では取得元ごとの状態・時刻・待機理由を確認できます。

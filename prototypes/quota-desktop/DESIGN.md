@@ -643,6 +643,10 @@ The fictional Claude management view exercises this correlation. Its observation
 disclosure signals a conflict and shows each report's status, source, observation
 time, freshness and available waiting reason. The selected row keeps its context
 when a saved history or process timeline is unavailable.
+The identified demo row uses the same project and work name as its saved and
+process timelines. The activity control's accessible name includes that work
+name. Rows without the matching fixture scope, UUID and directory keep their
+own location label.
 The macOS Claude exact-file fixture reader takes an explicitly supplied
 configuration root, project component, full UUID and launch directory. It opens
 one owned regular JSONL with strict no-symlink checks, revalidates its file stamp

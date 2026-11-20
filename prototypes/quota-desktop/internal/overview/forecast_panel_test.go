@@ -326,12 +326,17 @@ func TestForecastPanelPreservesAccountSearch(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Key(0, ui.KeyEscape)
-	if a.accountQuery != "" || !a.forecastOpen || !tt.Focused(a.text("accountSearch")) {
+	field, ok := tt.AccessByRole(ui.RoleTextField, a.text("accountSearch"))
+	if a.accountQuery != "" || !a.forecastOpen || !ok || !field.Focused {
 		t.Fatal("Escape bypassed the active search field")
 	}
 	tt.Key(0, ui.KeyEscape)
+	if a.accountSearchOpen || !a.forecastOpen || !tt.Focused(a.text("accountSearch")) {
+		t.Fatal("Escape closed the outlook instead of closing its empty search field")
+	}
+	tt.Key(0, ui.KeyEscape)
 	if a.forecastOpen || !tt.Focused(name) {
-		t.Fatal("Escape did not close the forecast once search was cleared")
+		t.Fatal("Escape did not close the outlook once search was closed")
 	}
 }
 

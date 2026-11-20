@@ -46,10 +46,10 @@ func (a *App) View(c *ui.Context) {
 	c.OnShortcut(0, ui.KeyEscape, func() {
 		if a.quickSwitchOpen {
 			a.backFromQuickSwitch()
-		} else if a.forecastOpen {
-			a.toggleForecast()
 		} else if a.accountSearchOpen && a.focusTarget == "account-query" {
 			a.closeAccountSearch()
+		} else if a.forecastOpen {
+			a.toggleForecast()
 		} else if a.detailOpen {
 			a.back()
 		} else if a.Dismiss != nil {

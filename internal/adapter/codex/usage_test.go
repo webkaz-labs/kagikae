@@ -94,7 +94,7 @@ func TestLocalUsageSkipsRolloutLinks(t *testing.T) {
 	}
 }
 
-func TestLocalUsageWithCreatorMakesHeadReadOptional(t *testing.T) {
+func TestLocalUsageWithCreatorReturnsOnlyRequestedKey(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, "sessions", "rollout-local.jsonl")
 	mod := time.Unix(100, 0)
@@ -151,6 +151,40 @@ func TestLocalUsageWithCreatorRejectsReplacedRollout(t *testing.T) {
 	if !ok || reading.Path != path || !reading.ModTime.Equal(after) || usagelimit.Format(reading.Windows) != "5h 65%" ||
 		creator == nil || !creator.Same(wantKey) {
 		t.Fatalf("replacement returned reading = %+v, creator present = %t, ok = %t", reading, creator != nil, ok)
+	}
+}
+
+func TestLocalUsageRejectsInPlaceRolloutChanges(t *testing.T) {
+	const original = `{"payload":{"rate_limits":{"primary":{"used_percent":42,"window_minutes":300}}}}` + "\n"
+	before, after := time.Unix(100, 0), time.Unix(200, 0)
+	for _, tc := range []struct {
+		name string
+		edit func(*testing.T, string)
+	}{
+		{name: "truncation", edit: func(t *testing.T, path string) {
+			if err := os.Truncate(path, int64(len(original)-1)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "same-size rewrite", edit: func(t *testing.T, path string) {
+			body := strings.Replace(original, "42", "65", 1)
+			writeRollout(t, path, body, after)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			path := filepath.Join(home, "sessions", "rollout-local.jsonl")
+			writeRollout(t, path, original, before)
+			edited := false
+			reading, _, ok := (Codex{}).LocalUsageWithCreator(home, func(usagelimit.Reading) bool {
+				tc.edit(t, path)
+				edited = true
+				return false
+			})
+			if !edited || ok {
+				t.Fatalf("in-place edit applied = %t, accepted = %t, reading = %+v", edited, ok, reading)
+			}
+		})
 	}
 }
 

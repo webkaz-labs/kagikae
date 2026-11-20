@@ -500,6 +500,14 @@ replacement could select the same position on a different file. The trial
 covers local record identity within an append-only file, with attribution and
 continuity across rollouts still open.
 
+A separate synthetic filesystem trial on the same date compared an append
+with a truncate-and-regrow operation on the same open file. With controlled
+modification times, both operations could yield identical device, inode, size,
+modification time and byte position observations. A digest of the last known
+line exposed a change to that line. When the rewrite preserved that line and
+changed earlier bytes, the bounded observations still matched the append, even
+through an open file descriptor.
+
 ### Local activity-model and material trials
 
 On macOS 27.2.1 with the installed Swift 6.4.2 toolchain, an isolated Foundation

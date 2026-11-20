@@ -214,8 +214,10 @@ same paginated thread created another rollout with a lower quota ordinal.
 Treat the ordinal as scoped to the rollout.
 The [bounded reader fixture](ACCEPTANCE.md#codex-quota-rollout-evidence)
 exercises absolute line position on the same append-only file, including
-identical records and a moving tail boundary. Evaluate this evidence with the
-continuity consumer, including what invalidates a file generation across polls.
+identical records and a moving tail boundary. The same-file rewrite fixture
+shows that a match at one retained line can survive a rewrite of earlier bytes.
+Verify the writer's lifecycle or a source-supplied generation signal across
+polls before treating that match as continuity evidence.
 
 Saved-credential expiry visibility during collection follows the existing offline
 classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently

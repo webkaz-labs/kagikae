@@ -579,6 +579,16 @@ PID on an accepted Unix connection and the parent PID on the connecting
 side. This supports testing a peer-verified handoff. It does not establish
 that the app's pipe transport verifies the connecting process.
 
+On 2026-11-21, AppKit overlays on the `4397af7` transport passed the
+synthetic shared Apply with local-only collection, standard collection and
+collection stopped. The stopped case refreshed the cached-only listing
+after Apply. A menu-bar trial opened the flyout through its show handler and
+ran the same local-only case. In all cases the fixture appended an unrelated
+line after Apply, the incoming account became active, and the original
+five-hour and weekly readings stayed on the outgoing account row. Each
+window closed. The CLI and native process tests cover the direct-child
+socket and legacy fallback. Physical pointer input was outside this trial.
+
 ### Local activity-model and material trials
 
 On macOS 27.2.1 with the installed Swift 6.4.2 toolchain, an isolated Foundation

@@ -228,10 +228,9 @@ The [watch display contract](CLI.md#kae-quota-semantics) retains an observed
 Codex record's previous assignment across unrelated appends in a running
 watch. The [private-pipe trial](ACCEPTANCE.md#codex-quota-rollout-evidence)
 exercises a switch and subsequent projections in separate processes.
-The AppKit fixture exercises shared Apply and replacement watch startup.
-Verify the actual child through the OS before exchanging the app-lifetime
-handoff. Repeat the append, rapid-switch and legacy cache write cases on that
-transport, including cached-only startup and stopped modes.
+The peer-verified socket and AppKit fixtures exercise shared Apply,
+replacement watch startup and stopped-mode readback. The CLI process fixture
+also covers rapid switches and a legacy cache write between appends.
 Establish account and workspace attribution independently before accepting a
 new passive sample into forecast history.
 

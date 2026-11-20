@@ -98,9 +98,16 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	if !details.HasText(a.text("sourceLocal")) || !details.HasText(windowName(reading.Usage.Windows[0])+" · 36%") {
 		t.Fatal("local account details lost source or usage")
 	}
-	fileTime := "ファイル更新 " + reading.Usage.ObservedAt.Local().Format("01/02 15:04")
-	if evidence, ok := details.Access(fileTime); !ok || !strings.Contains(evidence.Description, "取得時刻不明") {
-		t.Fatal("file time must be distinguished from an unknown reading time", evidence)
+	fileTime := "ファイル更新 " + reading.Usage.ObservedAt.Local().Format("01/02 15:04") + " · 取得時刻不明"
+	for i := 0; i < 25 && !list.Focused("codex / main"); i++ {
+		list.Key(0, ui.KeyTab)
+	}
+	if !list.Focused("codex / main") {
+		t.Fatal("keyboard could not reach the local account row")
+	}
+	list.Key(0, ui.KeyEnter)
+	if !list.HasText(fileTime) {
+		t.Fatal("keyboard-opened details did not show that the reading time is unknown")
 	}
 	writeTestPNG(t, os.Getenv("KAE_QUOTA_STATE_RENDERS"), "local-file-evidence-ja", details.Image())
 	for _, key := range []string{"quotaRowUnavailable", "responseTimeUnknown", "quotaObservationDetails"} {

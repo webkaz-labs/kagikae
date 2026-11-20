@@ -257,8 +257,8 @@ reads remain explicit.
 
 Show supported per-account provider outcomes alongside retained readings in the
 default mode. Label timestamps for local-file readings as file updates. In
-account details the time's tooltip and accessible description explain that the
-reading time is unknown. Keep overview
+account details, show that the reading time is unknown next to the file timestamp.
+Keep overview
 refresh and failure separate from per-account watch outcomes. Cache replay does
 not supply a numeric forecast.
 

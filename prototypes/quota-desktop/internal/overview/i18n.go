@@ -31,7 +31,7 @@ var messages = map[string][2]string{
 	"quotaFileUpdated":                   {"File updated", "ファイル更新"},
 	"quotaRowRefreshing":                 {"Refreshing overview", "概要を更新中"},
 	"quotaRowRefreshFailed":              {"Overview refresh failed", "概要の更新に失敗"},
-	"previousPeriodHint":                 {"Current capacity is unknown for the previous windows listed below. Open details for original observation and reset times.", "以下に示す過去の期間について、現在の残量は不明です。詳細で元の観測時刻とリセット日時を確認できます。"},
+	"previousPeriodHint":                 {"Current capacity is unknown for these previous windows. Open details for the recorded dates and reset times.", "過去の期間から現在の残量は判断できません。詳細で記録の日時とリセット日時を確認できます。"},
 	"overviewPending":                    {"Waiting for the first CLI reading…", "CLI の最初の記録を取得中です。"},
 	"previousOverview":                   {"Previous overview", "前回の概要"},
 	"previousReading":                    {"Previous", "前回の記録"},

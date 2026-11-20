@@ -245,6 +245,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 					}}})
 				}
 			}
+			a.Accounts[2].Usage.Source = "local"
 			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
 			for _, row := range a.Accounts {
 				node, ok := tt.Access(row.Tool + " / " + row.Name)
@@ -253,6 +254,9 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				}
 				if !strings.Contains(node.Description, a.text("previousPeriodHint")) || !strings.Contains(node.Description, "5h") || !strings.Contains(node.Description, "100%") || !strings.Contains(node.Description, "2026-11-15") {
 					t.Fatal("historical evidence missing from account accessibility help", node.Description)
+				}
+				if row.Usage.Source == "local" && (!strings.Contains(node.Description, a.text("quotaFileUpdated")) || strings.Contains(node.Description, "original observation") || strings.Contains(node.Description, "元の観測時刻")) {
+					t.Fatal("history implied a confirmed usage observation for a local file", node.Description)
 				}
 				t.Logf("%s row-height %.1f", row.key(), node.Bounds.H)
 			}

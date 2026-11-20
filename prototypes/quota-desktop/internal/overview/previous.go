@@ -158,10 +158,7 @@ func (a *App) readingEvidence(c *ui.Context, usage *Reading) {
 	}
 	text := a.text(source) + " · " + a.text("ageUnknown")
 	if !usage.ObservedAt.IsZero() {
-		text = a.text(source) + " · " + usage.ObservedAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
-		if usage.Source == "local" {
-			text = a.text(source) + " · " + a.quotaEvidenceTime(usage, "2006-01-02 15:04 MST (UTC-07:00)")
-		}
+		text = a.text(source) + " · " + a.quotaEvidenceTime(usage, "2006-01-02 15:04 MST (UTC-07:00)")
 	}
 	ui.Text(c, text).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
 }
@@ -184,11 +181,7 @@ func (a *App) previousDescription(row Account, now time.Time) string {
 		description += " · " + windowName(w) + ": " + a.previousWindowText(w)
 	}
 	if !row.Usage.ObservedAt.IsZero() {
-		if row.Usage.Source == "local" {
-			description += " · " + a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)")
-		} else {
-			description += " · " + a.text("observed") + ": " + row.Usage.ObservedAt.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")
-		}
+		description += " · " + a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)")
 	}
 	return description
 }

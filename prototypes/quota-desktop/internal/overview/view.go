@@ -461,22 +461,24 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 	ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1.5)).Background(t.Surface).Radius(t.Radius).Children(func() {
 		ui.Text(c, a.text("details")+": "+row.key()).Bold().FontSize(t.Rem(.85))
 		if row.Usage != nil && len(row.Usage.Windows) > 0 {
+			localFile := row.Usage.Source == "local"
 			source := "sourceCache"
-			if row.Usage.Source == "local" {
+			if localFile {
 				source = "sourceLocal"
 			}
 			age := a.text("ageUnknown")
 			instant := ""
 			if !row.Usage.ObservedAt.IsZero() {
 				local := row.Usage.ObservedAt.Local()
-				instant = local.Format("2006-01-02 15:04 MST (UTC-07:00)")
+				const fullTimeLayout = "2006-01-02 15:04 MST (UTC-07:00)"
 				layout := "01/02 15:04"
 				if len(past) > 0 {
-					layout = "2006-01-02 15:04 MST (UTC-07:00)"
+					layout = fullTimeLayout
+				} else {
+					instant = local.Format(fullTimeLayout)
 				}
-				if row.Usage.Source == "local" {
-					age = a.quotaEvidenceTime(row.Usage, layout)
-					instant = a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)") + " · " + a.text("ageUnknown")
+				if localFile {
+					age = a.quotaEvidenceTime(row.Usage, layout) + " · " + a.text("ageUnknown")
 				} else {
 					age = a.text("age") + ": " + duration(now.Sub(row.Usage.ObservedAt)) + " · " + local.Format(layout)
 				}
@@ -484,7 +486,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 				ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				ageLabel := ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				if instant != "" && (row.Usage.Source == "local" || len(past) == 0) {
+				if instant != "" {
 					ageLabel.Tooltip(instant).Description(instant)
 				}
 				if a.readingStale(*row, now) {

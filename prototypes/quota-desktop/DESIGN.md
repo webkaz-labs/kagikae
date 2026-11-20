@@ -357,7 +357,7 @@ before clear, clear failure, unsupported watch with manual reads, and Quit while
 results are pending. In-memory views and synthetic renders cannot establish
 those native lifecycle behaviors or live-provider forecast accuracy.
 
-## Explicit global shared switching
+## Explicit global account switching
 
 The switch interaction policy is recorded in [Approval — native switch interaction policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-switch-interaction-policy-2026-11-17).
 With `--kae-binary`, an explicit sibling Switch action on each eligible live
@@ -369,14 +369,22 @@ also refuses hyphen-leading account names, including `-`, `--`, `--config` and
 `--yes`, before invoking the switch command; the CLI argument grammar treats them
 as flags. The same
 eligibility governs the controls and execution, with a distinct unsupported-name
-label. Safety flags precede the validated tool/account positionals. Plans identify
-the tool, target account, global scope, shared mode and restart policy. Shared use
+label. Isolated mode also excludes `.` and `..`, which are not per-account path
+segments. Safety flags precede the validated tool/account positionals. Plans identify
+the tool, target account, global scope, selected mode and applicable restart policy. Shared use
 replaces real-home credentials and removes that tool's global isolation setting;
 directory bindings stay unchanged and running sessions may retain another account.
 The operation runs from the selected CLI binary's directory with its existing
 environment, not from the inspected project. The native module delegates to the
 CLI without reading or writing credential stores itself; the CLI owns validation,
 preservation, locks and writes.
+
+Isolated use selects the account's private home and regenerates the global mise
+fragment. Use the new selection from the next prompt with mise active and a
+new client process. Existing directory selections and running sessions stay in
+place. The isolated plan exposes the home and fragment in its details. Its
+successful execution report establishes the reported setup, and inventory
+readback supplies recorded state when available.
 
 The row's switch action uses a quiet circular opposed-arrow mark, visible without
 hover, with a localized Switch caption in the provider heading. Its accessible
@@ -387,7 +395,11 @@ and a quiet, focusable plan-details disclosure; Apply remains the explicit prima
 action. Compare narrow layouts, large text, contrast and focus before adoption
 under [the native management sequence](../../docs/ROADMAP.md#native-management-sequence).
 
-Leave-running is the default (`--no-restart`). The explicit managed-restart choice
+The review defaults to shared mode and shows an environment selector above its
+effects. A mode change cancels the previous plan, clears any restart choice, and
+requires an explicit new preview. The same selected mode is part of the operation
+identity through preview, Apply, and the result. Leave-running is the default
+(`--no-restart`). The explicit managed-restart choice
 uses `--yes` instead: it allows the CLI's managed codex daemon restart and, where
 applicable, ChatGPT quit/relaunch, which can interrupt work. The UI does not launch
 or restart clients independently. Offer this choice only for Codex. Claude shows
@@ -413,7 +425,8 @@ Leave-running stays the default.
 The first dedicated Switch action may obtain its preview immediately; a separate
 Apply always requires a successful matching preview. A restart-policy change
 invalidates the plan, and any replacement preview follows an explicit operation
-action. It never applies automatically. Full plan details remain reachable without
+action. It never applies automatically. Isolated uses the same preview/Apply
+structure with `-i` and always uses `--no-restart`. Full plan details remain reachable without
 requiring another management-window journey for the default switch.
 In Account, a matching preview keeps the credential and isolation impact,
 restart effects and resident observations visible. The confirmation repeats the

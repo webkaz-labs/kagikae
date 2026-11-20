@@ -344,11 +344,11 @@ Read requests are bounded to 20 seconds and 1 MiB per report. Successful groups
 remain visible when another is unavailable; partial warnings and retained results
 are marked with their source/context/time. Raw diagnostics are not displayed or
 saved. Changing account/project or closing a view cannot relabel a late result as
-another context. Settings values, subagent definitions, isolated switching,
+another context. Settings values, subagent definitions,
 binding changes, history charts and ACP connections are outside
 this prototype.
 
-### Explicit global shared switch
+### Explicit global account switch
 
 After a valid CLI inventory arrives, choose Switch beside the target Claude or
 Codex row. That explicit action gets the plan and opens its review in the same
@@ -369,11 +369,12 @@ target and invalidates its preview. It does not fetch data or apply a switch.
 Recorded global selection remains separate. This native slice also refuses account
 names starting with `-` (including `-`, `--`, `--config` and `--yes`) before any
 switch request, even when present in the inventory, and labels them unavailable for
-switching. The switch section identifies the tool,
-account, global scope and shared mode. It replaces real-home credentials and
-removes that tool's global isolation setting; it does not change directory
-bindings or guarantee that existing sessions adopt the account. The native module
-runs the CLI rather than implementing a new credential-store reader or writer.
+switching. The switch section identifies the tool, account, global scope and
+selected environment. Shared replaces real-home credentials and removes that
+tool's global isolation setting. Isolated configures an account-specific home for
+the next prompt in a mise-enabled terminal and new tool launches. Directory
+bindings stay in place, and running sessions can keep their original account.
+The CLI owns the credential-store work in both modes.
 
 Leave clients running is the default. Safety flags precede the validated target.
 Preview uses the fixed
@@ -383,8 +384,10 @@ is available for Codex and replaces `--no-restart` with `--yes`: this allows the
 restart and, where applicable, ChatGPT quit/relaunch, potentially interrupting work.
 Claude shows that CLI-managed restart does not apply and always uses
 `--no-restart`; a prior Codex choice does not carry into its operation.
-It is not a generic confirmation flag. Target or policy changes require another
-preview. A preview is advisory, not a reservation or a complete-preflight guarantee.
+For isolated, select the environment in the review and preview again. The command
+uses `-i` and `--no-restart`; `.` and `..` are unavailable as isolated account names.
+Target, environment, and restart policy changes require another preview. A preview
+is advisory, not a reservation or a complete-preflight guarantee.
 
 Apply pauses the app-owned watch, waits for child exit, then invokes the CLI.
 The saved collection preference stays unchanged. Reads, source changes, collection

@@ -137,11 +137,11 @@ Management/session connections remain manual and the stopped collection
 preference remains unchanged.
 
 The [prototype README](../prototypes/quota-desktop/README.md) owns account, binding
-and place views, resident collection and explicit global/shared switching.
-Switch plans show target, scope, effects and a per-operation restart choice before
-execution. Global isolated switching needs
-its own mode projection; directory pin changes need a machine-readable
-plan/result contract before native mutation integration.
+and place views, resident collection and explicit global switching. Switch plans
+show target, scope, effects and applicable restart choices before execution.
+Verify the native isolated mode selector and its preview/Apply/readback sequence
+with inert data. Directory pin changes need a machine-readable plan/result
+contract before native mutation integration.
 
 Usage history feeds the CLI forecast after a new response verifies a recent,
 same-generation and same-reset history chain; agent activity remains a separate

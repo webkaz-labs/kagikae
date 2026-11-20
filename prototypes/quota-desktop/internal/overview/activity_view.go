@@ -455,7 +455,7 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 	}
 	ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.9))
 	verifiedChild := selection.Session.Ref.Source == "claude_saved" && selection.Session.Parent != nil
-	if len(row.Events) > 0 && (verifiedChild || row.Result != nil && row.Result.DelegationRequestID != "") {
+	if verifiedChild || row.Result != nil && row.Result.DelegationRequestID != "" {
 		sharedObservation := !slices.ContainsFunc(row.Events, func(event activity.Event) bool {
 			return !event.ObservedAt.Equal(row.ObservedAt)
 		})

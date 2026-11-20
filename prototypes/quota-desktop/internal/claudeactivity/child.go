@@ -13,6 +13,9 @@ func (s transcriptSelection) classify(r savedRecord) (eligible, bound, conflict 
 		return false, false, true
 	}
 	if s.childID == "" {
+		if s.childClaim != nil && len(r.AgentID) != 0 {
+			return false, false, false
+		}
 		eligible = r.isParentMessage() && strings.EqualFold(savedString(r.SessionID), s.sessionID) &&
 			(len(r.SessionIDCopy) == 0 || strings.EqualFold(savedString(r.SessionIDCopy), s.sessionID))
 		return eligible, s.requireBinding && r.verifies(s.sessionID, s.cwd), false
@@ -30,6 +33,22 @@ func (s transcriptSelection) classify(r savedRecord) (eligible, bound, conflict 
 	return bound, bound, !bound
 }
 
+type directChildClaim struct {
+	agentID, toolID string
+	ambiguous       bool
+}
+
+func (c *directChildClaim) add(toolID string) {
+	if toolID == "" {
+		c.ambiguous = true
+		return
+	}
+	if c.toolID == "" {
+		c.toolID = toolID
+	}
+	c.ambiguous = c.ambiguous || c.toolID != toolID
+}
+
 // ProjectDirectChild projects a pair of complete, caller-supplied fixture
 // transcripts. It requires a unique parent-side launch for the selected child.
 // A missing launch yields an empty batch. An established launch with
@@ -38,26 +57,20 @@ func ProjectDirectChild(parentInput, childInput, sessionID, launchCWD, childID s
 	if !toolID.MatchString(childID) {
 		return activity.Batch{}, errSelection
 	}
-	selection := transcriptSelection{sessionID: sessionID, cwd: launchCWD}
+	claim := directChildClaim{agentID: childID}
+	selection := transcriptSelection{sessionID: sessionID, cwd: launchCWD, childClaim: &claim}
 	parent, err := projectSelected(parentInput, selection, observedAt)
-	if err != nil || parent.calls == nil || len(parent.calls.order) == activity.MaxEvents-1 {
+	if err != nil || parent.calls == nil || claim.ambiguous {
 		return activity.Batch{}, err
 	}
-	var launch string
-	for _, obs := range parent.calls.order {
-		if obs.delegatedAgent != childID || !obs.matchesRequest() || !parent.calls.recordedDelegation(obs) {
-			continue
-		}
-		if launch != "" || !obs.bound || !obs.call.use.bound {
-			return activity.Batch{}, nil
-		}
-		launch = obs.call.use.event.ID
-	}
-	if launch == "" {
+	call := parent.calls.byID[claim.toolID]
+	if call == nil || call.response == nil || !call.response.matchesRequest() ||
+		!parent.calls.recordedDelegation(call.response) || !call.response.bound || !call.use.bound {
 		return activity.Batch{}, nil
 	}
 
-	selection.childID = childID
+	launch := call.use.event.ID
+	selection.childID, selection.childClaim = childID, nil
 	child, err := projectSelected(childInput, selection, observedAt)
 	if err != nil {
 		return activity.Batch{}, err

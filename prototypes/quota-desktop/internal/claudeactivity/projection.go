@@ -50,6 +50,7 @@ func ProjectSelected(input, sessionID, launchCWD string, observedAt time.Time) (
 type transcriptSelection struct {
 	sessionID, cwd, childID string
 	requireBinding          bool
+	childClaim              *directChildClaim
 }
 
 type inspectedTranscript struct {
@@ -93,7 +94,7 @@ func project(input io.Reader, selection transcriptSelection, observedAt time.Tim
 	}
 	unavailable := inspectedTranscript{batch: batch}
 	reader := bufio.NewReaderSize(io.LimitReader(input, MaxBytes), MaxLineBytes+1)
-	calls := callIndex{byID: make(map[string]*toolCall), turns: make(map[turnKey]string)}
+	calls := callIndex{byID: make(map[string]*toolCall), turns: make(map[turnKey]string), childClaim: selection.childClaim}
 	inLongLine := false
 	verified, projected := false, false
 	for line := 1; line <= MaxLines; {
@@ -144,10 +145,11 @@ func project(input io.Reader, selection transcriptSelection, observedAt time.Tim
 }
 
 type callIndex struct {
-	byID    map[string]*toolCall
-	order   []*observation
-	turns   map[turnKey]string
-	shadows map[string]struct{}
+	byID       map[string]*toolCall
+	order      []*observation
+	turns      map[turnKey]string
+	shadows    map[string]struct{}
+	childClaim *directChildClaim
 }
 
 type turnKey struct {
@@ -179,16 +181,15 @@ type toolCall struct {
 }
 
 type observation struct {
-	fingerprint    [sha256.Size]byte
-	block          int
-	position       int
-	conflict       bool
-	event          activity.Event
-	call           *toolCall
-	toolID         string
-	result         resultKind
-	bound          bool
-	delegatedAgent string
+	fingerprint [sha256.Size]byte
+	block       int
+	position    int
+	conflict    bool
+	event       activity.Event
+	call        *toolCall
+	toolID      string
+	result      resultKind
+	bound       bool
 }
 
 func (c *callIndex) add(id string, isUse bool, obs observation) {

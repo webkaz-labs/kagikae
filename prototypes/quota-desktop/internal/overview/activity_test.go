@@ -93,6 +93,15 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 		tt.HasText("parent_id: "+demoClaudeSessionID) || tt.HasText("agentId: "+claudeSavedChildID) {
 		t.Fatal("the projected child detail did not retain the verified parent and its own activity")
 	}
+	if err := tt.Click("戻る"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(activityAccessibleName(t, tt, "観測の欠落")); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("観測の欠落") || !tt.HasText("Claude の保存履歴") || tt.HasText("parent_id: "+demoClaudeSessionID) {
+		t.Fatal("child coverage detail exposed internal fields instead of its source")
+	}
 }
 
 func TestClaudeSavedTimelineDistinguishesLaunchFromOutcome(t *testing.T) {

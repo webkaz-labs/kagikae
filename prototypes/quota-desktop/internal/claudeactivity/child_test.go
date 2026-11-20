@@ -34,7 +34,12 @@ func TestProjectDirectChild(t *testing.T) {
 	for i := 0; i < activity.MaxEvents-3; i++ {
 		crowded.WriteString(fixtureRecord("assistant", sessionMain, "", fixtureUse(fmt.Sprintf("toolu_filler_%d", i), "Read", "{}")))
 	}
+	full := bind(crowded.String())
 	crowded.WriteString(launch("toolu_other"))
+	disputed := bind(launch("toolu_other") + fixtureRecord("assistant", sessionMain, "", fixtureUse("toolu_other", "Read", "{}")))
+	foreignActor := strings.ReplaceAll(parent, `"sessionId":`, `"agentId":"another","sessionId":`)
+	secondReply := fixtureRecord("user", sessionMain, `,"toolUseResult":{"status":"async_launched","agentId":"`+childFixtureID+`"}`, fixtureResult("toolu_other", ""))
+	disputedReply := bind(strings.ReplaceAll(launch("toolu_other"), childFixtureID, "another") + secondReply)
 	cases := []struct {
 		name, parent, child string
 		linked, projected   bool
@@ -43,6 +48,10 @@ func TestProjectDirectChild(t *testing.T) {
 		{"missing launch", bind(fixtureRecord("assistant", sessionMain, "", fixtureUse("toolu_parent", "Agent", "{}"))), read + reply, false, false},
 		{"parent request missing working directory", strings.Replace(parent, `"cwd":"`+cwdMain+`",`, "", 1), read + reply, false, false},
 		{"duplicate launch", parent + bind(launch("toolu_other")), read + reply, false, false},
+		{"disputed second launch request", parent + disputed, read + reply, false, false},
+		{"disputed second launch response", parent + disputedReply, read + reply, false, false},
+		{"launch attributed to another agent", foreignActor, read + reply, false, false},
+		{"unique launch at display limit", full, read + reply, true, true},
 		{"launch after display limit", bind(crowded.String()), read + reply, false, false},
 		{"foreign child ID", parent, read + strings.ReplaceAll(reply, childFixtureID, "another"), true, false},
 		{"foreign parent UUID", parent, read + strings.ReplaceAll(reply, sessionMain, sessionSide), true, false},

@@ -127,7 +127,7 @@ func (r savedRecord) toolBlocks() (toolBlocks, bool) {
 		// The sibling envelope has no per-block ID.
 		tools.siblingResult, tools.delegatedAgent = envelopeResult(r.ToolUseResult)
 		if tools.siblingResult != resultRecorded && (resultBlocks != 1 || malformedBlocks) {
-			tools.siblingResult, tools.delegatedAgent = resultUncertain, ""
+			tools.siblingResult = resultUncertain
 		}
 	}
 	return tools, true
@@ -164,6 +164,11 @@ func (r savedRecord) malformedToolID(raw jsontext.Value) string {
 
 func (c *callIndex) consume(record savedRecord, raw []byte, cwd, recordRef string, observedAt time.Time, bound bool) bool {
 	if record.Message.Content.Kind() != jsontext.KindBeginArray {
+		if record.Type == "user" && c.childClaim != nil {
+			if _, agent := envelopeResult(record.ToolUseResult); agent == c.childClaim.agentID {
+				c.childClaim.add("")
+			}
+		}
 		return record.Type == "user" && record.Message.Content.Kind() == jsontext.KindString
 	}
 	tools, ok := record.toolBlocks()
@@ -175,6 +180,13 @@ func (c *callIndex) consume(record savedRecord, raw []byte, cwd, recordRef strin
 }
 
 func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlocks, cwd, recordRef string, observedAt time.Time, bound bool) {
+	if c.childClaim != nil && tools.delegatedAgent == c.childClaim.agentID {
+		if tools.siblingResult == resultDelegationLaunched && len(tools.entries) == 1 {
+			c.childClaim.add(tools.entries[0].id)
+		} else {
+			c.childClaim.add("")
+		}
+	}
 	if len(tools.shadowIDs) != 0 && c.shadows == nil {
 		c.shadows = make(map[string]struct{})
 	}
@@ -206,7 +218,6 @@ func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlock
 				obs.result = resultUncertain
 			default:
 				obs.result = tools.siblingResult
-				obs.delegatedAgent = tools.delegatedAgent
 			}
 		}
 		c.add(block.id, block.use, obs)

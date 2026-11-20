@@ -589,6 +589,13 @@ five-hour and weekly readings stayed on the outgoing account row. Each
 window closed. The CLI and native process tests cover the direct-child
 socket and legacy fallback. Physical pointer input was outside this trial.
 
+AppKit overlays on `c14f64d` repeated the synthetic shared Apply in Japanese.
+The result action offered a selection check while the local-only watch was
+running and included saved authentication for the standard watch. Both runs
+returned to the account list and closed. A separate tester check
+covered the narrow result layout and keyboard activation in Japanese
+and English, including the accessible resident report description.
+
 ### Local activity-model and material trials
 
 On macOS 27.2.1 with the installed Swift 6.4.2 toolchain, an isolated Foundation

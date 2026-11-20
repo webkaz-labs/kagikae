@@ -249,6 +249,8 @@ interaction, collector, model-service and long-running costs remain unmeasured
 in this comparison. A single visible-window sample cannot establish a memory
 improvement from the upgrade.
 
+### MyGo v0.10.0 tray resource comparison (2026-11-21)
+
 On 2026-11-21, the same resource fixture compared `54137fe` with `0b270e0` on
 the same Mac. Both used the identical MyGo v0.10.0 module and Go 1.27.4. Each
 revision ran three times with the tray panel unopened, no CLI child, and an
@@ -373,12 +375,13 @@ does not establish icon visibility or successful live-provider readings. No
 real-account switch preview or Apply was performed.
 
 On 2026-11-21, two instrumented `54137fe` launches used a synthetic CLI child
-in separate temporary homes. The normal window applied the initial 30% sample.
+in separate temporary homes. The model in normal-window mode applied the
+initial 30% sample. Its overview accessibility tree still showed the startup state.
 The tray case opened the overview, opened Management, hid the overview and
 applied a new 45% sample. It used the app's show path to reopen the overview.
 AppKit reported both overview windows occluded, including after a normal-window
-focus request and after tray reopen. The in-process AX tree did not publish the
-new values during the occluded wait. Both fixtures exited. The tray check
+focus request and after tray reopen. Both checks timed out waiting for updated
+accessibility values while occluded. Both app processes exited. The tray check
 establishes collection and model update while the panel was hidden. First paint
 and passive refresh of an unoccluded panel remain open.
 

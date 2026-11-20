@@ -771,6 +771,15 @@ confinement, freshness and authentication remain unverified. The
 [Claude existing-session observation candidate](ROADMAP.md#claude-existing-session-observation-candidate)
 still requires isolated side-effect and coverage checks before live activation.
 
+On 2026-11-21, Claude Code 2.1.323
+(`5432918d904a9b6afef7bb79d20df24d76052eabc1f41bceb84091d21f8889a7`)
+repeated the empty-root behavior with disposable HOME, XDG and working-directory
+inputs. `claude agents --json` returned an empty array from each fresh
+`CLAUDE_CONFIG_DIR` and created `.claude.json` and a backup inside that root.
+A repeat against the first root left the scanned tree unchanged. This comparison
+measures empty-root writes only. Running-session coverage, existing-supervisor
+effects and OS-enforced confinement remain unverified by it.
+
 A separate confinement-helper controls preflight used helper SHA-256
 `cf255a440a113509ff59a0b5dddce7fd70ef8bd40288eb5f585bb6872086d98b`
 and stopped with helper SIGABRT

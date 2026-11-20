@@ -66,7 +66,7 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 		}
 		if record.isParentMessage() && record.Message.Content.Kind() == jsontext.KindBeginArray {
 			tools, ok := record.toolBlocks()
-			if ok && len(tools.entries) > 0 {
+			if ok && len(tools.entries)+len(tools.shadowIDs) > 0 {
 				records = append(records, recentRecord{offset, line, record, tools, record.verifies(sessionID, launchCWD)})
 			}
 		}
@@ -95,17 +95,24 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 		}
 	}
 	for i, candidate := range records {
+		for _, id := range candidate.tools.shadowIDs {
+			calls.blockCompletion(id)
+		}
 		if i >= first && candidate.bound {
 			continue
 		}
 		for _, block := range candidate.tools.entries {
-			if call := calls.byID[block.id]; call != nil && call.response != nil {
-				call.response.conflict = true
-			}
+			calls.blockCompletion(block.id)
 		}
 	}
 	if events := calls.events(); len(events) > 0 {
 		batch.Availability, batch.Events = activity.Partial, events
 	}
 	return batch, nil
+}
+
+func (c *callIndex) blockCompletion(id string) {
+	if call := c.byID[id]; call != nil && call.response != nil {
+		call.response.conflict = true
+	}
 }

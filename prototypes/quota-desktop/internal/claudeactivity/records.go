@@ -88,6 +88,7 @@ type toolBlock struct {
 
 type toolBlocks struct {
 	entries       []toolBlock
+	shadowIDs     []string
 	siblingResult resultKind
 }
 
@@ -102,17 +103,23 @@ func (r savedRecord) toolBlocks() (toolBlocks, bool) {
 		var block contentBlock
 		if raw.Kind() != jsontext.KindBeginObject || json.Unmarshal(raw, &block) != nil {
 			malformedBlocks = true
+			if id := r.malformedToolID(raw); id != "" {
+				tools.shadowIDs = append(tools.shadowIDs, id)
+			}
 			continue
 		}
 		if block.Type == "tool_result" {
 			resultBlocks++
 		}
-		switch {
-		case r.Type == "assistant" && block.Type == "tool_use" && toolID.MatchString(block.ID) && block.Name != "" && block.Input.Kind() == jsontext.KindBeginObject:
-			tools.entries = append(tools.entries, toolBlock{contentBlock: block, index: i, id: block.ID, use: true})
-		case r.Type == "user" && block.Type == "tool_result" && toolID.MatchString(block.ToolUseID):
-			tools.entries = append(tools.entries, toolBlock{contentBlock: block, index: i, id: block.ToolUseID})
+		id, use := r.referencedTool(block.Type, block.ID, block.ToolUseID)
+		if id == "" {
+			continue
 		}
+		if use && (block.Name == "" || block.Input.Kind() != jsontext.KindBeginObject) {
+			tools.shadowIDs = append(tools.shadowIDs, id)
+			continue
+		}
+		tools.entries = append(tools.entries, toolBlock{contentBlock: block, index: i, id: id, use: use})
 	}
 	if r.Type == "user" {
 		// The sibling envelope has no per-block ID.
@@ -122,6 +129,35 @@ func (r savedRecord) toolBlocks() (toolBlocks, bool) {
 		}
 	}
 	return tools, true
+}
+
+func (r savedRecord) referencedTool(blockType, useID, responseID string) (string, bool) {
+	switch {
+	case r.Type == "assistant" && blockType == "tool_use" && toolID.MatchString(useID):
+		return useID, true
+	case r.Type == "user" && blockType == "tool_result" && toolID.MatchString(responseID):
+		return responseID, false
+	default:
+		return "", false
+	}
+}
+
+// A non-projectable block can still make a recent pairing ambiguous. Read its
+// identity independently of fields such as input, result content or tool name.
+func (r savedRecord) malformedToolID(raw jsontext.Value) string {
+	if raw.Kind() != jsontext.KindBeginObject {
+		return ""
+	}
+	var reference struct {
+		Type      jsontext.Value `json:"type"`
+		ID        jsontext.Value `json:"id"`
+		ToolUseID jsontext.Value `json:"tool_use_id"`
+	}
+	if json.Unmarshal(raw, &reference) != nil {
+		return ""
+	}
+	id, _ := r.referencedTool(savedString(reference.Type), savedString(reference.ID), savedString(reference.ToolUseID))
+	return id
 }
 
 func (c *callIndex) consume(record savedRecord, raw []byte, selectedID, cwd, recordRef string, observedAt time.Time) bool {

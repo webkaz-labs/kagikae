@@ -63,6 +63,8 @@ func TestProjectRecentIndependentEvidence(t *testing.T) {
 	wrongCWD := fixtureRecord("user", sessionMain, `,"cwd":"/fictional/main-app"`, fixtureResult("toolu_main", ""))
 	missingCWD := fixtureRecord("user", sessionMain, "", fixtureResult("toolu_main", ""))
 	missingUUID := strings.Replace(result, fmt.Sprintf(`,"sessionId":%q`, sessionMain), "", 1)
+	malformedUse := fixtureRecord("assistant", sessionMain, atLaunch, fixtureUse("toolu_main", "Edit", "null"))
+	malformedResult := fixtureRecord("user", sessionMain, atLaunch, fixtureResult("toolu_main", `,"name":42,"is_error":true`))
 	for _, tc := range []struct {
 		name, body string
 		events     int
@@ -72,6 +74,9 @@ func TestProjectRecentIndependentEvidence(t *testing.T) {
 		{"missing full identity", use + missingUUID, 1},
 		{"unbound earlier response", missingCWD + use + result, 1},
 		{"unbound later response", use + result + missingCWD, 1},
+		{"malformed earlier request with the same ID", malformedUse + use + result, 1},
+		{"malformed earlier response with the same ID", malformedResult + use + result, 1},
+		{"malformed block with a different ID", strings.Replace(malformedUse, "toolu_main", "toolu_side", 1) + use + result, 2},
 		{"wrong launch directory", use + result + wrongCWD, 0},
 		{"foreign full identity", use + result + strings.Replace(result, sessionMain, sessionSide, 1), 0},
 		{"conflicting identity copy", use + result + strings.Replace(result, atLaunch, atLaunch+fmt.Sprintf(`,"session_id":%q`, sessionSide), 1), 0},

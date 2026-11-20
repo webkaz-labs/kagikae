@@ -51,21 +51,23 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 	}
 	defer file.Close()
 
+	var batch activity.Batch
 	if before.Size > MaxBytes {
 		if !allowRecent {
 			return unavailable, nil
 		}
-		batch, err := ProjectRecent(file, before.Size, selection.SessionID, selection.LaunchCWD, observedAt)
-		if err != nil || !transcriptUnchanged(file, path, before) {
+		batch, err = ProjectRecent(file, before.Size, selection.SessionID, selection.LaunchCWD, observedAt)
+	} else {
+		data, readErr := io.ReadAll(io.LimitReader(file, MaxBytes+1))
+		if readErr != nil || int64(len(data)) != before.Size {
 			return unavailable, nil
 		}
-		return batch, nil
+		batch, err = ProjectSelected(string(data), selection.SessionID, selection.LaunchCWD, observedAt)
 	}
-	data, err := io.ReadAll(io.LimitReader(file, MaxBytes+1))
-	if err != nil || int64(len(data)) != before.Size || !transcriptUnchanged(file, path, before) {
+	if err != nil || !transcriptUnchanged(file, path, before) {
 		return unavailable, nil
 	}
-	return ProjectSelected(string(data), selection.SessionID, selection.LaunchCWD, observedAt)
+	return batch, nil
 }
 
 func stampTranscript(file *os.File) (ownedfile.Stamp, bool) {

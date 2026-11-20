@@ -226,10 +226,13 @@ the usage and reset match. Verify the writer's operations before treating
 snapshot agreement as an append-only guarantee.
 The [watch display contract](CLI.md#kae-quota-semantics) retains an observed
 Codex record's previous assignment across unrelated appends in a running
-watch. Verify attribution after native Apply restarts the watch, including an
-append between the switch's outgoing cache write and the next watch's first
-read. Establish account and workspace attribution independently before
-accepting a new passive sample into forecast history.
+watch. The [private-pipe trial](ACCEPTANCE.md#codex-quota-rollout-evidence)
+exercises a switch and subsequent projections in separate processes.
+Integrate the app-lifetime handoff through native Apply, replacement watch
+startup and cached-only startup and stopped modes. Include an append between
+switch and first read, rapid switches, and subsequent legacy cache writes.
+Establish account and workspace attribution independently before accepting a
+new passive sample into forecast history.
 
 Saved-credential expiry visibility during collection follows the existing offline
 classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently

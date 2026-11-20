@@ -547,6 +547,25 @@ the shared reading after that append. The isolated-home control kept the
 display on its path owner. All fixture forecasts were empty, and the cache and
 history remained byte-for-byte unchanged.
 
+On 2026-11-21, an overlay on `f0c146e` exercised the CLI's shared-switch
+handler with synthetic Codex accounts and a fresh collector. The unchanged-file
+control kept the old account's local reading. An unrelated append between
+switch and first snapshot replayed the old account's cache and also placed
+the local reading on the incoming account.
+
+A disposable Darwin candidate on the same revision passed a bounded record
+match from the successful switch through inherited anonymous pipes. It used
+separate processes for the switch, default watch projection, local-only
+projection and cached-only projection. With an unrelated append and a later
+legacy cache write, the same reading stayed on its original account across
+two rapid switches. An unsuccessful switch returned no handoff. Identical
+quota bytes at a new line position and a same-path replacement file at the
+original modification time followed the new active account. A separate pipe
+probe timed out an unanswered read, rejected a regular file and verified that
+a subsequent exec did not inherit the descriptor. These are isolated transport
+and projection results. The application runner and native Apply integration
+remain open.
+
 ### Local activity-model and material trials
 
 On macOS 27.2.1 with the installed Swift 6.4.2 toolchain, an isolated Foundation

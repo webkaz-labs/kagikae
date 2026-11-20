@@ -78,7 +78,7 @@ func project(input io.Reader, sessionID, cwd string, observedAt time.Time, requi
 	calls := callIndex{byID: make(map[string]*toolCall), turns: make(map[turnKey]string)}
 	inLongLine := false
 	verified, projected := false, false
-	for line := 1; line <= MaxLines && (requireBinding || len(calls.order) < activity.MaxEvents-1); {
+	for line := 1; line <= MaxLines; {
 		raw, err := reader.ReadSlice('\n')
 		if err == io.EOF {
 			break
@@ -101,7 +101,7 @@ func project(input io.Reader, sessionID, cwd string, observedAt time.Time, requi
 				}
 				verified = verified || record.verifies(sessionID, cwd)
 			}
-			if err == nil && len(calls.order) < activity.MaxEvents-1 && calls.consume(record, raw, batch.Session.Ref.ID, cwd, fmt.Sprintf("claude-%d", line), batch.ObservedAt) {
+			if err == nil && calls.consume(record, raw, batch.Session.Ref.ID, cwd, fmt.Sprintf("claude-%d", line), batch.ObservedAt) {
 				projected = true
 			}
 		}
@@ -164,6 +164,9 @@ type observation struct {
 func (c *callIndex) add(id string, isUse bool, obs observation) {
 	call := c.byID[id]
 	if call == nil {
+		if len(c.order) >= activity.MaxEvents-1 {
+			return
+		}
 		call = &toolCall{}
 		c.byID[id] = call
 	}
@@ -175,6 +178,10 @@ func (c *callIndex) add(id string, isUse bool, obs observation) {
 		// A replay of the same record and block is harmless. A different
 		// occurrence with the same tool ID leaves the pairing ambiguous.
 		previous.conflict = previous.conflict || previous.fingerprint != obs.fingerprint || previous.block != obs.block
+		return
+	}
+	// Validate replays of retained observations even when the display is full.
+	if len(c.order) >= activity.MaxEvents-1 {
 		return
 	}
 	obs.call, obs.toolID, obs.position = call, id, len(c.order)

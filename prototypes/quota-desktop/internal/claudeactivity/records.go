@@ -191,8 +191,8 @@ func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlock
 		occurredAt = &stamp
 	}
 	for _, block := range tools.entries {
-		if len(c.order) >= activity.MaxEvents-1 {
-			break
+		if len(c.order) >= activity.MaxEvents-1 && c.byID[block.id] == nil {
+			continue
 		}
 		event := activity.Event{ID: recordRef + "-" + strconv.Itoa(block.index), ObservedAt: observedAt, OccurredAt: occurredAt}
 		obs := observation{fingerprint: fingerprint, block: block.index, event: event}

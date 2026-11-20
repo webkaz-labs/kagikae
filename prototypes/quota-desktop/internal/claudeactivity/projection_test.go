@@ -209,6 +209,49 @@ func TestProjectRecognizesRecordedDelegationLaunch(t *testing.T) {
 	}
 }
 
+func TestProjectSelectedChecksDelegationReplaysAfterDisplayBudget(t *testing.T) {
+	t.Parallel()
+	request := fixtureRecord("assistant", sessionMain, "", fixtureUse("toolu_child", "Agent", "{}"))
+	launch := fixtureRecord("user", sessionMain, `,"toolUseResult":{"status":"async_launched","agentId":"a123fixture"}`, fixtureResult("toolu_child", ""))
+	var prefix strings.Builder
+	prefix.WriteString(request + launch)
+	for i := 0; i < activity.MaxEvents-3; i++ {
+		prefix.WriteString(fixtureRecord("assistant", sessionMain, "", fixtureUse(fmt.Sprintf("toolu_filler_%d", i), "Read", "{}")))
+	}
+	for _, tc := range []struct {
+		name  string
+		extra string
+		want  bool
+	}{
+		{"exact replay", launch, true},
+		{"contradictory result", fixtureRecord("user", sessionMain, "", fixtureResult("toolu_child", `,"is_error":true`)), false},
+		{"malformed request", fixtureRecord("assistant", sessionMain, "", fixtureUse("toolu_child", "Agent", "null")), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := strings.ReplaceAll(prefix.String()+tc.extra, `"message":`, `"cwd":"`+cwdMain+`","message":`)
+			for _, project := range []struct {
+				name string
+				run  func() (activity.Batch, error)
+			}{
+				{"selected", func() (activity.Batch, error) { return ProjectSelected(input, sessionMain, cwdMain, observedAt) }},
+				{"supplied", func() (activity.Batch, error) {
+					return Project(strings.NewReader(input), sessionMain, cwdMain, observedAt)
+				}},
+			} {
+				t.Run(project.name, func(t *testing.T) {
+					batch, err := project.run()
+					launched := slices.ContainsFunc(batch.Events, func(event activity.Event) bool {
+						return event.Result != nil && event.Result.DelegationLaunched
+					})
+					if err != nil || launched != tc.want || len(batch.Events) >= activity.MaxEvents {
+						t.Fatalf("launch = %t, want %t; events = %d; err = %v", launched, tc.want, len(batch.Events), err)
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestProjectUsesOpaqueTurnIdentity(t *testing.T) {
 	t.Parallel()
 	first := fixtureRecord("assistant", sessionMain, `,"requestId":"SYNTHETIC_PRIVATE_TEXT"`, fixtureUse("toolu_a", "Read", "{}"))

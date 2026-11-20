@@ -24,11 +24,23 @@ func TestNeutralToolRecordsCannotClaimActionSemantics(t *testing.T) {
 			if (err == nil) != (kind == ToolResponse) {
 				t.Fatalf("unexpected tool error acceptance: %v", err)
 			}
+			launch := event
+			launch.Label, launch.Result = "coordination", &Result{DelegationLaunched: true}
+			_, err = Project(fixtureBatch().Session.Ref, fixtureBatch(launch))
+			if (err == nil) != (kind == ToolResponse) {
+				t.Fatalf("unexpected delegation launch acceptance: %v", err)
+			}
 			for _, change := range []func(*Event){
 				func(e *Event) { e.Operation = Command }, func(e *Event) { e.Phase = Finished },
 				func(e *Event) { zero := 0; e.Result = &Result{ExitCode: &zero} },
 				func(e *Event) { e.ActorRef = "main" }, func(e *Event) { e.TurnID = "main" },
 				func(e *Event) { e.ActionID = "main" }, func(e *Event) { e.Label = "raw tool name" },
+				func(e *Event) { e.Result = &Result{DelegationLaunched: true} },
+				func(e *Event) { e.Label, e.Result = "coordination", &Result{DelegationLaunched: true, ToolError: true} },
+				func(e *Event) {
+					zero := 0
+					e.Label, e.Result = "coordination", &Result{DelegationLaunched: true, ExitCode: &zero}
+				},
 			} {
 				invalid := event
 				change(&invalid)

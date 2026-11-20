@@ -174,7 +174,7 @@ esac
 			if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			collector, err := NewCollector(binary, runner.StartOverviewWatch, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+			collector, err := NewCollector(binary, (*runner.QuotaHandoff)(nil).StartOverviewWatch, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 				t.Error("collector started an unrelated command")
 				return runner.ReadResult{}, errRead
 			})

@@ -47,27 +47,27 @@ type (
 )
 
 func StartWatch(binary string) (WatchProcess, error) {
-	return startWatch(binary, false, "quota", "watch", "--json")
+	return (*QuotaHandoff)(nil).startWatch(binary, false, "quota", "watch", "--json")
 }
 
 // StartOverviewWatch requests the saved projection over the owned normal watch.
-func StartOverviewWatch(binary string) (WatchProcess, error) {
-	return startWatch(binary, true, "quota", "watch", "--include-local-usage", "--json", "--refresh-stdin")
+func (h *QuotaHandoff) StartOverviewWatch(binary string) (WatchProcess, error) {
+	return h.startWatch(binary, true, "quota", "watch", "--include-local-usage", "--json", "--refresh-stdin")
 }
 
 // StartLegacyOverviewWatch uses the normal CLI protocol before stdin refresh.
-func StartLegacyOverviewWatch(binary string) (WatchProcess, error) {
-	return startWatch(binary, false, "quota", "watch", "--include-local-usage", "--json")
+func (h *QuotaHandoff) StartLegacyOverviewWatch(binary string) (WatchProcess, error) {
+	return h.startWatch(binary, false, "quota", "watch", "--include-local-usage", "--json")
 }
 
 // StartLocalOverviewWatch opts into the local-only stdin protocol.
-func StartLocalOverviewWatch(binary string) (WatchProcess, error) {
-	return startWatch(binary, true, "quota", "watch", "--local-only", "--json", "--refresh-stdin")
+func (h *QuotaHandoff) StartLocalOverviewWatch(binary string) (WatchProcess, error) {
+	return h.startWatch(binary, true, "quota", "watch", "--local-only", "--json", "--refresh-stdin")
 }
 
-func startWatch(binary string, withRefresh bool, args ...string) (WatchProcess, error) {
+func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...string) (WatchProcess, error) {
 	cmd := exec.CommandContext(context.Background(), binary, args...)
-	cmd.Env = append(cmd.Environ(), localUsageRecordedAtEnv)
+	cmd.Env = append(withoutQuotaHandoff(cmd.Environ()), localUsageRecordedAtEnv)
 	cmd.WaitDelay = 100 * time.Millisecond
 	p := &watchProcess{cmd: cmd, lines: make(chan []byte, 1), done: make(chan struct{}), stopping: make(chan struct{})}
 	var warning diagnosticPresence
@@ -82,7 +82,7 @@ func startWatch(binary string, withRefresh bool, args ...string) (WatchProcess, 
 			return nil, ErrRead
 		}
 	}
-	if err := cmd.Start(); err != nil {
+	if _, err := h.start(cmd, false); err != nil {
 		return nil, ErrRead
 	}
 	var watch WatchProcess = p

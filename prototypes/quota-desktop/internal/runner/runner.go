@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -25,15 +26,24 @@ type Run func(context.Context, string, ...string) ([]byte, error)
 type (
 	ReadRun     func(context.Context, ReadRequest) (ReadResult, error)
 	ReadRequest struct {
-		Binary, Dir string
-		Args        []string
+		Binary, Dir         string
+		Args                []string
+		CaptureQuotaHandoff bool
 	}
 )
 
 type ReadResult struct {
-	Stdout   []byte
-	Warning  bool
-	ExitCode int
+	Stdout              []byte
+	Warning             bool
+	ExitCode            int
+	confirmQuotaHandoff func()
+}
+
+// ConfirmQuotaHandoff is called only after validating a successful Apply.
+func (r ReadResult) ConfirmQuotaHandoff() {
+	if r.confirmQuotaHandoff != nil {
+		r.confirmQuotaHandoff()
+	}
 }
 
 type boundedOutput struct {
@@ -66,13 +76,18 @@ func (p *diagnosticPresence) Write(b []byte) (int, error) {
 }
 
 func ReadCommand(ctx context.Context, request ReadRequest) (ReadResult, error) {
+	return (*QuotaHandoff)(nil).ReadCommand(ctx, request)
+}
+
+func (h *QuotaHandoff) ReadCommand(ctx context.Context, request ReadRequest) (ReadResult, error) {
 	if request.Dir != "" && (!filepath.IsAbs(request.Dir) || filepath.Clean(request.Dir) != request.Dir) {
 		return ReadResult{ExitCode: -1}, ErrRead
 	}
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
 	cmd.Dir = request.Dir
+	cmd.Env = withoutQuotaHandoff(cmd.Environ())
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
-		cmd.Env = append(cmd.Environ(), localUsageRecordedAtEnv, lsGlobalSelectionEnv)
+		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv)
 	}
 	// Bound pipe cleanup if a child leaves inherited output descriptors open.
 	cmd.WaitDelay = 100 * time.Millisecond
@@ -80,7 +95,13 @@ func ReadCommand(ctx context.Context, request ReadRequest) (ReadResult, error) {
 	var warning diagnosticPresence
 	cmd.Stdout = &out
 	cmd.Stderr = &warning
-	err := cmd.Run()
+	if !slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+		h = nil
+	}
+	_, err := h.start(cmd, false)
+	if err == nil {
+		err = cmd.Wait()
+	}
 	code := 0
 	if err != nil {
 		code = -1
@@ -107,16 +128,28 @@ type SwitchRun func(context.Context, ReadRequest) (ReadResult, error)
 // SwitchCommand has no read deadline. Applying callers pass an application-owned,
 // uncancelled context; closing a view must never kill an in-progress transaction.
 func SwitchCommand(ctx context.Context, request ReadRequest) (ReadResult, error) {
+	return (*QuotaHandoff)(nil).SwitchCommand(ctx, request)
+}
+
+func (h *QuotaHandoff) SwitchCommand(ctx context.Context, request ReadRequest) (ReadResult, error) {
 	if !filepath.IsAbs(request.Binary) || filepath.Clean(request.Binary) != request.Binary || !filepath.IsAbs(request.Dir) || filepath.Clean(request.Dir) != request.Dir {
 		return ReadResult{ExitCode: -1}, ErrSwitch
 	}
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
 	cmd.Dir = request.Dir
+	cmd.Env = withoutQuotaHandoff(cmd.Environ())
 	cmd.WaitDelay = 100 * time.Millisecond
 	var out boundedOutput
 	var warning diagnosticPresence
 	cmd.Stdout, cmd.Stderr = &out, &warning
-	err := cmd.Run()
+	if !request.CaptureQuotaHandoff {
+		h = nil
+	}
+	pipe, err := h.start(cmd, true)
+	if err == nil {
+		err = cmd.Wait()
+	}
+	receipt := pipe.finish()
 	result := ReadResult{Stdout: out.buffer.Bytes(), Warning: bool(warning), ExitCode: 0}
 	if err != nil {
 		result.ExitCode = -1
@@ -128,6 +161,9 @@ func SwitchCommand(ctx context.Context, request ReadRequest) (ReadResult, error)
 	if out.exceeded || (err != nil && !errors.As(err, &exit)) || ctx.Err() != nil {
 		result.Stdout = nil
 		return result, ErrSwitch
+	}
+	if h != nil && result.ExitCode == 0 {
+		result.confirmQuotaHandoff = func() { h.replace(receipt) }
 	}
 	return result, nil
 }

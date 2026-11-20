@@ -75,7 +75,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 			start := StartWatch
 			switch mode {
 			case "overview":
-				start = StartOverviewWatch
+				start = (*QuotaHandoff)(nil).StartOverviewWatch
 			}
 			normal := mode == "normal" || mode == "overview"
 			p, err := start(binary)
@@ -175,7 +175,7 @@ func TestRefreshableLocalWatchReleasesUnresponsiveChild(t *testing.T) {
 }
 
 func TestRefreshableLocalWatchStartAndLegacyFailure(t *testing.T) {
-	if p, err := StartLocalOverviewWatch(filepath.Join(t.TempDir(), "missing")); p != nil || err != ErrRead {
+	if p, err := (*QuotaHandoff)(nil).StartLocalOverviewWatch(filepath.Join(t.TempDir(), "missing")); p != nil || err != ErrRead {
 		t.Fatalf("missing binary: process %v, error %v", p, err)
 	}
 	binary, err := os.Executable()
@@ -270,7 +270,7 @@ func TestRefreshWriteCoalescesWhilePending(t *testing.T) {
 
 func startInertRefreshWatch(t *testing.T, binary string) RefreshableWatch {
 	t.Helper()
-	p, err := StartLocalOverviewWatch(binary)
+	p, err := (*QuotaHandoff)(nil).StartLocalOverviewWatch(binary)
 	if err != nil {
 		t.Fatal(err)
 	}

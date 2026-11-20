@@ -88,7 +88,12 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 		args = append(args, "--no-restart")
 	}
 	args = append(args, target.Tool, target.Account)
-	raw, err := s.run(ctx, runner.ReadRequest{Binary: s.binary, Dir: filepath.Dir(s.binary), Args: args})
+	raw, err := s.run(ctx, runner.ReadRequest{
+		Binary:              s.binary,
+		Dir:                 filepath.Dir(s.binary),
+		Args:                args,
+		CaptureQuotaHandoff: !preview && target.Tool == "codex",
+	})
 	result.Warning = raw.Warning
 	if err != nil || ctx.Err() != nil || len(raw.Stdout) > 1<<20 {
 		return result
@@ -140,6 +145,7 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 	result.Warning = result.Warning || len(row.Warnings) > 0
 	result.Actions = row.Actions
 	result.Residents = row.Residents
+	raw.ConfirmQuotaHandoff()
 	return result
 }
 

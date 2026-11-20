@@ -121,16 +121,17 @@ func run() int {
 	}
 	var callerActivity currentactivity.Config
 	if *binary != "" {
-		reader, err := overview.NewReader(*binary, runner.ReadCommand)
+		handoff := a.QuotaHandoff()
+		reader, err := overview.NewReader(*binary, handoff.ReadCommand)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, tr("kae binary must be an absolute clean path", "kae には正規化された絶対パスを指定してください"))
 			return 2
 		}
 		a.ConfigureOverview(reader)
-		a.Switcher, _ = overview.NewSwitcher(*binary, runner.SwitchCommand)
-		newCollector, start := overview.NewCollector, runner.StartOverviewWatch
+		a.Switcher, _ = overview.NewSwitcher(*binary, handoff.SwitchCommand)
+		newCollector, start := overview.NewCollector, handoff.StartOverviewWatch
 		if *localQuota {
-			newCollector, start = overview.NewLocalCollector, runner.StartLocalOverviewWatch
+			newCollector, start = overview.NewLocalCollector, handoff.StartLocalOverviewWatch
 		}
 		collector, err := newCollector(*binary, start, runner.ReadCommand)
 		if err != nil {

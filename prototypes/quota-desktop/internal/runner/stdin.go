@@ -38,6 +38,7 @@ func StdinCommand(ctx context.Context, request StdinRequest) (ReadResult, error)
 		return invalid, ErrStdin
 	}
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
+	cmd.Env = withoutQuotaHandoff(cmd.Environ())
 	cmd.Stdin = bytes.NewReader(request.Input)
 	cmd.WaitDelay = 100 * time.Millisecond
 	out := boundedOutput{limit: MaxStdinOutput}

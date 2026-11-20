@@ -8,9 +8,11 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
 type App struct {
+	quotaHandoff         runner.QuotaHandoff
 	accountList          ui.ListState
 	historyInvalid       bool
 	cliIntent            bool
@@ -146,6 +148,7 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 
 func (a *App) Close() {
 	a.closed = true
+	a.quotaHandoff.Close()
 	a.CloseSessionActivity()
 	if a.CloseActivity != nil {
 		a.CloseActivity()
@@ -167,6 +170,8 @@ func (a *App) Close() {
 	a.CloseOverview()
 	a.CloseManagement()
 }
+
+func (a *App) QuotaHandoff() *runner.QuotaHandoff { return &a.quotaHandoff }
 
 func (a *App) CloseOverview() {
 	a.HideOverview()

@@ -241,6 +241,7 @@ type Collector struct {
 	binary          string
 	start           runner.WatchStart
 	read            runner.ReadRun
+	quotaHandoff    *runner.QuotaHandoff
 	localOnly       bool
 	operation       sync.Mutex
 	mu              sync.Mutex
@@ -384,7 +385,7 @@ func (c *Collector) consume(generation uint64, p runner.WatchProcess, emit func(
 				c.mu.Unlock()
 				return
 			}
-			legacy, err := runner.StartLegacyOverviewWatch(c.binary)
+			legacy, err := c.quotaHandoff.StartLegacyOverviewWatch(c.binary)
 			if err == nil {
 				c.process = legacy
 			}

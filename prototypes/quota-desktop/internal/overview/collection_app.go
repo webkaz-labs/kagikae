@@ -14,6 +14,11 @@ func (a *App) ConfigureCollection(c *Collector, prefs CollectionPreferences) err
 		a.cancelSavedAuthCheck()
 	}
 	a.Collector = c
+	if c != nil {
+		c.mu.Lock()
+		c.quotaHandoff = &a.quotaHandoff
+		c.mu.Unlock()
+	}
 	a.collectionPrefs = prefs
 	enabled, err := prefs.Load()
 	a.collectionEnabled = enabled

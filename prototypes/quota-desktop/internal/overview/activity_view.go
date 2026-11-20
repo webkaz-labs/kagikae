@@ -244,9 +244,9 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 	section.Children(func() {
 		key := "activity-subagents-open:" + activitySessionKey(ref)
 		open := a.subagentsOpen[ref]
-		signal := ""
-		if !open && slices.ContainsFunc(group.children, activitySessionGroup.hasInputRequest) {
-			signal = a.resultLabel(activity.Row{Kind: activity.InputRequest})
+		signal, signalDescription := "", ""
+		if !open {
+			signal, signalDescription = a.activityInputRequestSignal(group.children)
 		}
 		coverage := ""
 		hints := []string{}
@@ -254,8 +254,8 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 			coverage = a.text("Partial child records", "子の記録は一部")
 			hints = append(hints, coverage)
 		}
-		if signal != "" {
-			hints = append(hints, signal)
+		if signalDescription != "" {
+			hints = append(hints, signalDescription)
 		}
 		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(label).Description(strings.Join(hints, " · ")).
 			FillWidth().Justify(ui.Start).Padding(4, 5).FocusBind(&a.focusTarget, key).
@@ -291,6 +291,28 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 			a.activityGroupView(c, child, depth+1, sharedCoverage)
 		}
 	})
+}
+
+func (a *ActivityPreview) activityInputRequestSignal(children []activitySessionGroup) (label, description string) {
+	var session activity.Session
+	count := 0
+	for _, child := range children {
+		if child.hasInputRequest() {
+			session = child.projection.Session
+			count++
+		}
+	}
+	switch count {
+	case 0:
+		return "", ""
+	case 1:
+		name := a.activitySessionName(session, true)
+		return fmt.Sprintf(a.text("%s · Input request", "%s・入力要求"), name),
+			name + " · " + a.resultLabel(activity.Row{Kind: activity.InputRequest})
+	default:
+		return fmt.Sprintf(a.text("Input requests · %d branches", "入力要求・子%d件"), count),
+			fmt.Sprintf(a.text("Recorded input requests in %d child branches", "子%d件の配下で入力要求を記録"), count)
+	}
 }
 
 func (a *ActivityPreview) collapseActivityActions(ref activity.SessionRef) {

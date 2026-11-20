@@ -380,14 +380,19 @@ func TestActivityParallelChildDisclosuresKeepDistinctActions(t *testing.T) {
 		t.Fatal("compact parent-labelled subagent section is missing", group)
 	}
 	const children = "Subagents (2)"
-	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || !disclosure.Focusable || disclosure.Expanded || tt.HasText("Research") {
+	const researchOpen = "Research / Show actions"
+	_, childActionVisible := tt.AccessByRole(ui.RoleDisclosure, researchOpen)
+	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || !disclosure.Focusable || disclosure.Expanded || childActionVisible {
 		t.Fatal("parallel child rows should start behind a focusable disclosure", disclosure)
 	}
-	if err := tt.Click(children); err != nil {
-		t.Fatal(err)
+	for i := 0; i < 16 && !tt.Focused(children); i++ {
+		tt.Key(0, ui.KeyTab)
 	}
+	if !tt.Focused(children) {
+		t.Fatal("keyboard did not reach the collapsed subagent section")
+	}
+	tt.Key(0, ui.KeyEnter)
 	writeTestPNG(t, dir, "parallel-subagents-expanded", tt.Image())
-	const researchOpen = "Research / Show actions"
 	if err := tt.Click(researchOpen); err != nil {
 		t.Fatal(err)
 	}
@@ -572,8 +577,11 @@ func TestActivityCompactBoundsAndRenders(t *testing.T) {
 			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{TextScale: tc.scale, HighContrast: tc.high}})
 			viewport, _ := tt.Access(a.text("Activity content", "操作の記録"))
 			children := a.text("Subagents (2)", "サブエージェント（2件）")
-			signal := a.text("Recorded input request", "入力要求の記録")
-			if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || disclosure.Description != signal || disclosure.Bounds.X+disclosure.Bounds.W > float32(tc.width)+1 || disclosure.Bounds.Y+disclosure.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H || !tt.HasText(signal) {
+			signal := a.text("Research · Recorded input request", "調査 · 入力要求の記録")
+			label := a.text("Research · Input request", "調査・入力要求")
+			disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children)
+			caption, captionFound := tt.Find(label)
+			if !ok || disclosure.Description != signal || disclosure.Bounds.X+disclosure.Bounds.W > float32(tc.width)+1 || disclosure.Bounds.Y+disclosure.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H || !captionFound || caption.W <= 0 || caption.X+caption.W > disclosure.Bounds.X+disclosure.Bounds.W {
 				t.Fatalf("collapsed group lost its input request signal: %+v", disclosure)
 			}
 			writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), tc.name, tt.Image())
@@ -784,10 +792,11 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 			t.Fatalf("historical request became a runtime waiting state: %q", got)
 		}
 		tt := ui.NewTester(a.View, 450, 700)
-		if !tt.HasText(want) {
+		if !tt.HasText(a.text("Research · Input request", "調査・入力要求")) {
 			t.Fatal("collapsed card hid the recorded input request")
 		}
-		if err := tt.Click(a.text("Subagents (2)", "サブエージェント（2件）")); err != nil {
+		children := a.text("Subagents (2)", "サブエージェント（2件）")
+		if err := tt.Click(children); err != nil {
 			t.Fatal(err)
 		}
 		if err := tt.Click(projection.Session.Name + " / " + a.text("Show actions", "操作を開く")); err != nil {
@@ -802,6 +811,16 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 			if strings.Contains(texts, unsupported) {
 				t.Fatal("unsupported current-waiting claim", unsupported)
 			}
+		}
+		if err := tt.Click(children); err != nil {
+			t.Fatal(err)
+		}
+		a.projections[2].Rows = append(a.projections[2].Rows, activity.Row{Kind: activity.InputRequest})
+		tt.Frame()
+		multiple := a.text("Recorded input requests in 2 child branches", "子2件の配下で入力要求を記録")
+		label := a.text("Input requests · 2 branches", "入力要求・子2件")
+		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || disclosure.Expanded || disclosure.Description != multiple || !tt.HasText(label) {
+			t.Fatal("collapsed group did not distinguish requests across children", disclosure)
 		}
 	}
 }

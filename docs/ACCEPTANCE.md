@@ -890,6 +890,20 @@ sidechain marker. The fixture projector uses the sidechain messages and
 excludes the trace copy. A matching result establishes the recorded read,
 while the child's final outcome remains unknown.
 
+An isolated interactive run with Claude Code 2.1.323 and
+`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=2` exercised a child delegating to a
+grandchild. Claude saved their transcripts under the same `subagents/`
+directory. The main transcript's paired `Agent` result identified the direct
+child. The direct child's transcript contained a separate paired `Agent`
+result identifying the grandchild. Each link carried `status: async_launched`.
+The grandchild's transcript contained its own matched `Read` request and
+response, with the same main session UUID and working directory and the
+grandchild's own actor identifier. The main transcript contained no direct
+launch for the grandchild. The run used a disposable configuration and
+loopback model fixture, as in the direct-child trial.
+On `51d7eb9`, the fixture replay projected the direct child and returned no
+binding when given the grandchild as a direct child of the main transcript.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

@@ -515,6 +515,11 @@ line exposed a change to that line. When the rewrite preserved that line and
 changed earlier bytes, the bounded observations still matched the append, even
 through an open file descriptor.
 
+For a follow-up resume trial, the isolation control reached both fixture
+endpoints, refused unlisted TCP and Unix sockets and bound the fixture Unix
+socket. The Codex process exited with an operation-permission error before its
+listener was available. Warm and cold resume remain separate acceptance work.
+
 ### Local activity-model and material trials
 
 On macOS 27.2.1 with the installed Swift 6.4.2 toolchain, an isolated Foundation

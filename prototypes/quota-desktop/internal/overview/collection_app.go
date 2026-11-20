@@ -72,10 +72,14 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	// cannot carry a classification across a possible credential change.
 	a.cancelOverviewRead()
 	a.invalidateSwitchPreview()
+	var isolated map[string]string
+	if snapshot.SelectionState == "known" {
+		isolated = indexIsolatedSelections(*snapshot.Isolated)
+	}
 	rows := make([]Account, 0, len(snapshot.Accounts))
 	for _, source := range snapshot.Accounts {
 		row := Account{
-			Tool: source.Tool, Name: source.Name, GlobalMode: "unknown",
+			Tool: source.Tool, Name: source.Name,
 			Credential: source.Credential, ReloginBy: source.ReloginBy,
 			Usage: source.Usage, Forecasts: source.Forecasts,
 			QuotaState: source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
@@ -85,14 +89,8 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		}
 		if snapshot.SelectionState == "known" {
 			row.Active = source.Active != nil && *source.Active
-			row.GlobalMode = "shared"
-			for _, isolated := range *snapshot.Isolated {
-				if isolated.Tool == row.Tool {
-					row.GlobalMode = "isolated"
-					row.IsolatedAccount = isolated.Account
-				}
-			}
 		}
+		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
 	a.replaceOverview(rows)

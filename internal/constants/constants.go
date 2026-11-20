@@ -83,6 +83,9 @@ const (
 // directory (rendered by kae mise init / kae pin, read by bare kae use).
 const EnvKaeProfile = "KAE_PROFILE"
 
+// EnvKaeLsGlobalSelection enables global isolation metadata in ls account JSON when set to "1".
+const EnvKaeLsGlobalSelection = "KAE_LS_GLOBAL_SELECTION"
+
 // EnvKaeClaudeDriver overrides the claude credential driver. Set to
 // DriverValueFile to force the file-patch driver (.credentials.json under
 // CLAUDE_CONFIG_DIR) even on darwin, so smoke/container checks never touch

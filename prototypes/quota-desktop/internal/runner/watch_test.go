@@ -16,7 +16,7 @@ import (
 func TestMain(m *testing.M) {
 	if os.Getenv("KAE_INERT_QUOTA_ACCOUNT_HELPER") == "1" {
 		if !reflect.DeepEqual(os.Args[1:], []string{"ls", "account", "--cached-only", "--json"}) ||
-			os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" {
+			os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" || os.Getenv("KAE_LS_GLOBAL_SELECTION") != "1" {
 			os.Exit(3)
 		}
 		fmt.Println(`{"schema_version":1,"accounts":[]}`)

@@ -70,6 +70,18 @@ func visible(accounts []Account, tool string) []Account {
 	return out
 }
 
+func (row *Account) setGlobalSelection(isolated map[string]string) {
+	row.GlobalMode = "unknown"
+	row.IsolatedAccount = ""
+	if isolated != nil {
+		row.GlobalMode = "shared"
+		if account := isolated[row.Tool]; account != "" {
+			row.GlobalMode = "isolated"
+			row.IsolatedAccount = account
+		}
+	}
+}
+
 func (a *App) visibleAccounts() []Account {
 	rows := visible(a.Accounts, a.filter)
 	query := strings.ToLower(strings.TrimSpace(a.accountQuery))

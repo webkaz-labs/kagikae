@@ -201,6 +201,10 @@ func (a *App) reconcile() {
 }
 
 func (a *App) refresh(live bool) {
+	a.refreshOverview(live, false)
+}
+
+func (a *App) refreshOverview(live, cachedOnly bool) {
 	if a.closed || a.switchApplying || a.collectionBusy {
 		return
 	}
@@ -250,7 +254,7 @@ func (a *App) refresh(live bool) {
 	a.loading = true
 	a.failed = false
 	reader, publish, clock := a.Reader, a.Publish, a.Now
-	localQuota := a.localQuotaOnly()
+	cachedOnly = cachedOnly || a.localQuotaOnly()
 	generation := a.collectionGeneration
 	go func() {
 		var rows []Account
@@ -258,7 +262,7 @@ func (a *App) refresh(live bool) {
 		partial := false
 		if live && reader != nil {
 			read := reader.accounts
-			if localQuota {
+			if cachedOnly {
 				read = reader.cachedAccounts
 			}
 			result, readErr := read(ctx)

@@ -33,9 +33,10 @@ func TestCommandBoundaries(t *testing.T) {
 	}
 }
 
-func TestAccountReadOptsIntoLocalQuotaRecordingTime(t *testing.T) {
+func TestAccountReadOptsIntoNativeProjections(t *testing.T) {
 	t.Setenv("KAE_INERT_QUOTA_ACCOUNT_HELPER", "1")
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
+	t.Setenv("KAE_LS_GLOBAL_SELECTION", "0")
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

@@ -336,6 +336,75 @@ func TestLsEmpty(t *testing.T) {
 	}
 }
 
+func TestLsAccountGlobalSelection(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	isolateProcessEnv(t, app)
+	writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n")
+	for _, name := range []string{"main", "side"} {
+		acc := account.Account{Version: 1, Tool: constants.ToolClaude, Name: name, CapturedAt: app.Now()}
+		if err := account.Save(app.Paths.AccountDir(acc.Tool, name), acc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args := []string{"ls", "account", "--json"}
+	t.Setenv("KAE_LS_GLOBAL_SELECTION", "1")
+	code, out := captureStdout(t, func() int { return Root(args) })
+	mustExit(t, constants.ExitOK, code, out)
+	if !strings.Contains(out, `"global_isolated": []`) {
+		t.Fatalf("missing state must report known empty isolation: %s", out)
+	}
+
+	st := state.New()
+	st.Active[constants.ToolClaude] = "main"
+	st.Synced = map[string]string{constants.ToolClaude: "side"}
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		env  string
+		args []string
+		want bool
+	}{
+		{"default account", "", args, false},
+		{"other value", "true", args, false},
+		{"account", "1", args, true},
+		{"cached account", "1", append(slices.Clone(args), "--cached-only"), true},
+		{"account text", "1", []string{"ls", "account"}, false},
+		{"bare ls", "1", []string{"ls", "--json"}, false},
+		{"tool ls", "1", []string{"ls", "claude", "--json"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KAE_LS_GLOBAL_SELECTION", tc.env)
+			code, out := captureStdout(t, func() int { return Root(tc.args) })
+			mustExit(t, constants.ExitOK, code, out)
+			if !tc.want {
+				if strings.Contains(out, "global_isolated") {
+					t.Fatalf("unexpected global isolation field: %s", out)
+				}
+				return
+			}
+			var report lsReport
+			want := []globalIsolatedStatus{{Tool: constants.ToolClaude, Account: "side", Home: filepath.Join(app.Paths.DataDir, "isolation", "global", "claude", "side")}}
+			if err := json.Unmarshal([]byte(out), &report); err != nil || report.GlobalIsolated == nil || !slices.Equal(*report.GlobalIsolated, want) {
+				t.Fatalf("wrong global isolation: %s", out)
+			}
+			if len(report.Accounts) != 2 || report.Accounts[0].Account != "main" || !report.Accounts[0].Active || report.Accounts[1].Account != "side" || report.Accounts[1].Active {
+				t.Fatalf("wrong shared selection: %s", out)
+			}
+		})
+	}
+
+	writeFile(t, app.Paths.StateFile(), "{")
+	code, out = captureStdout(t, func() int { return Root(args) })
+	mustExit(t, constants.ExitError, code, out)
+	var failure errorReport
+	if err := json.Unmarshal([]byte(out), &failure); err != nil || failure.OK || failure.ErrorCode != constants.ErrorCode(constants.ExitError) || strings.Contains(out, "global_isolated") {
+		t.Fatalf("malformed state must remain an error: %s", out)
+	}
+}
+
 // The inventory commands are where a user looks to see what needs attention, and
 // they showed no freshness at all — `kae doctor` was the only way to learn that an
 // account had died. Every listing surface now carries the same state, and the

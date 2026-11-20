@@ -289,6 +289,7 @@ func (a *App) applySwitch() {
 	a.CloseOverview()
 	a.CloseManagement()
 	a.management = nil
+	collectionState := a.collectionState
 	a.suspendCollection("switchPaused")
 	// Neither a plan nor a terminal CLI result proves current selection/auth.
 	for i := range a.Accounts {
@@ -318,6 +319,8 @@ func (a *App) applySwitch() {
 			a.switchResult = &result
 			if a.collectionEnabled && a.collectionState != "demo" {
 				a.StartCollection()
+			} else if a.collectionState == "switchPaused" {
+				a.collectionState = collectionState
 			}
 		})
 	}()

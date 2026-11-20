@@ -100,6 +100,24 @@ func TestReaderFixedCommandsAndPartialGroups(t *testing.T) {
 	}
 }
 
+func TestAccountListingIgnoresInvalidGlobalSelection(t *testing.T) {
+	for _, test := range []struct{ name, projection, wantMode string }{
+		{"known shared", "[]", "shared"},
+		{"missing metadata", "null", "unknown"},
+		{"invalid type", `{"private":"opaque"}`, "unknown"},
+		{"relative home", `[{"tool":"codex","account":"main","home":"relative"}]`, "unknown"},
+		{"duplicate tool", `[{"tool":"codex","account":"main","home":"/fixture/main"},{"tool":"codex","account":"side","home":"/fixture/side"}]`, "unknown"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			raw := `{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":true,"credential":"ok"}],"global_isolated":` + test.projection + "}"
+			rows, err := decode([]byte(raw))
+			if err != nil || len(rows) != 1 || !rows[0].Active || rows[0].Credential != "ok" || rows[0].GlobalMode != test.wantMode {
+				t.Fatal("global metadata did not preserve the inventory and distinguish known from unknown", err)
+			}
+		})
+	}
+}
+
 func TestAccountCredentialProjectionUsesCLIState(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "kae")

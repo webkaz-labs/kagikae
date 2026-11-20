@@ -36,11 +36,17 @@ func Live(binary string, run runner.Run) (Source, error) {
 
 func decode(raw []byte) ([]Account, error) {
 	var report struct {
-		Schema   int       `json:"schema_version"`
-		Accounts []Account `json:"accounts"`
+		Schema   int             `json:"schema_version"`
+		Accounts []Account       `json:"accounts"`
+		Isolated json.RawMessage `json:"global_isolated"`
 	}
 	if len(raw) > 1<<20 || json.Unmarshal(raw, &report) != nil || report.Schema != 1 || report.Accounts == nil {
 		return nil, errRead
+	}
+	var selections []isolatedSelection
+	var isolated map[string]string
+	if len(report.Isolated) > 0 && json.Unmarshal(report.Isolated, &selections) == nil && selections != nil {
+		isolated = indexIsolatedSelections(selections)
 	}
 	seen := map[string]bool{}
 	now := time.Now()
@@ -50,9 +56,8 @@ func decode(raw []byte) ([]Account, error) {
 			return nil, errRead
 		}
 		seen[a.key()] = true
-		if a.Tool == "claude" || a.Tool == "codex" {
-			// The listing's active field identifies only the recorded shared account.
-			a.GlobalMode = "unknown"
+		if isolated != nil || a.Tool == "claude" || a.Tool == "codex" {
+			a.setGlobalSelection(isolated)
 		}
 		if a.Credential != "" && a.Credential != "ok" && a.Credential != "expiring" && a.Credential != "stale" {
 			return nil, errRead

@@ -53,6 +53,17 @@ type isolatedSelection struct {
 	Home    string `json:"home"`
 }
 
+func indexIsolatedSelections(rows []isolatedSelection) map[string]string {
+	byTool := make(map[string]string, len(rows))
+	for _, row := range rows {
+		if !tools[row.Tool] || !safeName.MatchString(row.Account) || !absolutePath(row.Home) || byTool[row.Tool] != "" {
+			return nil
+		}
+		byTool[row.Tool] = row.Account
+	}
+	return byTool
+}
+
 const quotaRequestAuthRejected = "rejected"
 
 type quotaAccount struct {
@@ -129,13 +140,9 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 	if v.SelectionState != "known" && v.SelectionState != "unknown" || (v.SelectionState == "known") != (v.Isolated != nil) {
 		return quotaSnapshot{}, errRead
 	}
-	isolated := map[string]bool{}
 	if v.Isolated != nil {
-		for _, x := range *v.Isolated {
-			if !tools[x.Tool] || !safeName.MatchString(x.Account) || !absolutePath(x.Home) || isolated[x.Tool] {
-				return quotaSnapshot{}, errRead
-			}
-			isolated[x.Tool] = true
+		if indexIsolatedSelections(*v.Isolated) == nil {
+			return quotaSnapshot{}, errRead
 		}
 	}
 	seen := map[string]bool{}

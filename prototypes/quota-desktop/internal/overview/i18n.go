@@ -60,7 +60,6 @@ var messages = map[string][2]string{
 	"switchIsolatedPolicy":               {"New processes", "新規起動に反映"},
 	"switchIsolatedApplied":              {"CLI set up the isolated environment. In a mise-enabled terminal, move to an unbound directory, then start the tool from the next prompt.", "CLI が独立環境を設定しました。mise が有効なターミナルで固定のない作業先に移動し、次のプロンプトからツールを起動してください。"},
 	"switchIsolatedAppliedCompact":       {"CLI set up the isolated environment", "CLI が独立環境を設定しました"},
-	"switchIsolatedListingHint":          {"This read shows the recorded shared account. The watch shows the active global environment.", "この取得では共有先の記録を表示します。グローバルで有効な環境は利用枠の収集で確認できます。"},
 	"switchIsolatedHome":                 {"Private home", "専用ホーム"},
 	"switchIsolatedFragment":             {"mise fragment", "mise フラグメント"},
 	"quickSwitchRestart":                 {"Allow CLI-managed restart for this switch (may interrupt tasks)", "今回のみ CLI に再起動を許可（作業中断の可能性あり）"},

@@ -114,16 +114,12 @@ func (a *App) quickSwitchReadState(c *ui.Context) {
 	if a.Reader == nil && a.LiveSource == nil {
 		return
 	}
-	read := actionButton(c.Key("quick-switch-read"), "refresh", a.text("quickSwitchReadState"), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() {
-		a.refresh(true)
+	actionButton(c.Key("quick-switch-read"), "refresh", a.text("quickSwitchReadState"), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() {
+		a.refreshOverview(true, true)
 		if a.quickSwitchTarget == nil && a.switchResult != nil && a.loading {
 			a.quickSwitchReadStatus = "quickSwitchReading"
 		}
 	})
-	if a.switchResult != nil && a.switchResult.Target.Mode == switchIsolated && !a.watchOwnsRefresh() {
-		hint := a.text("switchIsolatedListingHint")
-		read.Tooltip(hint).Description(hint)
-	}
 	if a.quickSwitchReadStatus != "" {
 		ui.Text(c, a.text(a.quickSwitchReadStatus)).FillWidth().Role(ui.RoleStatus)
 	}

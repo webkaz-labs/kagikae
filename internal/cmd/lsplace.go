@@ -305,11 +305,16 @@ func runLsAccount(ctx context.Context, app *App, opts commonOpts) int {
 }
 
 func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cachedOnly bool) int {
-	report, err := buildLsWithUsage(ctx, app, app.readState(), cachedOnly)
+	loaded := app.readState()
+	report, err := buildLsWithUsage(ctx, app, loaded, cachedOnly)
 	if err != nil {
 		return finish(opts, err)
 	}
 	if opts.Format == formatJSON {
+		if os.Getenv(constants.EnvKaeLsGlobalSelection) == "1" {
+			isolated := globalIsolatedStatuses(app, loaded.st.Synced)
+			report.GlobalIsolated = &isolated
+		}
 		return encodeJSON(report)
 	}
 	printLsReport(app, report, opts)

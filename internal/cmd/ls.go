@@ -19,9 +19,10 @@ import (
 // It reuses the existing accountItem / profileStatus row shapes (docs/CLI.md);
 // read-only, no new state.
 type lsReport struct {
-	SchemaVersion int             `json:"schema_version"`
-	Accounts      []accountItem   `json:"accounts"`
-	Profiles      []profileStatus `json:"profiles"`
+	SchemaVersion  int                     `json:"schema_version"`
+	Accounts       []accountItem           `json:"accounts"`
+	Profiles       []profileStatus         `json:"profiles"`
+	GlobalIsolated *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
 }
 
 // boundDir is one directory `kae pin` has bound, as `kae ls --pins` reports it.

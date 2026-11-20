@@ -91,7 +91,7 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 	for _, candidate := range records[first:] {
 		if candidate.bound {
 			calls.consumeTools(candidate.record, candidate.raw, candidate.tools, launchCWD,
-				fmt.Sprintf("claude-recent-%d", candidate.offset), batch.ObservedAt)
+				fmt.Sprintf("claude-recent-%d", candidate.offset), batch.ObservedAt, true)
 		}
 	}
 	for i, candidate := range records {

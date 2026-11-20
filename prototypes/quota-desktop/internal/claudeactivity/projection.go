@@ -34,7 +34,8 @@ var (
 // newline-terminated records count. The optional cwd is a caller-supplied
 // lexical base for explicit absolute tool targets. The projection never opens paths.
 func Project(input io.Reader, sessionID, cwd string, observedAt time.Time) (activity.Batch, error) {
-	return project(input, sessionID, cwd, observedAt, false)
+	result, err := project(input, transcriptSelection{sessionID: sessionID, cwd: cwd}, observedAt)
+	return result.batch, err
 }
 
 // ProjectSelected projects a complete supplied transcript only when its parent
@@ -42,17 +43,33 @@ func Project(input io.Reader, sessionID, cwd string, observedAt time.Time) (acti
 // launch directory. A conflicting identity or incomplete input leaves the
 // selected history unavailable.
 func ProjectSelected(input, sessionID, launchCWD string, observedAt time.Time) (activity.Batch, error) {
-	if sessionID != strings.ToLower(sessionID) || len(launchCWD) > 4096 ||
-		!utf8.ValidString(launchCWD) || !filepath.IsAbs(launchCWD) || filepath.Clean(launchCWD) != launchCWD ||
-		strings.IndexFunc(launchCWD, func(r rune) bool {
+	result, err := projectSelected(input, transcriptSelection{sessionID: sessionID, cwd: launchCWD}, observedAt)
+	return result.batch, err
+}
+
+type transcriptSelection struct {
+	sessionID, cwd, childID string
+	requireBinding          bool
+}
+
+type inspectedTranscript struct {
+	batch activity.Batch
+	calls *callIndex
+}
+
+func projectSelected(input string, selection transcriptSelection, observedAt time.Time) (inspectedTranscript, error) {
+	if selection.sessionID != strings.ToLower(selection.sessionID) || len(selection.cwd) > 4096 ||
+		!utf8.ValidString(selection.cwd) || !filepath.IsAbs(selection.cwd) || filepath.Clean(selection.cwd) != selection.cwd ||
+		strings.IndexFunc(selection.cwd, func(r rune) bool {
 			return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
 		}) >= 0 {
-		return activity.Batch{}, errSelection
+		return inspectedTranscript{}, errSelection
 	}
 	if len(input) > MaxBytes || !strings.HasSuffix(input, "\n") || strings.Count(input, "\n") > MaxLines {
 		input = ""
 	}
-	return project(strings.NewReader(input), sessionID, launchCWD, observedAt, true)
+	selection.requireBinding = true
+	return project(strings.NewReader(input), selection, observedAt)
 }
 
 // IsSessionUUID reports whether id has the full Claude session UUID form.
@@ -60,13 +77,13 @@ func IsSessionUUID(id string) bool {
 	return sessionUUID.MatchString(id)
 }
 
-func project(input io.Reader, sessionID, cwd string, observedAt time.Time, requireBinding bool) (activity.Batch, error) {
-	if input == nil || !IsSessionUUID(sessionID) || observedAt.IsZero() {
-		return activity.Batch{}, errSelection
+func project(input io.Reader, selection transcriptSelection, observedAt time.Time) (inspectedTranscript, error) {
+	if input == nil || !IsSessionUUID(selection.sessionID) || observedAt.IsZero() {
+		return inspectedTranscript{}, errSelection
 	}
 	batch := activity.Batch{
 		Session: activity.Session{
-			Ref:  activity.SessionRef{Source: "claude_saved", Kind: "session", ID: strings.ToLower(sessionID)},
+			Ref:  activity.SessionRef{Source: "claude_saved", Kind: "session", ID: strings.ToLower(selection.sessionID)},
 			Tool: "claude",
 			Name: "Claude Code saved activity",
 		},
@@ -74,6 +91,7 @@ func project(input io.Reader, sessionID, cwd string, observedAt time.Time, requi
 		ObservedAt:   observedAt.UTC(),
 		Events:       []activity.Event{},
 	}
+	unavailable := inspectedTranscript{batch: batch}
 	reader := bufio.NewReaderSize(io.LimitReader(input, MaxBytes), MaxLineBytes+1)
 	calls := callIndex{byID: make(map[string]*toolCall), turns: make(map[turnKey]string)}
 	inLongLine := false
@@ -84,35 +102,45 @@ func project(input io.Reader, sessionID, cwd string, observedAt time.Time, requi
 			break
 		}
 		if err == bufio.ErrBufferFull {
-			if requireBinding {
-				return batch, nil
+			if selection.requireBinding {
+				return unavailable, nil
 			}
 			inLongLine = true
 			continue
 		}
 		if err != nil {
-			return activity.Batch{}, errRead
+			return inspectedTranscript{}, errRead
 		}
 		if !inLongLine {
 			record, err := decodeRecord(raw)
-			if requireBinding {
-				if err != nil || record.conflictsWith(sessionID, cwd) {
-					return batch, nil
-				}
-				verified = verified || record.verifies(sessionID, cwd)
+			if err != nil && selection.requireBinding {
+				return unavailable, nil
 			}
-			if err == nil && calls.consume(record, raw, batch.Session.Ref.ID, cwd, fmt.Sprintf("claude-%d", line), batch.ObservedAt) {
-				projected = true
+			if err == nil {
+				eligible, bound, conflict := selection.classify(record)
+				if conflict {
+					return unavailable, nil
+				}
+				verified = verified || bound
+				if eligible && calls.consume(record, raw, selection.cwd, fmt.Sprintf("claude-%d", line), batch.ObservedAt, bound) {
+					projected = true
+				}
 			}
 		}
 		inLongLine = false
 		line++
 	}
-	if projected && (!requireBinding || verified) {
+	if projected && (!selection.requireBinding || verified) {
+		if selection.childID != "" {
+			for id := range calls.shadows {
+				calls.blockCompletion(id)
+			}
+		}
 		batch.Availability = activity.Partial
 		batch.Events = calls.events()
+		return inspectedTranscript{batch: batch, calls: &calls}, nil
 	}
-	return batch, nil
+	return unavailable, nil
 }
 
 type callIndex struct {
@@ -151,14 +179,16 @@ type toolCall struct {
 }
 
 type observation struct {
-	fingerprint [sha256.Size]byte
-	block       int
-	position    int
-	conflict    bool
-	event       activity.Event
-	call        *toolCall
-	toolID      string
-	result      resultKind
+	fingerprint    [sha256.Size]byte
+	block          int
+	position       int
+	conflict       bool
+	event          activity.Event
+	call           *toolCall
+	toolID         string
+	result         resultKind
+	bound          bool
+	delegatedAgent string
 }
 
 func (c *callIndex) add(id string, isUse bool, obs observation) {
@@ -198,7 +228,7 @@ func (c *callIndex) events() []activity.Event {
 			events = append(events, event)
 			continue
 		}
-		if obs.conflict || call.use == nil || call.use.conflict || call.use.position >= obs.position {
+		if !obs.matchesRequest() {
 			continue
 		}
 		start := call.use.event
@@ -207,7 +237,7 @@ func (c *callIndex) events() []activity.Event {
 			event.Kind, event.Label = activity.ToolResponse, "other"
 		case activity.ToolRequest:
 			event.Kind, event.Label = activity.ToolResponse, start.Label
-			if _, shadowed := c.shadows[obs.toolID]; !shadowed && start.Label == "coordination" && obs.result == resultDelegationLaunched {
+			if c.recordedDelegation(obs) {
 				event.Result = &activity.Result{DelegationRequestID: start.ID}
 			}
 		case activity.Action:
@@ -228,4 +258,15 @@ func (c *callIndex) events() []activity.Event {
 		events = append(events, event)
 	}
 	return events
+}
+
+func (obs *observation) matchesRequest() bool {
+	start := obs.call.use
+	return obs == obs.call.response && !obs.conflict && start != nil && !start.conflict && start.position < obs.position
+}
+
+func (c *callIndex) recordedDelegation(obs *observation) bool {
+	_, shadowed := c.shadows[obs.toolID]
+	return !shadowed && obs.result == resultDelegationLaunched && obs.call.use.event.Label == "coordination" &&
+		obs.call.use.event.Kind == activity.ToolRequest
 }

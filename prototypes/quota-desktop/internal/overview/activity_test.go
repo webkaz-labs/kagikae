@@ -79,6 +79,20 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 	if !tt.HasText("コマンド") || tt.HasText("編集: internal/input.go") {
 		t.Fatal("collapsed card should show the latest saved action")
 	}
+	for _, name := range []string{"サブエージェント（2件）", "境界値の確認 / 操作を開く"} {
+		if err := tt.Click(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := activityAccessibleName(t, tt, "読み込み: internal/input_test.go / 終了未観測")
+	if err := tt.Click(read); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("side-project / 入力検証 > 境界値の確認") || !tt.HasText("Claude の保存履歴") ||
+		!tt.HasText("読み込み: internal/input_test.go") || !tt.HasText("終了未観測") ||
+		tt.HasText("parent_id: "+demoClaudeSessionID) || tt.HasText("agentId: "+claudeSavedChildID) {
+		t.Fatal("the projected child detail did not retain the verified parent and its own activity")
+	}
 }
 
 func TestClaudeSavedTimelineDistinguishesLaunchFromOutcome(t *testing.T) {

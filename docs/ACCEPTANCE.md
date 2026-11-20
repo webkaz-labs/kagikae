@@ -881,6 +881,15 @@ rendered a coordination request, its response and a coverage gap, then
 closed. Child linkage was checked separately in the fixture. This trial
 covers disposable roots and synthetic model replies.
 
+A second isolated Claude Code 2.1.323 run let the child read a disposable
+file. The child's assistant request and user result carried the same tool
+ID, parent session UUID, child ID, launch directory and sidechain marker.
+The parent transcript had no Read request. The child transcript also had an
+`api-request-blob` copy of the same result without a launch directory or
+sidechain marker. The fixture projector uses the sidechain messages and
+excludes the trace copy. A matching result establishes the recorded read,
+while the child's final outcome remains unknown.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

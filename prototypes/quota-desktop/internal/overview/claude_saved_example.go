@@ -8,13 +8,18 @@ import (
 )
 
 const claudeSavedExampleJSONL = `{"type":"assistant","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","timestamp":"2026-11-17T14:29:00+09:00","requestId":"req_delegate","message":{"content":[{"type":"tool_use","id":"toolu_example_delegate","name":"Agent","input":{}}]}}
-{"type":"user","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","timestamp":"2026-11-17T14:29:01+09:00","toolUseResult":{"status":"async_launched","agentId":"a123fixture"},"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_example_delegate","content":"fixture launch response"}]}}
+{"type":"user","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","timestamp":"2026-11-17T14:29:01+09:00","toolUseResult":{"status":"async_launched","agentId":"` + claudeSavedChildID + `"},"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_example_delegate","content":"fixture launch response"}]}}
 {"type":"assistant","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","timestamp":"2026-11-17T14:30:00+09:00","requestId":"req_read","message":{"content":[{"type":"tool_use","id":"toolu_example_read","name":"Read","input":{"file_path":"` + demoClaudeSessionCWD + `/internal/input.go"}}]}}
 {"type":"user","sessionId":"` + demoClaudeSessionID + `","timestamp":"2026-11-17T14:30:01+09:00","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_example_read","content":"fixture file body"}]}}
 {"type":"assistant","sessionId":"` + demoClaudeSessionID + `","timestamp":"2026-11-17T14:31:00+09:00","requestId":"req_edit","message":{"content":[{"type":"tool_use","id":"toolu_example_edit","name":"Edit","input":{"file_path":"` + demoClaudeSessionCWD + `/internal/input.go","new_string":"fixture edit body"}}]}}
 {"type":"user","sessionId":"` + demoClaudeSessionID + `","timestamp":"2026-11-17T14:31:01+09:00","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_example_edit","content":"fixture edit output"}]}}
 {"type":"assistant","sessionId":"` + demoClaudeSessionID + `","timestamp":"2026-11-17T14:32:00+09:00","requestId":"req_command","message":{"content":[{"type":"tool_use","id":"toolu_example_command","name":"Bash","input":{"command":"fixture command body"}}]}}
 {"type":"user","sessionId":"` + demoClaudeSessionID + `","timestamp":"2026-11-17T14:32:02+09:00","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_example_command","is_error":true,"content":"fixture error output"}]}}
+`
+
+const claudeSavedChildID = "a123fixture"
+
+const claudeSavedChildExampleJSONL = `{"type":"assistant","sessionId":"` + demoClaudeSessionID + `","cwd":"` + demoClaudeSessionCWD + `","agentId":"` + claudeSavedChildID + `","isSidechain":true,"timestamp":"2026-11-17T14:33:00+09:00","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_child_read","name":"Read","input":{"file_path":"` + demoClaudeSessionCWD + `/internal/input_test.go"}}]}}
 `
 
 func claudeSavedExample(japanese bool) activity.Batch {
@@ -46,9 +51,14 @@ func claudeSavedFixtureBatches(parent activity.Batch, japanese bool) []activity.
 	}
 	research := child(parent.Session.Ref, "saved-research", tr("Requirements", "仕様調査"),
 		activity.Event{ID: "report", Kind: activity.AgentReport, Label: tr("Checked input requirements", "入力条件を確認")}, 2)
-	boundaries := child(parent.Session.Ref, "saved-boundaries", tr("Boundary cases", "境界値の確認"),
-		activity.Event{ID: "read", Kind: activity.Action, ActionID: "read", Operation: activity.Read, Phase: activity.Started, Label: "internal/input_test.go"}, 1)
 	verification := child(research.Session.Ref, "saved-verification", tr("Fixture check", "入力例の確認"),
 		activity.Event{ID: "read", Kind: activity.Action, ActionID: "read", Operation: activity.Read, Phase: activity.Finished, Label: "internal/examples.go"}, 2)
-	return []activity.Batch{parent, research, boundaries, verification}
+	batches := []activity.Batch{parent, research}
+	boundaries, err := claudeactivity.ProjectDirectChild(claudeSavedExampleJSONL, claudeSavedChildExampleJSONL,
+		demoClaudeSessionID, demoClaudeSessionCWD, claudeSavedChildID, parent.ObservedAt)
+	if err == nil && boundaries.Session.Parent != nil && *boundaries.Session.Parent == parent.Session.Ref {
+		boundaries.Session.Name = tr("Boundary cases", "境界値の確認")
+		batches = append(batches, boundaries)
+	}
+	return append(batches, verification)
 }

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
@@ -17,6 +16,7 @@ type savedRecord struct {
 	Type          string         `json:"type"`
 	SessionID     jsontext.Value `json:"sessionId"`
 	SessionIDCopy jsontext.Value `json:"session_id"`
+	AgentID       jsontext.Value `json:"agentId"`
 	CWD           jsontext.Value `json:"cwd"`
 	RequestID     string         `json:"requestId"`
 	Timestamp     string         `json:"timestamp"`
@@ -88,9 +88,10 @@ type toolBlock struct {
 }
 
 type toolBlocks struct {
-	entries       []toolBlock
-	shadowIDs     []string
-	siblingResult resultKind
+	entries        []toolBlock
+	shadowIDs      []string
+	siblingResult  resultKind
+	delegatedAgent string
 }
 
 func (r savedRecord) toolBlocks() (toolBlocks, bool) {
@@ -124,9 +125,9 @@ func (r savedRecord) toolBlocks() (toolBlocks, bool) {
 	}
 	if r.Type == "user" {
 		// The sibling envelope has no per-block ID.
-		tools.siblingResult = envelopeResult(r.ToolUseResult)
+		tools.siblingResult, tools.delegatedAgent = envelopeResult(r.ToolUseResult)
 		if tools.siblingResult != resultRecorded && (resultBlocks != 1 || malformedBlocks) {
-			tools.siblingResult = resultUncertain
+			tools.siblingResult, tools.delegatedAgent = resultUncertain, ""
 		}
 	}
 	return tools, true
@@ -161,11 +162,7 @@ func (r savedRecord) malformedToolID(raw jsontext.Value) string {
 	return id
 }
 
-func (c *callIndex) consume(record savedRecord, raw []byte, selectedID, cwd, recordRef string, observedAt time.Time) bool {
-	if !record.isParentMessage() || !strings.EqualFold(savedString(record.SessionID), selectedID) ||
-		len(record.SessionIDCopy) != 0 && !strings.EqualFold(savedString(record.SessionIDCopy), selectedID) {
-		return false
-	}
+func (c *callIndex) consume(record savedRecord, raw []byte, cwd, recordRef string, observedAt time.Time, bound bool) bool {
 	if record.Message.Content.Kind() != jsontext.KindBeginArray {
 		return record.Type == "user" && record.Message.Content.Kind() == jsontext.KindString
 	}
@@ -173,11 +170,11 @@ func (c *callIndex) consume(record savedRecord, raw []byte, selectedID, cwd, rec
 	if !ok {
 		return false
 	}
-	c.consumeTools(record, raw, tools, cwd, recordRef, observedAt)
+	c.consumeTools(record, raw, tools, cwd, recordRef, observedAt, bound)
 	return true
 }
 
-func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlocks, cwd, recordRef string, observedAt time.Time) {
+func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlocks, cwd, recordRef string, observedAt time.Time, bound bool) {
 	if len(tools.shadowIDs) != 0 && c.shadows == nil {
 		c.shadows = make(map[string]struct{})
 	}
@@ -195,7 +192,7 @@ func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlock
 			continue
 		}
 		event := activity.Event{ID: recordRef + "-" + strconv.Itoa(block.index), ObservedAt: observedAt, OccurredAt: occurredAt}
-		obs := observation{fingerprint: fingerprint, block: block.index, event: event}
+		obs := observation{fingerprint: fingerprint, block: block.index, event: event, bound: bound}
 		if block.use {
 			obs.event, obs.result = block.startEvent(event, cwd)
 			if obs.event.Kind == activity.Action {
@@ -209,6 +206,7 @@ func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlock
 				obs.result = resultUncertain
 			default:
 				obs.result = tools.siblingResult
+				obs.delegatedAgent = tools.delegatedAgent
 			}
 		}
 		c.add(block.id, block.use, obs)
@@ -219,13 +217,13 @@ func absentOrFalse(raw jsontext.Value) bool {
 	return len(raw) == 0 || raw.Kind() == jsontext.KindFalse
 }
 
-func envelopeResult(raw jsontext.Value) resultKind {
+func envelopeResult(raw jsontext.Value) (resultKind, string) {
 	switch raw.Kind() {
 	case jsontext.KindInvalid, jsontext.KindString:
-		return resultRecorded
+		return resultRecorded, ""
 	case jsontext.KindBeginObject:
 	default:
-		return resultUncertain
+		return resultUncertain, ""
 	}
 	var envelope struct {
 		Interrupted     jsontext.Value `json:"interrupted"`
@@ -236,31 +234,31 @@ func envelopeResult(raw jsontext.Value) resultKind {
 		AgentID         jsontext.Value `json:"agentId"`
 	}
 	if json.Unmarshal(raw, &envelope) != nil {
-		return resultUncertain
+		return resultUncertain, ""
 	}
 	if envelope.Interrupted.Kind() == jsontext.KindTrue || envelope.TimedOutAfterMS.Kind() == jsontext.KindNumber {
-		return resultError
+		return resultError, ""
 	}
 	var status string
 	if len(envelope.Status) != 0 && (json.Unmarshal(envelope.Status, &status) != nil || status == "") {
-		return resultUncertain
+		return resultUncertain, ""
 	}
 	if status == "error" {
-		return resultError
+		return resultError, ""
 	}
 	if !absentOrFalse(envelope.Interrupted) || len(envelope.TimedOutAfterMS) != 0 {
-		return resultUncertain
+		return resultUncertain, ""
 	}
-	if status == "async_launched" && toolID.MatchString(savedString(envelope.AgentID)) {
-		return resultDelegationLaunched
+	if agentID := savedString(envelope.AgentID); status == "async_launched" && toolID.MatchString(agentID) {
+		return resultDelegationLaunched, agentID
 	}
 	if envelope.BackgroundTask != "" || envelope.AutoBackground {
-		return resultBackground
+		return resultBackground, ""
 	}
 	if status != "" && status != "completed" {
-		return resultUncertain
+		return resultUncertain, ""
 	}
-	return resultRecorded
+	return resultRecorded, ""
 }
 
 func (b contentBlock) startEvent(event activity.Event, cwd string) (activity.Event, resultKind) {

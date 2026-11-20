@@ -721,12 +721,16 @@ focuses its disclosure. A child disclosure pairs the latest recorded status or
 outcome with its timestamp. A separate compact line, also available in the
 disclosure's accessibility description, shows distinct history warnings.
 
-Associate a child only through supplied, verified parent and child identifiers
-or an explicit delegation link within the source's identity scope. A pane, name
-or nearby timestamp cannot establish parentage. Use parent-visible delegation
-evidence first. Opening separate child transcripts or consuming additional
-provider events requires separate source-specific approval and verification
-before enabling that path. Existing trials retain their scope.
+Associate a child through supplied, verified identifiers or an explicit
+delegation link within the source's identity scope. A pane, name or nearby
+timestamp cannot establish parentage. The Claude fixture projector accepts
+two complete, bounded transcripts supplied by the caller. It requires a
+unique parent launch and matching session UUID, child identifier, launch
+directory and sidechain marker on child messages. API trace records do not
+contribute tool events. The child view uses a reference derived from the
+parent's projected request and shows its own activity with partial coverage.
+Opening live child transcripts or consuming additional provider events
+requires source-specific approval and verification.
 
 ### First activity slice
 

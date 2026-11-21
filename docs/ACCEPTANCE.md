@@ -425,6 +425,16 @@ with an accessible reset countdown and date. Choosing it opened the matching
 account period and focused the return action. The watch exited without writing
 forecast history. The replay used the MyGo tester and a network-denied CLI.
 
+An offline overlay on `7810d42` used the real shared and isolated switch
+handlers with two disposable Claude accounts. In shared mode, both a running
+watch and a fresh watch attributed a changed callback from the previous
+session to the incoming account. In isolated mode, the same delayed callback
+updated the outgoing account's usage in its private Claude configuration.
+The incoming account received usage only after its own callback. Neither
+mode created forecast history. The callbacks and credentials were fictional.
+The isolated contrast verifies directory ownership in the configured fixture;
+it does not attest the authenticated account behind a callback.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

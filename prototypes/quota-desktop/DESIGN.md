@@ -982,6 +982,15 @@ the [saved-event retention limits](../../docs/SECURITY.md#current-codex-saved-ev
 Cap, malformed, oversized, unsupported and truncated input remain incomplete
 evidence.
 
+The indexed macOS trial is selected at bundle build time. The app checks
+the bundled helper against the signed helper digest linked into the executable.
+For each acquisition, it checks the declared index and sidecars and asks one
+bounded read-only SQLite connection for the exact supplied thread. It compares
+the path and SQLite data version before and after projecting the rollout. A
+changed descriptor or failed helper leaves the indexed source unavailable.
+The published view describes an observation during acquisition. A commit after
+the last sample can appear on a later observation.
+
 Bind the initially verified source once. Revalidate that binding on refresh;
 ordinary same-file append or unrelated directory entries do not change its binding.
 Rotation, shrink or ambiguity stops that source without selecting a replacement.

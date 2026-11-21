@@ -541,6 +541,15 @@ selected regular file's ownership and embedded session identity before projectin
 events. Do not choose a session by account, working directory, newest file or
 process discovery. Missing or ambiguous identity remains unavailable.
 
+The indexed bundle uses the exact caller ID with the bundled read-only SQLite
+helper. The app checks the helper digest and the identity of the database and
+sidecars around acquisition. The helper's policy denies network and file writes.
+It restricts content reads under the declared store, caller home and standard
+user and temporary roots to the exact index files and signed helper. System
+access outside those roots follows the platform defaults. An index error stops
+that indexed view. Pathname checks bound the approved lookup and rollout
+selection; they do not attest the descriptors SQLite opens internally.
+
 Keep source files read-only and do not open credential stores, start/resume an
 agent or connect to a server. Treat log contents as untrusted data, never code.
 Temporarily parse only to project tool category, safe relative target, explicit

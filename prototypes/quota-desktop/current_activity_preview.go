@@ -63,6 +63,14 @@ func cleanCurrentPath(path string) bool {
 	return true
 }
 
+func newCurrentCallerSource(config currentactivity.Config) *currentactivity.Source {
+	if currentactivity.BundledIndexEnabled() {
+		home, _ := os.UserHomeDir()
+		return currentactivity.NewBundledIndex(config, home)
+	}
+	return currentactivity.New(config)
+}
+
 func runCurrentActivityPreview(japanese bool, width, height int, tr func(string, string) string) int {
 	var lifetime *currentActivityWindow
 	defer func() {
@@ -105,7 +113,7 @@ func (s *desktopShell) configureCallerActivity(a *overview.App, config currentac
 	}
 	mygo.App.OnQuit(off)
 	a.ConfigureCallerActivity(config.SessionID, func() (func(context.Context) currentactivity.Result, func()) {
-		source := currentactivity.New(config)
+		source := newCurrentCallerSource(config)
 		return source.Read, func() {
 			source.Close()
 			invalidateManagement()
@@ -172,7 +180,7 @@ func newCurrentActivityWindow(japanese bool, width, height int, tr func(string, 
 	}
 	// Caller capture and source IO follow native window setup.
 	config := resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
-	source := currentactivity.New(config)
+	source := newCurrentCallerSource(config)
 	// The owner also closes a source whose queued StartCurrent never runs.
 	w.closeSource = sync.OnceFunc(source.Close)
 	if w.closed {

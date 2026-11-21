@@ -268,7 +268,18 @@ func (s *Source) readHeader(ctx context.Context) ([32]byte, int64, string, strin
 }
 
 func (s *Source) read(ctx context.Context, now time.Time) ([]activity.Event, string, string) {
-	if s.binding == nil {
+	if s.index == nil {
+		return s.readRollout(ctx, now, nil)
+	}
+	return s.readIndexed(ctx, now)
+}
+
+func (s *Source) readRollout(ctx context.Context, now time.Time, sample *indexAcquisition) ([]activity.Event, string, string) {
+	if sample != nil {
+		if reason := s.selectIndexedRollout(ctx, sample); reason != "" {
+			return nil, "", reason
+		}
+	} else if s.binding == nil {
 		if reason := s.selectSource(ctx); reason != "" {
 			return nil, "", reason
 		}
@@ -341,6 +352,11 @@ func (s *Source) read(ctx context.Context, now time.Time) ([]activity.Event, str
 	after, ok := ownedfile.StampOf(info)
 	if !ok || !compatibleSample(before, after) {
 		return nil, "", "source_changed"
+	}
+	if sample != nil {
+		if reason := s.confirmIndexedRollout(ctx, sample); reason != "" {
+			return nil, "", reason
+		}
 	}
 	if reason := s.verifyBinding(ctx); reason != "" {
 		return nil, "", reason

@@ -893,6 +893,26 @@ from a command issued by that task to inherit its caller context:
 KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-current
 ```
 
+For the index-backed trial, build a signed bundle into a new directory using
+the installed Apple SDK. Launch its executable from the selected Codex task:
+
+```sh
+bash native/index/build.sh /tmp/kagikae-indexed
+KAE_LANG=ja '/tmp/kagikae-indexed/kagikae Quota Prototype.app/Contents/MacOS/kagikae Quota Prototype' --activity-current
+```
+
+The trial resolves the supplied thread through the Codex SQLite index using
+the signed helper bundled with the app. It needs readable, owned database,
+WAL and shared-memory files. A missing helper, unsupported index or changed
+binding makes the saved records unavailable in the indexed build. Close and
+reopen the view after a change. The ordinary development build uses the original
+bounded filename lookup.
+
+索引を使う試行版は、上のコマンドで署名付きのアプリにまとめます。対象の
+Codexセッションからアプリ内の実行ファイルを直接起動してください。索引の
+ファイルや同梱ヘルパーを確認できない場合は、記録を取得できません。
+取得元が変わった場合は、画面を閉じてから開き直します。
+
 The resident entry uses the existing app and event loop. Opening it again focuses
 the visible records window. **Return to overview** preserves the account, filter
 and scroll position and restores focus to **Current Codex records**. Hiding or

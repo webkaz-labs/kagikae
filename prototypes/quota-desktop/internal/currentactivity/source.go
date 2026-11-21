@@ -18,6 +18,9 @@ const (
 	maxRecord      = 64 << 10
 )
 
+// The bundle build may set this to the final signed helper SHA-256.
+var bundledIndexHelperSHA256 string
+
 var safeID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
 
 type (
@@ -39,6 +42,7 @@ type sourceFile interface {
 // Bounds limit work and bytes, but cannot bound a blocked local filesystem call.
 type Source struct {
 	config  Config
+	index   *bundledIndex
 	file    sourceFile
 	binding *binding
 	stopped string
@@ -46,6 +50,16 @@ type Source struct {
 }
 
 func New(config Config) *Source { return &Source{config: config} }
+
+// BundledIndexEnabled reports whether the bundle build selected the index.
+// Invalid nonempty digests select the mode but cannot authorize a helper.
+func BundledIndexEnabled() bool { return bundledIndexHelperSHA256 != "" }
+
+// NewBundledIndex selects the bundled metadata index as the only rollout
+// selector. The caller supplies its home for the helper's read restrictions.
+func NewBundledIndex(config Config, home string) *Source {
+	return &Source{config: config, index: newBundledIndex(home)}
+}
 
 func (s *Source) Read(ctx context.Context) Result {
 	now := time.Now()
@@ -86,6 +100,7 @@ func (s *Source) stop(reason string) {
 		s.file = nil
 	}
 	s.binding = nil
+	s.index = nil
 }
 
 func (s *Source) Close() {

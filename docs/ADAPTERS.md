@@ -1592,6 +1592,13 @@ installed build was re-measured.
 For Claude, the local read checks that the stable path still names the opened
 file with the same size and modification time. A replacement or detected
 change during the read supplies no local windows for that lookup.
+The statusline bridge preserves the modification time of an identical canonical
+record when the latest file is a user-owned regular file with mode `0600`, one
+hard link, and a user-owned config directory with no group or other write access
+in its mode bits. It opens the directory and file without following their final
+symlinks and checks that they still match before skipping the write. See
+[CLI.md](CLI.md) § Claude statusline input for the shared-home scope and equal
+window ambiguity.
 
 For Codex, the tail and any creator check use one open rollout, bounded by
 its size at the start of the read. The reading carries the modification time

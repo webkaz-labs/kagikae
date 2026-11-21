@@ -2783,13 +2783,17 @@ the settings file for the intended config directory. For example:
 
 This command reads Claude Code's JSON from stdin and writes only valid 5-hour and
 7-day rate-limit windows to `<config dir>/usage-exact.json`, using an atomic
-private file write. If the input has no valid windows, the previous record is
-preserved; if it has one valid window, the new record contains that window only.
+private file write. Input with no valid windows preserves the previous record.
+Input with one valid window records that window only. When the latest private
+record is safe to read and its bytes match the normalized input, the command
+keeps the file and its modification time.
 It prints a compact summary for the status line. No settings or hooks
 are installed or edited by kae. If a custom statusline command already exists,
 compose it with this reader yourself so its current display is preserved. The
 input's session metadata is ignored and does not prove which account produced
-the windows; shared-home ownership continues to use the file's modification time.
+the windows. Shared-home ownership continues to use the file's modification
+time. Identical windows from a new account can leave the prior assignment in
+place. Callback timing does not establish when the quota was measured.
 
 Where the number comes from, in order:
 
@@ -2797,8 +2801,8 @@ Where the number comes from, in order:
    (`fiveHour` / `sevenDay`) when something writes it. Claude Code itself does
    not: a user's statusline command can pass its JSON input to `kae statusline
    claude`, which writes only `rate_limits.five_hour` and `rate_limits.seven_day`.
-   It can rewrite those windows on every refresh. Codex appends `rate_limits` to the
-   newest session rollout under `<CODEX_HOME>/sessions`. A shared home does not
+   Codex appends `rate_limits` to the newest session rollout under
+   `<CODEX_HOME>/sessions`. A shared home does not
    name an account. kae keeps that file attributed to the account that owned it
    at that mtime, so switching accounts does not relabel the previous windows
    onto the new account until the tool rewrites the file. An isolated home

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestCaptureClaudeStatuslineWritesNormalizedRecordPrivately(t *testing.T) {
@@ -58,5 +60,50 @@ func TestCaptureClaudeStatuslineDoesNotEraseGoodRecord(t *testing.T) {
 		if err != nil || string(got) != string(previous) {
 			t.Fatalf("input %s changed record to %s (err %v)", input, got, err)
 		}
+	}
+}
+
+func TestClaudeStatuslineReplacesPriorRecordOutsideDedupeScope(t *testing.T) {
+	const input = `{"rate_limits":{"five_hour":{"used_percentage":27,"resets_at":1800000000}}}`
+	const record = `{"schemaVersion":2,"fiveHour":{"usedPercent":27,"resetsAt":1800000000}}`
+	cases := []struct {
+		name   string
+		create func(path, other string) error
+	}{
+		{"symlink", func(path, other string) error { return os.Symlink(other, path) }},
+		{"fifo", func(path, _ string) error { return unix.Mkfifo(path, 0o600) }},
+		{"hardlink", func(path, other string) error { return os.Link(other, path) }},
+		{"loose mode", func(path, _ string) error { return os.WriteFile(path, []byte(record), 0o644) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "usage-exact.json")
+			other := filepath.Join(t.TempDir(), "other")
+			if err := os.WriteFile(other, []byte(record), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.create(path, other); err != nil {
+				t.Fatal(err)
+			}
+			prior, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := captureClaudeStatusline([]byte(input), dir, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 || os.SameFile(prior, info) {
+				t.Fatalf("prior record was not replaced by a new private file: %v", info)
+			}
+			got, err := os.ReadFile(other)
+			if err != nil || string(got) != record {
+				t.Fatalf("outside file changed: %q, %v", got, err)
+			}
+		})
 	}
 }

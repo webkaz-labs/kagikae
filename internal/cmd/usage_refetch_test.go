@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -125,11 +127,13 @@ func TestUsageRefetchesAStaleRememberedReading(t *testing.T) {
 	}
 }
 
-// `kae use` with no listing in between: the file the previous account's
-// session wrote stays with that account and the new one does not get it.
+// The original shared-home record and identical statusline callbacks retain
+// the outgoing assignment. Changed windows follow the shared-home rule.
 func TestSwitchKeepsTheSharedHomeReadingWithTheOutgoingAccount(t *testing.T) {
 	chdirTemp(t)
 	app := testApp(t, nil)
+	now := time.Now().UTC()
+	app.Now = func() time.Time { return now.Add(time.Minute) }
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText, NoColor: true}
 	seedClaude(t, app, mainToken, "main-uuid")
@@ -145,8 +149,21 @@ func TestSwitchKeepsTheSharedHomeReadingWithTheOutgoingAccount(t *testing.T) {
 	if err := state.Save(app.Paths.StateFile(), st); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(app.Env.Home, ".claude", "usage-exact.json"),
-		`{"fiveHour":{"usedPercent":16,"resetsAt":1800000000},"sevenDay":{"usedPercent":95,"resetsAt":1800003600}}`)
+	configDir := filepath.Join(app.Env.Home, ".claude")
+	path := filepath.Join(configDir, "usage-exact.json")
+	deliver := func(used int, session string) {
+		t.Helper()
+		input := fmt.Appendf(nil, `{"session_id":%q,"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":95,"resets_at":%d}}}`,
+			session, used, now.Add(time.Hour).Unix(), now.Add(48*time.Hour).Unix())
+		if _, err := captureClaudeStatusline(input, configDir, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deliver(16, "initial-session")
+	previous := now.Add(-time.Minute).Truncate(time.Second)
+	if err := os.Chtimes(path, previous, previous); err != nil {
+		t.Fatal(err)
+	}
 
 	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
 		t.Fatalf("switch: %s", out)
@@ -159,11 +176,29 @@ func TestSwitchKeepsTheSharedHomeReadingWithTheOutgoingAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	main := toolAccount{constants.ToolClaude, "main"}
+	side := toolAccount{constants.ToolClaude, "side"}
+
+	deliver(16, "timer-followup")
 	views := app.accountUsages(ctx, captured, st)
-	if _, ok := views[toolAccount{constants.ToolClaude, "side"}]; ok {
-		t.Fatalf("side must not take the pre-switch file: %+v", views)
+	if _, ok := views[side]; ok {
+		t.Fatalf("side received the repeated pre-switch reading: %+v", views)
 	}
-	if got := usagelimit.Format(views[toolAccount{constants.ToolClaude, "main"}].Windows); got != "5h 16% · 7d 95%" {
-		t.Fatalf("main = %q", got)
+	original := views[main]
+	if got := usagelimit.Format(original.Windows); got != "5h 16% · 7d 95%" || !original.ObservedAt.Equal(previous) {
+		t.Fatalf("main original reading = %q at %s", got, original.ObservedAt)
+	}
+	observation := original.report().Observation
+	if observation == nil || observation.TimeBasis != constants.UsageTimeBasisUnknown || observation.At != "" {
+		t.Fatalf("unexpected observation freshness: %+v", observation)
+	}
+
+	deliver(42, "changed-windows")
+	views = app.accountUsages(ctx, captured, st)
+	if got := usagelimit.Format(views[side].Windows); got != "5h 42% · 7d 95%" {
+		t.Fatalf("side changed reading = %q", got)
+	}
+	if got := usagelimit.Format(views[main].Windows); got != "5h 16% · 7d 95%" {
+		t.Fatalf("main cached reading = %q", got)
 	}
 }

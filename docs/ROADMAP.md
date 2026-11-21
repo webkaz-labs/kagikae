@@ -193,8 +193,12 @@ accounts; account-specific source coverage is part of the design work.
 
 The [credential-source feasibility check](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 exercises strict user and workspace matching on the actual bearer in fictional
-Codex requests. Verify authorized store selection and real rotation before using
-that path for forecasting. Claude statusline file time cannot establish the time
+Codex requests and the matched path through a disposable collector. Verify the
+authorized store, reject ambiguous credential records, and define when the
+collector's request-free refresh projection can reread that store. Preserve
+separate cache and history handling across scope changes and process restarts.
+Validate real rotation before enabling the path.
+Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.
 
@@ -452,6 +456,10 @@ links and missing end records. Confirm that both tool variants retain the
 parent view and keep each child's timeline distinct. Verify a source-supplied
 parent/child link for each provider and the approved fields before connecting
 live child activity. Check child transcripts separately from parent logs.
+The [Claude standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
+also records the disposable Management check for explicit direct-child
+selection and return to the parent. Verify asynchronous cancellation and
+source approval before activating child reads in that route.
 For Codex, the [Herdr app-server trial](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
 confirms that the installed server supplies a matching `parentThreadId` on the
 metadata-only read. The fictional session tree exercises sibling and nested

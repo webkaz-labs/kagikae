@@ -271,7 +271,17 @@ same workspace, incomplete claims and mixed identities failed. The fixture
 compared claims from known inputs. Store selection, real rotation and HTTP
 responses remain open.
 
-The same candidate's built CLI ingested fictional Claude statusline callbacks.
+A disposable collector candidate on `e2fd6b4` used a fictional credential reader
+and mock HTTP transport. An expired capture produced a numeric forecast from
+three same-reset responses using the matched bearer. The refresh projection
+rechecked the scope without a request, and an unrelated bearer produced no
+request. A separate restart case detected that the first verified response after
+an identity gap could seed from prior history. The candidate now starts a fresh
+in-memory series for that source. Switching to a changed bearer and receiving a
+mock HTTP 401 preserved the independent request rejection signal. Snapshot bytes
+remained unchanged. The stream, cache and history excluded credential canaries.
+
+The CLI built from `733cacc` ingested fictional Claude statusline callbacks.
 Changing the supplied owner, workspace and observation-time canaries while
 keeping normalized windows equal left the stored record untouched. After a newer
 different reading, replaying an older callback replaced the windows with a new
@@ -1684,6 +1694,14 @@ tool-use ID stayed with their own actors. Missing and competing parent links
 withheld the affected child. An attempted new confined provider trial stopped
 at its isolation control, before Claude ran. Provider coverage for parallel
 siblings and resumed workers remains open.
+
+On 2026-11-22, a disposable Management overlay on `e2fd6b4` exercised the
+existing Claude parent entry with fictional files at exact paths. Opening the
+parent and expanding its links left the child file untouched. Choosing one
+verified direct child opened its own records, and Back restored the parent and
+the originating control in the headless UI. Missing, malformed and mismatched
+child files preserved the parent view. This fixture used synchronous reads.
+Live child acquisition and native lifecycle verification remain open.
 
 ### macOS terminal destination preflight (2026-11-18)
 

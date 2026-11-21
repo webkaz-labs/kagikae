@@ -1305,6 +1305,22 @@ the current projection omitting the parent ID. This verifies the field on the
 installed server with a newly created child. The owner-hosted task's direct
 socket was outside this trial.
 
+On 2026-11-22, a built CLI on `e14cefa` observed a disposable Unix peer
+with three synthetic threads. Both base and opted-in JSON calls sent
+`initialize`, `initialized`, one loaded-list request and three metadata reads
+with `includeTurns: false`. The base report omitted parent fields. The opted-in
+report exposed the two supplied edges and discarded the content canary.
+An instrumented signed macOS window used that CLI to read the peer. In-process
+native accessibility actions followed parent, child and grandchild, returned
+through both parent links, and returned directly from a child to the session
+list. The child button exposed its status and observation time. The peer
+received no extra requests during detail navigation. The window was unfocused
+and the app inactive at each sampled stage. The fixture closed and exited zero.
+Focused view tests also restored the original filtered row and the pending
+reveal from a waiting session. The declared real-home managed control socket
+was absent during preflight. The mock-peer result verifies CLI and native
+integration with synthetic data.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

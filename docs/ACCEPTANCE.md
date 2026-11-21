@@ -1878,9 +1878,24 @@ parent trail and the grandchild's `Read` request and response.
 Replaying those saved fixture bytes on `e7647d4` preserved the verified nested
 link and the matching Read. Separate fictional sibling records with a shared
 tool-use ID stayed with their own actors. Missing and competing parent links
-withheld the affected child. An attempted new confined provider trial stopped
-at its isolation control, before Claude ran. Provider coverage for parallel
-siblings and resumed workers remains open.
+withheld the affected child.
+
+On 2026-11-22, installed Claude Code 2.1.323 ran without Herdr in a private
+PTY against a loopback model fixture. The test used a disposable configuration
+and the documented [`CLAUDE_CODE_TMPDIR`](https://code.claude.com/docs/en/env-vars)
+to keep Claude's temporary files under the test root. Before launch, the
+isolation control passed a write inside the fixture and a connection to the
+mock provider, and rejected the outside canary, a second local port and fork.
+Two sibling agents overlapped at the mock provider and each saved a completed
+Read with the same tool-use ID. The parent recorded distinct `async_launched`
+results binding the two actors. The next parent turn used the exposed
+`SendMessage` tool to continue the first child. Its additional Read was saved
+under the original actor in the same file and inode, preserving the original
+byte prefix. The current projector gave each sibling only its own Reads and
+kept the continued Read on the first sibling. The harness reaped the confined
+process after forced termination. This verifies the saved lineage and replay
+for the tested client and mock replies. Live discovery and live child display
+remain separate acceptance checks.
 
 On 2026-11-22, a disposable Management overlay on `e2fd6b4` exercised the
 existing Claude parent entry with fictional files at exact paths. Opening the

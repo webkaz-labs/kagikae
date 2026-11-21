@@ -480,14 +480,16 @@ links from that field. Apply the [parent relationship decision](#approval--paren
 to the managed-server observation and verify the live metadata path separately
 from any child activity source.
 For Claude, the [standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
-verified direct and nested delegation. Both child files can share the same
-session directory. Bind each edge to the matched `Agent` result in the
-spawner's own transcript. The prototype exercises both the direct and
-grandchild links and rejects competing claims among supplied sibling fixtures.
-Verify sibling coverage and resumed branches before connecting a live source for
+verified direct and nested delegation, overlapping siblings and continuation
+of an existing child in an isolated run. Child files can share the same session
+directory. Bind each edge to the matched `Agent` result in the spawner's own
+transcript. The prototype exercises both the direct and grandchild links and
+rejects competing claims among supplied sibling fixtures.
+Verify live source binding and its permitted coverage before connecting
 [nested subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents).
-An `async_launched` result describes launch. Verify completion and resumed
-children separately. The [official `PostToolUse` hook for `Agent`](https://code.claude.com/docs/en/hooks#agent)
+An `async_launched` result describes launch. The tested continuation appended
+operations to the original child transcript. A different lineage needs its own
+evidence. The [official `PostToolUse` hook for `Agent`](https://code.claude.com/docs/en/hooks#agent)
 remains a candidate for cases without a saved link.
 
 ### Return-to-session checks

@@ -558,8 +558,14 @@ lifecycle, source-supplied exit information and the
 Unknown/code-mode structure stays
 unclassified; command output text alone does not verify an exit code or test
 result. Do not retain or display conversation, reasoning, progress comments,
-full commands/output or credentials. The local topic helper receives only the
-existing short descriptor projection, with no raw source payload.
+full commands/output or credentials. The [local work-name trial](ROADMAP.md#approval--current-codex-local-work-name-2026-11-22)
+uses a separate, bounded descriptor projection in the explicitly opened
+current-caller window. Start the bundled on-device helper only at the user's
+generation action. It receives fixed operation categories, optional validated
+project-relative file targets and per-request ordinal references. Keep absolute
+paths, working location, raw arguments, tool outputs and source identities out
+of the helper input. The window holds the descriptors and result in memory
+and clears them on refresh or dismissal.
 
 Update only while the activity view is open. Apply the
 [refresh handoff decision](ROADMAP.md#approval--current-record-refresh-handoff-2026-11-18):

@@ -964,6 +964,16 @@ unclassified. Pairing a validated call reference may transfer only its fixed
 category to a response; references do not leave the source boundary. Source
 timestamps label record time, separately from collection time. Exclude these
 records from the existing action-only model descriptors.
+The [local work-name trial](../../docs/ROADMAP.md#approval--current-codex-local-work-name-2026-11-22)
+uses a separate projection in the explicitly opened current-caller window.
+The user selects the generation action. Send only recent supported operation
+categories and optional safe project-relative targets to the bundled Apple
+on-device helper, with per-request ordinal evidence IDs. Use explicit file
+targets from recognized tool requests. Paths outside the verified project,
+credential-like paths and ambiguous targets contribute no path. Command text,
+tool output and the working location do not become descriptors. Missing targets
+leave the category available. Keep the generated label distinct from observed
+records and discard inputs and the label on refresh or dismissal.
 Short saved-record timestamps use the device's local clock and include the date
 when it differs from the observation date. Full record details include explicit
 time-zone offsets.

@@ -399,6 +399,17 @@ actual tray behavior and compositor cost remain adoption checks.
 
 See [Activity timeline and summaries](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 
+#### Approval — current Codex local work name (2026-11-22)
+
+The received question ends mid-sentence.
+
+> Native版で現在のCodexセッションの作業名を生成するとき、明示操作で開いた作業記録画面に限り、操作の種類と、取得できた安全なプロジェクト相対パス（例 `internal/overview/session_detail.go`）を、Mac内蔵のモデルに一時的に渡す試行を進めてよいですか？ 現行DESIGN.md「Current-caller tool records」は “Exclude these records from the existing action-only model descriptors.” としているため、入力範囲だけ確
+
+> 操作の種類と相対パスで端末内試行を承認する
+
+See [Current-caller tool records](../prototypes/quota-desktop/DESIGN.md#current-caller-tool-records)
+and [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial).
+
 ### Session source integration checks
 
 Apply [Session sources and activity correlation](../prototypes/quota-desktop/DESIGN.md#session-sources-and-activity-correlation)

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -272,7 +273,7 @@ func printQuotaSnapshot(report quotaSnapshot, localOnly bool) {
 		fmt.Printf("  %s/%s: %s; %s\n", row.Tool, row.Account, state,
 			l10n.Sprintf("snapshot auth: %s", credentialCell(row.Credential, row.ReloginBy, report.ObservedAt)))
 		if row.Usage != nil {
-			fmt.Printf("    %s\n", usagelimit.FormatAt(row.Usage.Windows, report.ObservedAt))
+			fmt.Printf("    %s\n", quotaUsageText(row.Usage.Windows, report.ObservedAt, localOnly))
 		}
 		for _, f := range row.Forecasts {
 			text := quotaStateText(f.State)
@@ -285,6 +286,22 @@ func printQuotaSnapshot(report quotaSnapshot, localOnly bool) {
 			fmt.Printf("    %s: %s\n", usagelimit.Window{ID: f.ID, Minutes: f.Minutes}.Label(), text)
 		}
 	}
+}
+
+func quotaUsageText(windows []usagelimit.Window, now time.Time, localOnly bool) string {
+	if !localOnly {
+		return usagelimit.FormatAt(windows, now)
+	}
+	parts := usagelimit.Parts(windows, now)
+	texts := make([]string, len(parts))
+	for i, part := range parts {
+		if part.Level == usagelimit.LevelFull && part.Reset != "" {
+			texts[i] = fmt.Sprintf("%s %s (%s, %s)", part.Label, part.Percent, part.Reset, subscriptionResetAt(part.ResetsAt))
+		} else {
+			texts[i] = part.Text()
+		}
+	}
+	return strings.Join(texts, usagelimit.Separator)
 }
 
 func quotaStateText(state string) string {

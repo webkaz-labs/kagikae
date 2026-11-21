@@ -744,6 +744,35 @@ func TestQuotaSnapshotForecastPeriodAndResetText(t *testing.T) {
 	}
 }
 
+func TestLocalQuotaSnapshotAddsDatesOnlyForReachedKnownResets(t *testing.T) {
+	withLocalTimezone(t, time.FixedZone("JST", 9*60*60))
+	now := time.Date(2026, time.June, 11, 12, 0, 0, 0, time.UTC)
+	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{{
+		Tool: constants.ToolCodex, Account: "main", State: constants.QuotaUnavailable,
+		Usage: &usageJSON{Source: constants.UsageSourceLocal, Windows: []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, UsedPercent: 100, ResetsAt: now.Add(2*time.Hour + 13*time.Minute)},
+			{ID: constants.UsageWindowSevenDay, UsedPercent: 100, ResetsAt: now.Add(76 * time.Hour)},
+			{ID: "window_360", Minutes: 360, UsedPercent: 100},
+			{ID: "window_720", Minutes: 720, UsedPercent: 99.8, ResetsAt: now.Add(time.Hour)},
+		}},
+	}}}
+	for _, tc := range []struct{ name, usage string }{
+		{"English", "5h 100% (2h13m, 2026-06-11 Thu 23:13 +09:00) · 7d 100% (3d4h, 2026-06-15 Mon 01:00 +09:00)"},
+		{"Japanese", "5h 100% (2h13m, 2026-06-11 木 23:13 +09:00) · 7d 100% (3d4h, 2026-06-15 月 01:00 +09:00)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.name == "Japanese" {
+				l10ntest.UseJapanese(t)
+			}
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report, true); return 0 })
+			want := "\n    " + tc.usage + " · 6h 100% · 12h <100% (1h0m)\n"
+			if !strings.HasSuffix(out, want) {
+				t.Fatalf("local snapshot = %q, want suffix %q", out, want)
+			}
+		})
+	}
+}
+
 func TestQuotaClearDryRun(t *testing.T) {
 	savedTransport := http.DefaultTransport
 	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {

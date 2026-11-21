@@ -1573,6 +1573,18 @@ A signed inactive AppKit fixture using the isolated peer still followed
 parent and descendant links, returned to the list and exited zero. The
 headless layout and native fixture used synthetic data.
 
+On `4dc7dbc`, installed Codex CLI 0.171.0 created a disposable parent and child
+using a local model fixture. Its running app-server returned both loaded IDs
+and a matching `parentThreadId` on the child's metadata read. A signed Native
+trial used the current CLI to display that edge. The CLI omitted the edge
+without its opt-in. Native accessibility actions opened the child, returned to
+its parent's expanded section and restored focus to the child action, then
+returned to the session list. The window remained inactive and closed normally.
+The confined server's Unix listener failed during startup, so the successful
+trial used its [local WebSocket transport](https://learn.chatgpt.com/docs/app-server#protocol)
+through a transparent Unix-socket relay in the fixture home. The trial reaped
+the app-server. No user's session or real-home managed daemon was involved.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

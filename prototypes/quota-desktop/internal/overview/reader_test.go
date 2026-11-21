@@ -548,8 +548,8 @@ func TestCLIAccountRowsAndCacheHelp(t *testing.T) {
 				t.Fatal("keyboard refresh help must retain policy and attribution", refresh)
 			}
 			for _, name := range []string{"claude / main", "claude / side", "codex / main", "codex / side", "cursor / main"} {
-				row, ok := tt.Access(name)
-				if !ok || row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y+row.Bounds.H > 500 {
+				row := accountDisclosure(t, tt, name)
+				if row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y+row.Bounds.H > 500 {
 					t.Fatalf("CLI row outside account viewport (ja=%v dark=%v) %s row=%+v", japanese, dark, name, row.Bounds)
 				}
 			}

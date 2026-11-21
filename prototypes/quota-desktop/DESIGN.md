@@ -129,7 +129,11 @@ Acceptance checks:
   snapshots distinguish the shared recorded selection from global isolated
   selection; unknown selection/mode stays explicitly unknown.
 - A chevron and the account disclosure's accessibility state indicate whether its
-  details are open. Group the source, reading age and stale label in a wrapping
+  details are open. Its accessible name starts with the tool and account, followed
+  by the recorded selection label when present and the usage summary. Its help
+  gives reset times, reading provenance, credential status and forecast details
+  when available. Previous usage appears in help when the name summarizes
+  current windows. Group the source, reading age and stale label in a wrapping
   row above the detail fields. The management action opens a normal window for
   the selected account, global recorded selection, directory bindings, tool
   places and kae locations.

@@ -110,6 +110,14 @@ that the probe could detect that role. This was an in-process read of AppKit
 elements in a temporary home. The app exited normally. External AX delivery,
 physical keyboard traversal and VoiceOver remain separate checks.
 
+An inactive normal-window fixture on `90facf1` with the account label change
+exposed `codex / main · Active (global) · No reading` and
+`codex / side · 5h 0%` on the two AppKit disclosures. Their native disclosure
+values stayed `0` while closed. Reset and credential details remained in
+help. The before and after window captures matched, and the probe observed
+no app activation before it exited. This checks AppKit's labels and states.
+Actual VoiceOver speech and navigation remain open.
+
 On 2026-11-21, a normal-window trial used the Back labels from `cc3a4d5`
 and one synthetic CLI forecast. The inline account detail showed `Accounts`
 with the AppKit accessibility name `Back to account list`. The forecast detail

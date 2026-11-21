@@ -82,8 +82,8 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	list := ui.NewTester(a.View, 450, 580)
 	listText := strings.Join(list.Texts(), "\n")
 	for _, want := range []struct{ name, timeLabel string }{{"codex / main", "ファイル更新"}, {"codex / side", "記録"}} {
-		row, ok := list.AccessByRole(ui.RoleDisclosure, want.name)
-		if !ok || !strings.Contains(row.Description, want.timeLabel) {
+		row := accountDisclosure(t, list, want.name)
+		if !strings.Contains(row.Description, want.timeLabel) {
 			t.Fatalf("local account %s lacked its source-specific time label: %q", want.name, row.Description)
 		}
 		listText += "\n" + row.Description
@@ -99,10 +99,10 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 		t.Fatal("local account details lost source or usage")
 	}
 	fileTime := "ファイル更新 " + reading.Usage.ObservedAt.Local().Format("01/02 15:04") + " · 取得時刻不明"
-	for i := 0; i < 25 && !list.Focused("codex / main"); i++ {
+	for i := 0; i < 25 && !list.Focused(accountDisclosure(t, list, "codex / main").Name); i++ {
 		list.Key(0, ui.KeyTab)
 	}
-	if !list.Focused("codex / main") {
+	if !list.Focused(accountDisclosure(t, list, "codex / main").Name) {
 		t.Fatal("keyboard could not reach the local account row")
 	}
 	list.Key(0, ui.KeyEnter)
@@ -161,13 +161,13 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 			list := ui.NewTester(func(c *ui.Context) { a.accountRow(c, row, now) }, 360, 500)
 			recorded := mustQuotaTestTime(t, tc.recordTime).Local()
 			short := "記録時刻 " + recorded.Format("01/02 15:04")
-			node, ok := list.AccessByRole(ui.RoleDisclosure, "codex / main")
-			if !ok || !strings.Contains(node.Description, "記録時刻 ") || list.HasText(short) != tc.stale {
+			node := accountDisclosure(t, list, "codex / main")
+			if !strings.Contains(node.Description, "記録時刻 ") || list.HasText(short) != tc.stale {
 				t.Fatalf("unexpected account row evidence: %+v; %v", node, list.Texts())
 			}
 			details := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, now) }, 360, 500)
 			file := mustQuotaTestTime(t, fileTime).Local()
-			node, ok = details.AccessByRole(ui.RoleText, short)
+			node, ok := details.AccessByRole(ui.RoleText, short)
 			if !details.HasText(short) || !ok || !strings.Contains(node.Description, "記録時刻 "+recorded.Format(time.RFC3339Nano)) ||
 				!strings.Contains(node.Description, "ファイル更新 "+file.Format(time.RFC3339Nano)) || strings.Contains(strings.Join(details.Texts(), "\n"), "取得時刻不明") {
 				t.Fatalf("unexpected account detail evidence: %+v; %v", node, details.Texts())
@@ -725,12 +725,12 @@ func TestForecastSyntheticViews(t *testing.T) {
 				if tt.HasText(a.text("forecast_insufficient_history")) {
 					t.Fatal("dedicated forecast row appeared in list")
 				}
-				account, ok := tt.AccessByRole(ui.RoleDisclosure, "claude / main")
-				if !ok || !strings.Contains(account.Description, "5h "+estimate) || strings.Contains(account.Description, "7d "+a.text("limitEstimate")) || !strings.Contains(account.Description, a.text("conditionalPace")) || !strings.Contains(account.Description, a.text("reset")) {
+				account := accountDisclosure(t, tt, "claude / main")
+				if !strings.Contains(account.Description, "5h "+estimate) || strings.Contains(account.Description, "7d "+a.text("limitEstimate")) || !strings.Contains(account.Description, a.text("conditionalPace")) || !strings.Contains(account.Description, a.text("reset")) {
 					t.Fatal("account accessibility forecast/reset evidence missing", account.Description)
 				}
-				limit, ok := tt.AccessByRole(ui.RoleDisclosure, "codex / side")
-				if !ok || strings.Contains(limit.Description, a.text("limitEstimate")) || !strings.Contains(limit.Description, "100%") || !strings.Contains(limit.Description, a.text("reset")) {
+				limit := accountDisclosure(t, tt, "codex / side")
+				if strings.Contains(limit.Description, a.text("limitEstimate")) || !strings.Contains(limit.Name, "100%") || !strings.Contains(limit.Description, a.text("reset")) {
 					t.Fatal("reached account accessibility invented ETA or lost reset", limit.Description)
 				}
 
@@ -742,7 +742,7 @@ func TestForecastSyntheticViews(t *testing.T) {
 					t.Fatal("saved credential warnings should highlight recorded expiry")
 				}
 				writeTestPNG(t, os.Getenv("KAE_FORECAST_SYNTHETIC_RENDERS"), name, tt.Image())
-				if err := tt.Click("claude / main"); err != nil {
+				if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {
 					t.Fatal(err)
 				}
 				writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), name, tt.Image())
@@ -850,8 +850,8 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 					}
 				}
 				want := status + " · " + timeLabel + " " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
-				node, ok := tt.AccessByRole(ui.RoleDisclosure, label)
-				if !ok || !strings.Contains(node.Description, want) || !tt.HasText(want) {
+				node := accountDisclosure(t, tt, label)
+				if !strings.Contains(node.Description, want) || !tt.HasText(want) {
 					t.Fatalf("%s lacks its own update status and recording time: %q", label, node.Description)
 				}
 			}
@@ -860,8 +860,8 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 			a.accountPartial = true
 			tt.Frame()
 			first := a.Accounts[0]
-			healthy, ok := tt.AccessByRole(ui.RoleDisclosure, first.Tool+" / "+first.Name)
-			if !ok || !strings.Contains(healthy.Description, testNow.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")) {
+			healthy := accountDisclosure(t, tt, first.Tool+" / "+first.Name)
+			if !strings.Contains(healthy.Description, testNow.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")) {
 				t.Fatal("fresh reading lacks its original recording time", healthy)
 			}
 			if update := a.quotaRowUpdate(first, testNow); update != "" || !tt.HasText(a.text("partial")) {
@@ -944,16 +944,16 @@ func TestForecastOverviewShowsLearningBesideEstimateAtCompactWidth(t *testing.T)
 	view := ui.NewTester(a.View, width, 340)
 	short, shortOK := view.Find("上限目安 ~59m")
 	long, longOK := view.Find("7d 観測中")
-	account, accountOK := view.AccessByRole(ui.RoleDisclosure, "claude / main")
-	if !shortOK || !longOK || !accountOK || long.X <= short.X || long.X+long.W > width ||
+	account := accountDisclosure(t, view, "claude / main")
+	if !shortOK || !longOK || long.X <= short.X || long.X+long.W > width ||
 		long.Y < account.Bounds.Y || long.Y+long.H > account.Bounds.Y+account.Bounds.H || !view.HasText("45%") ||
 		!strings.Contains(account.Description, "7d 観測中") {
 		t.Fatalf("compact overview lost a meter or its status: short=%+v long=%+v", short, long)
 	}
 	a.collectionState = "stopped"
 	view = ui.NewTester(a.View, width, 340)
-	account, accountOK = view.AccessByRole(ui.RoleDisclosure, "claude / main")
-	if !accountOK || view.HasText("7d 観測中") || strings.Contains(account.Description, "観測中") || !view.HasText("計測を停止中") {
+	account = accountDisclosure(t, view, "claude / main")
+	if view.HasText("7d 観測中") || strings.Contains(account.Description, "観測中") || !view.HasText("計測を停止中") {
 		t.Fatal("stopped collection showed an active learning state")
 	}
 }

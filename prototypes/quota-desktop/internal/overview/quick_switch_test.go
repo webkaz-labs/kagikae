@@ -38,7 +38,7 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	if _, ok := tt.Access("Switch codex / side (Global / shared)"); !ok {
 		t.Fatal("initial list has no dedicated global switch action")
 	}
-	for _, label := range []string{"codex / side", a.text("backToAccounts")} {
+	for _, label := range []string{accountDisclosure(t, tt, "codex / side").Name, a.text("backToAccounts")} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}

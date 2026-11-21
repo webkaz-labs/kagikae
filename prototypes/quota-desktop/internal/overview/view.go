@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -317,49 +318,51 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	if quickEligible || authEligible {
 		nameWidth = 64
 	}
-	description := row.Tool + " · " + a.summary(row, now)
+	label := row.Tool + " / " + row.Name
+	var details []string
 	update := a.quotaRowUpdate(row, now)
 	if update != "" {
-		description += " · " + update
+		details = append(details, update)
 	}
 	marked := globalMarked(row)
 	effective := marked && row.GlobalMode != "unknown" &&
 		(row.GlobalMode != "isolated" || row.IsolatedAccount == row.Name)
 	selectionLabel := a.activeLabel(row)
 	if marked {
+		label += " · " + selectionLabel
 		if row.GlobalMode == "" {
-			description += " · " + a.text("globalRecorded") + " / " + a.text("active")
-		} else {
-			description += " · " + selectionLabel
+			details = append(details, a.text("globalRecorded"))
 		}
 	}
+	label += " · " + a.summary(row, now)
 	authDescription := ""
 	if a.live {
 		authDescription = a.credentialDescription(row)
-		description += " · " + authDescription
+		details = append(details, authDescription)
 	} else if badge := a.authBadge(row); badge != "" {
-		description += " · " + badge
+		details = append(details, badge)
 	}
 	hasForecast := false
 	old := a.readingStale(row, now)
-	for _, window := range currentWindows(row, now) {
-		description += " · " + windowName(window) + " " + a.resetDescription(window, now, old)
+	windows := currentWindows(row, now)
+	for _, window := range windows {
+		details = append(details, windowName(window)+" "+a.resetDescription(window, now, old))
 		if estimate := a.numericForecast(row, window, now); estimate != "" {
-			description += " · " + windowName(window) + " " + estimate
+			details = append(details, windowName(window)+" "+estimate)
 			hasForecast = true
 		} else if warmup := a.forecastWarmupLabel(row, window, now, old); warmup != "" {
-			description += " · " + windowName(window) + " " + warmup
+			details = append(details, windowName(window)+" "+warmup)
 		}
 	}
 	if hasForecast {
-		description += " · " + a.text("conditionalPace")
+		details = append(details, a.text("conditionalPace"))
 	}
-	if previous := a.previousDescription(row, now); previous != "" {
-		description += " · " + previous
-	} else if len(currentWindows(row, now)) == 0 {
-		description += " · " + a.text("unknown")
+	if previous := a.previousDescription(row, now, len(windows) > 0); previous != "" {
+		details = append(details, previous)
+	} else if len(windows) == 0 {
+		details = append(details, a.text("unknown"))
 	} else if a.live && !row.Usage.ObservedAt.IsZero() && update == "" {
-		description += " · " + a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)")
+		details = append(details, a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)"))
 	}
 	expanded := a.detailOpen && rowKey == a.selected
 	container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
@@ -367,8 +370,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 		container.Background(t.SurfaceHover)
 	}
 	container.Children(func() {
-		ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(row.Tool+" / "+row.Name).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
-			FocusBind(&a.focusTarget, "account:"+rowKey).Description(description).OnClick(func() { a.openDetail(rowKey) }).Children(func() {
+		ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
+			FocusBind(&a.focusTarget, "account:"+rowKey).Description(strings.Join(details, " · ")).OnClick(func() { a.openDetail(rowKey) }).Children(func() {
 			ui.Row(c).FillWidth().Gap(t.Space(1.5)).Children(func() {
 				ui.Column(c).Width(nameWidth).Shrink(0).Gap(t.Space(.5)).Children(func() {
 					ui.Row(c).FillWidth().Gap(t.Space(.75)).Children(func() {

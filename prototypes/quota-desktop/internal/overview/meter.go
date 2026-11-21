@@ -120,7 +120,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 	old := a.readingStale(row, now)
 	if len(windows) == 0 {
 		if len(pastWindows(row, now)) > 0 {
-			description := a.previousDescription(row, now)
+			description := a.previousDescription(row, now, true)
 			ui.Text(c, a.summary(row, now)).FillWidth().SingleLine().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(description).Tooltip(description)
 			return
 		}

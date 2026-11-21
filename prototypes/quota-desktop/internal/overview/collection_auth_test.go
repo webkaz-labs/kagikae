@@ -107,11 +107,11 @@ func TestQuotaSavedCredentialReplacesManualAndWatch(t *testing.T) {
 			a.Japanese = true
 			const unknown = "認証の判定不明"
 			view := ui.NewTester(a.View, 450, 500)
-			node, ok := view.Access("claude / main")
-			if view.HasText(unknown) || !ok || !strings.Contains(node.Description, unknown) || strings.Contains(node.Description, a.text("authCheckedAt")) {
+			node := accountDisclosure(t, view, "claude / main")
+			if view.HasText(unknown) || !strings.Contains(node.Description, unknown) || strings.Contains(node.Description, a.text("authCheckedAt")) {
 				t.Fatal("unknown classification should be available without a visible warning or invented check time", node)
 			}
-			if err := view.Click("claude / main"); err != nil || !view.HasText("保存済み認証: "+unknown) {
+			if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil || !view.HasText("保存済み認証: "+unknown) {
 				t.Fatal("detail should report that the verdict is unknown", err, view.Texts())
 			}
 		})
@@ -235,9 +235,9 @@ func TestSavedCredentialDeadlinePresentation(t *testing.T) {
 						if !tt.HasText(a.text("compactReLogin") + "\n" + day) {
 							t.Fatalf("recorded deadline absent: %s", day)
 						}
-						node, ok := tt.Access(a.Accounts[i].Tool + " / " + a.Accounts[i].Name)
+						node := accountDisclosure(t, tt, a.Accounts[i].Tool+" / "+a.Accounts[i].Name)
 						t.Logf("ROW index=%d bounds=%+v visible=%t", i, node.Bounds, node.Bounds.Y+node.Bounds.H <= 500)
-						if !ok || !strings.Contains(node.Description, a.reloginDeadlineLabel(a.Accounts[i])) ||
+						if !strings.Contains(node.Description, a.reloginDeadlineLabel(a.Accounts[i])) ||
 							!strings.Contains(node.Description, a.text("authExpiring")) || !strings.Contains(node.Description, a.credentialCheckedLabel(a.Accounts[i])) {
 							t.Fatal("deadline inaccessible", node)
 						}

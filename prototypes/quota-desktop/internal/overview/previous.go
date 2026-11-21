@@ -186,14 +186,19 @@ func (a *App) previousWindowText(w Window) string {
 	return a.text("previousReading") + " " + usagePercent(w.Used) + " · " + a.recordedResetDescription(w.ResetsAt)
 }
 
-func (a *App) previousDescription(row Account, now time.Time) string {
+func (a *App) previousDescription(row Account, now time.Time, includeUsage bool) string {
 	windows := pastWindows(row, now)
 	if len(windows) == 0 {
 		return ""
 	}
 	description := a.text("previousPeriodHint")
 	for _, w := range windows {
-		description += " · " + windowName(w) + ": " + a.previousWindowText(w)
+		description += " · " + windowName(w) + ": "
+		if includeUsage {
+			description += a.previousWindowText(w)
+		} else {
+			description += a.recordedResetDescription(w.ResetsAt)
+		}
 	}
 	if !row.Usage.ObservedAt.IsZero() {
 		description += " · " + a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)")

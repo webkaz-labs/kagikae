@@ -216,9 +216,12 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 			for _, width := range []int{360, 450} {
 				tt := ui.NewTesterWith(a.View, width, 660, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
 				writeTestPNG(t, os.Getenv("KAE_PERIOD_FRESHNESS_RENDERS"), fmt.Sprintf("%s-ja-%d", tc.name, width), tt.Image())
-				node, ok := tt.AccessByRole(ui.RoleDisclosure, "claude / main")
-				if !ok || strings.Contains(node.Description, a.text("stale")) != tc.old || !tt.HasText(label) {
+				node := accountDisclosure(t, tt, "claude / main")
+				if strings.Contains(node.Name, a.text("stale")) != tc.old || !tt.HasText(label) {
 					t.Errorf("%dpx: wrong weekly freshness for %q: %q", width, label, node.Description)
+				}
+				if !strings.Contains(node.Description, "5h: 前回の記録 100%") {
+					t.Fatalf("mixed row lost the prior usage from its help: %q", node.Description)
 				}
 				if !tt.HasText("5h · "+a.text("previousReading")+" 100%") || !tt.HasText(short.ResetsAt.Local().Format("2006-01-02 15:04")) {
 					t.Errorf("%dpx: the expired short period lost its recorded reset or historical label", width)
@@ -287,11 +290,20 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			a.Accounts[2].Usage.Source = "local"
 			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
 			for _, row := range a.Accounts {
-				node, ok := tt.Access(row.Tool + " / " + row.Name)
-				if !ok || node.Bounds.H <= 0 || node.Bounds.H > 60 || node.Bounds.Y+node.Bounds.H > 500 {
+				node := accountDisclosure(t, tt, row.Tool+" / "+row.Name)
+				if node.Bounds.H <= 0 || node.Bounds.H > 60 || node.Bounds.Y+node.Bounds.H > 500 {
 					t.Fatalf("historical row no longer compact/reachable: %s %+v", row.key(), node.Bounds)
 				}
-				if !strings.Contains(node.Description, a.text("previousPeriodHint")) || !strings.Contains(node.Description, "5h") || !strings.Contains(node.Description, "100%") || !strings.Contains(node.Description, "2026-11-15") {
+				summary := "Previous · 5h 100% · 7d 84%"
+				if tc.japanese {
+					summary = "前回の記録 · 5h 100% · 7d 84%"
+				}
+				if want := row.Tool + " / " + row.Name + " · " + summary; node.Name != want {
+					t.Fatalf("previous-only disclosure name = %q, want %q", node.Name, want)
+				}
+				if strings.Contains(node.Description, "%") || !strings.Contains(node.Description, a.text("previousPeriodHint")) ||
+					!strings.Contains(node.Description, "5h: "+a.text("recordedReset")) || !strings.Contains(node.Description, "7d: "+a.text("recordedReset")) ||
+					!strings.Contains(node.Description, "2026-11-15") {
 					t.Fatal("historical evidence missing from account accessibility help", node.Description)
 				}
 				if row.Usage.Source == "local" && (!strings.Contains(node.Description, a.text("quotaFileUpdated")) || strings.Contains(node.Description, "original observation") || strings.Contains(node.Description, "元の観測時刻")) {
@@ -304,7 +316,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				t.Fatal("collapsed history repeats full dates or current no-reading placeholder", texts)
 			}
 			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-compact", tt.Image())
-			if err := tt.Click("claude / main"); err != nil {
+			if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {
 				t.Fatal(err)
 			}
 			texts = strings.Join(tt.Texts(), " ")

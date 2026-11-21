@@ -106,7 +106,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 				t.Fatal(err)
 			}
 			overview.Frame()
-			if opened || !overview.Focused(name) {
+			if opened || !overview.Focused(accountDisclosure(t, overview, name).Name) {
 				t.Fatal("return failed to focus the row after its guidance action disappeared")
 			}
 		})
@@ -167,7 +167,7 @@ func TestReloginGuideRefresh(t *testing.T) {
 				t.Fatal(err)
 			}
 			overview.Frame()
-			if !overview.Focused("codex / side") {
+			if !overview.Focused(accountDisclosure(t, overview, "codex / side").Name) {
 				t.Fatal("Back did not focus the guide's account")
 			}
 		})

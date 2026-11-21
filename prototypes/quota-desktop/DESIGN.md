@@ -966,19 +966,16 @@ timestamps label record time, separately from collection time. Exclude these
 records from the existing action-only model descriptors.
 The [local work-name trial](../../docs/ROADMAP.md#approval--current-codex-local-work-name-2026-11-22)
 uses a separate projection in the explicitly opened current-caller window.
-The user selects the generation action. Send only recent supported operation
-categories and optional safe project-relative targets to the bundled Apple
-on-device helper, with per-request ordinal evidence IDs. Use explicit file
-targets from recognized tool requests. Paths outside the verified project,
-credential-like paths and ambiguous targets contribute no path. Command text,
-tool output and the working location do not become descriptors. Missing targets
-leave the category available. Keep the generated label distinct from observed
-records and discard inputs and the label on refresh or dismissal.
+The user selects the generation action. The [bundled Apple helper](#first-activity-slice)
+receives bounded descriptors under the
+[saved-event input and lifetime rules](../../docs/SECURITY.md#current-codex-saved-event-trial).
+Use explicit file targets from recognized tool requests. Missing targets leave
+the category available. Keep the generated label distinct from observed records.
 Short saved-record timestamps use the device's local clock and include the date
 when it differs from the observation date. Full record details include explicit
 time-zone offsets.
 
-Show only the approved projection: fixed current-session name, category,
+Show only the approved projection in observed records: fixed current-session name, category,
 request/response record, permitted times and the working-location metadata below.
 Keep raw tool names, saved-event source paths,
 session/call identifiers, arguments, output and unprojected metadata private.
@@ -1046,5 +1043,7 @@ Missing or invalid metadata leaves the location unknown.
 Do not resolve or inspect the reported directory, traverse its parents or read
 project files. Keep the location only in the open view's normalized in-memory
 state, clear it with replaced or unavailable readings, and discard it on close.
-Never log or persist it or pass it to a model. This display adds no theme input,
-summary action, source fallback or background collection.
+Never log or persist it or pass it to a model. The location display adds no
+source fallback or background collection. The separate
+[local work-name trial](#current-caller-tool-records) uses the location only to
+compare it with the user's project root before including relative file targets.

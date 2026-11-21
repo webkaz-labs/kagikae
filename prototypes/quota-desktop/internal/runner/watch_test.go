@@ -96,8 +96,16 @@ func runQuotaSocketHelper(mode string) int {
 		}
 		return 0
 	}
-	args := []string{"quota", "watch", "--local-only", "--json", "--refresh-stdin"}
-	if mode != "local" || !reflect.DeepEqual(os.Args[1:], args) {
+	var args []string
+	switch mode {
+	case "local":
+		args = []string{"quota", "watch", "--local-only", "--json", "--refresh-stdin"}
+	case "codex live file":
+		args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin", "--codex-live-file"}
+	default:
+		return 5
+	}
+	if !reflect.DeepEqual(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" {
 		return 5
 	}
 	conn, receipt, err := runnertest.ReadQuotaSocket()

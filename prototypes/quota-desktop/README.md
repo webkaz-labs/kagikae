@@ -189,12 +189,21 @@ requests or writes to the cache or history. The overview identifies the mode.
 Settings explains estimate availability. History deletion is available in the
 default mode.
 
+Add `--quota-codex-live-file` with `--kae-binary` to opt this launch into the
+existing CLI trial. A scheduled request can use the selected managed Codex
+isolated file login after the saved access token expires, when the user and
+workspace match. The CLI applies the existing usage endpoint and cadence.
+`--quota-local-only` and `--quota-codex-live-file` are mutually exclusive.
+Stdin refresh can replay usage with its original timestamp and empty forecasts.
+If the CLI rejects the trial option, collection is unavailable and the
+cached-only overview remains available. See [quota collection](../../docs/SECURITY.md#quota-collection).
+
 At readiness with collection stopped, the app reads the saved overview once.
 Opening the overview or returning focus revalidates missing/stale readings.
 A refresh-capable watch provides an updated view and retains eligible estimates
 at their original times. Otherwise foreground refresh uses
-`kae ls account --cached-only --json`. Older CLIs that reject the refresh flag
-are retried with the original default watch command.
+`kae ls account --cached-only --json`. In the default mode, an older CLI that
+rejects the refresh flag is retried with the original default watch command.
 Automatic refresh is bounded to 20 seconds, coalesced while running and
 throttled to one attempt per 30 seconds. It reads local/cache data
 without provider requests or cache writes, and does not restart collection or
@@ -565,10 +574,17 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 利用枠の更新時に提供元への通信やキャッシュ・履歴への書き込みは行いません。
 一覧にモード名を表示します。上限の目安が出る条件はアプリ設定で確認できます。履歴を削除する操作は通常モードで使えます。
 
+`--kae-binary` と `--quota-codex-live-file` を指定すると、この起動で CLI の試行を使います。
+保存済みアクセストークンが期限切れで、選択中の管理対象の独立ファイル型認証と
+ユーザー・ワークスペースが一致したとき、定期取得で現在の認証を使えます。取得先と間隔は
+既存の CLI に従います。`--quota-local-only` とは併用できません。標準入力から再取得すると、
+元の時刻の記録を予測なしで表示する場合があります。CLI が試行オプションを拒否した場合は
+取得不能と表示し、保存済みの一覧は参照できます。[利用枠の取得範囲](../../docs/SECURITY.md#quota-collection)
+
 計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くときや
 フォーカスが戻るときに記録が古い、または不足していれば再確認します。対応する watch が計測中なら、
 自動更新と ⌘R は同じ watch に読み取り専用の更新を依頼します。条件を満たす予測は元の時刻で表示します。
-古い CLI が更新オプションを拒否した場合は、従来のコマンドで計測を起動します。
+通常モードでは、古い CLI が更新オプションを拒否した場合に、従来のコマンドで計測を起動します。
 対応する watch を利用できない場合の自動更新には `kae ls account --cached-only --json` を使います。
 20 秒で打ち切り、進行中の取得を
 重ねず、再試行は 30 秒に 1 回までに制限します。ローカルとキャッシュを読み、提供元への通信や

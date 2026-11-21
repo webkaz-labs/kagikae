@@ -34,6 +34,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	flags.SetOutput(io.Discard)
 	binary := flags.String("kae-binary", "", tr("absolute kae path; enables resident quota collection, manual CLI reads and explicit switching", "kae の絶対パス。常駐中の使用率計測、手動取得と明示的な切替を有効化"))
 	localQuota := flags.Bool("quota-local-only", false, tr("read quota records without provider requests; requires kae-binary", "プロバイダーに問い合わせずに利用枠を表示。kae-binary が必要"))
+	codexLiveFile := flags.Bool("quota-codex-live-file", false, tr("try scheduled quota requests with a matching selected isolated Codex file login after saved token expiry; requires kae-binary", "保存済みトークンの期限切れ時に、選択中の独立 Codex ファイル認証が一致すれば定期取得に使用。kae-binary が必要"))
 	render := flags.String("render", "", tr("render synthetic data to a PNG and exit", "架空データの PNG 出力と終了"))
 	dark := flags.Bool("dark", false, tr("dark appearance for an offline render", "画像出力のダーク表示"))
 	width := flags.Int("width", panelWidth, tr("activity demo/offline render width, 360–1600", "タイムライン試作・画像の幅（360〜1600）"))
@@ -74,8 +75,13 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		return 0
 	}
 	summaryHelperSet, renderViewSet, binarySet, renderSet, activityDemoSet, activityProjectSet := false, false, false, false, false, false
+	var localQuotaSet, codexLiveFileSet bool
 	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
+		case "quota-local-only":
+			localQuotaSet = true
+		case "quota-codex-live-file":
+			codexLiveFileSet = true
 		case "render":
 			renderSet = true
 		case "activity-demo":
@@ -94,9 +100,23 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments", "引数が正しくありません"))
 		return 2
 	}
+	if localQuotaSet && codexLiveFileSet {
+		fmt.Fprintln(os.Stderr, tr("quota-codex-live-file cannot be combined with quota-local-only", "quota-codex-live-file と quota-local-only は併用できません"))
+		return 2
+	}
 	if *localQuota && *binary == "" {
 		fmt.Fprintln(os.Stderr, tr("quota-local-only requires kae-binary", "quota-local-only には kae-binary が必要です"))
 		return 2
+	}
+	if *codexLiveFile {
+		if *binary == "" {
+			fmt.Fprintln(os.Stderr, tr("quota-codex-live-file requires kae-binary", "quota-codex-live-file には kae-binary が必要です"))
+			return 2
+		}
+		if *activityCurrent || activityDemoSet || renderSet || renderViewSet {
+			fmt.Fprintln(os.Stderr, tr("quota-codex-live-file requires a CLI-connected overview", "quota-codex-live-file には CLI 接続の利用枠画面が必要です"))
+			return 2
+		}
 	}
 	if *activityCurrent && (activityDemoSet || binarySet || renderSet || renderViewSet || summaryHelperSet) {
 		fmt.Fprintln(os.Stderr, tr("activity-current cannot use activity-demo, kae-binary, render, render-view or summary-helper", "activity-current と activity-demo・kae-binary・render・render-view・summary-helper は併用できません"))
@@ -158,11 +178,15 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		}
 		a.ConfigureOverview(reader)
 		a.Switcher, _ = overview.NewSwitcher(*binary, handoff.SwitchCommand)
-		newCollector, start := overview.NewCollector, handoff.StartOverviewWatch
-		if *localQuota {
-			newCollector, start = overview.NewLocalCollector, handoff.StartLocalOverviewWatch
+		var collector *overview.Collector
+		switch {
+		case *localQuota:
+			collector, err = overview.NewLocalCollector(*binary, handoff.StartLocalOverviewWatch, runner.ReadCommand)
+		case *codexLiveFile:
+			collector, err = overview.NewCodexLiveFileCollector(*binary, handoff, runner.ReadCommand)
+		default:
+			collector, err = overview.NewCollector(*binary, handoff.StartOverviewWatch, runner.ReadCommand)
 		}
-		collector, err := newCollector(*binary, start, runner.ReadCommand)
 		if err != nil {
 			return 2
 		}

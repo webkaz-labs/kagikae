@@ -76,3 +76,29 @@ func TestActivityCurrentProjectRejectsInvalidAndOtherEntryArguments(t *testing.T
 		})
 	}
 }
+
+func TestCodexLiveFileLaunchRejectsDisconnectedAndPreviewModes(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"no binary", nil},
+		{"empty binary", []string{"--kae-binary="}},
+		{"relative binary", []string{"--kae-binary=kae"}},
+		{"local only", []string{"--kae-binary=/synthetic/kae", "--quota-local-only"}},
+		{"explicit false local only", []string{"--kae-binary=/synthetic/kae", "--quota-local-only=false"}},
+		{"explicit false file trial", []string{"--kae-binary=/synthetic/kae", "--quota-codex-live-file=false", "--quota-local-only"}},
+		{"offline render", []string{"--kae-binary=/synthetic/kae", "--render="}},
+		{"offline render view", []string{"--kae-binary=/synthetic/kae", "--render-view=overview"}},
+		{"activity demo", []string{"--kae-binary=/synthetic/kae", "--activity-demo"}},
+		{"standalone activity", []string{"--kae-binary=/synthetic/kae", "--activity-current"}},
+		{"parent pilot", []string{"--claude-parent-pilot", "--kae-binary=/synthetic/kae"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"--quota-codex-live-file"}, tc.args...)
+			if got := runPrototype(args, nil, nil); got != 2 {
+				t.Fatalf("conflicting or disconnected launch exited %d", got)
+			}
+		})
+	}
+}

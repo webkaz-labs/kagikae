@@ -55,6 +55,10 @@ func (h *QuotaHandoff) StartOverviewWatch(binary string) (WatchProcess, error) {
 	return h.startWatch(binary, true, "quota", "watch", "--include-local-usage", "--json", "--refresh-stdin")
 }
 
+func (h *QuotaHandoff) StartCodexLiveFileOverviewWatch(binary string) (WatchProcess, error) {
+	return h.startWatch(binary, true, "quota", "watch", "--include-local-usage", "--json", "--refresh-stdin", "--codex-live-file")
+}
+
 // StartLegacyOverviewWatch uses the normal CLI protocol before stdin refresh.
 func (h *QuotaHandoff) StartLegacyOverviewWatch(binary string) (WatchProcess, error) {
 	return h.startWatch(binary, false, "quota", "watch", "--include-local-usage", "--json")

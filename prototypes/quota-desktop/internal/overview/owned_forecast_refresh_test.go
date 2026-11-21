@@ -151,33 +151,47 @@ func TestQuotaRetainedSampleTimestamp(t *testing.T) {
 	}
 }
 
-func TestCollectorRestartsLegacyNormalWatchOnlyForPreStreamUsageExit(t *testing.T) {
+func TestCollectorLegacyFallbackRequiresDefaultModeAndPreStreamUsageExit(t *testing.T) {
 	for _, tc := range []struct {
 		name, startup string
+		trial         bool
 		wantSnapshot  bool
 		wantWarning   bool
 	}{
-		{"usage exit", "printf 'usage rejection\\n' >&2; exit 64", true, false},
-		{"other exit", "printf 'current watch failed\\n' >&2; exit 1", false, true},
-		{"usage exit with stdout", "printf 'partial'; exit 64", false, false},
+		{"default usage exit", "printf 'usage rejection\\n' >&2; exit 64", false, true, false},
+		{"older CLI rejects file trial", "printf 'unsupported option\\n' >&2; exit 64", true, false, true},
+		{"other exit", "printf 'current watch failed\\n' >&2; exit 1", false, false, true},
+		{"usage exit with stdout", "printf 'partial'; exit 64", false, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			binary := filepath.Join(t.TempDir(), "inert-watch")
 			raw := quotaFixture(t)
+			option := ""
+			if tc.trial {
+				option = " --codex-live-file"
+			}
 			script := fmt.Sprintf(`#!/bin/sh
 case "$*" in
-  'quota watch --include-local-usage --json --refresh-stdin') %s ;;
+  'quota watch --include-local-usage --json --refresh-stdin%s') %s ;;
   'quota watch --include-local-usage --json') printf '%%s\n' '%s' ;;
   *) exit 3 ;;
 esac
-`, tc.startup, raw)
+`, option, tc.startup, raw)
 			if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			collector, err := NewCollector(binary, (*runner.QuotaHandoff)(nil).StartOverviewWatch, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+			read := func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 				t.Error("collector started an unrelated command")
 				return runner.ReadResult{}, errRead
-			})
+			}
+			var collector *Collector
+			var err error
+			handoff := (*runner.QuotaHandoff)(nil)
+			if tc.trial {
+				collector, err = NewCodexLiveFileCollector(binary, handoff, read)
+			} else {
+				collector, err = NewCollector(binary, handoff.StartOverviewWatch, read)
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

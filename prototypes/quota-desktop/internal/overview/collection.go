@@ -243,6 +243,7 @@ type Collector struct {
 	read            runner.ReadRun
 	quotaHandoff    *runner.QuotaHandoff
 	localOnly       bool
+	legacyFallback  bool
 	operation       sync.Mutex
 	mu              sync.Mutex
 	process         runner.WatchProcess
@@ -259,7 +260,7 @@ func NewCollector(binary string, start runner.WatchStart, read runner.ReadRun) (
 	if !absolutePath(binary) || start == nil || read == nil {
 		return nil, errRead
 	}
-	return &Collector{binary: binary, start: start, read: read}, nil
+	return &Collector{binary: binary, start: start, read: read, legacyFallback: true}, nil
 }
 
 func NewLocalCollector(binary string, start runner.WatchStart, read runner.ReadRun) (*Collector, error) {
@@ -268,6 +269,17 @@ func NewLocalCollector(binary string, start runner.WatchStart, read runner.ReadR
 		return nil, err
 	}
 	c.localOnly = true
+	c.legacyFallback = false
+	return c, nil
+}
+
+func NewCodexLiveFileCollector(binary string, handoff *runner.QuotaHandoff, read runner.ReadRun) (*Collector, error) {
+	c, err := NewCollector(binary, handoff.StartCodexLiveFileOverviewWatch, read)
+	if err != nil {
+		return nil, err
+	}
+	// Retrying with the legacy argv would drop the requested trial.
+	c.legacyFallback = false
 	return c, nil
 }
 
@@ -365,7 +377,7 @@ func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 
 func (c *Collector) consume(generation uint64, p runner.WatchProcess, emit func(CollectionEvent)) {
 	_, canRetryLegacy := p.(runner.RefreshableWatch)
-	canRetryLegacy = canRetryLegacy && !c.localOnly
+	canRetryLegacy = canRetryLegacy && c.legacyFallback
 	for {
 		invalid := false
 		for raw := range p.Lines() {

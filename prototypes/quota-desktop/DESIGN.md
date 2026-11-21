@@ -301,6 +301,13 @@ history. The outlook shows eligible recorded resets. History deletion is
 available in the default mode.
 An unsupported local stream leaves the saved overview reads available.
 
+An explicit `--quota-codex-live-file` launch with `--kae-binary` passes the
+CLI trial flag to the owned overview watch. Use the same baseline, complete
+snapshot and stdin protocol. Replayed usage keeps its original timestamp and
+an empty forecast array when supplied by the CLI. A usage error before the
+first output leaves collection unavailable and the saved overview available.
+The default watch compatibility retry applies to default launches.
+
 The default startup receives the CLI's saved-reading baseline, then complete scheduled snapshots.
 Local-only startup receives the complete local/cache projection. If the normal
 startup window is still shown and its first watch result has not arrived after

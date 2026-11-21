@@ -14,30 +14,40 @@ import (
 	"time"
 )
 
-func TestLocalWatchReceivesPrivateInputAndRetainsStdinRefresh(t *testing.T) {
-	t.Setenv("KAE_INERT_QUOTA_SOCKET_HELPER", "local")
-	handoff := &QuotaHandoff{}
-	handoff.replace(bytes.Repeat([]byte{'a'}, 4096))
-	binary, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := handoff.StartLocalOverviewWatch(binary)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(p.RequestStop)
-	refresh, ok := p.(RefreshableWatch)
-	if !ok {
-		t.Fatal("watch lacks stdin refresh")
-	}
-	expectInertWatchLine(t, p, `{"synthetic":true}`)
-	if !refresh.RequestRefresh() {
-		t.Fatal("watch rejected stdin refresh")
-	}
-	expectInertWatchLine(t, p, `{"refreshed":true}`)
-	if result := waitInertRefreshWatch(t, p); result.Failed || result.Warning {
-		t.Fatalf("refresh stream: %#v", result)
+func TestOptInWatchReceivesPrivateInputAndRetainsStdinRefresh(t *testing.T) {
+	for _, tc := range []struct {
+		mode  string
+		start func(*QuotaHandoff, string) (WatchProcess, error)
+	}{
+		{"local", (*QuotaHandoff).StartLocalOverviewWatch},
+		{"codex live file", (*QuotaHandoff).StartCodexLiveFileOverviewWatch},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			t.Setenv("KAE_INERT_QUOTA_SOCKET_HELPER", tc.mode)
+			handoff := &QuotaHandoff{}
+			handoff.replace(bytes.Repeat([]byte{'a'}, 4096))
+			binary, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := tc.start(handoff, binary)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(p.RequestStop)
+			refresh, ok := p.(RefreshableWatch)
+			if !ok {
+				t.Fatal("watch lacks stdin refresh")
+			}
+			expectInertWatchLine(t, p, `{"synthetic":true}`)
+			if !refresh.RequestRefresh() {
+				t.Fatal("watch rejected stdin refresh")
+			}
+			expectInertWatchLine(t, p, `{"refreshed":true}`)
+			if result := waitInertRefreshWatch(t, p); result.Failed || result.Warning {
+				t.Fatalf("refresh stream: %#v", result)
+			}
+		})
 	}
 }
 

@@ -40,7 +40,8 @@ show a labelled countdown and local reset weekday/time. When space is tight, the
 weekday and time move together to the next line in the same window card.
 The search icon or Command+F (Ctrl+F on Windows and Linux) narrows the current
 tool filter by account name. Search uses case-insensitive partial matching.
-Other countdowns include the weekday; tooltips retain the full date and time zone. Old readings
+Below 100%, a current window shows the local reset time and weekday. Its tooltip
+shows the countdown, full date and time zone. Old readings
 use neutral colors with an inline stale label. Missing readings show the label
 “No reading.” When the global mode is known, an accent dot marks the effective
 account with its mode label. A shared selection shown only from the saved record
@@ -469,8 +470,8 @@ CLI に接続して通常ウィンドウで起動した場合、最初の計測�
 Codexの観測で待機を確認すると、パネルに件数・観測時刻・各行の承認待ちや入力待ちを表示します。
 件数を押すとセッション一覧が開き、待機中の行を選ぶとその観測の詳細が開きます。
 一覧でも期間ごとの使用率を独立して確認できます。100%未満はメーター、100%到達時は
-リセットの見出しと残り時間・曜日付き時刻を表示します。幅が足りない枠では曜日と時刻をまとめて次の行へ送ります。ほかの残り時間にも
-曜日を添え、完全な日時とタイムゾーンはツールチップで確認できます。古い記録は行内のラベルと
+リセットの見出しと残り時間・曜日付き時刻を表示します。幅が足りない枠では曜日と時刻をまとめて次の行へ送ります。
+100% 未満の枠は曜日付きの時刻を表示し、残り時間・完全な日時・タイムゾーンはツールチップで確認できます。古い記録は行内のラベルと
 無彩色で示します。利用枠の記録がない行には「記録なし」と表示します。グローバルのモードが確認できる場合は、
 有効なアカウントに色付きの印とラベルが付きます。共有先の記録だけを表示する場合は、
 ラベルで示します。詳しく参照している行と実行中のセッションの認証は別に扱います。

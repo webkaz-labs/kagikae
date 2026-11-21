@@ -48,8 +48,9 @@ Acceptance checks:
   reset countdown and local weekday/time at the same text size. Keep them on one
   line when they fit, and wrap the weekday and time together within its period
   card when space is tight.
-  Other reset countdowns also include the local weekday. Full dates and time
-  zones remain in the tooltip and accessibility description.
+  Current windows below 100% show a compact local reset time with the weekday,
+  such as `リセット 20:12（月）`. The tooltip and accessibility description retain
+  the countdown, full date and time zone.
   A numeric forecast belongs in the existing duration header, for example
   `5h · Limit ~1h` / `5h · 上限目安 ~1h`, rather than a separate list row.
   At 100%, retain the reset presentation. An elapsed ETA never becomes a

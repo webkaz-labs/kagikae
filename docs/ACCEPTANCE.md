@@ -263,6 +263,21 @@ in the selected synthetic project. Both windows closed, the process exited
 normally, and the fixture retained its files. The probe used local window events
 and focus observers. Physical keyboard and VoiceOver remain separate checks.
 
+On `e7647d4`, the same English Project view was inspected by an external trusted
+macOS accessibility client. The unbundled inactive probe exposed an application
+object where the window was expected. An ad-hoc signed test bundle exposed the
+Project window, the account pop-up and the Preview button. After the sole
+synthetic dry run, its accessibility tree also exposed the plan group and Apply
+button. The view stayed inactive and non-key throughout, so no focused control
+was observed. The window closed and the fixture retained its files. VoiceOver
+speech remains a separate check.
+
+MyGo 0.10.0 built the unchanged prototype with its configured bundle identity.
+The resulting local bundle passed strict signature verification and its
+executable printed Japanese help and rendered the Japanese synthetic
+management view to a PNG. This checked packaged launch and rendering on Apple
+Silicon.
+
 ### Project Pin Apply with synthetic bindings (2026-11-21)
 
 The `e5770f0` Project view was exercised in English and Japanese AppKit
@@ -744,6 +759,21 @@ location when the verified path or its inode changed. Reopening the session
 created a new source and displayed only the replacement generation. The
 test supplied its own exact locator and used in-memory view interaction.
 
+An ad-hoc signed scratch app opened the headless current-caller route with
+the helper in `Contents/Helpers`. A split launch seeded a fictional indexed
+rollout, stopped the fixture writer, then ran the embedded helper with the bound
+absolute SQLite path. Both helper and app exited successfully. The app showed
+the replacement generation and its partial-coverage marker. The corresponding
+combined live-writer wrapper did not complete. A separate-process fixture kept
+the fictional SQLite writer open while the same signed app read the replacement
+generation. The database, sidecars and rollouts retained their hashes and
+metadata across the read. The writer then read its own row and exited cleanly.
+The stopped-image controls returned no events for missing helper, mismatched
+caller IDs, missing row, incompatible schema or index filename, and missing or
+linked WAL. Separate controls denied reading the off-list sentinel, opening the
+database for writing and creating a sidecar. The packaged checks cover a committed
+fictional WAL with or without an open writer.
+
 The Codex 0.169.0 release source opens an already-plain rollout in append
 mode on ordinary resume. It can append a missing final newline before the
 next response, so a newly complete line alone does not prove a new quota
@@ -836,6 +866,15 @@ In two examples it returned `入力` and `スレッドID照合` consistently, wh
 the baseline varied. Some titles remained generic. The production helper
 also returned the expected response schema on one fictional input and the
 existing `invalid_request` response on malformed input.
+
+An additional fictional comparison held the operation categories constant
+across quota forecasting, account switching and subagent timeline work.
+The category-only input was identical and produced one generic topic.
+Supplying fictional relative targets separated the cases, but some output
+copied English identifiers. A more explicit localization instruction improved
+one result while leaving another in English and dropping the subagent qualifier.
+The trial kept the current helper instructions. It used Apple's on-device model
+with fictional inputs only. [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)
 
 A separate MyGo v0.9.2 copy based on `8becdf7` compared opaque, regular Glass and
 clear Glass over a fictional app-owned backdrop, with unchanged list structure.
@@ -1422,6 +1461,13 @@ binding when given the grandchild as a direct child of the main transcript.
 The nested fixture was then replayed in the 360-point Japanese macOS preview.
 The grandchild appeared under its spawner. Its detail showed the full
 parent trail and the grandchild's `Read` request and response.
+
+Replaying those saved fixture bytes on `e7647d4` preserved the verified nested
+link and the matching Read. Separate fictional sibling records with a shared
+tool-use ID stayed with their own actors. Missing and competing parent links
+withheld the affected child. An attempted new confined provider trial stopped
+at its isolation control, before Claude ran. Provider coverage for parallel
+siblings and resumed workers remains open.
 
 ### macOS terminal destination preflight (2026-11-18)
 

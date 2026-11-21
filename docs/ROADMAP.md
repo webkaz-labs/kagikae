@@ -147,6 +147,8 @@ The [single-tool re-bind preview](CLI.md#kae-pin---dry-run---json-tool-account)
 provides the machine-readable plan for a directory binding change. The Native
 Project view uses the [guarded result](CLI.md#kae-pin---json---expect-plan-digest-tool-account).
 Complete physical keyboard, VoiceOver and menu-bar acceptance for that flow.
+The [signed Pin fixture](ACCEPTANCE.md#project-pin-preview-with-synthetic-bindings-2026-11-21)
+establishes external macOS roles and labels while the window is inactive.
 
 Usage history feeds the CLI forecast after a new response verifies a recent,
 same-generation and same-reset history chain; agent activity remains a separate
@@ -486,6 +488,12 @@ to establish a normalized projection for the reviewed timeline; file access alon
 does not establish supported event semantics. Keep the window-open lifetime,
 memory limit and stop/error behavior explicit. A successful file lookup alone
 does not establish command-result coverage, runtime activity or authentication.
+
+The [packaged index fixture](ACCEPTANCE.md#codex-quota-rollout-evidence)
+selects the exact working generation from a fictional WAL with the writer
+stopped or in a separate open process. Verify changes during refresh in the
+reviewed packaged app, and establish the packaged read boundary, before using
+this selector with the current caller's store.
 
 #### Approval — current Codex saved-event trial (2026-11-17)
 

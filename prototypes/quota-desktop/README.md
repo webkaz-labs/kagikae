@@ -18,6 +18,24 @@ go mod verify
 go build -o /tmp/kagikae-quota-desktop .
 ```
 
+Use MyGo's bundle builder for external macOS accessibility checks. The
+prototype's `mygo.json` sets the bundle identity. This build writes a locally
+signed app under the specified output directory. [MyGo distribution guide](https://github.com/egoist/mygo/blob/v0.10.0/docs/distribution.md#macos)
+
+```sh
+go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build -skip-dmg -skip-notarize -sign - -o /tmp/kagikae-app
+KAE_LANG=ja '/tmp/kagikae-app/darwin-arm64/kagikae Quota Prototype.app/Contents/MacOS/kagikae Quota Prototype' --window
+```
+
+The example uses Apple Silicon. Use `darwin-amd64` on an Intel Mac. Launch the
+executable inside the bundle directly when it needs to inherit a Codex caller's
+environment.
+
+macOSで外部のアクセシビリティを確認する場合は、上のコマンドで署名付きの
+`.app` をビルドします。上の起動例はApple Silicon向けです。Intel Macでは
+`darwin-amd64` を使ってください。Codexの呼出元の環境を引き継ぐ場合は、
+アプリ内の実行ファイルを直接起動します。
+
 For an optional smaller executable, keep a separate copy:
 
 ```sh

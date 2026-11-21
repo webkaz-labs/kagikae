@@ -119,7 +119,7 @@ func TestProjectPinPreviewKeyboard(t *testing.T) {
 		requests <- request
 		return runner.ReadResult{Stdout: []byte(pinPreviewFixture)}, nil
 	})
-	tt := ui.NewTester(a.ManagementView, 560, 850)
+	tt := ui.NewTester(a.ManagementView, 360, 850)
 	target, action := a.text("pinPreviewTarget"), a.text("pinPreviewAction")
 	for i := 0; i < 18 && !tt.Focused(target); i++ {
 		tt.Key(0, ui.KeyTab)
@@ -148,9 +148,13 @@ func TestProjectPinPreviewKeyboard(t *testing.T) {
 		t.Fatal("focus left the preview position when the plan arrived")
 	}
 	if len(requests) != 1 || !tt.HasText(a.text("pinPreviewReady")) ||
-		!tt.HasText("claude / main → side · "+a.text("bindingMode:isolated")) || !tt.HasText("Profile main → side") ||
-		!tt.HasText("Would set GH_TOKEN, GIT_CONFIG_GLOBAL for companion tools") {
-		t.Fatal("explicit preview did not show account, scope and effects")
+		!tt.HasText(a.text("bindingMode:isolated")) ||
+		!tt.HasText("Profile main → side") || !tt.HasText("After change · claude / side, codex / main") ||
+		!tt.HasText("Companion variables · GH_TOKEN, GIT_CONFIG_GLOBAL") {
+		t.Fatal("explicit preview did not show account, scope and effects", tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleText, "claude. Change account from main to side."); !ok {
+		t.Fatal("accessible account change is missing")
 	}
 	a.HideManagement()
 	tt.Frame()

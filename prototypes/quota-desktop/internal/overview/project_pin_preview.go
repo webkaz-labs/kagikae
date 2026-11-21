@@ -179,19 +179,27 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 		return name
 	}
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
-		ui.Text(c, a.text("pinPreviewReady")).Bold().Role(ui.RoleStatus)
+		ui.Text(c, a.text("pinPreviewReady")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		ui.Text(c, target.directory).Selectable()
-		ui.Text(c, fmt.Sprintf("%s / %s → %s · %s", target.tool, target.beforeAccount, target.account, a.text("bindingMode:"+target.mode)))
-		ui.Text(c, fmt.Sprintf(a.text("pinPreviewProfiles"), profile(plan.BeforeProfile), profile(plan.AfterProfile)))
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+			providerMark(c, target.tool, 20)
+			ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+				change := fmt.Sprintf("%s / %s → %s", target.tool, target.beforeAccount, target.account)
+				label := fmt.Sprintf(a.text("pinPreviewAccountChange"), target.tool, target.beforeAccount, target.account)
+				ui.Text(c, change).MinWidth(0).MaxWidthPercent(100).Bold().Label(label)
+				ui.Text(c, a.text("bindingMode:"+target.mode)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			})
+		})
+		ui.Text(c, fmt.Sprintf(a.text("pinPreviewProfiles"), profile(plan.BeforeProfile), profile(plan.AfterProfile))).FontSize(t.Rem(.85))
 		accounts := make([]string, 0, len(plan.AfterAccounts))
 		for _, tool := range slices.Sorted(maps.Keys(plan.AfterAccounts)) {
 			accounts = append(accounts, tool+" / "+plan.AfterAccounts[tool])
 		}
-		ui.Text(c, fmt.Sprintf(a.text("pinPreviewAccounts"), strings.Join(accounts, ", ")))
+		ui.Text(c, fmt.Sprintf(a.text("pinPreviewAccounts"), strings.Join(accounts, ", "))).FontSize(t.Rem(.85))
 		if len(plan.CompanionEnv) > 0 {
-			ui.Text(c, fmt.Sprintf(a.text("pinPreviewCompanions"), strings.Join(plan.CompanionEnv, ", ")))
+			ui.Text(c, fmt.Sprintf(a.text("pinPreviewCompanions"), strings.Join(plan.CompanionEnv, ", "))).FontSize(t.Rem(.85))
 		} else {
-			ui.Text(c, a.text("pinPreviewNoCompanions"))
+			ui.Text(c, a.text("pinPreviewNoCompanions")).FontSize(t.Rem(.85))
 		}
 		if plan.Warning {
 			ui.Text(c, a.text("pinPreviewWarning")).TextColor(t.Warning)

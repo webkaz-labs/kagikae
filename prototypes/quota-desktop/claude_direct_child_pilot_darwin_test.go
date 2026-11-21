@@ -66,7 +66,7 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 					disclosure   = "Subagents"
 					openFirst    = "Open saved activity for subagent 1"
 					openSelected = "Open saved activity for subagent 2"
-					childTitle   = "Saved Claude subagent activity"
+					childTitle   = "Subagent 2 · Saved activity"
 					parentRecord = "Command, Recorded 2026-11-21T02:02:00Z, Tool error recorded"
 					childRecord  = "Read, Recorded 2026-11-21T02:03:02Z, Response recorded"
 				)

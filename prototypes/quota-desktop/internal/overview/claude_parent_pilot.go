@@ -55,13 +55,15 @@ type claudeParentRead struct {
 }
 
 type claudeChildRead struct {
-	mu      sync.Mutex
-	cancel  context.CancelFunc
-	done    chan struct{}
-	pending []claudeParentRecord
-	loading bool
-	rows    []claudeParentRecord
-	scroll  ui.ScrollState
+	mu          sync.Mutex
+	cancel      context.CancelFunc
+	done        chan struct{}
+	number      int
+	delegatedAt time.Time
+	pending     []claudeParentRecord
+	loading     bool
+	rows        []claudeParentRecord
+	scroll      ui.ScrollState
 }
 
 func (a *App) canOpenClaudeParent(binding *claudeParentBinding) bool {
@@ -133,7 +135,10 @@ func (a *App) openClaudeDirectChild(parent *claudeParentRead, index int) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	run := &claudeChildRead{cancel: cancel, done: make(chan struct{}), loading: true}
+	run := &claudeChildRead{
+		cancel: cancel, done: make(chan struct{}), loading: true,
+		number: index + 1, delegatedAt: parent.children.times[index],
+	}
 	parent.child, a.claudeChildWorker, a.claudeChildAttempted = run, run, true
 	read, publish := parent.children.read, a.Publish
 	parent.children = nil
@@ -233,12 +238,14 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 	back := func() { a.DismissClaudeParent() }
 	backKey, backLabel, title := "claude-parent-close", a.text("claudeParentBack"), a.text("claudeParentSaved")
 	loading, rows, scroll := run.loading, run.rows, &run.scroll
-	if child := run.child; child != nil {
+	child := run.child
+	if child != nil {
 		back = func() {
 			a.dismissClaudeDirectChild(run)
 			a.managementFocusTarget = claudeDirectChildSectionKey
 		}
-		backKey, backLabel, title = claudeDirectChildBackKey, a.text("claudeDirectChildBack"), a.text("claudeDirectChildSaved")
+		backKey, backLabel = claudeDirectChildBackKey, a.text("claudeDirectChildBack")
+		title = fmt.Sprintf(a.text("claudeDirectChildSaved"), child.number)
 		loading, rows, scroll = child.loading, child.rows, &child.scroll
 	}
 	t := c.Theme()
@@ -251,7 +258,15 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		})
 		a.claudeParentObservationView(c, observation)
 		ui.Divider(c)
-		ui.Text(c, title).Bold().Role(ui.RoleHeading).Level(3)
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+			ui.Text(c, title).Bold().Role(ui.RoleHeading).Level(3)
+			if child != nil {
+				delegated := a.text("claudeDirectChildDelegated") + " "
+				exact := delegated + child.delegatedAt.Format(time.RFC3339Nano)
+				ui.Text(c, delegated+child.delegatedAt.Local().Format("2006-01-02 15:04:05")).
+					FontSize(t.Rem(.85)).TextColor(t.TextMuted).Label(exact).Tooltip(exact)
+			}
+		})
 		c.OnShortcut(0, ui.KeyEscape, back)
 		if run.child == nil && run.childSection {
 			a.claudeDirectChildSection(c, run)

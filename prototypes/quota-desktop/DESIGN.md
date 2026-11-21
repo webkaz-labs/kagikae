@@ -872,7 +872,8 @@ In the Claude parent Management trial, verify the recorded delegation before
 showing a direct link. Render the ordinary recent parent projection while a
 longer approved read supplies delegation evidence. Opening a link consumes the
 trial's single child selection and verifies the child's identity. Show the child's
-own reduced records. Back returns to the parent and restores focus in the child
+own reduced records with the selected child number and recorded delegation time.
+Back returns to the parent and restores focus in the child
 section. When the child is unavailable, keep the parent
 reachable. The [Claude pilot source and lifetime rules](../../docs/SECURITY.md#claude-parent-saved-activity-pilot)
 govern this single-child trial.

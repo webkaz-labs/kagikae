@@ -15,14 +15,17 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 		name                                                                                      string
 		japanese                                                                                  bool
 		disclosure, openParent, section, choices, first, second, last, recorded, parentRow, limit string
+		childTitle, delegated                                                                     string
 	}{
 		{
 			"English", false, "Claude parent session", "Open saved activity", "Subagents", "Subagent saved activity choices",
 			"Open saved activity for subagent 1", "Open saved activity for subagent 2", "Open saved activity for subagent 16", "Recorded", "Command, Recorded 2026-11-21T02:01:00Z, Tool error recorded", "This trial allows one subagent read",
+			"Subagent 16 · Saved activity", "Delegated",
 		},
 		{
 			"Japanese", true, "Claude 親セッション", "保存した作業記録を開く", "サブエージェント", "サブエージェントの保存記録一覧",
 			"サブエージェント 1 の保存記録を表示", "サブエージェント 2 の保存記録を表示", "サブエージェント 16 の保存記録を表示", "記録", "コマンド, 記録 2026-11-21T02:01:00Z, ツールエラーの記録あり", "この試行で取得できるサブエージェントは1件です",
+			"サブエージェント 16 の保存記録", "委譲",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -84,6 +87,11 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 				t.Fatal("scrolling to the final child hid the parent record")
 			}
 			click(tc.last)
+			view.Frame()
+			if _, ok := view.AccessByRole(ui.RoleHeading, tc.childTitle); !ok ||
+				!view.HasText(tc.delegated+" "+at.Format(time.RFC3339Nano)) {
+				t.Fatal("selected child number and delegation time disappeared", view.Texts())
+			}
 			select {
 			case index := <-selected:
 				if index != len(times)-1 {
@@ -91,6 +99,10 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 				}
 			case <-time.After(3 * time.Second):
 				t.Fatal("child selection did not start")
+			}
+			view.Key(0, ui.KeyEscape)
+			if !view.Focused(tc.section) || view.HasText(tc.childTitle) {
+				t.Fatal("Escape did not restore the parent child section", view.Texts())
 			}
 		})
 	}

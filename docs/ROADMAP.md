@@ -340,6 +340,15 @@ existing-session connections still need separate validation.
 See [Existing Codex session observation](SECURITY.md#existing-codex-session-observation)
 and [native subsequent management](../prototypes/quota-desktop/DESIGN.md#subsequent-management).
 
+#### Approval — parent relationships in the Codex observation (2026-11-22)
+
+> Codexの実セッション一覧で、既存の読み取り応答にある親スレッドIDを使い、同じ一覧内の親子関係を表示する実装と実機検証を進めてよいですか？ 現行の docs/SECURITY.md「Existing Codex session observation」は “Discard other fields” としているため、この1項目だけ確認しています。追加のサーバー呼び出し、会話・子ログの取得、永続保存はありません。
+
+> 親子関係の表示と実機確認を承認する
+
+See [Existing Codex session observation](SECURITY.md#existing-codex-session-observation)
+and [Subagent activity](../prototypes/quota-desktop/DESIGN.md#subagent-activity).
+
 ### Explicit Herdr current-pane source
 
 The explicit CLI source follows [its CLI contract](CLI.md#herdr-current-pane-source)
@@ -423,7 +432,9 @@ live child activity. Check child transcripts separately from parent logs.
 For Codex, the [Herdr app-server trial](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
 confirms that the installed server supplies a matching `parentThreadId` on the
 metadata-only read. The fictional session tree exercises sibling and nested
-links from that field. The live projection omits it.
+links from that field. Apply the [parent relationship decision](#approval--parent-relationships-in-the-codex-observation-2026-11-22)
+to the managed-server observation and verify the live metadata path separately
+from any child activity source.
 For Claude, the [standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
 verified direct and nested delegation. Both child files can share the same
 session directory. Bind each edge to the matched `Agent` result in the

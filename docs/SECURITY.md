@@ -654,8 +654,13 @@ credential probe. Kae calls no auth API and reads no credential for this path;
 that does not guarantee zero upstream auth effects. Metadata summaries can
 contain a first-message preview or title even with turns excluded. Project
 immediately to thread ID, supplied session-tree ID, allowlisted runtime status
-and flags, valid working directory and observation time. Discard other fields;
-never log raw responses, notifications, parse diagnostics or server errors.
+and flags, valid working directory and observation time. For an opted-in managed
+JSON client, also project a supplied immediate parent thread ID only when both
+endpoints have validated metadata in this observation. Reject self-links and
+cycles, including links leading into a cycle. Missing or invalid links leave
+the ordinary rows visible. The metadata-only [recorded decision](ROADMAP.md#approval--parent-relationships-in-the-codex-observation-2026-11-22)
+does not change the request sequence. Discard other fields and never log raw
+responses, notifications, parse diagnostics or server errors.
 Transient input buffers are bounded; no session snapshot is persisted. Cancelling
 the client only stops its own exchange; upstream discovery or refresh may keep
 running. Draining this client is not proof that upstream credential work stopped.

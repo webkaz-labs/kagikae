@@ -845,6 +845,14 @@ groups supplied `thread/read` summaries by exact `parentThreadId` matches
 within the example. Each card shows the observed session state and time.
 The example has no action history or outcome data.
 
+In the managed Codex session detail, show a collapsed subagent section when
+the same observation contains an eligible parent link. Each child keeps its
+observed status and time. Open a child through the existing metadata detail
+and keep the parent reachable. A missing link leaves the row independently
+visible. The [parent relationship decision](../../docs/ROADMAP.md#approval--parent-relationships-in-the-codex-observation-2026-11-22)
+governs this metadata route. Opening the section reads from the observation
+already in memory.
+
 The Claude fixture projector accepts
 complete, bounded transcripts supplied by the caller. It checks each link
 against the spawner's launch and the child messages' session UUID, actor

@@ -2195,6 +2195,13 @@ several threads and is never synthesized from a thread ID. Status is `idle`,
 is not idle. Failed metadata reads can retain the safely listed thread ID with
 unknown status and mark the report partial. Rows are deterministically ordered.
 
+For managed JSON output, a reader can set `KAE_SESSIONS_PARENT_THREAD_ID=1` to
+request optional `parent_thread_id` alongside its existing fields. Both endpoint
+rows must have validated metadata in the same observation. Absent, invalid or
+cyclic links are omitted. Existing CLI versions return the base rows, and base
+requests continue to use the existing report shape. The opt-in keeps the same
+server request sequence.
+
 Pagination, concurrent thread unloads and resource bounds prevent a complete
 machine-wide snapshot guarantee. `truncated` marks bounded output/pagination;
 it does not mean the omitted sessions are idle. No title, preview, conversation

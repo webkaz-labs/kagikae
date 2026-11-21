@@ -626,13 +626,16 @@ separate display feature outside the documented JSON fields. Herdr exposes an
 as display metadata. A future work-label trial needs an explicit source and
 field scope for either label. Keep both out of identity and status matching.
 The dated [Claude session-list source preflight](ACCEPTANCE.md#claude-session-list-source-preflight-2026-11-18)
-records installed help, static migration, cleanup and socket paths, and the
-confinement helper's pre-main abort. The native prototype projects fictional
-Claude lists in Tool and shows fictional process-state observations in the
-activity preview. The
+records startup and cleanup paths, and a read-only macOS trial for a running
+interactive PTY. It matched the launch UUID, PID and working directory,
+excluded an exited process whose registry entry remained, and returned a row
+with no state at startup. Render an absent state as unknown. The native
+prototype projects fictional Claude lists in Tool and shows fictional
+process-state observations in the activity preview. The
 [standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
-confirms interactive list coverage and reports an empty-root write. Live
-activation still requires coverage and confinement checks beyond that trial.
+confirms interactive list coverage and reports an empty-root write. Verify
+confinement with existing supervisors and configuration roots before live
+activation.
 
 The separate [saved-work preflight](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
 uses a Herdr-reported session UUID to validate the bounded JSONL projection.

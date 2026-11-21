@@ -1627,6 +1627,21 @@ of the abort remains unknown, including whether the cache-root mismatch
 contributed. This result establishes neither confinement nor session coverage,
 freshness or authentication.
 
+On 2026-11-22, Claude Code 2.1.323 ran `agents --json --cwd` in a separate
+macOS sandbox against the configuration of a disposable non-Herdr PTY.
+The observer's control could read a fixture file and was denied opening it
+for writing, reading the outside canary, and connecting to either test port.
+With the fixture PTY paused for each observation, the returned interactive
+row matched the launch UUID, PID and working directory. Its state was absent
+at the first prompt and `busy` during a held mock request. An excluded
+directory returned no rows. After the PTY was reaped, the registry file still
+existed and the same query returned no rows. The populated configuration
+tree stayed unchanged across those observations. Against an empty root, the
+read-only observer returned no rows and created no files. The write-enabled
+control against a separate empty root created `.claude.json` and `backups/`.
+This covers interactive listing under the tested boundary. Existing background
+supervisors and the user's configured roots were outside the trial.
+
 ### Claude saved-work preflight (2026-11-18)
 
 An isolated count-only runner matched a Herdr-reported Claude session UUID

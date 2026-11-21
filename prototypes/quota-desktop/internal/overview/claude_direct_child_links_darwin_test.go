@@ -12,20 +12,20 @@ import (
 
 func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 	for _, tc := range []struct {
-		name                                                                                      string
-		japanese                                                                                  bool
-		disclosure, openParent, section, choices, first, second, last, recorded, parentRow, limit string
-		childTitle, delegated                                                                     string
+		name                                                                            string
+		japanese                                                                        bool
+		disclosure, openParent, section, choices, first, second, last, parentRow, limit string
+		childTitle, delegated, parentSource, consumed                                   string
 	}{
 		{
 			"English", false, "Claude parent session", "Open saved activity", "Subagents", "Subagent saved activity choices",
-			"Open saved activity for subagent 1", "Open saved activity for subagent 2", "Open saved activity for subagent 16", "Recorded", "Command, Recorded 2026-11-21T02:01:00Z, Tool error recorded", "This trial allows one subagent read",
-			"Subagent 16 · Saved activity", "Delegated",
+			"Open saved activity for subagent 1", "Open saved activity for subagent 2", "Open saved activity for subagent 16", "Command, Recorded 2026-11-21T02:01:00Z, Tool error recorded", "This trial allows one subagent read",
+			"Subagent 16 · Saved activity", "Delegated", "Herdr observation", "Subagent read used",
 		},
 		{
 			"Japanese", true, "Claude 親セッション", "保存した作業記録を開く", "サブエージェント", "サブエージェントの保存記録一覧",
-			"サブエージェント 1 の保存記録を表示", "サブエージェント 2 の保存記録を表示", "サブエージェント 16 の保存記録を表示", "記録", "コマンド, 記録 2026-11-21T02:01:00Z, ツールエラーの記録あり", "この試行で取得できるサブエージェントは1件です",
-			"サブエージェント 16 の保存記録", "委譲",
+			"サブエージェント 1 の保存記録を表示", "サブエージェント 2 の保存記録を表示", "サブエージェント 16 の保存記録を表示", "コマンド, 記録 2026-11-21T02:01:00Z, ツールエラーの記録あり", "この試行で取得できるサブエージェントは1件です",
+			"サブエージェント 16 の保存記録", "委譲", "Herdr の観測", "サブエージェント取得枠を使用済み",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,8 +70,8 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 			last, lastOK := view.AccessByRole(ui.RoleButton, tc.last)
 			parentRow, parentOK := view.AccessByRole(ui.RoleGroup, tc.parentRow)
 			limit, limitOK := view.AccessByRole(ui.RoleStatus, tc.limit)
-			visibleTime := tc.recorded + " " + at.Local().Format("2006-01-02 15:04:05")
-			exactTime := tc.recorded + " " + at.Format(time.RFC3339Nano)
+			visibleTime := tc.delegated + " " + at.Local().Format("2006-01-02 15:04:05")
+			exactTime := tc.delegated + " " + at.Format(time.RFC3339Nano)
 			if !viewportOK || !firstOK || !secondOK || !lastOK || !parentOK || parentRow.Offscreen ||
 				!limitOK || limit.Offscreen || limit.Bounds.Y+limit.Bounds.H > first.Bounds.Y || !first.Focusable || !second.Focusable ||
 				first.Offscreen || second.Offscreen || !last.Offscreen ||
@@ -92,6 +92,9 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 				!view.HasText(tc.delegated+" "+at.Format(time.RFC3339Nano)) {
 				t.Fatal("selected child number and delegation time disappeared", view.Texts())
 			}
+			if view.HasText(tc.parentSource) {
+				t.Fatal("the child view attributed the parent's live observation to the child", view.Texts())
+			}
 			select {
 			case index := <-selected:
 				if index != len(times)-1 {
@@ -103,6 +106,9 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 			view.Key(0, ui.KeyEscape)
 			if !view.Focused(tc.section) || view.HasText(tc.childTitle) {
 				t.Fatal("Escape did not restore the parent child section", view.Texts())
+			}
+			if !view.HasText(tc.parentSource) || !view.HasText(tc.consumed) || view.HasText(tc.limit) {
+				t.Fatal("the parent view did not distinguish the consumed read from child choices", view.Texts())
 			}
 		})
 	}

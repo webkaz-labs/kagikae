@@ -890,6 +890,8 @@ showing a direct link. Render the ordinary recent parent projection while a
 longer approved read supplies delegation evidence. Opening a link consumes the
 trial's single child selection and verifies the child's identity. Show the child's
 own reduced records with the selected child number and recorded delegation time.
+Keep the Herdr status and observation time on the parent view. After Back, the
+subagent disclosure shows that the one read was used.
 Closing the application waits for canceled parent and child reads to exit.
 The reads signal completion before publishing to the UI.
 Back returns to the parent and restores focus in the child

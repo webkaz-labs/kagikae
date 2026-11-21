@@ -258,19 +258,18 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			actionButton(c.Key(backKey), "back", backLabel, false).
 				FocusBind(&a.managementFocusTarget, backKey).OnClick(back)
-			ui.Text(c, a.text("claudeParentSelect")).Bold().Role(ui.RoleHeading).Level(2)
+			providerMark(c, "claude", 16)
+			ui.Text(c, title).Grow(1).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2)
 		})
-		a.claudeParentObservationView(c, observation)
+		if child == nil {
+			a.claudeParentObservationView(c, observation)
+		} else {
+			delegated := a.text("claudeDirectChildDelegated") + " "
+			exact := delegated + child.delegatedAt.Format(time.RFC3339Nano)
+			ui.Text(c, delegated+child.delegatedAt.Local().Format("2006-01-02 15:04:05")).
+				FontSize(t.Rem(.85)).TextColor(t.TextMuted).Label(exact).Tooltip(exact)
+		}
 		ui.Divider(c)
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-			ui.Text(c, title).Bold().Role(ui.RoleHeading).Level(3)
-			if child != nil {
-				delegated := a.text("claudeDirectChildDelegated") + " "
-				exact := delegated + child.delegatedAt.Format(time.RFC3339Nano)
-				ui.Text(c, delegated+child.delegatedAt.Local().Format("2006-01-02 15:04:05")).
-					FontSize(t.Rem(.85)).TextColor(t.TextMuted).Label(exact).Tooltip(exact)
-			}
-		})
 		c.OnShortcut(0, ui.KeyEscape, back)
 		if run.child == nil && run.childSection {
 			a.claudeDirectChildSection(c, run)
@@ -316,35 +315,53 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 }
 
 func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {
+	t := c.Theme()
 	label := a.text("claudeDirectChildSection")
 	ui.ButtonBase(c.Key(claudeDirectChildSectionKey)).Role(ui.RoleDisclosure).
 		Label(label).Expanded(run.childSectionOpen).
+		Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).Background(t.SurfaceHover).
 		FocusBind(&a.managementFocusTarget, claudeDirectChildSectionKey).
 		OnClick(func() { run.childSectionOpen = !run.childSectionOpen }).
-		Children(func() { ui.Text(c, label) })
+		Children(func() {
+			angle := float32(180)
+			if run.childSectionOpen {
+				angle = -90
+			}
+			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
+				ui.Text(c, label).Bold().AccessHidden(true)
+			})
+		})
 	if !run.childSectionOpen {
 		return
 	}
-	ui.Text(c, a.text("claudeDirectChildUsed")).Role(ui.RoleStatus)
 	if run.children == nil {
+		ui.Text(c, a.text("claudeDirectChildUsed")).Role(ui.RoleStatus)
 		return
 	}
-	t := c.Theme()
+	ui.Text(c, a.text("claudeDirectChildLimit")).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 	ui.Scroll(c.Key("claude-direct-child-links")).Label(a.text("claudeDirectChildChoices")).
 		MaxHeight(t.Rem(10)).FillWidth().TrackScroll(&run.childLinksScroll).Children(func() {
 		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 			for i, at := range run.children.times {
 				number := i + 1
 				label := fmt.Sprintf(a.text("claudeDirectChildOpen"), number)
-				recorded := a.text("claudeParentRecorded") + " "
-				exact := recorded + at.Format(time.RFC3339Nano)
-				ui.Button(c.Key("claude-direct-child-"+strconv.Itoa(number)), "").Label(label).Description(exact).
-					FillWidth().Justify(ui.Start).Padding(t.Space(1.5)).
-					OnClick(func() { a.openClaudeDirectChild(run, i) }).Children(func() {
-					ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-						ui.Text(c, label).AccessHidden(true)
-						ui.Text(c, recorded+at.Local().Format("2006-01-02 15:04:05")).
-							FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
+				delegated := a.text("claudeDirectChildDelegated") + " "
+				exact := delegated + at.Format(time.RFC3339Nano)
+				button := ui.ButtonBase(c.Key("claude-direct-child-" + strconv.Itoa(number))).Label(label).Description(exact).
+					FillWidth().Justify(ui.Start).Padding(t.Space(1.5)).Radius(t.Radius).
+					OnClick(func() { a.openClaudeDirectChild(run, i) })
+				if button.Hovered() {
+					button.Background(t.SurfaceHover)
+				}
+				button.Children(func() {
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+						ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+							ui.Text(c, fmt.Sprintf(a.text("claudeDirectChildName"), number)).Bold().AccessHidden(true)
+							ui.Text(c, delegated+at.Local().Format("2006-01-02 15:04:05")).
+								FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
+						})
+						ui.Icon(c, actionIcons["back"]).Size(14, 14).Shrink(0).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
 					})
 				})
 			}

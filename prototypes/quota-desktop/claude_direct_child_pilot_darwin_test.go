@@ -114,7 +114,7 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 				publish()
 				_, childVisible := view.AccessByRole(ui.RoleGroup, childRecord)
 				_, parentVisible := view.AccessByRole(ui.RoleGroup, parentRecord)
-				if !view.HasText(childTitle) || !view.HasText("Herdr observation") || parentVisible ||
+				if !view.HasText(childTitle) || view.HasText("Herdr observation") || parentVisible ||
 					childVisible != tc.available || view.HasText("Saved activity unavailable") == tc.available {
 					t.Fatal("wrong child activity, availability or parent provenance")
 				}
@@ -122,7 +122,8 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 				pilotClick(t, view, "Back to parent saved activity")
 				linked, ok = view.AccessByRole(ui.RoleDisclosure, disclosure)
 				_, parentVisible = view.AccessByRole(ui.RoleGroup, parentRecord)
-				if !ok || !linked.Focused || !parentVisible || !view.HasText(parentTitle) ||
+				if !ok || !linked.Focused || !parentVisible || !view.HasText(parentTitle) || !view.HasText("Herdr observation") ||
+					!view.HasText("Subagent read used") ||
 					view.HasText(openFirst) || view.HasText(openSelected) || len(callbacks) != 0 {
 					t.Fatal("Back lost the parent or restored the consumed trial actions")
 				}

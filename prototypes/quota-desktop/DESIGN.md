@@ -940,8 +940,9 @@ is part of this slice. The signed prototype bundles the helper when built with
 Apple SDK 26 or newer. The fictional view verifies the owned bundled executable
 against the build digest on each request. A missing helper or unavailable Apple
 model leaves the observed timeline usable. The development preview also accepts
-an explicit helper path. The helper uses installed Apple tooling and the normal
-CLI dependency graph remains unchanged.
+an explicit helper path. The bundled helper follows the application's English
+or Japanese language selection. The helper uses installed Apple tooling and the
+normal CLI dependency graph remains unchanged.
 
 ### Original progress trial
 

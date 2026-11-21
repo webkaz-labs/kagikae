@@ -15,7 +15,7 @@ func runActivityPreview(japanese bool, render string, dark bool, width, height i
 	preview := overview.NewActivityPreview(japanese)
 	defer preview.Close()
 	if helper != "" || render == "" {
-		executor := activityTopicExecutor(helper)
+		executor := activityTopicExecutor(helper, japanese)
 		if executor.HelperPath != "" {
 			preview.ConfigureTopic(executor.Summarize)
 		}

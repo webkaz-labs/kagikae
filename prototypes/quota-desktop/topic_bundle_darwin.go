@@ -10,7 +10,7 @@ import (
 
 var bundledTopicHelperSHA256 string
 
-func activityTopicExecutor(override string) topic.Executor {
+func activityTopicExecutor(override string, japanese bool) topic.Executor {
 	if override != "" {
 		return topic.Executor{HelperPath: override}
 	}
@@ -24,6 +24,7 @@ func activityTopicExecutor(override string) topic.Executor {
 	return topic.Executor{
 		HelperPath: helper,
 		Run:        runVerifiedTopicHelper,
+		English:    !japanese,
 	}
 }
 

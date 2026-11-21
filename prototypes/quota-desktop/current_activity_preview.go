@@ -150,7 +150,7 @@ func (w *currentActivityWindow) dispose(beforeDestroy func()) {
 func newCurrentActivityWindow(japanese bool, width, height int, projectRoot string, tr func(string, string) string, back func()) *currentActivityWindow {
 	preview := overview.NewCurrentActivityPreview(japanese)
 	w := &currentActivityWindow{preview: preview}
-	executor := activityTopicExecutor("")
+	executor := activityTopicExecutor("", japanese)
 	if executor.HelperPath != "" {
 		preview.ConfigureTopic(executor.Summarize)
 	}

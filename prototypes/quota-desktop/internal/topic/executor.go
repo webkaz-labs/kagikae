@@ -13,6 +13,7 @@ const HelperTimeout = 15 * time.Second
 type Executor struct {
 	HelperPath string
 	Run        runner.StdinRun
+	English    bool
 }
 
 // Summarize makes one bounded request, with no retry, fallback, queue or cache.
@@ -31,7 +32,11 @@ func (e Executor) Summarize(ctx context.Context, input Input) Result {
 	if run == nil {
 		run = runner.StdinCommand
 	}
-	out, err := run(ctx, runner.StdinRequest{Binary: e.HelperPath, Input: data})
+	request := runner.StdinRequest{Binary: e.HelperPath, Input: data}
+	if e.English {
+		request.Args = []string{"--english"}
+	}
+	out, err := run(ctx, request)
 	if ctx.Err() != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return failure(AvailabilityError, ReasonTimeout)

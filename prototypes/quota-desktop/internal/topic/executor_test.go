@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,10 +18,12 @@ func TestExecutorBoundaryAndAvailability(t *testing.T) {
 		name         string
 		out          runner.ReadResult
 		err          error
+		english      bool
 		availability Availability
 		reason       Reason
 	}{
 		{name: "available", out: runner.ReadResult{Stdout: []byte(availableReply)}, availability: AvailabilityAvailable, reason: ReasonNone},
+		{name: "bundled English", english: true, out: runner.ReadResult{Stdout: []byte(availableReply)}, availability: AvailabilityAvailable, reason: ReasonNone},
 		{name: "semantic_unavailable", out: runner.ReadResult{Stdout: []byte(`{"schema_version":1,"availability":"unavailable","reason":"model_unavailable","topic":"","evidence_ids":[]}`)}, availability: AvailabilityUnavailable, reason: ReasonModelUnavailable},
 		{name: "semantic_failed", out: runner.ReadResult{Stdout: []byte(`{"schema_version":1,"availability":"error","reason":"generation_failed","topic":"","evidence_ids":[]}`)}, availability: AvailabilityError, reason: ReasonGenerationFailed},
 		{name: "missing", err: runner.ErrStdinUnavailable, availability: AvailabilityUnavailable, reason: ReasonHelperUnavailable},
@@ -31,14 +34,18 @@ func TestExecutorBoundaryAndAvailability(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
-			e := Executor{HelperPath: "/fixed/helper", Run: func(ctx context.Context, req runner.StdinRequest) (runner.ReadResult, error) {
+			e := Executor{HelperPath: "/fixed/helper", English: tc.english, Run: func(ctx context.Context, req runner.StdinRequest) (runner.ReadResult, error) {
 				calls++
 				deadline, ok := ctx.Deadline()
 				if !ok || time.Until(deadline) > HelperTimeout {
 					t.Fatal("unbounded helper call")
 				}
 				expected, _ := Encode(input())
-				if req.Binary != "/fixed/helper" || len(req.Args) != 0 || !bytes.Equal(req.Input, expected) {
+				var args []string
+				if tc.english {
+					args = []string{"--english"}
+				}
+				if req.Binary != "/fixed/helper" || !slices.Equal(req.Args, args) || !bytes.Equal(req.Input, expected) {
 					t.Fatal("helper argv/input boundary changed")
 				}
 				return tc.out, tc.err

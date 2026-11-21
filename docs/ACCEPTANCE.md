@@ -964,6 +964,15 @@ Foundation Models dependency in its Mach-O load commands. On the current macOS
 host it returned a topic for one fictional request. The compatibility fallback
 has not been exercised on an older installed macOS.
 
+An instrumented signed copy based on `0e2f29b` exercised the corrected Apple
+helper through the same fictional activity window. An accessibility press was
+accepted while the window was occluded, and the helper request remained pending
+until the next view frame. Capturing the inactive window's own content let the
+pending action run. The generated topic appeared alongside the deterministic
+failure and end-not-observed status. The probe returned to the timeline and
+then closed the window without activating it. This check used in-process
+accessibility actions.
+
 A separate MyGo v0.9.2 copy based on `8becdf7` compared opaque, regular Glass and
 clear Glass over a fictional app-owned backdrop, with unchanged list structure.
 Actual window captures preserved numerical values, bars and controls; clear

@@ -632,12 +632,14 @@ Each record button's accessible name includes the displayed record or observatio
 time, so repeated actions remain distinguishable to assistive technology.
 
 For AI summaries on macOS, prefer the available Apple on-device model through
-Foundation Models. Luna is an explicitly selected alternative, never an
-automatic fallback after a local error. An unavailable model leaves the observed
-timeline usable. Model output does not set execution, completion, approval or
-test-result state. Bound and coalesce requests, skip unchanged inputs and reject
-late results from a superseded session or input generation. Measure the helper
-and shared model-service costs separately; helper RSS is not total model memory.
+Foundation Models. [GPT‑6 Luna](https://learn.chatgpt.com/docs/models) (`gpt-6-luna`)
+through Codex signed in with ChatGPT is an explicitly selected alternative. A
+local error leaves the model selection unchanged. An unavailable model leaves
+the observed timeline usable. Model output does not set execution, completion,
+approval or test-result state. Bound and coalesce requests, skip unchanged
+inputs and reject late results from a superseded session or input generation.
+Measure the helper and shared model-service costs separately; helper RSS is not
+total model memory.
 
 Use fictional events to establish the projection and summary behavior first.
 Real source selection, permitted content fields, continuous collection and

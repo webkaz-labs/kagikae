@@ -648,7 +648,8 @@ The [explicit Management entry](../prototypes/quota-desktop/README.md#selected-c
 has a signed-window check for an independently bound live Herdr parent. Source
 discovery, standalone live coverage and subagent display remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
-A Luna path needs an identified backend before activation.
+For the optional Codex model, verify CLI availability with fictional input and
+define the outbound input scope before enabling use with session data.
 
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command with a timeout and checks PID liveness and process start

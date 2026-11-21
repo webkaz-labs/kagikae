@@ -572,7 +572,8 @@ line exposed a change to that line. When the rewrite preserved that line and
 changed earlier bytes, the bounded observations still matched the append, even
 through an open file descriptor.
 
-A follow-up filesystem-only comparison hashed the whole prior prefix. It
+A follow-up filesystem-only fixture modeled the `cec57c8` comparison and
+hashed the whole prior prefix. It
 detected a middle rewrite outside both bounded comparison regions. A
 truncate-and-regrow that restored the exact prior bytes passed even the full
 prefix comparison through the original descriptor. The fixture compared
@@ -1142,12 +1143,16 @@ publication. Interrupting an outstanding OS read and live integration remain ope
 
 The isolated macOS [pilot](ROADMAP.md#approval--one-session-claude-saved-activity-pilot-2026-11-21)
 exercised its launch and dismissal paths with a fictional parent transcript.
+The build used `cec57c8` with disposable application source SHA-256
+`cb166247d5ff6df15824b00e3b0a946e5c29f0ef384bfb0d219d0e2e7dde23fb`.
 The window started with zero read attempts. Invoking its open handler loaded
 the reduced operation, time and result rows. Back, application Hide,
-minimize, close and Quit cleared them. Dismissal before publication rejected
-the result, and a second open attempt kept the view cleared. These checks
-invoked the window's open handler from the fixture. Physical input and live
-transcript acceptance remain open.
+minimize, close and Quit cleared them. A late callback did not publish after
+dismissal. A second open attempt kept the view cleared in a separate overlay
+on the same revision with source SHA-256
+`f71e98c014e21154678dd886a75dff0e34e01743abf2571a384e937d2c62d4c4`.
+These checks invoked the window's open handler from the fixture. Physical
+input and live transcript acceptance remain open.
 
 ### Claude standalone session and subagent trial (2026-11-18)
 

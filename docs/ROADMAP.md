@@ -187,6 +187,12 @@ not a claim that the saved credential's offline expiry metadata changed.
 This requirement does not settle whether one live store can serve inactive
 accounts; account-specific source coverage is part of the design work.
 
+Claude's organization analytics report historical usage and cost. An account
+can refill its five-hour or weekly allowance through a courtesy reset while
+those totals stay the same. Historical totals alone cannot reconstruct
+subscription headroom. [Usage and Cost Analytics](https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api)
+· [Courtesy resets](https://support.claude.com/en/articles/17007452-what-is-a-limit-reset)
+
 Codex's [`account/rateLimits/updated` notification](https://learn.chatgpt.com/docs/app-server#api-overview-1)
 reached the subscribed thread clients that had left it enabled in the
 [isolated delivery trial](ACCEPTANCE.md#codex-quota-notification-schema-preflight).

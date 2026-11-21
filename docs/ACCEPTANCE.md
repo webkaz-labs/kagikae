@@ -1249,6 +1249,17 @@ view and its owner, and the app exited normally. The result verifies the
 selected-source activation and unavailable state. The reason for unavailability,
 projection of supported live records and physical input remain open.
 
+A diagnostic rerun used `d86cd1d` and a disposable reader overlay. A new
+one-session selection was verified against the foreground Claude process and
+its exact launch configuration. The inactive AppKit window used an in-process
+keyboard action to start one read. The recent reader reached framing and
+returned `unavailable` with no rows. This locates the rejection in recent
+framing, without identifying which boundary check failed. A fictional
+control supported four rows in complete mode. Both runs closed the window,
+released the reader, and retained only stage, coverage and count evidence.
+The diagnostic executable's SHA-256 was
+`e1c1829474f23ab123e210cac8108a2ce1c730b5747d236ec4423a9cd9341234`.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without

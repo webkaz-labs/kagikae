@@ -2066,6 +2066,15 @@ covers a same-directory collision using the installed CLI with a confined
 fixture. It does not establish how to discover or verify a live multi-session
 configuration root.
 
+With the read policy narrowed to the registry directory, the installed CLI
+failed to start the listing even though a control could read the target
+registry file. A temporary bootstrap home with a registry link and minimal
+fictional settings allowed startup from that home but did not reproduce the
+two observed rows. Passing the real fixture working directory instead
+produced a permission error while reading that directory. The narrowed
+policy continued to deny file writes, the configuration canary and both
+network probes. Neither check used a real home.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

@@ -677,6 +677,29 @@ func TestOutlookRedrawsWhenCodexQuotaRecordExpires(t *testing.T) {
 	}
 }
 
+func TestOutlookUsesPreciseCodexRecordExpiry(t *testing.T) {
+	const recordTime = "2026-11-17T00:00:00.125Z"
+	account := fmt.Sprintf(quotaRecordAccount, "codex", "unavailable", "local", "2026-11-17T00:00:00Z",
+		fmt.Sprintf(`{"delivery":"local_file","time_basis":"unknown","recorded_at":%q}`, recordTime))
+	snapshot, err := decodeQuota(quotaRecordSnapshot(account))
+	if err != nil || !snapshot.validLocalOnly() {
+		t.Fatalf("invalid local quota fixture: %v", err)
+	}
+	a := testApp()
+	a.Collector = &Collector{localOnly: true}
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	row := a.Accounts[0]
+	fileExpiry := mustQuotaTestTime(t, "2026-11-17T00:10:00Z")
+	if !stale(row, fileExpiry) || a.readingStale(row, fileExpiry) || len(a.limitEvents(fileExpiry)) != 1 {
+		t.Fatal("rounded file time should prompt revalidation while the reached window remains current")
+	}
+	recordExpiry := mustQuotaTestTime(t, "2026-11-17T00:10:00.125Z")
+	if !a.readingStale(row, recordExpiry) || len(a.limitEvents(recordExpiry)) != 0 {
+		t.Fatal("the reached window should become stale at the precise record expiry")
+	}
+}
+
 func newOverviewClockTester(a *App, initial time.Time) *ui.Tester {
 	var tt *ui.Tester
 	var start time.Time

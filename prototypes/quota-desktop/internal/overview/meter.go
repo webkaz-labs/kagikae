@@ -11,18 +11,19 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 	if a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.loading || a.failed || (row.QuotaState != "" && a.quotaStopped()) {
 		return true
 	}
-	if recorded := row.Usage.recordedAt(); !recorded.IsZero() && (now.Before(recorded) || now.Sub(recorded) >= readingFreshness) {
+	reading := row.Usage
+	observedAt := reading.displayObservationTime()
+	if readingTooOld(observedAt, now) || (!reading.recordedAt().IsZero() && now.Before(observedAt)) {
 		return true
 	}
-	if !stale(row, now) {
+	if !reading.hasElapsedReset(now) {
 		return false
 	}
-	reading := row.Usage
 	// An elapsed sibling window prompts a refresh without expiring another window.
 	watchSample := a.collectionState == "collecting" && row.QuotaState == "sampled"
 	localReading := a.localQuotaOnly() && reading.hasLocalQuotaProvenance()
 	freshSample := a.live && (watchSample || localReading) &&
-		reading != nil && !reading.ObservedAt.IsZero() && !now.Before(reading.ObservedAt) && !readingTooOld(reading, now)
+		!observedAt.IsZero() && !now.Before(observedAt)
 	return !freshSample || len(currentWindows(row, now)) == 0
 }
 

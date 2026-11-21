@@ -118,6 +118,16 @@ func (r *Reading) recordedAt() time.Time {
 	return r.Observation.RecordedAt.Time
 }
 
+func (r *Reading) displayObservationTime() time.Time {
+	if recorded := r.recordedAt(); !recorded.IsZero() {
+		return recorded
+	}
+	if r != nil {
+		return r.ObservedAt
+	}
+	return time.Time{}
+}
+
 func (r *Reading) validateRecordTime(tool string, latest time.Time) {
 	recorded := r.recordedAt()
 	if recorded.IsZero() {
@@ -137,19 +147,20 @@ func (r *Reading) validateRecordTime(tool string, latest time.Time) {
 
 const readingFreshness = 10 * time.Minute
 
-func readingTooOld(reading *Reading, now time.Time) bool {
-	return reading != nil && !reading.ObservedAt.IsZero() && now.Sub(reading.ObservedAt) >= readingFreshness
+func readingTooOld(observedAt, now time.Time) bool {
+	return !observedAt.IsZero() && now.Sub(observedAt) >= readingFreshness
 }
 
 // A reset still prompts revalidation even if a different window remains current.
 func stale(a Account, now time.Time) bool {
-	if a.Usage == nil {
+	return a.Usage != nil && (readingTooOld(a.Usage.ObservedAt, now) || a.Usage.hasElapsedReset(now))
+}
+
+func (r *Reading) hasElapsedReset(now time.Time) bool {
+	if r == nil {
 		return false
 	}
-	if readingTooOld(a.Usage, now) {
-		return true
-	}
-	for _, w := range a.Usage.Windows {
+	for _, w := range r.Windows {
 		if !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
 			return true
 		}

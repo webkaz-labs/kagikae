@@ -1136,6 +1136,17 @@ the loopback provider appeared in the timeline. The fixture sent only operation
 kinds and their generated ordinals. Model selection, keyboard access and
 discarding a cancelled result were checked with MyGo's in-process UI tester.
 
+The launch-isolation control on Codex 0.171.0 seeded a temporary Codex
+`config.toml` with a fictional developer instruction. The instruction reached
+the loopback request even though `thread/start` reported empty
+`instructionSources`. Both positions of `--ignore-user-config` were refused
+by `app-server`. With a separate configuration-free `CODEX_HOME`, a blank work
+directory and `CODEX_SQLITE_HOME` pointing into temporary storage, the
+loopback turn completed without the ambient configuration marker. SQLite
+files appeared in the separate temporary directory. A bounded scan found no
+fixture prompt bytes in files in the dedicated Codex home. This records the
+fixture's behavior rather than a general retention guarantee.
+
 ### Native activity preview and current-session preflight
 
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/apphide"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
 )
 
@@ -201,10 +202,20 @@ func (s *desktopShell) trayWaitIndicator(icon, waitingIcon []byte, tooltip, wait
 
 func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) string) {
 	if s.management == nil || s.management.IsDestroyed() {
-		s.management = mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Content: ui.View(a.ManagementView)})
+		window := mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Content: ui.View(a.ManagementView)})
+		s.management = window
 
-		s.management.OnHide(a.HideManagement)
-		s.management.OnClosed(a.CloseManagement)
+		window.OnHide(a.HideManagement)
+		window.OnClosed(a.CloseManagement)
+		// Application Hide bypasses the management window's OnHide on macOS.
+		off, err := apphide.Observe(func() {
+			if a.DismissClaudeTimeline() {
+				window.Invalidate()
+			}
+		})
+		if err == nil {
+			window.OnClosed(off)
+		}
 	}
 	s.management.Invalidate()
 	s.management.Show()

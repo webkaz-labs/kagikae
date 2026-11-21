@@ -216,8 +216,7 @@ func (a *App) openClaudeTimeline(selection claudeTimelineSelection, loadFixture 
 		fixture = loadFixture(a.Japanese).forRow(selection.row)
 	}
 	a.claudeTimeline = ActivityPreview{Japanese: a.Japanese, claudeFixture: fixture, returnToTool: func() {
-		a.closeClaudeTimeline()
-		a.managementFocusTarget = selection.row.fixtureKey
+		a.DismissClaudeTimeline()
 	}}
 	a.claudeTimeline.setClaudeManagementScenario("claude-saved")
 	a.claudeTimeline.focusTarget = "activity-tool"
@@ -239,6 +238,15 @@ func (a *App) closeClaudeTimeline() {
 		a.claudeTimeline = ActivityPreview{}
 		a.claudeTimelineSelection = nil
 	}
+}
+
+func (a *App) DismissClaudeTimeline() bool {
+	if a.claudeTimelineSelection == nil {
+		return false
+	}
+	a.managementFocusTarget = a.claudeTimelineSelection.row.fixtureKey
+	a.closeClaudeTimeline()
+	return true
 }
 
 func (a *App) managementHeading() string {

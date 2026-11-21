@@ -635,6 +635,7 @@ func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {
 		transition func(*App)
 	}{
 		{"close", (*App).CloseManagement},
+		{"application hide", func(a *App) { a.DismissClaudeTimeline() }},
 		{"switch feedback", (*App).ShowManagementOperation},
 		{"tool change", func(a *App) { a.setManagementTool("codex") }},
 		{"first CLI snapshot", func(a *App) { a.applyQuota(quotaSnapshot{}) }},

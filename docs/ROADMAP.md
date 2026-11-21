@@ -251,7 +251,13 @@ The peer-verified socket and AppKit fixtures exercise shared Apply,
 replacement watch startup and stopped-mode readback. The CLI process fixture
 also covers rapid switches and a legacy cache write between appends.
 Establish account and workspace attribution independently before accepting a
-new passive sample into forecast history.
+new passive sample into forecast history. In Codex 0.169.0, provider authentication
+selects and retains an owner. The token-count event carries cached quota windows
+without that owner or a response identifier. An account read describes current
+routing and cannot link the emitted windows to the original response. A passive
+source needs that link for equal, delayed and replayed readings across switches.
+[Request authentication selection](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/core/src/client.rs#L894-L915)
+· [Token-count event construction](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/core/src/session/mod.rs#L5876-L5882)
 
 Saved-credential expiry visibility during collection follows the existing offline
 classifier ([CLI.md](CLI.md) § Credential freshness in listings), independently
@@ -608,7 +614,12 @@ The bridge preserves the modification time of safely matched identical records
 under [CLI.md](CLI.md) § Claude statusline input. The file time is a write time.
 Even with a verified launch receipt, keep this source display-only until the
 reading can be timed at its source and independently attributed to an account
-and workspace.
+and workspace. Claude's documented OpenTelemetry request events can carry a
+request ID when the response supplies one. Statusline documents a prompt ID,
+which can span multiple requests, so that ID cannot join a quota reading to
+exactly one request.
+[Telemetry correlation](https://code.claude.com/docs/en/monitoring-usage#event-correlation-attributes)
+· [Statusline fields](https://code.claude.com/docs/en/statusline#available-data)
 Codex continues to use local session rollout rate limits.
 
 #### Approval — one-session Claude saved activity pilot (2026-11-21)

@@ -385,6 +385,15 @@ accessibility values while occluded. Both app processes exited. The tray check
 establishes collection and model update while the panel was hidden. First paint
 and passive refresh of an unoccluded panel remain open.
 
+On 2026-11-21, a normal-window trial compared `3d6f0de` with the startup
+fallback from `c8b3a1f`. An isolated CLI fixture withheld the first watch result.
+The old build waited without starting a cached read. The candidate made one
+`ls account --cached-only --json` request after the grace period and applied
+the saved 30% reading. The same watch then returned a 45% reading and replaced
+the saved result. The fixture sent no user input. It captured the occluded
+window only after each CLI response had been emitted to inspect the updated
+accessibility tree. Both app processes and their owned watchers exited.
+
 On candidate `775c972` with MyGo v0.10.0, an isolated LaunchServices tray fixture
 received its automatic watch snapshot before it had a panel. The harness opened
 the anchored native panel through the app's show function, closed the window

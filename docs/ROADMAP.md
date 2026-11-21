@@ -512,9 +512,10 @@ verifies same-server focus, a detected replacement and a disconnected query.
 Before enabling it, verify a destination handle or server-side guard that
 rejects a replacement between lookup and focus. Herdr 0.9.5
 [`agent.focus`](https://herdr.dev/tui/docs/socket-api/#raw-methods) takes a
-target without an expected session reference. Also verify multiple attached
-clients and whether the host window needs separate activation. This path is
-separate from the existing current-pane-only observer.
+target without an expected session reference. The isolated two-client trial
+observed both clients moving to the target. A return action also needs a
+verified way to choose the intended client and handle host-window activation.
+This path is separate from the existing current-pane-only observer.
 
 For a standalone macOS terminal, use the
 [process metadata preflight](ACCEPTANCE.md#macos-terminal-destination-preflight-2026-11-18)

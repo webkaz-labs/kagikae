@@ -2130,6 +2130,14 @@ The trial restored caller focus and closed its pane.
 The installed `herdr api schema --json` exposes only a `target` string for
 `agent.focus`. It provides no expected session reference with which the
 server could reject a replacement between the read and the focus request.
+
+On 2026-11-22, an isolated Herdr 0.9.5 server ran with two pseudo-terminal
+clients and two fixture tabs. The server accepted a request that included an
+unsupported, deliberately mismatched `expected_session_id` field and selected
+the requested pane. Both clients rendered newly emitted text from the target
+after the request. Before the request, both displayed the original pane and
+neither received new text from the target. The fixture server and clients all
+exited. The trial did not involve a terminal window or macOS activation.
 Multiple attached clients and host-window activation remain unchecked.
 A separate prompt-free macOS Apple Events preflight from the command runner
 returned `procNotFound` for both Ghostty and Terminal.app. This result leaves

@@ -1118,6 +1118,16 @@ non-ChatGPT accounts, unavailable or hidden models, a non-ephemeral thread or
 a resolved model mismatch. This checks the proposed guard on fixture replies.
 Availability and confinement using the operator's signed-in Codex remain open.
 
+A disposable Go and MyGo fixture based on `99af837` connected the Japanese
+work-name control to the installed app-server through the same loopback
+provider. The UI defaulted to the on-device model. After selecting Luna, the
+unmodified API-key reply showed Luna as unavailable and sent no model request.
+A separate positive control substituted a fictional ChatGPT account reply.
+The installed server then listed `gpt-6-luna`, and the work name returned by
+the loopback provider appeared in the timeline. The fixture sent only operation
+kinds and their generated ordinals. Model selection, keyboard access and
+discarding a cancelled result were checked with MyGo's in-process UI tester.
+
 ### Native activity preview and current-session preflight
 
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional

@@ -322,6 +322,14 @@ the selected account. Its next stdin refresh preserved the prior
 rejection independently of saved authentication freshness. This trial tested
 stream compatibility and teardown.
 
+An instrumented AppKit launch based on `877bc0c` exercised the Native
+`--quota-codex-live-file` implementation from `8dff422` with the actual CLI and
+an empty isolated home. It observed the owned watch's explicit trial argument
+and accepted its baseline and complete snapshots. The visible window was
+inactive and unfocused when the complete snapshot arrived. The fixture closed
+the window and reaped the CLI child. Both processes exited successfully. Live
+provider and rotation acceptance remain open.
+
 The CLI built from `733cacc` ingested fictional Claude statusline callbacks.
 Changing the supplied owner, workspace and observation-time canaries while
 keeping normalized windows equal left the stored record untouched. After a newer

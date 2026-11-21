@@ -1897,6 +1897,18 @@ process after forced termination. This verifies the saved lineage and replay
 for the tested client and mock replies. Live discovery and live child display
 remain separate acceptance checks.
 
+A signed, instrumented Native build on `c11020a` replayed byte-identical copies
+of these Claude-generated transcripts through the explicit Management parent
+entry with a fictional Herdr observation. Both child actions were visible.
+Separate launches selected the continued child in Japanese and the sibling in
+English. The continued child showed two recorded Read responses. The sibling
+showed one. Native accessibility actions opened each record view and returned
+to the parent, clearing the child's rows and consuming that window's one read.
+The accessibility tree exposed no fixture filenames or tool-use IDs. Both
+windows stayed inactive and unfocused, closed normally and left the test files
+byte-identical. This covers the window's projection and cleanup for the saved
+fixture. Live source selection and VoiceOver speech remain open.
+
 On 2026-11-22, a disposable Management overlay on `e2fd6b4` exercised the
 existing Claude parent entry with fictional files at exact paths. Opening the
 parent and expanding its links left the child file untouched. Choosing one

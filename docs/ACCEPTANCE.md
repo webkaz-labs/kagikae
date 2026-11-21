@@ -229,6 +229,18 @@ substituted the desktop running-state check and observed no managed daemon.
 Both App Servers exited cleanly. Managed-daemon replacement, desktop app
 restart and real-account authentication remain separate acceptance checks.
 
+A managed-daemon startup trial used the `43feb01` CLI, the same Codex version
+and synthetic file credentials. In the restricted test environment, Codex
+could identify its launched child using a fixture helper that read kernel
+process metadata for the fixture executable. Startup then failed before the
+control socket was ready. The upstream listener prepares a fixed host-local
+socket directory regardless of `CODEX_HOME` or `TMPDIR`. The fixture permits
+only sockets inside its isolated home, which is consistent with that failure.
+The fixture stop completed and the socket stayed unavailable. The trial did
+not reach the restart branch.
+[Codex 0.169.0 listener](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/app-server-transport/src/transport/unix_socket.rs#L93-L115)
+· [Host-local directory](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/uds/src/daemon_directory.rs#L10-L23)
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual
@@ -240,6 +252,19 @@ window showed the expected account and profile changes, and the hide handler
 cleared the plan. Both project trees, configuration and account stores retained
 their content, file modes, modification times and symlink targets. The windows
 closed on exit. This check uses simulated keys and covers the preview path.
+
+### Project Pin Apply with synthetic bindings (2026-11-21)
+
+The `e5770f0` Project view was exercised in English and Japanese AppKit
+windows against the `43feb01` guarded CLI. An in-process keyboard harness
+selected the account, previewed its effects and invoked a single Apply from
+the reviewed project directory. The harness then hid management and observed
+the confirmed account and mode after completion. An independent CLI read
+reported the new binding in the selected directory and the original binding
+in the sibling directory. The sibling tree and fixture configuration retained
+their contents, modes, modification times and symlink targets. The windows
+stayed inactive and closed on exit. Physical keys, menu-bar interaction,
+VoiceOver speech and real-account Apply remain separate acceptance checks.
 
 ### Native executable size and resident memory (2026-11-18)
 

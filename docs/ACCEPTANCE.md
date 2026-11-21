@@ -367,6 +367,18 @@ the selected account. Its next stdin refresh preserved the prior
 rejection independently of saved authentication freshness. This trial tested
 stream compatibility and teardown.
 
+On 2026-11-22, a disposable collector overlay based on `b15f60c` exercised
+the default shared Codex file with fictional credentials. It required the
+recorded shared selection and matching user and workspace. Two saved aliases
+held the same fictional identity. Only the selected alias sampled. At dispatch,
+the mock transport acquired the state writer lock, checked the request against
+the verified bytes and replaced the shared file. The next
+scheduled tick withheld an observation from the replacement login. Baseline
+and cache replay skipped the shared reader. Mismatched or missing identity,
+automatic or keyring storage, changed selection, a conflicting isolation
+fragment and a symlink all withheld the request. The saved snapshots stayed
+unchanged. The overlay used a mock transport and a temporary Codex home.
+
 An instrumented AppKit launch based on `877bc0c` exercised the Native
 `--quota-codex-live-file` implementation from `8dff422` with the actual CLI and
 an empty isolated home. It observed the owned watch's explicit trial argument

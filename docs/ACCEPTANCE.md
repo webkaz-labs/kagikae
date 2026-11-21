@@ -350,6 +350,16 @@ their contents, modes, modification times and symlink targets. The windows
 stayed inactive and closed on exit. Physical keys, menu-bar interaction,
 VoiceOver speech and real-account Apply remain separate acceptance checks.
 
+On 2026-11-22, an instrumented AppKit fixture on `f8a5adf` exercised stale Pin
+reviews in English and Japanese. It changed the selected fixture's fragment
+after preview. The app sent one guarded Apply and the actual CLI returned a
+refusal. An explicit reload reread the selected project, and the account picker
+was reachable afterward in the in-process tester. Separate CLI readback
+confirmed both original bindings. The selected and sibling fixture trees,
+configuration and data matched the expected state after the injected edit.
+Before reload, both native accessibility trees exposed the refusal message and
+reload control. Both runs exited with inactive windows.
+
 ### Native executable size and resident memory (2026-11-18)
 
 An isolated same-source build comparison used `9beb3d4`, Go 1.27.4 and MyGo

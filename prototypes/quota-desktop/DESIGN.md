@@ -712,6 +712,8 @@ The recent projection requires the selected UUID and launch directory on both
 records of a pair, retains their original times, and reports partial coverage.
 An oversized complete line is checked for valid JSON and conflicting scope.
 Its operation fields are skipped, and only records after that line can pair.
+If the newest segment yields no events, independently verified earlier requests
+can appear with their recorded times and no outcome.
 Invalid or conflicting complete lines in the retained suffix make the result
 unavailable.
 Its row IDs use absolute byte positions and content-block indices. These

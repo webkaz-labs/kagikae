@@ -6,6 +6,7 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
@@ -23,7 +24,8 @@ type recentRecord struct {
 // The caller supplies a checked file size and an independent selection. Both
 // sides of a pair must verify the selection and fall within the display window.
 // An oversized record with a valid, nonconflicting scope cuts the pairing
-// window at its closing newline.
+// window at its closing newline. If that window yields no events, the
+// projection can retain verified requests from before the cut.
 // A matching tool ID elsewhere in that window blocks the completion.
 // Event IDs use the absolute record offset and the original content-block index.
 func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, observedAt time.Time) (activity.Batch, error) {
@@ -57,6 +59,7 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 	}
 
 	var records []recentRecord
+	pairStart := 0
 	for len(raw) > 0 {
 		end := bytes.IndexByte(raw, '\n') + 1
 		line, recordOffset := raw[:end], offset
@@ -70,8 +73,7 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 			if json.Unmarshal(line, &scope) != nil || scope.conflictsWith(sessionID, launchCWD) {
 				return batch, nil
 			}
-			// Keep only pairs after the last record whose tool fields were skipped.
-			records = nil
+			pairStart = len(records)
 			continue
 		}
 		record, err := decodeRecord(line)
@@ -86,6 +88,22 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 		}
 	}
 
+	events := recentEvents(records[pairStart:], launchCWD, batch.ObservedAt)
+	if len(events) == 0 && pairStart > 0 {
+		// Assistant tool blocks supply requests. Keep responses outside this
+		// fallback even when a request and response precede the same cut.
+		requests := slices.DeleteFunc(records[:pairStart], func(candidate recentRecord) bool {
+			return !candidate.bound || candidate.record.Type != "assistant"
+		})
+		events = recentEvents(requests, launchCWD, batch.ObservedAt)
+	}
+	if len(events) > 0 {
+		batch.Availability, batch.Events = activity.Partial, events
+	}
+	return batch, nil
+}
+
+func recentEvents(records []recentRecord, launchCWD string, observedAt time.Time) []activity.Event {
 	// Budget whole records before pairing. Unbound records can shadow an ID
 	// but cannot contribute events or consume the display budget.
 	first, remaining := len(records), activity.MaxEvents-1
@@ -103,7 +121,7 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 	for _, candidate := range records[first:] {
 		if candidate.bound {
 			calls.consumeTools(candidate.record, candidate.raw, candidate.tools, launchCWD,
-				fmt.Sprintf("claude-recent-%d", candidate.offset), batch.ObservedAt, true)
+				fmt.Sprintf("claude-recent-%d", candidate.offset), observedAt, true)
 		}
 	}
 	for i, candidate := range records {
@@ -117,10 +135,7 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 			calls.blockCompletion(block.id)
 		}
 	}
-	if events := calls.events(); len(events) > 0 {
-		batch.Availability, batch.Events = activity.Partial, events
-	}
-	return batch, nil
+	return calls.events()
 }
 
 func (c *callIndex) blockCompletion(id string) {

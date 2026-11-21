@@ -86,7 +86,6 @@ func TestProjectRecentIndependentEvidence(t *testing.T) {
 		{"fully valid JSON at unfinished right boundary", use + strings.TrimSuffix(result, "\n"), 1},
 		{"malformed complete line", use + result + "{bad}\n", 0},
 		{"non-object complete line", use + result + "null\n", 0},
-		{"oversized complete line", use + result + `{"pad":"` + strings.Repeat("x", MaxLineBytes) + `"}` + "\n", 0},
 		{"over complete-line budget", wrongCWD + strings.Repeat("{}\n", MaxLines-2) + use + result, 2},
 		{"conflict within the retained line budget", strings.Repeat("{}\n", MaxLines-1) + wrongCWD + use + result, 0},
 		{"exact complete-line budget", strings.Repeat("{}\n", MaxLines-2) + use + result, 2},
@@ -112,10 +111,13 @@ func TestProjectRecentOversizedRecordBoundary(t *testing.T) {
 	t.Parallel()
 	atLaunch := fmt.Sprintf(`,"cwd":%q`, cwdMain)
 	earlierUse := fixtureRecord("assistant", sessionMain, atLaunch, fixtureUse("toolu_left", "Read", "{}"))
-	earlierResult := fixtureRecord("user", sessionMain, atLaunch, fixtureResult("toolu_left", ""))
-	laterUse := fixtureRecord("assistant", sessionMain, atLaunch, fixtureUse("toolu_right", "Read", "{}"))
+	earlierResult := fixtureRecord("user", sessionMain, atLaunch, fixtureResult("toolu_left", `,"is_error":true`))
+	laterUse := strings.Replace(fixtureRecord("assistant", sessionMain, atLaunch, fixtureUse("toolu_right", "Read", "{}")),
+		"08:59:00Z", "08:57:00Z", 1)
 	laterResult := fixtureRecord("user", sessionMain, atLaunch, fixtureResult("toolu_right", ""))
 	laterPair := laterUse + laterResult
+	unboundUse := fixtureRecord("assistant", sessionMain, "", fixtureUse("toolu_unbound", "Read", "{}"))
+	sidechainUse := fixtureRecord("assistant", sessionMain, atLaunch+`,"isSidechain":true`, fixtureUse("toolu_side", "Read", "{}"))
 	overlong := `{"pad":"` + strings.Repeat("x", MaxLineBytes) + `"}` + "\n"
 	overlongConflict := fmt.Sprintf(`{"session_id":%q,"pad":"`, sessionSide) + strings.Repeat("x", MaxLineBytes) + `"}` + "\n"
 	overlongMalformed := `{"pad":"` + strings.Repeat("x", MaxLineBytes) + "\n"
@@ -127,12 +129,20 @@ func TestProjectRecentOversizedRecordBoundary(t *testing.T) {
 	for _, tc := range []struct {
 		name, before, after string
 		events              int
+		fallbackOffsets     []int
 	}{
 		{name: "oversized before any tool pairs", before: overlong, after: laterPair, events: 2},
 		{name: "oversized between two complete pairs", before: earlierUse + earlierResult + overlong, after: laterPair, events: 2},
 		{name: "orphan across oversized boundary", before: earlierUse + overlong + earlierResult, after: laterPair, events: 2},
-		{name: "use before boundary and result after", before: earlierUse + overlong, after: earlierResult},
-		{name: "later oversized record cuts both preceding pairs", before: earlierUse + earlierResult + overlong + laterPair + overlong},
+		{name: "recent_only_bound_before_cut", before: earlierUse + earlierResult + overlong, events: 1, fallbackOffsets: []int{0}},
+		{name: "use before boundary and orphan result after", before: earlierUse + overlong, after: earlierResult, events: 1, fallbackOffsets: []int{0}},
+		{
+			name: "requests before repeated oversized records", before: earlierUse + earlierResult + overlong + laterPair + overlong,
+			events: 2, fallbackOffsets: []int{0, len(earlierUse) + len(earlierResult) + len(overlong)},
+		},
+		{name: "unbound and sidechain requests before cut", before: unboundUse + sidechainUse + overlong},
+		{name: "malformed short frame rejects fallback", before: earlierUse + overlong, after: "{bad}\n"},
+		{name: "conflicting long frame rejects fallback", before: earlierUse + overlongConflict},
 		{name: "retain requests after most recent oversized record", before: earlierUse + earlierResult + overlong + laterPair + overlong, after: laterUse, events: 1},
 		{name: "no complete boundary", after: strings.TrimSuffix(laterUse, "\n")},
 		{name: "invalid prefix", before: "null\n", after: laterPair},
@@ -145,7 +155,7 @@ func TestProjectRecentOversizedRecordBoundary(t *testing.T) {
 		{name: "conflict after cut", before: overlong, after: laterPair + conflict},
 		{name: "oversized frame consumes a line", before: conflict + overlong + strings.Repeat("{}\n", MaxLines-3), after: laterPair, events: 2},
 		{name: "conflict in line budget even with oversized cut", before: conflict + overlong + strings.Repeat("{}\n", MaxLines-4), after: laterPair},
-		{name: "record exactly at size cap is retained", before: exact, after: laterPair, events: 2},
+		{name: "record exactly at size cap preserves pairing", after: laterUse + exact + laterResult, events: 2},
 		{name: "unfinished long tail leaves complete pair", after: laterPair + strings.TrimSuffix(overlong, "\n"), events: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -162,7 +172,19 @@ func TestProjectRecentOversizedRecordBoundary(t *testing.T) {
 			if reader.calls != 1 || reader.bytes != MaxBytes || reader.offset != int64(len(input)-MaxBytes) {
 				t.Fatalf("suffix read = %d call(s), %d bytes from %d", reader.calls, reader.bytes, reader.offset)
 			}
-			if tc.events > 0 {
+			for i, relativeOffset := range tc.fallbackOffsets {
+				event := batch.Events[i]
+				wantTime := "2026-11-18T08:59:00Z"
+				if relativeOffset > 0 {
+					wantTime = "2026-11-18T08:57:00Z"
+				}
+				if event.ID != fmt.Sprintf("claude-recent-%d-0", len(prefix)+relativeOffset) ||
+					event.Kind != activity.Action || event.Phase != activity.Started || event.ActionID != event.ID || event.Result != nil ||
+					event.OccurredAt == nil || event.OccurredAt.Format(time.RFC3339) != wantTime || !event.ObservedAt.Equal(observedAt) {
+					t.Fatalf("fallback event = %+v, want an original start at byte %d and time %s", event, len(prefix)+relativeOffset, wantTime)
+				}
+			}
+			if tc.events > 0 && len(tc.fallbackOffsets) == 0 {
 				start := batch.Events[0]
 				startOffset := len(prefix) + len(tc.before)
 				if start.ID != fmt.Sprintf("claude-recent-%d-0", startOffset) || start.Phase != activity.Started {
@@ -170,7 +192,7 @@ func TestProjectRecentOversizedRecordBoundary(t *testing.T) {
 				}
 				if tc.events == 2 {
 					finish := batch.Events[1]
-					finishOffset := startOffset + len(laterUse)
+					finishOffset := startOffset + strings.Index(tc.after, laterResult)
 					if finish.ID != fmt.Sprintf("claude-recent-%d-0", finishOffset) || finish.Phase != activity.Finished || finish.ActionID != start.ID {
 						t.Fatalf("finish ID = %s, phase = %s, action ID = %s; expected offset %d", finish.ID, finish.Phase, finish.ActionID, finishOffset)
 					}
@@ -192,6 +214,7 @@ func TestProjectRecentWholeRecordsAndReplayAcrossDisplayCut(t *testing.T) {
 	twoUses := "[" + strings.Trim(fixtureUse("toolu_left_one", "Read", "{}"), "[]") + "," +
 		strings.Trim(fixtureUse("toolu_left_two", "Read", "{}"), "[]") + "]"
 	whole := fixtureRecord("assistant", sessionMain, atLaunch, twoUses)
+	overlong := `{"pad":"` + strings.Repeat("x", MaxLineBytes) + `"}` + "\n"
 	for _, tc := range []struct {
 		name         string
 		early        string
@@ -205,6 +228,7 @@ func TestProjectRecentWholeRecordsAndReplayAcrossDisplayCut(t *testing.T) {
 		{"earlier request could belong to a different action", strings.Replace(use, "Read", "Edit", 1), result, activity.MaxEvents - 2, false, true},
 		{"old conflicting selection outside display still refuses", strings.Replace(use, sessionMain, sessionSide, 1), result, 0, false, false},
 		{"uncut multi-block request", whole, "", activity.MaxEvents - 2, false, true},
+		{"fallback keeps whole records within display cap", whole, result + overlong, activity.MaxEvents - 2, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prefix := strings.Repeat("x", MaxBytes) + "\n" + tc.early + filler.String()

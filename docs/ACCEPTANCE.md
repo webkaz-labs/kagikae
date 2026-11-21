@@ -1273,8 +1273,10 @@ On `e5774ae`, an inactive window displayed four operation rows with partial
 coverage from a fictional saved transcript. The selected suffix contained a
 complete oversized JSON line followed by the supported records. Closing the
 overlay disposed of the rows and reader, and the process exited normally.
-This isolates the oversized-line case. The real trial's framing subtype and
-whether the change recovers rows from its transcript remain open.
+This isolates the oversized-line case. A follow-up single-session trial with
+the revised reader still returned `unavailable` with no rows. The process
+disposed of its reader and closed the inactive window. The framing subtype
+and a successful live projection remain open.
 
 ### Claude standalone session and subagent trial (2026-11-18)
 

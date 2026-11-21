@@ -88,6 +88,11 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 		key := sessionChildKey(child.ThreadID)
 		label := fmt.Sprintf(a.text("sessionChild"), child.ThreadID)
 		description := a.sessionStatusLabel(observation) + " · " + a.sessionObservationLabel(observation.observed, time.RFC3339Nano)
+		location := child.ThreadID
+		if observation.cwd != nil {
+			location = a.sessionLocation(observation.cwd)
+			description += " · " + *observation.cwd
+		}
 		if observation.stale {
 			description += " · " + a.text("sessionsStale")
 		}
@@ -97,7 +102,11 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 			OnClick(func() { a.openRelatedManagedSession(row.id, child.ThreadID, report, generation) }).Children(func() {
 			ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-					ui.Text(c, child.ThreadID).Grow(1).MinWidth(0).SingleLine().Tooltip(child.ThreadID)
+					ui.Text(c, location).Grow(1).MinWidth(0).SingleLine().Bold().Tooltip(location)
+					if observation.cwd != nil {
+						ui.Text(c, sessionIDSuffix(child.ThreadID)).Shrink(0).FontSize(t.Rem(.75)).
+							TextColor(t.TextMuted).Tooltip(child.ThreadID)
+					}
 					ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).AccessHidden(true)
 				})
 				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {

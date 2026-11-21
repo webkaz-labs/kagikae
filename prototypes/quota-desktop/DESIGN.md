@@ -671,7 +671,10 @@ coverage and refresh errors visible. Show the connection warning before the
 explicit read action whenever it is available. Entering from the waiting count
 shows all observations. Preserve the filter on detail return when the exact
 row still matches. Select a Codex row to inspect its work location and observation
-in the same management window. The fictional Claude activity keeps the chosen
+in the same management window. Managed subagent rows use the reported child
+working directory name and a short thread ID when a directory is available.
+The accessibility description includes the full reported working directory.
+The fictional Claude activity keeps the chosen
 row's short location and process observation above both activity tabs. The
 location and status tooltips carry the full path and the observation source.
 The adjacent observation-details disclosure exposes both from the keyboard.

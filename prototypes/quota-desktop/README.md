@@ -128,6 +128,9 @@ and refresh errors stay visible when the options are closed.
 When the managed list has multiple observations, filter them by reported
 working directory or thread ID. Command+F (Ctrl+F on Windows and Linux) focuses
 the search field while it is visible. Searching uses the rows already loaded.
+Within a managed session's subagent list, the reported work directory name
+leads each row when available. A short thread ID helps distinguish subagents
+in the same directory. Open the row for the full thread ID and work path.
 
 Choose **Herdr caller pane** for the separate fixed
 `kae sessions codex --source herdr --json` read. This source uses only genuine
@@ -550,6 +553,8 @@ Codex の管理画面では、取得元を選んで専用の手動取得操作�
 不明とします。空の成功結果と取得不能を区別し、失敗後に残す前回の結果は元の時刻と古い表示を保ちます。
 管理サーバーの観測が複数ある場合は、作業ディレクトリやスレッド ID で絞り込めます。
 検索欄の表示中は Command+F（Windows・Linux は Ctrl+F）で入力欄に移動できます。検索に再取得は不要です。
+管理サーバーのサブエージェント一覧では、作業ディレクトリ名と短いスレッド ID を表示します。
+行を開くと完全な ID と作業ディレクトリのパスを確認できます。
 取得後は「実ホームの管理サーバー · 取得オプション」から取得元を変更・再取得できます。
 閉じていても観測時刻、観測範囲、再取得時のエラーは表示されます。
 別の端末やデスクトップアプリ内のサーバーは対象外で、結果を保存したり利用枠の予測に使ったりしません。

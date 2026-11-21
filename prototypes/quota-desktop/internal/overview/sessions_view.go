@@ -91,7 +91,7 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 			Label(row.ThreadID).Description(description).FillWidth().Gap(t.Space(1)).
 			Padding(t.Space(.5), t.Space(2)).Radius(t.Radius).FocusBind(&a.focusTarget, key).
 			Disabled(!a.canOpenSessionWaitRow()).OnClick(func() { a.openSessionWaitRow(row.ThreadID, report, generation) }).Children(func() {
-			shortID := row.ThreadID[max(0, len(row.ThreadID)-12):]
+			shortID := sessionIDSuffix(row.ThreadID)
 			ui.Text(c, shortID).Shrink(0).SingleLine().FontSize(t.Rem(.75)).Tooltip(row.ThreadID).AccessHidden(true)
 			if row.CWD != nil {
 				ui.Text(c, filepath.Base(*row.CWD)).Grow(1).MinWidth(0).SingleLine().
@@ -300,6 +300,10 @@ func (a *App) herdrSessionsView(c *ui.Context) {
 	}
 }
 
+func sessionIDSuffix(identifier string) string {
+	return identifier[max(0, len(identifier)-12):]
+}
+
 func (a *App) sessionRowView(c *ui.Context, row observedSession) {
 	t := c.Theme()
 	key := row.id.key()
@@ -308,7 +312,7 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession) {
 	if identifier == "" {
 		identifier = row.id.herdrRef.Value
 	}
-	suffix := identifier[max(0, len(identifier)-12):]
+	suffix := sessionIDSuffix(identifier)
 	label := location + " / " + suffix
 	description := a.sessionStatusLabel(row) + " · " + identifier
 	if row.cwd != nil {

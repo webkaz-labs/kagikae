@@ -680,7 +680,7 @@ func TestSessionReadWarningAndDisclosureAtLargeText(t *testing.T) {
 }
 
 func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
-	raw := strings.Replace(sessionsJSON, `"thread_id":"thread-alt"`, `"thread_id":"thread-alt","parent_thread_id":"thread-main"`, 1)
+	raw := strings.Replace(sessionsJSON, `"thread_id":"thread-alt"`, `"thread_id":"thread-alt","parent_thread_id":"thread-main","cwd":"/fixture/side-project/imports"`, 1)
 	raw = strings.Replace(raw, `"status":"not_loaded","active_flags":[]}]`, `"status":"idle","active_flags":[]},{"thread_id":"thread-grandchild","parent_thread_id":"thread-alt","status":"system_error","active_flags":[]},{"thread_id":"thread-unrelated","session_id":"session-side","status":"idle","active_flags":[]}]`, 1)
 	updates := make(chan func(), 2)
 	reads := 0
@@ -719,9 +719,9 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	}
 	observationLabel := a.text("observed") + " " + observed.Local().Format("01/02 15:04")
 	childNode, found := view.AccessByRole(ui.RoleButton, child)
-	expectedChildDescription := "Idle · Observed " + observed.Local().Format(time.RFC3339Nano)
+	expectedChildDescription := "Idle · Observed " + observed.Local().Format(time.RFC3339Nano) + " · /fixture/side-project/imports"
 	if !view.HasText(a.text("threadID")+": thread-main") || !view.HasText(a.text("sessionStatus:idle")) ||
-		!view.HasText(observationLabel) || !found || childNode.Description != expectedChildDescription || view.HasText("thread-unrelated") {
+		!view.HasText(observationLabel) || !view.HasText("imports") || !found || childNode.Description != expectedChildDescription || view.HasText("thread-unrelated") {
 		t.Fatal("child metadata did not retain parent, status, time and exact membership")
 	}
 	if err := view.Click(child); err != nil {

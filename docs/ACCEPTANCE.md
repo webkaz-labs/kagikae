@@ -1530,6 +1530,19 @@ window programmatically, verified that the rows were cleared, and observed
 exit zero. The receipt retained aggregate results. Automatic source discovery,
 physical input, and child transcripts remain outside this check.
 
+On 2026-11-22, the signed fictional management fixture on `049a269`
+opened the Claude parent disclosure and then its saved-activity action. A
+native accessibility group exposed the exact UTC record timestamp and result.
+Back restored the expanded session, disposed of the rows and left the read
+count unchanged. The app was inactive at each sampled stage and exited
+normally. Headless Japanese tests on `93f2890` at 360 and 450 points exercised
+keyboard focus on the disclosure, the open action and Back. A separate 450-point
+render checked light and dark high contrast at normal and 1.5× text size.
+The light high-contrast status text and local background measured at least
+16:1 after the correction. These fixtures used synthetic data, local test
+keys and in-process native accessibility actions. VoiceOver speech and
+physical keyboard input remain separate checks.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without

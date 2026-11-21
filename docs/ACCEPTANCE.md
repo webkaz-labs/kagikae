@@ -1253,6 +1253,16 @@ files appeared in the separate temporary directory. A bounded scan found no
 fixture prompt bytes in files in the dedicated Codex home. This records the
 fixture's behavior rather than a general retention guarantee.
 
+A separate `codex exec` control on the same installed CLI used a fictional key,
+blank working directories and a sandbox restricted to the loopback provider's
+port. Each run completed with one Responses POST, zero tools, a JSON Schema
+result and `store: false`. With `--ignore-user-config`, a synthetic instruction
+in `config.toml` disappeared from the request. An instruction in that Codex
+home's `AGENTS.md` still reached the fixture even with `project_doc_max_bytes=0`.
+The installed CLI's ignore-config flag therefore does not establish isolation
+from instructions in the signed-in home. The fixture used no existing login or
+session input.
+
 ### Native activity preview and current-session preflight
 
 On 2026-11-22, an instrumented signed build on `ae4d670` opened the Japanese

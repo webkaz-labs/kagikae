@@ -311,6 +311,17 @@ writer lock, confirming release before dispatch. A real metadata-only preflight
 found no selected managed Codex isolated account. Live rotation and provider
 responses remain open.
 
+In a disposable Native wire trial based on `877bc0c`, a test-only runner method
+passed `--codex-live-file` to the existing subprocess runner. The unchanged
+strict decoder accepted the resulting stream. The actual CLI in an empty
+isolated home emitted baseline and complete snapshots and accepted an stdin
+refresh. The collector then stopped and reaped the CLI child. A separate
+executable with synthetic credentials and a fake HTTP transport sampled only
+the selected account. Its next stdin refresh preserved the prior
+`usage.observed_at` with empty forecasts. A fake HTTP 401 produced a request
+rejection independently of saved authentication freshness. This trial tested
+stream compatibility and teardown.
+
 The CLI built from `733cacc` ingested fictional Claude statusline callbacks.
 Changing the supplied owner, workspace and observation-time canaries while
 keeping normalized windows equal left the stored record untouched. After a newer

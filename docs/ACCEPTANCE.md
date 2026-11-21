@@ -1505,6 +1505,19 @@ focus on Back, stale callbacks, a wrong scope and disposal handlers for hide,
 minimize and selection changes. The native run exercised the close route and
 used fictional data. Integration with the approved live parent remains open.
 
+The signed macOS management fixture on `23ff2f9` exercised the
+`--claude-parent-pilot` entry with a supplied fictional Herdr observation.
+In-process native accessibility actions opened the row and then the saved
+activity. The selected file existed only after row disclosure. The view kept
+the observation source visible and showed the operation time and recorded tool
+error without exposing sensitive fixture fields. Closing the inactive window
+cleared the rows and returned exit zero without a separate Quit action. The
+route tests kept the observation source and time visible when the transcript
+was missing or its identity did not match. Complete and recent reader tests
+kept the parent request and excluded the competing result and another actor's
+activity. The configured launch root for the current live Herdr selection and
+physical input on this route remain unverified.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without

@@ -326,6 +326,15 @@ interaction and acceptance checks.
 
 > 常駐中の自動取得を標準にする（推奨）
 
+### Approval — Codex isolated file quota trial (2026-11-22)
+
+> Codexの利用枠watchで、手動の再取り込みを減らす次の試行を進めてよいですか？ 現行SECURITYは「unexpired captured access-token requirement」です。今回は、保存済みアクセストークンが期限切れで、kagikaeのグローバル独立モードで選択中のファイル型ストアが同じユーザー・ワークスペースだと確認できた場合だけ、その現在のトークンを次の定期取得で使います。送信先は従来のwatchと同じchatgpt.comの利用枠エンドポイントで、公開APIではありません。ログイン・更新・切替や認証情報の保存は行いません。
+
+> この範囲でCodexの試行を承認する
+
+See [Quota collection](SECURITY.md#quota-collection) and
+[kae quota Semantics](CLI.md#kae-quota-semantics).
+
 ### Approval — native switch interaction policy (2026-11-17)
 
 > アカウント切り替え画面では、既存クライアントの再起動をどのように扱いますか？ docs/SECURITY.md の「keep the account they started with」のとおり、既存セッションへの反映は別に扱う必要があります。これは画面の動作方針の選択です。

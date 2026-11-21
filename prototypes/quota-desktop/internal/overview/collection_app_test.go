@@ -566,16 +566,7 @@ func TestOverviewRedrawsWhenForecastExpires(t *testing.T) {
 			a.collectionState = "collecting"
 			a.forecastOpen = tc.outlook
 			initial := responseAt.Add(tc.age)
-			var tt *ui.Tester
-			var start time.Time
-			a.Now = func() time.Time {
-				if tt == nil {
-					return initial
-				}
-				return initial.Add(tt.Now().Sub(start))
-			}
-			tt = ui.NewTester(a.View, 450, 500)
-			start = tt.Now()
+			tt := newOverviewClockTester(a, initial)
 			row := a.Accounts[0]
 			text := a.numericForecast(row, window, initial)
 			if text == "" || !tt.HasText(text) {
@@ -613,17 +604,7 @@ func TestOutlookRedrawsAtReachedWindowReset(t *testing.T) {
 	a.applyQuota(snapshot)
 	a.collectionState = "collecting"
 	a.forecastOpen = true
-	initial := reset.Add(-20 * time.Second)
-	var tt *ui.Tester
-	var start time.Time
-	a.Now = func() time.Time {
-		if tt == nil {
-			return initial
-		}
-		return initial.Add(tt.Now().Sub(start))
-	}
-	tt = ui.NewTester(a.View, 450, 500)
-	start = tt.Now()
+	tt := newOverviewClockTester(a, reset.Add(-20*time.Second))
 	const short, week = "claude / main · 5h", "claude / main · 7d"
 	tt.Advance(19 * time.Second)
 	if !tt.HasText(short) || !tt.HasText(week) {
@@ -632,6 +613,31 @@ func TestOutlookRedrawsAtReachedWindowReset(t *testing.T) {
 	tt.Advance(time.Second)
 	if tt.HasText(short) || !tt.HasText(week) {
 		t.Fatalf("reset should remove only its own reached window without a refresh: %v", tt.Texts())
+	}
+}
+
+func TestOutlookRedrawsWhenProviderReadingExpires(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := &snapshot.Accounts[0]
+	account.Usage.Windows = append(account.Usage.Windows, Window{
+		ID: "seven_day", Minutes: 10080, Used: 100, ResetsAt: snapshot.ObservedAt.AddDate(0, 0, 1),
+	})
+	a := testApp()
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	a.forecastOpen = true
+	tt := newOverviewClockTester(a, account.Usage.ObservedAt.Add(9*time.Minute+40*time.Second))
+	const week, estimate = "claude / main · 7d", "claude / main · 5h"
+	tt.Advance(19 * time.Second)
+	if !tt.HasText(week) || !tt.HasText(estimate) {
+		t.Fatal("outlook lost the reached window or numeric estimate before the reading expired", tt.Texts())
+	}
+	tt.Advance(time.Second)
+	if tt.HasText(week) || !tt.HasText(estimate) {
+		t.Fatal("reaching the reading age limit should immediately hide only the reached window", tt.Texts())
 	}
 }
 
@@ -655,16 +661,7 @@ func TestOutlookRedrawsWhenCodexQuotaRecordExpires(t *testing.T) {
 	a.collectionState = "collecting"
 	a.forecastOpen = true
 	initial := mustQuotaTestTime(t, "2026-11-17T00:02:40.123456789Z")
-	var tt *ui.Tester
-	var start time.Time
-	a.Now = func() time.Time {
-		if tt == nil {
-			return initial
-		}
-		return initial.Add(tt.Now().Sub(start))
-	}
-	tt = ui.NewTester(a.View, 450, 500)
-	start = tt.Now()
+	tt := newOverviewClockTester(a, initial)
 
 	const mainWindow, sideWindow = "codex / main · 5h", "codex / side · 5h"
 	tt.Advance(20*time.Second - time.Nanosecond)
@@ -678,6 +675,20 @@ func TestOutlookRedrawsWhenCodexQuotaRecordExpires(t *testing.T) {
 	if got := a.Accounts[0].Usage.recordedAt(); !got.Equal(mustQuotaTestTime(t, mainRecord)) {
 		t.Fatalf("redraw changed the original recording time: %v", got)
 	}
+}
+
+func newOverviewClockTester(a *App, initial time.Time) *ui.Tester {
+	var tt *ui.Tester
+	var start time.Time
+	a.Now = func() time.Time {
+		if tt == nil {
+			return initial
+		}
+		return initial.Add(tt.Now().Sub(start))
+	}
+	tt = ui.NewTester(a.View, 450, 500)
+	start = tt.Now()
+	return tt
 }
 
 func TestForecastSyntheticViews(t *testing.T) {

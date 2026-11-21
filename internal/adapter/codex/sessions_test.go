@@ -19,7 +19,7 @@ const metadataCanary = "PRIVATE-PREVIEW-CANARY"
 
 // sessionPeer checks the request allowlist and every parameter, independently
 // of the observer's request builder, and never reads a real application socket.
-func sessionPeer(t *testing.T, want []string, replies []string, ctx context.Context) SessionObservation {
+func sessionPeer(t *testing.T, want []string, replies []string, ctx context.Context, includeParents bool) SessionObservation {
 	t.Helper()
 	socket, done := wsrpctest.Serve(t, func(p *wsrpctest.Peer) error {
 		if err := p.Upgrade(); err != nil {
@@ -47,7 +47,7 @@ func sessionPeer(t *testing.T, want []string, replies []string, ctx context.Cont
 		}
 		return nil
 	})
-	report := ObserveSessions(ctx, (&net.Dialer{}).DialContext, socket, "test", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	report := ObserveSessions(ctx, (&net.Dialer{}).DialContext, socket, "test", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), includeParents)
 	select {
 	case err := <-done:
 		if err != nil {
@@ -76,7 +76,7 @@ func TestSessionsExactDependentSequenceAndProjection(t *testing.T) {
 		`{"id":3,"result":{"thread":{"id":"beta","sessionId":"root-session","cwd":"/code/side-project","status":{"type":"active","activeFlags":["waitingOnUserInput","waitingOnApproval","waitingOnApproval"]},"preview":"` + metadataCanary + `","name":"` + metadataCanary + `","turns":[{"secret":"` + metadataCanary + `"}]}}}`,
 		`{"id":4,"result":{"thread":{"id":"main","status":{"type":"idle"}}}}`,
 	}
-	report := sessionPeer(t, want, replies, context.Background())
+	report := sessionPeer(t, want, replies, context.Background(), false)
 	if report.State != constants.SessionAvailable || len(report.Sessions) != 2 {
 		t.Fatalf("unexpected report: %+v", report)
 	}
@@ -122,7 +122,7 @@ func TestSessionsEmptyUnavailableUnsupportedAndPartial(t *testing.T) {
 				}
 				replies = append(replies, reply)
 			}
-			r := sessionPeer(t, want, replies, context.Background())
+			r := sessionPeer(t, want, replies, context.Background(), false)
 			if r.State != tc.state || len(r.Sessions) != tc.rows {
 				t.Fatalf("state=%s rows=%d", r.State, len(r.Sessions))
 			}
@@ -162,7 +162,7 @@ func TestSessionsMetadataValidation(t *testing.T) {
 func TestSessionsPaginationPreservesPartialAndDetectsLoop(t *testing.T) {
 	want := append(append([]string{}, sessionInitialRequests...), readRequest(3, "main"), `{"jsonrpc":"2.0","id":4,"method":"thread/loaded/list","params":{"limit":32,"cursor":"next"}}`)
 	replies := []string{`{"id":1,"result":{}}`, "", `{"id":2,"result":{"data":["main"],"nextCursor":"next"}}`, `{"id":3,"error":{"code":42,"message":"ignored"}}`, `{"id":4,"result":{"data":["main"],"nextCursor":"next"}}`}
-	r := sessionPeer(t, want, replies, context.Background())
+	r := sessionPeer(t, want, replies, context.Background(), false)
 	if r.State != constants.SessionPartial || !r.Truncated || len(r.Sessions) != 1 {
 		t.Fatalf("unexpected report: %+v", r)
 	}
@@ -182,7 +182,7 @@ func TestSessionsThreadLimit(t *testing.T) {
 	}
 	list, _ := json.Marshal(ids)
 	replies[2] = `{"id":2,"result":{"data":` + string(list) + `}}`
-	r := sessionPeer(t, want, replies, context.Background())
+	r := sessionPeer(t, want, replies, context.Background(), false)
 	if r.State != constants.SessionPartial || !r.Truncated || len(r.Sessions) != 32 {
 		t.Fatalf("limit not enforced: %+v", r)
 	}
@@ -206,7 +206,7 @@ func TestSessionsTransportFailureAndCanceledContextRemainUnavailable(t *testing.
 					return nil, ctx.Err()
 				}
 				return nil, errors.New(metadataCanary)
-			}, "/fake/socket", "test", time.Now())
+			}, "/fake/socket", "test", time.Now(), false)
 			raw, _ := json.Marshal(report)
 			if report.State != constants.SessionUnavailable || report.Sessions == nil || calls != 1 || strings.Contains(string(raw), metadataCanary) {
 				t.Fatal("transport failure escaped observation state")
@@ -222,8 +222,79 @@ func TestSessionsPageLimitWithoutRetries(t *testing.T) {
 		want = append(want, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"thread/loaded/list","params":{"limit":32,"cursor":"page-%d"}}`, page+1, page))
 		replies = append(replies, fmt.Sprintf(`{"id":%d,"result":{"data":[],"nextCursor":"page-%d"}}`, page+1, page+1))
 	}
-	report := sessionPeer(t, want, replies, context.Background())
+	report := sessionPeer(t, want, replies, context.Background(), false)
 	if report.State != constants.SessionPartial || !report.Truncated || len(report.Sessions) != 0 {
 		t.Fatal("page limit appeared healthy")
+	}
+}
+
+func TestSessionsVerifiedParentRelationships(t *testing.T) {
+	// The first two siblings arrive before the parent metadata on page two.
+	want := append([]string{}, sessionInitialRequests...)
+	replies := []string{`{"id":1,"result":{}}`, "", `{"id":2,"result":{"data":["child","side"],"nextCursor":"next"}}`}
+	read := func(thread, fields string) {
+		id := len(want)
+		want = append(want, readRequest(id, thread))
+		if fields == "" {
+			replies = append(replies, fmt.Sprintf(`{"id":%d,"error":{"code":-32000}}`, id))
+			return
+		}
+		replies = append(replies, fmt.Sprintf(`{"id":%d,"result":{"thread":{%s}}}`, id, fields))
+	}
+	read("child", `"id":"child","parentThreadId":"main","status":{"type":"active","activeFlags":[]},"turns":[{"text":"`+metadataCanary+`"}]`)
+	read("side", `"id":"side","parentThreadId":"main","status":{"type":"idle"},"name":"`+metadataCanary+`"`)
+	want = append(want, `{"jsonrpc":"2.0","id":5,"method":"thread/loaded/list","params":{"limit":32,"cursor":"next"}}`)
+	replies = append(replies, `{"id":5,"result":{"data":["grandchild","main","orphan","failed","dangling","self","cycle-a","cycle-b","feeder","same-tree","mismatch","survivor","ambiguous","foreign"],"nextCursor":null}}`)
+	read("grandchild", `"id":"grandchild","parentThreadId":"child","status":{"type":"idle"}`)
+	read("main", `"id":"main","sessionId":"tree","status":{"type":"future-status"}`)
+	read("orphan", `"id":"orphan","parentThreadId":"missing","status":{"type":"idle"}`)
+	read("failed", "")
+	read("dangling", `"id":"dangling","parentThreadId":"failed","status":{"type":"idle"}`)
+	read("self", `"id":"self","parentThreadId":"self","status":{"type":"idle"}`)
+	read("cycle-a", `"id":"cycle-a","parentThreadId":"cycle-b","status":{"type":"idle"}`)
+	read("cycle-b", `"id":"cycle-b","parentThreadId":"cycle-a","status":{"type":"idle"}`)
+	read("feeder", `"id":"feeder","parentThreadId":"cycle-a","status":{"type":"idle"}`)
+	read("same-tree", `"id":"same-tree","sessionId":"tree","status":{"type":"idle"}`)
+	read("mismatch", `"id":"other","parentThreadId":"main","status":{"type":"idle"}`)
+	read("survivor", `"id":"survivor","parentThreadId":42,"status":{"type":"idle"}`)
+	read("ambiguous", `"id":"ambiguous","ID":"ambiguous","status":{"type":"idle"}`)
+	read("foreign", `"id":"foreign","parentThreadId":"ambiguous","status":{"type":"idle"}`)
+	expectedParents := map[string]string{"child": "main", "side": "main", "grandchild": "child"}
+	for _, includeParents := range []bool{false, true} {
+		report := sessionPeer(t, want, replies, context.Background(), includeParents)
+		if report.State != constants.SessionPartial || len(report.Sessions) != 16 {
+			t.Fatalf("missing ordinary rows: %+v", report)
+		}
+		for _, row := range report.Sessions {
+			expected := ""
+			if includeParents {
+				expected = expectedParents[row.ThreadID]
+			}
+			if row.ParentThreadID != expected || row.ThreadID == "survivor" && row.Status != constants.SessionIdle {
+				t.Fatalf("unexpected metadata for %+v; expected parent %q", row, expected)
+			}
+		}
+		raw, err := json.Marshal(report)
+		if err != nil || strings.Contains(string(raw), metadataCanary) || strings.Contains(string(raw), "parent_thread_id") != includeParents {
+			t.Fatalf("unexpected wire projection: %s, %v", raw, err)
+		}
+	}
+}
+
+func TestSessionParentClaimRequiresExactUnambiguousKeys(t *testing.T) {
+	for _, raw := range []string{
+		`{"Thread":{"id":"child","parentThreadId":"main"}}`,
+		`{"thread":{"ID":"child","parentThreadId":"main"}}`,
+		`{"thread":{"id":"child","ParentThreadId":"main"}}`,
+		`{"thread":{"id":"child","id":"child","parentThreadId":"main"}}`,
+		`{"thread":{"id":"child","parentThreadId":"side","parentThreadId":"main"}}`,
+		`{"thread":{"id":"child","parentThreadId":"main","parentThreadID":"side"}}`,
+		`{"thread":{"id":"child","parentThreadId":"main"},"thread":{"id":"child"}}`,
+		`{"thread":{"id":"child","parentThreadId":"main/side"}}`,
+		`{"thread":{"id":"child","parentThreadId":null}}`,
+	} {
+		if got, _ := suppliedParentThreadID([]byte(raw), "child"); got != "" {
+			t.Errorf("unverified parent %q from %s", got, raw)
+		}
 	}
 }

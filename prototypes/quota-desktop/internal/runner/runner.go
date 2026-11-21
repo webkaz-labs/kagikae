@@ -19,6 +19,8 @@ const localUsageRecordedAtEnv = "KAE_LOCAL_USAGE_RECORDED_AT=1"
 
 const lsGlobalSelectionEnv = "KAE_LS_GLOBAL_SELECTION=1"
 
+const sessionsParentThreadIDEnv = "KAE_SESSIONS_PARENT_THREAD_ID=1"
+
 // Run accepts the account reader's fixed argv without a shell.
 type Run func(context.Context, string, ...string) ([]byte, error)
 
@@ -88,6 +90,9 @@ func (h *QuotaHandoff) ReadCommand(ctx context.Context, request ReadRequest) (Re
 	cmd.Env = withoutQuotaHandoff(cmd.Environ())
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
 		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv)
+	}
+	if slices.Equal(request.Args, []string{"sessions", "codex", "--json"}) {
+		cmd.Env = append(cmd.Env, sessionsParentThreadIDEnv)
 	}
 	// Bound pipe cleanup if a child leaves inherited output descriptors open.
 	cmd.WaitDelay = 100 * time.Millisecond

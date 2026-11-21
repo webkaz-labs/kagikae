@@ -1,5 +1,7 @@
 package constants
 
+const SessionsParentThreadIDEnv = "KAE_SESSIONS_PARENT_THREAD_ID"
+
 // Session observation vocabulary is independent of selected account state.
 const (
 	SessionSourceManaged   = "managed_server"

@@ -71,6 +71,7 @@ func (a *App) openSessionDetail(id sessionIdentity) {
 	a.sessionDetail = id
 	a.revealSessionKey = ""
 	a.sessionDetailScroll = ui.ScrollState{}
+	a.sessionChildrenOpen = false
 	a.managementFocusTarget = sessionDetailBackKey
 }
 
@@ -82,6 +83,7 @@ func (a *App) closeSessionDetail() {
 	a.sessionDetail = sessionIdentity{}
 	a.revealSessionKey = ""
 	a.sessionDetailScroll = ui.ScrollState{}
+	a.sessionChildrenOpen = false
 	a.managementFocusTarget = "managementTool"
 }
 
@@ -139,6 +141,9 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 			} else {
 				ref := row.id.herdrRef
 				ui.Text(c, a.text("herdrSessionRef")+": "+ref.Source+" / "+ref.Agent+" / "+ref.Kind+" / "+ref.Value).FillWidth().FontSize(t.Rem(.85))
+			}
+			if row.id.threadID != "" {
+				a.sessionRelationshipsView(c, row)
 			}
 			a.sessionWorkingDirectoryView(c, row.cwd)
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {

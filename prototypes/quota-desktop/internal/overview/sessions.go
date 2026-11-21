@@ -17,11 +17,12 @@ const (
 )
 
 type sessionRow struct {
-	ThreadID    string   `json:"thread_id"`
-	SessionID   *string  `json:"session_id,omitempty"`
-	Status      string   `json:"status"`
-	ActiveFlags []string `json:"active_flags"`
-	CWD         *string  `json:"cwd,omitempty"`
+	ThreadID       string   `json:"thread_id"`
+	ParentThreadID string   `json:"parent_thread_id,omitempty"`
+	SessionID      *string  `json:"session_id,omitempty"`
+	Status         string   `json:"status"`
+	ActiveFlags    []string `json:"active_flags"`
+	CWD            *string  `json:"cwd,omitempty"`
 }
 
 type sessionReport struct {
@@ -53,7 +54,11 @@ func (r *Reader) sessions(ctx context.Context) (sessionReport, error) {
 		return sessionReport{}, errRead
 	}
 	seen := map[string]bool{}
-	for _, row := range report.Sessions {
+	for i := range report.Sessions {
+		row := &report.Sessions[i]
+		if row.ParentThreadID != "" && !safeName.MatchString(row.ParentThreadID) {
+			row.ParentThreadID = ""
+		}
 		if !safeName.MatchString(row.ThreadID) || seen[row.ThreadID] || row.SessionID != nil && !safeName.MatchString(*row.SessionID) || row.CWD != nil && !absolutePath(*row.CWD) || row.ActiveFlags == nil || !slices.Contains([]string{"idle", "active", "not_loaded", "system_error", "unknown"}, row.Status) {
 			return sessionReport{}, errRead
 		}
@@ -70,6 +75,7 @@ func (r *Reader) sessions(ctx context.Context) (sessionReport, error) {
 	if (report.State == "unavailable" || report.State == "unsupported") && len(report.Sessions) != 0 {
 		return sessionReport{}, errRead
 	}
+	report.normalizeManagedSessionLinks()
 	if raw.Warning && report.State == "available" {
 		report.State = "partial"
 	}

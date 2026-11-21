@@ -60,7 +60,8 @@ func TestSessionsNoSocketAndWrongOwnerNeverDial(t *testing.T) {
 }
 
 func TestSessionsRealHomeOnlyUnknownAuthAndNoPersistence(t *testing.T) {
-	app := testApp(t, map[string]string{"CODEX_HOME": "/ignored/side-project"})
+	envVars := map[string]string{"CODEX_HOME": "/ignored/side-project"}
+	app := testApp(t, envVars)
 	backend := &accountOperationBackend{}
 	app.backendForTest = backend
 	// A broken account configuration must not prevent or attribute session metadata.
@@ -74,7 +75,7 @@ func TestSessionsRealHomeOnlyUnknownAuthAndNoPersistence(t *testing.T) {
 		if err := p.Upgrade(); err != nil {
 			return err
 		}
-		replies := map[int]string{1: `{"id":1,"result":{}}`, 2: `{"id":2,"result":{"data":["main"]}}`, 3: `{"id":3,"result":{"thread":{"id":"main","status":{"type":"active","activeFlags":[]},"cwd":"/code/side-project","preview":"CONTENT-CANARY","name":"CONTENT-CANARY"}}}`}
+		replies := map[int]string{1: `{"id":1,"result":{}}`, 2: `{"id":2,"result":{"data":["main","side"]}}`, 3: `{"id":3,"result":{"thread":{"id":"main","status":{"type":"active","activeFlags":[]},"cwd":"/code/side-project","preview":"CONTENT-CANARY","name":"CONTENT-CANARY"}}}`, 4: `{"id":4,"result":{"thread":{"id":"side","parentThreadId":"main","status":{"type":"idle"},"turns":[{"text":"CONTENT-CANARY"}]}}}`}
 		for {
 			f, err := p.ReadFrame()
 			if err != nil {
@@ -122,11 +123,11 @@ func TestSessionsRealHomeOnlyUnknownAuthAndNoPersistence(t *testing.T) {
 		return (&net.Dialer{}).DialContext(ctx, network, address)
 	}
 	code, out := captureStdout(t, func() int { return runSessions(context.Background(), app, true) })
-	if code != 0 || strings.Contains(out, "CONTENT-CANARY") {
+	if code != 0 || strings.Contains(out, "CONTENT-CANARY") || strings.Contains(out, "parent_thread_id") {
 		t.Fatalf("unsafe output: %s", out)
 	}
 	var report sessionsReport
-	if json.Unmarshal([]byte(out), &report) != nil || report.State != constants.SessionAvailable || report.ActualAuth != constants.SessionUnknown || len(report.Sessions) != 1 || calls != 1 || len(backend.ops) != 0 {
+	if json.Unmarshal([]byte(out), &report) != nil || report.State != constants.SessionAvailable || report.ActualAuth != constants.SessionUnknown || len(report.Sessions) != 2 || calls != 1 || len(backend.ops) != 0 {
 		t.Fatalf("unexpected report: %s", out)
 	}
 	_, human := captureStdout(t, func() int { printSessions(report); return 0 })
@@ -159,6 +160,7 @@ func TestSessionsRealHomeOnlyUnknownAuthAndNoPersistence(t *testing.T) {
 	// Changing a selected account does not enter the source of authentication.
 	app.Config = testApp(t, nil).Config
 	app.Config.DefaultProfile = "side"
+	envVars[constants.SessionsParentThreadIDEnv] = "true"
 	nextCode, nextOut := captureStdout(t, func() int { return runSessions(context.Background(), app, true) })
 	if nextCode != 0 || nextOut != out || calls != 2 || len(backend.ops) != 0 {
 		t.Fatal("selection altered session observation or accessed credentials")
@@ -170,6 +172,31 @@ func TestSessionsRealHomeOnlyUnknownAuthAndNoPersistence(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("peer did not finish")
+	}
+	envVars[constants.SessionsParentThreadIDEnv] = "1"
+	for _, jsonOutput := range []bool{true, false} {
+		code, observed := captureStdout(t, func() int { return runSessions(context.Background(), app, jsonOutput) })
+		if code != 0 || strings.Contains(observed, "CONTENT-CANARY") ||
+			strings.Contains(observed, `"parent_thread_id"`) != jsonOutput {
+			t.Fatalf("unexpected opted-in output: %s", observed)
+		}
+		if jsonOutput {
+			var optedIn sessionsReport
+			if json.Unmarshal([]byte(observed), &optedIn) != nil || len(optedIn.Sessions) != 2 || optedIn.Sessions[1].ParentThreadID != "main" {
+				t.Fatalf("missing parent pointer: %s", observed)
+			}
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("peer did not finish")
+		}
+	}
+	if calls != 4 || len(backend.ops) != 0 {
+		t.Fatal("opt-in changed connection count or accessed credentials")
 	}
 }
 

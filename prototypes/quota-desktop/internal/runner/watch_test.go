@@ -16,6 +16,20 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if source := os.Getenv("KAE_INERT_SESSIONS_HELPER"); source != "" {
+		args := []string{"sessions", "codex", "--json"}
+		want := "0"
+		if source == "herdr" {
+			args = []string{"sessions", "codex", "--source", "herdr", "--json"}
+		} else {
+			want = "1"
+		}
+		if !reflect.DeepEqual(os.Args[1:], args) || os.Getenv("KAE_SESSIONS_PARENT_THREAD_ID") != want {
+			os.Exit(3)
+		}
+		fmt.Println("fixture")
+		os.Exit(0)
+	}
 	if mode := os.Getenv("KAE_INERT_QUOTA_SOCKET_HELPER"); mode != "" {
 		os.Exit(runQuotaSocketHelper(mode))
 	}

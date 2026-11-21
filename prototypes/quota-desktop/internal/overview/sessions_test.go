@@ -678,3 +678,105 @@ func TestSessionReadWarningAndDisclosureAtLargeText(t *testing.T) {
 		t.Fatal("navigation issued a session read")
 	}
 }
+
+func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
+	raw := strings.Replace(sessionsJSON, `"thread_id":"thread-alt"`, `"thread_id":"thread-alt","parent_thread_id":"thread-main"`, 1)
+	raw = strings.Replace(raw, `"status":"not_loaded","active_flags":[]}]`, `"status":"idle","active_flags":[]},{"thread_id":"thread-grandchild","parent_thread_id":"thread-alt","status":"system_error","active_flags":[]},{"thread_id":"thread-unrelated","session_id":"session-side","status":"idle","active_flags":[]}]`, 1)
+	updates := make(chan func(), 2)
+	reads := 0
+	a := sessionApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		reads++
+		if !reflect.DeepEqual(req.Args, []string{"sessions", "codex", "--json"}) {
+			t.Error("unexpected CLI request", req.Args)
+		}
+		return runner.ReadResult{Stdout: []byte(raw)}, nil
+	})
+	a.Publish = func(fn func()) { updates <- fn }
+	observed, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
+	now := observed.Add(time.Second)
+	a.Now = func() time.Time { return now }
+	a.setManagementSection(managementTool)
+	a.readSessions()
+	select {
+	case publish := <-updates:
+		publish()
+	case <-time.After(3 * time.Second):
+		t.Fatal("missing synthetic report")
+	}
+	t.Cleanup(a.invalidateSessions)
+
+	root := sessionIdentity{threadID: "thread-main"}
+	a.openSessionDetail(root)
+	view := ui.NewTester(a.ManagementView, 450, 900)
+	section := "Subagents (1)"
+	child := "Open subagent thread-alt"
+	disclosure, shown := view.AccessByRole(ui.RoleDisclosure, section)
+	if !shown || !disclosure.Focusable || disclosure.Expanded || view.HasText(child) {
+		t.Fatalf("subagents not collapsed: %+v", disclosure)
+	}
+	if err := view.Click(section); err != nil {
+		t.Fatal(err)
+	}
+	observationLabel := a.text("observed") + " " + observed.Local().Format("01/02 15:04")
+	if !view.HasText(a.text("threadID")+": thread-main") || !view.HasText(a.text("sessionStatus:idle")) ||
+		!view.HasText(observationLabel) || view.HasText("thread-unrelated") {
+		t.Fatal("child metadata did not retain parent, status, time and exact membership")
+	}
+	if err := view.Click(child); err != nil {
+		t.Fatal(err)
+	}
+	if !view.HasText(a.text("threadID")+": thread-alt") || view.HasText(a.text("sessionActivityOpen")) {
+		t.Fatal("child did not open ordinary metadata details")
+	}
+	if err := view.Click(section); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.Click("Open subagent thread-grandchild"); err != nil {
+		t.Fatal(err)
+	}
+	if !view.HasText(a.text("sessionStatus:system_error")) {
+		t.Fatal("nested child did not preserve its own observed status")
+	}
+	for _, parent := range []string{"thread-alt", "thread-main"} {
+		if err := view.Click(a.text("sessionParent")); err != nil {
+			t.Fatal(err)
+		}
+		if !view.HasText(a.text("threadID") + ": " + parent) {
+			t.Fatal("parent was not reachable from the selected child")
+		}
+	}
+	if err := view.Click(section); err != nil {
+		t.Fatal(err)
+	}
+	report, generation := a.sessions, a.sessionGeneration
+	now = observed.Add(sessionWaitFreshness)
+	view.Frame()
+	button, ok := view.AccessByRole(ui.RoleButton, child)
+	if !ok || !button.Disabled || !view.HasText(a.text("sessionsStale")) || !view.HasText(observationLabel) {
+		t.Fatalf("expired relationship retained a fresh action or lost its time: %+v", button)
+	}
+	a.openRelatedManagedSession(root, "thread-alt", report, generation)
+	if a.sessionDetail != root || reads != 1 {
+		t.Fatal("relationship navigation reopened an expired observation or issued another read")
+	}
+}
+
+func TestManagedSessionRelationshipsRejectInvalidGraph(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rows []sessionRow
+	}{
+		{"missing parent", []sessionRow{{ThreadID: "child", ParentThreadID: "missing"}}},
+		{"cycle and feeder", []sessionRow{{ThreadID: "root", ParentThreadID: "side"}, {ThreadID: "side", ParentThreadID: "root"}, {ThreadID: "child", ParentThreadID: "root"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := sessionReport{Sessions: tc.rows}
+			report.normalizeManagedSessionLinks()
+			for _, row := range tc.rows {
+				if parent, children := report.managedSessionLinks(row.ThreadID); parent != "" || len(children) != 0 {
+					t.Fatalf("off-report or cyclic relationships were navigable: %q, %+v", parent, children)
+				}
+			}
+		})
+	}
+}

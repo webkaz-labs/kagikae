@@ -25,11 +25,12 @@ type SessionObservation struct {
 
 // Session is an allowlisted metadata projection; it never holds titles or previews.
 type Session struct {
-	ThreadID    string   `json:"thread_id"`
-	SessionID   string   `json:"session_id,omitempty"`
-	Status      string   `json:"status"`
-	ActiveFlags []string `json:"active_flags"`
-	CWD         string   `json:"cwd,omitempty"`
+	ParentThreadID string   `json:"parent_thread_id,omitempty"`
+	ThreadID       string   `json:"thread_id"`
+	SessionID      string   `json:"session_id,omitempty"`
+	Status         string   `json:"status"`
+	ActiveFlags    []string `json:"active_flags"`
+	CWD            string   `json:"cwd,omitempty"`
 }
 
 // EmptySessions is an unavailable observation, rather than an empty healthy list.
@@ -50,12 +51,16 @@ var errSessionShape = errors.New("invalid session metadata")
 
 // ObserveSessions only observes an already-verified socket. It never resolves a
 // credential, runs a subprocess, loads/resumes a thread, or retries a request.
-func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time) SessionObservation {
+func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents bool) SessionObservation {
 	report := EmptySessions(now)
 	ctx, cancel := context.WithTimeout(ctx, sessionTimeout)
 	defer cancel()
 	unsupported := false
 	listed := false
+	var parentClaims map[string]string
+	if includeParents {
+		parentClaims = make(map[string]string)
+	}
 	err := wsrpc.Sequential(ctx, dial, socket, sessionMessageLimit, sessionTotalLimit, func(ex *wsrpc.Exchange) error {
 		id := 1
 		call := func(method string, params any, before [][]byte) (json.RawMessage, error) {
@@ -157,6 +162,11 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 					report.State = constants.SessionPartial
 				} else if projected, ok := projectSession(metadata, thread); ok {
 					row = projected
+					if parentClaims != nil {
+						if parent, valid := suppliedParentThreadID(metadata, thread); valid {
+							parentClaims[thread] = parent
+						}
+					}
 				} else {
 					report.State = constants.SessionPartial
 				}
@@ -189,6 +199,12 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 	}
 	if report.Truncated {
 		report.State = constants.SessionPartial
+	}
+	if parentClaims != nil {
+		for i := range report.Sessions {
+			row := &report.Sessions[i]
+			row.ParentThreadID = observedParentThreadID(row.ThreadID, parentClaims)
+		}
 	}
 	slices.SortFunc(report.Sessions, func(a, b Session) int { return strings.Compare(a.ThreadID, b.ThreadID) })
 	return report

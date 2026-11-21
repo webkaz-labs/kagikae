@@ -75,7 +75,8 @@ func runSessions(ctx context.Context, app *App, jsonOutput bool) int {
 	spec := (codex.Codex{}).ResidentDaemon(env)
 	observation := codex.EmptySessions(app.Now())
 	if socket, state := socketOf(spec, app.euid()); state == "" {
-		observation = codex.ObserveSessions(ctx, app.unixDialer(), socket, toolVersion, app.Now())
+		includeParents := jsonOutput && app.Env.Getenv(constants.SessionsParentThreadIDEnv) == "1"
+		observation = codex.ObserveSessions(ctx, app.unixDialer(), socket, toolVersion, app.Now(), includeParents)
 	}
 	report := buildSessionsReport(observation)
 	if jsonOutput {

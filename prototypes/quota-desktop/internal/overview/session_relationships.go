@@ -1,0 +1,99 @@
+package overview
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func (r *sessionReport) managedSessionLinks(threadID string) (string, []sessionRow) {
+	var parent string
+	var children []sessionRow
+	for _, row := range r.Sessions {
+		if row.ThreadID == threadID {
+			parent = row.ParentThreadID
+		}
+		if row.ParentThreadID == threadID {
+			children = append(children, row)
+		}
+	}
+	return parent, children
+}
+
+func (r *sessionReport) normalizeManagedSessionLinks() {
+	rows := make(map[string]sessionRow, len(r.Sessions))
+	for _, row := range r.Sessions {
+		rows[row.ThreadID] = row
+	}
+	for i := range r.Sessions {
+		row := &r.Sessions[i]
+		row.ParentThreadID = managedParentThreadID(*row, rows)
+	}
+}
+
+// Verify the relationships in the supplied CLI report before making them navigable.
+func managedParentThreadID(row sessionRow, rows map[string]sessionRow) string {
+	parent := row.ParentThreadID
+	if _, present := rows[parent]; !present {
+		return ""
+	}
+	for next, hops := parent, 0; next != ""; next, hops = rows[next].ParentThreadID, hops+1 {
+		if hops == len(rows) {
+			return ""
+		}
+	}
+	return parent
+}
+
+func (a *App) openRelatedManagedSession(source sessionIdentity, destination string, report *sessionReport, generation uint64) {
+	if report == nil || report != a.sessions || generation != a.sessionGeneration || a.sessionLoading ||
+		a.sessionSource != sessionSourceManaged || a.sessionDetail != source ||
+		a.managedSessionsStale(report) {
+		return
+	}
+	if _, found := a.selectedSession(); !found {
+		return
+	}
+	parent, children := report.managedSessionLinks(source.threadID)
+	if destination != "" && (parent == destination || slices.ContainsFunc(children, func(row sessionRow) bool { return row.ThreadID == destination })) {
+		a.openSessionDetail(sessionIdentity{threadID: destination})
+	}
+}
+
+func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
+	report, generation := a.sessions, a.sessionGeneration
+	parent, children := report.managedSessionLinks(row.id.threadID)
+	disabled := row.stale || a.sessionLoading || a.mutationRunning() || a.collectionBusy
+	if parent != "" {
+		key := "session-parent:" + parent
+		actionButton(c.Key(key), "back", a.text("sessionParent"), true).
+			FocusBind(&a.managementFocusTarget, key).Disabled(disabled).
+			OnClick(func() { a.openRelatedManagedSession(row.id, parent, report, generation) })
+	}
+	if len(children) == 0 {
+		return
+	}
+	a.sessionDisclosure(c, "session-subagents", fmt.Sprintf(a.text("sessionSubagents"), len(children)), &a.sessionChildrenOpen)
+	if !a.sessionChildrenOpen {
+		return
+	}
+	t := c.Theme()
+	for _, child := range children {
+		observation := managedSession(child, report.ObservedAt, row.stale)
+		key := "session-child:" + child.ThreadID
+		label := fmt.Sprintf(a.text("sessionChild"), child.ThreadID)
+		ui.ButtonBase(c.Key(key)).FillWidth().Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Label(label).
+			FocusBind(&a.managementFocusTarget, key).Disabled(disabled).
+			OnClick(func() { a.openRelatedManagedSession(row.id, child.ThreadID, report, generation) }).Children(func() {
+			ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+					ui.Text(c, child.ThreadID).Grow(1).MinWidth(0).SingleLine().Tooltip(child.ThreadID)
+					ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).AccessHidden(true)
+				})
+				a.sessionStatusView(c, observation)
+				a.sessionObservedTime(c, observation.observed)
+			})
+		})
+	}
+}

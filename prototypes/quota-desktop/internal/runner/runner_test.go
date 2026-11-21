@@ -159,3 +159,26 @@ func TestSwitchCommandRetainsOutcomeWithoutReadCancellation(t *testing.T) {
 		})
 	}
 }
+
+func TestOnlyManagedJSONReadOptsIntoSessionParentMetadata(t *testing.T) {
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KAE_SESSIONS_PARENT_THREAD_ID", "0")
+	for _, source := range []string{"managed_server", "herdr"} {
+		t.Run(source, func(t *testing.T) {
+			t.Setenv("KAE_INERT_SESSIONS_HELPER", source)
+			args := []string{"sessions", "codex", "--json"}
+			if source == "herdr" {
+				args = []string{"sessions", "codex", "--source", "herdr", "--json"}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			result, err := ReadCommand(ctx, ReadRequest{Binary: binary, Args: args})
+			if err != nil || strings.TrimSpace(string(result.Stdout)) != "fixture" {
+				t.Fatalf("session read did not keep argv and source-specific opt-in: %+v, %v", result, err)
+			}
+		})
+	}
+}

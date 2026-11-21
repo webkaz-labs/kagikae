@@ -135,11 +135,6 @@ func project(input io.Reader, selection transcriptSelection, observedAt time.Tim
 		line++
 	}
 	if projected && (!selection.requireBinding || verified) {
-		if selection.childID != "" {
-			for id := range calls.shadows {
-				calls.blockCompletion(id)
-			}
-		}
 		batch.Availability = activity.Partial
 		batch.Events = calls.events()
 		return inspectedTranscript{batch: batch, calls: &calls}, nil
@@ -232,7 +227,7 @@ func (c *callIndex) events() []activity.Event {
 			events = append(events, event)
 			continue
 		}
-		if !obs.matchesRequest() {
+		if _, shadowed := c.shadows[obs.toolID]; shadowed || !obs.matchesRequest() {
 			continue
 		}
 		start := call.use.event

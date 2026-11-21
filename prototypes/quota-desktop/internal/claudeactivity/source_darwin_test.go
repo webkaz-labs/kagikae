@@ -107,6 +107,33 @@ func TestReadSelectedFileWithRecentKeepsTheExactBinding(t *testing.T) {
 	}
 }
 
+func TestReadSelectedParentDoesNotAttributeOtherActionsOrAmbiguousResults(t *testing.T) {
+	t.Parallel()
+	scope := fmt.Sprintf(`,"cwd":%q`, cwdMain)
+	parent := fixtureRecord("assistant", sessionMain, scope, fixtureUse("toolu_parent", "Read", "{}"))
+	malformed := fixtureRecord("assistant", sessionMain, scope, `[{"type":"tool_use","id":"toolu_parent","name":"Bash"}]`)
+	result := fixtureRecord("user", sessionMain, scope, fixtureResult("toolu_parent", `,"is_error":true`))
+	actorScope := scope + `,"agentId":"a123fixture"`
+	other := fixtureRecord("assistant", sessionMain, actorScope, fixtureUse("toolu_actor", "Bash", "{}"))
+	otherResult := fixtureRecord("user", sessionMain, actorScope, fixtureResult("toolu_actor", `,"is_error":true`))
+	for _, tc := range []struct{ name, prefix string }{
+		{"complete", ""},
+		{"recent", strings.Repeat("x", MaxBytes) + "\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selection, path := transcriptFixture(t)
+			writeTranscriptFixture(t, path, tc.prefix+parent+malformed+result+other+otherResult)
+			batch, err := ReadSelectedFileWithRecent(selection, observedAt)
+			if err != nil || batch.Availability != activity.Partial || len(batch.Events) != 1 {
+				t.Fatalf("wanted one parent start: %+v, %v", batch, err)
+			}
+			if event := batch.Events[0]; event.Operation != activity.Read || event.Phase != activity.Started || event.Result != nil {
+				t.Fatalf("wanted an unpaired parent read: %+v", event)
+			}
+		})
+	}
+}
+
 func TestReadSelectedFileRefusesSymlinks(t *testing.T) {
 	t.Parallel()
 	for _, location := range []string{"leaf", "project", "projects", "root"} {

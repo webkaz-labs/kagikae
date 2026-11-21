@@ -60,7 +60,7 @@ func decodeRecord(raw []byte) (savedRecord, error) {
 }
 
 func (r savedRecord) isParentMessage() bool {
-	return absentOrFalse(r.IsSidechain) && (r.Type == "assistant" || r.Type == "user") &&
+	return len(r.AgentID) == 0 && absentOrFalse(r.IsSidechain) && (r.Type == "assistant" || r.Type == "user") &&
 		(r.Message.Role == "" || r.Message.Role == r.Type)
 }
 
@@ -148,7 +148,7 @@ func (r savedRecord) referencedTool(blockType, useID, responseID string) (string
 	}
 }
 
-// A non-projectable block can still make a recent pairing ambiguous. Read its
+// A non-projectable block can still make a pairing ambiguous. Read its
 // identity independently of fields such as input, result content or tool name.
 func (r savedRecord) malformedToolID(raw jsontext.Value) string {
 	if raw.Kind() != jsontext.KindBeginObject {

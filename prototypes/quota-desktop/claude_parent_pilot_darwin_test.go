@@ -95,7 +95,10 @@ func TestClaudeParentPilotStartRoute(t *testing.T) {
 					t.Fatal("saved projection remained pending")
 				}
 				view.Frame()
-				if !view.HasText(status) {
+				observedAt := time.Date(2026, 11, 21, 2, 4, 0, 0, time.UTC)
+				observed := "Observed " + observedAt.Local().Format("01/02 15:04")
+				if _, ok := view.AccessByRole(ui.RoleGroup, observed); !ok || !view.HasText(status) ||
+					!view.HasText("Supplied Herdr observation") {
 					t.Fatal(view.Texts())
 				}
 				assertPilotPrivate(t, view)

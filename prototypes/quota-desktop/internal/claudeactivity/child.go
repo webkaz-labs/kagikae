@@ -13,9 +13,6 @@ func (s transcriptSelection) classify(r savedRecord) (eligible, bound, conflict 
 		return false, false, true
 	}
 	if s.childID == "" {
-		if len(s.childClaims) != 0 && len(r.AgentID) != 0 {
-			return false, false, false
-		}
 		eligible = r.isParentMessage() && strings.EqualFold(savedString(r.SessionID), s.sessionID) &&
 			(len(r.SessionIDCopy) == 0 || strings.EqualFold(savedString(r.SessionIDCopy), s.sessionID))
 		return eligible, s.requireBinding && r.verifies(s.sessionID, s.cwd), false

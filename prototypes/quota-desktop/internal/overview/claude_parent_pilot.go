@@ -113,11 +113,15 @@ func (a *App) claudeParentControl(c *ui.Context) {
 func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 	t := c.Theme()
 	ui.Column(c).Fill().Padding(t.Space(2), t.Space(3)).Gap(t.Space(2)).Children(func() {
+		observation := a.claudeParentBinding.row
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 			ui.Text(c, a.text("claudeParentSaved")).Bold().Role(ui.RoleHeading).Level(2).Grow(1)
-			a.claudeSessionStatusView(c, a.claudeParentBinding.row.Status)
+			a.claudeSessionStatusView(c, observation.Status)
 			actionButton(c.Key("claude-parent-close"), "back", a.text("claudeParentBack"), true).
 				FocusBind(&a.managementFocusTarget, "claude-parent-close").OnClick(func() { a.DismissClaudeParent() })
+		})
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+			a.claudeObservationProvenance(c, a.text(observation.source), observation.observedAt, observation.stale)
 		})
 		c.OnShortcut(0, ui.KeyEscape, func() { a.DismissClaudeParent() })
 		switch {

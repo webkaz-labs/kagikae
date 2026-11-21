@@ -238,6 +238,7 @@ func startClaudeParentPilot(a *overview.App, tr func(string, string) string) err
 		s := &desktopShell{}
 		a.Publish = s.publish
 		s.management = newManagementWindow(a, tr, true)
+		s.management.OnClosed(mygo.App.Quit)
 		s.management.OnReadyToShow(s.management.ShowInactive)
 		mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.Close() })
 	})

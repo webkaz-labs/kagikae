@@ -12,16 +12,20 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 )
 
-type savedRecord struct {
-	Type          string         `json:"type"`
+type savedScope struct {
 	SessionID     jsontext.Value `json:"sessionId"`
 	SessionIDCopy jsontext.Value `json:"session_id"`
-	AgentID       jsontext.Value `json:"agentId"`
 	CWD           jsontext.Value `json:"cwd"`
-	RequestID     string         `json:"requestId"`
-	Timestamp     string         `json:"timestamp"`
-	IsSidechain   jsontext.Value `json:"isSidechain"`
-	Message       struct {
+}
+
+type savedRecord struct {
+	savedScope
+	Type        string         `json:"type"`
+	AgentID     jsontext.Value `json:"agentId"`
+	RequestID   string         `json:"requestId"`
+	Timestamp   string         `json:"timestamp"`
+	IsSidechain jsontext.Value `json:"isSidechain"`
+	Message     struct {
 		ID      string         `json:"id"`
 		Role    string         `json:"role"`
 		Content jsontext.Value `json:"content"`
@@ -60,7 +64,7 @@ func (r savedRecord) isParentMessage() bool {
 		(r.Message.Role == "" || r.Message.Role == r.Type)
 }
 
-func (r savedRecord) conflictsWith(sessionID, cwd string) bool {
+func (r savedScope) conflictsWith(sessionID, cwd string) bool {
 	return len(r.SessionID) != 0 && savedString(r.SessionID) != sessionID ||
 		len(r.SessionIDCopy) != 0 && savedString(r.SessionIDCopy) != sessionID ||
 		len(r.CWD) != 0 && savedString(r.CWD) != cwd

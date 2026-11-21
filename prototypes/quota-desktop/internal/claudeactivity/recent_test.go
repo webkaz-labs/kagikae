@@ -108,6 +108,78 @@ func TestProjectRecentIndependentEvidence(t *testing.T) {
 	}
 }
 
+func TestProjectRecentOversizedRecordBoundary(t *testing.T) {
+	t.Parallel()
+	atLaunch := fmt.Sprintf(`,"cwd":%q`, cwdMain)
+	earlierUse := fixtureRecord("assistant", sessionMain, atLaunch, fixtureUse("toolu_left", "Read", "{}"))
+	earlierResult := fixtureRecord("user", sessionMain, atLaunch, fixtureResult("toolu_left", ""))
+	laterUse := fixtureRecord("assistant", sessionMain, atLaunch, fixtureUse("toolu_right", "Read", "{}"))
+	laterResult := fixtureRecord("user", sessionMain, atLaunch, fixtureResult("toolu_right", ""))
+	laterPair := laterUse + laterResult
+	overlong := `{"pad":"` + strings.Repeat("x", MaxLineBytes) + `"}` + "\n"
+	overlongConflict := fmt.Sprintf(`{"session_id":%q,"pad":"`, sessionSide) + strings.Repeat("x", MaxLineBytes) + `"}` + "\n"
+	overlongMalformed := `{"pad":"` + strings.Repeat("x", MaxLineBytes) + "\n"
+	invalidPrefix := "null" + strings.Repeat(" ", MaxLineBytes) + "\n"
+	exact := "{}" + strings.Repeat(" ", MaxLineBytes-2) + "\n"
+	conflict := fixtureRecord("user", sessionSide, atLaunch, fixtureResult("toolu_right", ""))
+	prefix := strings.Repeat("x", MaxBytes) + "\n"
+
+	for _, tc := range []struct {
+		name, before, after string
+		events              int
+	}{
+		{name: "oversized before any tool pairs", before: overlong, after: laterPair, events: 2},
+		{name: "oversized between two complete pairs", before: earlierUse + earlierResult + overlong, after: laterPair, events: 2},
+		{name: "orphan across oversized boundary", before: earlierUse + overlong + earlierResult, after: laterPair, events: 2},
+		{name: "use before boundary and result after", before: earlierUse + overlong, after: earlierResult},
+		{name: "later oversized record cuts both preceding pairs", before: earlierUse + earlierResult + overlong + laterPair + overlong},
+		{name: "retain requests after most recent oversized record", before: earlierUse + earlierResult + overlong + laterPair + overlong, after: laterUse, events: 1},
+		{name: "no complete boundary", after: strings.TrimSuffix(laterUse, "\n")},
+		{name: "invalid prefix", before: "null\n", after: laterPair},
+		{name: "invalid prefix cannot establish a cut when overlong", before: invalidPrefix, after: laterPair},
+		{name: "oversized conflicting scope still rejects", before: overlongConflict, after: laterPair},
+		{name: "oversized malformed object still rejects", before: overlongMalformed, after: laterPair},
+		{name: "malformed short frame before cut", before: "{bad}\n" + overlong, after: laterPair},
+		{name: "malformed short frame after cut", before: overlong, after: laterPair + "{bad}\n"},
+		{name: "conflict before cut", before: conflict + overlong, after: laterPair},
+		{name: "conflict after cut", before: overlong, after: laterPair + conflict},
+		{name: "oversized frame consumes a line", before: conflict + overlong + strings.Repeat("{}\n", MaxLines-3), after: laterPair, events: 2},
+		{name: "conflict in line budget even with oversized cut", before: conflict + overlong + strings.Repeat("{}\n", MaxLines-4), after: laterPair},
+		{name: "record exactly at size cap is retained", before: exact, after: laterPair, events: 2},
+		{name: "unfinished long tail leaves complete pair", after: laterPair + strings.TrimSuffix(overlong, "\n"), events: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := prefix + tc.before + tc.after
+			reader := &recentReaderAt{Reader: strings.NewReader(input)}
+			batch, err := ProjectRecent(reader, int64(len(input)), sessionMain, cwdMain, observedAt)
+			want := activity.Partial
+			if tc.events == 0 {
+				want = activity.Unavailable
+			}
+			if err != nil || batch.Availability != want || len(batch.Events) != tc.events {
+				t.Fatalf("events = %d, availability = %s, error = %v; want %d %s", len(batch.Events), batch.Availability, err, tc.events, want)
+			}
+			if reader.calls != 1 || reader.bytes != MaxBytes || reader.offset != int64(len(input)-MaxBytes) {
+				t.Fatalf("suffix read = %d call(s), %d bytes from %d", reader.calls, reader.bytes, reader.offset)
+			}
+			if tc.events > 0 {
+				start := batch.Events[0]
+				startOffset := len(prefix) + len(tc.before)
+				if start.ID != fmt.Sprintf("claude-recent-%d-0", startOffset) || start.Phase != activity.Started {
+					t.Fatalf("start ID = %s, phase = %s; expected offset %d", start.ID, start.Phase, startOffset)
+				}
+				if tc.events == 2 {
+					finish := batch.Events[1]
+					finishOffset := startOffset + len(laterUse)
+					if finish.ID != fmt.Sprintf("claude-recent-%d-0", finishOffset) || finish.Phase != activity.Finished || finish.ActionID != start.ID {
+						t.Fatalf("finish ID = %s, phase = %s, action ID = %s; expected offset %d", finish.ID, finish.Phase, finish.ActionID, finishOffset)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestProjectRecentWholeRecordsAndReplayAcrossDisplayCut(t *testing.T) {
 	t.Parallel()
 	atLaunch := fmt.Sprintf(`,"cwd":%q`, cwdMain)

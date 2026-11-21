@@ -710,6 +710,10 @@ project files remain outside the selection. An oversized transcript can use a
 separate recent projection of complete rows within the byte and line limits.
 The recent projection requires the selected UUID and launch directory on both
 records of a pair, retains their original times, and reports partial coverage.
+An oversized complete line is checked for valid JSON and conflicting scope.
+Its operation fields are skipped, and only records after that line can pair.
+Invalid or conflicting complete lines in the retained suffix make the result
+unavailable.
 Its row IDs use absolute byte positions and content-block indices. These
 fixture readers remain separate from live acquisition.
 The [approved one-session pilot](../../docs/ROADMAP.md#approval--one-session-claude-saved-activity-pilot-2026-11-21)

@@ -3,6 +3,7 @@ package claudeactivity
 import (
 	"bytes"
 	"encoding/json/jsontext"
+	json "encoding/json/v2"
 	"fmt"
 	"io"
 	"time"
@@ -21,7 +22,9 @@ type recentRecord struct {
 // ProjectRecent projects partial activity from a supplied oversized transcript.
 // The caller supplies a checked file size and an independent selection. Both
 // sides of a pair must verify the selection and fall within the display window.
-// A matching tool ID elsewhere in the inspected suffix blocks the completion.
+// An oversized record with a valid, nonconflicting scope cuts the pairing
+// window at its closing newline.
+// A matching tool ID elsewhere in that window blocks the completion.
 // Event IDs use the absolute record offset and the original content-block index.
 func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, observedAt time.Time) (activity.Batch, error) {
 	batch, err := ProjectSelected("", sessionID, launchCWD, observedAt)
@@ -56,9 +59,20 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 	var records []recentRecord
 	for len(raw) > 0 {
 		end := bytes.IndexByte(raw, '\n') + 1
-		line := raw[:end]
-		if len(line)-1 > MaxLineBytes || !bytes.HasPrefix(bytes.TrimSpace(line), []byte{'{'}) {
+		line, recordOffset := raw[:end], offset
+		raw = raw[end:]
+		offset += int64(end)
+		if !bytes.HasPrefix(bytes.TrimLeft(line, " \t\r\n"), []byte{'{'}) {
 			return batch, nil
+		}
+		if len(line)-1 > MaxLineBytes {
+			var scope savedScope
+			if json.Unmarshal(line, &scope) != nil || scope.conflictsWith(sessionID, launchCWD) {
+				return batch, nil
+			}
+			// Keep only pairs after the last record whose tool fields were skipped.
+			records = nil
+			continue
 		}
 		record, err := decodeRecord(line)
 		if err != nil || record.conflictsWith(sessionID, launchCWD) {
@@ -67,11 +81,9 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 		if record.isParentMessage() && record.Message.Content.Kind() == jsontext.KindBeginArray {
 			tools, ok := record.toolBlocks()
 			if ok && len(tools.entries)+len(tools.shadowIDs) > 0 {
-				records = append(records, recentRecord{offset, line, record, tools, record.verifies(sessionID, launchCWD)})
+				records = append(records, recentRecord{recordOffset, line, record, tools, record.verifies(sessionID, launchCWD)})
 			}
 		}
-		raw = raw[end:]
-		offset += int64(end)
 	}
 
 	// Budget whole records before pairing. Unbound records can shadow an ID

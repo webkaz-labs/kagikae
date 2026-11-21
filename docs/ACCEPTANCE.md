@@ -674,6 +674,15 @@ at the same reset with distinct ordinals. The original rollout stayed
 byte-for-byte unchanged through the second process exit. This trial compared
 snapshots of the fixture files. Writer-level tracing remains open.
 
+A cold metadata-only trial copied both hashed fixture rollouts and the stopped
+server's SQLite state to a new isolated home. The single indexed path was
+rebased into that home. With network access blocked, Codex 0.169.0 returned
+the replacement path and an empty `turns` array for the exact thread in
+`thread/read` with `includeTurns: false`. The original same-thread rollout was
+also present. This checks the persisted locator on a cold server. The active
+writer's path and the running managed observer's projection remain separate
+checks.
+
 The Codex 0.169.0 release source opens an already-plain rollout in append
 mode on ordinary resume. It can append a missing final newline before the
 next response, so a newly complete line alone does not prove a new quota
@@ -1259,6 +1268,13 @@ control supported four rows in complete mode. Both runs closed the window,
 released the reader, and retained only stage, coverage and count evidence.
 The diagnostic executable's SHA-256 was
 `e1c1829474f23ab123e210cac8108a2ce1c730b5747d236ec4423a9cd9341234`.
+
+On `e5774ae`, an inactive window displayed four operation rows with partial
+coverage from a fictional saved transcript. The selected suffix contained a
+complete oversized JSON line followed by the supported records. Closing the
+overlay disposed of the rows and reader, and the process exited normally.
+This isolates the oversized-line case. The real trial's framing subtype and
+whether the change recovers rows from its transcript remain open.
 
 ### Claude standalone session and subagent trial (2026-11-18)
 

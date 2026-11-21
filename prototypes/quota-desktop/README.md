@@ -180,6 +180,11 @@ a button press. A failed first read and a successful empty inventory are distinc
 neither uses synthetic accounts. Without `--kae-binary`, startup and offline rendering use
 only synthetic data and do not read or save the collection preference.
 
+With a compatible CLI, the latest Claude reading from a shared store appears
+as an account-unverified card. The card stays separate from account rows,
+including in the limit outlook and when the app reads the saved overview
+with collection stopped. Its reset time remains visible when available.
+
 Add `--quota-local-only` to use local records and the saved CLI cache for quota
 updates. The app runs `kae quota watch --local-only --json --refresh-stdin`
 and requests a new snapshot from that child on refresh after its first snapshot.
@@ -566,6 +571,10 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 パネルを隠したり管理ウィンドウを閉じたりしても続けます。接続する起動では最初の結果を
 待つ空の一覧を表示し、ボタンを押さずに記録が届きます。初回の取得失敗と正常な空の一覧を
 区別し、架空データでは補いません。指定なしの起動と画像出力では、計測の設定も読み書きしません。
+
+対応する CLI では、Claude の共有ストアの最新記録を「アカウント未確認」のカードで表示します。
+上限の見通しや計測停止中に参照する保存済み一覧でも、アカウント別の枠とは別に表示します。
+リセット時刻が分かる場合はカードに表示します。
 
 `--quota-local-only` を追加すると、端末内の記録と CLI のキャッシュから利用枠を表示します。
 常駐時は `kae quota watch --local-only --json --refresh-stdin` を使います。最初の結果が届いた

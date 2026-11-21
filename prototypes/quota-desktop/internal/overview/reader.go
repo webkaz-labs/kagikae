@@ -20,8 +20,9 @@ type Reader struct {
 	run    runner.ReadRun
 }
 type accountResult struct {
-	accounts []Account
-	partial  bool
+	accounts          []Account
+	partial           bool
+	sharedClaudeUsage *Reading
 }
 type (
 	managementScope  struct{ Account, Tool, Project string }
@@ -96,11 +97,12 @@ func (r *Reader) readAccounts(ctx context.Context, cached bool) (accountResult, 
 	if err != nil {
 		return accountResult{}, errRead
 	}
-	rows, err := decode(result.Stdout)
+	inventory, err := decodeAccountInventory(result.Stdout)
 	if err != nil {
 		return accountResult{}, errRead
 	}
-	return accountResult{rows, result.Warning}, nil
+	inventory.partial = result.Warning
+	return inventory, nil
 }
 
 func (r *Reader) management(ctx context.Context, scope managementScope) managementResult {

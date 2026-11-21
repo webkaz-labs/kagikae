@@ -210,6 +210,9 @@ outside forecast history until their origin can be verified.
 The same acceptance section reproduces a changed callback from a previous
 session being shown under the incoming shared account. Separate configured
 homes kept the readings apart in the isolated-switch control.
+The [separate shared-record view](CLI.md#claude-statusline-input) leaves this
+record visible without projecting it onto an account. Proving identity and
+sample timing for a Claude forecast remains open.
 
 Claude's organization analytics report historical usage and cost. An account
 can refill its five-hour or weekly allowance through a courtesy reset while

@@ -44,6 +44,36 @@ func TestQuotaContractAndSafeFailures(t *testing.T) {
 	}
 }
 
+func TestSharedClaudeQuotaInWatchAndSavedInventory(t *testing.T) {
+	const shared = `{"source":"local","observed_at":"2026-11-17T00:00:00Z",
+		"observation":{"delivery":"local_file","time_basis":"unknown"},
+		"windows":[{"id":"five_hour","minutes":300,"used_percent":100,"resets_at":"2026-11-17T02:00:00Z"}]}`
+	for _, tc := range []struct {
+		name    string
+		reading string
+		valid   bool
+	}{
+		{"valid", shared, true},
+		{"missing percentage", strings.Replace(shared, `"used_percent":100,`, "", 1), false},
+		{"wrong duration", strings.Replace(shared, `"minutes":300`, `"minutes":301`, 1), false},
+		{"provider response", strings.Replace(shared, "local_file", "remote_response", 1), false},
+		{"account field", strings.Replace(shared, `"source":"local"`, `"source":"local","account":"main"`, 1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			saved := []byte(`{"schema_version":1,"accounts":[],"shared_claude_usage":` + tc.reading + `}`)
+			inventory, err := decodeAccountInventory(saved)
+			if err != nil || (inventory.sharedClaudeUsage != nil) != tc.valid {
+				t.Fatalf("saved inventory: %v, shared=%+v", err, inventory.sharedClaudeUsage)
+			}
+			watch := []byte(`{"schema_version":1,"phase":"complete","event":"snapshot","observed_at":"2026-11-17T00:00:01Z","selection_state":"unknown","accounts":[],"shared_claude_usage":` + tc.reading + `}`)
+			snapshot, err := decodeQuota(watch)
+			if (err == nil) != tc.valid || (snapshot.SharedClaudeUsage != nil) != tc.valid {
+				t.Fatalf("watch: %v, shared=%+v", err, snapshot.SharedClaudeUsage)
+			}
+		})
+	}
+}
+
 const quotaRecordAccount = `{"tool":%q,"account":"main","state":%q,"forecasts":[],
 	"usage":{"source":%q,"observed_at":%q,"observation":%s,
 	"windows":[{"id":"five_hour","minutes":300,"used_percent":100,"resets_at":"2026-11-17T02:00:00Z"}]}}`

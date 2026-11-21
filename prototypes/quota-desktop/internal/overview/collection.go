@@ -79,13 +79,38 @@ type quotaAccount struct {
 	Forecasts             []Forecast `json:"forecasts"`
 }
 type quotaSnapshot struct {
-	Phase          string               `json:"phase,omitempty"`
-	Schema         int                  `json:"schema_version"`
-	Event          string               `json:"event"`
-	ObservedAt     time.Time            `json:"observed_at"`
-	Accounts       []quotaAccount       `json:"accounts"`
-	SelectionState string               `json:"selection_state"`
-	Isolated       *[]isolatedSelection `json:"global_isolated,omitempty"`
+	Phase             string               `json:"phase,omitempty"`
+	Schema            int                  `json:"schema_version"`
+	Event             string               `json:"event"`
+	ObservedAt        time.Time            `json:"observed_at"`
+	Accounts          []quotaAccount       `json:"accounts"`
+	SharedClaudeUsage *Reading             `json:"shared_claude_usage,omitempty"`
+	SelectionState    string               `json:"selection_state"`
+	Isolated          *[]isolatedSelection `json:"global_isolated,omitempty"`
+}
+
+type quotaPercentages struct {
+	Windows []struct {
+		Used *float64 `json:"used_percent"`
+	} `json:"windows"`
+}
+
+func validSharedClaudeQuota(u *Reading, fields *quotaPercentages, observedAt time.Time) bool {
+	if u == nil || fields == nil || u.Source != "local" || !u.hasLocalQuotaProvenance() ||
+		u.ObservedAt.IsZero() || u.ObservedAt.After(observedAt) ||
+		!u.recordedAt().IsZero() || len(u.Windows) == 0 || len(u.Windows) > 2 ||
+		len(fields.Windows) != len(u.Windows) {
+		return false
+	}
+	seen := map[string]bool{}
+	for i, w := range u.Windows {
+		if fields.Windows[i].Used == nil || !validQuotaWindow(w) || seen[w.ID] ||
+			!(w.ID == "five_hour" && w.Minutes == 300 || w.ID == "seven_day" && w.Minutes == 10080) {
+			return false
+		}
+		seen[w.ID] = true
+	}
+	return true
 }
 
 func strictJSON(raw []byte, v any) bool {
@@ -102,20 +127,22 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 
 	// Distinguish omitted authentication from null/zero fields, and require each
 	// usage percentage rather than decoding a missing value as zero.
+
 	var required struct {
-		Accounts []struct {
-			Credential            json.RawMessage `json:"credential"`
-			ReloginBy             json.RawMessage `json:"relogin_by"`
-			SampledSnapshotAt     json.RawMessage `json:"sampled_snapshot_at"`
-			RequestAuthentication json.RawMessage `json:"request_authentication"`
-			Usage                 *struct {
-				Windows []struct {
-					Used *float64 `json:"used_percent"`
-				} `json:"windows"`
-			} `json:"usage"`
+		SharedClaudeUsage *quotaPercentages `json:"shared_claude_usage"`
+		Accounts          []struct {
+			Credential            json.RawMessage   `json:"credential"`
+			ReloginBy             json.RawMessage   `json:"relogin_by"`
+			SampledSnapshotAt     json.RawMessage   `json:"sampled_snapshot_at"`
+			RequestAuthentication json.RawMessage   `json:"request_authentication"`
+			Usage                 *quotaPercentages `json:"usage"`
 		} `json:"accounts"`
 	}
 	if json.Unmarshal(raw, &required) != nil {
+		return quotaSnapshot{}, errRead
+	}
+	if u := v.SharedClaudeUsage; u != nil &&
+		(v.Phase == "" || !validSharedClaudeQuota(u, required.SharedClaudeUsage, v.ObservedAt)) {
 		return quotaSnapshot{}, errRead
 	}
 	for i, account := range required.Accounts {

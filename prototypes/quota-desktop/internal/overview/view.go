@@ -132,8 +132,49 @@ func (a *App) View(c *ui.Context) {
 		} else if a.forecastOpen {
 			a.forecastPanel(c, now, forecastEvents)
 		} else {
+			a.sharedClaudeQuota(c, now, false)
 			a.virtualAccounts(c, now)
 		}
+	})
+}
+
+func (a *App) visibleSharedClaudeQuota(now time.Time) *Reading {
+	if !a.live || (a.filter != "" && a.filter != "claude") ||
+		len(currentWindows(Account{Usage: a.sharedClaudeUsage}, now)) == 0 {
+		return nil
+	}
+	return a.sharedClaudeUsage
+}
+
+func (a *App) sharedClaudeQuota(c *ui.Context, now time.Time, reachedOnly bool) {
+	reading := a.visibleSharedClaudeQuota(now)
+	if reading == nil {
+		return
+	}
+	row := Account{Tool: "claude", Usage: reading}
+	if reachedOnly {
+		if !a.currentOutlookUsage(row, now) {
+			return
+		}
+		reached := *reading
+		reached.Windows = nil
+		for _, w := range currentWindows(row, now) {
+			if w.Used == 100 && !w.ResetsAt.IsZero() {
+				reached.Windows = append(reached.Windows, w)
+			}
+		}
+		if len(reached.Windows) == 0 {
+			return
+		}
+		row.Usage = &reached
+	}
+	t := c.Theme()
+	ui.Column(c.Key("shared-claude-quota")).FillWidth().Padding(0, t.Space(2)).Gap(t.Space(.5)).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
+			providerMark(c, row.Tool, 14)
+			ui.Text(c, a.text("sharedClaudeQuota")).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2)
+		})
+		a.accountMeters(c, row, now)
 	})
 }
 

@@ -263,18 +263,20 @@ func runLsRequest(ctx context.Context, app *App, opts commonOpts, req lsRequest)
 // bareLsReport is bare `kae ls --json`: the account group's keys, with every
 // other group's places beside them.
 type bareLsReport struct {
-	SchemaVersion int             `json:"schema_version"`
-	Accounts      []accountItem   `json:"accounts"`
-	Profiles      []profileStatus `json:"profiles"`
-	Places        []placeRow      `json:"places"`
+	SharedClaudeUsage *usageJSON      `json:"shared_claude_usage,omitempty"`
+	SchemaVersion     int             `json:"schema_version"`
+	Accounts          []accountItem   `json:"accounts"`
+	Profiles          []profileStatus `json:"profiles"`
+	Places            []placeRow      `json:"places"`
 }
 
 // toolLsReport is `kae ls <tool> --json`: that tool's accounts and places.
 type toolLsReport struct {
-	SchemaVersion int           `json:"schema_version"`
-	Tool          string        `json:"tool"`
-	Accounts      []accountItem `json:"accounts"`
-	Places        []placeRow    `json:"places"`
+	SharedClaudeUsage *usageJSON    `json:"shared_claude_usage,omitempty"`
+	SchemaVersion     int           `json:"schema_version"`
+	Tool              string        `json:"tool"`
+	Accounts          []accountItem `json:"accounts"`
+	Places            []placeRow    `json:"places"`
 }
 
 // toolPlacesReport omits account data for the places-only projection.
@@ -363,10 +365,11 @@ func runLs(ctx context.Context, app *App, opts commonOpts) int {
 
 	if opts.Format == formatJSON {
 		return encodeJSON(bareLsReport{
-			SchemaVersion: constants.SchemaVersion,
-			Accounts:      report.Accounts,
-			Profiles:      report.Profiles,
-			Places:        g.places(),
+			SchemaVersion:     constants.SchemaVersion,
+			Accounts:          report.Accounts,
+			SharedClaudeUsage: report.SharedClaudeUsage,
+			Profiles:          report.Profiles,
+			Places:            g.places(),
 		})
 	}
 	code := constants.ExitOK
@@ -498,7 +501,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 		return constants.ExitOK
 	}
 	loaded := app.readState()
-	items, _, accountErr := buildAccountItemsWith(ctx, app, tool, loaded)
+	items, _, shared, accountErr := buildAccountItemsWithUsage(ctx, app, tool, loaded, false)
 	if accountErr != nil && opts.Format == formatJSON {
 		return finish(opts, accountErr)
 	}
@@ -511,13 +514,14 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 		if placeErr != nil {
 			return finish(opts, placeErr)
 		}
-		return encodeJSON(toolLsReport{SchemaVersion: constants.SchemaVersion, Tool: tool, Accounts: items, Places: rows})
+		return encodeJSON(toolLsReport{SchemaVersion: constants.SchemaVersion, Tool: tool, Accounts: items, Places: rows, SharedClaudeUsage: shared})
 	}
 	code := constants.ExitOK
 	if accountErr != nil {
 		code = reportGroupError(accountErr)
 	} else {
 		printAccountItems(app, items, "kae add "+tool, opts)
+		printSharedClaudeUsage(shared, app.Now())
 		fmt.Println()
 	}
 	if placeErr != nil {

@@ -15,6 +15,8 @@ var (
 	ErrSwitch = errors.New("CLI operation outcome could not be confirmed")
 )
 
+const separateSharedClaudeEnv = "KAE_CLAUDE_SHARED_QUOTA=1"
+
 const localUsageRecordedAtEnv = "KAE_LOCAL_USAGE_RECORDED_AT=1"
 
 const lsGlobalSelectionEnv = "KAE_LS_GLOBAL_SELECTION=1"
@@ -89,7 +91,7 @@ func (h *QuotaHandoff) ReadCommand(ctx context.Context, request ReadRequest) (Re
 	cmd.Dir = request.Dir
 	cmd.Env = withoutQuotaHandoff(cmd.Environ())
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
-		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv)
+		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, separateSharedClaudeEnv)
 	}
 	if slices.Equal(request.Args, []string{"sessions", "codex", "--json"}) {
 		cmd.Env = append(cmd.Env, sessionsParentThreadIDEnv)

@@ -28,6 +28,7 @@ type App struct {
 	collectionGeneration uint64
 	collectionBusy       bool
 	collectionState      string
+	sharedClaudeUsage    *Reading
 	collectionWarning    bool
 	collectionCancel     context.CancelFunc
 	collectionDone       chan struct{}
@@ -283,6 +284,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	go func() {
 		var rows []Account
 		var err error
+		var sharedClaudeUsage *Reading
 		partial := false
 		if live && reader != nil {
 			read := reader.accounts
@@ -291,6 +293,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 			}
 			result, readErr := read(ctx)
 			rows, err, partial = result.accounts, readErr, result.partial
+			sharedClaudeUsage = result.sharedClaudeUsage
 		} else {
 			rows, err = source(ctx)
 		}
@@ -314,6 +317,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				a.accountPartial = partial
 				a.accountObservedAt = completedAt
 				a.replaceOverview(rows)
+				a.sharedClaudeUsage = sharedClaudeUsage
 				a.overviewPending = false
 				a.live = live
 				a.managementCLI = live

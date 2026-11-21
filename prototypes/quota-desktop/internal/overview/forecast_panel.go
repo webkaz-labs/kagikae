@@ -146,6 +146,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 				a.forecastNextAction(c.Key(forecastNextKey), events[earliest])
 			}
 		})
+		a.sharedClaudeQuota(c, now, true)
 		if len(events) == 0 {
 			a.forecastList = ui.ListState{}
 			if !a.loading && !a.failed && !a.overviewPending {
@@ -241,6 +242,9 @@ func (a *App) forecastEmptyState(now time.Time) string {
 	}
 	if !a.live {
 		return "forecastDemoEmpty"
+	}
+	if a.visibleSharedClaudeQuota(now) != nil {
+		return "forecastNoAccountLimits"
 	}
 	if a.localQuotaOnly() {
 		for _, row := range rows {

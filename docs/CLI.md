@@ -2816,6 +2816,24 @@ the windows. Shared-home ownership continues to use the file's modification
 time. Identical windows from a new account can leave the prior assignment in
 place. Callback timing does not establish when the quota was measured.
 
+Set `KAE_CLAUDE_SHARED_QUOTA=1` on `kae ls`, `kae ls account`,
+`kae ls claude`, or `kae quota watch` with `--local-only` or
+`--include-local-usage` to display the latest shared Claude reading separately.
+For example, `KAE_CLAUDE_SHARED_QUOTA=1 kae ls account --cached-only` uses
+only local and saved sources. In JSON, the optional top-level
+`shared_claude_usage` uses the same window shape as `usage` and carries
+`source: "local"`, `delivery: "local_file"` and `time_basis: "unknown"`.
+It carries no account or path. Its `observed_at` is the file's update time.
+It appears only while the selected record has a window that has yet to reset.
+
+In this mode, account rows use current account-owned local stores and saved
+provider readings. The account projection omits legacy local Claude cache
+entries, whose stored timestamps cannot establish ownership. Listing does
+not request Claude quota in this mode. Scheduled provider watch requests
+keep their existing behavior. Shared readings do not feed account
+forecasts or quota history. The CLI's default output is unchanged.
+
+
 Where the number comes from, in order:
 
 1. **The tool's own file.** kae reads `<config dir>/usage-exact.json`

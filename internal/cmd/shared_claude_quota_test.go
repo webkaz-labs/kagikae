@@ -1,0 +1,170 @@
+package cmd
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+func TestSharedClaudeQuotaKeepsProviderForecast(t *testing.T) {
+	t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
+	chdirTemp(t)
+	app := testApp(t, nil)
+	start := app.Now().UTC()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	st := state.New()
+	st.Active[constants.ToolClaude] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(app.Env.Home, ".claude")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	reset := start.Add(5 * time.Hour).Truncate(time.Second)
+	updateShared := func(percent int, mtime time.Time) {
+		t.Helper()
+		raw := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d}}}`, percent, reset.Unix())
+		if _, err := captureClaudeStatusline(raw, dir, clock); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), mtime, mtime); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertShared := func(s quotaSnapshot, want float64) {
+		t.Helper()
+		got := s.SharedClaudeUsage
+		if got == nil || got.Observation.Delivery != constants.UsageDeliveryLocalFile ||
+			got.Observation.TimeBasis != constants.UsageTimeBasisUnknown ||
+			len(got.Windows) != 1 || got.Windows[0].UsedPercent != want {
+			t.Fatalf("phase %s: shared reading=%+v, want %v", s.Phase, got, want)
+		}
+	}
+	hits := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		hits++
+		if req.Method != http.MethodGet || !usageRequestAllowed(req) {
+			t.Fatal("unexpected provider request")
+		}
+		body := quotaResponse(constants.ToolClaude, 10*float64(hits), reset, false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	collector.owners = new(sharedUsageOwners)
+	collector.retained = map[toolAccount]quotaSampledRow{}
+	for i := 0; i < 3; i++ {
+		clock = start.Add(time.Duration(i) * 10 * time.Minute)
+		updateShared(90+i, clock)
+		report, samples, err := collector.tickWithUsage(t.Context(), true, func(s quotaSnapshot) error {
+			assertShared(s, 90)
+			if s.Phase != constants.QuotaPhaseBaseline || len(s.Accounts) != 1 || s.Accounts[0].Usage != nil || len(s.Accounts[0].Forecasts) != 0 {
+				t.Fatal("baseline attributed the shared usage", s.Accounts)
+			}
+			return nil
+		})
+		if err != nil || len(samples) != 1 || hits != i+1 || samples[0].Window.UsedPercent != float64(10*(i+1)) {
+			t.Fatalf("tick %d: hits=%d samples=%+v err=%v", i, hits, samples, err)
+		}
+		assertShared(report, float64(90+i))
+		row := report.Accounts[0]
+		if row.State != constants.QuotaSampled || row.Usage.Windows[0].UsedPercent != samples[0].Window.UsedPercent {
+			t.Fatalf("account sample changed: %+v", row)
+		}
+	}
+	clock = clock.Add(time.Minute)
+	updateShared(100, clock)
+	refresh, err := app.projectQuotaSnapshot(t.Context(), collector.owners, collector)
+	if err != nil || hits != 3 {
+		t.Fatalf("manual refresh triggered acquisition: hits=%d err=%v", hits, err)
+	}
+	assertShared(refresh, 100)
+	row := refresh.Accounts[0]
+	if row.Usage == nil || row.Usage.Windows[0].UsedPercent != 30 || len(row.Forecasts) != 1 || row.Forecasts[0].State != constants.ForecastNumeric {
+		t.Fatalf("owned forecast lost on refresh: %+v", row)
+	}
+	// A future shared record must not poison a snapshot or its account forecast.
+	updateShared(95, clock.Add(time.Hour))
+	refresh, err = app.projectQuotaSnapshot(t.Context(), collector.owners, collector)
+	if err != nil || refresh.SharedClaudeUsage != nil || len(refresh.Accounts[0].Forecasts) != 1 || hits != 3 {
+		t.Fatalf("future shared record affected account view: %+v %v", refresh, err)
+	}
+	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+	entry, ok := cache.byAccount(constants.ToolClaude, "main")
+	if !ok || entry.Origin != constants.UsageOriginRemote || entry.Windows[0].UsedPercent != 30 {
+		t.Fatalf("unbound record entered account cache: %+v", entry)
+	}
+}
+
+func TestSharedClaudeQuotaListingPreservesLegacyCache(t *testing.T) {
+	t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
+	chdirTemp(t)
+	app := testApp(t, nil)
+	now := app.Now().UTC()
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	st := state.New()
+	st.Active[constants.ToolClaude] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	reset := now.Add(3 * time.Hour).Truncate(time.Second)
+	writeFile(t, path, fmt.Sprintf(`{"fiveHour":{"usedPercent":97,"resetsAt":%d}}`, reset.Unix()))
+	if err := os.Chtimes(path, now.Add(-time.Minute), now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	cache := usageCache{}
+	cache.upsert(localUsageEntry(toolAccount{constants.ToolClaude, "main"}, usagelimit.Reading{
+		Path: path, ModTime: now.Add(-2 * time.Minute),
+		Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 61, ResetsAt: reset}},
+	}))
+	cachePath := app.Paths.UsageCacheFile()
+	saveUsageCache(cachePath, cache)
+	before, err := os.ReadFile(cachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("ls trial unexpectedly called the provider for Claude")
+		return nil, nil
+	})}
+	for _, cached := range []bool{true, false} {
+		code, raw := captureStdout(t, func() int {
+			return runLsAccountWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, cached)
+		})
+		mustExit(t, constants.ExitOK, code, raw)
+		var report lsReport
+		if json.Unmarshal([]byte(raw), &report) != nil || len(report.Accounts) != 1 ||
+			report.Accounts[0].Usage != nil || report.SharedClaudeUsage == nil ||
+			len(report.SharedClaudeUsage.Windows) != 1 || report.SharedClaudeUsage.Windows[0].UsedPercent != 97 {
+			t.Fatalf("cached=%t: unexpected CLI projection: %s", cached, raw)
+		}
+		if strings.Contains(raw, path) || strings.Contains(raw, quotaTokenCanary) {
+			t.Fatal("shared report included private source details")
+		}
+		code, out := captureStdout(t, func() int {
+			return runLsAccountWithUsage(t.Context(), app, commonOpts{}, cached)
+		})
+		mustExit(t, constants.ExitOK, code, out)
+		if !strings.Contains(out, "Claude shared record (account unverified)") || !strings.Contains(out, "97%") || strings.Contains(out, "61%") {
+			t.Fatalf("cached=%t: incorrect human shared quota: %s", cached, out)
+		}
+	}
+	after, err := os.ReadFile(cachePath)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("existing cache unexpectedly changed")
+	}
+}

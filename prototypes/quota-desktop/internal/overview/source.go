@@ -35,13 +35,19 @@ func Live(binary string, run runner.Run) (Source, error) {
 }
 
 func decode(raw []byte) ([]Account, error) {
+	result, err := decodeAccountInventory(raw)
+	return result.accounts, err
+}
+
+func decodeAccountInventory(raw []byte) (accountResult, error) {
 	var report struct {
 		Schema   int             `json:"schema_version"`
 		Accounts []Account       `json:"accounts"`
 		Isolated json.RawMessage `json:"global_isolated"`
+		Shared   json.RawMessage `json:"shared_claude_usage"`
 	}
 	if len(raw) > 1<<20 || json.Unmarshal(raw, &report) != nil || report.Schema != 1 || report.Accounts == nil {
-		return nil, errRead
+		return accountResult{}, errRead
 	}
 	var selections []isolatedSelection
 	var isolated map[string]string
@@ -53,26 +59,35 @@ func decode(raw []byte) ([]Account, error) {
 	for i := range report.Accounts {
 		a := &report.Accounts[i]
 		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[a.key()] {
-			return nil, errRead
+			return accountResult{}, errRead
 		}
 		seen[a.key()] = true
 		if isolated != nil || a.Tool == "claude" || a.Tool == "codex" {
 			a.setGlobalSelection(isolated)
 		}
 		if a.Credential != "" && a.Credential != "ok" && a.Credential != "expiring" && a.Credential != "stale" {
-			return nil, errRead
+			return accountResult{}, errRead
 		}
 		if a.Usage != nil {
 			if (a.Usage.Source != "local" && a.Usage.Source != "cache") || a.Usage.Windows == nil {
-				return nil, errRead
+				return accountResult{}, errRead
 			}
 			for _, w := range a.Usage.Windows {
 				if !validQuotaWindow(w) {
-					return nil, errRead
+					return accountResult{}, errRead
 				}
 			}
 			a.Usage.validateRecordTime(a.Tool, now)
 		}
 	}
-	return report.Accounts, nil
+	result := accountResult{accounts: report.Accounts}
+	if len(report.Shared) != 0 {
+		var reading Reading
+		var fields quotaPercentages
+		if strictJSON(report.Shared, &reading) && json.Unmarshal(report.Shared, &fields) == nil &&
+			validSharedClaudeQuota(&reading, &fields, now) {
+			result.sharedClaudeUsage = &reading
+		}
+	}
+	return result, nil
 }

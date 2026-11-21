@@ -128,6 +128,10 @@ Acceptance checks:
   not a directory binding or evidence of a running session's login. Watch
   snapshots distinguish the shared recorded selection from global isolated
   selection; unknown selection/mode stays explicitly unknown.
+- The watch and saved overview request the [shared Claude reading](../../docs/CLI.md#claude-statusline-input)
+  separately from account rows. The account-unverified card can display the
+  reset of an observed limit, without becoming a selectable account or an input
+  to forecasts.
 - A chevron and the account disclosure's accessibility state indicate whether its
   details are open. Its accessible name starts with the tool and account, followed
   by the recorded selection label when present and the usage summary. Its help

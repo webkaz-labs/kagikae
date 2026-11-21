@@ -106,7 +106,11 @@ func usagePercent(used float64) string {
 
 func (a *App) meter(c *ui.Context, row Account, w Window, old bool) {
 	value := usagePercent(w.Used) + " " + a.text("used")
-	label := row.key() + " " + windowName(w) + " " + value
+	owner := row.key()
+	if row.Tool == "claude" && row.Name == "" {
+		owner = a.text("sharedClaudeQuota")
+	}
+	label := owner + " " + windowName(w) + " " + value
 	bar := ui.Progress(c, w.Used/100).FillWidth().TextColor(meterColor(c, w, old)).
 		Background(c.Theme().Border).Label(label).Value(value).IgnoreInput(true)
 	if old {

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"net/http"
+	"os"
 	"sort"
 	"time"
 
@@ -16,13 +17,14 @@ import (
 )
 
 type quotaSnapshot struct {
-	SchemaVersion  int                     `json:"schema_version"`
-	Phase          string                  `json:"phase,omitempty"`
-	Event          string                  `json:"event"`
-	ObservedAt     time.Time               `json:"observed_at"`
-	Accounts       []quotaAccount          `json:"accounts"`
-	SelectionState string                  `json:"selection_state"`
-	GlobalIsolated *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
+	SchemaVersion     int                     `json:"schema_version"`
+	Phase             string                  `json:"phase,omitempty"`
+	Event             string                  `json:"event"`
+	ObservedAt        time.Time               `json:"observed_at"`
+	Accounts          []quotaAccount          `json:"accounts"`
+	SharedClaudeUsage *usageJSON              `json:"shared_claude_usage,omitempty"`
+	SelectionState    string                  `json:"selection_state"`
+	GlobalIsolated    *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
 }
 
 type quotaAccount struct {
@@ -145,11 +147,11 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	fallback := map[toolAccount]usageView{}
 	if includeLocalUsage {
 		report.Phase = constants.QuotaPhaseComplete
-		if c.owners == nil && len(c.app.quotaHandoff) == 0 {
+		if c.owners == nil && len(c.app.quotaHandoff) == 0 && !separateSharedClaudeQuota() {
 			fallback = c.app.cachedAccountUsages(ctx, captured, st, now, &cache, nil)
 		} else {
 			displayCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
-			fallback = c.projectLocalUsage(ctx, captured, st, now, &displayCache, &cache)
+			fallback, report.SharedClaudeUsage = c.projectLocalUsage(ctx, captured, st, now, &displayCache, &cache)
 		}
 		for _, entry := range remoteCache.Entries {
 			if quotaRemoteCacheCurrent(entry, now) {
@@ -410,13 +412,23 @@ func (app *App) localQuotaSnapshot(ctx context.Context, owners *sharedUsageOwner
 	return app.projectQuotaSnapshot(ctx, owners, nil)
 }
 
-func (c *quotaCollector) projectLocalUsage(ctx context.Context, captured []account.Account, st *state.State, now time.Time, displayCache, savedCache *usageCache) map[toolAccount]usageView {
-	c.displayOwners.matchRecords = true
-	display := newLocalUsageProjection(displayCache, &c.displayOwners)
+func separateSharedClaudeQuota() bool {
+	return os.Getenv(constants.ClaudeSharedQuotaEnv) == "1"
+}
+
+func (c *quotaCollector) projectLocalUsage(ctx context.Context, captured []account.Account, st *state.State, now time.Time, displayCache, savedCache *usageCache) (map[toolAccount]usageView, *usageJSON) {
+	var displayOwners *sharedUsageOwners
+	if c.owners != nil || len(c.app.quotaHandoff) != 0 {
+		c.displayOwners.matchRecords = true
+		displayOwners = &c.displayOwners
+	}
 	saved := newLocalUsageProjection(savedCache, c.owners)
-	c.app.resolveLocalUsage(ctx, captured, st, &display, &saved)
-	saved.complete(now, nil)
-	return replayCachedUsage(display.views(now), captured, now, displayCache)
+	return c.app.projectQuotaLocalUsage(ctx, captured, st, now, displayCache, displayOwners, &saved)
+}
+
+func (app *App) projectQuotaLocalUsage(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners, saved *localUsageProjection) (map[toolAccount]usageView, *usageJSON) {
+	views, shared := app.projectLocalReadings(ctx, captured, st, now, cache, owners, saved, separateSharedClaudeQuota())
+	return replayCachedUsage(views, captured, now, cache), shared
 }
 
 func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwners, collector *quotaCollector) (quotaSnapshot, error) {
@@ -439,13 +451,12 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		}
 	}
 	var views map[toolAccount]usageView
-	if collector != nil && owners != nil {
+	if collector != nil && (owners != nil || separateSharedClaudeQuota()) {
 		// Advance the saved-cache ownership on refresh as on a scheduled tick.
-		// This copy is temporary. The display also uses an independent owner map.
 		savedCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
-		views = collector.projectLocalUsage(ctx, captured, st, now, &cache, &savedCache)
+		views, report.SharedClaudeUsage = collector.projectLocalUsage(ctx, captured, st, now, &cache, &savedCache)
 	} else {
-		views = app.cachedAccountUsages(ctx, captured, st, now, &cache, owners)
+		views, report.SharedClaudeUsage = app.projectQuotaLocalUsage(ctx, captured, st, now, &cache, owners, nil)
 	}
 	report.Phase = constants.QuotaPhaseComplete
 	report.ObservedAt = app.Now().UTC()

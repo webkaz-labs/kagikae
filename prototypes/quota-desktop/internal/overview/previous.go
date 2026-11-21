@@ -32,6 +32,7 @@ func inventoryKeys(rows []Account) []string {
 }
 
 func (a *App) replaceOverview(rows []Account) {
+	a.sharedClaudeUsage = nil
 	a.closeClaudeTimeline()
 	inventoryChanged := !slices.Equal(inventoryKeys(a.Accounts), inventoryKeys(rows))
 	if preview := a.pinPreview; preview != nil &&

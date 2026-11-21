@@ -269,6 +269,7 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 
 func printQuotaSnapshot(report quotaSnapshot) {
 	fmt.Println(report.ObservedAt.Format(time.RFC3339))
+	printSharedClaudeUsage(report.SharedClaudeUsage, report.ObservedAt)
 	for _, row := range report.Accounts {
 		state := quotaStateText(row.State)
 		var retainedReading string
@@ -319,6 +320,13 @@ func printQuotaSnapshot(report quotaSnapshot) {
 			}
 			fmt.Printf("    %s: %s\n", quotaForecastLabel(f), text)
 		}
+	}
+}
+
+func printSharedClaudeUsage(reading *usageJSON, now time.Time) {
+	if reading != nil {
+		fmt.Printf("  %s\n    %s\n", l10n.Sprintf("Claude shared record (account unverified)"),
+			quotaUsageText(reading.Windows, nil, now))
 	}
 }
 

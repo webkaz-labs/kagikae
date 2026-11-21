@@ -19,10 +19,11 @@ import (
 // It reuses the existing accountItem / profileStatus row shapes (docs/CLI.md);
 // read-only, no new state.
 type lsReport struct {
-	SchemaVersion  int                     `json:"schema_version"`
-	Accounts       []accountItem           `json:"accounts"`
-	Profiles       []profileStatus         `json:"profiles"`
-	GlobalIsolated *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
+	SchemaVersion     int                     `json:"schema_version"`
+	Accounts          []accountItem           `json:"accounts"`
+	SharedClaudeUsage *usageJSON              `json:"shared_claude_usage,omitempty"`
+	Profiles          []profileStatus         `json:"profiles"`
+	GlobalIsolated    *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
 }
 
 // boundDir is one directory `kae pin` has bound, as `kae ls --pins` reports it.
@@ -208,14 +209,15 @@ func buildLsWith(ctx context.Context, app *App, loaded loadedState) (*lsReport, 
 }
 
 func buildLsWithUsage(ctx context.Context, app *App, loaded loadedState, cachedOnly bool) (*lsReport, error) {
-	items, st, err := buildAccountItemsWithUsage(ctx, app, "", loaded, cachedOnly)
+	items, st, shared, err := buildAccountItemsWithUsage(ctx, app, "", loaded, cachedOnly)
 	if err != nil {
 		return nil, err
 	}
 	return &lsReport{
-		SchemaVersion: constants.SchemaVersion,
-		Accounts:      items,
-		Profiles:      app.profileStatuses(app.activeProfileName(st)),
+		SchemaVersion:     constants.SchemaVersion,
+		Accounts:          items,
+		SharedClaudeUsage: shared,
+		Profiles:          app.profileStatuses(app.activeProfileName(st)),
 	}, nil
 }
 
@@ -242,16 +244,17 @@ func (app *App) readState() loadedState {
 // buildAccountItemsWith is buildAccountItems over a shared state read. The
 // config error still comes first, as it did when this read state itself.
 func buildAccountItemsWith(ctx context.Context, app *App, tool string, loaded loadedState) ([]accountItem, *state.State, error) {
-	return buildAccountItemsWithUsage(ctx, app, tool, loaded, false)
+	items, st, _, err := buildAccountItemsWithUsage(ctx, app, tool, loaded, false)
+	return items, st, err
 }
 
-func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, loaded loadedState, cachedOnly bool) ([]accountItem, *state.State, error) {
+func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, loaded loadedState, cachedOnly bool) ([]accountItem, *state.State, *usageJSON, error) {
 	if err := app.requireConfig(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	st, err := loaded.st, loaded.err
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var captured []account.Account
 	if tool == "" {
@@ -260,10 +263,11 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 		captured, err = account.ListForTool(app.Paths.AccountsDir(), tool)
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var states map[toolAccount]credentialState
 	var usages map[toolAccount]usageView
+	var shared *usageJSON
 	if cachedOnly {
 		ctx = secret.WithReadCache(ctx)
 		states = app.capturedCredentialStates(ctx, captured)
@@ -272,15 +276,20 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 		if len(app.quotaHandoff) > 0 {
 			owners = &sharedUsageOwners{matchRecords: true}
 		}
-		usages = app.cachedAccountUsages(ctx, captured, st, app.Now(), &cache, owners)
+		usages, shared = app.projectQuotaLocalUsage(ctx, captured, st, app.Now(), &cache, owners, nil)
+	} else if separateSharedClaudeQuota() {
+		ctx = secret.WithReadCache(ctx)
+		states = app.capturedCredentialStates(ctx, captured)
+		usages, shared = app.accountUsagesProjected(ctx, captured, st, true)
 	} else {
 		states, usages = app.accountReadings(ctx, captured, st)
 	}
-	return accountItems(st, captured, states, usages), st, nil
+	return accountItems(st, captured, states, usages), st, shared, nil
 }
 
 func printLsReport(app *App, report *lsReport, opts commonOpts) {
 	printAccountItems(app, report.Accounts, "kae add <tool>", opts)
+	printSharedClaudeUsage(report.SharedClaudeUsage, app.Now())
 	fmt.Println()
 	printProfileList(report.Profiles)
 }

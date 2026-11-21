@@ -1,6 +1,7 @@
 package constants
 
 const (
+	ClaudeSharedQuotaEnv           = "KAE_CLAUDE_SHARED_QUOTA"
 	UsageRecordedAtEnv             = "KAE_LOCAL_USAGE_RECORDED_AT"
 	QuotaPhaseBaseline             = "baseline"
 	QuotaPhaseComplete             = "complete"

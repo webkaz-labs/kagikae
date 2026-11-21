@@ -261,13 +261,21 @@ func TestQuickSwitchPolicyRequiresAnotherExplicitPreview(t *testing.T) {
 		return runner.ReadResult{Stdout: []byte(switchJSON(true, slices.Contains(request.Args, "--yes")))}, nil
 	})
 	a.Publish = func(fn func()) { updates <- fn }
+	a.Japanese = true
 	a.startQuickSwitch("codex/side")
 	receiveUpdate(t, updates)()
 	<-requests
 	tt := ui.NewTester(a.View, 360, 500)
-	if err := tt.Click(a.text("quickSwitchRestart")); err != nil {
-		t.Fatal(err)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("共有環境") {
+		t.Fatal("keyboard did not reach the selected environment")
 	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(a.text("quickSwitchRestart")) {
+		t.Fatal("keyboard did not reach the restart choice")
+	}
+	tt.Key(0, ui.KeySpace)
 	apply, ok := tt.Access(a.text("quickSwitchApply"))
 	if !ok || !apply.Disabled || a.switchPlan != nil || a.switchPreviewing || !a.quickSwitchTarget.Restart || len(requests) != 0 {
 		t.Fatal("restart choice reused a preview, applied, or requested an implicit preview")
@@ -276,14 +284,27 @@ func TestQuickSwitchPolicyRequiresAnotherExplicitPreview(t *testing.T) {
 	if a.switchApplying {
 		t.Fatal("invalidated policy preview applied")
 	}
-	if err := tt.Click(a.text("switchPreview")); err != nil {
-		t.Fatal(err)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(a.text("switchPreview")) {
+		t.Fatal("keyboard did not reach Preview")
 	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.Focused(a.text("switchPreviewing")) {
+		t.Fatal("focus left the pending review")
+	}
+	tt.Key(0, ui.KeyEnter)
 	receiveUpdate(t, updates)()
 	tt.Frame()
 	request := <-requests
 	if !reflect.DeepEqual(request.Args, []string{"use", "-s", "--json", "--dry-run", "--yes", "codex", "side"}) {
 		t.Fatal("restart preview changed more than policy", request)
+	}
+	if !tt.Focused(a.text("quickSwitchDetails")) {
+		t.Fatal("focus did not stay with the completed review")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(a.text("quickSwitchApply")) || a.switchApplying || len(requests) != 0 {
+		t.Fatal("keyboard did not reach Apply without issuing it")
 	}
 	a.backFromQuickSwitch()
 	a.startQuickSwitch("codex/side")

@@ -51,8 +51,10 @@ func (a *App) quickSwitchView(c *ui.Context) {
 				a.quickSwitchReadState(c)
 				return
 			}
+			// Keep the keyboard position when Preview becomes a status, then Plan details.
+			const previewKey = "quick-switch-preview"
 			if a.switchPreviewing {
-				ui.Text(c, a.text("switchPreviewing")).FillWidth().Role(ui.RoleStatus)
+				ui.Text(c.Key(previewKey), a.text("switchPreviewing")).FillWidth().Role(ui.RoleStatus).Focusable()
 				return
 			}
 			plan := a.switchPlan
@@ -63,12 +65,12 @@ func (a *App) quickSwitchView(c *ui.Context) {
 						a.switchReasonView(c, plan.ErrorCode)
 					}
 				}
-				actionButton(c.Key("quick-switch-preview"), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy || a.mutationRunning()).OnClick(a.previewSwitch)
+				actionButton(c.Key(previewKey), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy || a.mutationRunning()).OnClick(a.previewSwitch)
 				return
 			}
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			a.switchResidentView(c, plan, false)
-			disclosure := ui.ButtonBase(c.Key("quick-switch-details")).Label(a.text("quickSwitchDetails")).AccessSelected(a.quickSwitchDetails).Expanded(a.quickSwitchDetails).Justify(ui.Start).FillWidth().Padding(t.Space(1.5), t.Space(1)).Radius(t.Radius).TextColor(t.TextMuted).OnClick(func() { a.quickSwitchDetails = !a.quickSwitchDetails })
+			disclosure := ui.ButtonBase(c.Key(previewKey)).Label(a.text("quickSwitchDetails")).AccessSelected(a.quickSwitchDetails).Expanded(a.quickSwitchDetails).Justify(ui.Start).FillWidth().Padding(t.Space(1.5), t.Space(1)).Radius(t.Radius).TextColor(t.TextMuted).OnClick(func() { a.quickSwitchDetails = !a.quickSwitchDetails })
 			if disclosure.Hovered() {
 				disclosure.Background(t.SurfaceHover)
 			}

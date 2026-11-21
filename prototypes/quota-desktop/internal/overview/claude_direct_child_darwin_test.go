@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
 )
 
 func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
@@ -16,12 +17,15 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 		name                        string
 		dismiss                     func(*App, func(string))
 		parentVisible, resultQueued bool
+		replaceParent, childVisible bool
 	}{
-		{"Back while reading", func(_ *App, click func(string)) { click("Back to parent saved activity") }, true, false},
-		{"Back after result queued", func(_ *App, click func(string)) { click("Back to parent saved activity") }, true, true},
-		{"Close", func(a *App, _ func(string)) { a.CloseManagement() }, false, false},
-		{"Hide", func(a *App, _ func(string)) { a.HideManagement() }, false, false},
-		{"application Hide or minimize", func(a *App, _ func(string)) { a.DismissClaudeParent() }, false, false},
+		{"Back while reading", func(_ *App, click func(string)) { click("Back to parent saved activity") }, true, false, false, false},
+		{"Back after result queued", func(_ *App, click func(string)) { click("Back to parent saved activity") }, true, true, false, false},
+		{"Close", func(a *App, _ func(string)) { a.CloseManagement() }, false, false, false, false},
+		{"Hide", func(a *App, _ func(string)) { a.HideManagement() }, false, false, false, false},
+		{"application Hide or minimize", func(a *App, _ func(string)) { a.DismissClaudeParent() }, false, false, false, false},
+		{name: "replace selected session after result queued", resultQueued: true, replaceParent: true},
+		{name: "replace selected session with child visible", resultQueued: true, replaceParent: true, childVisible: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, at := newClaudeParentPilotTestApp(t)
@@ -79,6 +83,7 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 			if !view.HasText("Reading the selected saved record") {
 				t.Fatal("asynchronous reading state is missing")
 			}
+			const childGroup = "Read, Recorded 2026-11-21T02:01:01Z, Response recorded"
 			var queued func()
 			if tc.resultQueued {
 				release()
@@ -87,10 +92,33 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 					t.Fatal("expected one record queued before dismissal")
 				}
 			}
-			tc.dismiss(a, click)
+			if tc.childVisible {
+				queued()
+				queued = nil
+				view.Frame()
+				if _, ok := view.AccessByRole(ui.RoleGroup, childGroup); !ok {
+					t.Fatal("child row was not visible before the session changed")
+				}
+			}
+			previousBinding := a.claudeParentBinding
+			if tc.replaceParent {
+				selection := claudeactivity.FileSelection{
+					ConfigRoot: "/fixture/config", ProjectComponent: "other-project",
+					SessionID: "20000000-0000-4000-8000-000000000002", LaunchCWD: "/fixture/other-project",
+				}
+				observation := ClaudeParentObservation{FileSelection: selection, Source: "herdr", Status: "idle", ObservedAt: at.Add(time.Minute)}
+				if !a.setClaudeParentPilot(observation, selection) {
+					t.Fatal("could not select the replacement session")
+				}
+			} else {
+				tc.dismiss(a, click)
+			}
 			waitSignal(t, ctx.Done(), "child read cancellation")
-			if root.child != nil || len(child.pending) != 0 || len(child.rows) != 0 || a.claudeChildWorker != child {
-				t.Fatal("dismissal did not clear the child while preserving its draining slot")
+			if root.child != nil || len(child.pending) != 0 || len(child.rows) != 0 {
+				t.Fatal("dismissal retained a child result")
+			}
+			if !tc.childVisible && a.claudeChildWorker != child {
+				t.Fatal("dismissal lost the draining slot")
 			}
 			if tc.parentVisible {
 				view.Frame()
@@ -102,19 +130,29 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 					t.Fatal("Back during a read did not focus the enabled disclosure")
 				}
 			}
-			if queued == nil {
-				release()
-				queued = deliver()
+			if !tc.childVisible {
+				if queued == nil {
+					release()
+					queued = deliver()
+				}
+				queued()
 			}
-			queued()
 			view.Frame()
-			const childGroup = "Read, Recorded 2026-11-21T02:01:01Z, Response recorded"
 			const parentGroup = "Command, Recorded 2026-11-21T02:01:00Z, Tool error recorded"
 			_, childVisible := view.AccessByRole(ui.RoleGroup, childGroup)
 			_, parentVisible := view.AccessByRole(ui.RoleGroup, parentGroup)
 			if childVisible || parentVisible != tc.parentVisible || a.claudeChildWorker != nil ||
 				(a.claudeParentRead != nil) != tc.parentVisible || len(child.pending) != 0 || len(child.rows) != 0 {
 				t.Fatal("late child result was retained, worker did not release, or parent visibility was wrong")
+			}
+			if tc.replaceParent {
+				if a.claudeParentBinding == previousBinding || a.claudeParentBinding.row.Status != "idle" ||
+					!a.claudeChildAttempted || a.claudeParentRowOpen {
+					t.Fatal("new session inherited state from the previous selection")
+				}
+				if !view.Focused("Claude parent session") {
+					t.Fatal("focus did not return to the replacement session row", view.Texts())
+				}
 			}
 			if tc.parentVisible {
 				if _, ok := view.AccessByRole(ui.RoleButton, "Open saved activity for subagent 1"); ok {

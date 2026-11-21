@@ -2028,8 +2028,15 @@ A separate run of that build matched one existing Herdr parent's launch scope.
 Its parent file exceeded the complete-input window, so no eligible child action
 appeared and no child transcript opened. The inactive window closed and the
 probe retained counts and fixed statuses. A verified live child display remains
-open. The pilot exposes one bound session. Native disposal while switching
-directly between sessions remains open.
+open. The pilot exposes one bound session.
+
+A signed, instrumented window replaced one fictional binding with another
+while the first child records were visible. The replacement cleared the
+child and opened only the second parent's Search record. The window kept the
+one-child allowance consumed, stayed inactive and unfocused, and closed
+normally. Native view tests also cover a queued child result and keyboard
+focus on the replacement row. The instrumented transition does not add a
+multi-session live entry point.
 
 On `c68f6c2`, synthetic tests exercised the extended delegation proof at 8 MiB,
 one byte over the cap and with a conflicting delegation outside the displayed

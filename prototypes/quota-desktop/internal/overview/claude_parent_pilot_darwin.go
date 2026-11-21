@@ -45,6 +45,7 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection claude
 		Status: obs.Status, source: "claudeParentSource", observedAt: obs.ObservedAt,
 	}}
 	a.claudeParentBinding = binding
+	a.managementFocusTarget = claudeParentRowKey
 	if selection == obs.FileSelection {
 		at := obs.ObservedAt
 		binding.read = func(ctx context.Context, allowChild bool) claudeParentData {

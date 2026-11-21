@@ -482,7 +482,9 @@ also records the disposable Management check for explicit direct-child
 selection and return to the parent, and the signed trial on the same route.
 Complete live child acceptance under the
 [long parent read decision](#approval--long-parent-read-for-the-direct-claude-subagent-trial-2026-11-22).
-Verify native disposal when switching directly between sessions with a child open.
+The standalone acceptance also covers disposal during a synthetic Native
+binding change with a child open. Repeat that check on any multi-session live
+entry point before activating it.
 For Codex, the [Herdr app-server trial](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
 confirms that the installed server supplies a matching `parentThreadId` on the
 metadata-only read. The fictional session tree exercises sibling and nested

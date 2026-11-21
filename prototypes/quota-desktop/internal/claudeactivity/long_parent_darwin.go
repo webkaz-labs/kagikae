@@ -29,8 +29,9 @@ type proofLimits struct {
 }
 
 type parentProofRequest struct {
-	ctx    context.Context
-	limits proofLimits
+	ctx         context.Context
+	limits      proofLimits
+	sizeLimited bool
 }
 
 // inspectLongParent reuses the existing display suffix and proof checks the

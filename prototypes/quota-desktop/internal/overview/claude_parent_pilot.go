@@ -25,8 +25,9 @@ type claudeParentBinding struct {
 }
 
 type claudeParentData struct {
-	rows     []claudeParentRecord
-	children *claudeChildLinks
+	rows              []claudeParentRecord
+	children          *claudeChildLinks
+	childProofLimited bool
 }
 
 type claudeChildLinks struct {
@@ -41,18 +42,19 @@ type claudeParentRecord struct {
 }
 
 type claudeParentRead struct {
-	mu               sync.Mutex
-	cancel           context.CancelFunc
-	done             chan struct{}
-	pending          claudeParentData
-	loading          bool
-	rows             []claudeParentRecord
-	scroll           ui.ScrollState
-	children         *claudeChildLinks
-	childSection     bool
-	childSectionOpen bool
-	childLinksScroll ui.ScrollState
-	child            *claudeChildRead
+	mu                sync.Mutex
+	cancel            context.CancelFunc
+	done              chan struct{}
+	pending           claudeParentData
+	loading           bool
+	rows              []claudeParentRecord
+	scroll            ui.ScrollState
+	children          *claudeChildLinks
+	childSection      bool
+	childProofLimited bool
+	childSectionOpen  bool
+	childLinksScroll  ui.ScrollState
+	child             *claudeChildRead
 }
 
 type claudeChildRead struct {
@@ -99,6 +101,7 @@ func (a *App) openClaudeParent(binding *claudeParentBinding) {
 				}
 				run.rows, run.children, run.loading = run.pending.rows, run.pending.children, false
 				run.childSection = run.children != nil
+				run.childProofLimited = run.pending.childProofLimited
 				run.pending = claudeParentData{}
 				cancel()
 			})
@@ -124,6 +127,7 @@ func (a *App) DismissClaudeParent() bool {
 	run.mu.Lock()
 	run.cancel()
 	run.pending, run.rows, run.children = claudeParentData{}, nil, nil
+	run.childProofLimited = false
 	run.mu.Unlock()
 	a.claudeParentRead = nil
 	a.managementFocusTarget = claudeParentOpenKey
@@ -271,8 +275,14 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		}
 		ui.Divider(c)
 		c.OnShortcut(0, ui.KeyEscape, back)
-		if run.child == nil && run.childSection {
-			a.claudeDirectChildSection(c, run)
+		if child == nil {
+			if run.childSection {
+				a.claudeDirectChildSection(c, run)
+			} else if run.childProofLimited {
+				reason := a.text("claudeChildProofLimitDetail")
+				ui.Text(c, a.text("claudeChildProofLimit")).FontSize(t.Rem(.85)).TextColor(t.TextMuted).
+					Role(ui.RoleStatus).Description(reason).Tooltip(reason)
+			}
 		}
 		switch {
 		case loading:

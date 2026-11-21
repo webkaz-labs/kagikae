@@ -62,11 +62,12 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 
 	var batch activity.Batch
 	var inspected inspectedTranscript
+	proofSizeExceeded := proof != nil && before.Size > proof.limits.bytes
 	if before.Size > MaxBytes {
 		if !allowRecent {
 			return unavailable, nil
 		}
-		if proof != nil && children != nil && before.Size <= proof.limits.bytes {
+		if proof != nil && children != nil && !proofSizeExceeded {
 			inspected, err = inspectLongParent(file, before.Size, selection, unavailable, *proof)
 			batch = inspected.batch
 		} else {
@@ -86,7 +87,11 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 		return unavailable, nil
 	}
 	if children != nil && (proof == nil || proof.ctx.Err() == nil) {
-		*children = directChildren(selection, path, before, inspected)
+		if proofSizeExceeded {
+			proof.sizeLimited = len(batch.Events) > 0
+		} else {
+			*children = directChildren(selection, path, before, inspected)
+		}
 	}
 	return batch, nil
 }

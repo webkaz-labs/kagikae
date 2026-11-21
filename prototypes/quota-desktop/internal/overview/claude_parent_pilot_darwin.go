@@ -57,10 +57,10 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection claude
 
 func readClaudeParent(ctx context.Context, selection claudeactivity.FileSelection, at time.Time, allowChild bool) claudeParentData {
 	var batch activity.Batch
-	var links *claudeactivity.DirectChildSelection
+	var proof claudeactivity.ParentPilotProof
 	var err error
 	if allowChild {
-		batch, links, err = claudeactivity.ReadSelectedParentPilot(ctx, selection, at)
+		batch, proof, err = claudeactivity.ReadSelectedParentPilot(ctx, selection, at)
 	} else {
 		batch, err = claudeactivity.ReadSelectedFileWithRecent(selection, at)
 	}
@@ -70,8 +70,8 @@ func readClaudeParent(ctx context.Context, selection claudeactivity.FileSelectio
 		len(batch.Events) > activity.MaxEvents {
 		return claudeParentData{}
 	}
-	result := claudeParentData{rows: reduceClaudeSavedRecords(batch)}
-	if links != nil {
+	result := claudeParentData{rows: reduceClaudeSavedRecords(batch), childProofLimited: proof.SizeLimited}
+	if links := proof.Children; links != nil {
 		result.children = &claudeChildLinks{times: links.LaunchTimes(), read: func(ctx context.Context, index int) []claudeParentRecord {
 			child, err := links.Read(ctx, index)
 			if err != nil || child.Availability != activity.Partial || child.Session.Parent == nil ||

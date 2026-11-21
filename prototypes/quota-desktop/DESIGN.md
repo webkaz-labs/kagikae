@@ -893,7 +893,9 @@ from the observation already in memory.
 
 In the Claude parent Management trial, verify the recorded delegation before
 showing a direct link. Render the ordinary recent parent projection while a
-longer approved read supplies delegation evidence. Opening a link consumes the
+longer approved read supplies delegation evidence. If the stamped parent exceeds
+the proof size limit, leave its recent records readable and mark subagent links
+as unverified with the reason in help. Opening a link consumes the
 trial's single child selection and verifies the child's identity. Show the child's
 own reduced records with the selected child number and recorded delegation time.
 Keep the Herdr status and observation time on the parent view. After Back, the

@@ -29,13 +29,19 @@ type directLaunch struct {
 	at            time.Time
 }
 
+// ParentPilotProof describes the delegation check for this parent read.
+type ParentPilotProof struct {
+	Children    *DirectChildSelection
+	SizeLimited bool
+}
+
 // ReadSelectedParentPilot projects the existing recent parent display. A
 // complete proof within the approved parent limit may authorize one child.
-func ReadSelectedParentPilot(ctx context.Context, selection FileSelection, observedAt time.Time) (activity.Batch, *DirectChildSelection, error) {
+func ReadSelectedParentPilot(ctx context.Context, selection FileSelection, observedAt time.Time) (activity.Batch, ParentPilotProof, error) {
 	var children *DirectChildSelection
 	request := parentProofRequest{ctx: ctx, limits: approvedParentProofLimits()}
 	batch, err := readSelectedFile(selection, observedAt, true, &children, &request)
-	return batch, children, err
+	return batch, ParentPilotProof{Children: children, SizeLimited: request.sizeLimited}, err
 }
 
 func directChildren(selection FileSelection, parentPath string, stamp ownedfile.Stamp, parent inspectedTranscript) *DirectChildSelection {

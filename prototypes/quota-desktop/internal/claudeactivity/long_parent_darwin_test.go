@@ -100,7 +100,11 @@ func TestReadSelectedParentPilotLongProof(t *testing.T) {
 			}
 			start := time.Now()
 			var children *DirectChildSelection
-			batch, err := readSelectedFile(selection, observedAt, true, &children, &parentProofRequest{ctx, limits})
+			request := parentProofRequest{ctx: ctx, limits: limits}
+			batch, err := readSelectedFile(selection, observedAt, true, &children, &request)
+			if want := !tc.cancel && size > limits.bytes; request.sizeLimited != want {
+				t.Fatalf("proof limit marker = %t, want %t", request.sizeLimited, want)
+			}
 			elapsed := time.Since(start)
 			if err != nil || !reflect.DeepEqual(batch, ordinary) {
 				t.Fatal("candidate changed the ordinary parent rows", err)
@@ -197,7 +201,7 @@ func TestInspectLongParentReadsDisjointRanges(t *testing.T) {
 			}
 			limits := approvedParentProofLimits()
 			limits.window = fixtureProofDeadline
-			got, err := inspectLongParent(reads, size, selection, base, parentProofRequest{ctx, limits})
+			got, err := inspectLongParent(reads, size, selection, base, parentProofRequest{ctx: ctx, limits: limits})
 			if err != nil || !reflect.DeepEqual(got.batch, want) || (got.calls != nil) != tc.wantFull {
 				t.Fatal("proof changed parent rows or granted incomplete evidence", err)
 			}

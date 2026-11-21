@@ -34,10 +34,12 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 		name, prefix string
 		available    bool
 		conflict     bool
+		aboveCap     bool
 	}{
 		{name: "selected child", available: true},
 		{name: "selected child unavailable"},
 		{name: "selected child from long parent", prefix: padding, available: true},
+		{name: "parent exceeds delegation proof cap", prefix: strings.Repeat(padding, 4), aboveCap: true},
 		{
 			name: "competing launches before the parent display window", conflict: true,
 			prefix: directPilotLaunch("EARLY_FIRST_CANARY", firstActor) +
@@ -87,7 +89,11 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 				pilotClick(t, view, "Open saved activity")
 				publish()
 				linked, ok := view.AccessByRole(ui.RoleDisclosure, disclosure)
-				if tc.conflict {
+				limit, limited := view.AccessByRole(ui.RoleStatus, "Subagent links unverified")
+				if limited != tc.aboveCap || limited && limit.Description != "The parent record exceeds the read limit for verifying links." {
+					t.Fatal("wrong reason for missing subagent links")
+				}
+				if tc.conflict || tc.aboveCap {
 					if _, parentVisible := view.AccessByRole(ui.RoleGroup, parentRecord); !parentVisible || ok {
 						t.Fatal("an out-of-window competing claim hid the parent or disclosed children")
 					}

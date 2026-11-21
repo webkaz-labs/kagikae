@@ -3,6 +3,7 @@ package overview
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -57,7 +58,7 @@ func (a *App) openRelatedManagedSession(source sessionIdentity, destination stri
 	}
 	parent, children := report.managedSessionLinks(source.threadID)
 	if destination != "" && (parent == destination || slices.ContainsFunc(children, func(row sessionRow) bool { return row.ThreadID == destination })) {
-		a.openSessionDetail(sessionIdentity{threadID: destination})
+		a.showSessionDetail(sessionIdentity{threadID: destination}, true)
 	}
 }
 
@@ -83,7 +84,12 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 		observation := managedSession(child, report.ObservedAt, row.stale)
 		key := "session-child:" + child.ThreadID
 		label := fmt.Sprintf(a.text("sessionChild"), child.ThreadID)
+		description := a.sessionStatusLabel(observation) + " · " + a.sessionObservationLabel(observation.observed, time.RFC3339Nano)
+		if observation.stale {
+			description += " · " + a.text("sessionsStale")
+		}
 		ui.ButtonBase(c.Key(key)).FillWidth().Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Label(label).
+			Description(description).
 			FocusBind(&a.managementFocusTarget, key).Disabled(disabled).
 			OnClick(func() { a.openRelatedManagedSession(row.id, child.ThreadID, report, generation) }).Children(func() {
 			ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {

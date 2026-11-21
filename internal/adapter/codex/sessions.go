@@ -62,8 +62,12 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 		parentClaims = make(map[string]string)
 	}
 	err := wsrpc.Sequential(ctx, dial, socket, sessionMessageLimit, sessionTotalLimit, func(ex *wsrpc.Exchange) error {
+		type response struct {
+			result      json.RawMessage
+			parentValid bool
+		}
 		id := 1
-		call := func(method string, params any, before [][]byte) (json.RawMessage, error) {
+		call := func(method string, params any, before [][]byte) (response, error) {
 			req, err := json.Marshal(struct {
 				JSONRPC string `json:"jsonrpc"`
 				ID      int    `json:"id"`
@@ -71,19 +75,19 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 				Params  any    `json:"params"`
 			}{"2.0", id, method, params})
 			if err != nil {
-				return nil, errSessionShape
+				return response{}, errSessionShape
 			}
 			msg, err := ex.Call(append(before, req), id)
 			id++
 			if err != nil {
-				return nil, err
+				return response{}, err
 			}
 			var reply struct {
 				Result json.RawMessage `json:"result"`
 				Error  json.RawMessage `json:"error"`
 			}
 			if json.Unmarshal(msg, &reply) != nil {
-				return nil, errSessionShape
+				return response{}, errSessionShape
 			}
 			if len(reply.Error) > 0 && string(reply.Error) != "null" {
 				var code struct {
@@ -92,12 +96,13 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 				if json.Unmarshal(reply.Error, &code) == nil && code.Code == -32601 {
 					unsupported = true
 				}
-				return nil, errSessionShape
+				return response{}, errSessionShape
 			}
 			if len(reply.Result) == 0 || string(reply.Result) == "null" {
-				return nil, errSessionShape
+				return response{}, errSessionShape
 			}
-			return reply.Result, nil
+			parentValid := includeParents && method == "thread/read" && exactSessionReadReply(msg, id-1)
+			return response{result: reply.Result, parentValid: parentValid}, nil
 		}
 		init, err := call("initialize", struct {
 			ClientInfo struct {
@@ -112,7 +117,7 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 			return err
 		}
 		var initialized struct{}
-		if json.Unmarshal(init, &initialized) != nil {
+		if json.Unmarshal(init.result, &initialized) != nil {
 			return errSessionShape
 		}
 		before := [][]byte{[]byte(`{"jsonrpc":"2.0","method":"initialized"}`)}
@@ -133,7 +138,7 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 				Data   *[]string `json:"data"`
 				Cursor *string   `json:"nextCursor"`
 			}
-			if json.Unmarshal(raw, &list) != nil || list.Data == nil {
+			if json.Unmarshal(raw.result, &list) != nil || list.Data == nil {
 				return errSessionShape
 			}
 			listed = true
@@ -160,10 +165,10 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 				}{thread, false}, nil)
 				if readErr != nil {
 					report.State = constants.SessionPartial
-				} else if projected, ok := projectSession(metadata, thread); ok {
+				} else if projected, ok := projectSession(metadata.result, thread); ok {
 					row = projected
-					if parentClaims != nil {
-						if parent, valid := suppliedParentThreadID(metadata, thread); valid {
+					if metadata.parentValid {
+						if parent, valid := suppliedParentThreadID(metadata.result, thread); valid {
 							parentClaims[thread] = parent
 						}
 					}

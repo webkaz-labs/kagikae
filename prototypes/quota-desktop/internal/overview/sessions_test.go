@@ -718,8 +718,10 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	observationLabel := a.text("observed") + " " + observed.Local().Format("01/02 15:04")
+	childNode, found := view.AccessByRole(ui.RoleButton, child)
+	expectedChildDescription := "Idle · Observed " + observed.Local().Format(time.RFC3339Nano)
 	if !view.HasText(a.text("threadID")+": thread-main") || !view.HasText(a.text("sessionStatus:idle")) ||
-		!view.HasText(observationLabel) || view.HasText("thread-unrelated") {
+		!view.HasText(observationLabel) || !found || childNode.Description != expectedChildDescription || view.HasText("thread-unrelated") {
 		t.Fatal("child metadata did not retain parent, status, time and exact membership")
 	}
 	if err := view.Click(child); err != nil {
@@ -758,6 +760,34 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	a.openRelatedManagedSession(root, "thread-alt", report, generation)
 	if a.sessionDetail != root || reads != 1 {
 		t.Fatal("relationship navigation reopened an expired observation or issued another read")
+	}
+	now = observed.Add(time.Second)
+	a.sessionFilter = "thread-main"
+	view.Frame()
+	if err := view.Click(child); err != nil {
+		t.Fatal(err)
+	}
+	view.Key(0, ui.KeyEscape)
+	if a.sessionFilter != "thread-main" || !view.Focused("side-project / thread-main") || a.sessionDetail != (sessionIdentity{}) {
+		t.Fatal("returning from a child did not restore the filtered parent row")
+	}
+
+	a.Manage = func() {}
+	a.openSessionWaitRow("thread-main", a.sessions, a.sessionGeneration)
+	for _, control := range []string{section, child} {
+		view.Frame()
+		if err := view.Click(control); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a.revealSessionKey != root.key() {
+		t.Fatal("opening a child lost the waiting row's reveal request")
+	}
+	if err := view.Click(a.text("sessionDetailBack")); err != nil {
+		t.Fatal(err)
+	}
+	if !view.Focused("side-project / thread-main") || reads != 1 {
+		t.Fatal("returning from a child did not reveal the waiting row")
 	}
 }
 

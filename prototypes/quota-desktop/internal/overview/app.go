@@ -82,6 +82,7 @@ type App struct {
 	managementScroll                 ui.ScrollState
 	revealSessionKey                 string
 	sessionDetail                    sessionIdentity
+	sessionDetailOrigin              sessionIdentity
 	sessionDetailScroll              ui.ScrollState
 	sessionChildrenOpen              bool
 	callerActivityID                 string

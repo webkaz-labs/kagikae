@@ -298,3 +298,22 @@ func TestSessionParentClaimRequiresExactUnambiguousKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionParentClaimRequiresExactResponseEnvelope(t *testing.T) {
+	const base = `{"id":3,"result":{"thread":{"id":"child","parentThreadId":"main","status":{"type":"idle"}}}}`
+	want := append(append([]string{}, sessionInitialRequests...), readRequest(3, "child"), readRequest(4, "main"))
+	for _, tc := range []struct{ name, reply string }{
+		{"duplicate response id", strings.Replace(base, `"id":3`, `"id":2,"id":3`, 1)},
+		{"case-folded response id", strings.Replace(base, `"id":3`, `"ID":3`, 1)},
+		{"duplicate result", strings.Replace(base, `"result":`, `"result":{},"result":`, 1)},
+		{"case-folded result", strings.Replace(base, `"result":`, `"RESULT":`, 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			replies := []string{`{"id":1,"result":{}}`, "", `{"id":2,"result":{"data":["child","main"]}}`, tc.reply, `{"id":4,"result":{"thread":{"id":"main","status":{"type":"idle"}}}}`}
+			report := sessionPeer(t, want, replies, context.Background(), true)
+			if len(report.Sessions) != 2 || report.Sessions[0].Status != constants.SessionIdle || report.Sessions[0].ParentThreadID != "" {
+				t.Fatalf("ambiguous envelope affected base status or emitted a parent: %+v", report)
+			}
+		})
+	}
+}

@@ -42,7 +42,10 @@ func herdrSession(row herdrSessionRow, at time.Time, stale bool) observedSession
 const sessionDetailBackKey = "session-detail-back"
 
 func (a *App) selectedSession() (observedSession, bool) {
-	id := a.sessionDetail
+	return a.observedSessionByID(a.sessionDetail)
+}
+
+func (a *App) observedSessionByID(id sessionIdentity) (observedSession, bool) {
 	if id == (sessionIdentity{}) || a.closed || a.managementSection != managementTool || !a.managementIsCLI() || a.managementTool() != "codex" {
 		return observedSession{}, false
 	}
@@ -64,12 +67,19 @@ func (a *App) selectedSession() (observedSession, bool) {
 }
 
 func (a *App) openSessionDetail(id sessionIdentity) {
+	a.showSessionDetail(id, false)
+}
+
+func (a *App) showSessionDetail(id sessionIdentity, keepListOrigin bool) {
 	if a.closed || a.mutationRunning() || a.collectionBusy {
 		return
 	}
 	a.CloseSessionActivity()
 	a.sessionDetail = id
-	a.revealSessionKey = ""
+	if !keepListOrigin {
+		a.sessionDetailOrigin = id
+		a.revealSessionKey = ""
+	}
 	a.sessionDetailScroll = ui.ScrollState{}
 	a.sessionChildrenOpen = false
 	a.managementFocusTarget = sessionDetailBackKey
@@ -81,6 +91,7 @@ func (a *App) closeSessionDetail() {
 	}
 	a.CloseSessionActivity()
 	a.sessionDetail = sessionIdentity{}
+	a.sessionDetailOrigin = sessionIdentity{}
 	a.revealSessionKey = ""
 	a.sessionDetailScroll = ui.ScrollState{}
 	a.sessionChildrenOpen = false
@@ -88,7 +99,7 @@ func (a *App) closeSessionDetail() {
 }
 
 func (a *App) returnFromSessionDetail() {
-	row, found := a.selectedSession()
+	row, found := a.observedSessionByID(a.sessionDetailOrigin)
 	reveal := a.revealSessionKey
 	a.closeSessionDetail()
 	if found {

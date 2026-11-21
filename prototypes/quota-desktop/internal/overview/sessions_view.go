@@ -379,11 +379,13 @@ func (a *App) sessionObservedView(c *ui.Context, observedAt time.Time, stale boo
 
 func (a *App) sessionObservedTime(c *ui.Context, at time.Time) {
 	t := c.Theme()
-	label := a.text("observed") + " "
-	local := at.Local()
-	full := label + local.Format(time.RFC3339Nano)
-	short := label + local.Format("01/02 15:04")
+	full := a.sessionObservationLabel(at, time.RFC3339Nano)
+	short := a.sessionObservationLabel(at, "01/02 15:04")
 	ui.Box(c).Role(ui.RoleGroup).Label(short).Tooltip(full).Children(func() {
 		ui.Text(c, short).FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
 	})
+}
+
+func (a *App) sessionObservationLabel(at time.Time, layout string) string {
+	return a.text("observed") + " " + at.Local().Format(layout)
 }

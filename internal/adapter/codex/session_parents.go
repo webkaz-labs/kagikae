@@ -6,6 +6,18 @@ import (
 	"strings"
 )
 
+// The base report accepts a backward-compatible RPC envelope. The optional
+// relationship requires one exact ID and result in that same response.
+func exactSessionReadReply(raw []byte, want int) bool {
+	fields := sessionIdentityFields(raw, "id", "result", "error")
+	var id int
+	if json.Unmarshal(fields["id"], &id) != nil || id != want || fields["result"] == nil {
+		return false
+	}
+	err, present := fields["error"]
+	return !present || string(err) == "null"
+}
+
 // suppliedParentThreadID checks exact relationship keys and rejects ambiguous
 // spellings without changing how the base session summary is projected.
 func suppliedParentThreadID(raw []byte, want string) (string, bool) {

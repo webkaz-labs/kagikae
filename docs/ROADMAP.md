@@ -58,7 +58,7 @@ the documents that quote it in the same commit.
 
 **codex resident processes**, requested by the operator on 2026-10-06, are
 implemented and accepted. codex's managed daemon, the ChatGPT desktop app and
-long-running codex sessions keep the account they started with after a switch
+long-running codex sessions may keep using the previous account after a switch
 ([ADAPTERS.md](ADAPTERS.md) § Resident processes). The contract is
 [CLI.md](CLI.md) § kae use Semantics (**Resident processes (codex)**),
 [SECURITY.md](SECURITY.md) § Resident processes and

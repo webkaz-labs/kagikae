@@ -397,18 +397,17 @@ reaches each one:
 | the codex server embedded in the ChatGPT desktop app (macOS) | quits and relaunches the app with consent; it speaks stdio to the app, so kae cannot ask it which account it holds |
 | a long-running codex session (an open TUI, `codex resume`) that does not go through the daemon | a fixed warning only; kae does not look for one. Which sessions were seen to go through the daemon is in [ACCEPTANCE.md](ACCEPTANCE.md) § Second part: switch round trips and [ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running tasks and the quit dialog |
 
-A process still on the old account neither refreshes that account's token nor writes
-the login while codex's login names another account. This was measured on codex's
-app-server; a TUI and the ChatGPT app's embedded codex are inferred to behave alike,
-and whether the app gives its codex externally managed tokens, which are never
-written to the login, is not established. **Known limitation:** a refresh already in
-flight when kae switches writes the old account's rotated tokens into the new
-account's login, which keeps that account's `tokens.account_id`. kae cannot prevent
-that write; it detects the file by the conflict verdict below and never files it
+The earlier [old-account refresh check](ACCEPTANCE.md#fifth-part-an-old-account-process-refreshing-its-token)
+observed a mixed file when the outgoing account's refresh was already in flight
+at the switch. The file retained the new workspace ID alongside the outgoing
+account's rotated tokens. The later [Codex 0.171.0 check](ACCEPTANCE.md#shared-codex-refresh-across-a-switch-2026-11-22)
+preserved the target file in the equivalent standalone fixture. A refresh
+requested after a shared switch can also cause the old server to adopt the
+target user's login within the same workspace for later turns. The standalone
+checks leave TUI and ChatGPT desktop behavior unverified. When a mixed file
+does occur, kae detects it by the conflict verdict below and refuses to file it
 under an account ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § When a refusal destroys
-instead of preserving; the commands' behavior is in [CLI.md](CLI.md)). The measurement, the source reading and what
-kae's code does with each case are in [ACCEPTANCE.md](ACCEPTANCE.md) § Fifth part: an
-old-account process refreshing its token.
+instead of preserving; the commands' behavior is in [CLI.md](CLI.md)).
 
 Manual loaded-thread observation is separate from account comparison and lifecycle
 handling. It uses the same declared real-home socket with the fixed metadata-only

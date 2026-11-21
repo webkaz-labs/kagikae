@@ -282,15 +282,15 @@ var jaWarnings = map[string]string{
 
 	"codex: kae's check was the first program to identify itself to the managed daemon, so the threads the daemon creates from now on name kae_probe as their client until it restarts; to clear it, run: %s": "codex: kae の確認が、管理デーモンに名乗った最初のプログラムになったため、デーモンがこれから作るスレッドは、デーモンを再起動するまでクライアント名が kae_probe になります。元に戻すには、%s を実行してください。",
 
-	"codex sessions started before the switch and not connected to the managed daemon keep the previous account until they are restarted": "管理デーモンに接続していない古い codex セッションは、再起動するまで前のアカウントのままです。",
+	"codex sessions started before the switch and not connected to the managed daemon may keep using the previous account": "管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。",
 
-	"codex sessions started before the switch and not connected to the managed daemon would keep the previous account until they are restarted": "切替を実行すると、管理デーモンに接続していない古い codex セッションは、再起動するまで前のアカウントのままになります。",
+	"if the switch is applied, existing codex sessions outside the managed daemon may keep using the previous account": "切替後も、管理デーモンに接続していない既存の codex セッションが前のアカウントを使い続ける場合があります。",
 
-	"codex sessions started before kae add and not connected to the managed daemon keep the previous account until they are restarted": "kae add より前からあり、管理デーモンに接続していない codex セッションは、再起動するまで前のアカウントのままです。",
+	"codex sessions started before kae add and not connected to the managed daemon may keep using the previous account": "kae add より前からあり、管理デーモンに接続していない codex セッションは、前のアカウントを使い続ける場合があります。",
 
-	"codex sessions started before kae rollback and not connected to the managed daemon keep the previous account until they are restarted": "kae rollback より前からあり、管理デーモンに接続していない codex セッションは、再起動するまで前のアカウントのままです。",
+	"codex sessions started before kae rollback and not connected to the managed daemon may keep using the previous account": "kae rollback より前からあり、管理デーモンに接続していない codex セッションは、前のアカウントを使い続ける場合があります。",
 
-	"codex sessions started before kae rollback and not connected to the managed daemon would keep the previous account until they are restarted": "kae rollback を実行すると、それより前からあり、管理デーモンに接続していない codex セッションは、再起動するまで前のアカウントのままになります。",
+	"if kae rollback is applied, existing codex sessions outside the managed daemon may keep using the previous account": "kae rollback を実行しても、管理デーモンに接続していない既存の codex セッションが前のアカウントを使い続ける場合があります。",
 
 	"restarted the managed daemon and the ChatGPT app": "管理デーモンと ChatGPT アプリを再起動しました",
 

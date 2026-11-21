@@ -465,7 +465,7 @@ Preservation records are not a guarantee that a copied rotating token remains us
 
 ## Resident processes
 
-Some upstream processes outlive a switch and keep the account they started with:
+Some upstream processes outlive a switch and may keep using the previous account:
 codex's managed daemon (`codex app-server daemon`), the codex server embedded in
 the ChatGPT desktop app, and long-running codex sessions. [CLI.md](CLI.md)
 § kae use Semantics owns when kae acts on them and what it reports; this section

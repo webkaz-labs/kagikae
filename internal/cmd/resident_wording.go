@@ -132,15 +132,15 @@ func probeOriginatorMessage(manual string) message {
 func (op residentOp) session(dryRun bool) message {
 	switch {
 	case op == residentOpLogin:
-		return msgf("codex sessions started before kae add and not connected to the managed daemon keep the previous account until they are restarted")
+		return msgf("codex sessions started before kae add and not connected to the managed daemon may keep using the previous account")
 	case op == residentOpRollback && dryRun:
-		return msgf("codex sessions started before kae rollback and not connected to the managed daemon would keep the previous account until they are restarted")
+		return msgf("if kae rollback is applied, existing codex sessions outside the managed daemon may keep using the previous account")
 	case op == residentOpRollback:
-		return msgf("codex sessions started before kae rollback and not connected to the managed daemon keep the previous account until they are restarted")
+		return msgf("codex sessions started before kae rollback and not connected to the managed daemon may keep using the previous account")
 	case dryRun:
-		return msgf("codex sessions started before the switch and not connected to the managed daemon would keep the previous account until they are restarted")
+		return msgf("if the switch is applied, existing codex sessions outside the managed daemon may keep using the previous account")
 	}
-	return msgf("codex sessions started before the switch and not connected to the managed daemon keep the previous account until they are restarted")
+	return msgf("codex sessions started before the switch and not connected to the managed daemon may keep using the previous account")
 }
 
 // restartPending is the warning of a restart command kae stopped waiting for and

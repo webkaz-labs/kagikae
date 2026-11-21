@@ -203,8 +203,8 @@ To add another tool, capture it separately (for example, `kae add --no-login
 codex main`) and add that tool to the profile with `kae profile set main codex
 main`.
 
-codex's managed daemon does not pick up a credential kae writes while it runs, so
-when `kae use`, `kae add` or `kae rollback` leaves it holding another account or
+codex's managed daemon may keep using its previous credential. When `kae use`,
+`kae add` or `kae rollback` leaves it holding another account or
 none, kae restarts it
 afterwards and says so on stderr. `--no-restart` turns that into a warning, and so
 does the mise enter hook (`kae use --auto`), even with `--yes`, and `--dry-run`
@@ -212,10 +212,10 @@ notes the restart it would make instead. None of those three connects to the
 daemon: each gives its warning or note whenever the command changes codex's
 account while a daemon is there. `kae add --no-login` leaves the live login
 as it is, so it leaves the daemon alone. When the command changes codex's
-account, kae also warns that codex sessions started before it keep the previous
-account until you restart them ([docs/CLI.md](docs/CLI.md) § kae use Semantics,
-§ kae add Semantics). The ChatGPT desktop app keeps the account it started with
-too: when the command changes codex's account and the app is running (macOS), kae
+account, kae also warns that existing codex sessions outside the managed daemon
+may keep using the previous account ([docs/CLI.md](docs/CLI.md) § kae use Semantics,
+§ kae add Semantics). The ChatGPT desktop app may also keep using its previous
+account. When the command changes codex's account and the app is running (macOS), kae
 asks on the terminal whether to quit and relaunch it, default No, because tasks
 running in it are interrupted. `--yes` answers yes without asking, so a script that
 already passes `--yes` quits a running app. `--no-restart`, the enter hook and

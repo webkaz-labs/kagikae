@@ -690,7 +690,7 @@ func TestChatGPTAppInJapanese(t *testing.T) {
 		t.Errorf("calls = %q, want one quit", chatgpt.calls)
 	}
 	want := "kae: note: codex: 切替後、管理デーモンを再起動し、ChatGPT アプリの再起動を確認します。\n" +
-		"kae: warning: 管理デーモンに接続していない古い codex セッションは、再起動するまで前のアカウントのままです。\n" +
+		"kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。\n" +
 		"  codex: 管理デーモンと ChatGPT アプリを再起動しました\n"
 	if stderr != want {
 		t.Errorf("stderr =\n%s\nwant\n%s", stderr, want)
@@ -723,8 +723,8 @@ func TestResidentLinesFold(t *testing.T) {
 		jaAheadApp      = "kae: note: codex: 切替後、ChatGPT アプリの再起動を確認します。"
 		jaPlannedBoth   = "kae: note: codex: 切替後、管理デーモンを再起動し、ChatGPT アプリの再起動を確認します（--dry-run のため、実際には行いません）。"
 		jaPlannedDaemon = "kae: note: codex: 切替後、管理デーモンを再起動します（--dry-run のため、実際には行いません）。"
-		jaSession       = "kae: warning: 管理デーモンに接続していない古い codex セッションは、再起動するまで前のアカウントのままです。"
-		jaSessionDry    = "kae: warning: 切替を実行すると、管理デーモンに接続していない古い codex セッションは、再起動するまで前のアカウントのままになります。"
+		jaSession       = "kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。"
+		jaSessionDry    = "kae: warning: 切替後も、管理デーモンに接続していない既存の codex セッションが前のアカウントを使い続ける場合があります。"
 		jaDeclined      = "kae: warning: codex: ChatGPT アプリは起動したままにします。終了して起動し直すまで、起動時の codex アカウントを使い続けます。"
 		jaClosed        = "kae: note: codex: ChatGPT アプリはもう起動していないため、閉じたままにします。次に起動すると、現在有効な codex アカウントを使います。"
 		jaFailed        = "kae: warning: codex: codex app-server daemon restart に失敗しました（終了コード 3）。切替はそのまま有効ですが、管理デーモンは現在有効なアカウントをまだ使っていない可能性があります。再試行するには、" + manual + " を実行してください。"

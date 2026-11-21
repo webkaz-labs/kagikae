@@ -29,14 +29,14 @@ const (
 	// The kae add (login flow) and kae rollback renderings of the switch's lines.
 	addNoticeRestart = "kae: note: codex: after kae add, kae will restart the managed daemon"
 	addWarnOptedOut  = "kae: warning: codex: kae does not restart the managed daemon (--no-restart); to move it to the live account, run: codex app-server daemon restart"
-	addWarnSession   = "kae: warning: codex sessions started before kae add and not connected to the managed daemon keep the previous account until they are restarted"
+	addWarnSession   = "kae: warning: codex sessions started before kae add and not connected to the managed daemon may keep using the previous account"
 	addNoteRestarted = "  codex: restarted the managed daemon"
 	addWarnFailed    = "kae: warning: codex: codex app-server daemon restart failed (exit 3); kae add's result is kept, and the managed daemon may not be using the live account yet; to retry, run: codex app-server daemon restart"
 	rbNoticeRestart  = "kae: note: codex: after kae rollback, kae will restart the managed daemon"
 	rbNoticePlanned  = "kae: note: codex: after kae rollback, kae would restart the managed daemon"
 	rbWarnOptedOut   = "kae: warning: codex: kae does not restart the managed daemon (--no-restart); to move it to the live account, run: codex app-server daemon restart"
-	rbWarnSession    = "kae: warning: codex sessions started before kae rollback and not connected to the managed daemon keep the previous account until they are restarted"
-	rbWarnSessionDry = "kae: warning: codex sessions started before kae rollback and not connected to the managed daemon would keep the previous account until they are restarted"
+	rbWarnSession    = "kae: warning: codex sessions started before kae rollback and not connected to the managed daemon may keep using the previous account"
+	rbWarnSessionDry = "kae: warning: if kae rollback is applied, existing codex sessions outside the managed daemon may keep using the previous account"
 	rbNoteRestarted  = "kae: note: codex: restarted the managed daemon"
 	rbWarnFailed     = "kae: warning: codex: codex app-server daemon restart failed (exit 3); kae rollback's result is kept, and the managed daemon may not be using the live account yet; to retry, run: codex app-server daemon restart"
 )
@@ -227,7 +227,7 @@ func TestAddResidentsInJapanese(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, stdout+stderr)
 	for _, line := range []string{
 		"kae: note: codex: kae add の後、管理デーモンを再起動します。",
-		"kae: warning: kae add より前からあり、管理デーモンに接続していない codex セッションは、再起動するまで前のアカウントのままです。",
+		"kae: warning: kae add より前からあり、管理デーモンに接続していない codex セッションは、前のアカウントを使い続ける場合があります。",
 		"  codex: 管理デーモンを再起動しました",
 	} {
 		if !strings.Contains(stderr, line+"\n") {
@@ -499,8 +499,8 @@ func TestRollbackResidentsInJapanese(t *testing.T) {
 		restart = "kae: note: codex: kae rollback の後、管理デーモンを再起動します。"
 		planned = "kae: note: codex: kae rollback の後、管理デーモンを再起動します（--dry-run のため、実際には行いません）。"
 		opted   = "kae: warning: codex: --no-restart のため、管理デーモンを再起動しません。現在有効なアカウントに移すには、codex app-server daemon restart を実行してください。"
-		session = "kae: warning: kae rollback より前からあり、管理デーモンに接続していない codex セッションは、再起動するまで前のアカウントのままです。"
-		dry     = "kae: warning: kae rollback を実行すると、それより前からあり、管理デーモンに接続していない codex セッションは、再起動するまで前のアカウントのままになります。"
+		session = "kae: warning: kae rollback より前からあり、管理デーモンに接続していない codex セッションは、前のアカウントを使い続ける場合があります。"
+		dry     = "kae: warning: kae rollback を実行しても、管理デーモンに接続していない既存の codex セッションが前のアカウントを使い続ける場合があります。"
 		done    = "  codex: 管理デーモンを再起動しました"
 	)
 	for _, tc := range []struct {

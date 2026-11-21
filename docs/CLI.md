@@ -274,7 +274,7 @@ matches.
   independent. A busy lifecycle lock exits `4` (`lock_busy`).
 
 **Resident processes (codex).** codex's managed daemon, the ChatGPT desktop app and
-long-running codex sessions keep the account they started with after kae rewrites
+long-running codex sessions may keep using their previous account after kae rewrites
 the live credential ([ADAPTERS.md](ADAPTERS.md) § Resident processes). For a switch
 that writes codex's real home (a shared `use`, explicit or bare), kae reconciles
 them as follows; tools without resident processes are unaffected.
@@ -364,7 +364,7 @@ them as follows; tools without resident processes are unaffected.
    that cannot ask — no terminal, `--json` — warns instead.
 6. **Sessions.** Whenever this command changed codex's account, kae warns, before
    the write, that codex sessions started before the switch and not connected to
-   the managed daemon keep the previous account until they are restarted. kae does
+   the managed daemon may keep using the previous account. kae does
    not look for such a session; the warning is a fixed sentence. Such a session's
    token refreshes after a switch are described in [ADAPTERS.md](ADAPTERS.md)
    § Resident processes; kae does not detect a refresh in flight across the switch.
@@ -804,7 +804,7 @@ verify both in the tool and its environment before login or capture.
 
 codex's resident processes — the ChatGPT app, the managed daemon
 (`codex app-server daemon`) and long-running codex sessions — keep running after a
-login and keep the account they started with. `kae use`, `kae add` and
+login and may keep using the previous account. `kae use`, `kae add` and
 `kae rollback` restart the daemon themselves when it is not using the account they leave live, and
 offer to quit and relaunch the ChatGPT app (§ kae use Semantics); long-running
 sessions still have to be restarted by hand. The manual steps are for a login made

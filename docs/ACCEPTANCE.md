@@ -1118,12 +1118,18 @@ records were clear when the application became hidden and stayed clear after
 Show. Both prototypes exited after the check. The trial did not measure
 physical keyboard focus or exercise a live transcript.
 
+A separate AppKit comparison minimized and restored the management window.
+The selected activity survived on `2daa022`. On `e710542` it was cleared while
+the window was minimized and remained clear on restore. Both trials exited
+normally.
+
 Two disposable fixtures on 2026-11-21 exercised cancellation separately.
-A file-reader overlay on `2b07447` canceled at the return of a complete or
-recent read. It discarded the result and closed the selected file before
-returning. A view overlay on `b975df2` queued the first selection's result,
-dismissed the timeline, and reopened the same session before invoking that
-callback. The new result, session location and idle status remained visible.
+A file-reader overlay on `2b07447` canceled after the first file read returned
+in each of the complete and recent reader modes. It discarded the result and
+closed the selected file before returning. A view overlay on `b975df2` queued
+the first selection's result, dismissed the timeline, and reopened the same
+session before invoking that callback. The new result, session location and
+idle status remained visible.
 The fixtures cover cancellation after a read returns and disposal before UI
 publication. Interrupting an outstanding OS read and live integration remain open.
 

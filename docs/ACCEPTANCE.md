@@ -1321,6 +1321,14 @@ reveal from a waiting session. The declared real-home managed control socket
 was absent during preflight. The mock-peer result verifies CLI and native
 integration with synthetic data.
 
+On `49e886c`, Japanese fixture views at 450 and 560 points placed the
+parent and list-return actions on the same line. The expanded child cards
+placed status and observation time together at both widths. The second
+sibling's status and time were visible in the 450-by-500-point view.
+A signed inactive AppKit fixture using the isolated peer still followed
+parent and descendant links, returned to the list and exited zero. The
+headless layout and native fixture used synthetic data.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

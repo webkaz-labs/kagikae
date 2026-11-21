@@ -378,6 +378,14 @@ configuration and data matched the expected state after the injected edit.
 Before reload, both native accessibility trees exposed the refusal message and
 reload control. Both runs exited with inactive windows.
 
+The keyboard handoff on `877bc0c` used the same guarded refusal in English and
+Japanese. With the AppKit window inactive, a fresh Space in the in-process
+tester started reload directly after the refusal. The actual CLI reread the
+selected project, and both original bindings remained in place. Separate
+view tests exercised held Space and Enter across completion and preserved focus
+when the user moved it during Apply. Physical key delivery and VoiceOver
+speech remain open.
+
 ### Native executable size and resident memory (2026-11-18)
 
 An isolated same-source build comparison used `9beb3d4`, Go 1.27.4 and MyGo

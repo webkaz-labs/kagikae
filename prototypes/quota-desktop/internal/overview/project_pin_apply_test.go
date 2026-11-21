@@ -166,3 +166,111 @@ func TestProjectPinUnknownResultRequiresFreshInventory(t *testing.T) {
 		t.Fatal("readback did not restore the exact project or allowed reuse of its plan")
 	}
 }
+
+func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		key                ui.Key
+		moveFocus, pointer bool
+	}{
+		{name: "recover with fresh Space", key: ui.KeySpace},
+		{name: "recover with fresh Enter", key: ui.KeyEnter},
+		{name: "leave focus on the project field", key: ui.KeySpace, moveFocus: true},
+		{name: "click focused Apply without moving focus to Reread", pointer: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, updates := setupPinPreviewApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				if slices.Equal(request.Args, []string{"ls", "pin", "--json"}) {
+					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"bound_directories":[{"directory":"/fixture/main-app","mode":"isolated","profile":"main","accounts":{"claude":"main","codex":"main"}}]}`)}, nil
+				}
+				raw := strings.Replace(pinPreviewFixture, `"ok":true`, `"ok":true,"review_digest":"`+pinApplyFixtureDigest+`"`, 1)
+				return runner.ReadResult{Stdout: []byte(raw)}, nil
+			})
+			release := make(chan struct{})
+			t.Cleanup(func() {
+				select {
+				case <-release:
+				default:
+					close(release)
+				}
+			})
+			switcher, err := NewSwitcher("/fixture/bin/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				<-release
+				return runner.ReadResult{ExitCode: 1, Stdout: []byte(pinRefusedFixture)}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.Switcher = switcher
+			a.selectPinAccount("claude / side")
+			tt := ui.NewTester(a.ManagementView, 560, 850)
+			if err := tt.Click(a.text("pinPreviewAction")); err != nil {
+				t.Fatal(err)
+			}
+			receiveUpdate(t, updates)()
+			tt.Frame()
+			for i := 0; i < 20 && !tt.Focused(a.text("pinApplyAction")); i++ {
+				tt.Key(0, ui.KeyTab)
+			}
+			if !tt.Focused(a.text("pinApplyAction")) {
+				t.Fatal("Apply is not keyboard reachable")
+			}
+			if tc.pointer {
+				if err := tt.Click(a.text("pinApplyAction")); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				tt.KeyDown(tc.key)
+			}
+			if !a.mutationRunning() {
+				t.Fatal("Apply did not start")
+			}
+			if tc.moveFocus {
+				for i := 0; i < 20 && !tt.Focused(a.text("project")); i++ {
+					tt.Key(ui.Shift, ui.KeyTab)
+				}
+				if !tt.Focused(a.text("project")) {
+					t.Fatal("project field is not keyboard reachable during Apply")
+				}
+				tt.KeyUp(tc.key)
+			} else if !tc.pointer {
+				tt.KeyRepeat(0, tc.key)
+				if a.managementLoading {
+					t.Fatal("held Apply key started a reread before Apply finished")
+				}
+			}
+			close(release)
+			receiveUpdate(t, updates)()
+			tt.Frame()
+			if !tt.HasText(a.text("pinRefused")) || a.managementLoading {
+				t.Fatal("refusal should wait for explicit recovery")
+			}
+			if tc.moveFocus {
+				if !tt.Focused(a.text("project")) {
+					t.Fatal("refusal stole focus from the project field")
+				}
+				return
+			}
+			if tc.pointer {
+				if tt.Focused(a.text("pinReadBinding")) {
+					t.Fatal("clicking the focused Apply moved focus to Reread")
+				}
+				return
+			}
+			tt.KeyRepeat(0, tc.key)
+			if a.managementLoading {
+				t.Fatal("held Apply key started a reread after refusal")
+			}
+			tt.KeyUp(tc.key)
+			tt.Key(0, tc.key)
+			if !a.managementLoading {
+				t.Fatal("a fresh key did not activate Reread project binding after refusal")
+			}
+			receiveUpdate(t, updates)()
+			tt.Frame()
+			if !tt.HasText(a.text("pinPreviewTarget")) || tt.HasText(a.text("pinRefused")) {
+				t.Fatal("reread did not restore the project picker")
+			}
+		})
+	}
+}

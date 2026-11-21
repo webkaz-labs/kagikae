@@ -193,7 +193,21 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 		if plan.ReviewDigest != "" && a.Switcher != nil {
 			actionButton(c.Key("pin-apply"), "check", a.text("pinApplyAction"), true).
 				Background(t.Accent.Alpha(.14)).TextColor(t.Accent).
-				Disabled(!a.canApplyProjectPin()).OnClick(a.applyProjectPin)
+				Bind(&a.pinApplyControl).
+				Disabled(!a.canApplyProjectPin()).
+				OnClick(func() { a.applyProjectPin() }).
+				HandleInput(func(event ui.InputEvent) bool {
+					if !projectPinActivationKey(event) {
+						return false
+					}
+					if !event.Repeat {
+						focused := a.pinApplyControl.Focused(c)
+						if a.applyProjectPin() && focused {
+							a.managementFocusTarget = projectReadFocus
+						}
+					}
+					return true
+				})
 		}
 	})
 }

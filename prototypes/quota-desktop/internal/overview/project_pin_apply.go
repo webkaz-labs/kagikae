@@ -35,9 +35,9 @@ func (a *App) canApplyProjectPin() bool {
 	return binding != nil && target == preview.target && maps.Equal(binding.Accounts, preview.accounts)
 }
 
-func (a *App) applyProjectPin() {
+func (a *App) applyProjectPin() bool {
 	if !a.canApplyProjectPin() {
-		return
+		return false
 	}
 	preview := a.pinPreview
 	operation := &projectPinOperation{target: preview.target, running: true}
@@ -79,6 +79,11 @@ func (a *App) applyProjectPin() {
 			}
 		})
 	}()
+	return true
+}
+
+func projectPinActivationKey(event ui.InputEvent) bool {
+	return event.Kind == ui.InputKeyDown && event.Mods == 0 && (event.Key == ui.KeyEnter || event.Key == ui.KeySpace)
 }
 
 func (a *App) projectPinOutcomeView(c *ui.Context) {

@@ -263,6 +263,8 @@ func (a *App) managementToolView(c *ui.Context) {
 	}
 }
 
+const projectReadFocus = "read"
+
 func (a *App) managementProjectView(c *ui.Context) {
 	t := c.Theme()
 	fromSwitch := a.managementOrigin == switchBindingsKey
@@ -283,10 +285,23 @@ func (a *App) managementProjectView(c *ui.Context) {
 				ui.Text(c, a.text("pathInvalid")).TextColor(t.Warning)
 			}
 			readLabel := "readManagement"
-			if a.currentProjectPinOperation() != nil {
+			operation := a.currentProjectPinOperation()
+			if operation != nil {
 				readLabel = "pinReadBinding"
 			}
-			actionButton(c.Key("management-read"), "refresh", a.text(readLabel), true).FocusBind(&a.managementFocusTarget, "read").Disabled(a.managementLoading || a.mutationRunning() || a.collectionBusy).OnClick(a.readManagement)
+			read := actionButton(c.Key("management-read"), "refresh", a.text(readLabel), true).
+				FocusBind(&a.managementFocusTarget, projectReadFocus)
+			if operation != nil {
+				read.HandleInput(func(event ui.InputEvent) bool {
+					return event.Repeat && projectPinActivationKey(event)
+				})
+			}
+			if operation != nil && operation.running && a.managementFocusTarget == projectReadFocus {
+				// Keep keyboard focus from Apply while the read is unavailable.
+				read.AccessDisabled(true).TabStop(false).Opacity(.5).Description(a.text("pinApplying"))
+			} else {
+				read.Disabled(a.managementLoading || a.mutationRunning() || a.collectionBusy).OnClick(a.readManagement)
+			}
 			if a.managementLoading {
 				ui.Text(c, a.text("readingManagement")).Role(ui.RoleStatus)
 			}
@@ -370,7 +385,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 					a.setProject(pin.Directory)
 					*open = false
 					a.managementScroll = ui.ScrollState{}
-					a.managementFocusTarget = "read"
+					a.managementFocusTarget = projectReadFocus
 					if a.managementLoading || a.mutationRunning() || a.collectionBusy {
 						a.managementFocusTarget = "project"
 					}

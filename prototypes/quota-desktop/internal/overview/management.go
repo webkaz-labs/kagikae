@@ -137,7 +137,7 @@ func (a *App) requestSwitchBindings() {
 		case a.management != nil:
 			a.managementFocusTarget = "management-bindings"
 		case !a.managementLoading && !a.collectionBusy:
-			a.managementFocusTarget = "read"
+			a.managementFocusTarget = projectReadFocus
 		}
 	}
 	a.Manage()

@@ -77,6 +77,7 @@ type App struct {
 	managementToolDetailsOpen        bool
 	switchBindingsOpen               bool
 	managementFocusTarget            string
+	pinApplyControl                  ui.Handle
 	managementOrigin                 string
 	managementReloginGuide           bool
 	managementScroll                 ui.ScrollState

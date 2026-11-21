@@ -1970,6 +1970,9 @@ Human output is a timestamped stream of usage and conditional forecast states.
 Forecast rows use the compact window names from the usage summary. A reached
 window with a future reset shows the remaining time and the local date,
 weekday, time and UTC offset.
+In `--local-only` text output, the compact usage line shows the countdown and
+local reset date, weekday, time and UTC offset together for each recorded
+100% window whose reset is still ahead.
 Each account heading also shows a compact saved-credential cell using the listing
 freshness formatter (§ Credential freshness in listings), timed from the snapshot;
 `-` means unknown. The label describes the saved snapshot, not a running session's

@@ -605,6 +605,8 @@ A cache replay adds no point. Changes in credentials, scope,
 reset or pace can prevent a number; a successful response does not prove a new
 provider measurement or predict the next burst. An at-limit window with a known
 future reset shows the countdown and local date, weekday, time and UTC offset.
+With `--local-only`, those reset details appear beside the recorded 100% window
+in the usage line.
 After restart, watch can resume forecasts using recent, continuous history
 for the same account snapshot and reset period once it receives a new
 provider response.

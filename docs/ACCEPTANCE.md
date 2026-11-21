@@ -683,6 +683,21 @@ also present. This checks the persisted locator on a cold server. The active
 writer's path and the running managed observer's projection remain separate
 checks.
 
+A follow-up Codex 0.169.0 trial kept the fictional writer open while reading
+its exact thread with `includeTurns: false`. The response agreed with the
+observed rollout before revert, after the replacement turn, and after a
+restart and resume. At all three checkpoints, an equality query through
+macOS SQLite under a write-denying sandbox selected the same path. On a
+separate synthetic WAL database, the restricted reader left the existing
+database and sidecars unchanged and failed when the copy lacked its `-shm`
+sidecar. The unrestricted `-readonly` shell can modify or create that sidecar.
+The checked states were between transitions in isolated fixtures.
+
+A Native fixture exercised matching generation changes through an injected
+exact-index lookup. It discarded the projection when the supplied path
+disappeared or changed during the read. It had no production SQLite connection
+or app-server binding, and changes between lookups remain possible.
+
 The Codex 0.169.0 release source opens an already-plain rollout in append
 mode on ordinary resume. It can append a missing final newline before the
 next response, so a newly complete line alone does not prove a new quota
@@ -767,6 +782,14 @@ Observed inference time was 0.817–2.435 seconds; the helper's maximum RSS was
 these observations establish neither general accuracy nor total model cost.
 Execution state remains a deterministic event-projection responsibility. No
 real transcript reader, resident AI integration or external-model call was added.
+
+The Apple helper in `1b2aac7` sorts JSON keys and asks for the subject of
+the work. In two runs per variant across nine fictional examples, the
+candidate repeated its prompt and topic-and-evidence response for each input.
+In two examples it returned `入力` and `スレッドID照合` consistently, where
+the baseline varied. Some titles remained generic. The production helper
+also returned the expected response schema on one fictional input and the
+existing `invalid_request` response on malformed input.
 
 A separate MyGo v0.9.2 copy based on `8becdf7` compared opaque, regular Glass and
 clear Glass over a fictional app-owned backdrop, with unchanged list structure.
@@ -1277,6 +1300,18 @@ This isolates the oversized-line case. A follow-up single-session trial with
 the revised reader still returned `unavailable` with no rows. The process
 disposed of its reader and closed the inactive window. The framing subtype
 and a successful live projection remain open.
+
+Two aggregate diagnostics on `10720bc` localized the subsequent empty result.
+The recent reader passed framing. Independently bound operation records were
+present before the last oversized line and absent from the remaining pairing
+segment. Each trial selected one foreground Herdr-backed Claude session and
+released its reader on close.
+
+An inactive AppKit pilot using the reader in `8380560` displayed 119 operation
+starts with partial coverage after one read of a selected foreground Claude
+session in Herdr. The earlier starts carry their recorded times and no inferred
+outcome. Closing the window cleared its rows and released the reader. This
+trial covered one parent transcript.
 
 ### Claude standalone session and subagent trial (2026-11-18)
 

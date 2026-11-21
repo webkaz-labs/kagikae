@@ -456,6 +456,12 @@ is an additional candidate once exact session-to-TTY matching is verified.
 Validate the minimal metadata scope and focus action before enabling either
 route in the native app.
 
+Ghostty 1.4.0 restores the surface UUID and queues focus after checking tree
+membership. Its queued focus does not revalidate the foreground process or
+TTY. The app identifier and UUID therefore leave a replacement window.
+[Surface restoration](https://github.com/ghostty-org/ghostty/blob/v1.4.0/macos/Sources/Ghostty/Surface%20View/SurfaceView_AppKit.swift#L1713-L1751)
+· [Focus invocation](https://github.com/ghostty-org/ghostty/blob/v1.4.0/macos/Sources/Features/Terminal/BaseTerminalController.swift#L292-L304)
+
 ### Native workflow candidates
 
 Follow [Native workflow entry points](../prototypes/quota-desktop/DESIGN.md#native-workflow-entry-points).
@@ -557,9 +563,10 @@ for its own effective launch context, as verified by the standalone trial.
 The saved-work preflight replayed a Claude-generated fixture transcript using
 a supplied root and project component. The bounded suffix recovered a recent
 tool request and response after leading padding exceeded the complete-input
-limit. Coverage remained partial. Verify the launch root and coverage on the
-intended real source before relying on this route for live timelines. Production
-selection and retention checks remain open.
+limit. The [single-session AppKit pilot](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
+verified the launch root and partial coverage for one Herdr parent session.
+Production selection and retention, standalone live coverage and subagent
+display remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 A Luna path needs an identified backend before activation.
 

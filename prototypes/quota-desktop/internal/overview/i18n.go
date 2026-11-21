@@ -318,9 +318,13 @@ var messages = map[string][2]string{
 	"authSnapshot":     {"Saved credential", "保存済み認証"},
 	"authSessionState": {"Running session sign-in: unknown", "実行中のセッションの認証状態は不明"},
 	"authExpiring":     {"Re-login soon", "再ログイン間近"},
-	"compactReLogin":   {"Re-login", "再ログイン"},
 	"reloginBy":        {"Re-login deadline", "再ログイン期限"},
 	"authCheckedAt":    {"Saved credential checked", "保存済み認証の確認時刻"},
+
+	"savedAuthStale":           {"Saved auth stale", "古い保存認証"},
+	"savedAuthExpiring":        {"Saved auth expiring", "保存認証の期限間近"},
+	"savedAuthDeadline":        {"Saved auth deadline", "保存認証の期限"},
+	"savedAuthCompactDeadline": {"Auth expiry", "認証期限"},
 
 	"savedAuthAction":             {"Check expiry", "期限を確認"},
 	"savedAuthHelp":               {"Reads the saved accounts listing on this device and shows only this account’s result. Running sessions are outside the check.", "端末内の保存済みアカウント一覧を読み、このアカウントの結果だけを表示します。実行中のセッションは確認対象外です。"},

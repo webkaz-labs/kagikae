@@ -734,11 +734,11 @@ func TestForecastSyntheticViews(t *testing.T) {
 					t.Fatal("reached account accessibility invented ETA or lost reset", limit.Description)
 				}
 
-				compactDeadline := a.text("compactReLogin") + "\n" + snapshot.Accounts[0].ReloginBy.Local().Format("01/02")
-				if !tt.HasText(compactDeadline) || !strings.Contains(account.Description, a.text("authExpiring")) {
+				compactDeadline := a.text("savedAuthCompactDeadline") + "\n" + snapshot.Accounts[0].ReloginBy.Local().Format("01/02")
+				if !tt.HasText(compactDeadline) || !strings.Contains(account.Description, a.text("savedAuthExpiring")) {
 					t.Fatal("compact deadline or recorded expiry classification missing")
 				}
-				if !tt.HasText(a.text("authStale")) || tt.HasText(a.text("authUnknown")) {
+				if !tt.HasText(a.text("savedAuthStale")) || !strings.Contains(limit.Description, a.text("savedAuthStale")) || tt.HasText(a.text("authUnknown")) {
 					t.Fatal("saved credential warnings should highlight recorded expiry")
 				}
 				writeTestPNG(t, os.Getenv("KAE_FORECAST_SYNTHETIC_RENDERS"), name, tt.Image())

@@ -309,6 +309,37 @@ func (a *App) providerRow(c *ui.Context, tool string, switchable bool) {
 	})
 }
 
+func (a *App) quotaAuthLabel(row Account) (label, description string) {
+	state, deadline := row.Credential, row.ReloginBy
+	if !a.live {
+		fixture := a.fixture.auth[row.key()]
+		state, deadline = fixture.state, fixture.by
+	}
+	switch state {
+	case "stale":
+		label = a.text("savedAuthStale")
+	case "expiring":
+		label = a.text("savedAuthExpiring")
+	default:
+		if a.live {
+			return "", a.credentialDescription(row)
+		}
+		label = a.authBadge(row)
+		return label, label
+	}
+	fields := []string{label}
+	if !deadline.IsZero() {
+		fields = append(fields, a.text("savedAuthDeadline")+": "+deadline.Local().Format("2006-01-02 15:04:05 -07:00"))
+		if state == "expiring" {
+			label = a.text("savedAuthCompactDeadline") + "\n" + deadline.Local().Format("01/02")
+		}
+	}
+	if checked := a.credentialCheckedLabel(row); checked != "" {
+		fields = append(fields, checked)
+	}
+	return label, strings.Join(append(fields, a.text("authSessionState")), " · ")
+}
+
 func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	t := c.Theme()
 	rowKey := row.key()
@@ -335,12 +366,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 		}
 	}
 	label += " · " + a.summary(row, now)
-	authDescription := ""
-	if a.live {
-		authDescription = a.credentialDescription(row)
+	badge, authDescription := a.quotaAuthLabel(row)
+	if authDescription != "" {
 		details = append(details, authDescription)
-	} else if badge := a.authBadge(row); badge != "" {
-		details = append(details, badge)
 	}
 	hasForecast := false
 	old := a.readingStale(row, now)
@@ -385,15 +413,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 						}
 						ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
 					})
-					if badge := a.authBadge(row); badge != "" && (!a.live || row.Credential != "") {
-						label := badge
-						if a.live && row.Credential == "expiring" && !row.ReloginBy.IsZero() {
-							label = a.text("compactReLogin") + "\n" + row.ReloginBy.In(time.Local).Format("01/02")
-						}
-						badgeText := ui.Text(c, label).FillWidth().FontSize(t.Rem(.65)).TextColor(t.Warning)
-						if a.live {
-							badgeText.Tooltip(authDescription)
-						}
+					if badge != "" {
+						ui.Text(c, badge).FillWidth().FontSize(t.Rem(.65)).TextColor(t.Warning).Tooltip(authDescription)
 					}
 					if marked {
 						label := ui.Text(c, selectionLabel).FillWidth().FontSize(t.Rem(.7))
@@ -419,7 +440,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 					key := reloginGuidePrefix + rowKey
 					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
 					actionButton(c.Key(key), "key", label, false).Size(34, 30).Center().Radius(15).
-						Description(authDescription).FocusBind(&a.focusTarget, key).OnClick(func() { a.openReloginGuide(rowKey) })
+						Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).OnClick(func() { a.openReloginGuide(rowKey) })
 				}
 			})
 		}

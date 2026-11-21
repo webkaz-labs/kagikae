@@ -232,13 +232,13 @@ func TestSavedCredentialDeadlinePresentation(t *testing.T) {
 					a.Manage = func() { t.Fatal("render invoked management") }
 					tt := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: 1.5}})
 					for i, day := range []string{"11/18", "11/19"} {
-						if !tt.HasText(a.text("compactReLogin") + "\n" + day) {
+						if !tt.HasText(a.text("savedAuthCompactDeadline") + "\n" + day) {
 							t.Fatalf("recorded deadline absent: %s", day)
 						}
 						node := accountDisclosure(t, tt, a.Accounts[i].Tool+" / "+a.Accounts[i].Name)
 						t.Logf("ROW index=%d bounds=%+v visible=%t", i, node.Bounds, node.Bounds.Y+node.Bounds.H <= 500)
-						if !strings.Contains(node.Description, a.reloginDeadlineLabel(a.Accounts[i])) ||
-							!strings.Contains(node.Description, a.text("authExpiring")) || !strings.Contains(node.Description, a.credentialCheckedLabel(a.Accounts[i])) {
+						if !strings.Contains(node.Description, a.Accounts[i].ReloginBy.Local().Format("2006-01-02 15:04:05 -07:00")) ||
+							!strings.Contains(node.Description, a.text("savedAuthExpiring")) || !strings.Contains(node.Description, a.credentialCheckedLabel(a.Accounts[i])) {
 							t.Fatal("deadline inaccessible", node)
 						}
 					}

@@ -683,14 +683,14 @@ func TestQuotaSnapshotSavedCredentialText(t *testing.T) {
 	}{
 		{"English", false, []string{
 			"  claude/main: quota unavailable; snapshot auth: 3 day(s) left",
-			"  claude/side: request failed; snapshot auth: re-login now",
+			"  claude/side: request failed; snapshot auth: stale",
 			"  claude/alt: authentication rejected during fetch (401); snapshot auth: -",
 			"  claude/beta: credentials changed; forecast restarted; authentication rejected during fetch (401); snapshot auth: 3 day(s) left",
 			"  codex/main: saved reading; no new observation; snapshot auth: -",
 		}},
 		{"Japanese", true, []string{
 			"  claude/main: 利用枠を確認できません; スナップショットの認証: 残り 3 日",
-			"  claude/side: 取得できませんでした; スナップショットの認証: 今すぐ再ログイン",
+			"  claude/side: 取得できませんでした; スナップショットの認証: 古い",
 			"  claude/alt: 取得時に認証を拒否（401）; スナップショットの認証: -",
 			"  claude/beta: 認証情報の変更により予測を再開; 取得時に認証を拒否（401）; スナップショットの認証: 残り 3 日",
 			"  codex/main: 保存済みの値; スナップショットの認証: -",

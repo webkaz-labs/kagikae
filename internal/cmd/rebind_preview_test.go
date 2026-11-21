@@ -236,7 +236,7 @@ GH_TOKEN = ""
 					if err := json.Unmarshal([]byte(out), &fields); err != nil ||
 						!slices.Equal(slices.Sorted(maps.Keys(fields)), []string{
 							"account", "after_accounts", "after_profile", "before_account", "before_profile",
-							"companion_env", "directory", "dry_run", "mode", "ok", "schema_version", "tool",
+							"companion_env", "directory", "dry_run", "mode", "ok", "review_digest", "schema_version", "tool",
 						}) {
 						t.Fatalf("unexpected JSON report fields: %s", out)
 					}

@@ -118,6 +118,10 @@ func registerPinFlags(fs *flag.FlagSet, shared, isolated, tree, noLink *bool) {
 		"do not leave ./.config/<tool> links to this directory's stores (and remove the ones kae made here)")
 }
 
+func registerPinReviewFlag(fs *flag.FlagSet, digest *string) {
+	fs.StringVar(digest, "expect-plan", "", "apply one directory re-bind using a review digest from its preview")
+}
+
 func registerRunFlags(fs *flag.FlagSet, shared, isolated, envMode *bool, profile *string) {
 	registerScopeFlags(fs, shared, isolated)
 	fs.BoolVar(envMode, "env", false, "inject the env-profile vars only (no home redirect, no lock)")
@@ -183,9 +187,12 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 	"ls":        {extra: func(fs *flag.FlagSet) { registerLsFlags(fs, new(lsFlags)) }},
 	"open":      {extra: func(fs *flag.FlagSet) { registerNavigateFlags(fs, new(lsFlags)) }},
 	"cd":        {extra: func(fs *flag.FlagSet) { registerNavigateFlags(fs, new(lsFlags)) }},
-	"pin":       {dryRun: true, extra: func(fs *flag.FlagSet) { registerPinFlags(fs, new(bool), new(bool), new(bool), new(bool)) }},
-	"unpin":     {extra: func(fs *flag.FlagSet) { registerUnpinFlags(fs, new(bool)) }},
-	"run":       {extra: func(fs *flag.FlagSet) { registerRunFlags(fs, new(bool), new(bool), new(bool), new(string)) }},
+	"pin": {dryRun: true, extra: func(fs *flag.FlagSet) {
+		registerPinFlags(fs, new(bool), new(bool), new(bool), new(bool))
+		registerPinReviewFlag(fs, new(string))
+	}},
+	"unpin": {extra: func(fs *flag.FlagSet) { registerUnpinFlags(fs, new(bool)) }},
+	"run":   {extra: func(fs *flag.FlagSet) { registerRunFlags(fs, new(bool), new(bool), new(bool), new(string)) }},
 	"mise": {extra: func(fs *flag.FlagSet) {
 		registerMiseInitFlags(fs, new(string), new(string), new(bool), new(bool))
 	}},

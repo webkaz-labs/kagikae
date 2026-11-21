@@ -82,4 +82,6 @@ var jaFlags = map[string]string{
 	"release or local_build":                               "release または local_build",
 	"required release version":                             "必須のリリースバージョン",
 	"additional project directory to inspect (repeatable)": "追加で調べるプロジェクトのディレクトリ（複数指定可）",
+
+	"apply one directory re-bind using a review digest from its preview": "変更予定を確認した値を使い、ディレクトリの 1 つのツールを固定し直す",
 }

@@ -352,6 +352,13 @@ const (
 	ResidentOutcomeQuitFailed     = "quit_failed"
 )
 
+// Outcomes of a guarded directory re-bind (docs/CLI.md § kae pin).
+const (
+	RebindOutcomeRefused       = "refused"
+	RebindOutcomeApplied       = "applied"
+	RebindOutcomeIndeterminate = "indeterminate"
+)
+
 // Backup reasons, the `reason` field of a backup's metadata and of every
 // `kae backup list --json` row. They are a JSON contract vocabulary, so they live
 // here rather than as literals at the five createBackup call sites — where they

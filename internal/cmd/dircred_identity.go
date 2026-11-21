@@ -465,6 +465,11 @@ func (app *App) snapshotCredential(ctx context.Context, be secret.Backend, tool,
 	if err != nil {
 		return account.Account{}, nil, "", err
 	}
+	if guarded, _ := ctx.Value(rebindCaptureCheckKey{}).(bool); guarded {
+		if err := validateRebindCapture(acc, tool, accountName); err != nil {
+			return account.Account{}, nil, "", err
+		}
+	}
 	data, found, err := be.Get(ctx, metaArt.SecretRef)
 	if err != nil {
 		return account.Account{}, nil, "", l10n.Errorf("read snapshot credential: %w", err)
@@ -474,6 +479,18 @@ func (app *App) snapshotCredential(ctx context.Context, be secret.Backend, tool,
 			"snapshot payload %s is missing; %s", metaArt.SecretRef, verifiedCaptureRemedy(tool, accountName))
 	}
 	return acc, data, metaArt.Kind, nil
+}
+
+// rebindCaptureCheckKey asks snapshotCredential to validate the metadata it
+// actually loaded before any backend read. Payloads stay live so the existing
+// harvest can still save and choose a newer copy under the same derived ref.
+type rebindCaptureCheckKey struct{}
+
+func validateRebindCapture(acc account.Account, tool, accountName string) error {
+	if acc.Tool != tool || acc.Name != accountName || validateAccountSecretRefs(acc, tool, accountName) != nil {
+		return errf(constants.ExitUnsafeRefused, "invalid directory binding metadata")
+	}
+	return nil
 }
 
 func (app *App) snapshotCredentialMetadata(tool, accountName, artName string) (account.Account, account.Artifact, error) {

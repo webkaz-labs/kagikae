@@ -30,6 +30,7 @@ kae use [-s|-i] <tool> <account>     # switch one tool now, global
 kae pin [-s|-i|-t] [<profile>]       # bind this directory (alias: kae p; default shared)
 kae pin <tool> <account>             # re-bind one tool in this directory (keeps its mode)
 kae pin --dry-run <tool> <account>   # preview that re-bind (add --json for the report)
+kae pin --json --expect-plan <digest> <tool> <account>  # apply a reviewed re-bind
 kae pin [...] --no-link              # leave no ./.config/<tool> store links here
                                      # (and remove the ones kae made)
 kae unpin [--purge]                  # delete the kae-owned mise fragment
@@ -1397,6 +1398,24 @@ backend or taking a pin lock. It writes nothing. A successful preview is
 advisory. Credential availability, write permissions and concurrent changes can
 still affect a later re-bind. The profile form, mode flags and `--no-link`
 are rejected in preview mode with exit `64`.
+
+To apply a reviewed re-bind, pass its `review_digest` as
+`kae pin --json --expect-plan <digest> <tool> <account>` from the same working
+directory. The account, mode, and reviewed effects must still match. Guarded
+Apply rejects `--dry-run`, the profile form, mode flags and `--no-link`.
+The CLI checks the plan before acquiring the existing pin lock and checks again
+under the lock before writing the pin record, stores or credentials. It
+checks that the target tool's current home is the one its mode uses and
+validates the complete proposed fragment before the first mutation. It can
+create internal lock files while acquiring the lock, including when a change
+between the first and second check causes refusal. A refusal leaves the project
+binding and credential data unchanged.
+
+The lock serializes other cooperating operations for the same pin ID.
+Other directories, global config/account operations and upstream refreshes do
+not share that lock. Apply uses the rechecked profile and companion plan for
+this invocation. A preview reserves neither a binding nor a credential.
+
 
 A per-directory credential kae **cannot read or date** is the one case where the two
 commands differ on more than which stores they look at. A bind's sweep keeps it — it may be
@@ -2933,7 +2952,8 @@ form prints (the place's `root` with `--root`), and `place` is the row, whose
   "before_profile": "main",
   "after_profile": "side",
   "after_accounts": {"claude": "side", "codex": "main"},
-  "companion_env": ["GH_TOKEN", "GIT_CONFIG_GLOBAL"]
+  "companion_env": ["GH_TOKEN", "GIT_CONFIG_GLOBAL"],
+  "review_digest": "28565095d7f4c1a0bcf13529ab2a2748ccb09f4ac7cbe85665dc15ded6020b28"
 }
 ```
 
@@ -2944,6 +2964,40 @@ bindings after the proposed change. An empty profile means the account set is
 ad hoc. `companion_env` lists the environment variable names the resulting
 profile would set and is `[]` when none apply. The report contains no
 credential references or companion values.
+
+`review_digest` is a hexadecimal consistency check for this reviewed request,
+directory, binding and applicable configuration. It does not include credential
+payloads and does not grant authorization. Carry it unchanged from the preview
+into guarded Apply. A stale digest is refused with `unsafe_refused` (exit `10`).
+
+### `kae pin --json --expect-plan <digest> <tool> <account>`
+
+```json
+{
+  "schema_version": 1,
+  "ok": true,
+  "outcome": "applied",
+  "directory": "/Users/you/code/main-app",
+  "tool": "claude",
+  "account": "side",
+  "mode": "isolated",
+  "binding": {
+    "profile": "side",
+    "mode": "isolated",
+    "accounts": {"claude": "side", "codex": "main"}
+  }
+}
+```
+
+`applied` is returned after the CLI reads back the validated fragment and the
+target's expected home and credential exports. It does not verify live login or successful link and Git exclude
+maintenance. Those retain the existing stderr warnings. `refused` means the
+guard stopped before the project binding or credentials could change. An error
+after the mutation phase starts gives `indeterminate`; some changes may already
+have occurred. Both failures set `ok: false`, include `error_code` and a message,
+and omit `binding`. Requested scope is included once established. If the
+result is indeterminate, missing or unreadable, refresh `kae ls pin --json`
+for the exact directory before deciding whether any retry is needed.
 
 ### `kae ls --pins --json`
 

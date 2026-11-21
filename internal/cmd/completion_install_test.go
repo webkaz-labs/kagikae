@@ -495,7 +495,7 @@ func TestFlagSpecWiring(t *testing.T) {
 		"use":        {"shared", "isolated", "quiet", "profile", "dry-run"},
 		"u":          {"isolated", "profile", "dry-run"},
 		"run":        {"env", "shared", "profile"},
-		"pin":        {"shared", "isolated", "dry-run"},
+		"pin":        {"shared", "isolated", "dry-run", "expect-plan"},
 		"p":          {"dry-run"},
 		"unpin":      {"purge"},
 		"mise":       {"mode", "auto", "write", "profile"},

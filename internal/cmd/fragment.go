@@ -370,6 +370,8 @@ type fragmentInfo struct {
 	// env entry disagreed would otherwise be read as bound to a store no process
 	// ever sees.
 	CredDirs map[string]string
+	// HomeDirs contains literal exports verified by guarded re-bind parsing.
+	HomeDirs map[string]string
 }
 
 // readDirFragment reads and parses the kae-owned fragment in the current
@@ -455,6 +457,14 @@ func rebindFragment(tool, account, dir, credDir, profile string, companionLines,
 	if err != nil {
 		return err
 	}
+	updated, err := renderRebindFragment(string(data), tool, account, dir, credDir, profile, companionLines, redactions)
+	if err != nil {
+		return err
+	}
+	return patch.WriteFileAtomic(fragmentRelPath, []byte(updated), 0o644)
+}
+
+func renderRebindFragment(content, tool, account, dir, credDir, profile string, companionLines, redactions []string) (string, error) {
 	envVar, credVar := isolationEnvVar(tool), credentialEnvVar(tool)
 	// Whether this fragment already carries the credential line decides between
 	// rewriting it and adding one. A directory bound before the split has none, and
@@ -466,7 +476,7 @@ func rebindFragment(tool, account, dir, credDir, profile string, companionLines,
 	for _, v := range companion.EnvVars() {
 		companionVars[v] = true
 	}
-	src := strings.Split(string(data), "\n")
+	src := strings.Split(content, "\n")
 	out := make([]string, 0, len(src)+len(companionLines)+1)
 	for _, line := range src {
 		switch {
@@ -509,9 +519,9 @@ func rebindFragment(tool, account, dir, credDir, profile string, companionLines,
 	}
 	rebuilt, err := applyCompanionSection(out, companionLines, redactions)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return patch.WriteFileAtomic(fragmentRelPath, []byte(strings.Join(rebuilt, "\n")), 0o644)
+	return strings.Join(rebuilt, "\n"), nil
 }
 
 // isCompanionEnvLine reports whether a fragment [env] line sets one of the

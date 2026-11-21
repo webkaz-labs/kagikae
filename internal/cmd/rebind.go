@@ -2,10 +2,13 @@ package cmd
 
 import (
 	"context"
+	"crypto/sha256"
+	"os"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
@@ -41,10 +44,17 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 		return finish(opts, err)
 	}
 	defer pinLock.Release()
+	return finish(opts, app.applyRebind(ctx, tool, accountName, absDir, info, noLink, nil))
+}
+
+// applyRebind requires the caller to hold the directory's exclusive pin lock.
+func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir string, info fragmentInfo,
+	noLink bool, reviewed *rebindPlan,
+) error {
 	pinID := paths.PinID(absDir)
 	be, err := app.secretBackend()
 	if err != nil {
-		return finish(opts, err)
+		return err
 	}
 	// The harvest reads a per-directory store twice in one command — the pin-level pass
 	// classifies it, then the materializer's chokepoint reads it again before writing —
@@ -57,9 +67,14 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 	ctx = keychain.WithReadCache(secret.WithReadCache(ctx))
 	be = secret.Cached(be)
 
-	profile, err := app.rebindProfile(info, tool, accountName)
-	if err != nil {
-		return finish(opts, err)
+	var profile string
+	if reviewed != nil {
+		profile = reviewed.Report.AfterProfile
+	} else {
+		profile, err = app.rebindProfile(info, tool, accountName)
+		if err != nil {
+			return err
+		}
 	}
 
 	// The mode is validated before anything is written, including the harvest below: a
@@ -67,8 +82,8 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 	// account snapshot rewritten behind it.
 	mode, known := bindModeFor(info.Mode)
 	if !known {
-		return finish(opts, errf(constants.ExitError,
-			"fragment %s has an unrecognized mode %q", fragmentRelPath, info.Mode))
+		return errf(constants.ExitError,
+			"fragment %s has an unrecognized mode %q", fragmentRelPath, info.Mode)
 	}
 	// Before anything writes a store: a per-account binding moves to a store keyed
 	// by the new account, and an account-agnostic one stays in one store whose
@@ -103,7 +118,7 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 	// reason behind it. Every preparer writes the credential too, and is idempotent.
 	boundDir, err := mode.prepare(app, ctx, be, tool, accountName, pinID, staleLabel)
 	if err != nil {
-		return finish(opts, mode.rebindFailure(tool, accountName, err))
+		return mode.rebindFailure(tool, accountName, err)
 	}
 	// The fragment's config line moves only where the store is keyed by the account; an
 	// account-agnostic store is the same directory before and after.
@@ -111,20 +126,39 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 	if mode.configMovesWithAccount() {
 		envDir = boundDir
 	}
-	// Companions are profile-scoped, so re-bind them to the recomputed profile:
-	// a profile match re-applies its bindings (regenerating the git-config file),
-	// while an ad-hoc set (profile == "") yields no entries and clears them.
-	companionEntries, redactions, prepareCompanions, err := app.companionPlan(profile)
-	if err != nil {
-		return finish(opts, err)
+	// A guarded call writes the same bytes it rendered and validated before
+	// starting persistent work. Keep the existing read/transform path for pin.
+	if reviewed != nil {
+		if boundDir != reviewed.TargetHome || credDir != reviewed.TargetCredential {
+			return errf(constants.ExitUnsafeRefused, "invalid directory binding metadata")
+		}
+		if err := reviewed.PrepareCompanions(); err != nil {
+			return err
+		}
+		current, err := os.ReadFile(fragmentRelPath)
+		if err != nil {
+			return err
+		}
+		if sha256.Sum256(current) != reviewed.BeforeDigest {
+			return errf(constants.ExitUnsafeRefused, "invalid directory binding metadata")
+		}
+		if err := patch.WriteFileAtomic(fragmentRelPath, []byte(reviewed.Fragment), 0o644); err != nil {
+			return err
+		}
+	} else {
+		companionEntries, redactions, prepareCompanions, err := app.companionPlan(profile)
+		if err != nil {
+			return err
+		}
+		if err := prepareCompanions(); err != nil {
+			return err
+		}
+		companionLines := companionFragmentLines(companionEntries)
+		if err := rebindFragment(tool, accountName, envDir, credDir, profile, companionLines, redactions); err != nil {
+			return l10n.Errorf("update %s: %w", fragmentRelPath, err)
+		}
 	}
-	if err := prepareCompanions(); err != nil {
-		return finish(opts, err)
-	}
-	companionLines := companionFragmentLines(companionEntries)
-	if err := rebindFragment(tool, accountName, envDir, credDir, profile, companionLines, redactions); err != nil {
-		return finish(opts, l10n.Errorf("update %s: %w", fragmentRelPath, err))
-	}
+
 	// In isolated mode the store is keyed by account, so the previous account's dir
 	// is now unreachable and its keychain item would keep that credential with
 	// nothing pointing at it. Scoped to this tool: a sibling tool's store is still
@@ -132,7 +166,10 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 	// `info` is the binding this re-bind replaced, which is what names the account a
 	// shared store's credential belongs to (storeAccount) — read before
 	// rebindFragment rewrote it.
-	reportPruned(app.pruneDirCredentials(ctx, be, pinID, tool, map[string]bool{boundDir: true}, info, false))
+	pruned := app.pruneDirCredentials(ctx, be, pinID, tool, map[string]bool{boundDir: true}, info, false)
+	if reviewed == nil {
+		reportPruned(pruned)
+	}
 	// Only this tool's link moves, matching what the re-bind moved — except under
 	// --no-link, which is a statement about the directory rather than about one
 	// tool, so it retracts every link kae left here.
@@ -151,9 +188,14 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 		}
 	}
 	linked, removed := app.syncStoreLinks(tools, want)
-	reportf("Re-bound %s to account %s (%s; sessions/settings unchanged)", tool, accountName, info.Mode)
-	app.reportStoreLinks(linked, removed, ensureGitExcluded(ctx, linked...))
-	return constants.ExitOK
+	if reviewed == nil {
+		reportf("Re-bound %s to account %s (%s; sessions/settings unchanged)", tool, accountName, info.Mode)
+	}
+	excludedVia := ensureGitExcluded(ctx, linked...)
+	if reviewed == nil {
+		app.reportStoreLinks(linked, removed, excludedVia)
+	}
+	return nil
 }
 
 func (app *App) rebindTarget(tool, accountName string, readBinding func() (fragmentInfo, bool, error)) (string, fragmentInfo, error) {

@@ -1,0 +1,128 @@
+package cmd
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"flag"
+	"maps"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/paths"
+)
+
+type rebindOutcome string
+
+type rebindApplyReport struct {
+	SchemaVersion int           `json:"schema_version"`
+	OK            bool          `json:"ok"`
+	Outcome       rebindOutcome `json:"outcome"`
+	Directory     string        `json:"directory,omitempty"`
+	Tool          string        `json:"tool,omitempty"`
+	Account       string        `json:"account,omitempty"`
+	Mode          string        `json:"mode,omitempty"`
+	ErrorCode     string        `json:"error_code,omitempty"`
+	Message       string        `json:"message,omitempty"`
+	Binding       *rebindResult `json:"binding,omitempty"`
+}
+
+type rebindResult struct {
+	Profile  string            `json:"profile"`
+	Mode     string            `json:"mode"`
+	Accounts map[string]string `json:"accounts"`
+}
+
+func guardedPin(ctx context.Context, opts commonOpts, parsed *flag.FlagSet, positionals []string, expected string) int {
+	if opts.Format != formatJSON {
+		return finish(opts, errf(constants.ExitUsage,
+			"usage: %s", toolName+" pin --json --expect-plan <digest> <tool> <account>"))
+	}
+	incompatible := false
+	parsed.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "dry-run", "no-link", "shared", "s", "isolated", "i", "tree", "t":
+			incompatible = true
+		}
+	})
+	if incompatible || len(positionals) != 2 {
+		return refuseRebind(rebindApplyReport{}, constants.ExitUsage,
+			"guarded re-bind requires --json --expect-plan and one tool and account, without preview or layout flags")
+	}
+	return runGuardedRebind(ctx, func() *App { return newApp(opts.ConfigPath) }, positionals[0], positionals[1], expected)
+}
+
+func runGuardedRebind(ctx context.Context, load func() *App, tool, accountName, expected string) int {
+	if len(expected) != 2*sha256.Size {
+		return refuseRebind(rebindApplyReport{}, constants.ExitUsage, "invalid re-bind review digest")
+	}
+	if _, err := hex.DecodeString(expected); err != nil {
+		return refuseRebind(rebindApplyReport{}, constants.ExitUsage, "invalid re-bind review digest")
+	}
+
+	// A stale or misdirected preview should not even create a lock file in
+	// the common case. Only a second check under the existing lock is authoritative.
+	app := load()
+	precheck, err := app.planRebind(tool, accountName)
+	if err != nil {
+		return refuseRebind(rebindApplyReport{}, exitOf(err), "could not confirm the reviewed directory re-bind")
+	}
+	plan := precheck.Report
+	reply := rebindApplyReport{Directory: plan.Directory, Tool: plan.Tool, Account: plan.Account, Mode: plan.Mode}
+	if plan.ReviewDigest != expected {
+		return refuseRebind(reply, constants.ExitUnsafeRefused, "directory re-bind plan changed; preview again")
+	}
+
+	pinLock, err := app.acquirePinLock(plan.Directory)
+	if err != nil {
+		return refuseRebind(reply, exitOf(err), "could not lock the reviewed directory")
+	}
+	defer pinLock.Release()
+
+	lockedApp := load()
+	reviewed, err := lockedApp.planRebind(tool, accountName)
+	if err != nil || reviewed.Report.ReviewDigest != expected ||
+		reviewed.Report.Directory != plan.Directory || lockedApp.Paths.LocksDir() != app.Paths.LocksDir() {
+		return refuseRebind(reply, constants.ExitUnsafeRefused, "directory re-bind plan changed; preview again")
+	}
+	// From here, even an error can follow a persistent write.
+	if err := lockedApp.recordPinnedDir(paths.PinID(plan.Directory), plan.Directory); err != nil {
+		return uncertainRebind(reply, exitOf(err))
+	}
+	ctx = context.WithValue(ctx, rebindCaptureCheckKey{}, true)
+	if err := lockedApp.applyRebind(ctx, plan.Tool, plan.Account, plan.Directory, reviewed.Previous, false, &reviewed); err != nil {
+		return uncertainRebind(reply, exitOf(err))
+	}
+	binding, exists, err := readFragmentWith(plan.Directory, func(content string) (fragmentInfo, error) {
+		if content != reviewed.Fragment {
+			return fragmentInfo{}, errf(constants.ExitUnsafeRefused, "invalid directory binding metadata")
+		}
+		return parseRebindPreviewBinding(content)
+	})
+	if err != nil || !exists || binding.Mode != plan.Mode || binding.Profile != plan.AfterProfile ||
+		!maps.Equal(binding.Accounts, plan.AfterAccounts) ||
+		binding.HomeDirs[plan.Tool] != reviewed.TargetHome || binding.CredDirs[plan.Tool] != reviewed.TargetCredential {
+		return uncertainRebind(reply, constants.ExitError)
+	}
+	reply.SchemaVersion, reply.OK, reply.Outcome = constants.SchemaVersion, true, constants.RebindOutcomeApplied
+	reply.Binding = &rebindResult{Mode: binding.Mode, Profile: binding.Profile, Accounts: binding.Accounts}
+	return encodeJSON(reply)
+}
+
+func refuseRebind(report rebindApplyReport, exit int, message string) int {
+	report.Outcome = constants.RebindOutcomeRefused
+	return finishRebindApply(report, exit, message)
+}
+
+func uncertainRebind(report rebindApplyReport, exit int) int {
+	report.Outcome = constants.RebindOutcomeIndeterminate
+	return finishRebindApply(report, exit, "directory re-bind may have made changes; read the binding before retrying")
+}
+
+func finishRebindApply(report rebindApplyReport, exit int, message string) int {
+	report.SchemaVersion = constants.SchemaVersion
+	report.ErrorCode, report.Message = constants.ErrorCode(exit), message
+	if encodeJSON(report) != constants.ExitOK {
+		return constants.ExitError
+	}
+	return exit
+}

@@ -31,11 +31,13 @@ const pinSynopsis = "pin [-s|-i|-t] [<profile>] | " + toolName + " pin [--dry-ru
 // Re-running pin refreshes links and the credential copy. kae unpin removes the
 // block.
 func CmdPin(ctx context.Context, args []string) int {
-	flags, positionals := splitArgs(args)
+	flags, positionals := splitArgs(args, "expect-plan")
 	var shared, isolated, tree, noLink bool
+	var reviewDigest string
 	var parsed *flag.FlagSet
 	opts, ok := parseCommon("pin", flags, true, func(fs *flag.FlagSet) {
 		registerPinFlags(fs, &shared, &isolated, &tree, &noLink)
+		registerPinReviewFlag(fs, &reviewDigest)
 		parsed = fs
 	})
 	if !ok {
@@ -43,6 +45,15 @@ func CmdPin(ctx context.Context, args []string) int {
 	}
 	if parsed.NArg() != 0 {
 		return finish(opts, errf(constants.ExitUsage, "usage: %s", toolName+" "+pinSynopsis))
+	}
+	reviewGiven := false
+	parsed.Visit(func(f *flag.Flag) {
+		if f.Name == "expect-plan" {
+			reviewGiven = true
+		}
+	})
+	if reviewGiven {
+		return guardedPin(ctx, opts, parsed, positionals, reviewDigest)
 	}
 	if opts.DryRun {
 		return previewPin(opts, parsed, positionals)

@@ -416,6 +416,15 @@ creating history. This verifies the installed client-to-bridge-to-watch path
 with disposable inputs. The callback did not establish the owner or time of
 each quota measurement, and no real subscription was used.
 
+A disposable Native replay on `190a35b` connected the ordinary local-only
+collector to that CLI. It opened a Japanese overview with the first Claude
+record and refreshed via the running watch after installing a second record
+from the same fixture. The five-hour window changed from 25% to 100% and the
+weekly window stayed at 40%. The reached window alone appeared in Quota Outlook
+with an accessible reset countdown and date. Choosing it opened the matching
+account period and focused the return action. The watch exited without writing
+forecast history. The replay used the MyGo tester and a network-denied CLI.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

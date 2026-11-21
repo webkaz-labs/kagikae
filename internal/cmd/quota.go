@@ -260,13 +260,17 @@ func printQuotaSnapshot(report quotaSnapshot) {
 	fmt.Println(report.ObservedAt.Format(time.RFC3339))
 	for _, row := range report.Accounts {
 		state := quotaStateText(row.State)
-		if row.State == constants.QuotaUnavailable && row.Usage != nil && len(row.Usage.Windows) > 0 {
+		var retainedReading string
+		if (row.State == constants.QuotaUnavailable || row.State == constants.QuotaRequestFailed) && row.Usage != nil && len(row.Usage.Windows) > 0 {
 			switch row.Usage.Source {
 			case constants.UsageSourceLocal:
-				state = l10n.Sprintf("local usage reading")
+				retainedReading = l10n.Sprintf("local usage reading")
 			case constants.UsageSourceCache:
-				state = quotaStateText(constants.QuotaCacheReplay)
+				retainedReading = quotaStateText(constants.QuotaCacheReplay)
 			}
+		}
+		if row.State == constants.QuotaUnavailable && retainedReading != "" {
+			state = retainedReading
 		}
 		if row.RequestAuthentication == constants.QuotaRequestAuthRejected {
 			rejection := l10n.Sprintf("saved credential rejected (may be old or revoked)")
@@ -275,6 +279,9 @@ func printQuotaSnapshot(report quotaSnapshot) {
 			} else {
 				state += "; " + rejection
 			}
+		}
+		if row.State == constants.QuotaRequestFailed && retainedReading != "" {
+			state += "; " + retainedReading
 		}
 		fmt.Printf("  %s/%s: %s; %s\n", row.Tool, row.Account, state,
 			l10n.Sprintf("snapshot auth: %s", credentialCell(row.Credential, row.ReloginBy, report.ObservedAt)))

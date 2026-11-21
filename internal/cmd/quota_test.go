@@ -725,6 +725,7 @@ func TestQuotaSnapshotHeadingIdentifiesRetainedReading(t *testing.T) {
 			Tool: constants.ToolClaude, Account: "alt", State: constants.QuotaRequestFailed,
 			RequestAuthentication: constants.QuotaRequestAuthRejected, Usage: local,
 		},
+		{Tool: constants.ToolClaude, Account: "beta", State: constants.QuotaRequestFailed, Usage: cached},
 	}}
 	for _, tc := range []struct {
 		lang    string
@@ -733,12 +734,14 @@ func TestQuotaSnapshotHeadingIdentifiesRetainedReading(t *testing.T) {
 		{"English", []string{
 			"claude/main: local usage reading; snapshot auth: -",
 			"claude/side: saved reading; no new observation; snapshot auth: -",
-			"claude/alt: saved credential rejected (may be old or revoked); snapshot auth: -",
+			"claude/alt: saved credential rejected (may be old or revoked); local usage reading; snapshot auth: -",
+			"claude/beta: request failed; saved reading; no new observation; snapshot auth: -",
 		}},
 		{"Japanese", []string{
 			"claude/main: 端末内の利用枠の記録; スナップショットの認証: -",
 			"claude/side: 保存済みの値; スナップショットの認証: -",
-			"claude/alt: 保存済みの認証情報が拒否されました（古くなったか無効になった可能性があります）; スナップショットの認証: -",
+			"claude/alt: 保存済みの認証情報が拒否されました（古くなったか無効になった可能性があります）; 端末内の利用枠の記録; スナップショットの認証: -",
+			"claude/beta: 取得できませんでした; 保存済みの値; スナップショットの認証: -",
 		}},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {

@@ -603,6 +603,20 @@ at the same reset with distinct ordinals. The original rollout stayed
 byte-for-byte unchanged through the second process exit. This trial compared
 snapshots of the fixture files. Writer-level tracing remains open.
 
+The Codex 0.169.0 release source opens an already-plain rollout in append
+mode on ordinary resume. It can append a missing final newline before the
+next response, so a newly complete line alone does not prove a new quota
+observation. [Resume file operations](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/rollout/src/recorder.rs#L1996-L2035)
+
+The same release can replace the physical file for a logical rollout.
+Compression removes the plain file and later materialization publishes a new
+one at the plain path. Legacy migration can rename a staged replacement over
+its original path. These source checks leave runtime tracing and event-time
+account and workspace attribution open.
+[Compression](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/rollout/src/compression.rs#L925-L972) ·
+[Materialization](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/rollout/src/compression.rs#L115-L172) ·
+[Migration](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/thread-store/src/local/rollout_migration.rs#L831-L869)
+
 An isolated local-only watch projection then switched its synthetic selection
 with a Codex quota row already observed in the shared home. The same-workspace
 fixture kept the original row after selection alone. An unrelated append moved

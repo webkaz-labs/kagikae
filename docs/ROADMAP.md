@@ -224,6 +224,9 @@ across same-connection resume and restart of both ordinary and reverted
 history. Keep rollout identity in any continuity comparison, including when
 the usage and reset match. Verify the writer's operations before treating
 snapshot agreement as an append-only guarantee.
+Test that continuity checks recognize the physical file replacement paths in the
+[Codex 0.169.0 source check](ACCEPTANCE.md#codex-quota-rollout-evidence).
+Keep physical file generations distinct even when the logical rollout ID matches.
 The [watch display contract](CLI.md#kae-quota-semantics) retains an observed
 Codex record's previous assignment across unrelated appends in a running
 watch. The [private-pipe trial](ACCEPTANCE.md#codex-quota-rollout-evidence)

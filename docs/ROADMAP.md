@@ -493,8 +493,12 @@ The [packaged index fixture](ACCEPTANCE.md#codex-quota-rollout-evidence)
 selects the exact working generation from a fictional WAL with the writer
 stopped or in a separate open process. A committed change between acquisitions
 clears the old view and a deliberate reopen acquires the new generation.
-Before using this selector with the current caller's store, verify changes
-within a packaged acquisition and establish the packaged read boundary.
+An instrumented acquisition with the signed helper also discarded its result
+when a commit changed the index version between its two queries. The packaged
+helper's checked read boundary covers the declared roots and named index
+files. The bounded standalone native view returned a partial projection from
+the current caller's real store. Verify the management route and event-kind
+coverage separately before extending the activity integration.
 
 #### Approval — current Codex saved-event trial (2026-11-17)
 

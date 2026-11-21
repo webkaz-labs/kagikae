@@ -910,8 +910,10 @@ reopen the view after a change. The ordinary development build uses the original
 bounded filename lookup.
 
 索引を使う試行版は、上のコマンドで署名付きのアプリにまとめます。対象の
-Codexセッションからアプリ内の実行ファイルを直接起動してください。索引の
-ファイルや同梱ヘルパーを確認できない場合は、記録を取得できません。
+Codexセッションからアプリ内の実行ファイルを直接起動してください。ホームと
+保存先はシンボリックリンクを含まない正規の絶対パスを使い、DB・WAL・共有メモリ
+ファイルは自分が所有し、読み取れる必要があります。索引ファイルや同梱ヘルパーを
+確認できない場合は、記録を取得できません。
 取得元が変わった場合は、画面を閉じてから開き直します。
 
 The resident entry uses the existing app and event loop. Opening it again focuses

@@ -797,6 +797,36 @@ inputs. The corrected query in `d8905ba` returned no path for either and still
 resolved the exact text ID. The signed inactive AppKit probe also passed with
 the corrected helper and with that helper withheld.
 
+In a signed controller fixture using the corrected helper, the idle writer
+control kept both samples unchanged and returned the two projected rows.
+The mutation case committed to a different fictional thread before the
+second sample on the same SQLite connection. The selected path remained
+unchanged and `data_version` advanced. The controller returned `source_changed`
+with no records or working location and reaped the helper. The scratch fixture
+synchronized only the second request through the production launcher seam.
+
+The exact signed `d8905ba` helper ran under the production index sandbox
+profile against a fictional WAL with the writer open. Policy queries on the
+running child allowed content access to the named DB, WAL, SHM and helper.
+They denied content access to the rollout and off-list sentinel files in the
+store, declared home and temporary tree, and denied writing the DB or creating
+a sidecar. The default system read control remained allowed. Two ordinary
+queries found the same exact locator and the child exited cleanly. Hashes,
+file identities, modes, sizes and timestamps of the checked files matched
+before and after the run. This check queried the child profile and exercised
+the normal read-only SQL. It did not trace every file open by the app or SQLite.
+
+On 2026-11-21, an instrumented signed build from `8d27430` used the inherited
+current caller and its default store in the Japanese native records window.
+An earlier fictional preflight detected activation during regular MyGo
+startup. The accessory build first passed the same fictional check, then
+reported partial coverage and 140 records for the current caller. The window
+was visible and inactive when the result was observed and closed on completion.
+The trial recorded only outcome, coverage, count and window lifecycle flags.
+It exercised the standalone records window without inspecting raw content,
+taking screenshots or invoking the topic model. Native management-route
+navigation and the coverage of individual event kinds remain separate checks.
+
 The Codex 0.169.0 release source opens an already-plain rollout in append
 mode on ordinary resume. It can append a missing final newline before the
 next response, so a newly complete line alone does not prove a new quota

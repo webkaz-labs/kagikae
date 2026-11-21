@@ -75,7 +75,11 @@ func runOverviewSocketHelper(args string) int {
 	case "use -s --json --no-restart codex side":
 		mode := os.Getenv("KAE_INERT_OLD_APPLY")
 		if mode == "nested forges" || mode == "reject then connect" {
-			if err := exec.Command(os.Args[0], "old-descendant").Run(); err != nil {
+			child := exec.Command(os.Args[0], "old-descendant")
+			// Let the direct fixture peer connect within the socket deadline under -race.
+			options := strings.TrimSpace(os.Getenv("GORACE") + " atexit_sleep_ms=0")
+			child.Env = append(child.Environ(), "GORACE="+options)
+			if err := child.Run(); err != nil {
 				return 16
 			}
 		}

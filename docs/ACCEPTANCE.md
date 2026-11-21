@@ -690,6 +690,15 @@ mixed-window regression: an expired five-hour record remains independently
 available when the next projection keeps only a weekly window. Retained records
 do not restore current capacity or forecasts.
 
+On 2026-11-22, the signed `2628532` synthetic overview fixture exposed the
+next-estimate shortcut as an AppKit button. In Japanese and English, its
+accessible title included the ETA, window and account. The accessible help
+identified the jump and the estimate's same-pace condition. The fixture stayed
+inactive and closed after inspection. The trusted external client returned an
+application object in place of the window for both this fixture and the
+previously successful signed Pin control. VoiceOver speech and navigation remain
+open.
+
 The native app and CLI built from `a323c1d` were then launched for real-data
 menu-bar use. Agent Desktop could not request quit because its Accessibility
 permission was absent. A public AppKit normal-quit request, after matching the

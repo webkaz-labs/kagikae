@@ -1292,6 +1292,22 @@ the loopback provider appeared in the timeline. The fixture sent only operation
 kinds and their generated ordinals. Model selection, keyboard access and
 discarding a cancelled result were checked with MyGo's in-process UI tester.
 
+A follow-up ran the same Go and MyGo fixture with a fabricated ChatGPT
+credential and an isolated HTTPS loopback provider. Without rewriting JSON-RPC
+responses, the installed app-server recognized the ChatGPT credential, listed
+`gpt-6-luna` and returned the work name to the Japanese UI. The model endpoint
+received one request with the expected fixture account and workspace, operation
+kinds and generated ordinals, and no file-path or ambient-instruction canaries.
+The unmodified API-key control stopped before inference.
+
+When the provider returned `401`, one UI action and one `turn/start` produced
+two model requests and one OAuth refresh request. The fixture rejected the
+refresh, the auth file stayed byte-identical and the UI showed generation
+failure. `account/read` used `refreshToken: false` in both cases. An isolated
+config and a read-only account probe alone therefore leave the managed
+client's inference-time retries and OAuth recovery active.
+[Codex 0.171.0 authorization recovery](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/login/src/auth/manager.rs#L1916-L1927)
+
 The launch-isolation control on Codex 0.171.0 seeded a temporary Codex
 `config.toml` with a fictional developer instruction. The instruction reached
 the loopback request even though `thread/start` reported empty

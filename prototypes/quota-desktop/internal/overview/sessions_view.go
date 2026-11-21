@@ -307,9 +307,10 @@ func (a *App) herdrSessionsView(c *ui.Context) {
 	if result == nil {
 		return
 	}
-	a.sessionObservedView(c, result.ObservedAt, a.sessionStale)
+	stale := a.herdrStatusStale(result)
+	a.sessionObservedView(c, result.ObservedAt, stale)
 	for _, row := range result.Sessions {
-		a.sessionRowView(c, herdrSession(row, result.ObservedAt, a.sessionStale), "")
+		a.sessionRowView(c, herdrSession(row, result.ObservedAt, stale), "")
 	}
 }
 

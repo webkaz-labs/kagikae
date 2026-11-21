@@ -279,6 +279,11 @@ func (a *App) managementHeading() string {
 }
 
 func (a *App) ManagementView(c *ui.Context) {
+	if a.managementSection == managementTool && a.sessionSource == sessionSourceHerdr && !a.sessionStale && !c.WindowHidden() {
+		if remaining := a.herdrSessions.statusFreshnessRemaining(a.Now()); remaining > 0 {
+			c.After(remaining)
+		}
+	}
 	if a.claudeTimelineSelection != nil && a.managementIsCLI() {
 		a.closeClaudeTimeline()
 		a.managementFocusTarget = "managementTool"

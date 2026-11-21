@@ -619,7 +619,10 @@ Changing source invalidates pending reads and clears the previous source's rows.
 Failed refresh retention is limited to the same source and launching context.
 Herdr rows show their supplied session reference, Herdr-reported status, directory
 and observation time; they never become managed thread IDs or Codex approval
-flags. Authentication stays unknown. This is manual observation, not automatic
+flags. After one minute, mark the status as an older observation in the list,
+details and open activity header. The redraw uses retained data and preserves
+the independently checked saved-activity binding.
+Authentication stays unknown. This is manual observation, not automatic
 monitoring or evidence that an account switch reached the running session.
 
 ## Activity timeline and summaries

@@ -123,6 +123,51 @@ func TestHerdrSessionActivityKeepsDistinctReportedLocations(t *testing.T) {
 	}
 }
 
+func TestHerdrStatusAgesWhileTimelineRemainsOpen(t *testing.T) {
+	a, updates := herdrActivityApp(t)
+	opens, closes := 0, 0
+	a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+		opens++
+		return func(context.Context) currentactivity.Result { return currentFixture() }, func() { closes++ }
+	}, a.Publish)
+	initial := a.herdrSessions.ObservedAt.Add(40 * time.Second)
+	var tt *ui.Tester
+	var start time.Time
+	a.Now = func() time.Time {
+		if tt == nil {
+			return initial
+		}
+		return initial.Add(tt.Now().Sub(start))
+	}
+	tt = ui.NewTester(a.ManagementView, 560, 650)
+	start = tt.Now()
+	for _, label := range []string{"side-project / main", "Open saved activity"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	staleLabel := a.text("sessionsStale")
+	tt.Advance(19 * time.Second)
+	if opens != 1 || tt.HasText(staleLabel) {
+		t.Fatal("Herdr observation expired before its deadline", tt.Texts())
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText(staleLabel) || !tt.HasText("Herdr-reported status: working") || a.sessionActivity == nil || closes != 0 {
+		t.Fatal("Herdr observation did not age independently of the open saved activity", tt.Texts())
+	}
+	for _, label := range []string{"Open saved activity", "side-project / main"} {
+		tt.Key(0, ui.KeyEscape)
+		if !tt.HasText(staleLabel) || !tt.Focused(label) {
+			t.Fatal("return lost the Herdr age or the originating control", label, tt.Texts())
+		}
+	}
+	if opens != 1 || closes != 1 {
+		t.Fatal("Herdr expiry or navigation reopened the saved activity source")
+	}
+}
+
 func checkHerdrUnavailableActivity(t *testing.T, reason, notice string) {
 	t.Helper()
 	a, updates := herdrActivityApp(t)

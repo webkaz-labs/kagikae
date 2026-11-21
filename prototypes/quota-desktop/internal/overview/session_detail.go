@@ -59,7 +59,7 @@ func (a *App) observedSessionByID(id sessionIdentity) (observedSession, bool) {
 	if a.sessionSource == sessionSourceHerdr && a.herdrSessions != nil && id.herdrRef != (herdrSessionReference{}) {
 		for _, row := range a.herdrSessions.Sessions {
 			if row.SessionRef == id.herdrRef {
-				return herdrSession(row, a.herdrSessions.ObservedAt, a.sessionStale), true
+				return herdrSession(row, a.herdrSessions.ObservedAt, a.herdrStatusStale(a.herdrSessions)), true
 			}
 		}
 	}

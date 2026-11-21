@@ -43,6 +43,17 @@ func (r herdrSessionReport) validEnvelope() bool {
 	return r.Schema == 1 && r.Tool == "codex" && r.Source == sessionSourceHerdr && r.Scope == "current_caller_pane" && r.ActualAuth == "unknown" && !r.ObservedAt.IsZero() && r.Truncated != nil && !*r.Truncated && r.Sessions != nil
 }
 
+func (r *herdrSessionReport) statusFreshnessRemaining(now time.Time) time.Duration {
+	if r == nil || len(r.Sessions) == 0 {
+		return 0
+	}
+	return sessionFreshnessRemaining(r.ObservedAt, now)
+}
+
+func (a *App) herdrStatusStale(r *herdrSessionReport) bool {
+	return a.sessionStale || len(r.Sessions) > 0 && r.statusFreshnessRemaining(a.Now()) == 0
+}
+
 func (r *Reader) herdrSessions(ctx context.Context, expectedID string) (herdrSessionReport, error) {
 	if !safeName.MatchString(expectedID) {
 		return herdrSessionReport{}, errRead

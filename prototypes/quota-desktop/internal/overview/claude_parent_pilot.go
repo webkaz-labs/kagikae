@@ -43,6 +43,7 @@ type claudeParentRecord struct {
 type claudeParentRead struct {
 	mu               sync.Mutex
 	cancel           context.CancelFunc
+	done             chan struct{}
 	pending          claudeParentData
 	loading          bool
 	rows             []claudeParentRecord
@@ -77,28 +78,31 @@ func (a *App) openClaudeParent(binding *claudeParentBinding) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	run := &claudeParentRead{loading: true, cancel: cancel}
+	run := &claudeParentRead{loading: true, cancel: cancel, done: make(chan struct{})}
 	a.claudeParentRead, a.claudeParentWorker = run, run
 	a.managementFocusTarget = "claude-parent-close"
 	publish := a.Publish
 	read := binding.read
 	allowChild := !a.claudeChildAttempted
 	go func() {
-		defer publish(func() {
-			if a.claudeParentWorker != run {
-				return
-			}
-			a.claudeParentWorker = nil
-			run.mu.Lock()
-			defer run.mu.Unlock()
-			if ctx.Err() != nil || a.claudeParentRead != run {
-				return
-			}
-			run.rows, run.children, run.loading = run.pending.rows, run.pending.children, false
-			run.childSection = run.children != nil
-			run.pending = claudeParentData{}
-			cancel()
-		})
+		defer func() {
+			close(run.done)
+			publish(func() {
+				if a.claudeParentWorker != run {
+					return
+				}
+				a.claudeParentWorker = nil
+				run.mu.Lock()
+				defer run.mu.Unlock()
+				if ctx.Err() != nil || a.claudeParentRead != run {
+					return
+				}
+				run.rows, run.children, run.loading = run.pending.rows, run.pending.children, false
+				run.childSection = run.children != nil
+				run.pending = claudeParentData{}
+				cancel()
+			})
+		}()
 		if ctx.Err() != nil {
 			return
 		}

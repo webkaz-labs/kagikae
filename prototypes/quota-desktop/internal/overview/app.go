@@ -185,6 +185,10 @@ func (a *App) Close() {
 	}
 	a.CloseOverview()
 	a.CloseManagement()
+	if parent := a.claudeParentWorker; parent != nil {
+		<-parent.done
+		a.claudeParentWorker = nil
+	}
 	if child := a.claudeChildWorker; child != nil {
 		<-child.done
 		a.claudeChildWorker = nil

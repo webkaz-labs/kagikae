@@ -128,6 +128,57 @@ func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 	}
 }
 
+func TestClaudeParentPilotAppCloseDrainsBeforePublication(t *testing.T) {
+	a, _ := newClaudeParentPilotTestApp(t)
+	started := make(chan struct{})
+	canceled := make(chan struct{})
+	releaseRead := make(chan struct{})
+	releasePublish := make(chan struct{})
+	finishRead := sync.OnceFunc(func() { close(releaseRead) })
+	finishPublish := sync.OnceFunc(func() { close(releasePublish) })
+	t.Cleanup(finishRead)
+	t.Cleanup(finishPublish)
+	a.claudeParentBinding.read = func(ctx context.Context, _ bool) claudeParentData {
+		close(started)
+		<-ctx.Done()
+		close(canceled)
+		<-releaseRead
+		return claudeParentData{}
+	}
+	published := make(chan func(), 1)
+	a.Publish = func(fn func()) {
+		published <- fn
+		<-releasePublish
+	}
+	a.claudeParentRowOpen = true
+	a.openClaudeParent(a.claudeParentBinding)
+	waitSignal(t, started, "selected parent read")
+	closed := make(chan struct{})
+	go func() {
+		a.Close()
+		close(closed)
+	}()
+	defer func() {
+		finishRead()
+		finishPublish()
+		waitSignal(t, closed, "release the closing app")
+	}()
+	waitSignal(t, canceled, "canceled parent read")
+	select {
+	case <-closed:
+		t.Fatal("app closed before its parent read exited")
+	case <-time.After(50 * time.Millisecond):
+	}
+	finishRead()
+	deliver := receiveUpdate(t, published)
+	waitSignal(t, closed, "app close before the blocked publisher")
+	finishPublish()
+	deliver()
+	if a.claudeParentRead != nil || a.claudeParentWorker != nil {
+		t.Fatal("app close retained parent activity or its worker")
+	}
+}
+
 func newClaudeParentPilotTestApp(t *testing.T) (*App, time.Time) {
 	t.Helper()
 	sel := claudeactivity.FileSelection{ConfigRoot: "/fixture/config", ProjectComponent: "fictional", SessionID: "20000000-0000-4000-8000-000000000001", LaunchCWD: "/fixture/project"}

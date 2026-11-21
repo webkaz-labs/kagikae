@@ -253,6 +253,16 @@ cleared the plan. Both project trees, configuration and account stores retained
 their content, file modes, modification times and symlink targets. The windows
 closed on exit. This check uses simulated keys and covers the preview path.
 
+An English fixture on `3c0b0ee` delivered keys to an inactive AppKit window.
+Tab entered the overview toolbar, Right reached Bindings & locations, and
+Return opened Project. The probe completed the Tab and Shift-Tab cycles before
+and after the account picker and Space-triggered preview. Focus reached Apply
+after review. Return on Back restored the originating toolbar control, and
+Return reopened Project from that control. The actual CLI received one dry run
+in the selected synthetic project. Both windows closed, the process exited
+normally, and the fixture retained its files. The probe used local window events
+and focus observers. Physical keyboard and VoiceOver remain separate checks.
+
 ### Project Pin Apply with synthetic bindings (2026-11-21)
 
 The `e5770f0` Project view was exercised in English and Japanese AppKit
@@ -713,12 +723,13 @@ A combined fixture ran that Native projection with macOS SQLite under
 write-denying confinement. It selected the replacement path committed only in
 the WAL and rejected a different path committed before its second lookup.
 A missing row, WAL or shared-memory sidecar produced unavailable with no
-events. The reader left the fixture files unchanged. When the writer restored
-the first path before the second lookup, both lookups agreed and the reader
-still published. In a separate synthetic SQLite check, `PRAGMA data_version`
-on one read-only connection detected the intervening commits. An unrelated
-commit also changed the value. Production connection ownership and the cost
-of conservatively rejecting concurrent commits remain open.
+events. The reader left the fixture files unchanged. Two path samples missed
+a change that restored the first path before the second lookup. A confined
+helper kept one read-only SQLite connection for both samples and compared
+`PRAGMA data_version` as well as the path. That rejected both the intervening
+change-and-return and an unrelated commit. A change after the final sample
+still allowed publication. Production connection ownership and the cost of
+rejecting unrelated writes remain open.
 
 The Codex 0.169.0 release source opens an already-plain rollout in append
 mode on ordinary resume. It can append a missing final newline before the

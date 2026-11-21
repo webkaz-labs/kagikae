@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/bundlehelper"
 )
 
 type testIndexProtocol struct {
@@ -114,14 +115,16 @@ func TestBundledIndexNeverFallsBack(t *testing.T) {
 
 func TestBundledIndexHelperSizeCap(t *testing.T) {
 	_, helper, _, _ := selectedIndexFixture(t)
-	if _, err := verifyIndexHelper(context.Background(), helper, bundledIndexHelperSHA256); err != nil {
+	if _, err := bundlehelper.Verify(context.Background(), helper, bundledIndexHelperSHA256); err != nil {
 		t.Fatal("valid pinned helper rejected", err)
 	}
-	if err := os.Truncate(helper, indexMaxHelper+1); err != nil {
+	oversized := make([]byte, (16<<20)+1)
+	if err := os.WriteFile(helper, oversized, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	_, err := verifyIndexHelper(context.Background(), helper, bundledIndexHelperSHA256)
-	if err == nil || err.Error() != "index helper not an owned executable within bounds" {
+	pin := fmt.Sprintf("%x", sha256.Sum256(oversized))
+	_, err := bundlehelper.Verify(context.Background(), helper, pin)
+	if !errors.Is(err, bundlehelper.ErrUnsafeExecutable) {
 		t.Fatal("oversized file was not rejected before hashing", err)
 	}
 }

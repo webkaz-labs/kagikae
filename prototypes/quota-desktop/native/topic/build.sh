@@ -30,5 +30,5 @@ fi
 source_dir="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 mkdir -p -- "$1/module-cache"
 xcrun --sdk macosx swiftc -parse-as-library -module-cache-path "$1/module-cache" \
-  -target "$architecture-apple-macos26.0" "$source_dir/TopicHelper.swift" \
+  -target "$architecture-apple-macos13.0" "$source_dir/TopicHelper.swift" \
   -o "$1/kagikae-topic-helper"

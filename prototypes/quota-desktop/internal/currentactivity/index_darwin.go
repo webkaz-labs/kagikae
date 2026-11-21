@@ -3,7 +3,6 @@ package currentactivity
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/bundlehelper"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/ownedfile"
 )
 
@@ -31,7 +31,7 @@ type indexAcquisition struct {
 	reader indexProtocol
 	index  *bundledIndex
 	config Config
-	helper verifiedIndexHelper
+	helper bundlehelper.Verified
 	first  indexSample
 }
 
@@ -47,22 +47,7 @@ func cleanIndexPath(path string) bool {
 }
 
 func bundledHelperPath() (string, error) {
-	executable, err := os.Executable()
-	if err != nil || !cleanIndexPath(executable) {
-		return "", errors.New("index helper unavailable")
-	}
-	// The executable can be launched through a system alias such as /tmp.
-	// Resolve its bundle directory, then still open the helper without symlinks.
-	macOS, err := filepath.EvalSymlinks(filepath.Dir(executable))
-	if err != nil || !cleanIndexPath(macOS) {
-		return "", errors.New("index helper unavailable")
-	}
-	contents := filepath.Dir(macOS)
-	if filepath.Base(macOS) != "MacOS" || filepath.Base(contents) != "Contents" ||
-		!strings.HasSuffix(filepath.Base(filepath.Dir(contents)), ".app") {
-		return "", errors.New("index helper unavailable")
-	}
-	return filepath.Join(contents, "Helpers", "codex-index-reader"), nil
+	return bundlehelper.Resolve("codex-index-reader", cleanIndexPath)
 }
 
 func (i *bundledIndex) verifyFiles(store string) error {
@@ -101,11 +86,14 @@ func (i *bundledIndex) open(ctx context.Context, config Config) (*indexAcquisiti
 	if err != nil {
 		return nil, err
 	}
-	helper, err := verifyIndexHelper(ctx, path, bundledIndexHelperSHA256)
+	if !cleanIndexPath(path) {
+		return nil, bundlehelper.ErrUnsafeExecutable
+	}
+	helper, err := bundlehelper.Verify(ctx, path, bundledIndexHelperSHA256)
 	if err != nil {
 		return nil, err
 	}
-	reader, err := i.start(ctx, config, i.home, helper.path)
+	reader, err := i.start(ctx, config, i.home, path)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +105,7 @@ func (a *indexAcquisition) verify() error {
 	if err := a.index.verifyFiles(a.config.Store); err != nil {
 		return err
 	}
-	return a.helper.verify()
+	return a.helper.Recheck()
 }
 
 func (a *indexAcquisition) sample(ctx context.Context) (indexSample, error) {

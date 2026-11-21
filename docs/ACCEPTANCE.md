@@ -950,12 +950,19 @@ Apple helpers returned the same topics and evidence IDs. Both locations returned
 packaging and a direct model invocation, with no live timeline, native UI wiring
 or alternate backend in this trial.
 
-A signed window trial based on `a21f514` used the bundled helper from the
-fictional activity view. The native accessibility action produced a task label
-and the existing failed-action and end-not-observed states remained visible.
-With a missing helper, a digest-mismatched helper or a missing explicit helper
-path, the UI showed the unavailable label and the timeline remained usable.
-The probe closed its inactive window after returning to the timeline.
+An instrumented signed copy based on `a21f514` used the bundled helper from
+the fictional activity view. The in-process native accessibility action
+produced a task label and retained the failed-action and end-not-observed
+states. With a missing helper, a digest-mismatched helper or a missing explicit
+helper path, the UI showed the unavailable label and the timeline remained
+usable. The copy used accessory activation policy and closed its inactive
+window after returning to the timeline. The stock build was verified separately
+for bundle signatures and embedded helper digests.
+
+An arm64 Swift build with SDK 27.2 and deployment target 13.0 had a weak
+Foundation Models dependency in its Mach-O load commands. On the current macOS
+host it returned a topic for one fictional request. The compatibility fallback
+has not been exercised on an older installed macOS.
 
 A separate MyGo v0.9.2 copy based on `8becdf7` compared opaque, regular Glass and
 clear Glass over a fictional app-owned backdrop, with unchanged list structure.

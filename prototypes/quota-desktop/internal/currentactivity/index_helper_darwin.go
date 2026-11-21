@@ -3,8 +3,6 @@ package currentactivity
 import (
 	"bufio"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"os/exec"
@@ -12,14 +10,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/ownedfile"
 )
 
 const (
-	indexMaxPath   = 4096
-	indexMaxLine   = 19 + 1 + indexMaxPath + 1 // signed decimal version, tab, path, newline
-	indexMaxHelper = 16 << 20
+	indexMaxPath = 4096
+	indexMaxLine = 19 + 1 + indexMaxPath + 1 // signed decimal version, tab, path, newline
 )
 
 const indexProfile = `(version 1)
@@ -34,56 +29,6 @@ const indexProfile = `(version 1)
   (subpath (param "HOME")) (subpath (param "STORE")))
 (allow file-read-data (literal (param "HELPER"))
   (literal (param "DB")) (literal (param "WAL")) (literal (param "SHM")))`
-
-type verifiedIndexHelper struct {
-	path  string
-	stamp ownedfile.Stamp
-}
-
-func verifyIndexHelper(ctx context.Context, path, expected string) (verifiedIndexHelper, error) {
-	if len(expected) != sha256.Size*2 || !cleanIndexPath(path) || ctx.Err() != nil {
-		return verifiedIndexHelper{}, errors.New("index helper configuration unavailable")
-	}
-	pin, err := hex.DecodeString(expected)
-	if err != nil || expected != hex.EncodeToString(pin) {
-		return verifiedIndexHelper{}, errors.New("invalid index helper digest")
-	}
-
-	file, before, ok := ownedfile.Open(path, false)
-	if !ok {
-		return verifiedIndexHelper{}, errors.New("index helper unavailable")
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || info.Mode().Perm()&0o100 == 0 || info.Mode().Perm()&0o022 != 0 ||
-		before.Size <= 0 || before.Size > indexMaxHelper {
-		return verifiedIndexHelper{}, errors.New("index helper not an owned executable within bounds")
-	}
-	hash := sha256.New()
-	n, err := io.Copy(hash, io.LimitReader(file, indexMaxHelper+1))
-	if err != nil || n != before.Size || ctx.Err() != nil || expected != hex.EncodeToString(hash.Sum(nil)) {
-		return verifiedIndexHelper{}, errors.New("index helper digest mismatch")
-	}
-	helper := verifiedIndexHelper{path: path, stamp: before}
-	if err := helper.verify(); err != nil {
-		return verifiedIndexHelper{}, err
-	}
-	return helper, nil
-}
-
-func (helper verifiedIndexHelper) verify() error {
-	// Execution still opens a pathname. The stamps verify observed identity,
-	// not a descriptor shared with the operating system's executable loader.
-	file, current, ok := ownedfile.Open(helper.path, false)
-	if !ok {
-		return errors.New("index helper unavailable")
-	}
-	_ = file.Close()
-	if current != helper.stamp {
-		return errors.New("index helper changed")
-	}
-	return nil
-}
 
 type indexSample struct {
 	version uint64

@@ -807,8 +807,9 @@ KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo
 KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo --render /tmp/activity.png
 ```
 
-The signed bundle built with Apple SDK 26 or newer enables the manual AI
-task-label action using its bundled Apple helper. A development build can use
+The [signed bundle build](#current-caller-records-trial) enables the manual AI
+task-label action using its bundled Apple helper with Apple SDK 26 or newer.
+A development build can use
 a separately built helper via `--summary-helper` and an absolute path. The
 helper runs when the user requests a label. Only the selected fictional session's
 bounded operation descriptors are sent; session/actor identities, times, results and agent
@@ -854,7 +855,7 @@ startup and its existing session observers are separate.
 すべての子孫に共通する記録範囲の注記は、見出しに一度だけ表示します。
 個別の結果や警告は各カードで確認できます。
 
-Apple SDK 26 以降で作った署名付きアプリでは、同梱の Apple ヘルパーで手動の
+Apple SDK 26 以降で[署名付きアプリをビルド](#current-caller-records-trial)すると、同梱の Apple ヘルパーで手動の
 「AI 作業名」を利用できます。開発用ビルドでは、別途ビルドしたヘルパーの絶対パスを
 `--summary-helper` で指定できます。ユーザーが作業名を求めたときに生成します。送る内容は選択した
 架空セッションの操作の説明だけで、セッションやアクターの識別子、時刻、実行結果、エージェントの報告は含めません。
@@ -874,17 +875,17 @@ bash native/topic/build.sh /tmp/kagikae-topic-build
 KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo --summary-helper /tmp/kagikae-topic-build/kagikae-topic-helper
 ```
 
-The helper targets macOS 26 or newer. Apple Intelligence and the on-device model
-must be available for generation; unsupported or unavailable systems leave the
-observed timeline usable. The preview sends no network request or cloud fallback.
+Generation requires macOS 26 or newer, Apple Intelligence and an available
+on-device model. On an unsupported system, the action reports unavailability
+and the observed timeline stays usable. The preview sends no network request
+or cloud fallback.
 A helper process uses the system model service, so its own memory is not total
 model memory.
 
 Apple SDK 26 以降では下記の署名付きアプリのビルド手順で同梱ヘルパーを検証します。
 アプリ内の実行ファイルを `--activity-demo` で起動してください。開発用に別途ビルドする
 場合は、導入済みの Apple SDK 26 以降と Swift コンパイラで上記のスクリプトを使います。
-実行対象は macOS 26 以降で、
-生成には Apple Intelligence と端末内モデルが利用可能である必要があります。
+生成には macOS 26 以降で Apple Intelligence と端末内モデルが利用可能である必要があります。
 利用できなくてもタイムラインは参照できます。クラウドへの自動切替は行いません。
 ヘルパー自体のメモリ使用量には、共有されるシステムのモデルサービスは含まれません。
 

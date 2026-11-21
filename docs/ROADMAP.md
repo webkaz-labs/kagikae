@@ -567,6 +567,14 @@ the reset deadline. UI updates and timers can deliver the same value again,
 so statusline invocations do not establish distinct quota observations.
 Codex continues to use local session rollout rate limits.
 
+#### Approval — one-session Claude saved activity pilot (2026-11-21)
+
+> **今決めるならClaudeの1件だけです。** Herdrで稼働を確認できる既存セッションを1件選び、画面から明示的に開いた時だけ親セッションの保存ログ1ファイルを読みます。表示は操作の種類・時刻・記録された結果の最大500件で、画面を閉じる・隠す・最小化する・セッションを切り替えると破棄します。会話、コマンド全文、出力、ファイル名は表示せず、保存やモデル送信も行いません。この範囲で実機試行を進めてよいですか？
+
+> 実機試行を進めて良い。自律的に進めて
+
+The pilot follows the [native source and activity design](../prototypes/quota-desktop/DESIGN.md#session-sources-and-activity-correlation).
+
 ### Current-session event trial
 
 The current owner-hosted task can be observed through its injected owner tools,

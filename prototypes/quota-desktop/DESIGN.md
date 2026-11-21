@@ -692,6 +692,10 @@ The recent projection requires the selected UUID and launch directory on both
 records of a pair, retains their original times, and reports partial coverage.
 Its row IDs use absolute byte positions and content-block indices. These
 fixture readers remain separate from live acquisition.
+The [approved one-session pilot](../../docs/ROADMAP.md#approval--one-session-claude-saved-activity-pilot-2026-11-21)
+uses an isolated macOS prototype. Verify launch-root and project binding
+independently of the transcript before connecting it. Keep the acquisition
+bound to its selected view and reject publication after the view is dismissed.
 Saved tool events retain their own recorded times, and a saved response alone
 does not establish a successful command or a completed task. This correlation
 design adds no automatic fallback, monitoring, or access to another transcript.

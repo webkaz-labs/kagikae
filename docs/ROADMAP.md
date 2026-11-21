@@ -589,11 +589,11 @@ limits remain different measurements, and statusline input does not establish
 account identity. The statusline's documented rate windows provide usage and
 the reset deadline. UI updates and timers can deliver the same value again,
 so statusline invocations do not establish distinct quota observations.
-A built bridge fixture reproduced the same normalized record with a new file
-modification time on each repeated delivery. The modification time shows when
-the bridge wrote the file. It cannot time the provider reading, even with a
-verified launch receipt. Keep this source display-only until the reading can
-be timed at its source and independently attributed to an account and workspace.
+The bridge preserves the modification time of safely matched identical records
+under [CLI.md](CLI.md) § Claude statusline input. The file time is a write time.
+Even with a verified launch receipt, keep this source display-only until the
+reading can be timed at its source and independently attributed to an account
+and workspace.
 Codex continues to use local session rollout rate limits.
 
 #### Approval — one-session Claude saved activity pilot (2026-11-21)

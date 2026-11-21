@@ -562,6 +562,14 @@ still found no generation-tagged samples for either provider. These read-only
 checks establish delivery for the available sources and leave live forecast
 validation open.
 
+The synthetic shared-switch regression for `fb76a2b` reproduced relabeling
+after an identical Claude timer callback on the prior writer. The candidate
+kept the same private record and modification time, preserving the outgoing
+account assignment. Changed windows followed the existing shared-home rule.
+The receiver still reported unknown observation timing. Path fixtures checked
+that the comparison uses the existing write destination even when the input
+includes a symlink and `..` or ends in a slash.
+
 ### Codex quota notification schema preflight
 
 On 2026-11-20, `codex app-server generate-json-schema --out <temporary-directory>`
@@ -730,6 +738,11 @@ helper kept one read-only SQLite connection for both samples and compared
 change-and-return and an unrelated commit. A change after the final sample
 still allowed publication. Production connection ownership and the cost of
 rejecting unrelated writes remain open.
+
+The Native controller fixture cleared the rows, selected detail and working
+location when the verified path or its inode changed. Reopening the session
+created a new source and displayed only the replacement generation. The
+test supplied its own exact locator and used in-memory view interaction.
 
 The Codex 0.169.0 release source opens an already-plain rollout in append
 mode on ordinary resume. It can append a missing final newline before the

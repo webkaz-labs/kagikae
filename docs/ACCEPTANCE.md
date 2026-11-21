@@ -2075,6 +2075,25 @@ produced a permission error while reading that directory. The narrowed
 policy continued to deny file writes, the configuration canary and both
 network probes. Neither check used a real home.
 
+A separate disposable macOS reader observed the two interactive clients
+directly through the owned registry directory. It compared the named PID
+with the running process's UID, executable and kernel start time. It also
+checked file identity and refused symlinks. The observer passed controls
+for registry reads, denied configuration-canary reads, denied writes and
+denied both network probes. Both running entries appeared. In separate
+controls the reader withheld a record claiming a different executable, a
+timestamp from before the named process started, a symlink and a retained
+record for an exited PID. These checks used a disposable registry and
+did not establish a saved-transcript binding.
+
+A signed Japanese fixture received the reduced snapshot through stdin.
+It displayed the work locations, observation time and idle or unknown
+states. No saved-activity action or raw UUID appeared in the accessibility
+tree. The window stayed inactive and unfocused, closed normally and the
+configuration tree remained unchanged. This checks the metadata-only
+route from a confined fixture. Actual root selection and live activation
+remain separate checks.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

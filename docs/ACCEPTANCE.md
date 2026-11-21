@@ -652,6 +652,15 @@ showed its reported working directory and status with authentication unknown.
 The detail caused no second request. The check retained only outcome flags and
 counts, and it did not read saved activity or use the physical desktop.
 
+On 2026-11-22, a signed AppKit fixture on `4311feb` used the inherited caller
+context and the built CLI to read the matching live Herdr pane. After one
+explicit read, the fixture set the display clock relative to that observation
+and requested a redraw. At 59 seconds the Japanese list exposed the reported
+status. At 60 seconds the list and detail exposed that same status with the
+stale marker. The receipt retained the status value, outcome flags and counts.
+The window stayed inactive and closed normally. Automatic visible-panel
+redraw, VoiceOver and the saved-activity route remain separate checks.
+
 A separate inert normal-window launch omitted the caller variables. Its Herdr
 selection showed the missing-context notice; the explicit action returned
 unavailable and the fixture's Herdr command count stayed zero. A delayed fake

@@ -32,7 +32,9 @@ Startup adds a menu-bar/tray icon without opening a window. Click it to open
 the compact 450×500 account panel; on Linux, use its Open menu item. The
 default screen uses synthetic `main`/`side` accounts. It makes no account or
 credential reads. Select an account, filter by tool, use Tab and Enter/Space,
-and choose System, Light, or Dark directly in App settings. Account rows show a separate duration, used
+and choose System, Light, or Dark directly in App settings. When the CLI is
+connected and a normal startup window is open, the app can load saved readings
+while waiting for the first watch result. Account rows show a separate duration, used
 percentage for every window. Windows below 100% have a meter; reached-limit windows
 show a labelled countdown and local reset weekday/time. When space is tight, the
 weekday and time move together to the next line in the same window card.
@@ -461,6 +463,7 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 パネルに架空の`main`/`side`を表示します。Linuxではトレイの「概要を開く」を
 使います。`KAE_LANG=ja go run .`で
 日本語表示になります。アプリ設定でシステム・ライト・ダークを直接選べます。
+CLI に接続して通常ウィンドウで起動した場合、最初の計測結果を待つ間に保存済みの記録を表示できます。
 虫眼鏡または Command+F（Windows・Linux は Ctrl+F）で、選択中のツールのアカウント名を部分一致で検索できます。
 大文字と小文字は区別しません。
 Codexの観測で待機を確認すると、パネルに件数・観測時刻・各行の承認待ちや入力待ちを表示します。

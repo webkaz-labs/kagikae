@@ -278,7 +278,11 @@ available in the default mode.
 An unsupported local stream leaves the saved overview reads available.
 
 The default startup receives the CLI's saved-reading baseline, then complete scheduled snapshots.
-Local-only startup receives the complete local/cache projection. Once a
+Local-only startup receives the complete local/cache projection. If the normal
+startup window is still shown and its first watch result has not arrived after
+a short grace period, it tries the cached-only listing once. The watch stays
+active and its next accepted result takes precedence. An unopened tray has no
+startup fallback timer. Once a
 refresh-capable watch is collecting, opening the overview, returning focus
 with stale or missing usage, and manual refresh reuse that child's read-only
 projection. A retained sample uses its original response and snapshot time for

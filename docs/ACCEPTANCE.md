@@ -1320,6 +1320,13 @@ Claude's `startedAt` was 611 ms later than the kernel start in this run.
 The kernel value supplies an observed process identity to recheck. The
 single observed offset does not establish a tolerance for stale registry rows.
 
+On 2026-11-21, a standalone PTY fixture at `6c4d63c` used the same process
+lookup to match a child to its controlling TTY and reject a second TTY. One
+terminal session stayed open while its child exited and was replaced. The
+lookup rejected the reaped PID, while the new child matched the original TTY.
+The captured process identity check rejected the replacement with a different
+PID. Window activation and reuse of the same PID are separate checks.
+
 ### Native shortcut and notification preflight (2026-11-18)
 
 On candidate `1da9d7d`, a disposable accessory app built with the prototype's

@@ -1940,6 +1940,9 @@ with `--local-only`. A cache replay or stdin refresh may show historical usage
 with its original timestamp. A forecast using the live file requires a scheduled
 response and starts a new series after restarting the watch. The source and
 request boundary are described in [Quota collection](SECURITY.md#quota-collection).
+When a scheduled tick cannot use a saved Codex login, the human report can
+identify an account outside the isolated selection or a file trial that could
+not verify a usable login.
 
 `kae quota watch --include-local-usage [--json]` opts into the listing's bounded
 local/cache display resolver. It emits an initial inventory and saved-reading

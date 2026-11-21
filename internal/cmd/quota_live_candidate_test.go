@@ -28,6 +28,8 @@ func quotaLiveLogin(user, bearerUser, workspace string, expiry time.Time) (data 
 }
 
 func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
+	const outsideTrial = "account outside Codex isolated selection"
+	const unverifiable = "Codex file login could not be verified"
 	const tool = constants.ToolCodex
 	const workspace = "fixture-workspace"
 	const owner = "fixture-person"
@@ -81,6 +83,16 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		}, nil
 	})}
 
+	checkReasons := func(report quotaSnapshot, wantSelectionReason, wantVerificationReason bool) {
+		t.Helper()
+		_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+		if strings.Contains(out, "codex/side: quota unavailable; "+outsideTrial) != wantSelectionReason ||
+			strings.Contains(out, "codex/main: quota unavailable; "+unverifiable) != wantVerificationReason ||
+			strings.Contains(out, outsideTrial) != wantSelectionReason || strings.Contains(out, unverifiable) != wantVerificationReason ||
+			strings.Count(out, outsideTrial) > 1 || strings.Count(out, unverifiable) > 1 {
+			t.Fatalf("unexpected Codex file trial diagnostics: %q", out)
+		}
+	}
 	check := func(report quotaSnapshot, wantMain, requestAuth string) {
 		t.Helper()
 		if len(report.Accounts) != 2 || report.Accounts[0].Account != "main" || report.Accounts[0].State != wantMain ||
@@ -93,18 +105,21 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 			baseline.Accounts[0].State != constants.QuotaUnavailable {
 			t.Fatalf("baseline ran acquisition or treated live availability as known: reads=%d requests=%d row=%+v", reads, requests, baseline.Accounts[0])
 		}
+		checkReasons(baseline, false, false)
 		return nil
 	})
 	if err != nil || reads != 1 || requests != 1 || len(samples) != 1 {
 		t.Fatalf("first sample did not use live fallback exactly once: reads=%d requests=%d samples=%d err=%v", reads, requests, len(samples), err)
 	}
 	check(first, constants.QuotaSampled, "")
+	checkReasons(first, true, false)
 	clock = start.Add(time.Minute)
 	projected, err := app.projectQuotaSnapshot(t.Context(), nil, collector)
 	if err != nil || reads != 1 || requests != 1 {
 		t.Fatalf("stdin projection touched live credentials or provider: reads=%d requests=%d err=%v", reads, requests, err)
 	}
 	check(projected, constants.QuotaCacheReplay, "")
+	checkReasons(projected, false, false)
 	if row := projected.Accounts[0]; row.Usage == nil || row.Usage.Observation == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay ||
 		row.Usage.ObservedAt != start.Format(time.RFC3339Nano) || row.SampledSnapshotAt != "" || len(row.Forecasts) != 0 {
 		t.Fatalf("projection presented earlier usage as newly sampled: %+v", row)
@@ -114,6 +129,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		t.Fatalf("cache replay touched live credentials or added evidence: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
 	check(replay, constants.QuotaCacheReplay, "")
+	checkReasons(replay, true, false)
 	if len(replay.Accounts[0].Forecasts) != 0 {
 		t.Fatal("cache replay presented a live forecast")
 	}
@@ -145,6 +161,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		t.Fatalf("mismatched bearer regressed to request: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
 	check(mismatched, constants.QuotaUnavailable, "")
+	checkReasons(mismatched, true, true)
 
 	clock = start.Add(33 * time.Minute)
 	reopened := newQuotaCollectorWithHistory(app, history.Samples)
@@ -168,12 +185,14 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		t.Fatalf("rotation and auth rejection were not independent: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
 	check(rejected, constants.QuotaCredentialChanged, constants.QuotaRequestAuthRejected)
+	checkReasons(rejected, true, false)
 	clock = start.Add(45 * time.Minute)
 	cooldown, none, err := reopened.tick(t.Context())
 	if err != nil || reads != 6 || requests != 5 || len(none) != 0 {
 		t.Fatalf("cooldown touched live credentials or added evidence: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
 	check(cooldown, constants.QuotaCooldown, "")
+	checkReasons(cooldown, true, false)
 
 	clock = start.Add(55 * time.Minute)
 	live, liveToken = quotaLiveLogin(owner, owner, workspace, clock.Add(time.Minute))
@@ -183,6 +202,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		t.Fatalf("bearer expired during resolution reached the provider: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
 	check(expired, constants.QuotaUnavailable, "")
+	checkReasons(expired, true, true)
 
 	clock = start.Add(58 * time.Minute)
 	live, liveToken = quotaLiveLogin(owner, owner, workspace, start.Add(5*time.Hour))
@@ -212,6 +232,9 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 			t.Fatal(err)
 		}
 		checkRedaction(raw)
+		if strings.Contains(string(raw), outsideTrial) || strings.Contains(string(raw), unverifiable) {
+			t.Fatal("localized diagnostic escaped text output")
+		}
 	}
 	for _, path := range []string{app.quotaHistoryFile(), app.Paths.UsageCacheFile()} {
 		raw, err := os.ReadFile(path)

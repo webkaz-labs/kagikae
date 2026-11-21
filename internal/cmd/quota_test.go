@@ -726,6 +726,8 @@ func TestQuotaSnapshotHeadingIdentifiesRetainedReading(t *testing.T) {
 			RequestAuthentication: constants.QuotaRequestAuthRejected, Usage: local,
 		},
 		{Tool: constants.ToolClaude, Account: "beta", State: constants.QuotaRequestFailed, Usage: cached},
+		{Tool: constants.ToolCodex, Account: "main", State: constants.QuotaUnavailable, Usage: cached, liveFileFailure: quotaLiveFileUnverified},
+		{Tool: constants.ToolCodex, Account: "side", State: constants.QuotaUnavailable, Usage: local, liveFileFailure: quotaLiveFileNotSelected},
 	}}
 	for _, tc := range []struct {
 		lang    string
@@ -736,12 +738,16 @@ func TestQuotaSnapshotHeadingIdentifiesRetainedReading(t *testing.T) {
 			"claude/side: saved reading; no new observation; snapshot auth: -",
 			"claude/alt: authentication rejected during fetch (401); local usage reading; snapshot auth: -",
 			"claude/beta: request failed; saved reading; no new observation; snapshot auth: -",
+			"codex/main: saved reading; no new observation; Codex file login could not be verified; snapshot auth: -",
+			"codex/side: local usage reading; account outside Codex isolated selection; snapshot auth: -",
 		}},
 		{"Japanese", []string{
 			"claude/main: 端末内の利用枠の記録; スナップショットの認証: -",
 			"claude/side: 保存済みの値; スナップショットの認証: -",
 			"claude/alt: 取得時に認証を拒否（401）; 端末内の利用枠の記録; スナップショットの認証: -",
 			"claude/beta: 取得できませんでした; 保存済みの値; スナップショットの認証: -",
+			"codex/main: 保存済みの値; Codex ファイルの認証を確認できず; スナップショットの認証: -",
+			"codex/side: 端末内の利用枠の記録; Codex の独立取得対象外（未選択）; スナップショットの認証: -",
 		}},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {

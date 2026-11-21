@@ -36,7 +36,16 @@ type quotaAccount struct {
 	SampledSnapshotAt     string                `json:"sampled_snapshot_at,omitempty"`
 	Usage                 *usageJSON            `json:"usage,omitempty"`
 	Forecasts             []usagelimit.Forecast `json:"forecasts"`
+
+	liveFileFailure quotaLiveFileFailure
 }
+
+type quotaLiveFileFailure uint8
+
+const (
+	quotaLiveFileNotSelected quotaLiveFileFailure = iota + 1
+	quotaLiveFileUnverified
+)
 
 // quotaRequestScope retains only the request fields needed for continuity.
 // It must never be serialized, hashed, logged, or persisted.
@@ -57,9 +66,10 @@ type quotaSeries struct {
 	windows       map[quotaWindowKey][]usagelimit.Sample
 }
 type quotaProbe struct {
-	prober   adapter.UsageProber
-	saved    *http.Request
-	readLive func() (*http.Request, time.Time)
+	prober          adapter.UsageProber
+	saved           *http.Request
+	readLive        func() (*http.Request, time.Time, bool)
+	liveFileFailure quotaLiveFileFailure
 }
 
 type quotaCollector struct {
@@ -203,6 +213,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		scope := quotaProbeScope(req, acc.Tool)
 		live := scope == (quotaRequestScope{}) && probe.readLive != nil
 		if scope == (quotaRequestScope{}) && !live {
+			row.liveFileFailure = probe.liveFileFailure
 			c.discardQuotaContinuity(key)
 			delete(c.series, key)
 			report.Accounts[i] = row
@@ -248,7 +259,8 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 				continue
 			}
 			var resolvedAt time.Time
-			req, resolvedAt = probe.readLive()
+			var attemptedRead bool
+			req, resolvedAt, attemptedRead = probe.readLive()
 			if err := ctx.Err(); err != nil {
 				return report, nil, err
 			}
@@ -258,6 +270,9 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 				scope = quotaRequestScope{}
 			}
 			if scope == (quotaRequestScope{}) {
+				if row.State == constants.QuotaUnavailable && attemptedRead {
+					row.liveFileFailure = quotaLiveFileUnverified
+				}
 				c.discardQuotaContinuity(key)
 				delete(c.series, key)
 				report.Accounts[i] = row
@@ -600,8 +615,11 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		}
 	}
 	if c.readLiveQuota == nil || acc.Tool != constants.ToolCodex ||
-		st == nil || st.Synced[constants.ToolCodex] != acc.Name || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
+		st == nil || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
 		return quotaProbe{}
+	}
+	if st.Synced[constants.ToolCodex] != acc.Name {
+		return quotaProbe{liveFileFailure: quotaLiveFileNotSelected}
 	}
 	liveProber, ok := ad.(interface {
 		ProbeUsageWithLiveCredential([]byte, func() time.Time, func() ([]byte, bool)) (*http.Request, bool)
@@ -609,8 +627,9 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	if !ok {
 		return quotaProbe{}
 	}
-	return quotaProbe{prober: prober, readLive: func() (*http.Request, time.Time) {
+	return quotaProbe{prober: prober, readLive: func() (*http.Request, time.Time, bool) {
 		var checkedAt time.Time
+		attemptedRead := false
 		req, _ := liveProber.ProbeUsageWithLiveCredential(savedAuth, func() time.Time {
 			checkedAt = c.app.Now()
 			return checkedAt
@@ -618,9 +637,10 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 			if ctx.Err() != nil {
 				return nil, false
 			}
+			attemptedRead = true
 			return c.readLiveQuota(ctx, st, acc)
 		})
-		return req, checkedAt
+		return req, checkedAt, attemptedRead
 	}}
 }
 

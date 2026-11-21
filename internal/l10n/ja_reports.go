@@ -50,6 +50,8 @@ var jaReports = map[string]string{
 	"clock moved backwards":                   "時刻が戻ったため予測できません",
 
 	"authentication rejected during fetch (401)": "取得時に認証を拒否（401）",
+	"account outside Codex isolated selection":   "Codex の独立取得対象外（未選択）",
+	"Codex file login could not be verified":     "Codex ファイルの認証を確認できず",
 
 	// switch.go, useauto.go, usebare.go, capture.go, env.go, text.go (printResultWarnings).
 	"Would switch profile to %s": "プロファイル %s に切り替える予定です",

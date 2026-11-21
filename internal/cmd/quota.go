@@ -283,6 +283,12 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		if row.State == constants.QuotaUnavailable && retainedReading != "" {
 			state = retainedReading
 		}
+		switch row.liveFileFailure {
+		case quotaLiveFileNotSelected:
+			state += "; " + l10n.Sprintf("account outside Codex isolated selection")
+		case quotaLiveFileUnverified:
+			state += "; " + l10n.Sprintf("Codex file login could not be verified")
+		}
 		if row.RequestAuthentication == constants.QuotaRequestAuthRejected {
 			rejection := l10n.Sprintf("authentication rejected during fetch (401)")
 			if row.State == constants.QuotaRequestFailed {

@@ -9,7 +9,10 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 )
 
-const claudeParentOpenKey = "claude-parent-open"
+const (
+	claudeParentRowKey  = "claude-parent-row"
+	claudeParentOpenKey = "claude-parent-open"
+)
 
 type claudeParentBinding struct {
 	row  claudeSessionDisplayRow
@@ -85,7 +88,7 @@ func (a *App) DismissClaudeParent() bool {
 	a.claudeParentRead = nil
 	a.managementFocusTarget = claudeParentOpenKey
 	if a.claudeParentWorker != nil {
-		a.managementFocusTarget = "claude-parent-row"
+		a.managementFocusTarget = claudeParentRowKey
 	}
 	return true
 }
@@ -101,11 +104,10 @@ func (a *App) claudeParentControl(c *ui.Context) {
 	t := c.Theme()
 	binding := a.claudeParentBinding
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
-		const rowKey = "claude-parent-row"
 		title := a.text("claudeParentSelect")
-		ui.ButtonBase(c.Key(rowKey)).Role(ui.RoleDisclosure).Label(title).Expanded(a.claudeParentRowOpen).
+		ui.ButtonBase(c.Key(claudeParentRowKey)).Role(ui.RoleDisclosure).Label(title).Expanded(a.claudeParentRowOpen).
 			FillWidth().Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).
-			FocusBind(&a.managementFocusTarget, rowKey).OnClick(func() {
+			FocusBind(&a.managementFocusTarget, claudeParentRowKey).OnClick(func() {
 			a.claudeParentRowOpen = !a.claudeParentRowOpen
 		}).Children(func() {
 			angle := float32(180)
@@ -136,7 +138,10 @@ func (a *App) claudeParentControl(c *ui.Context) {
 func (a *App) claudeParentObservationView(c *ui.Context, observation claudeSessionDisplayRow) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
-		a.claudeSessionStatusView(c, observation.Status)
+		status := a.claudeSessionStatusView(c, observation.Status)
+		if c.Preferences().HighContrast {
+			status.TextColor(t.Text)
+		}
 		a.claudeObservationProvenance(c, a.text(observation.source), observation.observedAt, observation.stale)
 	})
 }

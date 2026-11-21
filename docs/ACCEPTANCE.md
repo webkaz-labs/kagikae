@@ -403,6 +403,19 @@ different reading, replaying an older callback replaced the windows with a new
 filesystem timestamp. This demonstrates why the file time cannot identify an
 ordered, account-attributable series.
 
+An installed Claude Code 2.1.323 PTY ran the real `kae statusline claude`
+bridge under macOS confinement with a loopback model fixture. Before the first
+response the callback had no quota windows. A fictional API-key launch still
+had no windows after a mock response supplied subscription limit headers.
+With fictional subscription OAuth state, the same response delivered the
+five-hour and seven-day windows to the callback. The bridge wrote their
+normalized percentages and reset times. A separate network-denied
+`kae quota watch --local-only --json` run read that record for the fixture
+account, marked its time basis unknown, and emitted empty forecasts without
+creating history. This verifies the installed client-to-bridge-to-watch path
+with disposable inputs. The callback did not establish the owner or time of
+each quota measurement, and no real subscription was used.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

@@ -203,6 +203,10 @@ by default.
 Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.
+The [confined statusline trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+confirmed the installed client's subscription callback can feed the local watch
+with fictional OAuth state and mock quota responses. Keep those observations
+outside forecast history until their origin can be verified.
 
 Claude's organization analytics report historical usage and cost. An account
 can refill its five-hour or weekly allowance through a courtesy reset while

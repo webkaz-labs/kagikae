@@ -1308,6 +1308,13 @@ config and a read-only account probe alone therefore leave the managed
 client's inference-time retries and OAuth recovery active.
 [Codex 0.171.0 authorization recovery](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/login/src/auth/manager.rs#L1916-L1927)
 
+A separate `401` control put the mock OAuth endpoint on a second loopback port
+and allowed the Codex child to connect only to the model port. The OAuth
+listener received no request and the credential stayed byte-identical. The
+model listener received 12 inference POSTs from one `turn/start` in this run.
+The UI reported generation failure. The allowlist bounds the destination.
+The observed request count rules out a one-request guarantee for this setup.
+
 The launch-isolation control on Codex 0.171.0 seeded a temporary Codex
 `config.toml` with a fictional developer instruction. The instruction reached
 the loopback request even though `thread/start` reported empty

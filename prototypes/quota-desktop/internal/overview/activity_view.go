@@ -280,7 +280,7 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 					if c.Preferences().HighContrast {
 						color = t.Text
 					}
-					ui.Text(c, signal).FontSize(t.Rem(.7)).TextColor(color).AccessHidden(true)
+					ui.Text(c, signal).MinWidth(0).FontSize(t.Rem(.7)).TextColor(color).AccessHidden(true)
 				}
 			})
 		})

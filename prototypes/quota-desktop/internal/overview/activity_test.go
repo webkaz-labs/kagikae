@@ -598,6 +598,20 @@ func TestActivityCompactBoundsAndRenders(t *testing.T) {
 			if !tt.HasText(a.text("Recorded 14:33", "記録 14:33")) {
 				t.Fatal("parent event time missing its record label")
 			}
+			if tc.width == 360 {
+				if err := tt.Click(children); err != nil {
+					t.Fatal(err)
+				}
+				name := strings.Repeat("longbranch", 12)
+				a.projections[1].Session.Name = name
+				tt.Frame()
+				disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children)
+				caption, found := tt.Find(name + "・入力要求")
+				if !ok || disclosure.Description != name+" · 入力要求の記録" || !found || caption.W <= 0 ||
+					caption.X+caption.W > disclosure.Bounds.X+disclosure.Bounds.W || caption.Y+caption.H > disclosure.Bounds.Y+disclosure.Bounds.H {
+					t.Fatalf("long branch name escaped its disclosure or lost its full accessible description: %+v in %+v", caption, disclosure)
+				}
+			}
 		})
 	}
 }
@@ -815,12 +829,36 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 		if err := tt.Click(children); err != nil {
 			t.Fatal(err)
 		}
-		a.projections[2].Rows = append(a.projections[2].Rows, activity.Row{Kind: activity.InputRequest})
+		requestRow := activity.Row{Kind: activity.InputRequest}
+		implementation := a.projections[2].Session
+		a.projections = append(a.projections, activity.Projection{
+			Session: activity.Session{
+				Ref:    activity.SessionRef{Source: "fictional", Kind: "thread", ID: "regression"},
+				Parent: &implementation.Ref,
+				Name:   a.text("Regression review", "回帰確認"),
+			},
+			Rows: []activity.Row{requestRow, requestRow},
+		})
+		a.projections[1].Rows = nil
+		tt.Frame()
+		descendant := a.text("Implementation · Recorded input request", "実装 · 入力要求の記録")
+		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || disclosure.Description != descendant {
+			t.Fatal("parent did not name the branch containing only nested requests", disclosure)
+		}
+		a.projections[1].Rows = projection.Rows
 		tt.Frame()
 		multiple := a.text("Recorded input requests in 2 child branches", "子2件の配下で入力要求を記録")
 		label := a.text("Input requests · 2 branches", "入力要求・子2件")
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || disclosure.Expanded || disclosure.Description != multiple || !tt.HasText(label) {
 			t.Fatal("collapsed group did not distinguish requests across children", disclosure)
+		}
+		if err := tt.Click(children); err != nil {
+			t.Fatal(err)
+		}
+		nested := implementation.Name + " / " + a.text("Subagents (1)", "サブエージェント（1件）")
+		description := a.text("Regression review · Recorded input request", "回帰確認 · 入力要求の記録")
+		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, nested); !ok || disclosure.Expanded || disclosure.Description != description {
+			t.Fatal("nested section did not name its own branch", disclosure)
 		}
 	}
 }

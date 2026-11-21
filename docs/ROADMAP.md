@@ -580,9 +580,8 @@ tool request and response after leading padding exceeded the complete-input
 limit. The [single-session AppKit pilot](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
 verified the launch root and partial coverage for one Herdr parent session.
 The [explicit Management entry](../prototypes/quota-desktop/README.md#selected-claude-parent-pilot)
-has a fictional signed-window check. Verify acquisition through that entry with
-a current, independently bound Herdr observation. Source discovery, standalone
-live coverage and subagent display remain open.
+has a signed-window check for an independently bound live Herdr parent. Source
+discovery, standalone live coverage and subagent display remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 A Luna path needs an identified backend before activation.
 

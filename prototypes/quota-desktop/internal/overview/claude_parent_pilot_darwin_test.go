@@ -1,0 +1,122 @@
+package overview
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
+)
+
+func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
+	for _, end := range []struct {
+		name   string
+		finish func(*App)
+	}{
+		{"hide", func(a *App) { a.HideManagement() }},
+		{"close", func(a *App) { a.CloseManagement() }},
+		{"minimize or app-hide", func(a *App) { a.DismissClaudeParent() }},
+		{"switch tool", func(a *App) { a.setManagementTool("codex") }},
+		{"switch section", func(a *App) { a.setManagementSection(managementProject) }},
+		{"disabled lifecycle", func(a *App) { a.DisableClaudeParentSavedActivity() }},
+	} {
+		t.Run(end.name, func(t *testing.T) {
+			a, at := newClaudeParentPilotTestApp(t)
+			a.claudeParentBinding.read = func() []claudeParentRecord {
+				return []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}
+			}
+			published := make(chan func(), 1)
+			a.Publish = func(fn func()) { published <- fn }
+			view := ui.NewTester(a.ManagementView, 820, 650)
+			for _, name := range []string{"Select observed Claude session", "Open saved activity"} {
+				if err := view.Click(name); err != nil {
+					t.Fatal(err)
+				}
+			}
+			select {
+			case fn := <-published:
+				owner := a.claudeParentRead
+				end.finish(a)
+				fn()
+				view.Frame()
+				if a.claudeParentRead != nil || len(owner.rows) != 0 || len(owner.pending) != 0 || view.HasText(at.Format(time.RFC3339Nano)) {
+					t.Fatal("dismissed activity was published")
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("worker did not reach publication")
+			}
+		})
+	}
+}
+
+func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
+	a, at := newClaudeParentPilotTestApp(t)
+	started := make(chan struct{}, 2)
+	held := make(chan struct{})
+	release := sync.OnceFunc(func() { close(held) })
+	t.Cleanup(release)
+	a.claudeParentBinding.read = func() []claudeParentRecord {
+		started <- struct{}{}
+		<-held
+		return []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}
+	}
+	published := make(chan func(), 2)
+	a.Publish = func(fn func()) { published <- fn }
+	view := ui.NewTester(a.ManagementView, 820, 650)
+	const open = "Open saved activity"
+	if err := view.Click("Select observed Claude session"); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.Click(open); err != nil {
+		t.Fatal(err)
+	}
+	waitSignal(t, started, "first selected read")
+	a.HideManagement()
+	view.Frame()
+	button, ok := view.AccessByRole(ui.RoleButton, open)
+	if !ok || !button.Disabled {
+		t.Fatal("reopen enabled while first read was held")
+	}
+	a.openClaudeParent(a.claudeParentBinding)
+	if a.claudeParentRead != nil {
+		t.Fatal("second read started while first was held")
+	}
+	release()
+	select {
+	case deliver := <-published:
+		deliver()
+	case <-time.After(3 * time.Second):
+		t.Fatal("dismissed reader did not release its slot")
+	}
+	view.Frame()
+	button, ok = view.AccessByRole(ui.RoleButton, open)
+	if !ok || button.Disabled || view.HasText(at.Format(time.RFC3339Nano)) {
+		t.Fatal("drained reader did not re-enable Open, or published stale activity")
+	}
+	if err := view.Click(open); err != nil {
+		t.Fatal(err)
+	}
+	waitSignal(t, started, "new explicit read")
+	select {
+	case deliver := <-published:
+		deliver()
+	case <-time.After(3 * time.Second):
+		t.Fatal("reopened reader did not publish")
+	}
+	view.Frame()
+	if !view.HasText(at.Format(time.RFC3339Nano)) {
+		t.Fatal("reopened activity missing")
+	}
+}
+
+func newClaudeParentPilotTestApp(t *testing.T) (*App, time.Time) {
+	t.Helper()
+	sel := claudeactivity.FileSelection{ConfigRoot: "/fixture/config", ProjectComponent: "fictional", SessionID: "20000000-0000-4000-8000-000000000001", LaunchCWD: "/fixture/project"}
+	at := time.Date(2026, 11, 21, 2, 1, 0, 0, time.UTC)
+	a := NewClaudeParentPilot(false, ClaudeParentObservation{FileSelection: sel, Source: "herdr", Status: "busy", ObservedAt: at}, sel)
+	t.Cleanup(a.Close)
+	return a, at
+}

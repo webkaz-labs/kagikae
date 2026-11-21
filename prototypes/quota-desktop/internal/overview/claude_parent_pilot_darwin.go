@@ -1,0 +1,84 @@
+package overview
+
+import (
+	"time"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
+)
+
+// ClaudeParentObservation is one caller-supplied Herdr observation with a launch scope.
+type ClaudeParentObservation struct {
+	claudeactivity.FileSelection
+	Source     string    `json:"source"`
+	Status     string    `json:"status"`
+	ObservedAt time.Time `json:"observed_at"`
+}
+
+// NewClaudeParentPilot presents one supplied observation in the management Tool view.
+func NewClaudeParentPilot(japanese bool, obs ClaudeParentObservation, selection claudeactivity.FileSelection) *App {
+	a := New(japanese)
+	if !a.setClaudeParentPilot(obs, selection) {
+		return nil
+	}
+	a.setManagementTool("claude")
+	a.setManagementSection(managementTool)
+	a.managementOrigin = "sessions-open"
+	a.managementFocusTarget = "claude-parent-row"
+	return a
+}
+
+func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection claudeactivity.FileSelection) bool {
+	a.DismissClaudeParent()
+	a.claudeParentRowOpen = false
+	a.claudeParentBinding = nil
+	if a.closed || obs.Source != "herdr" || obs.ObservedAt.IsZero() || !obs.FileSelection.Valid() || !selection.Valid() {
+		return false
+	}
+	switch obs.Status {
+	case "busy", "waiting", "idle":
+	default:
+		return false
+	}
+	binding := &claudeParentBinding{row: claudeSessionDisplayRow{
+		Status: obs.Status, source: "claudeParentSource", observedAt: obs.ObservedAt,
+	}}
+	a.claudeParentBinding = binding
+	if selection == obs.FileSelection {
+		at := obs.ObservedAt
+		binding.read = func() []claudeParentRecord {
+			return readClaudeParent(selection, at)
+		}
+	}
+	return true
+}
+
+func readClaudeParent(selection claudeactivity.FileSelection, at time.Time) []claudeParentRecord {
+	batch, err := claudeactivity.ReadSelectedFileWithRecent(selection, at)
+	if err != nil || batch.Session.Parent != nil || batch.Session.Tool != "claude" ||
+		batch.Session.Ref != (activity.SessionRef{Source: "claude_saved", Kind: "session", ID: selection.SessionID}) ||
+		(batch.Availability != activity.Partial && batch.Availability != activity.Available) ||
+		len(batch.Events) > activity.MaxEvents {
+		return nil
+	}
+	rows := make([]claudeParentRecord, 0, len(batch.Events))
+	for _, event := range batch.Events {
+		if event.Kind != activity.Action || event.OccurredAt == nil || event.OccurredAt.IsZero() {
+			continue
+		}
+		switch event.Operation {
+		case activity.Read, activity.Search, activity.Edit, activity.Command:
+		default:
+			continue
+		}
+		result := "claudeParentNoResult"
+		switch {
+		case event.Result != nil && event.Result.ToolError:
+			result = "claudeParentError"
+		case event.Phase == activity.Finished:
+			result = "claudeParentResponse"
+		}
+		rows = append(rows, claudeParentRecord{operation: event.Operation, at: event.OccurredAt.UTC(), result: result})
+	}
+	return rows
+}

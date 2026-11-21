@@ -19,8 +19,10 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
-func main() { os.Exit(run()) }
-func run() int {
+func main()    { os.Exit(run()) }
+func run() int { return runPrototype(os.Args[1:], os.Stdin, startClaudeParentPilot) }
+
+func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overview.App, func(string, string) string) error) int {
 	japanese := strings.HasPrefix(strings.ToLower(os.Getenv("KAE_LANG")), "ja")
 	tr := func(en, ja string) string {
 		if japanese {
@@ -42,7 +44,8 @@ func run() int {
 	activityDemo := flags.Bool("activity-demo", false, tr("open a separate fictional activity preview", "架空のタイムラインを別ウィンドウで表示"))
 	normal := flags.Bool("window", false, tr("open a normal preview window instead of the menu bar panel", "メニューバーのパネルの代わりに通常ウィンドウで開く"))
 	shortcut := flags.String("shortcut", "", tr("global shortcut for the menu bar panel, e.g. CmdOrCtrl+Shift+Space", "メニューバーパネルを開くグローバルショートカット（例 CmdOrCtrl+Shift+Space）"))
-	if err := flags.Parse(os.Args[1:]); err != nil {
+	parentPilot := flags.Bool("claude-parent-pilot", false, tr("macOS only; open one supplied Claude session in Management (JSON descriptor on stdin)", "macOS 専用。渡された Claude セッション1件を管理画面で表示（標準入力の JSON）"))
+	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			flags.SetOutput(os.Stdout)
 			flags.PrintDefaults()
@@ -50,6 +53,24 @@ func run() int {
 		}
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください"))
 		return 2
+	}
+	if *parentPilot {
+		invalid := tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください")
+		if flags.NFlag() != 1 || flags.NArg() != 0 || !pilotInputAvailable(stdin) {
+			fmt.Fprintln(os.Stderr, invalid)
+			return 2
+		}
+		a := parseClaudeParentPilot(stdin, japanese)
+		if a == nil {
+			fmt.Fprintln(os.Stderr, invalid)
+			return 2
+		}
+		defer a.Close()
+		if err := startParentPilot(a, tr); err != nil {
+			fmt.Fprintln(os.Stderr, tr("desktop prototype could not start", "デスクトップ試作を起動できませんでした"))
+			return 1
+		}
+		return 0
 	}
 	summaryHelperSet, renderViewSet, binarySet, renderSet, activityDemoSet := false, false, false, false, false
 	flags.Visit(func(f *flag.Flag) {
@@ -158,6 +179,14 @@ func run() int {
 		return 1
 	}
 	return 0
+}
+
+func pilotInputAvailable(input io.Reader) bool {
+	if file, ok := input.(*os.File); ok {
+		info, err := file.Stat()
+		return err == nil && info.Mode()&os.ModeCharDevice == 0
+	}
+	return input != nil
 }
 
 func renderTester(view func(*ui.Context), width, height int, dark bool, language string) *ui.Tester {

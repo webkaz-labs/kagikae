@@ -73,6 +73,7 @@ func (a *App) setManagementSection(section managementSection) {
 	a.DismissProjectPinPreview()
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
+	a.DismissClaudeParent()
 	a.closeClaudeTimeline()
 	a.closeSessionDetail()
 	a.managementSection = section
@@ -312,7 +313,7 @@ func (a *App) ManagementView(c *ui.Context) {
 					FocusBind(&a.managementFocusTarget, "management-overview").OnClick(a.ReturnOverview)
 			}
 		})
-		if !a.managementIsCLI() {
+		if !a.managementIsCLI() && a.claudeParentBinding == nil {
 			status := "managementDemo"
 			if a.switchApplying || a.switchResult != nil {
 				status = "managementOperation"
@@ -354,6 +355,10 @@ func (a *App) ManagementView(c *ui.Context) {
 			})
 		}
 		ui.Divider(c)
+		if run := a.claudeParentRead; run != nil {
+			a.claudeParentSavedView(c, run)
+			return
+		}
 		if selection := a.claudeTimelineSelection; selection != nil {
 			a.claudeTimelineView(c, selection)
 			return
@@ -368,6 +373,10 @@ func (a *App) ManagementView(c *ui.Context) {
 		}
 		ui.Scroll(c.Key("management-content")).TrackScroll(&a.managementScroll).Grow(1).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3), t.Space(3)).Gap(t.Space(2)).Children(func() {
+				if a.claudeParentBinding != nil && a.managementSection != managementTool {
+					ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).Role(ui.RoleStatus)
+					return
+				}
 				switch a.managementSection {
 				case managementAccount:
 					a.managementAccountView(c)

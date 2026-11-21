@@ -577,6 +577,24 @@ paths, parse diagnostics or source errors. A read-only preflight may retain only
 nonidentifying availability/schema counts, not copies of real events. Actual
 session authentication remains unknown. No automatic source fallback is provided.
 
+### Claude parent saved activity pilot
+
+The [recorded decision](ROADMAP.md#approval--one-session-claude-saved-activity-pilot-2026-11-21)
+governs this explicit prototype entry. The launcher supplies one Herdr
+observation and an independently verified binding. Match the full Claude UUID,
+launch directory, configuration root and project component before offering the
+saved-activity action. Keep the supplied status visible when saved activity is
+unavailable. The entry handles one supplied observation and performs no source
+discovery.
+
+On the explicit saved-activity action, open the exact owned parent transcript
+read-only with symlink checks and validate its embedded identity. Project at most
+500 operation types, recorded times and recorded results. Reduce the batch before
+queueing UI publication. Keep source paths, operation targets, raw identifiers,
+conversations, commands and output out of the projection. The view retains only
+the reduced records in memory and submits no model requests. Dismissal, hide,
+minimize, close or navigation away invalidates publication and clears the rows.
+
 ### One-shot original progress display
 
 The separate [recorded decision](ROADMAP.md#approval--one-shot-original-progress-display-2026-11-18)

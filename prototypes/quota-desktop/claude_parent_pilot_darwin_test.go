@@ -1,0 +1,193 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
+)
+
+const (
+	pilotParentID  = "20000000-0000-4000-8000-000000000001"
+	pilotSiblingID = "20000000-0000-4000-8000-000000000002"
+	pilotCWD       = "/fixture/CWD_CANARY"
+	pilotProject   = "COMPONENT_CANARY"
+)
+
+func pilotDescriptor(root, observedID, bindingID string) string {
+	return fmt.Sprintf(`{"observation":{"source":"herdr","status":"busy","observed_at":"2026-11-21T02:04:00Z","session_id":%q,"launch_cwd":%q,"config_root":%q,"project_component":%q},"binding":{"session_id":%q,"launch_cwd":%q,"config_root":%q,"project_component":%q}}`,
+		observedID, pilotCWD, root, pilotProject, bindingID, pilotCWD, root, pilotProject)
+}
+
+func pilotTranscript(id, tool string) string {
+	return fmt.Sprintf(`{"type":"assistant","sessionId":%q,"cwd":%q,"timestamp":"2026-11-21T02:01:00.123456789Z","message":{"role":"assistant","content":[{"type":"text","text":"CONVERSATION_CANARY"},{"type":"tool_use","id":"TOOL_ID_CANARY","name":%q,"input":{"command":"echo COMMAND_CANARY","description":"LABEL_CANARY","file_path":"FILE_CANARY"}}]}}
+{"type":"user","sessionId":%q,"cwd":%q,"timestamp":"2026-11-21T02:02:00Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"TOOL_ID_CANARY","is_error":true,"content":"OUTPUT_CANARY"}]}}
+`, id, pilotCWD, tool, id, pilotCWD)
+}
+
+func TestClaudeParentPilotStartRoute(t *testing.T) {
+	t.Setenv("KAE_LANG", "en")
+	for _, tc := range []struct {
+		name, bindingID, fileID string
+	}{
+		{"selected parent", pilotParentID, pilotParentID},
+		{"mismatched binding", pilotSiblingID, ""},
+		{"missing file", pilotParentID, ""},
+		{"mismatched file", pilotParentID, pilotSiblingID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := filepath.Join(tmp, "ROOT_CANARY")
+			dir := filepath.Join(root, "projects", pilotProject)
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, pilotSiblingID+".jsonl"), []byte(pilotTranscript(pilotSiblingID, "Edit")), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			code := runPrototype([]string{"--claude-parent-pilot"}, strings.NewReader(pilotDescriptor(root, pilotParentID, tc.bindingID)), func(a *overview.App, _ func(string, string) string) error {
+				callbacks := make(chan func(), 1)
+				a.Publish = func(fn func()) { callbacks <- fn }
+				view := ui.NewTester(a.ManagementView, 820, 650)
+				assertPilotPrivate(t, view)
+				const disclosure = "Select observed Claude session"
+				const open = "Open saved activity"
+				const status = "Busy (process report)"
+				const start = "2026-11-21T02:01:00.123456789Z"
+				const end = "2026-11-21T02:02:00Z"
+				node, ok := view.AccessByRole(ui.RoleDisclosure, disclosure)
+				if !ok || node.Expanded || view.HasText(open) || !view.HasText(status) ||
+					!view.HasText("Supplied Herdr observation") || a.Reader != nil || a.Collector != nil {
+					t.Fatal(view.Texts())
+				}
+				pilotClick(t, view, disclosure)
+				node, ok = view.AccessByRole(ui.RoleDisclosure, disclosure)
+				if !ok || !node.Expanded || len(callbacks) != 0 {
+					t.Fatal("row selection failed or queued saved records")
+				}
+				if tc.bindingID != pilotParentID {
+					if view.HasText(open) || !view.HasText("Saved activity unavailable") || !view.HasText(status) {
+						t.Fatal(view.Texts())
+					}
+					return nil
+				}
+				if tc.fileID != "" {
+					// The selected file exists only after startup and selection completed.
+					if err := os.WriteFile(filepath.Join(dir, pilotParentID+".jsonl"), []byte(pilotTranscript(tc.fileID, "Bash")), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				pilotClick(t, view, open)
+				select {
+				case fn := <-callbacks:
+					fn()
+				case <-time.After(3 * time.Second):
+					t.Fatal("saved projection remained pending")
+				}
+				view.Frame()
+				if !view.HasText(status) {
+					t.Fatal(view.Texts())
+				}
+				assertPilotPrivate(t, view)
+				if tc.fileID != pilotParentID {
+					if !view.HasText("Saved activity unavailable") || view.HasText(end) {
+						t.Fatal(view.Texts())
+					}
+					return nil
+				}
+				for _, text := range []string{"Saved Claude activity", "Command", start, end, "No recorded outcome", "Tool error recorded"} {
+					if !view.HasText(text) {
+						t.Fatal(text, view.Texts())
+					}
+				}
+				if view.HasText("Edit") {
+					t.Fatal("sibling transcript appeared")
+				}
+				pilotClick(t, view, "Back to Claude sessions")
+				if btn, ok := view.AccessByRole(ui.RoleButton, open); !ok || !btn.Focused || view.HasText(end) {
+					t.Fatal("back retained a saved record or lost focus")
+				}
+				return nil
+			})
+			if code != 0 {
+				t.Fatalf("valid startup exited %d", code)
+			}
+		})
+	}
+}
+
+func assertPilotPrivate(t *testing.T, view *ui.Tester) {
+	t.Helper()
+	content := fmt.Sprintf("%v\n%+v", view.Texts(), view.AccessAll())
+	for _, value := range []string{"CANARY", pilotParentID, pilotSiblingID, ".jsonl"} {
+		if strings.Contains(content, value) {
+			t.Fatalf("private data escaped: %s", value)
+		}
+	}
+}
+
+func pilotClick(t *testing.T, view *ui.Tester, label string) {
+	t.Helper()
+	if err := view.Click(label); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClaudeParentPilotInvalidArguments(t *testing.T) {
+	good := pilotDescriptor("/fixture/config", pilotParentID, pilotParentID)
+	for _, tc := range []struct {
+		name, input string
+		extra       []string
+	}{
+		{"oversize", good + strings.Repeat(" ", claudeParentDescriptorLimit), nil},
+		{"trailing object", good + "{}", nil},
+		{"unknown field", strings.Replace(good, `"source":"herdr"`, `"source":"herdr","CANARY":"CANARY"`, 1), nil},
+		{"duplicate field", strings.Replace(good, `"source":"herdr"`, `"source":"herdr","source":"herdr"`, 1), nil},
+		{"wrong field spelling", strings.Replace(good, `"source"`, `"SOURCE"`, 1), nil},
+		{"wrong source", strings.Replace(good, `"herdr"`, `"CANARY"`, 1), nil},
+		{"invalid UUID", strings.Replace(good, pilotParentID, "CANARY", 1), nil},
+		{"invalid launch cwd", strings.Replace(good, pilotCWD, "../CANARY", 1), nil},
+		{"unpaired surrogate in launch scope", strings.ReplaceAll(good, "/fixture/config", `/fixture/\uD800`), nil},
+		{"invalid project", strings.Replace(good, pilotProject, "../CANARY", 1), nil},
+		{"invalid time", strings.Replace(good, "2026-11-21T02:04:00Z", "CANARY", 1), nil},
+		{"disallowed combined source", good, []string{"--kae-binary", "/fixture/kae"}},
+		{"disallowed positional", good, []string{"CANARY"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if code := runPrototype(append([]string{"--claude-parent-pilot"}, tc.extra...), strings.NewReader(tc.input), rejectPilotStart(t)); code != 2 {
+				t.Fatal(code)
+			}
+		})
+	}
+	if code := runPrototype([]string{"--claude-parent-pilot"}, nil, rejectPilotStart(t)); code != 2 {
+		t.Fatal(code)
+	}
+	empty, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer empty.Close()
+	if code := runPrototype([]string{"--claude-parent-pilot"}, empty, rejectPilotStart(t)); code != 2 {
+		t.Fatal(code)
+	}
+	if parseClaudeParentPilot(io.LimitReader(strings.NewReader(good), 1), false) != nil {
+		t.Fatal("truncated descriptor accepted")
+	}
+}
+
+func rejectPilotStart(t *testing.T) func(*overview.App, func(string, string) string) error {
+	return func(*overview.App, func(string, string) string) error {
+		t.Fatal("invalid pilot requested a native launch")
+		return nil
+	}
+}

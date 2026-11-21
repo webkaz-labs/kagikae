@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
@@ -17,10 +18,17 @@ var projectComponent = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 // ConfigRoot is an absolute, clean configuration path with no symlink components.
 // ProjectComponent is the exact name below projects/ and SessionID is a lowercase UUID.
 type FileSelection struct {
-	ConfigRoot       string
-	ProjectComponent string
-	SessionID        string
-	LaunchCWD        string
+	ConfigRoot       string `json:"config_root"`
+	ProjectComponent string `json:"project_component"`
+	SessionID        string `json:"session_id"`
+	LaunchCWD        string `json:"launch_cwd"`
+}
+
+// Valid checks lexical scope before any file is opened.
+func (s FileSelection) Valid() bool {
+	return IsSessionUUID(s.SessionID) && strings.ToLower(s.SessionID) == s.SessionID &&
+		validTranscriptDirectory(s.LaunchCWD) && validTranscriptDirectory(s.ConfigRoot) &&
+		len(s.ProjectComponent) <= 255 && projectComponent.MatchString(s.ProjectComponent)
 }
 
 // ReadSelectedFile projects one bounded, complete Darwin transcript from the
@@ -40,8 +48,7 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 	if err != nil {
 		return unavailable, err
 	}
-	if !filepath.IsAbs(selection.ConfigRoot) || filepath.Clean(selection.ConfigRoot) != selection.ConfigRoot ||
-		!projectComponent.MatchString(selection.ProjectComponent) {
+	if !selection.Valid() {
 		return unavailable, errSelection
 	}
 	path := filepath.Join(selection.ConfigRoot, "projects", selection.ProjectComponent, selection.SessionID+".jsonl")

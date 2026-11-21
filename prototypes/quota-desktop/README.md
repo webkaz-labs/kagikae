@@ -847,7 +847,7 @@ startup and its existing session observers are separate.
 「観測の詳細」にフォーカスしている間は Escape で説明を閉じます。
 保存作業の一覧では、Escape でフォーカス中の子エージェントの操作を閉じます。そこに閉じる操作がなければ、選択中の子の操作を閉じます。
 閉じた子の開閉ボタンにフォーカスが戻ります。どちらにも閉じる操作がなければ、Escape でセッション欄に戻ります。「ツールに戻る」アイコンも使えます。
-実際の Claude セッションの取得は未接続です。
+実ログを使う場合は、[Claude親セッションの試行](#selected-claude-parent-pilot)を使います。
 「Claudeの保存作業記録」では、架空の Claude JSONL から操作を表示します。ツールの応答が
 記録されたことと、終了コードが確認できたことを区別します。作業名には同じ Apple ヘルパーを使えます。
 「サブエージェント」を開くと、架空の記録から照合できた兄弟や入れ子の作業が表示されます。
@@ -1027,3 +1027,35 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 `--kae-binary`・`--activity-demo`・`--render`・`--render-view`・`--summary-helper` は併用できません。
 記録画面から利用枠の計測・サーバー接続は開始しません。
 ほかの OS では取得不能と表示します。
+
+## Selected Claude parent pilot
+
+On macOS, launch the prototype with `--claude-parent-pilot` and pass one JSON
+descriptor on standard input. This opens the Management window for the supplied
+Herdr observation. Use this flag by itself and close the input after the object.
+
+```sh
+KAE_LANG=ja /tmp/kagikae-quota-desktop --claude-parent-pilot < descriptor.json
+```
+
+The descriptor contains exactly two objects. Provide an independently verified
+launch binding for the selected observation. Use the same complete lowercase
+Claude UUID, canonical absolute launch directory and configuration root, and
+exact component below `projects/` in both objects.
+
+| Object | Fields |
+|---|---|
+| `observation` | `source` (`herdr`), `status` (`busy`, `waiting` or `idle`), `observed_at` (RFC 3339), `session_id`, `launch_cwd`, `config_root`, `project_component` |
+| `binding` | `session_id`, `launch_cwd`, `config_root`, `project_component` |
+
+The input limit is 16 KiB. A binding mismatch keeps the supplied status visible
+and makes saved activity unavailable. Expand the row and select **Open saved
+activity** to read the selected parent log. The operation type, recorded time
+and recorded result remain visible until you leave the view. The reader uses
+the [approved pilot scope](../../docs/SECURITY.md#claude-parent-saved-activity-pilot).
+
+macOS で `--claude-parent-pilot` を単独で指定し、標準入力から JSON を1件渡すと、提供した
+Herdr 観測1件を管理画面で開きます。観測とは独立に確認した起動情報を `binding` に指定します。
+両方の完全な UUID、起動ディレクトリ、設定ルート、`projects/` 直下のディレクトリ名が一致する
+場合に記録を開けます。行を展開して「保存した作業記録を開く」を選ぶと親の記録を読み取り、
+操作の種類・記録時刻・記録された結果を表示します。画面を離れると記録を破棄します。

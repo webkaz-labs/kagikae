@@ -202,28 +202,46 @@ func (s *desktopShell) trayWaitIndicator(icon, waitingIcon []byte, tooltip, wait
 
 func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) string) {
 	if s.management == nil || s.management.IsDestroyed() {
-		window := mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Content: ui.View(a.ManagementView)})
-		s.management = window
-
-		window.OnHide(a.HideManagement)
-		window.OnClosed(a.CloseManagement)
-		dismissManagementPreview := func() {
-			timeline := a.DismissClaudeTimeline()
-			pin := a.DismissProjectPinPreview()
-			if timeline || pin {
-				window.Invalidate()
-			}
-		}
-		window.OnMinimize(dismissManagementPreview)
-		// Application Hide bypasses the management window's OnHide on macOS.
-		off, err := apphide.Observe(dismissManagementPreview)
-		if err == nil {
-			window.OnClosed(off)
-		}
+		s.management = newManagementWindow(a, tr, false)
 	}
 	s.management.Invalidate()
 	s.management.Show()
 	s.management.Focus()
+}
+
+func newManagementWindow(a *overview.App, tr func(string, string) string, hidden bool) *mygo.Window {
+	window := mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Hidden: hidden, Content: ui.View(a.ManagementView)})
+	window.OnHide(a.HideManagement)
+	window.OnClosed(a.CloseManagement)
+	dismissManagementPreview := func() {
+		timeline := a.DismissClaudeTimeline()
+		pin := a.DismissProjectPinPreview()
+		parent := a.DismissClaudeParent()
+		if timeline || pin || parent {
+			window.Invalidate()
+		}
+	}
+	window.OnMinimize(dismissManagementPreview)
+	// Application Hide bypasses the management window's OnHide on macOS.
+	off, err := apphide.Observe(dismissManagementPreview)
+	if err == nil {
+		window.OnClosed(off)
+	} else {
+		a.DisableClaudeParentSavedActivity()
+	}
+	return window
+}
+
+func startClaudeParentPilot(a *overview.App, tr func(string, string) string) error {
+	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
+	mygo.App.WhenReady(func() {
+		s := &desktopShell{}
+		a.Publish = s.publish
+		s.management = newManagementWindow(a, tr, true)
+		s.management.OnReadyToShow(s.management.ShowInactive)
+		mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.Close() })
+	})
+	return runNativeApp(tr("en", "ja"))
 }
 
 func (s *desktopShell) publish(fn func()) {

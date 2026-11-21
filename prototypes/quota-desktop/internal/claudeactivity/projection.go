@@ -59,11 +59,7 @@ type inspectedTranscript struct {
 }
 
 func projectSelected(input string, selection transcriptSelection, observedAt time.Time) (inspectedTranscript, error) {
-	if selection.sessionID != strings.ToLower(selection.sessionID) || len(selection.cwd) > 4096 ||
-		!utf8.ValidString(selection.cwd) || !filepath.IsAbs(selection.cwd) || filepath.Clean(selection.cwd) != selection.cwd ||
-		strings.IndexFunc(selection.cwd, func(r rune) bool {
-			return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
-		}) >= 0 {
+	if selection.sessionID != strings.ToLower(selection.sessionID) || !validTranscriptDirectory(selection.cwd) {
 		return inspectedTranscript{}, errSelection
 	}
 	if len(input) > MaxBytes || !strings.HasSuffix(input, "\n") || strings.Count(input, "\n") > MaxLines {
@@ -71,6 +67,13 @@ func projectSelected(input string, selection transcriptSelection, observedAt tim
 	}
 	selection.requireBinding = true
 	return project(strings.NewReader(input), selection, observedAt)
+}
+
+func validTranscriptDirectory(path string) bool {
+	return len(path) <= 4096 && utf8.ValidString(path) && filepath.IsAbs(path) && filepath.Clean(path) == path &&
+		strings.IndexFunc(path, func(r rune) bool {
+			return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
+		}) < 0
 }
 
 // IsSessionUUID reports whether id has the full Claude session UUID form.

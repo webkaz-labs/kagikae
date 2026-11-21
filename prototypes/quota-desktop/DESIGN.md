@@ -675,6 +675,12 @@ refresh rules.
 | Codex | Observe loaded threads in the existing real-home managed app-server, including reported approval and input flags. | Use the validated current caller pane's session reference and Herdr-reported status when present. | Render supported records from the identity-bound rollout JSONL. The live trial remains scoped to the app's launching session. |
 | Claude | Use `claude agents --json` in a verified configuration root to list supported interactive and background sessions when the source is ready. | Use the pane's full Claude session UUID, reported working directory and status when available. | Resolve one exact project JSONL in the known launch root and verify embedded identity before projecting supported activity. |
 
+The [selected Claude parent pilot](README.md#selected-claude-parent-pilot)
+opens Management with one supplied observation and verified launch binding.
+The supplied state and timestamp remain visible if the selected saved activity
+is unavailable. Its redaction and disposal rules follow
+[Claude parent saved activity pilot](../../docs/SECURITY.md#claude-parent-saved-activity-pilot).
+
 Correlate by tool, verified identity scope and an exact comparable identifier.
 For Claude, two observations can share a row when the full session UUID matches
 and both refer to the same verified scope. A background job's short ID identifies

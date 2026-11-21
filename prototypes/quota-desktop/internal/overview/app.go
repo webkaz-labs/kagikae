@@ -88,6 +88,10 @@ type App struct {
 	publishCallerActivity            func(func())
 	sessionActivity                  *ActivityPreview
 	sessionActivityGeneration        uint64
+	claudeParentBinding              *claudeParentBinding
+	claudeParentRead                 *claudeParentRead
+	claudeParentWorker               *claudeParentRead
+	claudeParentRowOpen              bool
 	claudeTimeline                   ActivityPreview
 	claudeTimelineSelection          *claudeTimelineSelection
 	claudeSessionListDetailsOpen     bool
@@ -343,6 +347,7 @@ func (a *App) closeManagement(keepWaitObservation bool) {
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
 	a.managementSwitchMode = switchShared
+	a.DismissClaudeParent()
 	a.closeClaudeTimeline()
 	if a.quickSwitchTarget == nil {
 		a.invalidateSwitchPreview()

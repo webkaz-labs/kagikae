@@ -2197,10 +2197,10 @@ unknown status and mark the report partial. Rows are deterministically ordered.
 
 For managed JSON output, a reader can set `KAE_SESSIONS_PARENT_THREAD_ID=1` to
 request optional `parent_thread_id` alongside its existing fields. Both endpoint
-rows must have validated metadata in the same observation. Absent, invalid or
-cyclic links are omitted. Existing CLI versions return the base rows, and base
-requests continue to use the existing report shape. The opt-in keeps the same
-server request sequence.
+rows must have validated metadata in the same observation. Omit absent or
+invalid links, including links in or leading into a cycle. Existing CLI versions
+return the base rows, and base requests continue to use the existing report
+shape. The opt-in keeps the same server request sequence.
 
 Pagination, concurrent thread unloads and resource bounds prevent a complete
 machine-wide snapshot guarantee. `truncated` marks bounded output/pagination;
@@ -2218,8 +2218,9 @@ Herdr server. It is never an automatic fallback for `managed_server`. Require
 `HERDR_SOCKET_PATH` addressing a current-UID Unix socket, and a safe nonempty
 `CODEX_SESSION_ID` before invoking Herdr. Missing or invalid context returns
 `unavailable` with no query. Do not choose a focused pane, enumerate agents or
-infer a caller from the desktop. A normally launched desktop app may have no
-such context; its existing managed-source decoder remains unchanged.
+infer a caller from the desktop. A desktop app without inherited context reports
+unavailable for the explicit Herdr source. The managed-source choice remains
+independent.
 
 The fixed `herdr pane current --current` query must return `result.type:
 "pane_current"`, agent `codex`, and a session reference with `source:

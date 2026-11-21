@@ -810,10 +810,11 @@ to decide which candidates to adopt.
 For Codex and Claude, show a compact subagent section under the parent session.
 Each child row shows the delegated task label or role when available, the
 latest supported status or outcome, and its time and source. Keep the parent
-timeline readable during parallel work. Opening a child shows its own activity
-and keeps its place in the parent chain clear. Use a generic label when the
-task name is unavailable. Distinguish a recorded delegation, an observed child
-state and a reported result; a missing end record leaves the outcome unknown.
+timeline readable during parallel work. When an approved activity source is
+available, the child view shows its own activity and place in the parent chain.
+Use a generic label when the task name is unavailable. Distinguish a recorded
+delegation, an observed child state and a reported result. A missing end record
+leaves the outcome unknown.
 In Claude saved work, a matched `Agent` or `Task` response with
 `status: async_launched` and an agent identifier records the launch.
 Show the launch with an unknown outcome. Adjacent matched request and launch
@@ -846,12 +847,13 @@ within the example. Each card shows the observed session state and time.
 The example has no action history or outcome data.
 
 In the managed Codex session detail, show a collapsed subagent section when
-the same observation contains an eligible parent link. Each child keeps its
-observed status and time. Open a child through the existing metadata detail
-and keep the parent reachable. A missing link leaves the row independently
-visible. The [parent relationship decision](../../docs/ROADMAP.md#approval--parent-relationships-in-the-codex-observation-2026-11-22)
-governs this metadata route. Opening the section reads from the observation
-already in memory.
+the same observation contains an eligible direct child of the displayed thread.
+Each child keeps its observed status and time. Opening a child leads to its
+metadata detail and keeps the parent reachable. A missing link leaves the row
+independently visible. The [parent relationship decision](../../docs/ROADMAP.md#approval--parent-relationships-in-the-codex-observation-2026-11-22)
+governs this metadata route. The manual managed-server read uses the [CLI
+opt-in](../../docs/CLI.md#session-observation-json). Opening the section reads
+from the observation already in memory.
 
 The Claude fixture projector accepts
 complete, bounded transcripts supplied by the caller. It checks each link

@@ -109,6 +109,10 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 				if a.collectionState != "starting" || len(a.Accounts) != 1 || a.overviewPending {
 					t.Fatal("baseline not accepted before completion")
 				}
+				a.ReadInitialOverviewFallback()
+				if a.loading {
+					t.Fatal("accepted baseline started a cached fallback")
+				}
 				snapshot.Phase = "complete"
 				snapshot.Accounts[0].State = "sampled"
 				raw, _ = json.Marshal(snapshot)
@@ -155,6 +159,44 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 			}
 			a.Close()
 		})
+	}
+}
+
+func TestInitialOverviewFallbackRendersSavedReadingsUntilWatchArrives(t *testing.T) {
+	a := testApp()
+	defer a.Close()
+	queue := make(chan func(), 4)
+	a.Publish = func(fn func()) { queue <- fn }
+	calls := make(chan runner.ReadRequest, 2)
+	reader, err := NewReader("/tmp/kae", func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		calls <- request
+		return runner.ReadResult{Stdout: []byte(accountJSON)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.overviewStarted = true
+	a.collectionState = "starting"
+	a.ReadInitialOverviewFallback()
+	a.ReadInitialOverviewFallback()
+	drainCollection(t, queue, func() bool { return !a.loading })
+	select {
+	case request := <-calls:
+		if !reflect.DeepEqual(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+			t.Fatal(request.Args)
+		}
+	default:
+		t.Fatal("startup fallback did not request saved readings")
+	}
+	if !a.live || a.overviewPending || len(a.Accounts) != 4 || a.collectionState != "starting" {
+		t.Fatal("startup fallback did not replace the waiting state with saved readings")
+	}
+	snapshot, _ := decodeQuota(quotaFixture(t))
+	a.applyQuota(snapshot)
+	a.ReadInitialOverviewFallback()
+	if a.loading || len(calls) != 0 || len(a.Accounts) != 1 || a.Accounts[0].Usage.Windows[0].Used != 30 {
+		t.Fatal("warmup fallback was repeated or displaced the watch result")
 	}
 }
 

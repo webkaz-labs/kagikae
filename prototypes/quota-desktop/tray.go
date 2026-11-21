@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -165,6 +166,20 @@ func (s *desktopShell) show(a *overview.App) {
 	}
 	s.window.Show()
 	a.ActivateOverview()
+}
+
+func (s *desktopShell) scheduleInitialOverviewFallback(a *overview.App) {
+	window := s.window
+	if window == nil {
+		return
+	}
+	time.AfterFunc(2*time.Second, func() {
+		mygo.RunOnMain(func() {
+			if !s.quitting && s.window == window && !window.IsDestroyed() && window.IsVisible() && !window.IsMinimized() {
+				a.ReadInitialOverviewFallback()
+			}
+		})
+	})
 }
 
 func (s *desktopShell) trayWaitIndicator(icon, waitingIcon []byte, tooltip, waitingTooltip string) func(bool) {

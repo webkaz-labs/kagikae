@@ -49,6 +49,14 @@ func (a *App) ActivateOverview() {
 	}
 }
 
+// ReadInitialOverviewFallback gives a shown startup window saved readings while
+// its watch has yet to publish a first result.
+func (a *App) ReadInitialOverviewFallback() {
+	if a.overviewStarted && a.overviewPending && a.collectionState == "starting" {
+		a.readForeground(false)
+	}
+}
+
 func (a *App) overviewNeedsRead(now time.Time) bool {
 	if a.overviewPending || a.failed || !a.live || a.accountObservedAt.IsZero() || now.Before(a.accountObservedAt) || now.Sub(a.accountObservedAt) >= 10*time.Minute {
 		return true

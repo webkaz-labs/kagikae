@@ -149,6 +149,9 @@ func run() int {
 		s.configureCallerActivity(a, callerActivity)
 		s.registerShortcut(a, *shortcut, tr)
 		a.StartOverview()
+		if *binary != "" {
+			s.scheduleInitialOverviewFallback(a)
+		}
 	})
 	if err := runNativeApp(tr("en", "ja")); err != nil {
 		fmt.Fprintln(os.Stderr, tr("desktop prototype could not start", "デスクトップ試作を起動できませんでした"))

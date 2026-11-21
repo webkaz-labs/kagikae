@@ -173,3 +173,59 @@ func TestUnconfiguredCurrentTopicDoesNotRetainDescriptors(t *testing.T) {
 		t.Fatal("unconfigured route exposed topic action")
 	}
 }
+
+func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) {
+	a := NewCurrentActivityPreview(true)
+	defer a.Close()
+	published := make(chan func(), 1)
+	a.Publish = func(fn func()) { published <- fn }
+	a.ConfigureTopic(func(context.Context, topic.Input) topic.Result {
+		return topic.Result{}
+	})
+	reads := make(chan currentactivity.Result, 1)
+	reads <- currentactivity.Result{
+		Batch: activity.Batch{Availability: activity.Partial, ObservedAt: testNow, Events: []activity.Event{
+			{ID: "record-1", Kind: activity.ToolRequest, Label: "read", ObservedAt: testNow},
+		}},
+		TopicInput: topic.Input{SchemaVersion: topic.SchemaVersion, Events: []topic.Event{
+			{ID: "action-1", Kind: "read", Label: "read"},
+		}},
+	}
+	a.StartCurrent(func(ctx context.Context) currentactivity.Result {
+		select {
+		case result := <-reads:
+			return result
+		case <-ctx.Done():
+			return currentactivity.Result{}
+		}
+	}, nil)
+	apply := func() {
+		t.Helper()
+		select {
+		case publish := <-published:
+			publish()
+		case <-time.After(time.Second):
+			t.Fatal("record projection did not publish")
+		}
+	}
+	apply()
+	tt := ui.NewTester(a.View, 360, 500)
+	for i := 0; i < 3 && !tt.Focused("AI 作業名を生成"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("AI 作業名を生成") {
+		t.Fatal("the generation action is not reachable by keyboard")
+	}
+	reads <- currentactivity.Result{Batch: activity.Batch{Availability: activity.Partial, ObservedAt: testNow, Events: []activity.Event{
+		{ID: "record-2", Kind: activity.ToolRequest, Label: "code_unclassified", ObservedAt: testNow},
+	}}}
+	tt.Key(ui.Cmd, ui.KeyR)
+	apply()
+	tt.Frame()
+	if !tt.HasText("AI 作業名の対象操作がありません") || tt.HasText("AI 作業名を生成") {
+		t.Fatal("the record list should explain why generation is unavailable")
+	}
+	if !tt.Focused("この記録について") || a.focusTarget != currentContextHelpKey {
+		t.Fatalf("focus should move to record help when the generation action disappears: target=%q", a.focusTarget)
+	}
+}

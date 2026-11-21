@@ -17,6 +17,13 @@ const (
 
 func (a *ActivityPreview) currentTopicView(c *ui.Context) {
 	t := c.Theme()
+	if len(a.current.topicInput.Events) == 0 {
+		if !a.current.loading && len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
+			ui.Text(c, a.text("No operations for an AI task label", "AI 作業名の対象操作がありません")).
+				FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+		}
+		return
+	}
 	ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 		ui.Button(c.Key("activity-topic"), a.text("Generate AI task label", "AI 作業名を生成")).
 			FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicDisabled()).

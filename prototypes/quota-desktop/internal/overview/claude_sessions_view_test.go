@@ -650,6 +650,10 @@ func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {
 			if err := tt.Click(entry); err != nil {
 				t.Fatal(err)
 			}
+			if test.focus != "" {
+				// Exercise restoring the row without a saved management focus request.
+				a.managementFocusTarget = ""
+			}
 			test.transition(a)
 			tt.Frame()
 			if a.claudeTimelineSelection != nil || len(a.claudeTimeline.projections) != 0 || !tt.HasText("Management") {

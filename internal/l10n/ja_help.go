@@ -50,6 +50,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        -t keeps one store for the directory's
                                        tree across account switches (claude only)
   kae pin <tool> <account>             re-bind one tool inside a bound dir
+  kae pin --dry-run <tool> <account>   preview that re-bind without writing
   kae unpin [--purge]                  delete this directory's kae-owned mise
                                        fragment (--purge: also its per-directory
                                        credentials); your mise.toml is untouched
@@ -145,6 +146,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        ツリーに 1 つのストアを保持（claude のみ）
   kae pin <tool> <account>             固定したディレクトリの中で 1 つのツールを
                                        固定し直し
+  kae pin --dry-run <tool> <account>   固定し直した場合の変更予定を確認
   kae unpin [--purge]                  このディレクトリの kae 専用の mise フラグメントを
                                        削除（--purge: ディレクトリごとの認証情報も
                                        削除）。mise.toml には触れない

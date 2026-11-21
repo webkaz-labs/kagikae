@@ -180,6 +180,7 @@ Git リポジトリ内では共通の exclude ファイルを使って追跡対�
 kae pin -i side          # 設定やセッションも独立させる
 kae pin -t side          # ツリーモード（Claude のみ）: このディレクトリ以下で 1 つの
                          # 環境を保ち、アカウントを替えても会話や設定を残す
+kae pin --dry-run claude main  # このディレクトリの Claude だけ変更する予定を確認
 kae pin claude main      # このディレクトリの Claude だけ変更
 kae pin side --no-link   # このディレクトリにストアへのリンクを置かない
 kae ls --pins            # ディレクトリをまたいで固定状態を一覧（kae ls pin と同じ）

@@ -382,6 +382,12 @@ func readDirFragment() (info fragmentInfo, exists bool, err error) {
 // the bound directories a breadcrumb names (pinindex.go). An empty dir means
 // the current one.
 func readFragmentAt(dir string) (info fragmentInfo, exists bool, err error) {
+	return readFragmentWith(dir, func(content string) (fragmentInfo, error) {
+		return parseDirFragment(content), nil
+	})
+}
+
+func readFragmentWith(dir string, parse func(string) (fragmentInfo, error)) (fragmentInfo, bool, error) {
 	data, err := os.ReadFile(filepath.Join(dir, fragmentRelPath))
 	if os.IsNotExist(err) {
 		return fragmentInfo{Accounts: map[string]string{}, CredDirs: map[string]string{}}, false, nil
@@ -389,7 +395,8 @@ func readFragmentAt(dir string) (info fragmentInfo, exists bool, err error) {
 	if err != nil {
 		return fragmentInfo{}, false, err
 	}
-	return parseDirFragment(string(data)), true, nil
+	info, err := parse(string(data))
+	return info, true, err
 }
 
 // parseDirFragment extracts the kae: comment records from a fragment. The [env]

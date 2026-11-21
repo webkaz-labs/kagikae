@@ -25,39 +25,9 @@ import (
 // when the new account set matches no named profile). Sessions and settings are
 // never disturbed.
 func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName string, noLink bool) int {
-	tool, err := canonicalToolAccount(tool, accountName)
+	tool, info, err := app.rebindTarget(tool, accountName, readDirFragment)
 	if err != nil {
 		return finish(opts, err)
-	}
-	if err := app.requireConfig(); err != nil {
-		return finish(opts, err)
-	}
-	if isolationEnvVar(tool) == "" {
-		return finish(opts, errf(constants.ExitUnsupported,
-			"%s has no per-directory isolation mechanism; nothing to re-bind", tool))
-	}
-	info, exists, err := readDirFragment()
-	if err != nil {
-		return finish(opts, err)
-	}
-	if !exists {
-		// Not-found, like every other "this directory is not bound" refusal (unpin).
-		// Re-binding needs a binding, so the remedy names the way to make the first
-		// one.
-		return finish(opts, errf(constants.ExitNotFound,
-			"this directory is not bound, so there is nothing to re-bind; to bind %s/%s here, run: %s",
-			tool, accountName, profileThenPinRemedy(tool, accountName, "kae pin")))
-	}
-	// Before the not-bound refusal below, whose remedy — re-pin the profile — is wrong
-	// here: a re-pin in this mode would leave the tool on the real home again.
-	if m, known := bindModeFor(info.Mode); known && !m.bindsTool(tool) {
-		return finish(opts, errf(constants.ExitUnsupported,
-			"`kae pin %s <account>` does not apply in this directory: %s",
-			tool, modeUnboundMessage(m, tool)))
-	}
-	if _, bound := info.Accounts[tool]; !bound {
-		return finish(opts, errf(constants.ExitNotFound,
-			"%s is not bound in this directory; re-bind the profile to include it", tool))
 	}
 
 	absDir, err := cwdAbs()
@@ -87,23 +57,10 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 	ctx = keychain.WithReadCache(secret.WithReadCache(ctx))
 	be = secret.Cached(be)
 
-	// KAE_PROFILE follows the directory's effective per-tool accounts: the
-	// global state overlaid with the fragment's isolated bindings and this
-	// re-bind. It is the matching named profile, or empty (ad-hoc) when none
-	// matches — status reads the real per-tool account regardless.
-	st, err := app.loadState()
+	profile, err := app.rebindProfile(info, tool, accountName)
 	if err != nil {
 		return finish(opts, err)
 	}
-	effective := make(map[string]string, len(st.Active)+len(info.Accounts)+1)
-	for k, v := range st.Active {
-		effective[k] = v
-	}
-	for k, v := range info.Accounts {
-		effective[k] = v
-	}
-	effective[tool] = accountName
-	profile := app.Config.MatchProfile(effective)
 
 	// The mode is validated before anything is written, including the harvest below: a
 	// command that is going to refuse an unrecognized fragment must not leave an
@@ -197,6 +154,64 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 	reportf("Re-bound %s to account %s (%s; sessions/settings unchanged)", tool, accountName, info.Mode)
 	app.reportStoreLinks(linked, removed, ensureGitExcluded(ctx, linked...))
 	return constants.ExitOK
+}
+
+func (app *App) rebindTarget(tool, accountName string, readBinding func() (fragmentInfo, bool, error)) (string, fragmentInfo, error) {
+	tool, err := canonicalToolAccount(tool, accountName)
+	if err != nil {
+		return "", fragmentInfo{}, err
+	}
+	if err := app.requireConfig(); err != nil {
+		return "", fragmentInfo{}, err
+	}
+	if isolationEnvVar(tool) == "" {
+		return "", fragmentInfo{}, errf(constants.ExitUnsupported,
+			"%s has no per-directory isolation mechanism; nothing to re-bind", tool)
+	}
+	info, exists, err := readBinding()
+	if err != nil {
+		return "", fragmentInfo{}, err
+	}
+	if !exists {
+		// Not-found, like every other "this directory is not bound" refusal (unpin).
+		// Re-binding needs a binding, so the remedy names the way to make the first
+		// one.
+		return "", fragmentInfo{}, errf(constants.ExitNotFound,
+			"this directory is not bound, so there is nothing to re-bind; to bind %s/%s here, run: %s",
+			tool, accountName, profileThenPinRemedy(tool, accountName, "kae pin"))
+	}
+	// Before the not-bound refusal below, whose remedy — re-pin the profile — is wrong
+	// here: a re-pin in this mode would leave the tool on the real home again.
+	if m, known := bindModeFor(info.Mode); known && !m.bindsTool(tool) {
+		return "", fragmentInfo{}, errf(constants.ExitUnsupported,
+			"`kae pin %s <account>` does not apply in this directory: %s",
+			tool, modeUnboundMessage(m, tool))
+	}
+	if _, bound := info.Accounts[tool]; !bound {
+		return "", fragmentInfo{}, errf(constants.ExitNotFound,
+			"%s is not bound in this directory; re-bind the profile to include it", tool)
+	}
+	return tool, info, nil
+}
+
+func (app *App) rebindProfile(info fragmentInfo, tool, accountName string) (string, error) {
+	// KAE_PROFILE follows the directory's effective per-tool accounts: the
+	// global state overlaid with the fragment's isolated bindings and this
+	// re-bind. It is the matching named profile, or empty (ad-hoc) when none
+	// matches — status reads the real per-tool account regardless.
+	st, err := app.loadState()
+	if err != nil {
+		return "", err
+	}
+	effective := make(map[string]string, len(st.Active)+len(info.Accounts)+1)
+	for k, v := range st.Active {
+		effective[k] = v
+	}
+	for k, v := range info.Accounts {
+		effective[k] = v
+	}
+	effective[tool] = accountName
+	return app.Config.MatchProfile(effective), nil
 }
 
 // credentialArtifactName returns the snapshot artifact name that holds the

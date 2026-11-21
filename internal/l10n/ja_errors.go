@@ -234,6 +234,9 @@ var jaErrors = map[string]string{
 
 	// kae pin, kae unpin, kae relogin and kae mise init.
 	"--shared/--isolated/--tree do not apply to `kae pin <tool> <account>`; the directory's existing mode is left unchanged":    "--shared/--isolated/--tree は kae pin <tool> <account> には使えません。ディレクトリの既存のモードはそのまま残ります",
+	"--dry-run requires the single-tool form: kae pin --dry-run <tool> <account>":                                               "--dry-run にはツールとアカウントを指定してください: kae pin --dry-run <tool> <account>",
+	"kae pin --dry-run does not support --no-link":                                                                              "kae pin --dry-run に --no-link は使えません",
+	"invalid directory binding metadata":                                                                                        "ディレクトリの固定の内容が不正です",
 	"--shared, --isolated and --tree are mutually exclusive":                                                                    "--shared、--isolated、--tree は同時に指定できません",
 	"no profile given and no default_profile in config; run: kae pin <profile>":                                                 "プロファイルの指定がなく、設定ファイルに default_profile もありません。kae pin <profile> を実行してください",
 	"no profile given and no default_profile in config; use -P <name>":                                                          "プロファイルの指定がなく、設定ファイルに default_profile もありません。-P <name> を指定してください",

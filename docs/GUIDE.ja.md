@@ -180,6 +180,10 @@ kae cd claude --pick                   # 現在の場所があっても claude �
 配下に固定するときの注意は
 [SECURITY.md](SECURITY.md) § Store links in a bound directory にあります。
 
+`kae pin --dry-run claude main` は、今いるディレクトリに固定した Claude のアカウントを
+変更した場合のモード、アカウント、プロファイルを確認します。ファイルは変更しません。
+`--json` を付けると、変更後の周辺ツールの環境変数名も確認できます。
+
 `kae pin -t side` はツリーモード（Claude のみ）で固定します。固定したディレクトリと
 その配下で 1 つの専用ストアを使い、`kae pin claude main` でアカウントを替えても
 会話・履歴・メモリ・設定は残り、認証とそれに対応するアカウント表示だけが替わります。

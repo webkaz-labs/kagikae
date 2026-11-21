@@ -143,8 +143,9 @@ The [synthetic AppKit and CLI trial](ACCEPTANCE.md#global-isolated-switch-with-s
 covers isolated preview, Apply, watch readback and manual readback with
 collection stopped, including hiding and reopening the native flyout during
 the synthetic switch flow. Physical input and real-client acceptance remain separate.
-Directory pin changes need a machine-readable
-plan/result contract before native mutation integration.
+The [single-tool re-bind preview](CLI.md#kae-pin---dry-run---json-tool-account)
+provides the machine-readable plan for a directory pin change. Native mutation
+integration still needs a guarded Apply and a machine-readable result.
 
 Usage history feeds the CLI forecast after a new response verifies a recent,
 same-generation and same-reset history chain; agent activity remains a separate

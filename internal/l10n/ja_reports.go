@@ -272,4 +272,9 @@ var jaReports = map[string]string{
 	"Would rm preservation %s":              "保全記録 %s を削除する予定です",
 	"Completed preservation restore for %s": "保全記録 %s を復元しました",
 	"Completed preservation rm for %s":      "保全記録 %s を削除しました",
+
+	// rebind_preview.go
+	"Would re-bind %s in %s from account %s to %s (%s)":          "%[2]s の %[1]s をアカウント %[3]s から %[4]s に固定し直す予定です（%[5]s）",
+	"Would clear the directory's profile and companion bindings": "このディレクトリのプロファイルと周辺ツールの設定を解除する予定です",
+	"Would apply profile %s and its companion bindings":          "プロファイル %s とその周辺ツールの設定を反映する予定です",
 }

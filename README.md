@@ -286,6 +286,7 @@ kae pin -i side                # isolated: nothing shared with the real home
 kae pin -t side                # tree (claude only): one private home for this
                                # directory and everything below it; switching
                                # account keeps its sessions and settings
+kae pin --dry-run claude main  # preview a one-tool re-bind in this directory
 kae pin claude main            # re-bind one tool in this dir (sessions/settings kept)
 kae pin side --no-link         # no ./.config/<tool> store links here (removes kae's)
 kae unpin                      # remove the binding (deletes the kae-owned fragment)

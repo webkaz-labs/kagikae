@@ -29,6 +29,7 @@ kae use [-s|-i] <profile>            # switch every enabled tool now, global (al
 kae use [-s|-i] <tool> <account>     # switch one tool now, global
 kae pin [-s|-i|-t] [<profile>]       # bind this directory (alias: kae p; default shared)
 kae pin <tool> <account>             # re-bind one tool in this directory (keeps its mode)
+kae pin --dry-run <tool> <account>   # preview that re-bind (add --json for the report)
 kae pin [...] --no-link              # leave no ./.config/<tool> store links here
                                      # (and remove the ones kae made)
 kae unpin [--purge]                  # delete the kae-owned mise fragment
@@ -135,7 +136,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 | `--tree` / `-t` | `pin` | one private store for the bound directory's tree, kept across account switches; claude only |
 | `--env` | `run` | inject env-profile vars only (no home redirect, no lock) |
 | `--no-link` | `pin` | leave no `./.config/<tool>` links to this directory's stores, and remove the ones kae made here |
-| `--dry-run` | `add --no-login`, `use`, `rollback`, `uninstall`, `account`, `profile`, `preservation`, `quota clear` | print planned actions, write nothing (`pin` does not take it) |
+| `--dry-run` | `add --no-login`, `use`, `pin <tool> <account>`, `rollback`, `uninstall`, `account`, `profile`, `preservation`, `quota clear` | print planned actions, write nothing |
 | `--yes` | all | answer a command's confirmation yes without asking; what that consents to is per command — for example, `doctor` runs the networked `companion_token_drift` probe and `resident_drift`'s connection to codex's managed daemon, `preservation rm` and `uninstall` proceed past their confirmation, and `use`, `add` and `rollback` **quit and relaunch the ChatGPT desktop app** when the command changed codex's account (§ kae use Semantics) — so a script that already passes `--yes` to `kae use` quits a running app — unless `--no-restart`, `--dry-run` or the hook shape (`--auto`) is also given, each of which wins over `--yes` |
 | `--no-restart` | `use`, `add`, `rollback` | do not restart codex's managed daemon when it is not using the account the command leaves live, or quit the ChatGPT app when the command changed codex's account; warn instead (§ kae use Semantics) |
 | `--no-color` | all | disable color in human text output |
@@ -1382,6 +1383,20 @@ the alias. `kae unpin` deletes the kae-owned fragment and
 also strips a pre-v0.7.2 kagikae marker block from `mise.toml` (so `kae unpin &&
 kae pin` migrates cleanly), leaving the user's own `mise.toml` content and any
 isolation directories (with their login state) intact.
+
+`kae pin --dry-run <tool> <account>` previews a re-bind in the directory where
+the command runs. The directory itself must already bind that tool. A binding
+in an ancestor alone gives `not_found` (exit `7`). The preview reports the
+current mode, the accounts, and the resulting profile and companion bindings.
+The fragment must have unique binding records and a valid `[env]` table with a
+home export for every bound tool. Incomplete or unrecognized fragments give
+`unsafe_refused` (exit `10`). Older fragments without a separate credential
+export can still be previewed.
+It reads the target account's capture metadata without opening the secret
+backend or taking a pin lock. It writes nothing. A successful preview is
+advisory. Credential availability, write permissions and concurrent changes can
+still affect a later re-bind. The profile form, mode flags and `--no-link`
+are rejected in preview mode with exit `64`.
 
 A per-directory credential kae **cannot read or date** is the one case where the two
 commands differ on more than which stores they look at. A bind's sweep keeps it — it may be
@@ -2902,6 +2917,33 @@ is absent and no account readings are collected; `kae ls repo|kae --json` is
 print `{"schema_version": 1, "path": "…", "place": {…}}`: `path` is what the text
 form prints (the place's `root` with `--root`), and `place` is the row, whose
 `number` is `0` for a governing bound directory kae has no breadcrumb for.
+
+### `kae pin --dry-run --json <tool> <account>`
+
+```json
+{
+  "schema_version": 1,
+  "ok": true,
+  "dry_run": true,
+  "directory": "/Users/you/code/main-app",
+  "tool": "claude",
+  "account": "side",
+  "before_account": "main",
+  "mode": "isolated",
+  "before_profile": "main",
+  "after_profile": "side",
+  "after_accounts": {"claude": "side", "codex": "main"},
+  "companion_env": ["GH_TOKEN", "GIT_CONFIG_GLOBAL"]
+}
+```
+
+`directory` is the exact absolute working directory. `tool` is the canonical
+tool name, `account` the requested account, and `mode` the existing
+`shared`, `isolated` or `tree` mode. `after_accounts` covers the directory's
+bindings after the proposed change. An empty profile means the account set is
+ad hoc. `companion_env` lists the environment variable names the resulting
+profile would set and is `[]` when none apply. The report contains no
+credential references or companion values.
 
 ### `kae ls --pins --json`
 

@@ -27,6 +27,7 @@ Usage:
                                        -t keeps one store for the directory's
                                        tree across account switches (claude only)
   kae pin <tool> <account>             re-bind one tool inside a bound dir
+  kae pin --dry-run <tool> <account>   preview that re-bind without writing
   kae unpin [--purge]                  delete this directory's kae-owned mise
                                        fragment (--purge: also its per-directory
                                        credentials); your mise.toml is untouched

@@ -15,6 +15,8 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
+const pinSynopsis = "pin [-s|-i|-t] [<profile>] | " + toolName + " pin [--dry-run] <tool> <account>"
+
 // CmdPin binds the current directory to a profile, by scope and environment:
 //
 //	kae pin [-s|-i|-t] [<profile>]      bind every enabled tool in the profile
@@ -31,11 +33,19 @@ import (
 func CmdPin(ctx context.Context, args []string) int {
 	flags, positionals := splitArgs(args)
 	var shared, isolated, tree, noLink bool
-	opts, ok := parseCommon("pin", flags, false, func(fs *flag.FlagSet) {
+	var parsed *flag.FlagSet
+	opts, ok := parseCommon("pin", flags, true, func(fs *flag.FlagSet) {
 		registerPinFlags(fs, &shared, &isolated, &tree, &noLink)
+		parsed = fs
 	})
 	if !ok {
 		return constants.ExitUsage
+	}
+	if parsed.NArg() != 0 {
+		return finish(opts, errf(constants.ExitUsage, "usage: %s", toolName+" "+pinSynopsis))
+	}
+	if opts.DryRun {
+		return previewPin(opts, parsed, positionals)
 	}
 	mode, ok := resolvePinMode(shared, isolated, tree)
 	if !ok {
@@ -60,7 +70,7 @@ func CmdPin(ctx context.Context, args []string) int {
 		warnIfLegacyPinBlock()
 		return runPin(ctx, app, opts, profileName, mode, noLink)
 	default:
-		return usageLine("pin [-s|-i|-t] [<profile>] | " + toolName + " pin <tool> <account>")
+		return usageLine(pinSynopsis)
 	}
 }
 

@@ -495,7 +495,8 @@ func TestFlagSpecWiring(t *testing.T) {
 		"use":        {"shared", "isolated", "quiet", "profile", "dry-run"},
 		"u":          {"isolated", "profile", "dry-run"},
 		"run":        {"env", "shared", "profile"},
-		"pin":        {"shared", "isolated"},
+		"pin":        {"shared", "isolated", "dry-run"},
+		"p":          {"dry-run"},
 		"unpin":      {"purge"},
 		"mise":       {"mode", "auto", "write", "profile"},
 		"completion": {"install", "refresh", "no-function"},
@@ -514,8 +515,8 @@ func TestFlagSpecWiring(t *testing.T) {
 			}
 		}
 	}
-	// run/pin/mise/completion are not dry-run commands; their spec must not add it.
-	for _, cmd := range []string{"run", "pin", "mise", "completion"} {
+	// run/mise/completion are not dry-run commands; their spec must not add it.
+	for _, cmd := range []string{"run", "mise", "completion"} {
 		if flagSetFor(cmd).Lookup("dry-run") != nil {
 			t.Errorf("flagSetFor(%q) must not offer --dry-run (parser does not accept it)", cmd)
 		}

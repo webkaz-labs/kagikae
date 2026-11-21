@@ -461,18 +461,9 @@ func (app *App) dirSpecs(ctx context.Context, tool string, dirs bindDirs) ([]art
 // "is it captured at all" guard, one of which then argued in a comment that it could
 // never fire.
 func (app *App) snapshotCredential(ctx context.Context, be secret.Backend, tool, accountName, artName string) (account.Account, []byte, string, error) {
-	acc, found, err := account.Load(app.Paths.AccountDir(tool, accountName))
+	acc, metaArt, err := app.snapshotCredentialMetadata(tool, accountName, artName)
 	if err != nil {
 		return account.Account{}, nil, "", err
-	}
-	if !found {
-		return account.Account{}, nil, "", errUncapturedWithRemedy(tool, accountName)
-	}
-	metaArt, ok := acc.Artifacts[artName]
-	if !ok || !metaArt.Present {
-		return account.Account{}, nil, "", errf(constants.ExitAuthMissing,
-			"account %s/%s has no credential snapshot; %s",
-			tool, accountName, verifiedCaptureRemedy(tool, accountName))
 	}
 	data, found, err := be.Get(ctx, metaArt.SecretRef)
 	if err != nil {
@@ -483,4 +474,21 @@ func (app *App) snapshotCredential(ctx context.Context, be secret.Backend, tool,
 			"snapshot payload %s is missing; %s", metaArt.SecretRef, verifiedCaptureRemedy(tool, accountName))
 	}
 	return acc, data, metaArt.Kind, nil
+}
+
+func (app *App) snapshotCredentialMetadata(tool, accountName, artName string) (account.Account, account.Artifact, error) {
+	acc, found, err := account.Load(app.Paths.AccountDir(tool, accountName))
+	if err != nil {
+		return account.Account{}, account.Artifact{}, err
+	}
+	if !found {
+		return account.Account{}, account.Artifact{}, errUncapturedWithRemedy(tool, accountName)
+	}
+	metaArt, ok := acc.Artifacts[artName]
+	if !ok || !metaArt.Present {
+		return account.Account{}, account.Artifact{}, errf(constants.ExitAuthMissing,
+			"account %s/%s has no credential snapshot; %s",
+			tool, accountName, verifiedCaptureRemedy(tool, accountName))
+	}
+	return acc, metaArt, nil
 }

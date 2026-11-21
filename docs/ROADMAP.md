@@ -387,8 +387,12 @@ lifetime. Tray and physical input acceptance remain separate.
 
 The [local model trial](ACCEPTANCE.md#local-activity-model-and-material-trials)
 supports testing a narrower topic-only model role with deterministic status.
-Evaluate meaningful work-unit and project/theme presentation before connecting
-real records to a model. Keep source and model-input selection within their
+The [current-caller work-name check](ACCEPTANCE.md#native-activity-preview-and-current-session-preflight)
+records an instrumented signed standalone run with a fictional source. Verify generation
+on a real current caller with supported requests and on the resident route.
+Explain unavailable generation when the bounded reading contains no supported
+requests. Evaluate meaningful work units and project/theme presentation before
+extending to other sources. Keep source and model-input selection within their
 recorded decisions. Compare native material independently:
 the isolated Glass trial preserves list geometry, but transparent-text contrast,
 actual tray behavior and compositor cost remain adoption checks.

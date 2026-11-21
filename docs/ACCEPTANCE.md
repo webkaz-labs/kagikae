@@ -994,6 +994,23 @@ display until a row was clicked. This supports the local redraw workaround,
 not an SDK-only diagnosis or a model-quality guarantee. Both windows quit
 normally; the real quota app was not replaced by this fictional preview.
 
+On 2026-11-22, an instrumented signed build from `adff768` opened the
+standalone current-caller window in Japanese with a fictional indexed rollout.
+The probe showed the window inactive and captured its content to advance native
+frames. An in-process accessibility press displayed the generated work name.
+The probe recorded one completed bundled Apple helper request using two validated
+descriptors, including the approved example `internal/overview/session_detail.go`.
+Refresh cleared the label. The window closed without taking focus in this pass.
+The fictional SQLite WAL connection stayed open during the standalone run.
+Physical keyboard and VoiceOver acceptance remain open.
+
+An instrumented signed probe in the same slice used the existing indexed reader
+on the launching real Codex session. The initial native run timed out before it could
+invoke generation. The count-only probe returned `incomplete_coverage`, 145
+normalized events and zero eligible work-name descriptors. It issued no model
+request and retained only the outcome and counts. Real-session generation
+remains open for a verified session with supported requests.
+
 A separate, independently reviewed, count-only reader trial used source digest
 `4d72342b36f3ab924b9a5a2ed3ec7cf83b370a546e05adc0f1220804bf400cf0`.
 With the activity window open, its single read matched the current runtime's

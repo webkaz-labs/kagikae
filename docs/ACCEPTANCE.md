@@ -280,6 +280,9 @@ an identity gap could seed from prior history. The candidate now starts a fresh
 in-memory series for that source. Switching to a changed bearer and receiving a
 mock HTTP 401 preserved the independent request rejection signal. Snapshot bytes
 remained unchanged. The stream, cache and history excluded credential canaries.
+Its final adapter fixture also rejected duplicate and case-colliding fields in
+credential and JWT documents. The corrected adapter passed the same mocked
+collector run.
 
 The CLI built from `733cacc` ingested fictional Claude statusline callbacks.
 Changing the supplied owner, workspace and observation-time canaries while
@@ -1701,7 +1704,23 @@ parent and expanding its links left the child file untouched. Choosing one
 verified direct child opened its own records, and Back restored the parent and
 the originating control in the headless UI. Missing, malformed and mismatched
 child files preserved the parent view. This fixture used synchronous reads.
-Live child acquisition and native lifecycle verification remain open.
+
+An instrumented signed build from `fd8f70d` opened an inactive Management
+window with fictional parent and child files. It exercised one explicit child
+action, displayed two reduced child rows and returned to the parent. The Back
+action cleared the child rows and left no second action available. The window
+closed without taking focus. Separate runs closed or hid the inactive window
+with a child open and confirmed row disposal. A 360-point headless keyboard
+fixture reached the last of several equal-time child choices, opened it and
+restored disclosure focus on Escape. Delayed and queued results were exercised
+in lifecycle tests.
+
+A separate run of that build matched one existing Herdr parent's launch scope.
+Its parent file exceeded the complete-input window, so no eligible child action
+appeared and no child transcript opened. The inactive window closed and the
+probe retained counts and fixed statuses. A verified live child display remains
+open, including for parents larger than the complete-input window. Native
+minimize and session-switch disposal with an active child also remain open.
 
 ### macOS terminal destination preflight (2026-11-18)
 

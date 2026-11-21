@@ -458,8 +458,11 @@ parent/child link for each provider and the approved fields before connecting
 live child activity. Check child transcripts separately from parent logs.
 The [Claude standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
 also records the disposable Management check for explicit direct-child
-selection and return to the parent. Verify asynchronous cancellation and
-source approval before activating child reads in that route.
+selection and return to the parent, and the signed trial on the same route.
+Complete live child acceptance once a direct link is verifiable within the
+parent's permitted read. A parent outside the complete-input window still needs
+a way to verify the child link within the approved scope. Verify native minimize
+and session-switch disposal with an active child.
 For Codex, the [Herdr app-server trial](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
 confirms that the installed server supplies a matching `parentThreadId` on the
 metadata-only read. The fictional session tree exercises sibling and nested

@@ -207,12 +207,14 @@ func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) s
 
 		window.OnHide(a.HideManagement)
 		window.OnClosed(a.CloseManagement)
-		// Application Hide bypasses the management window's OnHide on macOS.
-		off, err := apphide.Observe(func() {
+		dismissClaudeTimeline := func() {
 			if a.DismissClaudeTimeline() {
 				window.Invalidate()
 			}
-		})
+		}
+		window.OnMinimize(dismissClaudeTimeline)
+		// Application Hide bypasses the management window's OnHide on macOS.
+		off, err := apphide.Observe(dismissClaudeTimeline)
 		if err == nil {
 			window.OnClosed(off)
 		}

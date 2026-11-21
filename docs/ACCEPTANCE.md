@@ -376,6 +376,17 @@ request and left the cache and history unchanged. The fixture ran with `TZ=UTC`
 and reaped its CLI subprocess. It covers the CLI-to-view path with synthetic
 rate-limit data.
 
+An offline overlay on `d0fdb36` ran the real `kae use -i` handler between two
+disposable Codex accounts in the same fictional workspace. Both saved
+credentials were expired. The fixture supplied current file credentials and
+returned mocked quota responses. After the switch, a new collector loaded the
+prior history from disk. The newly selected account showed insufficient history
+until it had three readings of its own, then produced an estimate using those
+readings. Only the selected account's bearer reached the mock at each tick.
+The persisted observations stayed under their respective accounts, and the
+saved credentials stayed byte-identical. This covers forecast separation
+across a switch and collector restart with synthetic quota data.
+
 The CLI built from `733cacc` ingested fictional Claude statusline callbacks.
 Changing the supplied owner, workspace and observation-time canaries while
 keeping normalized windows equal left the stored record untouched. After a newer

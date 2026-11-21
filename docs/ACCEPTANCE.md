@@ -214,8 +214,20 @@ matched the target. The report marked the fixture daemon absent, the running
 desktop app restart as opted out, and the session status as unknown. macOS
 sandboxing denied network access and reads and writes in the real user's home
 throughout the run. This verifies a new client's local read with restart disabled.
-An already-running client, restart behavior and real-account authentication
-remain separate acceptance checks.
+In a separate fixture using the same kagikae candidate and Codex version, an
+already-running stdio App Server reported synthetic ChatGPT account `main`
+before and after `kae use -s --json --no-restart codex side` on the same
+connection. A fresh stdio App Server reported `side`, and the shared credential
+file continued to match `side` after the original server was queried again.
+`account/read` with `refreshToken: false` and `experimentalApi: false` exposed
+the user and workspace identifiers needed to distinguish the two accounts. In a
+separate protocol check, both values of `experimentalApi` returned the expected
+identifiers and left the synthetic auth files byte-identical.
+
+The App Servers could reach only a fixture loopback endpoint. The fixture
+substituted the desktop running-state check and observed no managed daemon.
+Both App Servers exited cleanly. Managed-daemon replacement, desktop app
+restart and real-account authentication remain separate acceptance checks.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)
 

@@ -330,6 +330,17 @@ inactive and unfocused when the complete snapshot arrived. The fixture closed
 the window and reaped the CLI child. Both processes exited successfully. Live
 provider and rotation acceptance remain open.
 
+A disposable headless Native fixture based on `0fa79f4` connected the trial
+collector to the real CLI command path through a test-only overlay that injected
+the app, clock, scheduled ticks and mock HTTP transport. Scheduled samples of
+20%, 25% and 30% showed an estimate only on the third sample. The overview and
+outlook, including its accessibility description, showed `上限目安 ~2h34m` in
+Japanese and `Limit ~2h34m` in English. Cmd+R then showed the 30% reading with
+its original timestamp and cleared the estimate. The refresh made no provider
+request and left the cache and history unchanged. The fixture ran with `TZ=UTC`
+and reaped its CLI subprocess. It covers the CLI-to-view path with synthetic
+rate-limit data.
+
 The CLI built from `733cacc` ingested fictional Claude statusline callbacks.
 Changing the supplied owner, workspace and observation-time canaries while
 keeping normalized windows equal left the stored record untouched. After a newer

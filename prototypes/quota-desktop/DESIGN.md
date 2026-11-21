@@ -729,8 +729,9 @@ uses an isolated macOS prototype. Verify launch-root and project binding
 independently of the transcript before connecting it. Keep the acquisition
 bound to its selected view and reject publication after the view is dismissed.
 Saved tool events retain their own recorded times, and a saved response alone
-does not establish a successful command or a completed task. This correlation
-design adds no automatic fallback, monitoring, or access to another transcript.
+does not establish a successful command or a completed task. The parent entry
+reads the selected parent. The separate [direct child trial](#subagent-activity)
+requires an explicit action within that view.
 
 In the macOS management detail, the Herdr current-caller row can explicitly
 open the existing current-caller records when its validated reference matches
@@ -854,6 +855,14 @@ independently visible. The [parent relationship decision](../../docs/ROADMAP.md#
 governs this metadata route. The manual managed-server read uses the [CLI
 opt-in](../../docs/CLI.md#session-observation-json). Opening the section reads
 from the observation already in memory.
+
+In the Claude parent Management trial, verify the recorded delegation before
+showing a direct link. Opening a link consumes the trial's single child selection
+and verifies the child's identity. Show the child's own reduced records, with
+Back returning to the parent and restoring
+focus in the child section. When the child is unavailable, keep the parent
+reachable. The [Claude pilot source and lifetime rules](../../docs/SECURITY.md#claude-parent-saved-activity-pilot)
+govern this single-child trial.
 
 The Claude fixture projector accepts
 complete, bounded transcripts supplied by the caller. It checks each link

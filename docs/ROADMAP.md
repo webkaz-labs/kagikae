@@ -672,6 +672,15 @@ Codex continues to use local session rollout rate limits.
 
 The pilot follows the [native source and activity design](../prototypes/quota-desktop/DESIGN.md#session-sources-and-activity-correlation).
 
+#### Approval — one direct Claude subagent trial (2026-11-22)
+
+> Claudeの実サブエージェント表示を試行してよいですか？ ROADMAPの承認は「親セッションの保存ログ1ファイル」までです。今回は、Herdrで確認済みの親画面から明示的に選んだ直属の子1件について、照合済みの保存ログを開き、操作の種類・時刻・記録上の結果だけを端末内に一時表示する範囲です。画面を閉じる、隠す、最小化する、別セッションへ移ると破棄します。会話・コマンド・出力・ファイル名は表示せず、保存やモデル送信もしません。
+
+> 直属の子1件の試行を承認する
+
+See [Claude parent saved activity pilot](SECURITY.md#claude-parent-saved-activity-pilot)
+and [Subagent activity](../prototypes/quota-desktop/DESIGN.md#subagent-activity).
+
 ### Current-session event trial
 
 The current owner-hosted task can be observed through its injected owner tools,

@@ -606,6 +606,22 @@ conversations, commands and output out of the projection. The view retains only
 the reduced records in memory and submits no model requests. Dismissal, hide,
 minimize, close or navigation away invalidates publication and clears the rows.
 
+The [direct child trial](ROADMAP.md#approval--one-direct-claude-subagent-trial-2026-11-22)
+permits one explicit selection of one direct child of this verified Herdr parent.
+Consume the selection for the trial, including after failure or Back. Use the
+already permitted parent read to verify the recorded delegation. Recheck the
+binding before a bounded, read-only open of the exact owned child transcript in
+that parent scope with the same symlink checks. Require the matching parent
+session, actor, launch directory and sidechain marker. Withhold the child if
+any link or identity is ambiguous or mismatched. Parent view and link disclosure
+do not open child files. Directory enumeration and fallback discovery stay
+outside this trial. Apply the same publication exclusions as for the parent and
+publish at most 500 reduced rows with operation, recorded time and recorded
+result fields. Keep source material
+and reduced rows out of persistence and model requests. After child acquisition,
+retain only reduced child rows in memory. Clear them on Back, dismissal,
+hide, minimize, close or selection change. Cancel work and reject late results.
+
 ### One-shot original progress display
 
 The separate [recorded decision](ROADMAP.md#approval--one-shot-original-progress-display-2026-11-18)

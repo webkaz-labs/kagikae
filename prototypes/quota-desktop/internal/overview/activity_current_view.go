@@ -19,7 +19,7 @@ func (a *ActivityPreview) currentTopicView(c *ui.Context) {
 	t := c.Theme()
 	if len(a.current.topicInput.Events) == 0 {
 		if !a.current.loading && len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
-			ui.Text(c, a.text("No operations for an AI task label", "AI 作業名の対象操作がありません")).
+			ui.Text(c, a.text("No eligible operations for an AI task label in the retrieved records", "取得した記録に AI 作業名の対象操作なし")).
 				FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 		return

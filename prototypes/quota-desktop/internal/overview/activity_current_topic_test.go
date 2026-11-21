@@ -222,7 +222,7 @@ func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) 
 	tt.Key(ui.Cmd, ui.KeyR)
 	apply()
 	tt.Frame()
-	if !tt.HasText("AI 作業名の対象操作がありません") || tt.HasText("AI 作業名を生成") {
+	if !tt.HasText("取得した記録に AI 作業名の対象操作なし") || tt.HasText("AI 作業名を生成") {
 		t.Fatal("the record list should explain why generation is unavailable")
 	}
 	if !tt.Focused("この記録について") || a.focusTarget != currentContextHelpKey {

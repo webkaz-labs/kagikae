@@ -1111,6 +1111,13 @@ throughout. The unavailable CLI-backed view exposed no fixture read action.
 The test supplied the root and project and used a synchronous fixture reader. Real launch-root
 selection, in-flight cancellation and provider coverage remain open.
 
+On 2026-11-21, an isolated AppKit comparison opened the fictional Claude
+activity in the management window. With `e8b392f` the selected timeline
+survived native application Hide. With `467131b` the selection and projected
+records were clear when the application became hidden and stayed clear after
+Show. Both prototypes exited after the check. The trial did not measure
+physical keyboard focus or exercise a live transcript.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without

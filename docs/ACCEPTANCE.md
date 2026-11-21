@@ -147,6 +147,13 @@ explanation for this run; it does not establish a general queue or SDK defect.
 No SDK workaround was adopted. VoiceOver and menu-bar panel interaction remain
 outside this normal-window check.
 
+A signed switch fixture on `8003c40` exercised the keyboard model against
+the real CLI and fictional Codex accounts. Leave running was the default.
+Changing restart permission immediately cleared the prior plan and disabled
+Apply. An explicit dry run produced the matching replacement. Back and Escape
+restored the source row's action. The native inactive window did not reach
+that action by Tab. The fixture sent only dry runs and retained its files.
+
 The operator then quit the older resident preview. Process inspection found both
 it and its owned watch absent. The signed native build from `b12c341`, with the
 existing CLI from `a323c1d`, was launched without `--window` under the same app ID.
@@ -773,6 +780,22 @@ caller IDs, missing row, incompatible schema or index filename, and missing or
 linked WAL. Separate controls denied reading the off-list sentinel, opening the
 database for writing and creating a sidecar. The packaged checks cover a committed
 fictional WAL with or without an open writer.
+
+The integrated indexed build from `49b7945` used the same startup command in
+an instrumented, inactive AppKit probe. The signed helper produced the
+replacement record and partial-coverage marker. A signed copy with its helper
+withheld showed no records. Both windows closed, and the fictional store
+retained its files.
+A separate signed controller fixture used the `49b7945` helper. With a SQLite
+writer open, it committed a new locator between acquisitions and refreshed.
+Refresh cleared the old rows, selected detail and location. A deliberate reopen
+projected only the new generation. The controller test used in-memory UI interaction.
+
+An exact-ID helper fixture covered a case-insensitive text index and an
+integer-affinity index. The earlier query returned a path for both mismatched
+inputs. The corrected query in `d8905ba` returned no path for either and still
+resolved the exact text ID. The signed inactive AppKit probe also passed with
+the corrected helper and with that helper withheld.
 
 The Codex 0.169.0 release source opens an already-plain rollout in append
 mode on ordinary resume. It can append a missing final newline before the

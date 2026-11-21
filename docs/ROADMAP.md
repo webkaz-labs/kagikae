@@ -491,9 +491,10 @@ does not establish command-result coverage, runtime activity or authentication.
 
 The [packaged index fixture](ACCEPTANCE.md#codex-quota-rollout-evidence)
 selects the exact working generation from a fictional WAL with the writer
-stopped or in a separate open process. Verify changes during refresh in the
-reviewed packaged app, and establish the packaged read boundary, before using
-this selector with the current caller's store.
+stopped or in a separate open process. A committed change between acquisitions
+clears the old view and a deliberate reopen acquires the new generation.
+Before using this selector with the current caller's store, verify changes
+within a packaged acquisition and establish the packaged read boundary.
 
 #### Approval — current Codex saved-event trial (2026-11-17)
 

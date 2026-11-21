@@ -828,13 +828,14 @@ content or screenshots, and the trial did not invoke the topic model.
 A follow-up instrumented bundle from `4ffc62a` drove the Native overview and
 Codex Tool views through MyGo's in-process tester. The exact-caller Herdr case
 kept its status visible while the indexed source returned partial coverage.
-Opening a recorded action and going back restored focus to that action. Back
-to the session and overview disposed the source once and restored the row and
-overview action in the view tester. Fictional controls covered both available
-and unavailable records. In the unavailable case, the session status remained
+Opening a recorded action and going back restored focus to that action.
+Returning to the session detail disposed the source once. Going back again
+restored the row and then the overview action in the view tester.
+Fictional controls covered both available and unavailable records. In the
+unavailable case, the session status remained
 visible, refresh was disabled and no alternate record was offered. The
 current-caller run used the real CLI query and returned 134 normalized events.
-Both real windows stayed inactive in the probe and were closed at the end.
+The probe observed both native windows inactive and confirmed they closed.
 No physical input, raw content receipt, screenshot or model call was used.
 Event-kind coverage and physical tray navigation remain separate checks.
 
@@ -940,8 +941,9 @@ one result while leaving another in English and dropping the subagent qualifier.
 The trial kept the current helper instructions. It used Apple's on-device model
 with fictional inputs only. [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)
 
-A scratch copy of the signed index bundle included the Apple helper at a fixed
-relative path and passed strict verification of both helpers and the bundle.
+A scratch copy of the signed index bundle included the Apple helper built from
+`4ffc62a` at a fixed relative path and passed strict verification of both helpers
+and the bundle.
 In a matched host run on two fictional inputs, the signed bundled and standalone
 Apple helpers returned the same topics and evidence IDs. Both locations returned
 `generation_failed` under the development sandbox. The bundled result verifies

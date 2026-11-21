@@ -1973,6 +1973,10 @@ weekday, time and UTC offset.
 For a recorded 100% window, the usage line includes its future reset date
 unless a forecast row already shows the same window and reset. This includes
 `--local-only` output and saved readings in the initial baseline.
+For provider state `unavailable`, a snapshot with usage has a human heading
+that identifies a local reading or a saved reading. Provider request failures
+and authentication rejections keep their own messages alongside any retained
+usage.
 Each account heading also shows a compact saved-credential cell using the listing
 freshness formatter (§ Credential freshness in listings), timed from the snapshot;
 `-` means unknown. The label describes the saved snapshot, not a running session's

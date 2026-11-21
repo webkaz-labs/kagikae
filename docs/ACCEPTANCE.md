@@ -288,6 +288,15 @@ probe and one restart command. The helper checked the new shared credential
 and recorded it for the peer. Independent socket readback confirmed the target
 account. Daemon replacement and provider authentication remain live checks.
 
+The signed `9b93940` fixture drove the compact review with MyGo's in-process
+keyboard tester and the built CLI. It reviewed both restart policies, applied
+the matching no-restart plan and kept focus on Back through completion. Escape
+during a simulated inventory read focused the original account row. An inactive
+AppKit window rendered the result and closed. Independent file readback
+confirmed the target shared selection and credential and the unchanged saved
+credential copies. With network denied, a new Codex 0.171.0 process reported the
+target's masked synthetic key. Physical keys and real authentication remain open.
+
 #### Shared Codex refresh across a switch (2026-11-22)
 
 The `4c79ba3` CLI switched between fictional ChatGPT accounts with

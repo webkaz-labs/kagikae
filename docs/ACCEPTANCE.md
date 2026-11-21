@@ -258,6 +258,26 @@ not reach the restart branch.
 [Codex 0.169.0 listener](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/app-server-transport/src/transport/unix_socket.rs#L93-L115)
 · [Host-local directory](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/uds/src/daemon_directory.rs#L10-L23)
 
+### Global shared switch read by a new Claude client (2026-11-22)
+
+A macOS file-driver fixture used two fabricated credentials and the installed
+Claude Code 2.1.323. A newly launched `claude auth status --json` showed the
+outgoing email and organization. `kae use -s --no-restart --json --dry-run`
+left the credential and identity files byte-identical. After Apply, a fresh
+Claude process reported the target email and organization. The live credential
+contained the target payload before and after that Claude startup. Unrelated
+identity-file data and both accounts' saved artifacts were preserved.
+
+The same fixture tested `claude auth status` with independent credential and
+identity files. An identity file alone reported `loggedIn: false`; the
+fabricated credential alone reported `loggedIn: true` without an email or
+organization. Two separate identity files produced different emails and
+organizations with identical credential bytes. The sandbox denied network,
+Mach lookups and Apple Events and confined file reads and writes. This verifies
+new-process local readback and shows why the status output cannot bind a
+credential to an account. Provider authentication and the macOS Keychain
+switch path remain separate checks.
+
 ### Global isolated switch read by a new Codex client (2026-11-22)
 
 A fixture using the `733cacc` CLI applied `kae use -i --json codex main` with

@@ -207,6 +207,9 @@ path with a live selection under its own approved scope.
 Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.
+The [Claude status readback](ACCEPTANCE.md#global-shared-switch-read-by-a-new-claude-client-2026-11-22)
+shows that `claude auth status` can report different account details for an
+identical credential when the local identity cache changes.
 The [confined statusline trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 confirmed the installed client's subscription callback can feed the local watch
 with fictional OAuth state and mock quota responses. Keep those observations

@@ -387,6 +387,15 @@ The persisted observations stayed under their respective accounts, and the
 saved credentials stayed byte-identical. This covers forecast separation
 across a switch and collector restart with synthetic quota data.
 
+A headless Native replay on `e3ca772` fed the CLI's switch report and quota
+snapshots from that fixture through the Native switch and collection handlers.
+Apply cleared the outgoing estimate and stopped its watch before starting the
+replacement. The outgoing reading remained visible as stale. The selected
+account's estimate appeared only after its third response, both in the list
+and in the event button's accessibility description in Quota Outlook. The replay passed
+in English and Japanese and closed both fixture streams. It used MyGo's
+in-process tester and did not drive the macOS menu-bar panel or VoiceOver.
+
 The CLI built from `733cacc` ingested fictional Claude statusline callbacks.
 Changing the supplied owner, workspace and observation-time canaries while
 keeping normalized windows equal left the stored record untouched. After a newer

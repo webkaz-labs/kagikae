@@ -1642,6 +1642,19 @@ control against a separate empty root created `.claude.json` and `backups/`.
 This covers interactive listing under the tested boundary. Existing background
 supervisors and the user's configured roots were outside the trial.
 
+A disposable Native candidate on `217a3f9` connected that observer directly to
+the Japanese Management parent view while the confined non-Herdr Claude
+process still existed. The launcher supplied the exact fixture binding and
+checked the CLI row against the known process and its owner. The candidate used
+the metadata projector and displayed Claude CLI as the source. Mismatched PID,
+session UUID and launch directory inputs were rejected before opening a window.
+The exact parent transcript exposed both child actions. A native accessibility
+press selected the continued child and showed its two recorded Read responses.
+Back cleared the child rows. The window closed unfocused and inactive, and the
+fixture configuration tree stayed unchanged. The standalone route was built in
+scratch with the fixture launcher. Product activation, user roots and background
+coverage remain open.
+
 ### Claude saved-work preflight (2026-11-18)
 
 An isolated count-only runner matched a Herdr-reported Claude session UUID

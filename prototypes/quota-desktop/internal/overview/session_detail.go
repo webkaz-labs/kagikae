@@ -125,6 +125,7 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Padding(t.Space(2), t.Space(4)).Children(func() {
 		actionButton(c.Key(sessionDetailBackKey), "back", a.text("sessionDetailBack"), true).
 			FocusBind(&a.managementFocusTarget, sessionDetailBackKey).OnClick(a.returnFromSessionDetail)
+		a.sessionParentAction(c, row)
 	})
 	ui.Scroll(c.Key("session-detail")).Grow(1).FillWidth().TrackScroll(&a.sessionDetailScroll).Children(func() {
 		ui.Column(c).FillWidth().Padding(0, t.Space(4), t.Space(4)).Gap(t.Space(2)).Children(func() {

@@ -64,14 +64,7 @@ func (a *App) openRelatedManagedSession(source sessionIdentity, destination stri
 
 func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 	report, generation := a.sessions, a.sessionGeneration
-	parent, children := report.managedSessionLinks(row.id.threadID)
-	disabled := row.stale || a.sessionLoading || a.mutationRunning() || a.collectionBusy
-	if parent != "" {
-		key := "session-parent:" + parent
-		actionButton(c.Key(key), "back", a.text("sessionParent"), true).
-			FocusBind(&a.managementFocusTarget, key).Disabled(disabled).
-			OnClick(func() { a.openRelatedManagedSession(row.id, parent, report, generation) })
-	}
+	_, children := report.managedSessionLinks(row.id.threadID)
 	if len(children) == 0 {
 		return
 	}
@@ -80,6 +73,7 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 		return
 	}
 	t := c.Theme()
+	disabled := a.sessionRelationshipDisabled(row)
 	for _, child := range children {
 		observation := managedSession(child, report.ObservedAt, row.stale)
 		key := "session-child:" + child.ThreadID
@@ -97,9 +91,33 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 					ui.Text(c, child.ThreadID).Grow(1).MinWidth(0).SingleLine().Tooltip(child.ThreadID)
 					ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).AccessHidden(true)
 				})
-				a.sessionStatusView(c, observation)
-				a.sessionObservedTime(c, observation.observed)
+				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+					ui.Box(c).Children(func() { a.sessionStatusView(c, observation) })
+					a.sessionObservedTime(c, observation.observed)
+				})
 			})
 		})
 	}
+}
+
+func (a *App) sessionParentAction(c *ui.Context, row observedSession) {
+	report, generation := a.sessions, a.sessionGeneration
+	if row.id.threadID == "" || report == nil {
+		return
+	}
+	for _, session := range report.Sessions {
+		if session.ThreadID != row.id.threadID || session.ParentThreadID == "" {
+			continue
+		}
+		parent := session.ParentThreadID
+		key := "session-parent:" + parent
+		actionButton(c.Key(key), "back", a.text("sessionParent"), true).
+			FocusBind(&a.managementFocusTarget, key).Disabled(a.sessionRelationshipDisabled(row)).
+			OnClick(func() { a.openRelatedManagedSession(row.id, parent, report, generation) })
+		return
+	}
+}
+
+func (a *App) sessionRelationshipDisabled(row observedSession) bool {
+	return row.stale || a.sessionLoading || a.mutationRunning() || a.collectionBusy
 }

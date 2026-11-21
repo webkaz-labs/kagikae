@@ -1585,6 +1585,18 @@ trial used its [local WebSocket transport](https://learn.chatgpt.com/docs/app-se
 through a transparent Unix-socket relay in the fixture home. The trial reaped
 the app-server. No user's session or real-home managed daemon was involved.
 
+A follow-up placed the relay socket outside the fixture's Codex home and
+published a symlink at the managed path. The CLI and signed Native build
+resolved the alias and displayed the same parent link. Replacing the alias
+with a dangling one returned `unavailable` with an empty session list.
+The [0.171.0 Unix listener](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server-transport/src/transport/unix_socket.rs)
+binds a physical socket before publishing its alias. Its
+[rendezvous directory](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/uds/src/daemon_directory.rs)
+is per user under canonical `/tmp`, independent of `HOME`, `CODEX_HOME` and
+`TMPDIR`. The relay exercised the alias without writing in that shared
+directory. A metadata check found no declared socket in the operator's real
+home at that time. Direct managed-daemon acceptance remains open.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

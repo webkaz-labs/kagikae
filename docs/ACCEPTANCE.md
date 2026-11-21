@@ -299,8 +299,19 @@ until the switch had written the target's file. After release, that file was
 byte-identical to its post-switch state and both stored tokens belonged to the
 target, with shared and distinct workspace IDs. The old server still reported
 the outgoing user at response completion. This observes standalone App Server
-state and persistence against fabricated tokens. Existing inference turns,
-real sign-in and managed daemon replacement were outside this check.
+state and persistence against fabricated tokens.
+
+A follow-up used the same installed App Server and a loopback HTTPS model
+fixture with a private test CA. It completed a turn on the original thread
+before a shared switch, after the switch, and after an explicit credential
+refresh request. Before the refresh request, both turns used the outgoing
+user's bearer at the model endpoint. The next turn on that same thread used
+the target's bearer when both users shared one workspace. With distinct
+workspaces it used the outgoing user's bearer. A new process used the target
+in both runs. Each request's workspace header matched the fixture identity.
+Neither post-switch refresh request reached the OAuth fixture. This measures
+turns started sequentially with fabricated tokens. Provider sign-in, a model
+request already in flight, and managed daemon replacement remain live checks.
 
 ### Automatic quota credential source feasibility (2026-11-22)
 

@@ -1691,9 +1691,10 @@ alternative exists (`secret-tool`).
   workspace** (not scheduled). The [Codex 0.171.0 fixture](ACCEPTANCE.md#shared-codex-refresh-across-a-switch-2026-11-22)
   covers refresh after a switch and a delayed response crossing it. The target's
   credential bytes survive both in the standalone fixture. A refresh requested
-  after the switch can change the old server's reported user within the same
-  workspace. Keep the running turn's account separate from the server's
-  account report. Live authenticated turns, managed daemon replacement and
+  after the switch can change the old server's reported user and the bearer
+  used by a later turn on its existing thread within the same workspace.
+  Keep a model request already in flight separate from the server's account
+  report. Live authenticated turns, managed daemon replacement and
   older versions with a mixed login follow the existing
   [resident-process contract](ADAPTERS.md#resident-processes).
 

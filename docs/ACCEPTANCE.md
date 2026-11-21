@@ -541,6 +541,17 @@ an `account_generation` value. This history cannot establish arrival-time
 accuracy or forecast continuity after a collector restart. No provider request
 was made for this assessment.
 
+On 2026-11-21, a build of `3c0b0ee` ran
+`kae quota watch --local-only --json --refresh-stdin` with an empty stdin pipe
+and recorded-time projection enabled. It emitted one complete snapshot and exited
+normally. Grouping accounts by provider and `usage.observation.delivery` showed
+one Claude local reading and a cache replay for each provider. The Codex rows
+had no local reading or rollout record time. Grouping that day's
+`kae quota history --json` samples by tool and presence of `account_generation`
+still found no generation-tagged samples for either provider. These read-only
+checks establish delivery for the available sources and leave live forecast
+validation open.
+
 ### Codex quota notification schema preflight
 
 On 2026-11-20, `codex app-server generate-json-schema --out <temporary-directory>`
@@ -697,6 +708,17 @@ A Native fixture exercised matching generation changes through an injected
 exact-index lookup. It discarded the projection when the supplied path
 disappeared or changed during the read. It had no production SQLite connection
 or app-server binding, and changes between lookups remain possible.
+
+A combined fixture ran that Native projection with macOS SQLite under
+write-denying confinement. It selected the replacement path committed only in
+the WAL and rejected a different path committed before its second lookup.
+A missing row, WAL or shared-memory sidecar produced unavailable with no
+events. The reader left the fixture files unchanged. When the writer restored
+the first path before the second lookup, both lookups agreed and the reader
+still published. In a separate synthetic SQLite check, `PRAGMA data_version`
+on one read-only connection detected the intervening commits. An unrelated
+commit also changed the value. Production connection ownership and the cost
+of conservatively rejecting concurrent commits remain open.
 
 The Codex 0.169.0 release source opens an already-plain rollout in append
 mode on ordinary resume. It can append a missing final newline before the

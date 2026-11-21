@@ -60,14 +60,14 @@ func TestClaudeParentPilotStartRoute(t *testing.T) {
 				a.Publish = func(fn func()) { callbacks <- fn }
 				view := ui.NewTester(a.ManagementView, 820, 650)
 				assertPilotPrivate(t, view)
-				const disclosure = "Select observed Claude session"
+				const disclosure = "Claude parent session"
 				const open = "Open saved activity"
 				const status = "Busy (process report)"
 				const start = "2026-11-21T02:01:00.123456789Z"
 				const end = "2026-11-21T02:02:00Z"
 				node, ok := view.AccessByRole(ui.RoleDisclosure, disclosure)
 				if !ok || node.Expanded || view.HasText(open) || !view.HasText(status) ||
-					!view.HasText("Supplied Herdr observation") || a.Reader != nil || a.Collector != nil {
+					!view.HasText("Herdr observation") || a.Reader != nil || a.Collector != nil {
 					t.Fatal(view.Texts())
 				}
 				pilotClick(t, view, disclosure)
@@ -98,26 +98,31 @@ func TestClaudeParentPilotStartRoute(t *testing.T) {
 				observedAt := time.Date(2026, 11, 21, 2, 4, 0, 0, time.UTC)
 				observed := "Observed " + observedAt.Local().Format("01/02 15:04")
 				if _, ok := view.AccessByRole(ui.RoleGroup, observed); !ok || !view.HasText(status) ||
-					!view.HasText("Supplied Herdr observation") {
+					!view.HasText("Herdr observation") {
 					t.Fatal(view.Texts())
 				}
 				assertPilotPrivate(t, view)
 				if tc.fileID != pilotParentID {
-					if !view.HasText("Saved activity unavailable") || view.HasText(end) {
+					if !view.HasText("Saved activity unavailable") || strings.Contains(fmt.Sprint(view.AccessAll()), end) {
 						t.Fatal(view.Texts())
 					}
 					return nil
 				}
-				for _, text := range []string{"Saved Claude activity", "Command", start, end, "No recorded outcome", "Tool error recorded"} {
+				for _, text := range []string{"Saved Claude activity", "Command", "No recorded outcome", "Tool error recorded"} {
 					if !view.HasText(text) {
 						t.Fatal(text, view.Texts())
+					}
+				}
+				for _, label := range []string{"Command, Recorded " + start + ", No recorded outcome", "Command, Recorded " + end + ", Tool error recorded"} {
+					if _, ok := view.AccessByRole(ui.RoleGroup, label); !ok {
+						t.Fatal("missing exact record", label)
 					}
 				}
 				if view.HasText("Edit") {
 					t.Fatal("sibling transcript appeared")
 				}
 				pilotClick(t, view, "Back to Claude sessions")
-				if btn, ok := view.AccessByRole(ui.RoleButton, open); !ok || !btn.Focused || view.HasText(end) {
+				if btn, ok := view.AccessByRole(ui.RoleButton, open); !ok || !btn.Focused || strings.Contains(fmt.Sprint(view.AccessAll()), end) {
 					t.Fatal("back retained a saved record or lost focus")
 				}
 				return nil

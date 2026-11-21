@@ -13,7 +13,6 @@ type claudeSessionObservation struct {
 	ObservedAt      time.Time
 	Truncated       bool
 	Rows            []claudeSessionDisplayRow
-	parentPilot     bool
 	cliUnavailable  bool
 	fixtureActivity func(bool) claudeFixtureActivity
 }
@@ -68,7 +67,7 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 		case "partial":
 			stateLabel = "claudeSessionsPartial"
 		}
-		if !report.parentPilot && (details || stateLabel != "claudeSessionsObserved") {
+		if details || stateLabel != "claudeSessionsObserved" {
 			ui.Text(c, a.text(stateLabel)).FillWidth().FontSize(t.Rem(.9)).TextColor(stateColor).Role(ui.RoleStatus)
 		}
 		if details {
@@ -191,14 +190,9 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 				location = workName
 				help = workName + "\n" + row.CWD
 			}
-			if report.parentPilot {
-				location = a.text("claudeParentRow")
-			}
 			ui.Text(c, location).Bold().Grow(1).MinWidth(0).SingleLine().
 				Role(ui.RoleHeading).Level(3).Tooltip(help)
-			if !report.parentPilot {
-				ui.Text(c, a.text(kind)).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
-			}
+			ui.Text(c, a.text(kind)).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		})
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 			a.claudeSessionStatusView(c, row.Status).Tooltip(a.text(row.source))
@@ -207,9 +201,6 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 			}
 		})
 		a.claudeWaitingReason(c, row.Status, row.WaitingFor, t.Warning)
-		if report.parentPilot {
-			a.claudeParentControl(c)
-		}
 		if report.Preview && row.fixtureKey != "" && a.managementSection == managementTool {
 			selection := claudeTimelineSelection{row: row}
 			label := a.text("claudeTimeline")

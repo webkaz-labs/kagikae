@@ -163,10 +163,10 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 
 func (a *App) managementToolView(c *ui.Context) {
 	t := c.Theme()
-	if binding := a.claudeParentBinding; binding != nil {
+	if a.claudeParentBinding != nil {
 		a.managementToolPicker(c)
 		if a.managementTool() == "claude" {
-			a.claudeSessionsView(c, claudeSessionObservation{State: "available", Rows: []claudeSessionDisplayRow{binding.row}, parentPilot: true})
+			a.claudeParentControl(c)
 		} else {
 			ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}

@@ -1,6 +1,8 @@
 package overview
 
 import (
+	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -31,7 +33,7 @@ func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
 			published := make(chan func(), 1)
 			a.Publish = func(fn func()) { published <- fn }
 			view := ui.NewTester(a.ManagementView, 820, 650)
-			for _, name := range []string{"Select observed Claude session", "Open saved activity"} {
+			for _, name := range []string{"Claude parent session", "Open saved activity"} {
 				if err := view.Click(name); err != nil {
 					t.Fatal(err)
 				}
@@ -42,7 +44,7 @@ func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
 				end.finish(a)
 				fn()
 				view.Frame()
-				if a.claudeParentRead != nil || len(owner.rows) != 0 || len(owner.pending) != 0 || view.HasText(at.Format(time.RFC3339Nano)) {
+				if a.claudeParentRead != nil || len(owner.rows) != 0 || len(owner.pending) != 0 || strings.Contains(fmt.Sprint(view.AccessAll()), at.Format(time.RFC3339Nano)) {
 					t.Fatal("dismissed activity was published")
 				}
 			case <-time.After(3 * time.Second):
@@ -67,7 +69,7 @@ func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 	a.Publish = func(fn func()) { published <- fn }
 	view := ui.NewTester(a.ManagementView, 820, 650)
 	const open = "Open saved activity"
-	if err := view.Click("Select observed Claude session"); err != nil {
+	if err := view.Click("Claude parent session"); err != nil {
 		t.Fatal(err)
 	}
 	if err := view.Click(open); err != nil {
@@ -76,6 +78,9 @@ func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 	waitSignal(t, started, "first selected read")
 	a.HideManagement()
 	view.Frame()
+	if row, ok := view.AccessByRole(ui.RoleDisclosure, "Claude parent session"); !ok || !row.Focused {
+		t.Fatal("hide during read lost session-row focus")
+	}
 	button, ok := view.AccessByRole(ui.RoleButton, open)
 	if !ok || !button.Disabled {
 		t.Fatal("reopen enabled while first read was held")
@@ -93,8 +98,11 @@ func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 	}
 	view.Frame()
 	button, ok = view.AccessByRole(ui.RoleButton, open)
-	if !ok || button.Disabled || view.HasText(at.Format(time.RFC3339Nano)) {
+	if !ok || button.Disabled || strings.Contains(fmt.Sprint(view.AccessAll()), at.Format(time.RFC3339Nano)) {
 		t.Fatal("drained reader did not re-enable Open, or published stale activity")
+	}
+	if row, ok := view.AccessByRole(ui.RoleDisclosure, "Claude parent session"); !ok || !row.Focused {
+		t.Fatal("drain stole focus")
 	}
 	if err := view.Click(open); err != nil {
 		t.Fatal(err)
@@ -107,7 +115,7 @@ func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 		t.Fatal("reopened reader did not publish")
 	}
 	view.Frame()
-	if !view.HasText(at.Format(time.RFC3339Nano)) {
+	if !strings.Contains(fmt.Sprint(view.AccessAll()), at.Format(time.RFC3339Nano)) {
 		t.Fatal("reopened activity missing")
 	}
 }

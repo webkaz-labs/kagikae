@@ -250,6 +250,12 @@ func (a *App) managedSessionsView(c *ui.Context) {
 		ui.Text(c, a.text("sessionsEmpty")).FillWidth().TextColor(t.TextMuted)
 	}
 	rows := result.Sessions
+	childCounts := make(map[string]int)
+	for _, row := range rows {
+		if row.ParentThreadID != "" {
+			childCounts[row.ParentThreadID]++
+		}
+	}
 	const filterKey = "managed-session-filter"
 	if len(rows) > 1 || a.sessionFilter != "" || a.managementFocusTarget == filterKey {
 		c.OnWindowShortcut(ui.Cmd, ui.KeyF, func() { a.managementFocusTarget = filterKey })
@@ -270,7 +276,14 @@ func (a *App) managedSessionsView(c *ui.Context) {
 			continue
 		}
 		matched = true
-		a.sessionRowView(c, managedSession(row, result.ObservedAt, stale))
+		var links []string
+		if row.ParentThreadID != "" {
+			links = append(links, a.text("sessionSubagentRole"))
+		}
+		if count := childCounts[row.ThreadID]; count > 0 {
+			links = append(links, fmt.Sprintf(a.text("sessionDirectChildren"), count))
+		}
+		a.sessionRowView(c, managedSession(row, result.ObservedAt, stale), strings.Join(links, " · "))
 	}
 	ui.Column(c.Key("managed-session-filter-feedback")).FillWidth().Role(ui.RoleStatus).Children(func() {
 		if len(rows) > 0 && !matched {
@@ -296,7 +309,7 @@ func (a *App) herdrSessionsView(c *ui.Context) {
 	}
 	a.sessionObservedView(c, result.ObservedAt, a.sessionStale)
 	for _, row := range result.Sessions {
-		a.sessionRowView(c, herdrSession(row, result.ObservedAt, a.sessionStale))
+		a.sessionRowView(c, herdrSession(row, result.ObservedAt, a.sessionStale), "")
 	}
 }
 
@@ -304,7 +317,7 @@ func sessionIDSuffix(identifier string) string {
 	return identifier[max(0, len(identifier)-12):]
 }
 
-func (a *App) sessionRowView(c *ui.Context, row observedSession) {
+func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship string) {
 	t := c.Theme()
 	key := row.id.key()
 	location := a.sessionLocation(row.cwd)
@@ -317,6 +330,9 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession) {
 	description := a.sessionStatusLabel(row) + " · " + identifier
 	if row.cwd != nil {
 		description += " · " + *row.cwd
+	}
+	if relationship != "" {
+		description += " · " + relationship
 	}
 	if row.stale {
 		description += " · " + a.text("sessionsStale")
@@ -339,7 +355,7 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession) {
 				ui.Text(c, suffix).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(identifier)
 				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).AccessHidden(true)
 			})
-			a.sessionStatusView(c, row)
+			a.sessionStatusView(c, row, relationship)
 		})
 	})
 }
@@ -351,7 +367,7 @@ func (a *App) sessionStatusLabel(row observedSession) string {
 	return a.text("sessionStatus:" + row.status)
 }
 
-func (a *App) sessionStatusView(c *ui.Context, row observedSession) {
+func (a *App) sessionStatusView(c *ui.Context, row observedSession, relationship string) {
 	t := c.Theme()
 	color := t.TextMuted
 	if row.id.threadID != "" && !row.stale && !a.sessionLoading {
@@ -362,9 +378,14 @@ func (a *App) sessionStatusView(c *ui.Context, row observedSession) {
 			color = t.Danger
 		}
 	}
-	ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
-		ui.Box(c).Size(7, 7).Radius(4).Background(color).AccessHidden(true)
-		ui.Text(c, a.sessionStatusLabel(row)).Grow(1).TextColor(color)
+	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+		ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			ui.Box(c).Size(7, 7).Radius(4).Background(color).AccessHidden(true)
+			ui.Text(c, a.sessionStatusLabel(row)).TextColor(color)
+		})
+		if relationship != "" {
+			ui.Text(c, relationship).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		}
 	})
 	if !row.stale {
 		for _, flag := range row.flags {

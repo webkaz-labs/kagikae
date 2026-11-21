@@ -705,9 +705,28 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	}
 	t.Cleanup(a.invalidateSessions)
 
+	view := ui.NewTester(a.ManagementView, 450, 900)
+	view.Frame()
+	parentRow, parentShown := view.AccessByRole(ui.RoleButton, "side-project / thread-main")
+	if !parentShown || !strings.Contains(parentRow.Description, "Direct children (1)") {
+		t.Fatalf("parent did not announce its direct child: %+v", parentRow)
+	}
+	a.sessionFilter = "imports"
+	a.Japanese = true
+	view.Frame()
+	childRow, childShown := view.AccessByRole(ui.RoleButton, "imports / thread-alt")
+	const relation = "サブエージェント · 直属の子（1件）"
+	if !childShown || !strings.Contains(childRow.Description, relation) || !view.HasText(relation) {
+		t.Fatalf("filtered row lost its observed relationship: %+v", childRow)
+	}
+	if _, shown := view.AccessByRole(ui.RoleButton, "side-project / thread-main"); shown {
+		t.Fatal("filter unexpectedly kept the nonmatching parent row")
+	}
+	a.sessionFilter = ""
+	a.Japanese = false
 	root := sessionIdentity{threadID: "thread-main"}
 	a.openSessionDetail(root)
-	view := ui.NewTester(a.ManagementView, 450, 900)
+	view.Frame()
 	section := "Subagents (1)"
 	child := "Open subagent thread-alt"
 	disclosure, shown := view.AccessByRole(ui.RoleDisclosure, section)

@@ -27,8 +27,8 @@ func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
 	} {
 		t.Run(end.name, func(t *testing.T) {
 			a, at := newClaudeParentPilotTestApp(t)
-			a.claudeParentBinding.read = func() []claudeParentRecord {
-				return []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}
+			a.claudeParentBinding.read = func(bool) claudeParentData {
+				return claudeParentData{rows: []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}}
 			}
 			published := make(chan func(), 1)
 			a.Publish = func(fn func()) { published <- fn }
@@ -44,7 +44,7 @@ func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
 				end.finish(a)
 				fn()
 				view.Frame()
-				if a.claudeParentRead != nil || len(owner.rows) != 0 || len(owner.pending) != 0 || strings.Contains(fmt.Sprint(view.AccessAll()), at.Format(time.RFC3339Nano)) {
+				if a.claudeParentRead != nil || len(owner.rows) != 0 || len(owner.pending.rows) != 0 || strings.Contains(fmt.Sprint(view.AccessAll()), at.Format(time.RFC3339Nano)) {
 					t.Fatal("dismissed activity was published")
 				}
 			case <-time.After(3 * time.Second):
@@ -60,10 +60,10 @@ func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 	held := make(chan struct{})
 	release := sync.OnceFunc(func() { close(held) })
 	t.Cleanup(release)
-	a.claudeParentBinding.read = func() []claudeParentRecord {
+	a.claudeParentBinding.read = func(bool) claudeParentData {
 		started <- struct{}{}
 		<-held
-		return []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}
+		return claudeParentData{rows: []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}}
 	}
 	published := make(chan func(), 2)
 	a.Publish = func(fn func()) { published <- fn }

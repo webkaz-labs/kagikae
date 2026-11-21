@@ -168,9 +168,9 @@ func (r savedRecord) malformedToolID(raw jsontext.Value) string {
 
 func (c *callIndex) consume(record savedRecord, raw []byte, cwd, recordRef string, observedAt time.Time, bound bool) bool {
 	if record.Message.Content.Kind() != jsontext.KindBeginArray {
-		if record.Type == "user" && len(c.childClaims) != 0 {
+		if record.Type == "user" && (c.collectChildClaims || len(c.childClaims) != 0) {
 			_, agent := envelopeResult(record.ToolUseResult)
-			if claim := c.childClaims[agent]; claim != nil {
+			if claim := c.childClaim(agent); claim != nil {
 				claim.add("")
 			}
 		}
@@ -185,7 +185,7 @@ func (c *callIndex) consume(record savedRecord, raw []byte, cwd, recordRef strin
 }
 
 func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlocks, cwd, recordRef string, observedAt time.Time, bound bool) {
-	if claim := c.childClaims[tools.delegatedAgent]; claim != nil {
+	if claim := c.childClaim(tools.delegatedAgent); claim != nil {
 		if tools.siblingResult == resultDelegationLaunched && len(tools.entries) == 1 {
 			claim.add(tools.entries[0].id)
 		} else {
@@ -244,31 +244,46 @@ func envelopeResult(raw jsontext.Value) (resultKind, string) {
 	var envelope struct {
 		Interrupted     jsontext.Value `json:"interrupted"`
 		TimedOutAfterMS jsontext.Value `json:"timedOutAfterMs"`
-		BackgroundTask  string         `json:"backgroundTaskId"`
-		AutoBackground  bool           `json:"assistantAutoBackgrounded"`
+		BackgroundTask  jsontext.Value `json:"backgroundTaskId"`
+		AutoBackground  jsontext.Value `json:"assistantAutoBackgrounded"`
 		Status          jsontext.Value `json:"status"`
 		AgentID         jsontext.Value `json:"agentId"`
 	}
 	if json.Unmarshal(raw, &envelope) != nil {
 		return resultUncertain, ""
 	}
-	if envelope.Interrupted.Kind() == jsontext.KindTrue || envelope.TimedOutAfterMS.Kind() == jsontext.KindNumber {
-		return resultError, ""
+	status := savedString(envelope.Status)
+	actor := ""
+	if id := savedString(envelope.AgentID); status == "async_launched" && toolID.MatchString(id) {
+		actor = id
 	}
-	var status string
-	if len(envelope.Status) != 0 && (json.Unmarshal(envelope.Status, &status) != nil || status == "") {
+	// An invalid launch cannot establish a link but can dispute a prior claim.
+	switch envelope.BackgroundTask.Kind() {
+	case jsontext.KindInvalid, jsontext.KindNull, jsontext.KindString:
+	default:
+		return resultUncertain, actor
+	}
+	switch envelope.AutoBackground.Kind() {
+	case jsontext.KindInvalid, jsontext.KindNull, jsontext.KindFalse, jsontext.KindTrue:
+	default:
+		return resultUncertain, actor
+	}
+	if envelope.Interrupted.Kind() == jsontext.KindTrue || envelope.TimedOutAfterMS.Kind() == jsontext.KindNumber {
+		return resultError, actor
+	}
+	if len(envelope.Status) != 0 && status == "" {
 		return resultUncertain, ""
 	}
 	if status == "error" {
 		return resultError, ""
 	}
 	if !absentOrFalse(envelope.Interrupted) || len(envelope.TimedOutAfterMS) != 0 {
-		return resultUncertain, ""
+		return resultUncertain, actor
 	}
-	if agentID := savedString(envelope.AgentID); status == "async_launched" && toolID.MatchString(agentID) {
-		return resultDelegationLaunched, agentID
+	if actor != "" {
+		return resultDelegationLaunched, actor
 	}
-	if envelope.BackgroundTask != "" || envelope.AutoBackground {
+	if savedString(envelope.BackgroundTask) != "" || envelope.AutoBackground.Kind() == jsontext.KindTrue {
 		return resultBackground, ""
 	}
 	if status != "" && status != "completed" {

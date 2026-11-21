@@ -1,0 +1,162 @@
+package claudeactivity
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+)
+
+func parentLaunchFixture(tool, actor string) string {
+	scope := fmt.Sprintf(`,"cwd":%q`, cwdMain)
+	launch := scope + fmt.Sprintf(`,"toolUseResult":{"status":"async_launched","agentId":%q}`, actor)
+	return fixtureRecord("assistant", sessionMain, scope, fixtureUse(tool, "Agent", "{}")) +
+		fixtureRecord("user", sessionMain, launch, fixtureResult(tool, ""))
+}
+
+func actorFixture(actor string) string {
+	scope := fmt.Sprintf(`,"cwd":%q,"agentId":%q,"isSidechain":true`, cwdMain, actor)
+	return fixtureRecord("assistant", sessionMain, scope, fixtureUse("toolu_child", "Read", "{}")) +
+		fixtureRecord("user", sessionMain, scope, fixtureResult("toolu_child", ""))
+}
+
+func directChildFixturePath(t *testing.T, parent, actor string) string {
+	t.Helper()
+	dir := filepath.Join(filepath.Dir(parent), sessionMain, "subagents")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "agent-"+actor+".jsonl")
+}
+
+func TestReadSelectedParentPilotReadsOnlySelectedChild(t *testing.T) {
+	selection, path := transcriptFixture(t)
+	const secondActor = "a456fixture"
+	const parentUse = "toolu_fixture_parent"
+	firstLaunch := strings.ReplaceAll(parentLaunchFixture(parentUse, childFixtureID),
+		`"status":"async_launched"`, `"status":"async_launched","backgroundTaskId":null,"assistantAutoBackgrounded":null`)
+	writeTranscriptFixture(t, path, transcriptRecord(sessionMain, cwdMain)+
+		firstLaunch+parentLaunchFixture("toolu_fixture_sibling", secondActor))
+	batch, children, err := ReadSelectedParentPilot(selection, observedAt)
+	if err != nil || batch.Availability != activity.Partial || len(children.LaunchTimes()) != 2 {
+		t.Fatal("expected parent projection and two eligible launches before either child file exists", err)
+	}
+	selectedPath := directChildFixturePath(t, path, secondActor)
+	writeTranscriptFixture(t, selectedPath, actorFixture(secondActor))
+	child, err := children.Read(t.Context(), 1)
+	if err != nil || child.Availability != activity.Partial || child.Session.Parent == nil ||
+		*child.Session.Parent != batch.Session.Ref || len(child.Events) != 2 || child.Events[1].Phase != activity.Finished {
+		t.Fatal("selected child's own recorded response or exact parent binding is missing", err)
+	}
+	writeTranscriptFixture(t, directChildFixturePath(t, path, childFixtureID), actorFixture(childFixtureID))
+	if later, err := children.Read(t.Context(), 0); err != nil || len(later.Events) != 0 {
+		t.Fatal("a second action reached another child")
+	}
+}
+
+func TestReadSelectedParentPilotKeepsRecentRowsWithoutGrant(t *testing.T) {
+	scope := transcriptRecord(sessionMain, cwdMain) + parentLaunchFixture("toolu_fixture_parent", childFixtureID)
+	for _, tc := range []struct{ name, input string }{
+		{"bounded recent suffix", strings.Repeat("x", MaxBytes) + "\n" + scope},
+		{"competing full-parent launch", scope + parentLaunchFixture("toolu_fixture_conflict", childFixtureID)},
+		{"unsafe child component", transcriptRecord(sessionMain, cwdMain) + parentLaunchFixture("toolu_fixture_unsafe", "../outside")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selection, path := transcriptFixture(t)
+			writeTranscriptFixture(t, path, tc.input)
+			batch, children, err := ReadSelectedParentPilot(selection, observedAt)
+			if err != nil || batch.Availability != activity.Partial || children != nil {
+				t.Fatal("parent rows were lost or an unverified child was selectable", err)
+			}
+		})
+	}
+}
+
+func TestDirectChildSelectionRejectsUnsafeRead(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		prepare func(*testing.T, string, string)
+		cancel  bool
+	}{
+		{"parent replaced", func(t *testing.T, parent, child string) {
+			info, err := os.Stat(parent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeTranscriptFixture(t, parent, strings.Repeat("x", int(info.Size())))
+			writeTranscriptFixture(t, child, actorFixture(childFixtureID))
+		}, false},
+		{"missing child", func(_ *testing.T, _, _ string) {}, false},
+		{"symlink child", func(t *testing.T, _, child string) {
+			target := child + ".fixture"
+			writeTranscriptFixture(t, target, actorFixture(childFixtureID))
+			if err := os.Symlink(target, child); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"different actor", func(t *testing.T, _, child string) {
+			writeTranscriptFixture(t, child, actorFixture("a456fixture"))
+		}, false},
+		{"oversized child", func(t *testing.T, _, child string) {
+			writeTranscriptFixture(t, child, strings.Repeat("x", MaxBytes+1)+actorFixture(childFixtureID))
+		}, false},
+		{"canceled selection", func(t *testing.T, _, child string) {
+			writeTranscriptFixture(t, child, actorFixture(childFixtureID))
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selection, parent := transcriptFixture(t)
+			writeTranscriptFixture(t, parent, parentLaunchFixture("toolu_fixture_parent", childFixtureID))
+			_, children, err := ReadSelectedParentPilot(selection, observedAt)
+			if err != nil || len(children.LaunchTimes()) != 1 {
+				t.Fatal("wanted one verified parent link", err)
+			}
+			childPath := directChildFixturePath(t, parent, childFixtureID)
+			tc.prepare(t, parent, childPath)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tc.cancel {
+				cancel()
+			}
+			if child, err := children.Read(ctx, 0); err != nil || len(child.Events) != 0 {
+				t.Fatal("unsafe or canceled read returned activity", err)
+			}
+			if !children.attempted.Load() {
+				t.Fatal("explicit selection did not consume its attempt")
+			}
+		})
+	}
+}
+
+func TestReadSelectedParentPilotWithholdsContradictoryClaim(t *testing.T) {
+	for _, tc := range []struct {
+		name, status string
+	}{
+		{"interrupted launch", `"status":"async_launched","interrupted":true`},
+		{"interrupted launch with mistyped background task", `"status":"async_launched","interrupted":true,"backgroundTaskId":42`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selection, parent := transcriptFixture(t)
+			usable := parentLaunchFixture("toolu_fixture_parent", childFixtureID)
+			competing := parentLaunchFixture("toolu_fixture_other", childFixtureID)
+			competing = strings.ReplaceAll(competing, `"status":"async_launched"`, tc.status)
+			writeTranscriptFixture(t, parent, usable+competing)
+			batch, children, err := ReadSelectedParentPilot(selection, observedAt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(children.LaunchTimes()) != 0 {
+				t.Fatalf("contradictory response for the same actor authorized %d child attempt(s)", len(children.LaunchTimes()))
+			}
+			ordinary, err := ReadSelectedFileWithRecent(selection, observedAt)
+			if err != nil || !reflect.DeepEqual(batch, ordinary) {
+				t.Fatal("child claim collection changed the ordinary parent projection", err)
+			}
+		})
+	}
+}

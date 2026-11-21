@@ -1,6 +1,9 @@
 package overview
 
 import (
+	"context"
+	"fmt"
+	"strconv"
 	"sync"
 	"time"
 
@@ -10,13 +13,25 @@ import (
 )
 
 const (
-	claudeParentRowKey  = "claude-parent-row"
-	claudeParentOpenKey = "claude-parent-open"
+	claudeParentRowKey          = "claude-parent-row"
+	claudeParentOpenKey         = "claude-parent-open"
+	claudeDirectChildSectionKey = "claude-direct-child-section"
+	claudeDirectChildBackKey    = "claude-direct-child-back"
 )
 
 type claudeParentBinding struct {
 	row  claudeSessionDisplayRow
-	read func() []claudeParentRecord
+	read func(bool) claudeParentData
+}
+
+type claudeParentData struct {
+	rows     []claudeParentRecord
+	children *claudeChildLinks
+}
+
+type claudeChildLinks struct {
+	times []time.Time
+	read  func(context.Context, int) []claudeParentRecord
 }
 
 type claudeParentRecord struct {
@@ -26,16 +41,31 @@ type claudeParentRecord struct {
 }
 
 type claudeParentRead struct {
-	mu        sync.Mutex
-	cancelled bool
-	pending   []claudeParentRecord
-	loading   bool
-	rows      []claudeParentRecord
-	scroll    ui.ScrollState
+	mu               sync.Mutex
+	cancelled        bool
+	pending          claudeParentData
+	loading          bool
+	rows             []claudeParentRecord
+	scroll           ui.ScrollState
+	children         *claudeChildLinks
+	childSection     bool
+	childSectionOpen bool
+	childLinksScroll ui.ScrollState
+	child            *claudeChildRead
+}
+
+type claudeChildRead struct {
+	mu      sync.Mutex
+	cancel  context.CancelFunc
+	done    chan struct{}
+	pending []claudeParentRecord
+	loading bool
+	rows    []claudeParentRecord
+	scroll  ui.ScrollState
 }
 
 func (a *App) canOpenClaudeParent(binding *claudeParentBinding) bool {
-	return binding != nil && a.claudeParentBinding == binding && a.claudeParentWorker == nil && a.claudeParentRead == nil &&
+	return binding != nil && a.claudeParentBinding == binding && a.claudeParentWorker == nil && a.claudeChildWorker == nil && a.claudeParentRead == nil &&
 		a.claudeParentRowOpen && binding.read != nil && a.Publish != nil && !a.closed && !a.switchApplying &&
 		a.managementSection == managementTool && a.managementTool() == "claude"
 }
@@ -49,6 +79,7 @@ func (a *App) openClaudeParent(binding *claudeParentBinding) {
 	a.managementFocusTarget = "claude-parent-close"
 	publish := a.Publish
 	read := binding.read
+	allowChild := !a.claudeChildAttempted
 	go func() {
 		defer publish(func() {
 			if a.claudeParentWorker != run {
@@ -60,7 +91,9 @@ func (a *App) openClaudeParent(binding *claudeParentBinding) {
 			if run.cancelled || a.claudeParentRead != run {
 				return
 			}
-			run.rows, run.pending, run.loading = run.pending, nil, false
+			run.rows, run.children, run.loading = run.pending.rows, run.pending.children, false
+			run.childSection = run.children != nil
+			run.pending = claudeParentData{}
 		})
 		run.mu.Lock()
 		cancelled := run.cancelled
@@ -68,11 +101,11 @@ func (a *App) openClaudeParent(binding *claudeParentBinding) {
 		if cancelled {
 			return
 		}
-		rows := read()
+		data := read(allowChild)
 		run.mu.Lock()
 		defer run.mu.Unlock()
 		if !run.cancelled {
-			run.pending = rows
+			run.pending = data
 		}
 	}()
 }
@@ -82,15 +115,65 @@ func (a *App) DismissClaudeParent() bool {
 	if run == nil {
 		return false
 	}
+	a.dismissClaudeDirectChild(run)
 	run.mu.Lock()
-	run.cancelled, run.pending, run.rows = true, nil, nil
+	run.cancelled, run.pending, run.rows, run.children = true, claudeParentData{}, nil, nil
 	run.mu.Unlock()
 	a.claudeParentRead = nil
 	a.managementFocusTarget = claudeParentOpenKey
-	if a.claudeParentWorker != nil {
+	if a.claudeParentWorker != nil || a.claudeChildWorker != nil {
 		a.managementFocusTarget = claudeParentRowKey
 	}
 	return true
+}
+
+func (a *App) openClaudeDirectChild(parent *claudeParentRead, index int) {
+	if a.closed || a.claudeParentRead != parent || parent.child != nil || a.claudeChildAttempted ||
+		a.Publish == nil || !parent.childSectionOpen || parent.children == nil || index < 0 || index >= len(parent.children.times) {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	run := &claudeChildRead{cancel: cancel, done: make(chan struct{}), loading: true}
+	parent.child, a.claudeChildWorker, a.claudeChildAttempted = run, run, true
+	read, publish := parent.children.read, a.Publish
+	parent.children = nil
+	a.managementFocusTarget = claudeDirectChildBackKey
+	go func() {
+		defer func() {
+			close(run.done)
+			publish(func() {
+				if a.claudeChildWorker != run {
+					return
+				}
+				a.claudeChildWorker = nil
+				run.mu.Lock()
+				defer run.mu.Unlock()
+				if ctx.Err() != nil || a.closed || a.claudeParentRead != parent || parent.child != run {
+					return
+				}
+				run.rows, run.pending, run.loading = run.pending, nil, false
+				cancel()
+			})
+		}()
+		rows := read(ctx, index)
+		run.mu.Lock()
+		defer run.mu.Unlock()
+		if ctx.Err() == nil {
+			run.pending = rows
+		}
+	}()
+}
+
+func (a *App) dismissClaudeDirectChild(parent *claudeParentRead) {
+	run := parent.child
+	if run == nil {
+		return
+	}
+	run.mu.Lock()
+	run.cancel()
+	run.pending, run.rows = nil, nil
+	run.mu.Unlock()
+	parent.child = nil
 }
 
 func (a *App) DisableClaudeParentSavedActivity() {
@@ -147,28 +230,42 @@ func (a *App) claudeParentObservationView(c *ui.Context, observation claudeSessi
 }
 
 func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
+	back := func() { a.DismissClaudeParent() }
+	backKey, backLabel, title := "claude-parent-close", a.text("claudeParentBack"), a.text("claudeParentSaved")
+	loading, rows, scroll := run.loading, run.rows, &run.scroll
+	if child := run.child; child != nil {
+		back = func() {
+			a.dismissClaudeDirectChild(run)
+			a.managementFocusTarget = claudeDirectChildSectionKey
+		}
+		backKey, backLabel, title = claudeDirectChildBackKey, a.text("claudeDirectChildBack"), a.text("claudeDirectChildSaved")
+		loading, rows, scroll = child.loading, child.rows, &child.scroll
+	}
 	t := c.Theme()
 	ui.Column(c).Fill().Padding(t.Space(2), t.Space(3)).Gap(t.Space(2)).Children(func() {
 		observation := a.claudeParentBinding.row
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			actionButton(c.Key("claude-parent-close"), "back", a.text("claudeParentBack"), false).
-				FocusBind(&a.managementFocusTarget, "claude-parent-close").OnClick(func() { a.DismissClaudeParent() })
+			actionButton(c.Key(backKey), "back", backLabel, false).
+				FocusBind(&a.managementFocusTarget, backKey).OnClick(back)
 			ui.Text(c, a.text("claudeParentSelect")).Bold().Role(ui.RoleHeading).Level(2)
 		})
 		a.claudeParentObservationView(c, observation)
 		ui.Divider(c)
-		ui.Text(c, a.text("claudeParentSaved")).Bold().Role(ui.RoleHeading).Level(3)
-		c.OnShortcut(0, ui.KeyEscape, func() { a.DismissClaudeParent() })
+		ui.Text(c, title).Bold().Role(ui.RoleHeading).Level(3)
+		c.OnShortcut(0, ui.KeyEscape, back)
+		if run.child == nil && run.childSection {
+			a.claudeDirectChildSection(c, run)
+		}
 		switch {
-		case run.loading:
+		case loading:
 			ui.Text(c, a.text("claudeParentReading")).Role(ui.RoleStatus)
-		case len(run.rows) == 0:
+		case len(rows) == 0:
 			ui.Text(c, a.text("claudeParentUnavailable")).Role(ui.RoleStatus)
 		default:
 			ui.Text(c, a.text("claudeParentCoverage")).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
-			ui.Scroll(c.Key("claude-parent-records")).TrackScroll(&run.scroll).Grow(1).FillWidth().Children(func() {
+			ui.Scroll(c.Key("claude-parent-records")).TrackScroll(scroll).Grow(1).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).Children(func() {
-					for i, record := range run.rows {
+					for i, record := range rows {
 						if i > 0 {
 							ui.Divider(c)
 						}
@@ -196,5 +293,42 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 				})
 			})
 		}
+	})
+}
+
+func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {
+	label := a.text("claudeDirectChildSection")
+	ui.ButtonBase(c.Key(claudeDirectChildSectionKey)).Role(ui.RoleDisclosure).
+		Label(label).Expanded(run.childSectionOpen).
+		FocusBind(&a.managementFocusTarget, claudeDirectChildSectionKey).
+		OnClick(func() { run.childSectionOpen = !run.childSectionOpen }).
+		Children(func() { ui.Text(c, label) })
+	if !run.childSectionOpen {
+		return
+	}
+	ui.Text(c, a.text("claudeDirectChildUsed")).Role(ui.RoleStatus)
+	if run.children == nil {
+		return
+	}
+	t := c.Theme()
+	ui.Scroll(c.Key("claude-direct-child-links")).Label(a.text("claudeDirectChildChoices")).
+		MaxHeight(t.Rem(10)).FillWidth().TrackScroll(&run.childLinksScroll).Children(func() {
+		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
+			for i, at := range run.children.times {
+				number := i + 1
+				label := fmt.Sprintf(a.text("claudeDirectChildOpen"), number)
+				recorded := a.text("claudeParentRecorded") + " "
+				exact := recorded + at.Format(time.RFC3339Nano)
+				ui.Button(c.Key("claude-direct-child-"+strconv.Itoa(number)), "").Label(label).Description(exact).
+					FillWidth().Justify(ui.Start).Padding(t.Space(1.5)).
+					OnClick(func() { a.openClaudeDirectChild(run, i) }).Children(func() {
+					ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+						ui.Text(c, label).AccessHidden(true)
+						ui.Text(c, recorded+at.Local().Format("2006-01-02 15:04:05")).
+							FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
+					})
+				})
+			}
+		})
 	})
 }

@@ -1,0 +1,126 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
+)
+
+func directPilotLaunch(tool, actor string) string {
+	return fmt.Sprintf(`{"type":"assistant","sessionId":%q,"cwd":%q,"timestamp":"2026-11-21T02:02:01Z","message":{"role":"assistant","content":[{"type":"tool_use","id":%q,"name":"Agent","input":{}}]}}
+{"type":"user","sessionId":%q,"cwd":%q,"timestamp":"2026-11-21T02:02:02Z","toolUseResult":{"agentId":%q,"status":"async_launched"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":%q,"content":"LAUNCH_CANARY"}]}}
+`, pilotParentID, pilotCWD, tool, pilotParentID, pilotCWD, actor, tool)
+}
+
+func directPilotChild(actor string) string {
+	return fmt.Sprintf(`{"type":"assistant","sessionId":%q,"cwd":%q,"agentId":%q,"isSidechain":true,"timestamp":"2026-11-21T02:03:01Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"READ_CANARY","name":"Read","input":{"file_path":"FILE_CANARY"}}]}}
+{"type":"user","sessionId":%q,"cwd":%q,"agentId":%q,"isSidechain":true,"timestamp":"2026-11-21T02:03:02Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"READ_CANARY","content":"RESULT_CANARY"}]}}
+`, pilotParentID, pilotCWD, actor, pilotParentID, pilotCWD, actor)
+}
+
+func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
+	t.Setenv("KAE_LANG", "en")
+	for _, tc := range []struct {
+		name      string
+		available bool
+	}{
+		{"selected child", true},
+		{"selected child unavailable", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			const firstActor, secondActor = "FIRST_CANARY", "SECOND_CANARY"
+			root := filepath.Join(base, "ROOT_CANARY")
+			project := filepath.Join(root, "projects", pilotProject)
+			subagents := filepath.Join(project, pilotParentID, "subagents")
+			if err := os.MkdirAll(subagents, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			parent := pilotTranscript(pilotParentID, "Bash") +
+				directPilotLaunch("FIRST_LAUNCH_CANARY", firstActor) + directPilotLaunch("SECOND_LAUNCH_CANARY", secondActor)
+			if err := os.WriteFile(filepath.Join(project, pilotParentID+".jsonl"), []byte(parent), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			code := runPrototype([]string{"--claude-parent-pilot"}, strings.NewReader(pilotDescriptor(root, pilotParentID, pilotParentID)), func(a *overview.App, _ func(string, string) string) error {
+				const (
+					parentTitle  = "Saved Claude activity"
+					disclosure   = "Subagents"
+					openFirst    = "Open saved activity for subagent 1"
+					openSelected = "Open saved activity for subagent 2"
+					childTitle   = "Saved Claude subagent activity"
+					parentRecord = "Command, Recorded 2026-11-21T02:02:00Z, Tool error recorded"
+					childRecord  = "Read, Recorded 2026-11-21T02:03:02Z, Response recorded"
+				)
+				callbacks := make(chan func(), 1)
+				a.Publish = func(fn func()) { callbacks <- fn }
+				view := ui.NewTester(a.ManagementView, 450, 650)
+				publish := func() {
+					t.Helper()
+					select {
+					case fn := <-callbacks:
+						fn()
+					case <-time.After(3 * time.Second):
+						t.Fatal("saved projection remained pending")
+					}
+					view.Frame()
+				}
+				pilotClick(t, view, "Claude parent session")
+				pilotClick(t, view, "Open saved activity")
+				publish()
+				linked, ok := view.AccessByRole(ui.RoleDisclosure, disclosure)
+				if !ok || linked.Expanded || view.HasText(openSelected) {
+					t.Fatal("verified child link section should start collapsed")
+				}
+				pilotClick(t, view, disclosure)
+				if _, ok := view.AccessByRole(ui.RoleButton, openSelected); !ok || len(callbacks) != 0 {
+					t.Fatal("disclosure did not reveal the numbered action or initiated acquisition")
+				}
+				// A different actor already exists. The chosen file appears only after disclosure.
+				if err := os.WriteFile(filepath.Join(subagents, "agent-"+firstActor+".jsonl"), []byte(directPilotChild(firstActor)), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if tc.available {
+					if err := os.WriteFile(filepath.Join(subagents, "agent-"+secondActor+".jsonl"), []byte(directPilotChild(secondActor)), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				pilotClick(t, view, openSelected)
+				publish()
+				_, childVisible := view.AccessByRole(ui.RoleGroup, childRecord)
+				_, parentVisible := view.AccessByRole(ui.RoleGroup, parentRecord)
+				if !view.HasText(childTitle) || !view.HasText("Herdr observation") || parentVisible ||
+					childVisible != tc.available || view.HasText("Saved activity unavailable") == tc.available {
+					t.Fatal("wrong child activity, availability or parent provenance")
+				}
+				assertPilotPrivate(t, view)
+				pilotClick(t, view, "Back to parent saved activity")
+				linked, ok = view.AccessByRole(ui.RoleDisclosure, disclosure)
+				_, parentVisible = view.AccessByRole(ui.RoleGroup, parentRecord)
+				if !ok || !linked.Focused || !parentVisible || !view.HasText(parentTitle) ||
+					view.HasText(openFirst) || view.HasText(openSelected) || len(callbacks) != 0 {
+					t.Fatal("Back lost the parent or restored the consumed trial actions")
+				}
+				pilotClick(t, view, "Back to Claude sessions")
+				pilotClick(t, view, "Open saved activity")
+				publish()
+				if view.HasText(disclosure) {
+					t.Fatal("reopening the parent restored a consumed child trial")
+				}
+				return nil
+			})
+			if code != 0 {
+				t.Fatalf("selected route exited %d", code)
+			}
+		})
+	}
+}

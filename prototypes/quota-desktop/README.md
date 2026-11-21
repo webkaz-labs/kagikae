@@ -1069,8 +1069,16 @@ activity** to read the selected parent log. The operation type, recorded time
 and recorded result remain visible until you leave the view. The reader uses
 the [approved pilot scope](../../docs/SECURITY.md#claude-parent-saved-activity-pilot).
 
+When the permitted parent read verifies a direct delegation, expand
+**Subagents** to see numbered choices with recorded launch times. Selecting one
+opens that child's saved activity and consumes the trial's single selection.
+Use **Back to parent saved activity** to return and clear the child view.
+
 macOS で `--claude-parent-pilot` を単独で指定し、標準入力から JSON を1件渡すと、提供した
 Herdr 観測1件を管理画面で開きます。観測とは独立に確認した起動情報を `binding` に指定します。
 両方の完全な UUID、起動ディレクトリ、設定ルート、`projects/` 直下のディレクトリ名が一致する
 場合に記録を開けます。行を展開して「保存した作業記録を開く」を選ぶと親の記録を読み取り、
 操作の種類・記録時刻・記録された結果を表示します。画面を離れると記録を破棄します。
+
+親の記録から直属の委譲を確認できた場合は、「サブエージェント」を開くと、番号と記録上の起動時刻を確認できます。
+この試行で選べる子は1件です。「親セッションの保存記録へ戻る」を選ぶと、子の表示を破棄して親の記録に戻ります。

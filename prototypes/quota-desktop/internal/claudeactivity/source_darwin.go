@@ -34,16 +34,16 @@ func (s FileSelection) Valid() bool {
 // ReadSelectedFile projects one bounded, complete Darwin transcript from the
 // supplied selection. Missing, unsafe or changed files leave history unavailable.
 func ReadSelectedFile(selection FileSelection, observedAt time.Time) (activity.Batch, error) {
-	return readSelectedFile(selection, observedAt, false)
+	return readSelectedFile(selection, observedAt, false, nil)
 }
 
 // ReadSelectedFileWithRecent uses a bounded recent projection for an oversized
 // transcript. The exact-file selection and stamp validation apply in both modes.
 func ReadSelectedFileWithRecent(selection FileSelection, observedAt time.Time) (activity.Batch, error) {
-	return readSelectedFile(selection, observedAt, true)
+	return readSelectedFile(selection, observedAt, true, nil)
 }
 
-func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent bool) (activity.Batch, error) {
+func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent bool, children **DirectChildSelection) (activity.Batch, error) {
 	unavailable, err := ProjectSelected("", selection.SessionID, selection.LaunchCWD, observedAt)
 	if err != nil {
 		return unavailable, err
@@ -59,6 +59,7 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 	defer file.Close()
 
 	var batch activity.Batch
+	var inspected inspectedTranscript
 	if before.Size > MaxBytes {
 		if !allowRecent {
 			return unavailable, nil
@@ -69,10 +70,16 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 		if readErr != nil || int64(len(data)) != before.Size {
 			return unavailable, nil
 		}
-		batch, err = ProjectSelected(string(data), selection.SessionID, selection.LaunchCWD, observedAt)
+		inspected, err = projectSelected(string(data), transcriptSelection{
+			sessionID: selection.SessionID, cwd: selection.LaunchCWD, collectChildClaims: children != nil,
+		}, observedAt)
+		batch = inspected.batch
 	}
 	if err != nil || !transcriptUnchanged(file, path, before) {
 		return unavailable, nil
+	}
+	if children != nil {
+		*children = directChildren(selection, path, before, inspected)
 	}
 	return batch, nil
 }

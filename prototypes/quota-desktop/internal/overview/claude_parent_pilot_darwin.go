@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"context"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
@@ -46,21 +47,43 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection claude
 	a.claudeParentBinding = binding
 	if selection == obs.FileSelection {
 		at := obs.ObservedAt
-		binding.read = func() []claudeParentRecord {
-			return readClaudeParent(selection, at)
+		binding.read = func(allowChild bool) claudeParentData {
+			return readClaudeParent(selection, at, allowChild)
 		}
 	}
 	return true
 }
 
-func readClaudeParent(selection claudeactivity.FileSelection, at time.Time) []claudeParentRecord {
-	batch, err := claudeactivity.ReadSelectedFileWithRecent(selection, at)
+func readClaudeParent(selection claudeactivity.FileSelection, at time.Time, allowChild bool) claudeParentData {
+	var batch activity.Batch
+	var links *claudeactivity.DirectChildSelection
+	var err error
+	if allowChild {
+		batch, links, err = claudeactivity.ReadSelectedParentPilot(selection, at)
+	} else {
+		batch, err = claudeactivity.ReadSelectedFileWithRecent(selection, at)
+	}
 	if err != nil || batch.Session.Parent != nil || batch.Session.Tool != "claude" ||
 		batch.Session.Ref != (activity.SessionRef{Source: "claude_saved", Kind: "session", ID: selection.SessionID}) ||
 		(batch.Availability != activity.Partial && batch.Availability != activity.Available) ||
 		len(batch.Events) > activity.MaxEvents {
-		return nil
+		return claudeParentData{}
 	}
+	result := claudeParentData{rows: reduceClaudeSavedRecords(batch)}
+	if links != nil {
+		result.children = &claudeChildLinks{times: links.LaunchTimes(), read: func(ctx context.Context, index int) []claudeParentRecord {
+			child, err := links.Read(ctx, index)
+			if err != nil || child.Availability != activity.Partial || child.Session.Parent == nil ||
+				child.Session.Parent.Source != "claude_saved" || child.Session.Parent.ID != selection.SessionID {
+				return nil
+			}
+			return reduceClaudeSavedRecords(child)
+		}}
+	}
+	return result
+}
+
+func reduceClaudeSavedRecords(batch activity.Batch) []claudeParentRecord {
 	rows := make([]claudeParentRecord, 0, len(batch.Events))
 	for _, event := range batch.Events {
 		if event.Kind != activity.Action || event.OccurredAt == nil || event.OccurredAt.IsZero() {

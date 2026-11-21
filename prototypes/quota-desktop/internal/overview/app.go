@@ -93,6 +93,8 @@ type App struct {
 	claudeParentBinding              *claudeParentBinding
 	claudeParentRead                 *claudeParentRead
 	claudeParentWorker               *claudeParentRead
+	claudeChildWorker                *claudeChildRead
+	claudeChildAttempted             bool
 	claudeParentRowOpen              bool
 	claudeTimeline                   ActivityPreview
 	claudeTimelineSelection          *claudeTimelineSelection
@@ -180,6 +182,10 @@ func (a *App) Close() {
 	}
 	a.CloseOverview()
 	a.CloseManagement()
+	if child := a.claudeChildWorker; child != nil {
+		<-child.done
+		a.claudeChildWorker = nil
+	}
 }
 
 func (a *App) QuotaHandoff() *runner.QuotaHandoff { return &a.quotaHandoff }

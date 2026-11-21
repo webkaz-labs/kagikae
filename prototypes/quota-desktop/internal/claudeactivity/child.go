@@ -46,6 +46,18 @@ func (c *directChildClaim) add(toolID string) {
 	c.ambiguous = c.ambiguous || c.toolID != toolID
 }
 
+func (c *callIndex) childClaim(actor string) *directChildClaim {
+	claim := c.childClaims[actor]
+	if claim == nil && c.collectChildClaims && toolID.MatchString(actor) {
+		if c.childClaims == nil {
+			c.childClaims = make(map[string]*directChildClaim)
+		}
+		claim = new(directChildClaim)
+		c.childClaims[actor] = claim
+	}
+	return claim
+}
+
 func (c directChildClaim) present() bool { return c.toolID != "" || c.ambiguous }
 
 // ProjectDirectChild projects a pair of complete, caller-supplied fixture

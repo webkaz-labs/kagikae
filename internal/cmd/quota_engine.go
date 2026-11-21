@@ -35,6 +35,7 @@ type quotaAccount struct {
 	ReloginBy             string                `json:"relogin_by,omitempty"`
 	State                 string                `json:"state"`
 	RequestAuthentication string                `json:"request_authentication,omitempty"`
+	LiveFileStatus        string                `json:"live_file_status,omitempty"`
 	SampledSnapshotAt     string                `json:"sampled_snapshot_at,omitempty"`
 	Usage                 *usageJSON            `json:"usage,omitempty"`
 	Forecasts             []usagelimit.Forecast `json:"forecasts"`
@@ -42,11 +43,11 @@ type quotaAccount struct {
 	liveFileFailure quotaLiveFileFailure
 }
 
-type quotaLiveFileFailure uint8
+type quotaLiveFileFailure string
 
 const (
-	quotaLiveFileNotSelected quotaLiveFileFailure = iota + 1
-	quotaLiveFileUnverified
+	quotaLiveFileNotSelected quotaLiveFileFailure = constants.QuotaLiveFileNotSelected
+	quotaLiveFileUnverified  quotaLiveFileFailure = constants.QuotaLiveFileUnverified
 )
 
 // quotaRequestScope retains only the request fields needed for continuity.

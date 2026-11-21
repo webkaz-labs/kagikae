@@ -34,6 +34,8 @@ var messages = map[string][2]string{
 	"quotaRowFailed":                     {"Last request failed", "前回の取得に失敗"},
 	"quotaRowAuthRejected":               {"Authentication rejected (401)", "取得時に認証を拒否（401）"},
 	"quotaRowUnavailable":                {"Automatic update unavailable", "自動取得できず"},
+	"quotaLiveFileNotSelected":           {"Outside the Codex isolated selection", "Codexの独立環境の選択対象外"},
+	"quotaLiveFileUnverified":            {"Could not verify the current Codex login", "現在のCodex認証を確認できず"},
 	"quotaRowReplay":                     {"No new provider response", "新しい応答なし"},
 	"quotaRowReadingTime":                {"Recorded", "記録"},
 	"sharedClaudeQuota":                  {"Claude shared record · Account unverified", "Claude 共有の記録・アカウント未確認"},

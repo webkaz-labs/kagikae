@@ -88,6 +88,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			Credential: source.Credential, ReloginBy: source.ReloginBy,
 			Usage: source.Usage, Forecasts: source.Forecasts,
 			QuotaState: source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
+			LiveFileStatus: source.LiveFileStatus,
 		}
 		if !source.SampledSnapshotAt.IsZero() {
 			row.QuotaObservedAt = source.SampledSnapshotAt
@@ -316,7 +317,7 @@ func (a *App) forecastUnavailableReason(row Account, w Window) string {
 	}
 	switch row.QuotaState {
 	case "unavailable":
-		return a.text("quotaRowUnavailable")
+		return a.quotaUnavailableLabel(row)
 	case "cache_replay":
 		return a.text("quotaRowReplay")
 	case "request_failed":

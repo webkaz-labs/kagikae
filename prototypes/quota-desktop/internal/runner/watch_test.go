@@ -46,6 +46,12 @@ func TestMain(m *testing.M) {
 		if mode == "overview" {
 			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin"}
 		}
+		if mode == "live-file" {
+			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin", "--codex-live-file"}
+			if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "1" {
+				os.Exit(3)
+			}
+		}
 		if strings.HasPrefix(mode, "refresh-") {
 			args = []string{"quota", "watch", "--local-only", "--json", "--refresh-stdin"}
 		}
@@ -127,24 +133,28 @@ func runQuotaSocketHelper(mode string) int {
 
 func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
+	t.Setenv("KAE_QUOTA_LIVE_FILE_STATUS", "0")
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"normal", "overview", "warning", "oversize"} {
+	for _, mode := range []string{"normal", "overview", "live-file", "warning", "oversize"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("KAE_INERT_WATCH_HELPER", mode)
 			start := StartWatch
 			switch mode {
 			case "overview":
 				start = (*QuotaHandoff)(nil).StartOverviewWatch
+			case "live-file":
+				start = (*QuotaHandoff)(nil).StartCodexLiveFileOverviewWatch
 			}
-			normal := mode == "normal" || mode == "overview"
+			refreshable := mode == "overview" || mode == "live-file"
+			normal := mode == "normal" || refreshable
 			p, err := start(binary)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := p.(RefreshableWatch); ok != (mode == "overview") {
+			if _, ok := p.(RefreshableWatch); ok != refreshable {
 				t.Fatalf("stdin refresh capability = %v for mode %s", ok, mode)
 			}
 			got := make(chan [][]byte, 1)

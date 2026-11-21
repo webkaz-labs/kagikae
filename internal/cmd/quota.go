@@ -118,6 +118,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	if mode.codexLiveFile {
 		collector.readLiveQuota = app.readQuotaLiveCodexFile
 	}
+	reportLiveFileStatus := mode.codexLiveFile && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
 	history.prune(app.Now().UTC())
 	var timer *time.Timer
 	if ticks == nil {
@@ -138,6 +139,11 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		report, samples, err := collector.tickWithUsage(ctx, mode.includeLocalUsage, publish)
 		if err != nil || ctx.Err() != nil {
 			return report, err
+		}
+		if reportLiveFileStatus {
+			for i := range report.Accounts {
+				report.Accounts[i].LiveFileStatus = string(report.Accounts[i].liveFileFailure)
+			}
 		}
 		history.Samples = append(history.Samples, samples...)
 		if err := ctx.Err(); err != nil {

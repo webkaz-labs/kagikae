@@ -64,7 +64,11 @@ func indexIsolatedSelections(rows []isolatedSelection) map[string]string {
 	return byTool
 }
 
-const quotaRequestAuthRejected = "rejected"
+const (
+	quotaRequestAuthRejected = "rejected"
+	quotaLiveFileNotSelected = "outside_isolated_selection"
+	quotaLiveFileUnverified  = "file_login_unverified"
+)
 
 type quotaAccount struct {
 	Tool                  string     `json:"tool"`
@@ -75,6 +79,7 @@ type quotaAccount struct {
 	State                 string     `json:"state"`
 	SampledSnapshotAt     time.Time  `json:"sampled_snapshot_at,omitzero"`
 	RequestAuthentication string     `json:"request_authentication,omitempty"`
+	LiveFileStatus        string     `json:"live_file_status,omitempty"`
 	Usage                 *Reading   `json:"usage,omitempty"`
 	Forecasts             []Forecast `json:"forecasts"`
 }
@@ -135,6 +140,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			ReloginBy             json.RawMessage   `json:"relogin_by"`
 			SampledSnapshotAt     json.RawMessage   `json:"sampled_snapshot_at"`
 			RequestAuthentication json.RawMessage   `json:"request_authentication"`
+			LiveFileStatus        json.RawMessage   `json:"live_file_status"`
 			Usage                 *quotaPercentages `json:"usage"`
 		} `json:"accounts"`
 	}
@@ -156,6 +162,10 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			return quotaSnapshot{}, errRead
 		}
 		if len(account.RequestAuthentication) > 0 && decoded.RequestAuthentication != quotaRequestAuthRejected {
+			return quotaSnapshot{}, errRead
+		}
+		if len(account.LiveFileStatus) > 0 && (decoded.Tool != "codex" || decoded.State != "unavailable" || v.Phase == "baseline" ||
+			decoded.RequestAuthentication != "" || (decoded.LiveFileStatus != quotaLiveFileNotSelected && decoded.LiveFileStatus != quotaLiveFileUnverified)) {
 			return quotaSnapshot{}, errRead
 		}
 		if len(account.SampledSnapshotAt) > 0 && !decoded.validRetainedSample(v.Phase, v.ObservedAt) {
@@ -320,7 +330,7 @@ func (s quotaSnapshot) validLocalOnly() bool {
 		return false
 	}
 	for _, row := range s.Accounts {
-		if len(row.Forecasts) > 0 || !row.SampledSnapshotAt.IsZero() || row.Credential != "" || !row.ReloginBy.IsZero() || row.RequestAuthentication != "" {
+		if len(row.Forecasts) > 0 || !row.SampledSnapshotAt.IsZero() || row.Credential != "" || !row.ReloginBy.IsZero() || row.RequestAuthentication != "" || row.LiveFileStatus != "" {
 			return false
 		}
 		if row.Usage == nil {

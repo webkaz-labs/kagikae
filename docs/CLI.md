@@ -1943,6 +1943,11 @@ request boundary are described in [Quota collection](SECURITY.md#quota-collectio
 When a scheduled tick cannot use a saved Codex login, the human report can
 identify an account outside the isolated selection or a file trial that could
 not verify a usable login.
+With `KAE_QUOTA_LIVE_FILE_STATUS=1`, JSON consumers can opt into
+`live_file_status` on unavailable Codex rows from scheduled trial ticks.
+Its values are `outside_isolated_selection` and `file_login_unverified`.
+Baseline and stdin refresh snapshots omit this field. It describes local
+eligibility and is separate from an HTTP authentication rejection.
 
 `kae quota watch --include-local-usage [--json]` opts into the listing's bounded
 local/cache display resolver. It emits an initial inventory and saved-reading

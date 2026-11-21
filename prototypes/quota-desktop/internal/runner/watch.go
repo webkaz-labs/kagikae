@@ -76,6 +76,9 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, separateSharedClaudeEnv)
 	}
+	if slices.Contains(args, "--codex-live-file") {
+		cmd.Env = append(cmd.Env, "KAE_QUOTA_LIVE_FILE_STATUS=1")
+	}
 	cmd.WaitDelay = 100 * time.Millisecond
 	p := &watchProcess{cmd: cmd, lines: make(chan []byte, 1), done: make(chan struct{}), stopping: make(chan struct{})}
 	var warning diagnosticPresence

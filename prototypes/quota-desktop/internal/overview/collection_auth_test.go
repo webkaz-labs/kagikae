@@ -177,6 +177,41 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 	}
 }
 
+func TestQuotaLiveFileStatusInNativeOverview(t *testing.T) {
+	const prefix = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[`
+	for _, tc := range []struct {
+		name, row, want string
+	}{
+		{"outside selection", `"live_file_status":"outside_isolated_selection"`, "Codexの独立環境の選択対象外"},
+		{"unverified login", `"live_file_status":"file_login_unverified"`, "現在のCodex認証を確認できず"},
+		{"unknown flag", `"live_file_status":"CANARY"`, ""},
+		{"null flag", `"live_file_status":null`, ""},
+		{"inconsistent request", `"live_file_status":"file_login_unverified","request_authentication":"rejected"`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := prefix + `{"tool":"codex","account":"main","state":"unavailable","forecasts":[],` + tc.row + `}]}`
+			snapshot, err := decodeQuota([]byte(raw))
+			if tc.want == "" {
+				if err == nil {
+					t.Fatal("invalid trial status accepted")
+				}
+				return
+			}
+			if err != nil || snapshot.validLocalOnly() {
+				t.Fatalf("provider trial status rejected or accepted as a local observation: %v", err)
+			}
+			a := testApp()
+			a.Japanese = true
+			a.applyQuota(snapshot)
+			view := ui.NewTester(a.View, 450, 900)
+			view.Frame()
+			if !view.HasText(tc.want) {
+				t.Fatalf("missing availability reason %q", tc.want)
+			}
+		})
+	}
+}
+
 func TestQuotaRetainedSavedCredentialKeepsObservation(t *testing.T) {
 	for _, state := range []string{"collecting", "stopped", "unavailable"} {
 		t.Run(state, func(t *testing.T) {

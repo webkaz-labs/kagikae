@@ -43,7 +43,7 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 	case row.QuotaState == "request_failed":
 		state = a.text("quotaRowFailed")
 	case providerWatch && row.QuotaState == "unavailable":
-		state = a.text("quotaRowUnavailable")
+		state = a.quotaUnavailableLabel(row)
 	case providerWatch && row.QuotaState == "cache_replay":
 		state = a.text("quotaRowReplay")
 	case a.loading && hasReading:
@@ -62,6 +62,17 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 		state += " · "
 	}
 	return state + a.quotaEvidenceTime(row.Usage, "01/02 15:04")
+}
+
+func (a *App) quotaUnavailableLabel(row Account) string {
+	switch row.LiveFileStatus {
+	case quotaLiveFileNotSelected:
+		return a.text("quotaLiveFileNotSelected")
+	case quotaLiveFileUnverified:
+		return a.text("quotaLiveFileUnverified")
+	default:
+		return a.text("quotaRowUnavailable")
+	}
 }
 
 func (a *App) quotaEvidenceTime(reading *Reading, layout string) string {

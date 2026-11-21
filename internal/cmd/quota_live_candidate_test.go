@@ -249,23 +249,25 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 	const owner = "fixture-person"
 	const workspace = "fixture-workspace"
 	for _, tc := range []struct {
-		name  string
-		flag  bool
-		setup func(*testing.T, quotaSourceFixture)
-		want  string
+		name       string
+		flag       bool
+		report     bool
+		setup      func(*testing.T, quotaSourceFixture)
+		want       string
+		wantStatus string
 	}{
-		{name: "default has no live request", want: constants.QuotaUnavailable},
+		{name: "default has no live request", report: true, want: constants.QuotaUnavailable},
 		{name: "explicit opt-in uses selected file", flag: true, want: constants.QuotaSampled},
-		{name: "selection moved to shared", flag: true, setup: func(t *testing.T, f quotaSourceFixture) {
+		{name: "selection moved to shared", flag: true, report: true, setup: func(t *testing.T, f quotaSourceFixture) {
 			f.tick.Active[f.key.tool] = f.key.account
 			delete(f.tick.Synced, f.key.tool)
 			if err := state.Save(f.app.Paths.StateFile(), f.tick); err != nil {
 				t.Fatal(err)
 			}
-		}, want: constants.QuotaUnavailable},
-		{name: "selected keyring setting is refused", flag: true, setup: func(t *testing.T, f quotaSourceFixture) {
+		}, want: constants.QuotaUnavailable, wantStatus: constants.QuotaLiveFileNotSelected},
+		{name: "selected keyring setting is refused", flag: true, report: true, setup: func(t *testing.T, f quotaSourceFixture) {
 			writeFile(t, f.config, "cli_auth_credentials_store = \"keyring\"\n")
-		}, want: constants.QuotaUnavailable},
+		}, want: constants.QuotaUnavailable, wantStatus: constants.QuotaLiveFileUnverified},
 		{name: "redirected saved credential reference is refused", flag: true, setup: func(t *testing.T, f quotaSourceFixture) {
 			dir := f.app.Paths.AccountDir(f.key.tool, f.key.account)
 			acc, found, err := account.Load(dir)
@@ -287,6 +289,15 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newQuotaSourceFixture(t)
 			app := f.app
+			if tc.report {
+				getenv := app.Env.Getenv
+				app.Env.Getenv = func(key string) string {
+					if key == constants.QuotaLiveFileStatusEnv {
+						return "1"
+					}
+					return getenv(key)
+				}
+			}
 			stateLockPath := lock.Path(app.Paths.LocksDir(), lockNameState)
 			start := app.Now().UTC()
 			saved, savedToken := quotaLiveLogin(owner, owner, workspace, start.Add(-time.Hour))
@@ -342,6 +353,14 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 				report.Accounts[0].State != tc.want || report.Accounts[1].Account != "side" ||
 				report.Accounts[1].State != constants.QuotaUnavailable {
 				t.Fatalf("watch did not report the expected scoped result: exit=%d accounts=%+v", code, report.Accounts)
+			}
+			wantSide := ""
+			if tc.flag && tc.report {
+				wantSide = constants.QuotaLiveFileNotSelected
+			}
+			if report.Accounts[0].LiveFileStatus != tc.wantStatus || report.Accounts[1].LiveFileStatus != wantSide ||
+				(wantSide == "" && strings.Contains(raw, `"live_file_status"`)) {
+				t.Fatal("unexpected negotiated status in quota snapshot")
 			}
 			wantRequests := 0
 			if tc.want == constants.QuotaSampled {

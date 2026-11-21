@@ -3,6 +3,9 @@ package constants
 const (
 	ClaudeSharedQuotaEnv           = "KAE_CLAUDE_SHARED_QUOTA"
 	UsageRecordedAtEnv             = "KAE_LOCAL_USAGE_RECORDED_AT"
+	QuotaLiveFileStatusEnv         = "KAE_QUOTA_LIVE_FILE_STATUS"
+	QuotaLiveFileNotSelected       = "outside_isolated_selection"
+	QuotaLiveFileUnverified        = "file_login_unverified"
 	QuotaPhaseBaseline             = "baseline"
 	QuotaPhaseComplete             = "complete"
 	QuotaPending                   = "pending"

@@ -342,6 +342,8 @@ the file update time and the unknown reading time in details.
 Keep overview
 refresh and failure separate from per-account watch outcomes. Cache replay does
 not supply a numeric forecast.
+In the Codex file trial, show the scheduled observation's local eligibility
+reason when the CLI supplies it. Retain visible reading times separately.
 
 An elapsed reset removes a value from current-capacity/ETA calculation, not from
 historical presentation. Render the accepted row's past window neutrally as a

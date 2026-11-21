@@ -108,6 +108,8 @@ type indexChild struct {
 	output *bufio.Reader
 }
 
+// The lease requires an interactive Q/X exchange on one connection, while
+// runner.StdinCommand closes input after sending its single request.
 func launchIndexHelper(ctx context.Context, config Config, home, helper string) (indexProtocol, error) {
 	db := filepath.Join(config.Store, "state_5.sqlite")
 	cmd := exec.CommandContext(ctx, "/usr/bin/sandbox-exec", "-p", indexProfile,

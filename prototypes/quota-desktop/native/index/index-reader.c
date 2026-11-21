@@ -80,8 +80,10 @@ int main(int argc, char **argv) {
     }
     sqlite3_limit(db, SQLITE_LIMIT_LENGTH, 1 << 20);
     sqlite3_progress_handler(db, 1000, progress, &budget);
+    // Retain the indexed lookup, then enforce bytes and type independently of schema collation.
     if (sqlite3_prepare_v2(db, "PRAGMA data_version", -1, &version, NULL) != SQLITE_OK ||
-        sqlite3_prepare_v2(db, "SELECT rollout_path FROM threads WHERE id=?1 AND archived=0 LIMIT 2",
+        sqlite3_prepare_v2(db, "SELECT rollout_path FROM threads WHERE id=?1 AND typeof(id)='text' "
+                              "AND CAST(id AS BLOB)=CAST(?1 AS BLOB) AND archived=0 LIMIT 2",
                           -1, &lookup, NULL) != SQLITE_OK ||
         sqlite3_bind_text(lookup, 1, argv[1], -1, SQLITE_STATIC) != SQLITE_OK) {
         goto done;

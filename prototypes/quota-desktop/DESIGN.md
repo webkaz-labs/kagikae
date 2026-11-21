@@ -986,8 +986,9 @@ The indexed macOS trial is selected at bundle build time. The app checks
 the bundled helper against the signed helper digest linked into the executable.
 For each acquisition, it checks the declared index and sidecars and asks one
 bounded read-only SQLite connection for the exact supplied thread. It compares
-the path and SQLite data version before and after projecting the rollout. A
-changed descriptor or failed helper leaves the indexed source unavailable.
+the path and SQLite data version before and after projecting the rollout.
+A detected pathname identity change or failed helper leaves the indexed
+source unavailable.
 The published view describes an observation during acquisition. A commit after
 the last sample can appear on a later observation.
 

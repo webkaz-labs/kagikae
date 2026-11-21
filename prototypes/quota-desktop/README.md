@@ -897,13 +897,14 @@ For the index-backed trial, build a signed bundle into a new directory using
 the installed Apple SDK. Launch its executable from the selected Codex task:
 
 ```sh
-bash native/index/build.sh /tmp/kagikae-indexed
-KAE_LANG=ja '/tmp/kagikae-indexed/kagikae Quota Prototype.app/Contents/MacOS/kagikae Quota Prototype' --activity-current
+bash native/index/build.sh /private/tmp/kagikae-indexed
+KAE_LANG=ja '/private/tmp/kagikae-indexed/kagikae Quota Prototype.app/Contents/MacOS/kagikae Quota Prototype' --activity-current
 ```
 
 The trial resolves the supplied thread through the Codex SQLite index using
-the signed helper bundled with the app. It needs readable, owned database,
-WAL and shared-memory files. A missing helper, unsupported index or changed
+the signed helper bundled with the app. Use canonical absolute home and store
+paths with readable, owned database, WAL and shared-memory files. A missing
+helper, unsupported index or changed
 binding makes the saved records unavailable in the indexed build. Close and
 reopen the view after a change. The ordinary development build uses the original
 bounded filename lookup.

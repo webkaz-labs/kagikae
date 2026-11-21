@@ -773,6 +773,46 @@ func TestLocalQuotaSnapshotAddsDatesOnlyForReachedKnownResets(t *testing.T) {
 	}
 }
 
+func TestQuotaSnapshotShowsRecordedCapDatesWithoutMatchingForecast(t *testing.T) {
+	withLocalTimezone(t, time.FixedZone("JST", 9*60*60))
+	now := time.Date(2026, time.June, 11, 12, 0, 0, 0, time.UTC)
+	short, long := now.Add(2*time.Hour+13*time.Minute), now.Add(76*time.Hour)
+	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{{
+		Tool: constants.ToolCodex, Account: "main", State: constants.QuotaCacheReplay,
+		Usage: &usageJSON{Source: constants.UsageSourceCache, Windows: []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, UsedPercent: 100, ResetsAt: short},
+			{ID: constants.UsageWindowSevenDay, UsedPercent: 100, ResetsAt: long},
+		}},
+	}}}
+	for _, tc := range []struct {
+		name      string
+		forecasts []usagelimit.Forecast
+		want      string
+	}{
+		{"cache replay", nil, "    5h 100% (2h13m, 2026-06-11 Thu 23:13 +09:00) · 7d 100% (3d4h, 2026-06-15 Mon 01:00 +09:00)\n"},
+		{
+			"reached forecast for weekly",
+			[]usagelimit.Forecast{{ID: constants.UsageWindowSevenDay, State: constants.ForecastReached, ResetsAt: long}},
+			"    5h 100% (2h13m, 2026-06-11 Thu 23:13 +09:00) · 7d 100% (3d4h)\n" +
+				"    7d: at the limit. Resets in 3d4h (2026-06-15 Mon 01:00 +09:00)\n",
+		},
+		{
+			"reached forecast has different reset",
+			[]usagelimit.Forecast{{ID: constants.UsageWindowSevenDay, State: constants.ForecastReached, ResetsAt: short}},
+			"    5h 100% (2h13m, 2026-06-11 Thu 23:13 +09:00) · 7d 100% (3d4h, 2026-06-15 Mon 01:00 +09:00)\n" +
+				"    7d: at the limit. Resets in 2h13m (2026-06-11 Thu 23:13 +09:00)\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report.Accounts[0].Forecasts = tc.forecasts
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report, false); return 0 })
+			if !strings.HasSuffix(out, tc.want) {
+				t.Fatalf("snapshot = %q, want suffix %q", out, tc.want)
+			}
+		})
+	}
+}
+
 func TestQuotaClearDryRun(t *testing.T) {
 	savedTransport := http.DefaultTransport
 	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {

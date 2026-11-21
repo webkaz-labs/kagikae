@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -273,7 +274,7 @@ func printQuotaSnapshot(report quotaSnapshot, localOnly bool) {
 		fmt.Printf("  %s/%s: %s; %s\n", row.Tool, row.Account, state,
 			l10n.Sprintf("snapshot auth: %s", credentialCell(row.Credential, row.ReloginBy, report.ObservedAt)))
 		if row.Usage != nil {
-			fmt.Printf("    %s\n", quotaUsageText(row.Usage.Windows, report.ObservedAt, localOnly))
+			fmt.Printf("    %s\n", quotaUsageText(row.Usage.Windows, row.Forecasts, report.ObservedAt))
 		}
 		for _, f := range row.Forecasts {
 			text := quotaStateText(f.State)
@@ -283,25 +284,29 @@ func printQuotaSnapshot(report quotaSnapshot, localOnly bool) {
 			if f.State == constants.ForecastReached && f.ResetsAt.After(report.ObservedAt) {
 				text = l10n.Sprintf("at the limit. Resets in %s (%s)", usagelimit.CompactDuration(f.ResetsAt.Sub(report.ObservedAt)), subscriptionResetAt(f.ResetsAt))
 			}
-			fmt.Printf("    %s: %s\n", usagelimit.Window{ID: f.ID, Minutes: f.Minutes}.Label(), text)
+			fmt.Printf("    %s: %s\n", quotaForecastLabel(f), text)
 		}
 	}
 }
 
-func quotaUsageText(windows []usagelimit.Window, now time.Time, localOnly bool) string {
-	if !localOnly {
-		return usagelimit.FormatAt(windows, now)
-	}
+func quotaUsageText(windows []usagelimit.Window, forecasts []usagelimit.Forecast, now time.Time) string {
 	parts := usagelimit.Parts(windows, now)
 	texts := make([]string, len(parts))
 	for i, part := range parts {
-		if part.Level == usagelimit.LevelFull && part.Reset != "" {
+		alreadyShown := func(f usagelimit.Forecast) bool {
+			return f.State == constants.ForecastReached && f.ResetsAt.Equal(part.ResetsAt) && quotaForecastLabel(f) == part.Label
+		}
+		if part.Level == usagelimit.LevelFull && part.Reset != "" && !slices.ContainsFunc(forecasts, alreadyShown) {
 			texts[i] = fmt.Sprintf("%s %s (%s, %s)", part.Label, part.Percent, part.Reset, subscriptionResetAt(part.ResetsAt))
 		} else {
 			texts[i] = part.Text()
 		}
 	}
 	return strings.Join(texts, usagelimit.Separator)
+}
+
+func quotaForecastLabel(f usagelimit.Forecast) string {
+	return usagelimit.Window{ID: f.ID, Minutes: f.Minutes}.Label()
 }
 
 func quotaStateText(state string) string {

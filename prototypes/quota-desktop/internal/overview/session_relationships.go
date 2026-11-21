@@ -120,20 +120,14 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 
 func (a *App) sessionParentAction(c *ui.Context, row observedSession) {
 	report, generation := a.sessions, a.sessionGeneration
-	if row.id.threadID == "" || report == nil {
+	parent := row.parentThreadID
+	if parent == "" || report == nil {
 		return
 	}
-	for _, session := range report.Sessions {
-		if session.ThreadID != row.id.threadID || session.ParentThreadID == "" {
-			continue
-		}
-		parent := session.ParentThreadID
-		key := "session-parent:" + parent
-		actionButton(c.Key(key), "back", a.text("sessionParent"), true).
-			FocusBind(&a.managementFocusTarget, key).Disabled(a.sessionRelationshipDisabled(row)).
-			OnClick(func() { a.openRelatedManagedSession(row.id, parent, report, generation) })
-		return
-	}
+	key := "session-parent:" + parent
+	actionButton(c.Key(key), "back", a.text("sessionParent"), true).
+		FocusBind(&a.managementFocusTarget, key).Disabled(a.sessionRelationshipDisabled(row)).
+		OnClick(func() { a.openRelatedManagedSession(row.id, parent, report, generation) })
 }
 
 func (a *App) sessionRelationshipDisabled(row observedSession) bool {

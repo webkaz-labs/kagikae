@@ -22,17 +22,21 @@ func (id sessionIdentity) key() string {
 }
 
 type observedSession struct {
-	id       sessionIdentity
-	status   string
-	flags    []string
-	treeID   *string
-	cwd      *string
-	stale    bool
-	observed time.Time
+	id             sessionIdentity
+	parentThreadID string
+	status         string
+	flags          []string
+	treeID         *string
+	cwd            *string
+	stale          bool
+	observed       time.Time
 }
 
 func managedSession(row sessionRow, at time.Time, stale bool) observedSession {
-	return observedSession{id: sessionIdentity{threadID: row.ThreadID}, status: row.Status, flags: row.ActiveFlags, treeID: row.SessionID, cwd: row.CWD, stale: stale, observed: at}
+	return observedSession{
+		id: sessionIdentity{threadID: row.ThreadID}, parentThreadID: row.ParentThreadID,
+		status: row.Status, flags: row.ActiveFlags, treeID: row.SessionID, cwd: row.CWD, stale: stale, observed: at,
+	}
 }
 
 func herdrSession(row herdrSessionRow, at time.Time, stale bool) observedSession {
@@ -135,7 +139,15 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 					ui.Box(c).Size(30, 30).Shrink(0).Center().Radius(t.Radius).Background(t.SurfaceHover).AccessHidden(true).Children(func() {
 						providerMark(c, "codex", 19)
 					})
-					ui.Text(c, location).Grow(1).MinWidth(0).SingleLine().Tooltip(location).Bold().FontSize(t.Rem(1.3)).Role(ui.RoleHeading).Level(2)
+					ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(.5)).Children(func() {
+						ui.Text(c, location).FillWidth().SingleLine().Tooltip(location).Bold().FontSize(t.Rem(1.3)).Role(ui.RoleHeading).Level(2)
+						if row.parentThreadID != "" {
+							role := a.text("sessionSubagentRole")
+							full := role + " · " + row.id.threadID
+							ui.Text(c, role+" · "+sessionIDSuffix(row.id.threadID)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).
+								Label(full).Tooltip(full)
+						}
+					})
 				})
 				a.sessionObservationView(c, row)
 				if canReadActivity {

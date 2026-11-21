@@ -729,8 +729,9 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	view.Frame()
 	section := "Subagents (1)"
 	child := "Open subagent thread-alt"
+	childRole := a.text("sessionSubagentRole") + " · thread-alt"
 	disclosure, shown := view.AccessByRole(ui.RoleDisclosure, section)
-	if !shown || !disclosure.Focusable || disclosure.Expanded || view.HasText(child) {
+	if !shown || !disclosure.Focusable || disclosure.Expanded || view.HasText(child) || view.HasText(childRole) {
 		t.Fatalf("subagents not collapsed: %+v", disclosure)
 	}
 	if err := view.Click(section); err != nil {
@@ -748,6 +749,9 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	}
 	if !view.HasText(a.text("threadID")+": thread-alt") || view.HasText(a.text("sessionActivityOpen")) {
 		t.Fatal("child did not open ordinary metadata details")
+	}
+	if _, ok := view.AccessByRole(ui.RoleText, childRole); !ok {
+		t.Fatal("child detail did not identify the verified subagent beside its project")
 	}
 	if err := view.Click(section); err != nil {
 		t.Fatal(err)

@@ -885,9 +885,12 @@ one in-flight manual request, cancellation/generation checks and the last input
 fingerprint/result. Session/input changes cancel and invalidate old output;
 unchanged successful requests reuse the last result; errors and unavailability
 remain manually retryable. No resident scheduler or cloud fallback
-is part of this slice. A missing helper or unavailable Apple model leaves the
-observed timeline usable. Build/package the helper separately with installed
-Apple tooling; the normal CLI dependency graph remains unchanged.
+is part of this slice. The signed prototype bundles the helper when built with
+Apple SDK 26 or newer. The fictional view verifies the owned bundled executable
+against the build digest on each request. A missing helper or unavailable Apple
+model leaves the observed timeline usable. The development preview also accepts
+an explicit helper path. The helper uses installed Apple tooling and the normal
+CLI dependency graph remains unchanged.
 
 ### Original progress trial
 

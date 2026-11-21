@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a locally signed MyGo app with a pinned, same-architecture index helper.
+# Build a locally signed MyGo app with pinned native helpers.
 set -euo pipefail
 
 if [[ $# -ne 1 || "${1:-}" != /* ]]; then
@@ -23,6 +23,11 @@ case "$arch" in
   amd64) clang_arch=x86_64 ;;
   *) printf 'unsupported macOS build architecture\n' >&2; exit 69 ;;
 esac
+sdk_version="$(xcrun --sdk macosx --show-sdk-version)"
+sdk_major="${sdk_version%%.*}"
+case "$sdk_major" in
+  ''|*[!0-9]*) printf 'could not determine Apple SDK version\n' >&2; exit 69 ;;
+esac
 
 script_dir="$(dirname -- "$0")"
 source_dir="$(CDPATH='' cd -- "$script_dir" && pwd)"
@@ -40,10 +45,25 @@ if [[ ! "$digest" =~ ^[a-f0-9]{64}$ ]]; then
   exit 1
 fi
 
+symbol='github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity.bundledIndexHelperSHA256'
+helper_ldflags="-X $symbol=$digest"
+topic_helper=""
+if [[ "$sdk_major" -ge 26 ]]; then
+  /usr/bin/arch "-$clang_arch" /bin/bash "$source_dir/../topic/build.sh" "$stage/topic"
+  topic_helper="$stage/topic/kagikae-topic-helper"
+  /usr/bin/codesign --force --sign - "$topic_helper"
+  sha_line="$(/usr/bin/shasum -a 256 "$topic_helper")"
+  topic_digest="${sha_line%% *}"
+  if [[ ! "$topic_digest" =~ ^[a-f0-9]{64}$ ]]; then
+    printf 'could not determine signed topic helper digest\n' >&2
+    exit 1
+  fi
+  helper_ldflags="$helper_ldflags -X main.bundledTopicHelperSHA256=$topic_digest"
+fi
+
 cd "$source_dir/../.."
 mygo_version="$(go list -mod=readonly -m -f '{{.Version}}' github.com/egoist/mygo)"
-symbol='github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity.bundledIndexHelperSHA256'
-MYGO_LDFLAGS="${MYGO_LDFLAGS:-} -X $symbol=$digest" \
+MYGO_LDFLAGS="${MYGO_LDFLAGS:-} $helper_ldflags" \
   go run "github.com/egoist/mygo/cmd/mygo@$mygo_version" build \
     -platform "darwin/$arch" -skip-dmg -skip-notarize -sign - -o "$stage/build"
 apps=("$stage/build/darwin-$arch/"*.app)
@@ -55,9 +75,16 @@ bundle="${apps[0]}"
 mkdir "$bundle/Contents/Helpers"
 installed_helper="$bundle/Contents/Helpers/codex-index-reader"
 cp "$helper" "$installed_helper"
+if [[ -n "$topic_helper" ]]; then
+  installed_topic_helper="$bundle/Contents/Helpers/kagikae-topic-helper"
+  cp "$topic_helper" "$installed_topic_helper"
+fi
 /usr/bin/codesign --force --sign - "$bundle"
 /usr/bin/codesign --verify --deep --strict "$bundle"
 cmp "$helper" "$installed_helper"
+if [[ -n "$topic_helper" ]]; then
+  cmp "$topic_helper" "$installed_topic_helper"
+fi
 mkdir -- "$destination"
 mv -- "$bundle" "$destination/"
 printf '%s/%s\n' "$destination" "${bundle##*/}"

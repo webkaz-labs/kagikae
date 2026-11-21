@@ -807,9 +807,10 @@ KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo
 KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo --render /tmp/activity.png
 ```
 
-To enable the separate manual AI task-label action, supply an absolute path to
-the separately built Apple helper with --summary-helper. It is never invoked on
-startup or during offline rendering. Only the selected fictional session's
+The signed bundle built with Apple SDK 26 or newer enables the manual AI
+task-label action using its bundled Apple helper. A development build can use
+a separately built helper via `--summary-helper` and an absolute path. The
+helper runs when the user requests a label. Only the selected fictional session's
 bounded operation descriptors are sent; session/actor identities, times, results and agent
 reports are excluded. The generated AI task label does not change recorded
 execution/result states. A failed or unavailable request remains manually
@@ -853,8 +854,9 @@ startup and its existing session observers are separate.
 すべての子孫に共通する記録範囲の注記は、見出しに一度だけ表示します。
 個別の結果や警告は各カードで確認できます。
 
-別途ビルドした Apple ヘルパーの絶対パスを --summary-helper で指定すると、手動の
-「AI 作業名」を利用できます。起動時や画像出力では生成しません。送る内容は選択した
+Apple SDK 26 以降で作った署名付きアプリでは、同梱の Apple ヘルパーで手動の
+「AI 作業名」を利用できます。開発用ビルドでは、別途ビルドしたヘルパーの絶対パスを
+`--summary-helper` で指定できます。ユーザーが作業名を求めたときに生成します。送る内容は選択した
 架空セッションの操作の説明だけで、セッションやアクターの識別子、時刻、実行結果、エージェントの報告は含めません。
 AI 作業名は記録された実行状態や結果を書き換えません。失敗時や利用できない場合は手動で
 再試行でき、同じ入力で生成に成功した作業名は再利用します。例やセッションを変えると、
@@ -862,8 +864,10 @@ AI 作業名は記録された実行状態や結果を書き換えません。�
 
 ### Build the optional Apple helper
 
-On macOS, use an installed Apple SDK 26 or newer and Swift compiler. From this
-module directory, build the helper separately; the script does not install tools:
+The [signed bundle build](#current-caller-records-trial) includes and verifies
+the Apple helper when using Apple SDK 26 or newer. Launch its executable with
+`--activity-demo`. To build the helper separately for a development executable,
+use the installed Apple SDK and Swift compiler from this module directory.
 
 ```sh
 bash native/topic/build.sh /tmp/kagikae-topic-build
@@ -876,8 +880,10 @@ observed timeline usable. The preview sends no network request or cloud fallback
 A helper process uses the system model service, so its own memory is not total
 model memory.
 
-macOS では、導入済みの Apple SDK 26 以降と Swift コンパイラで、上記のスクリプトから
-ヘルパーを別途ビルドします。ツールはインストールしません。実行対象は macOS 26 以降で、
+Apple SDK 26 以降では下記の署名付きアプリのビルド手順で同梱ヘルパーを検証します。
+アプリ内の実行ファイルを `--activity-demo` で起動してください。開発用に別途ビルドする
+場合は、導入済みの Apple SDK 26 以降と Swift コンパイラで上記のスクリプトを使います。
+実行対象は macOS 26 以降で、
 生成には Apple Intelligence と端末内モデルが利用可能である必要があります。
 利用できなくてもタイムラインは参照できます。クラウドへの自動切替は行いません。
 ヘルパー自体のメモリ使用量には、共有されるシステムのモデルサービスは含まれません。

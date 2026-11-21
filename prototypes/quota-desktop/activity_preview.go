@@ -9,14 +9,16 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
-	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
 func runActivityPreview(japanese bool, render string, dark bool, width, height int, helper string, tr func(string, string) string) int {
 	preview := overview.NewActivityPreview(japanese)
 	defer preview.Close()
-	if helper != "" {
-		preview.ConfigureTopic((topic.Executor{HelperPath: helper}).Summarize)
+	if helper != "" || render == "" {
+		executor := activityTopicExecutor(helper)
+		if executor.HelperPath != "" {
+			preview.ConfigureTopic(executor.Summarize)
+		}
 	}
 	if render != "" {
 		tester := renderTester(preview.View, width, height, dark, tr("en", "ja"))

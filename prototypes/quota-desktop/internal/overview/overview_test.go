@@ -494,16 +494,18 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					}
 					tt := ui.NewTester(a.View, width, 500)
 					account, _ := tt.Access("claude / main")
-					if test.name == "ordinary windows" {
-						moments := []string{"(Mon)", "(Mon)"}
+					if test.name == "ordinary windows" || test.third {
+						moments := []string{"Resets at 20:12 (Mon)", "Resets at 22:00 (Mon)"}
 						if japanese {
-							moments = []string{"（月）", "（月）"}
+							moments = []string{"リセット 20:12（月）", "リセット 22:00（月）"}
 						}
-						for i, moment := range moments {
-							want := a.text("reset") + " " + []string{"2h12m", "4h0m"}[i] + moment
-							if !tt.HasText(want) {
-								t.Fatalf("normal reset footer lacks its local weekday and time: %q", want)
+						for _, moment := range moments {
+							if !tt.HasText(moment) {
+								t.Fatalf("normal reset footer lacks its local weekday and time: %q", moment)
 							}
+						}
+						if !strings.Contains(account.Description, a.text("reset")+" 2h12m") {
+							t.Fatal("account accessibility description lost its reset countdown")
 						}
 					}
 					for i, label := range labels {

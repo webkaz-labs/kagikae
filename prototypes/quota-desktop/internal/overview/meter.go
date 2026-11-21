@@ -199,8 +199,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 				} else {
 					reset := a.text("resetUnknown")
 					if !w.ResetsAt.IsZero() {
-						moment := fmt.Sprintf(a.text("resetMoment"), a.localWeekday(w.ResetsAt))
-						reset = a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + moment
+						reset = fmt.Sprintf(a.text("resetAt"), w.ResetsAt.Local().Format("15:04"), a.localWeekday(w.ResetsAt))
 					}
 					ui.Text(c, reset).FontSize(t.Rem(.65)).TextColor(t.TextMuted).Description(description).Tooltip(description)
 				}

@@ -420,6 +420,7 @@ var messages = map[string][2]string{
 	"inactive":              {"Captured account", "保存済みアカウント"},
 	"used":                  {"used", "使用"},
 	"reset":                 {"Resets in", "リセットまで"},
+	"resetAt":               {"Resets at %s (%s)", "リセット %s（%s）"},
 	"resetUnknown":          {"Reset time unknown", "リセット時刻不明"},
 	"ageUnknown":            {"Reading time unknown", "取得時刻不明"},
 	"age":                   {"Reading age", "記録の経過"},

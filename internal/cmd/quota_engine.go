@@ -60,12 +60,11 @@ type (
 )
 
 type quotaSeries struct {
-	scope         quotaRequestScope
-	generation    string
-	live          bool
-	seedHistory   bool
-	historySeeded map[quotaWindowKey]bool
-	windows       map[quotaWindowKey][]usagelimit.Sample
+	scope       quotaRequestScope
+	generation  string
+	live        bool
+	seedHistory bool
+	windows     map[quotaWindowKey][]usagelimit.Sample
 }
 type quotaProbe struct {
 	prober          adapter.UsageProber
@@ -291,7 +290,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			seedHistory := series == nil && c.canSeed[key]
 			series = &quotaSeries{
 				scope: scope, generation: generation, live: live, seedHistory: seedHistory,
-				historySeeded: map[quotaWindowKey]bool{}, windows: map[quotaWindowKey][]usagelimit.Sample{},
+				windows: map[quotaWindowKey][]usagelimit.Sample{},
 			}
 			c.series[key] = series
 		}
@@ -662,8 +661,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		wk := quotaWindowKey{w.ID, w.Minutes}
 		present[wk] = true
 		buffer := series.windows[wk]
-		if len(buffer) == 0 && series.seedHistory && !series.historySeeded[wk] {
-			series.historySeeded[wk] = true
+		if len(buffer) == 0 && series.seedHistory {
 			buffer = recentQuotaSamples(c.history, key, series.generation, wk, w.ResetsAt, view.ResponseAt)
 		}
 		state := ""
@@ -699,6 +697,8 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 			})
 		}
 	}
+	// A window missing from this response cannot seed from pre-response history later.
+	series.seedHistory = false
 	for wk := range series.windows {
 		if !present[wk] {
 			delete(series.windows, wk)
@@ -722,10 +722,23 @@ func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generatio
 	}
 	oldest := before.Add(-quotaHistoryRetention)
 	var points []int
+	responses := map[time.Time]bool{}
 	for index, record := range history {
-		if record.Tool == key.tool && record.Account == key.account &&
-			record.Window.ID == window.id && record.Window.Minutes == window.minutes && !record.At.Before(oldest) {
+		if record.Tool != key.tool || record.Account != key.account || record.At.Before(oldest) {
+			continue
+		}
+		at := record.At.UTC()
+		includesWindow := record.Window.ID == window.id && record.Window.Minutes == window.minutes
+		responses[at] = responses[at] || includesWindow
+		if includesWindow {
 			points = append(points, index)
+		}
+	}
+	// A successful response with other windows dropped this window's live series.
+	var omittedAt time.Time
+	for at, includesWindow := range responses {
+		if !includesWindow && at.After(omittedAt) {
+			omittedAt = at
 		}
 	}
 	sort.Slice(points, func(i, j int) bool { return history[points[i]].At.Before(history[points[j]].At) })
@@ -734,7 +747,7 @@ func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generatio
 	for i := start - 1; i >= 0; i-- {
 		point := history[points[i]]
 		gap := before.Sub(point.At)
-		if gap <= 0 || gap > quotaForecastMaxGap ||
+		if gap <= 0 || gap > quotaForecastMaxGap || !point.At.After(omittedAt) ||
 			point.AccountGeneration != generation || !point.Window.ResetsAt.Equal(resetAt) ||
 			(i > 0 && point.At.Equal(history[points[i-1]].At)) {
 			break

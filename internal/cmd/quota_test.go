@@ -209,6 +209,69 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 			}
 		})
 	}
+	weeklyOnly := sample(base.Add(15*time.Minute), generation, reset)
+	weeklyOnly.Window.ID, weeklyOnly.Window.Minutes = constants.UsageWindowSevenDay, 7*24*60
+	bothWindows := weeklyOnly
+	bothWindows.At = base.Add(20 * time.Minute).In(time.FixedZone("fixture", 9*60*60))
+	otherAccount := weeklyOnly
+	otherAccount.Account = "side"
+	for _, tc := range []struct {
+		name  string
+		extra quotaHistorySample
+		want  int
+	}{
+		{"successful response omitted the five-hour window", weeklyOnly, 2},
+		{"same response included both windows", bothWindows, 4},
+		{"different account omitted the five-hour window", otherAccount, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			points := append([]quotaHistorySample{tc.extra}, history...)
+			if got := recentQuotaSamples(points, key, generation, window, reset, base.Add(30*time.Minute)); len(got) != tc.want {
+				t.Fatalf("restored %d samples; want %d", len(got), tc.want)
+			}
+		})
+	}
+}
+
+func TestQuotaCollectorDoesNotSeedAWindowMissingFromItsFirstResponse(t *testing.T) {
+	app := testApp(t, nil)
+	start := app.Now()
+	clock := start.Add(-time.Hour)
+	app.Now = func() time.Time { return clock }
+	const tool, accountName = constants.ToolClaude, "main"
+	quotaTestAccount(t, app, tool, accountName, "")
+	reset := start.Add(5 * time.Hour)
+	history := []quotaHistorySample{}
+	for i := 1; i <= 2; i++ {
+		history = append(history, quotaHistorySample{
+			Tool: tool, Account: accountName, AccountGeneration: accountGeneration(clock),
+			Sample: usagelimit.Sample{
+				At:     start.Add(time.Duration(i-3)*10*time.Minute + time.Second),
+				Window: usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: float64(10 * i), ResetsAt: reset},
+			},
+		})
+	}
+	collector := newQuotaCollectorWithHistory(app, history)
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		body := fmt.Sprintf(`{"seven_day":{"utilization":30,"resets_at":%q}}`, reset.Format(time.RFC3339Nano))
+		if clock.After(start) {
+			body = quotaResponse(tool, 40, reset, false)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	clock = start
+	_, samples, err := collector.tick(t.Context())
+	if err != nil || len(samples) != 1 || samples[0].Window.ID != constants.UsageWindowSevenDay {
+		t.Fatalf("first response did not record only the weekly window: %v, %v", samples, err)
+	}
+	clock = start.Add(10 * time.Minute)
+	report, _, err := collector.tick(t.Context())
+	if err != nil || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 1 {
+		t.Fatalf("second response did not carry one forecast state: %+v, %v", report, err)
+	}
+	if f := report.Accounts[0].Forecasts[0]; f.ID != constants.UsageWindowFiveHour || f.State != constants.ForecastInsufficientHistory {
+		t.Fatalf("restored a forecast across the omitted five-hour window: %+v", f)
+	}
 }
 
 func TestQuotaWatchClockRollbackDoesNotSeedFromPrunedHistory(t *testing.T) {

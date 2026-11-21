@@ -2108,6 +2108,8 @@ history. Historical points are used only after a new successful provider
 response confirms the current tool/account snapshot generation, window id/length
 and exact reset deadline. No adjacent point gap may exceed 20 minutes. Cache
 replays, local usage files and Claude statusline records are not forecast input.
+A successful response that records other windows and omits a window breaks
+that window's series, including when restoring history after a restart.
 A missing reset, changed deadline, percentage decrease or backward clock
 prevents a numeric forecast; discontinuities discard the previous live series.
 Relative Codex resets that move with successive requests remain

@@ -641,6 +641,40 @@ func TestOutlookRedrawsWhenProviderReadingExpires(t *testing.T) {
 	}
 }
 
+func TestSharedClaudeQuotaRedrawsAtResetAndFreshnessBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		outlook   bool
+		readingAt time.Duration
+		resetsAt  time.Duration
+	}{
+		{name: "overview reset", readingAt: -time.Minute, resetsAt: 20 * time.Second},
+		{name: "outlook reset", outlook: true, readingAt: -time.Minute, resetsAt: 20 * time.Second},
+		{name: "outlook freshness", outlook: true, readingAt: -readingFreshness + 20*time.Second, resetsAt: time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.live = true
+			a.forecastOpen = tc.outlook
+			a.sharedClaudeUsage = &Reading{
+				Source: "local", ObservedAt: testNow.Add(tc.readingAt),
+				Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
+				Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(tc.resetsAt)}},
+			}
+			tt := newOverviewClockTester(a, testNow)
+			heading := a.text("sharedClaudeQuota")
+			tt.Advance(19 * time.Second)
+			if !tt.HasText(heading) {
+				t.Fatal("shared limit disappeared before the boundary", tt.Texts())
+			}
+			tt.Advance(time.Second)
+			if tt.HasText(heading) {
+				t.Fatal("shared limit remained after the boundary", tt.Texts())
+			}
+		})
+	}
+}
+
 func TestOutlookRedrawsWhenCodexQuotaRecordExpires(t *testing.T) {
 	const fileTime = "2026-11-17T00:00:00Z"
 	const mainRecord = "2026-11-16T23:53:00.123456789Z"

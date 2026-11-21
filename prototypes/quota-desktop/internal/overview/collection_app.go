@@ -226,6 +226,16 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 	if a.quickSwitchOpen {
 		return delay
 	}
+	if reading := a.visibleSharedClaudeQuota(now); reading != nil {
+		if untilStale := reading.ObservedAt.Add(readingFreshness).Sub(now); untilStale > 0 {
+			delay = min(delay, untilStale)
+		}
+		for _, w := range reading.Windows {
+			if untilReset := w.ResetsAt.Sub(now); untilReset > 0 {
+				delay = min(delay, untilReset)
+			}
+		}
+	}
 	for _, row := range a.Accounts {
 		if row.Usage == nil {
 			continue

@@ -547,6 +547,14 @@ the managed source cleared those rows. Its explicit read returned unavailable
 for the real-home endpoint, not evidence that this running session lacks a server.
 No server/session was started, resumed or restarted by either read.
 
+On 2026-11-22, a MyGo in-process management fixture and CLI based on `99af837`
+used the inherited caller context, the installed Herdr 0.9.5 binary and an
+isolated HOME and XDG roots. Selecting Herdr left the source unread. The
+explicit read returned a matching caller, and opening the Japanese detail
+showed its reported working directory and status with authentication unknown.
+The detail caused no second request. The check retained only outcome flags and
+counts, and it did not read saved activity or use the physical desktop.
+
 A separate inert normal-window launch omitted the caller variables. Its Herdr
 selection showed the missing-context notice; the explicit action returned
 unavailable and the fixture's Herdr command count stayed zero. A delayed fake

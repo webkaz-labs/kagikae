@@ -261,11 +261,9 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, localOnly := range []bool{true, false} {
-		_, out := captureStdout(t, func() int { printQuotaSnapshot(report, localOnly); return 0 })
-		if strings.Contains(out, "local usage reading") != localOnly {
-			t.Fatalf("local reading text leaked between modes: localOnly=%t output=%q", localOnly, out)
-		}
+	_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+	if strings.Count(out, "local usage reading;") != 1 || strings.Count(out, "quota unavailable;") != 1 {
+		t.Fatalf("snapshot did not distinguish its local reading and missing usage: %q", out)
 	}
 }
 

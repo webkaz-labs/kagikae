@@ -123,7 +123,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 			return app.projectQuotaSnapshot(ctx, collector.owners, collector)
 		}
 	}
-	return runQuotaStream(ctx, opts, ticks, refresh, false, project, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
+	return runQuotaStream(ctx, opts, ticks, refresh, project, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
 		report, samples, err := collector.tickWithUsage(ctx, includeLocalUsage, publish)
 		if err != nil || ctx.Err() != nil {
 			return report, err
@@ -146,19 +146,19 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput) int {
 	var owners sharedUsageOwners
 	project := func() (quotaSnapshot, error) { return app.localQuotaSnapshot(ctx, &owners) }
-	return runQuotaStream(ctx, opts, ticks, refresh, true, project, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
+	return runQuotaStream(ctx, opts, ticks, refresh, project, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
 		return project()
 	})
 }
 
-func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput, localOnly bool, project func() (quotaSnapshot, error), tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
+func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput, project func() (quotaSnapshot, error), tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
 	publish := func(report quotaSnapshot) error {
 		if opts.Format == formatJSON {
 			return encoder.Encode(report)
 		}
-		printQuotaSnapshot(report, localOnly)
+		printQuotaSnapshot(report)
 		return nil
 	}
 	var requests <-chan struct{}
@@ -256,12 +256,17 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 	return constants.ExitOK
 }
 
-func printQuotaSnapshot(report quotaSnapshot, localOnly bool) {
+func printQuotaSnapshot(report quotaSnapshot) {
 	fmt.Println(report.ObservedAt.Format(time.RFC3339))
 	for _, row := range report.Accounts {
 		state := quotaStateText(row.State)
-		if localOnly && row.State == constants.QuotaUnavailable && row.Usage != nil && row.Usage.Source == constants.UsageSourceLocal {
-			state = l10n.Sprintf("local usage reading")
+		if row.State == constants.QuotaUnavailable && row.Usage != nil && len(row.Usage.Windows) > 0 {
+			switch row.Usage.Source {
+			case constants.UsageSourceLocal:
+				state = l10n.Sprintf("local usage reading")
+			case constants.UsageSourceCache:
+				state = quotaStateText(constants.QuotaCacheReplay)
+			}
 		}
 		if row.RequestAuthentication == constants.QuotaRequestAuthRejected {
 			rejection := l10n.Sprintf("saved credential rejected (may be old or revoked)")

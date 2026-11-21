@@ -127,7 +127,7 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 					t.Fatalf("stream metadata persisted in history: %s", disk)
 				}
 			}
-			_, human := captureStdout(t, func() int { printQuotaSnapshot(report, false); return 0 })
+			_, human := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
 			for _, output := range []string{string(b), string(disk), human} {
 				for _, canary := range []string{quotaTokenCanary, quotaIdentityCanary, app.Env.Home, "Authorization", "secret_ref", "source_path", "request_scope", "anchor"} {
 					if strings.Contains(output, canary) {
@@ -700,13 +700,56 @@ func TestQuotaSnapshotSavedCredentialText(t *testing.T) {
 			if tc.japanese {
 				l10ntest.UseJapanese(t)
 			}
-			_, out := captureStdout(t, func() int { printQuotaSnapshot(report, false); return 0 })
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
 			want := now.Format(time.RFC3339) + "\n" + strings.Join(tc.headers, "\n") + "\n    5h 25% (4h0m)\n"
 			if out != want {
 				t.Fatalf("snapshot output = %q, want %q", out, want)
 			}
 			if strings.Contains(out, quotaTokenCanary) {
 				t.Fatal("unknown snapshot deadline leaked")
+			}
+		})
+	}
+}
+
+func TestQuotaSnapshotHeadingIdentifiesRetainedReading(t *testing.T) {
+	now := time.Date(2026, time.June, 11, 1, 20, 0, 0, time.UTC)
+	local := &usageJSON{Source: constants.UsageSourceLocal, Windows: []usagelimit.Window{
+		{ID: constants.UsageWindowFiveHour, UsedPercent: 37},
+	}}
+	cached := &usageJSON{Source: constants.UsageSourceCache, Windows: local.Windows}
+	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{
+		{Tool: constants.ToolClaude, Account: "main", State: constants.QuotaUnavailable, Usage: local},
+		{Tool: constants.ToolClaude, Account: "side", State: constants.QuotaUnavailable, Usage: cached},
+		{
+			Tool: constants.ToolClaude, Account: "alt", State: constants.QuotaRequestFailed,
+			RequestAuthentication: constants.QuotaRequestAuthRejected, Usage: local,
+		},
+	}}
+	for _, tc := range []struct {
+		lang    string
+		headers []string
+	}{
+		{"English", []string{
+			"claude/main: local usage reading; snapshot auth: -",
+			"claude/side: saved reading; no new observation; snapshot auth: -",
+			"claude/alt: saved credential rejected (may be old or revoked); snapshot auth: -",
+		}},
+		{"Japanese", []string{
+			"claude/main: 端末内の利用枠の記録; スナップショットの認証: -",
+			"claude/side: 保存済みの値; スナップショットの認証: -",
+			"claude/alt: 保存済みの認証情報が拒否されました（古くなったか無効になった可能性があります）; スナップショットの認証: -",
+		}},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			if tc.lang == "Japanese" {
+				l10ntest.UseJapanese(t)
+			}
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+			for _, header := range tc.headers {
+				if !strings.Contains(out, "  "+header+"\n    5h 37%\n") {
+					t.Fatalf("missing heading %q in %q", header, out)
+				}
 			}
 		})
 	}
@@ -736,7 +779,7 @@ func TestQuotaSnapshotForecastPeriodAndResetText(t *testing.T) {
 			if tc.name == "Japanese" {
 				l10ntest.UseJapanese(t)
 			}
-			_, out := captureStdout(t, func() int { printQuotaSnapshot(report, false); return 0 })
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
 			if !strings.HasSuffix(out, tc.rows) {
 				t.Fatalf("forecast output = %q, want suffix %q", out, tc.rows)
 			}
@@ -764,7 +807,7 @@ func TestLocalQuotaSnapshotAddsDatesOnlyForReachedKnownResets(t *testing.T) {
 			if tc.name == "Japanese" {
 				l10ntest.UseJapanese(t)
 			}
-			_, out := captureStdout(t, func() int { printQuotaSnapshot(report, true); return 0 })
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
 			want := "\n    " + tc.usage + " · 6h 100% · 12h <100% (1h0m)\n"
 			if !strings.HasSuffix(out, want) {
 				t.Fatalf("local snapshot = %q, want suffix %q", out, want)
@@ -805,7 +848,7 @@ func TestQuotaSnapshotShowsRecordedCapDatesWithoutMatchingForecast(t *testing.T)
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			report.Accounts[0].Forecasts = tc.forecasts
-			_, out := captureStdout(t, func() int { printQuotaSnapshot(report, false); return 0 })
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
 			if !strings.HasSuffix(out, tc.want) {
 				t.Fatalf("snapshot = %q, want suffix %q", out, tc.want)
 			}

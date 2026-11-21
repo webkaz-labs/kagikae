@@ -857,10 +857,11 @@ opt-in](../../docs/CLI.md#session-observation-json). Opening the section reads
 from the observation already in memory.
 
 In the Claude parent Management trial, verify the recorded delegation before
-showing a direct link. Opening a link consumes the trial's single child selection
-and verifies the child's identity. Show the child's own reduced records, with
-Back returning to the parent and restoring
-focus in the child section. When the child is unavailable, keep the parent
+showing a direct link. Render the ordinary recent parent projection while a
+longer approved read supplies delegation evidence. Opening a link consumes the
+trial's single child selection and verifies the child's identity. Show the child's
+own reduced records. Back returns to the parent and restores focus in the child
+section. When the child is unavailable, keep the parent
 reachable. The [Claude pilot source and lifetime rules](../../docs/SECURITY.md#claude-parent-saved-activity-pilot)
 govern this single-child trial.
 

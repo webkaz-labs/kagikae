@@ -459,10 +459,9 @@ live child activity. Check child transcripts separately from parent logs.
 The [Claude standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
 also records the disposable Management check for explicit direct-child
 selection and return to the parent, and the signed trial on the same route.
-Complete live child acceptance once a direct link is verifiable within the
-parent's permitted read. A parent outside the complete-input window still needs
-a way to verify the child link within the approved scope. Verify native minimize
-and session-switch disposal with an active child.
+Complete live child acceptance under the
+[long parent read decision](#approval--long-parent-read-for-the-direct-claude-subagent-trial-2026-11-22).
+Verify native disposal when switching directly between sessions with a child open.
 For Codex, the [Herdr app-server trial](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
 confirms that the installed server supplies a matching `parentThreadId` on the
 metadata-only read. The fictional session tree exercises sibling and nested
@@ -683,6 +682,14 @@ The pilot follows the [native source and activity design](../prototypes/quota-de
 
 See [Claude parent saved activity pilot](SECURITY.md#claude-parent-saved-activity-pilot)
 and [Subagent activity](../prototypes/quota-desktop/DESIGN.md#subagent-activity).
+
+#### Approval — long parent read for the direct Claude subagent trial (2026-11-22)
+
+> さきほど承認いただいたClaudeの直属の子1件の試行で、照合のために同じHerdr親ログ1ファイルを最大8 MiBまで読み取ってよいですか？ 現行SECURITYの「Use the already permitted parent read」に従い、現在は2 MiBを超える親では子を開けません。追加の読み取りは子の委譲が一意かを確認するためだけに使い、親の表示範囲・直属の子1件・一時表示の条件は先ほどと同じです。読み取った本文をログやファイルに残したり、モデルへ送ったりはしません。
+
+> 同じ親ログの最大8 MiBの読み取りを承認する
+
+See [Claude parent saved activity pilot](SECURITY.md#claude-parent-saved-activity-pilot).
 
 ### Current-session event trial
 

@@ -608,8 +608,12 @@ minimize, close or navigation away invalidates publication and clears the rows.
 
 The [direct child trial](ROADMAP.md#approval--one-direct-claude-subagent-trial-2026-11-22)
 permits one explicit selection of one direct child of this verified Herdr parent.
-Consume the selection for the trial, including after failure or Back. Use the
-already permitted parent read to verify the recorded delegation. Recheck the
+Consume the selection for the trial, including after failure or Back. Verify the
+recorded delegation against the exact selected parent transcript. The
+[long parent read decision](ROADMAP.md#approval--long-parent-read-for-the-direct-claude-subagent-trial-2026-11-22)
+allows reading that same file up to 8 MiB for delegation uniqueness alone. Keep
+the ordinary parent projection and its display window. Withhold the link when
+complete bounded evidence is unavailable. Recheck the
 binding before a bounded, read-only open of the exact owned child transcript in
 that parent scope with the same symlink checks. Require the matching parent
 session, actor, launch directory and sidechain marker. Withhold the child if

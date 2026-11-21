@@ -1709,18 +1709,19 @@ An instrumented signed build from `fd8f70d` opened an inactive Management
 window with fictional parent and child files. It exercised one explicit child
 action, displayed two reduced child rows and returned to the parent. The Back
 action cleared the child rows and left no second action available. The window
-closed without taking focus. Separate runs closed or hid the inactive window
-with a child open and confirmed row disposal. A 360-point headless keyboard
-fixture reached the last of several equal-time child choices, opened it and
-restored disclosure focus on Escape. Delayed and queued results were exercised
-in lifecycle tests.
+closed without taking focus. Separate runs closed, hid or minimized the
+inactive window with a child open and confirmed row disposal. Selecting the
+Account section in that window also disposed of the child rows. A 360-point
+headless keyboard fixture reached the last of several equal-time child choices,
+opened it and restored disclosure focus on Escape. Delayed and queued results
+were exercised in lifecycle tests.
 
 A separate run of that build matched one existing Herdr parent's launch scope.
 Its parent file exceeded the complete-input window, so no eligible child action
 appeared and no child transcript opened. The inactive window closed and the
 probe retained counts and fixed statuses. A verified live child display remains
 open, including for parents larger than the complete-input window. Native
-minimize and session-switch disposal with an active child also remain open.
+disposal while switching directly between sessions remains open.
 
 ### macOS terminal destination preflight (2026-11-18)
 

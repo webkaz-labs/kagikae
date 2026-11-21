@@ -71,7 +71,7 @@ func (a *App) overviewNeedsRead(now time.Time) bool {
 }
 
 func (a *App) readForeground(force bool) {
-	if a.closed || !a.cliIntent || a.Publish == nil || a.loading || a.switchApplying || a.collectionBusy {
+	if a.closed || !a.cliIntent || a.Publish == nil || a.loading || a.mutationRunning() || a.collectionBusy {
 		return
 	}
 	now := a.Now()

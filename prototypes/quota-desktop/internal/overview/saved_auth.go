@@ -32,7 +32,7 @@ func (a *App) cancelSavedAuthCheck() {
 func (a *App) HideOverview() { a.cancelSavedAuthCheck() }
 
 func (a *App) checkSavedAuth(key string) {
-	if !a.savedAuthAvailable(key) || a.switchApplying || a.collectionBusy {
+	if !a.savedAuthAvailable(key) || a.mutationRunning() || a.collectionBusy {
 		return
 	}
 	a.cancelSavedAuthCheck()
@@ -69,7 +69,7 @@ func (a *App) savedAuthAction(c *ui.Context, key string) {
 	help := a.text("savedAuthHelp")
 	actionButtonBase(c.Key(focus), "refresh", a.text("savedAuthAction"), true).
 		Shrink(0).Tooltip(help).FocusBind(&a.focusTarget, focus).
-		Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.checkSavedAuth(key) })
+		Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.checkSavedAuth(key) })
 }
 
 func (a *App) credentialDetail(c *ui.Context, row Account) {

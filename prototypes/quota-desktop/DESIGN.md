@@ -254,6 +254,14 @@ companion variable names.
 Discard pending and displayed previews when the scope, binding inventory or
 recorded global selection of an unbound tool changes, and when leaving, hiding,
 minimizing or closing management.
+Show Apply on a matching preview with a review digest. Run the guarded CLI in
+the reviewed directory after pausing collection and consuming the preview.
+Cancel stale readers before writing. Hiding or navigating leaves the operation
+running, and ordinary Quit opens its Project status until it finishes. Resume
+collection according to its existing preference. Show the verified target on
+success and keep stderr as a warning indicator. Clear the old binding inventory
+on Apply. For a refusal or an unknown result, prompt the user to read the exact
+project before constructing another plan.
 The Tool tab keeps the current global selection, directory results and their
 availability visible. Reading details opens the original scope and timestamp.
 If selection changes, keep the scope warning and original scope visible with

@@ -273,7 +273,11 @@ func (a *App) managementProjectView(c *ui.Context) {
 			if a.Project != "" && !absolutePath(a.Project) {
 				ui.Text(c, a.text("pathInvalid")).TextColor(t.Warning)
 			}
-			actionButton(c.Key("management-read"), "refresh", a.text("readManagement"), true).FocusBind(&a.managementFocusTarget, "read").Disabled(a.managementLoading || a.switchApplying || a.collectionBusy).OnClick(a.readManagement)
+			readLabel := "readManagement"
+			if a.currentProjectPinOperation() != nil {
+				readLabel = "pinReadBinding"
+			}
+			actionButton(c.Key("management-read"), "refresh", a.text(readLabel), true).FocusBind(&a.managementFocusTarget, "read").Disabled(a.managementLoading || a.mutationRunning() || a.collectionBusy).OnClick(a.readManagement)
 			if a.managementLoading {
 				ui.Text(c, a.text("readingManagement")).Role(ui.RoleStatus)
 			}
@@ -289,9 +293,12 @@ func (a *App) managementProjectView(c *ui.Context) {
 		ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
 		return
 	}
+	a.projectPinOutcomeView(c)
 	result := a.management
 	if result == nil {
-		ui.Text(c, a.text("notRead")).TextColor(t.TextMuted)
+		if a.currentProjectPinOperation() == nil {
+			ui.Text(c, a.text("notRead")).TextColor(t.TextMuted)
+		}
 		return
 	}
 	a.managementInventoryContext(c, result)

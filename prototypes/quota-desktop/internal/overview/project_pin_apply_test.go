@@ -1,0 +1,140 @@
+package overview
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	reads := make(chan runner.ReadRequest, 2)
+	writes := make(chan runner.ReadRequest, 2)
+	a, updates := setupPinPreviewApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		reads <- request
+		raw := strings.Replace(pinPreviewFixture, `"ok":true`, `"ok":true,"review_digest":"`+digest+`"`, 1)
+		return runner.ReadResult{Stdout: []byte(raw)}, nil
+	})
+	release := make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	})
+	switcher, err := NewSwitcher("/fixture/bin/kae", func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		writes <- request
+		<-release
+		if err := ctx.Err(); err != nil {
+			return runner.ReadResult{}, err
+		}
+		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"ok":true,"outcome":"applied","directory":"/fixture/main-app","tool":"claude","account":"side","mode":"isolated","binding":{"profile":"side","mode":"isolated","accounts":{"claude":"side","codex":"main"}}}`)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Switcher = switcher
+	tt := ui.NewTester(a.ManagementView, 560, 850)
+	apply := a.text("pinApplyAction")
+	a.selectPinAccount("claude / side")
+	a.applyProjectPin()
+	if !a.CanQuit() || len(writes) != 0 {
+		t.Fatal("unreviewed apply started a mutation")
+	}
+	preview := a.text("pinPreviewAction")
+	if err := tt.Click(preview); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if len(reads) != 1 || len(writes) != 0 {
+		t.Fatal("preview did not remain read-only")
+	}
+	for i := 0; i < 20 && !tt.Focused(apply); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(apply) {
+		t.Fatal("apply action is not keyboard reachable")
+	}
+	tt.Key(0, ui.KeySpace)
+	var request runner.ReadRequest
+	select {
+	case request = <-writes:
+	case <-time.After(2 * time.Second):
+		t.Fatal("apply did not invoke the writer")
+	}
+	if request.Dir != a.Project || request.Binary != "/fixture/bin/kae" || request.CaptureQuotaHandoff ||
+		!slices.Equal(request.Args, []string{"pin", "--json", "--expect-plan", digest, "claude", "side"}) {
+		t.Fatalf("unexpected request: %#v", request)
+	}
+	if a.CanQuit() || a.management != nil || a.pinPreview != nil {
+		t.Fatal("mutation did not consume its preview and invalidate stale bindings")
+	}
+	a.HideManagement()
+	a.readManagement()
+	a.applyProjectPin()
+	if !a.mutationRunning() || len(reads) != 1 || len(writes) != 0 {
+		t.Fatal("hiding, a competing read, or repeated activation disturbed the running mutation")
+	}
+	close(release)
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if !a.CanQuit() || !tt.HasText(a.text("pinApplied")) {
+		t.Fatal("validated result was lost on hide")
+	}
+	a.setProject("/fixture/side-project")
+	tt.Frame()
+	if tt.HasText(a.text("pinApplied")) {
+		t.Fatal("a different project showed the operation's result")
+	}
+}
+
+func TestProjectPinUnknownResultRequiresFreshInventory(t *testing.T) {
+	writes := 0
+	a, updates := setupPinPreviewApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		if slices.Equal(request.Args, []string{"ls", "pin", "--json"}) {
+			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"bound_directories":[{"directory":"/fixture/main-app","mode":"isolated","profile":"main","accounts":{"claude":"main","codex":"main"}}]}`)}, nil
+		}
+		return runner.ReadResult{}, runner.ErrRead
+	})
+	switcher, err := NewSwitcher("/fixture/bin/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		writes++
+		return runner.ReadResult{ExitCode: -1}, runner.ErrSwitch
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Switcher = switcher
+	a.selectPinAccount("claude / side")
+	target, binding := a.selectedPinTarget()
+	if binding == nil {
+		t.Fatal("missing fixture binding")
+	}
+	plan, err := decodePinPreview([]byte(pinPreviewFixture), target, binding.Accounts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.pinPreview = &projectPinPreview{target: target, accounts: binding.Accounts, result: plan}
+	if a.canApplyProjectPin() {
+		t.Fatal("preview from an older CLI may not be applied")
+	}
+	a.pinPreview.result.ReviewDigest = strings.Repeat("a", 64)
+	a.applyProjectPin()
+	receiveUpdate(t, updates)()
+	tt := ui.NewTester(a.ManagementView, 560, 850)
+	if !tt.HasText(a.text("pinIndeterminate")) || !tt.HasText(a.text("pinReadBinding")) || a.canApplyProjectPin() || a.management != nil || writes != 1 {
+		t.Fatal("uncertain outcome did not require readback")
+	}
+	a.readManagement()
+	receiveUpdate(t, updates)()
+	if targets, _ := a.pinTargets(); len(targets) != 1 || a.pinOperation != nil || a.canApplyProjectPin() || writes != 1 {
+		t.Fatal("readback did not restore the exact project or allowed reuse of its plan")
+	}
+}

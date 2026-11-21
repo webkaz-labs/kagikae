@@ -14,6 +14,7 @@ type pinPreview struct {
 	AfterProfile  string
 	AfterAccounts map[string]string
 	CompanionEnv  []string
+	ReviewDigest  string
 	Warning       bool
 }
 
@@ -84,8 +85,8 @@ func decodePinPreview(raw []byte, target pinPreviewTarget, beforeAccounts map[st
 		len(report.AfterAccounts) != len(beforeAccounts) || report.CompanionEnv == nil {
 		return pinPreview{}, errRead
 	}
+	var digest string
 	if report.ReviewDigest != nil {
-		var digest string
 		if json.Unmarshal(report.ReviewDigest, &digest) != nil || !pinReviewDigest.MatchString(digest) {
 			return pinPreview{}, errRead
 		}
@@ -115,6 +116,6 @@ func decodePinPreview(raw []byte, target pinPreviewTarget, beforeAccounts map[st
 	}
 	return pinPreview{
 		BeforeProfile: *report.BeforeProfile, AfterProfile: *report.AfterProfile,
-		AfterAccounts: report.AfterAccounts, CompanionEnv: report.CompanionEnv,
+		AfterAccounts: report.AfterAccounts, CompanionEnv: report.CompanionEnv, ReviewDigest: digest,
 	}, nil
 }

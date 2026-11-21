@@ -347,6 +347,12 @@ var messages = map[string][2]string{
 	"pinPreviewCompanions":   {"Would set %s for companion tools", "周辺ツールの環境変数 %s を設定します"},
 	"pinPreviewNoCompanions": {"No companion variables in this plan.", "この計画に周辺ツールの環境変数はありません。"},
 	"pinPreviewWarning":      {"CLI reported a warning.", "CLI が警告を出しました。"},
+	"pinApplyAction":         {"Apply project rebind", "作業先の固定を変更"},
+	"pinApplying":            {"Updating the project binding…", "作業先の固定を変更中…"},
+	"pinApplied":             {"Project binding updated.", "作業先の固定を変更しました。"},
+	"pinReadBinding":         {"Reread project binding", "固定の内容を読み直す"},
+	"pinRefused":             {"The change was refused. Read the project again before making a new plan.", "変更は適用されませんでした。作業先を読み直してから、もう一度確認してください。"},
+	"pinIndeterminate":       {"Result unknown. Read this project's binding before retrying.", "変更結果を確認できませんでした。再実行する前に、この作業先の固定を読み直してください。"},
 
 	"managementAccount":       {"Account", "アカウント"},
 	"managementTool":          {"Tool", "ツール"},

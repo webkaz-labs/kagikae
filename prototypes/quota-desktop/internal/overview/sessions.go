@@ -97,7 +97,7 @@ func (a *App) invalidateSessions() {
 }
 
 func (a *App) setSessionSource(source string) {
-	if a.closed || a.switchApplying || a.collectionBusy || source == a.sessionSource || source != sessionSourceManaged && source != sessionSourceHerdr {
+	if a.closed || a.mutationRunning() || a.collectionBusy || source == a.sessionSource || source != sessionSourceManaged && source != sessionSourceHerdr {
 		return
 	}
 	a.invalidateSessions()
@@ -110,7 +110,7 @@ func (a *App) setSessionSource(source string) {
 }
 
 func (a *App) readSessions() {
-	if a.closed || a.switchApplying || a.collectionBusy || a.sessionLoading || a.sessionRequestBusy() || a.managementTool() != "codex" || !a.managementIsCLI() || a.Reader == nil || a.Publish == nil {
+	if a.closed || a.mutationRunning() || a.collectionBusy || a.sessionLoading || a.sessionRequestBusy() || a.managementTool() != "codex" || !a.managementIsCLI() || a.Reader == nil || a.Publish == nil {
 		return
 	}
 	a.invalidateSessions()

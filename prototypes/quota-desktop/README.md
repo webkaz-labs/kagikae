@@ -348,8 +348,11 @@ and press **Preview project rebind**. The preview uses
 [`kae pin --dry-run --json <tool> <account>`](../../docs/CLI.md#kae-pin---dry-run---json-tool-account)
 and shows the planned bindings and companion variable names. The action is
 read-only. The preview clears when the scope or a recorded global account used
-by the plan changes, when bindings are reread or when management is dismissed. An older CLI without the preview command
-leaves it unavailable.
+by the plan changes, when bindings are reread or when management is dismissed.
+**Apply project rebind** uses the reviewed plan in that exact directory and
+requires a CLI with guarded rebind support. The status stays with that project
+if you hide the window. If the CLI refuses the plan or the result is unknown,
+choose **Reread project binding** before reviewing another change.
 Tool and kae location paths are selectable text. Copy uses the displayed path;
 it does not reread files or change settings.
 The CLI owns binding resolution and path discovery. Kae locations are directories,

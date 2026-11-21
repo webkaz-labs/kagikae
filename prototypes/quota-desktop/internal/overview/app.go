@@ -68,6 +68,7 @@ type App struct {
 	Project                          string
 	pinAccount                       string
 	pinPreview                       *projectPinPreview
+	pinOperation                     *projectPinOperation
 	management                       *managementResult
 	managementSection                managementSection
 	managementBindingsOpen           bool
@@ -213,7 +214,7 @@ func (a *App) refresh(live bool) {
 }
 
 func (a *App) refreshOverview(live, cachedOnly bool) {
-	if a.closed || a.switchApplying || a.collectionBusy {
+	if a.closed || a.mutationRunning() || a.collectionBusy {
 		return
 	}
 	a.invalidateSwitchPreview()
@@ -407,7 +408,7 @@ func (a *App) setProject(path string) {
 }
 
 func (a *App) readManagement() {
-	if a.closed || a.switchApplying || a.collectionBusy || a.Reader == nil || a.Publish == nil {
+	if a.closed || a.mutationRunning() || a.collectionBusy || a.Reader == nil || a.Publish == nil {
 		return
 	}
 	a.CloseManagement()
@@ -426,6 +427,9 @@ func (a *App) readManagement() {
 			}
 			result.ObservedAt = a.Now()
 			a.management = &result
+			if result.PinsState == "available" && a.currentProjectPinOperation() != nil {
+				a.pinOperation = nil
+			}
 			a.managementLoading = false
 			cancel()
 		})
@@ -441,7 +445,7 @@ func (a *App) setManagementTool(tool string) {
 }
 
 func (a *App) ActivityEnabled() bool {
-	return a.OpenActivity != nil && !a.closed && !a.switchApplying && !a.collectionBusy
+	return a.OpenActivity != nil && !a.closed && !a.mutationRunning() && !a.collectionBusy
 }
 
 func (a *App) requestActivity() {

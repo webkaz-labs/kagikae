@@ -279,7 +279,7 @@ func (a *App) previewSwitch() {
 
 func (a *App) applySwitch() {
 	target, ok := a.switchTarget()
-	if !ok || a.closed || a.collectionBusy || a.switchApplying || a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target || a.Publish == nil {
+	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target || a.Publish == nil {
 		return
 	}
 	a.discardPrevious()
@@ -333,4 +333,4 @@ func (a *App) applySwitch() {
 }
 
 // CanQuit protects application-owned mutation work; hiding/closing views is safe.
-func (a *App) CanQuit() bool { return !a.switchApplying }
+func (a *App) CanQuit() bool { return !a.mutationRunning() }

@@ -32,7 +32,7 @@ func (a *App) ConfigureCollection(c *Collector, prefs CollectionPreferences) err
 func (a *App) localQuotaOnly() bool { return a.Collector != nil && a.Collector.localOnly }
 
 func (a *App) StartCollection() {
-	if a.closed || a.Collector == nil || !a.collectionEnabled || a.collectionBusy || a.switchApplying || a.Publish == nil {
+	if a.closed || a.Collector == nil || !a.collectionEnabled || a.collectionBusy || a.mutationRunning() || a.Publish == nil {
 		return
 	}
 	a.connectOverview()
@@ -43,7 +43,7 @@ func (a *App) StartCollection() {
 	a.collectionState = "starting"
 	go collector.Start(generation, func(event CollectionEvent) {
 		publish(func() {
-			if a.closed || a.switchApplying || !a.collectionEnabled || event.Generation != a.collectionGeneration {
+			if a.closed || a.mutationRunning() || !a.collectionEnabled || event.Generation != a.collectionGeneration {
 				return
 			}
 			if event.Snapshot != nil {
@@ -112,7 +112,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 }
 
 func (a *App) SetCollectionEnabled(enabled bool) {
-	if a.closed || a.Collector == nil || a.collectionBusy || a.switchApplying || a.Publish == nil {
+	if a.closed || a.Collector == nil || a.collectionBusy || a.mutationRunning() || a.Publish == nil {
 		return
 	}
 	a.collectionEnabled = enabled
@@ -159,7 +159,7 @@ func (a *App) suspendCollection(state string) {
 }
 
 func (a *App) ClearCollection() {
-	if a.closed || a.Collector == nil || a.localQuotaOnly() || a.collectionBusy || a.switchApplying || a.Publish == nil {
+	if a.closed || a.Collector == nil || a.localQuotaOnly() || a.collectionBusy || a.mutationRunning() || a.Publish == nil {
 		return
 	}
 	a.CloseOverview()

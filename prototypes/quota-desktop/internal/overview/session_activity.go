@@ -15,7 +15,7 @@ func (a *App) ConfigureCallerActivity(expectedID string, open func() (func(conte
 }
 
 func (a *App) sessionActivityEligible(id sessionIdentity, report *herdrSessionReport) bool {
-	return !a.closed && !a.switchApplying && !a.collectionBusy && !a.sessionLoading && a.publishCallerActivity != nil &&
+	return !a.closed && !a.mutationRunning() && !a.collectionBusy && !a.sessionLoading && a.publishCallerActivity != nil &&
 		a.openCallerActivity != nil && a.herdrCallerPresent && a.callerActivityID == a.herdrExpectedSessionID &&
 		a.sessionSource == sessionSourceHerdr && a.managementSection == managementTool && a.managementIsCLI() && a.managementTool() == "codex" &&
 		id == a.sessionDetail && id.threadID == "" && id.herdrRef.matchesCaller(a.callerActivityID) &&

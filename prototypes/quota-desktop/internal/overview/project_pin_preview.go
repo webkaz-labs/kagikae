@@ -82,7 +82,7 @@ func (a *App) selectedPinTarget() (pinPreviewTarget, *binding) {
 func (a *App) readPinPreview() {
 	target, binding := a.selectedPinTarget()
 	if binding == nil || a.closed || a.managementSection != managementProject || a.Reader == nil || a.Publish == nil ||
-		a.managementLoading || a.switchApplying || a.collectionBusy || a.pinPreview != nil && a.pinPreview.cancel != nil {
+		a.managementLoading || a.mutationRunning() || a.collectionBusy || a.pinPreview != nil && a.pinPreview.cancel != nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -143,7 +143,7 @@ func (a *App) projectPinPreviewView(c *ui.Context) {
 	preview := a.pinPreview
 	loading := preview != nil && preview.cancel != nil
 	actionButton(c.Key("pin-preview"), "refresh", a.text("pinPreviewAction"), true).
-		Disabled(!slices.Contains(options, a.pinAccount) || a.Publish == nil || loading || a.managementLoading || a.switchApplying || a.collectionBusy).
+		Disabled(!slices.Contains(options, a.pinAccount) || a.Publish == nil || loading || a.managementLoading || a.mutationRunning() || a.collectionBusy).
 		OnClick(a.readPinPreview)
 	if preview == nil {
 		return
@@ -184,6 +184,11 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 		}
 		if plan.Warning {
 			ui.Text(c, a.text("pinPreviewWarning")).TextColor(t.Warning)
+		}
+		if plan.ReviewDigest != "" && a.Switcher != nil {
+			actionButton(c.Key("pin-apply"), "check", a.text("pinApplyAction"), true).
+				Background(t.Accent.Alpha(.14)).TextColor(t.Accent).
+				Disabled(!a.canApplyProjectPin()).OnClick(a.applyProjectPin)
 		}
 	})
 }

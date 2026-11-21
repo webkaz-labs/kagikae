@@ -39,7 +39,7 @@ func (a *App) sessionWaitRowVisible(threadID string) bool {
 }
 
 func (a *App) canOpenSessionWaitRow() bool {
-	return a.Manage != nil && a.managementIsCLI() && a.managementTool() == "codex" && !a.switchApplying && !a.collectionBusy
+	return a.Manage != nil && a.managementIsCLI() && a.managementTool() == "codex" && !a.mutationRunning() && !a.collectionBusy
 }
 
 func (a *App) openSessionWaitRow(threadID string, report *sessionReport, generation uint64) {
@@ -147,7 +147,7 @@ func (a *App) sessionReadControls(c *ui.Context, herdr bool, readKey string) {
 	ui.Row(c.Key("sessions-source-selector")).FillWidth().Wrap().Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("sessionsSource")).Children(func() {
 		for _, option := range []struct{ source, icon string }{{sessionSourceManaged, "manage"}, {sessionSourceHerdr, "sessions"}} {
 			key := "sessions-source:" + option.source
-			managementChoice(c.Key(key), a.text("sessionsSource:"+option.source), option.icon, a.sessionSource == option.source, a.switchApplying || a.collectionBusy).
+			managementChoice(c.Key(key), a.text("sessionsSource:"+option.source), option.icon, a.sessionSource == option.source, a.mutationRunning() || a.collectionBusy).
 				OnClick(func() { a.setSessionSource(option.source) })
 		}
 	})
@@ -173,7 +173,7 @@ func (a *App) sessionReadControls(c *ui.Context, herdr bool, readKey string) {
 	actionButton(c.Key(readKey), "refresh", a.text("sessionsRead"), true).
 		Description(notice).
 		FocusBind(&a.managementFocusTarget, readKey).
-		Disabled(missingCaller || a.sessionLoading || a.sessionRequestBusy() || a.switchApplying || a.collectionBusy).
+		Disabled(missingCaller || a.sessionLoading || a.sessionRequestBusy() || a.mutationRunning() || a.collectionBusy).
 		OnClick(a.readSessions)
 }
 
@@ -322,7 +322,7 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession) {
 		}
 	}
 	button := ui.ButtonBase(c.Key(key)).Label(label).Description(description).FillWidth().Padding(t.Space(3)).Background(t.Surface).Radius(t.Radius).
-		Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.openSessionDetail(row.id) })
+		Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.openSessionDetail(row.id) })
 	if a.managementFocusTarget == key {
 		button.Focus(ui.FocusOptions{PreventScroll: a.revealSessionKey != key})
 		a.revealSessionKey = ""

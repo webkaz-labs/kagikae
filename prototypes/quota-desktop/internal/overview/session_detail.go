@@ -64,7 +64,7 @@ func (a *App) selectedSession() (observedSession, bool) {
 }
 
 func (a *App) openSessionDetail(id sessionIdentity) {
-	if a.closed || a.switchApplying || a.collectionBusy {
+	if a.closed || a.mutationRunning() || a.collectionBusy {
 		return
 	}
 	a.CloseSessionActivity()

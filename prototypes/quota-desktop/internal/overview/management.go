@@ -197,6 +197,11 @@ func (a *App) RestoreManagementFocus() {
 }
 
 func (a *App) ShowManagementOperation() {
+	if operation := a.pinOperation; operation != nil && operation.running {
+		a.setManagementSection(managementProject)
+		a.setProject(operation.target.directory)
+		return
+	}
 	a.setManagementSection(managementAccount)
 }
 

@@ -31,7 +31,7 @@ func (a *App) appSettingsControls(c *ui.Context) {
 		}
 	}).Row().Wrap().Label(a.text("theme"))
 	ui.Divider(c)
-	busy := a.switchApplying || a.collectionBusy
+	busy := a.mutationRunning() || a.collectionBusy
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 		ui.Text(c, a.text("overviewSource")).Bold()
 		ui.Text(c, a.overviewSourceLabel()).FontSize(t.Rem(.85)).TextColor(t.TextMuted)

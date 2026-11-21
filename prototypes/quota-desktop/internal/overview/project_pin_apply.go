@@ -1,0 +1,111 @@
+package overview
+
+import (
+	"context"
+	"maps"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type projectPinOperation struct {
+	target  pinPreviewTarget
+	running bool
+	outcome pinApplyOutcome
+}
+
+func (a *App) mutationRunning() bool {
+	return a.switchApplying || (a.pinOperation != nil && a.pinOperation.running)
+}
+
+func (a *App) currentProjectPinOperation() *projectPinOperation {
+	if a.pinOperation != nil && a.pinOperation.target.directory == a.Project {
+		return a.pinOperation
+	}
+	return nil
+}
+
+func (a *App) canApplyProjectPin() bool {
+	preview := a.pinPreview
+	if preview == nil || preview.cancel != nil || preview.failed || preview.result.ReviewDigest == "" ||
+		a.closed || a.mutationRunning() || a.loading || a.failed || a.collectionBusy || a.managementLoading ||
+		a.managementSection != managementProject || !a.managementIsCLI() || a.Switcher == nil || a.Publish == nil {
+		return false
+	}
+	target, binding := a.selectedPinTarget()
+	return binding != nil && target == preview.target && maps.Equal(binding.Accounts, preview.accounts)
+}
+
+func (a *App) applyProjectPin() {
+	if !a.canApplyProjectPin() {
+		return
+	}
+	preview := a.pinPreview
+	operation := &projectPinOperation{target: preview.target, running: true}
+	a.pinOperation = operation
+	if a.CloseActivity != nil {
+		a.CloseActivity()
+	}
+	a.CloseOverview()
+	a.CloseManagement()
+	a.management = nil
+	a.pinAccount = ""
+	previousCollectionState := a.collectionState
+	a.suspendCollection("switchPaused")
+	switcher, collector, sessionDone, publish := a.Switcher, a.Collector, a.sessionDone, a.Publish
+	go func() {
+		if sessionDone != nil {
+			<-sessionDone
+		}
+		if collector != nil {
+			collector.WaitStopped()
+		}
+		outcome := switcher.applyPin(context.Background(), operation.target, preview.result)
+		publish(func() {
+			if a.closed {
+				return
+			}
+			operation.running = false
+			operation.outcome = outcome
+			if a.collectionEnabled && a.collectionState != "demo" {
+				a.StartCollection()
+			} else if a.collectionState == "switchPaused" {
+				a.collectionState = previousCollectionState
+			}
+		})
+	}()
+}
+
+func (a *App) projectPinOutcomeView(c *ui.Context) {
+	operation := a.currentProjectPinOperation()
+	if operation == nil {
+		return
+	}
+	t := c.Theme()
+	var label string
+	color := t.Text
+	switch {
+	case operation.running:
+		label = "pinApplying"
+	case operation.outcome.State == pinApplied:
+		label = "pinApplied"
+	case operation.outcome.State == pinRefused:
+		label = "pinRefused"
+		color = t.Warning
+	default:
+		label = "pinIndeterminate"
+		color = t.Warning
+	}
+	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
+		ui.Text(c, a.text(label)).FillWidth().Bold().TextColor(color).Role(ui.RoleStatus)
+		if operation.running || operation.outcome.State == pinApplied {
+			target := operation.target
+			ui.Row(c).Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {
+				providerMark(c, target.tool, 14)
+				ui.Text(c, target.tool+" / "+target.account+" · "+a.text("bindingMode:"+target.mode))
+			})
+		}
+		if operation.outcome.Warning {
+			ui.Text(c, a.text("pinPreviewWarning")).TextColor(t.Warning)
+		}
+	})
+}

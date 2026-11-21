@@ -495,8 +495,8 @@ stopped or in a separate open process. A committed change between acquisitions
 clears the old view and a deliberate reopen acquires the new generation.
 An instrumented acquisition with the signed helper also discarded its result
 when a commit changed the index version between its two queries. The packaged
-helper's checked read boundary covers the declared roots and named index
-files. The bounded standalone native view returned a partial projection from
+helper allowed the named files and denied the checked off-list paths.
+The bounded standalone native view returned a partial projection from
 the current caller's real store. Verify the management route and event-kind
 coverage separately before extending the activity integration.
 

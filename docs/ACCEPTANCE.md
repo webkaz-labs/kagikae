@@ -758,8 +758,7 @@ a change that restored the first path before the second lookup. A confined
 helper kept one read-only SQLite connection for both samples and compared
 `PRAGMA data_version` as well as the path. That rejected both the intervening
 change-and-return and an unrelated commit. A change after the final sample
-still allowed publication. Production connection ownership and the cost of
-rejecting unrelated writes remain open.
+still allowed publication. The cost of rejecting unrelated writes remains open.
 
 The Native controller fixture cleared the rows, selected detail and working
 location when the verified path or its inode changed. Reopening the session
@@ -810,22 +809,22 @@ profile against a fictional WAL with the writer open. Policy queries on the
 running child allowed content access to the named DB, WAL, SHM and helper.
 They denied content access to the rollout and off-list sentinel files in the
 store, declared home and temporary tree, and denied writing the DB or creating
-a sidecar. The default system read control remained allowed. Two ordinary
-queries found the same exact locator and the child exited cleanly. Hashes,
-file identities, modes, sizes and timestamps of the checked files matched
+a new file in the store. The default system read control remained allowed.
+Two ordinary queries found the same exact locator and the child exited cleanly.
+Hashes, file identities, modes, sizes and timestamps of the checked files matched
 before and after the run. This check queried the child profile and exercised
 the normal read-only SQL. It did not trace every file open by the app or SQLite.
 
 On 2026-11-21, an instrumented signed build from `8d27430` used the inherited
-current caller and its default store in the Japanese native records window.
+current caller and its configured store in the Japanese native records window.
 An earlier fictional preflight detected activation during regular MyGo
 startup. The accessory build first passed the same fictional check, then
-reported partial coverage and 140 records for the current caller. The window
-was visible and inactive when the result was observed and closed on completion.
+reported partial coverage and 140 normalized records for the current caller.
+The window was visible and inactive when the result was observed and closed on completion.
 The trial recorded only outcome, coverage, count and window lifecycle flags.
-It exercised the standalone records window without inspecting raw content,
-taking screenshots or invoking the topic model. Native management-route
-navigation and the coverage of individual event kinds remain separate checks.
+It exercised the standalone records window. The receipt contained no raw
+content or screenshots, and the trial did not invoke the topic model. Native
+management-route navigation and event-kind coverage remain separate checks.
 
 The Codex 0.169.0 release source opens an already-plain rollout in append
 mode on ordinary resume. It can append a missing final newline before the

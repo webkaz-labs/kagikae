@@ -19,8 +19,10 @@ type projectPinPreview struct {
 }
 
 func (a *App) DismissProjectPinPreview() bool {
+	hadReadFocusRing := a.pinReadFocusRing
+	a.pinReadFocusRing = false
 	if a.pinPreview == nil {
-		return false
+		return hadReadFocusRing
 	}
 	if a.pinPreview.cancel != nil {
 		a.pinPreview.cancel()
@@ -204,6 +206,7 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 						focused := a.pinApplyControl.Focused(c)
 						if a.applyProjectPin() && focused {
 							a.managementFocusTarget = projectReadFocus
+							a.pinReadFocusRing = true
 						}
 					}
 					return true

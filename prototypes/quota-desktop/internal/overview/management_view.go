@@ -292,6 +292,21 @@ func (a *App) managementProjectView(c *ui.Context) {
 			read := actionButton(c.Key("management-read"), "refresh", a.text(readLabel), true).
 				FocusBind(&a.managementFocusTarget, projectReadFocus)
 			if operation != nil {
+				if a.pinReadFocusRing && read.FocusLeft() {
+					a.pinReadFocusRing = false
+				}
+				if a.pinReadFocusRing {
+					// HandleInput bypasses MyGo's default activation, which sets keyboard focus visibility.
+					read.ObserveInput(func(event ui.InputEvent) {
+						if event.Kind == ui.InputPointerDown {
+							a.pinReadFocusRing = false
+						}
+					}).DrawOver(func(p *ui.Painter, bounds ui.Rect) {
+						if read.Focused() && !read.FocusVisible() {
+							p.FocusRing(bounds, [4]float32{t.Radius, t.Radius, t.Radius, t.Radius})
+						}
+					})
+				}
 				read.HandleInput(func(event ui.InputEvent) bool {
 					return event.Repeat && projectPinActivationKey(event)
 				})

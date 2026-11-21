@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"image/color"
 	"slices"
 	"strings"
 	"testing"
@@ -169,12 +170,13 @@ func TestProjectPinUnknownResultRequiresFreshInventory(t *testing.T) {
 
 func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 	for _, tc := range []struct {
-		name               string
-		key                ui.Key
-		moveFocus, pointer bool
+		name                      string
+		key                       ui.Key
+		moveFocus, pointer, mixed bool
 	}{
 		{name: "recover with fresh Space", key: ui.KeySpace},
 		{name: "recover with fresh Enter", key: ui.KeyEnter},
+		{name: "recover with fresh Space after canceled pointer press", key: ui.KeySpace, mixed: true},
 		{name: "leave focus on the project field", key: ui.KeySpace, moveFocus: true},
 		{name: "click focused Apply without moving focus to Reread", pointer: true},
 	} {
@@ -215,6 +217,19 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 			if !tt.Focused(a.text("pinApplyAction")) {
 				t.Fatal("Apply is not keyboard reachable")
 			}
+			if tc.mixed {
+				tt.Key(ui.Shift, ui.KeyTab)
+				r, ok := tt.Find(a.text("pinApplyAction"))
+				if !ok {
+					t.Fatal("could not locate Apply")
+				}
+				x, y := r.X+r.W/2, r.Y+r.H/2
+				tt.Press(x, y)
+				tt.CancelPress()
+				if !tt.Focused(a.text("pinApplyAction")) || a.mutationRunning() {
+					t.Fatal("canceling a pointer press must leave Apply focused and unapplied")
+				}
+			}
 			if tc.pointer {
 				if err := tt.Click(a.text("pinApplyAction")); err != nil {
 					t.Fatal(err)
@@ -244,6 +259,19 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 			tt.Frame()
 			if !tt.HasText(a.text("pinRefused")) || a.managementLoading {
 				t.Fatal("refusal should wait for explicit recovery")
+			}
+			if tc.mixed {
+				read, ok := tt.AccessByRole(ui.RoleButton, a.text("pinReadBinding"))
+				if !ok || !read.Focused || read.Disabled {
+					t.Fatalf("Reread should be focused and available after refusal: %+v", read)
+				}
+				// Sample the straight top edge, outside the button and clear of its tooltip.
+				theme := nativeTheme(ui.LightTheme(), ui.Preferences{})
+				x, y := int(read.Bounds.X+read.Bounds.W/4), int(read.Bounds.Y-theme.FocusRingOffset-theme.FocusRingWidth/2)
+				ring := color.RGBA{R: theme.Focus.R, G: theme.Focus.G, B: theme.Focus.B, A: theme.Focus.A}
+				if got := tt.Image().RGBAAt(x, y); got != ring {
+					t.Fatalf("mixed pointer/key Apply left no themed ring on Reread at (%d, %d): %v", x, y, got)
+				}
 			}
 			if tc.moveFocus {
 				if !tt.Focused(a.text("project")) {

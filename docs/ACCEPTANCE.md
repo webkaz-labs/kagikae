@@ -154,6 +154,16 @@ Apply. An explicit dry run produced the matching replacement. Back and Escape
 restored the source row's action. The native inactive window did not reach
 that action by Tab. The fixture sent only dry runs and retained its files.
 
+On 2026-11-22, a signed fixture on `41e53c4` exercised the updated review with
+MyGo's keyboard tester and the actual CLI against fictional accounts. Return
+after the replacement preview opened Plan details, Tab reached Apply after the
+details closed, and Escape returned to the originating account action. The CLI
+received the leave-running and opt-in restart dry runs, and the fixture files
+retained their contents and metadata. The inactive AppKit window exposed an
+accessibility tree, but local native Tab events did not reach the originating
+action. The window closed without becoming active. Native keyboard traversal
+and VoiceOver remain open.
+
 The operator then quit the older resident preview. Process inspection found both
 it and its owned watch absent. The signed native build from `b12c341`, with the
 existing CLI from `a323c1d`, was launched without `--window` under the same app ID.

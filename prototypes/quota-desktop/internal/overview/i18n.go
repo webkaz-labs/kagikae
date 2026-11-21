@@ -337,6 +337,17 @@ var messages = map[string][2]string{
 	"notInEffect":       {"CLI reports not in effect", "CLI 判定: 未適用"},
 	"readOnlyLimits":    {"Settings values, subagent definitions, isolated switching, history charts and ACP are not connected.", "設定値、サブエージェントの定義、独立モードの切替、履歴のグラフ、ACP は未接続です。"},
 
+	"pinPreviewTarget":       {"Choose a tool and account", "ツールとアカウントを選択"},
+	"pinPreviewAction":       {"Preview project rebind", "作業先の固定変更を確認"},
+	"pinPreviewFailed":       {"Project rebind preview unavailable.", "作業先の固定変更を確認できませんでした。"},
+	"pinPreviewReady":        {"Project rebind preview", "作業先の固定変更の計画"},
+	"pinPreviewAdHoc":        {"No named profile", "名前付きプロファイルなし"},
+	"pinPreviewProfiles":     {"Profile %s → %s", "プロファイル %s → %s"},
+	"pinPreviewAccounts":     {"The project would bind %s", "変更後の固定の内容は %s です"},
+	"pinPreviewCompanions":   {"Would set %s for companion tools", "周辺ツールの環境変数 %s を設定します"},
+	"pinPreviewNoCompanions": {"No companion variables in this plan.", "この計画に周辺ツールの環境変数はありません。"},
+	"pinPreviewWarning":      {"CLI reported a warning.", "CLI が警告を出しました。"},
+
 	"managementAccount":       {"Account", "アカウント"},
 	"managementTool":          {"Tool", "ツール"},
 	"managementProject":       {"Project", "作業先"},

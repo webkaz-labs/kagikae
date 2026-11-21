@@ -66,6 +66,8 @@ type App struct {
 	accountObservedAt                time.Time
 	savedAuth                        *savedAuthCheck
 	Project                          string
+	pinAccount                       string
+	pinPreview                       *projectPinPreview
 	management                       *managementResult
 	managementSection                managementSection
 	managementBindingsOpen           bool
@@ -148,6 +150,7 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 
 func (a *App) Close() {
 	a.closed = true
+	a.DismissProjectPinPreview()
 	a.quotaHandoff.Close()
 	a.CloseSessionActivity()
 	if a.CloseActivity != nil {
@@ -334,6 +337,7 @@ func (a *App) HideManagement() {
 }
 
 func (a *App) closeManagement(keepWaitObservation bool) {
+	a.DismissProjectPinPreview()
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
 	a.managementSwitchMode = switchShared
@@ -398,6 +402,7 @@ func (a *App) setProject(path string) {
 	if a.Project != path {
 		a.CloseManagement()
 		a.Project = path
+		a.pinAccount = ""
 	}
 }
 

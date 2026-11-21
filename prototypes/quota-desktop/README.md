@@ -343,6 +343,13 @@ Choosing a directory collapses the group and returns focus to the explicit
 read action or to the project field when reading is disabled. Selection
 alone does not read. Existing results keep their original scope until another
 explicit read.
+With an exact binding and loaded accounts, choose a tool and account in Project
+and press **Preview project rebind**. The preview uses
+[`kae pin --dry-run --json <tool> <account>`](../../docs/CLI.md#kae-pin---dry-run---json-tool-account)
+and shows the planned bindings and companion variable names. The action is
+read-only. The preview clears when the scope or a recorded global account used
+by the plan changes, when bindings are reread or when management is dismissed. An older CLI without the preview command
+leaves it unavailable.
 Tool and kae location paths are selectable text. Copy uses the displayed path;
 it does not reread files or change settings.
 The CLI owns binding resolution and path discovery. Kae locations are directories,

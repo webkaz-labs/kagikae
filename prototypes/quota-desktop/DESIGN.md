@@ -246,6 +246,14 @@ Reading without a project still obtains the shared inventories. Tool places
 require an absolute project path and another explicit read. Keep the original
 scope and timestamps on results after selection changes. Show session
 connection notices alongside the manual action.
+In Project, the exact binding and the loaded accounts enable a tool and account
+choice for a single-tool rebind. Choosing an account is navigation. An explicit
+Preview project rebind action reads the plan in that project directory. Show the
+current and proposed account, binding mode, profiles, resulting bindings and
+companion variable names.
+Discard pending and displayed previews when the scope, binding inventory or
+recorded global selection of an unbound tool changes, and when leaving, hiding,
+minimizing or closing management.
 The Tool tab keeps the current global selection, directory results and their
 availability visible. Reading details opens the original scope and timestamp.
 If selection changes, keep the scope warning and original scope visible with

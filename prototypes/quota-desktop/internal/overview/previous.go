@@ -33,7 +33,12 @@ func inventoryKeys(rows []Account) []string {
 
 func (a *App) replaceOverview(rows []Account) {
 	a.closeClaudeTimeline()
-	invalid := a.historyInvalid || !a.live || !slices.Equal(inventoryKeys(a.Accounts), inventoryKeys(rows))
+	inventoryChanged := !slices.Equal(inventoryKeys(a.Accounts), inventoryKeys(rows))
+	if preview := a.pinPreview; preview != nil &&
+		(inventoryChanged || !slices.Equal(pinActiveUnboundAccounts(a.Accounts, preview.accounts), pinActiveUnboundAccounts(rows, preview.accounts))) {
+		a.DismissProjectPinPreview()
+	}
+	invalid := a.historyInvalid || !a.live || inventoryChanged
 	lost := false
 	now := a.Now()
 	for i, row := range rows {

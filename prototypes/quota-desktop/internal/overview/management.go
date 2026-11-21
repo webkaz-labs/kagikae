@@ -70,6 +70,7 @@ const (
 )
 
 func (a *App) setManagementSection(section managementSection) {
+	a.DismissProjectPinPreview()
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
 	a.closeClaudeTimeline()

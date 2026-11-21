@@ -1,0 +1,189 @@
+package overview
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type projectPinPreview struct {
+	target   pinPreviewTarget
+	accounts map[string]string
+	cancel   context.CancelFunc
+	result   pinPreview
+	failed   bool
+}
+
+func (a *App) DismissProjectPinPreview() bool {
+	if a.pinPreview == nil {
+		return false
+	}
+	if a.pinPreview.cancel != nil {
+		a.pinPreview.cancel()
+	}
+	a.pinPreview = nil
+	return true
+}
+
+func (a *App) selectPinAccount(account string) {
+	if a.pinAccount != account {
+		a.DismissProjectPinPreview()
+		a.pinAccount = account
+	}
+}
+
+func (a *App) pinTargets() ([]pinPreviewTarget, *binding) {
+	if !a.live || a.management == nil || !absolutePath(a.Project) ||
+		(a.management.PinsState != "available" && a.management.PinsState != "partial") {
+		return nil, nil
+	}
+	var current *binding
+	for i := range a.management.Pins {
+		pin := &a.management.Pins[i]
+		if pin.Directory == a.Project {
+			if current != nil {
+				return nil, nil
+			}
+			current = pin
+		}
+	}
+	if current == nil {
+		return nil, nil
+	}
+	var targets []pinPreviewTarget
+	for _, row := range a.Accounts {
+		target := pinPreviewTarget{
+			directory: a.Project, tool: row.Tool, account: row.Name, beforeAccount: current.Accounts[row.Tool],
+			mode: current.Mode, beforeProfile: current.Profile,
+		}
+		if target.account != target.beforeAccount && target.eligible() {
+			targets = append(targets, target)
+		}
+	}
+	return targets, current
+}
+
+func pinTargetKey(target pinPreviewTarget) string { return target.tool + " / " + target.account }
+
+func (a *App) selectedPinTarget() (pinPreviewTarget, *binding) {
+	targets, current := a.pinTargets()
+	for _, target := range targets {
+		if pinTargetKey(target) == a.pinAccount {
+			return target, current
+		}
+	}
+	return pinPreviewTarget{}, nil
+}
+
+func (a *App) readPinPreview() {
+	target, binding := a.selectedPinTarget()
+	if binding == nil || a.closed || a.managementSection != managementProject || a.Reader == nil || a.Publish == nil ||
+		a.managementLoading || a.switchApplying || a.collectionBusy || a.pinPreview != nil && a.pinPreview.cancel != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	request := &projectPinPreview{target: target, accounts: maps.Clone(binding.Accounts), cancel: cancel}
+	a.pinPreview = request
+	reader, publish, inventory := a.Reader, a.Publish, a.management
+	go func() {
+		result, err := reader.previewPin(ctx, target, request.accounts)
+		publish(func() {
+			defer cancel()
+			if a.pinPreview != request {
+				return
+			}
+			current, binding := a.selectedPinTarget()
+			if binding == nil || current != target || !maps.Equal(binding.Accounts, request.accounts) ||
+				a.management != inventory || a.Reader != reader {
+				a.DismissProjectPinPreview()
+				return
+			}
+			request.cancel = nil
+			request.result = result
+			request.failed = err != nil
+		})
+	}()
+}
+
+// The CLI overlays the directory bindings on its global active accounts
+// when selecting the resulting profile and companion variables.
+func pinActiveUnboundAccounts(rows []Account, bound map[string]string) []string {
+	var keys []string
+	for _, row := range rows {
+		if row.Active && bound[row.Tool] == "" {
+			keys = append(keys, row.key())
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func (a *App) projectPinPreviewView(c *ui.Context) {
+	targets, _ := a.pinTargets()
+	if len(targets) == 0 {
+		return
+	}
+	t := c.Theme()
+	options := make([]string, 0, len(targets))
+	for _, target := range targets {
+		options = append(options, pinTargetKey(target))
+	}
+	slices.Sort(options)
+	selected := a.pinAccount
+	if !slices.Contains(options, selected) {
+		selected = a.text("pinPreviewTarget")
+	}
+	ui.Select(c.Key("pin-account"), &selected, options).FillWidth().Label(a.text("pinPreviewTarget")).OnChange(func() {
+		a.selectPinAccount(selected)
+	})
+	preview := a.pinPreview
+	loading := preview != nil && preview.cancel != nil
+	actionButton(c.Key("pin-preview"), "refresh", a.text("pinPreviewAction"), true).
+		Disabled(!slices.Contains(options, a.pinAccount) || a.Publish == nil || loading || a.managementLoading || a.switchApplying || a.collectionBusy).
+		OnClick(a.readPinPreview)
+	if preview == nil {
+		return
+	}
+	switch {
+	case loading:
+		ui.Text(c, a.text("switchPreviewing")).Role(ui.RoleStatus)
+	case preview.failed:
+		ui.Text(c, a.text("pinPreviewFailed")).TextColor(t.Warning).Role(ui.RoleStatus)
+	default:
+		a.pinPreviewResultView(c, preview)
+	}
+}
+
+func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
+	t := c.Theme()
+	target, plan := preview.target, preview.result
+	profile := func(name string) string {
+		if name == "" {
+			return a.text("pinPreviewAdHoc")
+		}
+		return name
+	}
+	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
+		ui.Text(c, a.text("pinPreviewReady")).Bold().Role(ui.RoleStatus)
+		ui.Text(c, target.directory).Selectable()
+		ui.Text(c, fmt.Sprintf("%s / %s → %s · %s", target.tool, target.beforeAccount, target.account, a.text("bindingMode:"+target.mode)))
+		ui.Text(c, fmt.Sprintf(a.text("pinPreviewProfiles"), profile(plan.BeforeProfile), profile(plan.AfterProfile)))
+		accounts := make([]string, 0, len(plan.AfterAccounts))
+		for _, tool := range slices.Sorted(maps.Keys(plan.AfterAccounts)) {
+			accounts = append(accounts, tool+" / "+plan.AfterAccounts[tool])
+		}
+		ui.Text(c, fmt.Sprintf(a.text("pinPreviewAccounts"), strings.Join(accounts, ", ")))
+		if len(plan.CompanionEnv) > 0 {
+			ui.Text(c, fmt.Sprintf(a.text("pinPreviewCompanions"), strings.Join(plan.CompanionEnv, ", ")))
+		} else {
+			ui.Text(c, a.text("pinPreviewNoCompanions"))
+		}
+		if plan.Warning {
+			ui.Text(c, a.text("pinPreviewWarning")).TextColor(t.Warning)
+		}
+	})
+}

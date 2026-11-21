@@ -367,6 +367,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 			ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
 		}
 	}
+	a.projectPinPreviewView(c)
 }
 
 func (a *App) managementBindingToggle(c *ui.Context, label string, open *bool) {

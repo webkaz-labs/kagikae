@@ -10,6 +10,7 @@ import (
 func (a *App) ConfigureOverview(reader *Reader) {
 	if a.Reader != reader {
 		a.cancelSavedAuthCheck()
+		a.DismissProjectPinPreview()
 	}
 	a.Reader = reader
 	a.connectOverview()

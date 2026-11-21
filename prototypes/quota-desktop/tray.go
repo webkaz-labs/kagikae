@@ -207,14 +207,16 @@ func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) s
 
 		window.OnHide(a.HideManagement)
 		window.OnClosed(a.CloseManagement)
-		dismissClaudeTimeline := func() {
-			if a.DismissClaudeTimeline() {
+		dismissManagementPreview := func() {
+			timeline := a.DismissClaudeTimeline()
+			pin := a.DismissProjectPinPreview()
+			if timeline || pin {
 				window.Invalidate()
 			}
 		}
-		window.OnMinimize(dismissClaudeTimeline)
+		window.OnMinimize(dismissManagementPreview)
 		// Application Hide bypasses the management window's OnHide on macOS.
-		off, err := apphide.Observe(dismissClaudeTimeline)
+		off, err := apphide.Observe(dismissManagementPreview)
 		if err == nil {
 			window.OnClosed(off)
 		}

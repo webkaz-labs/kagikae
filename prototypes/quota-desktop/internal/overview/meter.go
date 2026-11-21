@@ -179,12 +179,16 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 				}
 				description := a.resetDescription(w, now, old)
 				if w.Used >= 100 && !old {
-					ui.Row(c).FillWidth().Gap(t.Space(.25)).Description(description).Tooltip(description).Children(func() {
+					ui.Row(c).FillWidth().Wrap().Gap(0).FontSize(t.Rem(.85)).Bold().
+						Description(description).Tooltip(description).Children(func() {
 						if w.ResetsAt.IsZero() {
-							ui.Text(c, a.text("resetUnknown")).Bold().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+							ui.Text(c, a.text("resetUnknown")).MinWidth(0).TextColor(t.TextMuted)
 							return
 						}
-						ui.Text(c, a.reachedCountdown(w, now, false)).Bold().FontSize(t.Rem(.85)).Shrink(0).TextColor(meterColor(c, w, old))
+						relative, moment := a.reachedResetParts(w, now, false)
+						color := meterColor(c, w, old)
+						ui.Text(c, relative).Shrink(0).TextColor(color)
+						ui.Text(c, moment).MinWidth(0).TextColor(color)
 					})
 				} else if old && !w.ResetsAt.IsZero() {
 					ui.Row(c).FillWidth().Wrap().Gap(t.Space(.25)).FontSize(t.Rem(.65)).TextColor(t.TextMuted).
@@ -206,7 +210,12 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 }
 
 func (a *App) reachedCountdown(w Window, now time.Time, showDate bool) string {
-	return duration(w.ResetsAt.Sub(now)) + fmt.Sprintf(a.text("resetMoment"), a.localResetTime(w.ResetsAt, showDate))
+	relative, moment := a.reachedResetParts(w, now, showDate)
+	return relative + moment
+}
+
+func (a *App) reachedResetParts(w Window, now time.Time, showDate bool) (string, string) {
+	return duration(w.ResetsAt.Sub(now)), fmt.Sprintf(a.text("resetMoment"), a.localResetTime(w.ResetsAt, showDate))
 }
 
 func (a *App) localResetTime(reset time.Time, showDate bool) string {

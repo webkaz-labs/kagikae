@@ -540,9 +540,11 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 						if japanese {
 							date = "（" + moment + "）"
 						}
-						combined, found := tt.Find(relative + date)
-						if !found || combined.H < 12 || combined.X+combined.W > account.Bounds.X+account.Bounds.W {
-							t.Fatalf("limit reset countdown and local moment are not prominent on one line: %s %+v", relative+date, combined)
+						countdown, countFound := tt.Find(relative)
+						momentBounds, momentFound := tt.Find(date)
+						if !countFound || !momentFound || countdown.H < 12 || math.Abs(float64(countdown.H-momentBounds.H)) > .01 ||
+							math.Abs(float64(countdown.Y-momentBounds.Y)) > .01 || momentBounds.X+momentBounds.W > account.Bounds.X+account.Bounds.W {
+							t.Fatalf("limit reset countdown and local moment lost equal size or compact placement: %+v %+v", countdown, momentBounds)
 						}
 						if relative == "2h12m" {
 							nextName := "7d"
@@ -550,7 +552,7 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 								nextName += " " + a.text("resetHeading")
 							}
 							next, _ := tt.Find(nextName)
-							if combined.X+combined.W > next.X {
+							if momentBounds.X+momentBounds.W > next.X {
 								t.Fatal("first reset date overlaps the next window")
 							}
 						}
@@ -605,6 +607,45 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 				})
 			}
 
+		}
+	}
+}
+
+func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
+	now := time.Date(2026, 11, 16, 18, 0, 0, 0, time.Local)
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("rendering a switchable row must not request a switch")
+		return runner.ReadResult{}, errRead
+	})
+	a.Japanese = true
+	a.Now = func() time.Time { return now }
+	a.Accounts = a.Accounts[:1]
+	row := &a.Accounts[0]
+	row.Usage.ObservedAt = now.Add(-time.Minute)
+	row.Usage.Windows = []Window{
+		{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: now.Add(2*time.Hour + 12*time.Minute)},
+		{ID: "seven_day", Minutes: 10080, Used: 100, ResetsAt: now.AddDate(0, 0, 3).Add(4 * time.Hour)},
+	}
+	for _, width := range []int{360, 450} {
+		tt := ui.NewTester(a.View, width, 500)
+		account, _ := tt.AccessByRole(ui.RoleDisclosure, "claude / main")
+		next, nextFound := tt.Find("7d リセット")
+		if !nextFound {
+			t.Fatal("weekly reset card did not appear")
+		}
+		for _, reset := range []struct {
+			countdown, moment string
+			right             float32
+		}{{"2h12m", "（月 20:12）", next.X}, {"3d4h", "（木 22:00）", account.Bounds.X + account.Bounds.W}} {
+			countdown, hasCountdown := tt.Find(reset.countdown)
+			moment, hasMoment := tt.Find(reset.moment)
+			if !hasCountdown || !hasMoment || countdown.H < 12 || math.Abs(float64(countdown.H-moment.H)) > .01 ||
+				moment.X+moment.W > reset.right || moment.Y+moment.H > account.Bounds.Y+account.Bounds.H {
+				t.Fatalf("%d DIP clipped or resized %s %s: %+v %+v", width, reset.countdown, reset.moment, countdown, moment)
+			}
+			if width == 450 && math.Abs(float64(moment.Y-countdown.Y)) > .01 {
+				t.Fatal("reset wrapped despite space for one line")
+			}
 		}
 	}
 }

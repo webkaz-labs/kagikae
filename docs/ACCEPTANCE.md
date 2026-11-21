@@ -260,6 +260,24 @@ The macOS sandbox denied access to the real home and a test network connection.
 This checks local credential selection by a new client. Provider authentication,
 continued sessions, managed restart and physical keyboard remain open.
 
+### Shared Codex restart review with synthetic credentials (2026-11-22)
+
+On 2026-11-22, an isolated headless Native tester on `e2c574c` exercised the
+shared Codex restart choice through the actual CLI. Selecting Restart discarded
+the first preview and made Apply unavailable. An explicit second preview included
+the selected policy. The original file credential was still active afterward.
+Explicit Apply switched the synthetic credential, confirmed by file readback.
+The CLI reported an absent managed daemon, and the fixture denied network and
+Apple Events.
+
+A separate run used the same headless model and actual CLI with a synthetic
+Unix-socket peer and a fixture lifecycle helper. Declining restart changed the
+shared credential, kept the old account in the peer, and sent neither a
+credential probe nor a lifecycle command. Opting in sent one read-only account
+probe and one restart command. The helper checked the new shared credential
+and recorded it for the peer. Independent socket readback confirmed the target
+account. Daemon replacement and provider authentication remain live checks.
+
 ### Automatic quota credential source feasibility (2026-11-22)
 
 An offline Codex adapter overlay on `733cacc` built requests using fictional
@@ -1842,6 +1860,14 @@ terminal session stayed open while its child exited and was replaced. The
 lookup rejected the reaped PID, while the new child matched the original TTY.
 The captured process identity check rejected the replacement with a different
 PID. Window activation and reuse of the same PID are separate checks.
+
+On 2026-11-22, a disposable `forkpty` fixture put two processes in separate
+groups on the same controlling TTY. `proc_pidinfo(PROC_PIDTBSDINFO)` returned
+the same device for both, with only one process group matching the TTY's
+foreground group. After `tcsetpgrp` changed the fixture's foreground group, both
+PIDs and their start seconds and microseconds stayed the same. The lookup
+identified the original group's loss of foreground status. The fixture exited
+successfully.
 
 ### Native shortcut and notification preflight (2026-11-18)
 

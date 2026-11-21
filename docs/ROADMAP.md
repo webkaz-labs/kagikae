@@ -145,6 +145,9 @@ collection stopped, including hiding and reopening the native flyout during
 the synthetic switch flow. The [isolated Codex client check](ACCEPTANCE.md#global-isolated-switch-read-by-a-new-codex-client-2026-11-22)
 covers local credential selection in the mise-resolved environment with fabricated
 accounts. Physical keyboard, live authentication and managed restart remain separate.
+The [shared restart review trial](ACCEPTANCE.md#shared-codex-restart-review-with-synthetic-credentials-2026-11-22)
+covers the explicit second preview and shared Apply through the CLI in a headless
+fixture.
 The [single-tool re-bind preview](CLI.md#kae-pin---dry-run---json-tool-account)
 provides the machine-readable plan for a directory binding change. The Native
 Project view uses the [guarded result](CLI.md#kae-pin---json---expect-plan-digest-tool-account).
@@ -508,7 +511,11 @@ and [Terminal.app trial](ACCEPTANCE.md#terminalapp-focus-and-claude-process-bind
 verified the correct tab with fixtures sharing a working directory. The latter
 also verified a standalone Claude session's reported PID against the kernel
 TTY. Connect the Claude route and verify missing TTY, stale registry rows,
-PID or TTY reuse and denied Automation. Codex's installed `thread/read`
+PID or TTY reuse and denied Automation. Recheck foreground process-group
+membership with the binding. The PTY case in the Terminal.app trial shows that
+a TTY match and an unchanged PID and start time can survive a foreground group
+change.
+Codex's installed `thread/read`
 schema provides neither PID nor TTY; verify an explicit client-to-thread
 binding before offering a standalone Codex destination. iTerm2's
 [session activation API](https://iterm2.com/python-api/session.html#iterm2.Session.async_activate)

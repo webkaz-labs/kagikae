@@ -1204,6 +1204,19 @@ fixture's behavior rather than a general retention guarantee.
 
 ### Native activity preview and current-session preflight
 
+On 2026-11-22, an instrumented signed build on `ae4d670` opened the Japanese
+overview in normal-window mode and used its current-records callback. The
+current-records window used the pinned Apple helper and a disposable indexed
+rollout. The helper received only the expected read and edit descriptors,
+their ordinal IDs and the approved project-relative example. One request
+returned a label that appeared in the native accessibility tree. Refresh
+cleared it. A separate rollout with no eligible operation displayed the empty
+state without a helper request. Both runs stayed inactive and closed normally.
+The probe checked the visible actions and invoked their handlers directly
+after in-process presses failed to dispatch in the inactive fixture. This
+checks the overview-to-model path with fictional input. Physical interaction,
+menu-bar mode and real current-caller generation remain open.
+
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional
 activity window. Expanding a session, inspecting a failed command and pressing
 Escape returned focus to that command. Manual Apple topic generation returned

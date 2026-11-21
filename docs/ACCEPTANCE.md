@@ -1486,6 +1486,16 @@ session in Herdr. The earlier starts carry their recorded times and no inferred
 outcome. Closing the window cleared its rows and released the reader. This
 trial covered one parent transcript.
 
+An instrumented management trial based on `0f47675` supplied one fictional
+parent and an exact file scope. In a hidden, inactive macOS window, the row's
+native disclosure exposed the saved-activity action without reading the file.
+Pressing the action published operations with recorded times and an explicit
+tool error. Closing the window cleared the result. The fixture checked the
+callback and view for sensitive-field canaries. Its in-process tests covered
+focus on Back, stale callbacks, a wrong scope and disposal handlers for hide,
+minimize and selection changes. The native run exercised the close route and
+used fictional data. Integration with the approved live parent remains open.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without

@@ -203,6 +203,32 @@ Native keyboard traversal, VoiceOver, menu-bar interaction for this flow,
 real-account switching and a new client's login after the mise prompt remain
 outside this evidence.
 
+### Global shared switch read by a new Codex client (2026-11-21)
+
+On `b2d701a`, a fixture captured two fabricated API-key accounts in a separate
+home with file storage. The installed Codex 0.169.0 `login status` returned the
+expected masked suffix for the outgoing account. After
+`kae use -s --json --no-restart codex main`, a newly started `login status`
+returned the expected target suffix, and the fixture's shared credential file
+matched the target. The report marked the fixture daemon absent, the running
+desktop app restart as opted out, and the session status as unknown. macOS
+sandboxing denied network access and reads and writes in the real user's home
+throughout the run. This verifies a new client's local read with restart disabled.
+An already-running client, restart behavior and real-account authentication
+remain separate acceptance checks.
+
+### Project Pin preview with synthetic bindings (2026-11-21)
+
+A disposable AppKit overlay of the Project preview on `b2d701a` used the actual
+CLI with two synthetic Claude accounts and two independently bound fixture
+directories. The English and Japanese windows opened without activation.
+An in-process keyboard harness selected an account and invoked one preview.
+The actual command used the selected project as its working directory. The
+window showed the expected account and profile changes, and the hide handler
+cleared the plan. Both project trees, configuration and account stores retained
+their content, file modes, modification times and symlink targets. The windows
+closed on exit. This check uses simulated keys and covers the preview path.
+
 ### Native executable size and resident memory (2026-11-18)
 
 An isolated same-source build comparison used `9beb3d4`, Go 1.27.4 and MyGo

@@ -8,7 +8,7 @@ func (a *App) quickSwitchLabel(target switchTarget) string {
 
 func (a *App) startQuickSwitch(key string) {
 	target, ok := a.switchAccountTarget(key, false)
-	if !ok || a.closed || a.collectionBusy || a.switchApplying || a.Publish == nil {
+	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.Publish == nil {
 		return
 	}
 	a.invalidateSwitchPreview()

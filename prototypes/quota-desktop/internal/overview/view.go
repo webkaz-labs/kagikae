@@ -149,7 +149,7 @@ func (a *App) overviewSourceLabel() string {
 
 func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI bool) {
 	button := actionButtonBase(c, "refresh", label, true).
-		Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() { a.refresh(readCLI) })
+		Disabled(a.loading || a.mutationRunning() || a.collectionBusy).OnClick(func() { a.refresh(readCLI) })
 	if readCLI {
 		if a.localQuotaOnly() {
 			button.Tooltip(a.text("localQuotaReadHint"))
@@ -433,10 +433,10 @@ func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTa
 	t := c.Theme()
 	label := a.quickSwitchLabel(target)
 	action := ui.ButtonBase(c.Key("quick-switch:"+rowKey)).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Shrink(0).
-		Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).Disabled(a.switchApplying || a.collectionBusy).OnClick(func() { a.startQuickSwitch(rowKey) })
+		Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.startQuickSwitch(rowKey) })
 	if c.Preferences().HighContrast {
 		action.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
-	} else if a.switchApplying || a.collectionBusy {
+	} else if a.mutationRunning() || a.collectionBusy {
 		action.Background(t.SurfaceHover).TextColor(t.TextMuted)
 	} else if action.Pressed() {
 		action.Background(t.Accent.Alpha(.25))

@@ -282,7 +282,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 				ui.Text(c, a.text("readingManagement")).Role(ui.RoleStatus)
 			}
 		} else {
-			actionButton(c.Key("management-start-read"), "refresh", a.text("readManagement"), true).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.readManagement)
+			actionButton(c.Key("management-start-read"), "refresh", a.text("readManagement"), true).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(a.readManagement)
 		}
 	}
 	if !a.managementIsCLI() {
@@ -362,7 +362,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 					*open = false
 					a.managementScroll = ui.ScrollState{}
 					a.managementFocusTarget = "read"
-					if a.managementLoading || a.switchApplying || a.collectionBusy {
+					if a.managementLoading || a.mutationRunning() || a.collectionBusy {
 						a.managementFocusTarget = "project"
 					}
 				})

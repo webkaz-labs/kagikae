@@ -69,6 +69,7 @@ type App struct {
 	pinAccount                       string
 	pinPreview                       *projectPinPreview
 	pinOperation                     *projectPinOperation
+	pinResults                       map[string]*projectPinOperation
 	management                       *managementResult
 	managementSection                managementSection
 	managementBindingsOpen           bool
@@ -427,8 +428,8 @@ func (a *App) readManagement() {
 			}
 			result.ObservedAt = a.Now()
 			a.management = &result
-			if result.PinsState == "available" && a.currentProjectPinOperation() != nil {
-				a.pinOperation = nil
+			if result.PinsState == "available" || (result.PinsState == "partial" && result.exactBinding(scope.Project) != nil) {
+				delete(a.pinResults, scope.Project)
 			}
 			a.managementLoading = false
 			cancel()

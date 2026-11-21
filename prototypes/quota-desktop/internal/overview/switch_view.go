@@ -21,13 +21,13 @@ func (a *App) switchView(c *ui.Context) {
 	}
 	if ok && !a.switchApplying {
 		ui.Text(c, target.Tool+" / "+target.Account).Bold()
-		a.switchModeView(c.Key("management-switch-mode"), target, a.collectionBusy)
+		a.switchModeView(c.Key("management-switch-mode"), target, a.collectionBusy || a.mutationRunning())
 		if target.Mode == switchIsolated {
 			a.switchIsolatedImpactView(c)
 		} else {
 			ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
 		}
-		a.switchPolicyView(c, "switch-restart", "switchRestartClients", target, a.collectionBusy)
+		a.switchPolicyView(c, "switch-restart", "switchRestartClients", target, a.collectionBusy || a.mutationRunning())
 		if a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed {
 			a.switchPreviewButton(c)
 		}
@@ -50,7 +50,7 @@ func (a *App) switchView(c *ui.Context) {
 			}
 			context := target.Tool + " / " + target.Account + " · " + a.switchScope(target) + " · " + a.quickSwitchPolicy(target)
 			ui.Text(c, context).FillWidth().Bold().FontSize(t.Rem(.8))
-			ui.PrimaryButton(c.Key("switch-apply"), a.text("switchConfirm")).FillWidth().Description(context).Disabled(a.switchApplying || a.collectionBusy).OnClick(a.applySwitch)
+			ui.PrimaryButton(c.Key("switch-apply"), a.text("switchConfirm")).FillWidth().Description(context).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(a.applySwitch)
 		}
 	}
 	a.switchOperationView(c)
@@ -104,7 +104,7 @@ func (a *App) switchIsolatedImpactView(c *ui.Context) {
 }
 
 func (a *App) switchPreviewButton(c *ui.Context) {
-	actionButton(c.Key("switch-preview"), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy || a.switchPreviewing).OnClick(a.previewSwitch)
+	actionButton(c.Key("switch-preview"), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy || a.mutationRunning() || a.switchPreviewing).OnClick(a.previewSwitch)
 }
 
 func (a *App) switchPolicyView(c *ui.Context, key, restartLabel string, target switchTarget, disabled bool) {

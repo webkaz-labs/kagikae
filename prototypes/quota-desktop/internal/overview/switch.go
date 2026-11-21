@@ -213,7 +213,7 @@ func (a *App) invalidateSwitchPreview() {
 
 func (a *App) setSwitchMode(mode switchMode) {
 	target, ok := a.switchTarget()
-	if !ok || a.closed || a.collectionBusy || a.switchApplying || target.Mode == mode {
+	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || target.Mode == mode {
 		return
 	}
 	target.Mode = mode
@@ -233,7 +233,7 @@ func (a *App) setSwitchMode(mode switchMode) {
 
 func (a *App) setSwitchRestart(restart bool) {
 	target, ok := a.switchTarget()
-	if ok && target.managedRestart() && !a.switchApplying && target.Restart != restart {
+	if ok && target.managedRestart() && !a.mutationRunning() && target.Restart != restart {
 		a.invalidateSwitchPreview()
 		if a.quickSwitchTarget != nil {
 			a.quickSwitchTarget.Restart = restart
@@ -247,7 +247,7 @@ func (a *App) setSwitchRestart(restart bool) {
 
 func (a *App) previewSwitch() {
 	target, ok := a.switchTarget()
-	if !ok || a.closed || a.collectionBusy || a.switchApplying || a.switchPreviewing || a.Publish == nil {
+	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.switchPreviewing || a.Publish == nil {
 		return
 	}
 	a.invalidateSwitchPreview()

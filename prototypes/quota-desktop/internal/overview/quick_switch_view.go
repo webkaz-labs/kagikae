@@ -37,7 +37,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 						ui.Text(c, a.switchScope(intent)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 					})
 				})
-				a.switchModeView(c.Key("quick-switch-mode"), intent, !ok || a.collectionBusy)
+				a.switchModeView(c.Key("quick-switch-mode"), intent, !ok || a.collectionBusy || a.mutationRunning())
 				if intent.Mode == switchIsolated {
 					a.switchIsolatedImpactView(c)
 				} else {
@@ -45,7 +45,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 					ui.Text(c, a.text("quickSwitchSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				}
 			})
-			a.switchPolicyView(c, "quick-switch-restart", "switchRestart", intent, !ok || a.collectionBusy)
+			a.switchPolicyView(c, "quick-switch-restart", "switchRestart", intent, !ok || a.collectionBusy || a.mutationRunning())
 			if !ok {
 				ui.Text(c, a.text("switchUnavailable")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
 				a.quickSwitchReadState(c)
@@ -63,7 +63,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 						a.switchReasonView(c, plan.ErrorCode)
 					}
 				}
-				actionButton(c.Key("quick-switch-preview"), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy).OnClick(a.previewSwitch)
+				actionButton(c.Key("quick-switch-preview"), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy || a.mutationRunning()).OnClick(a.previewSwitch)
 				return
 			}
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
@@ -91,7 +91,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 	if a.quickSwitchTarget != nil && !a.switchApplying {
 		target, ok := a.switchTarget()
 		plan := a.switchPlan
-		ready := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchPreviewing && !a.collectionBusy
+		ready := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchPreviewing && !a.collectionBusy && !a.mutationRunning()
 		label := intent.Tool + " / " + intent.Account
 		policy := a.quickSwitchPolicy(intent)
 		footer := policy
@@ -121,7 +121,7 @@ func (a *App) quickSwitchReadState(c *ui.Context) {
 			label = "quickSwitchCheckLocalSelection"
 		}
 	}
-	actionButton(c.Key("quick-switch-read"), "refresh", a.text(label), true).Disabled(a.loading || a.switchApplying || a.collectionBusy).OnClick(func() {
+	actionButton(c.Key("quick-switch-read"), "refresh", a.text(label), true).Disabled(a.loading || a.mutationRunning() || a.collectionBusy).OnClick(func() {
 		a.refreshOverview(true, true)
 		if a.quickSwitchTarget == nil && a.switchResult != nil && a.loading {
 			a.quickSwitchReadStatus = "quickSwitchReading"

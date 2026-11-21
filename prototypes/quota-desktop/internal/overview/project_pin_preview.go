@@ -36,21 +36,26 @@ func (a *App) selectPinAccount(account string) {
 	}
 }
 
-func (a *App) pinTargets() ([]pinPreviewTarget, *binding) {
-	if !a.live || a.management == nil || !absolutePath(a.Project) ||
-		(a.management.PinsState != "available" && a.management.PinsState != "partial") {
-		return nil, nil
-	}
+func (result *managementResult) exactBinding(directory string) *binding {
 	var current *binding
-	for i := range a.management.Pins {
-		pin := &a.management.Pins[i]
-		if pin.Directory == a.Project {
+	for i := range result.Pins {
+		pin := &result.Pins[i]
+		if pin.Directory == directory {
 			if current != nil {
-				return nil, nil
+				return nil
 			}
 			current = pin
 		}
 	}
+	return current
+}
+
+func (a *App) pinTargets() ([]pinPreviewTarget, *binding) {
+	if !a.live || a.management == nil || !absolutePath(a.Project) || a.currentProjectPinOperation() != nil ||
+		(a.management.PinsState != "available" && a.management.PinsState != "partial") {
+		return nil, nil
+	}
+	current := a.management.exactBinding(a.Project)
 	if current == nil {
 		return nil, nil
 	}

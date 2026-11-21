@@ -350,7 +350,7 @@ func (a *App) ManagementView(c *ui.Context) {
 				label = "switchApplying"
 			}
 			ui.Row(c).FillWidth().Padding(0, t.Space(3), t.Space(1)).Children(func() {
-				ui.Button(c.Key("management-operation"), a.text(label)).OnClick(a.ShowManagementOperation)
+				ui.Button(c.Key("management-operation"), a.text(label)).OnClick(func() { a.setManagementSection(managementAccount) })
 			})
 		}
 		ui.Divider(c)

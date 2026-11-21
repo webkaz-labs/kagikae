@@ -63,6 +63,10 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 	if !tt.Focused(apply) {
 		t.Fatal("apply action is not keyboard reachable")
 	}
+	globalPreview, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.quickSwitchTarget = &switchTarget{Tool: "claude", Account: "side"}
+	a.switchCancel, a.switchPreviewing = cancel, true
 	tt.Key(0, ui.KeySpace)
 	var request runner.ReadRequest
 	select {
@@ -74,13 +78,16 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 		!slices.Equal(request.Args, []string{"pin", "--json", "--expect-plan", digest, "claude", "side"}) {
 		t.Fatalf("unexpected request: %#v", request)
 	}
-	if a.CanQuit() || a.management != nil || a.pinPreview != nil {
+	if a.CanQuit() || a.management != nil || a.pinPreview != nil || globalPreview.Err() == nil || a.switchPreviewing {
 		t.Fatal("mutation did not consume its preview and invalidate stale bindings")
 	}
 	a.HideManagement()
 	a.readManagement()
 	a.applyProjectPin()
-	if !a.mutationRunning() || len(reads) != 1 || len(writes) != 0 {
+	a.startQuickSwitch("claude/side")
+	a.SetManagementAccount("claude/side")
+	a.previewSwitch()
+	if !a.mutationRunning() || a.quickSwitchOpen || a.switchPreviewing || len(reads) != 1 || len(writes) != 0 {
 		t.Fatal("hiding, a competing read, or repeated activation disturbed the running mutation")
 	}
 	close(release)
@@ -98,9 +105,15 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 
 func TestProjectPinUnknownResultRequiresFreshInventory(t *testing.T) {
 	writes := 0
+	partial := true
+	includeProject := false
 	a, updates := setupPinPreviewApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 		if slices.Equal(request.Args, []string{"ls", "pin", "--json"}) {
-			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"bound_directories":[{"directory":"/fixture/main-app","mode":"isolated","profile":"main","accounts":{"claude":"main","codex":"main"}}]}`)}, nil
+			rows := `[]`
+			if includeProject {
+				rows = `[{"directory":"/fixture/main-app","mode":"isolated","profile":"main","accounts":{"claude":"main","codex":"main"}}]`
+			}
+			return runner.ReadResult{Warning: partial, Stdout: []byte(`{"schema_version":1,"bound_directories":` + rows + `}`)}, nil
 		}
 		return runner.ReadResult{}, runner.ErrRead
 	})
@@ -134,7 +147,22 @@ func TestProjectPinUnknownResultRequiresFreshInventory(t *testing.T) {
 	}
 	a.readManagement()
 	receiveUpdate(t, updates)()
-	if targets, _ := a.pinTargets(); len(targets) != 1 || a.pinOperation != nil || a.canApplyProjectPin() || writes != 1 {
+	if targets, _ := a.pinTargets(); len(targets) != 0 || a.currentProjectPinOperation() == nil {
+		t.Fatal("partial readback cleared the recovery requirement")
+	}
+	partial = false
+	includeProject = true
+	a.setProject("/fixture/side-project")
+	a.readManagement()
+	receiveUpdate(t, updates)()
+	a.setProject("/fixture/main-app")
+	if targets, _ := a.pinTargets(); len(targets) != 0 || a.currentProjectPinOperation() == nil {
+		t.Fatal("readback for a different project cleared the recovery requirement")
+	}
+	partial = true
+	a.readManagement()
+	receiveUpdate(t, updates)()
+	if targets, _ := a.pinTargets(); len(targets) != 1 || a.currentProjectPinOperation() != nil || a.canApplyProjectPin() || writes != 1 {
 		t.Fatal("readback did not restore the exact project or allowed reuse of its plan")
 	}
 }

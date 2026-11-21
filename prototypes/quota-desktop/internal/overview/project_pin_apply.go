@@ -14,14 +14,14 @@ type projectPinOperation struct {
 }
 
 func (a *App) mutationRunning() bool {
-	return a.switchApplying || (a.pinOperation != nil && a.pinOperation.running)
+	return a.switchApplying || a.pinOperation != nil
 }
 
 func (a *App) currentProjectPinOperation() *projectPinOperation {
 	if a.pinOperation != nil && a.pinOperation.target.directory == a.Project {
 		return a.pinOperation
 	}
-	return nil
+	return a.pinResults[a.Project]
 }
 
 func (a *App) canApplyProjectPin() bool {
@@ -42,6 +42,7 @@ func (a *App) applyProjectPin() {
 	preview := a.pinPreview
 	operation := &projectPinOperation{target: preview.target, running: true}
 	a.pinOperation = operation
+	a.invalidateSwitchPreview()
 	if a.CloseActivity != nil {
 		a.CloseActivity()
 	}
@@ -66,6 +67,11 @@ func (a *App) applyProjectPin() {
 			}
 			operation.running = false
 			operation.outcome = outcome
+			a.pinOperation = nil
+			if a.pinResults == nil {
+				a.pinResults = make(map[string]*projectPinOperation)
+			}
+			a.pinResults[operation.target.directory] = operation
 			if a.collectionEnabled && a.collectionState != "demo" {
 				a.StartCollection()
 			} else if a.collectionState == "switchPaused" {

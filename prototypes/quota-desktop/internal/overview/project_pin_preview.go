@@ -148,16 +148,20 @@ func (a *App) projectPinPreviewView(c *ui.Context) {
 		a.selectPinAccount(selected)
 	})
 	preview := a.pinPreview
-	loading := preview != nil && preview.cancel != nil
-	actionButton(c.Key("pin-preview"), "refresh", a.text("pinPreviewAction"), true).
-		Disabled(!slices.Contains(options, a.pinAccount) || a.Publish == nil || loading || a.managementLoading || a.mutationRunning() || a.collectionBusy).
+	const previewKey = "pin-preview"
+	if preview != nil && preview.cancel != nil {
+		// Preserve the keyboard position while the Preview action is unavailable.
+		ui.Text(c.Key(previewKey), a.text("switchPreviewing")).Padding(t.Space(1.5)).
+			FontSize(t.Rem(.8)).Role(ui.RoleStatus).Focusable()
+		return
+	}
+	actionButton(c.Key(previewKey), "refresh", a.text("pinPreviewAction"), true).
+		Disabled(!slices.Contains(options, a.pinAccount) || a.Publish == nil || a.managementLoading || a.mutationRunning() || a.collectionBusy).
 		OnClick(a.readPinPreview)
 	if preview == nil {
 		return
 	}
 	switch {
-	case loading:
-		ui.Text(c, a.text("switchPreviewing")).Role(ui.RoleStatus)
 	case preview.failed:
 		ui.Text(c, a.text("pinPreviewFailed")).TextColor(t.Warning).Role(ui.RoleStatus)
 	default:

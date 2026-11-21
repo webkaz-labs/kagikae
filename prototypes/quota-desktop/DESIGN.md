@@ -254,7 +254,8 @@ In Project, the exact binding and the loaded accounts enable a tool and account
 choice for a single-tool rebind. Choosing an account is navigation. An explicit
 Preview project rebind action reads the plan in that project directory. Show the
 current and proposed account, binding mode, profiles, resulting bindings and
-companion variable names.
+companion variable names. Keep keyboard focus at Preview while the read is
+pending and when the plan arrives.
 Discard pending and displayed previews when the scope, binding inventory or
 recorded global selection of an unbound tool changes, and when leaving, hiding,
 minimizing or closing management.

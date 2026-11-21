@@ -50,19 +50,21 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 		t.Fatal("unreviewed apply started a mutation")
 	}
 	preview := a.text("pinPreviewAction")
-	if err := tt.Click(preview); err != nil {
-		t.Fatal(err)
-	}
-	receiveUpdate(t, updates)()
-	tt.Frame()
-	if len(reads) != 1 || len(writes) != 0 {
-		t.Fatal("preview did not remain read-only")
-	}
-	for i := 0; i < 20 && !tt.Focused(apply); i++ {
+	for i := 0; i < 20 && !tt.Focused(preview); i++ {
 		tt.Key(0, ui.KeyTab)
 	}
+	if !tt.Focused(preview) {
+		t.Fatal("preview action is not keyboard reachable")
+	}
+	tt.Key(0, ui.KeyEnter)
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if len(reads) != 1 || len(writes) != 0 || !tt.Focused(preview) {
+		t.Fatal("read-only preview did not retain keyboard focus")
+	}
+	tt.Key(0, ui.KeyTab)
 	if !tt.Focused(apply) {
-		t.Fatal("apply action is not keyboard reachable")
+		t.Fatal("Tab from the completed preview did not reach Apply")
 	}
 	globalPreview, cancel := context.WithCancel(context.Background())
 	defer cancel()

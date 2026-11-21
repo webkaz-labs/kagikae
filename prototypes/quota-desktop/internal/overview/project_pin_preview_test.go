@@ -138,8 +138,15 @@ func TestProjectPinPreviewKeyboard(t *testing.T) {
 		t.Fatal("preview action was not keyboard reachable")
 	}
 	tt.Key(0, ui.KeySpace)
+	if !tt.Focused(a.text("switchPreviewing")) {
+		t.Fatal("focus left the preview position while reading")
+	}
+	tt.Key(0, ui.KeyEnter)
 	receiveUpdate(t, updates)()
 	tt.Frame()
+	if !tt.Focused(action) {
+		t.Fatal("focus left the preview position when the plan arrived")
+	}
 	if len(requests) != 1 || !tt.HasText(a.text("pinPreviewReady")) ||
 		!tt.HasText("claude / main → side · "+a.text("bindingMode:isolated")) || !tt.HasText("Profile main → side") ||
 		!tt.HasText("Would set GH_TOKEN, GIT_CONFIG_GLOBAL for companion tools") {

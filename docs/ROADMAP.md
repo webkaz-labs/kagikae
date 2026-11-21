@@ -192,10 +192,16 @@ The client that initialized, listed loaded threads and read the selected
 thread's metadata received no quota updates in that trial.
 `thread/resume` delivered turn activity alongside quota updates and falls
 outside [existing session observation](SECURITY.md#existing-codex-session-observation).
-An already subscribed client remains a candidate if it can supply an
-independently verified account identity and detect identity changes. The
-notification schema contains no account or workspace identifier. The documented
-`account/rateLimits/read` request can trigger renewal on the build in the
+An already subscribed client needs an account and workspace binding for each
+quota observation. The notification schema carries neither identifier, and
+matching account reads before and after a notification leave its origin
+ambiguous. Codex 0.169.0 can emit cached limits after response processing, so
+delivery time alone cannot establish a new quota reading either.
+[Notification emitter](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/app-server/src/bespoke_event_handling.rs#L1653-L1679) ·
+[Deferred emission](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/core/src/session/turn.rs#L3804-L3810) ·
+[Cached limits](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/core/src/state/session.rs#L400-L410)
+
+The documented `account/rateLimits/read` request can trigger renewal on the build in the
 [resident process acceptance](ACCEPTANCE.md#codex-resident-processes--local-acceptance-2026-10-06).
 That effect exceeds the collector's read-only scope.
 

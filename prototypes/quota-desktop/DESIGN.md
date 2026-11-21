@@ -679,8 +679,9 @@ The identified demo row uses the same project and work name as its saved and
 process timelines. The activity control's accessible name includes that work
 name. Rows without the matching fixture scope, UUID and directory keep their
 own location label.
-Hiding the macOS application dismisses the selected fictional Claude activity.
-Reopening management returns focus to the session row that opened it.
+Hiding the macOS application or minimizing the management window dismisses the
+selected fictional Claude activity. Restoring the window returns focus to the
+session row that opened it.
 The macOS Claude exact-file fixture reader takes an explicitly supplied
 configuration root, project component, full UUID and launch directory. It opens
 one owned regular JSONL with strict no-symlink checks, revalidates its file stamp

@@ -278,6 +278,30 @@ probe and one restart command. The helper checked the new shared credential
 and recorded it for the peer. Independent socket readback confirmed the target
 account. Daemon replacement and provider authentication remain live checks.
 
+#### Shared Codex refresh across a switch (2026-11-22)
+
+The `4c79ba3` CLI switched between fictional ChatGPT accounts with
+`kae use -s --json --no-restart` while a Codex 0.171.0 stdio App Server was
+running. The trial used an isolated home, a loopback routing and OAuth fixture,
+and a macOS profile denying other network traffic and Apple Events.
+`account/read` without refresh still showed the outgoing user in that server
+and the target user in a new server. This held with shared or distinct
+workspace IDs.
+
+With the switch already complete, `account/read` with `refreshToken: true`
+sent no refresh request and left the credential file unchanged in both cases.
+For a shared workspace the old server then reported the target user. For
+distinct workspaces it still reported the outgoing user. An unchanged-login
+control sent a refresh and persisted the fixture's returned token rotation.
+
+In two further controls, the fixture held the outgoing user's OAuth response
+until the switch had written the target's file. After release, that file was
+byte-identical to its post-switch state and both stored tokens belonged to the
+target, with shared and distinct workspace IDs. The old server still reported
+the outgoing user at response completion. This observes standalone App Server
+state and persistence against fabricated tokens. Existing inference turns,
+real sign-in and managed daemon replacement were outside this check.
+
 ### Automatic quota credential source feasibility (2026-11-22)
 
 An offline Codex adapter overlay on `733cacc` built requests using fictional

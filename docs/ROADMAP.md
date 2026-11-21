@@ -1688,17 +1688,14 @@ alternative exists (`secret-tool`).
   these server-side questions.
 
 - **A codex process left on the previous account, when both accounts share one
-  workspace** (not scheduled). A codex process still on main does not write while side's
-  login is on disk when the two have different workspaces: it compares the account id on
-  disk with its own and skips the refresh ([ACCEPTANCE.md](ACCEPTANCE.md) § Fifth part:
-  an old-account process refreshing its token); only a refresh in flight across the
-  switch writes, and that file is a mixed login. That check compares
-  `tokens.account_id`, the workspace, so two users of one workspace pass it, and what
-  such a process then writes into side's file is not measured. Done when a measurement
-  in a scratch codex home with two users of one workspace records what lands on disk;
-  if it is main's tokens under side's workspace, the owner comparison
-  ([ADAPTERS.md](ADAPTERS.md) § Recapture attribution) declines it as Different with the
-  outside-login reason and remedy, which do not fit, and fixing that becomes the work.
+  workspace** (not scheduled). The [Codex 0.171.0 fixture](ACCEPTANCE.md#shared-codex-refresh-across-a-switch-2026-11-22)
+  covers refresh after a switch and a delayed response crossing it. The target's
+  credential bytes survive both in the standalone fixture. A refresh requested
+  after the switch can change the old server's reported user within the same
+  workspace. Keep the running turn's account separate from the server's
+  account report. Live authenticated turns, managed daemon replacement and
+  older versions with a mixed login follow the existing
+  [resident-process contract](ADAPTERS.md#resident-processes).
 
 - **A recorded identity that is not an account record silently disables attribution
   for that account** — implemented for the v0.18.2 target as

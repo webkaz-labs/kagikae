@@ -519,6 +519,49 @@ func TestQuickSwitchBackRestoresSourceAndRejectsLatePreview(t *testing.T) {
 	}
 }
 
+func TestQuickSwitchApplyPreservesKeyboardPathDuringReadback(t *testing.T) {
+	updates := make(chan func(), 2)
+	requests := make(chan runner.ReadRequest, 2)
+	a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		requests <- request
+		return runner.ReadResult{Stdout: []byte(switchJSON(slices.Contains(request.Args, "--dry-run"), false))}, nil
+	})
+	a.Publish = func(fn func()) { updates <- fn }
+	a.chooseFilter("codex")
+	a.selected = "codex/main"
+	tt := ui.NewTester(a.View, 360, 500)
+	if err := tt.Click("Switch codex / side (Global / shared)"); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	<-requests
+	apply, back := a.text("quickSwitchApply"), a.text("quickSwitchBack")
+	for i := 0; i < 10 && !tt.Focused(apply); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(apply) || a.switchApplying {
+		t.Fatal("Tab did not reach the reviewed Apply action")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !a.switchApplying || !tt.Focused(back) {
+		t.Error("Apply removed keyboard focus instead of moving it to the stable Back action")
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if req := <-requests; !slices.Equal(req.Args, []string{"use", "-s", "--json", "--no-restart", "codex", "side"}) {
+		t.Fatal("keyboard Apply changed the reviewed scope or policy", req.Args)
+	}
+	if a.switchResult == nil || !a.switchResult.Confirmed || !tt.Focused(back) {
+		t.Error("completed Apply lost its result or moved focus")
+	}
+	a.loading = true
+	tt.Key(0, ui.KeyEscape)
+	if a.quickSwitchOpen || a.selected != "codex/main" || !accountDisclosure(t, tt, "codex / side").Focused {
+		t.Fatal("return during inventory read did not focus the originating account row")
+	}
+}
+
 func TestQuickSwitchLongAccountName(t *testing.T) {
 	for _, width := range []int{450, 360} {
 		a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {

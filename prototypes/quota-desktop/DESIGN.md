@@ -499,6 +499,9 @@ Quick-review intent is distinct from ordinary account/project inspection. An
 unrelated management change must not silently retarget or cancel its review.
 Back before Apply invalidates that review and restores its source action's focus,
 filter and scroll; Back after Apply is navigation rather than cancellation.
+Apply focuses the compact view's Back action while progress replaces the review.
+When the source action is unavailable on return, focus its original account row
+if it is still visible.
 Running and completed outcomes stay available from the overview after dismissal.
 The compact overview result keeps the original target, scope, policy and
 reported outcome together. The target and chevron open progress or result

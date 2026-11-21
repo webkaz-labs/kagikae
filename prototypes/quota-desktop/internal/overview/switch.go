@@ -291,6 +291,9 @@ func (a *App) applySwitch() {
 	a.switchRunningTarget = target
 	a.switchResult = nil
 	a.invalidateSwitchPreview()
+	if a.quickSwitchTarget != nil {
+		a.focusTarget = quickSwitchBackKey
+	}
 	a.quickSwitchTarget = nil
 	a.CloseOverview()
 	a.CloseManagement()

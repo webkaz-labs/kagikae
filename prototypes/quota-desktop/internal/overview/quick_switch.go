@@ -2,6 +2,8 @@ package overview
 
 import "github.com/egoist/mygo/ui"
 
+const quickSwitchBackKey = "quick-switch-back"
+
 func (a *App) quickSwitchLabel(target switchTarget) string {
 	return a.text("quickSwitchLabel") + " " + target.Tool + " / " + target.Account + " (" + a.switchScope(target) + ")"
 }
@@ -18,7 +20,7 @@ func (a *App) startQuickSwitch(key string) {
 	a.quickSwitchOpen = true
 	a.quickSwitchDetails = false
 	a.quickSwitchScroll = ui.ScrollState{}
-	a.focusTarget = "quick-switch-back"
+	a.focusTarget = quickSwitchBackKey
 	a.previewSwitch()
 }
 
@@ -32,10 +34,13 @@ func (a *App) backFromQuickSwitch() {
 	a.focusTarget = "account:" + a.selected
 	if a.switchApplying || a.quickSwitchSource == "" {
 		a.focusTarget = "quick-switch-operation"
-	} else if _, ok := a.switchAccountTarget(a.quickSwitchSource, false); ok {
+	} else {
 		for _, row := range a.visibleAccounts() {
 			if row.key() == a.quickSwitchSource {
-				a.focusTarget = "quick-switch:" + a.quickSwitchSource
+				a.focusTarget = "account:" + a.quickSwitchSource
+				if _, ok := a.switchTargetForAccount(row, false); ok && !a.collectionBusy && !a.mutationRunning() {
+					a.focusTarget = "quick-switch:" + a.quickSwitchSource
+				}
 				break
 			}
 		}
@@ -53,5 +58,5 @@ func (a *App) showQuickSwitchOperation() {
 	a.quickSwitchOpen = true
 	a.quickSwitchDetails = false
 	a.quickSwitchScroll = ui.ScrollState{}
-	a.focusTarget = "quick-switch-back"
+	a.focusTarget = quickSwitchBackKey
 }

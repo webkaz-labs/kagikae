@@ -1108,8 +1108,8 @@ Hiding management discarded the timeline. After the selected file was removed,
 reopening reported unavailable saved activity and kept the idle session status.
 Same-UUID files in another root and another project stayed out of the timeline
 throughout. The unavailable CLI-backed view exposed no fixture read action.
-The test supplied the root and project and used a synchronous fixture reader. Real launch-root
-selection, in-flight cancellation and provider coverage remain open.
+The test supplied the root and project and used a synchronous fixture reader.
+Real launch-root selection and provider coverage remain open.
 
 On 2026-11-21, an isolated AppKit comparison opened the fictional Claude
 activity in the management window. With `e8b392f` the selected timeline
@@ -1117,6 +1117,15 @@ survived native application Hide. With `467131b` the selection and projected
 records were clear when the application became hidden and stayed clear after
 Show. Both prototypes exited after the check. The trial did not measure
 physical keyboard focus or exercise a live transcript.
+
+Two disposable fixtures on 2026-11-21 exercised cancellation separately.
+A file-reader overlay on `2b07447` canceled at the return of a complete or
+recent read. It discarded the result and closed the selected file before
+returning. A view overlay on `b975df2` queued the first selection's result,
+dismissed the timeline, and reopened the same session before invoking that
+callback. The new result, session location and idle status remained visible.
+The fixtures cover cancellation after a read returns and disposal before UI
+publication. Interrupting an outstanding OS read and live integration remain open.
 
 ### Claude standalone session and subagent trial (2026-11-18)
 

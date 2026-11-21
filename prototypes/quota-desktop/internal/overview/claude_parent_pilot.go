@@ -21,7 +21,7 @@ const (
 
 type claudeParentBinding struct {
 	row  claudeSessionDisplayRow
-	read func(bool) claudeParentData
+	read func(context.Context, bool) claudeParentData
 }
 
 type claudeParentData struct {
@@ -42,7 +42,7 @@ type claudeParentRecord struct {
 
 type claudeParentRead struct {
 	mu               sync.Mutex
-	cancelled        bool
+	cancel           context.CancelFunc
 	pending          claudeParentData
 	loading          bool
 	rows             []claudeParentRecord
@@ -74,7 +74,8 @@ func (a *App) openClaudeParent(binding *claudeParentBinding) {
 	if !a.canOpenClaudeParent(binding) {
 		return
 	}
-	run := &claudeParentRead{loading: true}
+	ctx, cancel := context.WithCancel(context.Background())
+	run := &claudeParentRead{loading: true, cancel: cancel}
 	a.claudeParentRead, a.claudeParentWorker = run, run
 	a.managementFocusTarget = "claude-parent-close"
 	publish := a.Publish
@@ -88,23 +89,21 @@ func (a *App) openClaudeParent(binding *claudeParentBinding) {
 			a.claudeParentWorker = nil
 			run.mu.Lock()
 			defer run.mu.Unlock()
-			if run.cancelled || a.claudeParentRead != run {
+			if ctx.Err() != nil || a.claudeParentRead != run {
 				return
 			}
 			run.rows, run.children, run.loading = run.pending.rows, run.pending.children, false
 			run.childSection = run.children != nil
 			run.pending = claudeParentData{}
+			cancel()
 		})
-		run.mu.Lock()
-		cancelled := run.cancelled
-		run.mu.Unlock()
-		if cancelled {
+		if ctx.Err() != nil {
 			return
 		}
-		data := read(allowChild)
+		data := read(ctx, allowChild)
 		run.mu.Lock()
 		defer run.mu.Unlock()
-		if !run.cancelled {
+		if ctx.Err() == nil {
 			run.pending = data
 		}
 	}()
@@ -117,7 +116,8 @@ func (a *App) DismissClaudeParent() bool {
 	}
 	a.dismissClaudeDirectChild(run)
 	run.mu.Lock()
-	run.cancelled, run.pending, run.rows, run.children = true, claudeParentData{}, nil, nil
+	run.cancel()
+	run.pending, run.rows, run.children = claudeParentData{}, nil, nil
 	run.mu.Unlock()
 	a.claudeParentRead = nil
 	a.managementFocusTarget = claudeParentOpenKey

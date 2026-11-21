@@ -47,19 +47,19 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection claude
 	a.claudeParentBinding = binding
 	if selection == obs.FileSelection {
 		at := obs.ObservedAt
-		binding.read = func(allowChild bool) claudeParentData {
-			return readClaudeParent(selection, at, allowChild)
+		binding.read = func(ctx context.Context, allowChild bool) claudeParentData {
+			return readClaudeParent(ctx, selection, at, allowChild)
 		}
 	}
 	return true
 }
 
-func readClaudeParent(selection claudeactivity.FileSelection, at time.Time, allowChild bool) claudeParentData {
+func readClaudeParent(ctx context.Context, selection claudeactivity.FileSelection, at time.Time, allowChild bool) claudeParentData {
 	var batch activity.Batch
 	var links *claudeactivity.DirectChildSelection
 	var err error
 	if allowChild {
-		batch, links, err = claudeactivity.ReadSelectedParentPilot(selection, at)
+		batch, links, err = claudeactivity.ReadSelectedParentPilot(ctx, selection, at)
 	} else {
 		batch, err = claudeactivity.ReadSelectedFileWithRecent(selection, at)
 	}

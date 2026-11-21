@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
@@ -27,7 +28,7 @@ func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
 	} {
 		t.Run(end.name, func(t *testing.T) {
 			a, at := newClaudeParentPilotTestApp(t)
-			a.claudeParentBinding.read = func(bool) claudeParentData {
+			a.claudeParentBinding.read = func(context.Context, bool) claudeParentData {
 				return claudeParentData{rows: []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}}
 			}
 			published := make(chan func(), 1)
@@ -57,12 +58,18 @@ func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
 func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 	a, at := newClaudeParentPilotTestApp(t)
 	started := make(chan struct{}, 2)
+	canceled := make(chan struct{}, 2)
 	held := make(chan struct{})
 	release := sync.OnceFunc(func() { close(held) })
 	t.Cleanup(release)
-	a.claudeParentBinding.read = func(bool) claudeParentData {
+	a.claudeParentBinding.read = func(ctx context.Context, _ bool) claudeParentData {
 		started <- struct{}{}
-		<-held
+		select {
+		case <-ctx.Done():
+			canceled <- struct{}{}
+			<-held
+		case <-held:
+		}
 		return claudeParentData{rows: []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}}
 	}
 	published := make(chan func(), 2)
@@ -77,6 +84,7 @@ func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 	}
 	waitSignal(t, started, "first selected read")
 	a.HideManagement()
+	waitSignal(t, canceled, "canceled parent proof")
 	view.Frame()
 	if row, ok := view.AccessByRole(ui.RoleDisclosure, "Claude parent session"); !ok || !row.Focused {
 		t.Fatal("hide during read lost session-row focus")

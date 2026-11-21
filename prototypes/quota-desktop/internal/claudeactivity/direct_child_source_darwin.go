@@ -29,11 +29,12 @@ type directLaunch struct {
 	at            time.Time
 }
 
-// ReadSelectedParentPilot uses the same parent file and read window as
-// ReadSelectedFileWithRecent. Only complete parent input can authorize a child.
-func ReadSelectedParentPilot(selection FileSelection, observedAt time.Time) (activity.Batch, *DirectChildSelection, error) {
+// ReadSelectedParentPilot projects the existing recent parent display. A
+// complete proof within the approved parent limit may authorize one child.
+func ReadSelectedParentPilot(ctx context.Context, selection FileSelection, observedAt time.Time) (activity.Batch, *DirectChildSelection, error) {
 	var children *DirectChildSelection
-	batch, err := readSelectedFile(selection, observedAt, true, &children)
+	request := parentProofRequest{ctx: ctx, limits: approvedParentProofLimits()}
+	batch, err := readSelectedFile(selection, observedAt, true, &children, &request)
 	return batch, children, err
 }
 

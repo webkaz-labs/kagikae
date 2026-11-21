@@ -42,11 +42,16 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 		return activity.Batch{}, errRead
 	}
 
+	raw, offset = recentWindow(raw, offset)
+	return projectRecentWindow(batch, raw, offset, sessionID, launchCWD), nil
+}
+
+func recentWindow(raw []byte, offset int64) ([]byte, int64) {
 	// The byte before a candidate record must be in the read budget.
 	start := bytes.IndexByte(raw, '\n') + 1
 	end := bytes.LastIndexByte(raw, '\n') + 1
 	if start == 0 || start == end {
-		return batch, nil
+		return nil, offset
 	}
 	raw = raw[start:end]
 	offset += int64(start)
@@ -58,6 +63,10 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 		offset += int64(next)
 	}
 
+	return raw, offset
+}
+
+func projectRecentWindow(batch activity.Batch, raw []byte, offset int64, sessionID, launchCWD string) activity.Batch {
 	var records []recentRecord
 	pairStart := 0
 	for len(raw) > 0 {
@@ -66,19 +75,19 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 		raw = raw[end:]
 		offset += int64(end)
 		if !bytes.HasPrefix(bytes.TrimLeft(line, " \t\r\n"), []byte{'{'}) {
-			return batch, nil
+			return batch
 		}
 		if len(line)-1 > MaxLineBytes {
 			var scope savedScope
 			if json.Unmarshal(line, &scope) != nil || scope.conflictsWith(sessionID, launchCWD) {
-				return batch, nil
+				return batch
 			}
 			pairStart = len(records)
 			continue
 		}
 		record, err := decodeRecord(line)
 		if err != nil || record.conflictsWith(sessionID, launchCWD) {
-			return batch, nil
+			return batch
 		}
 		if record.isParentMessage() && record.Message.Content.Kind() == jsontext.KindBeginArray {
 			tools, ok := record.toolBlocks()
@@ -100,7 +109,7 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 	if len(events) > 0 {
 		batch.Availability, batch.Events = activity.Partial, events
 	}
-	return batch, nil
+	return batch
 }
 
 func recentEvents(records []recentRecord, launchCWD string, observedAt time.Time) []activity.Event {

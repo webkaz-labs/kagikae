@@ -27,26 +27,35 @@ func directPilotChild(actor string) string {
 
 func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 	t.Setenv("KAE_LANG", "en")
+	const firstActor, secondActor = "FIRST_CANARY", "SECOND_CANARY"
+	paddingRecord := `{"type":"system","padding":"` + strings.Repeat("x", 48<<10) + "\"}\n"
+	padding := strings.Repeat(paddingRecord, (2<<20)/len(paddingRecord)+2)
 	for _, tc := range []struct {
-		name      string
-		available bool
+		name, prefix string
+		available    bool
+		conflict     bool
 	}{
-		{"selected child", true},
-		{"selected child unavailable", false},
+		{name: "selected child", available: true},
+		{name: "selected child unavailable"},
+		{name: "selected child from long parent", prefix: padding, available: true},
+		{
+			name: "competing launches before the parent display window", conflict: true,
+			prefix: directPilotLaunch("EARLY_FIRST_CANARY", firstActor) +
+				directPilotLaunch("EARLY_SECOND_CANARY", secondActor) + padding,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}
-			const firstActor, secondActor = "FIRST_CANARY", "SECOND_CANARY"
 			root := filepath.Join(base, "ROOT_CANARY")
 			project := filepath.Join(root, "projects", pilotProject)
 			subagents := filepath.Join(project, pilotParentID, "subagents")
 			if err := os.MkdirAll(subagents, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			parent := pilotTranscript(pilotParentID, "Bash") +
+			parent := tc.prefix + pilotTranscript(pilotParentID, "Bash") +
 				directPilotLaunch("FIRST_LAUNCH_CANARY", firstActor) + directPilotLaunch("SECOND_LAUNCH_CANARY", secondActor)
 			if err := os.WriteFile(filepath.Join(project, pilotParentID+".jsonl"), []byte(parent), 0o600); err != nil {
 				t.Fatal(err)
@@ -78,6 +87,13 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 				pilotClick(t, view, "Open saved activity")
 				publish()
 				linked, ok := view.AccessByRole(ui.RoleDisclosure, disclosure)
+				if tc.conflict {
+					if _, parentVisible := view.AccessByRole(ui.RoleGroup, parentRecord); !parentVisible || ok {
+						t.Fatal("an out-of-window competing claim hid the parent or disclosed children")
+					}
+					assertPilotPrivate(t, view)
+					return nil
+				}
 				if !ok || linked.Expanded || view.HasText(openSelected) {
 					t.Fatal("verified child link section should start collapsed")
 				}

@@ -185,13 +185,7 @@ func (c *callIndex) consume(record savedRecord, raw []byte, cwd, recordRef strin
 }
 
 func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlocks, cwd, recordRef string, observedAt time.Time, bound bool) {
-	if claim := c.childClaim(tools.delegatedAgent); claim != nil {
-		if tools.siblingResult == resultDelegationLaunched && len(tools.entries) == 1 {
-			claim.add(tools.entries[0].id)
-		} else {
-			claim.add("")
-		}
-	}
+	c.recordChildClaim(tools)
 	if len(tools.shadowIDs) != 0 && c.shadows == nil {
 		c.shadows = make(map[string]struct{})
 	}
@@ -226,6 +220,16 @@ func (c *callIndex) consumeTools(record savedRecord, raw []byte, tools toolBlock
 			}
 		}
 		c.add(block.id, block.use, obs)
+	}
+}
+
+func (c *callIndex) recordChildClaim(tools toolBlocks) {
+	if claim := c.childClaim(tools.delegatedAgent); claim != nil {
+		if tools.siblingResult == resultDelegationLaunched && len(tools.entries) == 1 {
+			claim.add(tools.entries[0].id)
+		} else {
+			claim.add("")
+		}
 	}
 }
 

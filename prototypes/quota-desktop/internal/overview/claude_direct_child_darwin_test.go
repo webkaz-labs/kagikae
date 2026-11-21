@@ -29,7 +29,7 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 			released := make(chan struct{})
 			release := sync.OnceFunc(func() { close(released) })
 			t.Cleanup(release)
-			a.claudeParentBinding.read = func(bool) claudeParentData {
+			a.claudeParentBinding.read = func(context.Context, bool) claudeParentData {
 				return claudeParentData{
 					rows: []claudeParentRecord{{operation: activity.Command, at: at, result: "claudeParentError"}},
 					children: &claudeChildLinks{

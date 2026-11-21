@@ -34,16 +34,18 @@ func (s FileSelection) Valid() bool {
 // ReadSelectedFile projects one bounded, complete Darwin transcript from the
 // supplied selection. Missing, unsafe or changed files leave history unavailable.
 func ReadSelectedFile(selection FileSelection, observedAt time.Time) (activity.Batch, error) {
-	return readSelectedFile(selection, observedAt, false, nil)
+	return readSelectedFile(selection, observedAt, false, nil, nil)
 }
 
 // ReadSelectedFileWithRecent uses a bounded recent projection for an oversized
 // transcript. The exact-file selection and stamp validation apply in both modes.
 func ReadSelectedFileWithRecent(selection FileSelection, observedAt time.Time) (activity.Batch, error) {
-	return readSelectedFile(selection, observedAt, true, nil)
+	return readSelectedFile(selection, observedAt, true, nil, nil)
 }
 
-func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent bool, children **DirectChildSelection) (activity.Batch, error) {
+func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent bool,
+	children **DirectChildSelection, proof *parentProofRequest,
+) (activity.Batch, error) {
 	unavailable, err := ProjectSelected("", selection.SessionID, selection.LaunchCWD, observedAt)
 	if err != nil {
 		return unavailable, err
@@ -64,7 +66,12 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 		if !allowRecent {
 			return unavailable, nil
 		}
-		batch, err = ProjectRecent(file, before.Size, selection.SessionID, selection.LaunchCWD, observedAt)
+		if proof != nil && children != nil && before.Size <= proof.limits.bytes {
+			inspected, err = inspectLongParent(file, before.Size, selection, unavailable, *proof)
+			batch = inspected.batch
+		} else {
+			batch, err = ProjectRecent(file, before.Size, selection.SessionID, selection.LaunchCWD, observedAt)
+		}
 	} else {
 		data, readErr := io.ReadAll(io.LimitReader(file, MaxBytes+1))
 		if readErr != nil || int64(len(data)) != before.Size {
@@ -78,7 +85,7 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 	if err != nil || !transcriptUnchanged(file, path, before) {
 		return unavailable, nil
 	}
-	if children != nil {
+	if children != nil && (proof == nil || proof.ctx.Err() == nil) {
 		*children = directChildren(selection, path, before, inspected)
 	}
 	return batch, nil

@@ -2047,6 +2047,25 @@ rows, then the window closed. It stayed inactive and unfocused. The confirmed
 Herdr parent's file size was above 8 MiB at the metadata preflight. No transcript
 content was read in that preflight. Live direct-child acceptance remains open.
 
+A follow-up on 2026-11-22 ran two independently started Claude Code
+2.1.323 interactive clients in the same disposable working directory
+with loopback model replies. Under the read-only observation policy,
+`claude agents --json` returned both rows with distinct PIDs and session
+UUIDs. A signed, instrumented Japanese window gave only the row with the
+launcher's matching PID, UUID, working directory and supplied file binding
+a saved-activity action. Both rows stayed visible. Wrong PID, working
+directory or UUID and a duplicate UUID with a different PID were rejected
+before opening a window.
+
+The same window opened the matched parent's saved records and selected one
+of its two direct children. It rendered two recorded Read responses and
+discarded the child on return to Sessions. The window stayed inactive
+and unfocused and closed normally. The disposable configuration tree was
+unchanged during observation, and the launcher reaped both clients. This
+covers a same-directory collision using the installed CLI with a confined
+fixture. It does not establish how to discover or verify a live multi-session
+configuration root.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

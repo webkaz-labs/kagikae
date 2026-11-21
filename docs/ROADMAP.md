@@ -645,9 +645,10 @@ with no state at startup. Render an absent state as unknown. The native
 prototype projects fictional Claude lists in Tool and shows fictional
 process-state observations in the activity preview. The
 [standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
-confirms interactive list coverage and reports an empty-root write. Verify
-confinement with existing supervisors and configuration roots before live
-activation.
+confirms interactive list coverage and reports an empty-root write. Its
+same-directory fixture lists both interactive clients and attaches saved work
+to the single independently bound row. Verify confinement and the identity
+link with existing supervisors and configuration roots before live activation.
 
 The separate [saved-work preflight](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
 uses a Herdr-reported session UUID to validate the bounded JSONL projection.

@@ -1151,8 +1151,18 @@ minimize, close and Quit cleared them. A late callback did not publish after
 dismissal. A second open attempt kept the view cleared in a separate overlay
 on the same revision with source SHA-256
 `f71e98c014e21154678dd886a75dff0e34e01743abf2571a384e937d2c62d4c4`.
-These checks invoked the window's open handler from the fixture. Physical
-input and live transcript acceptance remain open.
+These checks invoked the window's open handler from the fixture.
+
+The selected-session pilot used `cec57c8` with disposable application source
+SHA-256 `8c020df7877bb99dc1bb20e6e1fc22578ad511ab9ec9ecf11640de35bdf61bb9`.
+A fictional transcript verified the named native button's accessibility
+press and the close path in this build. The real trial matched a single Herdr
+session to its foreground Claude process and checked the exact file location
+from the process's allowed launch settings. The native press started one
+read attempt and published `unavailable` with no rows. Closing cleared the
+view and its owner, and the app exited normally. The result verifies the
+selected-source activation and unavailable state. The reason for unavailability,
+projection of supported live records and physical input remain open.
 
 ### Claude standalone session and subagent trial (2026-11-18)
 

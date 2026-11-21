@@ -630,28 +630,33 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 }
 
 func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {
+	const entry = "Open saved activity · side-project / Input validation"
 	for _, test := range []struct {
 		name       string
 		transition func(*App)
+		focus      string
 	}{
-		{"close", (*App).CloseManagement},
-		{"application hide", func(a *App) { a.DismissClaudeTimeline() }},
-		{"switch feedback", (*App).ShowManagementOperation},
-		{"tool change", func(a *App) { a.setManagementTool("codex") }},
-		{"first CLI snapshot", func(a *App) { a.applyQuota(quotaSnapshot{}) }},
+		{"close", (*App).CloseManagement, ""},
+		{"application hide", func(a *App) { a.DismissClaudeTimeline() }, entry},
+		{"switch feedback", (*App).ShowManagementOperation, ""},
+		{"tool change", func(a *App) { a.setManagementTool("codex") }, ""},
+		{"first CLI snapshot", func(a *App) { a.applyQuota(quotaSnapshot{}) }, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			a := New(false)
 			a.setManagementTool("claude")
 			a.setManagementSection(managementTool)
 			tt := ui.NewTester(a.ManagementView, 560, 500)
-			if err := tt.Click("Open saved activity · side-project / Input validation"); err != nil {
+			if err := tt.Click(entry); err != nil {
 				t.Fatal(err)
 			}
 			test.transition(a)
 			tt.Frame()
 			if a.claudeTimelineSelection != nil || len(a.claudeTimeline.projections) != 0 || !tt.HasText("Management") {
 				t.Fatal("management transition retained the fictional preview")
+			}
+			if test.focus != "" && !tt.Focused(test.focus) {
+				t.Fatalf("management transition did not focus %q", test.focus)
 			}
 		})
 	}

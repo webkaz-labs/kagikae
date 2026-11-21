@@ -823,8 +823,20 @@ reported partial coverage and 140 normalized records for the current caller.
 The window was visible and inactive when the result was observed and closed on completion.
 The trial recorded only outcome, coverage, count and window lifecycle flags.
 It exercised the standalone records window. The receipt contained no raw
-content or screenshots, and the trial did not invoke the topic model. Native
-management-route navigation and event-kind coverage remain separate checks.
+content or screenshots, and the trial did not invoke the topic model.
+
+A follow-up instrumented bundle from `4ffc62a` drove the Native overview and
+Codex Tool views through MyGo's in-process tester. The exact-caller Herdr case
+kept its status visible while the indexed source returned partial coverage.
+Opening a recorded action and going back restored focus to that action. Back
+to the session and overview disposed the source once and restored the row and
+overview action in the view tester. Fictional controls covered both available
+and unavailable records. In the unavailable case, the session status remained
+visible, refresh was disabled and no alternate record was offered. The
+current-caller run used the real CLI query and returned 134 normalized events.
+Both real windows stayed inactive in the probe and were closed at the end.
+No physical input, raw content receipt, screenshot or model call was used.
+Event-kind coverage and physical tray navigation remain separate checks.
 
 The Codex 0.169.0 release source opens an already-plain rollout in append
 mode on ordinary resume. It can append a missing final newline before the
@@ -927,6 +939,14 @@ copied English identifiers. A more explicit localization instruction improved
 one result while leaving another in English and dropping the subagent qualifier.
 The trial kept the current helper instructions. It used Apple's on-device model
 with fictional inputs only. [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)
+
+A scratch copy of the signed index bundle included the Apple helper at a fixed
+relative path and passed strict verification of both helpers and the bundle.
+In a matched host run on two fictional inputs, the signed bundled and standalone
+Apple helpers returned the same topics and evidence IDs. Both locations returned
+`generation_failed` under the development sandbox. The bundled result verifies
+packaging and a direct model invocation, with no live timeline, native UI wiring
+or alternate backend in this trial.
 
 A separate MyGo v0.9.2 copy based on `8becdf7` compared opaque, regular Glass and
 clear Glass over a fictional app-owned backdrop, with unchanged list structure.

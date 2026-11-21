@@ -496,9 +496,10 @@ clears the old view and a deliberate reopen acquires the new generation.
 An instrumented acquisition with the signed helper also discarded its result
 when a commit changed the index version between its two queries. The packaged
 helper allowed the named files and denied the checked off-list paths.
-The bounded standalone native view returned a partial projection from
-the current caller's real store. Verify the management route and event-kind
-coverage separately before extending the activity integration.
+The bounded standalone and in-process management views returned partial
+projections from the current caller's real store. Verify physical tray
+navigation and event-kind coverage separately before extending the activity
+integration.
 
 #### Approval — current Codex saved-event trial (2026-11-17)
 

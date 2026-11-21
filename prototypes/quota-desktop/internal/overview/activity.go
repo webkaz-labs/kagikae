@@ -31,6 +31,7 @@ type ActivityPreview struct {
 	topicLoading     bool
 	topicCancel      context.CancelFunc
 	topicDone        chan struct{}
+	topicPending     *pendingTopic
 	topicGeneration  uint64
 	closed           bool
 

@@ -12,7 +12,9 @@ import (
 
 func TestBundledTopicHelperTrustBoundary(t *testing.T) {
 	const reply = `{"schema_version":1,"availability":"available","reason":"none","topic":"input","evidence_ids":["action-1"]}`
-	const script = "#!/bin/sh\nprintf '%s\\n' '" + reply + "'\n"
+	const script = "#!/bin/sh\n[ -z \"${CODEX_SESSION_ID-}${TEST_TOPIC_SENTINEL-}\" ] || exit 30\n[ \"$PWD\" = / ] || exit 31\nprintf '%s\\n' '" + reply + "'\n"
+	t.Setenv("CODEX_SESSION_ID", "main")
+	t.Setenv("TEST_TOPIC_SENTINEL", "private")
 	previousPin := bundledTopicHelperSHA256
 	t.Cleanup(func() { bundledTopicHelperSHA256 = previousPin })
 	bundledTopicHelperSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(script)))

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
@@ -53,6 +54,24 @@ func TestActivityCurrentRejectsMixedEntriesBeforeIO(t *testing.T) {
 			os.Args = []string{"quota-desktop", "--activity-current", flag}
 			if code := run(); code != 2 {
 				t.Fatal("mixed entry accepted", flag, code)
+			}
+		})
+	}
+}
+
+func TestActivityCurrentProjectRejectsInvalidAndOtherEntryArguments(t *testing.T) {
+	for _, args := range [][]string{
+		{"--activity-current", "--activity-current-project="},
+		{"--activity-current", "--activity-current-project=code/side-project"},
+		{"--activity-current", "--activity-current-project=/code/../side-project"},
+		{"--activity-current", "--activity-current-project=/"},
+		{"--activity-current-project=/code/side-project", "--activity-demo"},
+		{"--activity-current-project=/code/side-project", "--render=/synthetic/image.png"},
+		{"--activity-current-project=/code/side-project", "--claude-parent-pilot"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			if got := runPrototype(args, nil, nil); got != 2 {
+				t.Fatal("invalid or unrelated project argument did not fail before source IO", got)
 			}
 		})
 	}

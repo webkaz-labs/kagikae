@@ -587,3 +587,53 @@ func TestHeaderProbeReadFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestSourceTopicProjectionRequiresOptInAndVerifiedMetadata(t *testing.T) {
+	const rootMatch = "/code/side-project"
+	const header = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"main\",\"cwd\":\"/code/side-project\"}}\n"
+	const payload = `{"type":"response_item","payload":{"type":"function_call","name":"read_file","arguments":"{\"path\":\"/code/side-project/internal/overview/session_detail.go\"}"}}` + "\n"
+	for _, tc := range []struct {
+		name    string
+		header  string
+		enabled bool
+		project string
+		want    string
+	}{
+		{"separate route stays unconfigured", header, false, rootMatch, ""},
+		{"verified header", header, true, rootMatch, "internal/overview/session_detail.go"},
+		{"missing approved project", header, true, "", "read"},
+		{"different approved project", header, true, "/code", "read"},
+		{"absent anchor", strings.ReplaceAll(header, rootMatch, ""), true, rootMatch, "read"},
+		{"wrong identity", strings.ReplaceAll(header, "main", "side"), true, rootMatch, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, path := sourceFixture(t)
+			if err := os.WriteFile(path, []byte(tc.header+payload), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			source := New(Config{SessionID: "main", Store: root})
+			defer source.Close()
+			if tc.enabled {
+				source.EnableTopicProjection(tc.project)
+			}
+			result := source.Read(t.Context())
+			input := result.TopicInput.Events
+			if tc.want == "" {
+				if len(input) != 0 {
+					t.Fatal("source published disallowed topic input")
+				}
+				return
+			}
+			if len(input) != 1 || input[0].Label != tc.want || input[0].Kind != "read" {
+				t.Fatalf("unexpected topic projection: %+v", input)
+			}
+			data, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(data), "TopicInput") || strings.Contains(string(data), "session_detail.go") {
+				t.Fatal("topic or target serialized with neutral records")
+			}
+		})
+	}
+}

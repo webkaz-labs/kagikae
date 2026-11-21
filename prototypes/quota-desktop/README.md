@@ -958,7 +958,7 @@ record and observation times. Missing record time is labelled unknown.
 Observation gaps stay visible while the list is
 collapsed. A valid supplied working directory's basename is the prominent
 working-location heading, including when no tool records are available. A compact
-label alongside the location heading shows that the work theme is unavailable. Project and theme
+label beside that heading marks a missing work theme until generation succeeds. Project and theme
 availability and the limits of what the records reveal are in **About
 these records**, the circled `i` beside the heading or status. The source caption identifies the launching
 session, and the record count remains visible. The record disclosure's accessibility description
@@ -967,9 +967,17 @@ invalid location metadata leaves the location unknown. This does not verify a
 project identity, account association or theme, and the directory is not inspected.
 These are observations, not command execution or task-completion states;
 authentication and command outcomes remain unknown. Details exclude raw names,
-identifiers, saved-event file paths, commands, output and conversation text. No real
-records are passed to the model. The latest complete records within a bounded
-tail are considered; truncation and unsupported records remain explicit limits.
+identifiers, saved-event file paths, commands, output and conversation text.
+The latest complete records within a bounded tail are considered. Truncation
+and unsupported records remain explicit limits.
+
+Choose **Generate AI task label** in the open records window to use the signed
+bundle's Apple on-device helper. The helper receives recent supported operation
+types. To include validated relative file targets, pass
+`--activity-current-project "$PWD"` when launching the bundle from the project
+root. The specified root must match the recorded working directory exactly.
+The helper input excludes absolute paths, commands, output and conversation.
+Refresh or dismissal clears the label and cancels pending generation.
 The [saved-event retention limits](../../docs/SECURITY.md#current-codex-saved-event-trial)
 bound the in-memory records and temporary refresh handoff. During refresh, the
 previous reading stays visible with a refreshing label; selected details survive
@@ -1010,15 +1018,22 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 詳細には操作の分類・記録の種類を見出しに出し、その下に記録時刻と観測時刻を表示します。元の時刻がない場合は「記録時刻不明」と表示します。
 観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
 末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。作業場所の
-見出しの横には「テーマ未取得」と表示します。一覧を閉じているときは、最後の保存記録を見出しの下で確認できます。
+見出しの横には、作業名を生成するまで「テーマ未取得」と表示します。一覧を閉じているときは、最後の保存記録を見出しの下で確認できます。
 見出しや状態表示の横にある丸囲みの `i` を開くと、PJ・テーマの取得状況や作業内容・ログイン先について分かる範囲を確認できます。
 取得元の説明でアプリを起動した Codex セッションを示し、記録数も表示します。
 記録を開閉する親コントロールのアクセシビリティ説明にも作業場所を含め、詳細ではパスを確認できます。
 場所の情報がないか無効な場合は不明のままです。PJの同一性・アカウントとの対応・テーマを確定するものではなく、
 そのディレクトリの中身は調べません。コマンドの実行結果や作業完了とは区別し、
 ログイン先と結果は不明です。
-詳細にも生のツール名・識別子・記録ファイルの場所・コマンド・出力・会話を出さず、実記録はモデルへ
-送りません。容量を制限した末尾から完全な記録を選び、欠落や未対応の記録を隠しません。
+詳細には生のツール名・識別子・記録ファイルの場所・コマンド・出力・会話を含めません。
+容量を制限した末尾から完全な記録を選び、欠落や未対応の記録を表示します。
+
+署名付きアプリで記録画面を開き、「AI 作業名を生成」を選ぶと、Mac 内蔵モデルが直近の対応する
+操作の種類から作業名を生成します。ファイルの相対パスも使う場合は、プロジェクトのルートから
+`--activity-current-project "$PWD"` を付けて起動します。指定したルートは記録された作業ディレクトリと
+完全に一致する必要があります。絶対パス・コマンド・出力・会話はモデルに渡しません。
+再取得を始めるか画面を閉じると、生成中の要求を取り消し、作業名を消去します。
+
 記録は端末内のメモリだけに保持し、[保存記録の保持上限](../../docs/SECURITY.md#current-codex-saved-event-trial)を適用します。
 再取得中は前回の記録であることを明示して表示を残し、同じ記録が残れば選択した詳細も維持します。
 再取得に失敗した場合は前回の表示を消します。画面を閉じる・隠す際は取消しと読取終了を待ち、記録を破棄します。

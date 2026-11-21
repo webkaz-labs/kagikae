@@ -135,7 +135,7 @@ func (s *Source) indexReason(ctx context.Context) string {
 	return "source_unavailable"
 }
 
-func (s *Source) readIndexed(ctx context.Context, now time.Time) ([]activity.Event, string, string) {
+func (s *Source) readIndexed(ctx context.Context, now time.Time, descriptors *topicRecords) ([]activity.Event, string, string) {
 	hadBinding := s.binding != nil
 	acquisition, err := s.index.open(ctx, s.config)
 	if err != nil {
@@ -144,7 +144,7 @@ func (s *Source) readIndexed(ctx context.Context, now time.Time) ([]activity.Eve
 		}
 		return nil, "", s.indexReason(ctx)
 	}
-	events, location, reason := s.readRollout(ctx, now, acquisition)
+	events, location, reason := s.readRollout(ctx, now, acquisition, descriptors)
 	closeErr := acquisition.reader.finish(reason == "" && ctx.Err() == nil)
 	if reason == "" && ctx.Err() == nil {
 		if closeErr != nil || acquisition.verify() != nil {

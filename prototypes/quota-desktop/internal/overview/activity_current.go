@@ -11,6 +11,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
 type currentActivity struct {
@@ -31,6 +32,8 @@ type currentActivity struct {
 	mailbox                 *activity.Projection
 	mailboxReason           string
 	mailboxWorkingDirectory string
+	topicInput              topic.Input
+	mailboxTopicInput       topic.Input
 }
 
 // NewCurrentActivityPreview starts empty and performs no source or fixture IO.
@@ -64,6 +67,8 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 	if !force && !state.attempted.IsZero() && now.Sub(state.attempted) < time.Second {
 		return
 	}
+	a.invalidateTopic()
+	state.topicInput = topic.Input{}
 	state.attempted, state.loading, state.reason = now, true, ""
 	state.generation++
 	generation := state.generation
@@ -71,7 +76,7 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 	state.cancel = cancel
 	done := make(chan struct{})
 	state.done = done
-	read, publish := state.read, a.Publish
+	read, publish, topicEnabled := state.read, a.Publish, a.topicRequest != nil
 	go func() {
 		result := read(ctx)
 		projection, reason := currentActivityProjection(result)
@@ -85,6 +90,9 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 			*state.mailbox = projection
 			state.mailboxReason = reason
 			state.mailboxWorkingDirectory = workingDirectory
+			if topicEnabled && projection.Availability != activity.Unavailable {
+				state.mailboxTopicInput = result.TopicInput
+			}
 		}
 		state.mailboxMu.Unlock()
 		result, projection = currentactivity.Result{}, activity.Projection{}
@@ -98,6 +106,8 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 			state.mailboxMu.Lock()
 			projection, reason := state.mailbox, state.mailboxReason
 			workingDirectory := state.mailboxWorkingDirectory
+			topicInput := state.mailboxTopicInput
+			state.mailboxTopicInput = topic.Input{}
 			state.mailbox, state.mailboxReason = nil, ""
 			state.mailboxWorkingDirectory = ""
 			state.mailboxMu.Unlock()
@@ -106,7 +116,7 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 			if projection != nil {
 				a.projections = []activity.Projection{*projection}
 				a.selectedSession = projection.Session.Ref
-				state.workingDirectory = workingDirectory
+				state.workingDirectory, state.topicInput = workingDirectory, topicInput
 				if projection.Availability == activity.Unavailable {
 					state.recordFilter = ""
 					state.contextOpen = false
@@ -178,7 +188,9 @@ func (a *ActivityPreview) closeCurrent() {
 	state.mailboxMu.Lock()
 	state.mailbox, state.mailboxReason = nil, ""
 	state.mailboxWorkingDirectory = ""
+	state.mailboxTopicInput = topic.Input{}
 	state.mailboxMu.Unlock()
+	state.topicInput = topic.Input{}
 	state.loading, state.read, state.reason = false, nil, ""
 	state.canRefresh = nil
 	state.workingDirectory = ""

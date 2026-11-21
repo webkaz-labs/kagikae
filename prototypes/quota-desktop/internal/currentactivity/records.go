@@ -108,7 +108,7 @@ func toolCategory(name string) string {
 	return "other"
 }
 
-func projectRecords(ctx context.Context, data []byte, offset int64, now time.Time) ([]activity.Event, string) {
+func projectRecords(ctx context.Context, data []byte, offset int64, now time.Time, root string, descriptors *topicRecords) ([]activity.Event, string) {
 	// Work backward to select recent complete records before bounded parsing.
 	end := bytes.LastIndexByte(data, '\n') + 1
 	if end == 0 {
@@ -158,6 +158,12 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 			event.Kind = activity.ToolRequest
 			name, _ := payload["name"].(string)
 			event.Label = toolCategory(name)
+			if descriptors != nil {
+				switch event.Label {
+				case "read", "search", "edit", "command":
+					descriptors.add(event.Label, topicRequestTarget(payload, name, root))
+				}
+			}
 			if call, ok := payload["call_id"].(string); ok && safeID.MatchString(call) {
 				if _, duplicate := calls[call]; duplicate {
 					calls[call] = "other"

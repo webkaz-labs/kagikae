@@ -18,6 +18,7 @@ import (
 const (
 	SchemaVersion  = 1
 	MaxEvents      = 32
+	RecentEvents   = 12
 	MaxLabelRunes  = 96
 	MaxTopicRunes  = 40
 	MaxInputBytes  = 32 << 10

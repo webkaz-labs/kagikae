@@ -4,10 +4,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"sync"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
+
+type pendingTopic struct {
+	sync.Mutex
+	result *topic.Result
+}
 
 func (a *ActivityPreview) ConfigureTopic(request func(context.Context, topic.Input) topic.Result) {
 	a.invalidateTopic()
@@ -20,6 +26,12 @@ func (a *ActivityPreview) invalidateTopic() {
 		a.topicCancel()
 		a.topicCancel = nil
 	}
+	if pending := a.topicPending; pending != nil {
+		pending.Lock()
+		pending.result = nil
+		pending.Unlock()
+		a.topicPending = nil
+	}
 	a.topicLoading = false
 	a.topicResult = nil
 	a.topicFingerprint = ""
@@ -27,8 +39,8 @@ func (a *ActivityPreview) invalidateTopic() {
 
 func (a *ActivityPreview) Close() {
 	a.closed = true
-	a.closeCurrent()
 	a.invalidateTopic()
+	a.closeCurrent()
 	if a.topicDone != nil {
 		<-a.topicDone
 	}
@@ -84,8 +96,8 @@ func activityTopicInput(projection activity.Projection) topic.Input {
 			descriptors = append(descriptors, descriptor)
 		}
 	}
-	if len(descriptors) > 12 {
-		descriptors = descriptors[len(descriptors)-12:]
+	if len(descriptors) > topic.RecentEvents {
+		descriptors = descriptors[len(descriptors)-topic.RecentEvents:]
 	}
 	for index := range descriptors {
 		descriptors[index].ID = fmt.Sprintf("action-%d", index+1)
@@ -93,15 +105,25 @@ func activityTopicInput(projection activity.Projection) topic.Input {
 	return topic.Input{SchemaVersion: topic.SchemaVersion, Events: descriptors}
 }
 
+func (a *ActivityPreview) topicDisabled() bool {
+	return a.closed || a.topicBusy() || a.topicRequest == nil || a.Publish == nil ||
+		a.current != nil && (a.current.loading || len(a.current.topicInput.Events) == 0 ||
+			a.current.canRefresh != nil && !a.current.canRefresh())
+}
+
 func (a *ActivityPreview) requestTopic() {
-	if a.current != nil || a.closed || a.topicBusy() || a.topicRequest == nil || a.Publish == nil {
+	if a.topicDisabled() {
 		return
 	}
 	var input topic.Input
-	for _, projection := range a.projections {
-		if projection.Session.Ref == a.selectedSession {
-			input = activityTopicInput(projection)
-			break
+	if a.current != nil {
+		input = a.current.topicInput
+	} else {
+		for _, projection := range a.projections {
+			if projection.Session.Ref == a.selectedSession {
+				input = activityTopicInput(projection)
+				break
+			}
 		}
 	}
 	data, err := topic.Encode(input)
@@ -124,17 +146,29 @@ func (a *ActivityPreview) requestTopic() {
 	request, publish := a.topicRequest, a.Publish
 	done := make(chan struct{})
 	a.topicDone = done
+	pending := new(pendingTopic)
+	a.topicPending = pending
 	go func() {
 		result := request(ctx, input)
+		pending.Lock()
+		if ctx.Err() == nil {
+			pending.result = new(topic.Result)
+			*pending.result = result
+		}
+		pending.Unlock()
+		input, result = topic.Input{}, topic.Result{}
 		close(done)
 		publish(func() {
 			if a.closed || ctx.Err() != nil || generation != a.topicGeneration || session != a.selectedSession {
 				return
 			}
+			pending.Lock()
+			a.topicResult, pending.result = pending.result, nil
+			pending.Unlock()
+			a.topicPending = nil
 			a.topicLoading = false
 			a.topicCancel = nil
 			cancel()
-			a.topicResult = &result
 		})
 	}()
 }

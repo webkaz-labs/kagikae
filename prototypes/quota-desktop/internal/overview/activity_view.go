@@ -110,6 +110,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					source += a.text(" · Selected account link unverified", "・選択アカウントとの対応は未確認")
 				}
 				ui.Text(c, source).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				if a.topicRequest != nil && a.selected == nil {
+					a.currentTopicView(c)
+				}
 				if a.selected != nil || len(a.projections) == 0 {
 					a.currentContextView(c, "", a.currentStatus())
 				} else if a.current.loading || a.projections[0].Availability == activity.Unavailable {
@@ -127,7 +130,7 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					}
 					ui.Text(c, caption).Grow(1).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 					if a.returnToTool == nil {
-						actionButton(c.Key("activity-topic"), "refresh", a.text("AI task label", "AI 作業名"), true).FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicRequest == nil || a.topicBusy() || a.closed).Description(a.text("Generate a topic for the selected fictional session. Execution status stays separate.", "選択した架空セッションの作業名を生成します。実行状態は別に表示します。")).OnClick(a.requestTopic)
+						actionButton(c.Key("activity-topic"), "refresh", a.text("AI task label", "AI 作業名"), true).FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicDisabled()).Description(a.text("Generate a topic for the selected fictional session. Execution status stays separate.", "選択した架空セッションの作業名を生成します。実行状態は別に表示します。")).OnClick(a.requestTopic)
 					}
 				})
 			}

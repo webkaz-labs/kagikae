@@ -26,7 +26,7 @@ type desktopShell struct {
 	activity   *currentActivityWindow
 }
 
-func startDesktop(a *overview.App, normal bool, tr func(string, string) string) *desktopShell {
+func startDesktop(a *overview.App, normal bool, activityProject string, tr func(string, string) string) *desktopShell {
 	s := &desktopShell{}
 	a.Publish = s.publish
 	var setWaitIcon func(bool)
@@ -98,7 +98,7 @@ func startDesktop(a *overview.App, normal bool, tr func(string, string) string) 
 				s.activity.window.Destroy()
 			}
 		}
-		s.activity = newCurrentActivityWindow(a.Japanese, 760, 650, tr, func() {
+		s.activity = newCurrentActivityWindow(a.Japanese, 760, 650, activityProject, tr, func() {
 			a.RestoreActivityFocus()
 			showOverview()
 		})

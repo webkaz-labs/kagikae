@@ -31,5 +31,6 @@ func runVerifiedTopicHelper(ctx context.Context, request runner.StdinRequest) (r
 	if _, err := bundlehelper.Verify(ctx, request.Binary, bundledTopicHelperSHA256); err != nil {
 		return runner.ReadResult{ExitCode: -1}, runner.ErrStdinUnavailable
 	}
+	request.IsolateCaller = true
 	return runner.StdinCommand(ctx, request)
 }

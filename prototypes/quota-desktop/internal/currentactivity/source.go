@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
 const (
@@ -28,7 +29,8 @@ type (
 	Result struct {
 		Batch            activity.Batch
 		Reason           string
-		WorkingDirectory string `json:"-"`
+		WorkingDirectory string      `json:"-"`
+		TopicInput       topic.Input `json:"-"`
 	}
 )
 
@@ -41,15 +43,22 @@ type sourceFile interface {
 // Source has one serial owner. The owner drains Read before calling Close.
 // Bounds limit work and bytes, but cannot bound a blocked local filesystem call.
 type Source struct {
-	config  Config
-	index   *bundledIndex
-	file    sourceFile
-	binding *binding
-	stopped string
-	closed  bool
+	config       Config
+	index        *bundledIndex
+	file         sourceFile
+	binding      *binding
+	stopped      string
+	topicEnabled bool
+	topicProject string
+	closed       bool
 }
 
 func New(config Config) *Source { return &Source{config: config} }
+
+// EnableTopicProjection is used only by the explicit current-caller window.
+func (s *Source) EnableTopicProjection(projectRoot string) {
+	s.topicEnabled, s.topicProject = true, projectRoot
+}
 
 // BundledIndexEnabled reports whether the bundle build selected the index.
 // Invalid nonempty digests select the mode but cannot authorize a helper.
@@ -82,7 +91,11 @@ func (s *Source) Read(ctx context.Context) Result {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	events, workingDirectory, reason := s.read(ctx, now)
+	var descriptors *topicRecords
+	if s.topicEnabled {
+		descriptors = new(topicRecords)
+	}
+	events, workingDirectory, reason := s.read(ctx, now, descriptors)
 	if reason != "" {
 		if reason != "cancelled" {
 			s.stop(reason)
@@ -90,7 +103,7 @@ func (s *Source) Read(ctx context.Context) Result {
 		return Result{Batch: batch, Reason: reason}
 	}
 	batch.Availability, batch.Events = activity.Partial, events
-	return Result{Batch: batch, Reason: "incomplete_coverage", WorkingDirectory: workingDirectory}
+	return Result{Batch: batch, Reason: "incomplete_coverage", WorkingDirectory: workingDirectory, TopicInput: descriptors.input()}
 }
 
 func (s *Source) stop(reason string) {
@@ -106,5 +119,6 @@ func (s *Source) stop(reason string) {
 func (s *Source) Close() {
 	s.stop("closed")
 	s.config = Config{}
+	s.topicEnabled, s.topicProject = false, ""
 	s.closed = true
 }

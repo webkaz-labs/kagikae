@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
 const (
@@ -14,8 +15,22 @@ const (
 	currentLatestKey      = "current-latest-record"
 )
 
+func (a *ActivityPreview) currentTopicView(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+		ui.Button(c.Key("activity-topic"), a.text("Generate AI task label", "AI 作業名を生成")).
+			FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicDisabled()).
+			Description(a.text("Use recent operation types and safe relative file paths on this Mac.", "最近の操作の種類と安全な相対パスをこの Mac で使います。")).
+			OnClick(a.requestTopic)
+		if status := a.topicStatus(); status != "" {
+			ui.Text(c, status).MinWidth(0).FontSize(t.Rem(.78)).Role(ui.RoleStatus)
+		}
+	})
+}
+
 func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, heading string) {
 	t := c.Theme()
+	topicAvailable := a.topicResult != nil && a.topicResult.Availability == topic.AvailabilityAvailable
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		if locationLabel == "" {
 			ui.Text(c, heading).Grow(1).MinWidth(0).FontSize(t.Rem(.73)).Role(ui.RoleStatus)
@@ -24,7 +39,9 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 				providerMark(c, "codex", 19)
 			})
 			ui.Text(c, heading).Grow(1).MinWidth(0).SingleLine().Label(locationLabel).Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
-			ui.Text(c, a.text("Theme not obtained", "テーマ未取得")).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+			if !topicAvailable {
+				ui.Text(c, a.text("Theme not obtained", "テーマ未取得")).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+			}
 		}
 		actionButton(c.Key(currentContextHelpKey), "info", a.text("About these records", "この記録について"), false).
 			Shrink(0).Role(ui.RoleDisclosure).Expanded(a.current.contextOpen).FocusBind(&a.focusTarget, currentContextHelpKey).
@@ -32,7 +49,11 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 	})
 	if a.current.contextOpen {
 		ui.Column(c.Key("current-context-detail")).FillWidth().Gap(4).Padding(3, 6).Children(func() {
-			ui.Text(c, a.text("Project and theme not obtained", "PJ・テーマ未取得")).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			context := a.text("Project and theme not obtained", "PJ・テーマ未取得")
+			if topicAvailable {
+				context = a.text("Project unverified", "PJ 未確認")
+			}
+			ui.Text(c, context).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			ui.Text(c, a.text("Work boundaries and purpose unknown", "作業の区切り・目的は不明")).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			ui.Text(c, a.text("Login and work outcomes unknown", "ログイン・作業結果は不明")).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 		})

@@ -41,6 +41,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	renderView := flags.String("render-view", "overview", tr("offline view: overview or management", "画像の画面: overview または management"))
 	summaryHelper := flags.String("summary-helper", "", tr("absolute Apple topic helper path; activity demo only", "Apple 作業名ヘルパーの絶対パス（タイムライン試作のみ）"))
 	activityCurrent := flags.Bool("activity-current", false, tr("open current Codex saved tool records in a separate window", "現在のCodexの保存されたツールの記録を別ウィンドウで表示"))
+	activityProject := flags.String("activity-current-project", "", tr("absolute project root for current Codex AI task labels", "現在の Codex の AI 作業名に使うプロジェクトの絶対パス"))
 	activityDemo := flags.Bool("activity-demo", false, tr("open a separate fictional activity preview", "架空のタイムラインを別ウィンドウで表示"))
 	normal := flags.Bool("window", false, tr("open a normal preview window instead of the menu bar panel", "メニューバーのパネルの代わりに通常ウィンドウで開く"))
 	shortcut := flags.String("shortcut", "", tr("global shortcut for the menu bar panel, e.g. CmdOrCtrl+Shift+Space", "メニューバーパネルを開くグローバルショートカット（例 CmdOrCtrl+Shift+Space）"))
@@ -72,13 +73,15 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		}
 		return 0
 	}
-	summaryHelperSet, renderViewSet, binarySet, renderSet, activityDemoSet := false, false, false, false, false
+	summaryHelperSet, renderViewSet, binarySet, renderSet, activityDemoSet, activityProjectSet := false, false, false, false, false, false
 	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "render":
 			renderSet = true
 		case "activity-demo":
 			activityDemoSet = true
+		case "activity-current-project":
+			activityProjectSet = true
 		case "summary-helper":
 			summaryHelperSet = true
 		case "render-view":
@@ -99,8 +102,13 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		fmt.Fprintln(os.Stderr, tr("activity-current cannot use activity-demo, kae-binary, render, render-view or summary-helper", "activity-current と activity-demo・kae-binary・render・render-view・summary-helper は併用できません"))
 		return 2
 	}
+	if activityProjectSet && (activityDemoSet || renderSet || renderViewSet || summaryHelperSet ||
+		*activityProject == "/" || strings.ContainsRune(*activityProject, '\\') || !cleanCurrentPath(*activityProject)) {
+		fmt.Fprintln(os.Stderr, tr("activity-current-project requires an absolute clean project path and a current-Codex window; run with --help", "activity-current-project には正規化されたプロジェクトの絶対パスと現在の Codex の画面が必要です。--help で確認してください"))
+		return 2
+	}
 	if *activityCurrent {
-		return runCurrentActivityPreview(japanese, *width, *height, tr)
+		return runCurrentActivityPreview(japanese, *width, *height, *activityProject, tr)
 	}
 	if summaryHelperSet && (*summaryHelper == "" || !*activityDemo || !filepath.IsAbs(*summaryHelper) || filepath.Clean(*summaryHelper) != *summaryHelper || strings.IndexFunc(*summaryHelper, unicode.IsControl) >= 0) {
 		fmt.Fprintln(os.Stderr, tr("summary-helper requires an absolute clean path and activity-demo; run with --help", "summary-helper には正規化された絶対パスと activity-demo が必要です。--help で確認してください"))
@@ -166,7 +174,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	}
 	defer a.Close()
 	mygo.App.WhenReady(func() {
-		s := startDesktop(a, *normal, tr)
+		s := startDesktop(a, *normal, *activityProject, tr)
 		s.configureCallerActivity(a, callerActivity)
 		s.registerShortcut(a, *shortcut, tr)
 		a.StartOverview()

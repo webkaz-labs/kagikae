@@ -1,0 +1,175 @@
+package overview
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
+)
+
+func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
+	a := NewCurrentActivityPreview(false)
+	defer a.Close()
+	published := make(chan func(), 10)
+	a.Publish = func(fn func()) { published <- fn }
+	apply := func() {
+		t.Helper()
+		select {
+		case fn := <-published:
+			fn()
+		case <-time.After(time.Second):
+			t.Fatal("callback did not arrive")
+		}
+	}
+	calls := make(chan topic.Input, 10)
+	replies := make(chan topic.Result, 1)
+	a.ConfigureTopic(func(ctx context.Context, input topic.Input) topic.Result {
+		calls <- input
+		select {
+		case result := <-replies:
+			return result
+		case <-ctx.Done():
+			return topic.Result{Availability: topic.AvailabilityAvailable, Topic: "Cancelled topic"}
+		}
+	})
+	assertNoCalls := func() {
+		t.Helper()
+		select {
+		case <-calls:
+			t.Fatal("helper ran without an eligible generation action")
+		default:
+		}
+	}
+	expectInput := func(label string) {
+		t.Helper()
+		select {
+		case input := <-calls:
+			data, err := topic.Encode(input)
+			want := `{"schema_version":1,"events":[{"id":"action-1","kind":"read","label":"` + label + `"}]}`
+			if err != nil || string(data) != want {
+				t.Fatalf("helper input differs from approved fields: %q %v", data, err)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("explicit action did not request a topic")
+		}
+	}
+	readInputs := make(chan string, 1)
+	read := func(ctx context.Context) currentactivity.Result {
+		select {
+		case label := <-readInputs:
+			return currentactivity.Result{
+				Batch: activity.Batch{Availability: activity.Partial, ObservedAt: testNow, Events: []activity.Event{
+					{ID: "record-1", Kind: activity.ToolRequest, Label: "read", ObservedAt: testNow},
+					{ID: "record-2", Kind: activity.ToolResponse, Label: "read", ObservedAt: testNow},
+				}},
+				WorkingDirectory: "/code/side-project",
+				TopicInput: topic.Input{SchemaVersion: topic.SchemaVersion, Events: []topic.Event{
+					{ID: "action-1", Kind: "read", Label: label},
+				}},
+			}
+		case <-ctx.Done():
+			return currentactivity.Result{}
+		}
+	}
+	tt := ui.NewTester(a.View, 360, 500)
+	a.StartCurrent(read, nil)
+	a.requestTopic()
+	assertNoCalls()
+	readInputs <- "internal/overview/session_detail.go"
+	apply()
+	assertNoCalls()
+	tt.Frame()
+	if !tt.HasText("Theme not obtained") {
+		t.Fatal("initial uncertainty missing")
+	}
+	if err := tt.Click("Generate AI task label"); err != nil {
+		t.Fatal(err)
+	}
+	expectInput("internal/overview/session_detail.go")
+	a.requestTopic()
+	assertNoCalls()
+	replies <- topic.Result{Availability: topic.AvailabilityUnavailable, Reason: topic.ReasonModelUnavailable}
+	apply()
+	tt.Frame()
+	if !tt.HasText("AI task label unavailable") {
+		t.Fatal("unavailable label missing")
+	}
+	a.requestTopic()
+	expectInput("internal/overview/session_detail.go")
+	replies <- topic.Result{Availability: topic.AvailabilityAvailable, Topic: "All work completed"}
+	apply()
+	tt.Frame()
+	if !tt.HasText("AI task label: All work completed") || a.projections[0].Availability != activity.Partial {
+		t.Fatal("model output swallowed or altered observed state")
+	}
+	a.RefreshCurrent()
+	a.requestTopic()
+	assertNoCalls()
+	if a.topicResult != nil || len(a.current.topicInput.Events) != 0 || len(a.projections[0].Rows) != 3 {
+		t.Fatal("refresh did not clear topic data while preserving previous records")
+	}
+	readInputs <- "README.md"
+	apply()
+	a.requestTopic()
+	expectInput("README.md")
+	oldTopic := a.topicPending
+	a.RefreshCurrent()
+	apply() // cancellation callback must not publish
+	if a.topicResult != nil || a.topicLoading || len(a.current.topicInput.Events) != 0 {
+		t.Fatal("refresh let a cancelled result or old descriptors through")
+	}
+	readInputs <- "docs/DESIGN.md"
+	apply()
+	a.requestTopic()
+	expectInput("docs/DESIGN.md")
+	replies <- topic.Result{Availability: topic.AvailabilityAvailable, Topic: "Queued topic"}
+	select {
+	case <-a.topicDone:
+	case <-time.After(time.Second):
+		t.Fatal("topic process did not finish")
+	}
+	queuedTopic := a.topicPending
+	a.Close()
+	apply() // no GUI servicing was needed to dispose the view
+	for _, pending := range []*pendingTopic{oldTopic, queuedTopic} {
+		pending.Lock()
+		retained := pending.result != nil
+		pending.Unlock()
+		if retained {
+			t.Fatal("a deferred callback retained a dismissed topic result")
+		}
+	}
+	if len(a.current.topicInput.Events)+len(a.current.mailboxTopicInput.Events) != 0 || a.topicResult != nil || len(a.projections) != 0 {
+		t.Fatal("dismissed view retained topic or record data")
+	}
+}
+
+func TestUnconfiguredCurrentTopicDoesNotRetainDescriptors(t *testing.T) {
+	a := NewCurrentActivityPreview(true)
+	defer a.Close()
+	fn := make(chan func(), 1)
+	a.Publish = func(update func()) { fn <- update }
+	a.StartCurrent(func(context.Context) currentactivity.Result {
+		return currentactivity.Result{
+			Batch:      activity.Batch{Availability: activity.Partial, ObservedAt: testNow},
+			TopicInput: topic.Input{Events: []topic.Event{{Label: "private path"}}},
+		}
+	}, nil)
+	select {
+	case publish := <-fn:
+		publish()
+	case <-time.After(time.Second):
+		t.Fatal("record projection did not publish")
+	}
+	if len(a.current.topicInput.Events) != 0 {
+		t.Fatal("the unconfigured route retained topic data")
+	}
+	if tt := ui.NewTester(a.View, 360, 500); tt.HasText("AI 作業名を生成") {
+		t.Fatal("unconfigured route exposed topic action")
+	}
+}

@@ -267,14 +267,14 @@ func (s *Source) readHeader(ctx context.Context) ([32]byte, int64, string, strin
 	return sha256.Sum256(data[:end+1]), int64(end + 1), workingDirectory, ""
 }
 
-func (s *Source) read(ctx context.Context, now time.Time) ([]activity.Event, string, string) {
+func (s *Source) read(ctx context.Context, now time.Time, descriptors *topicRecords) ([]activity.Event, string, string) {
 	if s.index == nil {
-		return s.readRollout(ctx, now, nil)
+		return s.readRollout(ctx, now, nil, descriptors)
 	}
-	return s.readIndexed(ctx, now)
+	return s.readIndexed(ctx, now, descriptors)
 }
 
-func (s *Source) readRollout(ctx context.Context, now time.Time, sample *indexAcquisition) ([]activity.Event, string, string) {
+func (s *Source) readRollout(ctx context.Context, now time.Time, sample *indexAcquisition, descriptors *topicRecords) ([]activity.Event, string, string) {
 	if sample != nil {
 		if reason := s.selectIndexedRollout(ctx, sample); reason != "" {
 			return nil, "", reason
@@ -334,7 +334,11 @@ func (s *Source) readRollout(ctx context.Context, now time.Time, sample *indexAc
 			}
 		}
 	}
-	events, reason := projectRecords(ctx, data, start, now)
+	projectRoot := ""
+	if descriptors != nil && s.topicProject == workingDirectory {
+		projectRoot = s.topicProject
+	}
+	events, reason := projectRecords(ctx, data, start, now, projectRoot, descriptors)
 	if reason != "" {
 		return nil, "", reason
 	}

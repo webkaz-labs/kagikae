@@ -21,9 +21,10 @@ var (
 )
 
 type StdinRequest struct {
-	Binary string
-	Args   []string
-	Input  []byte
+	Binary        string
+	Args          []string
+	Input         []byte
+	IsolateCaller bool
 }
 type StdinRun func(context.Context, StdinRequest) (ReadResult, error)
 
@@ -38,7 +39,11 @@ func StdinCommand(ctx context.Context, request StdinRequest) (ReadResult, error)
 		return invalid, ErrStdin
 	}
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
-	cmd.Env = withoutQuotaHandoff(cmd.Environ())
+	if request.IsolateCaller {
+		cmd.Env, cmd.Dir = []string{}, "/"
+	} else {
+		cmd.Env = withoutQuotaHandoff(cmd.Environ())
+	}
 	cmd.Stdin = bytes.NewReader(request.Input)
 	cmd.WaitDelay = 100 * time.Millisecond
 	out := boundedOutput{limit: MaxStdinOutput}

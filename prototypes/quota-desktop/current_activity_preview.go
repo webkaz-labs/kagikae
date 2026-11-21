@@ -71,14 +71,14 @@ func newCurrentCallerSource(config currentactivity.Config) *currentactivity.Sour
 	return currentactivity.New(config)
 }
 
-func runCurrentActivityPreview(japanese bool, width, height int, tr func(string, string) string) int {
+func runCurrentActivityPreview(japanese bool, width, height int, projectRoot string, tr func(string, string) string) int {
 	var lifetime *currentActivityWindow
 	defer func() {
 		if lifetime != nil {
 			lifetime.close()
 		}
 	}()
-	mygo.App.WhenReady(func() { lifetime = newCurrentActivityWindow(japanese, width, height, tr, nil) })
+	mygo.App.WhenReady(func() { lifetime = newCurrentActivityWindow(japanese, width, height, projectRoot, tr, nil) })
 	if err := runNativeApp(tr("en", "ja")); err != nil {
 		fmt.Fprintln(os.Stderr, tr("current activity preview could not start", "現在の操作の記録を起動できませんでした"))
 		return 1
@@ -147,9 +147,13 @@ func (w *currentActivityWindow) dispose(beforeDestroy func()) {
 	}
 }
 
-func newCurrentActivityWindow(japanese bool, width, height int, tr func(string, string) string, back func()) *currentActivityWindow {
+func newCurrentActivityWindow(japanese bool, width, height int, projectRoot string, tr func(string, string) string, back func()) *currentActivityWindow {
 	preview := overview.NewCurrentActivityPreview(japanese)
 	w := &currentActivityWindow{preview: preview}
+	executor := activityTopicExecutor("")
+	if executor.HelperPath != "" {
+		preview.ConfigureTopic(executor.Summarize)
+	}
 	w.window = mygo.NewWindow(mygo.WindowOptions{Title: tr("Current Codex · operation records", "現在のCodex・操作の記録"), Width: width, Height: height, UseContentSize: true, MinWidth: 360, MinHeight: 400, Content: ui.View(preview.View)})
 	preview.Publish = func(fn func()) {
 		mygo.RunOnMain(func() {
@@ -168,6 +172,7 @@ func newCurrentActivityWindow(japanese bool, width, height int, tr func(string, 
 		}
 	})
 	w.window.OnHide(w.close)
+	w.window.OnMinimize(w.close)
 	w.window.OnClosed(w.close)
 	if runtime.GOOS == "darwin" {
 		// Native application Hide bypasses MyGo Window.OnHide.
@@ -181,6 +186,9 @@ func newCurrentActivityWindow(japanese bool, width, height int, tr func(string, 
 	// Caller capture and source IO follow native window setup.
 	config := resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
 	source := newCurrentCallerSource(config)
+	if executor.HelperPath != "" {
+		source.EnableTopicProjection(projectRoot)
+	}
 	// The owner also closes a source whose queued StartCurrent never runs.
 	w.closeSource = sync.OnceFunc(source.Close)
 	if w.closed {

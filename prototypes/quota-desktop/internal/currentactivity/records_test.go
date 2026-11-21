@@ -35,7 +35,7 @@ func TestToolCategoriesAreExactAndNeutral(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			name, _ := json.Marshal(tc.name)
 			raw := fmt.Sprintf("{\"type\":\"response_item\",\"timestamp\":\"2026-11-17T01:02:03Z\",\"payload\":{\"type\":\"function_call\",\"name\":%s,\"call_id\":\"main\",\"arguments\":\"SENTINEL_COMMAND\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call_output\",\"call_id\":\"main\",\"output\":\"SENTINEL_OUTPUT exit 0 tests passed\"}}\n", name)
-			events, reason := projectRecords(context.Background(), []byte(raw), 80, time.Now())
+			events, reason := projectRecords(context.Background(), []byte(raw), 80, time.Now(), "", nil)
 			if reason != "" || len(events) != 3 || events[0].Kind != activity.ToolRequest || events[1].Kind != activity.ToolResponse || events[0].Label != tc.category || events[1].Label != tc.category || events[0].OccurredAt == nil || events[1].OccurredAt != nil {
 				t.Fatalf("unexpected projection: %#v %s", events, reason)
 			}
@@ -64,7 +64,7 @@ func TestLatestBoundAndUnsupportedRecords(t *testing.T) {
 	input.WriteString(`{"type":"event_msg","payload":{"type":"exec_command_end","exit_code":0}}` + "\n")
 	input.WriteString(strings.Repeat("x", maxRecord+1) + "\n")
 	input.WriteString(`{"type":"response_item"`)
-	events, reason := projectRecords(context.Background(), []byte(input.String()), 0, time.Now())
+	events, reason := projectRecords(context.Background(), []byte(input.String()), 0, time.Now(), "", nil)
 	if reason != "" || len(events) > activity.MaxEvents || len(events) < 490 || events[len(events)-1].Kind != activity.Gap || events[len(events)-2].Kind != activity.ToolResponse || events[len(events)-2].Label != "other" {
 		t.Fatalf("limit/coverage broken: %d %s", len(events), reason)
 	}
@@ -73,7 +73,7 @@ func TestLatestBoundAndUnsupportedRecords(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, reason := projectRecords(ctx, []byte(input.String()), 0, time.Now()); reason != "cancelled" {
+	if _, reason := projectRecords(ctx, []byte(input.String()), 0, time.Now(), "", nil); reason != "cancelled" {
 		t.Fatal("cancellation ignored")
 	}
 }

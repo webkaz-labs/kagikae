@@ -971,6 +971,9 @@ receives bounded descriptors under the
 [saved-event input and lifetime rules](../../docs/SECURITY.md#current-codex-saved-event-trial).
 Use explicit file targets from recognized tool requests. Missing targets leave
 the category available. Keep the generated label distinct from observed records.
+When a saved-record read succeeds with no eligible operation requests, show a
+short explanation in the action's place. If refresh removes the focused action,
+move focus to the record information control.
 Short saved-record timestamps use the device's local clock and include the date
 when it differs from the observation date. Full record details include explicit
 time-zone offsets.

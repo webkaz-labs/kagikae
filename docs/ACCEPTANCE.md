@@ -248,6 +248,36 @@ not reach the restart branch.
 [Codex 0.169.0 listener](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/app-server-transport/src/transport/unix_socket.rs#L93-L115)
 · [Host-local directory](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/uds/src/daemon_directory.rs#L10-L23)
 
+### Global isolated switch read by a new Codex client (2026-11-22)
+
+A fixture using the `733cacc` CLI applied `kae use -i --json codex main` with
+fabricated API-key accounts and file storage. On mise 2026.11.3, `mise env --json`
+resolved `CODEX_HOME` from the generated global fragment. A newly started Codex 0.169.0
+reported the target's masked key suffix under that environment. Temporarily
+holding the fragment restored the original shared read. The shared credential's
+contents, inode, mode and modification time matched their pre-switch values.
+The macOS sandbox denied access to the real home and a test network connection.
+This checks local credential selection by a new client. Provider authentication,
+continued sessions, managed restart and physical keyboard remain open.
+
+### Automatic quota credential source feasibility (2026-11-22)
+
+An offline Codex adapter overlay on `733cacc` built requests using fictional
+JWTs. It required the saved and candidate login to agree on the user and
+workspace in both the ID and access token, then checked that the existing GET
+builder used the candidate bearer and the matching workspace header. An aged
+capture with a matching current bearer passed. A different bearer user in the
+same workspace, incomplete claims and mixed identities failed. The fixture
+compared claims from known inputs. Store selection, real rotation and HTTP
+responses remain open.
+
+The same candidate's built CLI ingested fictional Claude statusline callbacks.
+Changing the supplied owner, workspace and observation-time canaries while
+keeping normalized windows equal left the stored record untouched. After a newer
+different reading, replaying an older callback replaced the windows with a new
+filesystem timestamp. This demonstrates why the file time cannot identify an
+ordered, account-attributable series.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

@@ -142,7 +142,9 @@ show target, scope, effects and applicable restart choices before execution.
 The [synthetic AppKit and CLI trial](ACCEPTANCE.md#global-isolated-switch-with-synthetic-accounts-2026-11-21)
 covers isolated preview, Apply, watch readback and manual readback with
 collection stopped, including hiding and reopening the native flyout during
-the synthetic switch flow. Physical input and real-client acceptance remain separate.
+the synthetic switch flow. The [isolated Codex client check](ACCEPTANCE.md#global-isolated-switch-read-by-a-new-codex-client-2026-11-22)
+covers local credential selection in the mise-resolved environment with fabricated
+accounts. Physical keyboard, live authentication and managed restart remain separate.
 The [single-tool re-bind preview](CLI.md#kae-pin---dry-run---json-tool-account)
 provides the machine-readable plan for a directory binding change. The Native
 Project view uses the [guarded result](CLI.md#kae-pin---json---expect-plan-digest-tool-account).
@@ -188,6 +190,13 @@ the account `state`, so it preserves `credential_changed` precedence, and is
 not a claim that the saved credential's offline expiry metadata changed.
 This requirement does not settle whether one live store can serve inactive
 accounts; account-specific source coverage is part of the design work.
+
+The [credential-source feasibility check](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+exercises strict user and workspace matching on the actual bearer in fictional
+Codex requests. Verify authorized store selection and real rotation before using
+that path for forecasting. Claude statusline file time cannot establish the time
+or account of a provider observation. A rotated Claude credential still needs an
+identity source bound to that credential.
 
 Claude's organization analytics report historical usage and cost. An account
 can refill its five-hour or weekly allowance through a courtesy reset while
@@ -390,8 +399,7 @@ supports testing a narrower topic-only model role with deterministic status.
 The [current-caller work-name check](ACCEPTANCE.md#native-activity-preview-and-current-session-preflight)
 records an instrumented signed standalone run with a fictional source. Verify generation
 on a real current caller with supported requests and on the resident route.
-Explain unavailable generation when the bounded reading contains no supported
-requests. Evaluate meaningful work units and project/theme presentation before
+Evaluate meaningful work units and project/theme presentation before
 extending to other sources. Keep source and model-input selection within their
 recorded decisions. Compare native material independently:
 the isolated Glass trial preserves list geometry, but transparent-text contrast,

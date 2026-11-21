@@ -48,7 +48,7 @@ func managedParentThreadID(row sessionRow, rows map[string]sessionRow) string {
 }
 
 func (a *App) openRelatedManagedSession(source sessionIdentity, destination string, report *sessionReport, generation uint64) {
-	if report == nil || report != a.sessions || generation != a.sessionGeneration || a.sessionLoading ||
+	if report == nil || report != a.sessions || generation != a.sessionGeneration || a.sessionLoading || a.mutationRunning() || a.collectionBusy ||
 		a.sessionSource != sessionSourceManaged || a.sessionDetail != source ||
 		a.managedSessionsStale(report) {
 		return
@@ -57,10 +57,19 @@ func (a *App) openRelatedManagedSession(source sessionIdentity, destination stri
 		return
 	}
 	parent, children := report.managedSessionLinks(source.threadID)
-	if destination != "" && (parent == destination || slices.ContainsFunc(children, func(row sessionRow) bool { return row.ThreadID == destination })) {
+	switch {
+	case destination == "":
+		return
+	case parent == destination:
+		a.showSessionDetail(sessionIdentity{threadID: destination}, true)
+		a.sessionChildrenOpen = true
+		a.managementFocusTarget = sessionChildKey(source.threadID)
+	case slices.ContainsFunc(children, func(row sessionRow) bool { return row.ThreadID == destination }):
 		a.showSessionDetail(sessionIdentity{threadID: destination}, true)
 	}
 }
+
+func sessionChildKey(threadID string) string { return "session-child:" + threadID }
 
 func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 	report, generation := a.sessions, a.sessionGeneration
@@ -76,7 +85,7 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 	disabled := a.sessionRelationshipDisabled(row)
 	for _, child := range children {
 		observation := managedSession(child, report.ObservedAt, row.stale)
-		key := "session-child:" + child.ThreadID
+		key := sessionChildKey(child.ThreadID)
 		label := fmt.Sprintf(a.text("sessionChild"), child.ThreadID)
 		description := a.sessionStatusLabel(observation) + " · " + a.sessionObservationLabel(observation.observed, time.RFC3339Nano)
 		if observation.stale {

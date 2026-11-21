@@ -739,16 +739,18 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	if !view.HasText(a.text("sessionStatus:system_error")) {
 		t.Fatal("nested child did not preserve its own observed status")
 	}
-	for _, parent := range []string{"thread-alt", "thread-main"} {
+	for _, edge := range []struct{ parent, child string }{
+		{"thread-alt", "thread-grandchild"}, {"thread-main", "thread-alt"},
+	} {
 		if err := view.Click(a.text("sessionParent")); err != nil {
 			t.Fatal(err)
 		}
-		if !view.HasText(a.text("threadID") + ": " + parent) {
+		if !view.HasText(a.text("threadID") + ": " + edge.parent) {
 			t.Fatal("parent was not reachable from the selected child")
 		}
-	}
-	if err := view.Click(section); err != nil {
-		t.Fatal(err)
+		if !view.Focused("Open subagent " + edge.child) {
+			t.Fatal("returning to a parent did not restore its child action", view.Texts())
+		}
 	}
 	report, generation := a.sessions, a.sessionGeneration
 	now = observed.Add(sessionWaitFreshness)
@@ -788,6 +790,22 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	}
 	if !view.Focused("side-project / thread-main") || reads != 1 {
 		t.Fatal("returning from a child did not reveal the waiting row")
+	}
+
+	// The originating child can be below the viewport in a dense parent detail.
+	var siblings []sessionRow
+	for i := range 8 {
+		siblings = append(siblings, sessionRow{ThreadID: fmt.Sprintf("thread-sibling-%d", i), ParentThreadID: root.threadID, Status: "idle"})
+	}
+	a.sessions.Sessions = append(siblings, a.sessions.Sessions...)
+	a.openSessionDetail(sessionIdentity{threadID: "thread-alt"})
+	narrow := ui.NewTester(a.ManagementView, 360, 500)
+	if err := narrow.Click(a.text("sessionParent")); err != nil {
+		t.Fatal(err)
+	}
+	action, found := narrow.AccessByRole(ui.RoleButton, child)
+	if !found || !action.Focused || action.Offscreen {
+		t.Fatalf("returning to a long child list hid the focused child: %+v", action)
 	}
 }
 

@@ -1100,6 +1100,24 @@ anchored-tray optics, light/dark material tuning, accessibility settings and
 compositor/energy cost remain unverified. All comparison windows were normally
 closed; the running real-data prototype retains its existing opaque appearance.
 
+### Optional Codex Luna transport preflight (2026-11-22)
+
+Codex CLI 0.171.0 ran its stdio app-server with empty temporary user and
+project directories and a fictional API key. In the auth-only trial,
+`account/read` with `refreshToken: false` reported `apiKey` and the process sent
+no request to the model endpoint. A separate transport control explicitly
+allowed fictional input to a loopback HTTP fixture. The ephemeral thread
+reported no instruction sources. With shell tools, hooks, apps, plugins and
+web search disabled, the one request specified `gpt-6-luna`, an empty tools
+array, JSON Schema output and `store: false`. The app-server returned the
+fixture's work name and a completed turn. No ChatGPT subscription inference
+or real session input was used in either trial.
+
+The JSON-RPC guard fixture stopped before sending the summary for unsigned and
+non-ChatGPT accounts, unavailable or hidden models, a non-ephemeral thread or
+a resolved model mismatch. This checks the proposed guard on fixture replies.
+Availability and confinement using the operator's signed-in Codex remain open.
+
 ### Native activity preview and current-session preflight
 
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional

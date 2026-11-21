@@ -649,7 +649,9 @@ has a signed-window check for an independently bound live Herdr parent. Source
 discovery, standalone live coverage and subagent display remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 For the optional Codex model, verify CLI availability with fictional input and
-define the outbound input scope before enabling use with session data.
+define the outbound input scope before enabling use with session data. The
+[transport preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
+covers the app-server protocol with a loopback provider fixture.
 
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command with a timeout and checks PID liveness and process start

@@ -572,6 +572,13 @@ line exposed a change to that line. When the rewrite preserved that line and
 changed earlier bytes, the bounded observations still matched the append, even
 through an open file descriptor.
 
+A follow-up filesystem-only comparison hashed the whole prior prefix. It
+detected a middle rewrite outside both bounded comparison regions. A
+truncate-and-regrow that restored the exact prior bytes passed even the full
+prefix comparison through the original descriptor. The fixture compared
+local file contents and identity. Writer lifecycle and account attribution
+remain open.
+
 For a follow-up resume trial, the isolation control reached both fixture
 endpoints, refused unlisted TCP and Unix sockets and bound the fixture Unix
 socket. The Codex process exited with an operation-permission error before its
@@ -1132,6 +1139,15 @@ session before invoking that callback. The new result, session location and
 idle status remained visible.
 The fixtures cover cancellation after a read returns and disposal before UI
 publication. Interrupting an outstanding OS read and live integration remain open.
+
+The isolated macOS [pilot](ROADMAP.md#approval--one-session-claude-saved-activity-pilot-2026-11-21)
+exercised its launch and dismissal paths with a fictional parent transcript.
+The window started with zero read attempts. Invoking its open handler loaded
+the reduced operation, time and result rows. Back, application Hide,
+minimize, close and Quit cleared them. Dismissal before publication rejected
+the result, and a second open attempt kept the view cleared. These checks
+invoked the window's open handler from the fixture. Physical input and live
+transcript acceptance remain open.
 
 ### Claude standalone session and subagent trial (2026-11-18)
 

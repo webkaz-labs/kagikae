@@ -141,9 +141,12 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 		})
 	}
 	tt := ui.NewTester(a.View, 360, 420)
-	const clock, jump, event = "上限の見通し", "次の上限目安 ~18m · 7d", "claude / main · 7d"
+	const clock, jump, event = "上限の見通し", "次の上限目安 ~18m · 7d · claude / main", "claude / main · 7d"
 	if err := tt.Click(clock); err != nil {
 		t.Fatal(err)
+	}
+	if !tt.HasText("claude / main") {
+		t.Fatal("shortcut must show its account before the estimate row is scrolled into view")
 	}
 	if node, found := tt.AccessByRole(ui.RoleButton, event); found && !node.Offscreen {
 		t.Fatal("fixture must put the estimated window below the visible reset rows")
@@ -166,8 +169,8 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	tt.Frame()
 	now = now.Add(time.Minute)
 	tt.Frame()
-	const nextJump = "次の上限目安 ~58m · 5h"
-	if !tt.Focused(clock) || !tt.HasText(nextJump) {
+	const nextJump = "次の上限目安 ~58m · 5h · claude / main"
+	if _, present := tt.AccessByRole(ui.RoleButton, nextJump); !tt.Focused(clock) || !present {
 		t.Fatal("an elapsed estimate did not return focus and reveal the next window")
 	}
 	a.focusTarget = "forecast-next"
@@ -177,7 +180,7 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	}
 	a.chooseFilter("codex")
 	tt.Frame()
-	if !tt.Focused(clock) || tt.HasText(nextJump) {
+	if _, present := tt.AccessByRole(ui.RoleButton, nextJump); !tt.Focused(clock) || present {
 		t.Fatal("shortcut for an out-of-scope estimate remained visible or retained focus")
 	}
 }
@@ -664,6 +667,11 @@ func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	const weeklyEvent = "claude / main · 7d"
+	heading, hasHeading := tt.AccessByRole(ui.RoleHeading, a.text("forecastOverview"))
+	shortcut, hasShortcut := tt.AccessByRole(ui.RoleButton, "次の上限目安 ~3h · 7d · claude / main")
+	if !hasHeading || !hasShortcut || shortcut.Bounds.Y < heading.Bounds.Y+heading.Bounds.H {
+		t.Fatalf("at large text size, the shortcut must move below the heading: heading=%+v shortcut=%+v", heading, shortcut)
+	}
 	if err := tt.Click(weeklyEvent); err != nil {
 		t.Fatal(err)
 	}

@@ -141,7 +141,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 	}
 	ui.Column(c.Key("forecast-panel")).FillWidth().Grow(1).Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-			ui.Text(c, a.text("forecastOverview")).Grow(1).Role(ui.RoleHeading).Level(2).Bold().FontSize(t.Rem(.88))
+			ui.Text(c, a.text("forecastOverview")).Grow(1).MinWidth(t.Rem(6)).Role(ui.RoleHeading).Level(2).Bold().FontSize(t.Rem(.88))
 			if earliest > 0 {
 				a.forecastNextAction(c.Key(forecastNextKey), events[earliest])
 			}
@@ -210,16 +210,19 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {
 	t := c.Theme()
 	window := windowName(event.window)
-	label := a.text("forecastNext") + " " + forecastETALabel(event.eta) + " · " + window
-	hint := strings.Replace(event.account, "/", " / ", 1) + " · " + a.text("forecastJumpToEstimate")
-	ui.ButtonBase(c).Radius(t.Radius).Padding(t.Space(1)).Background(t.SurfaceHover).
-		Label(label).Description(hint+" · "+a.text("conditionalPace")).Tooltip(hint).
+	value := a.text("forecastNext") + " " + forecastETALabel(event.eta) + " · " + window
+	account := strings.Replace(event.account, "/", " / ", 1)
+	label := value + " · " + account
+	hint := a.text("forecastJumpToEstimate") + " · " + a.text("conditionalPace")
+	ui.ButtonBase(c).MaxWidthPercent(100).MinWidth(0).Radius(t.Radius).Padding(t.Space(1)).Background(t.SurfaceHover).
+		Label(label).Description(hint).Tooltip(label).
 		FocusBind(&a.focusTarget, forecastNextKey).OnClick(func() {
 		a.forecastRevealKey = event.key
 	}).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-			ui.Text(c, label).FontSize(t.Rem(.8)).Bold().TextColor(t.Text)
-			ui.Icon(c, actionIcons["back"]).Size(14, 14).Rotate(-90).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Text(c, value).Shrink(0).FontSize(t.Rem(.8)).Bold().TextColor(t.Text).AccessHidden(true)
+			ui.Text(c, account).MinWidth(0).SingleLine().FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Icon(c, actionIcons["back"]).Size(14, 14).Shrink(0).Rotate(-90).TextColor(t.TextMuted).AccessHidden(true)
 		})
 	})
 }

@@ -95,9 +95,9 @@ type quotaPercentages struct {
 	} `json:"windows"`
 }
 
-func validSharedClaudeQuota(u *Reading, fields *quotaPercentages, observedAt time.Time) bool {
+func validSharedClaudeQuota(u *Reading, fields *quotaPercentages) bool {
 	if u == nil || fields == nil || u.Source != "local" || !u.hasLocalQuotaProvenance() ||
-		u.ObservedAt.IsZero() || u.ObservedAt.After(observedAt) ||
+		u.ObservedAt.IsZero() ||
 		!u.recordedAt().IsZero() || len(u.Windows) == 0 || len(u.Windows) > 2 ||
 		len(fields.Windows) != len(u.Windows) {
 		return false
@@ -141,9 +141,14 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 	if json.Unmarshal(raw, &required) != nil {
 		return quotaSnapshot{}, errRead
 	}
-	if u := v.SharedClaudeUsage; u != nil &&
-		(v.Phase == "" || !validSharedClaudeQuota(u, required.SharedClaudeUsage, v.ObservedAt)) {
-		return quotaSnapshot{}, errRead
+	if u := v.SharedClaudeUsage; u != nil {
+		if v.Phase == "" || !validSharedClaudeQuota(u, required.SharedClaudeUsage) {
+			return quotaSnapshot{}, errRead
+		}
+		// The watch can finish after a backward wall-clock adjustment.
+		if u.ObservedAt.After(v.ObservedAt) {
+			v.SharedClaudeUsage = nil
+		}
 	}
 	for i, account := range required.Accounts {
 		decoded := v.Accounts[i]

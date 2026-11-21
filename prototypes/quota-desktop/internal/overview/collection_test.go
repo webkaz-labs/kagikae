@@ -72,6 +72,13 @@ func TestSharedClaudeQuotaInWatchAndSavedInventory(t *testing.T) {
 			}
 		})
 	}
+	account := fmt.Sprintf(quotaRecordAccount, "claude", "unavailable", "local", "2026-11-17T00:00:00Z", `{"delivery":"local_file","time_basis":"unknown"}`)
+	rolledBack := strings.Replace(string(quotaRecordSnapshot(account)), `"accounts":`, `"shared_claude_usage":`+shared+`,"accounts":`, 1)
+	rolledBack = strings.Replace(rolledBack, "2026-11-17T00:00:01Z", "2026-11-16T23:59:59Z", 1)
+	snapshot, err := decodeQuota([]byte(rolledBack))
+	if err != nil || snapshot.SharedClaudeUsage != nil || len(snapshot.Accounts) != 1 || snapshot.Accounts[0].Usage == nil {
+		t.Fatalf("future shared reading prevented an account update: %+v, %v", snapshot, err)
+	}
 }
 
 const quotaRecordAccount = `{"tool":%q,"account":"main","state":%q,"forecasts":[],

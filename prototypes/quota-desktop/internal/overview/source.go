@@ -85,7 +85,7 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 		var reading Reading
 		var fields quotaPercentages
 		if strictJSON(report.Shared, &reading) && json.Unmarshal(report.Shared, &fields) == nil &&
-			validSharedClaudeQuota(&reading, &fields, now) {
+			validSharedClaudeQuota(&reading, &fields) && !reading.ObservedAt.After(now) {
 			result.sharedClaudeUsage = &reading
 		}
 	}

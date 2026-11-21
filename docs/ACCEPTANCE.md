@@ -268,8 +268,7 @@ workspace in both the ID and access token, then checked that the existing GET
 builder used the candidate bearer and the matching workspace header. An aged
 capture with a matching current bearer passed. A different bearer user in the
 same workspace, incomplete claims and mixed identities failed. The fixture
-compared claims from known inputs. Store selection, real rotation and HTTP
-responses remain open.
+compared claims from known inputs.
 
 A disposable collector candidate on `e2fd6b4` used a fictional credential reader
 and mock HTTP transport. An expired capture produced a numeric forecast from
@@ -283,6 +282,16 @@ remained unchanged. The stream, cache and history excluded credential canaries.
 Its final adapter fixture also rejected duplicate and case-colliding fields in
 credential and JWT documents. The corrected adapter passed the same mocked
 collector run.
+
+On `70612d2`, the opt-in command path used a disposable managed Codex home and a
+fake HTTP transport. With persistent selection and a fresh runtime directory,
+the first tick created the empty state lock and sent one mock request. The
+ordinary watch and candidates in a shared or keyring store, with a
+redirected capture reference, or with a different user sent none. An exclusive
+state writer prevented the live-file read. The fake transport could acquire the
+writer lock, confirming release before dispatch. A real metadata-only preflight
+found no selected managed Codex isolated account. Live rotation and provider
+responses remain open.
 
 The CLI built from `733cacc` ingested fictional Claude statusline callbacks.
 Changing the supplied owner, workspace and observation-time canaries while

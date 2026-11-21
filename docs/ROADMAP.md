@@ -192,12 +192,11 @@ This requirement does not settle whether one live store can serve inactive
 accounts; account-specific source coverage is part of the design work.
 
 The [credential-source feasibility check](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-exercises strict user and workspace matching on the actual bearer in fictional
-Codex requests and the matched path through a disposable collector. Verify the
-authorized store, reject ambiguous credential records, and define when the
-collector's request-free refresh projection can reread that store. Preserve
-separate cache and history handling across scope changes and process restarts.
-Validate real rotation before enabling the path.
+covers strict user and workspace matching and the selected file through the
+explicit Codex watch trial. Scheduled acquisition reads that store. Request-free
+refresh projects retained usage with its original timestamp. Validate real
+rotation and forecast continuity before deciding whether to enable the trial
+by default.
 Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.

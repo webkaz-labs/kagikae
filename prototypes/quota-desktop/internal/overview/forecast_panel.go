@@ -219,9 +219,9 @@ func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {
 		FocusBind(&a.focusTarget, forecastNextKey).OnClick(func() {
 		a.forecastRevealKey = event.key
 	}).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+		ui.Row(c).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 			ui.Text(c, value).Shrink(0).FontSize(t.Rem(.8)).Bold().TextColor(t.Text).AccessHidden(true)
-			ui.Text(c, account).MinWidth(0).SingleLine().FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Text(c, account).MinWidth(t.Rem(5.5)).MaxWidthPercent(100).SingleLine().FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
 			ui.Icon(c, actionIcons["back"]).Size(14, 14).Shrink(0).Rotate(-90).TextColor(t.TextMuted).AccessHidden(true)
 		})
 	})

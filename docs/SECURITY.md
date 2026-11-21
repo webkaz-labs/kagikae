@@ -314,11 +314,27 @@ memory. It changes neither the provider cadence nor persisted quota data.
 Reports carry the original sample timestamps and the current projection time.
 
 The request keeps the existing HTTPS host allowlist (`api.anthropic.com` and
-`chatgpt.com`), two-second client timeout, 1 MiB response read cap, no redirects
-and unexpired captured access-token requirement. It does not refresh a token or
-change a credential. Tokens stay in the Authorization header, with Codex's
-existing account header used for that request. Network errors and response bodies
-are not echoed into watch errors.
+`chatgpt.com`), two-second client timeout, 1 MiB response read cap and no redirects.
+The ordinary watch requires an unexpired captured access token. It does not
+refresh a token or change a credential. Tokens stay in the Authorization header,
+with Codex's existing account header used for that request. Network errors and
+response bodies are not echoed into watch errors.
+
+The [Codex isolated file trial](ROADMAP.md#approval--codex-isolated-file-quota-trial-2026-11-22)
+is an explicit `--codex-live-file` opt-in. After the existing cadence and cache
+checks permit a scheduled GET, a dated expired Codex capture may qualify the
+currently selected managed global-isolated file store. Hold the standard state
+lock in shared mode while checking the owned state, fragment and file-store
+configuration and reading the exact file. Create an empty private runtime lock
+file if it is missing. Skip the attempt if a writer holds the lock. Release
+the lock before the network request. Require
+the captured and candidate ID and access claims from the owned inputs to agree
+on user and workspace. Compare those claims locally without verifying JWT
+signatures. Check the candidate expiry after the read, then construct the
+existing GET from that bearer and workspace header. A baseline, cache-only or
+stdin projection cannot open that credential store. The trial performs no
+credential, selection or config write, login, token refresh or keychain
+fallback. Keep credentials and identities out of persistence, logs and reports.
 
 Only actual endpoint/Authorization/account-header values are retained for
 in-memory request-scope comparison; they are not written. Each successful quota

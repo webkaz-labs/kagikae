@@ -62,7 +62,9 @@ func TestQuotaLocalBaselineBeforeBlockedProvider(t *testing.T) {
 	ticks := make(chan time.Time)
 	close(ticks)
 	done := make(chan int, 1)
-	go func() { done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, ticks, true, nil) }()
+	go func() {
+		done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, ticks, quotaFlags{includeLocalUsage: true}, nil)
+	}()
 	decoder := json.NewDecoder(read)
 	var baseline quotaSnapshot
 	if err := decoder.Decode(&baseline); err != nil {
@@ -601,6 +603,9 @@ func TestOverviewUsageFlagsRejectBeforeIO(t *testing.T) {
 		{"quota", "clear", "--yes", "--local-only"},
 		{"quota", "watch", "--include-local-usage", "--local-only"},
 		{"quota", "history", "--refresh-stdin=false"},
+		{"quota", "history", "--codex-live-file=false"},
+		{"quota", "clear", "--yes", "--codex-live-file"},
+		{"quota", "watch", "--local-only", "--codex-live-file"},
 		{"quota", "watch", "--local-only", "--refresh-stdin"},
 		{"quota", "watch", "--json", "--refresh-stdin"},
 	} {
@@ -617,7 +622,7 @@ func TestOverviewUsageFlagsRejectBeforeIO(t *testing.T) {
 }
 
 func TestOverviewUsageFlagCompletionAndPendingText(t *testing.T) {
-	for _, spec := range [][2]string{{"ls", "--cached-only"}, {"quota", "--include-local-usage"}, {"quota", "--local-only"}, {"quota", "--refresh-stdin"}} {
+	for _, spec := range [][2]string{{"ls", "--cached-only"}, {"quota", "--include-local-usage"}, {"quota", "--local-only"}, {"quota", "--refresh-stdin"}, {"quota", "--codex-live-file"}} {
 		cmd, flag := spec[0], spec[1]
 		if !slices.Contains(flagCompletions(cmd), flag) || slices.Contains(valuedFlagCompletions(cmd), flag) {
 			t.Fatalf("wrong boolean flag spec: %s %s", cmd, flag)

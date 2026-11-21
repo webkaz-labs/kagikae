@@ -74,6 +74,9 @@ func TestRootHelpInJapaneseKeepsSynopsesAndJSONModeStaysEnglish(t *testing.T) {
 		for _, want := range []string{
 			"使い方:\n", "フラグ（構造化出力に対応するコマンド）:\n",
 			"対応ツール: " + strings.Join(constants.Tools, "、") + "\n",
+			"  kae quota watch [--include-local-usage] [--codex-live-file] [--json]\n" +
+				"                                      10分ごとに利用枠を取得し、このペースでの予測を表示\n" +
+				"  kae quota watch --local-only [--json]\n",
 		} {
 			if !strings.Contains(output, want) {
 				t.Errorf("%s: Japanese help lacks %q:\n%s", alias, want, output)

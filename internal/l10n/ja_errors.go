@@ -4,6 +4,8 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"--codex-live-file is only valid for quota watch":                                                   "--codex-live-file は quota watch でのみ指定できます",
+	"--local-only cannot be combined with --codex-live-file":                                            "--local-only と --codex-live-file は同時に指定できません",
 	"--include-local-usage is only valid for quota watch":                                               "--include-local-usage は quota watch でのみ指定できます",
 	"--refresh-stdin requires quota watch --json with --local-only or --include-local-usage":            "--refresh-stdin には quota watch --json と --local-only または --include-local-usage が必要です",
 	"--refresh-stdin requires a stdin pipe":                                                             "標準入力がパイプの場合のみ --refresh-stdin を指定できます",

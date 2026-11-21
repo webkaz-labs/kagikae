@@ -1,0 +1,111 @@
+package codex
+
+import (
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
+	"net/http"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/webkaz-labs/kagikae/internal/jwt"
+)
+
+// ProbeUsageWithLiveCredential builds a usage request for the same user and
+// workspace as an expired capture. It calls read at most once, after verifying
+// the capture has a dated, expired bearer and coherent token claims. The
+// candidate must still be fresh after read returns. The caller must supply
+// trusted capture and store inputs because JWT claims are decoded without
+// signature verification.
+func (Codex) ProbeUsageWithLiveCredential(saved []byte, now func() time.Time, read func() ([]byte, bool)) (*http.Request, bool) {
+	captured, ok := parseQuotaLogin(saved)
+	if !ok || now == nil || read == nil || captured.expiry > now().Unix() {
+		return nil, false
+	}
+	payload, ok := read()
+	if !ok {
+		return nil, false
+	}
+	live, ok := parseQuotaLogin(payload)
+	if !ok || live.expiry <= now().Unix() || live.owner != captured.owner {
+		return nil, false
+	}
+	return usageRequest(live.bearer, live.owner.AccountID)
+}
+
+type quotaLogin struct {
+	owner  chatGPTIdentity
+	bearer string
+	expiry int64
+}
+
+func parseQuotaLogin(payload []byte) (quotaLogin, bool) {
+	var doc struct {
+		Mode   jsontext.Value `json:"auth_mode"`
+		Tokens *struct {
+			chatGPTTokens
+			Other quotaJSONMembers `json:",embed"`
+		} `json:"tokens"`
+		Other quotaJSONMembers `json:",embed"`
+	}
+	if json.Unmarshal(payload, &doc) != nil || doc.Tokens == nil ||
+		doc.Other.hasAlias("auth_mode", "tokens") ||
+		doc.Tokens.Other.hasAlias("id_token", "access_token", "account_id") {
+		return quotaLogin{}, false
+	}
+	if len(doc.Mode) != 0 {
+		var mode string
+		if json.Unmarshal(doc.Mode, &mode) != nil || mode != authModeChatGPT {
+			return quotaLogin{}, false
+		}
+	}
+	id, idOK := parseQuotaClaims(doc.Tokens.IDToken)
+	bearer, bearerOK := parseQuotaClaims(doc.Tokens.AccessToken)
+	if !idOK || !bearerOK || bearer.Expiry <= 0 ||
+		id.Auth.chatGPTIdentity != bearer.Auth.chatGPTIdentity || doc.Tokens.AccountID != id.Auth.AccountID ||
+		strings.ContainsFunc(doc.Tokens.AccessToken, invalidUsageHeaderRune) ||
+		strings.ContainsFunc(doc.Tokens.AccountID, invalidUsageHeaderRune) {
+		return quotaLogin{}, false
+	}
+	return quotaLogin{owner: id.Auth.chatGPTIdentity, bearer: doc.Tokens.AccessToken, expiry: bearer.Expiry}, true
+}
+
+type quotaTokenClaims struct {
+	Auth struct {
+		chatGPTIdentity
+		Other quotaJSONMembers `json:",embed"`
+	} `json:"https://api.openai.com/auth"`
+	Expiry int64            `json:"exp"`
+	Other  quotaJSONMembers `json:",embed"`
+}
+
+func parseQuotaClaims(token string) (quotaTokenClaims, bool) {
+	payload, ok := jwt.Payload(token)
+	var claims quotaTokenClaims
+	if !ok || json.Unmarshal(payload, &claims) != nil ||
+		claims.Other.hasAlias("https://api.openai.com/auth", "exp") ||
+		claims.Auth.Other.hasAlias("chatgpt_user_id", "chatgpt_account_id") ||
+		strings.TrimSpace(claims.Auth.ChatGPTUserID) == "" || claims.Auth.AccountID == "" {
+		return quotaTokenClaims{}, false
+	}
+	return claims, true
+}
+
+// JSON v2 rejects duplicate names and uses exact case. Also reject variants
+// of inspected names, which a case-insensitive decoder could interpret as fields.
+type quotaJSONMembers map[string]jsontext.Value
+
+func (members quotaJSONMembers) hasAlias(names ...string) bool {
+	for member := range members {
+		for _, name := range names {
+			if strings.EqualFold(member, name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func invalidUsageHeaderRune(r rune) bool {
+	return unicode.IsSpace(r) || unicode.IsControl(r)
+}

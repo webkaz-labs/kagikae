@@ -2,6 +2,7 @@ package codex
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -326,6 +327,105 @@ func TestReadTailUsesCapturedSize(t *testing.T) {
 			t.Fatalf("captured size %d returned %d bytes, want %d captured suffix bytes, err = %v", size, len(tail), len(want), readErr)
 		}
 	}
+}
+
+func TestProbeUsageWithLiveCredential(t *testing.T) {
+	const user, otherUser = "user-main", "user-side"
+	const workspace, otherWorkspace = "ws-main", "ws-side"
+	now := time.Unix(1_800_000_000, 0)
+	expired := now.Add(-time.Hour)
+	current := now.Add(time.Hour)
+	identity := func(user, workspace string) string {
+		return ownerClaims{user: user, workspace: workspace}.jwt()
+	}
+	access := func(user, workspace string, expiry time.Time) string {
+		return makeJWT(fmt.Sprintf(`{"exp":%d,"https://api.openai.com/auth":{"chatgpt_user_id":%q,"chatgpt_account_id":%q}}`, expiry.Unix(), user, workspace))
+	}
+	login := func(idToken, bearer, route string) []byte {
+		return chatgptLoginJSON("chatgpt", idToken, bearer, route)
+	}
+	id := identity(user, workspace)
+	activeBearer := access(user, workspace, current)
+	undatedBearer := identity(user, workspace)
+	oldBearer := access(user, workspace, expired)
+	saved := login(id, oldBearer, workspace)
+	live := login(id, activeBearer, workspace)
+	boundary := login(id, access(user, workspace, now), workspace)
+	legacyID := ownerClaims{legacyUser: user, workspace: workspace}.jwt()
+	t.Run("refuse before reading the live store", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			saved []byte
+		}{
+			{"absent capture", nil},
+			{"unreadable capture", []byte("{")},
+			{"API-key capture", chatgptLoginJSON("apikey", id, oldBearer, workspace)},
+			{"unknown captured mode", chatgptLoginJSON("unknown", id, oldBearer, workspace)},
+			{"saved bearer is still current", live},
+			{"saved bearer has no expiry", login(id, undatedBearer, workspace)},
+			{"saved bearer has a negative expiry", login(id, access(user, workspace, time.Unix(-1, 0)), workspace)},
+			{"ID expiry cannot stand in for undated saved bearer", login(oldBearer, undatedBearer, workspace)},
+			{"saved bearer has no identity claims", login(id, makeJWTExp(expired.Unix()), workspace)},
+			{"saved bearer belongs to another user in the same workspace", login(id, access(otherUser, workspace, expired), workspace)},
+			{"legacy user fallback cannot identify the capture", login(legacyID, oldBearer, workspace)},
+			{"workspace with trailing tab cannot become an exact header", login(identity(user, workspace+"\t"), access(user, workspace+"\t", expired), workspace+`	`)},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				req, ok := (Codex{}).ProbeUsageWithLiveCredential(tc.saved, func() time.Time { return now }, func() ([]byte, bool) {
+					t.Fatal("disqualified capture read the live store")
+					return nil, false
+				})
+				if ok || req != nil {
+					t.Fatal("disqualified capture yielded a request")
+				}
+			})
+		}
+	})
+	t.Run("verify the exact live candidate", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			saved, live []byte
+			want        bool
+		}{
+			{"aged capture and current exact match", saved, live, true},
+			{"saved expiry equal to observation time", boundary, live, true},
+			{"recognized legacy login without auth_mode", saved, chatgptLoginJSON("", id, activeBearer, workspace), true},
+			{"same workspace but live bearer is another user", saved, login(id, access(otherUser, workspace, current), workspace), false},
+			{"same user, internally coherent but different workspace", saved, login(identity(user, otherWorkspace), access(user, otherWorkspace, current), otherWorkspace), false},
+			{"same workspace, internally coherent but different user", saved, login(identity(otherUser, workspace), access(otherUser, workspace, current), workspace), false},
+			{"mixed live bearer workspace", saved, login(id, access(user, otherWorkspace, current), workspace), false},
+			{"missing live bearer workspace", saved, login(id, access(user, "", current), workspace), false},
+			{"missing live bearer user", saved, login(id, access("", workspace, current), workspace), false},
+			{"legacy user fallback cannot identify the live login", saved, login(legacyID, activeBearer, workspace), false},
+			{"absent workspace header", saved, login(id, activeBearer, ""), false},
+			{"different workspace header", saved, login(id, activeBearer, otherWorkspace), false},
+			{"unreadable live ID token", saved, login("not-a-jwt", activeBearer, workspace), false},
+			{"unreadable live bearer", saved, login(id, "not-a-jwt", workspace), false},
+			{"live bearer with trailing tab cannot become an exact header", saved, login(id, activeBearer+`	`, workspace), false},
+			{"expired live bearer", saved, saved, false},
+			{"live expiry equal to observation time", saved, boundary, false},
+			{"live bearer has no expiry", saved, login(id, undatedBearer, workspace), false},
+			{"unreadable live store", saved, nil, false},
+			{"missing live login", saved, []byte("{}"), false},
+			{"API-key live login", saved, chatgptLoginJSON("apikey", id, activeBearer, workspace), false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				reads := 0
+				req, ok := (Codex{}).ProbeUsageWithLiveCredential(tc.saved, func() time.Time { return now }, func() ([]byte, bool) {
+					reads++
+					return tc.live, tc.live != nil
+				})
+				if reads != 1 || ok != tc.want || (req != nil) != tc.want {
+					t.Fatalf("live reads=%d, accepted=%t, request present=%t, want one read and acceptance=%t",
+						reads, ok, req != nil, tc.want)
+				}
+				if ok && (req.Method != "GET" || req.URL.String() != "https://chatgpt.com/backend-api/wham/usage" ||
+					req.Header.Get("ChatGPT-Account-Id") != workspace || req.Header.Get("Authorization") != "Bearer "+activeBearer) {
+					t.Fatal("request did not carry the exact expected endpoint, workspace, and bearer")
+				}
+			})
+		}
+	})
 }
 
 func TestParseUsageBodyReadsWindowSeconds(t *testing.T) {

@@ -12,8 +12,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/BurntSushi/toml"
-
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -152,7 +150,7 @@ type codexConfig struct {
 // codex reads the keyring item first, and every offline guard stays green — so an
 // unrecognized or unswitchable value is refused here instead of guessed at.
 func configuredStore(env adapter.Env) (string, error) {
-	path := filepath.Join(codexHome(env), "config.toml")
+	path := codexConfigPath(env)
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return storeFile, nil
@@ -160,8 +158,8 @@ func configuredStore(env adapter.Env) (string, error) {
 	if err != nil {
 		return "", l10n.Errorf("read %s: %w", path, err)
 	}
-	var cfg codexConfig
-	if _, err := toml.Decode(string(data), &cfg); err != nil {
+	cfg, _, err := decodeCodexConfig(data)
+	if err != nil {
 		return "", l10n.Errorf("parse %s: %w", path, patch.RedactTOMLError(err))
 	}
 	store := cfg.Store

@@ -92,7 +92,11 @@ func (app *App) globalFragmentConsistent(synced map[string]string) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	isolated, _, _, err := splitGlobalMise(f.content)
+	return app.globalFragmentContentConsistent(f.content, synced)
+}
+
+func (app *App) globalFragmentContentConsistent(content string, synced map[string]string) (bool, error) {
+	isolated, _, _, err := splitGlobalMise(content)
 	if err != nil {
 		return false, err
 	}

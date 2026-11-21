@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	quotaSynopsis = "quota watch [--include-local-usage|--local-only] [--json] | history [--json] | clear [--yes|--dry-run] [--json]"
+	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file] [--json] | watch --local-only [--json] | history [--json] | clear [--yes|--dry-run] [--json]"
 	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
 )
 
@@ -38,9 +38,11 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if len(positional) != 1 || (positional[0] != "watch" && positional[0] != "history" && positional[0] != "clear") {
 		return usageLine(quotaSynopsis)
 	}
-	includeGiven, localGiven, refreshGiven := false, false, false
+	includeGiven, localGiven, refreshGiven, liveGiven := false, false, false, false
 	extraFlags.Visit(func(f *flag.Flag) {
 		switch f.Name {
+		case "codex-live-file":
+			liveGiven = true
 		case "include-local-usage":
 			includeGiven = true
 		case "local-only":
@@ -57,6 +59,12 @@ func CmdQuota(ctx context.Context, args []string) int {
 	}
 	if includeGiven && localGiven {
 		return usageError("--local-only cannot be combined with --include-local-usage")
+	}
+	if liveGiven && positional[0] != "watch" {
+		return usageError("--codex-live-file is only valid for quota watch")
+	}
+	if liveGiven && localGiven {
+		return usageError("--local-only cannot be combined with --codex-live-file")
 	}
 	if refreshGiven && (positional[0] != "watch" || (!mode.localOnly && !mode.includeLocalUsage) || opts.Format != formatJSON) {
 		return usageError("--refresh-stdin requires quota watch --json with --local-only or --include-local-usage")
@@ -86,16 +94,16 @@ func CmdQuota(ctx context.Context, args []string) int {
 			defer ticker.Stop()
 			return runLocalQuotaWatch(ctx, app, opts, ticker.C, refresh)
 		}
-		return runQuotaWatchWithUsage(ctx, app, opts, nil, mode.includeLocalUsage, refresh)
+		return runQuotaWatchWithUsage(ctx, app, opts, nil, mode, refresh)
 	}
 	return runQuotaHistory(app, opts, clear)
 }
 
 func runQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time) int {
-	return runQuotaWatchWithUsage(ctx, app, opts, ticks, false, nil)
+	return runQuotaWatchWithUsage(ctx, app, opts, ticks, quotaFlags{}, nil)
 }
 
-func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, includeLocalUsage bool, refresh *quotaRefreshInput) int {
+func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, mode quotaFlags, refresh *quotaRefreshInput) int {
 	l, err := app.acquireNamedLock("quota-history", quotaBusy)
 	if err != nil {
 		return quotaWatchError(opts, err)
@@ -107,6 +115,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	}
 	// Future records are excluded from stats, but can disqualify a history seed.
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
+	if mode.codexLiveFile {
+		collector.readLiveQuota = app.readQuotaLiveCodexFile
+	}
 	history.prune(app.Now().UTC())
 	var timer *time.Timer
 	if ticks == nil {
@@ -124,7 +135,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		}
 	}
 	return runQuotaStream(ctx, opts, ticks, refresh, project, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
-		report, samples, err := collector.tickWithUsage(ctx, includeLocalUsage, publish)
+		report, samples, err := collector.tickWithUsage(ctx, mode.includeLocalUsage, publish)
 		if err != nil || ctx.Err() != nil {
 			return report, err
 		}
@@ -273,7 +284,7 @@ func printQuotaSnapshot(report quotaSnapshot) {
 			state = retainedReading
 		}
 		if row.RequestAuthentication == constants.QuotaRequestAuthRejected {
-			rejection := l10n.Sprintf("saved credential rejected (may be old or revoked)")
+			rejection := l10n.Sprintf("authentication rejected during fetch (401)")
 			if row.State == constants.QuotaRequestFailed {
 				state = rejection
 			} else {

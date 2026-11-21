@@ -51,11 +51,19 @@ type (
 type quotaSeries struct {
 	scope         quotaRequestScope
 	generation    string
+	live          bool
 	seedHistory   bool
 	historySeeded map[quotaWindowKey]bool
 	windows       map[quotaWindowKey][]usagelimit.Sample
 }
+type quotaProbe struct {
+	prober   adapter.UsageProber
+	saved    *http.Request
+	readLive func() (*http.Request, time.Time)
+}
+
 type quotaCollector struct {
+	readLiveQuota func(context.Context, *state.State, account.Account) ([]byte, bool)
 	app           *App
 	history       []quotaHistorySample
 	canSeed       map[toolAccount]bool
@@ -148,12 +156,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			}
 		}
 	}
-	type preparedRequest struct {
-		prober adapter.UsageProber
-		req    *http.Request
-		scope  quotaRequestScope
-	}
-	requests := make([]preparedRequest, len(captured))
+	requests := make([]quotaProbe, len(captured))
 	for i, acc := range captured {
 		if err := ctx.Err(); err != nil {
 			return report, nil, err
@@ -163,10 +166,9 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		if backendErr == nil {
-			requests[i].prober, requests[i].req = quotaProbeRequest(ctx, be, acc, now)
+			requests[i] = c.prepareQuotaProbe(ctx, be, acc, st, now)
 		}
-		requests[i].scope = quotaProbeScope(requests[i].req, acc.Tool)
-		if requests[i].scope != (quotaRequestScope{}) {
+		if quotaProbeScope(requests[i].saved, acc.Tool) != (quotaRequestScope{}) {
 			row.State = constants.QuotaPending
 		}
 		row.Usage = fallback[key].report()
@@ -196,8 +198,11 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		present[key] = true
 		row := report.Accounts[i]
 		row.State = constants.QuotaUnavailable
-		prober, req, scope := requests[i].prober, requests[i].req, requests[i].scope
-		if scope == (quotaRequestScope{}) {
+		probe := requests[i]
+		req := probe.saved
+		scope := quotaProbeScope(req, acc.Tool)
+		live := scope == (quotaRequestScope{}) && probe.readLive != nil
+		if scope == (quotaRequestScope{}) && !live {
 			c.discardQuotaContinuity(key)
 			delete(c.series, key)
 			report.Accounts[i] = row
@@ -205,19 +210,6 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		}
 		series := c.series[key]
 		generation := accountGeneration(acc.CapturedAt)
-		changed := series != nil && series.scope != scope
-		generationChanged := series != nil && series.generation != generation
-		if changed || generationChanged {
-			delete(c.canSeed, key)
-		}
-		if series == nil || changed || generationChanged {
-			seedHistory := series == nil && c.canSeed[key]
-			series = &quotaSeries{
-				scope: scope, generation: generation, seedHistory: seedHistory,
-				historySeeded: map[quotaWindowKey]bool{}, windows: map[quotaWindowKey][]usagelimit.Sample{},
-			}
-			c.series[key] = series
-		}
 		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
 		probeStart := c.app.Now()
 		probeAt := probeStart.UTC()
@@ -225,22 +217,75 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		if cached && entry.Origin == constants.UsageOriginRemote {
 			view = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, probeAt), Delivery: constants.UsageDeliveryCacheReplay}
 		}
+		blocked := ""
 		switch {
 		case clockReversed || probeAt.Before(now):
-			row.State = constants.ForecastClockReversed
+			blocked = constants.ForecastClockReversed
 		case !writable:
-			row.State = constants.QuotaUnavailable
+			blocked = constants.QuotaUnavailable
 		case cached && quotaRemoteCacheCurrent(entry, probeAt):
-			row.State = constants.QuotaCacheReplay
+			blocked = constants.QuotaCacheReplay
 		case cached && entry.ProbedAt != nil && probeAt.Sub(*entry.ProbedAt) < usageReadingTTL:
-			row.State = constants.QuotaCooldown
+			blocked = constants.QuotaCooldown
 		case !c.attempts[key].IsZero() && probeStart.Sub(c.attempts[key]) < usageReadingTTL:
-			row.State = constants.QuotaCooldown
+			blocked = constants.QuotaCooldown
+		}
+		if live {
+			if blocked == "" && c.app.usageClient == nil {
+				blocked = constants.QuotaUnavailable
+			}
+			if blocked != "" {
+				// A skipped acquisition adds no evidence about the current live scope.
+				if series != nil && (!series.live || series.generation != generation) {
+					c.discardQuotaContinuity(key)
+					delete(c.series, key)
+				}
+				if !includeLocalUsage {
+					row.Usage = view.report()
+				}
+				row.State = blocked
+				report.Accounts[i] = row
+				continue
+			}
+			var resolvedAt time.Time
+			req, resolvedAt = probe.readLive()
+			if err := ctx.Err(); err != nil {
+				return report, nil, err
+			}
+			scope = quotaProbeScope(req, acc.Tool)
+			if !resolvedAt.IsZero() && resolvedAt.UTC().Before(probeAt) {
+				row.State = constants.ForecastClockReversed
+				scope = quotaRequestScope{}
+			}
+			if scope == (quotaRequestScope{}) {
+				c.discardQuotaContinuity(key)
+				delete(c.series, key)
+				report.Accounts[i] = row
+				continue
+			}
+			probeStart, probeAt = resolvedAt, resolvedAt.UTC()
+		}
+		changed := series != nil && (series.scope != scope || series.live != live)
+		generationChanged := series != nil && series.generation != generation
+		if changed || generationChanged || live {
+			delete(c.canSeed, key)
+		}
+		if series == nil || changed || generationChanged {
+			seedHistory := series == nil && c.canSeed[key]
+			series = &quotaSeries{
+				scope: scope, generation: generation, live: live, seedHistory: seedHistory,
+				historySeeded: map[quotaWindowKey]bool{}, windows: map[quotaWindowKey][]usagelimit.Sample{},
+			}
+			c.series[key] = series
+		}
+		switch {
+		case blocked != "":
+			row.State = blocked
 		default:
 			c.attempts[key] = probeStart
 			// Earlier accounts may finish faster on the following tick.
 			c.scheduleFrom = probeStart
-			reading, ok, status := c.app.doUsageProbe(ctx, prober, req, probeAt)
+			reading, ok, status := c.app.doUsageProbe(ctx, probe.prober, req, probeAt)
 			if err := ctx.Err(); err != nil {
 				return report, nil, err
 			}
@@ -287,7 +332,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			}
 		}
 		report.Accounts[i] = row
-		if c.retained != nil && row.State == constants.QuotaSampled && series.generation != "" &&
+		if !live && c.retained != nil && row.State == constants.QuotaSampled && series.generation != "" &&
 			view.Delivery == constants.UsageDeliveryRemoteResponse && !view.ResponseAt.IsZero() {
 			c.retained[key] = quotaSampledRow{
 				scope: scope, generation: series.generation, responseAt: view.ResponseAt,
@@ -412,13 +457,17 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		}
 		if collector != nil && (collector.series[key] != nil || collector.canSeed[key]) {
 			generation := accountGeneration(acc.CapturedAt)
-			var scope quotaRequestScope
+			var probe quotaProbe
 			if be != nil {
-				_, req := quotaProbeRequest(ctx, be, acc, report.ObservedAt)
-				scope = quotaProbeScope(req, acc.Tool)
+				probe = collector.prepareQuotaProbe(ctx, be, acc, st, report.ObservedAt)
 			}
+			scope := quotaProbeScope(probe.saved, acc.Tool)
 			series := collector.series[key]
-			if scope == (quotaRequestScope{}) || (series != nil && (series.generation != generation || series.scope != scope)) {
+			if series != nil && series.live {
+				if series.generation != generation || scope != (quotaRequestScope{}) || probe.readLive == nil {
+					collector.discardQuotaContinuity(key)
+				}
+			} else if scope == (quotaRequestScope{}) || (series != nil && (series.generation != generation || series.scope != scope)) {
 				collector.discardQuotaContinuity(key)
 			}
 			if prior, ok := collector.retained[key]; ok && prior.generation == generation && prior.scope == scope {
@@ -522,17 +571,18 @@ func quotaProbeScope(req *http.Request, tool string) quotaRequestScope {
 	return scope
 }
 
-// quotaProbeRequest reuses each adapter's GET construction; no identity or
-// credential payload is retained after the tick's read cache is released.
-func quotaProbeRequest(ctx context.Context, be secret.Backend, acc account.Account, now time.Time) (adapter.UsageProber, *http.Request) {
+// prepareQuotaProbe reads the capture. A scheduled tick may resolve a live
+// candidate only at the point it can send a request.
+func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backend, acc account.Account, st *state.State, now time.Time) quotaProbe {
 	ad, err := adapter.ForTool(acc.Tool)
 	if err != nil {
-		return nil, nil
+		return quotaProbe{}
 	}
 	prober, ok := ad.(adapter.UsageProber)
 	if !ok {
-		return nil, nil
+		return quotaProbe{}
 	}
+	var savedAuth []byte
 	for _, name := range acc.ArtifactNames() {
 		art := acc.Artifacts[name]
 		if !art.Present {
@@ -543,10 +593,35 @@ func quotaProbeRequest(ctx context.Context, be secret.Backend, acc account.Accou
 			continue
 		}
 		if req, ok := prober.ProbeUsage(data, now); ok {
-			return prober, req
+			return quotaProbe{prober: prober, saved: req}
+		}
+		if name == "auth" && art.SecretRef == account.SecretRef(acc.Tool, acc.Name, name) {
+			savedAuth = data
 		}
 	}
-	return nil, nil
+	if c.readLiveQuota == nil || acc.Tool != constants.ToolCodex ||
+		st == nil || st.Synced[constants.ToolCodex] != acc.Name || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
+		return quotaProbe{}
+	}
+	liveProber, ok := ad.(interface {
+		ProbeUsageWithLiveCredential([]byte, func() time.Time, func() ([]byte, bool)) (*http.Request, bool)
+	})
+	if !ok {
+		return quotaProbe{}
+	}
+	return quotaProbe{prober: prober, readLive: func() (*http.Request, time.Time) {
+		var checkedAt time.Time
+		req, _ := liveProber.ProbeUsageWithLiveCredential(savedAuth, func() time.Time {
+			checkedAt = c.app.Now()
+			return checkedAt
+		}, func() ([]byte, bool) {
+			if ctx.Err() != nil {
+				return nil, false
+			}
+			return c.readLiveQuota(ctx, st, acc)
+		})
+		return req, checkedAt
+	}}
 }
 
 func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, view usageView, history []quotaHistorySample) ([]usagelimit.Forecast, []quotaHistorySample) {

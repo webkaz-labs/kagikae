@@ -65,9 +65,11 @@ type quotaFlags struct {
 	includeLocalUsage bool
 	localOnly         bool
 	refreshStdin      bool
+	codexLiveFile     bool
 }
 
 func registerQuotaFlags(fs *flag.FlagSet, f *quotaFlags) {
+	fs.BoolVar(&f.codexLiveFile, "codex-live-file", false, "try the selected managed Codex file store for an expired capture (watch only)")
 	fs.BoolVar(&f.includeLocalUsage, "include-local-usage", false, "include validated local or cached readings without adding provider requests (watch only)")
 	fs.BoolVar(&f.localOnly, "local-only", false, "watch local or cached readings without provider requests or persistence")
 	fs.BoolVar(&f.refreshStdin, "refresh-stdin", false, "trigger a read-only JSON watch snapshot on a newline from a pipe")

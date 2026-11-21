@@ -160,7 +160,7 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 	if row.QuotaState != "credential_changed" || row.RequestAuthentication != "rejected" || row.Credential != "stale" || row.ReloginBy.Format(time.RFC3339) != "2026-11-16T00:00:00Z" || row.Usage != nil {
 		t.Fatalf("saved credential or rejection lost: %+v", row)
 	}
-	for i, want := range []string{"Saved credential rejected", "保存済みの認証情報が拒否されました"} {
+	for i, want := range []string{"Authentication rejected (401)", "取得時に認証を拒否（401）"} {
 		a.Japanese = i == 1
 		view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
 		if !view.HasText(want) {

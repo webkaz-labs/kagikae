@@ -1931,6 +1931,16 @@ timed by the client clock after reading the response. Cache replay supplies no
 point. Existing listings keep their local-first, cache/backoff and Codex-veto
 rules (§ Subscription windows in listings).
 
+`kae quota watch --codex-live-file` opts into the Codex isolated file trial.
+When a saved Codex access token has expired, an eligible scheduled tick can
+read the currently selected managed global-isolated file store. The current
+token and captured login must agree on the user and workspace. The normal
+cadence and backoff apply to the same usage endpoint. The trial does not combine
+with `--local-only`. A cache replay or stdin refresh may show historical usage
+with its original timestamp. A forecast using the live file requires a scheduled
+response and starts a new series after restarting the watch. The source and
+request boundary are described in [Quota collection](SECURITY.md#quota-collection).
+
 `kae quota watch --include-local-usage [--json]` opts into the listing's bounded
 local/cache display resolver. It emits an initial inventory and saved-reading
 snapshot before provider probes. The same tick owns the loaded cache and all
@@ -2051,12 +2061,12 @@ collector's outcome, not authentication health or upstream availability in
 general. `sampled` means a successful client response; it does not guarantee a
 new internal provider measurement. `credential_changed` can accompany a new
 first sample or a cache replay, with the previous buffer discarded.
-When the usage endpoint returns HTTP 401 for the saved credential, the account
-also has optional `request_authentication: "rejected"`. The credential may be
-old or revoked; this request result does not rewrite the saved credential's
-offline freshness classification and does not trigger login, account switching
-or credential refresh. Other responses do not set this field. It is independent
-of `state`, which may remain `credential_changed` when the request scope changed.
+When the usage endpoint returns HTTP 401, the account also has optional
+`request_authentication: "rejected"`. The saved credential's offline freshness
+classification stays as recorded. The response does not trigger login, account
+switching or credential refresh. Other responses do not set this field.
+It is independent of `state`, which may remain `credential_changed` when the
+request scope changed.
 
 `selection_state` is `known` when the tick loads recorded state successfully;
 a missing `state.json` uses the existing known-empty default.

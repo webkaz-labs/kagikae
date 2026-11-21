@@ -88,10 +88,21 @@ func Load(dir string) (Account, bool, error) {
 	if err != nil {
 		return acc, false, err
 	}
-	if _, err := toml.Decode(string(data), &acc); err != nil {
-		return acc, false, l10n.Errorf("parse %s: %w", metaFile(dir), patch.RedactTOMLError(err))
+	acc, err = DecodeMetadata(data)
+	if err != nil {
+		return acc, false, l10n.Errorf("parse %s: %w", metaFile(dir), err)
 	}
 	return acc, true, nil
+}
+
+// DecodeMetadata parses a captured account document without opening a file.
+func DecodeMetadata(data []byte) (Account, error) {
+	var acc Account
+	_, err := toml.Decode(string(data), &acc)
+	if err != nil {
+		return acc, patch.RedactTOMLError(err)
+	}
+	return acc, nil
 }
 
 // List returns all captured accounts under accountsRoot, ordered by

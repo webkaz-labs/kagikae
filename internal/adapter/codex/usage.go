@@ -84,7 +84,14 @@ func readUsageCreator(f *os.File, size int64) (*adapter.ResidentAccount, error) 
 
 func (Codex) ProbeUsage(payload []byte, now time.Time) (*http.Request, bool) {
 	token, accountID, expires, ok := codexAccess(payload)
-	if !ok || !expires.After(now) || !headerSafe(token) || (accountID != "" && !headerSafe(accountID)) {
+	if !ok || !expires.After(now) {
+		return nil, false
+	}
+	return usageRequest(token, accountID)
+}
+
+func usageRequest(token, accountID string) (*http.Request, bool) {
+	if !headerSafe(token) || (accountID != "" && !headerSafe(accountID)) {
 		return nil, false
 	}
 	req, err := http.NewRequest(http.MethodGet, usageEndpoint, nil)

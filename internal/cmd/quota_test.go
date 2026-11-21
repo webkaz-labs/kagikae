@@ -684,15 +684,15 @@ func TestQuotaSnapshotSavedCredentialText(t *testing.T) {
 		{"English", false, []string{
 			"  claude/main: quota unavailable; snapshot auth: 3 day(s) left",
 			"  claude/side: request failed; snapshot auth: re-login now",
-			"  claude/alt: saved credential rejected (may be old or revoked); snapshot auth: -",
-			"  claude/beta: credentials changed; forecast restarted; saved credential rejected (may be old or revoked); snapshot auth: 3 day(s) left",
+			"  claude/alt: authentication rejected during fetch (401); snapshot auth: -",
+			"  claude/beta: credentials changed; forecast restarted; authentication rejected during fetch (401); snapshot auth: 3 day(s) left",
 			"  codex/main: saved reading; no new observation; snapshot auth: -",
 		}},
 		{"Japanese", true, []string{
 			"  claude/main: 利用枠を確認できません; スナップショットの認証: 残り 3 日",
 			"  claude/side: 取得できませんでした; スナップショットの認証: 今すぐ再ログイン",
-			"  claude/alt: 保存済みの認証情報が拒否されました（古くなったか無効になった可能性があります）; スナップショットの認証: -",
-			"  claude/beta: 認証情報の変更により予測を再開; 保存済みの認証情報が拒否されました（古くなったか無効になった可能性があります）; スナップショットの認証: 残り 3 日",
+			"  claude/alt: 取得時に認証を拒否（401）; スナップショットの認証: -",
+			"  claude/beta: 認証情報の変更により予測を再開; 取得時に認証を拒否（401）; スナップショットの認証: 残り 3 日",
 			"  codex/main: 保存済みの値; スナップショットの認証: -",
 		}},
 	} {
@@ -734,13 +734,13 @@ func TestQuotaSnapshotHeadingIdentifiesRetainedReading(t *testing.T) {
 		{"English", []string{
 			"claude/main: local usage reading; snapshot auth: -",
 			"claude/side: saved reading; no new observation; snapshot auth: -",
-			"claude/alt: saved credential rejected (may be old or revoked); local usage reading; snapshot auth: -",
+			"claude/alt: authentication rejected during fetch (401); local usage reading; snapshot auth: -",
 			"claude/beta: request failed; saved reading; no new observation; snapshot auth: -",
 		}},
 		{"Japanese", []string{
 			"claude/main: 端末内の利用枠の記録; スナップショットの認証: -",
 			"claude/side: 保存済みの値; スナップショットの認証: -",
-			"claude/alt: 保存済みの認証情報が拒否されました（古くなったか無効になった可能性があります）; 端末内の利用枠の記録; スナップショットの認証: -",
+			"claude/alt: 取得時に認証を拒否（401）; 端末内の利用枠の記録; スナップショットの認証: -",
 			"claude/beta: 取得できませんでした; 保存済みの値; スナップショットの認証: -",
 		}},
 	} {
@@ -1107,7 +1107,9 @@ func TestQuotaCollectorRefreshRetainsOnlyLiveScheduledEvidence(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			ticks := make(chan time.Time, 1)
 			done := make(chan int, 1)
-			go func() { done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, ticks, true, input) }()
+			go func() {
+				done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, ticks, quotaFlags{includeLocalUsage: true}, input)
+			}()
 			defer func() {
 				cancel()
 				if done != nil {

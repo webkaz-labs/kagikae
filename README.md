@@ -595,10 +595,13 @@ kae quota clear --dry-run
 kae quota clear --yes
 ```
 
-Watch makes an initial tick, then checks captured Claude/Codex usage every ten
-minutes using an unexpired saved token. It respects shared cache/backoff, does
-not refresh tokens, and does not switch accounts. `--json` streams one snapshot
-per line; ordinary listings keep their local-first behavior.
+Watch makes an initial tick, then checks Claude/Codex usage every ten minutes.
+By default it uses an unexpired saved token. It respects shared cache/backoff,
+does not refresh tokens, and does not switch accounts. `--json` streams one
+snapshot per line. Ordinary listings keep their local-first behavior. The
+opt-in Codex file trial can use a matching current login in the selected managed
+isolated home when the saved token expires. See
+[the watch contract](docs/CLI.md#kae-quota-semantics).
 
 "at this pace, about … until the limit" is a conditional estimate from eligible
 responses, with a stable reset and at least three points spanning twenty minutes.
@@ -608,9 +611,9 @@ provider measurement or predict the next burst. An at-limit window with a known
 future reset shows the countdown and local date, weekday, time and UTC offset.
 For recorded 100% windows, the usage line shows the reset date when no
 forecast row already shows the same window and reset. This includes `--local-only`.
-After restart, watch can resume forecasts using recent, continuous history
-for the same account snapshot and reset period once it receives a new
-provider response.
+In the default mode, watch can resume forecasts after restart once it receives
+a new provider response for the same account snapshot and reset period as its
+recent, continuous history.
 
 To use Claude Code's documented statusline input as a local usage source, set
 `statusLine.command` to `kae statusline claude` in the intended Claude settings

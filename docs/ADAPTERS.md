@@ -334,6 +334,9 @@ from "not yet captured", so `capture` fails with `auth_missing` (exit 3) while
 `switch` proceeds — switching to a captured account legitimately creates the live
 state. `doctor` and `status` carry the same hint as a warning.
 
+The [quota watch file trial](SECURITY.md#quota-collection) uses the file driver
+and has its own eligibility checks.
+
 #### Keyring item contract
 
 Source-confirmed, and **which release against** is [VALIDATION.md](VALIDATION.md)

@@ -34,15 +34,28 @@ func AcquireShared(dir, name string) (*Lock, error) {
 	return acquire(dir, name, syscall.LOCK_SH)
 }
 
+// Path gives the lock file used by the named advisory lock.
+func Path(dir, name string) string { return filepath.Join(dir, name+".lock") }
+
+// AcquireSharedFile takes ownership of an already open lock file and tries a
+// non-blocking shared lock. It closes the file on error.
+func AcquireSharedFile(file *os.File) (*Lock, error) {
+	return acquireFile(file, syscall.LOCK_SH)
+}
+
 func acquire(dir, name string, mode int) (*Lock, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, l10n.Errorf("create lock dir: %w", err)
 	}
-	path := filepath.Join(dir, name+".lock")
+	path := Path(dir, name)
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, l10n.Errorf("open lock file: %w", err)
 	}
+	return acquireFile(f, mode)
+}
+
+func acquireFile(f *os.File, mode int) (*Lock, error) {
 	if err := syscall.Flock(int(f.Fd()), mode|syscall.LOCK_NB); err != nil {
 		f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {

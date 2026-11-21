@@ -4,6 +4,7 @@ package l10n
 // one noun phrase without a closing 「。」 and without backquotes, which the
 // flag package would take as the value's name (docs/L10N-JA.md § 訳さないもの).
 var jaFlags = map[string]string{
+	"try the selected managed Codex file store for an expired capture (watch only)":            "保存済みの認証情報が期限切れの場合に、選択中の Codex の管理対象ファイル認証ストアを試す（watch のみ）",
 	"include validated local or cached readings without adding provider requests (watch only)": "追加のプロバイダー取得なしでローカルまたは保存済みの記録を表示（watch のみ）",
 	"trigger a read-only JSON watch snapshot on a newline from a pipe":                         "パイプから改行を受け取ると観測結果を読み取り JSON で出力",
 	"watch local or cached readings without provider requests or persistence":                  "プロバイダーへの問い合わせや保存をせず、端末内の利用枠を定期表示",

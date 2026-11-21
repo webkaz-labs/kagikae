@@ -61,6 +61,11 @@ func ownerOf(payload []byte) (loginOwner, bool) {
 	return owner, true
 }
 
+type chatGPTIdentity struct {
+	AccountID     string `json:"chatgpt_account_id"`
+	ChatGPTUserID string `json:"chatgpt_user_id"`
+}
+
 // idTokenOwner reads the id_token's claims: the workspace and user from the
 // "https://api.openai.com/auth" object (chatgpt_user_id, else user_id), and the
 // top-level email, else the "https://api.openai.com/profile" one. A token that
@@ -69,9 +74,8 @@ func idTokenOwner(token string) loginOwner {
 	var doc struct {
 		Email string `json:"email"`
 		Auth  struct {
-			AccountID     string `json:"chatgpt_account_id"`
-			ChatGPTUserID string `json:"chatgpt_user_id"`
-			UserID        string `json:"user_id"`
+			chatGPTIdentity
+			UserID string `json:"user_id"`
 		} `json:"https://api.openai.com/auth"`
 		Profile struct {
 			Email string `json:"email"`

@@ -2859,6 +2859,16 @@ observer received no execution or exit event across `/clear`. The child was
 reaped. This verifies a conversation change within the same process. No
 terminal app was opened or focused.
 
+On 2026-11-23, an isolated Claude Code 2.1.327 fixture used two PTYs in the
+same working directory with the same starting conversation UUID and separate
+configuration roots. A return-action probe re-read the exact conversation and
+compared the process identity, foreground group and controlling device with the
+selected slave TTY. The exact match reached an inert callback and the other
+TTY was refused. After `/clear`, the PID, kernel start, CWD and TTY stayed the
+same. The old conversation was refused and the new binding reached the
+callback. Both clients were reaped. Host-window selection, macOS Automation
+and the interval between validation and a terminal's focus action remain open.
+
 In a separate Claude Code 2.1.327 PTY fixture on 2026-11-22, the scoped
 `agents --json --cwd` query reported the new UUID after `/clear`, with the same
 PID, reported start time and working directory. Before the next prompt, the

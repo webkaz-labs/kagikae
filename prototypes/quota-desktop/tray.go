@@ -31,13 +31,16 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 	s := &desktopShell{}
 	a.Publish = s.publish
 	if a.Reader != nil {
+		a.ClaudeSessionSnapshotDismissed = func() {
+			if s.management != nil && !s.management.IsDestroyed() {
+				s.management.Invalidate()
+			}
+		}
 		enableOfficial := true
 		if runtime.GOOS == "darwin" {
 			off, err := apphide.Observe(func() {
 				a.HideOverview()
-				if a.DismissClaudeSessionSnapshot() && s.management != nil && !s.management.IsDestroyed() {
-					s.management.Invalidate()
-				}
+				a.DismissClaudeSessionSnapshot()
 			})
 			enableOfficial = err == nil
 			if enableOfficial {
@@ -254,8 +257,8 @@ func newManagementWindow(a *overview.App, tr func(string, string) string, hidden
 		timeline := a.DismissClaudeTimeline()
 		pin := a.DismissProjectPinPreview()
 		parent := a.DismissClaudeParent()
-		snapshot := a.DismissClaudeSessionSnapshot()
-		if timeline || pin || parent || snapshot {
+		a.DismissClaudeSessionSnapshot()
+		if timeline || pin || parent {
 			window.Invalidate()
 		}
 	}

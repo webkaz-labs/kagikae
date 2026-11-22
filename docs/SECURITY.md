@@ -641,8 +641,9 @@ The supplied array is the view's only source. The app keeps the projected
 metadata in memory on this device. Closing, hiding or minimizing the window
 discards it.
 In the connected app the same scope applies to the Management window.
-Application Hide, account switching and entering the demo also discard the
-snapshot. Keep the supplied metadata separate from the Herdr parent descriptor.
+Application Hide, applying an account switch, observing a changed selection in
+comparable account readings and entering the demo also discard the snapshot.
+Keep the supplied metadata separate from the Herdr parent descriptor.
 
 ### Claude parent saved activity pilot
 

@@ -46,6 +46,7 @@ type App struct {
 	OpenActivity                     func()
 	CloseActivity                    func()
 	SessionWaitChanged               func(bool)
+	ClaudeSessionSnapshotDismissed   func()
 	ManagementAccount                string
 	ManagementTool                   string
 	managementCLI                    bool

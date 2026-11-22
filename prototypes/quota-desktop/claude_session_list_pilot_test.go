@@ -52,12 +52,17 @@ func TestParseClaudeSessionListPilot(t *testing.T) {
 func TestConnectedClaudeSessionListRejectsInvalidInput(t *testing.T) {
 	for _, args := range [][]string{
 		{"--claude-sessions-observation"},
-		{"--claude-sessions-observation", "--kae-binary=/fixture/kae"},
 		{"--claude-sessions-observation", "--kae-binary=/fixture/kae", "--claude-parent-observation"},
 		{"--claude-sessions-observation", "--kae-binary=/fixture/kae", "--render=/fixture/overview.png"},
 	} {
-		if code := runPrototype(args, strings.NewReader(`{"rows":[]}`), nil); code != 2 {
-			t.Fatalf("%v accepted invalid or conflicting input: exit %d", args, code)
+		input := strings.NewReader(`{"rows":[]}`)
+		length := input.Len()
+		if code := runPrototype(args, input, nil); code != 2 || input.Len() != length {
+			t.Fatalf("%v did not reject conflicting options before reading stdin: exit %d", args, code)
 		}
+	}
+	args := []string{"--claude-sessions-observation", "--kae-binary=/fixture/kae"}
+	if code := runPrototype(args, strings.NewReader(`{"rows":[]}`), nil); code != 2 {
+		t.Fatalf("invalid stdin accepted: exit %d", code)
 	}
 }

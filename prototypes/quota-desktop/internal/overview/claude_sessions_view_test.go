@@ -152,12 +152,37 @@ func TestConnectedClaudeSnapshotHasNoLiveReadOrSavedActivity(t *testing.T) {
 		t.Fatal("an internal management reset discarded the pending snapshot")
 	}
 	a.claudeSessionFilter = "private query"
-	if !a.DismissClaudeSessionSnapshot() || a.claudeSessionFilter != "" {
+	dismissed := false
+	a.ClaudeSessionSnapshotDismissed = func() { dismissed = true }
+	a.DismissClaudeSessionSnapshot()
+	if !dismissed || a.claudeSessionFilter != "" {
 		t.Fatal("dismissal retained the list or query")
 	}
 	tt.Frame()
 	if tt.HasText("side-project") || tt.HasText(title) || !tt.HasText(a.text("claudeSessionsUnavailable")) {
 		t.Fatal("dismissed snapshot stayed visible", tt.Texts())
+	}
+}
+
+func TestConnectedClaudeSnapshotClearsOnObservedAccountSwitch(t *testing.T) {
+	a := New(false)
+	a.ConfigureOverview(&Reader{})
+	a.ConfigureClaudeSessionSnapshot(claudemetadata.Report{State: "available", ObservedAt: testNow})
+	before := []Account{
+		{Tool: "claude", Name: "main", GlobalMode: "shared", Active: true},
+		{Tool: "claude", Name: "side", GlobalMode: "shared"},
+	}
+	a.replaceOverview(before)
+	a.live = true
+	a.replaceOverview(slices.Clone(before))
+	if !a.claudeSessionSnapshot.supplied {
+		t.Fatal("routine overview refresh cleared the snapshot")
+	}
+	after := slices.Clone(before)
+	after[0].Active, after[1].Active = false, true
+	a.replaceOverview(after)
+	if a.claudeSessionSnapshot.supplied {
+		t.Fatal("the observed external account switch retained the snapshot")
 	}
 }
 

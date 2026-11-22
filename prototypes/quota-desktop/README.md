@@ -1170,7 +1170,7 @@ claude agents --json | KAE_LANG=ja /tmp/kagikae-quota-desktop \
   --kae-binary /absolute/path/to/kae --claude-sessions-observation
 ```
 
-macOSでは上のコマンドで、渡したセッション一覧を一度だけ表示できます。Claude CLIは
+macOS では `--claude-sessions-pilot` で、渡したセッション一覧を一度だけ表示できます。Claude CLI は
 確認したい既存の設定で実行してください。空の設定を指定すると、Claude側で初期化される
 場合があります。試作は作業場所・状態・取り込み時刻を表示します。複数行あるときは
 検索欄か ⌘F で作業ディレクトリを絞り込めます。閉じる・隠す・最小化で一覧を破棄

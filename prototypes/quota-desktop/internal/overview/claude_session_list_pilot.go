@@ -38,13 +38,15 @@ func (a *App) ConfigureClaudeSessionSnapshot(report claudemetadata.Report) {
 }
 
 // DismissClaudeSessionSnapshot releases the supplied list and its query.
-func (a *App) DismissClaudeSessionSnapshot() bool {
+func (a *App) DismissClaudeSessionSnapshot() {
 	if !a.claudeSessionSnapshot.supplied {
-		return false
+		return
 	}
 	a.claudeSessionSnapshot = claudeSessionObservation{}
 	a.claudeSessionFilter = ""
-	return true
+	if a.ClaudeSessionSnapshotDismissed != nil {
+		a.ClaudeSessionSnapshotDismissed()
+	}
 }
 
 func (p *ClaudeSessionListPilot) View(c *ui.Context) {

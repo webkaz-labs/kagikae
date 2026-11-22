@@ -62,6 +62,12 @@ func (a *App) replaceOverview(rows []Account) {
 		}
 		for _, old := range a.Accounts {
 			if row.key() == old.key() {
+				if a.live && a.claudeSessionSnapshot.supplied &&
+					(old.GlobalMode == "shared" || old.GlobalMode == "isolated") &&
+					(row.GlobalMode == "shared" || row.GlobalMode == "isolated") &&
+					(old.Active != row.Active || old.GlobalMode != row.GlobalMode || old.IsolatedAccount != row.IsolatedAccount) {
+					a.DismissClaudeSessionSnapshot()
+				}
 				if row.key() == a.selected && (old.Active != row.Active || row.QuotaState == "credential_changed") {
 					a.cancelOfficialQuotaCheck()
 				}

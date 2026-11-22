@@ -593,10 +593,12 @@ from the previous one by 270,418,000 ns within the same wall-clock second.
 Its usage was unchanged. The estimator requires an exact deadline, so this
 pair cannot supply continuous weekly history.
 
-Across the first three Claude weekly points, reset times spanned about 483 ms
-and fell on both sides of a whole-second boundary. An offline comparison using
-a maximum one-second range across the whole sequence retained all three
-points. Usage was flat throughout that comparison.
+The reopened watch exited normally after three scheduled snapshots with
+successful responses. Across the original and reopened runs, the four Claude
+weekly points had reset times spanning about 600 ms on both sides of a
+whole-second boundary. An offline comparison using a maximum one-second range
+across the whole sequence retained all four points. Usage was flat throughout
+that comparison. The Codex weekly window stayed at its limit.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)
 

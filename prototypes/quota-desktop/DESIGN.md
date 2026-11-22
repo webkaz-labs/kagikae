@@ -58,7 +58,9 @@ Acceptance checks:
   Values are never summed or used to rank accounts. Unknown window lengths use
   their supplied duration. No reading is an explicit unknown state.
 - The clock control opens an optional quota outlook within the current tool
-  and account-name filter. In the default mode, show reached windows from fresh
+  and account-name filter. In the account list, the control shows the shortest
+  eligible estimate when one is available. Its tooltip and accessible description
+  identify the account and window. In the default mode, show reached windows from fresh
   watch readings with client-response provenance in reset-time order, including a labelled
   unknown reset. Follow them with eligible conditional estimates from the
   account rows in time order. When both appear, a compact action beside the

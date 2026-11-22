@@ -190,6 +190,10 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	}
 	tt := ui.NewTester(a.View, 360, 420)
 	const clock, jump, event = "上限の見通し", "次の上限目安 ~18m · 7d · claude / main", "claude / main · 7d"
+	button, found := tt.AccessByRole(ui.RoleButton, clock)
+	if !found || !strings.Contains(button.Description, jump) || !tt.HasText("上限 ~18m") {
+		t.Fatal("account list did not show its shortest estimate in the outlook control", button)
+	}
 	if err := tt.Click(clock); err != nil {
 		t.Fatal(err)
 	}
@@ -230,6 +234,11 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	tt.Frame()
 	if _, present := tt.AccessByRole(ui.RoleButton, nextJump); !tt.Focused(clock) || present {
 		t.Fatal("shortcut for an out-of-scope estimate remained visible or retained focus")
+	}
+	tt.Key(0, ui.KeyEscape)
+	button, found = tt.AccessByRole(ui.RoleButton, clock)
+	if !found || strings.Contains(button.Description, a.text("forecastNext")) || tt.HasText("上限 ~58m") {
+		t.Fatal("account list showed an estimate outside the tool filter", button)
 	}
 }
 
@@ -575,6 +584,7 @@ func TestForecastPanelKeyboardScroll(t *testing.T) {
 	if err := tt.Click(clock); err != nil {
 		t.Fatal(err)
 	}
+	tt.Move(0, 0) // Keep pointer tooltips out of the keyboard-only journey.
 	for i := 0; i < 10 && !tt.Focused(list); i++ {
 		tt.Key(0, ui.KeyTab)
 	}
@@ -587,8 +597,9 @@ func TestForecastPanelKeyboardScroll(t *testing.T) {
 		t.Fatal("Page Down did not reveal more forecast events", start, first)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if a.forecastOpen || !tt.Focused(clock) {
-		t.Fatal("Escape did not restore focus to the outlook control")
+	clockButton, found := tt.AccessByRole(ui.RoleButton, clock)
+	if a.forecastOpen || !found || !clockButton.Focused {
+		t.Fatalf("Escape did not restore focus to the outlook control: outlook=%t target=%q found=%t button=%+v", a.forecastOpen, a.focusTarget, found, clockButton)
 	}
 }
 

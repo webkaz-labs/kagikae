@@ -308,6 +308,12 @@ In the default mode, **Estimate and response details** shows the estimate's
 assumptions and recorded response time. An unavailable reason remains beside its
 period. With focus on the expanded disclosure, Escape closes it first.
 The clock icon opens **Quota outlook** for the current tool and account search.
+When a current estimate is available, the clock in the account list shows the
+shortest one. Its tooltip identifies the account and window.
+
+日本語では、予測があると一覧の時計に「上限 ~1h」のように表示します。
+ポインタを重ねると、対象のアカウントと利用枠を確認できます。
+
 The default mode shows reached windows with their resets and available conditional
 estimates. When both appear, **Next estimate** shows the shortest estimate and
 its window. Select it to jump to that row.

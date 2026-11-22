@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -26,9 +27,11 @@ func (a *App) View(c *ui.Context) {
 		}
 	}
 	var forecastEvents []limitEvent
-	if !a.quickSwitchOpen && a.forecastOpen && forecastAccount == nil {
+	if !a.quickSwitchOpen && forecastAccount == nil && (a.forecastOpen || (a.live && !a.localQuotaOnly())) {
 		forecastEvents = a.limitEvents(now)
-		a.revealForecastEvent(forecastEvents)
+		if a.forecastOpen {
+			a.revealForecastEvent(forecastEvents)
+		}
 	}
 	if c.WindowHidden() {
 		// This also covers occlusion. Native hide events own the provider read.
@@ -133,7 +136,7 @@ func (a *App) View(c *ui.Context) {
 		}
 		a.quickSwitchStatus(c)
 		a.sessionWaitSummary(c, now)
-		a.filters(c)
+		a.filters(c, forecastEvents)
 		if forecastAccount != nil {
 			ui.Scroll(c.Key("forecast-account-detail")).FillWidth().Grow(1).Children(func() { a.detail(c, forecastAccount, now) })
 		} else if a.forecastOpen {
@@ -204,7 +207,7 @@ func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI bool) {
 	button.Tooltip(label)
 }
 
-func (a *App) filters(c *ui.Context) {
+func (a *App) filters(c *ui.Context, events []limitEvent) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(.5)).Label(a.text("filter")).Children(func() {
 		filters := []string{""}
@@ -239,10 +242,7 @@ func (a *App) filters(c *ui.Context) {
 				button.TextColor(t.TextMuted)
 			}
 		}
-		clock := actionButton(c.Key("forecast"), "clock", a.text("forecastOverview"), false).Size(24, 24).Padding(0).AccessSelected(a.forecastOpen).FocusBind(&a.focusTarget, "forecast").OnClick(a.toggleForecast)
-		if a.forecastOpen {
-			clock.Background(t.SurfaceHover).TextColor(t.Accent)
-		}
+		a.forecastClock(c.Key("forecast"), events)
 		key, icon := "accountSearch", "search"
 		if a.accountSearchOpen {
 			key, icon = "accountSearchClose", "close"
@@ -264,6 +264,28 @@ func (a *App) filters(c *ui.Context) {
 			ui.SearchField(c.Key("account-query"), &a.accountQuery).Label(a.text("accountSearch")).Placeholder(a.text("accountSearch")).FillWidth().FocusBind(&a.focusTarget, "account-query").OnChange(a.reconcile)
 		})
 	}
+}
+
+func (a *App) forecastClock(c *ui.Context, events []limitEvent) {
+	t := c.Theme()
+	label := a.text("forecastOverview")
+	i := slices.IndexFunc(events, func(event limitEvent) bool { return event.eta > 0 })
+	var clock ui.Element
+	if !a.forecastOpen && i >= 0 {
+		event := events[i]
+		eta := forecastETALabel(event.eta)
+		account := strings.Replace(event.account, "/", " / ", 1)
+		detail := a.text("forecastNext") + " " + eta + " · " + windowName(event.window) + " · " + account
+		clock = actionButtonBase(c, "clock", a.text("forecastClockCompact")+" "+eta, true).Label(label).
+			Tooltip(detail).Description(detail+" · "+a.text("conditionalPace")).
+			Padding(t.Space(.75), t.Space(1)).Radius(t.Radius).Background(t.SurfaceHover)
+	} else {
+		clock = actionButton(c, "clock", label, false).Size(24, 24).Padding(0)
+		if a.forecastOpen {
+			clock.Background(t.SurfaceHover).TextColor(t.Accent)
+		}
+	}
+	clock.AccessSelected(a.forecastOpen).FocusBind(&a.focusTarget, "forecast").OnClick(a.toggleForecast)
 }
 
 func (a *App) openAccountSearch() {

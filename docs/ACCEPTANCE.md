@@ -1659,6 +1659,15 @@ Neither satisfied the outbound tool check.
 
 ### Native activity preview and current-session preflight
 
+On 2026-11-23, an instrumented signed AppKit trial opened the Japanese
+fictional Claude Management view inactive. Semantic presses opened the
+timeline and advanced the fixture. A status change in the same conversation
+kept the saved-work tab visible. A conversation change returned to the list,
+discarded the previous timeline and marked the older Herdr observation.
+The trial closed its window and recorded the application and window as
+inactive on opening and closing. Headless MyGo tests separately checked the
+row focus and the same-UUID reconnect under a different PID.
+
 On 2026-11-22, an instrumented signed build on `ae4d670` opened the Japanese
 overview in normal-window mode and used its current-records callback. The
 current-records window used the pinned Apple helper and a disposable indexed

@@ -731,6 +731,11 @@ The fictional Claude activity keeps the chosen
 row's short location and process observation above both activity tabs. The
 location and status tooltips carry the full path and the observation source.
 The adjacent observation-details disclosure exposes both from the keyboard.
+The fictional refresh keeps the selected tab when the verified launch and
+conversation still match. Preserve saved detail while its evidence is unchanged.
+If the same launch reports a new conversation, discard prior activity and
+return focus to its new row. Mark any retained older pane observation in the
+collapsed list. Process observations require their own originating launch.
 Keep the observed location and the saved-activity action together above the
 detailed identifiers. Within the embedded history, Back and Escape go from a
 record's details to its activity row, then from the activity list to the session

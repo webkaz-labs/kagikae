@@ -813,7 +813,11 @@ and waiting reason. The identified fictional Claude session shows its project
 and work name in the list. Its activity button opens with the latest saved
 action inside management. Open the action history or switch to **Process
 observations** for the same session. The short location, process state and
-observation time stay above both tabs. A warning icon marks a disagreement
+observation time stay above both tabs. The refresh control advances the
+fictional observation. A change within the same conversation keeps the
+selected tab. When the launch reports a new conversation, the view returns
+to Tool with focus on the new session. Older pane observations keep a stale
+marker. A warning icon marks a disagreement
 between the fictional CLI and Herdr observations. Open **Observation details**
 for source states, times, waiting reasons and login/scope notes. Hover over the
 location or status for the full path or source. If saved work is unavailable,
@@ -871,6 +875,9 @@ startup and its existing session observers are separate.
 タイムラインを開くと、最新の保存作業が表示されます。
 操作の履歴を開いたり、同じセッションの「プロセスの観測」に切り替えたりできます。
 どちらのタブでも、選んだセッションの作業場所・プロセス状態・観測時刻を上部で確認できます。
+更新アイコンを押すと架空の観測が進みます。同じ会話なら選んだタブを維持します。
+起動中のプロセスが新しい会話に切り替わると、ツール一覧へ戻り、新しいセッションにフォーカスが移ります。
+以前のペインから残る状態には「古い観測記録」が付きます。
 架空の CLI と Herdr の観測が食い違うと警告アイコンが表示されます。
 「観測の詳細」では取得元ごとの状態・時刻・待機理由と、ログイン先や取得範囲についての補足を確認できます。
 作業場所やプロセス状態にポインタを置くと、完全なパスや取得元が分かります。保存作業を取得できない場合も、選んだセッションの状態は表示されます。

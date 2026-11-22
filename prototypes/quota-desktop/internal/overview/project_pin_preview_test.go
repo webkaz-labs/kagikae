@@ -206,6 +206,33 @@ func TestProjectPinAnnouncesEachPreviewResult(t *testing.T) {
 	}
 }
 
+func TestProjectPinPreviewDoesNotAnnounceUnshownResult(t *testing.T) {
+	a, updates := setupPinPreviewApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{Stdout: []byte(pinPreviewFixture)}, nil
+	})
+	a.selectPinAccount("claude / side")
+	tt := ui.NewTester(a.ManagementView, 820, 850)
+	tt.UseScreenReader()
+	tool := a.text("managementTool")
+	for i := 0; i < 18 && !tt.Focused(tool); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(tool) {
+		t.Fatal("Tool tab was not reachable")
+	}
+	a.readPinPreview()
+	tt.Frame()
+	tt.Announcements()
+	receiveUpdate(t, updates)()
+	tt.Key(0, ui.KeyEnter)
+	if a.managementSection != managementTool || tt.HasText(a.text("pinPreviewReady")) {
+		t.Fatal("Tool tab did not replace Project")
+	}
+	if got := tt.Announcements(); len(got) != 0 {
+		t.Fatalf("announced a result the committed frame never showed: %q", got)
+	}
+}
+
 func TestProjectPinPreviewDiscardsLateResults(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

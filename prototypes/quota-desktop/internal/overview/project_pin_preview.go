@@ -11,19 +11,11 @@ import (
 )
 
 type projectPinPreview struct {
-	target    pinPreviewTarget
-	accounts  map[string]string
-	cancel    context.CancelFunc
-	result    pinPreview
-	failed    bool
-	announced bool
-}
-
-func (p *projectPinPreview) announce(c *ui.Context, message string) {
-	if !p.announced {
-		p.announced = true
-		c.Announce(message)
-	}
+	target   pinPreviewTarget
+	accounts map[string]string
+	cancel   context.CancelFunc
+	result   pinPreview
+	failed   bool
 }
 
 func (a *App) DismissProjectPinPreview() bool {
@@ -161,37 +153,46 @@ func (a *App) projectPinPreviewView(c *ui.Context) {
 		// Preserve the keyboard position while the Preview action is unavailable.
 		ui.Text(c.Key(previewKey), a.text("switchPreviewing")).Padding(t.Space(1.5)).
 			FontSize(t.Rem(.8)).Role(ui.RoleStatus).Focusable()
-		return
+	} else {
+		actionButton(c.Key(previewKey), "refresh", a.text("pinPreviewAction"), true).
+			Disabled(!slices.Contains(options, a.pinAccount) || a.Publish == nil || a.managementLoading || a.mutationRunning() || a.collectionBusy).
+			OnClick(a.readPinPreview)
 	}
-	actionButton(c.Key(previewKey), "refresh", a.text("pinPreviewAction"), true).
-		Disabled(!slices.Contains(options, a.pinAccount) || a.Publish == nil || a.managementLoading || a.mutationRunning() || a.collectionBusy).
-		OnClick(a.readPinPreview)
-	if preview == nil {
-		return
-	}
-	switch {
-	case preview.failed:
-		message := a.text("pinPreviewFailed")
-		preview.announce(c, message)
-		ui.Text(c, message).TextColor(t.Warning)
-	default:
-		a.pinPreviewResultView(c, preview)
-	}
+	a.pinPreviewResultView(c, preview)
 }
 
 func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 	t := c.Theme()
-	target, plan := preview.target, preview.result
-	label := fmt.Sprintf(a.text("pinPreviewAccountChange"), target.tool, target.beforeAccount, target.account)
-	preview.announce(c, fmt.Sprintf(a.text("pinPreviewAnnounce"), label))
-	profile := func(name string) string {
-		if name == "" {
-			return a.text("pinPreviewAdHoc")
-		}
-		return name
+	complete := preview != nil && preview.cancel == nil
+	panel := ui.Column(c.Key([3]string{"pin-preview-result", a.Project, a.pinAccount})).FillWidth()
+	if !complete {
+		// Retain the live log before a result, even when no pending frame is drawn.
+		panel.Absolute().Width(0).Height(0)
+	} else if !preview.failed {
+		panel.Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface)
 	}
-	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
-		ui.Text(c, a.text("pinPreviewReady")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	panel.Children(func() {
+		// Key the notice by request so a completed retry with identical text is news.
+		notice := ui.Column(c.Key("pin-preview-notice")).Role(ui.RoleLog)
+		if !complete {
+			return
+		}
+		if preview.failed {
+			notice.Children(func() { ui.Text(c.Key(preview), a.text("pinPreviewFailed")).TextColor(t.Warning) })
+			return
+		}
+		target, plan := preview.target, preview.result
+		label := fmt.Sprintf(a.text("pinPreviewAccountChange"), target.tool, target.beforeAccount, target.account)
+		notice.Children(func() {
+			ui.Text(c.Key(preview), a.text("pinPreviewReady")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).
+				Label(fmt.Sprintf(a.text("pinPreviewAnnounce"), label))
+		})
+		profile := func(name string) string {
+			if name == "" {
+				return a.text("pinPreviewAdHoc")
+			}
+			return name
+		}
 		ui.Text(c, target.directory).Selectable()
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 			providerMark(c, target.tool, 20)

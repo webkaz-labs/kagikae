@@ -59,20 +59,20 @@ func (a *App) ReadInitialOverviewFallback() {
 }
 
 func (a *App) overviewNeedsRead(now time.Time) bool {
-	if a.overviewPending || a.switchUsageNeedsRead || a.failed || !a.live || a.accountObservedAt.IsZero() || now.Before(a.accountObservedAt) || now.Sub(a.accountObservedAt) >= 10*time.Minute {
+	if a.overviewPending || a.failed || !a.live || a.accountObservedAt.IsZero() || now.Before(a.accountObservedAt) || now.Sub(a.accountObservedAt) >= 10*time.Minute {
 		return true
 	}
 	for _, row := range a.Accounts {
-		if needsReadingRefresh(row, now) {
+		if a.needsReadingRefresh(row, now) {
 			return true
 		}
 	}
-	return a.sharedClaudeUsage != nil && needsReadingRefresh(Account{Usage: a.sharedClaudeUsage}, now)
+	return a.sharedClaudeUsage != nil && a.needsReadingRefresh(Account{Usage: a.sharedClaudeUsage}, now)
 }
 
-func needsReadingRefresh(row Account, now time.Time) bool {
+func (a *App) needsReadingRefresh(row Account, now time.Time) bool {
 	return row.Usage == nil || row.Usage.ObservedAt.IsZero() || now.Before(row.Usage.ObservedAt) ||
-		stale(row, now) || readingTooOld(row.Usage.recordedAt(), now) || len(currentWindows(row, now)) == 0
+		a.preSwitchUsage(row.Usage) || stale(row, now) || readingTooOld(row.Usage.recordedAt(), now) || len(currentWindows(row, now)) == 0
 }
 
 func (a *App) readForeground(force bool) {

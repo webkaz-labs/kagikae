@@ -10,7 +10,7 @@ import (
 func (a *App) readingStale(row Account, now time.Time) bool {
 	reading := row.Usage
 	fromWatch := row.QuotaState != "" || (reading != nil && reading.fromWatch)
-	if a.switchUsageNeedsRead || a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") ||
+	if a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.preSwitchUsage(reading) ||
 		a.loading || a.failed || (fromWatch && a.quotaStopped()) {
 		return true
 	}
@@ -27,6 +27,17 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 	freshSample := a.live && (watchSample || localReading) &&
 		!observedAt.IsZero() && !now.Before(observedAt)
 	return !freshSample || len(currentWindows(row, now)) == 0
+}
+
+func (a *App) preSwitchUsage(reading *Reading) bool {
+	if !a.live || a.switchUsageAfter.IsZero() || reading == nil {
+		return false
+	}
+	at := reading.displayObservationTime()
+	if obs := reading.Observation; obs != nil && obs.Delivery == "remote_response" && obs.TimeBasis == "client_response" && !obs.At.IsZero() {
+		at = obs.At
+	}
+	return !at.After(a.switchUsageAfter)
 }
 
 // Snapshot publication and client response times describe different events,

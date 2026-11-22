@@ -18,7 +18,7 @@ type App struct {
 	cliIntent            bool
 	overviewStarted      bool
 	overviewPending      bool
-	switchUsageNeedsRead bool
+	switchUsageAfter     time.Time
 	foregroundAttempt    time.Time
 	previousOverview     *PreviousOverviewSnapshot
 	previousOpen         bool

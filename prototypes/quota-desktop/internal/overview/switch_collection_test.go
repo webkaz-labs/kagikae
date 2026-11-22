@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"reflect"
@@ -135,8 +136,27 @@ func TestSwitchCollectionDrainAndGenerations(t *testing.T) {
 					t.Fatal("inferred selection/auth")
 				}
 			}
-			next.lines <- quotaFixture(t)
+			retained, err := decodeQuota(quotaFixture(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			retained.ObservedAt = testNow.Add(time.Second)
+			row := &retained.Accounts[0]
+			row.State, row.Forecasts = "request_failed", []Forecast{}
+			row.Usage.ObservedAt = testNow.Add(-time.Minute)
+			row.Usage.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
+			row.Usage.Windows[0].ResetsAt = testNow.Add(time.Hour)
+			data, err := json.Marshal(retained)
+			if err != nil {
+				t.Fatal(err)
+			}
+			next.lines <- data
 			drainCollection(t, queue, func() bool { return a.collectionState == "collecting" })
+			if len(a.Accounts) != 1 || !a.readingStale(a.Accounts[0], retained.ObservedAt) || !a.overviewNeedsRead(retained.ObservedAt) {
+				t.Fatal("failed replacement probe made cached usage current")
+			}
+			next.lines <- quotaFixture(t)
+			drainCollection(t, queue, func() bool { return a.Accounts[0].QuotaState == "sampled" })
 			before := append([]Account(nil), a.Accounts...)
 			lateSnapshot()
 			lateTerminal()
@@ -217,9 +237,35 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 		!row.Usage.ObservedAt.Equal(testNow) || !a.overviewNeedsRead(testNow) || !a.foregroundAttempt.IsZero() {
 		t.Fatalf("pre-switch reading looked current before readback: %q", a.summary(row, testNow))
 	}
-	a.replaceOverview([]Account{{Tool: "codex", Name: "main", Usage: reading}, {Tool: "codex", Name: "side", Usage: cloneReading(reading)}})
-	if a.readingStale(a.Accounts[0], testNow) || a.overviewNeedsRead(testNow) {
-		t.Fatal("accepted readback did not restore current usage")
+	list := struct {
+		Schema   int       `json:"schema_version"`
+		Accounts []Account `json:"accounts"`
+	}{1, []Account{{Tool: "codex", Name: "main", Usage: reading}, {Tool: "codex", Name: "side", Usage: cloneReading(reading)}}}
+	reader, err := NewReader(a.Switcher.binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		if strings.Join(request.Args, " ") != "ls account --cached-only --json" {
+			t.Errorf("unexpected readback arguments: %v", request.Args)
+		}
+		raw, err := json.Marshal(list)
+		return runner.ReadResult{Stdout: raw}, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.overviewStarted = true
+	a.ActivateOverview()
+	receiveUpdate(t, queue)()
+	if !a.readingStale(a.Accounts[0], testNow) || !a.overviewNeedsRead(testNow) {
+		t.Fatal("a cached readback promoted the same pre-switch observation")
+	}
+	fresh := cloneReading(reading)
+	fresh.ObservedAt = testNow.Add(30 * time.Second)
+	list.Accounts[0].Usage = fresh
+	a.Now = func() time.Time { return fresh.ObservedAt }
+	a.ActivateOverview()
+	receiveUpdate(t, queue)()
+	if a.readingStale(a.Accounts[0], fresh.ObservedAt) || !a.readingStale(a.Accounts[1], fresh.ObservedAt) || !a.overviewNeedsRead(fresh.ObservedAt) {
+		t.Fatal("accepted observation did not refresh only its own account")
 	}
 	if enabled, err := prefs.Load(); enabled || err != nil {
 		t.Fatal("stopped choice lost")

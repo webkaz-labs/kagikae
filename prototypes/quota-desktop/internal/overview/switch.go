@@ -285,7 +285,6 @@ func (a *App) applySwitch() {
 	}
 	a.discardPrevious()
 	a.historyInvalid = true
-	a.switchUsageNeedsRead = true
 	a.foregroundAttempt = time.Time{}
 	a.switchApplying = true
 	if a.CloseActivity != nil {
@@ -327,6 +326,7 @@ func (a *App) applySwitch() {
 				return
 			}
 			a.switchApplying = false
+			a.switchUsageAfter = a.Now()
 			a.switchRunningTarget = switchTarget{}
 			a.switchResult = &result
 			if a.collectionEnabled && a.collectionState != "demo" {

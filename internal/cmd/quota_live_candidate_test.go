@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -393,4 +394,140 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestQuotaWatchIsolatedSwitchKeepsForecastHistorySeparate(t *testing.T) {
+	chdirTemp(t)
+	synctest.Test(t, func(t *testing.T) {
+		const tool = constants.ToolCodex
+		const workspace = "fixture-workspace"
+		f := newQuotaSourceFixture(t)
+		app := f.app
+		app.Now = time.Now
+		start := app.Now().UTC()
+		reset := start.Add(5 * time.Hour)
+		be, err := app.secretBackend()
+		if err != nil {
+			t.Fatal(err)
+		}
+		type login struct {
+			name, user, path string
+			capture, live    []byte
+			bearer           string
+		}
+		main := login{name: "main", user: "fixture-main-user", path: f.auth}
+		side := login{name: "side", user: "fixture-side-user", path: f.siblingAuth}
+		for _, accountLogin := range []*login{&main, &side} {
+			quotaTestAccount(t, app, tool, accountLogin.name, "")
+			accountLogin.capture, _ = quotaLiveLogin(accountLogin.user, accountLogin.user, workspace, start.Add(-time.Hour))
+			accountLogin.live, accountLogin.bearer = quotaLiveLogin(accountLogin.user, accountLogin.user, workspace, start.Add(2*time.Hour))
+			if err := be.Set(t.Context(), account.SecretRef(tool, accountLogin.name, "auth"), accountLogin.capture); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writeFile(t, main.path, string(main.live))
+		// Let the switch handler materialize the incoming account's private store.
+		if err := os.Remove(side.path); err != nil {
+			t.Fatal(err)
+		}
+
+		checkPrivate := func(output string) {
+			t.Helper()
+			for _, private := range []string{workspace, main.user, side.user, main.bearer, side.bearer} {
+				if strings.Contains(output, private) {
+					t.Fatal("private request data escaped")
+				}
+			}
+		}
+		watch := func(selected, sibling login, percentages []float64, eta int64) {
+			t.Helper()
+			requests := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if requests >= len(percentages) || !usageRequestAllowed(req) ||
+					req.Header.Get("Authorization") != "Bearer "+selected.bearer ||
+					req.Header.Get("ChatGPT-Account-Id") != workspace {
+					t.Fatal("unexpected selected-account quota request")
+				}
+				body := quotaResponse(tool, percentages[requests], reset, false)
+				requests++
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			duration := time.Duration(len(percentages)-1)*usageReadingTTL + time.Second
+			ctx, cancel := context.WithTimeout(t.Context(), duration)
+			defer cancel()
+			code, out := captureStdout(t, func() int {
+				return runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, nil, quotaFlags{codexLiveFile: true}, nil)
+			})
+			if code != constants.ExitOK || requests != len(percentages) {
+				t.Fatalf("watch for %s: exit=%d requests=%d want=%d", selected.name, code, requests, len(percentages))
+			}
+			checkPrivate(out)
+			decoder := json.NewDecoder(strings.NewReader(out))
+			selectedIndex := 0
+			if selected.name == "side" {
+				selectedIndex = 1
+			}
+			for i := range percentages {
+				var snapshot quotaSnapshot
+				if err := decoder.Decode(&snapshot); err != nil {
+					t.Fatal(err)
+				}
+				if len(snapshot.Accounts) != 2 || snapshot.GlobalIsolated == nil ||
+					len(*snapshot.GlobalIsolated) != 1 || (*snapshot.GlobalIsolated)[0].Account != selected.name {
+					t.Fatal("watch did not report the selected isolated account")
+				}
+				other := snapshot.Accounts[1-selectedIndex]
+				if other.Account != sibling.name || other.State != constants.QuotaUnavailable || len(other.Forecasts) != 0 {
+					t.Fatalf("unselected %s inherited a current reading or forecast", sibling.name)
+				}
+				row := snapshot.Accounts[selectedIndex]
+				if row.Account != selected.name || row.State != constants.QuotaSampled || len(row.Forecasts) != 1 {
+					t.Fatalf("watch did not sample %s: account=%s state=%s", selected.name, row.Account, row.State)
+				}
+				fc := row.Forecasts[0]
+				if i == len(percentages)-1 && eta != 0 {
+					if fc.State != constants.ForecastNumeric || fc.SecondsToLimit == nil || *fc.SecondsToLimit != eta {
+						t.Fatalf("forecast for %s did not use its own samples: %+v", selected.name, fc)
+					}
+				} else if fc.State != constants.ForecastInsufficientHistory || fc.SecondsToLimit != nil {
+					t.Fatalf("watch seeded %s before three new responses: %+v", selected.name, fc)
+				}
+			}
+			if err := decoder.Decode(new(quotaSnapshot)); err != io.EOF {
+				t.Fatalf("unexpected additional watch output: %v", err)
+			}
+		}
+		watch(main, side, []float64{20, 25, 30}, 8400)
+		code, out := captureStdout(t, func() int {
+			return runUseIsolated(t.Context(), app, commonOpts{Format: formatJSON}, tool, side.name)
+		})
+		mustExit(t, constants.ExitOK, code, out)
+		writeFile(t, side.path, string(side.live))
+		time.Sleep(usageReadingTTL - time.Second)
+		watch(side, main, []float64{40, 50, 60}, 2400)
+		time.Sleep(usageReadingTTL - time.Second)
+		watch(side, main, []float64{70}, 0)
+
+		history, err := loadQuotaHistory(app.quotaHistoryFile())
+		if err != nil {
+			t.Fatal(err)
+		}
+		accounts := []string{"main", "main", "main", "side", "side", "side", "side"}
+		if len(history.Samples) != len(accounts) {
+			t.Fatalf("persisted sample count=%d want=%d", len(history.Samples), len(accounts))
+		}
+		for i, sample := range history.Samples {
+			if sample.Tool != tool || sample.Account != accounts[i] {
+				t.Fatalf("sample %d has the wrong owner: %s/%s", i, sample.Tool, sample.Account)
+			}
+		}
+		for _, accountLogin := range []login{main, side} {
+			got, found, err := be.Get(t.Context(), account.SecretRef(tool, accountLogin.name, "auth"))
+			if err != nil || !found || string(got) != string(accountLogin.capture) || readFile(t, accountLogin.path) != string(accountLogin.live) {
+				t.Fatalf("quota collection modified credential inputs for %s", accountLogin.name)
+			}
+		}
+		checkPrivate(readFile(t, app.quotaHistoryFile()))
+		checkPrivate(readFile(t, app.Paths.UsageCacheFile()))
+	})
 }

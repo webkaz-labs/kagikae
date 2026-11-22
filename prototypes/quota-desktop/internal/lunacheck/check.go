@@ -21,8 +21,8 @@ var ErrUnverified = errors.New("Luna connection unverified")
 
 // Model is a row from the selected ChatGPT account's current catalog.
 type Model struct {
-	Slug       string
-	Visibility string
+	Slug       string `json:"slug"`
+	Visibility string `json:"visibility"`
 }
 
 // Thread is the server's acknowledgement of opening a fresh thread.

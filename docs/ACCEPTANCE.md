@@ -1416,6 +1416,14 @@ subject. It treated a valid identity without the exact granted plan scope
 as signed in with plan use unavailable. The fixture used an in-memory
 signing key and a local token endpoint.
 
+A follow-up used an actual loopback HTTP listener and a simulated browser.
+It rejected an unrelated state and a replay, returned without exchange data
+after decline or cancellation, and closed the listener on every tested exit.
+The accepted callback carried the original proof material to the mock token
+endpoint in a single exchange. The local authorization decision consumed
+that response with the fixture verifier. No browser window or real sign-in
+was used.
+
 On `63e0b57`, a disposable decoder replayed the loopback provider's Codex
 App Server output through the existing task-label validator. It published the
 validated task label only after the matching thread and turn reported completion.

@@ -229,14 +229,17 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	}
 	a.collectionBusy = false
 	a.applySwitch()
+	rolledBack := testNow.Add(-time.Minute)
+	a.Now = func() time.Time { return rolledBack }
 	receiveUpdate(t, queue)()
 	if a.switchResult == nil || !a.CanQuit() {
 		t.Fatal("stopped collection prevented switch")
 	}
-	if row := a.Accounts[0]; !strings.Contains(a.summary(row, testNow), "Stale reading") ||
-		!row.Usage.ObservedAt.Equal(testNow) || !a.overviewNeedsRead(testNow) || !a.foregroundAttempt.IsZero() {
-		t.Fatalf("pre-switch reading looked current before readback: %q", a.summary(row, testNow))
+	if row := a.Accounts[0]; !strings.Contains(a.summary(row, rolledBack), "Stale reading") ||
+		!row.Usage.ObservedAt.Equal(testNow) || !a.overviewNeedsRead(rolledBack) || !a.foregroundAttempt.IsZero() {
+		t.Fatalf("pre-switch reading looked current before readback: %q", a.summary(row, rolledBack))
 	}
+	a.Now = func() time.Time { return testNow }
 	list := struct {
 		Schema   int       `json:"schema_version"`
 		Accounts []Account `json:"accounts"`

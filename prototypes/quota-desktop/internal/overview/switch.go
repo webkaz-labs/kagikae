@@ -286,6 +286,7 @@ func (a *App) applySwitch() {
 	a.discardPrevious()
 	a.historyInvalid = true
 	a.foregroundAttempt = time.Time{}
+	a.advanceSwitchUsageCutoff()
 	a.switchApplying = true
 	if a.CloseActivity != nil {
 		a.CloseActivity()
@@ -326,7 +327,7 @@ func (a *App) applySwitch() {
 				return
 			}
 			a.switchApplying = false
-			a.switchUsageAfter = a.Now()
+			a.advanceSwitchUsageCutoff()
 			a.switchRunningTarget = switchTarget{}
 			a.switchResult = &result
 			if a.collectionEnabled && a.collectionState != "demo" {
@@ -336,6 +337,13 @@ func (a *App) applySwitch() {
 			}
 		})
 	}()
+}
+
+func (a *App) advanceSwitchUsageCutoff() {
+	// Readings carry wall times. A clock rollback must not move the cutoff back.
+	if at := a.Now().Round(0); at.After(a.switchUsageAfter) {
+		a.switchUsageAfter = at
+	}
 }
 
 // CanQuit protects application-owned mutation work; hiding/closing views is safe.

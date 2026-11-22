@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -47,11 +48,13 @@ type registrationResult struct {
 
 // PendingRegistration owns one initial authorization attempt.
 type PendingRegistration struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
-	authorize string
-	result    chan registrationResult
-	stopped   chan struct{}
+	ctx         context.Context
+	cancel      context.CancelFunc
+	authorize   string
+	result      chan registrationResult
+	stopped     chan struct{}
+	storageMu   sync.Mutex
+	storageDone chan struct{}
 }
 
 func (*PendingRegistration) String() string   { return "Luna pending registration (redacted)" }
@@ -140,10 +143,17 @@ func (p *PendingRegistration) AuthorizationURL() string {
 	}
 }
 
-// Close abandons the attempt and waits for its listener to stop.
+// Close abandons the attempt and waits for the listener and any committed
+// storage operation to finish.
 func (p *PendingRegistration) Close() {
 	p.cancel()
 	<-p.stopped
+	p.storageMu.Lock()
+	saved := p.storageDone
+	p.storageMu.Unlock()
+	if saved != nil {
+		<-saved
+	}
 	select {
 	case <-p.result:
 	default:

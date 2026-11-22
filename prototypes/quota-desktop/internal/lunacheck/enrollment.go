@@ -38,10 +38,16 @@ func (p *PendingRegistration) finish(transport http.RoundTripper, store registra
 	if !registration.planUsable(clock()) {
 		return SavedRegistration{}, ErrRegistrationPlanGrant
 	}
-	// Once storage begins, its result determines whether the item was saved.
+	p.storageMu.Lock()
 	if err := p.ctx.Err(); err != nil {
+		p.storageMu.Unlock()
 		return SavedRegistration{}, err
 	}
+	// Claim storage while ordered with Close, which waits for a claimed write.
+	done := make(chan struct{})
+	p.storageDone = done
+	p.storageMu.Unlock()
+	defer close(done)
 	selection, err := store.save(registration)
 	if err != nil {
 		return SavedRegistration{}, err

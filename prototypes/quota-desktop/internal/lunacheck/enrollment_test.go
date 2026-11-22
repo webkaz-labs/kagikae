@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -28,25 +29,11 @@ func TestFinishRegistrationStoresOnlyVerifiedPlanGrant(t *testing.T) {
 			pending := pendingEnrollmentFixture(t, proof)
 			keychain := memoryRegistrationKeychain{records: make(map[string][]byte)}
 			store := registrationStore{keychain: keychain}
-			payload, err := json.Marshal(map[string]any{
-				"token_type": "Bearer", "access_token": "access-canary", "id_token": token,
-				"expires_in": 3600, "scope": tc.scopes,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			reply := enrollmentReplyFixture(t, token, keys, tc.scopes)
 			requests := 0
 			transport := catalogRoundTrip(func(req *http.Request) (*http.Response, error) {
 				requests++
-				switch req.URL.String() {
-				case "https://auth.openai.com/api/accounts/oauth/token":
-					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(string(payload)))}, nil
-				case registrationKeysURL:
-					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(string(keys)))}, nil
-				default:
-					t.Fatal("unexpected registration endpoint")
-					return nil, nil
-				}
+				return reply.RoundTrip(req)
 			})
 			clock := func() time.Time { return now }
 			saved, err := pending.finish(transport, store, clock)
@@ -100,6 +87,72 @@ func TestCloseCancelsEnrollmentInFlight(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("closing the attempt did not cancel the exchange")
+	}
+}
+
+func TestCloseWaitsForCommittedEnrollment(t *testing.T) {
+	now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	token, keys := signedIDFixture(t, "oaiapp_test-registration", "nonce-canary", "synthetic-subject-canary", now.Add(time.Hour))
+	synctest.Test(t, func(t *testing.T) {
+		pending := pendingEnrollmentFixture(t, exchangeFixtureCode(t))
+		keychain := blockedRegistrationKeychain{
+			memoryRegistrationKeychain: memoryRegistrationKeychain{records: make(map[string][]byte)},
+			started:                    make(chan struct{}), release: make(chan struct{}),
+		}
+		finished := make(chan error, 1)
+		go func() {
+			_, err := pending.finish(enrollmentReplyFixture(t, token, keys, scope), registrationStore{keychain: keychain}, func() time.Time { return now })
+			finished <- err
+		}()
+		<-keychain.started
+		closed := make(chan struct{})
+		go func() {
+			pending.Close()
+			close(closed)
+		}()
+		synctest.Wait()
+		select {
+		case <-closed:
+			t.Error("Close returned while the committed write was still in progress")
+		default:
+		}
+		close(keychain.release)
+		<-closed
+		if err := <-finished; err != nil || len(keychain.records) != 1 {
+			t.Fatal("cancellation after the commit point discarded a successful write")
+		}
+	})
+}
+
+type blockedRegistrationKeychain struct {
+	memoryRegistrationKeychain
+	started, release chan struct{}
+}
+
+func (b blockedRegistrationKeychain) add(account string, payload []byte) error {
+	close(b.started)
+	<-b.release
+	return b.memoryRegistrationKeychain.add(account, payload)
+}
+
+func enrollmentReplyFixture(t *testing.T, token string, keys []byte, scopes string) catalogRoundTrip {
+	t.Helper()
+	payload, err := json.Marshal(map[string]any{
+		"token_type": "Bearer", "access_token": "access-canary", "id_token": token,
+		"expires_in": 3600, "scope": scopes,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(req *http.Request) (*http.Response, error) {
+		switch req.URL.String() {
+		case "https://auth.openai.com/api/accounts/oauth/token":
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(string(payload)))}, nil
+		case registrationKeysURL:
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(string(keys)))}, nil
+		default:
+			return nil, errors.New("unexpected registration endpoint")
+		}
 	}
 }
 

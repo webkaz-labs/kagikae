@@ -12,10 +12,87 @@ import (
 	"testing"
 	"time"
 
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
+
+func TestClaudeIsolatedStatuslineReplayStaysDisplayOnly(t *testing.T) {
+	t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
+	chdirTemp(t)
+	app := testApp(t, nil)
+	start := app.Now().UTC().Truncate(time.Second)
+	clock := start
+	app.Now = func() time.Time { return clock }
+	const tool = constants.ToolClaude
+	quotaTestAccount(t, app, tool, "main", "")
+	quotaTestAccount(t, app, tool, "side", "-side")
+	st := state.New()
+	st.Synced = map[string]string{tool: "main"}
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	home := app.Paths.GlobalIsolatedHomeDir(tool, "main")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", app.Env.Home)
+	t.Setenv("CLAUDE_CONFIG_DIR", home)
+	path := filepath.Join(home, "usage-exact.json")
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("local quota projection attempted a provider request")
+		return nil, nil
+	})}
+	firstCredentialBase, secondCredentialBase := t.TempDir(), t.TempDir()
+	reset := start.Add(5 * time.Hour)
+	var owners sharedUsageOwners
+	for i, step := range []struct {
+		base, session string
+		percent       int
+	}{
+		{firstCredentialBase, "fixture-first-session", 25},
+		{secondCredentialBase, "fixture-other-session", 80},
+		{firstCredentialBase, "fixture-first-session", 25},
+	} {
+		clock = start.Add(time.Duration(i) * usageReadingTTL)
+		t.Setenv(claudeadapter.EnvSecureStorageDir, step.base)
+		input := fmt.Sprintf(`{"session_id":%q,"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d}}}`, step.session, step.percent, reset.Unix())
+		code, display := captureStdout(t, func() int {
+			exit := constants.ExitError
+			withStdin(t, input, func() { exit = CmdStatusline(t.Context(), []string{tool}) })
+			return exit
+		})
+		if code != constants.ExitOK || !strings.Contains(display, fmt.Sprintf("%d%%", step.percent)) {
+			t.Fatalf("statusline did not accept fixture step %d", i)
+		}
+		if err := os.Chtimes(path, clock, clock); err != nil {
+			t.Fatal(err)
+		}
+		snapshot, err := app.localQuotaSnapshot(t.Context(), &owners)
+		if err != nil || len(snapshot.Accounts) != 2 || snapshot.SharedClaudeUsage != nil {
+			t.Fatalf("unexpected local snapshot at step %d: %v", i, err)
+		}
+		main, side := snapshot.Accounts[0], snapshot.Accounts[1]
+		if main.Account != "main" || main.State != constants.QuotaUnavailable || main.Usage == nil ||
+			main.Usage.Source != constants.UsageSourceLocal || main.Usage.Observation == nil ||
+			main.Usage.Observation.Delivery != constants.UsageDeliveryLocalFile ||
+			main.Usage.Observation.TimeBasis != constants.UsageTimeBasisUnknown || main.Usage.Observation.At != "" ||
+			len(main.Usage.Windows) != 1 || main.Usage.Windows[0].UsedPercent != float64(step.percent) || len(main.Forecasts) != 0 ||
+			side.Account != "side" || side.Usage != nil || len(side.Forecasts) != 0 {
+			t.Fatalf("step %d promoted or reassigned a local statusline reading", i)
+		}
+		record := readFile(t, path)
+		if strings.Contains(record, step.session) || strings.Contains(record, step.base) {
+			t.Fatal("statusline retained its session or credential source")
+		}
+	}
+	for _, path := range []string{app.quotaHistoryFile(), app.Paths.UsageCacheFile()} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("local projection wrote history or cache: %v", err)
+		}
+	}
+}
 
 func TestSharedClaudeQuotaKeepsProviderForecast(t *testing.T) {
 	t.Setenv(constants.ClaudeSharedQuotaEnv, "1")

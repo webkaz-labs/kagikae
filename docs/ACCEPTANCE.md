@@ -2307,7 +2307,14 @@ the requested pane. Both clients rendered newly emitted text from the target
 after the request. Before the request, both displayed the original pane and
 neither received new text from the target. The fixture server and clients all
 exited. The trial did not involve a terminal window or macOS activation.
-Multiple attached clients and host-window activation remain unchecked.
+A follow-up in the same isolated setup compared `agent.focus`, `tab.focus`
+and `pane.focus`. Each accepted requests containing unsupported mismatched
+session and client fields and selected the target in the server. Only
+`agent.focus` made the target text appear in both attached client views.
+The other methods left both views on their previous tabs in this trial.
+After each attempt both clients received a fresh marker from the restored
+original pane. Client-specific focus and host-window activation remain open.
+
 A separate prompt-free macOS Apple Events preflight from the command runner
 returned `procNotFound` for both Ghostty and Terminal.app. This result leaves
 GUI-runner authorization and terminal focus unverified.

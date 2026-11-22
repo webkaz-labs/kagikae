@@ -14,23 +14,46 @@ import (
 // ProbeUsageWithLiveCredential builds a usage request for the same user and
 // workspace as an expired capture. It calls read at most once, after verifying
 // the capture has a dated, expired bearer and coherent token claims. The
-// candidate must still be fresh after read returns. The caller must supply
-// trusted capture and store inputs because JWT claims are decoded without
-// signature verification.
-func (Codex) ProbeUsageWithLiveCredential(saved []byte, now func() time.Time, read func() ([]byte, bool)) (*http.Request, bool) {
+// candidate must still be fresh after read returns. The returned check is
+// bound to that candidate and rejects contradictory response identity.
+// The caller must supply trusted inputs because JWT signatures are not verified.
+func (Codex) ProbeUsageWithLiveCredential(saved []byte, now func() time.Time, read func() ([]byte, bool)) (*http.Request, func([]byte) bool) {
 	captured, ok := parseQuotaLogin(saved)
 	if !ok || now == nil || read == nil || captured.expiry > now().Unix() {
-		return nil, false
+		return nil, nil
 	}
 	payload, ok := read()
 	if !ok {
-		return nil, false
+		return nil, nil
 	}
 	live, ok := parseQuotaLogin(payload)
 	if !ok || live.expiry <= now().Unix() || live.owner != captured.owner {
-		return nil, false
+		return nil, nil
 	}
-	return usageRequest(live.bearer, live.owner.AccountID)
+	req, ok := usageRequest(live.bearer, live.owner.AccountID)
+	if !ok {
+		return nil, nil
+	}
+	return req, live.owner.matchesQuotaResponse
+}
+
+func (owner chatGPTIdentity) matchesQuotaResponse(body []byte) bool {
+	var response struct {
+		AccountID jsontext.Value   `json:"account_id"`
+		UserID    jsontext.Value   `json:"user_id"`
+		Other     quotaJSONMembers `json:",embed"`
+	}
+	return json.Unmarshal(body, &response) == nil && !response.Other.hasAlias("account_id", "user_id", "accountId", "userId") &&
+		optionalQuotaIDMatches(response.AccountID, owner.AccountID) &&
+		optionalQuotaIDMatches(response.UserID, owner.ChatGPTUserID)
+}
+
+func optionalQuotaIDMatches(field jsontext.Value, expected string) bool {
+	if len(field) == 0 || field.Kind() == 'n' {
+		return true
+	}
+	var value string
+	return json.Unmarshal(field, &value) == nil && value == expected
 }
 
 type quotaLogin struct {

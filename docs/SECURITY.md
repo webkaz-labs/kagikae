@@ -338,6 +338,14 @@ stdin projection cannot open that credential store. The trial performs no
 credential, selection or config write, login, token refresh or keychain
 fallback. Keep credentials and identities out of persistence, logs and reports.
 
+The isolated file trial checks any supplied non-null response `account_id` or
+`user_id` against the login verified for that GET. Conflicting, malformed or
+ambiguous identity, and a response that reaches the byte cap, add no usage or
+forecast evidence. The watch drops that account's live forecast series and
+uses the existing failed-request cadence. An omitted or null identity field
+leaves the request-side verification in force. Keep response identity fields
+in memory for this comparison only.
+
 Only actual endpoint/Authorization/account-header values are retained for
 in-memory request-scope comparison; they are not written. Each successful quota
 history sample also stores the captured account's `CapturedAt` timestamp as its

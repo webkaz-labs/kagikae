@@ -178,15 +178,17 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	}
 	status := http.StatusOK
 	reset := start.Add(5 * time.Hour)
+	var responseFields string
 	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requests++
 		if !usageRequestAllowed(req) || req.Header.Get("Authorization") != "Bearer "+liveToken ||
 			req.Header.Get("ChatGPT-Account-Id") != workspace {
 			t.Fatal("provider received an unverified request")
 		}
+		body := quotaResponse(tool, float64(15+requests*5), reset, false)
 		return &http.Response{
 			StatusCode: status,
-			Body:       io.NopCloser(strings.NewReader(quotaResponse(tool, float64(15+requests*5), reset, false))),
+			Body:       io.NopCloser(strings.NewReader("{" + responseFields + strings.TrimPrefix(body, "{"))),
 		}, nil
 	})}
 
@@ -322,6 +324,34 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	if f := rotated.Accounts[0].Forecasts; len(f) != 1 || f[0].State != constants.ForecastInsufficientHistory {
 		t.Fatalf("new scope borrowed earlier forecast evidence: %+v", f)
 	}
+	for _, next := range []struct {
+		minutes int
+		state   string
+	}{
+		{68, constants.ForecastInsufficientHistory},
+		{78, constants.ForecastNumeric},
+		{88, constants.QuotaRequestFailed},
+		{98, constants.ForecastInsufficientHistory},
+	} {
+		clock = start.Add(time.Duration(next.minutes) * time.Minute)
+		responseFields = ""
+		if next.state == constants.QuotaRequestFailed {
+			responseFields = `"user_id":"fixture-response-other-user",`
+		}
+		report, samples, err := reopened.tick(t.Context())
+		if err != nil || len(report.Accounts) != 2 {
+			t.Fatalf("minute %d: invalid snapshot: %v", next.minutes, err)
+		}
+		row := report.Accounts[0]
+		if next.state == constants.QuotaRequestFailed {
+			if row.State != next.state || len(samples) != 0 || len(row.Forecasts) != 0 {
+				t.Fatalf("minute %d: conflicting response supplied quota evidence", next.minutes)
+			}
+		} else if row.State != constants.QuotaSampled || len(samples) != 1 ||
+			len(row.Forecasts) != 1 || row.Forecasts[0].State != next.state {
+			t.Fatalf("minute %d: expected forecast state %s, got %+v", next.minutes, next.state, row.Forecasts)
+		}
+	}
 	if current, found, err := backend.Get(t.Context(), ref); err != nil || !found || string(current) != string(saved) {
 		t.Fatal("live fallback changed the snapshot")
 	}
@@ -356,15 +386,50 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 	const owner = "fixture-person"
 	const workspace = "fixture-workspace"
 	for _, tc := range []struct {
-		name       string
-		flag       bool
-		report     bool
-		setup      func(*testing.T, quotaSourceFixture)
-		want       string
-		wantStatus string
+		name           string
+		flag           bool
+		report         bool
+		setup          func(*testing.T, quotaSourceFixture)
+		responseFields string
+		truncated      bool
+		want           string
+		wantStatus     string
 	}{
 		{name: "default has no live request", report: true, want: constants.QuotaUnavailable},
 		{name: "explicit opt-in uses selected file", flag: true, want: constants.QuotaSampled},
+		{
+			name: "response names the expected owner", flag: true,
+			responseFields: `"account_id":"` + workspace + `","user_id":"` + owner + `",`, want: constants.QuotaSampled,
+		},
+		{
+			name: "response leaves optional owner unknown", flag: true,
+			responseFields: `"account_id":null,"user_id":null,`, want: constants.QuotaSampled,
+		},
+		{
+			name: "response names another user in the same workspace", flag: true,
+			responseFields: `"account_id":"` + workspace + `","user_id":"fixture-response-other-user",`, want: constants.QuotaRequestFailed,
+		},
+		{
+			name: "response names another workspace without a user", flag: true,
+			responseFields: `"account_id":"fixture-response-other-workspace",`, want: constants.QuotaRequestFailed,
+		},
+		{
+			name: "response has malformed owner", flag: true,
+			responseFields: `"user_id":52,`, want: constants.QuotaRequestFailed,
+		},
+		{
+			name: "response has ambiguous owner alias", flag: true,
+			responseFields: `"USER_ID":"` + owner + `",`, want: constants.QuotaRequestFailed,
+		},
+		{
+			name: "response has camel-case owner alias", flag: true,
+			responseFields: `"userId":"` + owner + `",`, want: constants.QuotaRequestFailed,
+		},
+		{
+			name: "response repeats owner", flag: true,
+			responseFields: `"user_id":"fixture-response-other-user","user_id":"` + owner + `",`, want: constants.QuotaRequestFailed,
+		},
+		{name: "response reaches read cap with a valid prefix", flag: true, truncated: true, want: constants.QuotaRequestFailed},
 		{name: "selection moved to shared", flag: true, report: true, setup: func(t *testing.T, f quotaSourceFixture) {
 			f.tick.Active[f.key.tool] = f.key.account
 			delete(f.tick.Synced, f.key.tool)
@@ -440,9 +505,14 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 					t.Error("wrong credential or target reached the probe")
 				}
 				reset := start.Add(2 * time.Hour)
+				body := quotaResponse(f.key.tool, 35, reset, false)
+				body = "{" + tc.responseFields + strings.TrimPrefix(body, "{")
+				if tc.truncated {
+					body += strings.Repeat(" ", usageBodyLimit-len(body)) + `{"user_id":"fixture-response-other-user"}`
+				}
 				return &http.Response{
 					StatusCode: http.StatusOK,
-					Body:       io.NopCloser(strings.NewReader(quotaResponse(f.key.tool, 35, reset, false))),
+					Body:       io.NopCloser(strings.NewReader(body)),
 				}, nil
 			})}
 			before := map[string]string{}
@@ -470,11 +540,18 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 				t.Fatal("unexpected negotiated status in quota snapshot")
 			}
 			wantRequests := 0
-			if tc.want == constants.QuotaSampled {
+			if tc.want == constants.QuotaSampled || tc.want == constants.QuotaRequestFailed {
 				wantRequests = 1
 			}
 			if requests != wantRequests {
 				t.Fatalf("requests=%d want=%d", requests, wantRequests)
+			}
+			if tc.want == constants.QuotaRequestFailed {
+				row := report.Accounts[0]
+				history, err := readQuotaHistory(app.quotaHistoryFile(), app.Now())
+				if row.Usage != nil || len(row.Forecasts) != 0 || row.RequestAuthentication != "" || err != nil || len(history.Samples) != 0 {
+					t.Fatal("inconsistent response became usage, history, or an authentication rejection")
+				}
 			}
 			entries, err := os.ReadDir(app.Paths.LocksDir())
 			if err != nil {
@@ -493,7 +570,7 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 					t.Fatal("watch changed credential source or selection")
 				}
 			}
-			for _, token := range []string{savedToken, liveToken, owner, workspace} {
+			for _, token := range []string{savedToken, liveToken, owner, workspace, "fixture-response-other-"} {
 				if strings.Contains(raw, token) {
 					t.Fatal("private credential data escaped output")
 				}

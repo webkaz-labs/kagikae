@@ -1641,6 +1641,13 @@ uses `i32`. These source semantics are not installed-upstream re-verification.
 The collector requires exact reset continuity; moving relative-only deadlines
 remain unavailable for a forecast ([CLI.md](CLI.md) § Conditional forecasts).
 
+The [isolated Codex file trial](SECURITY.md#quota-collection) checks optional
+top-level `account_id` and `user_id` values against the verified login before
+using the response. Codex 0.171.0's
+[usage response type](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/backend-client/src/types.rs#L44-L67)
+defines both values as optional. A missing or null value supplies no
+additional identity evidence.
+
 A shared home's file does not name an account. kae keeps it attributed to the
 account that owned that mtime, so a switch does not move the previous account's
 windows onto the new one until the tool rewrites the file. An isolated home

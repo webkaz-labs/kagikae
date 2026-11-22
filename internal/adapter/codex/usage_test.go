@@ -371,11 +371,11 @@ func TestProbeUsageWithLiveCredential(t *testing.T) {
 			{"workspace with trailing tab cannot become an exact header", login(identity(user, workspace+"\t"), access(user, workspace+"\t", expired), workspace+`	`)},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				req, ok := (Codex{}).ProbeUsageWithLiveCredential(tc.saved, func() time.Time { return now }, func() ([]byte, bool) {
+				req, check := (Codex{}).ProbeUsageWithLiveCredential(tc.saved, func() time.Time { return now }, func() ([]byte, bool) {
 					t.Fatal("disqualified capture read the live store")
 					return nil, false
 				})
-				if ok || req != nil {
+				if check != nil || req != nil {
 					t.Fatal("disqualified capture yielded a request")
 				}
 			})
@@ -411,10 +411,11 @@ func TestProbeUsageWithLiveCredential(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				reads := 0
-				req, ok := (Codex{}).ProbeUsageWithLiveCredential(tc.saved, func() time.Time { return now }, func() ([]byte, bool) {
+				req, check := (Codex{}).ProbeUsageWithLiveCredential(tc.saved, func() time.Time { return now }, func() ([]byte, bool) {
 					reads++
 					return tc.live, tc.live != nil
 				})
+				ok := check != nil
 				if reads != 1 || ok != tc.want || (req != nil) != tc.want {
 					t.Fatalf("live reads=%d, accepted=%t, request present=%t, want one read and acceptance=%t",
 						reads, ok, req != nil, tc.want)

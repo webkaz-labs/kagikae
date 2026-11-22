@@ -87,28 +87,28 @@ func TestProbeUsageWithLiveCredentialRejectsAmbiguousJSON(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reads := 0
-			req, ok := (Codex{}).ProbeUsageWithLiveCredential(tc.edit(captured), func() time.Time { return now }, func() ([]byte, bool) {
+			req, check := (Codex{}).ProbeUsageWithLiveCredential(tc.edit(captured), func() time.Time { return now }, func() ([]byte, bool) {
 				reads++
 				return live, true
 			})
-			if req != nil || ok || reads != 0 {
-				t.Errorf("ambiguous capture yielded request=%t accepted=%t live reads=%d", req != nil, ok, reads)
+			if req != nil || check != nil || reads != 0 {
+				t.Errorf("ambiguous capture yielded request=%t accepted=%t live reads=%d", req != nil, check != nil, reads)
 			}
 			reads = 0
-			req, ok = (Codex{}).ProbeUsageWithLiveCredential(saved, func() time.Time { return now }, func() ([]byte, bool) {
+			req, check = (Codex{}).ProbeUsageWithLiveCredential(saved, func() time.Time { return now }, func() ([]byte, bool) {
 				reads++
 				return tc.edit(current), true
 			})
-			if req != nil || ok || reads != 1 {
-				t.Errorf("ambiguous live candidate yielded request=%t accepted=%t live reads=%d", req != nil, ok, reads)
+			if req != nil || check != nil || reads != 1 {
+				t.Errorf("ambiguous live candidate yielded request=%t accepted=%t live reads=%d", req != nil, check != nil, reads)
 			}
 		})
 	}
 
 	t.Run("unrelated producer metadata is accepted", func(t *testing.T) {
 		payload := withMember(changeAccess(current, claims+`,"iss":"https://example.com","extra":{"nested":true}`), `"last_refresh":"2026-11-22T01:02:03Z"`)
-		req, ok := (Codex{}).ProbeUsageWithLiveCredential(saved, func() time.Time { return now }, func() ([]byte, bool) { return payload, true })
-		if !ok || req == nil || req.Header.Get("ChatGPT-Account-Id") != workspace {
+		req, check := (Codex{}).ProbeUsageWithLiveCredential(saved, func() time.Time { return now }, func() ([]byte, bool) { return payload, true })
+		if check == nil || req == nil || req.Header.Get("ChatGPT-Account-Id") != workspace {
 			t.Fatal("expected a request with the exact workspace and unrelated metadata ignored")
 		}
 	})

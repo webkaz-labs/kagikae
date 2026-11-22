@@ -430,7 +430,7 @@ func TestUsageProbeRefusesAForeignHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+canary)
-	if _, ok, status := app.doUsageProbe(context.Background(), claude.Claude{}, req, app.Now()); ok || status != 0 {
+	if _, ok, status := app.doUsageProbe(context.Background(), req, app.Now(), (claude.Claude{}).ParseUsageBody); ok || status != 0 {
 		t.Fatal("foreign host was accepted")
 	}
 }
@@ -450,7 +450,7 @@ func TestUsageProbeKeepsHTTPStatusWhenErrorBodyCannotBeRead(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, ok, gotStatus := app.doUsageProbe(context.Background(), claude.Claude{}, req, app.Now())
+			_, ok, gotStatus := app.doUsageProbe(context.Background(), req, app.Now(), (claude.Claude{}).ParseUsageBody)
 			if ok {
 				t.Fatal("unreadable response body was accepted")
 			}
@@ -479,7 +479,7 @@ func TestCodexUsageProbeAnchorsRelativeResetToAppClock(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := app.Now()
-	reading, ok, _ := app.doUsageProbe(context.Background(), codex.Codex{}, req, now)
+	reading, ok, _ := app.doUsageProbe(context.Background(), req, now, (codex.Codex{}).ParseUsageBody)
 	if !ok || len(reading.Windows) != 1 {
 		t.Fatalf("reading = %+v, ok = %v", reading, ok)
 	}

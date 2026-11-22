@@ -923,7 +923,7 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 			continue
 		}
 		attempted = true
-		reading, got, _ := app.doUsageProbe(ctx, prober, req, now)
+		reading, got, _ := app.doUsageProbe(ctx, req, now, prober.ParseUsageBody)
 		if !got {
 			continue
 		}
@@ -940,7 +940,7 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 	return usageView{}, false, attempted
 }
 
-func (app *App) doUsageProbe(ctx context.Context, prober adapter.UsageProber, req *http.Request, now time.Time) (reading usagelimit.Reading, ok bool, status int) {
+func (app *App) doUsageProbe(ctx context.Context, req *http.Request, now time.Time, parse func([]byte, time.Time) (usagelimit.Reading, bool)) (reading usagelimit.Reading, ok bool, status int) {
 	if app.usageClient == nil || !usageRequestAllowed(req) {
 		return usagelimit.Reading{}, false, 0
 	}
@@ -956,7 +956,7 @@ func (app *App) doUsageProbe(ctx context.Context, prober adapter.UsageProber, re
 	if err != nil {
 		return usagelimit.Reading{}, false, 0
 	}
-	reading, ok = prober.ParseUsageBody(body, now)
+	reading, ok = parse(body, now)
 	return reading, ok, resp.StatusCode
 }
 

@@ -31,19 +31,22 @@ func (a *App) backFromQuickSwitch() {
 	}
 	a.quickSwitchTarget = nil
 	a.quickSwitchOpen = false
-	a.focusTarget = "account:" + a.selected
 	if a.switchApplying || a.quickSwitchSource == "" {
 		a.focusTarget = "quick-switch-operation"
-	} else {
-		for _, row := range a.visibleAccounts() {
-			if row.key() == a.quickSwitchSource {
-				a.focusTarget = "account:" + a.quickSwitchSource
-				if _, ok := a.switchTargetForAccount(row, false); ok && !a.collectionBusy && !a.mutationRunning() {
-					a.focusTarget = "quick-switch:" + a.quickSwitchSource
-				}
-				break
+		return
+	}
+	for _, row := range a.visibleAccounts() {
+		if row.key() == a.quickSwitchSource {
+			a.focusTarget = "account:" + a.quickSwitchSource
+			if _, ok := a.switchTargetForAccount(row, false); ok && !a.collectionBusy && !a.mutationRunning() {
+				a.focusTarget = "quick-switch:" + a.quickSwitchSource
 			}
+			return
 		}
+	}
+	a.focusTarget = "account-search"
+	if a.accountSearchOpen {
+		a.focusTarget = "account-query"
 	}
 }
 

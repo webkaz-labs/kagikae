@@ -562,6 +562,41 @@ func TestQuickSwitchApplyPreservesKeyboardPathDuringReadback(t *testing.T) {
 	}
 }
 
+func TestQuickSwitchBackAfterSourceDisappears(t *testing.T) {
+	for _, searchOpen := range []bool{false, true} {
+		t.Run(fmt.Sprintf("search open=%t", searchOpen), func(t *testing.T) {
+			updates := make(chan func(), 1)
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(switchReportJSON)}, nil
+			})
+			a.Publish = func(fn func()) { updates <- fn }
+			a.chooseFilter("codex")
+			if searchOpen {
+				a.openAccountSearch()
+				a.accountQuery = "side"
+				a.reconcile()
+			}
+			tt := ui.NewTester(a.View, 360, 500)
+			if err := tt.Click("Switch codex / side (Global / shared)"); err != nil {
+				t.Fatal(err)
+			}
+			receiveUpdate(t, updates)()
+			a.Accounts = slices.DeleteFunc(a.Accounts, func(row Account) bool { return row.key() == "codex/side" })
+			a.reconcile()
+			tt.Frame()
+			tt.Key(0, ui.KeyEscape)
+			role := ui.RoleButton
+			if searchOpen {
+				role = ui.RoleTextField
+			}
+			control, ok := tt.AccessByRole(role, a.text("accountSearch"))
+			if a.quickSwitchOpen || !ok || !control.Focused || a.accountSearchOpen != searchOpen {
+				t.Fatalf("Back did not return focus to the account search: %+v", control)
+			}
+		})
+	}
+}
+
 func TestQuickSwitchLongAccountName(t *testing.T) {
 	for _, width := range []int{450, 360} {
 		a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {

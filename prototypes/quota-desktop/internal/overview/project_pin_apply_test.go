@@ -349,7 +349,7 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 				t.Fatal("held Apply key started a reread after refusal")
 			}
 			tt.KeyUp(tc.key)
-			tt.Key(0, tc.key)
+			tt.KeyDown(tc.key)
 			if !a.managementLoading {
 				t.Fatal("a fresh key did not activate Reread project binding after refusal")
 			}
@@ -358,6 +358,11 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 			if !tt.HasText(a.text("pinPreviewTarget")) || tt.HasText(a.text("pinRefused")) {
 				t.Fatal("reread did not restore the project picker")
 			}
+			tt.KeyRepeat(0, tc.key)
+			if a.managementLoading {
+				t.Fatal("held Reread key started a second read after recovery")
+			}
+			tt.KeyUp(tc.key)
 		})
 	}
 }

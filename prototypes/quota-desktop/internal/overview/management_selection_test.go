@@ -429,6 +429,28 @@ func TestManagementPlacePathsCanBeCopiedWithoutEditingOrIO(t *testing.T) {
 	}
 }
 
+func TestManagementProjectTabKeepsKeyboardFocus(t *testing.T) {
+	a, calls := managementNavigationFixture(t)
+	a.setManagementSection(managementAccount)
+	a.ReturnOverview = func() {}
+	tt := ui.NewTester(a.ManagementView, 560, 650)
+	project := a.text("managementProject")
+	for i := 0; i < 8 && !tt.Focused(project); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(project) {
+		t.Fatal("the Project tab is not keyboard reachable")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if a.managementSection != managementProject || !tt.Focused(project) {
+		t.Fatal("opening Project discarded the tab's keyboard focus")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(a.text("managementApp")) || calls.Load() != 0 {
+		t.Fatal("the next Tab restarted traversal or opened a CLI read")
+	}
+}
+
 func TestManagementPurposeEntry(t *testing.T) {
 	for _, width := range []int{360, 560} {
 		for _, entry := range []struct{ origin, action, heading string }{

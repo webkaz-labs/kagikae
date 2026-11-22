@@ -346,6 +346,7 @@ func (a *App) ManagementView(c *ui.Context) {
 				managementChoice(c.Key(section.label), a.text(section.label), section.icon, a.managementSection == section.id, false).FocusBind(&a.managementFocusTarget, section.label).OnClick(func() {
 					if a.managementSection != section.id || a.managementReloginGuide {
 						a.setManagementSection(section.id)
+						a.managementFocusTarget = section.label
 					}
 				})
 			}

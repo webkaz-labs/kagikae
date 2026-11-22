@@ -290,7 +290,10 @@ func (a *App) managementProjectView(c *ui.Context) {
 				readLabel = "pinReadBinding"
 			}
 			read := actionButton(c.Key("management-read"), "refresh", a.text(readLabel), true).
-				FocusBind(&a.managementFocusTarget, projectReadFocus)
+				FocusBind(&a.managementFocusTarget, projectReadFocus).
+				HandleInput(func(event ui.InputEvent) bool {
+					return event.Repeat && projectPinActivationKey(event)
+				})
 			if operation != nil {
 				if a.pinReadFocusRing && read.FocusLeft() {
 					a.pinReadFocusRing = false
@@ -307,9 +310,6 @@ func (a *App) managementProjectView(c *ui.Context) {
 						}
 					})
 				}
-				read.HandleInput(func(event ui.InputEvent) bool {
-					return event.Repeat && projectPinActivationKey(event)
-				})
 			}
 			if operation != nil && operation.running && a.managementFocusTarget == projectReadFocus {
 				// Keep keyboard focus from Apply while the read is unavailable.

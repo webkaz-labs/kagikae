@@ -918,8 +918,15 @@ The fixture used an inactive show for the flyout. Its first capture succeeded
 and the accessibility tree exposed the local-source label and a usage
 percentage without UI input. The app and flyout were inactive and non-key
 at open and close. The fixture quit normally and reaped its only CLI child.
-Physical menu-bar activation, repaint after a later sample, provider sampling
-and VoiceOver speech require separate checks.
+
+On `f566dd2`, a signed inactive-show fixture used an isolated synthetic watch
+to emit 30% and then 45% after the first capture. The same visible flyout
+exposed 45% in its accessibility tree and dropped 30% without UI input. An
+immediate capture after the model update still matched the first image. Waiting
+for the requested MyGo frame to settle before capturing returned a different
+image. The panel stayed non-key at the sampled stages; normal exit reaped the
+same watch child. Physical menu-bar activation, live provider sampling and
+VoiceOver speech require separate checks.
 
 On 2026-11-21, a normal-window trial compared `3d6f0de` with the startup
 fallback from `c8b3a1f`. An isolated CLI fixture withheld the first watch result.

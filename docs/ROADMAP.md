@@ -735,6 +735,8 @@ from the repository root with the path to the supplied signed bundle.
 The check verifies signature integrity, the product identifiers, the concrete
 application identifier entitlement and the signature's Apple anchor. The
 runtime trial establishes whether the app can access Data Protection Keychain.
+Use the [Luna protected-store trial](../prototypes/quota-desktop/README.md#luna-protected-store-trial)
+to exercise the native registration adapter with fictional data under that identity.
 Keep the dedicated launcher in the loopback fixture until the installed
 client's outbound payload is bounded. The transport preflight shows the
 installed client adding tool definitions and generated context to the fixed

@@ -1548,6 +1548,12 @@ This establishes rejection behavior for the tested artifacts. An
 Apple-signed bundle with the provisioned entitlement remains needed for the
 positive trial. [Apple provisioning requirements](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)
 
+The [Luna protected-store fixture](../prototypes/quota-desktop/README.md#luna-protected-store-trial)
+was compiled into an ad-hoc signed bundle with the prototype's exact
+identifier on 2026-11-22. The test skipped without opt-in and refused the
+missing entitlement after opt-in, before querying Keychain. The provisioned
+round trip and the Keychain denial or lock case remain open.
+
 An isolated authorization fixture exercised the loopback callback and the
 post-exchange identity decision. The callback bound the issued client ID,
 exact redirect URI and PKCE verifier to one exchange. Replayed callbacks and

@@ -919,6 +919,44 @@ Apple SDK 26 以降では下記の署名付きアプリのビルド手順で同�
 利用できなくてもタイムラインは参照できます。クラウドへの自動切替は行いません。
 ヘルパー自体のメモリ使用量には、共有されるシステムのモデルサービスは含まれません。
 
+## Luna protected-store trial
+
+Use a disposable app bundle with identifier `dev.kagikae.quota-prototype`,
+an Apple provisioning profile for that identifier and an authorized signing
+identity. Use a dedicated macOS test login for the Keychain trial. A temporary
+home directory does not isolate the Data Protection Keychain.
+
+Compile the test binary from this module directory. Set `trial_app` to the
+absolute path of the disposable bundle and replace its declared executable
+before signing the bundle.
+
+```sh
+executable=$(/usr/bin/plutil -extract CFBundleExecutable raw "$trial_app/Contents/Info.plist")
+CGO_ENABLED=1 go test -mod=readonly -tags luna_keychain_trial -c \
+  -o "$trial_app/Contents/MacOS/$executable" ./internal/lunacheck
+```
+
+Embed the authorized profile at `Contents/embedded.provisionprofile`. Sign the
+bundle with its profile-authorized `com.apple.application-identifier`
+entitlement, then inspect the signed bundle and run the trial directly.
+[Apple provisioning profile guide](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)
+
+```sh
+bash native/index/check-luna-signing.sh "$trial_app" &&
+  KAGIKAE_LUNA_KEYCHAIN_TRIAL=1 "$trial_app/Contents/MacOS/$executable" \
+    -test.run '^TestLunaProtectedStoreTrial$' -test.v
+```
+
+The test creates and reloads a uniquely addressed fictional registration,
+checks that a second create is refused, and verifies deletion of the test item.
+The denied or locked Keychain case requires a separate check. This probe does
+not exercise production app startup or sign-in.
+
+Luna の保存試験は専用の macOS テストユーザーと、上記の識別子に対応する
+プロビジョニング済みの使い捨てアプリで行います。一時ホームだけでは Keychain は
+分離されません。上の手順で署名を確認し、架空データの保存・再読込・上書き拒否・削除を
+検証します。アクセス拒否時とロック時の確認は別に行います。
+
 ## Current-caller records trial
 
 On macOS, the overview's **Current Codex records** action opens a separate

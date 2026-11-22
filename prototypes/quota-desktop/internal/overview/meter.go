@@ -11,7 +11,7 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 	reading := row.Usage
 	fromWatch := row.QuotaState != "" || (reading != nil && reading.fromWatch)
 	if a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.preSwitchUsage(row) ||
-		a.loading || a.failed || (fromWatch && a.quotaStopped()) {
+		a.replacingOverview() || a.failed || (fromWatch && a.quotaStopped()) {
 		return true
 	}
 	observedAt := reading.displayObservationTime()

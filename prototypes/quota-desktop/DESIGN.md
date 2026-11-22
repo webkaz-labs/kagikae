@@ -109,7 +109,10 @@ Acceptance checks:
   the tool filter or the account-name search picks the first visible account if
   needed. The search opens on demand and narrows the active tool filter locally
   by a case-insensitive name match. Refresh retains old
-  data while loading, labels it stale and preserves it after a failure.
+  data while loading and preserves it after a failure. During an owned watch's
+  read-only refresh, show the update in progress and retain readings and
+  estimates until their original deadlines. Other replacement reads and
+  refresh failures label held readings stale.
   Clicking the expanded account again collapses its detail and restores row
   focus; clicking another account opens that account's detail.
   Source updates keep the viewport anchor by row identity when that row survives;

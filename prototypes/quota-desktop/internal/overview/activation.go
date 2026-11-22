@@ -140,6 +140,7 @@ func (a *App) requestWatchRefresh() {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.loading = true
+	a.watchRefreshPending = true
 	a.failed = false
 	publish := a.Publish
 	go func() {
@@ -155,6 +156,10 @@ func (a *App) requestWatchRefresh() {
 			})
 		}
 	}()
+}
+
+func (a *App) replacingOverview() bool {
+	return a.loading && !a.watchRefreshPending
 }
 
 func (a *App) failWatchRefresh() {

@@ -589,3 +589,63 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 		t.Fatalf("refresh missed newly available usage: main=%+v side=%+v", main, side)
 	}
 }
+
+func TestWatchOverviewRefreshKeepsForecastUntilOriginalDeadline(t *testing.T) {
+	a := testApp()
+	queue := make(chan func(), 4)
+	a.Publish = func(fn func()) { queue <- fn }
+	listing := func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("manual refresh launched a separate account listing")
+		return runner.ReadResult{}, errRead
+	}
+	watch := &refreshableFakeWatch{fakeWatch: newFakeWatch()}
+	collector, err := NewCollector("/tmp/kae", func(string) (runner.WatchProcess, error) {
+		return watch, nil
+	}, listing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ConfigureCollection(collector, CollectionPreferences{filepath.Join(t.TempDir(), "prefs.json")}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot.Phase = "complete"
+	responseAt := snapshot.Accounts[0].Usage.Observation.At
+	seconds := int64(60)
+	snapshot.Accounts[0].Forecasts[0].SecondsToLimit = &seconds
+	initial := responseAt.Add(40 * time.Second)
+	view := newOverviewClockTester(a, initial)
+	a.StartOverview()
+	raw, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	watch.lines <- raw
+	receiveUpdate(t, queue)()
+	view.Frame()
+	row := a.Accounts[0]
+	estimate := a.numericForecast(row, row.Usage.Windows[0], initial)
+	if estimate == "" || !view.HasText(estimate) {
+		t.Fatal("fixture did not have a visible forecast")
+	}
+	a.refresh(true)
+	view.Frame()
+	if watch.refreshes != 1 || !a.loading || !view.HasText(estimate) || a.readingStale(row, initial) ||
+		!strings.Contains(a.quotaRowUpdate(row, initial), a.text("quotaRowRefreshing")) {
+		t.Fatal("a read-only refresh hid the current forecast or lost its update status")
+	}
+	view.Advance(20 * time.Second)
+	if view.HasText(estimate) || !a.loading {
+		t.Fatal("the pending read extended the forecast deadline")
+	}
+	a.failWatchRefresh()
+	view.Frame()
+	if a.watchRefreshPending || a.loading || !a.failed || !a.readingStale(row, a.Now()) {
+		t.Fatal("failed refresh treated held readings as current")
+	}
+}

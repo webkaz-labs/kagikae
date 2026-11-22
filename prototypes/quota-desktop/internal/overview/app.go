@@ -18,6 +18,7 @@ type App struct {
 	cliIntent            bool
 	overviewStarted      bool
 	overviewPending      bool
+	watchRefreshPending  bool
 	switchUsageAfter     time.Time
 	switchFutureUsage    map[switchUsageObservation]struct{}
 	foregroundAttempt    time.Time
@@ -226,6 +227,7 @@ func (a *App) cancelOverviewRead() {
 		a.cancel = nil
 	}
 	a.loading = false
+	a.watchRefreshPending = false
 }
 func (a *App) chooseFilter(tool string) { a.filter = tool; a.reconcile() }
 func (a *App) reconcile() {

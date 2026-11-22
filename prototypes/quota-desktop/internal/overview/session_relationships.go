@@ -104,7 +104,7 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 					ui.Text(c, location).Grow(1).MinWidth(0).SingleLine().Bold().Tooltip(location)
 					if observation.cwd != nil {
-						ui.Text(c, sessionIDSuffix(child.ThreadID)).Shrink(0).FontSize(t.Rem(.75)).
+						ui.Text(c, report.threadIDLabel(child.ThreadID)).Shrink(0).MaxWidthPercent(sessionIDMaxWidthPercent).SingleLine().FontSize(t.Rem(.75)).
 							TextColor(t.TextMuted).Tooltip(child.ThreadID)
 					}
 					ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).AccessHidden(true)

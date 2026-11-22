@@ -144,7 +144,7 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 						if row.parentThreadID != "" {
 							role := a.text("sessionSubagentRole")
 							full := role + " · " + row.id.threadID
-							ui.Text(c, role+" · "+sessionIDSuffix(row.id.threadID)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).
+							ui.Text(c, role+" · "+a.sessions.threadIDLabel(row.id.threadID)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).
 								Label(full).Tooltip(full)
 						}
 					})

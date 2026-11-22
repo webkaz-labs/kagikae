@@ -882,7 +882,8 @@ The example has no action history or outcome data.
 Managed Codex list rows mark a validated subagent and count its observed
 direct children when present. The count uses the whole observation before
 applying the search filter. The row's accessibility description includes the
-same relationship.
+same relationship. When observed threads share an ID suffix, extend their
+abbreviations using the whole observation so filtering preserves each label.
 In the managed Codex session detail, show a collapsed subagent section when
 the same observation contains an eligible direct child of the displayed thread.
 Each child keeps its observed status and time. Opening a child leads to its

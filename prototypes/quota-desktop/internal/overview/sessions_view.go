@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	sessionWaitSummaryKey = "session-waits"
-	sessionWaitRowPrefix  = "session-wait:"
-	sessionWaitPreviewMax = 3
+	sessionWaitSummaryKey    = "session-waits"
+	sessionWaitRowPrefix     = "session-wait:"
+	sessionWaitPreviewMax    = 3
+	sessionIDMaxWidthPercent = 42
 )
 
 func (a *App) visibleSessionWaitRows(now time.Time) (int, []sessionRow) {
@@ -91,8 +92,8 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 			Label(row.ThreadID).Description(description).FillWidth().Gap(t.Space(1)).
 			Padding(t.Space(.5), t.Space(2)).Radius(t.Radius).FocusBind(&a.focusTarget, key).
 			Disabled(!a.canOpenSessionWaitRow()).OnClick(func() { a.openSessionWaitRow(row.ThreadID, report, generation) }).Children(func() {
-			shortID := sessionIDSuffix(row.ThreadID)
-			ui.Text(c, shortID).Shrink(0).SingleLine().FontSize(t.Rem(.75)).Tooltip(row.ThreadID).AccessHidden(true)
+			shortID := report.threadIDLabel(row.ThreadID)
+			ui.Text(c, shortID).Shrink(0).MaxWidthPercent(sessionIDMaxWidthPercent).SingleLine().FontSize(t.Rem(.75)).Tooltip(row.ThreadID).AccessHidden(true)
 			if row.CWD != nil {
 				ui.Text(c, filepath.Base(*row.CWD)).Grow(1).MinWidth(0).SingleLine().
 					FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(*row.CWD).AccessHidden(true)
@@ -321,6 +322,17 @@ func sessionIDSuffix(identifier string) string {
 	return identifier[max(0, len(identifier)-12):]
 }
 
+func (r *sessionReport) threadIDLabel(identifier string) string {
+	start := len(identifier) - len(sessionIDSuffix(identifier))
+	// Use the full observation so search does not rename the remaining rows.
+	for start > 0 && slices.ContainsFunc(r.Sessions, func(row sessionRow) bool {
+		return row.ThreadID != identifier && strings.HasSuffix(row.ThreadID, identifier[start:])
+	}) {
+		start--
+	}
+	return identifier[start:]
+}
+
 func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship string) {
 	t := c.Theme()
 	key := row.id.key()
@@ -330,6 +342,9 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 		identifier = row.id.herdrRef.Value
 	}
 	suffix := sessionIDSuffix(identifier)
+	if row.id.threadID != "" && a.sessions != nil {
+		suffix = a.sessions.threadIDLabel(identifier)
+	}
 	label := location + " / " + suffix
 	description := a.sessionStatusLabel(row) + " · " + identifier
 	if row.cwd != nil {
@@ -356,7 +371,7 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 			ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
 				ui.Text(c, location).Grow(1).MinWidth(0).Bold().SingleLine().Tooltip(location)
-				ui.Text(c, suffix).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(identifier)
+				ui.Text(c, suffix).MaxWidthPercent(sessionIDMaxWidthPercent).SingleLine().FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(identifier)
 				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).AccessHidden(true)
 			})
 			a.sessionStatusView(c, row, relationship)

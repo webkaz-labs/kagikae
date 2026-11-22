@@ -40,7 +40,7 @@ func TestManagedSessionFilter(t *testing.T) {
 	if !ok || !field.Search || !field.Focusable || field.Bounds.X < 0 || field.Bounds.X+field.Bounds.W > 361 {
 		t.Fatalf("filter at large text: %+v", field)
 	}
-	const sharedLabel = "side-project / 123456789abc"
+	const mainLabel, sideLabel = "side-project / n-123456789abc", "side-project / e-123456789abc"
 	for _, tc := range []struct {
 		query string
 		ids   []string
@@ -63,7 +63,8 @@ func TestManagedSessionFilter(t *testing.T) {
 		}
 		var ids []string
 		for _, node := range tt.AccessAll() {
-			if node.Role != ui.RoleButton || node.Name != sharedLabel && node.Name != a.text("sessionCWDUnknown")+" / unknown-alt" {
+			if node.Role != ui.RoleButton ||
+				(node.Name != mainLabel && node.Name != sideLabel && node.Name != a.text("sessionCWDUnknown")+" / unknown-alt") {
 				continue
 			}
 			for _, id := range []string{mainID, sideID, "unknown-alt"} {
@@ -89,14 +90,14 @@ func TestManagedSessionFilter(t *testing.T) {
 		}
 	}
 	writeTestPNG(t, renderDir, "managed-sessions-filtered", tt.Image())
-	if err := tt.Click(sharedLabel); err != nil {
+	if err := tt.Click(mainLabel); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText(a.text("threadID") + ": " + mainID) {
 		t.Fatal("opened the wrong thread with the shared suffix")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if a.sessionFilter != "/main/" || !tt.Focused(sharedLabel) {
+	if a.sessionFilter != "/main/" || !tt.Focused(mainLabel) {
 		t.Fatal("return lost filtered list or row focus")
 	}
 	tt.Key(ui.Cmd, ui.KeyF)

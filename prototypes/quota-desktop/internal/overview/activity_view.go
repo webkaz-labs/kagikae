@@ -71,7 +71,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 						FocusBind(&a.focusTarget, "activity-back").OnClick(a.back)
 				}
 				if a.ReturnOverview != nil && (a.current == nil || a.selected == nil) {
-					actionButton(c.Key("activity-overview"), "back", a.text("Return to overview", "概要に戻る"), false).OnClick(a.ReturnOverview)
+					label := a.text("Return to overview", "概要に戻る")
+					actionButton(c.Key("activity-overview"), "back", label, false).
+						Tooltip(label).FocusBind(&a.focusTarget, "activity-overview").OnClick(a.ReturnOverview)
 				}
 				if a.current != nil {
 					title := a.text("Current Codex", "現在のCodex")

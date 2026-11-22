@@ -14,6 +14,69 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 )
 
+func TestCurrentSourceChangeRequiresFreshDedicatedWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name, recovery, focus string
+		resident, japanese    bool
+	}{
+		{"resident", "Return to overview and reopen Current Codex records.", "Return to overview", true, false},
+		{"resident Japanese", "概要に戻り、「現在の Codex の記録」を開き直してください。", "概要に戻る", true, true},
+		{"standalone", "Close this window and reopen it from the same Codex session.", "About these records", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := NewCurrentActivityPreview(tc.japanese)
+			t.Cleanup(a.Close)
+			if tc.resident {
+				a.ReturnOverview = a.Close
+			}
+			updates := make(chan func(), 1)
+			a.Publish = func(fn func()) { updates <- fn }
+			now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
+			a.current.now = func() time.Time { return now }
+			result := currentFixture()
+			result.WorkingDirectory = "/code/side-project"
+			reads, closes := 0, 0
+			a.StartCurrent(func(context.Context) currentactivity.Result {
+				reads++
+				if reads == 1 {
+					return result
+				}
+				return currentactivity.Result{Batch: activity.Batch{Availability: activity.Unavailable}, Reason: "source_changed"}
+			}, func() { closes++ })
+			receiveUpdate(t, updates)()
+			tt := ui.NewTesterWith(a.View, 360, 450, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+			if err := tt.Click(a.text("Open the last record", "最後の記録を開く")); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Cmd, ui.KeyR)
+			receiveUpdate(t, updates)()
+			tt.Frame()
+			if !tt.HasText(tc.recovery) || !tt.Focused(tc.focus) || tt.HasText("/code/side-project") {
+				t.Fatal("source change did not present and focus recovery", tt.Texts())
+			}
+			if refresh, ok := tt.Access(a.text("Refresh", "再取得")); !ok || !refresh.Disabled {
+				t.Fatal("same-window refresh was still offered", refresh)
+			}
+			now = now.Add(2 * time.Second)
+			tt.Key(ui.Cmd, ui.KeyR)
+			a.ActivateCurrent()
+			if a.current.loading || a.current.reason != currentUnsafeBinding {
+				t.Fatal("activation or shortcut started another read")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if tc.resident && (!a.closed || closes != 1) {
+				t.Fatal("keyboard return did not close the previous lifetime")
+			}
+			if !tc.resident && !a.current.contextOpen {
+				t.Fatal("keyboard did not open the information disclosure")
+			}
+			if reads != 2 {
+				t.Fatal("expected only the initial and failed reads", reads)
+			}
+		})
+	}
+}
+
 func TestCurrentSavedRecordDigest(t *testing.T) {
 	for _, tc := range []struct {
 		width       int

@@ -1007,8 +1007,10 @@ The trial resolves the supplied thread through the Codex SQLite index using
 the signed helper bundled with the app. Use canonical absolute home and store
 paths with readable, owned database, WAL and shared-memory files. A missing
 helper, unsupported index or changed
-binding makes the saved records unavailable in the indexed build. Close and
-reopen the view after a change. The ordinary development build uses the original
+binding makes the saved records unavailable in the indexed build. If the reader
+rejects its binding, start a fresh read by returning and reopening saved activity,
+or by closing and reopening the standalone window from the same caller.
+The ordinary development build uses the original
 bounded filename lookup.
 
 索引を使う試行版は、上のコマンドで署名付きのアプリにまとめます。対象の
@@ -1016,7 +1018,8 @@ Codexセッションからアプリ内の実行ファイルを直接起動して
 保存先はシンボリックリンクを含まない正規の絶対パスを使い、DB・WAL・共有メモリ
 ファイルは自分が所有し、読み取れる必要があります。索引ファイルや同梱ヘルパーを
 確認できない場合は、記録を取得できません。
-取得元が変わった場合は、画面を閉じてから開き直します。
+取得元の照合に失敗した場合は、元の画面へ戻って作業記録を開き直します。
+単独ウィンドウは、いったん閉じて同じ Codex セッションから開き直します。
 
 The resident entry uses the existing app and event loop. Opening it again focuses
 the visible records window. **Return to overview** preserves the account, filter

@@ -36,7 +36,7 @@ func herdrActivityApp(t *testing.T) (*App, chan func()) {
 
 func TestHerdrSessionActivityKeepsStatusWhenHistoryIsMissing(t *testing.T) {
 	for _, tc := range []struct{ reason, notice string }{
-		{"session_identity_mismatch", "Source binding is unsafe or changed"},
+		{"session_identity_mismatch", "Use Back to session, then reopen saved activity."},
 		{"session_not_found", "Return to the session and reopen saved activity to try again."},
 	} {
 		t.Run(tc.reason, func(t *testing.T) {

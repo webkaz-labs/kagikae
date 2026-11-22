@@ -1096,6 +1096,9 @@ Resolve selected details by the validated source-record key against each new
 projection; a missing key closes the detail and focuses Refresh. Retain numeric
 scroll offsets, without promising pixel anchoring after leading records expire.
 An unavailable replacement clears retained records, selection and working location.
+If the reader rejects its binding, disable Refresh in that view. Focus the
+return action in a resident or inline view and the context disclosure in a
+standalone window. A new explicit open verifies the source in a fresh lifetime.
 
 The observed caller is the app's inherited launching Codex context, independently
 of the selected quota account or whichever agent is currently focused. Missing

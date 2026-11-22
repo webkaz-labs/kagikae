@@ -14,6 +14,8 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
+const currentUnsafeBinding = "unsafe_binding"
+
 type currentActivity struct {
 	read                    func(context.Context) currentactivity.Result
 	canRefresh              func() bool
@@ -54,7 +56,7 @@ func (a *ActivityPreview) ActivateCurrent() { a.refreshCurrent(false) }
 func (a *ActivityPreview) RefreshCurrent()  { a.refreshCurrent(true) }
 
 func (a *ActivityPreview) currentRefreshDisabled() bool {
-	return a.closed || a.current.loading ||
+	return a.closed || a.current.loading || a.current.reason == currentUnsafeBinding ||
 		a.returnToSession != nil && len(a.projections) != 0 && a.projections[0].Availability == activity.Unavailable
 }
 
@@ -125,9 +127,18 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 					state.contextOpen = false
 					a.selected = nil
 					a.listScroll, a.detailScroll = ui.ScrollState{}, ui.ScrollState{}
-					a.focusTarget = "activity-refresh"
-					if a.returnToSession != nil {
+					if reason == currentUnsafeBinding {
+						clear(a.expanded)
+					}
+					switch {
+					case a.returnToSession != nil:
 						a.focusTarget = "activity-session"
+					case reason != currentUnsafeBinding:
+						a.focusTarget = "activity-refresh"
+					case a.ReturnOverview != nil:
+						a.focusTarget = "activity-overview"
+					default:
+						a.focusTarget = currentContextHelpKey
 					}
 				} else if a.selected != nil {
 					if _, row, ok := a.currentRow(a.selected.CurrentKey); !ok {
@@ -215,8 +226,8 @@ func currentActivityProjection(result currentactivity.Result) (activity.Projecti
 	switch result.Reason {
 	case "context_unavailable", "platform_unavailable":
 		reason = result.Reason
-	case "binding_changed", "source_changed", "rotated", "shrunk", "unsafe_binding", "ambiguous", "unsafe_source", "ambiguous_session", "session_identity_mismatch":
-		reason = "unsafe_binding"
+	case "binding_changed", "source_changed", "rotated", "shrunk", currentUnsafeBinding, "ambiguous", "unsafe_source", "ambiguous_session", "session_identity_mismatch":
+		reason = currentUnsafeBinding
 	}
 	if result.Batch.Availability == activity.Partial || result.Batch.Availability == activity.Available {
 		batch.Availability = activity.Partial
@@ -288,11 +299,14 @@ func (a *ActivityPreview) currentStatus() string {
 		return a.text("Current caller identity or store is unavailable. Restart with an unambiguous caller context.", "現在の呼出元または保存先を確認できません。呼出元が明確な状態で再起動してください。")
 	case "platform_unavailable":
 		return a.text("This source is unavailable on this platform.", "この環境ではこの取得元を利用できません。")
-	case "binding_changed", "source_changed", "rotated", "shrunk", "unsafe_binding", "ambiguous", "unsafe_source", "ambiguous_session", "session_identity_mismatch":
+	case currentUnsafeBinding:
 		if a.returnToSession != nil {
-			return a.text("Source binding is unsafe or changed. Saved activity is unavailable.", "保存記録とセッションの対応を確認できないため、作業記録を表示できません。")
+			return a.text("Source binding is unsafe or changed. Use Back to session, then reopen saved activity.", "保存記録とセッションの対応を確認できません。セッション詳細に戻り、作業記録を開き直してください。")
 		}
-		return a.text("Source binding is unsafe or changed. Reading stopped; restart is required.", "取得元の対応を安全に確認できないか、変更されました。取得を停止しました。再起動が必要です。")
+		if a.ReturnOverview != nil {
+			return a.text("Source binding is unsafe or changed. Return to overview and reopen Current Codex records.", "取得元を安全に確認できません。概要に戻り、「現在の Codex の記録」を開き直してください。")
+		}
+		return a.text("Source binding is unsafe or changed. Close this window and reopen it from the same Codex session.", "取得元を安全に確認できません。このウィンドウを閉じ、同じ Codex セッションから開き直してください。")
 	default:
 		if a.returnToSession != nil {
 			return a.text("Saved records are unavailable. Return to the session and reopen saved activity to try again.", "保存された記録を取得できません。再試行するには、セッション詳細に戻って作業記録を開き直してください。")

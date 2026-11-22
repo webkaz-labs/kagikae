@@ -181,6 +181,7 @@ var messages = map[string][2]string{
 	"sessionsScope":                      {"One real-home CLI-managed server only. Other CLI servers and desktop app servers are outside this source. Account and project selection do not filter these sessions.", "実ホームの CLI 管理サーバー 1 件のみを対象とします。他の CLI サーバーやデスクトップアプリのサーバーは対象外です。アカウントや作業先の選択による絞り込みは行いません。"},
 	"sessionsAuth":                       {"Actual session login: unknown. IDs, activity and working directory do not establish an account. Session context is separate from subscription quota.", "各セッションの実際のログイン先は不明です。ID、活動状態、作業ディレクトリからアカウントは判断できません。セッションのコンテキストと契約の使用量は別の情報です。"},
 	"sessionsRead":                       {"Read existing Codex sessions", "起動済み Codex セッションを取得"},
+	"sessionsReadCaller":                 {"Read this Herdr pane", "起動元の Herdr ペインを取得"},
 	"sessionWaitSummary":                 {"Codex sessions waiting (%d)", "待機中の Codex セッション（%d件）"},
 	"sessionWait:waiting_on_approval":    {"Approval", "承認待ち"},
 	"sessionWait:waiting_on_user_input":  {"Input", "入力待ち"},

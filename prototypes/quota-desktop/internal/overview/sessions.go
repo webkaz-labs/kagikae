@@ -119,8 +119,18 @@ func (a *App) setSessionSource(source string) {
 	a.sessionStale = false
 }
 
+func (a *App) canReadSessions() bool {
+	return !a.closed && !a.mutationRunning() && !a.collectionBusy && !a.sessionLoading && !a.sessionRequestBusy() &&
+		a.managementTool() == "codex" && a.managementIsCLI() && a.Reader != nil && a.Publish != nil
+}
+
+func (a *App) canReadHerdrAfterManagedFailure() bool {
+	return a.sessionSource == sessionSourceManaged && a.herdrCallerPresent &&
+		(a.sessionState == "unavailable" || a.sessionState == "unsupported") && a.canReadSessions()
+}
+
 func (a *App) readSessions() {
-	if a.closed || a.mutationRunning() || a.collectionBusy || a.sessionLoading || a.sessionRequestBusy() || a.managementTool() != "codex" || !a.managementIsCLI() || a.Reader == nil || a.Publish == nil {
+	if !a.canReadSessions() {
 		return
 	}
 	a.invalidateSessions()

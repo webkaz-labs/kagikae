@@ -152,6 +152,55 @@ func TestSessionSourceSelectionClearsRowsWithoutIO(t *testing.T) {
 	}
 }
 
+func TestManagedFailureOffersExplicitHerdrCallerRead(t *testing.T) {
+	var calls [][]string
+	a := sessionApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		calls = append(calls, req.Args)
+		if slices.Contains(req.Args, "--source") {
+			return runner.ReadResult{Stdout: []byte(herdrSessionsJSON)}, nil
+		}
+		return runner.ReadResult{}, errRead
+	})
+	a.herdrCallerPresent, a.herdrExpectedSessionID = true, "main"
+	updates := make(chan func(), 2)
+	a.Publish = func(fn func()) { updates <- fn }
+	a.setManagementSection(managementTool)
+	view := ui.NewTester(a.ManagementView, 360, 840)
+	callerRead := a.text("sessionsReadCaller")
+	if view.HasText(callerRead) {
+		t.Fatal("caller action appeared before a managed connection failure")
+	}
+	if err := view.Click(a.text("sessionsRead")); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	view.Frame()
+	if len(calls) != 1 || a.sessionSource != sessionSourceManaged || !view.HasText(a.text("sessionFailed:managed_server")) {
+		t.Fatal("managed failure started a fallback or lost its status")
+	}
+	a.herdrCallerPresent = false
+	view.Frame()
+	if view.HasText(callerRead) {
+		t.Fatal("caller action appeared without the verified launch context")
+	}
+	a.herdrCallerPresent = true
+	view.Frame()
+	for i := 0; i < 20 && !view.Focused(callerRead); i++ {
+		view.Key(0, ui.KeyTab)
+	}
+	if !view.Focused(callerRead) {
+		t.Fatal("caller action is not reachable after the failure")
+	}
+	view.Key(0, ui.KeyEnter)
+	receiveUpdate(t, updates)()
+	view.Frame()
+	want := [][]string{{"sessions", "codex", "--json"}, {"sessions", "codex", "--source", "herdr", "--json"}}
+	if !reflect.DeepEqual(calls, want) || a.sessionSource != sessionSourceHerdr || a.herdrSessions == nil || len(a.herdrSessions.Sessions) != 1 ||
+		a.sessions != nil || !view.Focused(a.text("sessionsSource:herdr")) || view.HasText(callerRead) {
+		t.Fatalf("explicit read did not switch sources, publish one caller row and preserve focus: %v", calls)
+	}
+}
+
 func TestHerdrMissingLaunchContextNeverQueries(t *testing.T) {
 	for _, test := range []struct {
 		id      string

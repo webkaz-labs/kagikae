@@ -134,6 +134,17 @@ func (a *App) sessionsView(c *ui.Context) {
 		if (!herdr || a.herdrCallerPresent) && (!managedResult || a.sessionLoading || a.sessionState == "unavailable" || a.sessionState == "unsupported") {
 			a.sessionReadStatus(c)
 		}
+		if a.canReadHerdrAfterManagedFailure() {
+			actionButton(c.Key("sessions-read-caller"), "sessions", a.text("sessionsReadCaller"), true).
+				Description(a.text("herdrSessionsScopeShort")).Tooltip(a.text("herdrSessionsScopeShort")).
+				FocusBind(&a.managementFocusTarget, "sessions-read-caller").OnClick(func() {
+				if a.canReadHerdrAfterManagedFailure() {
+					a.setSessionSource(sessionSourceHerdr)
+					a.managementFocusTarget = "sessions-source:" + sessionSourceHerdr
+					a.readSessions()
+				}
+			})
+		}
 	})
 	if herdr {
 		a.herdrSessionsView(c)
@@ -149,6 +160,7 @@ func (a *App) sessionReadControls(c *ui.Context, herdr bool, readKey string) {
 		for _, option := range []struct{ source, icon string }{{sessionSourceManaged, "manage"}, {sessionSourceHerdr, "sessions"}} {
 			key := "sessions-source:" + option.source
 			managementChoice(c.Key(key), a.text("sessionsSource:"+option.source), option.icon, a.sessionSource == option.source, a.mutationRunning() || a.collectionBusy).
+				FocusBind(&a.managementFocusTarget, key).
 				OnClick(func() { a.setSessionSource(option.source) })
 		}
 	})

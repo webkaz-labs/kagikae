@@ -13,6 +13,7 @@ type claudeSessionObservation struct {
 	ObservedAt      time.Time
 	Truncated       bool
 	Rows            []claudeSessionDisplayRow
+	supplied        bool
 	cliUnavailable  bool
 	fixtureActivity func(bool) claudeFixtureActivity
 }
@@ -43,9 +44,15 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 	compact := report.Preview && (report.State == "available" || report.State == "partial")
 	details := !compact || a.claudeSessionListDetailsOpen
 	rowProvenance := slices.ContainsFunc(report.Rows, func(row claudeSessionDisplayRow) bool { return row.source != "" })
+	title, source, auth, timestamp := "claudeSessionsTitle", "claudeSessionsSource", "claudeSessionsAuth", "observed"
+	headingLevel := 2
+	if report.supplied {
+		title, source, auth, timestamp = "claudeSessionSnapshotTitle", "claudeSessionSnapshotSource", "claudeSessionSnapshotScope", "claudeSessionSnapshotImported"
+		headingLevel = 1
+	}
 	ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			ui.Text(c, a.text("claudeSessionsTitle")).Bold().Role(ui.RoleHeading).Level(2)
+			ui.Text(c, a.text(title)).Bold().Role(ui.RoleHeading).Level(headingLevel)
 			if report.Preview {
 				ui.Text(c, a.text("claudeSessionsPreview")).FontSize(t.Rem(.85)).TextColor(t.Warning)
 			}
@@ -55,7 +62,7 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			}
 		})
 		if details && !rowProvenance {
-			ui.Text(c, a.text("claudeSessionsSource")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			ui.Text(c, a.text(source)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		}
 		stateLabel, stateColor := "claudeSessionsUnavailable", t.Warning
 		switch report.State {
@@ -67,11 +74,11 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 		case "partial":
 			stateLabel = "claudeSessionsPartial"
 		}
-		if details || stateLabel != "claudeSessionsObserved" {
+		if (details && !report.supplied) || stateLabel != "claudeSessionsObserved" {
 			ui.Text(c, a.text(stateLabel)).FillWidth().FontSize(t.Rem(.9)).TextColor(stateColor).Role(ui.RoleStatus)
 		}
 		if details {
-			ui.Text(c, a.text("claudeSessionsAuth")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			ui.Text(c, a.text(auth)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 			if report.cliUnavailable {
 				ui.Text(c, a.text("claudeSessionCLIUnavailable")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 			}
@@ -80,7 +87,7 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			return
 		}
 		if details && !rowProvenance && !report.ObservedAt.IsZero() {
-			ui.Text(c, a.text("observed")+"  "+report.ObservedAt.Local().Format(time.RFC3339)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			ui.Text(c, a.text(timestamp)+"  "+report.ObservedAt.Local().Format(time.RFC3339)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		}
 		if report.Truncated {
 			ui.Text(c, a.text("claudeSessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
@@ -196,7 +203,7 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 		})
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 			a.claudeSessionStatusView(c, row.Status).Tooltip(a.text(row.source))
-			if row.JobID != "" {
+			if row.JobID != "" || (report.supplied && row.Kind == "background" && row.Lifecycle != "") {
 				ui.Text(c, a.text(claudeJobLabel(row.Lifecycle))).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
 		})

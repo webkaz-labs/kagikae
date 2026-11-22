@@ -48,6 +48,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	normal := flags.Bool("window", false, tr("open a normal preview window instead of the menu bar panel", "メニューバーのパネルの代わりに通常ウィンドウで開く"))
 	shortcut := flags.String("shortcut", "", tr("global shortcut for the menu bar panel, e.g. CmdOrCtrl+Shift+Space", "メニューバーパネルを開くグローバルショートカット（例 CmdOrCtrl+Shift+Space）"))
 	parentPilot := flags.Bool("claude-parent-pilot", false, tr("macOS only; open one supplied Claude session in Management (JSON descriptor on stdin)", "macOS 専用。渡された Claude セッション1件を管理画面で表示（標準入力の JSON）"))
+	sessionListPilot := flags.Bool("claude-sessions-pilot", false, tr("macOS only; show a snapshot supplied as claude agents --json on stdin", "macOS 専用。標準入力で渡した claude agents --json の一覧を表示"))
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			flags.SetOutput(os.Stdout)
@@ -56,6 +57,24 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		}
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください"))
 		return 2
+	}
+	if *sessionListPilot {
+		invalid := tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください")
+		if runtime.GOOS != "darwin" || flags.NFlag() != 1 || flags.NArg() != 0 || !pilotInputAvailable(stdin) {
+			fmt.Fprintln(os.Stderr, invalid)
+			return 2
+		}
+		pilot := parseClaudeSessionListPilot(stdin, japanese)
+		if pilot == nil {
+			fmt.Fprintln(os.Stderr, tr("invalid Claude session list on stdin", "標準入力の Claude セッション一覧が正しくありません"))
+			return 2
+		}
+		defer pilot.Close()
+		if err := startClaudeSessionListPilot(pilot, tr); err != nil {
+			fmt.Fprintln(os.Stderr, tr("desktop prototype could not start", "デスクトップ試作を起動できませんでした"))
+			return 1
+		}
+		return 0
 	}
 	if *parentPilot {
 		invalid := tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください")

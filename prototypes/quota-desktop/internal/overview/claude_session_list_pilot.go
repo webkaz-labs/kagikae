@@ -1,0 +1,54 @@
+package overview
+
+import (
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudemetadata"
+)
+
+// ClaudeSessionListPilot presents one supplied Claude session snapshot.
+type ClaudeSessionListPilot struct {
+	japanese bool
+	report   claudeSessionObservation
+	scroll   ui.ScrollState
+}
+
+// NewClaudeSessionListPilot retains only the fields used by the supplied snapshot view.
+func NewClaudeSessionListPilot(japanese bool, report claudemetadata.Report) *ClaudeSessionListPilot {
+	snapshot := claudeSessionObservation{
+		supplied: true, State: report.State, ObservedAt: report.ObservedAt, Truncated: report.Truncated,
+		Rows: make([]claudeSessionDisplayRow, 0, len(report.Rows)),
+	}
+	for _, row := range report.Rows {
+		snapshot.Rows = append(snapshot.Rows, claudeSessionDisplayRow{
+			Kind: row.Kind, Status: row.ProcessStatus, Lifecycle: row.JobState, WaitingFor: row.WaitingFor, CWD: row.CWD,
+		})
+	}
+	return &ClaudeSessionListPilot{japanese: japanese, report: snapshot}
+}
+
+func (p *ClaudeSessionListPilot) View(c *ui.Context) {
+	if !p.report.supplied {
+		return
+	}
+	a := App{Japanese: p.japanese}
+	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
+	t := c.Theme()
+	lang, font := "en", ""
+	if p.japanese {
+		lang = "ja"
+		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
+	}
+	ui.Column(c).Fill().Lang(lang).Font(font).Background(t.Background).TextColor(t.Text).Children(func() {
+		ui.Scroll(c.Key("claude-session-snapshot")).Focusable().Label(a.text("claudeSessionsTitle")).
+			FillWidth().Grow(1).TrackScroll(&p.scroll).
+			Padding(t.Space(2)).Children(func() {
+			a.claudeSessionsView(c, p.report)
+		})
+	})
+}
+
+func (p *ClaudeSessionListPilot) Close() {
+	p.report = claudeSessionObservation{}
+	p.scroll = ui.ScrollState{}
+}

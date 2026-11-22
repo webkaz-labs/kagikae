@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -14,6 +15,110 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudemetadata"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
+
+func TestClaudeSessionListPilot(t *testing.T) {
+	const jobID = "job-metadata-private"
+	const name = "provider-name-private"
+	raw := fmt.Sprintf(`[
+		{"kind":"interactive","pid":53919,"startedAt":1,"sessionId":%q,"cwd":"/code/side-project/metadata","name":%q,"status":"waiting","waitingFor":"input needed"},
+		{"kind":"background","id":%q,"state":"done","cwd":"/code/main-app"},
+		{"kind":"interactive","pid":53920,"startedAt":1,"cwd":"/code/alt"}
+	]`, demoClaudeSessionID, name, jobID)
+	at := time.Date(2026, 11, 18, 1, 2, 3, 0, time.UTC)
+	report, err := claudemetadata.Project([]byte(raw), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pilot := NewClaudeSessionListPilot(true, report)
+	report.Rows[0].CWD = "/code/changed"
+	tt := ui.NewTesterWith(pilot.View, 360, 400, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
+	for _, label := range []string{
+		"Claude セッションのスナップショット",
+		"取り込んだ出力 · claude agents --json",
+		"設定ルートは未確認です。セッションのログイン先は不明です。",
+		"取り込み時刻  " + at.Local().Format(time.RFC3339),
+	} {
+		bounds, ok := tt.Find(label)
+		if !ok || bounds.X < 0 || bounds.X+bounds.W > 361 || bounds.Y < 0 || bounds.Y+bounds.H > 400 {
+			t.Errorf("snapshot context clipped or missing: %q %+v", label, bounds)
+		}
+	}
+	for _, label := range []string{"対話型", "応答待ち（プロセスの報告）", "入力が必要", "バックグラウンド", "ジョブ完了", "プロセスの状態不明"} {
+		if !tt.HasText(label) {
+			t.Errorf("missing projected field %q", label)
+		}
+	}
+	if heading, ok := tt.AccessByRole(ui.RoleHeading, "metadata"); !ok || heading.Description != "/code/side-project/metadata" {
+		t.Errorf("work location lost its path: %+v", heading)
+	}
+	displayed := strings.Join(tt.Texts(), "\n")
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleButton || node.Role == ui.RoleDisclosure {
+			t.Errorf("supplied snapshot offered an action: %+v", node)
+		}
+		displayed += "\n" + node.Name + "\n" + node.Value + "\n" + node.Description
+	}
+	for _, forbidden := range []string{jobID, demoClaudeSessionID, name, "53919", "53920", "入力検証", "架空データ", "/code/changed", "保存した作業記録を開く"} {
+		if strings.Contains(displayed, forbidden) {
+			t.Errorf("supplied snapshot exposed %q", forbidden)
+		}
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Claude セッション") {
+		t.Fatal("keyboard cannot reach snapshot scrolling")
+	}
+	tt.Key(0, ui.KeyEnd)
+	if node, ok := tt.AccessByRole(ui.RoleHeading, "alt"); !ok || node.Offscreen {
+		t.Fatal("keyboard scrolling did not reach the final work location", node)
+	}
+	pilot.Close()
+	tt.Frame()
+	if len(tt.Texts()) != 0 || pilot.report.Rows != nil {
+		t.Fatal("closed pilot retained or displayed snapshot data", tt.Texts())
+	}
+}
+
+func TestClaudeSessionListPilotCoverage(t *testing.T) {
+	const empty = "The source returned an empty list."
+	const partial = "Partial session list"
+	const limited = "The display limit was reached."
+	for _, tc := range []struct {
+		name       string
+		raw        string
+		want, omit []string
+	}{
+		{"empty", "[]", []string{empty}, []string{partial, limited}},
+		{"partial", "[" + strings.Join(claudeSessionListJobs(), ",") + "]", []string{partial, limited}, []string{empty}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report, err := claudemetadata.Project([]byte(tc.raw), time.Date(2026, 11, 18, 1, 2, 3, 0, time.UTC))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pilot := NewClaudeSessionListPilot(false, report)
+			t.Cleanup(pilot.Close)
+			tt := ui.NewTester(pilot.View, 360, 400)
+			for _, label := range tc.want {
+				if !tt.HasText(label) {
+					t.Errorf("missing state %q", label)
+				}
+			}
+			for _, label := range tc.omit {
+				if tt.HasText(label) {
+					t.Errorf("unexpected state %q", label)
+				}
+			}
+		})
+	}
+}
+
+func claudeSessionListJobs() []string {
+	jobs := make([]string, claudemetadata.MaxRows+1)
+	for i := range jobs {
+		jobs[i] = fmt.Sprintf(`{"kind":"background","id":"job-%d"}`, i)
+	}
+	return jobs
+}
 
 func TestClaudeSessionManagementNavigation(t *testing.T) {
 	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {

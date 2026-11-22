@@ -28,11 +28,14 @@ var jaReports = map[string]string{
 	// quota.go.
 	"Claude shared record (account unverified)": "Claude 共有の記録（アカウント未確認）",
 
-	"stale":                                   "古い",
-	"snapshot auth: %s":                       "スナップショットの認証: %s",
-	"Would clear quota history":               "利用枠の記録を削除する予定です",
-	"quota history cleared":                   "利用枠の記録を削除しました",
-	"quota history: %d samples":               "利用枠の記録: %d件",
+	"stale":                     "古い",
+	"snapshot auth: %s":         "スナップショットの認証: %s",
+	"Would clear quota history": "利用枠の記録を削除する予定です",
+	"quota history cleared":     "利用枠の記録を削除しました",
+	"quota history: %d samples": "利用枠の記録: %d件",
+
+	"older format: %d samples cannot seed forecasts after restart": "旧形式の記録 %d 件は再起動後の予測に使えません",
+
 	"at this pace, about %s until the limit":  "このペースで上限まで約%s",
 	"at the limit. Resets in %s (%s)":         "上限に達しています。リセットまで %s（%s）",
 	"response received":                       "取得しました",

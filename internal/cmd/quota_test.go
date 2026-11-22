@@ -791,6 +791,10 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 	if err != nil || len(read.Samples) != 2 {
 		t.Fatalf("retention samples=%d err=%v", len(read.Samples), err)
 	}
+	code, out = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{}, false) })
+	if code != constants.ExitOK || out != "quota history: 2 samples\nolder format: 2 samples cannot seed forecasts after restart\n" {
+		t.Fatalf("legacy history summary: code=%d output=%q", code, out)
+	}
 	for _, tc := range []struct {
 		name   string
 		change func(*quotaHistorySample)

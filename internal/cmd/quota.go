@@ -275,6 +275,15 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 		return encodeJSON(h)
 	}
 	reportf("quota history: %d samples", len(h.Samples))
+	legacy := 0
+	for _, sample := range h.Samples {
+		if sample.AccountGeneration == "" {
+			legacy++
+		}
+	}
+	if legacy > 0 {
+		reportf("older format: %d samples cannot seed forecasts after restart", legacy)
+	}
 	return constants.ExitOK
 }
 

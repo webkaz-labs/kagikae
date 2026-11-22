@@ -2170,7 +2170,9 @@ or make a forecast by itself. Its schema and retention are in
 [DATA-MODEL.md](DATA-MODEL.md) § Quota history. After a restart, only the newest
 same-generation, same-window, same-reset chain with gaps of at most 20 minutes
 can seed a forecast, and only after a new provider response. Longer gaps and
-resets warm up from new responses. Invalid or oversize history is rejected with
+resets warm up from new responses. The human summary counts any older-format
+samples without an account-generation marker that cannot seed a forecast.
+Invalid or oversize history is rejected with
 a safe error; the 16 MiB capacity bound can stop collection before seven days
 fill for a sufficiently large account set.
 

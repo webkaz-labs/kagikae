@@ -119,6 +119,7 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 	if !a.ConfigureClaudeParentPilot(obs, &selection) {
 		t.Fatal("status-only observation was refused")
 	}
+	a.DisableClaudeParentSavedActivity()
 	a.requestSessions()
 	view.Frame()
 	openManagementTab(t, view, a, "claudeParentSelect")

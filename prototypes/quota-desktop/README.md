@@ -1184,14 +1184,16 @@ in both objects.
 | `binding` | `session_id`, `launch_cwd`, `config_root`, `project_component` |
 
 For a status-only observation, set `binding` to `null` and omit `config_root`
-and `project_component` from `observation`. The expanded row shows **Saved
-activity unavailable**, as it does for a binding mismatch. The input limit
-is 16 KiB.
+and `project_component` from `observation`. The expanded row explains that no
+verified saved-record location was supplied. If a supplied binding differs
+from the observation, it shows a mismatch and keeps the status visible.
+The input limit is 16 KiB.
 
 When the binding matches, expand the row and select **Open saved activity**
 to read the selected parent log. The operation type, recorded time
 and recorded result remain visible until you leave the view. The reader uses
 the [approved pilot scope](../../docs/SECURITY.md#claude-parent-saved-activity-pilot).
+If the retrieved records contain no supported operations, the view says so.
 
 When the permitted parent read verifies a direct delegation, expand
 **Subagents** to see numbered choices with recorded launch times. Selecting one
@@ -1202,11 +1204,13 @@ macOS で `--claude-parent-pilot` を単独で指定し、標準入力から JSO
 Herdr 観測1件を管理画面で開きます。メニューバー版では、上の `--claude-parent-observation` で
 同じ JSON を渡し、「セッション → Claude」を開きます。観測時刻も表示します。
 稼働状態だけを表示するには、`binding` を `null` にし、
-`observation` の `config_root` と `project_component` を省きます。行を展開すると「保存作業記録は利用できません」と表示します。
+`observation` の `config_root` と `project_component` を省きます。行を展開すると、照合済みの保存先が
+指定されていないことを表示します。指定した情報が一致しない場合は、その旨と稼働状態を表示します。
 
 記録を開くには、観測とは独立に確認した起動情報を `binding` に指定します。両方の完全な UUID、起動ディレクトリ、
 設定ルート、`projects/` 直下のディレクトリ名が一致すると、行に「保存した作業記録を開く」が表示されます。
 選択すると親の記録を読み取り、操作の種類・記録時刻・記録された結果を表示します。画面を離れると記録を破棄します。
+取得した記録に表示できる操作がない場合は、その旨を表示します。
 
 親の記録から直属の委譲を確認できた場合は、「サブエージェント」を開くと、番号と記録上の起動時刻を確認できます。
 この試行で選べる子は1件です。「親セッションの保存記録へ戻る」を選ぶと、子の表示を破棄して親の記録に戻ります。

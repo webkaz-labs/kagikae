@@ -107,6 +107,29 @@ func TestProjectRecentIndependentEvidence(t *testing.T) {
 	}
 }
 
+func TestProjectRecentVerifiedEmptyWindow(t *testing.T) {
+	atLaunch := fmt.Sprintf(`,"cwd":%q`, cwdMain)
+	message := fixtureRecord("user", sessionMain, atLaunch, `[{"type":"text","text":"SYNTHETIC_PRIVATE_TEXT"}]`)
+	text := fixtureRecord("user", sessionMain, atLaunch, `"SYNTHETIC_PRIVATE_TEXT"`)
+	for _, tc := range []struct {
+		name, suffix string
+		want         activity.Availability
+	}{
+		{"matched text-only messages", message + message, activity.Partial},
+		{"matched string content", text, activity.Partial},
+		{"conflicting scope", message + fixtureRecord("user", sessionSide, atLaunch, `[]`), activity.Unavailable},
+		{"unpaired tool result", message + fixtureRecord("user", sessionMain, atLaunch, fixtureResult("toolu_main", "")), activity.Unavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := strings.Repeat("x", MaxBytes) + "\n" + tc.suffix
+			batch, err := ProjectRecent(strings.NewReader(input), int64(len(input)), sessionMain, cwdMain, observedAt)
+			if err != nil || batch.Availability != tc.want || len(batch.Events) != 0 {
+				t.Fatalf("unexpected empty coverage: %s, %d events, error %v", batch.Availability, len(batch.Events), err)
+			}
+		})
+	}
+}
+
 func TestProjectRecentOversizedRecordBoundary(t *testing.T) {
 	t.Parallel()
 	atLaunch := fmt.Sprintf(`,"cwd":%q`, cwdMain)

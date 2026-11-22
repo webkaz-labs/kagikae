@@ -69,6 +69,7 @@ func recentWindow(raw []byte, offset int64) ([]byte, int64) {
 func projectRecentWindow(batch activity.Batch, raw []byte, offset int64, sessionID, launchCWD string) activity.Batch {
 	var records []recentRecord
 	pairStart := 0
+	verifiedMessage, skippedContent := false, false
 	for len(raw) > 0 {
 		end := bytes.IndexByte(raw, '\n') + 1
 		line, recordOffset := raw[:end], offset
@@ -83,16 +84,23 @@ func projectRecentWindow(batch activity.Batch, raw []byte, offset int64, session
 				return batch
 			}
 			pairStart = len(records)
+			skippedContent = true
 			continue
 		}
 		record, err := decodeRecord(line)
 		if err != nil || record.conflictsWith(sessionID, launchCWD) {
 			return batch
 		}
+		bound := record.verifies(sessionID, launchCWD)
+		verifiedMessage = verifiedMessage || bound
 		if record.isParentMessage() && record.Message.Content.Kind() == jsontext.KindBeginArray {
 			tools, ok := record.toolBlocks()
-			if ok && len(tools.entries)+len(tools.shadowIDs) > 0 {
-				records = append(records, recentRecord{recordOffset, line, record, tools, record.verifies(sessionID, launchCWD)})
+			if !ok {
+				skippedContent = true
+				continue
+			}
+			if len(tools.entries)+len(tools.shadowIDs) > 0 {
+				records = append(records, recentRecord{recordOffset, line, record, tools, bound})
 			}
 		}
 	}
@@ -106,7 +114,9 @@ func projectRecentWindow(batch activity.Batch, raw []byte, offset int64, session
 		})
 		events = recentEvents(requests, launchCWD, batch.ObservedAt)
 	}
-	if len(events) > 0 {
+	// A clean, independently matched display window can be empty. Omitted
+	// tool records or skipped content are insufficient to establish that.
+	if len(events) > 0 || verifiedMessage && len(records) == 0 && !skippedContent {
 		batch.Availability, batch.Events = activity.Partial, events
 	}
 	return batch

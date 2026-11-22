@@ -260,7 +260,7 @@ func (a *App) dismissClaudeDirectChild(parent *claudeParentRead) {
 
 func (a *App) DisableClaudeParentSavedActivity() {
 	a.DismissClaudeParent()
-	if a.claudeParentBinding != nil {
+	if a.claudeParentBinding != nil && a.claudeParentBinding.read != nil {
 		a.claudeParentBinding.read = nil
 		a.claudeParentBinding.unavailableReason = "claudeParentUnavailable"
 	}

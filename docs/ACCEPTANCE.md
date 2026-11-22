@@ -1468,6 +1468,22 @@ This reduced the number of developer messages. Both variants still sent the
 tool definitions and a user message in addition to the fixed probe. The same
 payload check failed for completion, HTTP 401 and the forbidden redirect.
 
+On 2026-11-22, a disposable relay placed between Codex 0.171.0 and a loopback
+Responses fixture accepted one request carrying a fictional relay credential.
+The relay built a fixed request from its own fictional input and used a
+different fixture credential. Two runs varied the child's developer
+instructions. The relay saw those markers and tool definitions on the child
+requests. The receiver got byte-identical bodies containing the fixed probe,
+`gpt-6-luna`, an empty tools array and `store: false`. Both turns completed.
+Status 401, 503, a redirect and an incomplete response each yielded an
+unverified connection. Each run sent one receiver POST and rejected a replay
+at the relay. A sandbox control reached the relay and could not directly
+connect to the receiver or the redirect destination. The redirect destination
+received no request. Every launched app-server was reaped. This tests fixed
+probe reconstruction with fictional credentials, including the installed
+client's reply handling. Packaging the confinement mechanism and testing it
+with an authorized registration remain open.
+
 An isolated authorization fixture exercised the loopback callback and the
 post-exchange identity decision. The callback bound the issued client ID,
 exact redirect URI and PKCE verifier to one exchange. Replayed callbacks and
@@ -2017,6 +2033,18 @@ showed changes, with the writer unconfirmed. The launcher reaped its tracked
 PTY children.
 This establishes interactive path filtering and observed file differences in
 the disposable root. Existing supervisor coverage and confinement remain open.
+
+On 2026-11-22, Claude Code 2.1.327 ran two standalone interactive clients in
+one disposable working directory, with separate `CLAUDE_CONFIG_DIR` roots.
+The read-only `claude agents --json --cwd` command against each root returned
+only that root's PID, session UUID and matching working directory, including
+when both roots were readable. The narrower command still listed its own
+session while a control read from the other root and a control write to its
+own root were denied. With the two PTY processes suspended, the comparison
+found no configuration-tree content or file modification time changes during
+observation. The launcher reaped both clients. This verifies explicitly
+supplied scope for the fixture. Root selection for an arbitrary running
+session remains open.
 
 A separate confinement-helper controls preflight used helper SHA-256
 `cf255a440a113509ff59a0b5dddce7fd70ef8bd40288eb5f585bb6872086d98b`

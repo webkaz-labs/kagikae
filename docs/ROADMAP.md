@@ -729,7 +729,10 @@ locked Keychain leaves the connection unavailable without prompting.
 Keep the dedicated launcher in the loopback fixture until the installed
 client's outbound payload is bounded. The transport preflight shows the
 installed client adding tool definitions and generated context to the fixed
-probe. Check those fields on the wire before allowing a real grant.
+probe. The same preflight shows a loopback relay reconstructing the fixed
+probe and completing the installed client's turn. Verify whether the relay can
+enforce the one-request boundary, process confinement and teardown in the
+packaged app before allowing a real grant.
 
 The [transport preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
 also compares direct Responses streaming with fictional grants. Direct

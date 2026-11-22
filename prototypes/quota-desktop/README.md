@@ -1211,6 +1211,13 @@ in both objects.
 | `observation` | `source` (`herdr`), `status` (`busy`, `waiting` or `idle`), `observed_at` (RFC 3339), `session_id`, `launch_cwd`, `config_root`, `project_component` |
 | `binding` | `session_id`, `launch_cwd`, `config_root`, `project_component` |
 
+As an alternative, `binding` can carry a reduced Claude status-line object
+containing only `session_id`, `workspace.project_dir` and `transcript_path`.
+Keep all the launch fields in `observation`, verified independently of the
+status line. The prototype checks the ID, original project directory and exact
+transcript path against that observation before offering saved activity.
+[Claude status-line fields](https://code.claude.com/docs/en/statusline#available-data)
+
 For a status-only observation, set `binding` to `null` and omit `config_root`
 and `project_component` from `observation`. The expanded row explains that no
 verified saved-record location was supplied. If a supplied binding differs
@@ -1234,6 +1241,11 @@ Herdr 観測1件を管理画面で開きます。メニューバー版では、�
 稼働状態だけを表示するには、`binding` を `null` にし、
 `observation` の `config_root` と `project_component` を省きます。行を展開すると、照合済みの保存先が
 指定されていないことを表示します。指定した情報が一致しない場合は、その旨と稼働状態を表示します。
+
+`binding` には、Claudeのステータスラインから `session_id`、
+`workspace.project_dir`、`transcript_path` だけを抜き出した JSON も使えます。
+`observation` には独立して確認した起動情報を渡してください。ID・起動時の作業
+ディレクトリ・保存記録のパスがすべて一致した場合に、保存記録を開く操作が表示されます。
 
 記録を開くには、観測とは独立に確認した起動情報を `binding` に指定します。両方の完全な UUID、起動ディレクトリ、
 設定ルート、`projects/` 直下のディレクトリ名が一致すると、行に「保存した作業記録を開く」が表示されます。

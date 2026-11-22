@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	jsonv2 "encoding/json/v2"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,53 +12,10 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
-	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/jsoncheck"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
 )
 
-// statuslinePilotFixture converts the status line of an instrumented Claude
-// fixture for which the launcher already knows the exact launch scope. The
-// real pilot still accepts only an independently supplied descriptor.
-func statuslinePilotFixture(t *testing.T, launch overview.ClaudeParentObservation, input io.Reader) []byte {
-	t.Helper()
-	selection := statuslineFixtureSelection(launch.FileSelection, input)
-	observation := any(launch)
-	if selection == nil {
-		observation = map[string]any{
-			"source": launch.Source, "status": launch.Status, "observed_at": launch.ObservedAt,
-			"session_id": launch.SessionID, "launch_cwd": launch.LaunchCWD,
-		}
-	}
-	descriptor, err := json.Marshal(map[string]any{"observation": observation, "binding": selection})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return descriptor
-}
-
-func statuslineFixtureSelection(launch claudeactivity.FileSelection, r io.Reader) *claudeactivity.FileSelection {
-	const limit = 1 << 20
-	if !launch.Valid() || r == nil {
-		return nil
-	}
-	raw, err := io.ReadAll(io.LimitReader(r, limit+1))
-	if err != nil || len(raw) > limit || !jsoncheck.SurrogateEscapesValid(raw) {
-		return nil
-	}
-	var callback struct {
-		Session string `json:"session_id"`
-		CWD     string `json:"cwd"`
-		Path    string `json:"transcript_path"`
-	}
-	want := filepath.Join(launch.ConfigRoot, "projects", launch.ProjectComponent, launch.SessionID+".jsonl")
-	if jsonv2.Unmarshal(raw, &callback) != nil || callback.Session != launch.SessionID ||
-		callback.CWD != launch.LaunchCWD || callback.Path != want {
-		return nil
-	}
-	return &launch
-}
-
-func TestClaudeStatuslineBindingFixtureOpensOnlyExactProject(t *testing.T) {
+func TestClaudeStatuslineBindingOpensOnlyExactProject(t *testing.T) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -83,14 +38,23 @@ func TestClaudeStatuslineBindingFixtureOpensOnlyExactProject(t *testing.T) {
 		}
 		paths[component] = path
 	}
-	callback, err := json.Marshal(map[string]string{
-		"session_id": launch.SessionID, "cwd": launch.LaunchCWD,
-		"transcript_path": paths[launch.ProjectComponent], "session_name": "CANARY_ignored",
+	callback, err := json.Marshal(map[string]any{
+		"session_id":      launch.SessionID,
+		"workspace":       map[string]string{"project_dir": launch.LaunchCWD},
+		"transcript_path": paths[launch.ProjectComponent],
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	good := string(callback)
+	descriptor := func(input string) []byte {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{"observation": launch, "binding": json.RawMessage(input)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
 	for _, tc := range []struct {
 		name, input string
 		bound       bool
@@ -99,17 +63,11 @@ func TestClaudeStatuslineBindingFixtureOpensOnlyExactProject(t *testing.T) {
 		{"same UUID in a different project", strings.Replace(good, launch.ProjectComponent, "other-project", 1), false},
 		{"different configuration root", strings.Replace(good, paths[launch.ProjectComponent], filepath.Join(root, "different", "projects", launch.ProjectComponent, launch.SessionID+".jsonl"), 1), false},
 		{"other UUID", strings.ReplaceAll(good, launch.SessionID, pilotSiblingID), false},
-		{"other CWD", strings.Replace(good, launch.LaunchCWD, "/fixture/other-app", 1), false},
+		{"other launch directory", strings.Replace(good, launch.LaunchCWD, "/fixture/other-app", 1), false},
 		{"noncanonical path", strings.Replace(good, "/projects/", "/projects/../projects/", 1), false},
-		{"duplicate path", strings.TrimSuffix(good, "}") + `,"transcript_path":"CANARY"}`, false},
-		{"missing callback", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			descriptor := statuslinePilotFixture(t, launch, strings.NewReader(tc.input))
-			if bytes.Contains(descriptor, []byte("CANARY_ignored")) {
-				t.Fatal("fixture descriptor retained unrelated callback data")
-			}
-			app := parseClaudeParentPilot(bytes.NewReader(descriptor), false)
+			app := parseClaudeParentPilot(bytes.NewReader(descriptor(tc.input)), false)
 			if app == nil {
 				t.Fatal("scope mismatch discarded the status observation")
 			}
@@ -143,6 +101,20 @@ func TestClaudeStatuslineBindingFixtureOpensOnlyExactProject(t *testing.T) {
 			pilotClick(t, view, "Back to Claude sessions")
 			if view.HasText("Tool error recorded") || !view.HasText(open) {
 				t.Fatal("return left saved records open")
+			}
+		})
+	}
+	for _, tc := range []struct{ name, input string }{
+		{"duplicate path", strings.TrimSuffix(good, "}") + `,"transcript_path":"CANARY"}`},
+		{"ambiguous project", strings.Replace(good, `"project_dir":`, `"project_dir":"CANARY","project_dir":`, 1)},
+		{"unsanitized callback", strings.TrimSuffix(good, "}") + `,"session_name":"CANARY"}`},
+		{"current directory only", strings.Replace(good, `"project_dir"`, `"current_dir"`, 1)},
+		{"missing project", strings.Replace(good, `"`+launch.LaunchCWD+`"`, "null", 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if app := parseClaudeParentPilot(bytes.NewReader(descriptor(tc.input)), false); app != nil {
+				app.Close()
+				t.Fatal("malformed callback accepted")
 			}
 		})
 	}

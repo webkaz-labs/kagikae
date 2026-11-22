@@ -655,6 +655,11 @@ saved-activity action. Keep the supplied status visible when saved activity is
 unavailable. The entry handles one supplied observation and performs no source
 discovery. This scope also applies when the launcher explicitly supplies the
 descriptor to the [connected overview](../prototypes/quota-desktop/README.md#selected-claude-parent-pilot).
+The binding may consist of the reduced Claude status-line fields `session_id`,
+`workspace.project_dir` and `transcript_path`. Compare them to the independently
+supplied launch fields and the exact path computed from those fields. A mismatch
+leaves status visible without saved activity. The path comes from the verified
+launch scope.
 
 On the explicit saved-activity action, open the exact owned parent transcript
 read-only with symlink checks and validate its embedded identity. Project at most

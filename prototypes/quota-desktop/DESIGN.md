@@ -740,6 +740,9 @@ requires its own verified launch binding before offering saved activity.
 The connected Sessions tab can display the same bounded list via stdin.
 Give a supplied list the Claude tab as the default when no tool is selected.
 The snapshot and the separately bound Herdr parent use separate launch options.
+The Herdr parent descriptor also accepts three reduced status-line fields as
+its binding. Check the complete UUID, original project directory and exact
+transcript path against independently supplied launch evidence.
 
 The target view lists sessions with their observed status and opens the saved
 activity for an explicitly selected session. The [managed-server and current-pane

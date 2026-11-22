@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"path/filepath"
 	"slices"
 	"unicode/utf8"
 
@@ -38,19 +39,44 @@ func readClaudeParentPilot(input io.Reader, install func(overview.ClaudeParentOb
 		return false
 	}
 	fields := []string{"source", "status", "observed_at", "session_id", "launch_cwd"}
-	var binding *claudeactivity.FileSelection
-	if !bytes.Equal(bytes.TrimSpace(outer["binding"]), []byte("null")) {
+	bindingRaw := outer["binding"]
+	hasBinding := !bytes.Equal(bytes.TrimSpace(bindingRaw), []byte("null"))
+	if hasBinding {
 		fields = append(fields, "config_root", "project_component")
-		if pilotObjectFields(outer["binding"], "session_id", "launch_cwd", "config_root", "project_component") == nil ||
-			json.Unmarshal(outer["binding"], &binding) != nil {
-			return false
-		}
 	}
 	var observation overview.ClaudeParentObservation
 	if pilotObjectFields(outer["observation"], fields...) == nil || json.Unmarshal(outer["observation"], &observation) != nil {
 		return false
 	}
-	return install(observation, binding)
+	if !hasBinding {
+		return install(observation, nil)
+	}
+	if pilotObjectFields(bindingRaw, "session_id", "launch_cwd", "config_root", "project_component") != nil {
+		var binding claudeactivity.FileSelection
+		return json.Unmarshal(bindingRaw, &binding) == nil && install(observation, &binding)
+	}
+	binding, valid := claudeStatuslineBinding(bindingRaw, observation.FileSelection)
+	return valid && install(observation, binding)
+}
+
+func claudeStatuslineBinding(raw []byte, launch claudeactivity.FileSelection) (*claudeactivity.FileSelection, bool) {
+	fields := pilotObjectFields(raw, "session_id", "transcript_path", "workspace")
+	if fields == nil || !launch.Valid() {
+		return nil, false
+	}
+	workspace := pilotObjectFields(fields["workspace"], "project_dir")
+	var session, transcript, project string
+	if workspace == nil ||
+		json.Unmarshal(fields["session_id"], &session) != nil || session == "" ||
+		json.Unmarshal(fields["transcript_path"], &transcript) != nil || transcript == "" ||
+		json.Unmarshal(workspace["project_dir"], &project) != nil || project == "" {
+		return nil, false
+	}
+	expected := filepath.Join(launch.ConfigRoot, "projects", launch.ProjectComponent, launch.SessionID+".jsonl")
+	if session != launch.SessionID || project != launch.LaunchCWD || transcript != expected {
+		return nil, true
+	}
+	return &launch, true
 }
 
 func pilotObjectFields(raw []byte, fields ...string) map[string]json.RawMessage {

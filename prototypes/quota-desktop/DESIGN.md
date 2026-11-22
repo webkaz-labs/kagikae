@@ -955,8 +955,9 @@ The manual Apple topic action passes only versioned, preselected descriptors
 results and raw progress text stay out of that private helper request. Initial
 bounds are 32 descriptors, 96 runes per label, 32 KiB stdin and 8 KiB stdout.
 Accept a single strict response with a short topic and unique evidence IDs from
-the submitted descriptors; fixed helper-availability reasons are separate from
-generated text. Reject malformed output rather than repairing it into success.
+the submitted descriptors. Fixed helper-availability reasons are separate from
+generated text. Reject malformed replies, including a topic that contains a
+generated action ordinal.
 
 Use one synchronous bounded executor at the runner boundary. The preview owns
 one in-flight manual request, cancellation/generation checks and the last input

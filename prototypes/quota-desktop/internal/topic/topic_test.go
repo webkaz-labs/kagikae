@@ -60,6 +60,7 @@ func TestDecodeStrictFlatReply(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, data, topic string }{
 		{"available", availableReply, "入力検証"},
+		{"distinct_subject", strings.Replace(availableReply, `"入力検証"`, `"Transaction-1 review"`, 1), "Transaction-1 review"},
 		{"valid_surrogate_pair", `{"schema_version":1,"availability":"available","reason":"none","topic":"\ud83d\ude00","evidence_ids":["e1"]}`, "😀"},
 		{"literal_U+FFFD", `{"schema_version":1,"availability":"available","reason":"none","topic":"�","evidence_ids":["e1"]}`, "�"},
 		{"escaped_U+FFFD", `{"schema_version":1,"availability":"available","reason":"none","topic":"\ufffd","evidence_ids":["e1"]}`, "�"},
@@ -91,6 +92,8 @@ func TestDecodeStrictFlatReply(t *testing.T) {
 		{"duplicate_ids", strings.Replace(availableReply, `["e1"]`, `["e1","e1"]`, 1)},
 		{"empty_ids", strings.Replace(availableReply, `["e1"]`, `[]`, 1)},
 		{"empty_topic", strings.Replace(availableReply, `"入力検証"`, `""`, 1)},
+		{"ordinal_in_topic", strings.Replace(availableReply, `"入力検証"`, `"action-1_read"`, 1)},
+		{"ordinal_in_japanese_topic", strings.Replace(availableReply, `"入力検証"`, `"ACTION-1の確認"`, 1)},
 		{"long_topic", strings.Replace(availableReply, `"入力検証"`, `"`+strings.Repeat("あ", 41)+`"`, 1)},
 		{"control", strings.Replace(availableReply, `"入力検証"`, `"a\nb"`, 1)},
 		{"format", strings.Replace(availableReply, `"入力検証"`, `"a\u202eb"`, 1)},

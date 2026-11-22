@@ -1344,6 +1344,13 @@ from the Japanese session-detail edit. The current-caller view checks for a
 named target before requesting generation. The regression test verifies that
 category-only records remain visible and show the missing-subject reason.
 
+A follow-up on-device comparison added fictional scrollbar and build-manifest
+records and a verified file called `read`. Removing examples reduced unrelated
+subjects and lost some specificity on named inputs. Qualifying the examples
+still let their subjects appear in unrelated results and failed to return an
+English scrollbar topic. The existing prompt remains in use. A candidate also
+returned `action-1_read` as a topic. The response decoder rejects this form.
+
 A separate MyGo v0.9.2 copy based on `8becdf7` compared opaque, regular Glass and
 clear Glass over a fictional app-owned backdrop, with unchanged list structure.
 Actual window captures preserved numerical values, bars and controls; clear

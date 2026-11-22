@@ -66,6 +66,7 @@ type Result struct {
 
 var (
 	identifier       = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,64}$`)
+	actionOrdinal    = regexp.MustCompile(`(?i)(^|[^a-z0-9])action-[1-9][0-9]*($|[^a-z0-9])`)
 	ErrInvalidInput  = errors.New("invalid topic input")
 	ErrInvalidOutput = errors.New("invalid topic output")
 )
@@ -174,7 +175,8 @@ func Decode(data []byte, input Input) (Result, error) {
 			return invalid()
 		}
 	case AvailabilityAvailable:
-		if result.Reason != ReasonNone || !textValid(result.Topic, MaxTopicRunes) || len(result.EvidenceIDs) < 1 || len(result.EvidenceIDs) > 3 {
+		if result.Reason != ReasonNone || !textValid(result.Topic, MaxTopicRunes) || actionOrdinal.MatchString(result.Topic) ||
+			len(result.EvidenceIDs) < 1 || len(result.EvidenceIDs) > 3 {
 			return invalid()
 		}
 		ids := make(map[string]bool, len(input.Events))

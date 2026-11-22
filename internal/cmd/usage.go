@@ -154,22 +154,22 @@ func (app *App) accountReadings(ctx context.Context, captured []account.Account,
 // remembered windows as they were. The token never reaches the report.
 // usageClient nil skips the network, which is how tests stay offline.
 func (app *App) accountUsages(ctx context.Context, captured []account.Account, st *state.State) map[toolAccount]usageView {
-	views, _ := app.accountUsagesProjected(ctx, captured, st, false)
+	views, _ := app.accountUsagesProjected(ctx, captured, st, claudeUsageLegacy)
 	return views
 }
 
-func (app *App) accountUsagesProjected(ctx context.Context, captured []account.Account, st *state.State, separate bool) (map[toolAccount]usageView, *usageJSON) {
+func (app *App) accountUsagesProjected(ctx context.Context, captured []account.Account, st *state.State, claudeMode claudeUsageMode) (map[toolAccount]usageView, *usageJSON) {
 	now := app.Now()
 	cache, writable := loadUsageCache(app.Paths.UsageCacheFile())
 	var legacyClaude []usageEntry
-	if separate {
+	if claudeMode == claudeUsageSeparate {
 		for _, entry := range cache.Entries {
 			if entry.Tool == constants.ToolClaude && entry.Origin == constants.UsageOriginLocal {
 				legacyClaude = append(legacyClaude, entry)
 			}
 		}
 	}
-	views, shared := app.projectLocalReadings(ctx, captured, st, now, &cache, nil, nil, separate)
+	views, shared := app.projectLocalReadings(ctx, captured, st, now, &cache, nil, nil, claudeMode)
 	var probe []account.Account
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
@@ -191,7 +191,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 		switch {
 		case len(fresh) > 0 && (current || backedOff):
 			views[key] = cached
-		case app.usageClient != nil && !backedOff && (!separate || acc.Tool != constants.ToolClaude):
+		case app.usageClient != nil && !backedOff && (claudeMode == claudeUsageLegacy || acc.Tool != constants.ToolClaude):
 			probe = append(probe, acc)
 		case len(fresh) > 0:
 			views[key] = cached
@@ -364,9 +364,10 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 	return projection.views(now)
 }
 
-func (app *App) projectLocalReadings(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners, saved *localUsageProjection, separate bool) (map[toolAccount]usageView, *usageJSON) {
+func (app *App) projectLocalReadings(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners, saved *localUsageProjection, claudeMode claudeUsageMode) (map[toolAccount]usageView, *usageJSON) {
 	display := newLocalUsageProjection(cache, owners)
-	if separate {
+	display.claudeMode = claudeMode
+	if claudeMode == claudeUsageSeparate {
 		// Legacy local records may have been assigned solely by shared selection.
 		cache.Entries = slices.DeleteFunc(cache.Entries, func(e usageEntry) bool {
 			return e.Tool == constants.ToolClaude && e.Origin == constants.UsageOriginLocal
@@ -385,7 +386,16 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 	return display.views(now), shared.report()
 }
 
+type claudeUsageMode uint8
+
+const (
+	claudeUsageLegacy claudeUsageMode = iota
+	claudeUsageSeparate
+	claudeUsageExcluded
+)
+
 type localUsageProjection struct {
+	claudeMode             claudeUsageMode
 	cache                  *usageCache
 	owners                 *sharedUsageOwners
 	nextOwners             map[sharedUsageHome]sharedUsageOwner
@@ -458,15 +468,18 @@ func (p *localUsageProjection) assign(ctx context.Context, keys *credentialKeys,
 
 // resolveLocalUsage gives both projections the same bounded file observation.
 func (app *App) resolveLocalUsage(ctx context.Context, captured []account.Account, st *state.State, display, saved *localUsageProjection) {
-	homes := app.usageHomes(captured, st, !display.separateSharedClaudeAt.IsZero())
+	homes := app.usageHomes(captured, st, display.claudeMode == claudeUsageSeparate)
 	keys := &credentialKeys{app: app, captured: captured}
 	for tool, candidates := range homes {
+		if tool == constants.ToolClaude && display.claudeMode == claudeUsageExcluded {
+			continue
+		}
 		ad, reader, ok := localUsageReader(tool)
 		if !ok {
 			continue
 		}
 		for _, home := range candidates {
-			if !display.separateSharedClaudeAt.IsZero() && tool == constants.ToolClaude && !home.pathOwned {
+			if display.claudeMode == claudeUsageSeparate && tool == constants.ToolClaude && !home.pathOwned {
 				if reading, ok := reader.LocalUsage(home.path); ok && !reading.ModTime.After(display.separateSharedClaudeAt) {
 					previous := display.sharedClaude
 					if previous.Path == "" || reading.ModTime.After(previous.ModTime) ||

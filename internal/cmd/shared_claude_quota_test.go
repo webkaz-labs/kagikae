@@ -240,3 +240,34 @@ func TestSharedClaudeQuotaWithoutClaudeCapture(t *testing.T) {
 		t.Fatalf("default projection included shared usage: %+v, %v", defaultProjection, err)
 	}
 }
+
+func TestSharedClaudeQuotaCodexListingLeavesClaudePinCacheAlone(t *testing.T) {
+	t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
+	app := overlayTestApp(t)
+	dir := pinHere(t, app, modeShared)
+	chdirTemp(t)
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	store := fragmentEnvValue(t, dir, "CLAUDE_CONFIG_DIR")
+	reset := app.Now().Add(time.Hour).Unix()
+	writeFile(t, filepath.Join(store, "usage-exact.json"), fmt.Sprintf(`{"fiveHour":{"usedPercent":55,"resetsAt":%d}}`, reset))
+
+	cachePath := app.Paths.UsageCacheFile()
+	for _, cachedOnly := range []bool{true, false} {
+		items, _, shared, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolCodex, app.readState(), cachedOnly)
+		if err != nil || shared != nil || len(items) != 1 {
+			t.Fatalf("cachedOnly=%t: scoped listing: items=%+v shared=%+v err=%v", cachedOnly, items, shared, err)
+		}
+		if _, err := os.Stat(cachePath); !os.IsNotExist(err) {
+			t.Fatalf("cachedOnly=%t: listing changed the usage cache: %v", cachedOnly, err)
+		}
+	}
+
+	t.Setenv(constants.ClaudeSharedQuotaEnv, "")
+	if _, _, _, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolCodex, app.readState(), false); err != nil {
+		t.Fatal(err)
+	}
+	cache, _ := loadUsageCache(cachePath)
+	if reading, ok := cache.byAccount(constants.ToolClaude, "main"); !ok || reading.SourcePath != filepath.Join(store, "usage-exact.json") {
+		t.Fatalf("opt-out did not retain legacy attribution: %+v", reading)
+	}
+}

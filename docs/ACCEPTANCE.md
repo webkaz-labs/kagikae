@@ -266,6 +266,12 @@ substituted the desktop running-state check and observed no managed daemon.
 Both App Servers exited cleanly. Managed-daemon replacement, desktop app
 restart and real-account authentication remain separate acceptance checks.
 
+On 2026-11-23, the CLI built from `787ecf30` previewed a switch to a
+registered, non-active Codex account with `--dry-run --no-restart`
+and then with `--dry-run --yes`. Both plans succeeded. The daemon was
+absent and each plan warned about the unknown session state. The recorded
+account selection matched before and after the previews.
+
 A managed-daemon startup trial used the `43feb01` CLI, the same Codex version
 and synthetic file credentials. In the restricted test environment, Codex
 could identify its launched child using a fixture helper that read kernel
@@ -573,6 +579,14 @@ mode created forecast history. The callbacks and credentials were fictional.
 The isolated contrast verifies directory ownership in the configured fixture;
 it does not attest the authenticated account behind a callback.
 
+On 2026-11-23, one completed `kae quota watch --codex-live-file --json`
+tick on `787ecf30` produced successful client responses for one registered
+Claude account and one registered Codex account. Readback through
+`kae quota history --json` found account-generation markers on the new
+points. The Codex weekly window was reached. The normalized Claude reading
+had a weekly reset and an unknown five-hour reset. Numeric forecasting and
+recovery from an expired Codex capture remain separate acceptance checks.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual
@@ -609,6 +623,11 @@ The resulting local bundle passed strict signature verification and its
 executable printed Japanese help and rendered the Japanese synthetic
 management view to a PNG. This checked packaged launch and rendering on Apple
 Silicon.
+
+On 2026-11-23, `kae pin --dry-run --json <tool> <account>` on
+`787ecf30` previewed a change in an existing live binding's exact directory.
+The report matched the prior and requested selections and included a review
+digest. The binding inventory matched before and after the preview.
 
 ### Project Pin Apply with synthetic bindings (2026-11-21)
 
@@ -2910,6 +2929,12 @@ existing-client selector nor an expected conversation reference appeared.
 The [tagged one-shot pane reader](https://github.com/herdrdev/herdr/blob/v0.9.5/src/app/api/panes.rs#L1461-L1499)
 also returns text without a conversation reference. The schema check used
 no live socket or focus operation.
+
+On 2026-11-23, `herdr pane process-info --current` identified the caller's
+foreground Codex process. A read-only macOS process query for that PID
+confirmed the same process group and found a controlling TTY and start time.
+The commands queried state only. Identifying the attached terminal client
+and guarding against a later replacement remain separate checks.
 
 A separate prompt-free macOS Apple Events preflight from the command runner
 returned `procNotFound` for both Ghostty and Terminal.app. This result leaves

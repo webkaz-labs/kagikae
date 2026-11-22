@@ -214,9 +214,14 @@ The [confined statusline trial](ACCEPTANCE.md#automatic-quota-credential-source-
 confirmed the installed client's subscription callback can feed the local watch
 with fictional OAuth state and mock quota responses. Keep those observations
 outside forecast history until their origin can be verified.
-The same acceptance section reproduces a changed callback from a previous
-session being shown under the incoming shared account. Separate configured
-homes kept the readings apart in the isolated-switch control.
+The same section covers Claude's print-mode JSON stream. Its quota event
+follows a model response and identifies the session that emitted the
+account-level reading.
+For already-running sessions, account attribution and the provider's
+observation time still need independent evidence.
+The shared-home switch trial reproduced a callback from a previous session
+being shown under the incoming shared account. Separate configured homes kept
+the readings apart in the isolated-switch control.
 The [separate shared-record view](CLI.md#claude-statusline-input) leaves this
 record visible without projecting it onto an account. Proving identity and
 sample timing for a Claude forecast remains open.

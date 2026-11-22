@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file] [--json] | watch --local-only [--json] | history [--json] | clear [--yes|--dry-run] [--json]"
+	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file] [--json] | watch --local-only [--json] | codex [--json] | history [--json] | clear [--yes|--dry-run] [--json]"
 	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
 )
 
@@ -35,7 +35,7 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if !ok {
 		return constants.ExitUsage
 	}
-	if len(positional) != 1 || (positional[0] != "watch" && positional[0] != "history" && positional[0] != "clear") {
+	if len(positional) != 1 || !slices.Contains([]string{"watch", "codex", "history", "clear"}, positional[0]) {
 		return usageLine(quotaSynopsis)
 	}
 	includeGiven, localGiven, refreshGiven, liveGiven := false, false, false, false
@@ -73,6 +73,11 @@ func CmdQuota(ctx context.Context, args []string) int {
 		return usageLine(quotaSynopsis)
 	}
 	app := newApp(opts.ConfigPath)
+	if positional[0] == "codex" {
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runOfficialCodexQuota(ctx, app, opts)
+	}
 	if positional[0] == "watch" {
 		if opts.Format == formatJSON && (mode.localOnly || mode.includeLocalUsage) {
 			app.loadQuotaHandoff()

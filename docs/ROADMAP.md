@@ -255,10 +255,11 @@ That effect exceeds the collector's read-only scope.
 The [official live quota trial](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
 received a current window on Codex 0.171.0. The response identifier matched
 the workspace from the surrounding account reads, and their user and workspace
-matched one kagikae registration. Before using this route for collection,
-verify request attribution across changes of user within the same workspace,
-and verify freshness and refresh behavior. The quota notification does not
-carry the response's account identifier.
+matched one kagikae registration. The explicit `kae quota codex` command
+uses this route for a one-shot display. Before scheduling it or adding its
+results to forecasts, verify attribution across same-workspace user changes,
+freshness and refresh behavior. The quota notification does not carry the
+response's account identifier.
 Codex 0.171.0 supplies cached quota windows to an explicitly selected MCP
 statusline provider as thread-scoped display state. The quota payload has no
 account or workspace identifier, observation timestamp or response identifier.

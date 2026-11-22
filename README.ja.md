@@ -298,6 +298,9 @@ Herdr の状態は Codex server の活動や認証とは区別し、既定の取
 
 ## 利用枠の取得と予測
 
+`kae quota codex` は、ログイン中の Codex の利用枠を1回取得します。必要に応じて
+Codex が自身の認証を更新します。この結果は予測用の履歴には入りません。
+
 ```bash
 kae quota watch
 # Ctrl-C で停止し、watch の終了を待ってから次を実行します。

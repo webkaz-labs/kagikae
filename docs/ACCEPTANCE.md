@@ -1109,6 +1109,15 @@ It ended the owned app-server. This establishes a unique registration for the
 observed account. Whether the quota request itself can refresh credentials or
 cross a same-workspace user change remains open.
 
+The command candidate based on `98ba111` ran `kae quota codex --json` using
+installed Codex 0.171.0 and an existing login. The first strict envelope refused
+the installed server's notifications with additive metadata. Ignoring bounded
+one-way notifications permitted the public command to exit successfully with
+one registered account and one current quota window. The receipt kept only the
+exit code and aggregate results. The command race fixture separately refused
+a duplicate registration before quota dispatch and withheld the reading when
+the user changed between the surrounding account reads.
+
 ### Codex quota rollout evidence
 
 On 2026-11-21, installed Codex 0.169.0 ran through a Unix socket in a disposable

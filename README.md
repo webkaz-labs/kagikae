@@ -591,6 +591,9 @@ The default source never falls back to Herdr. See [the caller-pane contract](doc
 
 ## Quota collection and forecasts
 
+Use `kae quota codex` to check the signed-in Codex account once. Codex may renew
+its own login, and the result stays out of forecast history.
+
 ```bash
 kae quota watch
 # Stop with Ctrl-C and wait for watch to exit before the following commands.

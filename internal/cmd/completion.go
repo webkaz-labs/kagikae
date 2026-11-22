@@ -355,7 +355,7 @@ _kae() {
       ;;
     quota)
       if [ "$np" -eq 0 ]; then
-        COMPREPLY=( $(compgen -W "watch history clear" -- "$cur") )
+        COMPREPLY=( $(compgen -W "watch codex history clear" -- "$cur") )
       fi
       ;;
     statusline)
@@ -510,7 +510,7 @@ _kae() {
       ;;
     quota)
       if (( np == 0 )); then
-        compadd -- watch history clear
+        compadd -- watch codex history clear
       fi
       ;;
     statusline)
@@ -668,7 +668,7 @@ function __kae_complete
             end
         case quota
             if test $np -eq 0
-                printf '%s\n' watch history clear
+                printf '%s\n' watch codex history clear
             end
         case statusline
             if test $np -eq 0

@@ -1914,6 +1914,14 @@ before relogin or restore; kae's locks do not stop an upstream refresh.
 
 ## kae quota Semantics
 
+`kae quota codex [--json]` reads the current signed-in Codex account's quota
+through one owned Codex app-server subprocess. It requires one matching
+registered account. Codex uses its configured login and may renew it during
+the request. The command displays the windows once, writes no quota cache or
+history, and starts no model turn. JSON includes `schema_version`, the tool and
+registered account label, `received_at` on the client clock and normalized
+`windows`. An unverified or changed account produces an error.
+
 `kae quota watch [--json]` is an explicit, foreground collector for captured
 accounts. It takes an initial tick and schedules the next one ten minutes
 after that tick's last request begins. If no request runs, it uses the tick's

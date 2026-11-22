@@ -1,0 +1,138 @@
+package codex
+
+import (
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
+	"math"
+	"path/filepath"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+// OfficialQuotaEnv keeps Codex's selected login home and omits inherited
+// API keys, proxy overrides and other request configuration.
+func (Codex) OfficialQuotaEnv(env adapter.Env) ([]string, bool) {
+	home := codexHome(env)
+	if !filepath.IsAbs(home) || !filepath.IsAbs(env.Home) {
+		return nil, false
+	}
+	return []string{"HOME=" + env.Home, "CODEX_HOME=" + home, "PATH=" + env.Getenv("PATH")}, true
+}
+
+// OfficialQuotaCaptureMatches compares a trusted capture's coherent user and
+// workspace claims with the identity supplied by the caller.
+func (Codex) OfficialQuotaCaptureMatches(payload []byte, user, workspace adapter.ResidentAccount) (coherent, matches bool) {
+	login, ok := parseQuotaLogin(payload)
+	if !ok {
+		return false, false
+	}
+	capturedUser, _ := adapter.NewResidentAccount(login.owner.ChatGPTUserID)
+	capturedWorkspace, _ := adapter.NewResidentAccount(login.owner.AccountID)
+	return true, capturedUser.Same(user) && capturedWorkspace.Same(workspace)
+}
+
+// OfficialQuotaPrincipal reads the account/read identity that brackets an
+// explicit quota read. These opaque keys never enter a report.
+type OfficialQuotaPrincipal struct {
+	User, Workspace adapter.ResidentAccount
+}
+
+func (p OfficialQuotaPrincipal) Same(other OfficialQuotaPrincipal) bool {
+	return p.User.Same(other.User) && p.Workspace.Same(other.Workspace)
+}
+
+func (Codex) ParseOfficialQuotaPrincipal(result []byte) (OfficialQuotaPrincipal, bool) {
+	var doc struct {
+		Account *struct {
+			Type  string           `json:"type"`
+			Other quotaJSONMembers `json:",embed"`
+		} `json:"account"`
+		User    string `json:"userId"`
+		Routing *struct {
+			Workspace string           `json:"chatgptAccountId"`
+			Other     quotaJSONMembers `json:",embed"`
+		} `json:"workspaceRouting"`
+		Other quotaJSONMembers `json:",embed"`
+	}
+	if json.Unmarshal(result, &doc) != nil || doc.Account == nil || doc.Routing == nil ||
+		doc.Account.Type != authModeChatGPT ||
+		doc.Other.hasAlias("account", "userId", "user_id", "workspaceRouting", "workspace_routing") ||
+		doc.Account.Other.hasAlias("type") || doc.Routing.Other.hasAlias("chatgptAccountId", "chatgpt_account_id") {
+		return OfficialQuotaPrincipal{}, false
+	}
+	user, userOK := adapter.NewResidentAccount(doc.User)
+	workspace, workspaceOK := adapter.NewResidentAccount(doc.Routing.Workspace)
+	return OfficialQuotaPrincipal{User: user, Workspace: workspace}, userOK && workspaceOK
+}
+
+// ParseOfficialQuota converts the single-bucket rateLimits in the official
+// account/rateLimits/read result. The caller must establish user attribution
+// and freshness separately because the result carries only a workspace key.
+func (Codex) ParseOfficialQuota(result []byte, expectedWorkspace adapter.ResidentAccount) ([]usagelimit.Window, bool) {
+	var doc struct {
+		AccountID string `json:"accountId"`
+		Limits    *struct {
+			Primary   jsontext.Value   `json:"primary"`
+			Secondary jsontext.Value   `json:"secondary"`
+			Other     quotaJSONMembers `json:",embed"`
+		} `json:"rateLimits"`
+		Other quotaJSONMembers `json:",embed"`
+	}
+	if json.Unmarshal(result, &doc) != nil || doc.Limits == nil ||
+		doc.Other.hasAlias("accountId", "account_id", "rateLimits", "rate_limits") ||
+		doc.Limits.Other.hasAlias("primary", "secondary") {
+		return nil, false
+	}
+	workspace, _ := adapter.NewResidentAccount(doc.AccountID)
+	if !workspace.Same(expectedWorkspace) {
+		return nil, false
+	}
+	primary, primaryUnambiguous := decodeOfficialQuotaWindow(doc.Limits.Primary)
+	secondary, secondaryUnambiguous := decodeOfficialQuotaWindow(doc.Limits.Secondary)
+	if !primaryUnambiguous || !secondaryUnambiguous {
+		return nil, false
+	}
+	windows, ok := windowsFromPair(primary, secondary, time.Time{})
+	return usagelimit.Normalize(windows), ok
+}
+
+const (
+	maxOfficialQuotaMinutes = math.MaxInt64 / int64(time.Minute)
+	maxOfficialQuotaReset   = 253_402_300_799 // 9999-12-31T23:59:59Z
+)
+
+// Invalid measurements leave the other window eligible. Ambiguous field names
+// invalidate the response.
+func decodeOfficialQuotaWindow(value jsontext.Value) (window *rateWindow, unambiguous bool) {
+	var doc struct {
+		UsedPercent jsontext.Value   `json:"usedPercent"`
+		Minutes     jsontext.Value   `json:"windowDurationMins"`
+		ResetsAt    jsontext.Value   `json:"resetsAt"`
+		Other       quotaJSONMembers `json:",embed"`
+	}
+	if value.Kind() != '{' || json.Unmarshal(value, &doc) != nil {
+		return nil, true
+	}
+	if doc.Other.hasAlias("usedPercent", "used_percent", "windowDurationMins", "window_duration_mins", "resetsAt", "resets_at") {
+		return nil, false
+	}
+	var used *int32
+	var minutes int64
+	if json.Unmarshal(doc.UsedPercent, &used) != nil || used == nil ||
+		json.Unmarshal(doc.Minutes, &minutes) != nil || minutes <= 0 || minutes > maxOfficialQuotaMinutes {
+		return nil, true
+	}
+	var reset int64
+	if len(doc.ResetsAt) != 0 && doc.ResetsAt.Kind() != 'n' {
+		if json.Unmarshal(doc.ResetsAt, &reset) != nil || reset <= 0 || reset > maxOfficialQuotaReset {
+			return nil, true
+		}
+	}
+	return &rateWindow{
+		UsedPercent:   []byte(doc.UsedPercent),
+		WindowMinutes: int(minutes),
+		ResetsAt:      float64(reset),
+	}, true
+}

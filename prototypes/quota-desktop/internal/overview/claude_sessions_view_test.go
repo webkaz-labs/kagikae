@@ -81,6 +81,35 @@ func TestClaudeSessionListPilot(t *testing.T) {
 	}
 }
 
+func TestClaudeSnapshotKeepsSameUUIDAndLocationObservationsSeparate(t *testing.T) {
+	// A Claude process in each of two configuration roots may report the
+	// same session UUID and working directory.
+	raw := fmt.Sprintf(`[
+		{"kind":"interactive","pid":420,"startedAt":1,"sessionId":%q,"cwd":"/code/side-project","status":"busy"},
+		{"kind":"interactive","pid":421,"startedAt":2,"sessionId":%q,"cwd":"/code/side-project","status":"waiting","waitingFor":"input needed"}
+	]`, demoClaudeSessionID, demoClaudeSessionID)
+	report, err := claudemetadata.Project([]byte(raw), demoClaudeObservedAt(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pilot := NewClaudeSessionListPilot(false, report)
+	t.Cleanup(pilot.Close)
+	tt := ui.NewTester(pilot.View, 450, 520)
+	locations := 0
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleHeading && node.Name == "side-project" {
+			locations++
+		}
+		if node.Role == ui.RoleButton || node.Role == ui.RoleDisclosure || strings.Contains(node.Name, demoClaudeSessionID) {
+			t.Fatalf("unverified observation exposed a binding or identifier: %+v", node)
+		}
+	}
+	if locations != 2 || !tt.HasText("Busy (process report)") ||
+		!tt.HasText("Waiting (process report)") || !tt.HasText("Input needed") {
+		t.Fatal("same UUID and CWD collapsed independent observations", tt.Texts())
+	}
+}
+
 func TestClaudeSessionListPilotCoverage(t *testing.T) {
 	const empty = "The source returned an empty list."
 	const partial = "Partial session list"

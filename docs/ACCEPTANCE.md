@@ -1654,6 +1654,15 @@ The request contained built-in instructions, the disposable working directory
 and new invocation identifiers. The observed retry count applies to the
 fixture's custom provider with retries disabled.
 
+A separate CLI fixture set `requires_openai_auth=true` on the loopback
+provider and supplied a fabricated ChatGPT login in the isolated Codex home.
+Both transport retry settings were zero and the sandbox allowed only the
+model port. Requests carried the expected fixture bearer and workspace.
+HTTP 200 returned the structured label after one POST. HTTP 401 returned no
+label after two POSTs. In both cases the fabricated auth file was unchanged
+and the request still advertised tool namespaces. This isolates an inference
+retry that remains with Codex-managed authentication in this fixture.
+
 A Go adapter candidate reached the isolated provider with the action kinds
 and omitted the fictional record labels, paths and IDs. Its strict JSONL
 reader withheld the result on the installed CLI's event stream. A separate

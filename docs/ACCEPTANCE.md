@@ -1944,6 +1944,16 @@ unknown. The confined server exited and removed its socket and alias.
 The opt-in report replayed through the Native in-process tester opened the
 child detail and returned to the parent with focus on the original child action.
 
+An isolated Codex 0.171.0 follow-up on the direct Unix listener read the
+fictional parent and child individually with `thread/read` and
+`includeTurns: false`. Each reply matched the requested ID, had an empty
+`turns` array and named a distinct existing rollout under the disposable
+Codex home. Each rollout filename contained its thread ID. The
+probe checked file metadata and left rollout contents unread. Both CLI views
+included the matching thread IDs and omitted the rollout paths. The server
+exited and removed its sockets. This covers the installed Unix listener with
+fictional threads. The live Herdr binding remains open.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

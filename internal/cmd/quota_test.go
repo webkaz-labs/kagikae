@@ -403,6 +403,76 @@ func TestQuotaWatchClockRollbackDoesNotSeedFromPrunedHistory(t *testing.T) {
 	}
 }
 
+func TestQuotaWatchClockRollbackDiscardsHistorySeed(t *testing.T) {
+	for _, when := range []string{"between ticks", "before a request", "during a request"} {
+		t.Run(when, func(t *testing.T) {
+			app := testApp(t, nil)
+			start := app.Now().UTC()
+			capture := start.Add(-time.Hour)
+			clock := capture
+			app.Now = func() time.Time { return clock }
+			quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+			reset := start.Add(5 * time.Hour)
+			var history []quotaHistorySample
+			for i := 1; i <= 2; i++ {
+				history = append(history, quotaHistorySample{
+					Tool: constants.ToolClaude, Account: "main", AccountGeneration: accountGeneration(capture),
+					Sample: usagelimit.Sample{
+						At: start.Add(time.Duration(i-3) * usageReadingTTL),
+						Window: usagelimit.Window{
+							ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: float64(i * 10), ResetsAt: reset,
+						},
+					},
+				})
+			}
+			collector := newQuotaCollectorWithHistory(app, history)
+			rewindOnRequest := when == "during a request"
+			percent := 30.0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				if rewindOnRequest {
+					clock = start.Add(-time.Minute)
+					rewindOnRequest = false
+				}
+				body := quotaResponse(constants.ToolClaude, percent, reset, false)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			clock = start
+			var publishBaseline func(quotaSnapshot) error
+			if when == "before a request" {
+				publishBaseline = func(quotaSnapshot) error {
+					clock = start.Add(-time.Minute)
+					return nil
+				}
+			}
+			if when == "between ticks" {
+				report, _, err := collector.tick(t.Context())
+				if err != nil || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 1 ||
+					report.Accounts[0].Forecasts[0].State != constants.ForecastNumeric {
+					t.Fatalf("initial response should restore the prior series: %+v err=%v", report, err)
+				}
+				clock = start.Add(-time.Minute)
+			}
+			report, samples, err := collector.tickWithUsage(t.Context(), publishBaseline != nil, publishBaseline)
+			if err != nil || len(samples) != 0 || len(report.Accounts) != 1 ||
+				report.Accounts[0].State != constants.ForecastClockReversed {
+				t.Fatalf("clock reversal should reject the sample: %+v samples=%d err=%v", report, len(samples), err)
+			}
+			for i, want := range []string{constants.ForecastInsufficientHistory, constants.ForecastInsufficientHistory, constants.ForecastNumeric} {
+				clock = start.Add(time.Duration(i+1) * usageReadingTTL)
+				percent += 10
+				report, samples, err := collector.tick(t.Context())
+				if err != nil || len(samples) != 1 || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 1 {
+					t.Fatalf("tick %d: report=%+v samples=%d err=%v", i, report, len(samples), err)
+				}
+				forecast := report.Accounts[0].Forecasts[0]
+				if forecast.State != want || (forecast.SecondsToLimit != nil) != (want == constants.ForecastNumeric) {
+					t.Fatalf("tick %d: forecast from the new series should be %s, got %+v", i, want, forecast)
+				}
+			}
+		})
+	}
+}
+
 func TestQuotaWatchSchedulesFromActualRequests(t *testing.T) {
 	const responseDelay = 75 * time.Millisecond
 	for _, tc := range []struct {

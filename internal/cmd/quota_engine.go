@@ -128,7 +128,8 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	initial := c.lastTick.IsZero()
 	clockReversed := !c.lastTick.IsZero() && now.Before(c.lastTick)
 	if clockReversed {
-		c.series = map[toolAccount]*quotaSeries{}
+		clear(c.series)
+		clear(c.canSeed)
 	}
 	c.lastTick = start
 	c.scheduleFrom = start
@@ -237,6 +238,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		blocked := ""
 		switch {
 		case clockReversed || probeAt.Before(now):
+			c.discardQuotaContinuity(key)
 			blocked = constants.ForecastClockReversed
 		case !writable:
 			blocked = constants.QuotaUnavailable
@@ -315,8 +317,8 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			}
 			completed := c.app.Now().UTC()
 			if completed.Before(probeAt) {
+				c.discardQuotaContinuity(key)
 				delete(c.series, key)
-				series.windows = map[quotaWindowKey][]usagelimit.Sample{}
 				row.State = constants.ForecastClockReversed
 				break
 			}

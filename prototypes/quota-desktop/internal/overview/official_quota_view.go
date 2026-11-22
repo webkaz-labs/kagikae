@@ -44,9 +44,12 @@ func (a *App) checkOfficialQuota(key string) {
 	if !a.officialQuotaAvailable(key) || !a.officialQuotaPresented() || a.officialQuotaDone != nil || a.mutationRunning() || a.collectionBusy {
 		return
 	}
-	a.cancelOfficialQuotaCheck()
+	previous := a.officialQuotaCheck
 	ctx, cancel := context.WithCancel(context.Background())
 	check := &officialQuotaCheck{cancel: cancel, status: "officialQuotaLoading"}
+	if previous != nil {
+		check.result = previous.result
+	}
 	done := make(chan struct{})
 	a.officialQuotaCheck, a.officialQuotaDone = check, done
 	reader, run, now, publish := a.Reader, a.officialQuotaRun, a.Now, a.Publish
@@ -70,6 +73,7 @@ func (a *App) checkOfficialQuota(key string) {
 				check.status = "officialQuotaFailed"
 			case "codex/"+result.Account != key:
 				check.status = "officialQuotaMismatch"
+				check.result = officialQuotaReading{}
 			default:
 				check.status, check.result = "", result
 			}
@@ -84,17 +88,31 @@ func (a *App) officialQuotaDetail(c *ui.Context, key string, now time.Time) {
 	t := c.Theme()
 	check := a.officialQuotaCheck
 	const focus = "official-codex-quota"
-	help := a.text("officialQuotaHelp")
+	label, help, icon := a.text("officialQuotaAction"), a.text("officialQuotaHelp"), "refresh"
+	checking := check != nil && check.status == "officialQuotaLoading"
+	if checking {
+		label, help, icon = a.text("officialQuotaCancel"), a.text("officialQuotaCancel"), "close"
+	}
 	ui.Row(c.Key("official-quota-action")).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-		actionButtonBase(c.Key(focus), "refresh", a.text("officialQuotaAction"), true).
+		actionButtonBase(c.Key(focus), icon, label, true).
 			FocusBind(&a.focusTarget, focus).Tooltip(help).
-			Disabled(a.officialQuotaDone != nil || a.mutationRunning() || a.collectionBusy).
-			OnClick(func() { a.checkOfficialQuota(key) })
+			Disabled(!checking && (a.officialQuotaDone != nil || a.mutationRunning() || a.collectionBusy)).
+			HandleInput(ignoreRepeatedActivation).
+			OnClick(func() {
+				if checking {
+					if a.officialQuotaCheck == check && check.status == "officialQuotaLoading" {
+						check.cancel()
+						check.status = "officialQuotaCanceled"
+					}
+					return
+				}
+				a.checkOfficialQuota(key)
+			})
 		if check != nil && check.status != "" {
 			ui.Text(c, a.text(check.status)).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 	})
-	if check == nil || check.status != "" {
+	if check == nil || len(check.result.Windows) == 0 {
 		return
 	}
 	result := check.result

@@ -134,6 +134,64 @@ func TestLeavingOverviewCancelsOfficialQuota(t *testing.T) {
 	}
 }
 
+func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
+	a := testApp()
+	a.cliIntent, a.live = true, true
+	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), runner.ReadCommand)
+	updates := make(chan func(), 1)
+	a.Publish = func(fn func()) { updates <- fn }
+	second := make(chan context.Context, 1)
+	calls := 0
+	a.ConfigureOfficialCodexQuota(func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+		calls++
+		account := "main"
+		switch calls {
+		case 2:
+			second <- ctx
+			<-ctx.Done()
+		case 3:
+			return runner.ReadResult{}, errRead
+		case 4:
+			account = "side"
+		}
+		report := fmt.Sprintf(`{"schema_version":1,"tool":"codex","account":%q,"received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87}]}`, account, testNow.Format(time.RFC3339))
+		return runner.ReadResult{Stdout: []byte(report)}, nil
+	}, func() bool { return true })
+	t.Cleanup(a.Close)
+	a.openDetail("codex/main")
+	view := ui.NewTester(a.View, 360, 700)
+	click := func(label string) {
+		t.Helper()
+		if err := view.Click(a.text(label)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resultVisible := func(want bool, status string) {
+		t.Helper()
+		view.Frame()
+		if visible := slices.Contains(view.Texts(), "5h · 87%"); visible != want || status != "" && !view.HasText(a.text(status)) {
+			t.Fatalf("result visible=%t (want %t), status=%q, text=%q", visible, want, status, view.Texts())
+		}
+	}
+	click("officialQuotaAction")
+	receiveUpdate(t, updates)()
+	resultVisible(true, "")
+	click("officialQuotaAction")
+	resultVisible(true, "officialQuotaLoading")
+	click("officialQuotaCancel")
+	receiveUpdate(t, updates)()
+	if (<-second).Err() != context.Canceled {
+		t.Fatal("cancel action did not cancel the provider invocation")
+	}
+	resultVisible(true, "officialQuotaCanceled")
+	click("officialQuotaAction")
+	receiveUpdate(t, updates)()
+	resultVisible(true, "officialQuotaFailed")
+	click("officialQuotaAction")
+	receiveUpdate(t, updates)()
+	resultVisible(false, "officialQuotaMismatch")
+}
+
 func testLeavingOverviewCancelsOfficialQuota(t *testing.T, leave func(*App)) {
 	t.Helper()
 	a := testApp()

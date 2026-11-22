@@ -369,6 +369,8 @@ var messages = map[string][2]string{
 	"officialQuotaAction":         {"Check signed-in Codex quota", "ログイン中の Codex の利用枠を取得"},
 	"officialQuotaHelp":           {"Check the signed-in account once. Codex may renew its login.", "現在のログイン先に1回問い合わせます。Codex が認証を更新する場合があります。"},
 	"officialQuotaLoading":        {"Checking Codex…", "Codex に問い合わせ中…"},
+	"officialQuotaCancel":         {"Cancel quota check", "利用枠の取得を中止"},
+	"officialQuotaCanceled":       {"Quota check canceled.", "利用枠の取得を中止しました。"},
 	"officialQuotaFailed":         {"Codex quota could not be confirmed.", "Codex の利用枠を確認できませんでした。"},
 	"officialQuotaMismatch":       {"The signed-in account differs from this account.", "Codex のログイン先がこのアカウントと異なります。"},
 	"officialQuotaResult":         {"Official Codex reading", "Codex 公式の取得結果"},

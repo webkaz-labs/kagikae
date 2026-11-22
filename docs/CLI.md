@@ -2707,48 +2707,42 @@ windows for the account that row already names (the active account, or the bound
 one inside a pinned directory). `kae ls` and `kae accounts` show them for every
 captured account. `kae ls --pins` does not: a binding is not a usage reading.
 
-The section has columns `Tool / Account / Window / Used / Reset in / Reading age`,
-with one row per account/window. With `--full`, `Reset at` follows `Reset in`
-and precedes `Reading age`. `Used` is the percentage consumed, not remaining.
-For example, a five-hour window at 16% with 2h13m until reset has `5h`, `16%` and
-`2h13m` in those three columns. A seven-day window at 95% with 3d4h until reset
-gets its own row. Window labels also support arbitrary lengths such as `90m`;
-kae does not force them into five-hour or seven-day columns. Account/tool order
-follows the account table, and window order follows the JSON windows below.
+Each account gets one row with adjacent `5h` and `7d` columns. For example,
+`16% (2h13m)` under `5h` shows the percentage consumed and the time until reset.
+In `kae ls` and `kae accounts`, a `*` marks the active account. Account/tool order
+follows the account table.
+Additional windows, such as `90m`, appear with their labels in `Other windows`.
+Missing windows show `-` in the usual columns. A row without a reading says
+`no reading`.
 
-`Reset in` is the time left until that window resets, truncated to its two
-largest units (`3d4h`, `2h13m`, `45m`; under a minute reads `1m`). `-` in that
-column means the window has no reset time. An account with no reading gets one
-row with `no reading` under `Used` and `-` under `Window` and `Reset in`; it does
-not mean the account is under its limit, and kae does not infer a failure reason.
+Reset countdowns use the two largest time units (`3d4h`, `2h13m`, `45m`; under
+a minute reads `1m`). A window with no reset time shows just the percentage
+in the default view.
 Each window's percent has its own color: green below 80%, a warning color from
 80%, and an error color at 100%; reset countdowns are dim. Color follows the
 same `NO_COLOR` rule as the rest of the table. The section uses the same terminal
 width fitting and non-TTY table layout as other human tables (§ Output Rules).
 
-`Reset at` is the reset instant in the system's local time zone, shown as a
-calendar date, localized abbreviated weekday, hour/minute and numeric UTC offset:
-`2026-09-29 Tue 21:13 +09:00`, for example. The offset is the one at that reset
-instant, including a future daylight-saving change. It is dim, like `Reset in`.
-A window without a reset time, or an account with no reading, gets `-` under
-`Reset at`. Each window keeps its own countdown and reset instant; one window's
-reset does not indicate that the account's other windows have reset.
+With `--full`, a window cell includes its local reset date, localized abbreviated
+weekday, time and UTC offset, for example `16% (2h13m, 2026-09-29 Tue 21:13 +09:00)`.
+The offset belongs to the reset instant, including a future daylight-saving
+change. The date is dim, like the countdown. A window without a reset time shows
+`(-)` after its percentage. Each window keeps its own countdown and reset instant.
 Displayed windows require a used percentage from 0 through 100. The input
 decoders distinguish an explicit zero from a missing or null percentage.
 
 A reading ten minutes old or older (the threshold of the cache rule below) shows
 its age under `Reading age`, with or without `--full`. With `--full`, every
-reading with a usable `observed_at` shows its age. Every window for one account
-comes from one reading, so the age appears once, on its first window row, apart
-from reset countdowns. Other age cells are blank. It uses the countdown's format,
+reading with a usable `observed_at` shows its age. The age appears once per
+account, apart from reset countdowns. It uses the countdown's format,
 truncated to the two largest units: `22h13m ago`, for example. Under a minute, or
 an `observed_at` that is not in the past, reads `1m ago`. The age is dim and has
 no status color. A missing reading or unusable `observed_at` gets no age.
 
 For a Codex local reading with a usable rollout recording time, the age column
 uses that time. Other local readings use the file's modification time, which
-can advance without new data. The age and reset-date columns do not change
-`--json` output, including when combined with `--full`.
+can advance without new data. The formatted cells are human output. `--json`
+continues to provide the raw fields, including when combined with `--full`.
 
 ```json
 "usage": {

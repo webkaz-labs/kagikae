@@ -536,6 +536,10 @@ binary does not imply support for every adapter.
 
 ## Common Commands
 
+The subscription section in `kae`, `kae ls` and `kae accounts` shows the five-hour
+and weekly windows side by side for each account. A cell such as `16% (2h13m)`
+shows the percentage used and time until reset.
+
 | Command | Purpose |
 |---------|---------|
 | `kae` / `kae status` (`kae s`) | Show what is active per tool, including subscription windows when a reading exists. Its `Credential` cell also flags the active account's live login when that is worse than the snapshot (`re-login now (live login)`; remedy `kae relogin <tool>`). `-f`/`--full` (also on `ls`, `accounts`) adds the Identity and Driver columns, each window's local reset date/weekday/time/UTC offset, and how long ago each subscription-window reading was taken (a reading ten minutes old or older shows its age without `--full`). |

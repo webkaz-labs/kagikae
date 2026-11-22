@@ -98,7 +98,7 @@ func TestPrintTableStackedWithColorDimsLabelsAndPlaceholders(t *testing.T) {
 
 func subscriptionUsageFixture() []accountItem {
 	return []accountItem{
-		{Tool: "claude", Account: "main", Identity: mainToken, Driver: sideToken, Usage: &usageJSON{
+		{Tool: "claude", Account: "main", Active: true, Identity: mainToken, Driver: sideToken, Usage: &usageJSON{
 			Source: mainToken, ObservedAt: limitCellNow.Add(-22*time.Hour - 13*time.Minute).Format(time.RFC3339), Windows: limitCellWindows(),
 		}},
 		{Tool: "claude", Account: "side", Usage: &usageJSON{Windows: []usagelimit.Window{
@@ -108,7 +108,7 @@ func subscriptionUsageFixture() []accountItem {
 	}
 }
 
-func TestSubscriptionUsageSeparatesWindowsAndAgeAtListingWidths(t *testing.T) {
+func TestSubscriptionUsageComparesWindowsOnOneAccountRow(t *testing.T) {
 	// The compact formatter and listing rows describe the same windows.
 	if got := usagelimit.FormatAt(limitCellWindows(), limitCellNow); got != "5h 16% (2h13m) · 7d 95% (3d4h)" {
 		t.Fatalf("fixture = %q", got)
@@ -127,10 +127,13 @@ func TestSubscriptionUsageSeparatesWindowsAndAgeAtListingWidths(t *testing.T) {
 					return 0
 				})
 				lines := strings.Split(strings.TrimSpace(out), "\n")
-				if len(lines) != 6 || lines[0] != heading {
-					t.Fatalf("width %d: expected heading/header/four window rows:\n%s", columns, out)
+				if len(lines) != 5 || lines[0] != heading {
+					t.Fatalf("width %d: expected heading/header/three account rows:\n%s", columns, out)
 				}
-				want := []string{"claude main 5h 16% 2h13m " + age, "claude main 7d 95% 3d4h", "claude side 90m 100% -", "codex main - " + unknown + " -"}
+				want := []string{"claude main * 16% (2h13m) 95% (3d4h) " + age, "claude side - - 90m 100%", "codex main - - " + unknown}
+				if !strings.Contains(strings.Join(strings.Fields(lines[1]), " "), "5h 7d") {
+					t.Fatalf("expected adjacent 5h/7d columns:\n%s", out)
+				}
 				for i, line := range lines[2:] {
 					if got := strings.Join(strings.Fields(line), " "); got != want[i] {
 						t.Errorf("width %d row %d = %q, want %q", columns, i, got, want[i])
@@ -160,11 +163,13 @@ func TestSubscriptionUsageColorsPercentAndDimsResetAndAge(t *testing.T) {
 		})
 		want := []string{
 			"\x1b[32m16%\x1b[0m", "\x1b[33m95%\x1b[0m", "\x1b[31m100%\x1b[0m",
-			"\x1b[2m2h13m\x1b[0m", "\x1b[2m22h13m ago\x1b[0m", "\x1b[2mno reading\x1b[0m",
+			"\x1b[2m22h13m ago\x1b[0m", "\x1b[2mno reading\x1b[0m",
 		}
+		reset := "\x1b[2m(2h13m)\x1b[0m"
 		if full {
-			want = append(want, "\x1b[2m2026-09-29 Tue 21:13 +09:00\x1b[0m")
+			reset = "\x1b[2m(2h13m, 2026-09-29 Tue 21:13 +09:00)\x1b[0m"
 		}
+		want = append(want, reset)
 		for _, fragment := range want {
 			if !strings.Contains(out, fragment) {
 				t.Errorf("full %t: missing %q:\n%s", full, fragment, out)
@@ -213,12 +218,10 @@ func TestSubscriptionUsageFullShowsLocalDatesAtListingWidths(t *testing.T) {
 	withLocalTimezone(t, time.FixedZone("JST", 9*60*60))
 	for _, language := range []string{"en", "ja"} {
 		t.Run(language, func(t *testing.T) {
-			labels := []string{"Window", "Used", "Reset in", "Reset at", "Reading age"}
 			dates := []string{"2026-09-29 Tue 21:13 +09:00", "2026-10-02 Fri 23:00 +09:00"}
 			age, unknown := "22h13m ago", "no reading"
 			if language == "ja" {
 				l10ntest.UseJapanese(t)
-				labels = []string{"期間", "使用率", "リセットまで", "リセット日時", "記録の経過"}
 				dates = []string{"2026-09-29 火 21:13 +09:00", "2026-10-02 金 23:00 +09:00"}
 				age, unknown = "22h13m 前", "記録なし"
 			}
@@ -230,31 +233,22 @@ func TestSubscriptionUsageFullShowsLocalDatesAtListingWidths(t *testing.T) {
 				for _, columns := range []int{0, 80, 120} {
 					withTerminalColumns(t, columns)
 					_, out := captureStdout(t, func() int { printSubscriptionUsage(items, limitCellNow, false, true); return 0 })
-					want := []string{
-						"claude " + items[0].Account + " 5h 16% 2h13m " + dates[0] + " " + age,
-						"claude " + items[0].Account + " 7d 95% 3d4h " + dates[1],
-						"claude " + items[1].Account + " 90m 100% - -",
-						"codex " + items[2].Account + " - " + unknown + " - -",
-					}
-					lineCount := 6
-					if columns == 80 {
-						lineCount = 22
-						want = []string{
-							"claude " + items[0].Account + " " + labels[0] + " 5h " + labels[1] + " 16% " + labels[2] + " 2h13m " + labels[3] + " " + dates[0] + " " + labels[4] + " " + age,
-							"claude " + items[0].Account + " " + labels[0] + " 7d " + labels[1] + " 95% " + labels[2] + " 3d4h " + labels[3] + " " + dates[1],
-							"claude " + items[1].Account + " " + labels[0] + " 90m " + labels[1] + " 100% " + labels[2] + " - " + labels[3] + " -",
-							"codex " + items[2].Account + " " + labels[0] + " - " + labels[1] + " " + unknown + " " + labels[2] + " - " + labels[3] + " -",
-						}
-					}
-					normalized := strings.Join(strings.Fields(out), " ")
-					for _, row := range want {
-						if !strings.Contains(normalized, row) {
-							t.Errorf("width %d: missing %q:\n%s", columns, row, out)
+					for _, label := range []string{
+						"16% (2h13m, " + dates[0] + ")", "95% (3d4h, " + dates[1] + ")",
+						"90m 100% (-)", unknown, age,
+					} {
+						if !strings.Contains(out, label) {
+							t.Errorf("width %d: missing %q:\n%s", columns, label, out)
 						}
 					}
 					lines := strings.Split(strings.TrimSpace(out), "\n")
-					if len(lines) != lineCount || strings.Count(out, age) != 1 || strings.Contains(out, "\x1b[") || strings.Contains(out, mainToken) || strings.Contains(out, sideToken) {
-						t.Fatalf("width %d: expected %d plain/redacted lines and one reading age:\n%s", columns, lineCount, out)
+					if columns == 80 &&
+						(!strings.Contains(out, "\nclaude  "+items[0].Account+" *\n  5h") ||
+							strings.Count(out, "\nclaude  "+items[0].Account+" *\n") != 1) {
+						t.Fatalf("width %d: expected one block for the account:\n%s", columns, out)
+					}
+					if strings.Count(out, age) != 1 || strings.Contains(out, "\x1b[") || strings.Contains(out, mainToken) || strings.Contains(out, sideToken) {
+						t.Fatalf("width %d: expected plain/redacted lines and one reading age:\n%s", columns, out)
 					}
 					for _, line := range lines {
 						if columns > 0 && displayWidth(line) > columns {
@@ -278,12 +272,12 @@ func TestSubscriptionUsageFullKeepsEachResetAcrossDSTAndYearBoundary(t *testing.
 		{
 			"future DST offset", "America/New_York", time.Date(2026, 10, 31, 23, 0, 0, 0, time.UTC),
 			time.Date(2026, 11, 1, 5, 13, 0, 0, time.UTC), time.Date(2026, 11, 1, 7, 13, 0, 0, time.UTC),
-			[]string{"claude main 5h 100% 6h13m 2026-11-01 Sun 01:13 -04:00 5m ago", "claude main 7d 100% 8h13m 2026-11-01 Sun 02:13 -05:00"},
+			[]string{"100% (6h13m, 2026-11-01 Sun 01:13 -04:00)", "100% (8h13m, 2026-11-01 Sun 02:13 -05:00)"},
 		},
 		{
 			"local year boundary", "Asia/Tokyo", time.Date(2026, 12, 31, 14, 0, 0, 0, time.UTC),
 			time.Date(2026, 12, 31, 16, 13, 0, 0, time.UTC), time.Date(2027, 1, 3, 18, 0, 0, 0, time.UTC),
-			[]string{"claude main 5h 100% 2h13m 2027-01-01 Fri 01:13 +09:00 5m ago", "claude main 7d 100% 3d4h 2027-01-04 Mon 03:00 +09:00"},
+			[]string{"100% (2h13m, 2027-01-01 Fri 01:13 +09:00)", "100% (3d4h, 2027-01-04 Mon 03:00 +09:00)"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -300,13 +294,8 @@ func TestSubscriptionUsageFullKeepsEachResetAcrossDSTAndYearBoundary(t *testing.
 			}
 			_, out := captureStdout(t, func() int { printSubscriptionUsage(items, tc.now, false, true); return 0 })
 			lines := strings.Split(strings.TrimSpace(out), "\n")
-			if len(lines) != 4 {
-				t.Fatalf("expected two independent windows:\n%s", out)
-			}
-			for i, want := range tc.want {
-				if got := strings.Join(strings.Fields(lines[i+2]), " "); got != want {
-					t.Errorf("row %d = %q, want %q", i, got, want)
-				}
+			if len(lines) != 3 || !strings.Contains(lines[2], tc.want[0]) || !strings.Contains(lines[2], tc.want[1]) {
+				t.Fatalf("expected both independent windows on the account row:\n%s", out)
 			}
 		})
 	}

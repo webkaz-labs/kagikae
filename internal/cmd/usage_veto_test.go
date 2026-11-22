@@ -289,10 +289,10 @@ func TestCodexUsageVetoDoesNotLeakAccountIDs(t *testing.T) {
 				outputs = append(outputs, stdout, stderr)
 			}
 			listed := strings.Join(strings.Fields(strings.Join(outputs, "\n")), " ")
-			if creator == vetoSideID && !strings.Contains(listed, "codex side 5h 42%") {
+			if creator == vetoSideID && !strings.Contains(listed, "codex side * 42% (") {
 				t.Fatalf("the kept reading is not listed:\n%s", strings.Join(outputs, "\n"))
 			}
-			if creator == vetoMainID && strings.Contains(listed, "5h 42%") {
+			if creator == vetoMainID && strings.Contains(listed, "42% (") {
 				t.Fatalf("the vetoed reading is listed:\n%s", strings.Join(outputs, "\n"))
 			}
 			if cache, err := os.ReadFile(app.Paths.UsageCacheFile()); err == nil {

@@ -195,9 +195,7 @@ var jaReports = map[string]string{
 
 	// Subscription usage table (status.go).
 	"Subscription usage:": "利用枠:",
-	"Window":              "期間",
-	"Used":                "使用率",
-	"Reset at":            "リセット日時",
+	"Other windows":       "その他の枠",
 	"Sun":                 "日",
 	"Mon":                 "月",
 	"Tue":                 "火",
@@ -205,7 +203,6 @@ var jaReports = map[string]string{
 	"Thu":                 "木",
 	"Fri":                 "金",
 	"Sat":                 "土",
-	"Reset in":            "リセットまで",
 	"Reading age":         "記録の経過",
 	"no reading":          "記録なし",
 

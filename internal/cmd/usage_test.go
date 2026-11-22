@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -101,7 +102,7 @@ func TestLsAndStatusShowLocalUsage(t *testing.T) {
 	writeFile(t, filepath.Join(app.Env.Home, ".claude", "usage-exact.json"),
 		`{"schemaVersion":2,"fiveHour":{"usedPercent":16,"resetsAt":1800000000},"sevenDay":{"usedPercent":95,"resetsAt":1800003600}}`)
 	_, text := captureStdout(t, func() int { return runLs(ctx, app, opts) })
-	for _, want := range []string{"Subscription usage:", "Used", "Reset in", "Reading age", "16%", "95%"} {
+	for _, want := range []string{"Subscription usage:", "5h", "7d", "16%", "95%"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("ls missing %q:\n%s", want, text)
 		}
@@ -112,8 +113,12 @@ func TestLsAndStatusShowLocalUsage(t *testing.T) {
 		t.Fatalf("ls JSON missing usage: %s", out)
 	}
 	_, status := captureStdout(t, func() int { return runStatus(ctx, app, opts) })
-	if !strings.Contains(status, "Subscription usage:") || !strings.Contains(status, "16%") || !strings.Contains(status, "95%") {
-		t.Fatalf("status missing windows:\n%s", status)
+	for _, report := range []string{text, status} {
+		if !strings.Contains(report, "Subscription usage:") || !slices.ContainsFunc(strings.Split(report, "\n"), func(line string) bool {
+			return strings.Contains(line, "16%") && strings.Contains(line, "95%")
+		}) {
+			t.Fatalf("expected one line with both windows:\n%s", report)
+		}
 	}
 }
 
@@ -145,22 +150,27 @@ func TestListingsShowTheRememberedReadingAge(t *testing.T) {
 }
 `)
 	text := func(full bool) commonOpts { return commonOpts{Format: formatText, NoColor: true, Full: full} }
-	const aged = "claude main 7d 23% 4d8h 22h13m ago"
 	listings := map[string]func(commonOpts) int{
 		"ls":       func(o commonOpts) int { return runLs(ctx, app, o) },
 		"accounts": func(o commonOpts) int { return runAccounts(ctx, app, o) },
 		"status":   func(o commonOpts) int { return runStatus(ctx, app, o) },
 	}
 	for name, run := range listings {
-		code, out := captureStdout(t, func() int { return run(text(false)) })
-		mustExit(t, constants.ExitOK, code, out)
-		if !strings.Contains(strings.Join(strings.Fields(out), " "), aged) || strings.Count(out, " ago") != 1 || strings.Contains(out, "5h ") {
-			t.Fatalf("%s without --full (22h13m old):\n%s", name, out)
+		prefix := "claude main"
+		if name != "status" {
+			prefix += " *"
 		}
-		code, out = captureStdout(t, func() int { return run(text(true)) })
-		mustExit(t, constants.ExitOK, code, out)
-		if !strings.Contains(strings.Join(strings.Fields(out), " "), "claude main 7d 23% 4d8h 2026-06-15 Mon 10:00 +00:00 22h13m ago") || strings.Count(out, " ago") != 1 || strings.Contains(out, "5h ") || strings.Contains(out, "\x1b[") {
-			t.Fatalf("%s --full:\n%s", name, out)
+		for _, full := range []bool{false, true} {
+			expected := prefix + " - 23% (4d8h) 22h13m ago"
+			if full {
+				expected = prefix + " - 23% (4d8h, 2026-06-15 Mon 10:00 +00:00) 22h13m ago"
+			}
+			code, out := captureStdout(t, func() int { return run(text(full)) })
+			mustExit(t, constants.ExitOK, code, out)
+			if !strings.Contains(strings.Join(strings.Fields(out), " "), expected) ||
+				strings.Count(out, " ago") != 1 || strings.Contains(out, "90%") || strings.Contains(out, "\x1b[") {
+				t.Fatalf("%s --full=%t, expected %q:\n%s", name, full, expected, out)
+			}
 		}
 	}
 
@@ -180,7 +190,7 @@ func TestListingsShowTheRememberedReadingAge(t *testing.T) {
 	l10ntest.UseJapanese(t)
 	code, out := captureStdout(t, func() int { return runLs(ctx, app, text(true)) })
 	mustExit(t, constants.ExitOK, code, out)
-	if !strings.Contains(strings.Join(strings.Fields(out), " "), "claude main 7d 23% 4d8h 2026-06-15 月 10:00 +00:00 22h13m 前") {
+	if !strings.Contains(strings.Join(strings.Fields(out), " "), "claude main * - 23% (4d8h, 2026-06-15 月 10:00 +00:00) 22h13m 前") {
 		t.Fatalf("ja ls --full:\n%s", out)
 	}
 }
@@ -289,7 +299,7 @@ func TestUsageProbeDoesNotLeakTheTokenAndUsesTheCache(t *testing.T) {
 		t.Fatalf("hits = %d, want 1", hits)
 	}
 	listed := strings.Join(strings.Fields(out), " ")
-	if !strings.Contains(listed, "claude main 5h 10%") || !strings.Contains(listed, "claude main 7d 20%") {
+	if !strings.Contains(listed, "claude main * 10% (19d22h) 20% (26d22h)") {
 		t.Fatalf("ls missing the probed windows:\n%s", out)
 	}
 	if strings.Contains(out, canary) || strings.Contains(out, "refresh-LEAK-CANARY") {
@@ -545,7 +555,7 @@ func TestUsageResetFileProbesOnceThenUsesTheCache(t *testing.T) {
 	})}
 	code, out := captureStdout(t, func() int { return runLs(ctx, app, opts) })
 	mustExit(t, constants.ExitOK, code, out)
-	if hits != 1 || !strings.Contains(strings.Join(strings.Fields(out), " "), "claude main 5h 4%") {
+	if hits != 1 || !strings.Contains(strings.Join(strings.Fields(out), " "), "claude main * 4% (19d22h) -") {
 		t.Fatalf("hits = %d, ls:\n%s", hits, out)
 	}
 	if strings.Contains(out, canary) {

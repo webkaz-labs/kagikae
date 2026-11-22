@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -412,7 +413,9 @@ func printStatusReport(app *App, report *statusReport, opts commonOpts) {
 			cred = paint(constants.StatusWarn, cred, color)
 		}
 		rows = append(rows, []string{ts.Tool, accountName, orDash(ts.Identity), ts.Driver, auth, cred, notes})
-		usageItems = append(usageItems, accountItem{Tool: ts.Tool, Account: accountName, Usage: ts.Usage})
+		if ts.Account != nil {
+			usageItems = append(usageItems, accountItem{Tool: ts.Tool, Account: accountName, Usage: ts.Usage})
+		}
 	}
 	printAccountTable([]column{colTool, colAccount, colIdentity, colDriver, colAuth, colCredential, colNotes}, rows, opts.Full, color)
 	printSubscriptionUsage(usageItems, now, color, opts.Full)
@@ -522,56 +525,97 @@ func orDash(s string) string {
 	return s
 }
 
-// printSubscriptionUsage keeps consumed percentages and reset countdowns in
-// separate columns. The reading age belongs to the account, so only its first
-// window row carries it. Account order comes from the caller's account table.
 func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool) {
 	if len(items) == 0 {
 		return
 	}
 	fmt.Println()
 	reportf("Subscription usage:")
-	rows := [][]string{}
+	header := []string{columnHeader(colTool), columnHeader(colAccount), "5h", "7d"}
+	const (
+		fiveHourColumn = 2
+		weeklyColumn   = 3
+		otherColumn    = 4
+		ageColumn      = 5
+	)
+	rows := make([][]string, 0, len(items))
+	hasOther, hasAge := false, false
 	for _, item := range items {
 		usage := item.Usage
+		name := item.Account
+		if item.Active {
+			name += " " + activeMark(true, color)
+		}
+		row := []string{item.Tool, name, "-", "-", "", ""}
 		if usage == nil || len(usage.Windows) == 0 {
-			row := []string{item.Tool, item.Account, "-", dim(l10n.Sprintf("no reading"), color), "-"}
-			if full {
-				row = append(row, "-")
-			}
-			rows = append(rows, append(row, ""))
+			row[ageColumn] = dim(l10n.Sprintf("no reading"), color)
+			hasAge = true
+			rows = append(rows, row)
 			continue
 		}
-		age := ""
 		observed := usage.recordedAt
 		if observed.IsZero() || observed.After(now) {
 			observed, _ = time.Parse(time.RFC3339, usage.ObservedAt)
 		}
 		if !observed.IsZero() && (full || usageOld(observed, now)) {
-			age = dim(l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed))), color)
+			row[ageColumn] = dim(l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed))), color)
+			hasAge = true
 		}
+		var other []string
 		for _, part := range usagelimit.Parts(usage.Windows, now) {
-			status := constants.StatusOK
-			switch part.Level {
-			case usagelimit.LevelFull:
-				status = constants.StatusError
-			case usagelimit.LevelHigh:
-				status = constants.StatusWarn
+			cell := subscriptionWindowCell(part, color, full)
+			switch {
+			case part.Label == "5h" && row[fiveHourColumn] == "-":
+				row[fiveHourColumn] = cell
+			case part.Label == "7d" && row[weeklyColumn] == "-":
+				row[weeklyColumn] = cell
+			default:
+				other = append(other, part.Label+" "+cell)
 			}
-			row := []string{item.Tool, item.Account, part.Label, paint(status, part.Percent, color), dim(orDash(part.Reset), color)}
-			if full {
-				row = append(row, dim(subscriptionResetAt(part.ResetsAt), color))
-			}
-			rows = append(rows, append(row, age))
-			age = ""
+		}
+		if len(other) > 0 {
+			row[otherColumn] = strings.Join(other, usagelimit.Separator)
+			hasOther = true
+		}
+		rows = append(rows, row)
+	}
+	if hasOther {
+		header = append(header, l10n.Sprintf("Other windows"))
+	}
+	if hasAge {
+		header = append(header, l10n.Sprintf("Reading age"))
+	}
+	for i, row := range rows {
+		if !hasOther {
+			row[otherColumn] = row[ageColumn]
+		}
+		rows[i] = row[:len(header)]
+	}
+	printTable(header, rows, color)
+}
+
+func subscriptionWindowCell(part usagelimit.Part, color, full bool) string {
+	status := constants.StatusOK
+	switch part.Level {
+	case usagelimit.LevelFull:
+		status = constants.StatusError
+	case usagelimit.LevelHigh:
+		status = constants.StatusWarn
+	}
+	cell := paint(status, part.Percent, color)
+	reset := part.Reset
+	if full {
+		at := subscriptionResetAt(part.ResetsAt)
+		if reset != "" {
+			reset += ", " + at
+		} else {
+			reset = at
 		}
 	}
-	header := []string{columnHeader(colTool), columnHeader(colAccount), l10n.Sprintf("Window"), l10n.Sprintf("Used"), l10n.Sprintf("Reset in")}
-	if full {
-		header = append(header, l10n.Sprintf("Reset at"))
+	if reset != "" {
+		cell += " " + dim("("+reset+")", color)
 	}
-	header = append(header, l10n.Sprintf("Reading age"))
-	printTable(header, rows, color)
+	return cell
 }
 
 // subscriptionResetAt presents the deadline in the user's local calendar.

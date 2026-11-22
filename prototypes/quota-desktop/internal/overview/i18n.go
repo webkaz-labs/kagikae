@@ -75,6 +75,8 @@ var messages = map[string][2]string{
 	"quickSwitchPolicyLeave":             {"Restart not allowed", "再起動を許可しない"},
 	"quickSwitchPolicyUnavailable":       {"No managed restart", "再起動の対象外"},
 	"quickSwitchAdvisory":                {"Preview is advisory; the CLI validates again on Apply.", "計画は参考情報です。実行時に CLI が再検証します。"},
+	"quickSwitchPreviewReadyNotice":      {"Switch preview ready. %s. %s. %s.", "切替の計画を確認できます。%s。%s。%s。"},
+	"quickSwitchPreviewFailedNotice":     {"Switch preview unavailable. %s. %s. %s.", "切替の計画を確認できませんでした。%s。%s。%s。"},
 	"quickSwitchDetails":                 {"Plan details", "計画の詳細"},
 	"quickSwitchApply":                   {"Apply switch", "切替を実行"},
 	"quickSwitchReading":                 {"Reading CLI state…", "CLI の状態を取得中です。"},

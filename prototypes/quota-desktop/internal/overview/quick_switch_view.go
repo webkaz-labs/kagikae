@@ -1,6 +1,31 @@
 package overview
 
-import "github.com/egoist/mygo/ui"
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func (a *App) quickSwitchPreviewNotice(c *ui.Context) {
+	// Keep the log across navigation so it can announce a preview that
+	// completes before the very first review frame.
+	ui.Column(c.Key("quick-switch-preview-notice")).Absolute().Size(0, 0).Role(ui.RoleLog).Children(func() {
+		plan := a.switchPlan
+		if !a.quickSwitchOpen || a.quickSwitchTarget == nil || plan == nil {
+			return
+		}
+		target, ok := a.switchTarget()
+		if !ok || plan.Target != target {
+			return
+		}
+		key := "quickSwitchPreviewFailedNotice"
+		if plan.Confirmed {
+			key = "quickSwitchPreviewReadyNotice"
+		}
+		account := target.Tool + " / " + target.Account
+		ui.Column(c.Key(plan)).Role(ui.RoleText).Label(fmt.Sprintf(a.text(key), account, a.switchScope(target), a.quickSwitchPolicy(target)))
+	})
+}
 
 func (a *App) quickSwitchView(c *ui.Context) {
 	t := c.Theme()

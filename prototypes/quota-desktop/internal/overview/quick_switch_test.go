@@ -597,6 +597,56 @@ func TestQuickSwitchBackAfterSourceDisappears(t *testing.T) {
 	}
 }
 
+func TestQuickSwitchAnnouncesCompletedPreviewWithoutMovingFocus(t *testing.T) {
+	updates := make(chan func(), 1)
+	a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		if slices.Contains(request.Args, "--yes") {
+			return runner.ReadResult{}, errRead
+		}
+		return runner.ReadResult{Stdout: []byte(switchJSON(true, false))}, nil
+	})
+	a.Publish = func(fn func()) { updates <- fn }
+	a.Japanese = true
+	a.chooseFilter("codex")
+	tt := ui.NewTester(a.View, 360, 500)
+	tt.UseScreenReader()
+	// The automatic preview can finish before the first review frame.
+	a.startQuickSwitch("codex/side")
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	want := "切替の計画を確認できます。codex / side。グローバル / 共有モード。再起動を許可しない。"
+	if got := tt.Announcements(); !slices.Equal(got, []string{want}) || !tt.Focused(a.text("quickSwitchBack")) {
+		t.Fatalf("completed preview without pending frame: announcements=%q, back focused=%v", got, tt.Focused(a.text("quickSwitchBack")))
+	}
+	a.setSwitchRestart(true)
+	tt.Frame()
+	for range 2 {
+		if err := tt.Click(a.text("switchPreview")); err != nil {
+			t.Fatal(err)
+		}
+		receiveUpdate(t, updates)()
+		tt.Frame()
+		want = "切替の計画を確認できませんでした。codex / side。グローバル / 共有モード。再起動を許可。"
+		if got := tt.Announcements(); !slices.Equal(got, []string{want}) || !tt.Focused(a.text("switchPreview")) {
+			t.Fatalf("failed preview: announcements=%q, retry focused=%v", got, tt.Focused(a.text("switchPreview")))
+		}
+		tt.Frame()
+		if got := tt.Announcements(); len(got) != 0 {
+			t.Fatalf("unchanged preview announced again: %q", got)
+		}
+	}
+	if err := tt.Click(a.text("switchPreview")); err != nil {
+		t.Fatal(err)
+	}
+	late := receiveUpdate(t, updates)
+	tt.Key(0, ui.KeyEscape)
+	late()
+	tt.Frame()
+	if got := tt.Announcements(); len(got) != 0 || !tt.Focused("切替 codex / side (グローバル / 共有モード)") {
+		t.Fatalf("discarded preview announced or source focus lost: %q", got)
+	}
+}
+
 func TestQuickSwitchLongAccountName(t *testing.T) {
 	for _, width := range []int{450, 360} {
 		a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {

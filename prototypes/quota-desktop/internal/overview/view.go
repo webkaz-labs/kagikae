@@ -58,6 +58,7 @@ func (a *App) View(c *ui.Context) {
 		}
 	})
 	ui.Column(c).Fill().Lang(lang).Font(font).TextColor(t.Text).Background(t.Background).Children(func() {
+		a.quickSwitchPreviewNotice(c)
 		if a.quickSwitchOpen {
 			a.quickSwitchView(c)
 			return

@@ -492,6 +492,9 @@ invalidates the plan, and any replacement preview follows an explicit operation
 action. It never applies automatically. Isolated uses the same preview/Apply
 structure with `-i` and always uses `--no-restart`. Full plan details remain reachable without
 requiring another management-window journey for the default switch.
+Announce the completed compact preview's outcome, account, scope and restart
+policy without moving keyboard focus. Key the announcement to the preview so
+an unchanged redraw is quiet and an explicit retry can announce its own result.
 In Account, a matching preview keeps the selected environment's effects visible,
 including shared-mode restart effects and resident observations when applicable.
 The confirmation repeats the target, selected global mode and policy next to

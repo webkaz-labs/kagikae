@@ -1378,6 +1378,14 @@ still let their subjects appear in unrelated results and failed to return an
 English scrollbar topic. The existing prompt remains in use. A candidate also
 returned `action-1_read` as a topic. The response decoder rejects this form.
 
+On 2026-11-22, an ad-hoc signed instrumented copy built from `e9162ad` used
+the bundled index helper and the actual launching Codex session in the
+in-process view tester. The recorded working directory matched the explicit
+project root. The bounded view had no eligible named target and exposed the
+unknown-subject state. The Apple helper was never called. The test recorded
+only outcomes and closed the view and source. A live named-target generation
+and its result in the native window remain open.
+
 A separate MyGo v0.9.2 copy based on `8becdf7` compared opaque, regular Glass and
 clear Glass over a fictional app-owned backdrop, with unchanged list structure.
 Actual window captures preserved numerical values, bars and controls; clear

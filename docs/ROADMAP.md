@@ -252,6 +252,12 @@ delivery time alone cannot establish a new quota reading either.
 The documented `account/rateLimits/read` request can trigger renewal on the build in the
 [resident process acceptance](ACCEPTANCE.md#codex-resident-processes--local-acceptance-2026-10-06).
 That effect exceeds the collector's read-only scope.
+Codex 0.171.0 supplies cached quota windows to an explicitly selected MCP
+statusline provider as thread-scoped display state. The quota payload has no
+account or workspace identifier, observation timestamp or response identifier.
+Repeated deliveries cannot establish account attribution or new observations.
+[Statusline quota projection](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/tui/src/chatwidget/statusline_state/account.rs#L8-L71)
+· [Statusline provider call](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/tui/src/statusline_provider.rs#L198-L220)
 
 For passive forecasts, validate the time and identity of each quota-bearing
 record before collecting a series. The upstream

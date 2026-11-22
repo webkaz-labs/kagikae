@@ -170,9 +170,9 @@ func TestReadSelectedFileRefusesFIFO(t *testing.T) {
 	wantUnavailableFile(t, selection, nil)
 }
 
-func TestTranscriptStampRefusesChanges(t *testing.T) {
+func TestTranscriptStampDistinguishesChangesFromMissingEvidence(t *testing.T) {
 	t.Parallel()
-	for _, mutation := range []string{"same-size rewrite with restored mtime", "same-inode append", "replacement"} {
+	for _, mutation := range []string{"same-size rewrite with restored mtime", "same-inode append", "replacement", "missing path"} {
 		t.Run(mutation, func(t *testing.T) {
 			_, path := transcriptFixture(t)
 			good := transcriptRecord(sessionMain, cwdMain)
@@ -186,10 +186,11 @@ func TestTranscriptStampRefusesChanges(t *testing.T) {
 				t.Fatal("could not open the fixture transcript")
 			}
 			defer file.Close()
-			if !transcriptUnchanged(file, path, stamp) {
+			if checkTranscriptStamp(file, path, stamp) != transcriptMatch {
 				t.Fatal("rejected unchanged transcript")
 			}
 
+			want := transcriptChanged
 			switch mutation {
 			case "same-size rewrite with restored mtime":
 				writeTranscriptFixture(t, path, strings.Replace(good, "guide.md", "other.md", 1))
@@ -211,9 +212,14 @@ func TestTranscriptStampRefusesChanges(t *testing.T) {
 				if err := os.Rename(replacement, path); err != nil {
 					t.Fatal(err)
 				}
+			case "missing path":
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				want = transcriptUnverified
 			}
-			if transcriptUnchanged(file, path, stamp) {
-				t.Fatal("accepted changed transcript")
+			if got := checkTranscriptStamp(file, path, stamp); got != want {
+				t.Fatalf("transcript state = %v, want %v", got, want)
 			}
 		})
 	}

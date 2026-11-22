@@ -120,6 +120,16 @@ func (s *DirectChildSelection) Read(ctx context.Context, index int) (activity.Ba
 	if before.Size > MaxBytes || ctx.Err() != nil {
 		return unavailable, nil
 	}
+	checkParent := func() (bool, error) {
+		state := checkTranscriptStamp(parent, s.parentPath, parentStamp)
+		if state == transcriptChanged {
+			return false, ErrParentChanged
+		}
+		return state == transcriptMatch, nil
+	}
+	if matched, err := checkParent(); !matched || ctx.Err() != nil {
+		return unavailable, err
+	}
 	data, err := io.ReadAll(io.LimitReader(child, MaxBytes+1))
 	if err != nil || int64(len(data)) != before.Size || ctx.Err() != nil {
 		return unavailable, nil
@@ -127,8 +137,10 @@ func (s *DirectChildSelection) Read(ctx context.Context, index int) (activity.Ba
 	projected, err := projectSelected(string(data), transcriptSelection{
 		sessionID: s.selection.SessionID, cwd: s.selection.LaunchCWD, childID: chosen.actor,
 	}, s.observedAt)
-	if err != nil || ctx.Err() != nil || !transcriptUnchanged(child, childPath, before) ||
-		!transcriptUnchanged(parent, s.parentPath, parentStamp) {
+	if err != nil || ctx.Err() != nil || checkTranscriptStamp(child, childPath, before) != transcriptMatch {
+		return unavailable, err
+	}
+	if matched, err := checkParent(); !matched || ctx.Err() != nil {
 		return unavailable, err
 	}
 	return projected.linkedChild(s.parent, chosen.launch), nil

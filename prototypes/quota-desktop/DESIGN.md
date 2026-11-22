@@ -917,7 +917,8 @@ Closing the application waits for canceled parent and child reads to exit.
 The reads signal completion before publishing to the UI.
 Back returns to the parent and restores focus in the child
 section. When the child is unavailable, keep the parent
-reachable. The [Claude pilot source and lifetime rules](../../docs/SECURITY.md#claude-parent-saved-activity-pilot)
+reachable. Give a specific explanation when the parent transcript's metadata
+confirms a change during child selection. The [Claude pilot source and lifetime rules](../../docs/SECURITY.md#claude-parent-saved-activity-pilot)
 govern this single-child trial.
 
 The Claude fixture projector accepts

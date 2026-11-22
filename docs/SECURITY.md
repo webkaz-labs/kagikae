@@ -634,7 +634,9 @@ the ordinary parent projection and its display window. Withhold the link when
 complete bounded evidence is unavailable. Recheck the
 binding before a bounded, read-only open of the exact owned child transcript in
 that parent scope with the same symlink checks. Require the matching parent
-session, actor, launch directory and sidechain marker. Withhold the child if
+session, actor, launch directory and sidechain marker. Recheck the parent's
+metadata after opening the child and before reading its content, and again
+before returning reduced rows. Withhold the child if
 any link or identity is ambiguous or mismatched. Parent view and link disclosure
 do not open child files. Directory enumeration and fallback discovery stay
 outside this trial. Apply the same publication exclusions as for the parent and

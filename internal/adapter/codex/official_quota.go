@@ -52,14 +52,16 @@ func (Codex) ParseOfficialQuotaPrincipal(result []byte) (OfficialQuotaPrincipal,
 		User    string `json:"userId"`
 		Routing *struct {
 			Workspace string           `json:"chatgptAccountId"`
+			Origin    string           `json:"backendOrigin"`
 			Other     quotaJSONMembers `json:",embed"`
 		} `json:"workspaceRouting"`
 		Other quotaJSONMembers `json:",embed"`
 	}
 	if json.Unmarshal(result, &doc) != nil || doc.Account == nil || doc.Routing == nil ||
-		doc.Account.Type != authModeChatGPT ||
+		doc.Account.Type != authModeChatGPT || doc.Routing.Origin != officialQuotaOrigin ||
 		doc.Other.hasAlias("account", "userId", "user_id", "workspaceRouting", "workspace_routing") ||
-		doc.Account.Other.hasAlias("type") || doc.Routing.Other.hasAlias("chatgptAccountId", "chatgpt_account_id") {
+		doc.Account.Other.hasAlias("type") ||
+		doc.Routing.Other.hasAlias("chatgptAccountId", "chatgpt_account_id", "backendOrigin", "backend_origin") {
 		return OfficialQuotaPrincipal{}, false
 	}
 	user, userOK := adapter.NewResidentAccount(doc.User)

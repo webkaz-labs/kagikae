@@ -83,6 +83,7 @@ kae status [-f|--full] [--json]      # status report (alias: kae s; same as bare
 kae backup list [--json]             # list switch backups
 kae quota watch [--json]             # collect subscription usage and conditional forecasts
 kae quota watch --local-only [--json] # watch local and cached subscription readings
+kae quota codex [--json]             # read the signed-in Codex quota once
 kae statusline claude               # accept Claude's statusline JSON on stdin, save local quota windows
 kae quota history [--json]           # read seven days of usage samples
 kae quota clear [--dry-run] [--yes] [--json] # preview deletion, or delete with --yes after stopping

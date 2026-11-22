@@ -1,4 +1,4 @@
-package runner
+package codex
 
 import (
 	"bufio"
@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
 
 const officialQuotaFixture = `#!/bin/sh
@@ -31,15 +33,15 @@ printf '%s\n' '{"id":1,"result":{}}'
 expect initialized '{"method":"initialized"}'
 expect before '{"id":2,"method":"account/read","params":{"refreshToken":false}}'
 printf '%s\n' '{"method":"account/updated","params":{"type":"chatgpt"},"metadata":{"source":"fixture"}}'
-printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"fixture":"before"}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"account":{"type":"chatgpt"},"userId":"trial-user","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}}'
 expect quota '{"id":3,"method":"account/rateLimits/read"}'
 if [ "$KAE_FIXTURE_MODE" = stall ]; then
     IFS= read -r request
     exit 83
 fi
-printf '%s\n' '{"id":3,"result":{"fixture":"quota"}}'
+printf '%s\n' '{"id":3,"result":{"accountId":"trial-workspace","rateLimits":{"primary":{"usedPercent":47,"windowDurationMins":300,"resetsAt":1800000000}}}}'
 expect after '{"id":4,"method":"account/read","params":{"refreshToken":false}}'
-printf '%s\n' '{"id":4,"result":{"fixture":"after"}}'
+printf '%s\n' '{"id":4,"result":{"account":{"type":"chatgpt"},"userId":"trial-user","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}}'
 if [ "$KAE_FIXTURE_MODE" = duplicate ]; then
     printf '%s\n' '{"id":4,"result":{"fixture":"PRIVATE"}}'
 fi
@@ -75,10 +77,12 @@ func TestOfficialCodexQuotaOwnedProcess(t *testing.T) {
 			defer cancel()
 			env := []string{"HOME=" + workdir, "XDG_CONFIG_HOME=" + workdir, "KAE_FIXTURE_MODE=" + tc.mode}
 			calls := 0
-			result, err := readOfficialCodexQuota(ctx, binary, workdir, env, func(before []byte) bool {
+			result, err := ReadOfficialCodexQuota(ctx, binary, workdir, env, func(before OfficialQuotaPrincipal) bool {
 				calls++
-				if string(before) != `{"fixture":"before"}` {
-					t.Error("authorization did not receive the first account result")
+				user, _ := adapter.NewResidentAccount("trial-user")
+				workspace, _ := adapter.NewResidentAccount("trial-workspace")
+				if !before.User.Same(user) || !before.Workspace.Same(workspace) {
+					t.Error("authorization did not receive the first account")
 				}
 				return tc.authorizes
 			})
@@ -86,10 +90,10 @@ func TestOfficialCodexQuotaOwnedProcess(t *testing.T) {
 				t.Errorf("authorization ran %d times", calls)
 			}
 			if tc.succeeds {
-				if err != nil || string(result.Quota) != `{"fixture":"quota"}` || string(result.After) != `{"fixture":"after"}` {
+				if err != nil || len(result) != 1 || result[0].UsedPercent != 47 {
 					t.Fatal("the complete owned exchange failed")
 				}
-			} else if err != errOfficialCodexQuota || result.Quota != nil || result.After != nil {
+			} else if err != errOfficialCodexQuota || result != nil {
 				t.Fatal("the failed exchange exposed a result or diagnostic")
 			}
 			data, err := os.ReadFile(filepath.Join(workdir, "requests"))

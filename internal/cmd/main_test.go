@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,6 +71,7 @@ func TestMain(m *testing.M) {
 	savedLaunchWithEnv := runner.LaunchWithEnv
 	savedQueryWithEnv := runner.QueryWithEnv
 	savedQueryBounded := runner.QueryBounded
+	savedOwnedStdio := runner.RunOwnedStdio
 	runner.Default = cmdTestRunnerGuard{next: savedDefault}
 	runner.RunInteractive = func(_ context.Context, _ []string, name string, args ...string) (int, error) {
 		panicUnstubbedRunner("runner.RunInteractive", name, args)
@@ -94,6 +96,10 @@ func TestMain(m *testing.M) {
 		panicUnstubbedRunner("runner.QueryBounded", name, args)
 		return "", 1
 	}
+	runner.RunOwnedStdio = func(_ context.Context, name, _ string, _, args []string, _ func(io.WriteCloser, io.Reader) error) error {
+		panicUnstubbedRunner("runner.RunOwnedStdio", name, args)
+		return nil
+	}
 
 	code := m.Run()
 	runner.Default = savedDefault
@@ -102,6 +108,7 @@ func TestMain(m *testing.M) {
 	runner.LaunchWithEnv = savedLaunchWithEnv
 	runner.QueryWithEnv = savedQueryWithEnv
 	runner.QueryBounded = savedQueryBounded
+	runner.RunOwnedStdio = savedOwnedStdio
 	patch.SyncFile, patch.SyncDir = savedSyncFile, savedSyncDir
 	os.Exit(code)
 }
@@ -343,6 +350,14 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 			},
 			wantSeam: "runner.QueryWithEnv",
 			wantArg:  "version",
+		},
+		{
+			name: "owned stdio",
+			run: func() {
+				_ = runner.RunOwnedStdio(context.Background(), "codex", "/tmp", []string{"TOKEN=" + secretValue}, []string{"app-server"}, nil)
+			},
+			wantSeam: "runner.RunOwnedStdio",
+			wantArg:  "app-server",
 		},
 	}
 	for _, tc := range cases {

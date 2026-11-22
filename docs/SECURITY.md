@@ -265,13 +265,16 @@ child could rotate the live credential unseen — a cached value would be stale.
 ## Quota collection
 
 `kae quota codex` is an explicit one-shot call to the installed Codex executable,
-separate from the watch. The child uses the selected Codex home and the official
-ChatGPT backend. It sends only initialization, an account read with
+separate from the watch. The child uses the selected Codex home and requests the
+official ChatGPT backend. It sends only initialization, an account read with
 `refreshToken: false`, a quota read after a unique capture match, and a second
 account read with `refreshToken: false`. Codex manages that login and can refresh
 it internally. A per-tool lock excludes concurrent kagikae account operations
 while the child runs. The reported user and workspace must agree before and
-after the quota read, and the response must name that workspace. A change made
+after the quota read, and the response must name that workspace. Both account
+reads must report the exact official backend origin. Codex can perform startup
+discovery using its effective configuration before the first origin check.
+A change made
 by an external login process is outside the kagikae lock. The command records
 no credentials, provider identifiers, or response bodies, and adds no forecast
 sample.

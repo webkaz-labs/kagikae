@@ -1,4 +1,4 @@
-package runner
+package codex
 
 import (
 	"bufio"
@@ -6,19 +6,19 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"io"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 const (
-	officialCodexQuotaTimeout    = 25 * time.Second
-	officialCodexQuotaFrameLimit = QueryMaxOutput
-	officialCodexQuotaTotalLimit = 2 * QueryMaxOutput
+	officialQuotaOrigin          = "https://chatgpt.com"
+	officialQuotaBackend         = `chatgpt_base_url="` + officialQuotaOrigin + `/backend-api/"`
+	officialCodexQuotaFrameLimit = runner.QueryMaxOutput
+	officialCodexQuotaTotalLimit = 2 * runner.QueryMaxOutput
 )
 
 type officialCodexQuotaError struct{}
@@ -27,78 +27,53 @@ func (officialCodexQuotaError) Error() string { return "official Codex quota rea
 
 var errOfficialCodexQuota officialCodexQuotaError
 
-// OfficialCodexQuota holds result objects from a single owned process.
-type OfficialCodexQuota struct {
+type officialQuotaReplies struct {
 	Quota, After []byte
 }
 
 // ReadOfficialCodexQuota starts the absolute executable in the caller's
 // private work directory with an explicit environment. It sends a quota
-// request only when authorize accepts the first account result. Overridable
-// in tests.
-var ReadOfficialCodexQuota = readOfficialCodexQuota
-
-func readOfficialCodexQuota(parent context.Context, binary, workdir string, env []string, authorize func([]byte) bool) (OfficialCodexQuota, error) {
-	if !filepath.IsAbs(binary) || !filepath.IsAbs(workdir) || env == nil || authorize == nil {
-		return OfficialCodexQuota{}, errOfficialCodexQuota
+// request only when authorize accepts the first account result.
+func ReadOfficialCodexQuota(ctx context.Context, binary, workdir string, env []string, authorize func(OfficialQuotaPrincipal) bool) ([]usagelimit.Window, error) {
+	if authorize == nil {
+		return nil, errOfficialCodexQuota
 	}
-	ctx, cancel := context.WithTimeout(parent, officialCodexQuotaTimeout)
-	defer cancel()
-	toChild, input, err := os.Pipe()
-	if err != nil {
-		return OfficialCodexQuota{}, errOfficialCodexQuota
-	}
-	defer func() { _ = toChild.Close() }()
-	defer func() { _ = input.Close() }()
-	output, fromChild, err := os.Pipe()
-	if err != nil {
-		return OfficialCodexQuota{}, errOfficialCodexQuota
-	}
-	defer func() { _ = output.Close() }()
-	defer func() { _ = fromChild.Close() }()
-	cmd := exec.CommandContext(ctx, binary, "app-server", "--listen", "stdio://",
-		"-c", `chatgpt_base_url="https://chatgpt.com/backend-api/"`, "-c", "analytics.enabled=false")
-	cmd.Dir, cmd.Env = workdir, env
-	cmd.Stdin, cmd.Stdout = toChild, fromChild
-	if cmd.Start() != nil {
-		return OfficialCodexQuota{}, errOfficialCodexQuota
-	}
-	_ = toChild.Close()
-	_ = fromChild.Close()
-	// Closing the parent's descriptors interrupts I/O even if a descendant
-	// still holds the child's ends. Wait owns and reaps only the launched child.
-	stop := context.AfterFunc(ctx, func() {
-		_ = input.Close()
-		_ = output.Close()
-	})
-	defer stop()
-	defer func() {
-		cancel()
-		if cmd.ProcessState == nil {
-			_ = cmd.Wait()
+	ad := Codex{}
+	args := []string{"app-server", "--listen", "stdio://", "-c", officialQuotaBackend, "-c", "analytics.enabled=false"}
+	var windows []usagelimit.Window
+	err := runner.RunOwnedStdio(ctx, binary, workdir, env, args, func(input io.WriteCloser, output io.Reader) error {
+		budget := &io.LimitedReader{R: output, N: officialCodexQuotaTotalLimit + 1}
+		wire := officialQuotaWire{
+			input: input, output: bufio.NewReaderSize(budget, officialCodexQuotaFrameLimit+1), budget: budget,
 		}
-	}()
-
-	budget := &io.LimitedReader{R: output, N: officialCodexQuotaTotalLimit + 1}
-	wire := officialQuotaWire{
-		input:  input,
-		output: bufio.NewReaderSize(budget, officialCodexQuotaFrameLimit+1),
-		budget: budget,
-	}
-	result, err := wire.readQuota(ctx, authorize)
-	_ = input.Close()
-	if err == nil {
-		// Drain to EOF after asking the server to exit. A second result, an
-		// incomplete frame or a failed exit invalidates the whole exchange.
-		_, err = wire.receive("")
-	}
+		var principal OfficialQuotaPrincipal
+		observed, err := wire.readQuota(ctx, func(before []byte) bool {
+			var ok bool
+			principal, ok = ad.ParseOfficialQuotaPrincipal(before)
+			return ok && authorize(principal)
+		})
+		if err != nil {
+			return err
+		}
+		_ = input.Close()
+		// The server must finish without another reply or an incomplete frame.
+		if _, err := wire.receive(""); err != nil {
+			return err
+		}
+		after, ok := ad.ParseOfficialQuotaPrincipal(observed.After)
+		if !ok || !principal.Same(after) {
+			return errOfficialCodexQuota
+		}
+		windows, ok = ad.ParseOfficialQuota(observed.Quota, principal.Workspace)
+		if !ok {
+			return errOfficialCodexQuota
+		}
+		return nil
+	})
 	if err != nil {
-		cancel()
+		return nil, errOfficialCodexQuota
 	}
-	if waitErr := cmd.Wait(); err != nil || waitErr != nil || ctx.Err() != nil {
-		return OfficialCodexQuota{}, errOfficialCodexQuota
-	}
-	return result, nil
+	return windows, nil
 }
 
 type officialQuotaWire struct {
@@ -107,7 +82,7 @@ type officialQuotaWire struct {
 	budget *io.LimitedReader
 }
 
-func (wire *officialQuotaWire) readQuota(ctx context.Context, authorize func([]byte) bool) (OfficialCodexQuota, error) {
+func (wire *officialQuotaWire) readQuota(ctx context.Context, authorize func([]byte) bool) (officialQuotaReplies, error) {
 	send := func(request string) error {
 		if ctx.Err() != nil {
 			return errOfficialCodexQuota
@@ -125,24 +100,24 @@ func (wire *officialQuotaWire) readQuota(ctx context.Context, authorize func([]b
 	}
 
 	if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_quota_probe","version":"0.1.0"}}}`); err != nil {
-		return OfficialCodexQuota{}, err
+		return officialQuotaReplies{}, err
 	}
 	if err := send(`{"method":"initialized"}`); err != nil {
-		return OfficialCodexQuota{}, err
+		return officialQuotaReplies{}, err
 	}
 	before, err := call(2, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
 	if err != nil || ctx.Err() != nil || !authorize(before) {
-		return OfficialCodexQuota{}, errOfficialCodexQuota
+		return officialQuotaReplies{}, errOfficialCodexQuota
 	}
 	quota, err := call(3, `{"id":3,"method":"account/rateLimits/read"}`)
 	if err != nil {
-		return OfficialCodexQuota{}, err
+		return officialQuotaReplies{}, err
 	}
 	after, err := call(4, `{"id":4,"method":"account/read","params":{"refreshToken":false}}`)
 	if err != nil {
-		return OfficialCodexQuota{}, err
+		return officialQuotaReplies{}, err
 	}
-	return OfficialCodexQuota{Quota: quota, After: after}, nil
+	return officialQuotaReplies{Quota: quota, After: after}, nil
 }
 
 // An empty want means the peer must finish with EOF and no more replies.

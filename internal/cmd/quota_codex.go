@@ -12,7 +12,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -70,28 +69,17 @@ func (app *App) readOfficialCodexQuota(ctx context.Context) (officialCodexQuotaR
 
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	var principal codex.OfficialQuotaPrincipal
 	var label string
-	exchange, err := runner.ReadOfficialCodexQuota(ctx, binary, work, env, func(before []byte) bool {
-		var ok bool
-		principal, ok = ad.ParseOfficialQuotaPrincipal(before)
-		if !ok {
-			return false
-		}
+	windows, err := codex.ReadOfficialCodexQuota(ctx, binary, work, env, func(principal codex.OfficialQuotaPrincipal) bool {
 		label = matchOfficialCodexCapture(ctx, backend, captured, ad, principal)
 		return label != ""
 	})
 	if err != nil || label == "" || ctx.Err() != nil {
 		return officialCodexQuotaReport{}, unavailable
 	}
-	after, ok := ad.ParseOfficialQuotaPrincipal(exchange.After)
-	if !ok || !principal.Same(after) {
-		return officialCodexQuotaReport{}, unavailable
-	}
-	windows, ok := ad.ParseOfficialQuota(exchange.Quota, principal.Workspace)
 	now := app.Now().UTC()
 	windows = usagelimit.Fresh(windows, now)
-	if !ok || len(windows) == 0 {
+	if len(windows) == 0 {
 		return officialCodexQuotaReport{}, unavailable
 	}
 	return officialCodexQuotaReport{constants.SchemaVersion, constants.ToolCodex, label, now, windows}, nil

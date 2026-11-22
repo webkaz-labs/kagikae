@@ -20,6 +20,7 @@ type Reading struct {
 	Observation *Observation `json:"observation,omitempty"`
 	ObservedAt  time.Time    `json:"observed_at"`
 	Windows     []Window     `json:"windows"`
+	fromWatch   bool
 }
 type Account struct {
 	Tool                  string     `json:"tool"`

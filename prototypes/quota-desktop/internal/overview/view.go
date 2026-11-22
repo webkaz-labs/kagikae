@@ -173,7 +173,12 @@ func (a *App) sharedClaudeQuota(c *ui.Context, now time.Time, reachedOnly bool) 
 	ui.Column(c.Key("shared-claude-quota")).FillWidth().Padding(0, t.Space(2)).Gap(t.Space(.5)).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
 			providerMark(c, row.Tool, 14)
-			ui.Text(c, a.text("sharedClaudeQuota")).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2)
+			heading := ui.Text(c, a.text("sharedClaudeQuota")).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2)
+			description := a.text("ageUnknown")
+			if !reading.ObservedAt.IsZero() {
+				description = a.quotaEvidenceTime(reading, "01/02 15:04") + " · " + description
+			}
+			heading.Description(description).Tooltip(description)
 		})
 		a.accountMeters(c, row, now)
 	})

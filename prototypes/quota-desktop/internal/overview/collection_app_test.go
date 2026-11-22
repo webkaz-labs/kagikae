@@ -641,6 +641,56 @@ func TestOutlookRedrawsWhenProviderReadingExpires(t *testing.T) {
 	}
 }
 
+func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
+	a := testApp()
+	a.Collector = &Collector{localOnly: true}
+	reading := &Reading{
+		Source: "local", ObservedAt: testNow,
+		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
+		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(time.Hour)}},
+	}
+	a.applyQuota(quotaSnapshot{SharedClaudeUsage: reading, ObservedAt: testNow})
+	a.collectionState = "collecting"
+	a.forecastOpen = true
+	heading := a.text("sharedClaudeQuota")
+	tt := ui.NewTester(a.View, 450, 650)
+	if !tt.HasText(heading) {
+		t.Fatal("collecting watch did not show the shared limit in Outlook")
+	}
+	if node, ok := tt.AccessByRole(ui.RoleHeading, heading); !ok ||
+		!strings.Contains(node.Description, a.text("quotaFileUpdated")) || !strings.Contains(node.Description, a.text("ageUnknown")) {
+		t.Fatal("shared reading did not distinguish file update from unknown measurement time")
+	}
+	for _, state := range []string{"stopped", "unavailable"} {
+		a.collectionState = state
+		a.forecastOpen = true
+		tt.Frame()
+		if tt.HasText(heading) {
+			t.Fatalf("%s watch left its shared limit in Outlook", state)
+		}
+		a.forecastOpen = false
+		tt.Frame()
+		if !tt.HasText(heading) || !tt.HasText(a.text("previous")+"100%") {
+			t.Fatalf("%s watch did not retain a stale shared record in overview", state)
+		}
+	}
+	a.applyQuota(quotaSnapshot{ObservedAt: testNow})
+	a.collectionState = "collecting"
+	a.forecastOpen = true
+	tt.Frame()
+	if tt.HasText(heading) || a.sharedClaudeUsage != nil {
+		t.Fatal("a new snapshot without shared quota kept the previous watch record")
+	}
+	// A fresh manual listing can still show the same record while watch is stopped.
+	a.sharedClaudeUsage = reading
+	a.collectionState = "stopped"
+	a.forecastOpen = true
+	tt.Frame()
+	if !tt.HasText(heading) {
+		t.Fatal("stopped watch suppressed a fresh manual reading")
+	}
+}
+
 func TestSharedClaudeQuotaRedrawsAtResetAndFreshnessBoundaries(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

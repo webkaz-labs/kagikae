@@ -100,7 +100,11 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		rows = append(rows, row)
 	}
 	a.replaceOverview(rows)
-	a.sharedClaudeUsage = snapshot.SharedClaudeUsage
+	if snapshot.SharedClaudeUsage != nil {
+		reading := *snapshot.SharedClaudeUsage
+		reading.fromWatch = true
+		a.sharedClaudeUsage = &reading
+	}
 	a.overviewPending = false
 	a.live = true
 	a.managementCLI = true

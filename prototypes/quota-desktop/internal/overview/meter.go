@@ -8,10 +8,12 @@ import (
 )
 
 func (a *App) readingStale(row Account, now time.Time) bool {
-	if a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.loading || a.failed || (row.QuotaState != "" && a.quotaStopped()) {
+	reading := row.Usage
+	fromWatch := row.QuotaState != "" || (reading != nil && reading.fromWatch)
+	if a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") ||
+		a.loading || a.failed || (fromWatch && a.quotaStopped()) {
 		return true
 	}
-	reading := row.Usage
 	observedAt := reading.displayObservationTime()
 	if readingTooOld(observedAt, now) || (!reading.recordedAt().IsZero() && now.Before(observedAt)) {
 		return true

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -34,10 +36,12 @@ func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 		name     string
 		liveFile bool
 		earlier  bool
+		retry    bool
 	}{
 		{name: "baseline without live file"},
 		{name: "baseline with live file", liveFile: true},
 		{name: "earlier account with live file", liveFile: true, earlier: true},
+		{name: "delayed backend retry with live file", liveFile: true, retry: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newQuotaSourceFixture(t)
@@ -56,6 +60,9 @@ func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 			saved, _ := quotaLiveLogin(owner, owner, workspace, start.Add(time.Second))
 			if err := backend.Set(t.Context(), account.SecretRef(f.key.tool, f.key.account, "auth"), saved); err != nil {
 				t.Fatal(err)
+			}
+			if tc.retry {
+				app.backendForTest = &quotaRetryBackend{Backend: backend, onRetry: func() { clock = start.Add(time.Second) }}
 			}
 			live, token := quotaLiveLogin(owner, owner, workspace, start.Add(time.Hour))
 			writeFile(t, f.auth, string(live))
@@ -83,7 +90,7 @@ func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(quotaResponse(f.key.tool, 35, start.Add(time.Hour), false)))}, nil
 			})}
 			var baseline func(quotaSnapshot) error
-			if !tc.earlier {
+			if !tc.earlier && !tc.retry {
 				baseline = func(initial quotaSnapshot) error {
 					if len(initial.Accounts) != 1 || initial.Accounts[0].State != constants.QuotaPending {
 						t.Fatal("the initial baseline did not see the still-valid capture")
@@ -105,8 +112,26 @@ func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 				report.Accounts[index].State != wantState || report.Accounts[index].RequestAuthentication != "" || requests != wantRequests {
 				t.Fatalf("dispatch did not respect expiry boundary: accounts=%+v requests=%d err=%v", report.Accounts, requests, err)
 			}
+			if requests == 1 && !collector.scheduleFrom.Equal(clock) {
+				t.Fatal("next tick cadence started before the actual usage request")
+			}
 		})
 	}
+}
+
+type quotaRetryBackend struct {
+	secret.Backend
+	onRetry func()
+	read    bool
+}
+
+func (b *quotaRetryBackend) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	if !b.read {
+		b.read = true
+		return nil, false, errors.New("fixture backend read failed")
+	}
+	b.onRetry()
+	return b.Backend.Get(ctx, key)
 }
 
 func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {

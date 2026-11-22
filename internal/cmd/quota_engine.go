@@ -178,7 +178,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		if baselineDue && backendErr == nil {
-			probe := c.prepareQuotaProbe(ctx, be, acc, st, now)
+			probe := c.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return now })
 			if quotaProbeScope(probe.saved, acc.Tool) != (quotaRequestScope{}) {
 				row.State = constants.QuotaPending
 			}
@@ -211,11 +211,9 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		row := report.Accounts[i]
 		row.State = constants.QuotaUnavailable
 		// The baseline and earlier requests can outlast this capture's expiry.
-		probeStart := c.app.Now()
-		probeAt := probeStart.UTC()
 		var probe quotaProbe
 		if backendErr == nil {
-			probe = c.prepareQuotaProbe(ctx, be, acc, st, probeAt)
+			probe = c.prepareQuotaProbe(ctx, be, acc, st, c.app.Now)
 		}
 		req := probe.saved
 		scope := quotaProbeScope(req, acc.Tool)
@@ -230,6 +228,8 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		series := c.series[key]
 		generation := accountGeneration(acc.CapturedAt)
 		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
+		probeStart := c.app.Now()
+		probeAt := probeStart.UTC()
 		var view usageView
 		if cached && entry.Origin == constants.UsageOriginRemote {
 			view = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, probeAt), Delivery: constants.UsageDeliveryCacheReplay}
@@ -500,7 +500,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 			generation := accountGeneration(acc.CapturedAt)
 			var probe quotaProbe
 			if be != nil {
-				probe = collector.prepareQuotaProbe(ctx, be, acc, st, report.ObservedAt)
+				probe = collector.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return report.ObservedAt })
 			}
 			scope := quotaProbeScope(probe.saved, acc.Tool)
 			series := collector.series[key]
@@ -619,7 +619,7 @@ func quotaProbeScope(req *http.Request, tool string) quotaRequestScope {
 
 // prepareQuotaProbe reads the capture. A scheduled tick may resolve a live
 // candidate only at the point it can send a request.
-func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backend, acc account.Account, st *state.State, now time.Time) quotaProbe {
+func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backend, acc account.Account, st *state.State, now func() time.Time) quotaProbe {
 	ad, err := adapter.ForTool(acc.Tool)
 	if err != nil {
 		return quotaProbe{}
@@ -638,7 +638,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		if err != nil || !found {
 			continue
 		}
-		if req, ok := prober.ProbeUsage(data, now); ok {
+		if req, ok := prober.ProbeUsage(data, now()); ok {
 			return quotaProbe{prober: prober, saved: req}
 		}
 		if name == "auth" && art.SecretRef == account.SecretRef(acc.Tool, acc.Name, name) {

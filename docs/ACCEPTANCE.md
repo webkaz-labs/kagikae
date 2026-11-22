@@ -1532,6 +1532,7 @@ identifier, a different package identifier and a modified sealed plist.
 The missing-entitlement fixture used the app's identifiers and a valid
 ad-hoc signature. Running the existing registration-refusal test inside that
 fixture returned the signing-identity error before creating a listener.
+The indexed desktop acceptance bundle also failed at the entitlement check.
 This establishes rejection behavior for the tested artifacts. An
 Apple-signed bundle with the provisioned entitlement remains needed for the
 positive trial. [Apple provisioning requirements](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)

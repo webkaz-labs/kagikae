@@ -729,9 +729,10 @@ Verify the [registration store](../prototypes/quota-desktop/DESIGN.md#activity-t
 with the app's signed identity and a fictional credential before enabling real
 sign-in. Check that the app can reload the exact item and that a denied or
 locked Keychain leaves the connection unavailable without prompting.
-Use the [read-only signing check](../prototypes/quota-desktop/native/index/check-luna-signing.sh)
-with the absolute path to an explicitly supplied signed bundle before that
-trial. It checks signature integrity, the product identifiers, the concrete
+Before that trial, run
+`bash prototypes/quota-desktop/native/index/check-luna-signing.sh /absolute/path/to/kagikae.app`
+from the repository root with the path to the supplied signed bundle.
+The check verifies signature integrity, the product identifiers, the concrete
 application identifier entitlement and the signature's Apple anchor. The
 runtime trial establishes whether the app can access Data Protection Keychain.
 Keep the dedicated launcher in the loopback fixture until the installed

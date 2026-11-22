@@ -744,6 +744,17 @@ observation with a reference matching the current Codex launch ID. The check
 reported only availability, scope, row count and the match result. It did not
 open saved activity from that pane.
 
+On 2026-11-22, a MyGo in-process trial on clean candidate `3025f3e` used the
+genuine caller context for both sources. One explicit CLI read returned one
+matching live Herdr row with authentication unknown. Opening the detail did
+not read the Codex store. The explicit saved-activity action ran one bounded
+read of the same current caller and produced a partial activity projection.
+The Japanese view displayed its observation-gap marker. Back disposed the
+reader and restored focus to the detail's activity action in the tester.
+The receipt retained only status and reason codes, counts and outcome flags.
+The fixture used the bounded direct reader with generation disabled.
+The packaged index and physical desktop were outside this trial.
+
 ### Native Herdr manual source
 
 The native app and CLI built from `e123432` were launched directly from the

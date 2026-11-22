@@ -75,7 +75,7 @@ func completedDirectProbe(stream io.Reader) bool {
 	var data bytes.Buffer
 	var eventName string
 	frameBytes := 0
-	completed := false
+	completed, terminal := false, false
 	for {
 		line, err := reader.ReadSlice('\n')
 		if err == io.EOF {
@@ -99,22 +99,26 @@ func completedDirectProbe(stream io.Reader) bool {
 			continue
 		}
 		if data.Len() > 0 {
-			if eventName == "" && bytes.Equal(data.Bytes(), []byte("[DONE]\n")) {
-				return completed && limited.N > 0
-			}
-			var event directResponseEvent
-			if completed || json.Unmarshal(data.Bytes(), &event) != nil || event.Type == "" ||
-				(eventName != "" && eventName != event.Type) {
+			switch {
+			case !terminal && completed && eventName == "" && bytes.Equal(data.Bytes(), []byte("[DONE]\n")):
+				terminal = true
+			case completed:
 				return false
-			}
-			switch event.Type {
-			case "error", "response.failed", "response.incomplete":
-				return false
-			case "response.completed":
-				if !event.validProbe() {
+			default:
+				var event directResponseEvent
+				if json.Unmarshal(data.Bytes(), &event) != nil || event.Type == "" ||
+					(eventName != "" && eventName != event.Type) {
 					return false
 				}
-				completed = true
+				switch event.Type {
+				case "error", "response.failed", "response.incomplete":
+					return false
+				case "response.completed":
+					if !event.validProbe() {
+						return false
+					}
+					completed = true
+				}
 			}
 		}
 		data.Reset()

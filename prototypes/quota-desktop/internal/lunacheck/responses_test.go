@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -49,12 +50,7 @@ func TestSavedRegistrationChecksDirectResponses(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			clockReads := 0
 			clock := func() time.Time {
-				clockReads++
-				if tc.cancelBeforeProbe && clockReads == 3 {
-					cancel()
-				}
 				return now
 			}
 			calls := 0
@@ -73,6 +69,9 @@ func TestSavedRegistrationChecksDirectResponses(t *testing.T) {
 					}
 					if tc.expireOnCatalog {
 						now = registration.accessExpiresAt
+					}
+					if tc.cancelBeforeProbe {
+						cancel()
 					}
 					return &http.Response{
 						StatusCode: http.StatusOK,
@@ -127,6 +126,7 @@ func assertDirectProbeRequest(t *testing.T, req *http.Request) {
 }
 
 func TestDirectProbeCompletion(t *testing.T) {
+	comment := ":" + strings.Repeat("x", 1021) + "\n\n"
 	for _, tc := range []struct {
 		name, stream string
 		want         bool
@@ -134,6 +134,9 @@ func TestDirectProbeCompletion(t *testing.T) {
 		{name: "completed SSE", stream: "data: {\"type\":\"response.created\"}\n\n" + completedResponsesFrame, want: true},
 		{name: "terminal marker after completion", stream: completedResponsesFrame + "data: [DONE]\n\n", want: true},
 		{name: "terminal marker without completion", stream: "data: [DONE]\n\n"},
+		{name: "failure after terminal marker", stream: completedResponsesFrame + "data: [DONE]\n\ndata: {\"type\":\"response.failed\"}\n\n"},
+		{name: "duplicate terminal marker", stream: completedResponsesFrame + "data: [DONE]\n\ndata: [DONE]\n\n"},
+		{name: "oversized trailing data after terminal marker", stream: strings.Repeat(comment, maxTurnStreamBytes/len(comment)-1) + completedResponsesFrame + "data: [DONE]\n\n" + comment},
 		{name: "multiline CRLF", stream: strings.ReplaceAll(strings.Replace(completedResponsesFrame, `,"response":`, ",\ndata: \"response\":", 1), "\n", "\r\n"), want: true},
 		{name: "delta only", stream: "data: {\"type\":\"response.output_text.delta\",\"delta\":\"READY\"}\n\n"},
 		{name: "truncated frame", stream: strings.TrimSuffix(completedResponsesFrame, "\n")},
@@ -145,11 +148,14 @@ func TestDirectProbeCompletion(t *testing.T) {
 		{name: "duplicate completion", stream: completedResponsesFrame + completedResponsesFrame},
 		{name: "ambiguous completed model", stream: strings.Replace(completedResponsesFrame, `"model":"gpt-6-luna"`, `"model":"gpt-6","model":"gpt-6-luna"`, 1)},
 		{name: "oversized frame", stream: strings.Repeat(":"+strings.Repeat("x", 1022)+"\n", maxTurnFrameBytes/1024) + "\n" + completedResponsesFrame},
-		{name: "oversized stream", stream: strings.Repeat(":"+strings.Repeat("x", 1021)+"\n\n", maxTurnStreamBytes/1024) + completedResponsesFrame},
+		{name: "oversized stream", stream: strings.Repeat(comment, maxTurnStreamBytes/len(comment)) + completedResponsesFrame},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := completedDirectProbe(strings.NewReader(tc.stream)); got != tc.want {
 				t.Fatalf("probe completion = %t, want %t", got, tc.want)
+			}
+			if got := completedDirectProbe(iotest.HalfReader(strings.NewReader(tc.stream))); got != tc.want {
+				t.Fatalf("probe completion with split reads = %t, want %t", got, tc.want)
 			}
 		})
 	}

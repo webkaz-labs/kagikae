@@ -333,8 +333,10 @@ emitting output is retried with the original watch command. With no refresh-capa
 watch ready, foreground reads use `kae ls account --cached-only --json`.
 This is a bounded, coalesced, throttled, network-free and cache-write-free whole
 projection, not another provider poller. Check actual readings, original times
-and reset boundaries rather than the enclosing snapshot's age alone. A newer
-watch result invalidates an older foreground request. Explicit demo selection
+and reset boundaries rather than the enclosing snapshot's age alone. For
+Codex local readings, foreground revalidation considers both the file update
+time and the verified recording time. A newer watch result invalidates an
+older foreground request. Explicit demo selection
 stays demo. Stop still prevents resident watch/history writes; foreground reads
 may show saved data without changing that preference. Management and session
 reads remain explicit.

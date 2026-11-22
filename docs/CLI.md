@@ -2167,7 +2167,7 @@ the reset countdown.
 | `stale` | Latest point is too old, or the projected crossing has passed without a new point |
 | `missing_reset` | No usable reset deadline |
 | `reset_continuity_unknown` | Deadlines are discontinuous or the earliest applicable reset has passed |
-| `reset_first` | At the measured pace, reset occurs before or at the projected limit |
+| `reset_first` | The applicable reset deadline occurs before or at the projected crossing or the required whole-second ETA |
 | `unstable` | Percentage/rate changes are invalid, decreasing or too uneven |
 | `clock_reversed` | Response times repeat or move backward, or the client clock moves backward |
 

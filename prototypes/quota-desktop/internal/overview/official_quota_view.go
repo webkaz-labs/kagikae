@@ -23,7 +23,7 @@ func (a *App) ConfigureOfficialCodexQuota(run runner.ReadRun, presented func() b
 }
 
 func (a *App) officialQuotaAvailable(key string) bool {
-	return a.live && !a.localQuotaOnly() && a.Reader != nil && a.Publish != nil && a.officialQuotaRun != nil && a.officialQuotaPresented != nil &&
+	return a.cliIntent && a.live && !a.localQuotaOnly() && a.Reader != nil && a.Publish != nil && a.officialQuotaRun != nil && a.officialQuotaPresented != nil &&
 		!a.closed && !a.forecastOpen && !a.quickSwitchOpen && a.detailOpen && a.selected == key &&
 		strings.HasPrefix(key, "codex/")
 }

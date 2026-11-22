@@ -218,7 +218,7 @@ func (a *App) managementToolView(c *ui.Context) {
 	a.managementToolPicker(c)
 	switch a.managementTool() {
 	case "claude":
-		if a.claudeParentBinding != nil {
+		if a.connectedClaudeParent() {
 			a.claudeParentControl(c)
 		} else {
 			a.claudeSessionsView(c, claudeSessionObservation{})

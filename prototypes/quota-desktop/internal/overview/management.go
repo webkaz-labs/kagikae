@@ -166,7 +166,7 @@ func (a *App) requestSessions() {
 	case a.filter == "codex" || a.filter == "claude":
 		tool = a.filter
 	case tool == "codex" || tool == "claude":
-	case a.claudeParentBinding != nil && a.managementIsCLI():
+	case a.connectedClaudeParent():
 		tool = "claude"
 	case a.Reader != nil:
 		tool = "codex"

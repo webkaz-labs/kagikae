@@ -88,10 +88,25 @@ func (a *App) standaloneClaudeParent() bool {
 	return a.claudeParentBinding != nil && a.Reader == nil
 }
 
+func (a *App) connectedClaudeParent() bool {
+	return a.claudeParentBinding != nil && a.cliIntent
+}
+
+func (a *App) canPublishClaudeParent(run *claudeParentRead) bool {
+	if a.claudeParentRead != run {
+		return false
+	}
+	if a.closed || !a.claudeParentVisible() {
+		a.DismissClaudeParent()
+		return false
+	}
+	return true
+}
+
 func (a *App) canOpenClaudeParent(binding *claudeParentBinding) bool {
 	return binding != nil && a.claudeParentBinding == binding && a.claudeParentWorker == nil && a.claudeChildWorker == nil && a.claudeParentRead == nil &&
 		a.claudeParentRowOpen && binding.read != nil && a.Publish != nil && !a.closed && !a.mutationRunning() &&
-		(a.Reader == nil || a.managementIsCLI()) &&
+		(a.standaloneClaudeParent() || a.connectedClaudeParent()) &&
 		a.managementSection == managementTool && a.managementTool() == "claude"
 }
 
@@ -114,9 +129,12 @@ func (a *App) openClaudeParent(binding *claudeParentBinding) {
 					return
 				}
 				a.claudeParentWorker = nil
+				if !a.canPublishClaudeParent(run) {
+					return
+				}
 				run.mu.Lock()
 				defer run.mu.Unlock()
-				if ctx.Err() != nil || a.claudeParentRead != run {
+				if ctx.Err() != nil {
 					return
 				}
 				run.rows, run.children, run.loading = run.pending.rows, run.pending.children, false
@@ -141,9 +159,12 @@ func (a *App) openClaudeParent(binding *claudeParentBinding) {
 				// Close drains the reader on the UI thread, so the reader must
 				// continue even while Publish waits for that thread.
 				go publish(func() {
+					if !a.canPublishClaudeParent(run) {
+						return
+					}
 					run.mu.Lock()
 					defer run.mu.Unlock()
-					if ctx.Err() == nil && a.claudeParentRead == run {
+					if ctx.Err() == nil {
 						run.rows, run.pendingRecent, run.loading = run.pendingRecent, nil, false
 					}
 				})
@@ -200,9 +221,12 @@ func (a *App) openClaudeDirectChild(parent *claudeParentRead, index int) {
 					return
 				}
 				a.claudeChildWorker = nil
+				if !a.canPublishClaudeParent(parent) {
+					return
+				}
 				run.mu.Lock()
 				defer run.mu.Unlock()
-				if ctx.Err() != nil || a.closed || a.claudeParentRead != parent || parent.child != run {
+				if ctx.Err() != nil || parent.child != run {
 					return
 				}
 				run.data, run.pending, run.loading = run.pending, claudeChildData{}, false

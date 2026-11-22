@@ -104,12 +104,21 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleGroup, record); ok || a.claudeParentRead != nil || !view.HasText(a.text("readManagement")) {
 		t.Fatal("Project navigation retained saved rows or hid the CLI read control", view.Texts())
 	}
+	a.filter = "claude"
+	a.requestSessions()
+	view.Frame()
+	openManagementTab(t, view, a, "claudeTimeline")
+	presented = false
+	deliver(view)
+	if _, ok := view.AccessByRole(ui.RoleGroup, record); ok || a.claudeParentRead != nil {
+		t.Fatal("a delayed result was delivered to a hidden window")
+	}
+	presented = true
 
 	selection.ProjectComponent = "OTHER_PROJECT_CANARY"
 	if !a.ConfigureClaudeParentPilot(obs, &selection) {
 		t.Fatal("status-only observation was refused")
 	}
-	a.filter = "claude"
 	a.requestSessions()
 	view.Frame()
 	openManagementTab(t, view, a, "claudeParentSelect")
@@ -119,6 +128,12 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 }
 
 func TestResidentClaudeParentDismissedOnDemoSelection(t *testing.T) {
+	t.Run("connecting", func(t *testing.T) { testResidentClaudeParentDismissedOnDemoSelection(t, false) })
+	t.Run("connected", func(t *testing.T) { testResidentClaudeParentDismissedOnDemoSelection(t, true) })
+}
+
+func testResidentClaudeParentDismissedOnDemoSelection(t *testing.T, connected bool) {
+	t.Helper()
 	a := testApp()
 	t.Cleanup(a.Close)
 	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
@@ -129,7 +144,16 @@ func TestResidentClaudeParentDismissedOnDemoSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.ConfigureOverview(reader)
-	a.DemoSource = nil
+	a.live, a.managementCLI = connected, connected
+	releaseDemo := make(chan struct{}, 1)
+	a.DemoSource = func(ctx context.Context) ([]Account, error) {
+		select {
+		case <-releaseDemo:
+			return demo(testNow), nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	a.setManagementTool("claude")
 	a.setManagementSection(managementTool)
 	selection := claudeactivity.FileSelection{
@@ -168,8 +192,13 @@ func TestResidentClaudeParentDismissedOnDemoSelection(t *testing.T) {
 	}
 	a.openClaudeParent(binding)
 	view.Frame()
-	if a.claudeParentRead != nil || view.HasText(a.text("claudeParentSelect")) ||
-		view.HasText(a.text("claudeParentSource")) || !view.HasText(a.text("claudeSessionsPreview")) ||
+	if a.claudeParentRead != nil || view.HasText(a.text("claudeParentSelect")) || view.HasText(a.text("claudeParentSource")) {
+		t.Fatal("switching to Demo still offered the connected observation", view.Texts())
+	}
+	releaseDemo <- struct{}{}
+	receiveUpdate(t, published)()
+	view.Frame()
+	if !view.HasText(a.text("claudeSessionsPreview")) ||
 		!view.HasText(a.text("managementDemo")) {
 		t.Fatal("resident Demo retained the connected Claude observation or hid the fictional session view", view.Texts())
 	}

@@ -109,6 +109,13 @@ func TestLeavingOverviewCancelsOfficialQuota(t *testing.T) {
 		{"settings", (*App).requestAppSettings},
 		{"sessions", (*App).requestSessions},
 		{"current activity", (*App).requestActivity},
+		{"demo", func(a *App) {
+			a.DemoSource = nil
+			a.refresh(false)
+			if a.officialQuotaAvailable("codex/main") {
+				t.Error("demo transition still offered the provider action")
+			}
+		}},
 		{"quit", (*App).Close},
 	} {
 		t.Run(tc.name, func(t *testing.T) { testLeavingOverviewCancelsOfficialQuota(t, tc.leave) })

@@ -375,7 +375,7 @@ func (a *App) forecastUnavailableReason(row Account, w Window) string {
 			switch {
 			case !a.live || a.collectionState != "collecting":
 				state = "not_collecting"
-			case a.loading:
+			case a.replacingOverview():
 				state = "refreshing"
 			case a.failed:
 				state = "read_failed"

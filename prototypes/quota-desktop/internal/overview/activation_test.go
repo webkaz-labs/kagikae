@@ -639,9 +639,15 @@ func TestWatchOverviewRefreshKeepsForecastUntilOriginalDeadline(t *testing.T) {
 		!strings.Contains(a.quotaRowUpdate(row, initial), a.text("quotaRowRefreshing")) {
 		t.Fatal("a read-only refresh hid the current forecast or lost its update status")
 	}
+	if _, ok := view.AccessByRole(ui.RoleStatus, a.text("loadingWatchRefresh")); !ok || view.HasText(a.text("loading")) {
+		t.Fatal("watch refresh status mislabeled held readings")
+	}
 	view.Advance(20 * time.Second)
 	if view.HasText(estimate) || !a.loading {
 		t.Fatal("the pending read extended the forecast deadline")
+	}
+	if got := a.forecastUnavailableReason(row, row.Usage.Windows[0]); got != a.text("forecast_stale") {
+		t.Fatalf("pending watch refresh mislabeled the expired estimate: %s", got)
 	}
 	a.failWatchRefresh()
 	view.Frame()

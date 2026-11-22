@@ -116,6 +116,8 @@ func (a *App) View(c *ui.Context) {
 			key := "loading"
 			if a.overviewPending {
 				key = "overviewPending"
+			} else if a.watchRefreshPending {
+				key = "loadingWatchRefresh"
 			}
 			ui.Text(c, a.text(key)).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning).Role(ui.RoleStatus)
 		}

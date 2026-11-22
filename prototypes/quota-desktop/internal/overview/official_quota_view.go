@@ -16,8 +16,7 @@ type officialQuotaCheck struct {
 	result officialQuotaReading
 }
 
-// ConfigureOfficialCodexQuota enables the explicit provider action in a
-// connected overview. Local-only launches do not configure this reader.
+// ConfigureOfficialCodexQuota enables the explicit provider action in a connected overview.
 func (a *App) ConfigureOfficialCodexQuota(run runner.ReadRun, presented func() bool) {
 	a.cancelOfficialQuotaCheck()
 	a.officialQuotaRun, a.officialQuotaPresented = run, presented

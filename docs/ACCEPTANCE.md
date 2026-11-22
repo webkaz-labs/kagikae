@@ -2432,6 +2432,13 @@ observation. Input sent to the observer stayed local. The observer also
 received output after the target's reported session ID changed. Both
 fixtures closed their clients and server.
 
+On 2026-11-22, a static check of the installed Herdr 0.9.5 schema found
+only a target for `agent.focus`, `pane.focus` and `tab.focus`. Neither an
+existing-client selector nor an expected conversation reference appeared.
+The [tagged one-shot pane reader](https://github.com/herdrdev/herdr/blob/v0.9.5/src/app/api/panes.rs#L1461-L1499)
+also returns text without a conversation reference. The schema check used
+no live socket or focus operation.
+
 A separate prompt-free macOS Apple Events preflight from the command runner
 returned `procNotFound` for both Ghostty and Terminal.app. This result leaves
 GUI-runner authorization and terminal focus unverified.
@@ -2497,6 +2504,22 @@ foreground group. After `tcsetpgrp` changed the fixture's foreground group, both
 PIDs and their start seconds and microseconds stayed the same. The lookup
 identified the original group's loss of foreground status. The fixture exited
 successfully.
+
+In a separate disposable PTY on 2026-11-22, executing the same binary again
+preserved its PID, owner, start time, controlling TTY, foreground process
+group and executable path. Executing a separate copy changed only the path
+among those fields. A registered `EVFILT_PROC` observer received `NOTE_EXEC`
+and then `NOTE_EXIT` in both runs. Both children exited and were reaped.
+
+Claude Code 2.1.327 then ran in a separate, network-denied interactive PTY
+with a disposable configuration. A write-denied `agents --json --cwd`
+observer returned the supplied session UUID and the running Claude PID.
+After `/clear` in that PTY, the same query returned a new UUID for the same
+PID and working directory. The kernel start time, owner, controlling TTY
+and foreground process group stayed the same. The registered process
+observer received no execution or exit event across `/clear`. The child was
+reaped. This verifies a conversation change within the same process. No
+terminal app was opened or focused.
 
 ### Native shortcut and notification preflight (2026-11-18)
 

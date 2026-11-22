@@ -553,7 +553,10 @@ TTY. Connect the Claude route and verify missing TTY, stale registry rows,
 PID or TTY reuse and denied Automation. Recheck foreground process-group
 membership with the binding. The PTY case in the Terminal.app trial shows that
 a TTY match and an unchanged PID and start time can survive a foreground group
-change.
+change. The same trial verifies that Claude's `/clear` can replace the
+conversation while those fields remain stable and no process event fires.
+Recheck the exact conversation reference at activation as well as the kernel
+and terminal binding.
 Codex's installed `thread/read`
 schema provides neither PID nor TTY; verify an explicit client-to-thread
 binding before offering a standalone Codex destination. iTerm2's

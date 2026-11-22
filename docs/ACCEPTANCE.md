@@ -1472,7 +1472,7 @@ On 2026-11-22, a disposable relay placed between Codex 0.171.0 and a loopback
 Responses fixture accepted one request carrying a fictional relay credential.
 The relay built a fixed request from its own fictional input and used a
 different fixture credential. Two runs varied the child's developer
-instructions. The relay saw those markers and tool definitions on the child
+instructions. The relay saw those markers and `additional_tools` on the child
 requests. The receiver got byte-identical bodies containing the fixed probe,
 `gpt-6-luna`, an empty tools array and `store: false`. Both turns completed.
 Status 401, 503, a redirect and an incomplete response each yielded an
@@ -1483,6 +1483,14 @@ received no request. Every launched app-server was reaped. This tests fixed
 probe reconstruction with fictional credentials, including the installed
 client's reply handling. Packaging the confinement mechanism and testing it
 with an authorized registration remain open.
+
+A stricter profile also denied Mach lookups, process forks, reads from
+other temporary directories and writes outside the fixture. The installed
+app-server exited during SQLite initialization without reaching the relay.
+Removing the Mach and fork restrictions individually did not restore startup.
+A standalone SQLite control could create a WAL database in its allowed
+fixture directory under the stricter policy. The startup dependency that
+triggered the restriction remains unresolved.
 
 An isolated authorization fixture exercised the loopback callback and the
 post-exchange identity decision. The callback bound the issued client ID,

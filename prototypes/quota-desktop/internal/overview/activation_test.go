@@ -296,7 +296,13 @@ func TestOverviewFreshnessUsesActualReading(t *testing.T) {
 				a.accountObservedAt = testNow.Add(-10 * time.Minute)
 			}
 			if got := a.overviewNeedsRead(testNow); got != (mode != "fresh") {
-				t.Fatal(mode, got)
+				t.Fatalf("account reading: got %t", got)
+			}
+			a.sharedClaudeUsage = row.Usage
+			a.Accounts = nil
+			// A missing shared reading is normal when Claude has no statusline sample.
+			if got := a.overviewNeedsRead(testNow); got != (mode != "fresh" && mode != "missing") {
+				t.Fatalf("shared Claude reading: got %t", got)
 			}
 		})
 	}

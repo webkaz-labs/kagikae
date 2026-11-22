@@ -63,11 +63,16 @@ func (a *App) overviewNeedsRead(now time.Time) bool {
 		return true
 	}
 	for _, row := range a.Accounts {
-		if row.Usage == nil || row.Usage.ObservedAt.IsZero() || now.Before(row.Usage.ObservedAt) || stale(row, now) || len(currentWindows(row, now)) == 0 {
+		if needsReadingRefresh(row, now) {
 			return true
 		}
 	}
-	return false
+	return a.sharedClaudeUsage != nil && needsReadingRefresh(Account{Usage: a.sharedClaudeUsage}, now)
+}
+
+func needsReadingRefresh(row Account, now time.Time) bool {
+	return row.Usage == nil || row.Usage.ObservedAt.IsZero() || now.Before(row.Usage.ObservedAt) ||
+		stale(row, now) || len(currentWindows(row, now)) == 0
 }
 
 func (a *App) readForeground(force bool) {

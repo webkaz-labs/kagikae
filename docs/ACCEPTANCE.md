@@ -1621,19 +1621,30 @@ In a follow-up with an empty Codex home and working directory, an ephemeral
 standard input and returned a structured work label and a completed turn.
 The macOS profile restricted the subprocess to the loopback provider and
 denied spawning other executables. The receiver got one POST for
-`gpt-6-luna`, with JSON Schema output and `store: false`. Neither tool list
-contained a definition. The request still carried generated developer
-messages. The credential and response were fictional, so this does not
-establish ChatGPT sign-in compatibility or retry behavior.
+`gpt-6-luna`, with JSON Schema output and `store: false`. The request omitted
+the top-level `tools` field. It still advertised the `functions` and
+`collaboration` namespaces in an `additional_tools` input item and carried
+generated developer messages. The fictional credential and response leave
+ChatGPT sign-in compatibility and retry behavior unverified.
 
 On 2026-11-23, separate isolated CLI invocations against the fictional
 provider returned a work label on HTTP 200 and failed without a label on
-HTTP 401 and 503. Each received one POST with no tool definitions and no
-session rollout was found in the dedicated Codex home after exit. A canary
-placed in the fictional config and ambient environment was absent from the request.
+HTTP 401 and 503. Each received one POST and no session rollout was found
+in the dedicated Codex home after exit. A canary in the fictional config
+and ambient environment was absent from the request.
 The request contained built-in instructions, the disposable working directory
 and new invocation identifiers. The observed retry count applies to the
 fixture's custom provider with retries disabled.
+
+A Go adapter candidate reached the isolated provider with the action kinds
+and omitted the fictional record labels, paths and IDs. Its strict JSONL
+reader withheld the result on the installed CLI's event stream. A separate
+run with additional feature flags still sent both tool namespaces and
+reported error items before the turn while completing the fictional prompt.
+With `--json` omitted, the Go adapter read the schema-conforming final label
+from standard output and the provider received one request. The request
+still sent both namespaces. The CLI candidate has yet to pass the complete
+outbound check.
 
 ### Native activity preview and current-session preflight
 
@@ -2782,6 +2793,13 @@ disposable copy, changing only the secondary ID values to the new UUID
 restored the expected projection. The two fields can disagree in this
 installed Claude version even when the current conversation and transcript
 path match.
+
+In a disposable Claude setup, the configured `PreToolUse` and `PostToolUse`
+callbacks for a fictional Read both reported the new conversation UUID and
+the exact path after `/clear`. The saved operation records in that run
+still contained both UUIDs. The callback projection kept the event type
+and identity-comparison results. This tests the callbacks as an independent
+event source in the fixture.
 
 ### Native shortcut and notification preflight (2026-11-18)
 

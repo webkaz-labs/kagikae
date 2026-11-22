@@ -804,8 +804,19 @@ explicit read, the fixture set the display clock relative to that observation
 and requested a redraw. At 59 seconds the Japanese list exposed the reported
 status. At 60 seconds the list and detail exposed that same status with the
 stale marker. The receipt retained the status value, outcome flags and counts.
-The window stayed inactive and closed normally. Automatic visible-panel
-redraw, VoiceOver and the saved-activity route remain separate checks.
+The window stayed inactive and closed normally. The fixture covered status
+expiry with a requested redraw.
+
+On 2026-11-23, a signed instrumented Japanese Management window used the
+built CLI and inherited Herdr caller context for the running Codex task.
+Selecting Herdr left the list unread. An explicit read returned one row
+with the caller's session reference and project directory name. A
+semantic press opened the row and a separate press opened the saved
+activity with the pinned index helper. The published projection contained
+131 rows. Back returned to the same session detail. The window remained
+inactive and unfocused at the sampled stages and closed normally. The
+receipt retained only outcome flags and the row count. It did not exercise
+VoiceOver, account attribution, or another session.
 
 A separate inert normal-window launch omitted the caller variables. Its Herdr
 selection showed the missing-context notice; the explicit action returned

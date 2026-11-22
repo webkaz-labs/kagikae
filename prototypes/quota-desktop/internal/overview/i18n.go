@@ -201,6 +201,8 @@ var messages = map[string][2]string{
 	"sessionsEmpty":                      {"No loaded sessions reported by this source at the observation time.", "観測時、この取得元から読み込み済みセッションの報告はありませんでした。"},
 	"sessionFilter":                      {"Filter sessions", "セッションを絞り込む"},
 	"sessionFilterHint":                  {"Directory or thread ID", "ディレクトリまたはスレッド ID"},
+	"claudeSessionFilterHint":            {"Directory, work name or session ID", "ディレクトリ、作業名、セッション ID"},
+	"claudeSnapshotFilterHint":           {"Working directory", "作業ディレクトリ"},
 	"sessionFilterEmpty":                 {"No matching sessions", "一致するセッションはありません"},
 	"sessionStatus:idle":                 {"Idle", "待機中"},
 	"sessionStatus:active":               {"Active", "活動中"},

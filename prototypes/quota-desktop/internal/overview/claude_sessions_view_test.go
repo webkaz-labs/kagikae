@@ -74,9 +74,18 @@ func TestClaudeSessionListPilot(t *testing.T) {
 	if node, ok := tt.AccessByRole(ui.RoleHeading, "alt"); !ok || node.Offscreen {
 		t.Fatal("keyboard scrolling did not reach the final work location", node)
 	}
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Frame()
+	if !tt.Focused("セッションを絞り込む") {
+		t.Fatal("search shortcut did not focus the imported list's filter")
+	}
+	tt.Type("  SIDE-PROJECT  ")
+	if !tt.HasText("metadata") || tt.HasText("main-app") || tt.HasText("alt") {
+		t.Fatal("imported list did not filter by the full working directory", tt.Texts())
+	}
 	pilot.Close()
 	tt.Frame()
-	if len(tt.Texts()) != 0 || pilot.report.Rows != nil {
+	if len(tt.Texts()) != 0 || pilot.report.Rows != nil || pilot.view.claudeSessionFilter != "" {
 		t.Fatal("closed pilot retained or displayed snapshot data", tt.Texts())
 	}
 }
@@ -370,6 +379,16 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	}
 	if a.claudeTimelineSelection != nil || !tt.Focused(entry) || a.managementScroll.Y != listScroll {
 		t.Fatal("Back did not restore focus to the caller")
+	}
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Frame()
+	tt.Type("入力検証")
+	if err := tt.Click(entry); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(entry) || a.claudeSessionFilter != "入力検証" {
+		t.Fatal("return from work records lost the filter or the selected row")
 	}
 	tt.Key(0, ui.KeyEnter)
 	a.Reader = &Reader{}
@@ -989,15 +1008,15 @@ func TestClaudeSessionObservationViews(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			a := New(true)
-			view := func(c *ui.Context) {
-				c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
-				theme := c.Theme()
-				ui.Column(c).Fill().Lang("ja").Font("Hiragino Sans").TextColor(theme.Text).Background(theme.Background).Padding(theme.Space(4)).Children(func() {
-					a.claudeSessionsView(c, test.report)
-				})
-			}
 			for _, dark := range []bool{false, true} {
+				a := New(true)
+				view := func(c *ui.Context) {
+					c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
+					theme := c.Theme()
+					ui.Column(c).Fill().Lang("ja").Font("Hiragino Sans").TextColor(theme.Text).Background(theme.Background).Padding(theme.Space(4)).Children(func() {
+						a.claudeSessionsView(c, test.report)
+					})
+				}
 				theme := "light"
 				if dark {
 					theme = "dark"

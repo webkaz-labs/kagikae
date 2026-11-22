@@ -256,6 +256,7 @@ func (a *App) replaceClaudeFixtureObservation(report claudeSessionObservation) {
 	}
 
 	focus := "management-tool:claude"
+	var replacement *claudeSessionDisplayRow
 	if report.State == "available" || report.State == "partial" {
 		focus = "claude-session-list-details"
 		process := selection.row.fixtureProcess
@@ -273,7 +274,6 @@ func (a *App) replaceClaudeFixtureObservation(report claudeSessionObservation) {
 			match = row
 		}
 		if match != nil {
-			focus = match.fixtureKey
 			oldID, verified := selection.row.fixtureIdentity()
 			if newID, _ := match.fixtureIdentity(); verified && oldID == newID {
 				selection.row = *match
@@ -284,10 +284,14 @@ func (a *App) replaceClaudeFixtureObservation(report claudeSessionObservation) {
 				a.claudeTimeline.replaceClaudeFixtureActivity(fixture)
 				return
 			}
+			replacement = match
 		}
 	}
 	a.closeClaudeTimeline()
 	a.managementFocusTarget = focus
+	if replacement != nil {
+		a.revealClaudeSession(*replacement)
+	}
 }
 
 func (a *ActivityPreview) replaceClaudeFixtureActivity(fixture claudeFixtureActivity) {
@@ -344,7 +348,7 @@ func (a *App) DismissClaudeTimeline() bool {
 	if a.claudeTimelineSelection == nil {
 		return false
 	}
-	a.managementFocusTarget = a.claudeTimelineSelection.row.fixtureKey
+	a.revealClaudeSession(a.claudeTimelineSelection.row)
 	a.closeClaudeTimeline()
 	return true
 }

@@ -305,20 +305,13 @@ func (a *App) managedSessionsView(c *ui.Context) {
 			childCounts[row.ParentThreadID]++
 		}
 	}
-	const filterKey = "managed-session-filter"
-	if len(rows) > 1 || a.sessionFilter != "" || a.managementFocusTarget == filterKey {
-		c.OnWindowShortcut(ui.Cmd, ui.KeyF, func() { a.managementFocusTarget = filterKey })
-		ui.SearchField(c.Key(filterKey), &a.sessionFilter).FillWidth().
-			Label(a.text("sessionFilter")).Placeholder(a.text("sessionFilterHint")).
-			FocusBind(&a.managementFocusTarget, filterKey)
-	}
+	query := a.sessionSearch(c, "managed-session-filter", &a.sessionFilter, "sessionFilterHint", len(rows))
 	if !stale && slices.ContainsFunc(rows, sessionRowWaiting) {
 		rows = slices.Clone(rows)
 		slices.SortStableFunc(rows, func(left, right sessionRow) int {
 			return len(right.ActiveFlags) - len(left.ActiveFlags)
 		})
 	}
-	query := strings.ToLower(strings.TrimSpace(a.sessionFilter))
 	matched := false
 	for _, row := range rows {
 		if !matchesSessionFilter(row.ThreadID, row.CWD, query) {
@@ -334,9 +327,23 @@ func (a *App) managedSessionsView(c *ui.Context) {
 		}
 		a.sessionRowView(c, managedSession(row, result.ObservedAt, stale), strings.Join(links, " · "))
 	}
-	ui.Column(c.Key("managed-session-filter-feedback")).FillWidth().Role(ui.RoleStatus).Children(func() {
-		if len(rows) > 0 && !matched {
-			ui.Text(c, a.text("sessionFilterEmpty")).FillWidth().TextColor(t.TextMuted)
+	a.sessionSearchFeedback(c.Key("managed-session-filter-feedback"), len(rows) > 0 && !matched)
+}
+
+func (a *App) sessionSearch(c *ui.Context, key string, filter *string, hint string, count int) string {
+	if count > 1 || *filter != "" || a.managementFocusTarget == key {
+		c.OnWindowShortcut(ui.Cmd, ui.KeyF, func() { a.managementFocusTarget = key })
+		ui.SearchField(c.Key(key), filter).FillWidth().
+			Label(a.text("sessionFilter")).Placeholder(a.text(hint)).
+			FocusBind(&a.managementFocusTarget, key)
+	}
+	return strings.ToLower(strings.TrimSpace(*filter))
+}
+
+func (a *App) sessionSearchFeedback(c *ui.Context, empty bool) {
+	ui.Column(c).FillWidth().Role(ui.RoleStatus).Children(func() {
+		if empty {
+			ui.Text(c, a.text("sessionFilterEmpty")).FillWidth().TextColor(c.Theme().TextMuted)
 		}
 	})
 }

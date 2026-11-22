@@ -113,6 +113,7 @@ type App struct {
 	claudeFixtureObservation         *claudeSessionObservation
 	claudeFixtureStep                claudeFixtureStep
 	claudeSessionListDetailsOpen     bool
+	claudeSessionFilter              string
 	managementLoading                bool
 	managementCancel                 context.CancelFunc
 	managementGeneration             uint64
@@ -385,6 +386,7 @@ func (a *App) HideManagement() {
 func (a *App) closeManagement(keepWaitObservation bool) {
 	a.DismissProjectPinPreview()
 	a.confirmClearHistory = false
+	a.claudeSessionFilter = ""
 	a.managementReloginGuide = false
 	a.managementSwitchMode = switchShared
 	a.DismissClaudeParent()

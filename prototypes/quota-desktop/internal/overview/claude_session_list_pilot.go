@@ -8,9 +8,9 @@ import (
 
 // ClaudeSessionListPilot presents one supplied Claude session snapshot.
 type ClaudeSessionListPilot struct {
-	japanese bool
-	report   claudeSessionObservation
-	scroll   ui.ScrollState
+	view   App
+	report claudeSessionObservation
+	scroll ui.ScrollState
 }
 
 // NewClaudeSessionListPilot retains only the fields used by the supplied snapshot view.
@@ -24,18 +24,18 @@ func NewClaudeSessionListPilot(japanese bool, report claudemetadata.Report) *Cla
 			Kind: row.Kind, Status: row.ProcessStatus, Lifecycle: row.JobState, WaitingFor: row.WaitingFor, CWD: row.CWD,
 		})
 	}
-	return &ClaudeSessionListPilot{japanese: japanese, report: snapshot}
+	return &ClaudeSessionListPilot{view: App{Japanese: japanese}, report: snapshot}
 }
 
 func (p *ClaudeSessionListPilot) View(c *ui.Context) {
 	if !p.report.supplied {
 		return
 	}
-	a := App{Japanese: p.japanese}
+	a := &p.view
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
 	t := c.Theme()
 	lang, font := "en", ""
-	if p.japanese {
+	if a.Japanese {
 		lang = "ja"
 		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
 	}
@@ -51,4 +51,6 @@ func (p *ClaudeSessionListPilot) View(c *ui.Context) {
 func (p *ClaudeSessionListPilot) Close() {
 	p.report = claudeSessionObservation{}
 	p.scroll = ui.ScrollState{}
+	p.view.claudeSessionFilter = ""
+	p.view.managementFocusTarget = ""
 }

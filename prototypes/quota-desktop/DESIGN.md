@@ -735,7 +735,8 @@ this design does not enable transcript reads or server creation.
 
 The standalone Claude list can display an explicitly supplied metadata
 snapshot with reported locations and statuses. Label its time as import time.
-It requires its own verified launch binding before offering saved activity.
+Filter the imported rows by their reported working directory. The snapshot
+requires its own verified launch binding before offering saved activity.
 
 The target view lists sessions with their observed status and opens the saved
 activity for an explicitly selected session. The [managed-server and current-pane
@@ -762,6 +763,8 @@ in the same management window. Managed subagent rows use the reported child
 working directory name and an abbreviated thread ID. If the directory is
 unknown, use the abbreviated ID alone and keep the full ID accessible.
 The accessibility description includes the full reported working directory.
+The fictional Claude list also filters by displayed work name or session ID.
+Returning from its timeline restores the filtered list and the chosen action.
 The fictional Claude activity keeps the chosen
 row's short location and process observation above both activity tabs. The
 location and status tooltips carry the full path and the observation source.

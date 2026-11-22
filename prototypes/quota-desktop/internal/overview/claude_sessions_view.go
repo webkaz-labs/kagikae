@@ -2,6 +2,7 @@ package overview
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -93,10 +94,33 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 		if report.Truncated {
 			ui.Text(c, a.text("claudeSessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
 		}
+		hint := "claudeSessionFilterHint"
+		if report.supplied {
+			hint = "claudeSnapshotFilterHint"
+		}
+		query := a.sessionSearch(c, "claude-session-filter", &a.claudeSessionFilter, hint, len(report.Rows))
+		matched := false
 		for _, row := range report.Rows {
+			if !a.matchesClaudeSession(row, query) {
+				continue
+			}
+			matched = true
 			a.claudeSessionRowView(c, row, report, details, headingLevel+1)
 		}
+		a.sessionSearchFeedback(c.Key("claude-session-filter-feedback"), len(report.Rows) > 0 && !matched)
 	})
+}
+
+func (a *App) matchesClaudeSession(row claudeSessionDisplayRow, query string) bool {
+	return matchesSessionFilter(row.ID, &row.CWD, query) ||
+		strings.Contains(strings.ToLower(row.demoWorkName(a.Japanese)), query)
+}
+
+func (a *App) revealClaudeSession(row claudeSessionDisplayRow) {
+	if !a.matchesClaudeSession(row, strings.ToLower(strings.TrimSpace(a.claudeSessionFilter))) {
+		a.claudeSessionFilter = ""
+	}
+	a.managementFocusTarget = row.fixtureKey
 }
 
 func (row claudeSessionDisplayRow) hasStatusConflict() bool {

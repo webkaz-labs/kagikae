@@ -711,23 +711,21 @@ path before enabling the signed-in summary flow.
 [Built-in provider configuration](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/model-provider-info/src/lib.rs#L742-L773)
 · [App-server account schema](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server-protocol/src/protocol/v2/account.rs#L92-L108)
 
-An alternative is the documented [Sign in with ChatGPT registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
-and [custom Responses provider](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server).
-The loopback test in the transport preflight covers a bounded inference
-request for tested failures. This route requires app-specific authorization,
-protected credential storage and verification of model access on the selected
-registration. The custom provider can return a bundled catalog from
-`model/list`. Verify access with one explicitly initiated, successfully
-completed turn for the selected model using fictional input. Invalidate that
-result when the registration changes. Complete these checks before offering
-the connection for session data.
+Start with a connection check using the documented
+[Sign in with ChatGPT registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
+and [custom Responses provider](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
+in a dedicated Codex app-server process. The loopback preflight covers a bounded
+inference request for the tested failures. Verify the production connection
+check with fictional authorization and input before real use. Bind the granted
+plan scope, protected credential storage and model verification to the selected
+registration and account. Check the [account-scoped model catalog](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference#1-list-available-models),
+then require one explicitly initiated, successfully completed turn for the
+selected model using fictional input. Invalidate the result on registration
+change or disconnect.
 
 The [transport preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
-also compares direct Responses streaming with fictional grants. For either
-transport, use the [account-scoped model catalog](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference#1-list-available-models)
-when verifying a registration. The completed fictional turn remains the
-access check. Decide whether to adopt direct streaming before changing the
-Codex route in the summary model design.
+also compares direct Responses streaming with fictional grants. Direct
+Responses streaming remains a comparison candidate for the Codex route.
 
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command with a timeout and checks PID liveness and process start

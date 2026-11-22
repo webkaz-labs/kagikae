@@ -2239,6 +2239,14 @@ timestamp from before the named process started, a symlink and a retained
 record for an exited PID. These checks used a disposable registry and
 did not establish a saved-transcript binding.
 
+A follow-up on `fb7b51a` compared the reported working directory with macOS
+`PROC_PIDVNODEPATHINFO` before and after reading each disposable registry entry.
+Both interactive Claude Code 2.1.323 entries matched the kernel directory.
+Changing only one entry's reported directory withheld that entry while its
+Claude process was still running. The observer's control allowed registry
+reads and denied configuration-canary reads, writes and both network probes.
+Configuration-root selection still requires separate evidence.
+
 A signed Japanese fixture received the reduced snapshot through stdin.
 It displayed the work locations, observation time and idle or unknown
 states. No saved-activity action or raw UUID appeared in the accessibility

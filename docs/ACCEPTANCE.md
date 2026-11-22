@@ -1433,6 +1433,17 @@ These fields remained present with the fixture's user configuration isolated
 and tool-related feature settings disabled. The outbound payload check failed.
 The launcher is limited to loopback tests while that boundary is unresolved.
 
+A follow-up on Codex 0.171.0 set `incremental_tools`,
+`incremental_tools_legacy`, `incremental_tools_legacy_gcp`, `shell_tool`
+and `sleep_tool` to false under `features`. The loopback request still carried
+`additional_tools`, including `clock.sleep`, and generated context. A second
+variant also enabled experimental RPC fields, passed empty `environments`
+arrays at thread and turn start, and passed empty base and developer
+instructions at thread start.
+This reduced the number of developer messages. Both variants still sent the
+tool definitions and a user message in addition to the fixed probe. The same
+payload check failed for completion, HTTP 401 and the forbidden redirect.
+
 An isolated authorization fixture exercised the loopback callback and the
 post-exchange identity decision. The callback bound the issued client ID,
 exact redirect URI and PKCE verifier to one exchange. Replayed callbacks and

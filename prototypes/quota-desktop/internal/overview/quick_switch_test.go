@@ -135,6 +135,22 @@ func TestQuickSwitchExplainsPreviewDiscardedByWatch(t *testing.T) {
 	if button, ok := tt.Access(a.text("quickSwitchApply")); !ok || button.Disabled {
 		t.Fatal("a fresh matching preview did not re-enable Apply")
 	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(a.text("quickSwitchDetails")) {
+		t.Fatal("keyboard could not return to the plan details")
+	}
+	missing := snapshot
+	missing.Accounts = missing.Accounts[:1]
+	a.applyQuota(missing)
+	tt.Frame()
+	if !tt.Focused(a.text("quickSwitchBack")) {
+		t.Fatal("focus did not move to Back when the plan and its account disappeared")
+	}
+	a.applyQuota(snapshot)
+	tt.Frame()
+	if !tt.Focused(a.text("quickSwitchBack")) || !tt.HasText(a.text("switchPreview")) || len(requests) != 0 {
+		t.Fatal("restoring the account moved focus or started another preview")
+	}
 }
 
 func TestQuickSwitchRequiresPreviewForNewEnvironment(t *testing.T) {

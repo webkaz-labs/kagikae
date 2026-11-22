@@ -76,6 +76,9 @@ func (a *App) quickSwitchView(c *ui.Context) {
 			})
 			a.switchPolicyView(c, "quick-switch-restart", "switchRestart", intent, !ok || a.collectionBusy || a.mutationRunning())
 			if !ok {
+				if a.focusTarget == quickSwitchPreviewKey {
+					a.focusTarget = quickSwitchBackKey
+				}
 				ui.Text(c, a.text("switchUnavailable")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
 				a.quickSwitchReadState(c)
 				return

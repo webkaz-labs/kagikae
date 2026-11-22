@@ -674,13 +674,15 @@ func TestQuotaCollectorClaudeWeeklyResetRange(t *testing.T) {
 		name    string
 		offsets [3]time.Duration
 		horizon time.Duration
+		step    float64
 		restart bool
 		state   string
 	}{
-		{"same range across a whole second", crossSecond, 90 * time.Minute, false, constants.ForecastNumeric},
-		{"reset before the crossing", crossSecond, 80 * time.Minute, false, constants.ForecastResetFirst},
-		{"drift beyond the full range", [3]time.Duration{0, 600 * time.Millisecond, 1200 * time.Millisecond}, 90 * time.Minute, false, constants.ForecastResetContinuityUnknown},
-		{"restored points require exact deadlines", [3]time.Duration{0, 0, 600 * time.Millisecond}, 90 * time.Minute, true, constants.ForecastResetContinuityUnknown},
+		{"one second across a whole-second boundary", [3]time.Duration{-240 * time.Millisecond, 760 * time.Millisecond, 20 * time.Millisecond}, 90 * time.Minute, 10, false, constants.ForecastNumeric},
+		{"reset before the crossing", crossSecond, 80 * time.Minute, 10, false, constants.ForecastResetFirst},
+		{"rounded ETA after earliest reset", [3]time.Duration{400 * time.Millisecond, 800 * time.Millisecond, 1200 * time.Millisecond}, 21 * time.Minute, 48000 / 1260.3, false, constants.ForecastResetFirst},
+		{"drift one nanosecond beyond the full range", [3]time.Duration{0, 600 * time.Millisecond, time.Second + time.Nanosecond}, 90 * time.Minute, 10, false, constants.ForecastResetContinuityUnknown},
+		{"restored points require exact deadlines", [3]time.Duration{0, 0, 600 * time.Millisecond}, 90 * time.Minute, 10, true, constants.ForecastResetContinuityUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -691,8 +693,9 @@ func TestQuotaCollectorClaudeWeeklyResetRange(t *testing.T) {
 			hits := 0
 			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 				deadline := start.Add(tc.horizon + tc.offsets[hits])
+				used := 20 + float64(hits)*tc.step
 				hits++
-				body := fmt.Sprintf(`{"seven_day":{"utilization":%d,"resets_at":%q}}`, 10+hits*10, deadline.Format(time.RFC3339Nano))
+				body := fmt.Sprintf(`{"seven_day":{"utilization":%g,"resets_at":%q}}`, used, deadline.Format(time.RFC3339Nano))
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
 			collector := newQuotaCollector(app)

@@ -2135,9 +2135,11 @@ prevents a numeric forecast. Discontinuities discard the previous live series.
 Within one Claude weekly series, deadlines from this watch's own successful
 responses can span at most one second in total. Estimate against the earliest
 deadline in the retained points and publish the last response's original
-deadline in `resets_at`. Series containing restored points still require exact
-deadlines. Other windows require exact deadlines as well. This leaves moving
-relative Codex resets continuity-unknown.
+deadline in `resets_at`. When the earliest deadline is earlier than the last
+one, the published whole-second ETA must also fall before that earlier
+deadline. Series containing restored points still require exact deadlines.
+Other windows require exact deadlines as well. This leaves moving relative
+Codex resets continuity-unknown.
 
 The endpoint candidate requires at least three distinct response times spanning
 at least twenty minutes. It uses the nearest earlier endpoint at least twenty

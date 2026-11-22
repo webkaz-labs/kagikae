@@ -37,7 +37,7 @@ func Estimate(samples []Sample, now time.Time) Forecast {
 	return EstimateWithResetRange(samples, now, 0)
 }
 
-// ContinuousReset returns the earliest possible reset in a bounded range.
+// ContinuousReset returns the earliest reported reset in a bounded range.
 // An unknown reset matches only other unknown resets.
 func ContinuousReset(samples []Sample, reset time.Time, tolerance time.Duration) (time.Time, bool) {
 	earliest, latest := reset, reset
@@ -150,7 +150,14 @@ func EstimateWithResetRange(samples []Sample, now time.Time, tolerance time.Dura
 		f.State = constants.ForecastStale
 		return f
 	}
-	eta := int64(math.Ceil(remaining))
+	rounded := math.Ceil(remaining)
+	// Consumers age the rounded response estimate and see only the original
+	// deadline. Neither that estimate nor a cache replay can pass the earlier bound.
+	if reset.Before(w.ResetsAt) && (math.Ceil(seconds) >= reset.Sub(last.At).Seconds() || rounded >= reset.Sub(now).Seconds()) {
+		f.State = constants.ForecastResetFirst
+		return f
+	}
+	eta := int64(rounded)
 	f.State, f.SecondsToLimit = constants.ForecastNumeric, &eta
 	return f
 }

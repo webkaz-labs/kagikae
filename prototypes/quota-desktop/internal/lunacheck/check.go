@@ -63,7 +63,7 @@ func Verify(ctx context.Context, conn Connection) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	catalog, err := conn.ModelCatalog(ctx)
-	if err != nil || ctx.Err() != nil || !slices.Contains(catalog, Model{Slug: model, Visibility: "list"}) {
+	if err != nil || ctx.Err() != nil || !listsLuna(catalog) {
 		return ErrUnverified
 	}
 	thread, err := conn.OpenEphemeralThread(ctx, model)

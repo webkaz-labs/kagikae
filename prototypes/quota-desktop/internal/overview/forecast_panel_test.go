@@ -238,7 +238,7 @@ func TestOutlookShowsResetDateAndReturnsToClockAfterExpiry(t *testing.T) {
 		name, availability, reached string
 		localOnly                   bool
 	}{
-		{name: "provider response", availability: "forecastEmpty", reached: "100%"},
+		{name: "provider response", availability: "forecastNeedsCollection", reached: "100%"},
 		{name: "local record", availability: "forecastLocalNoCurrent", reached: "記録 100%", localOnly: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -482,6 +482,17 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 			name:  "fresh response with flat usage",
 			want:  "forecastEmpty",
 			setup: responseWithForecast("flat"),
+		},
+		{
+			name: "weekly period still available after short period reset",
+			want: "forecastEmpty",
+			setup: func(t *testing.T, a *App) {
+				responseWithForecast("flat")(t, a)
+				row := &a.Accounts[0]
+				row.Usage.Windows[0].ResetsAt = testNow.Add(time.Minute)
+				row.Forecasts[0].ResetsAt = row.Usage.Windows[0].ResetsAt
+				row.Usage.Windows = append(row.Usage.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 30, ResetsAt: testNow.Add(time.Hour)})
+			},
 		},
 		{
 			name:     "current response warming up",

@@ -272,20 +272,21 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 		}
 		return "forecastLocalNoCurrent"
 	}
-	hasCurrentResponse := false
+	hasCurrentWindow := false
 	for _, row := range rows {
 		if !a.currentQuotaResponse(row, now) {
 			continue
 		}
-		hasCurrentResponse = true
+		windows := currentWindows(row, now)
+		hasCurrentWindow = hasCurrentWindow || len(windows) > 0
 		old := a.readingStale(row, now)
-		for _, window := range currentWindows(row, now) {
+		for _, window := range windows {
 			if a.forecastWarmupLabel(row, window, now, old) != "" {
 				return "forecastOutlookWarmup"
 			}
 		}
 	}
-	if hasCurrentResponse {
+	if hasCurrentWindow {
 		return "forecastEmpty"
 	}
 	return "forecastNeedsCollection"

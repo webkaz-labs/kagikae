@@ -572,6 +572,12 @@ within the same terminal.
 [Herdr 0.9.5 wait identity check](https://github.com/herdrdev/herdr/blob/v0.9.5/src/api/wait.rs#L537-L550)
 This path is separate from the existing current-pane-only observer.
 
+Herdr desktop has a separate command surface. Its command inventory in
+`herdr-app` 0.1.16 lists `agent.focus` with a terminal ID and `pane.focus`
+with a pane or terminal ID. These selectors identify a view destination.
+A conditional return still needs the expected conversation at dispatch.
+[Herdr desktop command reference](https://github.com/herdrdev/herdr-app/blob/master/docs/commands.md)
+
 For a standalone macOS terminal, use the
 [process metadata preflight](ACCEPTANCE.md#macos-terminal-destination-preflight-2026-11-18)
 to test one exact tab or split in Ghostty or Terminal.app. Compare the source

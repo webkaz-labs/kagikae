@@ -23,6 +23,7 @@ type processInfo struct {
 }
 
 // Observe reads the kernel binding for the given local PID.
+// Process observations are available on macOS with cgo. Other builds report the binding as unavailable.
 func Observe(pid int) (Snapshot, bool) {
 	if pid <= 0 || pid > math.MaxInt32 {
 		return Snapshot{}, false

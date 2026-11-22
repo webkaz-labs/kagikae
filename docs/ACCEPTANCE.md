@@ -625,6 +625,14 @@ view tests exercised held Space and Enter across completion and preserved focus
 when the user moved it during Apply. Physical key delivery and VoiceOver
 speech remain open.
 
+On 2026-11-22, an ad-hoc signed AppKit fixture on `3eecb95` used the MyGo
+automation socket to preview a fictional Japanese binding, focus Apply within
+the fixture and invoke its accessibility press action. The fixture reader
+and switcher verified the preview and guarded Apply arguments. After refusal,
+the automation tree exposed the notice and reread action. Its focus field
+did not identify the reread action. The window remained inactive and non-key
+and closed normally. VoiceOver cursor movement and speech remain open.
+
 ### Native executable size and resident memory (2026-11-18)
 
 An isolated same-source build comparison used `9beb3d4`, Go 1.27.4 and MyGo

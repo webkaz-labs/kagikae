@@ -1493,6 +1493,22 @@ A standalone SQLite control could create a WAL database in its allowed
 fixture directory under the stricter policy. The cause of the initialization
 failure remains unknown.
 
+In a follow-up with the same Codex build, the profile applied the sensitive
+read deny only outside the private fixture workspace. SQLite initialization
+then completed. With Mach lookups still denied, the server could not
+synchronize managed preferences and sent no probe. Allowing both
+`com.apple.cfprefsd.agent` and `com.apple.cfprefsd.daemon` let the unmodified
+client synchronize and finish the relay trial. The agent allowance alone
+was insufficient. The successful variant denied forks and allowed only the
+Codex executable. Separate controls could read and touch a fixture canary
+and were denied both operations on an outside canary. Direct connections to
+the receiver and redirect destination were denied. The fixed request, replay
+refusal and response checks passed under that profile. The launcher reaped the
+child in every case. This establishes a viable profile for the disposable
+relay. Signed application integration and testing with an authorized
+registration remain open.
+[Codex managed preferences implementation](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/config/src/loader/macos.rs)
+
 An isolated authorization fixture exercised the loopback callback and the
 post-exchange identity decision. The callback bound the issued client ID,
 exact redirect URI and PKCE verifier to one exchange. Replayed callbacks and
@@ -2054,6 +2070,20 @@ found no configuration-tree content or file modification time changes during
 observation. The launcher reaped both clients. This verifies explicitly
 supplied scope for the fixture. Root selection for an arbitrary running
 session remains open.
+
+A separate Claude Code 2.1.327 fixture used the status line as the only callback
+in two disposable roots, with different `CLAUDE_CODE_PROJECT_DIR_NAME` values
+and the same working directory. The callback confirmed the expected
+session UUID, working directory and exact `transcript_path` including the
+overridden component. The temporary callback saved only the match booleans.
+Each client made one request to a loopback model fixture. The named transcript
+then contained an assistant record with the expected session UUID and working
+directory. With both clients suspended, the per-root CLI listing still
+returned only the matching session and process. The launcher reaped the clients.
+This establishes a binding signal for a configured status line. Acquiring
+the binding from an unconfigured live session and integrating the signal
+remain separate checks.
+[Claude statusline input](https://code.claude.com/docs/en/statusline#available-data)
 
 A separate confinement-helper controls preflight used helper SHA-256
 `cf255a440a113509ff59a0b5dddce7fd70ef8bd40288eb5f585bb6872086d98b`

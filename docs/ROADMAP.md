@@ -676,9 +676,12 @@ process-state observations in the activity preview. The
 confirms interactive list coverage and reports an empty-root write. Its
 same-directory fixture lists both interactive clients and attaches saved work
 to the single independently bound row. The registry-only direct reader
-preflight covers interactive metadata under a narrower file policy. Verify
-root selection and process matching with existing supervisors before live
-activation. Use a separately verified binding for saved activity.
+preflight covers interactive metadata under a narrower file policy. The
+session-list preflight also verifies a configured status line's transcript
+path against the specified root and the saved record, with a custom project
+component. Verify root selection and process matching with existing
+supervisors before live activation. Use a separately verified binding for
+saved activity.
 
 The separate [saved-work preflight](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
 uses a Herdr-reported session UUID to validate the bounded JSONL projection.
@@ -729,10 +732,10 @@ locked Keychain leaves the connection unavailable without prompting.
 Keep the dedicated launcher in the loopback fixture until the installed
 client's outbound payload is bounded. The transport preflight shows the
 installed client adding tool definitions and generated context to the fixed
-probe. The same preflight shows a loopback relay reconstructing the fixed
-probe and completing the installed client's turn. Verify whether the relay can
-enforce the one-request boundary, process confinement and teardown in the
-packaged app before allowing a real grant.
+probe. The same preflight verifies a loopback relay reconstructing the fixed
+probe under a disposable macOS confinement profile that preserves Codex's
+managed preferences check. Verify that profile, the one-request boundary and
+teardown in the packaged app before allowing a real grant.
 
 The [transport preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
 also compares direct Responses streaming with fictional grants. Direct

@@ -522,6 +522,11 @@ rejects a replacement between lookup and focus. Herdr 0.9.5
 target without an expected session reference. The isolated two-client trial
 observed both clients moving to the target. A return action also needs a
 verified way to choose the intended client and handle host-window activation.
+The existing wait implementation checks terminal identity, optional agent
+name and agent kind. Its identity check omits the provider session reference.
+A focus guard needs to compare that reference to cover conversation changes
+within the same terminal.
+[Herdr 0.9.5 wait identity check](https://github.com/herdrdev/herdr/blob/v0.9.5/src/api/wait.rs#L508-L521)
 This path is separate from the existing current-pane-only observer.
 
 For a standalone macOS terminal, use the

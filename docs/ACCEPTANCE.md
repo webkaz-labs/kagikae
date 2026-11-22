@@ -1371,6 +1371,17 @@ Refresh cleared the label. The window closed without taking focus in this pass.
 The fictional SQLite WAL connection stayed open during the standalone run.
 Physical keyboard and VoiceOver acceptance remain open.
 
+On 2026-11-22, a signed Japanese management fixture opened saved activity
+from a synthetic verified Herdr caller. The pinned reader's read-only
+sandbox acquired the disposable SQLite index while its WAL connection was
+open. A second rollout filename with the same caller suffix was present.
+The indexed records supplied the Apple helper's descriptors on explicit
+generation. The work name appeared in the native accessibility tree and was
+cleared on return to session detail. The window stayed inactive and closed.
+The rollout and SQLite file checksums were unchanged. An outer test sandbox
+prevented the helper from applying its own sandbox, so the successful
+fixture launched normally and retained the helper's production sandbox.
+
 An instrumented signed probe in the same slice used the existing indexed reader
 on the launching real Codex session. The initial native run timed out before it could
 invoke generation. The count-only probe returned `incomplete_coverage`, 145

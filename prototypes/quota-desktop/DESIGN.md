@@ -764,7 +764,10 @@ fields and lifetime.
 Open sessions from the overview into the Tool tab. Use the current Claude or
 Codex filter as the initial tool when available. The explicit [supplied Herdr
 observation](README.md#selected-claude-parent-pilot) appears in the Claude tab of
-the connected overview. The parent and direct-child views share the standalone
+the connected overview. When the Sessions shortcut lands on that observation,
+open its disclosure and focus the saved-activity action when available.
+Opening Sessions shows the observation without reading the transcript.
+The parent and direct-child views share the standalone
 entry's verified binding, one-child allowance and dismissal rules. Present the session list before
 tool locations. A managed Codex list with multiple observations can be filtered
 locally by reported working directory or thread ID. Keep wait priority and

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,8 +21,11 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 	a := testApp()
 	t.Cleanup(a.Close)
 	requested := make(chan []string, 1)
+	var cliReads, parentReads atomic.Int32
 	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
-		requested <- request.Args
+		if cliReads.Add(1) == 1 {
+			requested <- request.Args
+		}
 		return runner.ReadResult{Stdout: []byte(sessionsJSON)}, nil
 	})
 	if err != nil {
@@ -55,6 +59,7 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 		t.Fatal("Claude binding redirected resident management")
 	}
 	a.claudeParentBinding.read = func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData {
+		parentReads.Add(1)
 		return claudeParentData{rows: []claudeParentRecord{{operation: activity.Edit, at: testNow, result: "claudeParentResponse"}}}
 	}
 
@@ -105,15 +110,37 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 		t.Fatal("Project navigation retained saved rows or hid the CLI read control", view.Texts())
 	}
 	a.filter = "claude"
+	a.claudeParentRowOpen = false
 	a.requestSessions()
 	view.Frame()
-	openManagementTab(t, view, a, "claudeTimeline")
+	if !view.Focused(a.text("claudeTimeline")) || !view.HasText(a.text("claudeParentSource")) {
+		t.Fatal("resident Claude Sessions did not open the observation and focus Saved activity", view.Texts())
+	}
+	if a.claudeParentRead != nil || parentReads.Load() != 1 || cliReads.Load() != 1 {
+		t.Fatal("resident Claude Sessions started a read during navigation")
+	}
+	view.Key(0, ui.KeyEnter)
 	presented = false
 	deliver(view)
 	if _, ok := view.AccessByRole(ui.RoleGroup, record); ok || a.claudeParentRead != nil {
 		t.Fatal("a delayed result was delivered to a hidden window")
 	}
 	presented = true
+
+	a.Publish = nil
+	a.requestSessions()
+	view.Frame()
+	if !view.Focused(a.text("claudeParentSelect")) || !view.HasText(a.text("claudeSessionsAuth")) {
+		t.Fatal("blocked Saved activity did not focus the observation and show its source guidance", view.Texts())
+	}
+	a.Publish = func(fn func()) { published <- fn }
+	a.Manage = a.DisableClaudeParentSavedActivity
+	a.requestSessions()
+	view.Frame()
+	if !view.Focused(a.text("claudeParentSelect")) || !view.HasText(a.text("claudeParentUnavailable")) {
+		t.Fatal("disabling Saved activity during window setup did not focus the observation", view.Texts())
+	}
+	a.Manage = func() {}
 
 	selection.ProjectComponent = "OTHER_PROJECT_CANARY"
 	if !a.ConfigureClaudeParentPilot(obs, &selection) {
@@ -122,8 +149,8 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 	a.DisableClaudeParentSavedActivity()
 	a.requestSessions()
 	view.Frame()
-	openManagementTab(t, view, a, "claudeParentSelect")
-	if !view.HasText(a.text("claudeStatusBusy")) || !view.HasText(a.text("claudeParentBindingMismatch")) || view.HasText(a.text("claudeTimeline")) {
+	if !view.Focused(a.text("claudeParentSelect")) || !view.HasText(a.text("claudeStatusBusy")) ||
+		!view.HasText(a.text("claudeParentBindingMismatch")) || view.HasText(a.text("claudeTimeline")) {
 		t.Fatal("mismatched binding hid the status or offered saved activity", view.Texts())
 	}
 }

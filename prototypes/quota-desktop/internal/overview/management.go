@@ -230,6 +230,13 @@ func (a *App) requestSessions() {
 	a.setManagementSection(managementTool)
 	a.managementOrigin = "sessions-open"
 	a.managementFocusTarget = "management-tool:" + tool
+	if tool == "claude" && a.connectedClaudeParent() {
+		a.claudeParentRowOpen = true
+		a.managementFocusTarget = claudeParentRowKey
+		if a.canOpenClaudeParent(a.claudeParentBinding) {
+			a.managementFocusTarget = claudeParentOpenKey
+		}
+	}
 	a.Manage()
 }
 

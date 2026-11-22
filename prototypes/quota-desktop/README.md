@@ -1205,8 +1205,10 @@ KAE_LANG=ja /tmp/kagikae-quota-desktop --kae-binary /absolute/path/to/kae \
   --claude-parent-observation < descriptor.json
 ```
 
-The app shows the supplied observation time. It reads the exact saved activity
-only after the user opens it and clears the activity on leaving that view.
+The app shows the supplied observation time. When the Sessions shortcut lands
+on this Claude observation, it expands the row and focuses **Open saved activity**
+if the binding is available. Activating that action reads the saved activity.
+Leaving the activity view clears its records.
 
 The descriptor contains `observation` and `binding`. For saved activity,
 provide independently verified launch evidence for the selected observation.
@@ -1246,6 +1248,8 @@ Use **Back to parent saved activity** to return and clear the child view.
 macOS で `--claude-parent-pilot` を単独で指定し、標準入力から JSON を1件渡すと、提供した
 Herdr 観測1件を管理画面で開きます。メニューバー版では、上の `--claude-parent-observation` で
 同じ JSON を渡し、「セッション → Claude」を開きます。観測時刻も表示します。
+「セッション」からこの Claude の観測を開くと、行が展開されます。照合済みの保存先があれば
+「保存した作業記録を開く」にフォーカスが移り、その操作で記録を読み込みます。
 稼働状態だけを表示するには、`binding` を `null` にし、
 `observation` の `config_root` と `project_component` を省きます。行を展開すると、照合済みの保存先が
 指定されていないことを表示します。指定した情報が一致しない場合は、その旨と稼働状態を表示します。

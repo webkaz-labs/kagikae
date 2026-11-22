@@ -263,6 +263,9 @@ func (a *App) DisableClaudeParentSavedActivity() {
 	if a.claudeParentBinding != nil && a.claudeParentBinding.read != nil {
 		a.claudeParentBinding.read = nil
 		a.claudeParentBinding.unavailableReason = "claudeParentUnavailable"
+		if a.managementFocusTarget == claudeParentOpenKey {
+			a.managementFocusTarget = claudeParentRowKey
+		}
 	}
 }
 

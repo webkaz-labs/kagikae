@@ -114,13 +114,11 @@ func (a *App) projectPinOutcomeView(c *ui.Context) {
 	}
 	status.FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		ui.Text(c, a.text(label)).FillWidth().Bold().TextColor(color)
-		if operation.running || operation.outcome.State == pinApplied {
-			target := operation.target
-			ui.Row(c).Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {
-				providerMark(c, target.tool, 14)
-				ui.Text(c, target.tool+" / "+target.account+" · "+a.text("bindingMode:"+target.mode))
-			})
-		}
+		target := operation.target
+		ui.Row(c).Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {
+			providerMark(c, target.tool, 14)
+			ui.Text(c, target.tool+" / "+target.account+" · "+a.text("bindingMode:"+target.mode))
+		})
 		if operation.outcome.Warning {
 			ui.Text(c, a.text("pinPreviewWarning")).TextColor(t.Warning)
 		}

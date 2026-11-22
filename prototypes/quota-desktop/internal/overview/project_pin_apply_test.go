@@ -111,7 +111,7 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 		t.Fatalf("unchanged result was announced again: %q", got)
 	}
 	a.pinResults["/fixture/side-project"] = &projectPinOperation{
-		target:  pinPreviewTarget{directory: "/fixture/side-project"},
+		target:  pinPreviewTarget{directory: "/fixture/side-project", tool: "claude", account: "main", mode: "isolated"},
 		outcome: pinApplyOutcome{State: pinRefused},
 	}
 	a.setProject("/fixture/side-project")
@@ -125,30 +125,41 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 }
 
 func TestProjectPinAnnouncesCompletionWithoutARunningFrame(t *testing.T) {
-	a, updates := setupPinPreviewApp(t, func(_ context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
-		raw := strings.Replace(pinPreviewFixture, `"ok":true`, `"ok":true,"review_digest":"`+pinApplyFixtureDigest+`"`, 1)
-		return runner.ReadResult{Stdout: []byte(raw)}, nil
-	})
-	switcher, err := NewSwitcher("/fixture/bin/kae", func(_ context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
-		return runner.ReadResult{Stdout: []byte(pinAppliedFixture)}, nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.Switcher = switcher
-	a.selectPinAccount("claude / side")
-	a.readPinPreview()
-	receiveUpdate(t, updates)()
-	tt := ui.NewTester(a.ManagementView, 560, 850)
-	tt.UseScreenReader()
-	if !a.applyProjectPin() {
-		t.Fatal("reviewed apply was refused")
-	}
-	receiveUpdate(t, updates)()
-	tt.Frame()
-	want := a.text("pinApplied") + " claude / side · " + a.text("bindingMode:isolated")
-	if got := tt.Announcements(); !slices.Equal(got, []string{want}) {
-		t.Fatalf("announced %q, want one completion without a running frame: %q", got, want)
+	for _, tc := range []struct {
+		label  string
+		result runner.ReadResult
+	}{
+		{"pinApplied", runner.ReadResult{Stdout: []byte(pinAppliedFixture)}},
+		{"pinRefused", runner.ReadResult{ExitCode: 10, Stdout: []byte(pinRefusedFixture)}},
+		{"pinIndeterminate", runner.ReadResult{ExitCode: -1}},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			a, updates := setupPinPreviewApp(t, func(_ context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+				raw := strings.Replace(pinPreviewFixture, `"ok":true`, `"ok":true,"review_digest":"`+pinApplyFixtureDigest+`"`, 1)
+				return runner.ReadResult{Stdout: []byte(raw)}, nil
+			})
+			switcher, err := NewSwitcher("/fixture/bin/kae", func(_ context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+				return tc.result, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.Switcher = switcher
+			a.selectPinAccount("claude / side")
+			a.readPinPreview()
+			receiveUpdate(t, updates)()
+			tt := ui.NewTester(a.ManagementView, 560, 850)
+			tt.UseScreenReader()
+			if !a.applyProjectPin() {
+				t.Fatal("reviewed apply did not start")
+			}
+			receiveUpdate(t, updates)()
+			tt.Frame()
+			want := a.text(tc.label) + " claude / side · " + a.text("bindingMode:isolated")
+			if got := tt.Announcements(); !slices.Equal(got, []string{want}) {
+				t.Fatalf("announced %q, want one completion without a running frame: %q", got, want)
+			}
+		})
 	}
 }
 

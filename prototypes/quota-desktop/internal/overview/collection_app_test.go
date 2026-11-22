@@ -1079,7 +1079,10 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 	const width = 360
 	view := ui.NewTester(a.View, width, 340)
 	for _, tc := range []struct{ state, compact string }{
-		{"insufficient_history", "7d 観測中"}, {"flat", "7d 横ばい"}, {"unstable", "7d 変動大"},
+		{"insufficient_history", "7d 観測中"},
+		{"flat", "7d 横ばい"},
+		{"unstable", "7d 変動大"},
+		{"reset_continuity_unknown", "7d 周期未確認"},
 	} {
 		row.Forecasts[1].State = tc.state
 		view.Frame()

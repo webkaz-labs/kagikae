@@ -587,6 +587,12 @@ points. The Codex weekly window was reached. The normalized Claude reading
 had a weekly reset and an unknown five-hour reset. Numeric forecasting and
 recovery from an expired Codex capture remain separate acceptance checks.
 
+The next scheduled provider sample, after the watch was reopened, carried the
+same account-generation markers. Its recorded Claude weekly reset differed
+from the previous one by 270,418,000 ns within the same wall-clock second.
+Its usage was unchanged. The estimator requires an exact deadline, so this
+pair cannot supply continuous weekly history.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

@@ -886,8 +886,15 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 							}
 						} else {
 							tt.Scroll(float32(width)/2, 250, 0, 500)
-							if err := tt.Click(a.text("quickSwitchDetails")); err != nil {
+							details := a.text("quickSwitchDetails")
+							if control, ok := tt.AccessByRole(ui.RoleDisclosure, details); !ok || !control.Focusable || control.Expanded {
+								t.Fatal("plan details did not expose a closed, focusable disclosure")
+							}
+							if err := tt.Click(details); err != nil {
 								t.Fatal(err)
+							}
+							if control, ok := tt.AccessByRole(ui.RoleDisclosure, details); !ok || !control.Expanded {
+								t.Fatal("plan details did not expose its expanded state")
 							}
 							if !tt.HasText(a.text("switchAdvisory")) || !tt.HasText(a.text("switchAction:file")+": "+a.switchPlan.Actions[0].Target) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) {
 								t.Fatal("full plan/resident evidence is not reachable")

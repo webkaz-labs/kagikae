@@ -99,7 +99,10 @@ func (a *App) quickSwitchView(c *ui.Context) {
 			}
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			a.switchResidentView(c, plan, false)
-			disclosure := ui.ButtonBase(c.Key(previewKey)).Label(a.text("quickSwitchDetails")).AccessSelected(a.quickSwitchDetails).Expanded(a.quickSwitchDetails).Justify(ui.Start).FillWidth().Padding(t.Space(1.5), t.Space(1)).Radius(t.Radius).TextColor(t.TextMuted).OnClick(func() { a.quickSwitchDetails = !a.quickSwitchDetails })
+			disclosure := ui.ButtonBase(c.Key(previewKey)).Role(ui.RoleDisclosure).
+				Label(a.text("quickSwitchDetails")).Expanded(a.quickSwitchDetails).
+				Justify(ui.Start).FillWidth().Padding(t.Space(1.5), t.Space(1)).Radius(t.Radius).
+				TextColor(t.TextMuted).OnClick(func() { a.quickSwitchDetails = !a.quickSwitchDetails })
 			if disclosure.Hovered() {
 				disclosure.Background(t.SurfaceHover)
 			}

@@ -16,6 +16,75 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
+func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
+	a := testApp()
+	prefs := CollectionPreferences{filepath.Join(t.TempDir(), "collection.json")}
+	if err := prefs.Save(false); err != nil {
+		t.Fatal(err)
+	}
+	queue := make(chan func(), 8)
+	a.Publish = func(fn func()) { queue <- fn }
+	started := make(chan string, 2)
+	start := func(name string) runner.WatchStart {
+		return func(string) (runner.WatchProcess, error) {
+			started <- name
+			return newFakeWatch(), nil
+		}
+	}
+	collector, err := NewCollector("/tmp/kae", start("saved"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("source choice invoked an unrelated read")
+		return runner.ReadResult{}, errRead
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	collector.startCodexLiveFile = start("live")
+	if err := a.ConfigureCollection(collector, prefs); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+	a.setManagementSection(managementApp)
+	tt := ui.NewTester(a.ManagementView, 480, 560)
+	label := a.text("collectionCodexLiveFile")
+	waitForSettings := func() {
+		for a.collectionBusy {
+			receiveUpdate(t, queue)()
+		}
+		tt.Frame()
+	}
+	for _, trial := range []bool{true, false} {
+		if node, ok := tt.AccessByRole(ui.RoleCheckBox, label); !ok || node.Disabled || node.Checked == trial {
+			t.Fatal("unexpected stopped control state", node)
+		}
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		persisted, err := prefs.Load()
+		if len(started) != 0 || err != nil || persisted {
+			t.Fatal("the choice alone started or persisted collection", err)
+		}
+		if err := tt.Click(a.text("collectionStart")); err != nil {
+			t.Fatal(err)
+		}
+		waitForSettings()
+		select {
+		case got := <-started:
+			if (got == "live") != trial {
+				t.Fatalf("started %s, wanted live=%t", got, trial)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("resume did not start a watch")
+		}
+		if node, ok := tt.AccessByRole(ui.RoleCheckBox, label); !ok || !node.Disabled || node.Checked != trial {
+			t.Fatal("source remained editable during collection or lost its state", node)
+		}
+		if err := tt.Click(a.text("collectionStop")); err != nil {
+			t.Fatal(err)
+		}
+		waitForSettings()
+	}
+}
+
 func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing.T) {
 	a := testApp()
 	a.Japanese = true

@@ -291,6 +291,9 @@ type Collector struct {
 	process         runner.WatchProcess
 	generation      uint64
 	enabled, closed bool
+
+	startCodexLiveFile runner.WatchStart
+	codexLiveFile      bool
 }
 type CollectionEvent struct {
 	Generation           uint64
@@ -315,14 +318,28 @@ func NewLocalCollector(binary string, start runner.WatchStart, read runner.ReadR
 	return c, nil
 }
 
-func NewCodexLiveFileCollector(binary string, handoff *runner.QuotaHandoff, read runner.ReadRun) (*Collector, error) {
-	c, err := NewCollector(binary, handoff.StartCodexLiveFileOverviewWatch, read)
+func NewConnectedCollector(binary string, handoff *runner.QuotaHandoff, read runner.ReadRun, codexLiveFile bool) (*Collector, error) {
+	c, err := NewCollector(binary, handoff.StartOverviewWatch, read)
 	if err != nil {
 		return nil, err
 	}
-	// Retrying with the legacy argv would drop the requested trial.
-	c.legacyFallback = false
+	c.startCodexLiveFile = handoff.StartCodexLiveFileOverviewWatch
+	c.codexLiveFile = codexLiveFile
 	return c, nil
+}
+
+func (c *Collector) codexLiveFileChoice() (supported, selected bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.startCodexLiveFile != nil, c.codexLiveFile
+}
+
+func (c *Collector) selectCodexLiveFile(selected bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.startCodexLiveFile != nil && !c.enabled && !c.closed {
+		c.codexLiveFile = selected
+	}
 }
 
 func (s quotaSnapshot) validLocalOnly() bool {
@@ -406,7 +423,11 @@ func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 		c.mu.Unlock()
 		return
 	}
-	p, err := c.start(c.binary)
+	start, legacyFallback := c.start, c.legacyFallback
+	if c.codexLiveFile {
+		start, legacyFallback = c.startCodexLiveFile, false
+	}
+	p, err := start(c.binary)
 	if err != nil {
 		c.mu.Unlock()
 		go emit(CollectionEvent{Generation: generation, Unavailable: true})
@@ -414,12 +435,12 @@ func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 	}
 	c.process = p
 	c.mu.Unlock()
-	go c.consume(generation, p, emit)
+	go c.consume(generation, p, legacyFallback, emit)
 }
 
-func (c *Collector) consume(generation uint64, p runner.WatchProcess, emit func(CollectionEvent)) {
+func (c *Collector) consume(generation uint64, p runner.WatchProcess, legacyFallback bool, emit func(CollectionEvent)) {
 	_, canRetryLegacy := p.(runner.RefreshableWatch)
-	canRetryLegacy = canRetryLegacy && c.legacyFallback
+	canRetryLegacy = canRetryLegacy && legacyFallback
 	for {
 		invalid := false
 		for raw := range p.Lines() {

@@ -184,14 +184,8 @@ esac
 				t.Error("collector started an unrelated command")
 				return runner.ReadResult{}, errRead
 			}
-			var collector *Collector
-			var err error
 			handoff := (*runner.QuotaHandoff)(nil)
-			if tc.trial {
-				collector, err = NewCodexLiveFileCollector(binary, handoff, read)
-			} else {
-				collector, err = NewCollector(binary, handoff.StartOverviewWatch, read)
-			}
+			collector, err := NewConnectedCollector(binary, handoff, read, tc.trial)
 			if err != nil {
 				t.Fatal(err)
 			}

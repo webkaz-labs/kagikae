@@ -85,6 +85,20 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	if enabled {
 		action = "collectionStop"
 	}
+	if supported, selected := a.Collector.codexLiveFileChoice(); supported {
+		changeDisabled := busy || a.collectionEnabled
+		hint := a.text("collectionCodexLiveFileHelp")
+		if changeDisabled {
+			hint += " " + a.text("collectionCodexLiveFileStopFirst")
+		}
+		ui.Checkbox(c.Key("settings-codex-live-file"), &selected, a.text("collectionCodexLiveFile")).
+			Disabled(changeDisabled).Description(hint).Tooltip(hint).
+			FocusBind(&a.managementFocusTarget, "settings-codex-live-file").OnChange(func() {
+			if !a.closed && !a.collectionEnabled && !a.collectionBusy && !a.mutationRunning() {
+				a.Collector.selectCodexLiveFile(selected)
+			}
+		})
+	}
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 		actionButton(c.Key("settings-collection"), "activity", a.text(action), true).Disabled(busy).OnClick(func() { a.SetCollectionEnabled(!enabled) })
 		if !localOnly {

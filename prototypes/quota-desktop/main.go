@@ -223,13 +223,10 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		}
 		a.Switcher, _ = overview.NewSwitcher(*binary, handoff.SwitchCommand)
 		var collector *overview.Collector
-		switch {
-		case *localQuota:
+		if *localQuota {
 			collector, err = overview.NewLocalCollector(*binary, handoff.StartLocalOverviewWatch, runner.ReadCommand)
-		case *codexLiveFile:
-			collector, err = overview.NewCodexLiveFileCollector(*binary, handoff, runner.ReadCommand)
-		default:
-			collector, err = overview.NewCollector(*binary, handoff.StartOverviewWatch, runner.ReadCommand)
+		} else {
+			collector, err = overview.NewConnectedCollector(*binary, handoff, runner.ReadCommand, *codexLiveFile)
 		}
 		if err != nil {
 			return 2

@@ -209,7 +209,9 @@ Settings explains estimate availability. History deletion is available in the
 default mode.
 
 Add `--quota-codex-live-file` with `--kae-binary` to opt this launch into the
-existing CLI trial. A scheduled request can use the selected managed Codex
+existing CLI trial. You can also select **Use current Codex login (trial)** in
+App Settings after stopping collection, then resume collection. The choice
+applies to this launch. A scheduled request can use the selected managed Codex
 isolated file login after the saved access token expires, when the user and
 workspace match. The CLI applies the existing usage endpoint and cadence.
 `--quota-local-only` and `--quota-codex-live-file` are mutually exclusive.
@@ -606,6 +608,8 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 一覧にモード名を表示します。上限の目安が出る条件はアプリ設定で確認できます。履歴を削除する操作は通常モードで使えます。
 
 `--kae-binary` と `--quota-codex-live-file` を指定すると、この起動で CLI の試行を使います。
+アプリ設定では計測を停止して「現在の Codex 認証を使う（試行）」を選び、計測を再開できます。
+選択は今回の起動中のみ有効です。
 保存済みアクセストークンが期限切れで、選択中の管理対象の独立ファイル型認証と
 ユーザー・ワークスペースが一致したとき、定期取得で現在の認証を使えます。取得先と間隔は
 既存の CLI に従います。`--quota-local-only` とは併用できません。標準入力から再取得すると、

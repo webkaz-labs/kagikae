@@ -328,6 +328,12 @@ snapshot and stdin protocol. Replayed usage keeps its original timestamp and
 an empty forecast array when supplied by the CLI. A usage error before the
 first output leaves collection unavailable and the saved overview available.
 The default watch compatibility retry applies to default launches.
+App Settings also offers the same trial above Start or Resume in the automatic
+collection controls. Its checkbox is editable after collection stops, and its
+help explains the scope and how to change it while collecting. The selection
+belongs to this app launch. Picking it changes the next watch's startup options
+without starting a watch or writing preferences. Capture the selected command
+and fallback rule once per watch start. Local-only collection has no trial control.
 
 The default startup receives the CLI's saved-reading baseline, then complete scheduled snapshots.
 Local-only startup receives the complete local/cache projection. If the normal

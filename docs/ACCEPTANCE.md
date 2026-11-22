@@ -1643,8 +1643,19 @@ run with additional feature flags still sent both tool namespaces and
 reported error items before the turn while completing the fictional prompt.
 With `--json` omitted, the Go adapter read the schema-conforming final label
 from standard output and the provider received one request. The request
-still sent both namespaces. The CLI candidate has yet to pass the complete
-outbound check.
+still advertised two tool definitions. The CLI candidate has yet to pass
+the complete outbound check.
+
+On 2026-11-23, the installed client's isolated app-server reported the
+tested code-mode, multi-agent and incremental-tools config values as false.
+The bundled Luna catalog separately specifies its tool mode and multi-agent
+version. In an isolated CLI test against the fictional provider,
+`agents.enabled=false` removed the `collaboration` namespace. The
+`functions` namespace remained. Switching the temporary model catalog
+to direct mode with Responses Lite off moved the observed definitions to
+the request's top-level tools list. Both CLI variants returned a valid
+final label. Neither satisfied the outbound tool check.
+[Bundled Luna metadata](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/models-manager/models.json#L1839-L1859)
 
 ### Native activity preview and current-session preflight
 

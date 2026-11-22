@@ -28,6 +28,87 @@ func quotaLiveLogin(user, bearerUser, workspace string, expiry time.Time) (data 
 	return fmt.Appendf(nil, `{"auth_mode":"chatgpt","tokens":{"id_token":%q,"access_token":%q,"account_id":%q}}`, claims(user), token, workspace), token
 }
 
+func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
+	const owner, workspace = "fixture-person", "fixture-workspace"
+	for _, tc := range []struct {
+		name     string
+		liveFile bool
+		earlier  bool
+	}{
+		{name: "baseline without live file"},
+		{name: "baseline with live file", liveFile: true},
+		{name: "earlier account with live file", liveFile: true, earlier: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newQuotaSourceFixture(t)
+			app := f.app
+			start := app.Now().UTC().Truncate(time.Second)
+			clock := start
+			app.Now = func() time.Time { return clock }
+			quotaTestAccount(t, app, f.key.tool, f.key.account, "")
+			if tc.earlier {
+				quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+			}
+			backend, err := app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved, _ := quotaLiveLogin(owner, owner, workspace, start.Add(time.Second))
+			if err := backend.Set(t.Context(), account.SecretRef(f.key.tool, f.key.account, "auth"), saved); err != nil {
+				t.Fatal(err)
+			}
+			live, token := quotaLiveLogin(owner, owner, workspace, start.Add(time.Hour))
+			writeFile(t, f.auth, string(live))
+			watchLock, err := app.acquireNamedLock("quota-history", quotaBusy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer watchLock.Release()
+			collector := newQuotaCollector(app)
+			if tc.liveFile {
+				collector.readLiveQuota = app.readQuotaLiveCodexFile
+			}
+			requests := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if tc.earlier && req.URL.Host == "api.anthropic.com" {
+					clock = start.Add(time.Second)
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolClaude, 35, start.Add(time.Hour), false)))}, nil
+				}
+				requests++
+				status := http.StatusOK
+				if !tc.liveFile || req.Header.Get("Authorization") != "Bearer "+token || req.Header.Get("ChatGPT-Account-Id") != workspace {
+					t.Error("expired captured credential reached the transport")
+					status = http.StatusUnauthorized
+				}
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(quotaResponse(f.key.tool, 35, start.Add(time.Hour), false)))}, nil
+			})}
+			var baseline func(quotaSnapshot) error
+			if !tc.earlier {
+				baseline = func(initial quotaSnapshot) error {
+					if len(initial.Accounts) != 1 || initial.Accounts[0].State != constants.QuotaPending {
+						t.Fatal("the initial baseline did not see the still-valid capture")
+					}
+					clock = start.Add(time.Second)
+					return nil
+				}
+			}
+			report, _, err := collector.tickWithUsage(t.Context(), true, baseline)
+			wantState, wantRequests := constants.QuotaUnavailable, 0
+			if tc.liveFile {
+				wantState, wantRequests = constants.QuotaSampled, 1
+			}
+			index := 0
+			if tc.earlier {
+				index = 1
+			}
+			if err != nil || len(report.Accounts) != index+1 || report.Accounts[index].Tool != constants.ToolCodex ||
+				report.Accounts[index].State != wantState || report.Accounts[index].RequestAuthentication != "" || requests != wantRequests {
+				t.Fatalf("dispatch did not respect expiry boundary: accounts=%+v requests=%d err=%v", report.Accounts, requests, err)
+			}
+		})
+	}
+}
+
 func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	const outsideTrial = "account outside Codex isolated selection"
 	const unverifiable = "Codex file login could not be verified"

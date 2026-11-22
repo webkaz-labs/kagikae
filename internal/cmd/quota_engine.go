@@ -168,8 +168,8 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			}
 		}
 	}
-	requests := make([]quotaProbe, len(captured))
-	for i, acc := range captured {
+	baselineDue := includeLocalUsage && initial && publishBaseline != nil
+	for _, acc := range captured {
 		if err := ctx.Err(); err != nil {
 			return report, nil, err
 		}
@@ -177,16 +177,16 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		row := newQuotaAccount(acc, st, report.SelectionState)
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
-		if backendErr == nil {
-			requests[i] = c.prepareQuotaProbe(ctx, be, acc, st, now)
-		}
-		if quotaProbeScope(requests[i].saved, acc.Tool) != (quotaRequestScope{}) {
-			row.State = constants.QuotaPending
+		if baselineDue && backendErr == nil {
+			probe := c.prepareQuotaProbe(ctx, be, acc, st, now)
+			if quotaProbeScope(probe.saved, acc.Tool) != (quotaRequestScope{}) {
+				row.State = constants.QuotaPending
+			}
 		}
 		row.Usage = fallback[key].report()
 		report.Accounts = append(report.Accounts, row)
 	}
-	if includeLocalUsage && initial && publishBaseline != nil {
+	if baselineDue {
 		baseline := report
 		baseline.Accounts = append([]quotaAccount{}, report.Accounts...)
 		baseline.Phase = constants.QuotaPhaseBaseline
@@ -210,7 +210,13 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		present[key] = true
 		row := report.Accounts[i]
 		row.State = constants.QuotaUnavailable
-		probe := requests[i]
+		// The baseline and earlier requests can outlast this capture's expiry.
+		probeStart := c.app.Now()
+		probeAt := probeStart.UTC()
+		var probe quotaProbe
+		if backendErr == nil {
+			probe = c.prepareQuotaProbe(ctx, be, acc, st, probeAt)
+		}
 		req := probe.saved
 		scope := quotaProbeScope(req, acc.Tool)
 		live := scope == (quotaRequestScope{}) && probe.readLive != nil
@@ -224,8 +230,6 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		series := c.series[key]
 		generation := accountGeneration(acc.CapturedAt)
 		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
-		probeStart := c.app.Now()
-		probeAt := probeStart.UTC()
 		var view usageView
 		if cached && entry.Origin == constants.UsageOriginRemote {
 			view = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, probeAt), Delivery: constants.UsageDeliveryCacheReplay}

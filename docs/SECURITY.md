@@ -315,8 +315,10 @@ Reports carry the original sample timestamps and the current projection time.
 
 The request keeps the existing HTTPS host allowlist (`api.anthropic.com` and
 `chatgpt.com`), two-second client timeout, 1 MiB response read cap and no redirects.
-The ordinary watch requires an unexpired captured access token. It does not
-refresh a token or change a credential. Tokens stay in the Authorization header,
+The ordinary watch requires a captured access token that is still unexpired
+when it prepares that account's scheduled request. A request-free baseline may
+precede that check. The watch does not refresh a token or change a credential.
+Tokens stay in the Authorization header,
 with Codex's existing account header used for that request. Network errors and
 response bodies are not echoed into watch errors.
 

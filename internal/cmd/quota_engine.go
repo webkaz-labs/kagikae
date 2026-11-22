@@ -564,7 +564,7 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 			live[quotaWindowKey{w.ID, w.Minutes}] = w
 		}
 	}
-	if len(live) == 0 || quotaProjectionContradicts(live, view.Windows, view.ObservedAt, prior.responseAt) ||
+	if len(live) == 0 || quotaProjectionContradicts(live, usagelimit.Fresh(view.Windows, now), view.ObservedAt, prior.responseAt) ||
 		(entry.Origin == constants.UsageOriginRemote && quotaProjectionContradicts(live, usagelimit.Fresh(entry.Windows, now), entry.ObservedAt, prior.responseAt)) {
 		return false
 	}

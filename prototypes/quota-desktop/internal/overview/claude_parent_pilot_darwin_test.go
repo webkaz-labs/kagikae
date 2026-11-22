@@ -26,8 +26,11 @@ func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
 	first, second, failed, separate, incomplete := response(0), response(time.Second), response(2*time.Second), response(3*time.Second), response(4*time.Second)
 	failed.Result = &activity.Result{ToolError: true}
 	incomplete.Phase = activity.Started
+	afterGap := response(3500 * time.Millisecond)
+	searchFirst, searchLast := response(5*time.Second), response(5500*time.Millisecond)
+	searchFirst.Operation, searchLast.Operation = activity.Search, activity.Search
 	rows := reduceClaudeSavedRecords(activity.Batch{
-		Events: []activity.Event{first, second, failed, {Kind: activity.Gap}, separate, incomplete},
+		Events: []activity.Event{first, second, failed, separate, {Kind: activity.Gap}, afterGap, incomplete, searchFirst, searchLast},
 	})
 	a.claudeParentBinding.read = func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData {
 		return claudeParentData{rows: rows}
@@ -52,7 +55,7 @@ func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleGroup, recordLabel(first, "Response recorded")); ok {
 		t.Fatal("collapsed group exposed its individual record")
 	}
-	for _, label := range []string{recordLabel(failed, "Tool error recorded"), recordLabel(separate, "Response recorded"), recordLabel(incomplete, "No recorded outcome")} {
+	for _, label := range []string{recordLabel(failed, "Tool error recorded"), recordLabel(separate, "Response recorded"), recordLabel(afterGap, "Response recorded"), recordLabel(incomplete, "No recorded outcome")} {
 		if _, ok := view.AccessByRole(ui.RoleGroup, label); !ok {
 			t.Fatalf("standalone record missing: %q", label)
 		}
@@ -69,6 +72,21 @@ func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
 			t.Fatal("expanded group lost a record or its exact time")
 		}
 	}
+	searchGroup := "Searches ×2 · " + claudeSavedClock(*searchFirst.OccurredAt, at)
+	view.Key(0, ui.KeyTab)
+	if !view.Focused(searchGroup) {
+		t.Fatal("keyboard could not proceed to the next group")
+	}
+	view.Key(0, ui.KeyEnter)
+	firstDisclosure, firstFound := view.AccessByRole(ui.RoleDisclosure, group)
+	searchDisclosure, secondFound := view.AccessByRole(ui.RoleDisclosure, searchGroup)
+	if !firstFound || !secondFound || !firstDisclosure.Expanded || !searchDisclosure.Expanded || !view.Focused(searchGroup) {
+		t.Fatal("opening a later group unexpectedly collapsed an earlier group or moved focus")
+	}
+	if !strings.Contains(searchDisclosure.Description, searchLast.OccurredAt.Format(time.RFC3339Nano)) {
+		t.Fatal("same-second summary lost the exact time of its last record")
+	}
+	view.Key(ui.Shift, ui.KeyTab)
 	view.Key(0, ui.KeyEnter)
 	if _, ok := view.AccessByRole(ui.RoleGroup, recordLabel(first, "Response recorded")); ok || !view.Focused(group) {
 		t.Fatal("keyboard collapse did not preserve group focus")

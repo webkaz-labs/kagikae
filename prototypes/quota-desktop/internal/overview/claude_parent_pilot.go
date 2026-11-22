@@ -56,7 +56,7 @@ type claudeParentRead struct {
 	loading           bool
 	rows              []claudeParentRecord
 	scroll            ui.ScrollState
-	expandedGroup     int
+	expandedGroups    map[int]bool
 	children          *claudeChildLinks
 	childSection      bool
 	childProofLimited bool
@@ -66,16 +66,16 @@ type claudeParentRead struct {
 }
 
 type claudeChildRead struct {
-	mu            sync.Mutex
-	cancel        context.CancelFunc
-	done          chan struct{}
-	number        int
-	delegatedAt   time.Time
-	pending       claudeChildData
-	loading       bool
-	data          claudeChildData
-	scroll        ui.ScrollState
-	expandedGroup int
+	mu             sync.Mutex
+	cancel         context.CancelFunc
+	done           chan struct{}
+	number         int
+	delegatedAt    time.Time
+	pending        claudeChildData
+	loading        bool
+	data           claudeChildData
+	scroll         ui.ScrollState
+	expandedGroups map[int]bool
 }
 
 // ConfigureClaudeParentPresentation binds saved-activity actions to the management window.
@@ -319,7 +319,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 	back := func() { a.DismissClaudeParent() }
 	backKey, backLabel, title := "claude-parent-close", a.text("claudeParentBack"), a.text("claudeParentSaved")
 	loading, rows, scroll := run.loading, run.rows, &run.scroll
-	expanded := &run.expandedGroup
+	expanded := &run.expandedGroups
 	child := run.child
 	if child != nil {
 		back = func() {
@@ -329,7 +329,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		backKey, backLabel = claudeDirectChildBackKey, a.text("claudeDirectChildBack")
 		title = fmt.Sprintf(a.text("claudeDirectChildSaved"), child.number)
 		loading, rows, scroll = child.loading, child.data.rows, &child.scroll
-		expanded = &child.expandedGroup
+		expanded = &child.expandedGroups
 	}
 	t := c.Theme()
 	ui.Column(c).Fill().Padding(t.Space(2), t.Space(3)).Gap(t.Space(2)).Children(func() {
@@ -381,7 +381,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 						if end == i+1 {
 							a.claudeSavedRecordView(c, rows[i], observation.observedAt)
 						} else {
-							a.claudeSavedGroupView(c, rows[i:end], observation.observedAt, i+1, expanded)
+							a.claudeSavedGroupView(c, rows[i:end], observation.observedAt, i, expanded)
 						}
 						i = end
 					}
@@ -418,23 +418,27 @@ func claudeSavedClock(at, observed time.Time) string {
 	return at.Format("15:04:05")
 }
 
-func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, observedAt time.Time, index int, expanded *int) {
+func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, observedAt time.Time, index int, expanded *map[int]bool) {
 	t := c.Theme()
 	title := fmt.Sprintf(a.text("claudeParentGroup:"+string(rows[0].operation)), len(rows))
 	first, last := rows[0].at, rows[len(rows)-1].at
 	span := claudeSavedClock(first, observedAt)
+	if end := claudeSavedClock(last, observedAt); end != span {
+		span += " – " + end
+	}
+	exact := a.text("claudeParentRecorded") + " " + first.Format(time.RFC3339Nano)
 	if !first.Equal(last) {
-		span += " – " + claudeSavedClock(last, observedAt)
+		exact += " – " + last.Format(time.RFC3339Nano)
 	}
 	key := c.Key("claude-saved-group-" + strconv.Itoa(index))
-	open := *expanded == index
+	open := (*expanded)[index]
 	ui.ButtonBase(key).Role(ui.RoleDisclosure).Label(title + " · " + span).Expanded(open).
-		Description(a.text("claudeParentResponse")).FillWidth().Padding(t.Space(1)).
+		Description(a.text("claudeParentResponse") + " · " + exact).Tooltip(exact).FillWidth().Padding(t.Space(1)).
 		Radius(t.Radius).Background(t.SurfaceHover).Justify(ui.Start).OnClick(func() {
-		*expanded = index
-		if open {
-			*expanded = 0
+		if *expanded == nil {
+			*expanded = make(map[int]bool)
 		}
+		(*expanded)[index] = !(*expanded)[index]
 	}).Children(func() {
 		angle := float32(180)
 		if open {

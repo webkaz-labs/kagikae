@@ -210,8 +210,10 @@ func (a *App) quotaStopped() bool {
 
 const forecastFreshness = 15 * time.Minute
 
-func (a *App) currentForecastSample(row Account, now time.Time) bool {
-	if !a.live || a.loading || a.failed || a.collectionState != "collecting" || row.QuotaState != "sampled" || row.Usage == nil || row.Usage.Observation == nil {
+func (a *App) currentQuotaResponse(row Account, now time.Time) bool {
+	if !a.live || a.loading || a.failed || a.collectionState != "collecting" ||
+		(row.QuotaState != "sampled" && row.QuotaState != "credential_changed") ||
+		row.RequestAuthentication != "" || row.Usage == nil || row.Usage.Observation == nil {
 		return false
 	}
 	o := row.Usage.Observation
@@ -262,7 +264,7 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 // remainingForecast only ages the CLI's conditional ETA; it never derives pace
 // from readings or turns an elapsed estimate into a current 100% observation.
 func (a *App) remainingForecast(row Account, w Window, now time.Time) time.Duration {
-	if w.Used >= 100 || !a.currentForecastSample(row, now) {
+	if w.Used >= 100 || row.QuotaState != "sampled" || !a.currentQuotaResponse(row, now) {
 		return 0
 	}
 	f := windowForecast(row, w)
@@ -287,7 +289,7 @@ func windowForecast(row Account, w Window) Forecast {
 }
 
 func (a *App) forecastWarmupLabel(row Account, w Window, now time.Time, old bool) string {
-	if old || w.Used >= 100 || a.localQuotaOnly() || !a.currentForecastSample(row, now) {
+	if old || w.Used >= 100 || a.localQuotaOnly() || !a.currentQuotaResponse(row, now) {
 		return ""
 	}
 	f := windowForecast(row, w)

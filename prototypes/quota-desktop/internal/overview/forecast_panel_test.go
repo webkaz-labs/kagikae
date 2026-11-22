@@ -67,6 +67,39 @@ func TestLimitEventsFollowScopedWindows(t *testing.T) {
 	}
 }
 
+func TestLimitEventsAfterCredentialChangeRequireNewResponse(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := &snapshot.Accounts[0]
+	row.Tool, row.State = "codex", "credential_changed"
+	row.Usage.Windows[0].Used = 100
+	row.Usage.Windows = append(row.Usage.Windows, Window{
+		ID: "seven_day", Minutes: 10080, Used: 40, ResetsAt: snapshot.ObservedAt.Add(24 * time.Hour),
+	})
+	// Even a carried numeric estimate may not cross a credential change.
+	row.Forecasts[0].ID, row.Forecasts[0].Minutes = "seven_day", 10080
+	row.Forecasts[0].ResetsAt = row.Usage.Windows[1].ResetsAt
+	a := testApp()
+	a.collectionState = "collecting"
+	a.applyQuota(snapshot)
+	now := snapshot.ObservedAt
+	events := a.limitEvents(now)
+	if len(events) != 1 || events[0].account != "codex/main" || events[0].window.ID != "five_hour" || events[0].eta != 0 {
+		t.Fatalf("want only the newly observed 5-hour limit, got %+v", events)
+	}
+	if got := a.numericForecast(a.Accounts[0], row.Usage.Windows[1], now); got != "" {
+		t.Fatalf("credential change carried an earlier estimate: %q", got)
+	}
+
+	row.Usage.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
+	a.applyQuota(snapshot)
+	if got := a.limitEvents(now); len(got) != 0 {
+		t.Fatalf("cache replay exposed a current limit: %+v", got)
+	}
+}
+
 func TestLocalLimitEventsRequireFreshEvidenceAndKnownReset(t *testing.T) {
 	now := testNow
 	for _, tc := range []struct {

@@ -44,7 +44,7 @@ func (a *App) limitEvents(now time.Time) []limitEvent {
 	var events []limitEvent
 	localOnly := a.localQuotaOnly()
 	for _, row := range a.visibleAccounts() {
-		eligible := a.currentForecastSample(row, now)
+		eligible := a.currentQuotaResponse(row, now)
 		if localOnly {
 			eligible = a.live && row.Usage.hasLocalQuotaProvenance()
 		}
@@ -258,7 +258,7 @@ func (a *App) forecastEmptyState(now time.Time) string {
 		return "forecastLocalNoCurrent"
 	}
 	for _, row := range rows {
-		if a.currentForecastSample(row, now) {
+		if a.currentQuotaResponse(row, now) {
 			return "forecastEmpty"
 		}
 	}

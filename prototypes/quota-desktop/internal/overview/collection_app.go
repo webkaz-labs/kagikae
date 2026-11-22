@@ -387,5 +387,9 @@ func (a *App) forecastUnavailableReason(row Account, w Window) string {
 }
 
 func forecastETALabel(remaining time.Duration) string {
-	return "~" + strings.Replace(duration(remaining), "h0m", "h", 1)
+	return "~" + compactDuration(remaining)
+}
+
+func compactDuration(remaining time.Duration) string {
+	return strings.Replace(duration(remaining), "h0m", "h", 1)
 }

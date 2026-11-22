@@ -180,8 +180,9 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 		SecondsToLimit: &weeklyETA, ResetsAt: weekly.ResetsAt,
 	})
 	reached := *estimate.Usage
-	reached.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: a.Now().Add(time.Hour)}, weekly}
+	reached.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: now.Add(3 * time.Hour)}, weekly}
 	reached.Windows[1].Used = 100
+	reached.Windows[1].ResetsAt = now.Add(2*time.Hour + time.Minute)
 	for _, name := range []string{"main", "side", "alt", "beta", "zeta"} {
 		a.Accounts = append(a.Accounts, Account{
 			Tool: "codex", Name: name, Usage: &reached,
@@ -235,10 +236,26 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	if _, present := tt.AccessByRole(ui.RoleButton, nextJump); !tt.Focused(clock) || present {
 		t.Fatal("shortcut for an out-of-scope estimate remained visible or retained focus")
 	}
-	tt.Key(0, ui.KeyEscape)
+	if err := tt.Click(clock); err != nil {
+		t.Fatal(err)
+	}
 	button, found = tt.AccessByRole(ui.RoleButton, clock)
 	if !found || strings.Contains(button.Description, a.text("forecastNext")) || tt.HasText("上限 ~58m") {
 		t.Fatal("account list showed an estimate outside the tool filter", button)
+	}
+	if !tt.HasText("リセット 2h") || !strings.Contains(button.Description, "codex / alt") || !strings.Contains(button.Description, "7d") {
+		t.Fatal("account list did not show the earliest reached reset in the outlook control", button)
+	}
+	a.accountQuery = "side"
+	tt.Frame()
+	button, found = tt.AccessByRole(ui.RoleButton, clock)
+	if !found || !strings.Contains(button.Description, "codex / side") || !tt.Focused(clock) {
+		t.Fatal("the reached reset did not follow the account-name filter with focus intact", button)
+	}
+	a.Japanese = false
+	tt.Frame()
+	if !tt.HasText("Reset 2h") {
+		t.Fatal("English clock did not show the compact reset", tt.Texts())
 	}
 }
 
@@ -280,12 +297,19 @@ func testOutlookResetDate(t *testing.T, localOnly bool, availability, reached st
 		Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true},
 	})
 	clock := a.text("forecastOverview")
+	button, ok := tt.AccessByRole(ui.RoleButton, clock)
+	if !ok || tt.HasText("リセット 6m") != !localOnly {
+		t.Fatal("clock did not match the reached reset and selected quota mode", button)
+	}
+	if !localOnly && (!strings.Contains(button.Description, "2026-11-16 22:00") || !strings.HasSuffix(button.Description, "月")) {
+		t.Fatal("clock did not describe the local reset date and weekday", button)
+	}
 	if err := tt.Click(clock); err != nil {
 		t.Fatal(err)
 	}
 	label := "codex / main · 5h"
 	value := reached + " · リセットまで 6m（11/16 月 22:00）"
-	button, ok := tt.AccessByRole(ui.RoleButton, label)
+	button, ok = tt.AccessByRole(ui.RoleButton, label)
 	if !ok || !tt.HasText(value) || !strings.Contains(button.Description, value) ||
 		!strings.Contains(button.Description, "2026-11-16 22:00") {
 		t.Fatalf("reset date not visible or accessible: %+v", button)
@@ -300,6 +324,11 @@ func testOutlookResetDate(t *testing.T, localOnly bool, availability, reached st
 	tt.Key(0, ui.KeyEscape)
 	if !tt.Focused(clock) || !tt.HasText(a.text(availability)) || tt.HasText(value) {
 		t.Fatal("expired reset remained or focus was lost")
+	}
+	tt.Key(0, ui.KeyEscape)
+	button, ok = tt.AccessByRole(ui.RoleButton, clock)
+	if !ok || !button.Focused || button.Description != clock || tt.HasText("リセット 1m") {
+		t.Fatal("expired reset remained on the account list or focus was lost", tt.Texts())
 	}
 }
 
@@ -817,6 +846,9 @@ func TestForecastUnknownResetSelectionFollowsItsResponse(t *testing.T) {
 	row.Usage.Windows[0].Used, row.Usage.Windows[0].ResetsAt = 100, time.Time{}
 	tt := ui.NewTester(a.View, 450, 550)
 	clock := a.text("forecastOverview")
+	if button, ok := tt.AccessByRole(ui.RoleButton, clock); !ok || button.Description != clock {
+		t.Fatal("the clock implied a reset or estimate for an unknown deadline", button)
+	}
 	if err := tt.Click(clock); err != nil {
 		t.Fatal(err)
 	}

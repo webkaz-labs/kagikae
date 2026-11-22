@@ -401,6 +401,7 @@ func TestQuotaWatchIsolatedSwitchKeepsForecastHistorySeparate(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const tool = constants.ToolCodex
 		const workspace = "fixture-workspace"
+		const watchDeadlineMargin = time.Second
 		f := newQuotaSourceFixture(t)
 		app := f.app
 		app.Now = time.Now
@@ -411,15 +412,15 @@ func TestQuotaWatchIsolatedSwitchKeepsForecastHistorySeparate(t *testing.T) {
 			t.Fatal(err)
 		}
 		type login struct {
-			name, user, path string
-			capture, live    []byte
-			bearer           string
+			name, user, path    string
+			capture, live       []byte
+			savedBearer, bearer string
 		}
 		main := login{name: "main", user: "fixture-main-user", path: f.auth}
 		side := login{name: "side", user: "fixture-side-user", path: f.siblingAuth}
 		for _, accountLogin := range []*login{&main, &side} {
 			quotaTestAccount(t, app, tool, accountLogin.name, "")
-			accountLogin.capture, _ = quotaLiveLogin(accountLogin.user, accountLogin.user, workspace, start.Add(-time.Hour))
+			accountLogin.capture, accountLogin.savedBearer = quotaLiveLogin(accountLogin.user, accountLogin.user, workspace, start.Add(-time.Hour))
 			accountLogin.live, accountLogin.bearer = quotaLiveLogin(accountLogin.user, accountLogin.user, workspace, start.Add(2*time.Hour))
 			if err := be.Set(t.Context(), account.SecretRef(tool, accountLogin.name, "auth"), accountLogin.capture); err != nil {
 				t.Fatal(err)
@@ -433,7 +434,7 @@ func TestQuotaWatchIsolatedSwitchKeepsForecastHistorySeparate(t *testing.T) {
 
 		checkPrivate := func(output string) {
 			t.Helper()
-			for _, private := range []string{workspace, main.user, side.user, main.bearer, side.bearer} {
+			for _, private := range []string{workspace, quotaIdentityCanary, main.user, side.user, main.savedBearer, side.savedBearer, main.bearer, side.bearer} {
 				if strings.Contains(output, private) {
 					t.Fatal("private request data escaped")
 				}
@@ -446,13 +447,14 @@ func TestQuotaWatchIsolatedSwitchKeepsForecastHistorySeparate(t *testing.T) {
 				if requests >= len(percentages) || !usageRequestAllowed(req) ||
 					req.Header.Get("Authorization") != "Bearer "+selected.bearer ||
 					req.Header.Get("ChatGPT-Account-Id") != workspace {
-					t.Fatal("unexpected selected-account quota request")
+					t.Error("unexpected selected-account quota request")
+					return nil, fmt.Errorf("unexpected selected-account quota request")
 				}
 				body := quotaResponse(tool, percentages[requests], reset, false)
 				requests++
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
-			duration := time.Duration(len(percentages)-1)*usageReadingTTL + time.Second
+			duration := time.Duration(len(percentages)-1)*usageReadingTTL + watchDeadlineMargin
 			ctx, cancel := context.WithTimeout(t.Context(), duration)
 			defer cancel()
 			code, out := captureStdout(t, func() int {
@@ -477,7 +479,7 @@ func TestQuotaWatchIsolatedSwitchKeepsForecastHistorySeparate(t *testing.T) {
 					t.Fatal("watch did not report the selected isolated account")
 				}
 				other := snapshot.Accounts[1-selectedIndex]
-				if other.Account != sibling.name || other.State != constants.QuotaUnavailable || len(other.Forecasts) != 0 {
+				if other.Account != sibling.name || other.State != constants.QuotaUnavailable || other.Usage != nil || len(other.Forecasts) != 0 {
 					t.Fatalf("unselected %s inherited a current reading or forecast", sibling.name)
 				}
 				row := snapshot.Accounts[selectedIndex]
@@ -490,22 +492,26 @@ func TestQuotaWatchIsolatedSwitchKeepsForecastHistorySeparate(t *testing.T) {
 						t.Fatalf("forecast for %s did not use its own samples: %+v", selected.name, fc)
 					}
 				} else if fc.State != constants.ForecastInsufficientHistory || fc.SecondsToLimit != nil {
-					t.Fatalf("watch seeded %s before three new responses: %+v", selected.name, fc)
+					t.Fatalf("watch for %s (%d expected responses) seeded on response %d: %+v", selected.name, len(percentages), i+1, fc)
 				}
 			}
 			if err := decoder.Decode(new(quotaSnapshot)); err != io.EOF {
 				t.Fatalf("unexpected additional watch output: %v", err)
 			}
 		}
-		watch(main, side, []float64{20, 25, 30}, 8400)
+		watch(main, side, []float64{20, 25, 30}, 8400) // 70% remaining at 10 percentage points per 20 minutes.
 		code, out := captureStdout(t, func() int {
 			return runUseIsolated(t.Context(), app, commonOpts{Format: formatJSON}, tool, side.name)
 		})
 		mustExit(t, constants.ExitOK, code, out)
+		if readFile(t, side.path) != string(side.capture) {
+			t.Fatal("isolated switch did not materialize the selected credential")
+		}
 		writeFile(t, side.path, string(side.live))
-		time.Sleep(usageReadingTTL - time.Second)
-		watch(side, main, []float64{40, 50, 60}, 2400)
-		time.Sleep(usageReadingTTL - time.Second)
+		// Start each replacement watch one collection interval after the previous sample.
+		time.Sleep(usageReadingTTL - watchDeadlineMargin)
+		watch(side, main, []float64{40, 50, 60}, 2400) // 40% remaining at 20 percentage points per 20 minutes.
+		time.Sleep(usageReadingTTL - watchDeadlineMargin)
 		watch(side, main, []float64{70}, 0)
 
 		history, err := loadQuotaHistory(app.quotaHistoryFile())

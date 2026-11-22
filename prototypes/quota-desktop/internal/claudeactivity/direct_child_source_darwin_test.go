@@ -84,6 +84,7 @@ func TestDirectChildSelectionRejectsUnsafeRead(t *testing.T) {
 		name    string
 		prepare func(*testing.T, string, string)
 		cancel  bool
+		wantErr error
 	}{
 		{"parent replaced", func(t *testing.T, parent, child string) {
 			info, err := os.Stat(parent)
@@ -92,24 +93,32 @@ func TestDirectChildSelectionRejectsUnsafeRead(t *testing.T) {
 			}
 			writeTranscriptFixture(t, parent, strings.Repeat("x", int(info.Size())))
 			writeTranscriptFixture(t, child, actorFixture(childFixtureID))
-		}, false},
-		{"missing child", func(_ *testing.T, _, _ string) {}, false},
+		}, false, ErrParentChanged},
+		{"parent appended", func(t *testing.T, parent, child string) {
+			data, err := os.ReadFile(parent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeTranscriptFixture(t, parent, string(data)+parentLaunchFixture("toolu_fixture_new", "a456fixture"))
+			writeTranscriptFixture(t, child, actorFixture(childFixtureID))
+		}, false, ErrParentChanged},
+		{"missing child", func(_ *testing.T, _, _ string) {}, false, nil},
 		{"symlink child", func(t *testing.T, _, child string) {
 			target := child + ".fixture"
 			writeTranscriptFixture(t, target, actorFixture(childFixtureID))
 			if err := os.Symlink(target, child); err != nil {
 				t.Fatal(err)
 			}
-		}, false},
+		}, false, nil},
 		{"different actor", func(t *testing.T, _, child string) {
 			writeTranscriptFixture(t, child, actorFixture("a456fixture"))
-		}, false},
+		}, false, nil},
 		{"oversized child", func(t *testing.T, _, child string) {
 			writeTranscriptFixture(t, child, strings.Repeat("x", MaxBytes+1)+actorFixture(childFixtureID))
-		}, false},
+		}, false, nil},
 		{"canceled selection", func(t *testing.T, _, child string) {
 			writeTranscriptFixture(t, child, actorFixture(childFixtureID))
-		}, true},
+		}, true, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			selection, parent := transcriptFixture(t)
@@ -126,8 +135,8 @@ func TestDirectChildSelectionRejectsUnsafeRead(t *testing.T) {
 			if tc.cancel {
 				cancel()
 			}
-			if child, err := children.Read(ctx, 0); err != nil || len(child.Events) != 0 {
-				t.Fatal("unsafe or canceled read returned activity", err)
+			if child, err := children.Read(ctx, 0); err != tc.wantErr || len(child.Events) != 0 {
+				t.Fatalf("unsafe or canceled read returned %d records and %v, want no records and %v", len(child.Events), err, tc.wantErr)
 			}
 			if !children.attempted.Load() {
 				t.Fatal("explicit selection did not consume its attempt")

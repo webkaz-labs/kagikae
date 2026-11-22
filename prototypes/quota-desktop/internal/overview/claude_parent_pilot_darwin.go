@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
@@ -72,13 +73,13 @@ func readClaudeParent(ctx context.Context, selection claudeactivity.FileSelectio
 	}
 	result := claudeParentData{rows: reduceClaudeSavedRecords(batch), childProofLimited: proof.SizeLimited}
 	if links := proof.Children; links != nil {
-		result.children = &claudeChildLinks{times: links.LaunchTimes(), read: func(ctx context.Context, index int) []claudeParentRecord {
+		result.children = &claudeChildLinks{times: links.LaunchTimes(), read: func(ctx context.Context, index int) claudeChildData {
 			child, err := links.Read(ctx, index)
 			if err != nil || child.Availability != activity.Partial || child.Session.Parent == nil ||
 				child.Session.Parent.Source != "claude_saved" || child.Session.Parent.ID != selection.SessionID {
-				return nil
+				return claudeChildData{parentChanged: errors.Is(err, claudeactivity.ErrParentChanged)}
 			}
-			return reduceClaudeSavedRecords(child)
+			return claudeChildData{rows: reduceClaudeSavedRecords(child)}
 		}}
 	}
 	return result

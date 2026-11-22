@@ -32,7 +32,12 @@ type claudeParentData struct {
 
 type claudeChildLinks struct {
 	times []time.Time
-	read  func(context.Context, int) []claudeParentRecord
+	read  func(context.Context, int) claudeChildData
+}
+
+type claudeChildData struct {
+	rows          []claudeParentRecord
+	parentChanged bool
 }
 
 type claudeParentRecord struct {
@@ -63,9 +68,9 @@ type claudeChildRead struct {
 	done        chan struct{}
 	number      int
 	delegatedAt time.Time
-	pending     []claudeParentRecord
+	pending     claudeChildData
 	loading     bool
-	rows        []claudeParentRecord
+	data        claudeChildData
 	scroll      ui.ScrollState
 }
 
@@ -164,15 +169,15 @@ func (a *App) openClaudeDirectChild(parent *claudeParentRead, index int) {
 				if ctx.Err() != nil || a.closed || a.claudeParentRead != parent || parent.child != run {
 					return
 				}
-				run.rows, run.pending, run.loading = run.pending, nil, false
+				run.data, run.pending, run.loading = run.pending, claudeChildData{}, false
 				cancel()
 			})
 		}()
-		rows := read(ctx, index)
+		data := read(ctx, index)
 		run.mu.Lock()
 		defer run.mu.Unlock()
 		if ctx.Err() == nil {
-			run.pending = rows
+			run.pending = data
 		}
 	}()
 }
@@ -184,7 +189,7 @@ func (a *App) dismissClaudeDirectChild(parent *claudeParentRead) {
 	}
 	run.mu.Lock()
 	run.cancel()
-	run.pending, run.rows = nil, nil
+	run.pending, run.data = claudeChildData{}, claudeChildData{}
 	run.mu.Unlock()
 	parent.child = nil
 }
@@ -254,7 +259,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		}
 		backKey, backLabel = claudeDirectChildBackKey, a.text("claudeDirectChildBack")
 		title = fmt.Sprintf(a.text("claudeDirectChildSaved"), child.number)
-		loading, rows, scroll = child.loading, child.rows, &child.scroll
+		loading, rows, scroll = child.loading, child.data.rows, &child.scroll
 	}
 	t := c.Theme()
 	ui.Column(c).Fill().Padding(t.Space(2), t.Space(3)).Gap(t.Space(2)).Children(func() {
@@ -287,6 +292,8 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		switch {
 		case loading:
 			ui.Text(c, a.text("claudeParentReading")).Role(ui.RoleStatus)
+		case child != nil && child.data.parentChanged:
+			ui.Text(c, a.text("claudeChildParentChanged")).Role(ui.RoleStatus)
 		case len(rows) == 0:
 			ui.Text(c, a.text("claudeParentUnavailable")).Role(ui.RoleStatus)
 		default:

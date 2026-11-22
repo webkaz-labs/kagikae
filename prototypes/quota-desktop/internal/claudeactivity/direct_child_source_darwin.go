@@ -2,6 +2,7 @@ package claudeactivity
 
 import (
 	"context"
+	"errors"
 	"io"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,8 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/ownedfile"
 )
+
+var ErrParentChanged = errors.New("parent record changed since delegation verification")
 
 // DirectChildSelection authorizes at most one child read from a verified parent.
 type DirectChildSelection struct {
@@ -101,8 +104,11 @@ func (s *DirectChildSelection) Read(ctx context.Context, index int) (activity.Ba
 		return unavailable, nil
 	}
 	defer parent.Close()
-	if parentStamp != s.parentStamp || ctx.Err() != nil {
+	if ctx.Err() != nil {
 		return unavailable, nil
+	}
+	if parentStamp != s.parentStamp {
+		return unavailable, ErrParentChanged
 	}
 	chosen := s.launches[index]
 	childPath := filepath.Join(filepath.Dir(s.parentPath), s.selection.SessionID, "subagents", "agent-"+chosen.actor+".jsonl")
@@ -121,9 +127,11 @@ func (s *DirectChildSelection) Read(ctx context.Context, index int) (activity.Ba
 	projected, err := projectSelected(string(data), transcriptSelection{
 		sessionID: s.selection.SessionID, cwd: s.selection.LaunchCWD, childID: chosen.actor,
 	}, s.observedAt)
-	if err != nil || ctx.Err() != nil || !transcriptUnchanged(child, childPath, before) ||
-		!transcriptUnchanged(parent, s.parentPath, parentStamp) {
+	if err != nil || ctx.Err() != nil || !transcriptUnchanged(child, childPath, before) {
 		return unavailable, err
+	}
+	if !transcriptUnchanged(parent, s.parentPath, parentStamp) {
+		return unavailable, ErrParentChanged
 	}
 	return projected.linkedChild(s.parent, chosen.launch), nil
 }

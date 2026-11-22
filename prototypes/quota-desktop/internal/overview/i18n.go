@@ -104,6 +104,7 @@ var messages = map[string][2]string{
 	"claudeDirectChildDelegated":         {"Delegated", "委譲"},
 	"claudeDirectChildLimit":             {"This trial allows one subagent read", "この試行で取得できるサブエージェントは1件です"},
 	"claudeDirectChildUsed":              {"Subagent read used", "サブエージェント取得枠を使用済み"},
+	"claudeChildParentChanged":           {"The parent record changed before the subagent could be verified.", "親の記録が変わったため、サブエージェントを確認できませんでした。"},
 	"claudeChildProofLimit":              {"Subagent links unverified", "サブエージェントのリンク未確認"},
 	"claudeChildProofLimitDetail":        {"The parent record exceeds the read limit for verifying links.", "親の記録が、リンクの確認に使える読み取り上限を超えています。"},
 	"claudeParentReading":                {"Reading the selected saved record", "選択した保存記録を読み込み中"},

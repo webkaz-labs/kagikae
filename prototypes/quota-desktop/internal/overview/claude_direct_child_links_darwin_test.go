@@ -15,17 +15,19 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 		name                                                                            string
 		japanese                                                                        bool
 		disclosure, openParent, section, choices, first, second, last, parentRow, limit string
-		childTitle, delegated, parentSource, consumed                                   string
+		childTitle, delegated, parentSource, consumed, changed                          string
 	}{
 		{
 			"English", false, "Claude parent session", "Open saved activity", "Subagents", "Subagent saved activity choices",
 			"Open saved activity for subagent 1", "Open saved activity for subagent 2", "Open saved activity for subagent 16", "Command, Recorded 2026-11-21T02:01:00Z, Tool error recorded", "This trial allows one subagent read",
 			"Subagent 16 · Saved activity", "Delegated", "Herdr observation", "Subagent read used",
+			"The parent record changed before the subagent could be verified.",
 		},
 		{
 			"Japanese", true, "Claude 親セッション", "保存した作業記録を開く", "サブエージェント", "サブエージェントの保存記録一覧",
 			"サブエージェント 1 の保存記録を表示", "サブエージェント 2 の保存記録を表示", "サブエージェント 16 の保存記録を表示", "コマンド, 記録 2026-11-21T02:01:00Z, ツールエラーの記録あり", "この試行で取得できるサブエージェントは1件です",
 			"サブエージェント 16 の保存記録", "委譲", "Herdr の観測", "サブエージェント取得枠を使用済み",
+			"親の記録が変わったため、サブエージェントを確認できませんでした。",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -39,9 +41,9 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 			a.claudeParentBinding.read = func(context.Context, bool) claudeParentData {
 				return claudeParentData{
 					rows: []claudeParentRecord{{operation: activity.Command, at: at, result: "claudeParentError"}},
-					children: &claudeChildLinks{times: times, read: func(_ context.Context, index int) []claudeParentRecord {
+					children: &claudeChildLinks{times: times, read: func(_ context.Context, index int) claudeChildData {
 						selected <- index
-						return nil
+						return claudeChildData{parentChanged: true}
 					}},
 				}
 			}
@@ -103,8 +105,18 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("child selection did not start")
 			}
+			select {
+			case deliver := <-published:
+				deliver()
+			case <-time.After(3 * time.Second):
+				t.Fatal("child selection did not publish")
+			}
+			view.Frame()
+			if _, ok := view.AccessByRole(ui.RoleStatus, tc.changed); !ok {
+				t.Fatal("the change in the parent record was not explained", view.Texts())
+			}
 			view.Key(0, ui.KeyEscape)
-			if !view.Focused(tc.section) || view.HasText(tc.childTitle) {
+			if !view.Focused(tc.section) || view.HasText(tc.childTitle) || view.HasText(tc.changed) {
 				t.Fatal("Escape did not restore the parent child section", view.Texts())
 			}
 			if !view.HasText(tc.parentSource) || !view.HasText(tc.consumed) || view.HasText(tc.limit) {

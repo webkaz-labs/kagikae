@@ -38,11 +38,11 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 					rows: []claudeParentRecord{{operation: activity.Command, at: at, result: "claudeParentError"}},
 					children: &claudeChildLinks{
 						times: []time.Time{at},
-						read: func(ctx context.Context, _ int) []claudeParentRecord {
+						read: func(ctx context.Context, _ int) claudeChildData {
 							started <- ctx
 							<-released
 							// Return a result even after cancellation, as a read may complete at dismissal.
-							return []claudeParentRecord{{operation: activity.Read, at: at.Add(time.Second), result: "claudeParentResponse"}}
+							return claudeChildData{rows: []claudeParentRecord{{operation: activity.Read, at: at.Add(time.Second), result: "claudeParentResponse"}}}
 						},
 					},
 				}
@@ -88,7 +88,7 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 			if tc.resultQueued {
 				release()
 				queued = deliver()
-				if len(child.pending) != 1 {
+				if len(child.pending.rows) != 1 {
 					t.Fatal("expected one record queued before dismissal")
 				}
 			}
@@ -114,7 +114,7 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 				tc.dismiss(a, click)
 			}
 			waitSignal(t, ctx.Done(), "child read cancellation")
-			if root.child != nil || len(child.pending) != 0 || len(child.rows) != 0 {
+			if root.child != nil || len(child.pending.rows) != 0 || len(child.data.rows) != 0 {
 				t.Fatal("dismissal retained a child result")
 			}
 			if !tc.childVisible && a.claudeChildWorker != child {
@@ -142,7 +142,7 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 			_, childVisible := view.AccessByRole(ui.RoleGroup, childGroup)
 			_, parentVisible := view.AccessByRole(ui.RoleGroup, parentGroup)
 			if childVisible || parentVisible != tc.parentVisible || a.claudeChildWorker != nil ||
-				(a.claudeParentRead != nil) != tc.parentVisible || len(child.pending) != 0 || len(child.rows) != 0 {
+				(a.claudeParentRead != nil) != tc.parentVisible || len(child.pending.rows) != 0 || len(child.data.rows) != 0 {
 				t.Fatal("late child result was retained, worker did not release, or parent visibility was wrong")
 			}
 			if tc.replaceParent {

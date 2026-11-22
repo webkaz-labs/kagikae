@@ -438,6 +438,16 @@ The persisted observations stayed under their respective accounts, and the
 saved credentials stayed byte-identical. This covers forecast separation
 across a switch and collector restart with synthetic quota data.
 
+An isolated file replacement control exercised the production Codex reader
+within a single collector. After the file inode changed to a new fictional
+bearer for the same user and workspace, the next scheduled probe used it
+without a new capture. The reset deadline stayed fixed. The first new reading
+reported `credential_changed` and insufficient history. Later responses
+restored the estimate using only observations after the replacement.
+The saved login and selection stayed byte-identical. The in-memory HTTP
+fixture verified the expected header at each tick. Reports, cache and
+history contained no fixture credentials or identity strings.
+
 A headless Native replay on `e3ca772` fed the CLI's switch report and quota
 snapshots from that fixture through the Native switch and collection handlers.
 Apply cleared the outgoing estimate and stopped its watch before starting the

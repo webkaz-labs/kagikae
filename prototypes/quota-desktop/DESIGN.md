@@ -500,6 +500,8 @@ including shared-mode restart effects and resident observations when applicable.
 The confirmation repeats the target, selected global mode and policy next to
 Apply. The plan-details disclosure carries shared-mode file actions or isolated
 paths, the full advisory and the repeat-preview action.
+Keyboard focus follows Preview through the read status to the plan disclosure.
+A failed read returns that position to Preview.
 
 Quick-review intent is distinct from ordinary account/project inspection. An
 unrelated management change must not silently retarget or cancel its review.

@@ -2,6 +2,8 @@ package overview
 
 import "github.com/egoist/mygo/ui"
 
+const switchPreviewKey = "switch-preview"
+
 func (a *App) switchView(c *ui.Context) {
 	t := c.Theme()
 	ui.Divider(c)
@@ -28,12 +30,13 @@ func (a *App) switchView(c *ui.Context) {
 			ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
 		}
 		a.switchPolicyView(c, "switch-restart", "switchRestartClients", target, a.collectionBusy || a.mutationRunning())
-		if a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed {
-			a.switchPreviewButton(c)
+		if !a.switchPreviewing && (a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed) {
+			a.switchPreviewButton(c, switchPreviewKey)
 		}
 	}
 	if a.switchPreviewing {
-		ui.Text(c, a.text("switchPreviewing")).Role(ui.RoleStatus)
+		ui.Text(c.Key(switchPreviewKey), a.text("switchPreviewing")).Role(ui.RoleStatus).Focusable().
+			FocusBind(&a.managementFocusTarget, switchPreviewKey)
 	}
 	if plan := a.switchPlan; plan != nil && ok && plan.Target == target {
 		if !plan.Confirmed {
@@ -42,11 +45,11 @@ func (a *App) switchView(c *ui.Context) {
 		} else {
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			a.switchResidentView(c, plan, false)
-			a.sessionDisclosure(c, "switch-plan-details", a.text("quickSwitchDetails"), &a.managementPlanDetails)
+			a.sessionDisclosure(c, switchPreviewKey, a.text("quickSwitchDetails"), &a.managementPlanDetails)
 			if a.managementPlanDetails {
 				ui.Text(c, a.text("switchAdvisory")).FillWidth().FontSize(t.Rem(.8))
 				a.switchPlanActions(c, plan)
-				a.switchPreviewButton(c)
+				a.switchPreviewButton(c, "switch-preview-repeat")
 			}
 			context := target.Tool + " / " + target.Account + " · " + a.switchScope(target) + " · " + a.quickSwitchPolicy(target)
 			ui.Text(c, context).FillWidth().Bold().FontSize(t.Rem(.8))
@@ -103,8 +106,16 @@ func (a *App) switchIsolatedImpactView(c *ui.Context) {
 	ui.Text(c, a.text("switchIsolatedSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 }
 
-func (a *App) switchPreviewButton(c *ui.Context) {
-	actionButton(c.Key("switch-preview"), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy || a.mutationRunning() || a.switchPreviewing).OnClick(a.previewSwitch)
+func (a *App) switchPreviewButton(c *ui.Context, key string) {
+	button := actionButton(c.Key(key), "activity", a.text("switchPreview"), true).
+		Disabled(a.collectionBusy || a.mutationRunning() || a.switchPreviewing).
+		FocusBind(&a.managementFocusTarget, key)
+	button.OnClick(func() {
+		if button.Focused() {
+			a.managementFocusTarget = switchPreviewKey
+		}
+		a.previewSwitch()
+	})
 }
 
 func (a *App) switchPolicyView(c *ui.Context, key, restartLabel string, target switchTarget, disabled bool) {

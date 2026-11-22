@@ -205,8 +205,16 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	if calls != 0 {
 		t.Fatal("opening UI invoked a command")
 	}
-	if err := tt.Click(a.text("switchPreview")); err != nil {
-		t.Fatal(err)
+	preview := a.text("switchPreview")
+	for i := 0; i < 20 && !tt.Focused(preview); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(preview) {
+		t.Fatal("account preview is not keyboard reachable")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.Focused(a.text("switchPreviewing")) {
+		t.Fatal("account preview lost focus while reading")
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()
@@ -218,19 +226,35 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 		t.Fatal("confirmation lost its target, scope or policy", confirm)
 	}
 	details, file := a.text("quickSwitchDetails"), a.text("switchAction:file")+": ~/.codex/auth.json"
+	if !tt.Focused(details) {
+		t.Fatal("account preview did not preserve focus on the plan disclosure")
+	}
 	if _, ok := tt.AccessByRole(ui.RoleDisclosure, details); !ok || tt.HasText(file) || tt.HasText(a.text("switchPreview")) {
 		t.Fatal("plan details are not tucked behind a disclosure")
 	}
-	if err := tt.Click(details); err != nil {
-		t.Fatal(err)
-	}
+	tt.Key(0, ui.KeyEnter)
 	if !tt.HasText(file) || !tt.HasText(a.text("switchAdvisory")) || !tt.HasText(a.text("switchPreview")) || a.switchApplying || a.switchPreviewing || calls != 1 {
 		t.Fatal("expanding details did not preserve the confirmed preview without another operation")
 	}
-	before := append([]Account(nil), a.Accounts...)
-	if err := tt.Click(a.text("switchConfirm")); err != nil {
-		t.Fatal(err)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(preview) {
+		t.Fatal("repeat preview is not reachable from the plan disclosure")
 	}
+	tt.Key(0, ui.KeySpace)
+	if !tt.Focused(a.text("switchPreviewing")) {
+		t.Fatal("repeat preview lost focus while reading")
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if !tt.Focused(details) {
+		t.Fatal("repeat preview did not restore focus on the plan disclosure")
+	}
+	before := append([]Account(nil), a.Accounts...)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(a.text("switchConfirm")) {
+		t.Fatal("confirmation is not reachable from the plan disclosure")
+	}
+	tt.Key(0, ui.KeyEnter)
 	a.applySwitch()
 	select {
 	case <-applyStarted:
@@ -258,7 +282,7 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	close(release)
 	receiveUpdate(t, updates)()
 	tt.Frame()
-	if calls != 2 || !a.CanQuit() || a.switchResult == nil || !a.switchResult.Applied || a.switchResult.Target.Account != "side" || a.switchResult.Target.Tool != "codex" {
+	if calls != 3 || !a.CanQuit() || a.switchResult == nil || !a.switchResult.Applied || a.switchResult.Target.Account != "side" || a.switchResult.Target.Tool != "codex" {
 		t.Fatal("app-owned result lost or retargeted")
 	}
 	for i, row := range a.Accounts {
@@ -591,7 +615,16 @@ func TestSwitchCurrentPreviewCancellationCanRetry(t *testing.T) {
 		return runner.ReadResult{Stdout: []byte(switchReportJSON)}, nil
 	})
 	a.Publish = func(fn func()) { updates <- fn }
-	a.previewSwitch()
+	a.setManagementSection(managementAccount)
+	tt := ui.NewTester(a.ManagementView, 820, 900)
+	preview := a.text("switchPreview")
+	for i := 0; i < 20 && !tt.Focused(preview); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(preview) {
+		t.Fatal("account preview is not keyboard reachable")
+	}
+	tt.Key(0, ui.KeyEnter)
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
@@ -599,14 +632,11 @@ func TestSwitchCurrentPreviewCancellationCanRetry(t *testing.T) {
 	}
 	a.switchCancel()
 	receiveUpdate(t, updates)()
-	a.setManagementSection(managementAccount)
-	tt := ui.NewTester(a.ManagementView, 820, 900)
-	if a.switchPreviewing || a.switchCancel != nil || a.switchPlan == nil || a.switchPlan.Confirmed || !tt.HasText(a.text("switchPreviewFailed")) {
-		t.Fatal("current cancelled preview left loading or an applicable plan")
+	tt.Frame()
+	if a.switchPreviewing || a.switchCancel != nil || a.switchPlan == nil || a.switchPlan.Confirmed || !tt.HasText(a.text("switchPreviewFailed")) || !tt.Focused(preview) {
+		t.Fatal("current cancelled preview did not restore a focused retry")
 	}
-	if err := tt.Click(a.text("switchPreview")); err != nil {
-		t.Fatal(err)
-	}
+	tt.Key(0, ui.KeyEnter)
 	receiveUpdate(t, updates)()
 	if calls != 2 || a.switchPreviewing || a.switchPlan == nil || !a.switchPlan.Confirmed {
 		t.Fatal("cancelled preview could not be retried")

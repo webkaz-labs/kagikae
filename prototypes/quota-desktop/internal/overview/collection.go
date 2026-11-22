@@ -68,6 +68,7 @@ const (
 	quotaRequestAuthRejected = "rejected"
 	quotaLiveFileNotSelected = "outside_isolated_selection"
 	quotaLiveFileUnverified  = "file_login_unverified"
+	quotaLiveFileSampled     = "file_login_sampled"
 )
 
 type quotaAccount struct {
@@ -164,8 +165,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		if len(account.RequestAuthentication) > 0 && decoded.RequestAuthentication != quotaRequestAuthRejected {
 			return quotaSnapshot{}, errRead
 		}
-		if len(account.LiveFileStatus) > 0 && (decoded.Tool != "codex" || decoded.State != "unavailable" || v.Phase == "baseline" ||
-			decoded.RequestAuthentication != "" || (decoded.LiveFileStatus != quotaLiveFileNotSelected && decoded.LiveFileStatus != quotaLiveFileUnverified)) {
+		if len(account.LiveFileStatus) > 0 && !decoded.validLiveFileStatus(v.Phase, v.ObservedAt, len(account.SampledSnapshotAt) > 0) {
 			return quotaSnapshot{}, errRead
 		}
 		if len(account.SampledSnapshotAt) > 0 && !decoded.validRetainedSample(v.Phase, v.ObservedAt) {
@@ -238,6 +238,26 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		}
 	}
 	return v, nil
+}
+
+func (a quotaAccount) validLiveFileStatus(phase string, observedAt time.Time, retained bool) bool {
+	if a.Tool != "codex" || phase == "baseline" || a.RequestAuthentication != "" {
+		return false
+	}
+	switch a.LiveFileStatus {
+	case quotaLiveFileNotSelected, quotaLiveFileUnverified:
+		return a.State == "unavailable"
+	case quotaLiveFileSampled:
+		if retained || (a.State != "sampled" && a.State != "credential_changed") ||
+			a.Usage == nil || a.Usage.Source != "cache" || len(a.Usage.Windows) == 0 {
+			return false
+		}
+		o := a.Usage.Observation
+		return o != nil && o.Delivery == "remote_response" && o.TimeBasis == "client_response" &&
+			!o.At.IsZero() && !o.At.After(observedAt)
+	default:
+		return false
+	}
 }
 
 func (a quotaAccount) validRetainedSample(phase string, observedAt time.Time) bool {

@@ -212,6 +212,87 @@ func TestQuotaLiveFileStatusInNativeOverview(t *testing.T) {
 	}
 }
 
+func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
+	const marker = `"live_file_status":"file_login_sampled",`
+	const responseAt = "2026-11-16T09:00:00Z"
+	const snapshotAt = "2026-11-16T09:00:01Z"
+	const windows = `[{"id":"five_hour","used_percent":30,"resets_at":"2026-11-16T10:00:00Z"}]`
+	const usage = `"usage":{"source":"cache","observed_at":"2026-11-16T08:59:59Z","windows":` + windows +
+		`,"observation":{"delivery":"remote_response","time_basis":"client_response","at":"` + responseAt + `"}},`
+	const forecast = `"forecasts":[{"id":"five_hour","state":"insufficient_history","basis":"client_response"}]`
+	const sampled = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"` + snapshotAt +
+		`","selection_state":"unknown","accounts":[{"tool":"codex","account":"main","state":"sampled",` + marker + usage + forecast + `}]} `
+	for _, tc := range []struct {
+		name, from, to string
+	}{
+		{"another provider", `"codex"`, `"claude"`},
+		{"unavailable state", `"state":"sampled"`, `"state":"unavailable"`},
+		{"baseline", `"phase":"complete"`, `"phase":"baseline"`},
+		{"retained sample", marker, marker + `"sampled_snapshot_at":"` + responseAt + `",`},
+		{"rejected", marker, marker + `"request_authentication":"rejected",`},
+		{"missing usage", usage, ""},
+		{"empty windows", windows + `,"observation"`, `[],"observation"`},
+		{"cache replay", `"remote_response"`, `"cache_replay"`},
+		{"unknown response time basis", `"client_response"`, `"unknown"`},
+		{"missing response time", `,"at":"` + responseAt + `"`, ""},
+		{"response after snapshot", responseAt, "2026-11-16T09:00:02Z"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := strings.Replace(sampled, tc.from, tc.to, 1)
+			// No forecast is needed to validate the sample marker itself.
+			raw = strings.Replace(raw, forecast, `"forecasts":[]`, 1)
+			if _, err := decodeQuota([]byte(raw)); err == nil {
+				t.Fatal("accepted trial success without a new Codex response")
+			}
+		})
+	}
+	for _, tc := range []struct {
+		state, label, forecastLabel string
+		japanese                    bool
+	}{
+		{"sampled", "Fetched with current Codex login", "Not enough observations", false},
+		{"credential_changed", "現在の Codex 認証で取得", "観測がまだ不足しています", true},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			raw := strings.Replace(sampled, `"state":"sampled"`, `"state":"`+tc.state+`"`, 1)
+			snapshot, err := decodeQuota([]byte(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := testApp()
+			a.Japanese = tc.japanese
+			a.Now = func() time.Time { return snapshot.ObservedAt }
+			a.applyQuota(snapshot)
+			a.collectionState = "collecting"
+			a.selected = "codex/main"
+			view := ui.NewTester(a.View, 450, 1000)
+			view.Frame()
+			if view.HasText(tc.label) {
+				t.Fatal("trial provenance shown outside account detail")
+			}
+			a.detailOpen = true
+			view.Frame()
+			for _, want := range []string{tc.label, tc.forecastLabel, a.text("quotaObservationDetails"), a.Accounts[0].Usage.ObservedAt.Local().Format("01/02 15:04")} {
+				if !view.HasText(want) {
+					t.Fatalf("missing detail text %q", want)
+				}
+			}
+			if row := a.Accounts[0]; row.QuotaState != tc.state || row.Usage.Observation.At.Format(time.RFC3339) != responseAt {
+				t.Fatalf("trial provenance replaced sample state or time: %+v", row)
+			}
+			next, err := decodeQuota([]byte(strings.Replace(raw, marker, "", 1)))
+			if err != nil {
+				t.Fatalf("older CLI snapshot rejected: %v", err)
+			}
+			a.applyQuota(next)
+			view.Frame()
+			if view.HasText(tc.label) || !view.HasText(tc.forecastLabel) {
+				t.Fatal("an unmarked snapshot retained trial provenance or lost its forecast state")
+			}
+		})
+	}
+}
+
 func TestQuotaRetainedSavedCredentialKeepsObservation(t *testing.T) {
 	for _, state := range []string{"collecting", "stopped", "unavailable"} {
 		t.Run(state, func(t *testing.T) {

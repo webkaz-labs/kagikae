@@ -128,7 +128,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	if mode.codexLiveFile {
 		collector.readLiveQuota = app.readQuotaLiveCodexFile
 	}
-	reportLiveFileStatus := mode.codexLiveFile && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
+	liveFileJSON := mode.codexLiveFile && opts.Format == formatJSON
+	reportLiveFileStatus := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
+	reportLiveFileUsed := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileUsedEnv) == "1"
 	collector.revokeHistorySeed = func(key toolAccount, generation string) error {
 		if history.revokeSeed(key, generation) {
 			if err := commitQuotaHistory(app.quotaHistoryFile(), history); err != nil {
@@ -157,9 +159,14 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if err != nil || ctx.Err() != nil {
 			return report, err
 		}
-		if reportLiveFileStatus {
+		if reportLiveFileStatus || reportLiveFileUsed {
 			for i := range report.Accounts {
-				report.Accounts[i].LiveFileStatus = string(report.Accounts[i].liveFileFailure)
+				row := &report.Accounts[i]
+				if reportLiveFileUsed && !row.liveFileSampledAt.IsZero() {
+					row.LiveFileStatus = constants.QuotaLiveFileSampled
+				} else if reportLiveFileStatus {
+					row.LiveFileStatus = string(row.liveFileFailure)
+				}
 			}
 		}
 		history.Samples = append(history.Samples, samples...)
@@ -324,6 +331,9 @@ func printQuotaSnapshot(report quotaSnapshot) {
 			state += "; " + l10n.Sprintf("account outside Codex isolated selection")
 		case quotaLiveFileUnverified:
 			state += "; " + l10n.Sprintf("Codex file login could not be verified")
+		}
+		if !row.liveFileSampledAt.IsZero() {
+			state += "; " + l10n.Sprintf("fetched with current Codex login")
 		}
 		if row.RequestAuthentication == constants.QuotaRequestAuthRejected {
 			rejection := l10n.Sprintf("authentication rejected during fetch (401)")

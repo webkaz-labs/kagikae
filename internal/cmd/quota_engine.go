@@ -40,7 +40,8 @@ type quotaAccount struct {
 	Usage                 *usageJSON            `json:"usage,omitempty"`
 	Forecasts             []usagelimit.Forecast `json:"forecasts"`
 
-	liveFileFailure quotaLiveFileFailure
+	liveFileFailure   quotaLiveFileFailure
+	liveFileSampledAt time.Time
 }
 
 type quotaLiveFileFailure string
@@ -348,6 +349,9 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			if ok && len(windows) > 0 {
 				view = usageView{Source: constants.UsageSourceCache, ObservedAt: probeAt, Windows: windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: completed}
 				row.State = constants.QuotaSampled
+				if live {
+					row.liveFileSampledAt = completed
+				}
 				row.Forecasts, samples = c.appendSamples(key, series, view, samples)
 				cache.upsert(usageEntry{Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote, ObservedAt: probeAt, Windows: windows})
 			} else {
@@ -405,6 +409,12 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		saveUsageCache(c.app.Paths.UsageCacheFile(), cache)
 	}
 	report.ObservedAt = c.app.Now().UTC()
+	for i := range report.Accounts {
+		row := &report.Accounts[i]
+		if row.liveFileSampledAt.After(report.ObservedAt) {
+			row.liveFileSampledAt = time.Time{}
+		}
+	}
 	if clockReversed {
 		clear(c.retained)
 		for i := range report.Accounts {

@@ -7,12 +7,18 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
 const WatchLineLimit = 1 << 20
+
+const (
+	quotaLiveFileStatusEnv = "KAE_QUOTA_LIVE_FILE_STATUS"
+	quotaLiveFileUsedEnv   = "KAE_QUOTA_LIVE_FILE_USED"
+)
 
 type WatchResult struct {
 	Warning, Failed        bool
@@ -72,12 +78,16 @@ func (h *QuotaHandoff) StartLocalOverviewWatch(binary string) (WatchProcess, err
 
 func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...string) (WatchProcess, error) {
 	cmd := exec.CommandContext(context.Background(), binary, args...)
-	cmd.Env = append(withoutQuotaHandoff(cmd.Environ()), localUsageRecordedAtEnv)
+	env := slices.DeleteFunc(withoutQuotaHandoff(cmd.Environ()), func(value string) bool {
+		name, _, _ := strings.Cut(value, "=")
+		return strings.EqualFold(name, quotaLiveFileStatusEnv) || strings.EqualFold(name, quotaLiveFileUsedEnv)
+	})
+	cmd.Env = append(env, localUsageRecordedAtEnv)
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, separateSharedClaudeEnv)
 	}
 	if slices.Contains(args, "--codex-live-file") {
-		cmd.Env = append(cmd.Env, "KAE_QUOTA_LIVE_FILE_STATUS=1")
+		cmd.Env = append(cmd.Env, quotaLiveFileStatusEnv+"=1", quotaLiveFileUsedEnv+"=1")
 	}
 	cmd.WaitDelay = 100 * time.Millisecond
 	p := &watchProcess{cmd: cmd, lines: make(chan []byte, 1), done: make(chan struct{}), stopping: make(chan struct{})}

@@ -48,9 +48,11 @@ func TestMain(m *testing.M) {
 		}
 		if mode == "live-file" {
 			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin", "--codex-live-file"}
-			if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "1" {
+			if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "1" || os.Getenv("KAE_QUOTA_LIVE_FILE_USED") != "1" {
 				os.Exit(3)
 			}
+		} else if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "" || os.Getenv("KAE_QUOTA_LIVE_FILE_USED") != "" {
+			os.Exit(3)
 		}
 		if strings.HasPrefix(mode, "refresh-") {
 			args = []string{"quota", "watch", "--local-only", "--json", "--refresh-stdin"}
@@ -134,6 +136,7 @@ func runQuotaSocketHelper(mode string) int {
 func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_STATUS", "0")
+	t.Setenv("KAE_QUOTA_LIVE_FILE_USED", "1")
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

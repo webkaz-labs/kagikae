@@ -1955,8 +1955,13 @@ not verify a usable login.
 With `KAE_QUOTA_LIVE_FILE_STATUS=1`, JSON consumers can opt into
 `live_file_status` on unavailable Codex rows from scheduled trial ticks.
 Its values are `outside_isolated_selection` and `file_login_unverified`.
-Baseline and stdin refresh snapshots omit this field. It describes local
-eligibility and is separate from an HTTP authentication rejection.
+These values describe local eligibility separately from an HTTP authentication
+rejection. With `KAE_QUOTA_LIVE_FILE_USED=1`, consumers can also request
+`file_login_sampled` in the same field when a new accepted response used the
+current file login. The row can report `credential_changed` when the credential
+changed and the new response was accepted. Baselines, cache replay and stdin
+refresh omit the success value. Human watch output shows the source of the
+new response.
 
 `kae quota watch --include-local-usage [--json]` opts into the listing's bounded
 local/cache display resolver. It emits an initial inventory and saved-reading

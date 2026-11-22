@@ -4,6 +4,8 @@ const (
 	ClaudeSharedQuotaEnv           = "KAE_CLAUDE_SHARED_QUOTA"
 	UsageRecordedAtEnv             = "KAE_LOCAL_USAGE_RECORDED_AT"
 	QuotaLiveFileStatusEnv         = "KAE_QUOTA_LIVE_FILE_STATUS"
+	QuotaLiveFileUsedEnv           = "KAE_QUOTA_LIVE_FILE_USED"
+	QuotaLiveFileSampled           = "file_login_sampled"
 	QuotaLiveFileNotSelected       = "outside_isolated_selection"
 	QuotaLiveFileUnverified        = "file_login_unverified"
 	QuotaPhaseBaseline             = "baseline"

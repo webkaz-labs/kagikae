@@ -2130,6 +2130,15 @@ the binding from an unconfigured live session and integrating the signal
 remain separate checks.
 [Claude statusline input](https://code.claude.com/docs/en/statusline#available-data)
 
+The same confined Claude Code 2.1.327 fixture also started two clients with
+the same UUID and working directory in separate configuration roots. Each
+root's CLI list returned its own PID. Both statusline callbacks matched
+their own exact transcript path, including the distinct project components.
+Each transcript carried the shared UUID and working directory. The read-only
+listings left both suspended configuration trees unchanged, and the launcher
+reaped both clients. The supplied snapshot view keeps observations with a
+shared UUID and location separate.
+
 A follow-up connected a statusline-verified descriptor from an isolated
 Claude Code 2.1.327 launch to the existing parent pilot. Two temporary
 clients shared a working directory and used distinct roots and custom

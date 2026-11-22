@@ -218,9 +218,12 @@ func (a *App) managementToolView(c *ui.Context) {
 	a.managementToolPicker(c)
 	switch a.managementTool() {
 	case "claude":
-		if a.connectedClaudeParent() {
+		switch {
+		case a.connectedClaudeParent():
 			a.claudeParentControl(c)
-		} else {
+		case a.claudeSessionSnapshot.supplied:
+			a.claudeSessionsView(c, a.claudeSessionSnapshot)
+		default:
 			a.claudeSessionsView(c, claudeSessionObservation{})
 		}
 	case "codex":

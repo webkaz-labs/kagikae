@@ -111,6 +111,7 @@ type App struct {
 	claudeTimeline                   ActivityPreview
 	claudeTimelineSelection          *claudeTimelineSelection
 	claudeFixtureObservation         *claudeSessionObservation
+	claudeSessionSnapshot            claudeSessionObservation
 	claudeFixtureStep                claudeFixtureStep
 	claudeSessionListDetailsOpen     bool
 	claudeSessionFilter              string
@@ -176,6 +177,7 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 
 func (a *App) Close() {
 	a.closed = true
+	a.DismissClaudeSessionSnapshot()
 	a.CloseOverview()
 	a.DismissClaudeParent()
 	a.DismissProjectPinPreview()
@@ -258,6 +260,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	a.invalidateSwitchPreview()
 	if !live {
 		a.CloseOverview()
+		a.DismissClaudeSessionSnapshot()
 		a.DismissClaudeParent()
 		a.cliIntent = false
 		a.switchRestartAccount = ""

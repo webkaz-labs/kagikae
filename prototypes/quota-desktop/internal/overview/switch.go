@@ -300,6 +300,7 @@ func (a *App) applySwitch() {
 	}
 	a.quickSwitchTarget = nil
 	a.CloseOverview()
+	a.DismissClaudeSessionSnapshot()
 	a.CloseManagement()
 	a.management = nil
 	collectionState := a.collectionState

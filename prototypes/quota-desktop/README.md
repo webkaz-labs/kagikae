@@ -1161,11 +1161,23 @@ The prototype accepts the list option by itself and discards the snapshot
 when the window closes, hides or minimizes. Configuration-root verification
 and saved activity use separate source bindings. [Claude CLI reference](https://code.claude.com/docs/en/cli-reference)
 
+For the connected menu-bar app, supply the list on stdin and open
+**Sessions → Claude**. The Management window releases the list when you close,
+hide or minimize it.
+
+```sh
+claude agents --json | KAE_LANG=ja /tmp/kagikae-quota-desktop \
+  --kae-binary /absolute/path/to/kae --claude-sessions-observation
+```
+
 macOSでは上のコマンドで、渡したセッション一覧を一度だけ表示できます。Claude CLIは
 確認したい既存の設定で実行してください。空の設定を指定すると、Claude側で初期化される
 場合があります。試作は作業場所・状態・取り込み時刻を表示します。複数行あるときは
 検索欄か ⌘F で作業ディレクトリを絞り込めます。閉じる・隠す・最小化で一覧を破棄
 します。保存された作業記録を開くには、別途セッションとの照合が必要です。
+
+CLI 接続済みのメニューバー版では、2つ目のコマンドで一覧を渡し、「セッション →
+Claude」を開きます。管理画面を閉じる、隠す、最小化する操作で一覧を破棄します。
 
 ## Selected Claude parent pilot
 

@@ -737,6 +737,9 @@ The standalone Claude list can display an explicitly supplied metadata
 snapshot with reported locations and statuses. Label its time as import time.
 Filter the imported rows by their reported working directory. The snapshot
 requires its own verified launch binding before offering saved activity.
+The connected Sessions tab can display the same bounded list via stdin.
+Give a supplied list the Claude tab as the default when no tool is selected.
+The snapshot and the separately bound Herdr parent use separate launch options.
 
 The target view lists sessions with their observed status and opens the saved
 activity for an explicitly selected session. The [managed-server and current-pane

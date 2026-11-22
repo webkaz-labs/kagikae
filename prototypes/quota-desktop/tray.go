@@ -33,10 +33,17 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 	if a.Reader != nil {
 		enableOfficial := true
 		if runtime.GOOS == "darwin" {
-			off, err := apphide.Observe(a.HideOverview)
+			off, err := apphide.Observe(func() {
+				a.HideOverview()
+				if a.DismissClaudeSessionSnapshot() && s.management != nil && !s.management.IsDestroyed() {
+					s.management.Invalidate()
+				}
+			})
 			enableOfficial = err == nil
 			if enableOfficial {
 				mygo.App.OnQuit(off)
+			} else {
+				a.DismissClaudeSessionSnapshot()
 			}
 		}
 		if enableOfficial {
@@ -235,13 +242,20 @@ func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) s
 func newManagementWindow(a *overview.App, tr func(string, string) string, hidden bool) *mygo.Window {
 	window := mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Hidden: hidden, Content: ui.View(a.ManagementView)})
 	a.ConfigureClaudeParentPresentation(func() bool { return windowPresented(window) })
-	window.OnHide(a.HideManagement)
-	window.OnClosed(a.CloseManagement)
+	window.OnHide(func() {
+		a.DismissClaudeSessionSnapshot()
+		a.HideManagement()
+	})
+	window.OnClosed(func() {
+		a.DismissClaudeSessionSnapshot()
+		a.CloseManagement()
+	})
 	dismissManagementPreview := func() {
 		timeline := a.DismissClaudeTimeline()
 		pin := a.DismissProjectPinPreview()
 		parent := a.DismissClaudeParent()
-		if timeline || pin || parent {
+		snapshot := a.DismissClaudeSessionSnapshot()
+		if timeline || pin || parent || snapshot {
 			window.Invalidate()
 		}
 	}

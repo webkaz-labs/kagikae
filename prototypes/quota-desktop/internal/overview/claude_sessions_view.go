@@ -50,7 +50,9 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 	headingLevel := 2
 	if report.supplied {
 		title, source, auth, timestamp = "claudeSessionSnapshotTitle", "claudeSessionSnapshotSource", "claudeSessionSnapshotScope", "claudeSessionSnapshotImported"
-		headingLevel = 1
+		if a.Reader == nil {
+			headingLevel = 1
+		}
 	}
 	ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {

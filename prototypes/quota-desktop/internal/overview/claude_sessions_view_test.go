@@ -119,6 +119,48 @@ func TestClaudeSnapshotKeepsSameUUIDAndLocationObservationsSeparate(t *testing.T
 	}
 }
 
+func TestConnectedClaudeSnapshotHasNoLiveReadOrSavedActivity(t *testing.T) {
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("the supplied view issued a CLI read")
+		return runner.ReadResult{}, errRead
+	})
+	a.ConfigureOverview(a.Reader)
+	a.ManagementAccount = ""
+	a.Manage = func() {}
+	a.ConfigureClaudeSessionSnapshot(claudemetadata.Report{
+		State: "available", ObservedAt: testNow,
+		Rows: []claudemetadata.Row{
+			{Kind: "interactive", ProcessStatus: "busy", CWD: "/code/side-project", SessionID: "private-session-id"},
+		},
+	})
+	a.requestSessions()
+	if a.managementTool() != "claude" {
+		t.Fatal("the supplied list did not become the default Sessions tab")
+	}
+	tt := ui.NewTester(a.ManagementView, 650, 650)
+	title := a.text("claudeSessionSnapshotTitle")
+	if heading, ok := tt.AccessByRole(ui.RoleHeading, title); !ok || heading.Level != 2 ||
+		!tt.HasText("side-project") || !tt.HasText(a.text("claudeSessionSnapshotScope")) {
+		t.Fatal("missing the supplied Claude metadata and its source label", heading, tt.Texts())
+	}
+	if strings.Contains(fmt.Sprint(tt.AccessAll()), "private-session-id") || tt.HasText(a.text("claudeTimeline")) {
+		t.Fatal("the supplied snapshot exposed identity or offered a transcript read")
+	}
+	a.CloseManagement() // A background account/management update also uses this reset.
+	tt.Frame()
+	if !tt.HasText("side-project") {
+		t.Fatal("an internal management reset discarded the pending snapshot")
+	}
+	a.claudeSessionFilter = "private query"
+	if !a.DismissClaudeSessionSnapshot() || a.claudeSessionFilter != "" {
+		t.Fatal("dismissal retained the list or query")
+	}
+	tt.Frame()
+	if tt.HasText("side-project") || tt.HasText(title) || !tt.HasText(a.text("claudeSessionsUnavailable")) {
+		t.Fatal("dismissed snapshot stayed visible", tt.Texts())
+	}
+}
+
 func TestClaudeSessionListPilotCoverage(t *testing.T) {
 	const empty = "The source returned an empty list."
 	const partial = "Partial session list"

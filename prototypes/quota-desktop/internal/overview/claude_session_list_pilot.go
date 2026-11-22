@@ -15,6 +15,10 @@ type ClaudeSessionListPilot struct {
 
 // NewClaudeSessionListPilot retains only the fields used by the supplied snapshot view.
 func NewClaudeSessionListPilot(japanese bool, report claudemetadata.Report) *ClaudeSessionListPilot {
+	return &ClaudeSessionListPilot{view: App{Japanese: japanese}, report: suppliedClaudeSessionSnapshot(report)}
+}
+
+func suppliedClaudeSessionSnapshot(report claudemetadata.Report) claudeSessionObservation {
 	snapshot := claudeSessionObservation{
 		supplied: true, State: report.State, ObservedAt: report.ObservedAt, Truncated: report.Truncated,
 		Rows: make([]claudeSessionDisplayRow, 0, len(report.Rows)),
@@ -24,7 +28,23 @@ func NewClaudeSessionListPilot(japanese bool, report claudemetadata.Report) *Cla
 			Kind: row.Kind, Status: row.ProcessStatus, Lifecycle: row.JobState, WaitingFor: row.WaitingFor, CWD: row.CWD,
 		})
 	}
-	return &ClaudeSessionListPilot{view: App{Japanese: japanese}, report: snapshot}
+	return snapshot
+}
+
+// ConfigureClaudeSessionSnapshot attaches one already projected, explicitly supplied list.
+func (a *App) ConfigureClaudeSessionSnapshot(report claudemetadata.Report) {
+	a.claudeSessionSnapshot = suppliedClaudeSessionSnapshot(report)
+	a.claudeSessionFilter = ""
+}
+
+// DismissClaudeSessionSnapshot releases the supplied list and its query.
+func (a *App) DismissClaudeSessionSnapshot() bool {
+	if !a.claudeSessionSnapshot.supplied {
+		return false
+	}
+	a.claudeSessionSnapshot = claudeSessionObservation{}
+	a.claudeSessionFilter = ""
+	return true
 }
 
 func (p *ClaudeSessionListPilot) View(c *ui.Context) {

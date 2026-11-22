@@ -13,16 +13,21 @@ import (
 )
 
 func parseClaudeSessionListPilot(input io.Reader, japanese bool) *overview.ClaudeSessionListPilot {
-	raw, err := io.ReadAll(io.LimitReader(input, claudemetadata.MaxInputBytes+1))
-	defer clear(raw)
-	if err != nil {
-		return nil
-	}
-	report, err := claudemetadata.Project(raw, time.Now())
-	if err != nil {
+	report, ok := readClaudeSessionList(input)
+	if !ok {
 		return nil
 	}
 	return overview.NewClaudeSessionListPilot(japanese, report)
+}
+
+func readClaudeSessionList(input io.Reader) (claudemetadata.Report, bool) {
+	raw, err := io.ReadAll(io.LimitReader(input, claudemetadata.MaxInputBytes+1))
+	defer clear(raw)
+	if err != nil {
+		return claudemetadata.Report{}, false
+	}
+	report, err := claudemetadata.Project(raw, time.Now())
+	return report, err == nil
 }
 
 func startClaudeSessionListPilot(pilot *overview.ClaudeSessionListPilot, tr func(string, string) string) error {

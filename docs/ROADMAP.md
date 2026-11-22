@@ -506,8 +506,9 @@ coverage, startup effects, and the permitted fields and lifetime of the
 selected transcript before activation. Expanded live access requires
 separate source-specific approval for either provider.
 The [supplied Claude session list](../prototypes/quota-desktop/README.md#supplied-claude-session-list)
-uses an explicit metadata snapshot. Automatic root selection and saved activity
-for those standalone rows still need verified bindings. The same-directory
+uses an explicit metadata snapshot in either the standalone or connected Sessions
+view. Automatic root selection and saved activity for those rows still need
+verified bindings. The same-directory
 trial can produce the same UUID in two roots. Match the selected row to an
 independently scoped launch and recheck its current conversation and exact
 transcript path when opening saved activity.

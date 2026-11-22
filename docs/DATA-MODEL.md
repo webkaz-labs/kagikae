@@ -483,8 +483,9 @@ current clock; they only need to have been future when observed. Invalid content
 is not echoed in errors. `quota history --json` still uses normal report JSON
 formatting; compact storage does not change that output contract.
 
-Writes prune observations older than seven days and observations after the
-current client clock. The history command reports observations in the same range.
+Scheduled history writes prune observations older than seven days and observations
+after the current client clock. A generation-marker revocation preserves the
+existing observations. The history command reports observations in the pruned range.
 When watch starts and the file contains an observation ahead of a new response,
 that record prevents the same account and window from seeding a forecast.
 Collection must be running to prune stored observations. The quota directory

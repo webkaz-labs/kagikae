@@ -2105,6 +2105,7 @@ A terminal error uses the standard error-report fields (`schema_version`, `ok`,
 `error_code`, `message`) as one compact JSON line, without `event`, followed by a
 nonzero exit. A consumer must accept that object as well as snapshot events.
 SIGINT/SIGTERM cancellation exits normally and does not emit a partial tick.
+A failed restart-marker revocation is still reported as a terminal error.
 
 Saved-credential metadata is independent of account `state` and usage success.
 Optional `credential` (`ok`, `expiring` or `stale`) and `relogin_by` (RFC3339)

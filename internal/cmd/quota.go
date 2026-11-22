@@ -24,6 +24,10 @@ const (
 	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
 )
 
+type quotaHistoryRevocationError struct{ error }
+
+func (e quotaHistoryRevocationError) Unwrap() error { return e.error }
+
 func CmdQuota(ctx context.Context, args []string) int {
 	flags, positional := splitArgs(args)
 	clear := len(positional) == 1 && positional[0] == "clear"
@@ -125,10 +129,11 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		collector.readLiveQuota = app.readQuotaLiveCodexFile
 	}
 	reportLiveFileStatus := mode.codexLiveFile && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
-	history.prune(app.Now().UTC())
 	collector.revokeHistorySeed = func(key toolAccount, generation string) error {
 		if history.revokeSeed(key, generation) {
-			return writeQuotaHistory(app.quotaHistoryFile(), history, app.Now().UTC())
+			if err := commitQuotaHistory(app.quotaHistoryFile(), history); err != nil {
+				return quotaHistoryRevocationError{err}
+			}
 		}
 		return nil
 	}
@@ -203,7 +208,8 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 		} else {
 			report, err = tick(publish)
 		}
-		if cause := ctx.Err(); cause != nil && (err == nil || errors.Is(err, cause)) {
+		var revocationError quotaHistoryRevocationError
+		if ctx.Err() != nil && !errors.As(err, &revocationError) {
 			return constants.ExitOK
 		}
 		if err != nil {

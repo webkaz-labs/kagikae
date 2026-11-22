@@ -110,6 +110,10 @@ func (h *quotaHistory) revokeSeed(key toolAccount, generation string) bool {
 
 func writeQuotaHistory(path string, h quotaHistory, now time.Time) error {
 	h.prune(now)
+	return commitQuotaHistory(path, h)
+}
+
+func commitQuotaHistory(path string, h quotaHistory) error {
 	if h.SchemaVersion != constants.SchemaVersion {
 		return l10n.Errorf("cannot write quota history")
 	}

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -424,5 +425,72 @@ func TestQuotaWatchReportsRevocationWriteFailureDuringCancellation(t *testing.T)
 	var result errorReport
 	if code != constants.ExitError || json.Unmarshal([]byte(out), &result) != nil || result.Message != "cannot write quota history" {
 		t.Fatalf("uncommitted revocation appeared successful: exit %d, output %q", code, out)
+	}
+}
+
+func TestQuotaWatchRevokesFutureHistoryAfterClockRollback(t *testing.T) {
+	app := testApp(t, nil)
+	start := app.Now().UTC()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	deadline := start.Add(5 * time.Hour)
+	point := quotaHistorySample{
+		Tool: constants.ToolCodex, Account: "main", AccountGeneration: accountGeneration(start),
+		Sample: usagelimit.Sample{At: start.Add(5 * time.Minute), Window: usagelimit.Window{
+			ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 20, ResetsAt: deadline,
+		}},
+	}
+	next, side := point, point
+	next.At, next.Window.UsedPercent = start.Add(15*time.Minute), 30
+	side.Account = "side"
+	path := app.quotaHistoryFile()
+	want := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{point, next, side}}
+	if err := writeQuotaHistory(path, want, start.Add(15*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		cancel()
+		return &http.Response{StatusCode: http.StatusUnauthorized, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})}
+	code, out := captureStdout(t, func() int { return runQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, make(chan time.Time)) })
+	if code != constants.ExitOK || out != "" {
+		t.Fatalf("cancelled after observing a 401: exit %d, output %q", code, out)
+	}
+	got, err := loadQuotaHistory(path)
+	if err != nil || len(got.Samples) != len(want.Samples) {
+		t.Fatalf("revocation lost records during clock rollback: %v, %+v", err, got)
+	}
+	want.Samples[0].AccountGeneration, want.Samples[1].AccountGeneration = "", ""
+	for i, sample := range got.Samples {
+		if sample != want.Samples[i] {
+			t.Fatalf("record %d changed incorrectly: %+v", i, sample)
+		}
+	}
+	clock = start.Add(25 * time.Minute)
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolCodex, 40, deadline, false)))}, nil
+	})}
+	collector := newQuotaCollectorWithHistory(app, got.Samples)
+	report, _, err := collector.tick(t.Context())
+	if err != nil || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 1 ||
+		report.Accounts[0].Forecasts[0].State != constants.ForecastInsufficientHistory {
+		t.Fatalf("clock catch-up reused revoked history: %v, %+v", err, report)
+	}
+}
+
+func TestQuotaStreamCancellationStillSuppressesUnrelatedError(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	code, out := captureStdout(t, func() int {
+		return runQuotaStream(ctx, commonOpts{Format: formatJSON}, nil, nil, nil, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
+			cancel()
+			return quotaSnapshot{}, errors.New("fixture ordinary read failure")
+		})
+	})
+	if code != constants.ExitOK || out != "" {
+		t.Fatalf("ordinary cancellation changed: exit %d, output %q", code, out)
 	}
 }

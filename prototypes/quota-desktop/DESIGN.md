@@ -90,8 +90,10 @@ Acceptance checks:
   follows the current screen's Back action.
   Empty outlooks distinguish no matching accounts, synthetic demo data, no
   recent collection response, and a current response with no reached limits or
-  estimates. In local-only mode, distinguish an absence of current readings
-  from an absence of recorded limits with a known reset time.
+  estimates. When a visible current window is still gathering enough history
+  for an estimate, show that as the empty outlook's single message.
+  In local-only mode, distinguish an absence of current readings from an
+  absence of recorded limits with a known reset time.
   Reuse the account list's no-match wording. Pending, loading and failed states
   keep their existing status messages without a second empty-state explanation.
 - Account rows include compact meters for every available window, with its

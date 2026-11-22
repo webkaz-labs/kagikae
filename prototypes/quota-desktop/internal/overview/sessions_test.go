@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -369,6 +370,66 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if node, ok := management.Access(shortTime); !ok || node.Description != exactTime || panel.HasText(label) || !panel.Focused(a.text("sessionsAction")) || !management.HasText(a.text("sessionsStale")) || management.HasText(a.text("sessionFlag:waiting_on_approval")) {
 		t.Fatal("expiry hid the observation time or presented a historical wait as current")
 	}
+}
+
+func TestSessionWaitShortcutDrawsFocusRing(t *testing.T) {
+	a := sessionApp(t, nil)
+	a.ManagementTool = "codex"
+	opens := 0
+	a.Manage = func() { opens++ }
+	var report sessionReport
+	if err := json.Unmarshal([]byte(sessionsJSON), &report); err != nil {
+		t.Fatal(err)
+	}
+	a.Now = func() time.Time { return report.ObservedAt }
+	a.sessions = &report
+	panel := ui.NewTester(a.View, 450, 500)
+	label := fmt.Sprintf(a.text("sessionWaitSummary"), 1)
+	theme := nativeTheme(ui.LightTheme(), ui.Preferences{})
+	ring := color.RGBA{R: theme.Focus.R, G: theme.Focus.G, B: theme.Focus.B, A: theme.Focus.A}
+	checkRing := func(when string, want bool) {
+		t.Helper()
+		button, ok := panel.AccessByRole(ui.RoleButton, label)
+		if !ok {
+			t.Fatalf("%s: wait count is missing", when)
+		}
+		x, y := int(button.Bounds.X+button.Bounds.W/4), int(button.Bounds.Y-theme.FocusRingOffset-theme.FocusRingWidth/2)
+		if got := panel.Image().RGBAAt(x, y); (got == ring) != want {
+			t.Fatalf("%s: wait count focus ring visible = %v, want %v (pixel %v)", when, got == ring, want, got)
+		}
+	}
+	shortcut := func() {
+		t.Helper()
+		if !a.FocusSessionWaitSummary() {
+			t.Fatal("shortcut could not target the fresh wait count")
+		}
+		panel.Frame()
+		if !panel.Focused(label) {
+			t.Fatal("shortcut did not focus the fresh wait count")
+		}
+		checkRing("after shortcut", true)
+	}
+	checkRing("initial frame", false)
+	shortcut()
+	if err := panel.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	checkRing("after pointer activation", false)
+	if opens != 1 {
+		t.Fatalf("pointer activation opened management %d times, want 1", opens)
+	}
+	shortcut()
+	panel.SetFocused(false)
+	panel.SetFocused(true)
+	checkRing("after losing and regaining window focus", false)
+	shortcut()
+	a.HideOverview()
+	panel.Frame()
+	checkRing("after hide", false)
+	shortcut()
+	a.sessionLoading = true
+	panel.Frame()
+	checkRing("while session observation is refreshing", false)
 }
 
 func TestShortcutLeavesFocusAloneWithoutAnActionableWait(t *testing.T) {

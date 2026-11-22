@@ -130,6 +130,7 @@ type App struct {
 	sessionDone                      chan struct{}
 	sessionGeneration                uint64
 	sessionExpiry                    *time.Timer
+	sessionWaitShortcutFocus         bool
 	closed                           bool
 	detailOpen                       bool
 	focusTarget                      string

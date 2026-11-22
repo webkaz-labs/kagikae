@@ -43,12 +43,17 @@ func (a *App) canOpenSessionWaitRow() bool {
 	return a.Manage != nil && a.managementIsCLI() && a.managementTool() == "codex" && !a.mutationRunning() && !a.collectionBusy
 }
 
+func (a *App) canFocusSessionWaitSummary() bool {
+	return !a.quickSwitchOpen && !a.sessionLoading && a.canOpenSessionWaitRow()
+}
+
 // FocusSessionWaitSummary targets the existing count on a shortcut-driven open.
 func (a *App) FocusSessionWaitSummary() bool {
-	if a.quickSwitchOpen || a.sessionLoading || !a.canOpenSessionWaitRow() || a.freshSessionWaitCount(a.Now()) == 0 {
+	if !a.canFocusSessionWaitSummary() || a.freshSessionWaitCount(a.Now()) == 0 {
 		return false
 	}
 	a.focusTarget = sessionWaitSummaryKey
+	a.sessionWaitShortcutFocus = true
 	return true
 }
 
@@ -67,6 +72,7 @@ func (a *App) openSessionWaitRow(threadID string, report *sessionReport, generat
 func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 	count, rows := a.visibleSessionWaitRows(now)
 	if count == 0 || a.Manage == nil {
+		a.sessionWaitShortcutFocus = false
 		if a.focusTarget == sessionWaitSummaryKey && a.Manage != nil && a.managementEnabled() {
 			a.focusTarget = "sessions-open"
 		}
@@ -75,7 +81,9 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 	t := c.Theme()
 	report, generation := a.sessions, a.sessionGeneration
 	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Children(func() {
-		actionButton(c.Key(sessionWaitSummaryKey), "sessions", fmt.Sprintf(a.text("sessionWaitSummary"), count), true).FocusBind(&a.focusTarget, sessionWaitSummaryKey).OnClick(func() {
+		button := actionButton(c.Key(sessionWaitSummaryKey), "sessions", fmt.Sprintf(a.text("sessionWaitSummary"), count), true).
+			FocusBind(&a.focusTarget, sessionWaitSummaryKey).OnClick(func() {
+			a.sessionWaitShortcutFocus = false
 			if a.freshSessionWaitCount(a.Now()) > 0 {
 				a.setManagementTool("codex")
 				a.setManagementSection(managementTool)
@@ -85,6 +93,21 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 				a.Manage()
 			}
 		})
+		if a.sessionWaitShortcutFocus && (a.focusTarget != sessionWaitSummaryKey || !a.canFocusSessionWaitSummary() || button.FocusLeft()) {
+			a.sessionWaitShortcutFocus = false
+		}
+		if a.sessionWaitShortcutFocus {
+			// Programmatic FocusBind leaves MyGo's keyboard focus visibility unchanged.
+			button.ObserveInput(func(event ui.InputEvent) {
+				if event.Kind == ui.InputPointerDown {
+					a.sessionWaitShortcutFocus = false
+				}
+			}).DrawOver(func(p *ui.Painter, bounds ui.Rect) {
+				if button.Focused() && !button.FocusVisible() {
+					p.FocusRing(bounds, [4]float32{t.Radius, t.Radius, t.Radius, t.Radius})
+				}
+			})
+		}
 		a.sessionObservedTime(c, report.ObservedAt)
 	})
 	for _, row := range rows {

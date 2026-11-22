@@ -28,8 +28,11 @@ func (a *App) cancelSavedAuthCheck() {
 	}
 }
 
-// HideOverview ends the explicit detail check when a resident window is hidden.
-func (a *App) HideOverview() { a.cancelAccountDetailChecks() }
+// HideOverview clears transient state when a resident window is hidden.
+func (a *App) HideOverview() {
+	a.sessionWaitShortcutFocus = false
+	a.cancelAccountDetailChecks()
+}
 
 func (a *App) checkSavedAuth(key string) {
 	if !a.savedAuthAvailable(key) || a.mutationRunning() || a.collectionBusy {

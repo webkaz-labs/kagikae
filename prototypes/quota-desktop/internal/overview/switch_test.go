@@ -437,7 +437,7 @@ func TestClaudeSwitchRestartApplicability(t *testing.T) {
 				t.Fatal("old Claude preview was normalized or applied")
 			}
 			tt := ui.NewTester(view, 820, 900)
-			if !tt.HasText(a.text("switchRestartUnavailable")) || tt.HasText(a.text("switchLeave")) || tt.HasText(a.text("switchRestart")) || tt.HasText(a.text("switchConfirm")) {
+			if !tt.HasText(a.text("switchRestartUnavailable")) || tt.HasText(a.text("switchLeave")) || tt.HasText(a.text("switchRestartClients")) || tt.HasText(a.text("switchConfirm")) {
 				t.Fatal("Claude view offered an inapplicable choice or stale Apply", tt.Texts())
 			}
 			if quick {
@@ -470,12 +470,18 @@ func TestManagementRestartChoiceInvalidatesPreview(t *testing.T) {
 	if !tt.HasText(a.text("switchConfirm")) {
 		t.Fatal("matching preview did not expose Apply")
 	}
+	if node, ok := tt.Access(choice); !ok || node.Description != a.text("switchRestartClients") {
+		t.Fatal("restart choice omitted client effects before selection")
+	}
 	if err := tt.Click(choice); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if a.switchRestartAccount != "codex/side" || a.switchPlan != nil || tt.HasText(a.text("switchConfirm")) || a.quickSwitchTarget != nil {
 		t.Fatal("restart choice did not invalidate the management preview")
+	}
+	if !tt.HasText(a.text("switchRestartClients")) {
+		t.Fatal("selected restart policy omitted client effects")
 	}
 	a.collectionBusy = true
 	tt.Frame()

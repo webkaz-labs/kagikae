@@ -510,8 +510,9 @@ a fixed explanation that CLI-managed restart does not apply; its new targets
 always use `Restart=false` and `--no-restart`, including when management retains
 a Codex restart choice. Use the effective target for policy text and Apply
 descriptions. Do not rewrite old preview or operation targets to make them match.
-The overview and Account routes use the same optional restart checkbox and keep
-the plan action distinct from the Apply action.
+The overview and Account routes use the same optional restart checkbox. Its
+accessible description and selected policy name the possible Codex daemon
+restart and ChatGPT relaunch. Preview and Apply remain separate actions.
 A restart choice in Account belongs to the selected Codex account and is
 cleared on Apply, when selecting another Codex account, or when closing or
 hiding management.

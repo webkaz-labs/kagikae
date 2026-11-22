@@ -29,7 +29,7 @@ func (a *App) switchView(c *ui.Context) {
 		} else {
 			ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
 		}
-		a.switchPolicyView(c, "switch-restart", "switchRestartClients", target, a.collectionBusy || a.mutationRunning())
+		a.switchPolicyView(c, "switch-restart", target, a.collectionBusy || a.mutationRunning())
 		if !a.switchPreviewing && (a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed) {
 			a.switchPreviewButton(c, switchPreviewKey)
 		}
@@ -122,7 +122,7 @@ func (a *App) switchPreviewButton(c *ui.Context, key string) {
 	})
 }
 
-func (a *App) switchPolicyView(c *ui.Context, key, restartLabel string, target switchTarget, disabled bool) {
+func (a *App) switchPolicyView(c *ui.Context, key string, target switchTarget, disabled bool) {
 	if target.Mode == switchIsolated {
 		return
 	}
@@ -132,12 +132,12 @@ func (a *App) switchPolicyView(c *ui.Context, key, restartLabel string, target s
 		restart := target.Restart
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			choice := ui.Checkbox(c.Key(key), &restart, "").Shrink(0).Disabled(disabled).
-				Description(a.text("switchRestart")).OnChange(func() { a.setSwitchRestart(restart) })
+				Description(a.text("switchRestartClients")).OnChange(func() { a.setSwitchRestart(restart) })
 			label := ui.Text(c, a.text("quickSwitchRestart")).Grow(1).MinWidth(0).FontSize(t.Rem(.85))
 			choice.LabelledBy(label)
 		})
 		if restart {
-			policy = restartLabel
+			policy = "switchRestartClients"
 		}
 	} else if target.Tool == "claude" {
 		policy = "switchRestartUnavailable"

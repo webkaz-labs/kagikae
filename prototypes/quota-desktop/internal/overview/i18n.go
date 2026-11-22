@@ -311,7 +311,6 @@ var messages = map[string][2]string{
 	"switchImpact":                {"Replaces real-home credentials and removes this tool's global isolation. Project bindings stay unchanged; running sessions may keep their previous account.", "実ホームの認証情報を置き換え、このツールのグローバルな独立環境を解除します。作業先の固定はそのままです。実行中のセッションは元のアカウントを使う場合があります。"},
 	"switchLeave":                 {"Leave clients running (default)", "既存クライアントを再起動しない（既定）"},
 	"switchRestartClients":        {"The Codex daemon may restart and ChatGPT may quit and reopen.", "Codex の常駐処理が再起動し、ChatGPT が終了して再び開く場合があります。"},
-	"switchRestart":               {"Allow CLI-managed restart; may interrupt tasks", "CLI が管理する再起動を許可する（作業を中断する可能性あり）"},
 	"switchRestartUnavailable":    {"The CLI does not restart Claude clients.", "Claude のクライアントは CLI による再起動の対象外です。"},
 	"switchPreview":               {"Preview switch", "切替の計画を確認"},
 	"switchReasonReport":          {"CLI report: ", "CLI の報告: "},

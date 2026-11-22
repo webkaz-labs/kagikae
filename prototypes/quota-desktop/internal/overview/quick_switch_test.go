@@ -941,7 +941,7 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 						}
 						policy, fullPolicy := "Restart not allowed", "switchLeave"
 						if large {
-							policy, fullPolicy = "Restart allowed", "switchRestart"
+							policy, fullPolicy = "Restart allowed", "switchRestartClients"
 						}
 						if japanese {
 							policy = "再起動を許可しない"

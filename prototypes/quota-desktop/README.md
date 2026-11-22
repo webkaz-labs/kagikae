@@ -462,6 +462,7 @@ Preview uses the fixed
 uses the same target and policy without `--dry-run`. The managed-restart choice
 is available for Codex and replaces `--no-restart` with `--yes`: this allows the CLI's managed codex daemon
 restart and, where applicable, ChatGPT quit/relaunch, potentially interrupting work.
+Both switch screens show the possible impact on Codex and ChatGPT when restart is allowed.
 Claude shows that CLI-managed restart does not apply and always uses
 `--no-restart`; a prior Codex choice does not carry into its operation.
 For isolated, select the environment in the review and preview again. The command
@@ -792,6 +793,7 @@ CLI の有効な一覧を取得した後、Claude または Codex の対象行�
 同じ対象・方針から`--dry-run`だけを外して実行します。再起動の選択は共有環境の Codex に表示し、許可する場合は
 `--no-restart`を`--yes`に置き換えます。これは CLI が管理する codex の常駐処理と、
 該当する場合の ChatGPT の終了・再起動を許可するため、作業を中断する可能性があります。
+再起動を許可すると、どちらの切替画面にも Codex と ChatGPT への影響が表示されます。
 Claude は CLI による再起動の対象外であることを示し、常に `--no-restart` を使います。
 前に選んだ Codex の再起動方針を Claude の操作へ引き継ぎません。
 独立環境の切替は `-i` と `--no-restart` を使います。対象・環境・再起動方針を変えると、

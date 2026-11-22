@@ -199,9 +199,6 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 			return 2
 		}
 		a.ConfigureOverview(reader)
-		if !*localQuota {
-			a.ConfigureOfficialCodexQuota(runner.ReadOfficialCodexQuota)
-		}
 		a.Switcher, _ = overview.NewSwitcher(*binary, handoff.SwitchCommand)
 		var collector *overview.Collector
 		switch {

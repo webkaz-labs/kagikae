@@ -11,6 +11,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/apphide"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
 const (
@@ -29,11 +30,17 @@ type desktopShell struct {
 func startDesktop(a *overview.App, normal bool, activityProject string, tr func(string, string) string) *desktopShell {
 	s := &desktopShell{}
 	a.Publish = s.publish
-	if runtime.GOOS == "darwin" && a.Reader != nil {
-		if off, err := apphide.Observe(a.HideOverview); err == nil {
-			mygo.App.OnQuit(off)
-		} else {
-			a.ConfigureOfficialCodexQuota(nil)
+	if a.Reader != nil {
+		enableOfficial := true
+		if runtime.GOOS == "darwin" {
+			off, err := apphide.Observe(a.HideOverview)
+			enableOfficial = err == nil
+			if enableOfficial {
+				mygo.App.OnQuit(off)
+			}
+		}
+		if enableOfficial {
+			a.ConfigureOfficialCodexQuota(runner.ReadOfficialCodexQuota, s.overviewPresented)
 		}
 	}
 	var setWaitIcon func(bool)
@@ -159,12 +166,18 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 	return s
 }
 
+func (s *desktopShell) overviewPresented() bool {
+	return !s.quitting && s.window != nil && !s.window.IsDestroyed() &&
+		s.window.IsVisible() && !s.window.IsMinimized() && !mygo.App.IsHidden()
+}
+
 func (s *desktopShell) show(a *overview.App) {
 	if s.window == nil || s.window.IsDestroyed() {
 		s.window = mygo.NewFlyout(mygo.FlyoutOptions{Tray: s.tray, Placement: mygo.PlacementBottom, Width: panelWidth, Height: panelHeight, Focusable: true, Hidden: true, Shadow: true, CornerRadius: 10, Content: ui.View(a.View)})
 		a.Publish = s.publish
 		s.window.OnFocus(a.ActivateOverview)
 		s.window.OnHide(a.HideOverview)
+		s.window.OnMinimize(a.HideOverview)
 		s.window.OnClose(func(e *mygo.CloseEvent) {
 			if !s.quitting {
 				e.PreventDefault()

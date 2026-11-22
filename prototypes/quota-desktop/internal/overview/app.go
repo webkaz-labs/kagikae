@@ -70,6 +70,7 @@ type App struct {
 	accountObservedAt                time.Time
 	savedAuth                        *savedAuthCheck
 	officialQuotaRun                 runner.ReadRun
+	officialQuotaPresented           func() bool
 	officialQuotaCheck               *officialQuotaCheck
 	officialQuotaDone                chan struct{}
 	Project                          string
@@ -171,6 +172,7 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 
 func (a *App) Close() {
 	a.closed = true
+	a.CloseOverview()
 	a.DismissProjectPinPreview()
 	a.quotaHandoff.Close()
 	a.CloseSessionActivity()
@@ -191,7 +193,6 @@ func (a *App) Close() {
 			<-a.collectionDone
 		}
 	}
-	a.CloseOverview()
 	if a.officialQuotaDone != nil {
 		<-a.officialQuotaDone
 	}
@@ -484,7 +485,8 @@ func (a *App) ActivityEnabled() bool {
 }
 
 func (a *App) requestActivity() {
-	if a.ActivityEnabled() && a.OpenActivity != nil {
+	if a.ActivityEnabled() {
+		a.cancelOfficialQuotaCheck()
 		a.CloseSessionActivity()
 		a.OpenActivity()
 	}

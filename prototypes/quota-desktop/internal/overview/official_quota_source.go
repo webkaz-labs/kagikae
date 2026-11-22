@@ -62,7 +62,7 @@ func decodeOfficialQuota(raw []byte, now time.Time) (officialQuotaReading, error
 			return officialQuotaReading{}, errRead
 		}
 		if !validQuotaWindow(w) || w.Minutes == 300 && w.ID != "five_hour" || w.Minutes == 10080 && w.ID != "seven_day" ||
-			!w.ResetsAt.IsZero() && !w.ResetsAt.After(now) || len(windows) > 0 && windows[0].Minutes == w.Minutes {
+			!w.ResetsAt.IsZero() && !w.ResetsAt.After(report.ReceivedAt) || len(windows) > 0 && windows[0].Minutes == w.Minutes {
 			return officialQuotaReading{}, errRead
 		}
 		windows = append(windows, w)

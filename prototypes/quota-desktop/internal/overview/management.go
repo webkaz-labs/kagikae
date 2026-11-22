@@ -74,6 +74,7 @@ const (
 )
 
 func (a *App) setManagementSection(section managementSection) {
+	a.cancelOfficialQuotaCheck()
 	a.DismissProjectPinPreview()
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
@@ -93,7 +94,6 @@ func (a *App) requestManagementFor(section managementSection, account string) {
 	if !a.managementEnabled() {
 		return
 	}
-	a.cancelOfficialQuotaCheck()
 	if section == managementAccount || (a.ManagementAccount == "" && a.ManagementTool == "" && a.management == nil && !a.managementLoading) {
 		a.SetManagementAccount(account)
 	}

@@ -18,13 +18,13 @@ type officialQuotaCheck struct {
 
 // ConfigureOfficialCodexQuota enables the explicit provider action in a
 // connected overview. Local-only launches do not configure this reader.
-func (a *App) ConfigureOfficialCodexQuota(run runner.ReadRun) {
+func (a *App) ConfigureOfficialCodexQuota(run runner.ReadRun, presented func() bool) {
 	a.cancelOfficialQuotaCheck()
-	a.officialQuotaRun = run
+	a.officialQuotaRun, a.officialQuotaPresented = run, presented
 }
 
 func (a *App) officialQuotaAvailable(key string) bool {
-	return a.live && !a.localQuotaOnly() && a.Reader != nil && a.Publish != nil && a.officialQuotaRun != nil &&
+	return a.live && !a.localQuotaOnly() && a.Reader != nil && a.Publish != nil && a.officialQuotaRun != nil && a.officialQuotaPresented != nil &&
 		!a.closed && !a.forecastOpen && !a.quickSwitchOpen && a.detailOpen && a.selected == key &&
 		strings.HasPrefix(key, "codex/")
 }
@@ -42,7 +42,7 @@ func (a *App) cancelAccountDetailChecks() {
 }
 
 func (a *App) checkOfficialQuota(key string) {
-	if !a.officialQuotaAvailable(key) || a.officialQuotaDone != nil || a.mutationRunning() || a.collectionBusy {
+	if !a.officialQuotaAvailable(key) || !a.officialQuotaPresented() || a.officialQuotaDone != nil || a.mutationRunning() || a.collectionBusy {
 		return
 	}
 	a.cancelOfficialQuotaCheck()
@@ -60,6 +60,10 @@ func (a *App) checkOfficialQuota(key string) {
 				a.officialQuotaDone = nil
 			}
 			if a.officialQuotaCheck != check || ctx.Err() != nil || !a.officialQuotaAvailable(key) || a.Reader != reader {
+				return
+			}
+			if !a.officialQuotaPresented() {
+				a.cancelOfficialQuotaCheck()
 				return
 			}
 			switch {

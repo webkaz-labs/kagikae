@@ -76,3 +76,12 @@ func TestDecodeOfficialQuotaRejectsUnsafeResults(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeOfficialQuotaKeepsWindowsAcrossResetAtDelivery(t *testing.T) {
+	now := time.Date(2026, 11, 23, 3, 0, 2, 0, time.UTC)
+	raw := strings.Replace(officialQuotaTestReport, "04:00:00Z", "03:00:01Z", 1)
+	reading, err := decodeOfficialQuota([]byte(raw), now)
+	if err != nil || len(reading.Windows) != 2 || !reading.Windows[0].ResetsAt.Equal(now.Add(-time.Second)) || reading.Windows[1].Used != 100 {
+		t.Fatalf("reading across a window reset = %+v, %v", reading, err)
+	}
+}

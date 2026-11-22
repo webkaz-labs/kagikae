@@ -46,7 +46,7 @@ func TestOfficialQuotaShowsOnlyExplicitMatchingReading(t *testing.T) {
 				result := fmt.Sprintf(`{"schema_version":1,"tool":"codex","account":%q,"received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87,"resets_at":%q}]}`,
 					tc.account, testNow.Format(time.RFC3339), testNow.Add(time.Hour).Format(time.RFC3339))
 				return runner.ReadResult{Stdout: []byte(result)}, nil
-			})
+			}, func() bool { return true })
 			t.Cleanup(a.Close)
 			view := ui.NewTester(a.View, 360, 700)
 			action := a.text("officialQuotaAction")
@@ -100,23 +100,46 @@ func TestOfficialQuotaShowsOnlyExplicitMatchingReading(t *testing.T) {
 	}
 }
 
-func TestHidingOverviewCancelsOfficialQuota(t *testing.T) {
+func TestLeavingOverviewCancelsOfficialQuota(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		leave func(*App)
+	}{
+		{"hide", (*App).HideOverview},
+		{"settings", (*App).requestAppSettings},
+		{"sessions", (*App).requestSessions},
+		{"current activity", (*App).requestActivity},
+		{"quit", (*App).Close},
+	} {
+		t.Run(tc.name, func(t *testing.T) { testLeavingOverviewCancelsOfficialQuota(t, tc.leave) })
+	}
+}
+
+func testLeavingOverviewCancelsOfficialQuota(t *testing.T, leave func(*App)) {
+	t.Helper()
 	a := testApp()
 	a.cliIntent, a.live = true, true
 	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), runner.ReadCommand)
 	updates := make(chan func(), 2)
 	a.Publish = func(fn func()) { updates <- fn }
-	entered := make(chan struct{})
+	entered := make(chan context.Context, 1)
+	presented := false
 	a.ConfigureOfficialCodexQuota(func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
-		close(entered)
+		entered <- ctx
 		<-ctx.Done()
 		return runner.ReadResult{}, ctx.Err()
-	})
+	}, func() bool { return presented })
 	t.Cleanup(a.Close)
 	a.openDetail("codex/main")
 	a.checkOfficialQuota("codex/main")
+	if a.officialQuotaDone != nil {
+		t.Fatal("an action dispatched to a hidden overview started a request")
+	}
+	presented = true
+	a.checkOfficialQuota("codex/main")
+	var provider context.Context
 	select {
-	case <-entered:
+	case provider = <-entered:
 	case <-time.After(3 * time.Second):
 		t.Fatal("official quota worker did not start")
 	}
@@ -125,7 +148,13 @@ func TestHidingOverviewCancelsOfficialQuota(t *testing.T) {
 	if a.officialQuotaCheck == nil {
 		t.Fatal("an occluded frame canceled the provider request")
 	}
-	a.HideOverview()
+	beforeTransition := func() {
+		if provider.Err() == nil || a.officialQuotaCheck != nil {
+			t.Error("transition began before canceling the provider action")
+		}
+	}
+	a.Manage, a.OpenActivity, a.CloseActivity = beforeTransition, beforeTransition, beforeTransition
+	leave(a)
 	receiveUpdate(t, updates)()
 	if a.officialQuotaCheck != nil || a.officialQuotaDone != nil {
 		t.Fatal("hidden overview retained official quota state")

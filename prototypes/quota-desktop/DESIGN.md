@@ -677,6 +677,13 @@ management. Send the action-only prompt on standard input and validate the
 structured final label. The activation checks are in the activity timeline
 work linked above.
 
+The CLI request may contain the action descriptors with generated ordinals,
+the fixed summary prompt and output schema, and Codex's built-in instructions,
+isolated runtime context and new invocation metadata. Before allowing real
+session input, verify that the complete request excludes ambient instructions,
+original workspace paths and identifiers, conversation content, and tool
+definitions. The isolated work directory can appear in generated context.
+
 The separate app-owned registration experiment stores each verified Luna
 registration in an app-owned macOS Data Protection Keychain item. Form its
 account key from the issued client ID and verified

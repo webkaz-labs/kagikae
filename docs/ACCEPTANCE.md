@@ -1626,6 +1626,15 @@ contained a definition. The request still carried generated developer
 messages. The credential and response were fictional, so this does not
 establish ChatGPT sign-in compatibility or retry behavior.
 
+On 2026-11-23, separate isolated CLI invocations against the fictional
+provider returned a work label on HTTP 200 and failed without a label on
+HTTP 401 and 503. Each received one POST with no tool definitions and no
+session rollout was found in the dedicated Codex home after exit. A canary
+placed in the fictional config and ambient environment was absent from the request.
+The request contained built-in instructions, the disposable working directory
+and new invocation identifiers. The observed retry count applies to the
+fixture's custom provider with retries disabled.
+
 ### Native activity preview and current-session preflight
 
 On 2026-11-22, an instrumented signed build on `ae4d670` opened the Japanese

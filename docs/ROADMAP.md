@@ -717,10 +717,12 @@ For the optional Codex model, evaluate the installed `codex exec` first. Use
 a dedicated Codex home and start in an empty working directory. Codex owns
 the ChatGPT login in that home. The app supplies a bounded action-only
 summary prompt and validates the structured response. Test the launcher
-with fictional input before using any real sign-in or session data. Check
-the generated instructions, tool availability, retry behavior and teardown
-with that profile. Consider a dedicated app-server when the CLI cannot meet
-the input or completion checks. The
+with fictional input before using any real sign-in or session data. Before
+using real session data, define the permitted contents of the entire outbound
+request, including Codex-generated messages, and verify that request with
+the dedicated profile. Check tool availability, retry behavior and teardown.
+Consider a dedicated app-server when the CLI cannot meet the input or
+completion checks. The
 [transport preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
 covers both entry points with loopback fixtures. The `codex exec` control
 shows that ignoring user config alone still carries global `AGENTS.md`

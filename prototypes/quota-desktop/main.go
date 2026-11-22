@@ -58,9 +58,33 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください"))
 		return 2
 	}
-	if *sessionListPilot {
+	summaryHelperSet, renderViewSet, binarySet, renderSet, activityDemoSet, activityProjectSet := false, false, false, false, false, false
+	var localQuotaSet, codexLiveFileSet, sessionListPilotSet bool
+	flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "quota-local-only":
+			localQuotaSet = true
+		case "quota-codex-live-file":
+			codexLiveFileSet = true
+		case "render":
+			renderSet = true
+		case "activity-demo":
+			activityDemoSet = true
+		case "activity-current-project":
+			activityProjectSet = true
+		case "summary-helper":
+			summaryHelperSet = true
+		case "render-view":
+			renderViewSet = true
+		case "kae-binary":
+			binarySet = true
+		case "claude-sessions-pilot":
+			sessionListPilotSet = true
+		}
+	})
+	if sessionListPilotSet {
 		invalid := tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください")
-		if runtime.GOOS != "darwin" || flags.NFlag() != 1 || flags.NArg() != 0 || !pilotInputAvailable(stdin) {
+		if !*sessionListPilot || runtime.GOOS != "darwin" || flags.NFlag() != 1 || flags.NArg() != 0 || !pilotInputAvailable(stdin) {
 			fmt.Fprintln(os.Stderr, invalid)
 			return 2
 		}
@@ -94,28 +118,6 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		}
 		return 0
 	}
-	summaryHelperSet, renderViewSet, binarySet, renderSet, activityDemoSet, activityProjectSet := false, false, false, false, false, false
-	var localQuotaSet, codexLiveFileSet bool
-	flags.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "quota-local-only":
-			localQuotaSet = true
-		case "quota-codex-live-file":
-			codexLiveFileSet = true
-		case "render":
-			renderSet = true
-		case "activity-demo":
-			activityDemoSet = true
-		case "activity-current-project":
-			activityProjectSet = true
-		case "summary-helper":
-			summaryHelperSet = true
-		case "render-view":
-			renderViewSet = true
-		case "kae-binary":
-			binarySet = true
-		}
-	})
 	if (*renderView != "overview" && *renderView != "management") || (*renderView != "overview" && *render == "") || flags.NArg() != 0 || *width < 360 || *width > 1600 || *height < 300 || *height > 1200 {
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments", "引数が正しくありません"))
 		return 2

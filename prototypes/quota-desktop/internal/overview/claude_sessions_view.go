@@ -93,7 +93,7 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			ui.Text(c, a.text("claudeSessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
 		}
 		for _, row := range report.Rows {
-			a.claudeSessionRowView(c, row, report, details)
+			a.claudeSessionRowView(c, row, report, details, headingLevel+1)
 		}
 	})
 }
@@ -172,7 +172,7 @@ func (a *App) claudeSessionStatusView(c *ui.Context, state string) ui.Element {
 	return ui.Text(c, a.text(status)).Bold().TextColor(color).FontSize(t.Rem(.9))
 }
 
-func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, report claudeSessionObservation, details bool) {
+func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, report claudeSessionObservation, details bool, headingLevel int) {
 	t := c.Theme()
 	workName := ""
 	if report.Preview {
@@ -198,7 +198,7 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 				help = workName + "\n" + row.CWD
 			}
 			ui.Text(c, location).Bold().Grow(1).MinWidth(0).SingleLine().
-				Role(ui.RoleHeading).Level(3).Tooltip(help)
+				Role(ui.RoleHeading).Level(headingLevel).Tooltip(help)
 			ui.Text(c, a.text(kind)).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		})
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {

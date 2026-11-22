@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -16,6 +17,15 @@ func TestClaudeSessionListPilotRejectsConflictingOptions(t *testing.T) {
 				t.Fatalf("expected a usage error, got %d", code)
 			}
 		})
+	}
+	for _, args := range [][]string{
+		{"--claude-sessions-pilot=false"},
+		{"--claude-sessions-pilot", "--claude-sessions-pilot=false"},
+	} {
+		render := "--render=" + filepath.Join(t.TempDir(), "fixture.png")
+		if code := runPrototype(append(args, render), strings.NewReader("[]"), nil); code != 2 {
+			t.Fatalf("supplied list option reached the ordinary renderer: exit %d", code)
+		}
 	}
 }
 

@@ -48,7 +48,10 @@ func TestClaudeSessionListPilot(t *testing.T) {
 			t.Errorf("missing projected field %q", label)
 		}
 	}
-	if heading, ok := tt.AccessByRole(ui.RoleHeading, "metadata"); !ok || heading.Description != "/code/side-project/metadata" {
+	if title, ok := tt.AccessByRole(ui.RoleHeading, "Claude セッションのスナップショット"); !ok || title.Level != 1 {
+		t.Errorf("snapshot title is missing its heading level: %+v", title)
+	}
+	if heading, ok := tt.AccessByRole(ui.RoleHeading, "metadata"); !ok || heading.Level != 2 || heading.Description != "/code/side-project/metadata" {
 		t.Errorf("work location lost its path: %+v", heading)
 	}
 	displayed := strings.Join(tt.Texts(), "\n")

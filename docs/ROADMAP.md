@@ -722,6 +722,13 @@ completed turn for the selected model using fictional input. Invalidate that
 result when the registration changes. Complete these checks before offering
 the connection for session data.
 
+The [transport preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
+also compares direct Responses streaming with fictional grants. For either
+transport, use the [account-scoped model catalog](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference#1-list-available-models)
+when verifying a registration. The completed fictional turn remains the
+access check. Decide whether to adopt direct streaming before changing the
+Codex route in the summary model design.
+
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command with a timeout and checks PID liveness and process start
 time. Its additional process and transcript discovery is outside this

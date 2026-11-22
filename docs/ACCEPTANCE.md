@@ -1448,6 +1448,20 @@ A headless Native test replayed the completed and incomplete streams through
 the manual generation action. The completed result appeared in the accessible
 status, and the incomplete stream showed the generation error.
 
+On 2026-11-22, a disposable headless Native test exercised the documented
+[direct Responses streaming route](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
+against a loopback server. The preview used its local callback by default.
+A separate fixture registration required the exact plan scope and a completed
+fictional Luna probe before enabling manual generation. The summary request
+contained operation types and generated ordinals, with no fixture path label.
+The existing task-label validator accepted the completed response. A late
+successful reply after a registration change did not appear, and the new
+registration needed its own verification. For each tested 401, 503, redirect,
+incomplete stream, usage denial and wrong-model response, the loopback server
+received one POST and the test returned no usable label. This trial used
+fictional grants and output. It establishes neither real-account access nor
+response quality, and the direct route remains a comparison candidate.
+
 The launch-isolation control on Codex 0.171.0 seeded a temporary Codex
 `config.toml` with a fictional developer instruction. The instruction reached
 the loopback request even though `thread/start` reported empty

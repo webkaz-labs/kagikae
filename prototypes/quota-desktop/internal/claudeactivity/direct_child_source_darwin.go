@@ -127,11 +127,9 @@ func (s *DirectChildSelection) Read(ctx context.Context, index int) (activity.Ba
 	projected, err := projectSelected(string(data), transcriptSelection{
 		sessionID: s.selection.SessionID, cwd: s.selection.LaunchCWD, childID: chosen.actor,
 	}, s.observedAt)
-	if err != nil || ctx.Err() != nil || !transcriptUnchanged(child, childPath, before) {
+	if err != nil || ctx.Err() != nil || !transcriptUnchanged(child, childPath, before) ||
+		!transcriptUnchanged(parent, s.parentPath, parentStamp) {
 		return unavailable, err
-	}
-	if !transcriptUnchanged(parent, s.parentPath, parentStamp) {
-		return unavailable, ErrParentChanged
 	}
 	return projected.linkedChild(s.parent, chosen.launch), nil
 }

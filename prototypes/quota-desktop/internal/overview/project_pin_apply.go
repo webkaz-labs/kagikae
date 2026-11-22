@@ -87,8 +87,14 @@ func projectPinActivationKey(event ui.InputEvent) bool {
 }
 
 func (a *App) projectPinOutcomeView(c *ui.Context) {
+	if !absolutePath(a.Project) {
+		return
+	}
+	status := ui.Column(c.Key("pin-outcome:" + a.Project)).Role(ui.RoleStatus)
 	operation := a.currentProjectPinOperation()
 	if operation == nil {
+		// Keep the live region mounted if Apply finishes between frames.
+		status.Absolute().Width(0).Height(0)
 		return
 	}
 	t := c.Theme()
@@ -106,7 +112,7 @@ func (a *App) projectPinOutcomeView(c *ui.Context) {
 		label = "pinIndeterminate"
 		color = t.Warning
 	}
-	ui.Column(c.Key("pin-outcome:" + operation.target.directory)).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Role(ui.RoleStatus).Children(func() {
+	status.FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		ui.Text(c, a.text(label)).FillWidth().Bold().TextColor(color)
 		if operation.running || operation.outcome.State == pinApplied {
 			target := operation.target

@@ -175,6 +175,15 @@ accessibility tree, but local native Tab events did not reach the originating
 action. The window closed without becoming active. Native keyboard traversal
 and VoiceOver remain open.
 
+An instrumented Japanese AppKit build on `e45af4d` used a fictional CLI and
+in-process Escape events. The first Escape collapsed quick-review details
+and kept Apply available. The next returned to the account list. Escape
+also collapsed the Account plan and kept Confirm available. The app and
+both windows stayed inactive at the sampled stages and closed normally.
+The CLI received two dry runs and no Apply. Focus restoration and preserving
+focus on the restart control during a replacement preview were tested in
+the view tester. Physical keys and VoiceOver were outside these checks.
+
 The operator then quit the older resident preview. Process inspection found both
 it and its owned watch absent. The signed native build from `b12c341`, with the
 existing CLI from `a323c1d`, was launched without `--window` under the same app ID.

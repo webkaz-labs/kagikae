@@ -252,6 +252,12 @@ delivery time alone cannot establish a new quota reading either.
 The documented `account/rateLimits/read` request can trigger renewal on the build in the
 [resident process acceptance](ACCEPTANCE.md#codex-resident-processes--local-acceptance-2026-10-06).
 That effect exceeds the collector's read-only scope.
+The [official live quota trial](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
+received a current window and the backend's optional account identifier on
+Codex 0.171.0. Before using this route for collection, verify the response
+identifier against the intended kagikae registration and verify freshness
+and refresh behavior separately. The quota notification does not carry that
+identifier.
 Codex 0.171.0 supplies cached quota windows to an explicitly selected MCP
 statusline provider as thread-scoped display state. The quota payload has no
 account or workspace identifier, observation timestamp or response identifier.

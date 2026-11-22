@@ -1080,6 +1080,24 @@ from its fake CLI. The app loaded a cached listing and showed that collection wa
 unavailable. A MyGo tester activated manual refresh. The next listing replaced
 the cached value, collection remained unavailable, and the fixture quit.
 
+### Codex official live quota read (2026-11-23)
+
+On candidate `aa55518`, the real-home managed control socket was absent.
+The requested real-account check used installed Codex CLI 0.171.0 as an owned
+`codex app-server --listen stdio://` process, with an empty working directory
+and the existing Codex-managed login. The client sent `initialize`,
+`initialized` and one `account/rateLimits/read`. The official endpoint returned
+a nonempty `accountId` and one current quota window. Closing the pipe ended
+the owned server. The client retained only aggregate results. The test did
+not measure Codex's internal refresh behavior, match the returned identity to
+a kagikae registration, or feed the response into forecast history.
+
+The same CLI generated the V2 schemas in a disposable home. The
+`GetAccountRateLimitsResponse` schema describes optional `accountId` as
+“Account associated with this usage snapshot, when supplied by the backend.”
+The notification schema still only contains `rateLimits`. Its snapshot and
+window definitions carry neither account identity nor an observation timestamp.
+
 ### Codex quota rollout evidence
 
 On 2026-11-21, installed Codex 0.169.0 ran through a Unix socket in a disposable

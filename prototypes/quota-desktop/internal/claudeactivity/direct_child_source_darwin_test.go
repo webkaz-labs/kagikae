@@ -3,13 +3,16 @@ package claudeactivity
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/ownedfile"
 )
 
 func parentLaunchFixture(tool, actor string) string {
@@ -140,6 +143,63 @@ func TestDirectChildSelectionRejectsUnsafeRead(t *testing.T) {
 			}
 			if !children.attempted.Load() {
 				t.Fatal("explicit selection did not consume its attempt")
+			}
+		})
+	}
+}
+
+func TestDirectChildSelectionRechecksParentDuringRead(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		childOpen int
+		readChild bool
+	}{
+		{"after opening child", 1, false},
+		{"after reading child", 2, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selection, parent := transcriptFixture(t)
+			writeTranscriptFixture(t, parent, parentLaunchFixture("toolu_fixture_parent", childFixtureID))
+			_, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt)
+			if err != nil || len(proof.Children.LaunchTimes()) != 1 {
+				t.Fatal("could not establish the original delegation", err)
+			}
+			childPath := directChildFixturePath(t, parent, childFixtureID)
+			fixture := actorFixture(childFixtureID)
+			writeTranscriptFixture(t, childPath, fixture)
+			var witness *os.File
+			var childOpens int
+			open := func(path string, directory bool) (*os.File, ownedfile.Stamp, bool) {
+				file, stamp, ok := ownedfile.Open(path, directory)
+				if !ok || path != childPath {
+					return file, stamp, ok
+				}
+				childOpens++
+				if childOpens == 1 {
+					// A duplicate descriptor shares the position even after Read closes its copy.
+					fd, err := syscall.Dup(int(file.Fd()))
+					if err != nil {
+						file.Close()
+						t.Fatal(err)
+					}
+					witness = os.NewFile(uintptr(fd), "child-offset")
+					t.Cleanup(func() { witness.Close() })
+				}
+				if childOpens == tc.childOpen {
+					writeTranscriptFixture(t, parent, parentLaunchFixture("toolu_fixture_other", "a456fixture"))
+				}
+				return file, stamp, ok
+			}
+			batch, err := proof.Children.read(t.Context(), 0, open)
+			if err != ErrParentChanged || len(batch.Events) != 0 || witness == nil {
+				t.Fatalf("parent change returned %d child records, error %v, observed open %v", len(batch.Events), err, witness != nil)
+			}
+			var wantOffset int64
+			if tc.readChild {
+				wantOffset = int64(len(fixture))
+			}
+			if got, err := witness.Seek(0, io.SeekCurrent); err != nil || got != wantOffset {
+				t.Fatalf("child bytes read = %d, want %d: %v", got, wantOffset, err)
 			}
 		})
 	}

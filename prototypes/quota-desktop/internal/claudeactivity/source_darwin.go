@@ -83,7 +83,7 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 		}, observedAt)
 		batch = inspected.batch
 	}
-	if err != nil || checkTranscriptStamp(file, path, before) != transcriptMatch {
+	if err != nil || checkTranscriptStamp(file, path, before, ownedfile.Open) != transcriptMatch {
 		return unavailable, nil
 	}
 	if children != nil && (proof == nil || proof.ctx.Err() == nil) {
@@ -106,14 +106,16 @@ func stampTranscript(file *os.File) (ownedfile.Stamp, bool) {
 
 type transcriptStampState uint8
 
+type transcriptOpener func(string, bool) (*os.File, ownedfile.Stamp, bool)
+
 const (
 	transcriptUnverified transcriptStampState = iota
 	transcriptMatch
 	transcriptChanged
 )
 
-func checkTranscriptStamp(file *os.File, path string, before ownedfile.Stamp) transcriptStampState {
-	reopened, byPath, ok := ownedfile.Open(path, false)
+func checkTranscriptStamp(file *os.File, path string, before ownedfile.Stamp, open transcriptOpener) transcriptStampState {
+	reopened, byPath, ok := open(path, false)
 	if !ok {
 		return transcriptUnverified
 	}

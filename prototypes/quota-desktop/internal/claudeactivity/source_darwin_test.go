@@ -186,7 +186,7 @@ func TestTranscriptStampDistinguishesChangesFromMissingEvidence(t *testing.T) {
 				t.Fatal("could not open the fixture transcript")
 			}
 			defer file.Close()
-			if checkTranscriptStamp(file, path, stamp) != transcriptMatch {
+			if checkTranscriptStamp(file, path, stamp, ownedfile.Open) != transcriptMatch {
 				t.Fatal("rejected unchanged transcript")
 			}
 
@@ -218,7 +218,7 @@ func TestTranscriptStampDistinguishesChangesFromMissingEvidence(t *testing.T) {
 				}
 				want = transcriptUnverified
 			}
-			if got := checkTranscriptStamp(file, path, stamp); got != want {
+			if got := checkTranscriptStamp(file, path, stamp, ownedfile.Open); got != want {
 				t.Fatalf("transcript state = %v, want %v", got, want)
 			}
 		})

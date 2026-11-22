@@ -92,6 +92,10 @@ func (s *DirectChildSelection) LaunchTimes() []time.Time {
 // Read checks that the selected parent has not changed, then opens the exact
 // selected child. A failed or canceled attempt cannot authorize another child.
 func (s *DirectChildSelection) Read(ctx context.Context, index int) (activity.Batch, error) {
+	return s.read(ctx, index, ownedfile.Open)
+}
+
+func (s *DirectChildSelection) read(ctx context.Context, index int, open transcriptOpener) (activity.Batch, error) {
 	var unavailable activity.Batch
 	if s == nil || index < 0 || index >= len(s.launches) || !s.attempted.CompareAndSwap(false, true) {
 		return unavailable, nil
@@ -99,7 +103,7 @@ func (s *DirectChildSelection) Read(ctx context.Context, index int) (activity.Ba
 	if ctx.Err() != nil {
 		return unavailable, nil
 	}
-	parent, parentStamp, ok := ownedfile.Open(s.parentPath, false)
+	parent, parentStamp, ok := open(s.parentPath, false)
 	if !ok {
 		return unavailable, nil
 	}
@@ -112,7 +116,7 @@ func (s *DirectChildSelection) Read(ctx context.Context, index int) (activity.Ba
 	}
 	chosen := s.launches[index]
 	childPath := filepath.Join(filepath.Dir(s.parentPath), s.selection.SessionID, "subagents", "agent-"+chosen.actor+".jsonl")
-	child, before, ok := ownedfile.Open(childPath, false)
+	child, before, ok := open(childPath, false)
 	if !ok {
 		return unavailable, nil
 	}
@@ -121,7 +125,7 @@ func (s *DirectChildSelection) Read(ctx context.Context, index int) (activity.Ba
 		return unavailable, nil
 	}
 	checkParent := func() (bool, error) {
-		state := checkTranscriptStamp(parent, s.parentPath, parentStamp)
+		state := checkTranscriptStamp(parent, s.parentPath, parentStamp, open)
 		if state == transcriptChanged {
 			return false, ErrParentChanged
 		}
@@ -137,7 +141,7 @@ func (s *DirectChildSelection) Read(ctx context.Context, index int) (activity.Ba
 	projected, err := projectSelected(string(data), transcriptSelection{
 		sessionID: s.selection.SessionID, cwd: s.selection.LaunchCWD, childID: chosen.actor,
 	}, s.observedAt)
-	if err != nil || ctx.Err() != nil || checkTranscriptStamp(child, childPath, before) != transcriptMatch {
+	if err != nil || ctx.Err() != nil || checkTranscriptStamp(child, childPath, before, open) != transcriptMatch {
 		return unavailable, err
 	}
 	if matched, err := checkParent(); !matched || ctx.Err() != nil {

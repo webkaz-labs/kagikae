@@ -78,12 +78,65 @@ func (a *App) setManagementSection(section managementSection) {
 	a.DismissProjectPinPreview()
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
+	a.projectAccountReturn = nil
 	a.DismissClaudeParent()
 	a.closeClaudeTimeline()
 	a.closeSessionDetail()
 	a.managementSection = section
 	a.managementScroll = ui.ScrollState{}
 	a.managementFocusTarget = ""
+}
+
+type projectAccountReturn struct {
+	directory, tool, account      string
+	previousAccount, previousTool string
+	scroll                        ui.ScrollState
+}
+
+const projectAccountBackFocus = "project-account-back"
+
+func projectAccountFocus(tool string) string { return "project-account:" + tool }
+
+func (a *App) canInspectProjectAccount(directory, tool, account string) bool {
+	if a.closed || !a.live || a.Reader == nil || a.managementSection != managementProject ||
+		a.managementOrigin == switchBindingsKey || a.quickSwitchTarget != nil || a.mutationRunning() || a.managementLoading || a.collectionBusy ||
+		!absolutePath(directory) || a.Project != directory || a.management == nil ||
+		(a.management.PinsState != "available" && a.management.PinsState != "partial") {
+		return false
+	}
+	pin := a.management.exactBinding(directory)
+	return pin != nil && account != "" && pin.Accounts[tool] == account &&
+		slices.ContainsFunc(a.Accounts, func(row Account) bool { return row.Tool == tool && row.Name == account })
+}
+
+func (a *App) inspectProjectAccount(directory, tool, account string) {
+	if !a.canInspectProjectAccount(directory, tool, account) {
+		return
+	}
+	origin := &projectAccountReturn{
+		directory: directory, tool: tool, account: account,
+		previousAccount: a.ManagementAccount, previousTool: a.ManagementTool, scroll: a.managementScroll,
+	}
+	a.SetManagementAccount(tool + "/" + account)
+	a.setManagementSection(managementAccount)
+	a.projectAccountReturn = origin
+	a.managementFocusTarget = projectAccountBackFocus
+}
+
+func (a *App) returnToProjectAccountOrigin() {
+	origin := a.projectAccountReturn
+	if origin == nil || a.closed || a.managementSection != managementAccount {
+		return
+	}
+	a.SetManagementAccount(origin.previousAccount)
+	a.ManagementTool = origin.previousTool
+	a.setManagementSection(managementProject)
+	if a.canInspectProjectAccount(origin.directory, origin.tool, origin.account) {
+		a.managementScroll = origin.scroll
+		a.managementFocusTarget = projectAccountFocus(origin.tool)
+	} else {
+		a.focusProjectRead()
+	}
 }
 
 func (a *App) requestManagement(section managementSection) {
@@ -395,6 +448,9 @@ func (a *App) ManagementView(c *ui.Context) {
 	if showSession && a.sessionActivity == nil {
 		c.OnShortcut(0, ui.KeyEscape, a.returnFromSessionDetail)
 	}
+	if a.projectAccountReturn != nil && !a.managementPlanDetails {
+		c.OnShortcut(0, ui.KeyEscape, a.returnToProjectAccountOrigin)
+	}
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
 	t := c.Theme()
 	lang, font := "en", ""
@@ -410,7 +466,10 @@ func (a *App) ManagementView(c *ui.Context) {
 					ui.Text(c, a.text("liveCompact")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(a.text("managementCLI"))
 				}
 			})
-			if a.ReturnOverview != nil {
+			if a.projectAccountReturn != nil {
+				actionButton(c.Key(projectAccountBackFocus), "back", a.text("projectAccountBack"), true).
+					FocusBind(&a.managementFocusTarget, projectAccountBackFocus).OnClick(a.returnToProjectAccountOrigin)
+			} else if a.ReturnOverview != nil {
 				actionButton(c.Key("management-overview"), "back", a.text("managementOverview"), true).
 					FocusBind(&a.managementFocusTarget, "management-overview").OnClick(a.ReturnOverview)
 			}

@@ -382,6 +382,58 @@ func TestManagementCollapsedProjectBinding(t *testing.T) {
 	}
 }
 
+func TestManagementProjectBoundAccountRoute(t *testing.T) {
+	a, calls := managementNavigationFixture(t)
+	pin := &a.management.Pins[0]
+	a.setProject(pin.Directory)
+	a.SetManagementAccount("claude/main")
+	a.management.Scope = a.managementScope()
+	pin.Accounts["codex"] = "main" // The same name is loaded for both tools.
+	pin.Accounts["claude"] = "alt"
+	a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "alt"})
+	a.managementOrigin = switchBindingsKey
+	tt := ui.NewTester(a.ManagementView, 560, 650)
+	const link = "Inspect account · codex / main"
+	if _, ok := tt.AccessByRole(ui.RoleButton, link); ok || !tt.HasText("codex / main") {
+		t.Fatal("switch bindings offered account inspection")
+	}
+	a.managementOrigin = "manage"
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Inspect account · claude / alt"); ok || !tt.HasText("claude / alt") {
+		t.Fatal("a binding with no exact loaded account did not stay text")
+	}
+	for i := 0; i < 12 && !tt.Focused(link); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(link) {
+		t.Fatal("the exact loaded binding is not keyboard reachable")
+	}
+	overviewSelection, snapshot, scope := a.selected, a.management, a.management.Scope
+	tt.Key(0, ui.KeyEnter)
+	back := a.text("projectAccountBack")
+	if a.managementSection != managementAccount || a.ManagementAccount != "codex/main" || !tt.Focused(back) {
+		t.Fatal("inspection did not open the exact account and focus Back")
+	}
+	if tt.HasText(snapshot.InventoryDir) || tt.HasText("claude / alt") || snapshot.Scope != scope {
+		t.Fatal("Account showed Project inventory or relabeled its scope")
+	}
+	tt.Key(0, ui.KeySpace)
+	if a.managementSection != managementProject || a.Project != pin.Directory || a.management != snapshot ||
+		a.managementScope() != scope || a.managementBindingsOpen || !tt.Focused(link) {
+		t.Fatal("Back did not restore the original Project scope, disclosure and focus")
+	}
+	tt.Key(0, ui.KeyEnter)
+	a.management = nil // An overview update invalidates the saved management reading.
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if a.managementSection != managementProject || a.management != nil || !tt.Focused(a.text("readManagement")) {
+		t.Fatal("Back to an invalidated reading restored a stale card or lost focus")
+	}
+	if calls.Load() != 0 || a.selected != overviewSelection {
+		t.Fatal("inspection changed the overview selection or invoked IO")
+	}
+}
+
 func TestManagementUnavailableBindingsStayVisible(t *testing.T) {
 	a, calls := managementNavigationFixture(t)
 	a.management.Pins = nil

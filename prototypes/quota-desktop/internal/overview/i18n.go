@@ -433,6 +433,7 @@ var messages = map[string][2]string{
 	"managementAccount":       {"Account", "アカウント"},
 	"managementTool":          {"Tool", "ツール"},
 	"managementProject":       {"Project", "作業先"},
+	"projectAccountBack":      {"Back to Project", "作業先に戻る"},
 	"managementApp":           {"App", "アプリ"},
 	"managementReadInProject": {"Read CLI management from the Project tab.", "作業先タブから CLI の管理情報を取得してください。"},
 	"manageAccountAction":     {"Manage account...", "アカウントを管理..."},

@@ -391,6 +391,8 @@ to inspect full paths. Directory selection buttons include the full path in
 their accessible names, and binding modes follow the language of the UI.
 With the list collapsed, the Project tab shows the selected path's exact
 binding or whether the available reading has no matching entry.
+Select a bound account to open its status when that account is loaded.
+**Back to Project** returns to the binding.
 Choosing a directory collapses the group and returns focus to the explicit
 read action or to the project field when reading is disabled. Selection
 alone does not read. Existing results keep their original scope until another
@@ -740,6 +742,8 @@ CLI の固定一覧は件数と取得状態を残して閉じています。デ�
 一覧を開くと詳しい保存先を確認できます。作業先を選ぶボタンの読み上げ名には完全なパスを含め、
 固定のモードは画面の言語で表示します。一覧を閉じた状態では選択中のパスと完全に一致する
 固定を表示し、取得結果に一致がなければその旨を表示します。
+一覧に読み込まれている固定先アカウントを選ぶと、その状態を確認できます。
+「作業先に戻る」で元の固定に戻れます。
 作業先を選ぶと一覧を閉じ、明示的な取得操作へ戻ります。取得操作が無効なときは
 作業先の入力欄に戻ります。選択だけでは取得せず、前の結果は再取得するまで元の取得対象を示します。
 ツールと kae の場所のパスは、文字列を選択してコピーできます。

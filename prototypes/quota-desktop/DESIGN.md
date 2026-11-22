@@ -249,6 +249,9 @@ visible when the inventory is collapsed. If an available or partial inventory
 has no exact match, identify the absence in that reading. Show the binding
 mode in the current UI language. Include the full directory path in each
 selection action's accessible name.
+For the selected directory, a bound account present in the loaded account list
+opens Account for the exact tool and account. Back returns to Project and
+restores focus to the original account when that binding is still available.
 The overview's switch result links to Project. With a valid selected path, show
 any exact record for that path from the available binding inventory. Without a
 selected path, open the inventory disclosure. The route retains the manual

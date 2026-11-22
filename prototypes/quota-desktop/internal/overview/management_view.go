@@ -392,10 +392,27 @@ func (a *App) managementProjectView(c *ui.Context) {
 				sort.Strings(keys)
 				hasVisibleStore := false
 				for _, tool := range keys {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
-						providerMark(c, tool, 14)
-						ui.Text(c, tool+" / "+pin.Accounts[tool]).FontSize(t.Rem(.85))
-					})
+					account := pin.Accounts[tool]
+					label := tool + " / " + account
+					if a.canInspectProjectAccount(pin.Directory, tool, account) {
+						key := projectAccountFocus(tool)
+						ui.ButtonBase(c.Key(key)).Label(a.text("inspectAccount")+" · "+label).FillWidth().Justify(ui.Start).
+							Padding(t.Space(1.5), 0).Radius(t.Radius).
+							FocusBind(&a.managementFocusTarget, key).OnClick(func() {
+							a.inspectProjectAccount(pin.Directory, tool, account)
+						}).Children(func() {
+							ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+								providerMark(c, tool, 14)
+								ui.Text(c, label).FontSize(t.Rem(.85))
+								ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
+							})
+						})
+					} else {
+						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+							providerMark(c, tool, 14)
+							ui.Text(c, label).FontSize(t.Rem(.85))
+						})
+					}
 					if path := pin.Stores[tool]; !compact && path != "" {
 						hasVisibleStore = true
 						ui.Text(c, path).FontSize(t.Rem(.8)).TextColor(t.TextMuted)

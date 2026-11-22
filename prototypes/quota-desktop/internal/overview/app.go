@@ -91,6 +91,7 @@ type App struct {
 	pinReadFocusRing                 bool
 	managementOrigin                 string
 	managementReloginGuide           bool
+	projectAccountReturn             *projectAccountReturn
 	managementScroll                 ui.ScrollState
 	revealSessionKey                 string
 	sessionDetail                    sessionIdentity
@@ -178,6 +179,7 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 
 func (a *App) Close() {
 	a.closed = true
+	a.projectAccountReturn = nil
 	a.DismissClaudeSessionSnapshot()
 	a.CloseOverview()
 	a.DismissClaudeParent()
@@ -384,6 +386,7 @@ func (a *App) CloseManagement() {
 
 func (a *App) HideManagement() {
 	a.switchRestartAccount = ""
+	a.projectAccountReturn = nil
 	a.closeManagement(!a.sessionLoading && a.freshSessionWaitCount(a.Now()) > 0)
 }
 

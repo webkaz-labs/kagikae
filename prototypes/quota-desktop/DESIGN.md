@@ -666,6 +666,14 @@ inputs and reject late results from a superseded session or input generation.
 Measure the helper and shared model-service costs separately; helper RSS is not
 total model memory.
 
+Store each verified Luna registration in an app-owned macOS Data Protection
+Keychain item. Form its account key from the issued client ID and verified
+subject. Scope every access to the app service and that account key. Keep the
+access group fixed to the signed app ID. Keep the item available only while
+this device is unlocked and disable synchronization and authentication prompts.
+Initial registration creates a new item. Loading checks the stored client ID
+and subject against the selected registration.
+
 Use fictional events to establish the projection and summary behavior first.
 Real source selection, permitted content fields, continuous collection and
 retention require their own bounded source contract. The existing manual

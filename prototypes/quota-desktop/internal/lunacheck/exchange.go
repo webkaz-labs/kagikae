@@ -32,7 +32,7 @@ func (r registrationTokens) GoString() string { return r.String() }
 // from the same completed callback. It never follows a redirect or exposes a
 // response body or a transport error.
 func exchangeRegistrationCode(ctx context.Context, code RegistrationCode, transport http.RoundTripper) (registrationTokens, error) {
-	if ctx.Err() != nil || code.code == "" || code.clientID == "" || code.clientID == registrationBootstrapClientID ||
+	if ctx.Err() != nil || code.code == "" || !validIssuedClientID(code.clientID) ||
 		code.redirectURI == "" || code.verifier == "" || code.nonce == "" || code.used == nil || !code.used.CompareAndSwap(false, true) {
 		return registrationTokens{}, errRegistrationExchange
 	}

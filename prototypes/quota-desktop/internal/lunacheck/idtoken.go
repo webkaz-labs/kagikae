@@ -83,10 +83,14 @@ func verifyIDToken(raw string, jwks []byte, clientID, nonce string, now time.Tim
 		claims.Nonce != nonce || claims.Expires <= 0 || claims.Expires <= now.Unix() ||
 		claims.Issued <= 0 || claims.Issued > claims.Expires ||
 		(claims.NotBefore != nil && *claims.NotBefore > now.Unix()) ||
-		len(claims.Subject) > 255 || !validOpaqueValue(claims.Subject) {
+		!validRegistrationSubject(claims.Subject) {
 		return verifiedIdentity{}, errIdentityUnverified
 	}
 	return verifiedIdentity{subject: claims.Subject}, nil
+}
+
+func validRegistrationSubject(subject string) bool {
+	return len(subject) <= 255 && validOpaqueValue(subject)
 }
 
 func idAudienceMatches(raw jsontext.Value, clientID string) bool {

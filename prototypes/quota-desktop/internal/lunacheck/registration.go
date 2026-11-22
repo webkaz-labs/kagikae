@@ -245,8 +245,7 @@ func (c *registrationCallback) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	switch {
 	case query.Get("error") == "access_denied":
 		result.err = ErrRegistrationDeclined
-	case query.Has("error") || !registrationValue(code) ||
-		!registrationValue(clientID) || clientID == registrationBootstrapClientID:
+	case query.Has("error") || !registrationValue(code) || !validIssuedClientID(clientID):
 		result.err = ErrRegistrationUnavailable
 	default:
 		result.proof = c.proof
@@ -279,6 +278,10 @@ func singleRegistrationValues(query url.Values) bool {
 
 func registrationValue(value string) bool {
 	return len(value) <= 4096 && validOpaqueValue(value)
+}
+
+func validIssuedClientID(value string) bool {
+	return value != registrationBootstrapClientID && registrationValue(value)
 }
 
 func validOpaqueValue(value string) bool {

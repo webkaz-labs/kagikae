@@ -722,6 +722,10 @@ registration and account. Check the [account-scoped model catalog](https://devel
 then require one explicitly initiated, successfully completed turn for the
 selected model using fictional input. Invalidate the result on registration
 change or disconnect.
+Verify the [registration store](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries)
+with the app's signed identity and a fictional credential before enabling real
+sign-in. Check that the app can reload the exact item and that a denied or
+locked Keychain leaves the connection unavailable without prompting.
 Keep the dedicated launcher in the loopback fixture until the installed
 client's outbound payload is bounded. The transport preflight shows the
 installed client adding tool definitions and generated context to the fixed

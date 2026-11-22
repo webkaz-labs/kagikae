@@ -1336,6 +1336,14 @@ failure and end-not-observed status. The probe returned to the timeline and
 then closed the window without activating it. This check used in-process
 accessibility actions.
 
+An on-device helper comparison used fictional quota edits, session-detail
+edits and category-only records in English and Japanese. The example-bearing
+prompt returned a session-detail title for the category-only input. An example-free
+candidate yielded a generic title there and also dropped the concrete subject
+from the Japanese session-detail edit. The current-caller view checks for a
+named target before requesting generation. The regression test verifies that
+category-only records remain visible and show the missing-subject reason.
+
 A separate MyGo v0.9.2 copy based on `8becdf7` compared opaque, regular Glass and
 clear Glass over a fictional app-owned backdrop, with unchanged list structure.
 Actual window captures preserved numerical values, bars and controls; clear

@@ -192,7 +192,9 @@ func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) 
 	defer a.Close()
 	published := make(chan func(), 1)
 	a.Publish = func(fn func()) { published <- fn }
+	calls := make(chan struct{}, 1)
 	a.ConfigureTopic(func(context.Context, topic.Input) topic.Result {
+		calls <- struct{}{}
 		return topic.Result{}
 	})
 	reads := make(chan currentactivity.Result, 1)
@@ -228,6 +230,15 @@ func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) 
 	}
 	if !tt.Focused("AI 作業名を生成") {
 		t.Fatal("the generation action is not reachable by keyboard")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText("記録から作業の対象を特定できません") || a.topicLoading {
+		t.Fatal("operation kinds alone should explain why there is no work title")
+	}
+	select {
+	case <-calls:
+		t.Fatal("model received operation kinds without a subject")
+	default:
 	}
 	reads <- currentactivity.Result{Batch: activity.Batch{Availability: activity.Partial, ObservedAt: testNow, Events: []activity.Event{
 		{ID: "record-2", Kind: activity.ToolRequest, Label: "code_unclassified", ObservedAt: testNow},

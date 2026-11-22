@@ -42,6 +42,7 @@ const (
 	ReasonGenerationFailed  Reason       = "generation_failed"
 	ReasonInvalidOutput     Reason       = "invalid_output"
 	ReasonHelperUnavailable Reason       = "helper_unavailable"
+	ReasonSubjectUnknown    Reason       = "subject_unknown"
 	ReasonHelperFailed      Reason       = "helper_failed"
 	ReasonTimeout           Reason       = "timeout"
 	ReasonCancelled         Reason       = "cancelled"

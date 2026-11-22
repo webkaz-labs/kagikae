@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
@@ -132,6 +133,13 @@ func (a *ActivityPreview) requestTopic() {
 		a.topicSession = a.selectedSession
 		return
 	}
+	if a.current != nil && !slices.ContainsFunc(input.Events, func(event topic.Event) bool {
+		return event.Label != event.Kind
+	}) {
+		a.topicResult = &topic.Result{Availability: topic.AvailabilityUnavailable, Reason: topic.ReasonSubjectUnknown}
+		a.topicSession = a.selectedSession
+		return
+	}
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256(data))
 	if a.topicResult != nil && a.topicResult.Availability == topic.AvailabilityAvailable && a.topicSession == a.selectedSession && a.topicFingerprint == fingerprint {
 		return
@@ -182,6 +190,9 @@ func (a *ActivityPreview) topicStatus() string {
 	}
 	if a.topicResult.Availability == topic.AvailabilityAvailable {
 		return a.text("AI task label: ", "AI 作業名: ") + a.topicResult.Topic
+	}
+	if a.topicResult.Reason == topic.ReasonSubjectUnknown {
+		return a.text("The records do not identify the work subject", "記録から作業の対象を特定できません")
 	}
 	if a.topicResult.Availability == topic.AvailabilityUnavailable {
 		return a.text("AI task label unavailable", "AI 作業名を利用できません")

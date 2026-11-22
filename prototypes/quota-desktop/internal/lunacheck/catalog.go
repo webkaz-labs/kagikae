@@ -28,12 +28,7 @@ func (c accountCatalog) models(ctx context.Context) ([]Model, error) {
 	}
 	request.Header.Set("Authorization", "Bearer "+c.accessToken)
 	request.Header.Set("Accept", "application/json")
-	client := http.Client{
-		Transport: c.transport,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	client := noRedirectClient(c.transport)
 	response, err := client.Do(request)
 	if err != nil {
 		return nil, ErrUnverified
@@ -53,4 +48,13 @@ func (c accountCatalog) models(ctx context.Context) ([]Model, error) {
 		return nil, ErrUnverified
 	}
 	return reply.Models, nil
+}
+
+func noRedirectClient(transport http.RoundTripper) *http.Client {
+	return &http.Client{
+		Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 }

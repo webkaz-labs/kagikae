@@ -1098,6 +1098,17 @@ The same CLI generated the V2 schemas in a disposable home. The
 The notification schema still only contains `rateLimits`. Its snapshot and
 window definitions carry neither account identity nor an observation timestamp.
 
+On candidate `93e6d3e`, a follow-up bracketed the official quota read with
+`account/read` requests using `refreshToken: false`. Both reported the same user
+and workspace. The quota response's `accountId` matched that workspace. A
+disposable executable reused kagikae's configured secret backend and strict
+Codex quota-login parser for the registered captures. Both Codex registrations
+had coherent user and workspace claims. Exactly one matched both live values.
+The trial kept identifiers and payloads in memory and recorded aggregate counts.
+It ended the owned app-server. This establishes a unique registration for the
+observed account. Whether the quota request itself can refresh credentials or
+cross a same-workspace user change remains open.
+
 ### Codex quota rollout evidence
 
 On 2026-11-21, installed Codex 0.169.0 ran through a Unix socket in a disposable

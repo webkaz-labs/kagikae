@@ -2684,6 +2684,17 @@ and any saved-activity action. The fixture closed the window and reaped its
 Claude processes. Separate fictional window trials verified dismissal on app
 hide, window hide and minimize.
 
+On 2026-11-23, an overlapping macOS sandbox rule denied opening both the
+fixture and live registry directories. Excluding the permitted paths from
+that deny rule opened both directories while a fixture parent directory
+remained blocked. A separate probe then allowed only the registry directory
+and the file for the selected Herdr foreground Claude PID. It matched the
+exact conversation UUID and working directory, checked the registry start
+time against the process start, and rechecked the foreground identity after
+reading. A fixture denied access to a neighboring registry file. The live
+receipt kept only match results. No transcript or account data was read, and
+the result does not establish the saved project component or transcript path.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

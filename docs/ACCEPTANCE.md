@@ -1373,6 +1373,15 @@ subject. It treated a valid identity without the exact granted plan scope
 as signed in with plan use unavailable. The fixture used an in-memory
 signing key and a local token endpoint.
 
+On `63e0b57`, a disposable decoder replayed the loopback provider's Codex
+App Server output through the existing task-label validator. It published the
+validated task label only after the matching thread and turn reported completion.
+Wrong thread or turn IDs, a missing completion, a foreign evidence ID, an
+oversized frame, HTTP 401, HTTP 503 and an incomplete stream yielded no label.
+A headless Native test replayed the completed and incomplete streams through
+the manual generation action. The completed result appeared in the accessible
+status, and the incomplete stream showed the generation error.
+
 The launch-isolation control on Codex 0.171.0 seeded a temporary Codex
 `config.toml` with a fictional developer instruction. The instruction reached
 the loopback request even though `thread/start` reported empty

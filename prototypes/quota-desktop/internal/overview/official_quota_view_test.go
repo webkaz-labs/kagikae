@@ -43,12 +43,14 @@ func TestOfficialQuotaShowsOnlyExplicitMatchingReading(t *testing.T) {
 			a.Publish = func(fn func()) { updates <- fn }
 			a.ConfigureOfficialCodexQuota(func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 				calls <- request
-				result := fmt.Sprintf(`{"schema_version":1,"tool":"codex","account":%q,"received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87,"resets_at":%q}]}`,
-					tc.account, testNow.Format(time.RFC3339), testNow.Add(time.Hour).Format(time.RFC3339))
+				result := fmt.Sprintf(`{"schema_version":1,"tool":"codex","account":%q,"received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87,"resets_at":%q},{"id":"seven_day","minutes":10080,"used_percent":71,"resets_at":%q}]}`,
+					tc.account, testNow.Format(time.RFC3339), testNow.Add(30*time.Second).Format(time.RFC3339), testNow.Add(time.Hour).Format(time.RFC3339))
 				return runner.ReadResult{Stdout: []byte(result)}, nil
 			}, func() bool { return true })
 			t.Cleanup(a.Close)
 			view := ui.NewTester(a.View, 360, 700)
+			start := view.Now()
+			a.Now = func() time.Time { return testNow.Add(view.Now().Sub(start)) }
 			action := a.text("officialQuotaAction")
 			if view.HasText(action) {
 				t.Fatal("collapsed account has a provider action")
@@ -87,10 +89,20 @@ func TestOfficialQuotaShowsOnlyExplicitMatchingReading(t *testing.T) {
 				if !view.HasText("5h · 87%") || !strings.Contains(text, a.text("officialQuotaResult")) {
 					t.Fatalf("matching official reading missing from %s", text)
 				}
+				stale := " · " + a.text("staleCompact")
+				view.Advance(30 * time.Second)
+				if !view.HasText("5h · 87%"+stale) || !view.HasText("7d · 71%") ||
+					!view.HasText(a.recordedResetLabel(testNow.Add(30*time.Second))) {
+					t.Fatal("reset did not age only its own window")
+				}
+				view.Advance(readingFreshness - 30*time.Second)
+				if !view.HasText("7d · 71%"+stale) || len(calls) != 0 {
+					t.Fatal("reading expiry kept official quota current or started another request")
+				}
 			} else if strings.Contains(text, "87%") || !view.HasText(a.text("officialQuotaMismatch")) {
 				t.Fatal("another account's reading was shown or the mismatch was hidden")
 			}
-			if err := view.Click(after.Name); err != nil {
+			if err := view.Click(accountDisclosure(t, view, "codex / main").Name); err != nil {
 				t.Fatal(err)
 			}
 			if view.HasText("5h · 87%") || a.officialQuotaCheck != nil {

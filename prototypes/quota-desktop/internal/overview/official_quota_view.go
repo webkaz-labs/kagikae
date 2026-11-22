@@ -98,18 +98,29 @@ func (a *App) officialQuotaDetail(c *ui.Context, key string, now time.Time) {
 		return
 	}
 	result := check.result
+	freshUntil := result.ReceivedAt.Add(readingFreshness)
 	ui.Column(c.Key("official-quota-result")).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1.5)).
 		Background(t.Background).Radius(t.Radius).Children(func() {
 		ui.Text(c, a.text("officialQuotaResult")+" · "+a.localResetTime(result.ReceivedAt, true)).
 			Role(ui.RoleStatus).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		for _, window := range result.Windows {
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-				ui.Text(c, windowName(window)+" · "+usagePercent(window.Used)).
-					Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, window, false))
+				expires := freshUntil
+				if !window.ResetsAt.IsZero() && window.ResetsAt.Before(expires) {
+					expires = window.ResetsAt
+				}
+				label := windowName(window) + " · " + usagePercent(window.Used)
+				old := !expires.After(now)
+				if old {
+					label += " · " + a.text("staleCompact")
+				} else if !c.WindowHidden() {
+					c.After(expires.Sub(now))
+				}
+				ui.Text(c, label).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, window, old))
 				reset := a.text("resetUnknown")
 				if !window.ResetsAt.IsZero() {
 					reset = a.recordedResetLabel(window.ResetsAt)
-					if window.ResetsAt.After(now) {
+					if !old {
 						reset = a.text("reset") + " " + duration(window.ResetsAt.Sub(now)) + " · " + a.localResetTime(window.ResetsAt, true)
 					}
 				}

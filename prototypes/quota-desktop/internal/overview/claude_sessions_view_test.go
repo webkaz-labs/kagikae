@@ -51,13 +51,13 @@ func TestClaudeSessionListPilot(t *testing.T) {
 	if title, ok := tt.AccessByRole(ui.RoleHeading, "Claude セッションのスナップショット"); !ok || title.Level != 1 {
 		t.Errorf("snapshot title is missing its heading level: %+v", title)
 	}
-	if heading, ok := tt.AccessByRole(ui.RoleHeading, "metadata"); !ok || heading.Level != 2 || heading.Description != "/code/side-project/metadata" {
-		t.Errorf("work location lost its path: %+v", heading)
+	if heading, ok := tt.AccessByRole(ui.RoleHeading, "metadata"); !ok || heading.Level != 2 || tt.HasText("/code/side-project/metadata") {
+		t.Errorf("compact location missing or expanded: %+v", heading)
 	}
 	displayed := strings.Join(tt.Texts(), "\n")
 	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleButton || node.Role == ui.RoleDisclosure {
-			t.Errorf("supplied snapshot offered an action: %+v", node)
+		if node.Role == ui.RoleButton || (node.Role == ui.RoleDisclosure && !strings.HasPrefix(node.Name, "作業ディレクトリ · ")) {
+			t.Errorf("supplied snapshot offered an unexpected action: %+v", node)
 		}
 		displayed += "\n" + node.Name + "\n" + node.Value + "\n" + node.Description
 	}
@@ -82,6 +82,25 @@ func TestClaudeSessionListPilot(t *testing.T) {
 	tt.Type("  SIDE-PROJECT  ")
 	if !tt.HasText("metadata") || tt.HasText("main-app") || tt.HasText("alt") {
 		t.Fatal("imported list did not filter by the full working directory", tt.Texts())
+	}
+	const label = "作業ディレクトリ · metadata"
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(label) {
+		t.Fatal("filter did not lead to the location disclosure")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if node, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok || !node.Expanded || !tt.HasText("/code/side-project/metadata") {
+		t.Fatal("location disclosure did not reveal the selected path", node)
+	}
+	pilot.view.claudeSessionFilter = "main-app"
+	tt.Frame()
+	if tt.HasText("/code/main-app") {
+		t.Fatal("disclosure moved to a different filtered row")
+	}
+	pilot.view.claudeSessionFilter = ""
+	tt.Frame()
+	if !tt.HasText("/code/side-project/metadata") {
+		t.Fatal("filter lost the disclosed row")
 	}
 	pilot.Close()
 	tt.Frame()
@@ -109,7 +128,7 @@ func TestClaudeSnapshotKeepsSameUUIDAndLocationObservationsSeparate(t *testing.T
 		if node.Role == ui.RoleHeading && node.Name == "side-project" {
 			locations++
 		}
-		if node.Role == ui.RoleButton || node.Role == ui.RoleDisclosure || strings.Contains(node.Name, demoClaudeSessionID) {
+		if node.Role == ui.RoleButton || (node.Role == ui.RoleDisclosure && node.Name != "Working directory · side-project") || strings.Contains(node.Name, demoClaudeSessionID) {
 			t.Fatalf("unverified observation exposed a binding or identifier: %+v", node)
 		}
 	}
@@ -151,11 +170,17 @@ func TestConnectedClaudeSnapshotHasNoLiveReadOrSavedActivity(t *testing.T) {
 	if !tt.HasText("side-project") {
 		t.Fatal("an internal management reset discarded the pending snapshot")
 	}
+	if err := tt.Click(a.text("sessionCWD") + " · side-project"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("/code/side-project") {
+		t.Fatal("connected snapshot did not disclose the location")
+	}
 	a.claudeSessionFilter = "private query"
 	dismissed := false
 	a.ClaudeSessionSnapshotDismissed = func() { dismissed = true }
 	a.DismissClaudeSessionSnapshot()
-	if !dismissed || a.claudeSessionFilter != "" {
+	if !dismissed || a.claudeSessionFilter != "" || a.claudeSessionSnapshot.Rows != nil {
 		t.Fatal("dismissal retained the list or query")
 	}
 	tt.Frame()

@@ -1175,6 +1175,7 @@ Run the Claude command in the existing configuration you want to inspect.
 Claude Code can initialize an empty configuration when run there. The window
 shows reported locations and statuses with the time the prototype received the
 list. Use the search field or ⌘F to filter multiple rows by working directory.
+Open a row's location control to see the full reported path.
 The prototype accepts the list option by itself and discards the snapshot
 when the window closes, hides or minimizes. Configuration-root verification
 and saved activity use separate source bindings. [Claude CLI reference](https://code.claude.com/docs/en/cli-reference)
@@ -1191,7 +1192,8 @@ claude agents --json | KAE_LANG=ja /tmp/kagikae-quota-desktop \
 macOS では `--claude-sessions-pilot` で、渡したセッション一覧を一度だけ表示できます。Claude CLI は
 確認したい既存の設定で実行してください。空の設定を指定すると、Claude側で初期化される
 場合があります。試作は作業場所・状態・取り込み時刻を表示します。複数行あるときは
-検索欄か ⌘F で作業ディレクトリを絞り込めます。閉じる・隠す・最小化で一覧を破棄
+検索欄か ⌘F で作業ディレクトリを絞り込めます。フルパスは各行の作業場所から表示できます。
+閉じる・隠す・最小化で一覧を破棄
 します。保存された作業記録を開くには、別途セッションとの照合が必要です。
 
 CLI 接続済みのメニューバー版では、2つ目のコマンドで一覧を渡し、「セッション →
@@ -1249,6 +1251,8 @@ to read the selected parent log. The operation type, recorded time
 and recorded result remain visible until you leave the view. The reader uses
 the [approved pilot scope](../../docs/SECURITY.md#claude-parent-saved-activity-pilot).
 If the retrieved records contain no supported operations, the view says so.
+When several operation types are present, select a count to filter the parent
+or child records. Returning from the child restores the parent's filter.
 
 When the permitted parent read verifies a direct delegation, expand
 **Subagents** to see numbered choices with recorded launch times. Selecting one
@@ -1275,6 +1279,8 @@ UUID、起動ディレクトリ、設定ルート、`projects/` 直下のディ�
 「保存した作業記録を開く」を選択すると親の記録を読み取り、操作の種類・記録時刻・
 記録された結果を表示します。画面を離れると記録を破棄します。
 取得した記録に表示できる操作がない場合は、その旨を表示します。
+複数の種類がある場合は、読み取り・検索・編集・コマンドの件数から表示を絞り込めます。
+子の記録にも同じ操作があり、親に戻ると親の絞り込みが復元されます。
 
 親の記録から直属の委譲を確認できた場合は、「サブエージェント」を開くと、番号と記録上の起動時刻を確認できます。
 この試行で選べる子は1件です。「親セッションの保存記録へ戻る」を選ぶと、子の表示を破棄して親の記録に戻ります。

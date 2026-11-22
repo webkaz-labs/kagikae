@@ -2,6 +2,7 @@ package overview
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ type claudeSessionObservation struct {
 
 type claudeSessionDisplayRow struct {
 	ID, JobID, Kind, Status, Lifecycle, WaitingFor, CWD string
+	locationOpen                                        bool
 	fixtureScope                                        claudeFixtureScope
 	fixtureProcess                                      claudeFixtureProcess
 	fixtureKey                                          string
@@ -102,12 +104,17 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 		}
 		query := a.sessionSearch(c, "claude-session-filter", &a.claudeSessionFilter, hint, len(report.Rows))
 		matched := false
-		for _, row := range report.Rows {
-			if !a.matchesClaudeSession(row, query) {
+		for index := range report.Rows {
+			row := &report.Rows[index]
+			if !a.matchesClaudeSession(*row, query) {
 				continue
 			}
 			matched = true
-			a.claudeSessionRowView(c, row, report, details, headingLevel+1)
+			if report.supplied {
+				a.suppliedClaudeRow(c.Key("snapshot-row-"+strconv.Itoa(index)), row, headingLevel+1)
+			} else {
+				a.claudeSessionRowView(c, *row, report, details, headingLevel+1)
+			}
 		}
 		a.sessionSearchFeedback(c.Key("claude-session-filter-feedback"), len(report.Rows) > 0 && !matched)
 	})
@@ -204,18 +211,48 @@ func (a *App) claudeSessionStatusView(c *ui.Context, state string) ui.Element {
 	return ui.Text(c, a.text(status)).Bold().TextColor(color).FontSize(t.Rem(.9))
 }
 
+func claudeKindLabel(kind string) string {
+	switch kind {
+	case "interactive":
+		return "claudeKindInteractive"
+	case "background":
+		return "claudeKindBackground"
+	default:
+		return "claudeKindUnknown"
+	}
+}
+
+func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, headingLevel int) {
+	t := c.Theme()
+	location := a.text("sessionCWDUnknown")
+	if row.CWD != "" {
+		location = a.sessionLocation(&row.CWD)
+	}
+	ui.Divider(c)
+	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, location).Bold().Grow(1).MinWidth(t.Rem(5)).SingleLine().Role(ui.RoleHeading).Level(headingLevel)
+		ui.Text(c, a.text(claudeKindLabel(row.Kind))).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+		a.claudeSessionStatusView(c, row.Status)
+		a.claudeWaitingReason(c, row.Status, row.WaitingFor, t.Warning)
+		if row.Kind == "background" && row.Lifecycle != "" {
+			ui.Text(c, a.text(claudeJobLabel(row.Lifecycle))).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		}
+		if row.CWD != "" {
+			label := a.text("sessionCWD") + " · " + location
+			actionButton(c.Key("location"), "info", label, false).Role(ui.RoleDisclosure).Expanded(row.locationOpen).
+				OnClick(func() { row.locationOpen = !row.locationOpen })
+		}
+	})
+	if row.locationOpen {
+		ui.Text(c, row.CWD).FillWidth().Selectable().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+	}
+}
+
 func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, report claudeSessionObservation, details bool, headingLevel int) {
 	t := c.Theme()
 	workName := ""
 	if report.Preview {
 		workName = row.demoWorkName(a.Japanese)
-	}
-	kind := "claudeKindUnknown"
-	switch row.Kind {
-	case "interactive":
-		kind = "claudeKindInteractive"
-	case "background":
-		kind = "claudeKindBackground"
 	}
 	ui.Divider(c)
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
@@ -231,14 +268,14 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 			}
 			ui.Text(c, location).Bold().Grow(1).MinWidth(0).SingleLine().
 				Role(ui.RoleHeading).Level(headingLevel).Tooltip(help)
-			ui.Text(c, a.text(kind)).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			ui.Text(c, a.text(claudeKindLabel(row.Kind))).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		})
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 			a.claudeSessionStatusView(c, row.Status).Tooltip(a.text(row.source))
 			if row.stale && !details {
 				ui.Text(c, a.text("sessionsStale")).FontSize(t.Rem(.8)).TextColor(t.Warning)
 			}
-			if row.JobID != "" || (report.supplied && row.Kind == "background" && row.Lifecycle != "") {
+			if row.JobID != "" {
 				ui.Text(c, a.text(claudeJobLabel(row.Lifecycle))).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
 		})

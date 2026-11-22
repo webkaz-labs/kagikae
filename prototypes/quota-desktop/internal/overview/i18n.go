@@ -124,6 +124,8 @@ var messages = map[string][2]string{
 	"claudeParentBindingMismatch":        {"Saved-record location does not match the launching session", "保存先が起動時のセッション情報と一致しません"},
 	"claudeParentNoOperations":           {"No supported operations in the retrieved records", "取得した記録に表示できる操作はありません"},
 	"claudeParentCoverage":               {"Supported records in this read", "取得範囲内の操作記録"},
+	"claudeSavedOperationFilters":        {"Filter saved records by operation", "操作の種類で保存記録を絞り込む"},
+	"claudeSavedOperationAll":            {"All", "すべて"},
 	"claudeParentNoResult":               {"No recorded outcome", "結果の記録なし"},
 	"claudeParentError":                  {"Tool error recorded", "ツールエラーの記録あり"},
 	"claudeParentResponse":               {"Response recorded", "応答の記録あり"},

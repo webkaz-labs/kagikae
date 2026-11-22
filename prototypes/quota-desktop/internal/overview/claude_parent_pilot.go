@@ -57,6 +57,7 @@ type claudeParentRead struct {
 	loading           bool
 	rows              []claudeParentRecord
 	scroll            ui.ScrollState
+	operation         activity.Operation
 	expandedGroups    map[int]bool
 	children          *claudeChildLinks
 	childSection      bool
@@ -76,6 +77,7 @@ type claudeChildRead struct {
 	loading        bool
 	data           claudeChildData
 	scroll         ui.ScrollState
+	operation      activity.Operation
 	expandedGroups map[int]bool
 }
 
@@ -324,6 +326,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 	back := func() { a.DismissClaudeParent() }
 	backKey, backLabel, title := "claude-parent-close", a.text("claudeParentBack"), a.text("claudeParentSaved")
 	loading, rows, scroll := run.loading, run.rows, &run.scroll
+	operation := &run.operation
 	expanded := &run.expandedGroups
 	child := run.child
 	if child != nil {
@@ -334,6 +337,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		backKey, backLabel = claudeDirectChildBackKey, a.text("claudeDirectChildBack")
 		title = fmt.Sprintf(a.text("claudeDirectChildSaved"), child.number)
 		loading, rows, scroll = child.loading, child.data.rows, &child.scroll
+		operation = &child.operation
 		expanded = &child.expandedGroups
 	}
 	t := c.Theme()
@@ -375,16 +379,23 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 			ui.Text(c, a.text("claudeParentNoOperations")).Role(ui.RoleStatus)
 		default:
 			ui.Text(c, a.text("claudeParentCoverage")).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			a.claudeSavedOperationFilters(c, rows, operation, scroll)
 			ui.Scroll(c.Key("claude-parent-records")).TrackScroll(scroll).Grow(1).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).Children(func() {
+					shown := false
 					for i := 0; i < len(rows); {
-						if i > 0 {
-							ui.Divider(c)
-						}
 						end := i + 1
 						for end < len(rows) && rows[end].continues {
 							end++
 						}
+						if *operation != "" && *operation != rows[i].operation {
+							i = end
+							continue
+						}
+						if shown {
+							ui.Divider(c)
+						}
+						shown = true
 						if end == i+1 {
 							a.claudeSavedRecordView(c, rows[i], observation.observedAt)
 						} else {
@@ -394,6 +405,40 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 					}
 				})
 			})
+		}
+	})
+}
+
+func (a *App) claudeSavedOperationFilters(c *ui.Context, rows []claudeParentRecord, selected *activity.Operation, scroll *ui.ScrollState) {
+	counts := make(map[activity.Operation]int)
+	for _, row := range rows {
+		counts[row.operation]++
+	}
+	if len(counts) < 2 {
+		return
+	}
+	counts[""] = len(rows)
+	t := c.Theme()
+	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("claudeSavedOperationFilters")).Children(func() {
+		for _, operation := range []activity.Operation{"", activity.Read, activity.Search, activity.Edit, activity.Command} {
+			count := counts[operation]
+			if count == 0 {
+				continue
+			}
+			label := a.text("claudeSavedOperationAll")
+			if operation != "" {
+				label = a.text("claudeParentOp:" + string(operation))
+			}
+			key := "claude-operation-filter:" + string(operation)
+			button := ui.Button(c.Key(key), fmt.Sprintf("%s %d", label, count)).FontSize(t.Rem(.8)).
+				Padding(t.Space(.7), t.Space(1.5)).AccessSelected(*selected == operation).
+				FocusBind(&a.managementFocusTarget, key).OnClick(func() {
+				*selected = operation
+				*scroll = ui.ScrollState{}
+			})
+			if *selected == operation {
+				button.Bold().Background(t.SurfaceHover).TextColor(t.Text)
+			}
 		}
 	})
 }

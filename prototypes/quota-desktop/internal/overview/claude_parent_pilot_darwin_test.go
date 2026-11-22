@@ -91,6 +91,24 @@ func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleGroup, recordLabel(first, "Response recorded")); ok || !view.Focused(group) {
 		t.Fatal("keyboard collapse did not preserve group focus")
 	}
+	if err := view.Click("Search 2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := view.AccessByRole(ui.RoleDisclosure, group); ok {
+		t.Fatal("filter retained a group of another operation")
+	}
+	if _, ok := view.AccessByRole(ui.RoleGroup, recordLabel(failed, "Tool error recorded")); ok {
+		t.Fatal("filter retained an error from another operation")
+	}
+	if node, ok := view.AccessByRole(ui.RoleDisclosure, searchGroup); !ok || !node.Expanded {
+		t.Fatal("filter changed the matching group's original identity")
+	}
+	if err := view.Click("All 8"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := view.AccessByRole(ui.RoleGroup, recordLabel(failed, "Tool error recorded")); !ok {
+		t.Fatal("clearing the filter lost a recorded error")
+	}
 }
 
 func TestClaudeParentObservationAgesWhileSavedActivityIsOpen(t *testing.T) {

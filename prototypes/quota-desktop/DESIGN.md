@@ -752,6 +752,8 @@ The standalone Claude list can display an explicitly supplied metadata
 snapshot with reported locations and statuses. Label its time as import time.
 Filter the imported rows by their reported working directory. The snapshot
 requires its own verified launch binding before offering saved activity.
+Use the short location in each row. Open its location disclosure to see the
+full reported path, and keep the disclosure attached to the row while filtering.
 The connected Sessions tab can display the same bounded list via stdin.
 Give a supplied list the Claude tab as the default when no tool is selected.
 The snapshot and the separately bound Herdr parent use separate launch options.
@@ -817,7 +819,9 @@ refresh rules.
 The [selected Claude parent pilot](README.md#selected-claude-parent-pilot)
 opens Management with one supplied observation. Saved activity requires a
 verified launch binding. The supplied state and timestamp remain visible if
-the selected saved activity is unavailable. Its redaction and disposal rules follow
+the selected saved activity is unavailable. In parent and direct-child activity,
+show counts within the retrieved records and let the user filter by operation
+type. Keep the parent filter when returning from the child. Its redaction and disposal rules follow
 [Claude parent saved activity pilot](../../docs/SECURITY.md#claude-parent-saved-activity-pilot).
 
 Correlate by tool, verified identity scope and an exact comparable identifier.

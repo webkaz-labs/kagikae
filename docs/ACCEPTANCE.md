@@ -1509,6 +1509,12 @@ relay. Signed application integration and testing with an authorized
 registration remain open.
 [Codex managed preferences implementation](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/config/src/loader/macos.rs)
 
+The [repository relay tests](../prototypes/quota-desktop/internal/lunacheck/relay_test.go)
+exercise request reconstruction, concurrent replay refusal, nonlocal endpoint
+refusal and size limits. A disposable installed Codex replay used the same
+repository handler under the confined profile, with fixed upstream bytes and
+refusal on 401, 503, redirect and incomplete response.
+
 An isolated authorization fixture exercised the loopback callback and the
 post-exchange identity decision. The callback bound the issued client ID,
 exact redirect URI and PKCE verifier to one exchange. Replayed callbacks and

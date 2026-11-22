@@ -4,6 +4,6 @@ package main
 
 import "github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 
-func activityTopicExecutor(override string, _ bool) topic.Executor {
-	return topic.Executor{HelperPath: override}
+func activityTopicExecutor(override string, japanese bool) topic.Executor {
+	return topic.Executor{HelperPath: override, English: !japanese}
 }

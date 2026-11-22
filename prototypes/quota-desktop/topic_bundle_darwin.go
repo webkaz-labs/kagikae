@@ -12,7 +12,7 @@ var bundledTopicHelperSHA256 string
 
 func activityTopicExecutor(override string, japanese bool) topic.Executor {
 	if override != "" {
-		return topic.Executor{HelperPath: override}
+		return topic.Executor{HelperPath: override, English: !japanese}
 	}
 	if !bundlehelper.ValidPin(bundledTopicHelperSHA256) {
 		return topic.Executor{}

@@ -108,8 +108,14 @@ func activityTopicInput(projection activity.Projection) topic.Input {
 
 func (a *ActivityPreview) topicDisabled() bool {
 	return a.closed || a.topicBusy() || a.topicRequest == nil || a.Publish == nil ||
-		a.current != nil && (a.current.loading || len(a.current.topicInput.Events) == 0 ||
+		a.current != nil && (a.current.loading || !a.currentTopicHasSubject() ||
 			a.current.canRefresh != nil && !a.current.canRefresh())
+}
+
+func (a *ActivityPreview) currentTopicHasSubject() bool {
+	return slices.ContainsFunc(a.current.topicInput.Events, func(event topic.Event) bool {
+		return event.Label != event.Kind
+	})
 }
 
 func (a *ActivityPreview) requestTopic() {
@@ -130,13 +136,6 @@ func (a *ActivityPreview) requestTopic() {
 	data, err := topic.Encode(input)
 	if err != nil {
 		a.topicResult = &topic.Result{Availability: topic.AvailabilityError, Reason: topic.ReasonInvalidInput}
-		a.topicSession = a.selectedSession
-		return
-	}
-	if a.current != nil && !slices.ContainsFunc(input.Events, func(event topic.Event) bool {
-		return event.Label != event.Kind
-	}) {
-		a.topicResult = &topic.Result{Availability: topic.AvailabilityUnavailable, Reason: topic.ReasonSubjectUnknown}
 		a.topicSession = a.selectedSession
 		return
 	}
@@ -192,10 +191,14 @@ func (a *ActivityPreview) topicStatus() string {
 		return a.text("AI task label: ", "AI 作業名: ") + a.topicResult.Topic
 	}
 	if a.topicResult.Reason == topic.ReasonSubjectUnknown {
-		return a.text("The records do not identify the work subject", "記録から作業の対象を特定できません")
+		return a.topicSubjectUnknown()
 	}
 	if a.topicResult.Availability == topic.AvailabilityUnavailable {
 		return a.text("AI task label unavailable", "AI 作業名を利用できません")
 	}
 	return a.text("Cannot generate an AI task label", "AI 作業名を生成できません")
+}
+
+func (a *ActivityPreview) topicSubjectUnknown() string {
+	return a.text("The records do not identify the work subject", "記録から作業の対象を特定できません")
 }

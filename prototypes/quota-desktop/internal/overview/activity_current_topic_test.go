@@ -198,7 +198,7 @@ func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) 
 		return topic.Result{}
 	})
 	reads := make(chan currentactivity.Result, 1)
-	reads <- currentactivity.Result{
+	pathless := currentactivity.Result{
 		Batch: activity.Batch{Availability: activity.Partial, ObservedAt: testNow, Events: []activity.Event{
 			{ID: "record-1", Kind: activity.ToolRequest, Label: "read", ObservedAt: testNow},
 		}},
@@ -206,6 +206,9 @@ func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) 
 			{ID: "action-1", Kind: "read", Label: "read"},
 		}},
 	}
+	withSubject := pathless
+	withSubject.TopicInput.Events = []topic.Event{{ID: "action-1", Kind: "read", Label: "internal/overview/session_detail.go"}}
+	reads <- withSubject
 	a.StartCurrent(func(ctx context.Context) currentactivity.Result {
 		select {
 		case result := <-reads:
@@ -231,9 +234,19 @@ func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) 
 	if !tt.Focused("AI 作業名を生成") {
 		t.Fatal("the generation action is not reachable by keyboard")
 	}
-	tt.Key(0, ui.KeyEnter)
-	if !tt.HasText("記録から作業の対象を特定できません") || a.topicLoading {
-		t.Fatal("operation kinds alone should explain why there is no work title")
+	reads <- pathless
+	tt.Key(ui.Cmd, ui.KeyR)
+	apply()
+	tt.Frame()
+	if !tt.HasText("記録から作業の対象を特定できません") || tt.HasText("AI 作業名を生成") || a.topicLoading {
+		t.Fatal("operation kinds alone should explain why there is no work title without offering generation")
+	}
+	if !tt.Focused("この記録について") || a.focusTarget != currentContextHelpKey {
+		t.Fatalf("focus should move to record help when the generation action disappears: target=%q", a.focusTarget)
+	}
+	a.requestTopic()
+	if a.topicLoading {
+		t.Fatal("generation started without an identified subject")
 	}
 	select {
 	case <-calls:
@@ -248,8 +261,5 @@ func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) 
 	tt.Frame()
 	if !tt.HasText("取得した記録に AI 作業名の対象操作なし") || tt.HasText("AI 作業名を生成") {
 		t.Fatal("the record list should explain why generation is unavailable")
-	}
-	if !tt.Focused("この記録について") || a.focusTarget != currentContextHelpKey {
-		t.Fatalf("focus should move to record help when the generation action disappears: target=%q", a.focusTarget)
 	}
 }

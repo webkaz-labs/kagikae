@@ -1651,10 +1651,10 @@ tested code-mode, multi-agent and incremental-tools config values as false.
 The bundled Luna catalog separately specifies its tool mode and multi-agent
 version. In an isolated CLI test against the fictional provider,
 `agents.enabled=false` removed the `collaboration` namespace. The
-`functions` namespace remained. Switching the temporary model catalog
-to direct mode with Responses Lite off moved the observed definitions to
-the request's top-level tools list. Both CLI variants returned a valid
-final label. Neither satisfied the outbound tool check.
+`functions` namespace remained. With direct mode and Responses Lite
+disabled, the request advertised eight entries in its top-level tools list
+and no nested tools. Both CLI variants returned a valid final label.
+Neither satisfied the outbound tool check.
 [Bundled Luna metadata](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/models-manager/models.json#L1839-L1859)
 
 ### Native activity preview and current-session preflight

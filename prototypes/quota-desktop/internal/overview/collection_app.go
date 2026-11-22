@@ -334,11 +334,10 @@ func (a *App) forecastUnavailableReason(row Account, w Window) string {
 	if row.RequestAuthentication == quotaRequestAuthRejected {
 		return a.text("quotaRowAuthRejected")
 	}
+	if label := a.providerQuotaStateLabel(row); label != "" {
+		return label
+	}
 	switch row.QuotaState {
-	case "unavailable":
-		return a.quotaUnavailableLabel(row)
-	case "cache_replay":
-		return a.text("quotaRowReplay")
 	case "request_failed":
 		return a.text("forecast_read_failed")
 	case "pending":

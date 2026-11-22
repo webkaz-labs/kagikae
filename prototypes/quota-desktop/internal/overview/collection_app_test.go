@@ -1021,6 +1021,8 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 		{"complete", "request_failed", "collecting", "forecast_read_failed"},
 		{"complete", "unavailable", "collecting", "quotaRowUnavailable"},
 		{"complete", "cache_replay", "collecting", "quotaRowReplay"},
+		{"complete", "cooldown", "collecting", "quotaRowCooldown"},
+		{"complete", "clock_reversed", "collecting", "forecast_clock_reversed"},
 	} {
 		t.Run(tc.phase+"-"+tc.state, func(t *testing.T) {
 			snapshot, err := decodeQuota(quotaFixture(t))
@@ -1044,6 +1046,15 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 			}
 			if got := a.forecastUnavailableReason(row, row.Usage.Windows[0]); got != a.text(tc.reason) {
 				t.Fatalf("%s with empty forecasts: %q", tc.state, got)
+			}
+			if tc.state == "cooldown" || tc.state == "clock_reversed" {
+				if got := a.quotaRowUpdate(row, snapshot.ObservedAt); !strings.HasPrefix(got, a.text(tc.reason)+" · ") {
+					t.Fatalf("%s with retained reading: %q", tc.state, got)
+				}
+				row.Usage = nil
+				if got := a.quotaRowUpdate(row, snapshot.ObservedAt); got != a.text(tc.reason) {
+					t.Fatalf("%s without retained reading: %q", tc.state, got)
+				}
 			}
 		})
 	}

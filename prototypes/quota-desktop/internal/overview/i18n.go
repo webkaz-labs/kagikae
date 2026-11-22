@@ -32,6 +32,7 @@ var messages = map[string][2]string{
 	"managementBindingsHeading": {"Directory bindings", "作業先の固定"},
 
 	"quotaRowPending":                    {"Update pending", "取得待ち"},
+	"quotaRowCooldown":                   {"Waiting for next request", "次の取得待ち"},
 	"quotaRowFailed":                     {"Last request failed", "前回の取得に失敗"},
 	"quotaRowAuthRejected":               {"Authentication rejected (401)", "取得時に認証を拒否（401）"},
 	"quotaRowUnavailable":                {"Automatic update unavailable", "自動取得できず"},

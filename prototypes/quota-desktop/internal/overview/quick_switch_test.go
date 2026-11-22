@@ -645,6 +645,19 @@ func TestQuickSwitchAnnouncesCompletedPreviewWithoutMovingFocus(t *testing.T) {
 	if got := tt.Announcements(); len(got) != 0 || !tt.Focused("切替 codex / side (グローバル / 共有モード)") {
 		t.Fatalf("discarded preview announced or source focus lost: %q", got)
 	}
+
+	a.startQuickSwitch("codex/side")
+	tt.SetWindowHidden(true)
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if got := tt.Announcements(); len(got) != 0 {
+		t.Fatalf("hidden preview announced: %q", got)
+	}
+	tt.SetWindowHidden(false)
+	apply, ok := tt.Access(a.text("quickSwitchApply"))
+	if got := tt.Announcements(); len(got) != 0 || !ok || apply.Disabled {
+		t.Fatalf("reopen announced or lost its completed preview: %q", got)
+	}
 }
 
 func TestQuickSwitchLongAccountName(t *testing.T) {

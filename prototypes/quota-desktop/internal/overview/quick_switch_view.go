@@ -18,12 +18,16 @@ func (a *App) quickSwitchPreviewNotice(c *ui.Context) {
 		if !ok || plan.Target != target {
 			return
 		}
+		notice := ui.Column(c.Key(plan)).Role(ui.RoleText)
+		if c.WindowHidden() {
+			return
+		}
 		key := "quickSwitchPreviewFailedNotice"
 		if plan.Confirmed {
 			key = "quickSwitchPreviewReadyNotice"
 		}
 		account := target.Tool + " / " + target.Account
-		ui.Column(c.Key(plan)).Role(ui.RoleText).Label(fmt.Sprintf(a.text(key), account, a.switchScope(target), a.quickSwitchPolicy(target)))
+		notice.Label(fmt.Sprintf(a.text(key), account, a.switchScope(target), a.quickSwitchPolicy(target)))
 	})
 }
 

@@ -29,6 +29,13 @@ type desktopShell struct {
 func startDesktop(a *overview.App, normal bool, activityProject string, tr func(string, string) string) *desktopShell {
 	s := &desktopShell{}
 	a.Publish = s.publish
+	if runtime.GOOS == "darwin" && a.Reader != nil {
+		if off, err := apphide.Observe(a.HideOverview); err == nil {
+			mygo.App.OnQuit(off)
+		} else {
+			a.ConfigureOfficialCodexQuota(nil)
+		}
+	}
 	var setWaitIcon func(bool)
 	a.SessionWaitChanged = func(waiting bool) {
 		if setWaitIcon != nil {

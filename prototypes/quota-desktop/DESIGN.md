@@ -341,6 +341,14 @@ stays demo. Stop still prevents resident watch/history writes; foreground reads
 may show saved data without changing that preference. Management and session
 reads remain explicit.
 
+In a connected Codex account detail, the explicit signed-in Codex action runs
+`kae quota codex --json` once. Its help discloses possible login renewal by
+Codex. Show a matching account's returned windows and receipt time in a
+separate detail card. An account mismatch shows a status without quota values.
+Cancel and discard the detail read on close, hide, navigation or account
+selection change. Keep the result out of the overview reading and forecast
+history. Local-only launches omit the action.
+
 Show supported per-account provider outcomes alongside retained readings in the
 default mode. The native CLI children opt in to optional Codex quota recording
 times. Account details show a supplied recording time and make the original

@@ -9,7 +9,7 @@ import (
 // whose first reading has not arrived yet.
 func (a *App) ConfigureOverview(reader *Reader) {
 	if a.Reader != reader {
-		a.cancelSavedAuthCheck()
+		a.cancelAccountDetailChecks()
 		a.DismissProjectPinPreview()
 	}
 	a.Reader = reader

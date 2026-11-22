@@ -35,6 +35,9 @@ func (a *App) replaceOverview(rows []Account) {
 	a.sharedClaudeUsage = nil
 	a.closeClaudeTimeline()
 	inventoryChanged := !slices.Equal(inventoryKeys(a.Accounts), inventoryKeys(rows))
+	if inventoryChanged {
+		a.cancelOfficialQuotaCheck()
+	}
 	if preview := a.pinPreview; preview != nil &&
 		(inventoryChanged || !slices.Equal(pinActiveUnboundAccounts(a.Accounts, preview.accounts), pinActiveUnboundAccounts(rows, preview.accounts))) {
 		a.DismissProjectPinPreview()
@@ -55,6 +58,9 @@ func (a *App) replaceOverview(rows []Account) {
 		}
 		for _, old := range a.Accounts {
 			if row.key() == old.key() {
+				if row.key() == a.selected && (old.Active != row.Active || row.QuotaState == "credential_changed") {
+					a.cancelOfficialQuotaCheck()
+				}
 				if old.Usage != nil && len(old.Usage.Windows) > 0 && (row.Usage == nil || len(row.Usage.Windows) == 0) {
 					lost = true
 				}

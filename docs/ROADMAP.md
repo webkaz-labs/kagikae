@@ -255,8 +255,9 @@ That effect exceeds the collector's read-only scope.
 The [official live quota trial](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
 received a current window on Codex 0.171.0. The response identifier matched
 the workspace from the surrounding account reads, and their user and workspace
-matched one kagikae registration. The explicit `kae quota codex` command
-uses this route for a one-shot display. Before scheduling it or adding its
+matched one kagikae registration. The explicit `kae quota codex` command and
+the connected overview's Codex account detail use this route for a one-shot
+display. Before scheduling it or adding its
 results to forecasts, verify attribution across same-workspace user changes,
 freshness and refresh behavior. The quota notification does not carry the
 response's account identifier.

@@ -1,0 +1,133 @@
+package overview
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+func TestOfficialQuotaShowsOnlyExplicitMatchingReading(t *testing.T) {
+	for _, tc := range []struct {
+		name, account string
+		localOnly     bool
+		wantResult    bool
+	}{
+		{"matching", "main", false, true},
+		{"other signed-in account", "side", false, false},
+		{"local-only", "main", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.Japanese = true
+			a.Accounts = a.Accounts[2:4]
+			a.selected = a.Accounts[0].key()
+			a.cliIntent, a.live = true, true
+			if tc.localOnly {
+				a.Collector = &Collector{localOnly: true}
+			}
+			binary := filepath.Join(t.TempDir(), "kae")
+			a.Reader, _ = NewReader(binary, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("explicit supply used the resident reader")
+				return runner.ReadResult{}, errRead
+			})
+			updates := make(chan func(), 2)
+			calls := make(chan runner.ReadRequest, 2)
+			a.Publish = func(fn func()) { updates <- fn }
+			a.ConfigureOfficialCodexQuota(func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				calls <- request
+				result := fmt.Sprintf(`{"schema_version":1,"tool":"codex","account":%q,"received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87,"resets_at":%q}]}`,
+					tc.account, testNow.Format(time.RFC3339), testNow.Add(time.Hour).Format(time.RFC3339))
+				return runner.ReadResult{Stdout: []byte(result)}, nil
+			})
+			t.Cleanup(a.Close)
+			view := ui.NewTester(a.View, 360, 700)
+			action := a.text("officialQuotaAction")
+			if view.HasText(action) {
+				t.Fatal("collapsed account has a provider action")
+			}
+			if err := view.Click(accountDisclosure(t, view, "codex / main").Name); err != nil {
+				t.Fatal(err)
+			}
+			button, hasAction := view.Access(action)
+			if tc.localOnly {
+				if hasAction {
+					t.Fatal("local-only overview exposed the provider action")
+				}
+				return
+			}
+			if !hasAction || button.Description != a.text("officialQuotaHelp") || len(calls) != 0 {
+				t.Fatalf("detail action=%t description=%q calls=%d selected=%q open=%t texts=%q",
+					hasAction, button.Description, len(calls), a.selected, a.detailOpen, view.Texts())
+			}
+			before := accountDisclosure(t, view, "codex / main")
+			if err := view.Click(action); err != nil {
+				t.Fatal(err)
+			}
+			receiveUpdate(t, updates)()
+			view.Frame()
+			request := <-calls
+			if request.Binary != binary || request.Dir != filepath.Dir(binary) ||
+				!slices.Equal(request.Args, []string{"quota", "codex", "--json"}) {
+				t.Fatal("unexpected official quota request")
+			}
+			after := accountDisclosure(t, view, "codex / main")
+			if before.Name != after.Name {
+				t.Fatal("manual reading changed the resident account row")
+			}
+			text := strings.Join(view.Texts(), " ")
+			if tc.wantResult {
+				if !view.HasText("5h · 87%") || !strings.Contains(text, a.text("officialQuotaResult")) {
+					t.Fatalf("matching official reading missing from %s", text)
+				}
+			} else if strings.Contains(text, "87%") || !view.HasText(a.text("officialQuotaMismatch")) {
+				t.Fatal("another account's reading was shown or the mismatch was hidden")
+			}
+			if err := view.Click(after.Name); err != nil {
+				t.Fatal(err)
+			}
+			if view.HasText("5h · 87%") || a.officialQuotaCheck != nil {
+				t.Fatal("collapsed account retained the transient reading")
+			}
+		})
+	}
+}
+
+func TestHidingOverviewCancelsOfficialQuota(t *testing.T) {
+	a := testApp()
+	a.cliIntent, a.live = true, true
+	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), runner.ReadCommand)
+	updates := make(chan func(), 2)
+	a.Publish = func(fn func()) { updates <- fn }
+	entered := make(chan struct{})
+	a.ConfigureOfficialCodexQuota(func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+		close(entered)
+		<-ctx.Done()
+		return runner.ReadResult{}, ctx.Err()
+	})
+	t.Cleanup(a.Close)
+	a.openDetail("codex/main")
+	a.checkOfficialQuota("codex/main")
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("official quota worker did not start")
+	}
+	view := ui.NewTester(a.View, 360, 500)
+	view.SetWindowHidden(true)
+	if a.officialQuotaCheck == nil {
+		t.Fatal("an occluded frame canceled the provider request")
+	}
+	a.HideOverview()
+	receiveUpdate(t, updates)()
+	if a.officialQuotaCheck != nil || a.officialQuotaDone != nil {
+		t.Fatal("hidden overview retained official quota state")
+	}
+}

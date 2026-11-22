@@ -93,6 +93,7 @@ func (a *App) requestManagementFor(section managementSection, account string) {
 	if !a.managementEnabled() {
 		return
 	}
+	a.cancelOfficialQuotaCheck()
 	if section == managementAccount || (a.ManagementAccount == "" && a.ManagementTool == "" && a.management == nil && !a.managementLoading) {
 		a.SetManagementAccount(account)
 	}

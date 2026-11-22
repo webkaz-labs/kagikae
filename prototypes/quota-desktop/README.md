@@ -167,6 +167,15 @@ action is also available from the overview.
 
 ## CLI connection and collection
 
+For a connected account detail, **Check signed-in Codex** reads the official
+quota once through a CLI build with `kae quota codex`. A matching reading appears
+in the detail with its receipt time. Codex may renew its own login. Local-only
+launches omit the action.
+
+Codex の詳細にある「ログイン中の Codex を確認」で、公式の利用枠を1回取得できます。
+アカウントが一致すると、取得時刻と利用枠を詳細に表示します。Codex が認証を更新する
+場合があります。端末内の記録のみで起動した場合は、この操作を表示しません。
+
 To load the account/usage overview automatically, enable resident collection and explicit switch controls:
 
 ```sh

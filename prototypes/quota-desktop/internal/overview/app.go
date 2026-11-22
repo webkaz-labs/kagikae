@@ -69,6 +69,9 @@ type App struct {
 	accountPartial                   bool
 	accountObservedAt                time.Time
 	savedAuth                        *savedAuthCheck
+	officialQuotaRun                 runner.ReadRun
+	officialQuotaCheck               *officialQuotaCheck
+	officialQuotaDone                chan struct{}
 	Project                          string
 	pinAccount                       string
 	pinPreview                       *projectPinPreview
@@ -189,6 +192,9 @@ func (a *App) Close() {
 		}
 	}
 	a.CloseOverview()
+	if a.officialQuotaDone != nil {
+		<-a.officialQuotaDone
+	}
 	a.CloseManagement()
 	if parent := a.claudeParentWorker; parent != nil {
 		<-parent.done
@@ -226,7 +232,7 @@ func (a *App) reconcile() {
 			return
 		}
 	}
-	a.cancelSavedAuthCheck()
+	a.cancelAccountDetailChecks()
 	a.detailOpen = false
 	a.selected = ""
 	if len(rows) > 0 {
@@ -342,14 +348,14 @@ func (a *App) openDetail(key string) {
 		a.back()
 		return
 	}
-	a.cancelSavedAuthCheck()
+	a.cancelAccountDetailChecks()
 	a.selected = key
 	a.detailOpen = true
 	a.focusTarget = "back"
 }
 
 func (a *App) back() {
-	a.cancelSavedAuthCheck()
+	a.cancelAccountDetailChecks()
 	a.detailOpen = false
 	a.focusTarget = "account:" + a.selected
 	a.revealAccountKey = a.selected

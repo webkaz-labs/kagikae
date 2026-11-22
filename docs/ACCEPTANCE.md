@@ -1118,6 +1118,19 @@ exit code and aggregate results. The command race fixture separately refused
 a duplicate registration before quota dispatch and withheld the reading when
 the user changed between the surrounding account reads.
 
+The Native candidate based on `735ec20` opened a signed Japanese AppKit
+fixture without activation. A fixture watch supplied a resident comparison
+reading. Before the explicit in-process accessibility action, opening the
+registered Codex account detail made no official call. Pressing the action
+ran the real `kae quota codex --json` once and rendered its matching result in
+the detail. The resident reading stayed visible independently. Collapsing the
+detail removed the official card, and normal quit reaped both owned CLI
+processes. Focus remained unchanged at the sampled stages. The fixture kept
+aggregate evidence and did not verify physical menu-bar or VoiceOver input.
+An earlier inactive-window run exposed MyGo's occlusion signal as an
+immediate cancellation. The successful run used native hide and close events
+to end the official read.
+
 ### Codex quota rollout evidence
 
 On 2026-11-21, installed Codex 0.169.0 ran through a Unix socket in a disposable

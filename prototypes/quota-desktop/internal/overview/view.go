@@ -31,7 +31,8 @@ func (a *App) View(c *ui.Context) {
 		a.revealForecastEvent(forecastEvents)
 	}
 	if c.WindowHidden() {
-		a.HideOverview()
+		// This also covers occlusion. Native hide events own the provider read.
+		a.cancelSavedAuthCheck()
 	} else {
 		c.After(a.overviewFrameDelay(now))
 	}
@@ -570,6 +571,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 		}
 		a.quotaDetail(c, *row, now)
 		a.previousWindows(c, past)
+		a.officialQuotaDetail(c, row.key(), now)
 		if a.live {
 			a.credentialDetail(c, *row)
 			if a.Reader == nil {

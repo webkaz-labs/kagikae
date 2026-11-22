@@ -1,0 +1,117 @@
+package overview
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+type officialQuotaCheck struct {
+	cancel context.CancelFunc
+	status string
+	result officialQuotaReading
+}
+
+// ConfigureOfficialCodexQuota enables the explicit provider action in a
+// connected overview. Local-only launches do not configure this reader.
+func (a *App) ConfigureOfficialCodexQuota(run runner.ReadRun) {
+	a.cancelOfficialQuotaCheck()
+	a.officialQuotaRun = run
+}
+
+func (a *App) officialQuotaAvailable(key string) bool {
+	return a.live && !a.localQuotaOnly() && a.Reader != nil && a.Publish != nil && a.officialQuotaRun != nil &&
+		!a.closed && !a.forecastOpen && !a.quickSwitchOpen && a.detailOpen && a.selected == key &&
+		strings.HasPrefix(key, "codex/")
+}
+
+func (a *App) cancelOfficialQuotaCheck() {
+	if check := a.officialQuotaCheck; check != nil {
+		check.cancel()
+		a.officialQuotaCheck = nil
+	}
+}
+
+func (a *App) cancelAccountDetailChecks() {
+	a.cancelSavedAuthCheck()
+	a.cancelOfficialQuotaCheck()
+}
+
+func (a *App) checkOfficialQuota(key string) {
+	if !a.officialQuotaAvailable(key) || a.officialQuotaDone != nil || a.mutationRunning() || a.collectionBusy {
+		return
+	}
+	a.cancelOfficialQuotaCheck()
+	ctx, cancel := context.WithCancel(context.Background())
+	check := &officialQuotaCheck{cancel: cancel, status: "officialQuotaLoading"}
+	done := make(chan struct{})
+	a.officialQuotaCheck, a.officialQuotaDone = check, done
+	reader, run, now, publish := a.Reader, a.officialQuotaRun, a.Now, a.Publish
+	go func() {
+		result, err := readOfficialQuota(ctx, reader.binary, run, now)
+		close(done)
+		publish(func() {
+			defer cancel()
+			if a.officialQuotaDone == done {
+				a.officialQuotaDone = nil
+			}
+			if a.officialQuotaCheck != check || ctx.Err() != nil || !a.officialQuotaAvailable(key) || a.Reader != reader {
+				return
+			}
+			switch {
+			case err != nil:
+				check.status = "officialQuotaFailed"
+			case "codex/"+result.Account != key:
+				check.status = "officialQuotaMismatch"
+			default:
+				check.status, check.result = "", result
+			}
+		})
+	}()
+}
+
+func (a *App) officialQuotaDetail(c *ui.Context, key string, now time.Time) {
+	if !a.officialQuotaAvailable(key) {
+		return
+	}
+	t := c.Theme()
+	check := a.officialQuotaCheck
+	const focus = "official-codex-quota"
+	help := a.text("officialQuotaHelp")
+	ui.Row(c.Key("official-quota-action")).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+		actionButtonBase(c.Key(focus), "refresh", a.text("officialQuotaAction"), true).
+			FocusBind(&a.focusTarget, focus).Tooltip(help).
+			Disabled(a.officialQuotaDone != nil || a.mutationRunning() || a.collectionBusy).
+			OnClick(func() { a.checkOfficialQuota(key) })
+		if check != nil && check.status != "" {
+			ui.Text(c, a.text(check.status)).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+		}
+	})
+	if check == nil || check.status != "" {
+		return
+	}
+	result := check.result
+	ui.Column(c.Key("official-quota-result")).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1.5)).
+		Background(t.Background).Radius(t.Radius).Children(func() {
+		ui.Text(c, a.text("officialQuotaResult")+" · "+a.localResetTime(result.ReceivedAt, true)).
+			Role(ui.RoleStatus).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		for _, window := range result.Windows {
+			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+				ui.Text(c, windowName(window)+" · "+usagePercent(window.Used)).
+					Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, window, false))
+				reset := a.text("resetUnknown")
+				if !window.ResetsAt.IsZero() {
+					reset = a.recordedResetLabel(window.ResetsAt)
+					if window.ResetsAt.After(now) {
+						reset = a.text("reset") + " " + duration(window.ResetsAt.Sub(now)) + " · " + a.localResetTime(window.ResetsAt, true)
+					}
+				}
+				ui.Text(c, reset).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			})
+		}
+	})
+}

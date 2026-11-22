@@ -11,7 +11,7 @@ import (
 func (a *App) ConfigureCollection(c *Collector, prefs CollectionPreferences) error {
 	a.connectOverview()
 	if a.Collector != c {
-		a.cancelSavedAuthCheck()
+		a.cancelAccountDetailChecks()
 	}
 	a.Collector = c
 	if c != nil {

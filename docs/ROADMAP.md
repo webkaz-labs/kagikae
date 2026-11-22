@@ -722,6 +722,10 @@ registration and account. Check the [account-scoped model catalog](https://devel
 then require one explicitly initiated, successfully completed turn for the
 selected model using fictional input. Invalidate the result on registration
 change or disconnect.
+Keep the dedicated launcher in the loopback fixture until the installed
+client's outbound payload is bounded. The transport preflight shows the
+installed client adding tool definitions and generated context to the fixed
+probe. Check those fields on the wire before allowing a real grant.
 
 The [transport preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
 also compares direct Responses streaming with fictional grants. Direct

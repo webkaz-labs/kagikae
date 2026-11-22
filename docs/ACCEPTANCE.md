@@ -1421,6 +1421,18 @@ and `store: false`. The fixture kept the token out of the Codex auth file and
 made no other request to its loopback server. ChatGPT authorization,
 account-specific model access and real inference remain to be verified.
 
+The installed 0.171.0 connection check ran with an isolated home, working
+directory and SQLite store. Its macOS sandbox allowed only the fixture's
+loopback provider port. With a fictional grant, the completed response passed
+the turn check. HTTP 401 and a redirect to a forbidden loopback port both
+failed it. Each case made one catalog fixture call and one inference POST,
+and the caller reaped the child. The forbidden port received no requests.
+The provider received the fixed fictional probe and `store: false`. It also
+received `additional_tools` and generated developer and environment context.
+These fields remained present with the fixture's user configuration isolated
+and tool-related feature settings disabled. The outbound payload check failed.
+The launcher is limited to loopback tests while that boundary is unresolved.
+
 An isolated authorization fixture exercised the loopback callback and the
 post-exchange identity decision. The callback bound the issued client ID,
 exact redirect URI and PKCE verifier to one exchange. Replayed callbacks and

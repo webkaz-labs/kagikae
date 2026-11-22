@@ -10,7 +10,10 @@ import (
 	"sync"
 )
 
-const planProvider = "openai_chatgpt_plan"
+const (
+	planProvider = "openai_chatgpt_plan"
+	appName      = "kagikae"
+)
 
 // stdioProbe exchanges one verification with a dedicated app-server process.
 // The process owner supplies an isolated workspace and provider configuration.
@@ -54,7 +57,7 @@ func (p *stdioProbe) OpenEphemeralThread(ctx context.Context, model string) (Thr
 		UserAgent string
 	}
 	if p.request(1, "initialize", map[string]any{
-		"clientInfo": map[string]string{"name": "kagikae_luna_check", "version": "1"},
+		"clientInfo": map[string]string{"name": appName, "title": appName, "version": "1"},
 	}, &initialized, nil) != nil || initialized.UserAgent == "" ||
 		p.write("initialized", 0, nil) != nil {
 		return Thread{}, ErrUnverified

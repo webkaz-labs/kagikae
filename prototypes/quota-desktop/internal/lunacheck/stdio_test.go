@@ -50,7 +50,7 @@ func TestStdioProbeTranscript(t *testing.T) {
 			if err != nil || string(got) != startedNotice+completedProbe {
 				t.Fatalf("notifications = %q, %v", got, err)
 			}
-			const sent = `{"method":"initialize","id":1,"params":{"clientInfo":{"name":"kagikae_luna_check","version":"1"}}}
+			const sent = `{"method":"initialize","id":1,"params":{"clientInfo":{"name":"kagikae","title":"kagikae","version":"1"}}}
 {"method":"initialized"}
 {"method":"thread/start","id":2,"params":{"approvalPolicy":"never","config":{"features":{"shell_snapshot":false,"shell_tool":false,"view_image":false},"web_search":"disabled"},"ephemeral":true,"model":"gpt-6-luna","modelProvider":"openai_chatgpt_plan","sandbox":"read-only"}}
 {"method":"turn/start","id":3,"params":{"input":[{"text":"This is a fictional connection check. Reply with READY.","type":"text"}],"threadId":"thread-a"}}

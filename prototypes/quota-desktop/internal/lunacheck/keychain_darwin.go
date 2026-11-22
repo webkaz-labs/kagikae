@@ -108,6 +108,21 @@ static CFDataRef loadRegistration(const char *service, const char *account) {
 static void releaseRegistration(CFDataRef data) {
 	CFRelease(data);
 }
+
+#ifdef KAGIKAE_LUNA_KEYCHAIN_TRIAL
+int lunaTrialRegistrationAbsent(const char *service, const char *account, _Bool deleteFirst) {
+	@autoreleasepool {
+		NSMutableDictionary *query = registrationQuery(service, account);
+		if (query == nil) {
+			return 0;
+		}
+		if (deleteFirst && SecItemDelete((CFDictionaryRef)query) != errSecSuccess) {
+			return 0;
+		}
+		return SecItemCopyMatching((CFDictionaryRef)query, NULL) == errSecItemNotFound;
+	}
+}
+#endif
 */
 import "C"
 

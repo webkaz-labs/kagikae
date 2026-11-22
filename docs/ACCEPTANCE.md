@@ -1496,9 +1496,9 @@ unknown-subject state. The Apple helper was never called. The test recorded
 only outcomes and closed the view and source. A live named-target generation
 and its result in the native window remain open.
 
-The signed current-record view on `cac12d5` selected an indexed fixture
-with a named file target and displayed the Japanese task label returned by
-the bundled Apple on-device helper below the working location. A separate
+A signed bundle on `cac12d5` opened an indexed fixture with a named file
+target. The Japanese records view displayed the attributed task label returned
+by the bundled Apple on-device helper. A separate
 read of the actual launching session displayed its working location and the
 absence of eligible operations. It did not call the helper. The trials used
 in-process native accessibility actions, retained only aggregate outcomes,

@@ -11,7 +11,10 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
-const activityTopicKey = "activity-topic"
+const (
+	activityTopicKey       = "activity-topic"
+	activityTopicCancelKey = "activity-topic-cancel"
+)
 
 type pendingTopic struct {
 	sync.Mutex
@@ -151,6 +154,9 @@ func (a *ActivityPreview) requestTopic() {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.topicCancel = cancel
 	a.topicLoading = true
+	if a.current != nil && a.focusTarget == activityTopicKey {
+		a.focusTarget = activityTopicCancelKey
+	}
 	generation, session := a.topicGeneration, a.selectedSession
 	request, publish := a.topicRequest, a.Publish
 	done := make(chan struct{})
@@ -177,6 +183,9 @@ func (a *ActivityPreview) requestTopic() {
 			a.topicPending = nil
 			a.topicLoading = false
 			a.topicCancel = nil
+			if a.focusTarget == activityTopicCancelKey {
+				a.focusTarget = activityTopicKey
+			}
 			cancel()
 		})
 	}()

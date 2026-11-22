@@ -117,9 +117,21 @@ func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 	if !tt.Focused("Cancel task label generation") {
 		t.Fatal("retry did not expose the cancel action")
 	}
+	cancelControl, found := tt.AccessByRole(ui.RoleButton, "Cancel task label generation")
+	if !found {
+		t.Fatal("pending generation has no accessible cancel control")
+	}
+	x := cancelControl.Bounds.X + cancelControl.Bounds.W/2
+	y := cancelControl.Bounds.Y + cancelControl.Bounds.H/2
+	tt.Press(x, y)
 	replies <- topic.Result{Availability: topic.AvailabilityUnavailable, Reason: topic.ReasonModelUnavailable}
 	apply()
 	tt.Frame()
+	tt.Release(x, y)
+	if a.topicLoading {
+		t.Fatal("releasing Cancel after completion started another generation")
+	}
+	assertNoCalls()
 	if !tt.HasText("On-device model unavailable") || !tt.Focused("Generate AI task label") {
 		t.Fatalf("unavailability lost its reason or keyboard retry: model focus %q, texts %v", a.focusTarget, tt.Texts())
 	}

@@ -135,14 +135,11 @@ func (a *App) sessionsView(c *ui.Context) {
 			a.sessionReadStatus(c)
 		}
 		if a.canReadHerdrAfterManagedFailure() {
+			generation := a.sessionGeneration
 			actionButton(c.Key("sessions-read-caller"), "sessions", a.text("sessionsReadCaller"), true).
 				Description(a.text("herdrSessionsScopeShort")).Tooltip(a.text("herdrSessionsScopeShort")).
 				FocusBind(&a.managementFocusTarget, "sessions-read-caller").OnClick(func() {
-				if a.canReadHerdrAfterManagedFailure() {
-					a.setSessionSource(sessionSourceHerdr)
-					a.managementFocusTarget = "sessions-source:" + sessionSourceHerdr
-					a.readSessions()
-				}
+				a.readHerdrAfterManagedFailure(generation)
 			})
 		}
 	})

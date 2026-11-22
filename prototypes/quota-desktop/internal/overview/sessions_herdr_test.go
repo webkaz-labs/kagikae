@@ -184,6 +184,12 @@ func TestManagedFailureOffersExplicitHerdrCallerRead(t *testing.T) {
 		t.Fatal("caller action appeared without the verified launch context")
 	}
 	a.herdrCallerPresent = true
+	generation := a.sessionGeneration
+	a.HideManagement()
+	a.readHerdrAfterManagedFailure(generation)
+	if a.sessionSource != sessionSourceManaged || a.sessionLoading {
+		t.Fatal("a queued caller action survived closing management")
+	}
 	view.Frame()
 	for i := 0; i < 20 && !view.Focused(callerRead); i++ {
 		view.Key(0, ui.KeyTab)

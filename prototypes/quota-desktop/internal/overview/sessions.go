@@ -130,6 +130,15 @@ func (a *App) canReadHerdrAfterManagedFailure() bool {
 		(a.sessionState == "unavailable" || a.sessionState == "unsupported") && a.canReadSessions()
 }
 
+func (a *App) readHerdrAfterManagedFailure(generation uint64) {
+	if generation != a.sessionGeneration || !a.canReadHerdrAfterManagedFailure() {
+		return
+	}
+	a.setSessionSource(sessionSourceHerdr)
+	a.managementFocusTarget = "sessions-source:" + sessionSourceHerdr
+	a.readSessions()
+}
+
 func (a *App) readSessions() {
 	if !a.canReadSessions() {
 		return

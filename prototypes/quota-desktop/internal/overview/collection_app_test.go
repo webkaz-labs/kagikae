@@ -76,7 +76,7 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 		a.Accounts[1].Usage.Source != "local" || a.Accounts[2].Usage == nil || a.Accounts[2].Usage.Source != "cache" {
 		t.Fatal("watch lost local or cache provenance")
 	}
-	if a.overviewSourceLabel() != a.text("localQuotaCompact") || a.forecastEmptyState(a.Now()) != "forecastLocalEmpty" {
+	if a.overviewSourceLabel() != a.text("localQuotaCompact") || a.forecastEmptyState(a.Now(), false) != "forecastLocalEmpty" {
 		t.Fatal("overview and outlook did not identify local mode")
 	}
 	list := ui.NewTester(a.View, 450, 580)
@@ -650,12 +650,13 @@ func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
 		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(time.Hour)}},
 	}
 	a.applyQuota(quotaSnapshot{SharedClaudeUsage: reading, ObservedAt: testNow})
+	a.Accounts = []Account{{Tool: "claude", Name: "main"}}
 	a.collectionState = "collecting"
 	a.forecastOpen = true
 	heading := a.text("sharedClaudeQuota")
 	tt := ui.NewTester(a.View, 450, 650)
-	if !tt.HasText(heading) {
-		t.Fatal("collecting watch did not show the shared limit in Outlook")
+	if !tt.HasText(heading) || !tt.HasText(a.text("forecastNoAccountLimits")) {
+		t.Fatal("collecting watch did not distinguish the shared limit from account limits in Outlook", tt.Texts())
 	}
 	if node, ok := tt.AccessByRole(ui.RoleHeading, heading); !ok ||
 		!strings.Contains(node.Description, a.text("quotaFileUpdated")) || !strings.Contains(node.Description, a.text("ageUnknown")) {
@@ -665,8 +666,8 @@ func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
 		a.collectionState = state
 		a.forecastOpen = true
 		tt.Frame()
-		if tt.HasText(heading) {
-			t.Fatalf("%s watch left its shared limit in Outlook", state)
+		if tt.HasText(heading) || tt.HasText(a.text("forecastNoAccountLimits")) || !tt.HasText(a.text("forecastLocalNoCurrent")) {
+			t.Fatalf("%s watch gave the wrong explanation for an empty Outlook: %v", state, tt.Texts())
 		}
 		a.forecastOpen = false
 		tt.Frame()

@@ -90,6 +90,25 @@ func (a *App) currentOutlookUsage(row Account, now time.Time) bool {
 		!row.Usage.ObservedAt.After(now) && !a.readingStale(row, now)
 }
 
+func (a *App) sharedClaudeOutlook(now time.Time) *Reading {
+	reading := a.visibleSharedClaudeQuota(now)
+	row := Account{Tool: "claude", Usage: reading}
+	if !a.currentOutlookUsage(row, now) {
+		return nil
+	}
+	reached := *reading
+	reached.Windows = nil
+	for _, w := range currentWindows(row, now) {
+		if w.Used == 100 && !w.ResetsAt.IsZero() {
+			reached.Windows = append(reached.Windows, w)
+		}
+	}
+	if len(reached.Windows) == 0 {
+		return nil
+	}
+	return &reached
+}
+
 func (a *App) toggleForecast() {
 	if a.forecastDetail.event != "" {
 		a.returnToForecast()
@@ -146,11 +165,12 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 				a.forecastNextAction(c.Key(forecastNextKey), events[earliest])
 			}
 		})
-		a.sharedClaudeQuota(c, now, true)
+		shared := a.sharedClaudeOutlook(now)
+		a.sharedClaudeQuota(c, shared, now)
 		if len(events) == 0 {
 			a.forecastList = ui.ListState{}
 			if !a.loading && !a.failed && !a.overviewPending {
-				if message := a.forecastEmptyState(now); message != "" {
+				if message := a.forecastEmptyState(now, shared != nil); message != "" {
 					ui.Text(c, a.text(message)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				}
 			}
@@ -227,7 +247,7 @@ func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {
 	})
 }
 
-func (a *App) forecastEmptyState(now time.Time) string {
+func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 	rows := a.visibleAccounts()
 	if len(rows) == 0 {
 		if a.accountQuery != "" && len(a.Accounts) > 0 {
@@ -246,7 +266,7 @@ func (a *App) forecastEmptyState(now time.Time) string {
 	if !a.live {
 		return "forecastDemoEmpty"
 	}
-	if a.visibleSharedClaudeQuota(now) != nil {
+	if hasSharedLimit {
 		return "forecastNoAccountLimits"
 	}
 	if a.localQuotaOnly() {

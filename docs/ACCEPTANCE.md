@@ -460,6 +460,14 @@ The saved login and selection stayed byte-identical. The in-memory HTTP
 fixture verified the expected header at each tick. Reports, cache and
 history contained no fixture credentials or identity strings.
 
+The same-account rotation fixture on `441645c` replayed the scheduled CLI
+snapshots through the Native decoder and overview in Japanese and English.
+The 5-hour estimate showed `~2h45m` before replacement, disappeared from the
+account row and Quota Outlook at `credential_changed`, and returned as
+`~1h28m` after the third post-replacement sample. The restored estimate also
+appeared in the Outlook button's accessibility description. This replay used
+fictional credentials, mock quota responses and MyGo's in-process tester.
+
 A headless Native replay on `e3ca772` fed the CLI's switch report and quota
 snapshots from that fixture through the Native switch and collection handlers.
 Apply cleared the outgoing estimate and stopped its watch before starting the

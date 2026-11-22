@@ -701,6 +701,90 @@ func TestQuotaWatchAdoptsAtomicCodexLoginReplacement(t *testing.T) {
 	})
 }
 
+func TestQuotaWatchRestartsForecastAfterUnverifiedLiveLogin(t *testing.T) {
+	chdirTemp(t)
+	const owner, workspace = "fixture-person", "fixture-workspace"
+	f := newQuotaSourceFixture(t)
+	app := f.app
+	start := app.Now().UTC()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	quotaTestAccount(t, app, f.key.tool, f.key.account, "")
+	backend, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := quotaLiveLogin(owner, owner, workspace, start.Add(-time.Hour))
+	if err := backend.Set(t.Context(), account.SecretRef(f.key.tool, f.key.account, "auth"), saved); err != nil {
+		t.Fatal(err)
+	}
+	verified, bearer := quotaLiveLogin(owner, owner, workspace, start.Add(2*time.Hour))
+	unverified, _ := quotaLiveLogin("fixture-other", "fixture-other", workspace, start.Add(2*time.Hour))
+	writeFile(t, f.auth, string(verified))
+	if err := os.MkdirAll(app.Paths.LocksDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	requests := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requests++
+		if !usageRequestAllowed(req) || req.Header.Get("Authorization") != "Bearer "+bearer ||
+			req.Header.Get("ChatGPT-Account-Id") != workspace {
+			t.Fatal("provider received an unverified request")
+		}
+		body := quotaResponse(f.key.tool, float64(15+requests*5), start.Add(5*time.Hour), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	collector.readLiveQuota = app.readQuotaLiveCodexFile
+	for i, step := range []struct {
+		login []byte
+		eta   int64
+	}{
+		{},
+		{},
+		{eta: 8400},
+		{login: unverified},
+		{login: verified},
+		{},
+		{eta: 6600},
+	} {
+		clock = start.Add(time.Duration(i) * usageReadingTTL)
+		if step.login != nil {
+			next := f.auth + ".replacement"
+			writeFile(t, next, string(step.login))
+			if err := os.Rename(next, f.auth); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before := requests
+		report, samples, err := collector.tick(t.Context())
+		if err != nil || len(report.Accounts) != 1 {
+			t.Fatalf("tick %d: expected one account, err=%v", i, err)
+		}
+		row := report.Accounts[0]
+		if i == 3 {
+			if requests != before || len(samples) != 0 || row.State != constants.QuotaUnavailable ||
+				row.liveFileFailure != quotaLiveFileUnverified || len(row.Forecasts) != 0 {
+				t.Fatalf("mismatched login did not stop acquisition: state=%s requests=%d samples=%d", row.State, requests-before, len(samples))
+			}
+			continue
+		}
+		if requests != before+1 || len(samples) != 1 || row.State != constants.QuotaSampled || len(row.Forecasts) != 1 {
+			t.Fatalf("tick %d: state=%s requests=%d samples=%d forecasts=%d", i, row.State, requests-before, len(samples), len(row.Forecasts))
+		}
+		forecast := row.Forecasts[0]
+		// The successful responses on either side of the failed tick are only
+		// twenty minutes apart. The missing verification must break continuity.
+		if step.eta == 0 {
+			if forecast.State != constants.ForecastInsufficientHistory || forecast.SecondsToLimit != nil {
+				t.Fatalf("tick %d reused evidence from before login verification: %+v", i, forecast)
+			}
+		} else if forecast.State != constants.ForecastNumeric || forecast.SecondsToLimit == nil || *forecast.SecondsToLimit != step.eta {
+			t.Fatalf("tick %d: forecast %+v, want %d seconds", i, forecast, step.eta)
+		}
+	}
+}
+
 func TestQuotaWatchIsolatedSwitchKeepsForecastHistorySeparate(t *testing.T) {
 	chdirTemp(t)
 	synctest.Test(t, func(t *testing.T) {

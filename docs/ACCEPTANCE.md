@@ -2091,6 +2091,20 @@ the binding from an unconfigured live session and integrating the signal
 remain separate checks.
 [Claude statusline input](https://code.claude.com/docs/en/statusline#available-data)
 
+A follow-up connected a statusline-verified descriptor from an isolated
+Claude Code 2.1.327 launch to the existing parent pilot. Two temporary
+clients shared a working directory and used distinct roots and custom
+project components. Each recorded a Read against a disposable file after a
+loopback response. The launcher independently supplied the expected scope
+and a fictional Herdr observation. An inactive signed Japanese AppKit
+fixture opened one matched parent on explicit selection and showed the
+read and recorded response. Its accessibility tree excluded the file
+and session identifiers and the test file's content. Back cleared the rows,
+the transcript remained byte-identical and the window closed unfocused. The
+[repository fixture](../prototypes/quota-desktop/claude_statusline_binding_darwin_test.go)
+also checks that an absent callback or conflicting scope preserves status
+alone. Live discovery and activation remain open.
+
 A separate confinement-helper controls preflight used helper SHA-256
 `cf255a440a113509ff59a0b5dddce7fd70ef8bd40288eb5f585bb6872086d98b`
 and stopped with helper SIGABRT

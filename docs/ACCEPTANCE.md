@@ -2584,6 +2584,15 @@ configuration tree remained unchanged. This checks the metadata-only
 route from a confined fixture. Actual root selection and live activation
 remain separate checks.
 
+The [supplied Claude session list](../prototypes/quota-desktop/README.md#supplied-claude-session-list)
+also accepted output from installed Claude Code 2.1.327 observing an
+interactive process in a confined, disposable launch root. The signed Japanese
+window displayed the reported work location and its import time while
+inactive and unfocused. The accessibility tree withheld the session identifier
+and any saved-activity action. The fixture closed the window and reaped its
+Claude processes. Separate fictional window trials verified dismissal on app
+hide, window hide and minimize.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

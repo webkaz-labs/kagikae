@@ -489,6 +489,9 @@ establish an identity link for each interactive launch route. Verify wider
 coverage, startup effects, and the permitted fields and lifetime of the
 selected transcript before activation. Expanded live access requires
 separate source-specific approval for either provider.
+The [supplied Claude session list](../prototypes/quota-desktop/README.md#supplied-claude-session-list)
+uses an explicit metadata snapshot. Automatic root selection and saved activity
+for those standalone rows still need verified bindings.
 
 For [Subagent activity](../prototypes/quota-desktop/DESIGN.md#subagent-activity),
 test parallel siblings, nested delegation, resumed children, missing parent

@@ -616,6 +616,16 @@ paths, parse diagnostics or source errors. A read-only preflight may retain only
 nonidentifying availability/schema counts, not copies of real events. Actual
 session authentication remains unknown. No automatic source fallback is provided.
 
+### Supplied Claude session list
+
+The [metadata snapshot](../prototypes/quota-desktop/README.md#supplied-claude-session-list)
+accepts one bounded JSON array on standard input. The app projects reported
+working directories, states, kinds and supported waiting reasons. It displays
+the import time and leaves the configuration root and account unverified.
+The supplied array is the view's only source. The app keeps the projected
+metadata in memory on this device. Closing, hiding or minimizing the window
+discards it.
+
 ### Claude parent saved activity pilot
 
 The [recorded decision](ROADMAP.md#approval--one-session-claude-saved-activity-pilot-2026-11-21)

@@ -686,6 +686,10 @@ this design does not enable transcript reads or server creation.
 
 ### Session sources and activity correlation
 
+The standalone Claude list can display an explicitly supplied metadata
+snapshot with reported locations and statuses. Label its time as import time.
+It requires its own verified launch binding before offering saved activity.
+
 The target view lists sessions with their observed status and opens the saved
 activity for an explicitly selected session. The [managed-server and current-pane
 observers](../../docs/CLI.md#kae-sessions-semantics), current-caller Codex records,

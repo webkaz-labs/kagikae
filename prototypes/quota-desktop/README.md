@@ -1111,6 +1111,26 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 記録画面から利用枠の計測・サーバー接続は開始しません。
 ほかの OS では取得不能と表示します。
 
+## Supplied Claude session list
+
+On macOS, open a one-time snapshot from a list you supply on stdin:
+
+```sh
+claude agents --json | KAE_LANG=ja /tmp/kagikae-quota-desktop --claude-sessions-pilot
+```
+
+Run the Claude command in the existing configuration you want to inspect.
+Claude Code can initialize an empty configuration when run there. The window
+shows reported locations and statuses with the time the prototype received the
+list. The prototype accepts the list option by itself and discards the snapshot
+when the window closes, hides or minimizes. Configuration-root verification
+and saved activity use separate source bindings. [Claude CLI reference](https://code.claude.com/docs/en/cli-reference)
+
+macOSでは上のコマンドで、渡したセッション一覧を一度だけ表示できます。Claude CLIは
+確認したい既存の設定で実行してください。空の設定を指定すると、Claude側で初期化される
+場合があります。試作は作業場所・状態・取り込み時刻を表示し、閉じる・隠す・最小化で
+一覧を破棄します。保存された作業記録を開くには、別途セッションとの照合が必要です。
+
 ## Selected Claude parent pilot
 
 On macOS, launch the prototype with `--claude-parent-pilot` and pass one JSON

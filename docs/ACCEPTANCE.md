@@ -808,6 +808,16 @@ new app and its owned `quota watch --include-local-usage --json` child. That pro
 does not establish icon visibility or successful live-provider readings. No
 real-account switch preview or Apply was performed.
 
+On `cec1cea`, the indexed bundle passed strict signing verification with
+both native helpers. In an isolated home with fictional Claude quota data,
+the bundle launched in menu-bar mode and stayed inactive at inspection.
+Process metadata confirmed that its owned CLI ran
+`quota watch --local-only --json --refresh-stdin`. Normal app termination
+also ended that child. The fixture blocked network access and checked
+the app's bundle identity and path before requesting termination.
+The bundled Apple topic helper also returned an available result for the
+fictional read and edit descriptors with networking denied.
+
 On 2026-11-21, two instrumented `54137fe` launches used a synthetic CLI child
 in separate temporary homes. The model in normal-window mode applied the
 initial 30% sample. Its overview accessibility tree still showed the startup state.

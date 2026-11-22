@@ -530,6 +530,10 @@ observed both clients moving to the target. A return action also needs a
 verified way to choose the intended client and handle host-window activation.
 In the same setup, `tab.focus` and `pane.focus` updated server selection
 while both attached clients kept their previous views.
+Direct attachment and terminal observation can open a separate view without
+changing those views. Both continued delivering output after the selected
+pane's reported session reference changed in fixtures. A session-scoped
+handoff still needs a guard at the receiver.
 The existing wait implementation checks terminal identity, optional agent
 name and agent kind. Its identity check omits the provider session reference.
 A focus guard needs to compare that reference to cover conversation changes

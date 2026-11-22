@@ -2375,6 +2375,16 @@ The other methods left both views on their previous tabs in this trial.
 After each attempt both clients received a fresh marker from the restored
 original pane. Client-specific focus and host-window activation remain open.
 
+In a separate Herdr 0.9.5 fixture, `herdr agent attach` opened the target in
+a new pseudo-terminal. The original clients still displayed the first tab
+and the server selection stayed on it. When the reported session ID in
+the target pane changed, the new client kept receiving that pane's output.
+A second fixture decoded the frames from `herdr terminal session observe`.
+The existing direct writer's input reached the target before and during
+observation. Input sent to the observer stayed local. The observer also
+received output after the target's reported session ID changed. Both
+fixtures closed their clients and server.
+
 A separate prompt-free macOS Apple Events preflight from the command runner
 returned `procNotFound` for both Ghostty and Terminal.app. This result leaves
 GUI-runner authorization and terminal focus unverified.

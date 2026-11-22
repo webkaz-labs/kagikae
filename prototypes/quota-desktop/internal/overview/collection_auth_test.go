@@ -277,6 +277,9 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 					t.Fatalf("missing detail text %q", want)
 				}
 			}
+			if view.HasText(a.text("sourceCache")) {
+				t.Fatal("the new reading was also labelled as a remembered reading")
+			}
 			if row := a.Accounts[0]; row.QuotaState != tc.state || row.Usage.Observation.At.Format(time.RFC3339) != responseAt {
 				t.Fatalf("trial provenance replaced sample state or time: %+v", row)
 			}
@@ -286,7 +289,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			}
 			a.applyQuota(next)
 			view.Frame()
-			if view.HasText(tc.label) || !view.HasText(tc.forecastLabel) {
+			if view.HasText(tc.label) || !view.HasText(a.text("sourceCache")) || !view.HasText(tc.forecastLabel) {
 				t.Fatal("an unmarked snapshot retained trial provenance or lost its forecast state")
 			}
 		})

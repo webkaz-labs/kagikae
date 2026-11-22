@@ -252,9 +252,7 @@ func (a quotaAccount) validLiveFileStatus(phase string, observedAt time.Time, re
 			a.Usage == nil || a.Usage.Source != "cache" || len(a.Usage.Windows) == 0 {
 			return false
 		}
-		o := a.Usage.Observation
-		return o != nil && o.Delivery == "remote_response" && o.TimeBasis == "client_response" &&
-			!o.At.IsZero() && !o.At.After(observedAt)
+		return a.Usage.Observation.hasResponseBy(observedAt)
 	default:
 		return false
 	}
@@ -266,7 +264,10 @@ func (a quotaAccount) validRetainedSample(phase string, observedAt time.Time) bo
 		a.RequestAuthentication != "" || a.Usage == nil || a.Usage.Source != "cache" {
 		return false
 	}
-	o := a.Usage.Observation
+	return a.Usage.Observation.hasResponseBy(at)
+}
+
+func (o *Observation) hasResponseBy(at time.Time) bool {
 	return o != nil && o.Delivery == "remote_response" && o.TimeBasis == "client_response" &&
 		!o.At.IsZero() && !o.At.After(at)
 }

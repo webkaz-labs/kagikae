@@ -107,9 +107,6 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 		return
 	}
 	if !a.localQuotaOnly() {
-		if row.LiveFileStatus == quotaLiveFileSampled {
-			ui.Text(c, a.text("quotaLiveFileSampled")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		}
 		var observation *Observation
 		if row.Usage != nil {
 			observation = row.Usage.Observation

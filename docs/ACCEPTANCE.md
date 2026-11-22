@@ -607,6 +607,12 @@ Its five-hour reset remained unknown, and the Codex window stayed at its limit.
 The watch exited normally. This run did not exercise numeric forecast accuracy
 or establish that an expired Codex capture was replaced by a current login.
 
+The opt-in source label on `b8aabb7e` distinguished a new accepted
+file-login response from cache replay in a Japanese macOS fixture. A real
+scheduled watch tick returned one sampled Codex row without the success
+label and one row outside the isolated selection. The watch exited normally.
+Real file-login acquisition after a captured credential expires remains open.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

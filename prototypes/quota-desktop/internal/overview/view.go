@@ -572,7 +572,9 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 		if row.Usage != nil && len(row.Usage.Windows) > 0 {
 			localFile := row.Usage.Source == "local"
 			source := "sourceCache"
-			if localFile {
+			if row.LiveFileStatus == quotaLiveFileSampled {
+				source = "quotaLiveFileSampled"
+			} else if localFile {
 				source = "sourceLocal"
 			}
 			age := a.text("ageUnknown")

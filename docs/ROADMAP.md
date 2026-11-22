@@ -787,7 +787,10 @@ teardown in the packaged app before allowing a real grant.
 
 The [transport preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
 also compares direct Responses streaming with fictional grants. Direct
-Responses streaming remains a comparison candidate for the Codex route.
+Responses streaming remains a comparison candidate for the Codex route. The
+internal connection check uses the selected registration's model catalog and
+a fixed fictional prompt. Before enabling it, verify protected-store access
+and explicitly check one authorized account's model access.
 
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command with a timeout and checks PID liveness and process start

@@ -29,7 +29,14 @@ func (r SavedRegistration) checkCatalog(ctx context.Context, store registrationS
 		return ErrUnverified
 	}
 	registration, err := store.load(r.selection)
-	if err != nil || !registration.planUsable(clock()) || ctx.Err() != nil {
+	if err != nil {
+		return ErrUnverified
+	}
+	return registration.checkLunaCatalog(ctx, transport, clock)
+}
+
+func (registration verifiedRegistration) checkLunaCatalog(ctx context.Context, transport http.RoundTripper, clock func() time.Time) error {
+	if !registration.planUsable(clock()) || ctx.Err() != nil {
 		return ErrUnverified
 	}
 	models, err := (accountCatalog{accessToken: registration.accessToken, transport: transport}).models(ctx)

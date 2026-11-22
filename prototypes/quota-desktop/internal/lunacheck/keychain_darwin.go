@@ -46,6 +46,12 @@ static NSString *registrationAccessGroup(void) {
 	return group;
 }
 
+static int hasRegistrationSigningIdentity(void) {
+	@autoreleasepool {
+		return registrationAccessGroup() != nil;
+	}
+}
+
 static NSMutableDictionary *registrationQuery(const char *service, const char *account) {
 	NSString *group = registrationAccessGroup();
 	if (group == nil) {
@@ -113,6 +119,10 @@ import (
 )
 
 type nativeRegistrationKeychain struct{}
+
+func (nativeRegistrationKeychain) hasSigningIdentity() bool {
+	return C.hasRegistrationSigningIdentity() != 0
+}
 
 func (nativeRegistrationKeychain) add(account string, payload []byte) error {
 	if !validKeychainAccount(account) || len(payload) == 0 || len(payload) > maxRegistrationRecordBytes {

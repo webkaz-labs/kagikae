@@ -196,6 +196,19 @@ func assertRegistrationCallback(t *testing.T, callback *registrationCallback, me
 	}
 }
 
+func TestRegistrationRefusesMissingAppSigningIdentity(t *testing.T) {
+	if (nativeRegistrationKeychain{}).hasSigningIdentity() {
+		t.Skip("this test requires a binary without the app's signing identity")
+	}
+	pending, err := StartRegistration(t.Context(), "urn:fixture:host")
+	if pending != nil {
+		pending.Close()
+	}
+	if pending != nil || !errors.Is(err, ErrRegistrationSigning) {
+		t.Fatalf("registration without app signing identity returned %v", err)
+	}
+}
+
 // This opt-in fixture uses only direct connections to the listener it starts.
 func TestRegistrationLiveLoopback(t *testing.T) {
 	if os.Getenv("KAGIKAE_LUNA_LOOPBACK_TEST") != "1" {
@@ -212,7 +225,7 @@ func TestRegistrationLiveLoopback(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			pending, err := StartRegistration(ctx, "urn:fixture:host")
+			pending, err := startRegistrationListener(ctx, "urn:fixture:host")
 			if err != nil {
 				t.Fatalf("start loopback registration: %v", err)
 			}

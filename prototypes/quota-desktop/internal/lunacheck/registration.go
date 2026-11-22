@@ -30,6 +30,7 @@ const (
 var (
 	ErrRegistrationUnavailable = errors.New("Luna registration is unavailable")
 	ErrRegistrationDeclined    = errors.New("Luna registration was declined")
+	ErrRegistrationSigning     = errors.New("Luna registration requires the macOS app's signed identity")
 )
 
 // RegistrationCode carries the one-use authorization proof to the token exchanger.
@@ -60,9 +61,20 @@ type PendingRegistration struct {
 func (*PendingRegistration) String() string   { return "Luna pending registration (redacted)" }
 func (*PendingRegistration) GoString() string { return "Luna pending registration (redacted)" }
 
-// StartRegistration starts the local callback listener. The caller must close
-// the attempt when abandoning it, and can pass AuthorizationURL to the browser.
+// StartRegistration checks the app's signing identity before starting a local
+// callback listener. The caller must close the attempt when abandoning it.
+// Keychain access is checked separately when saving the verified grant.
 func StartRegistration(ctx context.Context, hostID string) (*PendingRegistration, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !(nativeRegistrationKeychain{}).hasSigningIdentity() {
+		return nil, ErrRegistrationSigning
+	}
+	return startRegistrationListener(ctx, hostID)
+}
+
+func startRegistrationListener(ctx context.Context, hostID string) (*PendingRegistration, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

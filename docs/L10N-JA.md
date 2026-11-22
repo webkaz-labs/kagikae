@@ -77,8 +77,7 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | lock | ロック | 確定 | 「ロック競合」 |
 | picker | ピッカー | 確定 | |
 | usage quota | 利用枠 | 確定 | |
-| Window / Used / Reset in / Reading age（見出し） | 期間 / 使用率 / リセットまで / 記録の経過 | 確定 | 利用枠の期間、使った割合、リセットの残り時間、記録の経過時間を別々に示す |
-| Reset at（見出し） | リセット日時 | 確定 | [GUIDE.ja.md](GUIDE.ja.md#登録と日常操作) の日時表示 |
+| Other windows / Reading age（見出し） | その他の枠 / 記録の経過 | 確定 | 表示の仕様は [CLI.md](CLI.md#subscription-windows-in-listings) |
 | Sun / Mon / Tue / Wed / Thu / Fri / Sat（曜日） | 日 / 月 / 火 / 水 / 木 / 金 / 土 | 確定 | [GUIDE.ja.md](GUIDE.ja.md#登録と日常操作) の曜日表示 |
 | no reading | 記録なし | 確定 | 利用枠の記録が無い。取得できなかった理由は含めない |
 | authentication rejected | 認証を拒否 | 提案 | 利用枠の取得先が、取得に使った認証を拒否した状態を示す |

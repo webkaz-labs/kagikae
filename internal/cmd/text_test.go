@@ -115,10 +115,10 @@ func TestSubscriptionUsageComparesWindowsOnOneAccountRow(t *testing.T) {
 	}
 	for _, language := range []string{"en", "ja"} {
 		t.Run(language, func(t *testing.T) {
-			age, unknown, heading := "22h13m ago", "no reading", "Subscription usage:"
+			age, unknown, heading := "22h13m ago", "no reading", "Subscription usage: used % (time to reset)"
 			if language == "ja" {
 				l10ntest.UseJapanese(t)
-				age, unknown, heading = "22h13m 前", "記録なし", "利用枠:"
+				age, unknown, heading = "22h13m 前", "記録なし", "利用枠: 使用率（リセットまで）"
 			}
 			for _, columns := range []int{0, 80, 120} {
 				withTerminalColumns(t, columns)
@@ -258,6 +258,34 @@ func TestSubscriptionUsageFullShowsLocalDatesAtListingWidths(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSubscriptionUsageWrapsAdditionalDatedWindows(t *testing.T) {
+	withLocalTimezone(t, time.FixedZone("JST", 9*60*60))
+	items := subscriptionUsageFixture()[:1]
+	items[0].Usage.Windows = append(
+		items[0].Usage.Windows,
+		usagelimit.Window{ID: "window_90", Minutes: 90, UsedPercent: 55, ResetsAt: limitCellNow.Add(45 * time.Minute)},
+		usagelimit.Window{ID: "window_125", Minutes: 125, UsedPercent: 60, ResetsAt: limitCellNow.Add(70 * time.Minute)},
+	)
+	for _, columns := range []int{48, 80} {
+		withTerminalColumns(t, columns)
+		_, out := captureStdout(t, func() int {
+			printSubscriptionUsage(items, limitCellNow, true, true)
+			return 0
+		})
+		for _, line := range strings.Split(out, "\n") {
+			if got := displayWidth(line); got > columns {
+				t.Errorf("line uses %d of %d columns: %q", got, columns, line)
+			}
+		}
+		plain := strings.Join(strings.Fields(stripANSI(out)), " ")
+		for _, want := range []string{"5h 16% (2h13m, 2026-09-29 Tue 21:13 +09:00)", "90m 55% (45m, 2026-09-29 Tue 19:45 +09:00)", "125m 60% (1h10m, 2026-09-29 Tue 20:10 +09:00)"} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("width %d: missing %q:\n%s", columns, want, out)
+			}
+		}
 	}
 }
 

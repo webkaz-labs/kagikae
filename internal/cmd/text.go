@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/text/width"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -123,6 +124,10 @@ var terminalColumns = stdoutColumns
 // cell. Output that is not a terminal keeps the table. With color, headers
 // and titles are bold and "-" cells are dim.
 func printTable(header []string, rows [][]string, color bool) {
+	printTableLayout(header, rows, color, false)
+}
+
+func printTableLayout(header []string, rows [][]string, color, wrapStacked bool) {
 	widths := make([]int, len(header))
 	for i, h := range header {
 		widths[i] = displayWidth(h)
@@ -139,7 +144,11 @@ func printTable(header []string, rows [][]string, color bool) {
 		total += w
 	}
 	if limit := terminalColumns(); limit > 0 && total > limit && len(header) > 2 {
-		printStacked(header, rows, color)
+		wrapWidth := 0
+		if wrapStacked {
+			wrapWidth = limit
+		}
+		printStacked(header, rows, color, wrapWidth)
 		return
 	}
 	printRow := func(cells []string, style func(string) string) {
@@ -242,7 +251,7 @@ func dimUnknown(cell string, color bool) string {
 }
 
 // printStacked is printTable's narrow layout.
-func printStacked(header []string, rows [][]string, color bool) {
+func printStacked(header []string, rows [][]string, color bool, wrapWidth int) {
 	label := 0
 	for _, h := range header[2:] {
 		label = max(label, displayWidth(h))
@@ -260,7 +269,12 @@ func printStacked(header []string, rows [][]string, color bool) {
 				continue
 			}
 			pad := strings.Repeat(" ", label-displayWidth(header[i]))
-			fmt.Println("  " + dim(header[i], color) + pad + "  " + dimUnknown(row[i], color))
+			prefix := "  " + dim(header[i], color) + pad + "  "
+			cell := dimUnknown(row[i], color)
+			if available := wrapWidth - label - 4; available > 0 && displayWidth(cell) > available {
+				cell = strings.ReplaceAll(ansi.WrapWc(cell, available, ""), "\n", "\n"+strings.Repeat(" ", label+4))
+			}
+			fmt.Println(prefix + cell)
 		}
 	}
 }

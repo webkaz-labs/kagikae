@@ -194,17 +194,17 @@ var jaReports = map[string]string{
 	"Captured":   "登録日時",
 
 	// Subscription usage table (status.go).
-	"Subscription usage:": "利用枠:",
-	"Other windows":       "その他の枠",
-	"Sun":                 "日",
-	"Mon":                 "月",
-	"Tue":                 "火",
-	"Wed":                 "水",
-	"Thu":                 "木",
-	"Fri":                 "金",
-	"Sat":                 "土",
-	"Reading age":         "記録の経過",
-	"no reading":          "記録なし",
+	"Subscription usage: used %% (time to reset)": "利用枠: 使用率（リセットまで）",
+	"Other windows": "その他の枠",
+	"Sun":           "日",
+	"Mon":           "月",
+	"Tue":           "火",
+	"Wed":           "水",
+	"Thu":           "木",
+	"Fri":           "金",
+	"Sat":           "土",
+	"Reading age":   "記録の経過",
+	"no reading":    "記録なし",
 
 	// Table cells (status.go, credentialCell and printSubscriptionUsage).
 	"present":         "あり",

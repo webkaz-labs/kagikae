@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -530,38 +529,36 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		return
 	}
 	fmt.Println()
-	reportf("Subscription usage:")
+	reportf("Subscription usage: used %% (time to reset)")
 	header := []string{columnHeader(colTool), columnHeader(colAccount), "5h", "7d"}
 	const (
 		fiveHourColumn = 2
 		weeklyColumn   = 3
-		otherColumn    = 4
-		ageColumn      = 5
 	)
+	baseColumns := len(header)
 	rows := make([][]string, 0, len(items))
-	hasOther, hasAge := false, false
+	otherColumns, hasAge := 0, false
 	for _, item := range items {
-		usage := item.Usage
 		name := item.Account
 		if item.Active {
 			name += " " + activeMark(true, color)
 		}
-		row := []string{item.Tool, name, "-", "-", "", ""}
+		row := []string{item.Tool, name, "-", "-"}
+		usage := item.Usage
 		if usage == nil || len(usage.Windows) == 0 {
-			row[ageColumn] = dim(l10n.Sprintf("no reading"), color)
 			hasAge = true
-			rows = append(rows, row)
+			rows = append(rows, append(row, dim(l10n.Sprintf("no reading"), color)))
 			continue
 		}
+		age := ""
 		observed := usage.recordedAt
 		if observed.IsZero() || observed.After(now) {
 			observed, _ = time.Parse(time.RFC3339, usage.ObservedAt)
 		}
 		if !observed.IsZero() && (full || usageOld(observed, now)) {
-			row[ageColumn] = dim(l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed))), color)
+			age = dim(l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed))), color)
 			hasAge = true
 		}
-		var other []string
 		for _, part := range usagelimit.Parts(usage.Windows, now) {
 			cell := subscriptionWindowCell(part, color, full)
 			switch {
@@ -570,28 +567,31 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			case part.Label == "7d" && row[weeklyColumn] == "-":
 				row[weeklyColumn] = cell
 			default:
-				other = append(other, part.Label+" "+cell)
+				row = append(row, part.Label+" "+cell)
 			}
 		}
-		if len(other) > 0 {
-			row[otherColumn] = strings.Join(other, usagelimit.Separator)
-			hasOther = true
-		}
-		rows = append(rows, row)
+		otherColumns = max(otherColumns, len(row)-baseColumns)
+		rows = append(rows, append(row, age))
 	}
-	if hasOther {
+	if otherColumns > 0 {
 		header = append(header, l10n.Sprintf("Other windows"))
+		for range otherColumns - 1 {
+			header = append(header, "")
+		}
 	}
 	if hasAge {
 		header = append(header, l10n.Sprintf("Reading age"))
 	}
 	for i, row := range rows {
-		if !hasOther {
-			row[otherColumn] = row[ageColumn]
+		last := len(row) - 1
+		aligned := make([]string, len(header))
+		copy(aligned, row[:last])
+		if hasAge {
+			aligned[len(aligned)-1] = row[last]
 		}
-		rows[i] = row[:len(header)]
+		rows[i] = aligned
 	}
-	printTable(header, rows, color)
+	printTableLayout(header, rows, color, true)
 }
 
 func subscriptionWindowCell(part usagelimit.Part, color, full bool) string {

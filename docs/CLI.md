@@ -2533,8 +2533,9 @@ in the same transaction.
   tables do not change with `--full`.
 - Human tables fit the terminal. When stdout is a terminal narrower than the
   table, each row prints as a block instead: the first two cells as a title line,
-  then one indented `Header  value` line per remaining non-empty cell. Output
-  that is not a terminal keeps the table layout. Columns align by display width.
+  then an indented `Header  value` entry per remaining non-empty cell.
+  Subscription values that need more space wrap onto aligned continuation
+  lines. Non-TTY output keeps the table layout. Columns align by display width.
   With color (not `--no-color`, `NO_COLOR` unset, stdout a terminal), headers and
   row titles are bold, stacked labels and `-` placeholders are dim, and an
   active `*` is green.
@@ -2720,8 +2721,9 @@ a minute reads `1m`). A window with no reset time shows just the percentage
 in the default view.
 Each window's percent has its own color: green below 80%, a warning color from
 80%, and an error color at 100%; reset countdowns are dim. Color follows the
-same `NO_COLOR` rule as the rest of the table. The section uses the same terminal
-width fitting and non-TTY table layout as other human tables (§ Output Rules).
+same `NO_COLOR` rule as the rest of the table. A narrow terminal shows one
+block per account, with an indented entry for each window and aligned
+continuation lines as needed. Non-TTY output keeps the table (§ Output Rules).
 
 With `--full`, a window cell includes its local reset date, localized abbreviated
 weekday, time and UTC offset, for example `16% (2h13m, 2026-09-29 Tue 21:13 +09:00)`.

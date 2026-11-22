@@ -11,6 +11,7 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
 func herdrActivityApp(t *testing.T) (*App, chan func()) {
@@ -48,7 +49,7 @@ func TestHerdrSavedRecordBackReturnsOneLevel(t *testing.T) {
 	a, updates := herdrActivityApp(t)
 	a.Japanese = true
 	reads := 0
-	a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+	a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		reads++
 		return func(context.Context) currentactivity.Result { return currentFixture() }, func() {}
 	}, a.Publish)
@@ -90,11 +91,88 @@ func TestHerdrSavedRecordBackReturnsOneLevel(t *testing.T) {
 	}
 }
 
+func TestHerdrCurrentActivityOffersManualWorkNameAndDrainsOnHide(t *testing.T) {
+	a, updates := herdrActivityApp(t)
+	started := make(chan topic.Input, 2)
+	replies := make(chan topic.Result)
+	closed := false
+	a.ConfigureCallerActivity("main", func(preview *ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+		preview.ConfigureTopic(func(ctx context.Context, input topic.Input) topic.Result {
+			started <- input
+			select {
+			case result := <-replies:
+				return result
+			case <-ctx.Done():
+				return topic.Result{Availability: topic.AvailabilityAvailable, Topic: "Late result"}
+			}
+		})
+		return func(context.Context) currentactivity.Result {
+			result := currentFixture()
+			result.WorkingDirectory = "/code/side-project"
+			result.TopicInput = topic.Input{SchemaVersion: topic.SchemaVersion, Events: []topic.Event{
+				{ID: "action-1", Kind: "read", Label: "internal/overview/session_detail.go"},
+			}}
+			return result
+		}, func() { closed = true }
+	}, a.Publish)
+	a.openSessionDetail(sessionIdentity{herdrRef: a.herdrSessions.Sessions[0].SessionRef})
+	tt := ui.NewTester(a.ManagementView, 450, 800)
+	const open, generate, label = "Open saved activity", "Generate AI task label", "AI task label: Session detail"
+	click := func(name string) {
+		t.Helper()
+		if err := tt.Click(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if tt.HasText(generate) {
+		t.Fatal("session metadata exposed a model action outside saved activity")
+	}
+	click(open)
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if len(started) != 0 {
+		t.Fatal("opening saved activity started the model")
+	}
+	click(generate)
+	select {
+	case input := <-started:
+		if len(input.Events) != 1 || input.Events[0] != (topic.Event{ID: "action-1", Kind: "read", Label: "internal/overview/session_detail.go"}) {
+			t.Fatalf("embedded work name used unexpected descriptors: %+v", input)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("explicit generation did not start")
+	}
+	replies <- topic.Result{Availability: topic.AvailabilityAvailable, Topic: "Session detail"}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if !tt.HasText(label) {
+		t.Fatal("generated label missing from embedded activity")
+	}
+	click("Refresh")
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if tt.HasText(label) || len(started) != 0 {
+		t.Fatal("refresh retained old work name or automatically regenerated")
+	}
+	click(generate)
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("second manual generation did not start")
+	}
+	preview := a.sessionActivity
+	a.HideManagement()
+	receiveUpdate(t, updates)()
+	if !closed || a.sessionActivity != nil || preview.topicResult != nil || len(preview.current.topicInput.Events) != 0 {
+		t.Fatal("hiding the view retained work-name state or left its source alive")
+	}
+}
+
 func TestHerdrSessionActivityKeepsDistinctReportedLocations(t *testing.T) {
 	for _, savedDirectory := range []string{"/code/side-project", "/code/another/side-project"} {
 		t.Run(savedDirectory, func(t *testing.T) {
 			a, updates := herdrActivityApp(t)
-			a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+			a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 				return func(context.Context) currentactivity.Result {
 					result := currentFixture()
 					result.WorkingDirectory = savedDirectory
@@ -126,7 +204,7 @@ func TestHerdrSessionActivityKeepsDistinctReportedLocations(t *testing.T) {
 func TestHerdrStatusAgesWhileTimelineRemainsOpen(t *testing.T) {
 	a, updates := herdrActivityApp(t)
 	opens, closes := 0, 0
-	a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+	a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		opens++
 		return func(context.Context) currentactivity.Result { return currentFixture() }, func() { closes++ }
 	}, a.Publish)
@@ -173,7 +251,7 @@ func checkHerdrUnavailableActivity(t *testing.T, reason, notice string) {
 	a, updates := herdrActivityApp(t)
 	opens, closes, standaloneCloses := 0, 0, 0
 	a.CloseActivity = func() { standaloneCloses++ }
-	a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+	a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		opens++
 		if standaloneCloses != opens {
 			t.Error("inline source opened before standalone activity disposed")
@@ -253,7 +331,7 @@ func TestHerdrSessionActivityRequiresExactCurrentCallerReport(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, _ := herdrActivityApp(t)
-			a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+			a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 				t.Fatal("ineligible row opened saved activity")
 				return nil, nil
 			}, a.Publish)
@@ -288,7 +366,7 @@ func TestHerdrSessionActivityDoesNotPublishAfterTeardown(t *testing.T) {
 					t.Error("standalone preview opened before disposing of inline source")
 				}
 			}
-			a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+			a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 				return func(context.Context) currentactivity.Result { return currentFixture() }, func() { sourceClosed = true }
 			}, a.Publish)
 			a.openSessionDetail(sessionIdentity{herdrRef: a.herdrSessions.Sessions[0].SessionRef})
@@ -311,7 +389,7 @@ func TestHerdrSessionActivityDoesNotPublishAfterTeardown(t *testing.T) {
 
 func TestHerdrSessionActivityChecksSelectionAfterStandaloneDisposal(t *testing.T) {
 	a, _ := herdrActivityApp(t)
-	a.ConfigureCallerActivity("main", func() (func(context.Context) currentactivity.Result, func()) {
+	a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		t.Fatal("stale selection opened a source")
 		return nil, nil
 	}, a.Publish)

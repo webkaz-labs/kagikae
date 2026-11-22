@@ -89,7 +89,7 @@ type App struct {
 	sessionDetailScroll              ui.ScrollState
 	sessionChildrenOpen              bool
 	callerActivityID                 string
-	openCallerActivity               func() (func(context.Context) currentactivity.Result, func())
+	openCallerActivity               func(*ActivityPreview) (func(context.Context) currentactivity.Result, func())
 	publishCallerActivity            func(func())
 	sessionActivity                  *ActivityPreview
 	sessionActivityGeneration        uint64

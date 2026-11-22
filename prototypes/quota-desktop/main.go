@@ -199,7 +199,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	defer a.Close()
 	mygo.App.WhenReady(func() {
 		s := startDesktop(a, *normal, *activityProject, tr)
-		s.configureCallerActivity(a, callerActivity)
+		s.configureCallerActivity(a, callerActivity, *activityProject)
 		s.registerShortcut(a, *shortcut, tr)
 		a.StartOverview()
 		if *binary != "" {

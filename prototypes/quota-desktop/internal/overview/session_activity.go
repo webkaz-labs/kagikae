@@ -9,7 +9,7 @@ import (
 const sessionActivityOpenKey = "session-activity-open"
 
 // ConfigureCallerActivity binds the launch configuration without opening its source.
-func (a *App) ConfigureCallerActivity(expectedID string, open func() (func(context.Context) currentactivity.Result, func()), publish func(func())) {
+func (a *App) ConfigureCallerActivity(expectedID string, open func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()), publish func(func())) {
 	a.CloseSessionActivity()
 	a.callerActivityID, a.openCallerActivity, a.publishCallerActivity = expectedID, open, publish
 }
@@ -38,14 +38,15 @@ func (a *App) openSessionActivity(id sessionIdentity, report *herdrSessionReport
 	if !valid() {
 		return
 	}
-	read, closeSource := a.openCallerActivity()
+	preview := NewCurrentActivityPreview(a.Japanese)
+	read, closeSource := a.openCallerActivity(preview)
 	if !valid() {
+		preview.Close()
 		if closeSource != nil {
 			closeSource()
 		}
 		return
 	}
-	preview := NewCurrentActivityPreview(a.Japanese)
 	preview.Publish = a.publishCallerActivity
 	preview.current.canRefresh = valid
 	preview.returnToSession = func() {

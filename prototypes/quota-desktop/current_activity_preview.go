@@ -97,7 +97,7 @@ type currentActivityWindow struct {
 
 func (w *currentActivityWindow) close() { w.dispose(nil) }
 
-func (s *desktopShell) configureCallerActivity(a *overview.App, config currentactivity.Config) {
+func (s *desktopShell) configureCallerActivity(a *overview.App, config currentactivity.Config, projectRoot string) {
 	if runtime.GOOS != "darwin" || config.SessionID == "" {
 		return
 	}
@@ -112,18 +112,22 @@ func (s *desktopShell) configureCallerActivity(a *overview.App, config currentac
 		return
 	}
 	mygo.App.OnQuit(off)
-	a.ConfigureCallerActivity(config.SessionID, func() (func(context.Context) currentactivity.Result, func()) {
+	a.ConfigureCallerActivity(config.SessionID, func(preview *overview.ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		source := newCurrentCallerSource(config)
+		configureCurrentActivityTopic(preview, source, projectRoot, a.Japanese)
 		return source.Read, func() {
 			source.Close()
 			invalidateManagement()
 		}
-	}, func(update func()) {
-		mygo.RunOnMain(func() {
-			update()
-			invalidateManagement()
-		})
-	})
+	}, s.publish)
+}
+
+func configureCurrentActivityTopic(preview *overview.ActivityPreview, source *currentactivity.Source, projectRoot string, japanese bool) {
+	executor := activityTopicExecutor("", japanese)
+	if executor.HelperPath != "" {
+		source.EnableTopicProjection(projectRoot)
+		preview.ConfigureTopic(executor.Summarize)
+	}
 }
 
 func (w *currentActivityWindow) dispose(beforeDestroy func()) {
@@ -150,10 +154,6 @@ func (w *currentActivityWindow) dispose(beforeDestroy func()) {
 func newCurrentActivityWindow(japanese bool, width, height int, projectRoot string, tr func(string, string) string, back func()) *currentActivityWindow {
 	preview := overview.NewCurrentActivityPreview(japanese)
 	w := &currentActivityWindow{preview: preview}
-	executor := activityTopicExecutor("", japanese)
-	if executor.HelperPath != "" {
-		preview.ConfigureTopic(executor.Summarize)
-	}
 	w.window = mygo.NewWindow(mygo.WindowOptions{Title: tr("Current Codex · operation records", "現在のCodex・操作の記録"), Width: width, Height: height, UseContentSize: true, MinWidth: 360, MinHeight: 400, Content: ui.View(preview.View)})
 	preview.Publish = func(fn func()) {
 		mygo.RunOnMain(func() {
@@ -186,9 +186,7 @@ func newCurrentActivityWindow(japanese bool, width, height int, projectRoot stri
 	// Caller capture and source IO follow native window setup.
 	config := resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
 	source := newCurrentCallerSource(config)
-	if executor.HelperPath != "" {
-		source.EnableTopicProjection(projectRoot)
-	}
+	configureCurrentActivityTopic(preview, source, projectRoot, japanese)
 	// The owner also closes a source whose queued StartCurrent never runs.
 	w.closeSource = sync.OnceFunc(source.Close)
 	if w.closed {

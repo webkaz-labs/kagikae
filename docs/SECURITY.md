@@ -575,15 +575,17 @@ Unknown/code-mode structure stays
 unclassified; command output text alone does not verify an exit code or test
 result. Do not retain or display conversation, reasoning, progress comments,
 full commands/output or credentials. The [local work-name trial](ROADMAP.md#approval--current-codex-local-work-name-2026-11-22)
-uses a separate, bounded descriptor projection in the explicitly opened
-current-caller window. Start the bundled on-device helper only at the user's
+uses a separate, bounded descriptor projection in an explicitly opened
+current-caller activity view. This can be the dedicated records window or the
+saved activity view reached through the verified Herdr caller. The two views
+do not retain activity simultaneously. Start the bundled on-device helper only at the user's
 generation action. It receives fixed categories of recent supported operations, optional validated
 file targets relative to an explicitly supplied project root, and per-request
 ordinal references. Include a target only when the root exactly matches the
 validated saved-session working directory and lexical validation confirms the
 target stays under it. Omit ambiguous or credential-like targets. Keep
 absolute paths, working location, raw arguments, tool outputs and source
-identities out of the helper input. The window holds the descriptors and result
+identities out of the helper input. The activity view holds the descriptors and result
 in memory only. Generate only from the current published records while refresh
 is idle. On refresh start or dismissal, cancel generation, clear its descriptors
 and result, and reject any late completion.

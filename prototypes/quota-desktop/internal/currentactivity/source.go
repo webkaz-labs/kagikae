@@ -55,7 +55,7 @@ type Source struct {
 
 func New(config Config) *Source { return &Source{config: config} }
 
-// EnableTopicProjection is used only by the explicit current-caller window.
+// EnableTopicProjection is used only by explicitly opened current-caller views.
 func (s *Source) EnableTopicProjection(projectRoot string) {
 	s.topicEnabled, s.topicProject = true, projectRoot
 }

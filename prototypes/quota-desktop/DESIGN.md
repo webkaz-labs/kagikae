@@ -1022,7 +1022,8 @@ category to a response; references do not leave the source boundary. Source
 timestamps label record time, separately from collection time. Exclude these
 records from the existing action-only model descriptors.
 The [local work-name trial](../../docs/ROADMAP.md#approval--current-codex-local-work-name-2026-11-22)
-uses a separate projection in the explicitly opened current-caller window.
+uses the same bounded projection in the dedicated current-caller window and
+in saved activity explicitly opened from the verified Herdr caller's detail.
 The user selects the generation action. The [bundled Apple helper](#first-activity-slice)
 receives bounded descriptors under the
 [saved-event input and lifetime rules](../../docs/SECURITY.md#current-codex-saved-event-trial).

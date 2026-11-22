@@ -13,6 +13,54 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
+func TestProjectPinInvalidationReturnsFocusedApplyToRead(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		focusProject   bool
+		collectionBusy bool
+	}{
+		{name: "focused Apply"},
+		{name: "read disabled", collectionBusy: true},
+		{name: "focused project field", focusProject: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, updates := setupPinPreviewApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				raw := strings.Replace(pinPreviewFixture, `"ok":true`, `"ok":true,"review_digest":"`+pinApplyFixtureDigest+`"`, 1)
+				return runner.ReadResult{Stdout: []byte(raw)}, nil
+			})
+			a.Switcher, _ = NewSwitcher("/fixture/bin/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("an inventory update must never Apply")
+				return runner.ReadResult{}, runner.ErrSwitch
+			})
+			a.selectPinAccount("claude / side")
+			a.readPinPreview()
+			receiveUpdate(t, updates)()
+			tt := ui.NewTester(a.ManagementView, 560, 850)
+			apply := a.text("pinApplyAction")
+			for i := 0; i < 20 && !tt.Focused(apply); i++ {
+				tt.Key(0, ui.KeyTab)
+			}
+			if !tt.Focused(apply) {
+				t.Fatal("test could not reach reviewed Apply")
+			}
+			want := a.text("readManagement")
+			if tc.focusProject {
+				a.managementFocusTarget = "project"
+				tt.Frame()
+			}
+			a.collectionBusy = tc.collectionBusy
+			if tc.focusProject || tc.collectionBusy {
+				want = a.text("project")
+			}
+			a.replaceOverview(slices.Delete(slices.Clone(a.Accounts), 1, 2))
+			tt.Frame()
+			if a.pinPreview != nil || tt.HasText(apply) || !tt.Focused(want) {
+				t.Fatalf("invalidation did not preserve the correct keyboard destination %q", want)
+			}
+		})
+	}
+}
+
 func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	reads := make(chan runner.ReadRequest, 2)

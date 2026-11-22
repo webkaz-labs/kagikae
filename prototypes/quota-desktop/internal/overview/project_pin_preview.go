@@ -10,6 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const pinApplyFocus = "pin-apply"
+
 type projectPinPreview struct {
 	target   pinPreviewTarget
 	accounts map[string]string
@@ -26,6 +28,9 @@ func (a *App) DismissProjectPinPreview() bool {
 	}
 	if a.pinPreview.cancel != nil {
 		a.pinPreview.cancel()
+	}
+	if a.managementFocusTarget == pinApplyFocus {
+		a.managementFocusTarget = ""
 	}
 	a.pinPreview = nil
 	return true
@@ -217,9 +222,10 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 			ui.Text(c, a.text("pinPreviewWarning")).TextColor(t.Warning)
 		}
 		if plan.ReviewDigest != "" && a.Switcher != nil {
-			actionButton(c.Key("pin-apply"), "check", a.text("pinApplyAction"), true).
+			actionButton(c.Key(pinApplyFocus), "check", a.text("pinApplyAction"), true).
 				Background(t.Accent.Alpha(.14)).TextColor(t.Accent).
 				Bind(&a.pinApplyControl).
+				FocusBind(&a.managementFocusTarget, pinApplyFocus).
 				Disabled(!a.canApplyProjectPin()).
 				OnClick(func() { a.applyProjectPin() }).
 				HandleInput(func(event ui.InputEvent) bool {

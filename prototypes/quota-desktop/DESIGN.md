@@ -262,7 +262,9 @@ pending and when the plan arrives. Announce each visible completed preview once,
 including the account change on success or the preview error on failure.
 Discard pending and displayed previews when the scope, binding inventory or
 recorded global selection of an unbound tool changes, and when leaving, hiding,
-minimizing or closing management.
+minimizing or closing management. If an overview update discards a plan while
+Apply has keyboard focus, move focus to the current project's read control.
+Use the project field while that control is unavailable.
 Show Apply on a matching preview with a review digest. Run the guarded CLI in
 the reviewed directory after pausing collection and consuming the preview.
 Cancel stale readers before writing. Hiding or navigating leaves the operation

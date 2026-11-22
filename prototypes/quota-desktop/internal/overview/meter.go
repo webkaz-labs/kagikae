@@ -41,6 +41,7 @@ const (
 	switchUsagePrecise switchUsageTimeBasis = iota
 	switchUsageFallback
 	switchUsageUnverifiedFile
+	switchUsageResponse
 )
 
 func (a *App) preSwitchUsage(row Account) bool {
@@ -52,13 +53,16 @@ func (a *App) preSwitchUsage(row Account) bool {
 	if previouslySeen || !key.at.After(a.switchUsageAfter) {
 		return true
 	}
+	if key.basis == switchUsageResponse {
+		return false
+	}
 	_, unverifiedFile := a.switchFutureUsage[switchUsageObservation{row.key(), row.Usage.ObservedAt.UTC(), switchUsageUnverifiedFile}]
 	return unverifiedFile
 }
 
 func switchUsageKey(row Account) switchUsageObservation {
 	if obs := row.Usage.Observation; obs != nil && obs.Delivery == "remote_response" && obs.TimeBasis == "client_response" && !obs.At.IsZero() {
-		return switchUsageObservation{account: row.key(), at: obs.At.UTC()}
+		return switchUsageObservation{row.key(), obs.At.UTC(), switchUsageResponse}
 	}
 	basis := switchUsagePrecise
 	if row.Usage.recordedAt().IsZero() {

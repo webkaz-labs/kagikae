@@ -78,6 +78,11 @@ func TestSwitchCollectionDrainAndGenerations(t *testing.T) {
 			}
 			a.StartCollection()
 			<-processes
+			for _, row := range a.Accounts {
+				if row.key() == "claude/main" && row.Usage != nil {
+					row.Usage.ObservedAt = testNow.Add(time.Second)
+				}
+			}
 			old.lines <- quotaFixture(t)
 			lateSnapshot := receiveUpdate(t, queue)
 			target, ok := a.switchTarget()

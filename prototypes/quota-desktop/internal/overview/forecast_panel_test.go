@@ -392,6 +392,26 @@ func TestForecastPanelPreservesAccountSearch(t *testing.T) {
 }
 
 func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
+	responseWithForecast := func(state string) func(*testing.T, *App) {
+		return func(t *testing.T, a *App) {
+			t.Helper()
+			snapshot, err := decodeQuota(quotaFixture(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.applyQuota(snapshot)
+			row := &a.Accounts[0]
+			row.QuotaState = "sampled"
+			row.QuotaObservedAt = testNow
+			row.Usage.ObservedAt = testNow
+			row.Usage.Observation.At = testNow
+			row.Forecasts = []Forecast{{
+				ID: "five_hour", Minutes: 300, State: state, Basis: "client_response",
+				ResetsAt: snapshot.Accounts[0].Forecasts[0].ResetsAt,
+			}}
+			a.collectionState = "collecting"
+		}
+	}
 	tests := []struct {
 		name     string
 		want     string
@@ -459,21 +479,15 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 			},
 		},
 		{
-			name: "fresh response without events",
-			want: "forecastEmpty",
-			setup: func(t *testing.T, a *App) {
-				snapshot, err := decodeQuota(quotaFixture(t))
-				if err != nil {
-					t.Fatal(err)
-				}
-				a.applyQuota(snapshot)
-				a.Accounts[0].QuotaState = "sampled"
-				a.Accounts[0].QuotaObservedAt = testNow
-				a.Accounts[0].Usage.ObservedAt = testNow
-				a.Accounts[0].Usage.Observation.At = testNow
-				a.Accounts[0].Forecasts = []Forecast{{ID: "five_hour", Minutes: 300, State: "insufficient_history", Basis: "client_response", ResetsAt: snapshot.Accounts[0].Forecasts[0].ResetsAt}}
-				a.collectionState = "collecting"
-			},
+			name:  "fresh response with flat usage",
+			want:  "forecastEmpty",
+			setup: responseWithForecast("flat"),
+		},
+		{
+			name:     "current response warming up",
+			want:     "forecastOutlookWarmup",
+			japanese: true,
+			setup:    responseWithForecast("insufficient_history"),
 		},
 		{
 			name: "pending startup keeps status only",
@@ -509,8 +523,12 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 				}
 				return
 			}
-			if !tt.HasText(a.text(tc.want)) {
-				t.Fatalf("empty state %q missing from outlook: %v", a.text(tc.want), tt.Texts())
+			message := a.text(tc.want)
+			if tc.want == "forecastOutlookWarmup" {
+				message = "予測に必要な履歴を収集中"
+			}
+			if !tt.HasText(message) {
+				t.Fatalf("empty state %q missing from outlook: %v", message, tt.Texts())
 			}
 		})
 	}

@@ -9,3 +9,5 @@ import (
 )
 
 func parseClaudeParentPilot(io.Reader, bool) *overview.App { return nil }
+
+func configureClaudeParentPilot(io.Reader, *overview.App) bool { return false }

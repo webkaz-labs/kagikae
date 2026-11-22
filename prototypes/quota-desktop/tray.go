@@ -167,8 +167,11 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 }
 
 func (s *desktopShell) overviewPresented() bool {
-	return !s.quitting && s.window != nil && !s.window.IsDestroyed() &&
-		s.window.IsVisible() && !s.window.IsMinimized() && !mygo.App.IsHidden()
+	return !s.quitting && windowPresented(s.window)
+}
+
+func windowPresented(window *mygo.Window) bool {
+	return window != nil && !window.IsDestroyed() && window.IsVisible() && !window.IsMinimized() && !mygo.App.IsHidden()
 }
 
 func (s *desktopShell) show(a *overview.App) {
@@ -231,6 +234,7 @@ func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) s
 
 func newManagementWindow(a *overview.App, tr func(string, string) string, hidden bool) *mygo.Window {
 	window := mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Hidden: hidden, Content: ui.View(a.ManagementView)})
+	a.ConfigureClaudeParentPresentation(func() bool { return windowPresented(window) })
 	window.OnHide(a.HideManagement)
 	window.OnClosed(a.CloseManagement)
 	dismissManagementPreview := func() {

@@ -101,6 +101,7 @@ type App struct {
 	sessionActivity                  *ActivityPreview
 	sessionActivityGeneration        uint64
 	claudeParentBinding              *claudeParentBinding
+	claudeParentPresented            func() bool
 	claudeParentRead                 *claudeParentRead
 	claudeParentWorker               *claudeParentRead
 	claudeChildWorker                *claudeChildRead
@@ -173,6 +174,7 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 func (a *App) Close() {
 	a.closed = true
 	a.CloseOverview()
+	a.DismissClaudeParent()
 	a.DismissProjectPinPreview()
 	a.quotaHandoff.Close()
 	a.CloseSessionActivity()
@@ -252,6 +254,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	a.invalidateSwitchPreview()
 	if !live {
 		a.CloseOverview()
+		a.DismissClaudeParent()
 		a.cliIntent = false
 		a.switchRestartAccount = ""
 		a.managementSwitchMode = switchShared

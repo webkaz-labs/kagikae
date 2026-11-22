@@ -48,6 +48,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	normal := flags.Bool("window", false, tr("open a normal preview window instead of the menu bar panel", "メニューバーのパネルの代わりに通常ウィンドウで開く"))
 	shortcut := flags.String("shortcut", "", tr("global shortcut for the menu bar panel, e.g. CmdOrCtrl+Shift+Space", "メニューバーパネルを開くグローバルショートカット（例 CmdOrCtrl+Shift+Space）"))
 	parentPilot := flags.Bool("claude-parent-pilot", false, tr("macOS only; open one supplied Claude session in Management (JSON descriptor on stdin)", "macOS 専用。渡された Claude セッション1件を管理画面で表示（標準入力の JSON）"))
+	parentObservation := flags.Bool("claude-parent-observation", false, tr("macOS only; show one supplied Herdr Claude session in the connected Sessions tab (JSON descriptor on stdin)", "macOS 専用。接続済みのセッション画面に Herdr の Claude セッション1件を表示（標準入力の JSON）"))
 	sessionListPilot := flags.Bool("claude-sessions-pilot", false, tr("macOS only; show a snapshot supplied as claude agents --json on stdin", "macOS 専用。標準入力で渡した claude agents --json の一覧を表示"))
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -120,6 +121,10 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	}
 	if (*renderView != "overview" && *renderView != "management") || (*renderView != "overview" && *render == "") || flags.NArg() != 0 || *width < 360 || *width > 1600 || *height < 300 || *height > 1200 {
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments", "引数が正しくありません"))
+		return 2
+	}
+	if *parentObservation && (runtime.GOOS != "darwin" || *binary == "" || *activityCurrent || activityDemoSet || summaryHelperSet || renderSet || renderViewSet || !pilotInputAvailable(stdin)) {
+		fmt.Fprintln(os.Stderr, tr("claude-parent-observation requires a CLI-connected macOS overview and a descriptor on stdin", "claude-parent-observation には macOS の CLI 接続済み利用枠画面と標準入力の記述子が必要です"))
 		return 2
 	}
 	if localQuotaSet && codexLiveFileSet {
@@ -199,6 +204,10 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 			return 2
 		}
 		a.ConfigureOverview(reader)
+		if *parentObservation && !configureClaudeParentPilot(stdin, a) {
+			fmt.Fprintln(os.Stderr, tr("invalid Claude observation on stdin", "標準入力の Claude 観測情報が正しくありません"))
+			return 2
+		}
 		a.Switcher, _ = overview.NewSwitcher(*binary, handoff.SwitchCommand)
 		var collector *overview.Collector
 		switch {

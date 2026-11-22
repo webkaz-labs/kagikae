@@ -719,8 +719,9 @@ tool request and response after leading padding exceeded the complete-input
 limit. The [single-session AppKit pilot](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
 verified the launch root and partial coverage for one Herdr parent session.
 The [explicit Management entry](../prototypes/quota-desktop/README.md#selected-claude-parent-pilot)
-has a signed-window check for an independently bound live Herdr parent. Source
-discovery, standalone live coverage and subagent display remain open.
+has a signed-window check for an independently bound live Herdr parent. The same
+supplied descriptor can open the activity from the connected Sessions tab.
+Automatic source discovery, standalone live coverage and real child-log acceptance remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 For the optional Codex model, evaluate the installed `codex exec` first. Use
 a dedicated Codex home and start in an empty working directory. Codex owns

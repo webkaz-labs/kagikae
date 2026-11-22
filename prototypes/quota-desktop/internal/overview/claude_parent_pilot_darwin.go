@@ -30,6 +30,14 @@ func NewClaudeParentPilot(japanese bool, obs ClaudeParentObservation, selection 
 	return a
 }
 
+// ConfigureClaudeParentPilot binds one supplied observation to the Claude Tool view.
+func (a *App) ConfigureClaudeParentPilot(obs ClaudeParentObservation, selection *claudeactivity.FileSelection) bool {
+	focus := a.managementFocusTarget
+	ok := a.setClaudeParentPilot(obs, selection)
+	a.managementFocusTarget = focus
+	return ok
+}
+
 func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection *claudeactivity.FileSelection) bool {
 	a.DismissClaudeParent()
 	a.claudeParentRowOpen = false

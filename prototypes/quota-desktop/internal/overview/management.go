@@ -166,6 +166,8 @@ func (a *App) requestSessions() {
 	case a.filter == "codex" || a.filter == "claude":
 		tool = a.filter
 	case tool == "codex" || tool == "claude":
+	case a.claudeParentBinding != nil && a.managementIsCLI():
+		tool = "claude"
 	case a.Reader != nil:
 		tool = "codex"
 	default:
@@ -409,7 +411,7 @@ func (a *App) ManagementView(c *ui.Context) {
 					FocusBind(&a.managementFocusTarget, "management-overview").OnClick(a.ReturnOverview)
 			}
 		})
-		if !a.managementIsCLI() && a.claudeParentBinding == nil {
+		if !a.managementIsCLI() && !a.standaloneClaudeParent() {
 			status := "managementDemo"
 			if a.switchApplying || a.switchResult != nil {
 				status = "managementOperation"
@@ -470,7 +472,7 @@ func (a *App) ManagementView(c *ui.Context) {
 		}
 		ui.Scroll(c.Key("management-content")).TrackScroll(&a.managementScroll).Grow(1).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3), t.Space(3)).Gap(t.Space(2)).Children(func() {
-				if a.claudeParentBinding != nil && a.managementSection != managementTool {
+				if a.standaloneClaudeParent() && a.managementSection != managementTool {
 					ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).Role(ui.RoleStatus)
 					return
 				}

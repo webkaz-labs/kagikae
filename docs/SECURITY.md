@@ -649,7 +649,8 @@ observation and may supply an independently verified binding. Match the full Cla
 launch directory, configuration root and project component before offering the
 saved-activity action. Keep the supplied status visible when saved activity is
 unavailable. The entry handles one supplied observation and performs no source
-discovery.
+discovery. This scope also applies when the launcher explicitly supplies the
+descriptor to the [connected overview](../prototypes/quota-desktop/README.md#selected-claude-parent-pilot).
 
 On the explicit saved-activity action, open the exact owned parent transcript
 read-only with symlink checks and validate its embedded identity. Project at most

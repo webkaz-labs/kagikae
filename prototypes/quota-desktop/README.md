@@ -1157,6 +1157,17 @@ Herdr observation. Use this flag by itself and close the input after the object.
 KAE_LANG=ja /tmp/kagikae-quota-desktop --claude-parent-pilot < descriptor.json
 ```
 
+To open the same observation from the menu bar, supply it when starting a
+CLI-connected app, then choose **Sessions → Claude**.
+
+```sh
+KAE_LANG=ja /tmp/kagikae-quota-desktop --kae-binary /absolute/path/to/kae \
+  --claude-parent-observation < descriptor.json
+```
+
+The app shows the supplied observation time. It reads the exact saved activity
+only after the user opens it and clears the activity on leaving that view.
+
 The descriptor contains `observation` and `binding`. For saved activity,
 provide an independently verified launch binding for the selected observation.
 Use the same complete lowercase Claude UUID, canonical absolute launch
@@ -1184,7 +1195,9 @@ opens that child's saved activity and consumes the trial's single selection.
 Use **Back to parent saved activity** to return and clear the child view.
 
 macOS で `--claude-parent-pilot` を単独で指定し、標準入力から JSON を1件渡すと、提供した
-Herdr 観測1件を管理画面で開きます。稼働状態だけを表示するには、`binding` を `null` にし、
+Herdr 観測1件を管理画面で開きます。メニューバー版では、上の `--claude-parent-observation` で
+同じ JSON を渡し、「セッション → Claude」を開きます。観測時刻も表示します。
+稼働状態だけを表示するには、`binding` を `null` にし、
 `observation` の `config_root` と `project_component` を省きます。行を展開すると「保存作業記録は利用できません」と表示します。
 
 記録を開くには、観測とは独立に確認した起動情報を `binding` に指定します。両方の完全な UUID、起動ディレクトリ、

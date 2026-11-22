@@ -75,14 +75,28 @@ type claudeChildRead struct {
 	scroll      ui.ScrollState
 }
 
+// ConfigureClaudeParentPresentation binds saved-activity actions to the management window.
+func (a *App) ConfigureClaudeParentPresentation(presented func() bool) {
+	a.claudeParentPresented = presented
+}
+
+func (a *App) claudeParentVisible() bool {
+	return a.claudeParentPresented == nil || a.claudeParentPresented()
+}
+
+func (a *App) standaloneClaudeParent() bool {
+	return a.claudeParentBinding != nil && a.Reader == nil
+}
+
 func (a *App) canOpenClaudeParent(binding *claudeParentBinding) bool {
 	return binding != nil && a.claudeParentBinding == binding && a.claudeParentWorker == nil && a.claudeChildWorker == nil && a.claudeParentRead == nil &&
-		a.claudeParentRowOpen && binding.read != nil && a.Publish != nil && !a.closed && !a.switchApplying &&
+		a.claudeParentRowOpen && binding.read != nil && a.Publish != nil && !a.closed && !a.mutationRunning() &&
+		(a.Reader == nil || a.managementIsCLI()) &&
 		a.managementSection == managementTool && a.managementTool() == "claude"
 }
 
 func (a *App) openClaudeParent(binding *claudeParentBinding) {
-	if !a.canOpenClaudeParent(binding) {
+	if !a.canOpenClaudeParent(binding) || !a.claudeParentVisible() {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -165,7 +179,7 @@ func (a *App) DismissClaudeParent() bool {
 }
 
 func (a *App) openClaudeDirectChild(parent *claudeParentRead, index int) {
-	if a.closed || a.claudeParentRead != parent || parent.child != nil || a.claudeChildAttempted ||
+	if a.closed || a.mutationRunning() || !a.claudeParentVisible() || a.claudeParentRead != parent || parent.child != nil || a.claudeChildAttempted ||
 		a.Publish == nil || !parent.childSectionOpen || parent.children == nil || index < 0 || index >= len(parent.children.times) {
 		return
 	}

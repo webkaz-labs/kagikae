@@ -1,0 +1,180 @@
+package overview
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
+	a := testApp()
+	t.Cleanup(a.Close)
+	requested := make(chan []string, 1)
+	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		requested <- request.Args
+		return runner.ReadResult{Stdout: []byte(sessionsJSON)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.Manage = func() {}
+	published := make(chan func(), 2)
+	a.Publish = func(fn func()) { published <- fn }
+	deliver := func(view *ui.Tester) {
+		t.Helper()
+		select {
+		case fn := <-published:
+			fn()
+			view.Frame()
+		case <-time.After(3 * time.Second):
+			t.Fatal("session data did not publish")
+		}
+	}
+
+	selection := claudeactivity.FileSelection{
+		ConfigRoot: "/fixture/ROOT_CANARY", ProjectComponent: "PROJECT_CANARY",
+		SessionID: "20000000-0000-4000-8000-000000000001", LaunchCWD: "/fixture/CWD_CANARY",
+	}
+	obs := ClaudeParentObservation{FileSelection: selection, Source: "herdr", Status: "busy", ObservedAt: testNow}
+	a.setManagementSection(managementProject)
+	a.setManagementTool("codex")
+	a.managementFocusTarget = projectReadFocus
+	if !a.ConfigureClaudeParentPilot(obs, &selection) || a.managementSection != managementProject ||
+		a.managementTool() != "codex" || a.managementFocusTarget != projectReadFocus {
+		t.Fatal("Claude binding redirected resident management")
+	}
+	a.claudeParentBinding.read = func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData {
+		return claudeParentData{rows: []claudeParentRecord{{operation: activity.Edit, at: testNow, result: "claudeParentResponse"}}}
+	}
+
+	a.filter = "codex"
+	a.requestSessions()
+	view := ui.NewTester(a.ManagementView, 820, 650)
+	if !view.Focused("codex") || !view.HasText(a.text("sessionsRead")) || view.HasText(a.text("claudeParentSelect")) {
+		t.Fatal("resident Sessions did not open its Codex filter", view.Texts())
+	}
+	openManagementTab(t, view, a, "sessionsRead")
+	deliver(view)
+	if args := <-requested; !slices.Equal(args, []string{"sessions", "codex", "--json"}) {
+		t.Fatal("wrong request for the Codex source", args)
+	}
+	if !view.HasText(a.text("sessions:available")) {
+		t.Fatal("Codex result missing with Claude binding installed", view.Texts())
+	}
+
+	if err := view.Click("claude"); err != nil {
+		t.Fatal(err)
+	}
+	if !view.HasText(a.text("claudeParentSource")) || !view.HasText(a.text("claudeStatusBusy")) ||
+		!view.HasText(a.text("managementReadInProject")) || view.HasText(a.text("claudeSessionsUnavailable")) {
+		t.Fatal("resident Claude lost its status or location controls", view.Texts())
+	}
+	openManagementTab(t, view, a, "claudeParentSelect")
+	if a.claudeParentRead != nil {
+		t.Fatal("viewing the observation opened saved activity")
+	}
+	presented := false
+	a.ConfigureClaudeParentPresentation(func() bool { return presented })
+	a.openClaudeParent(a.claudeParentBinding)
+	if a.claudeParentRead != nil {
+		t.Fatal("a retained action read saved activity while the window was hidden")
+	}
+	presented = true
+	openManagementTab(t, view, a, "claudeTimeline")
+	deliver(view)
+	const record = "Edit, Recorded 2026-11-16T09:00:00Z, Response recorded"
+	if _, ok := view.AccessByRole(ui.RoleGroup, record); !ok {
+		t.Fatal("saved activity unavailable in resident Claude", view.Texts())
+	}
+	if rendered := fmt.Sprint(view.Texts(), view.AccessAll()); strings.Contains(rendered, "CANARY") || strings.Contains(rendered, selection.SessionID) {
+		t.Fatal("resident saved activity exposed the descriptor")
+	}
+	openManagementTab(t, view, a, "managementProject")
+	if _, ok := view.AccessByRole(ui.RoleGroup, record); ok || a.claudeParentRead != nil || !view.HasText(a.text("readManagement")) {
+		t.Fatal("Project navigation retained saved rows or hid the CLI read control", view.Texts())
+	}
+
+	selection.ProjectComponent = "OTHER_PROJECT_CANARY"
+	if !a.ConfigureClaudeParentPilot(obs, &selection) {
+		t.Fatal("status-only observation was refused")
+	}
+	a.filter = "claude"
+	a.requestSessions()
+	view.Frame()
+	openManagementTab(t, view, a, "claudeParentSelect")
+	if !view.HasText(a.text("claudeStatusBusy")) || !view.HasText(a.text("claudeParentUnavailable")) || view.HasText(a.text("claudeTimeline")) {
+		t.Fatal("mismatched binding hid the status or offered saved activity", view.Texts())
+	}
+}
+
+func TestResidentClaudeParentDismissedOnDemoSelection(t *testing.T) {
+	a := testApp()
+	t.Cleanup(a.Close)
+	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("switch to Demo should not run the CLI")
+		return runner.ReadResult{}, errRead
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.DemoSource = nil
+	a.setManagementTool("claude")
+	a.setManagementSection(managementTool)
+	selection := claudeactivity.FileSelection{
+		ConfigRoot: "/fixture/config", ProjectComponent: "fictional",
+		SessionID: "20000000-0000-4000-8000-000000000001", LaunchCWD: "/fixture/project",
+	}
+	obs := ClaudeParentObservation{FileSelection: selection, Source: "herdr", Status: "busy", ObservedAt: testNow}
+	if !a.ConfigureClaudeParentPilot(obs, &selection) {
+		t.Fatal("Claude binding was refused")
+	}
+	started := make(chan context.Context, 1)
+	published := make(chan func(), 1)
+	a.Publish = func(fn func()) { published <- fn }
+	binding := a.claudeParentBinding
+	binding.read = func(ctx context.Context, _ bool, _ func([]claudeParentRecord) bool) claudeParentData {
+		started <- ctx
+		<-ctx.Done()
+		return claudeParentData{rows: []claudeParentRecord{{operation: activity.Edit, at: testNow, result: "claudeParentResponse"}}}
+	}
+	view := ui.NewTester(a.ManagementView, 820, 650)
+	openManagementTab(t, view, a, "claudeParentSelect")
+	openManagementTab(t, view, a, "claudeTimeline")
+	var ctx context.Context
+	select {
+	case ctx = <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Claude saved activity did not start")
+	}
+	a.refresh(false)
+	waitSignal(t, ctx.Done(), "Claude saved activity cancellation on Demo selection")
+	select {
+	case fn := <-published:
+		fn()
+	case <-time.After(3 * time.Second):
+		t.Fatal("canceled reader did not publish completion")
+	}
+	a.openClaudeParent(binding)
+	view.Frame()
+	if a.claudeParentRead != nil || view.HasText(a.text("claudeParentSelect")) ||
+		view.HasText(a.text("claudeParentSource")) || !view.HasText(a.text("claudeSessionsPreview")) ||
+		!view.HasText(a.text("managementDemo")) {
+		t.Fatal("resident Demo retained the connected Claude observation or hid the fictional session view", view.Texts())
+	}
+	openManagementTab(t, view, a, "managementProject")
+	if !view.HasText("~/code/side-project") {
+		t.Fatal("resident Demo lost the fictional Project tab", view.Texts())
+	}
+}

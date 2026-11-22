@@ -205,6 +205,31 @@ func TestClaudeParentPilotInvalidArguments(t *testing.T) {
 	}
 }
 
+func TestResidentClaudeObservationRejectsIncompatibleLaunches(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"no CLI", nil},
+		{"render", []string{"--kae-binary=/fixture/kae", "--render=/fixture/overview.png"}},
+		{"activity demo", []string{"--kae-binary=/fixture/kae", "--activity-demo"}},
+		{"standalone parent", []string{"--claude-parent-pilot"}},
+		{"standalone list", []string{"--claude-sessions-pilot"}},
+		{"relative CLI", []string{"--kae-binary=relative/kae"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := strings.NewReader(pilotStatusDescriptor())
+			if code := runPrototype(append([]string{"--claude-parent-observation"}, tc.args...), input, rejectPilotStart(t)); code != 2 || int64(input.Len()) != input.Size() {
+				t.Fatalf("incompatible launch exit=%d, bytes read=%d", code, input.Size()-int64(input.Len()))
+			}
+		})
+	}
+	args := []string{"--kae-binary=/fixture/kae", "--claude-parent-observation"}
+	if code := runPrototype(args, strings.NewReader("{}"), rejectPilotStart(t)); code != 2 {
+		t.Fatalf("invalid descriptor exit=%d", code)
+	}
+}
+
 func rejectPilotStart(t *testing.T) func(*overview.App, func(string, string) string) error {
 	return func(*overview.App, func(string, string) string) error {
 		t.Fatal("invalid pilot requested a native launch")

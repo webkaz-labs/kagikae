@@ -15,13 +15,27 @@ import (
 const claudeParentDescriptorLimit = 16 << 10
 
 func parseClaudeParentPilot(input io.Reader, japanese bool) *overview.App {
+	var app *overview.App
+	readClaudeParentPilot(input, func(observation overview.ClaudeParentObservation, binding *claudeactivity.FileSelection) bool {
+		app = overview.NewClaudeParentPilot(japanese, observation, binding)
+		return app != nil
+	})
+	return app
+}
+
+func configureClaudeParentPilot(input io.Reader, app *overview.App) bool {
+	return readClaudeParentPilot(input, app.ConfigureClaudeParentPilot)
+}
+
+func readClaudeParentPilot(input io.Reader, install func(overview.ClaudeParentObservation, *claudeactivity.FileSelection) bool) bool {
 	raw, err := io.ReadAll(io.LimitReader(input, claudeParentDescriptorLimit+1))
+	defer clear(raw)
 	if err != nil || len(raw) > claudeParentDescriptorLimit || !utf8.Valid(raw) || !jsoncheck.SurrogateEscapesValid(raw) {
-		return nil
+		return false
 	}
 	outer := pilotObjectFields(raw, "observation", "binding")
 	if outer == nil {
-		return nil
+		return false
 	}
 	fields := []string{"source", "status", "observed_at", "session_id", "launch_cwd"}
 	var binding *claudeactivity.FileSelection
@@ -29,14 +43,14 @@ func parseClaudeParentPilot(input io.Reader, japanese bool) *overview.App {
 		fields = append(fields, "config_root", "project_component")
 		if pilotObjectFields(outer["binding"], "session_id", "launch_cwd", "config_root", "project_component") == nil ||
 			json.Unmarshal(outer["binding"], &binding) != nil {
-			return nil
+			return false
 		}
 	}
 	var observation overview.ClaudeParentObservation
 	if pilotObjectFields(outer["observation"], fields...) == nil || json.Unmarshal(outer["observation"], &observation) != nil {
-		return nil
+		return false
 	}
-	return overview.NewClaudeParentPilot(japanese, observation, binding)
+	return install(observation, binding)
 }
 
 func pilotObjectFields(raw []byte, fields ...string) map[string]json.RawMessage {

@@ -724,7 +724,10 @@ Expanded live reads require separate source-specific approval covering scope,
 fields and lifetime.
 
 Open sessions from the overview into the Tool tab. Use the current Claude or
-Codex filter as the initial tool when available. Present the session list before
+Codex filter as the initial tool when available. The explicit [supplied Herdr
+observation](README.md#selected-claude-parent-pilot) appears in the Claude tab of
+the connected overview. The parent and direct-child views share the standalone
+entry's verified binding, one-child allowance and dismissal rules. Present the session list before
 tool locations. A managed Codex list with multiple observations can be filtered
 locally by reported working directory or thread ID. Keep wait priority and
 observation details on the remaining rows. After a managed observation arrives,

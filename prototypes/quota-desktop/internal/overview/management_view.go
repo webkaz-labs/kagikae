@@ -163,7 +163,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 
 func (a *App) managementToolView(c *ui.Context) {
 	t := c.Theme()
-	if a.claudeParentBinding != nil {
+	if a.standaloneClaudeParent() {
 		a.managementToolPicker(c)
 		if a.managementTool() == "claude" {
 			a.claudeParentControl(c)
@@ -218,7 +218,11 @@ func (a *App) managementToolView(c *ui.Context) {
 	a.managementToolPicker(c)
 	switch a.managementTool() {
 	case "claude":
-		a.claudeSessionsView(c, claudeSessionObservation{})
+		if a.claudeParentBinding != nil {
+			a.claudeParentControl(c)
+		} else {
+			a.claudeSessionsView(c, claudeSessionObservation{})
+		}
 	case "codex":
 		a.sessionsView(c)
 	}

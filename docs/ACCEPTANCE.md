@@ -2744,6 +2744,16 @@ observer received no execution or exit event across `/clear`. The child was
 reaped. This verifies a conversation change within the same process. No
 terminal app was opened or focused.
 
+In a separate Claude Code 2.1.327 PTY fixture on 2026-11-22, the scoped
+`agents --json --cwd` query reported the new UUID after `/clear`, with the same
+PID, reported start time and working directory. Before the next prompt, the
+configured statusline callback reported the new UUID and its exact transcript
+path, both the old and new transcript files existed, and the loopback provider
+received no additional request. The next fictional turn produced an assistant
+record bound to the new UUID. This checks the callback in the configured fixture
+and shows why the old file's continued existence is insufficient evidence that
+it belongs to the current conversation.
+
 ### Native shortcut and notification preflight (2026-11-18)
 
 On candidate `1da9d7d`, a disposable accessory app built with the prototype's

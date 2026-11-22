@@ -1664,6 +1664,10 @@ from standard output and the provider received one request. The request
 still advertised two tool definitions. The CLI candidate has yet to pass
 the complete outbound check.
 
+In a cancellation control, the fictional provider withheld its response
+after receiving the request. Cancelling the Go adapter reaped the owned
+CLI, returned no label and closed the connection without a second request.
+
 On 2026-11-23, the installed client's isolated app-server reported the
 tested code-mode, multi-agent and incremental-tools config values as false.
 The bundled Luna catalog separately specifies its tool mode and multi-agent

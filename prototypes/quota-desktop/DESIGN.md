@@ -826,6 +826,10 @@ Saved tool events retain their own recorded times, and a saved response alone
 does not establish a successful command or a completed task. The parent entry
 reads the selected parent. The separate [direct child trial](#subagent-activity)
 requires an explicit action within that view.
+Both views fold adjacent recorded responses of the same read or search type
+within one turn. Show the count and recorded time span with keyboard access to
+each original record. Keep errors, other actions and records without outcomes
+visible as individual rows. Break groups at gaps or delegation records.
 
 In the macOS management detail, the Herdr current-caller row can explicitly
 open the existing current-caller records when its validated reference matches

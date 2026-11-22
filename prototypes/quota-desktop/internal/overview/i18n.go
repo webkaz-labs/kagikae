@@ -118,6 +118,8 @@ var messages = map[string][2]string{
 	"claudeParentNoResult":               {"No recorded outcome", "結果の記録なし"},
 	"claudeParentError":                  {"Tool error recorded", "ツールエラーの記録あり"},
 	"claudeParentResponse":               {"Response recorded", "応答の記録あり"},
+	"claudeParentGroup:read":             {"Reads ×%d", "読み取り ×%d"},
+	"claudeParentGroup:search":           {"Searches ×%d", "検索 ×%d"},
 	"claudeParentOp:read":                {"Read", "読み取り"},
 	"claudeParentOp:search":              {"Search", "検索"},
 	"claudeParentOp:edit":                {"Edit", "編集"},

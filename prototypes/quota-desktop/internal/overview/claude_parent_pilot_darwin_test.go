@@ -14,6 +14,67 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
 )
 
+func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
+	a, at := newClaudeParentPilotTestApp(t)
+	response := func(offset time.Duration) activity.Event {
+		when := at.Add(offset)
+		return activity.Event{
+			Kind: activity.Action, Operation: activity.Read, Phase: activity.Finished,
+			ActorRef: "primary", TurnID: "fixture-turn", OccurredAt: &when,
+		}
+	}
+	first, second, failed, separate, incomplete := response(0), response(time.Second), response(2*time.Second), response(3*time.Second), response(4*time.Second)
+	failed.Result = &activity.Result{ToolError: true}
+	incomplete.Phase = activity.Started
+	rows := reduceClaudeSavedRecords(activity.Batch{
+		Events: []activity.Event{first, second, failed, {Kind: activity.Gap}, separate, incomplete},
+	})
+	a.claudeParentBinding.read = func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData {
+		return claudeParentData{rows: rows}
+	}
+	published := make(chan func(), 1)
+	a.Publish = func(fn func()) { published <- fn }
+	view := ui.NewTester(a.ManagementView, 450, 650)
+	for _, name := range []string{"Claude parent session", "Open saved activity"} {
+		if err := view.Click(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	receiveUpdate(t, published)()
+	view.Frame()
+	group := "Reads ×2 · " + claudeSavedClock(*first.OccurredAt, at) + " – " + claudeSavedClock(*second.OccurredAt, at)
+	recordLabel := func(event activity.Event, result string) string {
+		return "Read, Recorded " + event.OccurredAt.Format(time.RFC3339Nano) + ", " + result
+	}
+	if _, ok := view.AccessByRole(ui.RoleDisclosure, group); !ok {
+		t.Fatal("consecutive recorded read responses were not grouped")
+	}
+	if _, ok := view.AccessByRole(ui.RoleGroup, recordLabel(first, "Response recorded")); ok {
+		t.Fatal("collapsed group exposed its individual record")
+	}
+	for _, label := range []string{recordLabel(failed, "Tool error recorded"), recordLabel(separate, "Response recorded"), recordLabel(incomplete, "No recorded outcome")} {
+		if _, ok := view.AccessByRole(ui.RoleGroup, label); !ok {
+			t.Fatalf("standalone record missing: %q", label)
+		}
+	}
+	for i := 0; i < 12 && !view.Focused(group); i++ {
+		view.Key(0, ui.KeyTab)
+	}
+	if !view.Focused(group) {
+		t.Fatal("response group is not keyboard reachable")
+	}
+	view.Key(0, ui.KeyEnter)
+	for _, event := range []activity.Event{first, second} {
+		if _, ok := view.AccessByRole(ui.RoleGroup, recordLabel(event, "Response recorded")); !ok {
+			t.Fatal("expanded group lost a record or its exact time")
+		}
+	}
+	view.Key(0, ui.KeyEnter)
+	if _, ok := view.AccessByRole(ui.RoleGroup, recordLabel(first, "Response recorded")); ok || !view.Focused(group) {
+		t.Fatal("keyboard collapse did not preserve group focus")
+	}
+}
+
 func TestClaudeParentObservationAgesWhileSavedActivityIsOpen(t *testing.T) {
 	a, at := newClaudeParentPilotTestApp(t)
 	now := at.Add(59 * time.Second)

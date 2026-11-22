@@ -112,7 +112,7 @@ func validClaudeParentBatch(batch activity.Batch, sessionID string) bool {
 
 func reduceClaudeSavedRecords(batch activity.Batch) []claudeParentRecord {
 	rows := make([]claudeParentRecord, 0, len(batch.Events))
-	for _, event := range batch.Events {
+	for i, event := range batch.Events {
 		if event.Kind != activity.Action || event.OccurredAt == nil || event.OccurredAt.IsZero() {
 			continue
 		}
@@ -128,7 +128,16 @@ func reduceClaudeSavedRecords(batch activity.Batch) []claudeParentRecord {
 		case event.Phase == activity.Finished:
 			result = "claudeParentResponse"
 		}
-		rows = append(rows, claudeParentRecord{operation: event.Operation, at: event.OccurredAt.UTC(), result: result})
+		continues := false
+		if i > 0 && result == "claudeParentResponse" && event.TurnID != "" &&
+			(event.Operation == activity.Read || event.Operation == activity.Search) {
+			previous := batch.Events[i-1]
+			continues = previous.Kind == activity.Action && previous.Phase == activity.Finished &&
+				previous.Operation == event.Operation && previous.ActorRef == event.ActorRef && previous.TurnID == event.TurnID &&
+				(previous.Result == nil || !previous.Result.ToolError) &&
+				previous.OccurredAt != nil && !previous.OccurredAt.IsZero() && !event.OccurredAt.Before(*previous.OccurredAt)
+		}
+		rows = append(rows, claudeParentRecord{operation: event.Operation, at: event.OccurredAt.UTC(), result: result, continues: continues})
 	}
 	return rows
 }

@@ -44,6 +44,7 @@ type claudeParentRecord struct {
 	operation activity.Operation
 	at        time.Time
 	result    string
+	continues bool
 }
 
 type claudeParentRead struct {
@@ -55,6 +56,7 @@ type claudeParentRead struct {
 	loading           bool
 	rows              []claudeParentRecord
 	scroll            ui.ScrollState
+	expandedGroup     int
 	children          *claudeChildLinks
 	childSection      bool
 	childProofLimited bool
@@ -64,15 +66,16 @@ type claudeParentRead struct {
 }
 
 type claudeChildRead struct {
-	mu          sync.Mutex
-	cancel      context.CancelFunc
-	done        chan struct{}
-	number      int
-	delegatedAt time.Time
-	pending     claudeChildData
-	loading     bool
-	data        claudeChildData
-	scroll      ui.ScrollState
+	mu            sync.Mutex
+	cancel        context.CancelFunc
+	done          chan struct{}
+	number        int
+	delegatedAt   time.Time
+	pending       claudeChildData
+	loading       bool
+	data          claudeChildData
+	scroll        ui.ScrollState
+	expandedGroup int
 }
 
 // ConfigureClaudeParentPresentation binds saved-activity actions to the management window.
@@ -316,6 +319,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 	back := func() { a.DismissClaudeParent() }
 	backKey, backLabel, title := "claude-parent-close", a.text("claudeParentBack"), a.text("claudeParentSaved")
 	loading, rows, scroll := run.loading, run.rows, &run.scroll
+	expanded := &run.expandedGroup
 	child := run.child
 	if child != nil {
 		back = func() {
@@ -325,6 +329,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		backKey, backLabel = claudeDirectChildBackKey, a.text("claudeDirectChildBack")
 		title = fmt.Sprintf(a.text("claudeDirectChildSaved"), child.number)
 		loading, rows, scroll = child.loading, child.data.rows, &child.scroll
+		expanded = &child.expandedGroup
 	}
 	t := c.Theme()
 	ui.Column(c).Fill().Padding(t.Space(2), t.Space(3)).Gap(t.Space(2)).Children(func() {
@@ -365,35 +370,87 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 			ui.Text(c, a.text("claudeParentCoverage")).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 			ui.Scroll(c.Key("claude-parent-records")).TrackScroll(scroll).Grow(1).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).Children(func() {
-					for i, record := range rows {
+					for i := 0; i < len(rows); {
 						if i > 0 {
 							ui.Divider(c)
 						}
-						operation, result := a.text("claudeParentOp:"+string(record.operation)), a.text(record.result)
-						at := record.at.Local()
-						clock := "15:04:05"
-						observed := observation.observedAt.Local()
-						if at.Year() != observed.Year() {
-							clock = "2006-01-02 " + clock
-						} else if at.YearDay() != observed.YearDay() {
-							clock = "01/02 " + clock
+						end := i + 1
+						for end < len(rows) && rows[end].continues {
+							end++
 						}
-						recorded := a.text("claudeParentRecorded")
-						exact := recorded + " " + record.at.Format(time.RFC3339Nano)
-						ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Role(ui.RoleGroup).
-							Label(operation + ", " + exact + ", " + result).Tooltip(exact).Children(func() {
-							ui.Text(c, recorded+" "+at.Format(clock)).FontSize(t.Rem(.85)).TextColor(t.TextMuted).AccessHidden(true)
-							ui.Text(c, operation).Bold().Grow(1).AccessHidden(true)
-							label := ui.Text(c, result).FontSize(t.Rem(.85)).AccessHidden(true)
-							if record.result == "claudeParentError" && !c.Preferences().HighContrast {
-								label.TextColor(t.Warning)
-							}
-						})
+						if end == i+1 {
+							a.claudeSavedRecordView(c, rows[i], observation.observedAt)
+						} else {
+							a.claudeSavedGroupView(c, rows[i:end], observation.observedAt, i+1, expanded)
+						}
+						i = end
 					}
 				})
 			})
 		}
 	})
+}
+
+func (a *App) claudeSavedRecordView(c *ui.Context, record claudeParentRecord, observedAt time.Time) {
+	t := c.Theme()
+	operation, result := a.text("claudeParentOp:"+string(record.operation)), a.text(record.result)
+	recorded := a.text("claudeParentRecorded")
+	exact := recorded + " " + record.at.Format(time.RFC3339Nano)
+	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Role(ui.RoleGroup).
+		Label(operation + ", " + exact + ", " + result).Tooltip(exact).Children(func() {
+		ui.Text(c, recorded+" "+claudeSavedClock(record.at, observedAt)).FontSize(t.Rem(.85)).TextColor(t.TextMuted).AccessHidden(true)
+		ui.Text(c, operation).Bold().Grow(1).AccessHidden(true)
+		label := ui.Text(c, result).FontSize(t.Rem(.85)).AccessHidden(true)
+		if record.result == "claudeParentError" && !c.Preferences().HighContrast {
+			label.TextColor(t.Warning)
+		}
+	})
+}
+
+func claudeSavedClock(at, observed time.Time) string {
+	at, observed = at.Local(), observed.Local()
+	if at.Year() != observed.Year() {
+		return at.Format("2006-01-02 15:04:05")
+	}
+	if at.YearDay() != observed.YearDay() {
+		return at.Format("01/02 15:04:05")
+	}
+	return at.Format("15:04:05")
+}
+
+func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, observedAt time.Time, index int, expanded *int) {
+	t := c.Theme()
+	title := fmt.Sprintf(a.text("claudeParentGroup:"+string(rows[0].operation)), len(rows))
+	first, last := rows[0].at, rows[len(rows)-1].at
+	span := claudeSavedClock(first, observedAt)
+	if !first.Equal(last) {
+		span += " – " + claudeSavedClock(last, observedAt)
+	}
+	key := c.Key("claude-saved-group-" + strconv.Itoa(index))
+	open := *expanded == index
+	ui.ButtonBase(key).Role(ui.RoleDisclosure).Label(title + " · " + span).Expanded(open).
+		Description(a.text("claudeParentResponse")).FillWidth().Padding(t.Space(1)).
+		Radius(t.Radius).Background(t.SurfaceHover).Justify(ui.Start).OnClick(func() {
+		*expanded = index
+		if open {
+			*expanded = 0
+		}
+	}).Children(func() {
+		angle := float32(180)
+		if open {
+			angle = -90
+		}
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
+			ui.Text(c, title).Bold().Grow(1).AccessHidden(true)
+			ui.Text(c, span).FontSize(t.Rem(.85)).TextColor(t.TextMuted).AccessHidden(true)
+		})
+	})
+	if open {
+		for _, record := range rows {
+			a.claudeSavedRecordView(c, record, observedAt)
+		}
+	}
 }
 
 func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {

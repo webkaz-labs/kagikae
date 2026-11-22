@@ -104,8 +104,21 @@ func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 	replies <- topic.Result{Availability: topic.AvailabilityAvailable, Topic: "All work completed"}
 	apply()
 	tt.Frame()
-	if !tt.HasText("AI task label: All work completed") || a.projections[0].Availability != activity.Partial {
+	const generated = "AI task label: All work completed"
+	location, hasLocation := tt.AccessByRole(ui.RoleHeading, "Working location: side-project")
+	label, hasLabel := tt.AccessByRole(ui.RoleStatus, generated)
+	if !hasLocation || !hasLabel || label.Bounds.Y < location.Bounds.Y+location.Bounds.H || a.projections[0].Availability != activity.Partial {
 		t.Fatal("model output swallowed or altered observed state")
+	}
+	if err := tt.Click("Open the last record"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(generated) || tt.HasText("Generate AI task label") {
+		t.Fatal("record details lost the generated context or exposed another generation action")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("Open the last record") {
+		t.Fatal("leaving a record with a generated label lost the originating control")
 	}
 	a.RefreshCurrent()
 	a.requestTopic()

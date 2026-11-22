@@ -1027,7 +1027,9 @@ The user selects the generation action. The [bundled Apple helper](#first-activi
 receives bounded descriptors under the
 [saved-event input and lifetime rules](../../docs/SECURITY.md#current-codex-saved-event-trial).
 Use explicit file targets from recognized tool requests. Missing targets leave
-the category available. Keep the generated label distinct from observed records.
+the category available. Place the generated label under the working-location
+heading and retain its AI attribution in record details. Keep observed records
+and outcomes separate.
 When a saved-record read succeeds with no eligible operation requests, show a
 short explanation in the action's place. If refresh removes the focused action,
 move focus to the record information control.

@@ -25,19 +25,23 @@ func (a *ActivityPreview) currentTopicView(c *ui.Context) {
 		return
 	}
 	ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-		ui.Button(c.Key("activity-topic"), a.text("Generate AI task label", "AI 作業名を生成")).
+		actionButton(c.Key("activity-topic"), "activity", a.text("Generate AI task label", "AI 作業名を生成"), true).
 			FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicDisabled()).
 			Description(a.text("Use recent operation types and safe relative file paths on this Mac.", "最近の操作の種類と安全な相対パスをこの Mac で使います。")).
 			OnClick(a.requestTopic)
-		if status := a.topicStatus(); status != "" {
+		if status := a.topicStatus(); status != "" && !a.hasCurrentTopic() {
 			ui.Text(c, status).MinWidth(0).FontSize(t.Rem(.78)).Role(ui.RoleStatus)
 		}
 	})
 }
 
+func (a *ActivityPreview) hasCurrentTopic() bool {
+	return a.topicResult != nil && a.topicResult.Availability == topic.AvailabilityAvailable
+}
+
 func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, heading string) {
 	t := c.Theme()
-	topicAvailable := a.topicResult != nil && a.topicResult.Availability == topic.AvailabilityAvailable
+	topicAvailable := a.hasCurrentTopic()
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		if locationLabel == "" {
 			ui.Text(c, heading).Grow(1).MinWidth(0).FontSize(t.Rem(.73)).Role(ui.RoleStatus)
@@ -54,6 +58,9 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 			Shrink(0).Role(ui.RoleDisclosure).Expanded(a.current.contextOpen).FocusBind(&a.focusTarget, currentContextHelpKey).
 			OnClick(func() { a.current.contextOpen = !a.current.contextOpen })
 	})
+	if topicAvailable {
+		ui.Text(c, a.topicStatus()).FillWidth().MinWidth(0).FontSize(t.Rem(.86)).Bold().Role(ui.RoleStatus)
+	}
 	if a.current.contextOpen {
 		ui.Column(c.Key("current-context-detail")).FillWidth().Gap(4).Padding(3, 6).Children(func() {
 			context := a.text("Project and theme not obtained", "PJ・テーマ未取得")

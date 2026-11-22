@@ -174,7 +174,7 @@ func TestHerdrMissingLaunchContextNeverQueries(t *testing.T) {
 		button, ok := tt.AccessByRole(ui.RoleButton, a.text("sessionsRead"))
 		notice := a.text("herdrCallerMissingShort")
 		if !ok || !button.Disabled || !strings.Contains(button.Description, notice) || !tt.HasText(notice) ||
-			tt.HasText(a.text("sessionsEmpty")) || tt.HasText(a.text("notRead")) || tt.HasText(a.text("sessions:unavailable")) {
+			tt.HasText(a.text("sessionsEmpty")) || tt.HasText(a.text("notRead")) || tt.HasText(a.text("sessionFailed:herdr")) {
 			t.Fatal("missing context notice was not distinct")
 		}
 		if err := tt.Click(a.text("sessionsSourceDetails")); err != nil {
@@ -200,6 +200,7 @@ func TestHerdrSourceLifetimeAndRetention(t *testing.T) {
 	a.herdrCallerPresent, a.herdrExpectedSessionID = true, "main"
 	a.Publish = func(fn func()) { updates <- fn }
 	a.setSessionSource(sessionSourceHerdr)
+	a.setManagementSection(managementTool)
 	a.readSessions()
 	receiveUpdate(t, updates)()
 	original := a.herdrSessions
@@ -211,6 +212,10 @@ func TestHerdrSourceLifetimeAndRetention(t *testing.T) {
 	receiveUpdate(t, updates)()
 	if a.herdrSessions != original || !a.sessionStale || a.sessionState != "unavailable" {
 		t.Fatal("same-source failure lost original observation/time")
+	}
+	view := ui.NewTester(a.ManagementView, 360, 900)
+	if !view.HasText(a.text("sessionFailed:herdr")) || view.HasText(a.text("sessionFailed:managed_server")) {
+		t.Fatal("failed Herdr read did not identify its source")
 	}
 	fail = false
 	a.readSessions()

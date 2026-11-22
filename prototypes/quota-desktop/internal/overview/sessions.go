@@ -37,6 +37,10 @@ type sessionReport struct {
 	Sessions   []sessionRow `json:"sessions"`
 }
 
+func (r *sessionReport) hasObservation() bool {
+	return r != nil && (r.State == "available" || r.State == "partial")
+}
+
 func (r *Reader) sessions(ctx context.Context) (sessionReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -153,23 +157,24 @@ func (a *App) readSessions() {
 			cancel()
 			if err != nil {
 				a.sessionState = "unavailable"
-				return
-			}
-			if source == sessionSourceHerdr {
+			} else if source == sessionSourceHerdr {
 				a.sessionState = herdrResult.State
 				if herdrResult.State == "available" || herdrResult.State == "partial" || a.herdrSessions == nil {
 					a.herdrSessions = &herdrResult
 					a.sessionStale = false
 				}
-				return
+			} else {
+				a.sessionState = result.State
+				if result.hasObservation() || a.sessions == nil {
+					a.sessions = &result
+					a.sessionStale = false
+				}
+				if result.hasObservation() {
+					a.expireSessionObservation(generation, publish)
+				}
 			}
-			a.sessionState = result.State
-			if result.State == "available" || result.State == "partial" || a.sessions == nil {
-				a.sessions = &result
-				a.sessionStale = false
-			}
-			if result.State == "available" || result.State == "partial" {
-				a.expireSessionObservation(generation, publish)
+			if source == sessionSourceManaged && a.sessions.hasObservation() && (a.sessionState == "unavailable" || a.sessionState == "unsupported") {
+				a.sessionControlsOpen = true
 			}
 		})
 	}()

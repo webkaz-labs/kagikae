@@ -556,7 +556,11 @@ func TestSessionEmptyAndFailedObservationsStayDistinct(t *testing.T) {
 			receiveUpdate(t, updates)()
 			a.setManagementSection(managementTool)
 			tt := ui.NewTester(a.ManagementView, 450, 1800)
-			if !tt.HasText(a.text("sessions:"+state)) || tt.HasText(a.text("sessionsEmpty")) != (state == "available") {
+			label := "sessions:" + state
+			if state == "unavailable" {
+				label = "sessionFailed:managed_server"
+			}
+			if !tt.HasText(a.text(label)) || tt.HasText(a.text("sessionsEmpty")) != (state == "available") {
 				t.Fatal("unavailable/partial/unsupported was presented as no sessions", tt.Texts())
 			}
 			if state == "unavailable" || state == "unsupported" {

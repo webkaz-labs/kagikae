@@ -600,6 +600,8 @@ scroll surface, with compact semantic status indicators. Actual authenticated
 account stays unknown. Available empty, partial/truncated, unavailable and
 unsupported results remain distinct. Keep prior successful rows after a failed
 refresh only with their original time and an explicit stale/failed indication.
+Name the unavailable source. A failed refresh with retained managed rows
+reopens the existing source and retry controls while keeping list focus.
 Use the same short local observation time in the list, session details and
 embedded activity header. The tooltip and accessibility description retain the
 full date, time and offset.

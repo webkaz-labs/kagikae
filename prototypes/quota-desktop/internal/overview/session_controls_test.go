@@ -49,6 +49,12 @@ func TestManagedSessionReadDisclosure(t *testing.T) {
 	if err := tt.Click(read); err != nil {
 		t.Fatal(err)
 	}
+	if err := tt.Click(actions); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText(read) || a.sessionControlsOpen {
+		t.Fatal("fixture did not collapse the source controls while retrying")
+	}
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("thread-main")
 	if !tt.HasText(a.text("sessionsLoading")) {
@@ -56,7 +62,7 @@ func TestManagedSessionReadDisclosure(t *testing.T) {
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()
-	for _, key := range []string{"sessions:unavailable", "sessions:partial", "sessionsStale", "sessionsTruncated"} {
+	for _, key := range []string{"sessionFailed:managed_server", "sessions:partial", "sessionsStale", "sessionsTruncated", "sessionsSource:herdr"} {
 		if !tt.HasText(a.text(key)) {
 			t.Fatal("lost retained evidence or attempt result", key)
 		}

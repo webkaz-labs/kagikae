@@ -121,7 +121,7 @@ func (a *App) sessionsView(c *ui.Context) {
 			toolIdentity(c, "codex")
 			ui.Text(c, a.text("sessionsTitle")).Bold()
 		})
-		managedResult := !herdr && a.sessions != nil && (a.sessions.State == "available" || a.sessions.State == "partial")
+		managedResult := !herdr && a.sessions.hasObservation()
 		readKey := "sessions-read"
 		if managedResult {
 			a.sessionDisclosure(c, readKey, a.text("sessionsManagedActions"), &a.sessionControlsOpen)
@@ -186,7 +186,11 @@ func (a *App) sessionReadStatus(c *ui.Context) {
 		if a.sessionState != "available" {
 			color = t.Warning
 		}
-		ui.Text(c, a.text("sessions:"+a.sessionState)).FillWidth().TextColor(color).Role(ui.RoleStatus)
+		label := "sessions:" + a.sessionState
+		if a.sessionState == "unavailable" {
+			label = "sessionFailed:" + a.sessionSource
+		}
+		ui.Text(c, a.text(label)).FillWidth().TextColor(color).Role(ui.RoleStatus)
 	} else {
 		ui.Text(c, a.text("notRead")).FillWidth().TextColor(t.TextMuted)
 	}
@@ -298,8 +302,7 @@ func matchesSessionFilter(threadID string, cwd *string, normalizedQuery string) 
 }
 
 func (a *App) managedSessionsStale(result *sessionReport) bool {
-	usable := result.State == "available" || result.State == "partial"
-	return a.sessionStale || usable && sessionFreshnessRemaining(result.ObservedAt, a.Now()) == 0
+	return a.sessionStale || result.hasObservation() && sessionFreshnessRemaining(result.ObservedAt, a.Now()) == 0
 }
 
 func (a *App) herdrSessionsView(c *ui.Context) {

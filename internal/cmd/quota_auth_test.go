@@ -15,6 +15,8 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -325,7 +327,7 @@ func TestQuotaWatchRevokesRestartHistoryAfter401(t *testing.T) {
 			side.Account = "side"
 			priorCapture.AccountGeneration = accountGeneration(start.Add(-time.Hour))
 			history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{sample, side, priorCapture}}
-			if err := writeQuotaHistory(app.quotaHistoryFile(), history, start); err != nil {
+			if err := writeQuotaHistory(app.quotaHistoryFile(), &history, start); err != nil {
 				t.Fatal(err)
 			}
 			run := func(minute int, status int, percent float64, cancelBeforeReturn bool) quotaSnapshot {
@@ -405,7 +407,7 @@ func TestQuotaWatchReportsRevocationWriteFailureDuringCancellation(t *testing.T)
 			ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 20, ResetsAt: now.Add(time.Hour),
 		}},
 	}}}
-	if err := writeQuotaHistory(path, history, now); err != nil {
+	if err := writeQuotaHistory(path, &history, now); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -446,7 +448,7 @@ func TestQuotaWatchRevokesFutureHistoryAfterClockRollback(t *testing.T) {
 	side.Account = "side"
 	path := app.quotaHistoryFile()
 	want := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{point, next, side}}
-	if err := writeQuotaHistory(path, want, start.Add(15*time.Minute)); err != nil {
+	if err := writeQuotaHistory(path, &want, start.Add(15*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -492,5 +494,20 @@ func TestQuotaStreamCancellationStillSuppressesUnrelatedError(t *testing.T) {
 	})
 	if code != constants.ExitOK || out != "" {
 		t.Fatalf("ordinary cancellation changed: exit %d, output %q", code, out)
+	}
+}
+
+func TestQuotaStreamLocalizesRevocationFailure(t *testing.T) {
+	l10ntest.UseJapanese(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	code, out := captureStderr(t, func() int {
+		return runQuotaStream(ctx, commonOpts{Format: formatText}, nil, nil, nil, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
+			cancel()
+			return quotaSnapshot{}, quotaHistoryRevocationError{l10n.Errorf("cannot write quota history")}
+		})
+	})
+	if code != constants.ExitError || out != "kae: 利用枠の記録を書き込めません\n" {
+		t.Fatalf("localization of revocation failure: exit %d, output %q", code, out)
 	}
 }

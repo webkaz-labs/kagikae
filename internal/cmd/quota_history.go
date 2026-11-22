@@ -108,9 +108,10 @@ func (h *quotaHistory) revokeSeed(key toolAccount, generation string) bool {
 	return changed
 }
 
-func writeQuotaHistory(path string, h quotaHistory, now time.Time) error {
+func writeQuotaHistory(path string, h *quotaHistory, now time.Time) error {
+	// Later revocations must consult the same retained records we write here.
 	h.prune(now)
-	return commitQuotaHistory(path, h)
+	return commitQuotaHistory(path, *h)
 }
 
 func commitQuotaHistory(path string, h quotaHistory) error {

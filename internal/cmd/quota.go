@@ -166,10 +166,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if err := ctx.Err(); err != nil {
 			return report, err
 		}
-		if err := writeQuotaHistory(app.quotaHistoryFile(), history, app.Now().UTC()); err != nil {
+		if err := writeQuotaHistory(app.quotaHistoryFile(), &history, app.Now().UTC()); err != nil {
 			return report, err
 		}
-		history.prune(app.Now().UTC())
 		if timer != nil {
 			timer.Reset(time.Until(collector.scheduleFrom.Add(usageReadingTTL)))
 		}
@@ -209,7 +208,10 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 			report, err = tick(publish)
 		}
 		var revocationError quotaHistoryRevocationError
-		if ctx.Err() != nil && !errors.As(err, &revocationError) {
+		if errors.As(err, &revocationError) {
+			return quotaWatchError(opts, revocationError.Unwrap())
+		}
+		if ctx.Err() != nil {
 			return constants.ExitOK
 		}
 		if err != nil {

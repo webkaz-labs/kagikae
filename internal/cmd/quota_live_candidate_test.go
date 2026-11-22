@@ -265,7 +265,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		t.Fatalf("three matched responses failed to produce the expected forecast: %+v", third.Accounts[0].Forecasts)
 	}
 	history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: append(append(samples, secondSamples...), thirdSamples...)}
-	if err := writeQuotaHistory(app.quotaHistoryFile(), history, clock); err != nil {
+	if err := writeQuotaHistory(app.quotaHistoryFile(), &history, clock); err != nil {
 		t.Fatal(err)
 	}
 

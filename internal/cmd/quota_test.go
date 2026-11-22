@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -111,7 +112,7 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 			if hits != 3 || f.State != constants.ForecastNumeric || f.SecondsToLimit == nil || *f.SecondsToLimit != 4200 {
 				t.Fatalf("hits=%d forecast=%+v", hits, f)
 			}
-			if err := writeQuotaHistory(app.quotaHistoryFile(), history, clock); err != nil {
+			if err := writeQuotaHistory(app.quotaHistoryFile(), &history, clock); err != nil {
 				t.Fatal(err)
 			}
 			b, _ := json.Marshal(report)
@@ -376,7 +377,7 @@ func TestQuotaWatchClockRollbackDoesNotSeedFromPrunedHistory(t *testing.T) {
 			}},
 		})
 	}
-	if err := writeQuotaHistory(app.quotaHistoryFile(), history, now.Add(5*time.Minute)); err != nil {
+	if err := writeQuotaHistory(app.quotaHistoryFile(), &history, now.Add(5*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	clock = now
@@ -848,7 +849,7 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 	// A retained sample's reset may be past now, but was future at observation.
 	h.Samples[1].Window.ResetsAt = now.Add(-6 * 24 * time.Hour)
 	h.Samples[2].AccountGeneration = now.Add(-time.Hour).Format(time.RFC3339Nano)
-	if err := writeQuotaHistory(app.quotaHistoryFile(), h, now); err != nil {
+	if err := writeQuotaHistory(app.quotaHistoryFile(), &h, now); err != nil {
 		t.Fatal(err)
 	}
 	for path, mode := range map[string]os.FileMode{filepath.Dir(app.quotaHistoryFile()): 0o700, app.quotaHistoryFile(): 0o600} {
@@ -858,7 +859,7 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 		}
 	}
 	read, err := readQuotaHistory(app.quotaHistoryFile(), now)
-	if err != nil || len(read.Samples) != 2 {
+	if err != nil || len(read.Samples) != 2 || !slices.Equal(read.Samples, h.Samples) {
 		t.Fatalf("retention samples=%d err=%v", len(read.Samples), err)
 	}
 	code, out = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{}, false) })
@@ -918,7 +919,7 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 		for i := range large.Samples {
 			large.Samples[i] = read.Samples[0]
 		}
-		if err := writeQuotaHistory(app.quotaHistoryFile(), large, now); err == nil || err.Error() != quotaHistoryTooLarge {
+		if err := writeQuotaHistory(app.quotaHistoryFile(), &large, now); err == nil || err.Error() != quotaHistoryTooLarge {
 			t.Fatalf("oversize write error=%v", err)
 		}
 		after, err := os.ReadFile(app.quotaHistoryFile())

@@ -135,26 +135,60 @@ func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 	if !tt.HasText("On-device model unavailable") || !tt.Focused("Generate AI task label") {
 		t.Fatalf("unavailability lost its reason or keyboard retry: model focus %q, texts %v", a.focusTarget, tt.Texts())
 	}
+	openPendingRecord := func() {
+		t.Helper()
+		tt.Frame()
+		if err := tt.Click("Open the last record"); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.Focused("Back") || tt.HasText("Generate AI task label") {
+			t.Fatal("opening a record should focus Back and leave generation on the session view")
+		}
+		if _, found := tt.AccessByRole(ui.RoleStatus, "Generating an AI task label"); !found {
+			t.Fatal("the record detail lost the generation status")
+		}
+		for i := 0; i < 10 && !tt.Focused("Cancel task label generation"); i++ {
+			tt.Key(0, ui.KeyTab)
+		}
+		if !tt.Focused("Cancel task label generation") {
+			t.Fatal("the record detail cancel action is not reachable by keyboard")
+		}
+	}
+	backToLatestRecord := func() {
+		t.Helper()
+		if err := tt.Click("Back"); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.Focused("Open the last record") {
+			t.Fatal("leaving the record lost the originating control")
+		}
+	}
 	a.requestTopic()
 	expectInput("internal/overview/session_detail.go")
+	openPendingRecord()
+	tt.Key(0, ui.KeySpace)
+	apply()
+	tt.Frame()
+	tt.KeyRepeat(0, ui.KeySpace)
+	if !tt.Focused("About these records") || a.current.contextOpen || tt.HasText("Cancelled topic") || tt.HasText("Generating an AI task label") {
+		t.Fatal("cancel in the record detail should focus record help without opening it or showing a late result")
+	}
+	backToLatestRecord()
+	a.requestTopic()
+	expectInput("internal/overview/session_detail.go")
+	openPendingRecord()
 	replies <- topic.Result{Availability: topic.AvailabilityAvailable, Topic: "All work completed"}
 	apply()
 	tt.Frame()
 	const generated = "AI task label: All work completed"
+	if !tt.Focused("About these records") || !tt.HasText(generated) || tt.HasText("Generate AI task label") {
+		t.Fatal("completion in the record detail should focus record help and show the generated label")
+	}
+	backToLatestRecord()
 	location, hasLocation := tt.AccessByRole(ui.RoleHeading, "Working location: side-project")
 	label, hasLabel := tt.AccessByRole(ui.RoleStatus, generated)
 	if !hasLocation || !hasLabel || label.Bounds.Y < location.Bounds.Y+location.Bounds.H || a.projections[0].Availability != activity.Partial {
 		t.Fatal("model output swallowed or altered observed state")
-	}
-	if err := tt.Click("Open the last record"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.HasText(generated) || tt.HasText("Generate AI task label") {
-		t.Fatal("record details lost the generated context or exposed another generation action")
-	}
-	tt.Key(0, ui.KeyEscape)
-	if !tt.Focused("Open the last record") {
-		t.Fatal("leaving a record with a generated label lost the originating control")
 	}
 	a.RefreshCurrent()
 	a.requestTopic()

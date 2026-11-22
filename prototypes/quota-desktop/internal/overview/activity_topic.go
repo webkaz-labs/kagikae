@@ -113,8 +113,18 @@ func activityTopicInput(projection activity.Projection) topic.Input {
 
 func (a *ActivityPreview) topicDisabled() bool {
 	return a.closed || a.topicBusy() || a.topicRequest == nil || a.Publish == nil ||
-		a.current != nil && (a.current.loading || !a.currentTopicHasSubject() ||
+		a.current != nil && (a.selected != nil || a.current.loading || !a.currentTopicHasSubject() ||
 			a.current.canRefresh != nil && !a.current.canRefresh())
+}
+
+func (a *ActivityPreview) restoreTopicFocus() {
+	if a.focusTarget != activityTopicCancelKey {
+		return
+	}
+	a.focusTarget = activityTopicKey
+	if a.selected != nil {
+		a.focusTarget = currentContextHelpKey
+	}
 }
 
 func (a *ActivityPreview) currentTopicHasSubject() bool {
@@ -183,9 +193,7 @@ func (a *ActivityPreview) requestTopic() {
 			a.topicPending = nil
 			a.topicLoading = false
 			a.topicCancel = nil
-			if a.focusTarget == activityTopicCancelKey {
-				a.focusTarget = activityTopicKey
-			}
+			a.restoreTopicFocus()
 			cancel()
 		})
 	}()

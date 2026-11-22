@@ -17,7 +17,8 @@ const (
 
 func (a *ActivityPreview) currentTopicView(c *ui.Context) {
 	t := c.Theme()
-	if !a.currentTopicHasSubject() {
+	showGenerate := a.selected == nil
+	if showGenerate && !a.currentTopicHasSubject() {
 		if !a.current.loading && len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
 			message := a.topicSubjectUnknown()
 			if len(a.current.topicInput.Events) == 0 {
@@ -29,24 +30,23 @@ func (a *ActivityPreview) currentTopicView(c *ui.Context) {
 		return
 	}
 	ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-		ignoreRepeat := func(event ui.InputEvent) bool {
-			return event.Kind == ui.InputKeyDown && event.Repeat && (event.Key == ui.KeyEnter || event.Key == ui.KeySpace)
-		}
-		generate := actionButton(c.Key(activityTopicKey), "activity", a.text("Generate AI task label", "AI 作業名を生成"), true).
-			FocusBind(&a.focusTarget, activityTopicKey).
-			Description(a.text("Use recent operation types and safe relative file paths on this Mac.", "最近の操作の種類と安全な相対パスをこの Mac で使います。"))
-		if a.topicDisabled() {
-			generate.AccessDisabled(true).TabStop(false).Opacity(.5)
-		} else {
-			generate.HandleInput(ignoreRepeat).OnClick(a.requestTopic)
+		if showGenerate {
+			generate := actionButton(c.Key(activityTopicKey), "activity", a.text("Generate AI task label", "AI 作業名を生成"), true).
+				FocusBind(&a.focusTarget, activityTopicKey).
+				Description(a.text("Use recent operation types and safe relative file paths on this Mac.", "最近の操作の種類と安全な相対パスをこの Mac で使います。"))
+			if a.topicDisabled() {
+				generate.AccessDisabled(true).TabStop(false).Opacity(.5)
+			} else {
+				generate.HandleInput(ignoreRepeatedActivation).OnClick(a.requestTopic)
+			}
 		}
 		if a.topicLoading {
 			label := a.text("Cancel task label generation", "作業名の生成を中止")
 			actionButton(c.Key(activityTopicCancelKey), "close", label, false).Tooltip(label).
-				FocusBind(&a.focusTarget, activityTopicCancelKey).HandleInput(ignoreRepeat).OnClick(func() {
+				FocusBind(&a.focusTarget, activityTopicCancelKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
 				if a.topicLoading {
 					a.invalidateTopic()
-					a.focusTarget = activityTopicKey
+					a.restoreTopicFocus()
 				}
 			})
 		}
@@ -54,6 +54,10 @@ func (a *ActivityPreview) currentTopicView(c *ui.Context) {
 			ui.Text(c, status).MinWidth(0).FontSize(t.Rem(.78)).Role(ui.RoleStatus)
 		}
 	})
+}
+
+func ignoreRepeatedActivation(event ui.InputEvent) bool {
+	return event.Kind == ui.InputKeyDown && event.Repeat && (event.Key == ui.KeyEnter || event.Key == ui.KeySpace)
 }
 
 func (a *ActivityPreview) hasCurrentTopic() bool {
@@ -81,12 +85,12 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 		}
 		actionButton(c.Key(currentContextHelpKey), "info", a.text("About these records", "この記録について"), false).
 			Shrink(0).Role(ui.RoleDisclosure).Description(helperReason).Expanded(a.current.contextOpen).FocusBind(&a.focusTarget, currentContextHelpKey).
-			OnClick(func() { a.current.contextOpen = !a.current.contextOpen })
+			HandleInput(ignoreRepeatedActivation).OnClick(func() { a.current.contextOpen = !a.current.contextOpen })
 	})
 	if topicAvailable {
 		ui.Text(c, a.topicStatus()).FillWidth().MinWidth(0).FontSize(t.Rem(.86)).Bold().Role(ui.RoleStatus)
 	}
-	if a.selected == nil && a.topicRequest != nil {
+	if a.topicRequest != nil && (a.selected == nil || a.topicLoading) {
 		a.currentTopicView(c)
 	}
 	if a.current.contextOpen {

@@ -1086,6 +1086,7 @@ file targets, pass
 `--activity-current-project "$PWD"` when launching the bundle from the project
 root. The specified root must match the recorded working directory exactly.
 The helper input excludes absolute paths, commands, output and conversation.
+Cancel pending generation from either the timeline or an open record.
 Refresh or dismissal clears the label and cancels pending generation.
 The [saved-event retention limits](../../docs/SECURITY.md#current-codex-saved-event-trial)
 bound the in-memory records and temporary refresh handoff. During refresh, the
@@ -1142,6 +1143,7 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 確認できます。ファイルの相対パスも使う場合は、プロジェクトのルートから
 `--activity-current-project "$PWD"` を付けて起動します。指定したルートは記録された作業ディレクトリと
 完全に一致する必要があります。絶対パス・コマンド・出力・会話はモデルに渡しません。
+生成中は、タイムラインと個別の記録のどちらからでも中止できます。
 再取得を始めるか画面を閉じると、生成中の要求を取り消し、作業名を消去します。
 
 記録は端末内のメモリだけに保持し、[保存記録の保持上限](../../docs/SECURITY.md#current-codex-saved-event-trial)を適用します。

@@ -23,6 +23,9 @@ func (r *topicRecords) add(kind, target string) {
 	label := target
 	if label == "" {
 		label = kind
+	} else if label == kind {
+		// Distinguish a verified relative file from an operation-only label.
+		label = "./" + target
 	}
 	r.events = append(r.events, topic.Event{Kind: kind, Label: label})
 }

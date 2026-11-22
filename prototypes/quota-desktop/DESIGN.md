@@ -1033,9 +1033,10 @@ receives bounded descriptors under the
 Use explicit file targets from recognized tool requests. Missing targets leave
 the category available. If every descriptor contains only its operation
 category, explain that the work subject is unknown without starting a model
-request. Place the generated label under the working-location
-heading and retain its AI attribution in record details. Keep observed records
-and outcomes separate.
+request. Prefix a verified file whose name matches its operation category with
+`./` in the descriptor so it remains distinguishable. Place the generated label
+under the working-location heading and retain its AI attribution in record
+details. Keep observed records and outcomes separate.
 When a saved-record read succeeds with no eligible operation requests, show a
 short explanation in the action's place. If refresh removes the focused action,
 move focus to the record information control.

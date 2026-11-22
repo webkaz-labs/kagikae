@@ -126,10 +126,10 @@ func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 	if a.topicResult != nil || len(a.current.topicInput.Events) != 0 || len(a.projections[0].Rows) != 3 {
 		t.Fatal("refresh did not clear topic data while preserving previous records")
 	}
-	readInputs <- "README.md"
+	readInputs <- "./read"
 	apply()
 	a.requestTopic()
-	expectInput("README.md")
+	expectInput("./read")
 	oldTopic := a.topicPending
 	a.RefreshCurrent()
 	apply() // cancellation callback must not publish

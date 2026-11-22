@@ -67,9 +67,16 @@ func TestCurrentTopicTargetsAreExplicitAndSafe(t *testing.T) {
 func TestCurrentTopicUsesRecentRequestsAndFixedLabels(t *testing.T) {
 	var raw strings.Builder
 	for index := range 16 {
+		arguments := fmt.Sprintf(`{"path":"path-%d.go"}`, index)
+		switch index {
+		case 14:
+			arguments = "{}"
+		case 15:
+			arguments = `{"path":"read"}`
+		}
 		payload, err := json.Marshal(map[string]any{
 			"type": "function_call", "name": "read_file", "call_id": "SENTINEL_CALL",
-			"arguments": fmt.Sprintf(`{"path":"path-%d.go"}`, index),
+			"arguments": arguments,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -93,8 +100,8 @@ func TestCurrentTopicUsesRecentRequestsAndFixedLabels(t *testing.T) {
 		{ID: "action-7", Kind: "read", Label: "path-11.go"},
 		{ID: "action-8", Kind: "read", Label: "path-12.go"},
 		{ID: "action-9", Kind: "read", Label: "path-13.go"},
-		{ID: "action-10", Kind: "read", Label: "path-14.go"},
-		{ID: "action-11", Kind: "read", Label: "path-15.go"},
+		{ID: "action-10", Kind: "read", Label: "read"},
+		{ID: "action-11", Kind: "read", Label: "./read"},
 		{ID: "action-12", Kind: "command", Label: "command"},
 	}
 	if reason != "" || !slices.Equal(input.Events, want) {

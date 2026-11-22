@@ -258,11 +258,6 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 	if a.collectionState == "starting" {
 		return ""
 	}
-	for _, row := range rows {
-		if row.QuotaState == "pending" {
-			return ""
-		}
-	}
 	if !a.live {
 		return "forecastDemoEmpty"
 	}

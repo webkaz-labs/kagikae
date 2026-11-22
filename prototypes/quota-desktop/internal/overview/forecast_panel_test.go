@@ -490,6 +490,17 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 			setup:    responseWithForecast("insufficient_history"),
 		},
 		{
+			name: "collection stops before the first complete snapshot",
+			want: "forecastNeedsCollection",
+			setup: func(_ *testing.T, a *App) {
+				a.applyQuota(quotaSnapshot{
+					Phase: "baseline", ObservedAt: testNow,
+					Accounts: []quotaAccount{{Tool: "claude", Name: "main", State: "pending"}},
+				})
+				a.collectionState = "stopped"
+			},
+		},
+		{
 			name: "pending startup keeps status only",
 			want: "",
 			setup: func(t *testing.T, a *App) {

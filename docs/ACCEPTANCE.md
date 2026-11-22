@@ -317,6 +317,18 @@ confirmed the target shared selection and credential and the unchanged saved
 credential copies. With network denied, a new Codex 0.171.0 process reported the
 target's masked synthetic key. Physical keys and real authentication remain open.
 
+On 2026-11-22, a signed inactive normal-window fixture delivered synthetic
+AppKit key events directly to its MyGo surface and captured frames after
+input and publication. Tab and Return reached the account action and opened
+the real CLI preview. Space changed the restart choice, cleared the first
+plan and sent no command. A second preview used the restart policy. Return
+opened and closed Plan details, Tab reached Apply, and Escape restored the
+source action. The fixture reopened the review, applied only the no-restart
+plan, and kept Back focused. Independent file readback confirmed the target
+shared selection and credential and preserved saved account data. With
+network access denied, a new Codex reported the target's masked synthetic key.
+No physical input or VoiceOver session was used.
+
 #### Shared Codex refresh across a switch (2026-11-22)
 
 The `4c79ba3` CLI switched between fictional ChatGPT accounts with

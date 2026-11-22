@@ -126,10 +126,14 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		return report, nil, err
 	}
 	initial := c.lastTick.IsZero()
-	clockReversed := !c.lastTick.IsZero() && now.Before(c.lastTick)
-	if clockReversed {
+	clockReversed := false
+	reverseClock := func() {
+		clockReversed = true
 		clear(c.series)
 		clear(c.canSeed)
+	}
+	if !initial && now.Before(c.lastTick) {
+		reverseClock()
 	}
 	c.lastTick = start
 	c.scheduleFrom = start
@@ -231,14 +235,17 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
 		probeStart := c.app.Now()
 		probeAt := probeStart.UTC()
+		if !clockReversed && probeAt.Before(now) {
+			reverseClock()
+			series = nil
+		}
 		var view usageView
 		if cached && entry.Origin == constants.UsageOriginRemote {
 			view = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, probeAt), Delivery: constants.UsageDeliveryCacheReplay}
 		}
 		blocked := ""
 		switch {
-		case clockReversed || probeAt.Before(now):
-			c.discardQuotaContinuity(key)
+		case clockReversed:
 			blocked = constants.ForecastClockReversed
 		case !writable:
 			blocked = constants.QuotaUnavailable
@@ -274,6 +281,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			}
 			scope = quotaProbeScope(req, acc.Tool)
 			if !resolvedAt.IsZero() && resolvedAt.UTC().Before(probeAt) {
+				reverseClock()
 				row.State = constants.ForecastClockReversed
 				scope = quotaRequestScope{}
 			}
@@ -317,8 +325,8 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			}
 			completed := c.app.Now().UTC()
 			if completed.Before(probeAt) {
-				c.discardQuotaContinuity(key)
-				delete(c.series, key)
+				reverseClock()
+				clear(series.windows)
 				row.State = constants.ForecastClockReversed
 				break
 			}
@@ -382,6 +390,15 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		saveUsageCache(c.app.Paths.UsageCacheFile(), cache)
 	}
 	report.ObservedAt = c.app.Now().UTC()
+	if clockReversed {
+		clear(c.retained)
+		for i := range report.Accounts {
+			for j := range report.Accounts[i].Forecasts {
+				f := &report.Accounts[i].Forecasts[j]
+				f.State, f.SecondsToLimit = constants.ForecastClockReversed, nil
+			}
+		}
+	}
 	for key, prior := range c.retained {
 		prior.snapshotAt = report.ObservedAt
 		c.retained[key] = prior

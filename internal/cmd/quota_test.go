@@ -473,6 +473,57 @@ func TestQuotaWatchClockRollbackDiscardsHistorySeed(t *testing.T) {
 	}
 }
 
+func TestQuotaWatchRequestClockRollbackBreaksOtherAccounts(t *testing.T) {
+	app := testApp(t, nil)
+	start := app.Now().UTC()
+	capture := start.Add(-time.Hour)
+	clock := capture
+	app.Now = func() time.Time { return clock }
+	const tool = constants.ToolClaude
+	quotaTestAccount(t, app, tool, "alt", "-alt")
+	quotaTestAccount(t, app, tool, "main", "-main")
+	quotaTestAccount(t, app, tool, "side", "-side")
+	reset := start.Add(5 * time.Hour)
+	var history []quotaHistorySample
+	for _, name := range []string{"alt", "side"} {
+		for i := 1; i <= 2; i++ {
+			history = append(history, quotaHistorySample{
+				Tool: tool, Account: name, AccountGeneration: accountGeneration(capture),
+				Sample: usagelimit.Sample{
+					At: start.Add(time.Duration(i-3) * usageReadingTTL),
+					Window: usagelimit.Window{
+						ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: float64(i * 10), ResetsAt: reset,
+					},
+				},
+			})
+		}
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Header.Get("Authorization") == "Bearer "+quotaTokenCanary+"-main" {
+			// The response arrives before this request began, but after the tick began.
+			clock = start.Add(time.Minute)
+		}
+		body := quotaResponse(tool, 30, reset, false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollectorWithHistory(app, history)
+	clock = start
+	report, _, err := collector.tickWithUsage(t.Context(), true, func(quotaSnapshot) error {
+		clock = start.Add(2 * time.Minute)
+		return nil
+	})
+	if err != nil || len(report.Accounts) != 3 ||
+		report.Accounts[1].State != constants.ForecastClockReversed ||
+		report.Accounts[2].State != constants.ForecastClockReversed {
+		t.Fatalf("clock reversal should also break continuity for later accounts: %+v err=%v", report, err)
+	}
+	earlier := report.Accounts[0]
+	if earlier.State != constants.QuotaSampled || len(earlier.Forecasts) != 1 ||
+		earlier.Forecasts[0].State != constants.ForecastClockReversed || earlier.Forecasts[0].SecondsToLimit != nil {
+		t.Fatalf("response acquired before the rollback must not publish a forecast: %+v", earlier)
+	}
+}
+
 func TestQuotaWatchSchedulesFromActualRequests(t *testing.T) {
 	const responseDelay = 75 * time.Millisecond
 	for _, tc := range []struct {

@@ -30,7 +30,7 @@ var messages = map[string][2]string{
 	"cancelSettings":          {"Cancel", "キャンセル"},
 
 	"collectionCodexLiveFile":          {"Use current Codex login (trial)", "現在の Codex 認証を使う（試行）"},
-	"collectionCodexLiveFileHelp":      {"For this launch. After the saved token expires, scheduled collection can use the selected isolated Codex login if the user and workspace match.", "今回の起動中のみ有効です。保存済みトークンの期限切れ後、選択中の Codex 独立環境のユーザーとワークスペースが一致すれば定期取得に使います。"},
+	"collectionCodexLiveFileHelp":      {"For this launch. After the saved token expires, scheduled collection can use the selected isolated Codex login if its user and workspace match the saved login.", "今回の起動中のみ有効です。保存済みトークンの期限切れ後、選択中の Codex 独立環境のユーザーとワークスペースが保存済みの認証と一致すれば定期取得に使います。"},
 	"collectionCodexLiveFileStopFirst": {"Stop collection to change this option.", "変更するには計測を停止してください。"},
 
 	"managementAppSettings":     {"App settings", "アプリ設定"},

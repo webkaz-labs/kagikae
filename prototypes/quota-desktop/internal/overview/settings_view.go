@@ -80,21 +80,20 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	if *helpOpen {
 		ui.Text(c, a.text(helpText)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
-	enabled := a.collectionEnabled && a.collectionState != "demo"
+	enabled := a.collectionActive()
 	action := "collectionStart"
 	if enabled {
 		action = "collectionStop"
 	}
 	if supported, selected := a.Collector.codexLiveFileChoice(); supported {
-		changeDisabled := busy || a.collectionEnabled
 		hint := a.text("collectionCodexLiveFileHelp")
-		if changeDisabled {
+		if enabled {
 			hint += " " + a.text("collectionCodexLiveFileStopFirst")
 		}
 		ui.Checkbox(c.Key("settings-codex-live-file"), &selected, a.text("collectionCodexLiveFile")).
-			Disabled(changeDisabled).Description(hint).Tooltip(hint).
+			Disabled(busy || enabled).Description(hint).Tooltip(hint).
 			FocusBind(&a.managementFocusTarget, "settings-codex-live-file").OnChange(func() {
-			if !a.closed && !a.collectionEnabled && !a.collectionBusy && !a.mutationRunning() {
+			if !a.closed && !a.collectionActive() && !a.collectionBusy && !a.mutationRunning() {
 				a.Collector.selectCodexLiveFile(selected)
 			}
 		})
@@ -115,4 +114,8 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	if ui.AlertDialog(c, &a.confirmClearHistory, a.text("confirmHistoryTitle"), a.text("confirmHistoryBody"), a.text("deleteHistory"), a.text("cancelSettings")) == 0 {
 		a.ClearCollection()
 	}
+}
+
+func (a *App) collectionActive() bool {
+	return a.collectionEnabled && a.collectionState != "demo"
 }

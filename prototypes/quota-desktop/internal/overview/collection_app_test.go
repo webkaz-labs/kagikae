@@ -60,8 +60,8 @@ func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 			t.Fatal(err)
 		}
 		persisted, err := prefs.Load()
-		if len(started) != 0 || err != nil || persisted {
-			t.Fatal("the choice alone started or persisted collection", err)
+		if len(started) != 0 || err != nil || persisted != !trial {
+			t.Fatal("the choice alone started collection or changed its preference", err)
 		}
 		if err := tt.Click(a.text("collectionStart")); err != nil {
 			t.Fatal(err)
@@ -78,8 +78,17 @@ func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 		if node, ok := tt.AccessByRole(ui.RoleCheckBox, label); !ok || !node.Disabled || node.Checked != trial {
 			t.Fatal("source remained editable during collection or lost its state", node)
 		}
-		if err := tt.Click(a.text("collectionStop")); err != nil {
-			t.Fatal(err)
+		if trial {
+			if err := tt.Click(a.text("useDemo")); err != nil {
+				t.Fatal(err)
+			}
+			for a.loading {
+				receiveUpdate(t, queue)()
+			}
+		} else {
+			if err := tt.Click(a.text("collectionStop")); err != nil {
+				t.Fatal(err)
+			}
 		}
 		waitForSettings()
 	}

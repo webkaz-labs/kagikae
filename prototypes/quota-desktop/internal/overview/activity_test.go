@@ -732,8 +732,36 @@ func TestActivityManualTopicLifetimeReuseAndRetry(t *testing.T) {
 	if a.topicResult != nil || a.topicLoading {
 		t.Fatal("old session result survived scenario change")
 	}
+	a.requestTopic()
+	replacedInput := getCall()
+	a.ConfigureTopic(func(_ context.Context, input topic.Input) topic.Result {
+		calls <- input
+		return topic.Result{Availability: topic.AvailabilityAvailable, Topic: "Selected model label"}
+	})
+	blockedDuringDrain := a.topicDisabled()
+	results <- topic.Result{Availability: topic.AvailabilityAvailable, Topic: "Outgoing model label"}
+	apply()
+	if !blockedDuringDrain {
+		t.Fatal("provider replacement allowed a request before the outgoing helper drained")
+	}
+	if a.topicStatus() != "" {
+		t.Fatal("outgoing result survived provider replacement")
+	}
+	select {
+	case <-calls:
+		t.Fatal("selecting a provider started automatic generation")
+	default:
+	}
+	a.requestTopic()
+	if selectedInput := getCall(); !slices.Equal(replacedInput.Events, selectedInput.Events) {
+		t.Fatal("provider replacement changed the selected session's input")
+	}
+	apply()
+	if got := a.topicStatus(); got != "AI task label: Selected model label" {
+		t.Fatalf("the manual action did not use the selected provider: %q", got)
+	}
 	encoded, _ := json.Marshal(a.projections)
-	if strings.Contains(string(encoded), "All work completed") {
+	if strings.Contains(string(encoded), "All work completed") || strings.Contains(string(encoded), "Selected model label") {
 		t.Fatal("AI result entered activity projection")
 	}
 }

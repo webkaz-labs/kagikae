@@ -40,9 +40,10 @@ type ParentPilotProof struct {
 
 // ReadSelectedParentPilot projects the existing recent parent display. A
 // complete proof within the approved parent limit may authorize one child.
-func ReadSelectedParentPilot(ctx context.Context, selection FileSelection, observedAt time.Time) (activity.Batch, ParentPilotProof, error) {
+// publishRecent receives the stamp-checked display before a long proof.
+func ReadSelectedParentPilot(ctx context.Context, selection FileSelection, observedAt time.Time, publishRecent func(activity.Batch) bool) (activity.Batch, ParentPilotProof, error) {
 	var children *DirectChildSelection
-	request := parentProofRequest{ctx: ctx, limits: approvedParentProofLimits()}
+	request := parentProofRequest{ctx: ctx, limits: approvedParentProofLimits(), publishRecent: publishRecent}
 	batch, err := readSelectedFile(selection, observedAt, true, &children, &request)
 	return batch, ParentPilotProof{Children: children, SizeLimited: request.sizeLimited}, err
 }

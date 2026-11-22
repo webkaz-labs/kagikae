@@ -88,6 +88,9 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 				pilotClick(t, view, "Claude parent session")
 				pilotClick(t, view, "Open saved activity")
 				publish()
+				if tc.prefix != "" && !tc.aboveCap {
+					publish() // The long read also publishes its recent rows.
+				}
 				linked, ok := view.AccessByRole(ui.RoleDisclosure, disclosure)
 				limit, limited := view.AccessByRole(ui.RoleStatus, "Subagent links unverified")
 				if limited != tc.aboveCap || limited && limit.Description != "The parent record exceeds the read limit for verifying links." {

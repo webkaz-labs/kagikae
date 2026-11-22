@@ -915,7 +915,7 @@ subagent disclosure shows that the one read was used.
 Mark the Herdr status as an older observation after one minute in both the
 parent entry and its saved activity. This update only redraws the status.
 Closing the application waits for canceled parent and child reads to exit.
-The reads signal completion before publishing to the UI.
+The reads signal completion before queueing their final results for the UI.
 Back returns to the parent and restores focus in the child
 section. When the child is unavailable, keep the parent
 reachable. Give a specific explanation when the parent transcript's metadata

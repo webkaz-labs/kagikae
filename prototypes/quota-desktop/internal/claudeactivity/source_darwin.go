@@ -68,7 +68,16 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 			return unavailable, nil
 		}
 		if proof != nil && children != nil && !proofSizeExceeded {
-			inspected, err = inspectLongParent(file, before.Size, selection, unavailable, *proof)
+			request := *proof
+			if publish := request.publishRecent; publish != nil {
+				request.publishRecent = func(recent activity.Batch) bool {
+					if request.ctx.Err() != nil || checkTranscriptStamp(file, path, before, ownedfile.Open) != transcriptMatch {
+						return false
+					}
+					return publish(recent)
+				}
+			}
+			inspected, err = inspectLongParent(file, before.Size, selection, unavailable, request)
 			batch = inspected.batch
 		} else {
 			batch, err = ProjectRecent(file, before.Size, selection.SessionID, selection.LaunchCWD, observedAt)

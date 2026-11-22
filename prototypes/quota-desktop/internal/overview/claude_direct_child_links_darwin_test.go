@@ -38,7 +38,7 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 				times[i] = at
 			}
 			selected := make(chan int, 1)
-			a.claudeParentBinding.read = func(context.Context, bool) claudeParentData {
+			a.claudeParentBinding.read = func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData {
 				return claudeParentData{
 					rows: []claudeParentRecord{{operation: activity.Command, at: at, result: "claudeParentError"}},
 					children: &claudeChildLinks{times: times, read: func(_ context.Context, index int) claudeChildData {

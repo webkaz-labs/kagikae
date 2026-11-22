@@ -45,7 +45,7 @@ func TestReadSelectedParentPilotReadsOnlySelectedChild(t *testing.T) {
 		`"status":"async_launched"`, `"status":"async_launched","backgroundTaskId":null,"assistantAutoBackgrounded":null`)
 	writeTranscriptFixture(t, path, transcriptRecord(sessionMain, cwdMain)+
 		firstLaunch+parentLaunchFixture("toolu_fixture_sibling", secondActor))
-	batch, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt)
+	batch, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt, nil)
 	children := proof.Children
 	if err != nil || batch.Availability != activity.Partial || len(children.LaunchTimes()) != 2 {
 		t.Fatal("expected parent projection and two eligible launches before either child file exists", err)
@@ -73,7 +73,7 @@ func TestReadSelectedParentPilotKeepsRecentRowsWithoutGrant(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			selection, path := transcriptFixture(t)
 			writeTranscriptFixture(t, path, tc.input)
-			batch, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt)
+			batch, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt, nil)
 			children := proof.Children
 			if err != nil || batch.Availability != activity.Partial || children != nil {
 				t.Fatal("parent rows were lost or an unverified child was selectable", err)
@@ -126,7 +126,7 @@ func TestDirectChildSelectionRejectsUnsafeRead(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			selection, parent := transcriptFixture(t)
 			writeTranscriptFixture(t, parent, parentLaunchFixture("toolu_fixture_parent", childFixtureID))
-			_, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt)
+			_, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt, nil)
 			children := proof.Children
 			if err != nil || len(children.LaunchTimes()) != 1 {
 				t.Fatal("wanted one verified parent link", err)
@@ -160,7 +160,7 @@ func TestDirectChildSelectionRechecksParentDuringRead(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			selection, parent := transcriptFixture(t)
 			writeTranscriptFixture(t, parent, parentLaunchFixture("toolu_fixture_parent", childFixtureID))
-			_, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt)
+			_, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt, nil)
 			if err != nil || len(proof.Children.LaunchTimes()) != 1 {
 				t.Fatal("could not establish the original delegation", err)
 			}
@@ -218,7 +218,7 @@ func TestReadSelectedParentPilotWithholdsContradictoryClaim(t *testing.T) {
 			competing := parentLaunchFixture("toolu_fixture_other", childFixtureID)
 			competing = strings.ReplaceAll(competing, `"status":"async_launched"`, tc.status)
 			writeTranscriptFixture(t, parent, usable+competing)
-			batch, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt)
+			batch, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt, nil)
 			children := proof.Children
 			if err != nil {
 				t.Fatal(err)

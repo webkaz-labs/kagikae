@@ -18,7 +18,7 @@ func TestClaudeParentObservationAgesWhileSavedActivityIsOpen(t *testing.T) {
 	a, at := newClaudeParentPilotTestApp(t)
 	now := at.Add(59 * time.Second)
 	a.Now = func() time.Time { return now }
-	a.claudeParentBinding.read = func(context.Context, bool) claudeParentData {
+	a.claudeParentBinding.read = func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData {
 		return claudeParentData{rows: []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}}
 	}
 	published := make(chan func(), 1)
@@ -68,7 +68,7 @@ func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
 	} {
 		t.Run(end.name, func(t *testing.T) {
 			a, at := newClaudeParentPilotTestApp(t)
-			a.claudeParentBinding.read = func(context.Context, bool) claudeParentData {
+			a.claudeParentBinding.read = func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData {
 				return claudeParentData{rows: []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}}
 			}
 			published := make(chan func(), 1)
@@ -95,6 +95,74 @@ func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
 	}
 }
 
+func TestClaudeParentRowsPrecedeLongProof(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		hide bool
+	}{
+		{name: "links follow visible rows"},
+		{name: "hide discards delayed links", hide: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, at := newClaudeParentPilotTestApp(t)
+			release := make(chan struct{})
+			finish := sync.OnceFunc(func() { close(release) })
+			t.Cleanup(finish)
+			published := make(chan func(), 2)
+			a.Publish = func(fn func()) { published <- fn }
+			a.claudeParentBinding.read = func(_ context.Context, _ bool, publishRecent func([]claudeParentRecord) bool) claudeParentData {
+				rows := []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}
+				publishRecent(rows)
+				<-release
+				return claudeParentData{rows: rows, children: &claudeChildLinks{times: []time.Time{at}}}
+			}
+			view := ui.NewTester(a.ManagementView, 450, 650)
+			click := func(name string) {
+				t.Helper()
+				if err := view.Click(name); err != nil {
+					t.Fatal(err)
+				}
+			}
+			deliver := func() {
+				t.Helper()
+				select {
+				case fn := <-published:
+					fn()
+					view.Frame()
+				case <-time.After(3 * time.Second):
+					t.Fatal("stage did not publish")
+				}
+			}
+			const record = "Edit, Recorded 2026-11-21T02:01:00Z, Response recorded"
+			click("Claude parent session")
+			click("Open saved activity")
+			deliver()
+			owner := a.claudeParentRead
+			if _, ok := view.AccessByRole(ui.RoleGroup, record); !ok {
+				t.Fatal("parent row was unavailable while proof was held")
+			}
+			if _, ok := view.AccessByRole(ui.RoleDisclosure, "Subagents"); ok {
+				t.Fatal("subagent disclosure appeared before proof")
+			}
+			if tc.hide {
+				a.HideManagement()
+			}
+			finish()
+			deliver()
+			_, rowVisible := view.AccessByRole(ui.RoleGroup, record)
+			_, linksVisible := view.AccessByRole(ui.RoleDisclosure, "Subagents")
+			if tc.hide {
+				if a.claudeParentRead != nil || owner.rows != nil || owner.pendingRecent != nil ||
+					owner.children != nil || owner.pending.children != nil || rowVisible || linksVisible {
+					t.Fatal("dismissed view retained parent rows or delayed links")
+				}
+			} else if !rowVisible || !linksVisible {
+				t.Fatal("proof completion did not show links alongside the parent record")
+			}
+		})
+	}
+}
+
 func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 	a, at := newClaudeParentPilotTestApp(t)
 	started := make(chan struct{}, 2)
@@ -102,7 +170,7 @@ func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 	held := make(chan struct{})
 	release := sync.OnceFunc(func() { close(held) })
 	t.Cleanup(release)
-	a.claudeParentBinding.read = func(ctx context.Context, _ bool) claudeParentData {
+	a.claudeParentBinding.read = func(ctx context.Context, _ bool, _ func([]claudeParentRecord) bool) claudeParentData {
 		started <- struct{}{}
 		select {
 		case <-ctx.Done():
@@ -178,7 +246,7 @@ func TestClaudeParentPilotAppCloseDrainsBeforePublication(t *testing.T) {
 	finishPublish := sync.OnceFunc(func() { close(releasePublish) })
 	t.Cleanup(finishRead)
 	t.Cleanup(finishPublish)
-	a.claudeParentBinding.read = func(ctx context.Context, _ bool) claudeParentData {
+	a.claudeParentBinding.read = func(ctx context.Context, _ bool, _ func([]claudeParentRecord) bool) claudeParentData {
 		close(started)
 		<-ctx.Done()
 		close(canceled)
@@ -214,6 +282,40 @@ func TestClaudeParentPilotAppCloseDrainsBeforePublication(t *testing.T) {
 	waitSignal(t, closed, "app close before the blocked publisher")
 	finishPublish()
 	deliver()
+	if a.claudeParentRead != nil || a.claudeParentWorker != nil {
+		t.Fatal("app close retained parent activity or its worker")
+	}
+}
+
+func TestClaudeParentPilotAppCloseDoesNotWaitForRecentPublication(t *testing.T) {
+	a, at := newClaudeParentPilotTestApp(t)
+	published := make(chan func(), 2)
+	release := make(chan struct{})
+	finish := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(finish)
+	a.Publish = func(fn func()) {
+		published <- fn
+		<-release
+	}
+	a.claudeParentBinding.read = func(ctx context.Context, _ bool, publishRecent func([]claudeParentRecord) bool) claudeParentData {
+		publishRecent([]claudeParentRecord{{operation: activity.Edit, at: at}})
+		<-ctx.Done()
+		return claudeParentData{}
+	}
+	a.claudeParentRowOpen = true
+	a.openClaudeParent(a.claudeParentBinding)
+	early := receiveUpdate(t, published)
+	closed := make(chan struct{})
+	go func() {
+		a.Close()
+		close(closed)
+	}()
+	defer func() {
+		finish()
+		waitSignal(t, closed, "closing app after releasing the publisher")
+	}()
+	waitSignal(t, closed, "app close before the blocked recent publisher")
+	early()
 	if a.claudeParentRead != nil || a.claudeParentWorker != nil {
 		t.Fatal("app close retained parent activity or its worker")
 	}

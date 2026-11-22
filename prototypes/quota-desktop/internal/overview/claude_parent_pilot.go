@@ -21,7 +21,7 @@ const (
 
 type claudeParentBinding struct {
 	row  claudeSessionDisplayRow
-	read func(context.Context, bool) claudeParentData
+	read func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData
 }
 
 type claudeParentData struct {
@@ -51,6 +51,7 @@ type claudeParentRead struct {
 	cancel            context.CancelFunc
 	done              chan struct{}
 	pending           claudeParentData
+	pendingRecent     []claudeParentRecord
 	loading           bool
 	rows              []claudeParentRecord
 	scroll            ui.ScrollState
@@ -108,13 +109,33 @@ func (a *App) openClaudeParent(binding *claudeParentBinding) {
 				run.childSection = run.children != nil
 				run.childProofLimited = run.pending.childProofLimited
 				run.pending = claudeParentData{}
+				run.pendingRecent = nil
 				cancel()
 			})
 		}()
 		if ctx.Err() != nil {
 			return
 		}
-		data := read(ctx, allowChild)
+		data := read(ctx, allowChild, func(rows []claudeParentRecord) bool {
+			run.mu.Lock()
+			active := ctx.Err() == nil
+			if active {
+				run.pendingRecent = rows
+			}
+			run.mu.Unlock()
+			if active {
+				// Close drains the reader on the UI thread, so the reader must
+				// continue even while Publish waits for that thread.
+				go publish(func() {
+					run.mu.Lock()
+					defer run.mu.Unlock()
+					if ctx.Err() == nil && a.claudeParentRead == run {
+						run.rows, run.pendingRecent, run.loading = run.pendingRecent, nil, false
+					}
+				})
+			}
+			return active
+		})
 		run.mu.Lock()
 		defer run.mu.Unlock()
 		if ctx.Err() == nil {
@@ -132,6 +153,7 @@ func (a *App) DismissClaudeParent() bool {
 	run.mu.Lock()
 	run.cancel()
 	run.pending, run.rows, run.children = claudeParentData{}, nil, nil
+	run.pendingRecent = nil
 	run.childProofLimited = false
 	run.mu.Unlock()
 	a.claudeParentRead = nil

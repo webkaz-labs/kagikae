@@ -29,9 +29,10 @@ type proofLimits struct {
 }
 
 type parentProofRequest struct {
-	ctx         context.Context
-	limits      proofLimits
-	sizeLimited bool
+	ctx           context.Context
+	limits        proofLimits
+	publishRecent func(activity.Batch) bool
+	sizeLimited   bool
 }
 
 // inspectLongParent reuses the existing display suffix and proof checks the
@@ -49,6 +50,9 @@ func inspectLongParent(input io.ReaderAt, size int64, selection FileSelection, b
 	parent := inspectedTranscript{batch: batch}
 	if len(batch.Events) == 0 {
 		return parent, nil
+	}
+	if request.publishRecent != nil && !request.publishRecent(batch) {
+		return parent, errRead
 	}
 
 	ctx, cancel := context.WithTimeout(request.ctx, request.limits.window)

@@ -201,9 +201,20 @@ func TestInspectLongParentReadsDisjointRanges(t *testing.T) {
 			}
 			limits := approvedParentProofLimits()
 			limits.window = fixtureProofDeadline
-			got, err := inspectLongParent(reads, size, selection, base, parentProofRequest{ctx: ctx, limits: limits})
+			published := 0
+			request := parentProofRequest{ctx: ctx, limits: limits, publishRecent: func(batch activity.Batch) bool {
+				published++
+				if reads.calls != 1 || !reflect.DeepEqual(batch, want) {
+					t.Fatal("recent projection did not precede prefix proof")
+				}
+				return true
+			}}
+			got, err := inspectLongParent(reads, size, selection, base, request)
 			if err != nil || !reflect.DeepEqual(got.batch, want) || (got.calls != nil) != tc.wantFull {
 				t.Fatal("proof changed parent rows or granted incomplete evidence", err)
+			}
+			if published != 1 {
+				t.Fatalf("recent publications = %d, want one", published)
 			}
 			if tc.wantFull && reads.next != size-MaxBytes || tc.cancel && (reads.next == 0 || reads.next >= size-MaxBytes) ||
 				tc.entry == "" && reads.calls != 1 {

@@ -49,29 +49,36 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection claude
 	a.managementFocusTarget = claudeParentRowKey
 	if selection == obs.FileSelection {
 		at := obs.ObservedAt
-		binding.read = func(ctx context.Context, allowChild bool) claudeParentData {
-			return readClaudeParent(ctx, selection, at, allowChild)
+		binding.read = func(ctx context.Context, allowChild bool, publishRecent func([]claudeParentRecord) bool) claudeParentData {
+			return readClaudeParent(ctx, selection, at, allowChild, publishRecent)
 		}
 	}
 	return true
 }
 
-func readClaudeParent(ctx context.Context, selection claudeactivity.FileSelection, at time.Time, allowChild bool) claudeParentData {
+func readClaudeParent(ctx context.Context, selection claudeactivity.FileSelection, at time.Time, allowChild bool, publishRecent func([]claudeParentRecord) bool) claudeParentData {
 	var batch activity.Batch
 	var proof claudeactivity.ParentPilotProof
 	var err error
+	var rows []claudeParentRecord
 	if allowChild {
-		batch, proof, err = claudeactivity.ReadSelectedParentPilot(ctx, selection, at)
+		batch, proof, err = claudeactivity.ReadSelectedParentPilot(ctx, selection, at, func(recent activity.Batch) bool {
+			if !validClaudeParentBatch(recent, selection.SessionID) {
+				return false
+			}
+			rows = reduceClaudeSavedRecords(recent)
+			return publishRecent(rows)
+		})
 	} else {
 		batch, err = claudeactivity.ReadSelectedFileWithRecent(selection, at)
 	}
-	if err != nil || batch.Session.Parent != nil || batch.Session.Tool != "claude" ||
-		batch.Session.Ref != (activity.SessionRef{Source: "claude_saved", Kind: "session", ID: selection.SessionID}) ||
-		(batch.Availability != activity.Partial && batch.Availability != activity.Available) ||
-		len(batch.Events) > activity.MaxEvents {
+	if err != nil || !validClaudeParentBatch(batch, selection.SessionID) {
 		return claudeParentData{}
 	}
-	result := claudeParentData{rows: reduceClaudeSavedRecords(batch), childProofLimited: proof.SizeLimited}
+	if rows == nil {
+		rows = reduceClaudeSavedRecords(batch)
+	}
+	result := claudeParentData{rows: rows, childProofLimited: proof.SizeLimited}
 	if links := proof.Children; links != nil {
 		result.children = &claudeChildLinks{times: links.LaunchTimes(), read: func(ctx context.Context, index int) claudeChildData {
 			child, err := links.Read(ctx, index)
@@ -83,6 +90,13 @@ func readClaudeParent(ctx context.Context, selection claudeactivity.FileSelectio
 		}}
 	}
 	return result
+}
+
+func validClaudeParentBatch(batch activity.Batch, sessionID string) bool {
+	return batch.Session.Parent == nil && batch.Session.Tool == "claude" &&
+		batch.Session.Ref == (activity.SessionRef{Source: "claude_saved", Kind: "session", ID: sessionID}) &&
+		(batch.Availability == activity.Partial || batch.Availability == activity.Available) &&
+		len(batch.Events) <= activity.MaxEvents
 }
 
 func reduceClaudeSavedRecords(batch activity.Batch) []claudeParentRecord {

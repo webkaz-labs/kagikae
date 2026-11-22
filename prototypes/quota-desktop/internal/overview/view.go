@@ -412,8 +412,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 		if estimate := a.numericForecast(row, window, now); estimate != "" {
 			details = append(details, windowName(window)+" "+estimate)
 			hasForecast = true
-		} else if warmup := a.forecastWarmupLabel(row, window, now, old); warmup != "" {
-			details = append(details, windowName(window)+" "+warmup)
+		} else if state := a.compactForecastState(row, window, now, old); state != "" {
+			details = append(details, windowName(window)+" "+a.compactForecastLabel(state))
 		}
 	}
 	if hasForecast {

@@ -281,7 +281,7 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 		hasCurrentWindow = hasCurrentWindow || len(windows) > 0
 		old := a.readingStale(row, now)
 		for _, window := range windows {
-			if a.forecastWarmupLabel(row, window, now, old) != "" {
+			if a.compactForecastState(row, window, now, old) == "insufficient_history" {
 				return "forecastOutlookWarmup"
 			}
 		}

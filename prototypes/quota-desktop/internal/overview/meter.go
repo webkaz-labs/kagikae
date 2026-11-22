@@ -226,8 +226,8 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 						if w.Used >= 100 && !old {
 							heading += " " + a.text("resetHeading")
 							size = t.Rem(.75)
-						} else if warmup := a.forecastWarmupLabel(row, w, now, old); warmup != "" {
-							heading += " " + warmup
+						} else if status := a.compactForecastLabel(a.compactForecastState(row, w, now, old)); status != "" {
+							heading += " " + status
 						}
 						label := ui.Text(c, heading).Grow(1).MinWidth(0).FontSize(size)
 						if w.Used < 100 {

@@ -295,13 +295,29 @@ func windowForecast(row Account, w Window) Forecast {
 	return Forecast{}
 }
 
-func (a *App) forecastWarmupLabel(row Account, w Window, now time.Time, old bool) string {
+func (a *App) compactForecastState(row Account, w Window, now time.Time, old bool) string {
 	if old || w.Used >= 100 || a.localQuotaOnly() || !a.currentQuotaResponse(row, now) {
 		return ""
 	}
 	f := windowForecast(row, w)
-	if f.State == "insufficient_history" && f.Basis == "client_response" && !w.ResetsAt.IsZero() && f.ResetsAt.Equal(w.ResetsAt) {
+	if f.Basis != "client_response" || !w.ResetsAt.After(now) || !f.ResetsAt.Equal(w.ResetsAt) {
+		return ""
+	}
+	switch f.State {
+	case "insufficient_history", "flat", "unstable":
+		return f.State
+	}
+	return ""
+}
+
+func (a *App) compactForecastLabel(state string) string {
+	switch state {
+	case "insufficient_history":
 		return a.text("forecastWarmupCompact")
+	case "flat":
+		return a.text("forecastFlatCompact")
+	case "unstable":
+		return a.text("forecastUnstableCompact")
 	}
 	return ""
 }

@@ -1060,7 +1060,7 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 	}
 }
 
-func TestForecastOverviewShowsLearningBesideEstimateAtCompactWidth(t *testing.T) {
+func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 	snapshot, err := decodeQuota(quotaFixture(t))
 	if err != nil {
 		t.Fatal(err)
@@ -1078,19 +1078,38 @@ func TestForecastOverviewShowsLearningBesideEstimateAtCompactWidth(t *testing.T)
 	row.Forecasts = append(row.Forecasts, Forecast{ID: "seven_day", Minutes: 10080, State: "insufficient_history", Basis: "client_response", ResetsAt: weekly})
 	const width = 360
 	view := ui.NewTester(a.View, width, 340)
-	short, shortOK := view.Find("上限目安 ~59m")
-	long, longOK := view.Find("7d 観測中")
-	account := accountDisclosure(t, view, "claude / main")
-	if !shortOK || !longOK || long.X <= short.X || long.X+long.W > width ||
-		long.Y < account.Bounds.Y || long.Y+long.H > account.Bounds.Y+account.Bounds.H || !view.HasText("45%") ||
-		!strings.Contains(account.Description, "7d 観測中") {
-		t.Fatalf("compact overview lost a meter or its status: short=%+v long=%+v", short, long)
+	for _, tc := range []struct{ state, compact string }{
+		{"insufficient_history", "7d 観測中"}, {"flat", "7d 横ばい"}, {"unstable", "7d 変動大"},
+	} {
+		row.Forecasts[1].State = tc.state
+		view.Frame()
+		short, shortOK := view.Find("上限目安 ~59m")
+		long, longOK := view.Find(tc.compact)
+		account := accountDisclosure(t, view, "claude / main")
+		if !shortOK || !longOK || long.X <= short.X || long.X+long.W > width ||
+			long.Y < account.Bounds.Y || long.Y+long.H > account.Bounds.Y+account.Bounds.H || !view.HasText("45%") ||
+			!strings.Contains(account.Description, tc.compact) {
+			t.Fatalf("%s: compact overview lost a meter or its status: short=%+v long=%+v", tc.state, short, long)
+		}
+		if err := view.Click(account.Name); err != nil {
+			t.Fatal(err)
+		}
+		if !view.HasText(a.text("forecast_" + tc.state)) {
+			t.Fatalf("%s: account detail lost its forecast explanation", tc.state)
+		}
+		view.Key(0, ui.KeyEscape)
 	}
+	row.Forecasts[1].State = "flat"
+	row.Forecasts[1].ResetsAt = weekly.Add(time.Minute)
+	view.Frame()
+	if view.HasText("7d 横ばい") {
+		t.Fatal("overview applied a status from a different quota period")
+	}
+	row.Forecasts[1].ResetsAt = weekly
 	a.collectionState = "stopped"
-	view = ui.NewTester(a.View, width, 340)
-	account = accountDisclosure(t, view, "claude / main")
-	if view.HasText("7d 観測中") || strings.Contains(account.Description, "観測中") || !view.HasText("計測を停止中") {
-		t.Fatal("stopped collection showed an active learning state")
+	view.Frame()
+	if view.HasText("7d 横ばい") || strings.Contains(accountDisclosure(t, view, "claude / main").Description, "横ばい") || !view.HasText("計測を停止中") {
+		t.Fatal("stopped collection showed a current forecast state")
 	}
 }
 

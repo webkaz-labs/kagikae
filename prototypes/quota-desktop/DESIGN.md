@@ -392,8 +392,9 @@ estimate arrival or estimate freshness deadline before the regular minute
 redraw. Reading expiry uses the original Codex record time when supplied and
 the observation time otherwise.
 This redraw uses the same carried evidence and does not request a new reading.
-The overview shows a compact learning label in a period with fresh observations
-and insufficient history. The period cards use one column at larger text sizes.
+The overview shows a compact period label for insufficient history, flat usage
+or unstable pace when the period has a fresh response with matching reset time.
+The period cards use one column at larger text sizes.
 Account details show the CLI's unavailable reason beside its period. The
 estimate-and-response disclosure explains the same-pace condition and shows the
 recorded client response time in local time. An explicit unknown-time notice

@@ -364,6 +364,9 @@ In a connected Codex account detail, the explicit signed-in Codex action runs
 `kae quota codex --json` once. Its help discloses possible login renewal by
 Codex. Show a matching account's returned windows and receipt time in a
 separate detail card. An account mismatch shows a status without quota values.
+Keep the last matching receipt visible during a retry, after explicit
+cancellation, and after a failed request. Wait for the canceled request to
+finish before enabling a new check.
 After the observed window resets or the reading becomes stale, retain its
 observed value with a stale label and the recorded reset time.
 Cancel and discard the detail read on close, hide, navigation or account

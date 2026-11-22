@@ -141,6 +141,7 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 	updates := make(chan func(), 1)
 	a.Publish = func(fn func()) { updates <- fn }
 	second := make(chan context.Context, 1)
+	finishMismatch := make(chan struct{})
 	calls := 0
 	a.ConfigureOfficialCodexQuota(func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
 		calls++
@@ -152,6 +153,11 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 		case 3:
 			return runner.ReadResult{}, errRead
 		case 4:
+			select {
+			case <-finishMismatch:
+			case <-ctx.Done():
+				return runner.ReadResult{}, ctx.Err()
+			}
 			account = "side"
 		}
 		report := fmt.Sprintf(`{"schema_version":1,"tool":"codex","account":%q,"received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87}]}`, account, testNow.Format(time.RFC3339))
@@ -159,6 +165,7 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 	}, func() bool { return true })
 	t.Cleanup(a.Close)
 	a.openDetail("codex/main")
+	a.focusTarget = officialQuotaActionKey
 	view := ui.NewTester(a.View, 360, 700)
 	click := func(label string) {
 		t.Helper()
@@ -169,16 +176,23 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 	resultVisible := func(want bool, status string) {
 		t.Helper()
 		view.Frame()
-		if visible := slices.Contains(view.Texts(), "5h · 87%"); visible != want || status != "" && !view.HasText(a.text(status)) {
+		receipt := a.text("officialQuotaResult") + " · " + a.localResetTime(testNow, true)
+		if visible := slices.Contains(view.Texts(), "5h · 87%"); visible != want || view.HasText(receipt) != want || status != "" && !view.HasText(a.text(status)) {
 			t.Fatalf("result visible=%t (want %t), status=%q, text=%q", visible, want, status, view.Texts())
 		}
 	}
 	click("officialQuotaAction")
 	receiveUpdate(t, updates)()
 	resultVisible(true, "")
-	click("officialQuotaAction")
+	if !view.Focused(a.text("officialQuotaAction")) {
+		t.Fatal("focus did not return to the quota action after completion")
+	}
+	view.Key(0, ui.KeyEnter)
 	resultVisible(true, "officialQuotaLoading")
-	click("officialQuotaCancel")
+	if !view.Focused(a.text("officialQuotaCancel")) {
+		t.Fatal("focus did not move to the cancellation action during the check")
+	}
+	view.Key(0, ui.KeyEnter)
 	receiveUpdate(t, updates)()
 	if (<-second).Err() != context.Canceled {
 		t.Fatal("cancel action did not cancel the provider invocation")
@@ -188,8 +202,19 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 	receiveUpdate(t, updates)()
 	resultVisible(true, "officialQuotaFailed")
 	click("officialQuotaAction")
+	cancel, ok := view.Access(a.text("officialQuotaCancel"))
+	if !ok {
+		t.Fatal("cancel control is unavailable during retry")
+	}
+	x, y := cancel.Bounds.X+cancel.Bounds.W/2, cancel.Bounds.Y+cancel.Bounds.H/2
+	view.Press(x, y)
+	close(finishMismatch)
 	receiveUpdate(t, updates)()
 	resultVisible(false, "officialQuotaMismatch")
+	view.Release(x, y)
+	if a.officialQuotaDone != nil {
+		t.Fatal("releasing a press on the former cancel control started another request")
+	}
 }
 
 func testLeavingOverviewCancelsOfficialQuota(t *testing.T, leave func(*App)) {

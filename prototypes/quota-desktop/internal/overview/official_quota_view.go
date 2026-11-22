@@ -10,6 +10,11 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
+const (
+	officialQuotaActionKey = "official-codex-quota"
+	officialQuotaCancelKey = "official-codex-quota-cancel"
+)
+
 type officialQuotaCheck struct {
 	cancel context.CancelFunc
 	status string
@@ -52,6 +57,9 @@ func (a *App) checkOfficialQuota(key string) {
 	}
 	done := make(chan struct{})
 	a.officialQuotaCheck, a.officialQuotaDone = check, done
+	if a.focusTarget == officialQuotaActionKey {
+		a.focusTarget = officialQuotaCancelKey
+	}
 	reader, run, now, publish := a.Reader, a.officialQuotaRun, a.Now, a.Publish
 	go func() {
 		result, err := readOfficialQuota(ctx, reader.binary, run, now)
@@ -61,11 +69,17 @@ func (a *App) checkOfficialQuota(key string) {
 			if a.officialQuotaDone == done {
 				a.officialQuotaDone = nil
 			}
-			if a.officialQuotaCheck != check || ctx.Err() != nil || !a.officialQuotaAvailable(key) || a.Reader != reader {
+			if a.officialQuotaCheck != check || !a.officialQuotaAvailable(key) || a.Reader != reader {
 				return
 			}
 			if !a.officialQuotaPresented() {
 				a.cancelOfficialQuotaCheck()
+				return
+			}
+			if a.focusTarget == officialQuotaCancelKey {
+				a.focusTarget = officialQuotaActionKey
+			}
+			if ctx.Err() != nil {
 				return
 			}
 			switch {
@@ -87,15 +101,16 @@ func (a *App) officialQuotaDetail(c *ui.Context, key string, now time.Time) {
 	}
 	t := c.Theme()
 	check := a.officialQuotaCheck
-	const focus = "official-codex-quota"
+	buttonKey := officialQuotaActionKey
 	label, help, icon := a.text("officialQuotaAction"), a.text("officialQuotaHelp"), "refresh"
 	checking := check != nil && check.status == "officialQuotaLoading"
 	if checking {
+		buttonKey = officialQuotaCancelKey
 		label, help, icon = a.text("officialQuotaCancel"), a.text("officialQuotaCancel"), "close"
 	}
 	ui.Row(c.Key("official-quota-action")).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-		actionButtonBase(c.Key(focus), icon, label, true).
-			FocusBind(&a.focusTarget, focus).Tooltip(help).
+		actionButtonBase(c.Key(buttonKey), icon, label, true).
+			FocusBind(&a.focusTarget, buttonKey).Tooltip(help).
 			Disabled(!checking && (a.officialQuotaDone != nil || a.mutationRunning() || a.collectionBusy)).
 			HandleInput(ignoreRepeatedActivation).
 			OnClick(func() {
@@ -103,6 +118,9 @@ func (a *App) officialQuotaDetail(c *ui.Context, key string, now time.Time) {
 					if a.officialQuotaCheck == check && check.status == "officialQuotaLoading" {
 						check.cancel()
 						check.status = "officialQuotaCanceled"
+						if a.focusTarget == officialQuotaCancelKey {
+							a.focusTarget = officialQuotaActionKey
+						}
 					}
 					return
 				}

@@ -216,7 +216,8 @@ with fictional OAuth state and mock quota responses. Keep those observations
 outside forecast history until their origin can be verified.
 The same section covers Claude's print-mode JSON stream. Its quota event
 follows a model response and identifies the session that emitted the
-account-level reading.
+account-level reading. The stream initialization can report an account label
+from the local cache, with the same attribution weakness as `claude auth status`.
 For already-running sessions, account attribution and the provider's
 observation time still need independent evidence.
 The shared-home switch trial reproduced a callback from a previous session

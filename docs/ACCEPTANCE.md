@@ -513,12 +513,22 @@ In a separate confined trial on November 22, Claude Code 2.1.323 ran
 With fictional subscription OAuth state, the model response produced a
 `rate_limit_event` whose `unifiedWindows` contained utilization, reset time and
 status for both the five-hour and weekly windows. The stream carried a session
-ID. The initialization and quota event supplied no account identifier or
+ID. The unsolicited `system` init and quota event supplied no account identifier or
 provider observation time. The same model response with fictional API-key
 authentication produced no quota event. A separate `/usage` invocation
 returned session cost and token totals, with no model requests or quota event.
 The confinement preflight permitted the mock endpoint and denied a second
 local port and access to an outside file canary.
+
+The same installed CLI answered the stream control `initialize` while using
+fictional OAuth state, before any model request. Its `account` response reported
+the email from the local identity cache when the credential came from the
+isolated file store. Swapping only the cache changed the email with an
+identical credential. Removing the cache left the email absent. When the same
+credential was passed through `CLAUDE_CODE_OAUTH_TOKEN`, the control response
+reported the token source and omitted the email across those cache variations.
+The SDK exposes this initialization field through
+[`initializationResult()`](https://code.claude.com/docs/en/agent-sdk/typescript#sdkcontrolinitializeresponse).
 
 A disposable Native replay on `190a35b` connected the ordinary local-only
 collector to that CLI. It opened a Japanese overview with the first Claude

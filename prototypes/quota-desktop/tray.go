@@ -114,15 +114,15 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, tr("Tray unavailable; opening a preview window", "トレイを利用できないため通常のウィンドウを開きます"))
+		if runtime.GOOS == "darwin" {
+			mygo.App.SetActivationPolicy(mygo.ActivationPolicyRegular)
+		}
 		openWindow()
 		return s
 	}
 	if waitingIcon, err := overview.MarkPNG(true); err == nil {
 		waitingTooltip := tr("Codex approval or input wait observed", "Codex の承認待ちまたは入力待ちを観測")
 		setWaitIcon = s.trayWaitIndicator(icon, waitingIcon, tooltip, waitingTooltip)
-	}
-	if runtime.GOOS == "darwin" {
-		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	}
 	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.OnQuit(func() { s.tray.Destroy() })

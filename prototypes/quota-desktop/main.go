@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode"
 
@@ -197,6 +198,9 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		}
 	}
 	defer a.Close()
+	if runtime.GOOS == "darwin" && !*normal {
+		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
+	}
 	mygo.App.WhenReady(func() {
 		s := startDesktop(a, *normal, *activityProject, tr)
 		s.configureCallerActivity(a, callerActivity, *activityProject)

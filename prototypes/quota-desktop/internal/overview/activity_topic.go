@@ -194,9 +194,25 @@ func (a *ActivityPreview) topicStatus() string {
 		return a.topicSubjectUnknown()
 	}
 	if a.topicResult.Availability == topic.AvailabilityUnavailable {
+		if a.current != nil {
+			switch a.topicResult.Reason {
+			case topic.ReasonModelUnavailable:
+				return a.text("On-device model unavailable", "端末内のモデルを利用できません")
+			case topic.ReasonHelperUnavailable:
+				return a.currentHelperUnavailable()
+			case topic.ReasonUnsupportedOS:
+				return a.text("This OS does not support AI task labels", "この OS は AI 作業名の生成に未対応です")
+			case topic.ReasonUnsupportedLocale:
+				return a.text("Language unsupported by the on-device model", "端末内のモデルはこの言語に未対応です")
+			}
+		}
 		return a.text("AI task label unavailable", "AI 作業名を利用できません")
 	}
 	return a.text("Cannot generate an AI task label", "AI 作業名を生成できません")
+}
+
+func (a *ActivityPreview) currentHelperUnavailable() string {
+	return a.text("AI task label helper unavailable in this app", "このアプリでは AI 作業名の生成ヘルパーを利用できません")
 }
 
 func (a *ActivityPreview) topicSubjectUnknown() string {

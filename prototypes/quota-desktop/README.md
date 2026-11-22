@@ -1055,9 +1055,11 @@ identifiers, saved-event file paths, commands, output and conversation text.
 The latest complete records within a bounded tail are considered. Truncation
 and unsupported records remain explicit limits.
 
-Choose **Generate AI task label** in the open records window to use the signed
-bundle's Apple on-device helper. The helper receives recent supported operation
-types. To include validated relative file targets, pass
+Choose **Generate AI task label** below the working location in the open records
+window to use the signed bundle's Apple on-device helper. If the helper is
+unavailable, **About these records** explains why the action is missing. The
+helper receives recent supported operation types. To include validated relative
+file targets, pass
 `--activity-current-project "$PWD"` when launching the bundle from the project
 root. The specified root must match the recorded working directory exactly.
 The helper input excludes absolute paths, commands, output and conversation.
@@ -1112,8 +1114,9 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 詳細には生のツール名・識別子・記録ファイルの場所・コマンド・出力・会話を含めません。
 容量を制限した末尾から完全な記録を選び、欠落や未対応の記録を表示します。
 
-署名付きアプリで記録画面を開き、「AI 作業名を生成」を選ぶと、Mac 内蔵モデルが直近の対応する
-操作の種類から作業名を生成します。ファイルの相対パスも使う場合は、プロジェクトのルートから
+署名付きアプリで記録画面を開き、作業場所の下にある「AI 作業名を生成」を選ぶと、Mac 内蔵モデルが
+直近の対応する操作の種類から作業名を生成します。同梱ヘルパーを利用できない場合は「この記録について」で
+確認できます。ファイルの相対パスも使う場合は、プロジェクトのルートから
 `--activity-current-project "$PWD"` を付けて起動します。指定したルートは記録された作業ディレクトリと
 完全に一致する必要があります。絶対パス・コマンド・出力・会話はモデルに渡しません。
 再取得を始めるか画面を閉じると、生成中の要求を取り消し、作業名を消去します。

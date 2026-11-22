@@ -84,8 +84,10 @@ func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 	apply()
 	assertNoCalls()
 	tt.Frame()
-	if !tt.HasText("Theme not obtained") {
-		t.Fatal("initial uncertainty missing")
+	heading, hasHeading := tt.AccessByRole(ui.RoleHeading, "Working location: side-project")
+	action, hasAction := tt.AccessByRole(ui.RoleButton, "Generate AI task label")
+	if !hasHeading || !hasAction || action.Bounds.Y < heading.Bounds.Y+heading.Bounds.H {
+		t.Fatal("generation action should follow the working location")
 	}
 	if err := tt.Click("Generate AI task label"); err != nil {
 		t.Fatal(err)
@@ -96,7 +98,7 @@ func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 	replies <- topic.Result{Availability: topic.AvailabilityUnavailable, Reason: topic.ReasonModelUnavailable}
 	apply()
 	tt.Frame()
-	if !tt.HasText("AI task label unavailable") {
+	if !tt.HasText("On-device model unavailable") {
 		t.Fatal("unavailable label missing")
 	}
 	a.requestTopic()
@@ -182,8 +184,12 @@ func TestUnconfiguredCurrentTopicDoesNotRetainDescriptors(t *testing.T) {
 	if len(a.current.topicInput.Events) != 0 {
 		t.Fatal("the unconfigured route retained topic data")
 	}
-	if tt := ui.NewTester(a.View, 360, 500); tt.HasText("AI 作業名を生成") {
+	tt := ui.NewTester(a.View, 360, 500)
+	if tt.HasText("AI 作業名を生成") {
 		t.Fatal("unconfigured route exposed topic action")
+	}
+	if err := tt.Click("この記録について"); err != nil || !tt.HasText("このアプリでは AI 作業名の生成ヘルパーを利用できません") {
+		t.Fatal("record information should explain why the action is unavailable", err)
 	}
 }
 

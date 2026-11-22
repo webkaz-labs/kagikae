@@ -46,6 +46,10 @@ func (a *ActivityPreview) hasCurrentTopic() bool {
 func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, heading string) {
 	t := c.Theme()
 	topicAvailable := a.hasCurrentTopic()
+	var helperReason string
+	if a.topicRequest == nil && !a.current.loading && len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
+		helperReason = a.currentHelperUnavailable()
+	}
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		if locationLabel == "" {
 			ui.Text(c, heading).Grow(1).MinWidth(0).FontSize(t.Rem(.73)).Role(ui.RoleStatus)
@@ -54,19 +58,25 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 				providerMark(c, "codex", 19)
 			})
 			ui.Text(c, heading).Grow(1).MinWidth(0).SingleLine().Label(locationLabel).Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
-			if !topicAvailable {
-				ui.Text(c, a.text("Theme not obtained", "テーマ未取得")).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+			if !topicAvailable && (a.topicRequest == nil || a.selected != nil) {
+				ui.Text(c, a.text("Theme not obtained", "テーマ未取得")).Tooltip(helperReason).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 			}
 		}
 		actionButton(c.Key(currentContextHelpKey), "info", a.text("About these records", "この記録について"), false).
-			Shrink(0).Role(ui.RoleDisclosure).Expanded(a.current.contextOpen).FocusBind(&a.focusTarget, currentContextHelpKey).
+			Shrink(0).Role(ui.RoleDisclosure).Description(helperReason).Expanded(a.current.contextOpen).FocusBind(&a.focusTarget, currentContextHelpKey).
 			OnClick(func() { a.current.contextOpen = !a.current.contextOpen })
 	})
 	if topicAvailable {
 		ui.Text(c, a.topicStatus()).FillWidth().MinWidth(0).FontSize(t.Rem(.86)).Bold().Role(ui.RoleStatus)
 	}
+	if a.selected == nil && a.topicRequest != nil {
+		a.currentTopicView(c)
+	}
 	if a.current.contextOpen {
 		ui.Column(c.Key("current-context-detail")).FillWidth().Gap(4).Padding(3, 6).Children(func() {
+			if helperReason != "" {
+				ui.Text(c, helperReason).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			}
 			context := a.text("Project and theme not obtained", "PJ・テーマ未取得")
 			if topicAvailable {
 				context = a.text("Project unverified", "PJ 未確認")

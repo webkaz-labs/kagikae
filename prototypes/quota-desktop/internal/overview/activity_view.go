@@ -110,9 +110,6 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					source += a.text(" · Selected account link unverified", "・選択アカウントとの対応は未確認")
 				}
 				ui.Text(c, source).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
-				if a.topicRequest != nil && a.selected == nil {
-					a.currentTopicView(c)
-				}
 				if a.selected != nil || len(a.projections) == 0 {
 					a.currentContextView(c, "", a.currentStatus())
 				} else if a.current.loading || a.projections[0].Availability == activity.Unavailable {

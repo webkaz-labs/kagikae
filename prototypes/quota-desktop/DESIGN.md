@@ -1096,7 +1096,10 @@ category, explain that the work subject is unknown without starting a model
 request. Prefix a verified file whose name matches its operation category with
 `./` in the descriptor so it remains distinguishable. Place the generated label
 under the working-location heading and retain its AI attribution in record
-details. Keep observed records and outcomes separate.
+details. Place the generation control with the working location in the records
+overview. Explain a missing helper in the record information disclosure and
+show model or language availability beside a requested generation. Keep
+observed records and outcomes separate.
 When a saved-record read succeeds with no eligible operation requests, show a
 short explanation in the action's place. If refresh removes the focused action,
 move focus to the record information control.

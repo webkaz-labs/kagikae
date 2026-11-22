@@ -600,6 +600,13 @@ whole-second boundary. An offline comparison using a maximum one-second range
 across the whole sequence retained all four points. Usage was flat throughout
 that comparison. The Codex weekly window stayed at its limit.
 
+On `1a670418` the live watch completed three scheduled samples in a single
+run. Each contained new responses for one Claude and one Codex registration.
+The Claude weekly forecast progressed from insufficient history to flat usage.
+Its five-hour reset remained unknown, and the Codex window stayed at its limit.
+The watch exited normally. This run did not exercise numeric forecast accuracy
+or establish that an expired Codex capture was replaced by a current login.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

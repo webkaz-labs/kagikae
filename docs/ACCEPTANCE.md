@@ -1881,6 +1881,15 @@ is per user under canonical `/tmp`, independent of `HOME`, `CODEX_HOME` and
 directory. A metadata check found no declared socket in the operator's real
 home at that time. Direct managed-daemon acceptance remains open.
 
+On 2026-11-22, the CLI from `066932c` read a loaded synthetic thread directly
+from Codex 0.171.0's Unix listener in a disposable home. The confined listener
+could bind the socket derived from that home's alias. `kae sessions codex --json`
+returned `available` with the expected thread ID and working directory and
+reported `actual_auth: unknown`. The fixture denied IP traffic. The server
+exited cleanly and removed its socket and alias. In a separate startup attempt,
+the managed daemon failed before publishing a socket because macOS denied its
+`ps` process-identity probe. Managed restart and real-session checks remain open.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

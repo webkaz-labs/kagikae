@@ -62,7 +62,7 @@ func TestClaudeStatuslineBindingOpensOnlyExactProject(t *testing.T) {
 		{"bound override", good, true},
 		{"same UUID in a different project", strings.Replace(good, launch.ProjectComponent, "other-project", 1), false},
 		{"different configuration root", strings.Replace(good, paths[launch.ProjectComponent], filepath.Join(root, "different", "projects", launch.ProjectComponent, launch.SessionID+".jsonl"), 1), false},
-		{"other UUID", strings.ReplaceAll(good, launch.SessionID, pilotSiblingID), false},
+		{"other UUID", strings.Replace(good, `"session_id":"`+launch.SessionID+`"`, `"session_id":"`+pilotSiblingID+`"`, 1), false},
 		{"other launch directory", strings.Replace(good, launch.LaunchCWD, "/fixture/other-app", 1), false},
 		{"noncanonical path", strings.Replace(good, "/projects/", "/projects/../projects/", 1), false},
 	} {
@@ -81,7 +81,7 @@ func TestClaudeStatuslineBindingOpensOnlyExactProject(t *testing.T) {
 			}
 			const open = "Open saved activity"
 			if !tc.bound {
-				if view.HasText(open) || !view.HasText("No verified saved-record location was supplied") || len(published) != 0 {
+				if view.HasText(open) || !view.HasText("Saved-record location does not match the launching session") || len(published) != 0 {
 					t.Fatal("unbound status line exposed saved activity")
 				}
 				return

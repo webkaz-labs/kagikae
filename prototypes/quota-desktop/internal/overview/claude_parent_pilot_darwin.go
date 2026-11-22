@@ -12,9 +12,10 @@ import (
 // ClaudeParentObservation is one caller-supplied Herdr observation with a launch scope.
 type ClaudeParentObservation struct {
 	claudeactivity.FileSelection
-	Source     string    `json:"source"`
-	Status     string    `json:"status"`
-	ObservedAt time.Time `json:"observed_at"`
+	Source          string    `json:"source"`
+	Status          string    `json:"status"`
+	ObservedAt      time.Time `json:"observed_at"`
+	BindingMismatch bool      `json:"-"`
 }
 
 // NewClaudeParentPilot presents one supplied observation in the management Tool view.
@@ -59,10 +60,10 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection *claud
 	a.claudeParentBinding = binding
 	a.managementFocusTarget = claudeParentRowKey
 	switch {
+	case obs.BindingMismatch || selection != nil && *selection != obs.FileSelection:
+		binding.unavailableReason = "claudeParentBindingMismatch"
 	case selection == nil:
 		binding.unavailableReason = "claudeParentBindingMissing"
-	case *selection != obs.FileSelection:
-		binding.unavailableReason = "claudeParentBindingMismatch"
 	default:
 		at := obs.ObservedAt
 		binding.read = func(ctx context.Context, allowChild bool, publishRecent func([]claudeParentRecord) bool) claudeParentData {

@@ -36,6 +36,10 @@ func (s FileSelection) ValidLaunch() bool {
 		validTranscriptDirectory(s.LaunchCWD)
 }
 
+func (s FileSelection) TranscriptPath() string {
+	return filepath.Join(s.ConfigRoot, "projects", s.ProjectComponent, s.SessionID+".jsonl")
+}
+
 // ReadSelectedFile projects one bounded, complete Darwin transcript from the
 // supplied selection. Missing, unsafe or changed files leave history unavailable.
 func ReadSelectedFile(selection FileSelection, observedAt time.Time) (activity.Batch, error) {
@@ -58,7 +62,7 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 	if !selection.Valid() {
 		return unavailable, errSelection
 	}
-	path := filepath.Join(selection.ConfigRoot, "projects", selection.ProjectComponent, selection.SessionID+".jsonl")
+	path := selection.TranscriptPath()
 	file, before, ok := ownedfile.Open(path, false)
 	if !ok {
 		return unavailable, nil

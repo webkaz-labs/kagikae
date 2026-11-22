@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"path/filepath"
 	"slices"
 	"unicode/utf8"
 
@@ -56,6 +55,7 @@ func readClaudeParentPilot(input io.Reader, install func(overview.ClaudeParentOb
 		return json.Unmarshal(bindingRaw, &binding) == nil && install(observation, &binding)
 	}
 	binding, valid := claudeStatuslineBinding(bindingRaw, observation.FileSelection)
+	observation.BindingMismatch = valid && binding == nil
 	return valid && install(observation, binding)
 }
 
@@ -72,8 +72,7 @@ func claudeStatuslineBinding(raw []byte, launch claudeactivity.FileSelection) (*
 		json.Unmarshal(workspace["project_dir"], &project) != nil || project == "" {
 		return nil, false
 	}
-	expected := filepath.Join(launch.ConfigRoot, "projects", launch.ProjectComponent, launch.SessionID+".jsonl")
-	if session != launch.SessionID || project != launch.LaunchCWD || transcript != expected {
+	if session != launch.SessionID || project != launch.LaunchCWD || transcript != launch.TranscriptPath() {
 		return nil, true
 	}
 	return &launch, true

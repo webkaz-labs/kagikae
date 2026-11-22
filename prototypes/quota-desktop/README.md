@@ -1201,15 +1201,15 @@ The app shows the supplied observation time. It reads the exact saved activity
 only after the user opens it and clears the activity on leaving that view.
 
 The descriptor contains `observation` and `binding`. For saved activity,
-provide an independently verified launch binding for the selected observation.
-Use the same complete lowercase Claude UUID, canonical absolute launch
-directory and configuration root, and exact component below `projects/`
-in both objects.
+provide independently verified launch evidence for the selected observation.
+In the original binding format, use the same complete lowercase Claude UUID,
+canonical absolute launch directory and configuration root, and exact
+component below `projects/` in both objects.
 
 | Object | Fields |
 |---|---|
 | `observation` | `source` (`herdr`), `status` (`busy`, `waiting` or `idle`), `observed_at` (RFC 3339), `session_id`, `launch_cwd`, `config_root`, `project_component` |
-| `binding` | `session_id`, `launch_cwd`, `config_root`, `project_component` |
+| `binding` (original format) | `session_id`, `launch_cwd`, `config_root`, `project_component` |
 
 As an alternative, `binding` can carry a reduced Claude status-line object
 containing only `session_id`, `workspace.project_dir` and `transcript_path`.
@@ -1242,6 +1242,7 @@ Herdr 観測1件を管理画面で開きます。メニューバー版では、�
 `observation` の `config_root` と `project_component` を省きます。行を展開すると、照合済みの保存先が
 指定されていないことを表示します。指定した情報が一致しない場合は、その旨と稼働状態を表示します。
 
+従来の形式では、`observation` と `binding` に同じ起動情報を指定します。
 `binding` には、Claudeのステータスラインから `session_id`、
 `workspace.project_dir`、`transcript_path` だけを抜き出した JSON も使えます。
 `observation` には独立して確認した起動情報を渡してください。ID・起動時の作業

@@ -1484,13 +1484,14 @@ probe reconstruction with fictional credentials, including the installed
 client's reply handling. Packaging the confinement mechanism and testing it
 with an authorized registration remain open.
 
-A stricter profile also denied Mach lookups, process forks, reads from
-other temporary directories and writes outside the fixture. The installed
-app-server exited during SQLite initialization without reaching the relay.
+A stricter profile also denied Mach lookups, process forks and reads from
+other temporary directories. It denied writes outside the fixture except to
+`/dev/null`. The installed app-server exited during SQLite initialization
+without reaching the relay.
 Removing the Mach and fork restrictions individually did not restore startup.
 A standalone SQLite control could create a WAL database in its allowed
-fixture directory under the stricter policy. The startup dependency that
-triggered the restriction remains unresolved.
+fixture directory under the stricter policy. The cause of the initialization
+failure remains unknown.
 
 An isolated authorization fixture exercised the loopback callback and the
 post-exchange identity decision. The callback bound the issued client ID,

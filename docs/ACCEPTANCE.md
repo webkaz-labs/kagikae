@@ -633,6 +633,11 @@ the automation tree exposed the notice and reread action. Its focus field
 did not identify the reread action. The window remained inactive and non-key
 and closed normally. VoiceOver cursor movement and speech remain open.
 
+The follow-up fixture with the `e79a453` application code exposed the Japanese
+refusal notice in the reread button's accessibility description. The automation
+tree did not mark reread focused after the semantic press. The inactive window
+closed normally.
+
 ### Native executable size and resident memory (2026-11-18)
 
 An isolated same-source build comparison used `9beb3d4`, Go 1.27.4 and MyGo

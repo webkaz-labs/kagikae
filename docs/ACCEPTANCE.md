@@ -2999,6 +2999,11 @@ tab by exact TTY within its verified window, selected it, and confirmed the
 front window ID and selected TTY. Both fixture PIDs matched the respective
 TTYs by device number, and cleanup of the fixture windows succeeded.
 
+An isolated macOS PTY check of the native process guard accepted the
+same-owner foreground process and its exact device. It rejected another TTY,
+the original process after the foreground group moved to a different process
+on the same TTY, and the original PID after exit. No terminal window was used.
+
 Separately, Claude Code 2.1.312 ran in an isolated interactive PTY with
 loopback model replies. The exact UUID in `claude agents --json` returned the
 spawned Claude PID when idle and busy. The macOS process lookup matched the

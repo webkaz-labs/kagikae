@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -117,7 +118,13 @@ func TestLeavingOverviewCancelsOfficialQuota(t *testing.T) {
 		name  string
 		leave func(*App)
 	}{
-		{"hide", (*App).HideOverview},
+		{"hide", func(a *App) {
+			a.focusTarget = officialQuotaCancelKey
+			a.HideOverview()
+			if a.focusTarget != officialQuotaActionKey {
+				t.Error("hidden detail did not restore the quota action focus target")
+			}
+		}},
 		{"settings", (*App).requestAppSettings},
 		{"sessions", (*App).requestSessions},
 		{"current activity", (*App).requestActivity},
@@ -141,6 +148,8 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 	updates := make(chan func(), 1)
 	a.Publish = func(fn func()) { updates <- fn }
 	second := make(chan context.Context, 1)
+	drain := make(chan struct{})
+	releaseCancel := sync.OnceFunc(func() { close(drain) })
 	finishMismatch := make(chan struct{})
 	calls := 0
 	a.ConfigureOfficialCodexQuota(func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
@@ -150,6 +159,7 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 		case 2:
 			second <- ctx
 			<-ctx.Done()
+			<-drain
 		case 3:
 			return runner.ReadResult{}, errRead
 		case 4:
@@ -164,6 +174,7 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 		return runner.ReadResult{Stdout: []byte(report)}, nil
 	}, func() bool { return true })
 	t.Cleanup(a.Close)
+	t.Cleanup(releaseCancel)
 	a.openDetail("codex/main")
 	a.focusTarget = officialQuotaActionKey
 	view := ui.NewTester(a.View, 360, 700)
@@ -193,11 +204,16 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 		t.Fatal("focus did not move to the cancellation action during the check")
 	}
 	view.Key(0, ui.KeyEnter)
+	view.Key(0, ui.KeyTab)
+	releaseCancel()
 	receiveUpdate(t, updates)()
 	if (<-second).Err() != context.Canceled {
 		t.Fatal("cancel action did not cancel the provider invocation")
 	}
 	resultVisible(true, "officialQuotaCanceled")
+	if view.Focused(a.text("officialQuotaAction")) {
+		t.Fatal("completion moved focus back after the user tabbed away during cancellation")
+	}
 	click("officialQuotaAction")
 	receiveUpdate(t, updates)()
 	resultVisible(true, "officialQuotaFailed")

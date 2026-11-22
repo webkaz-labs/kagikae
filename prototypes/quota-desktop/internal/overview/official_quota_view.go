@@ -37,6 +37,13 @@ func (a *App) cancelOfficialQuotaCheck() {
 	if check := a.officialQuotaCheck; check != nil {
 		check.cancel()
 		a.officialQuotaCheck = nil
+		a.restoreOfficialQuotaFocus()
+	}
+}
+
+func (a *App) restoreOfficialQuotaFocus() {
+	if a.focusTarget == officialQuotaCancelKey {
+		a.focusTarget = officialQuotaActionKey
 	}
 }
 
@@ -76,9 +83,7 @@ func (a *App) checkOfficialQuota(key string) {
 				a.cancelOfficialQuotaCheck()
 				return
 			}
-			if a.focusTarget == officialQuotaCancelKey {
-				a.focusTarget = officialQuotaActionKey
-			}
+			a.restoreOfficialQuotaFocus()
 			if ctx.Err() != nil {
 				return
 			}
@@ -103,7 +108,7 @@ func (a *App) officialQuotaDetail(c *ui.Context, key string, now time.Time) {
 	check := a.officialQuotaCheck
 	buttonKey := officialQuotaActionKey
 	label, help, icon := a.text("officialQuotaAction"), a.text("officialQuotaHelp"), "refresh"
-	checking := check != nil && check.status == "officialQuotaLoading"
+	checking := check != nil && a.officialQuotaDone != nil
 	if checking {
 		buttonKey = officialQuotaCancelKey
 		label, help, icon = a.text("officialQuotaCancel"), a.text("officialQuotaCancel"), "close"
@@ -118,9 +123,6 @@ func (a *App) officialQuotaDetail(c *ui.Context, key string, now time.Time) {
 					if a.officialQuotaCheck == check && check.status == "officialQuotaLoading" {
 						check.cancel()
 						check.status = "officialQuotaCanceled"
-						if a.focusTarget == officialQuotaCancelKey {
-							a.focusTarget = officialQuotaActionKey
-						}
 					}
 					return
 				}

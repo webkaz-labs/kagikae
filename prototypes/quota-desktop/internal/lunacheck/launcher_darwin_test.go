@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 const relaySandboxFixture = `(version 1)
@@ -66,7 +65,9 @@ func TestInstalledConfinedLunaRelay(t *testing.T) {
 		{"incomplete", http.StatusOK, "data: {\"type\":\"response.created\",\"response\":{\"id\":\"fixture\"}}\n\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 27*time.Second)
+			// The fixture deadline must fire before Verify's own timeout so a
+			// stalled turn cannot be mistaken for an expected protocol failure.
+			ctx, cancel := context.WithTimeout(t.Context(), timeout/2)
 			defer cancel()
 			root, err := newProbeWorkspace()
 			if err != nil {
@@ -126,9 +127,10 @@ func TestInstalledConfinedLunaRelay(t *testing.T) {
 				))}, nil
 			})}
 			err = runProbeCommand(ctx, cmd, catalog, []string{scope})
-			if (tc.verified && err != nil) || (!tc.verified && !errors.Is(err, ErrUnverified)) ||
+			if ctx.Err() != nil || (tc.verified && err != nil) || (!tc.verified && !errors.Is(err, ErrUnverified)) ||
 				cmd.ProcessState == nil || upstream.Load() != 1 || redirected.Load() != 0 {
-				t.Fatalf("verified=%t want=%t reaped=%t receiver=%d redirected=%d", err == nil, tc.verified, cmd.ProcessState != nil, upstream.Load(), redirected.Load())
+				t.Fatalf("verified=%t want=%t reaped=%t receiver=%d redirected=%d context=%v",
+					err == nil, tc.verified, cmd.ProcessState != nil, upstream.Load(), redirected.Load(), ctx.Err())
 			}
 		})
 	}

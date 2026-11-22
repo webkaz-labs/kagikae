@@ -107,6 +107,8 @@ exclusively and reports registration conflicts. The tray remains usable if
 registration fails.
 App settings shows the registration or key assignment status when `--shortcut`
 is supplied.
+If the panel has a current Codex approval or input wait count, the shortcut can
+focus the count. Press Enter or Space to open the existing observations.
 
 ## Existing Codex sessions
 
@@ -558,6 +560,8 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 通常ウィンドウで開きます。言語と表示設定は保存しません。自動計測の選択は別に保存します。
 ログイン時の自動起動登録は行いません。
 `--shortcut` を指定したときは、アプリ設定でショートカットの登録・割り当て結果を確認できます。
+Codex の新しい承認・入力待ちの件数が利用できる場合は、ショートカットで件数に
+フォーカスし、Enter または Space で観測済みのセッションを開けます。
 
 Codex の管理画面では、取得元を選んで専用の手動取得操作で既存セッションを参照できます。
 起動時の取得元は管理サーバーで、選択だけでは取得しません。

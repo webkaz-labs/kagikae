@@ -332,9 +332,14 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 		t.Fatal("return lost the originating row, overview scroll, account or source")
 	}
 	a.sessionFilter = "missing"
-	if err := panel.Click(label); err != nil {
-		t.Fatal(err)
+	if !a.FocusSessionWaitSummary() {
+		t.Fatal("shortcut could not target a fresh waiting count")
 	}
+	panel.Frame()
+	if !panel.Focused(label) || opens != 1 || reads != 1 || a.selected != account || a.managementScope() != scope {
+		t.Fatal("shortcut changed selection, read sessions, or failed to focus the count")
+	}
+	panel.Key(0, ui.KeyEnter)
 	management.Frame()
 	if opens != 2 || reads != 1 || a.managementScope() != scope {
 		t.Fatal("count triggered a read, changed observation scope or missed the session section")
@@ -363,6 +368,36 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	management.Frame()
 	if node, ok := management.Access(shortTime); !ok || node.Description != exactTime || panel.HasText(label) || !panel.Focused(a.text("sessionsAction")) || !management.HasText(a.text("sessionsStale")) || management.HasText(a.text("sessionFlag:waiting_on_approval")) {
 		t.Fatal("expiry hid the observation time or presented a historical wait as current")
+	}
+}
+
+func TestShortcutLeavesFocusAloneWithoutAnActionableWait(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		set  func(*App)
+	}{
+		{"no observation", func(a *App) { a.sessions = nil }},
+		{"no wait", func(a *App) { a.sessions.Sessions[0].ActiveFlags = nil }},
+		{"expired", func(a *App) { a.sessions.ObservedAt = a.Now().Add(-sessionWaitFreshness) }},
+		{"refreshing", func(a *App) { a.sessionLoading = true }},
+		{"applying", func(a *App) { a.switchApplying = true }},
+		{"collection drain", func(a *App) { a.collectionBusy = true }},
+		{"quick switch review", func(a *App) { a.quickSwitchOpen = true }},
+		{"no management window", func(a *App) { a.Manage = nil }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := testApp()
+			a.live, a.ManagementTool = true, "codex"
+			a.Manage = func() { t.Error("shortcut opened management") }
+			a.focusTarget = "sessions-open"
+			a.sessions = &sessionReport{ObservedAt: a.Now(), Sessions: []sessionRow{
+				{ThreadID: "thread-main", Status: "active", ActiveFlags: []string{"waiting_on_approval"}},
+			}}
+			test.set(a)
+			if a.FocusSessionWaitSummary() || a.focusTarget != "sessions-open" {
+				t.Fatal("shortcut took focus from the current control")
+			}
+		})
 	}
 }
 

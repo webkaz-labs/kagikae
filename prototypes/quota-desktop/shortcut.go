@@ -53,8 +53,12 @@ func (s *desktopShell) bindShortcut(a *overview.App, accelerator string, tr func
 		if s.quitting {
 			return
 		}
+		focusWait := a.FocusSessionWaitSummary()
 		s.show(a)
 		s.window.Focus()
+		if focusWait {
+			s.window.Invalidate()
+		}
 	})
 	if err != nil {
 		a.ShortcutStatus, a.ShortcutAssignedKeys = overview.ShortcutFailed, ""

@@ -874,8 +874,10 @@ destination to the front. See the
 
 ### Native workflow entry points
 
-- A configurable global shortcut opens the existing compact panel. Give
-  keyboard users a direct path to the sessions that need input or approval.
+- A configurable global shortcut opens the existing compact panel. If the
+  fresh Codex wait count is actionable, focus it so Enter or Space opens the
+  existing observations. Other views, including a switch review, keep their
+  ordinary shortcut behavior.
   Keep the selected account and project stable as focus moves among apps.
   App settings reports the registration or desktop assignment for a shortcut
   requested at launch.

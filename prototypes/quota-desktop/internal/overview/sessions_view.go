@@ -43,6 +43,15 @@ func (a *App) canOpenSessionWaitRow() bool {
 	return a.Manage != nil && a.managementIsCLI() && a.managementTool() == "codex" && !a.mutationRunning() && !a.collectionBusy
 }
 
+// FocusSessionWaitSummary targets the existing count on a shortcut-driven open.
+func (a *App) FocusSessionWaitSummary() bool {
+	if a.quickSwitchOpen || a.sessionLoading || !a.canOpenSessionWaitRow() || a.freshSessionWaitCount(a.Now()) == 0 {
+		return false
+	}
+	a.focusTarget = sessionWaitSummaryKey
+	return true
+}
+
 func (a *App) openSessionWaitRow(threadID string, report *sessionReport, generation uint64) {
 	if generation != a.sessionGeneration || report != a.sessions || !a.canOpenSessionWaitRow() || !a.sessionWaitRowVisible(threadID) {
 		return
@@ -58,6 +67,9 @@ func (a *App) openSessionWaitRow(threadID string, report *sessionReport, generat
 func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 	count, rows := a.visibleSessionWaitRows(now)
 	if count == 0 || a.Manage == nil {
+		if a.focusTarget == sessionWaitSummaryKey && a.Manage != nil && a.managementEnabled() {
+			a.focusTarget = "sessions-open"
+		}
 		return
 	}
 	t := c.Theme()

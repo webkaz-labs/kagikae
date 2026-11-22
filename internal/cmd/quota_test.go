@@ -82,6 +82,9 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 				if tool == constants.ToolCodex && req.Header.Get("ChatGPT-Account-Id") != quotaIdentityCanary {
 					t.Fatal("missing Codex account header")
 				}
+				if hits == 4 {
+					clock = clock.Add(2 * time.Second)
+				}
 				body := quotaResponse(tool, float64(hits*10), start.Add(5*time.Hour), false)
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
@@ -147,17 +150,18 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 			if err != nil || len(newSamples) != 1 || hits != 4 || resumed.Accounts[0].State != constants.QuotaSampled || resumed.Accounts[0].Forecasts[0].State != constants.ForecastNumeric {
 				t.Fatalf("restart did not reuse the recent matching chain: %+v samples=%d hits=%d err=%v", resumed, len(newSamples), hits, err)
 			}
-			clock = start.Add(31 * time.Minute)
 			reset := resumed.Accounts[0].Forecasts[0].ResetsAt
 			for _, tc := range []struct {
 				name    string
+				at      time.Duration
 				percent float64
 				reset   time.Time
 				want    string
 			}{
-				{"same reading", 40, reset, constants.ForecastNumeric},
-				{"different percentage", 70, reset, constants.ForecastInsufficientHistory},
-				{"different reset", 40, reset.Add(time.Hour), constants.ForecastInsufficientHistory},
+				{"clock before last response and different percentage", 30*time.Minute + time.Second, 70, reset, constants.ForecastClockReversed},
+				{"same reading", 31 * time.Minute, 40, reset, constants.ForecastNumeric},
+				{"different percentage", 31 * time.Minute, 70, reset, constants.ForecastInsufficientHistory},
+				{"different reset", 31 * time.Minute, 40, reset.Add(time.Hour), constants.ForecastInsufficientHistory},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					path := app.Paths.UsageCacheFile()
@@ -169,6 +173,7 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 					entry.Windows[0].UsedPercent, entry.Windows[0].ResetsAt = tc.percent, tc.reset
 					cache.upsert(entry)
 					saveUsageCache(path, cache)
+					clock = start.Add(tc.at)
 					snapshot, samples, err := replayCollector.tick(t.Context())
 					if err != nil || len(samples) != 0 || hits != 4 || len(snapshot.Accounts) != 1 {
 						t.Fatalf("expected replay without sampling: %+v samples=%d hits=%d err=%v", snapshot, len(samples), hits, err)

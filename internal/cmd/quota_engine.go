@@ -340,17 +340,20 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		row.Usage = view.report()
 		if !displayProjection && row.RequestAuthentication == "" && len(row.Forecasts) == 0 {
 			for _, w := range usagelimit.Normalize(view.Windows) {
+				estimateAt := c.app.Now().UTC()
 				points := series.windows[quotaWindowKey{w.ID, w.Minutes}]
+				clockBeforeResponse := false
 				if len(points) > 0 {
-					last := points[len(points)-1].Window
+					last := points[len(points)-1]
 					// A replay can come from another writer to the shared cache.
-					if last.UsedPercent != w.UsedPercent || !last.ResetsAt.Equal(w.ResetsAt) {
+					if last.Window.UsedPercent != w.UsedPercent || !last.Window.ResetsAt.Equal(w.ResetsAt) {
+						clockBeforeResponse = estimateAt.Before(last.At)
 						points = nil
 					}
 				}
-				f := usagelimit.Estimate(points, c.app.Now().UTC())
+				f := usagelimit.Estimate(points, estimateAt)
 				f.ID, f.Minutes = w.ID, w.Minutes
-				if clockReversed || row.State == constants.ForecastClockReversed {
+				if clockReversed || row.State == constants.ForecastClockReversed || clockBeforeResponse {
 					f.State, f.SecondsToLimit = constants.ForecastClockReversed, nil
 				}
 				row.Forecasts = append(row.Forecasts, f)

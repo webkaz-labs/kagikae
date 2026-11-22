@@ -539,6 +539,18 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 			setup:    responseWithForecast("insufficient_history"),
 		},
 		{
+			name:     "unverified reset takes priority over another window warming up",
+			want:     "forecast_reset_continuity_unknown",
+			japanese: true,
+			setup: func(t *testing.T, a *App) {
+				responseWithForecast("insufficient_history")(t, a)
+				row := &a.Accounts[0]
+				reset := testNow.Add(24 * time.Hour)
+				row.Usage.Windows = append(row.Usage.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 45, ResetsAt: reset})
+				row.Forecasts = append(row.Forecasts, Forecast{ID: "seven_day", Minutes: 10080, State: "reset_continuity_unknown", Basis: "client_response", ResetsAt: reset})
+			},
+		},
+		{
 			name: "collection stops before the first complete snapshot",
 			want: "forecastNeedsCollection",
 			setup: func(_ *testing.T, a *App) {

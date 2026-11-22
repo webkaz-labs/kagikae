@@ -593,6 +593,11 @@ from the previous one by 270,418,000 ns within the same wall-clock second.
 Its usage was unchanged. The estimator requires an exact deadline, so this
 pair cannot supply continuous weekly history.
 
+Across the first three Claude weekly points, reset times spanned about 483 ms
+and fell on both sides of a whole-second boundary. An offline comparison using
+a maximum one-second range across the whole sequence retained all three
+points. Usage was flat throughout that comparison.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

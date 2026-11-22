@@ -272,7 +272,7 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 		}
 		return "forecastLocalNoCurrent"
 	}
-	hasCurrentWindow := false
+	hasCurrentWindow, warmingUp := false, false
 	for _, row := range rows {
 		if !a.currentQuotaResponse(row, now) {
 			continue
@@ -281,10 +281,16 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 		hasCurrentWindow = hasCurrentWindow || len(windows) > 0
 		old := a.readingStale(row, now)
 		for _, window := range windows {
-			if a.compactForecastState(row, window, now, old) == "insufficient_history" {
-				return "forecastOutlookWarmup"
+			switch a.compactForecastState(row, window, now, old) {
+			case "reset_continuity_unknown":
+				return "forecast_reset_continuity_unknown"
+			case "insufficient_history":
+				warmingUp = true
 			}
 		}
+	}
+	if warmingUp {
+		return "forecastOutlookWarmup"
 	}
 	if hasCurrentWindow {
 		return "forecastEmpty"

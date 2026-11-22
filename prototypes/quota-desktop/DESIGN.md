@@ -405,6 +405,8 @@ This redraw uses the same carried evidence and does not request a new reading.
 The overview shows a compact period label for insufficient history, flat usage,
 unstable pace or unverified reset continuity when the displayed period has a
 fresh response and its reset time matches the forecast status.
+If the filtered outlook has no events, report unverified reset continuity ahead
+of the general warmup or empty message.
 The period cards use one column at larger text sizes.
 Account details show the CLI's unavailable reason beside its period. The
 estimate-and-response disclosure explains the same-pace condition and shows the

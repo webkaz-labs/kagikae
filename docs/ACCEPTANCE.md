@@ -1890,6 +1890,16 @@ exited cleanly and removed its socket and alias. In a separate startup attempt,
 the managed daemon failed before publishing a socket because macOS denied its
 `ps` process-identity probe. Managed restart and real-session checks remain open.
 
+On the same CLI revision, a model fixture on a single loopback port supplied
+the delegation request and synthetic responses. The installed server created a
+child, and the CLI's direct Unix connection returned the loaded parent and
+child with their expected working directory. The explicit parent-field opt-in
+reported the child's exact parent ID. The default projection omitted the
+field, and both reports omitted the prompt marker and reported the login as
+unknown. The confined server exited and removed its socket and alias.
+The opt-in report replayed through the Native in-process tester opened the
+child detail and returned to the parent with focus on the original child action.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

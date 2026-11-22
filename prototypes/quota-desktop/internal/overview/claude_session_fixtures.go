@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"slices"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
@@ -13,11 +14,31 @@ import (
 
 const (
 	demoClaudeSessionID                     = "19bd6470-1727-43e1-b58b-a0c1a1c563a1"
+	demoClaudeClearedID                     = "29bd6470-1727-43e1-b58b-a0c1a1c563a1"
 	demoClaudeSessionCWD                    = "/code/side-project"
 	demoClaudeScope      claudeFixtureScope = 1
 )
 
 var demoClaudeProcessStates = [...]string{"busy", "waiting", "idle"}
+
+type claudeFixtureStep uint8
+
+const (
+	claudeFixtureInitial claudeFixtureStep = iota
+	claudeFixtureStatusChanged
+	claudeFixtureCleared
+)
+
+type claudeFixtureProcess struct {
+	scope     claudeFixtureScope
+	pid       int
+	startedAt int64
+}
+
+var demoClaudeLaunch = claudeFixtureProcess{
+	scope: demoClaudeScope, pid: 420,
+	startedAt: time.Date(2026, 11, 17, 4, 0, 0, 0, time.UTC).UnixMilli(),
+}
 
 func demoClaudeSessionName(japanese bool) string {
 	topic := "Input validation"
@@ -31,10 +52,14 @@ func demoClaudeObservedAt(index int) time.Time {
 	return time.Date(2026, 11, 17, 5, 30+2*index, 0, 0, time.UTC)
 }
 
-func demoClaudeSessions(observedAt time.Time, status string) claudemetadata.Report {
-	startedAt := time.Date(2026, 11, 17, 4, 0, 0, 0, time.UTC).UnixMilli()
+type claudeFixtureRegistry struct {
+	claudemetadata.Report
+	firstProcess claudeFixtureProcess
+}
+
+func demoClaudeSessions(observedAt time.Time, status, sessionID string, process claudeFixtureProcess) claudeFixtureRegistry {
 	interactive := map[string]any{
-		"kind": "interactive", "sessionId": demoClaudeSessionID, "pid": 420, "startedAt": startedAt,
+		"kind": "interactive", "sessionId": sessionID, "pid": process.pid, "startedAt": process.startedAt,
 		"cwd": demoClaudeSessionCWD, "status": status, "name": "Fictional session",
 	}
 	if status == "waiting" {
@@ -43,32 +68,63 @@ func demoClaudeSessions(observedAt time.Time, status string) claudemetadata.Repo
 	raw, err := json.Marshal([]map[string]any{
 		interactive,
 		{
-			"kind": "background", "id": "job-side", "startedAt": startedAt,
+			"kind": "background", "id": "job-side", "startedAt": process.startedAt,
 			"cwd": "/code/main-app", "state": "working",
 		},
 	})
 	if err != nil {
-		return claudemetadata.Report{State: "unavailable"}
+		return claudeFixtureRegistry{Report: claudemetadata.Report{State: "unavailable"}}
 	}
 	report, err := claudemetadata.Project(raw, observedAt)
 	if err != nil {
-		return claudemetadata.Report{State: "unavailable"}
+		return claudeFixtureRegistry{Report: claudemetadata.Report{State: "unavailable"}}
 	}
-	return report
+	registry := claudeFixtureRegistry{Report: report}
+	// The fixture's first input is the declared process. Preserve its proof
+	// alongside that exact projected row because generic metadata omits the PID.
+	if len(report.Rows) > 0 {
+		first := report.Rows[0]
+		if first.Kind == "interactive" && first.SessionID == sessionID && first.StartedAt.UnixMilli() == process.startedAt {
+			registry.firstProcess = process
+		}
+	}
+	return registry
 }
 
 func demoClaudeSessionView() claudeSessionObservation {
-	last := len(demoClaudeProcessStates) - 1
-	report := demoClaudeSessions(demoClaudeObservedAt(last), demoClaudeProcessStates[last])
+	return demoClaudeSessionViewAt(claudeFixtureInitial, demoClaudeLaunch)
+}
+
+func demoClaudeSessionViewAt(step claudeFixtureStep, process claudeFixtureProcess) claudeSessionObservation {
+	initial := len(demoClaudeProcessStates) - 1
+	status, sessionID := demoClaudeProcessStates[initial], demoClaudeSessionID
+	switch step {
+	case claudeFixtureStatusChanged:
+		status = "waiting"
+	case claudeFixtureCleared:
+		status, sessionID = "busy", demoClaudeClearedID
+	}
+	report := demoClaudeSessions(demoClaudeObservedAt(initial+int(step)), status, sessionID, process)
 	herdr := claudeSessionDisplayRow{
 		ID: demoClaudeSessionID, Kind: "interactive", Status: "waiting", WaitingFor: "permission prompt", CWD: demoClaudeSessionCWD,
 		fixtureScope: demoClaudeScope, fixtureKey: "claude-timeline:fixture-herdr",
-		source: "claudeHerdrFixtureSource", observedAt: demoClaudeObservedAt(last).Add(-time.Minute), stale: true,
+		source: "claudeHerdrFixtureSource", observedAt: demoClaudeObservedAt(initial).Add(-time.Minute), stale: true,
 	}
-	return claudeFixtureSessionView(report, []claudeSessionDisplayRow{herdr})
+	if step == claudeFixtureCleared {
+		// The stale pane report no longer supplies a binding to current activity.
+		herdr.fixtureScope, herdr.fixtureKey = 0, ""
+	}
+	observations := claudeFixtureSessionView(report, []claudeSessionDisplayRow{herdr})
+	if step == claudeFixtureStatusChanged {
+		observations.fixtureActivity = func(japanese bool) claudeFixtureActivity {
+			states := append(slices.Clone(demoClaudeProcessStates[:]), status)
+			return demoClaudeFixtureActivityForStates(japanese, states)
+		}
+	}
+	return observations
 }
 
-func claudeFixtureSessionView(report claudemetadata.Report, herdr []claudeSessionDisplayRow) claudeSessionObservation {
+func claudeFixtureSessionView(report claudeFixtureRegistry, herdr []claudeSessionDisplayRow) claudeSessionObservation {
 	state := report.State
 	cliUnavailable := state != "available" && state != "partial"
 	registry := report.Rows
@@ -79,7 +135,7 @@ func claudeFixtureSessionView(report claudemetadata.Report, herdr []claudeSessio
 		}
 	}
 	rows := make([]claudeSessionDisplayRow, 0, len(registry)+len(herdr))
-	for _, row := range registry {
+	for i, row := range registry {
 		display := claudeSessionDisplayRow{
 			ID: row.SessionID, JobID: row.JobID, Kind: row.Kind, Status: row.ProcessStatus,
 			Lifecycle: row.JobState, WaitingFor: row.WaitingFor, CWD: row.CWD,
@@ -87,10 +143,9 @@ func claudeFixtureSessionView(report claudemetadata.Report, herdr []claudeSessio
 		}
 		if row.Kind == "interactive" {
 			display.fixtureKey = "claude-timeline:" + report.Source + ":" + row.SessionID
-			// Only the declared demo launch supplies a scope. The projected
-			// CLI metadata carries no verified scope.
-			if row.SessionID == demoClaudeSessionID {
-				display.fixtureScope = demoClaudeScope
+			if i == 0 {
+				display.fixtureScope = report.firstProcess.scope
+				display.fixtureProcess = report.firstProcess
 			}
 		}
 		rows = append(rows, display)
@@ -146,14 +201,20 @@ func correlateClaudeFixtureRows(observations []claudeSessionDisplayRow) []claude
 
 type claudeFixtureActivity struct {
 	scope          claudeFixtureScope
+	processLaunch  claudeFixtureProcess
 	saved, process []activity.Batch
 }
 
 func demoClaudeFixtureActivity(japanese bool) claudeFixtureActivity {
+	return demoClaudeFixtureActivityForStates(japanese, demoClaudeProcessStates[:])
+}
+
+func demoClaudeFixtureActivityForStates(japanese bool, states []string) claudeFixtureActivity {
 	return claudeFixtureActivity{
-		scope:   demoClaudeScope,
-		saved:   activityDemoBatches("claude-saved", japanese),
-		process: activityDemoBatches("claude-state", japanese),
+		scope:         demoClaudeScope,
+		processLaunch: demoClaudeLaunch,
+		saved:         activityDemoBatches("claude-saved", japanese),
+		process:       demoClaudeProcessActivity(japanese, states),
 	}
 }
 
@@ -162,10 +223,11 @@ func (fixture claudeFixtureActivity) forRow(row claudeSessionDisplayRow) claudeF
 	if !comparable || id.scope != fixture.scope {
 		return claudeFixtureActivity{}
 	}
-	return claudeFixtureActivity{
-		saved:   claudeActivityForSession(fixture.saved, id.id, "claude_saved"),
-		process: claudeActivityForSession(fixture.process, id.id, "fictional"),
+	bound := claudeFixtureActivity{saved: claudeActivityForSession(fixture.saved, id.id, "claude_saved")}
+	if fixture.processLaunch.pid != 0 && fixture.processLaunch == row.fixtureProcess {
+		bound.process = claudeActivityForSession(fixture.process, id.id, "fictional")
 	}
+	return bound
 }
 
 func claudeActivityForSession(batches []activity.Batch, id, source string) []activity.Batch {

@@ -398,7 +398,9 @@ func TestClaudeFixtureActivityBindsFullSessionInVerifiedScope(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := demoClaudeFixtureActivity(false)
-			row := claudeSessionDisplayRow{Kind: test.kind, ID: test.id, fixtureScope: test.scope, CWD: demoClaudeSessionCWD}
+			row := claudeSessionDisplayRow{
+				Kind: test.kind, ID: test.id, fixtureScope: test.scope, fixtureProcess: demoClaudeLaunch, CWD: demoClaudeSessionCWD,
+			}
 			if test.want {
 				row.CWD = "/code/main-app"
 			}
@@ -425,7 +427,7 @@ func TestClaudeFixtureActivityBindsFullSessionInVerifiedScope(t *testing.T) {
 	}
 	fixture := demoClaudeFixtureActivity(false)
 	fixture.saved, fixture.process = fixture.process, fixture.saved
-	row := claudeSessionDisplayRow{Kind: "interactive", ID: demoClaudeSessionID, fixtureScope: demoClaudeScope}
+	row := claudeSessionDisplayRow{Kind: "interactive", ID: demoClaudeSessionID, fixtureScope: demoClaudeScope, fixtureProcess: demoClaudeLaunch}
 	if bound := fixture.forRow(row); len(bound.saved) != 0 || len(bound.process) != 0 {
 		t.Fatal("swapped sources populated the saved work or process observations tab")
 	}
@@ -485,7 +487,7 @@ func TestClaudeFixtureTimelineRetainsHerdrWhenCLIUnavailable(t *testing.T) {
 	a.setManagementSection(managementTool)
 	a.claudeSessionListDetailsOpen = true
 	at := demoClaudeObservedAt(2).Add(-time.Minute)
-	report := claudeFixtureSessionView(claudemetadata.Report{State: "unavailable"}, []claudeSessionDisplayRow{{
+	report := claudeFixtureSessionView(claudeFixtureRegistry{Report: claudemetadata.Report{State: "unavailable"}}, []claudeSessionDisplayRow{{
 		ID: demoClaudeSessionID, Kind: "interactive", Status: "waiting", WaitingFor: "permission prompt", CWD: demoClaudeSessionCWD,
 		fixtureScope: demoClaudeScope, source: "claudeHerdrFixtureSource", observedAt: at, stale: true,
 	}})
@@ -764,6 +766,152 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 		}
 	}
 	activityAccessibleName(t, tt, "読み込み: internal/examples.go / 応答あり")
+}
+
+func TestClaudeFictionalTimelineReconcilesReplacement(t *testing.T) {
+	for _, scenario := range []string{"Saved work", "Process observations"} {
+		t.Run(scenario, func(t *testing.T) {
+			a := New(false)
+			a.setManagementTool("claude")
+			a.setManagementSection(managementTool)
+			tt := ui.NewTester(a.ManagementView, 560, 560)
+			for _, label := range []string{"Open saved activity · side-project / Input validation", scenario} {
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+			advance := a.text("claudeAdvanceObservation")
+			if err := tt.Click(advance); err != nil {
+				t.Fatal(err)
+			}
+			tab, found := tt.AccessByRole(ui.RoleTab, scenario)
+			if !found || !tab.Selected || !tt.HasText(a.text("claudeStatusWaiting")) || !tt.HasText("Input needed") ||
+				a.claudeTimelineSelection == nil || a.claudeTimelineSelection.row.ID != demoClaudeSessionID {
+				t.Fatal("same-conversation refresh lost selection or kept an old status", tt.Texts())
+			}
+			if scenario == "Process observations" {
+				latest := latestProjectedActivityRow(a.claudeTimeline.projections[0])
+				at := demoClaudeObservedAt(len(demoClaudeProcessStates))
+				if latest.Label != "Waiting for input" || !latest.ObservedAt.Equal(at) {
+					t.Fatal("process timeline did not end with the replacement observation", latest)
+				}
+			}
+			// /clear changes the conversation, while the PID, launch time, and
+			// working directory remain constant and the old pane report still exists.
+			previous := a.claudeTimelineSelection.row
+			if err := tt.Click(advance); err != nil {
+				t.Fatal(err)
+			}
+			replacement := a.claudeFixtureObservation.Rows[0]
+			if replacement.fixtureProcess != previous.fixtureProcess || replacement.CWD != previous.CWD ||
+				replacement.ID != demoClaudeClearedID || !slices.ContainsFunc(a.claudeFixtureObservation.Rows, func(row claudeSessionDisplayRow) bool {
+				return row.ID == previous.ID && row.stale
+			}) {
+				t.Fatal("fixture did not represent a new conversation in the same process")
+			}
+			if a.claudeTimelineSelection != nil || len(a.claudeTimeline.projections) != 0 ||
+				tt.HasText("Process observations") || !tt.HasText(a.text("claudeStatusBusy")) ||
+				!tt.Focused(a.text("claudeTimeline")) {
+				t.Fatal("changed UUID kept old activity or failed to focus the replacement row", tt.Texts())
+			}
+			staleStatus, found := tt.Access(a.text("claudeStatusWaiting"))
+			if !found || staleStatus.Description != a.text("claudeHerdrFixtureSource") || !tt.HasText(a.text("sessionsStale")) {
+				t.Fatal("the old pane's waiting report was not marked stale in the collapsed list", tt.Texts())
+			}
+			if err := tt.Click(a.text("claudeTimeline")); err != nil {
+				t.Fatal(err)
+			}
+			if a.claudeTimelineSelection == nil || a.claudeTimelineSelection.row.ID != demoClaudeClearedID ||
+				len(a.claudeTimeline.projections) != 0 {
+				t.Fatal("the replacement conversation inherited old activity")
+			}
+		})
+	}
+}
+
+func TestClaudeFictionalTimelineReplacementWithoutMatchingProcess(t *testing.T) {
+	const entry = "Open saved activity · side-project / Input validation"
+	a := New(false)
+	a.setManagementTool("claude")
+	a.setManagementSection(managementTool)
+	tt := ui.NewTester(a.ManagementView, 560, 560)
+	if err := tt.Click(entry); err != nil {
+		t.Fatal(err)
+	}
+	previous := a.claudeTimelineSelection.row
+	process := demoClaudeLaunch
+	process.pid++
+	report := demoClaudeSessionViewAt(claudeFixtureInitial, process)
+	replacement := report.Rows[0]
+	if replacement.fixtureProcess != process || replacement.ID != previous.ID || replacement.CWD != previous.CWD {
+		t.Fatal("synthetic input PID change was not preserved alongside the same conversation metadata")
+	}
+	a.replaceClaudeFixtureObservation(report)
+	tt.Frame()
+	if a.claudeTimelineSelection != nil || len(a.claudeTimeline.projections) != 0 ||
+		!tt.Focused(a.text("claudeObservationDetails")) {
+		t.Fatal("matching UUID from a different process retained stale activity or lost list focus", tt.Texts())
+	}
+	if err := tt.Click(entry); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("side-project / Input validation") || len(a.claudeTimeline.projections) == 0 ||
+		a.claudeTimeline.projections[0].Session.Ref.ID != previous.ID {
+		t.Fatal("reopening the same conversation lost its saved work", tt.Texts())
+	}
+	if err := tt.Click("Process observations"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Process observations unavailable") || len(a.claudeTimeline.projections) != 0 {
+		t.Fatal("reopening under a different PID attached the original launch's trace", tt.Texts())
+	}
+}
+
+func TestClaudeFictionalTimelineDiscardsUnboundSavedReplacement(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		fixture func(bool) claudeFixtureActivity
+	}{
+		{"missing", nil},
+		{"different UUID", func(japanese bool) claudeFixtureActivity {
+			fixture := demoClaudeFixtureActivity(japanese)
+			fixture.saved[0].Session.Ref.ID = demoClaudeClearedID
+			return fixture
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := New(false)
+			a.setManagementTool("claude")
+			a.setManagementSection(managementTool)
+			tt := ui.NewTester(a.ManagementView, 560, 640)
+			for _, label := range []string{"Open saved activity · side-project / Input validation", "side-project / Input validation / Show actions"} {
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+			action := activityAccessibleName(t, tt, "Edit: internal/input.go / Response recorded")
+			if err := tt.Click(action); err != nil {
+				t.Fatal(err)
+			}
+
+			report := demoClaudeSessionViewAt(claudeFixtureStatusChanged, demoClaudeLaunch)
+			a.replaceClaudeFixtureObservation(report)
+			tt.Frame()
+			if a.claudeTimeline.selected == nil || !tt.HasText("Edit: internal/input.go") {
+				t.Fatal("same saved evidence did not retain the selected record", tt.Texts())
+			}
+
+			report.fixtureActivity = test.fixture
+			a.replaceClaudeFixtureObservation(report)
+			tt.Frame()
+			saved, found := tt.AccessByRole(ui.RoleTab, "Saved work")
+			if a.claudeTimelineSelection == nil || a.claudeTimeline.selected != nil || !found || !saved.Selected ||
+				!tt.HasText(a.text("claudeStatusWaiting")) || !tt.HasText("Saved activity unavailable") ||
+				tt.HasText("Edit: internal/input.go") {
+				t.Fatal("same-session refresh retained unbound saved activity or lost the selected tab", tt.Texts())
+			}
+		})
+	}
 }
 
 func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {

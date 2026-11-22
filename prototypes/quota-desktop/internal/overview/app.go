@@ -102,6 +102,8 @@ type App struct {
 	claudeParentRowOpen              bool
 	claudeTimeline                   ActivityPreview
 	claudeTimelineSelection          *claudeTimelineSelection
+	claudeFixtureObservation         *claudeSessionObservation
+	claudeFixtureStep                claudeFixtureStep
 	claudeSessionListDetailsOpen     bool
 	managementLoading                bool
 	managementCancel                 context.CancelFunc

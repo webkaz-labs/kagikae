@@ -180,7 +180,12 @@ func (a *App) managementToolView(c *ui.Context) {
 		}
 		switch tool {
 		case "claude":
-			a.claudeSessionsView(c, demoClaudeSessionView())
+			report := a.claudeFixtureObservation
+			if report == nil {
+				initial := demoClaudeSessionView()
+				report = &initial
+			}
+			a.claudeSessionsView(c, *report)
 		case "codex":
 			ui.Text(c, a.text("sessionsTitle")).Bold()
 			ui.Text(c, a.text("sessionsCLIRequired")).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)

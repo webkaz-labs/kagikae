@@ -122,6 +122,7 @@ var messages = map[string][2]string{
 	"claudeParentOp:edit":                {"Edit", "編集"},
 	"claudeParentOp:command":             {"Command", "コマンド"},
 	"claudeTimeline":                     {"Open saved activity", "保存した作業記録を開く"},
+	"claudeAdvanceObservation":           {"Advance fictional observation", "次の架空の観測に進む"},
 	"claudeObservationDetails":           {"Observation details", "観測の詳細"},
 	"claudeSessionsTitle":                {"Claude sessions", "Claude セッション"},
 	"claudeSessionSnapshotTitle":         {"Claude session snapshot", "Claude セッションのスナップショット"},

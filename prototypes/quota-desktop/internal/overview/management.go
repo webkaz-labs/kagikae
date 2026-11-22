@@ -2,10 +2,14 @@ package overview
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 )
 
 type fixtureAuth struct {
@@ -228,6 +232,92 @@ func (a *App) openClaudeTimeline(selection claudeTimelineSelection, loadFixture 
 	a.claudeTimeline.setClaudeManagementScenario("claude-saved")
 	a.claudeTimeline.focusTarget = "activity-tool"
 	a.claudeTimelineSelection = &selection
+}
+
+func (a *App) advanceClaudeFixtureObservation() {
+	if a.claudeFixtureStep >= claudeFixtureCleared || a.claudeTimelineSelection == nil {
+		return
+	}
+	a.claudeFixtureStep++
+	a.replaceClaudeFixtureObservation(demoClaudeSessionViewAt(a.claudeFixtureStep, demoClaudeLaunch))
+}
+
+func (a *App) replaceClaudeFixtureObservation(report claudeSessionObservation) {
+	if !report.Preview || report.supplied {
+		return
+	}
+	a.claudeFixtureObservation = &report
+	selection := a.claudeTimelineSelection
+	if selection == nil {
+		return
+	}
+
+	focus := "management-tool:claude"
+	if report.State == "available" || report.State == "partial" {
+		focus = "claude-session-list-details"
+		process := selection.row.fixtureProcess
+		var match *claudeSessionDisplayRow
+		for i := range report.Rows {
+			row := &report.Rows[i]
+			if _, verified := row.fixtureIdentity(); !verified || process.pid == 0 ||
+				row.fixtureProcess != process || row.fixtureScope != process.scope || row.fixtureKey == "" {
+				continue
+			}
+			if match != nil {
+				match = nil
+				break
+			}
+			match = row
+		}
+		if match != nil {
+			focus = match.fixtureKey
+			oldID, verified := selection.row.fixtureIdentity()
+			if newID, _ := match.fixtureIdentity(); verified && oldID == newID {
+				selection.row = *match
+				var fixture claudeFixtureActivity
+				if report.fixtureActivity != nil {
+					fixture = report.fixtureActivity(a.Japanese).forRow(*match)
+				}
+				a.claudeTimeline.replaceClaudeFixtureActivity(fixture)
+				return
+			}
+		}
+	}
+	a.closeClaudeTimeline()
+	a.managementFocusTarget = focus
+}
+
+func (a *ActivityPreview) replaceClaudeFixtureActivity(fixture claudeFixtureActivity) {
+	previous := a.claudeFixture
+	a.claudeFixture = fixture
+	if a.scenario == "claude-saved" {
+		if !reflect.DeepEqual(previous.saved, fixture.saved) {
+			a.setClaudeManagementScenario(a.scenario)
+			a.focusTarget = "activity-tool"
+		}
+		return
+	}
+	if reflect.DeepEqual(previous.process, fixture.process) {
+		return
+	}
+	a.projections = nil
+	a.failed = false
+	if len(fixture.process) != 0 {
+		batch := fixture.process[0]
+		projection, err := activity.Project(batch.Session.Ref, batch)
+		a.failed = err != nil
+		if err == nil {
+			a.projections = []activity.Projection{projection}
+		}
+	}
+	if selected := a.selected; selected != nil && !slices.ContainsFunc(a.projections, func(p activity.Projection) bool {
+		return p.Session.Ref == selected.Session.Ref && slices.ContainsFunc(p.Rows, func(row activity.Row) bool {
+			return reflect.DeepEqual(row, selected.Row)
+		})
+	}) {
+		a.selected = nil
+		a.focusTarget = "activity-tool"
+	}
 }
 
 func (a *ActivityPreview) setClaudeManagementScenario(scenario string) {

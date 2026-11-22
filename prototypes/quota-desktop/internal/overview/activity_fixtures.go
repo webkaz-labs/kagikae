@@ -35,30 +35,7 @@ func activityDemoBatches(scenario string, japanese bool) []activity.Batch {
 		return claudeSavedFixtureBatches(claudeSavedExample(japanese), japanese)
 	}
 	if scenario == "claude-state" {
-		ref := activity.SessionRef{Source: "fictional", Kind: "session", ID: demoClaudeSessionID}
-		claude := makeBatch(ref, "claude", demoClaudeSessionName(japanese), nil)
-		labels := map[string]string{
-			"busy": tr("Running", "実行中"), "waiting": tr("Waiting for input", "入力待ち"), "idle": tr("Idle", "待機中"),
-		}
-		for i, status := range demoClaudeProcessStates {
-			report := demoClaudeSessions(demoClaudeObservedAt(i), status)
-			var observedStatus string
-			for _, row := range report.Rows {
-				if row.SessionID == ref.ID && row.Kind == "interactive" {
-					observedStatus = row.ProcessStatus
-					break
-				}
-			}
-			if observedStatus != status {
-				claude.Availability = activity.Unavailable
-				claude.Events = nil
-				break
-			}
-			claude.Events = append(claude.Events, activity.Event{
-				ID: fmt.Sprintf("state-%d", i), Kind: activity.SessionState, ObservedAt: report.ObservedAt, Label: labels[status],
-			})
-		}
-		return []activity.Batch{claude}
+		return demoClaudeProcessActivity(japanese, demoClaudeProcessStates[:])
 	}
 	if scenario == "empty" {
 		return []activity.Batch{batch}
@@ -113,4 +90,38 @@ func activityDemoBatches(scenario string, japanese bool) []activity.Batch {
 	e.ActorRef = "implementation-actor"
 	implementation.Events = append(implementation.Events, e)
 	return []activity.Batch{batch, research, implementation}
+}
+
+func demoClaudeProcessActivity(japanese bool, states []string) []activity.Batch {
+	ref := activity.SessionRef{Source: "fictional", Kind: "session", ID: demoClaudeSessionID}
+	batch := activity.Batch{
+		Session:      activity.Session{Ref: ref, Tool: "claude", Name: demoClaudeSessionName(japanese)},
+		Availability: activity.Available, ObservedAt: demoClaudeObservedAt(len(states) - 1),
+	}
+	labels := map[string][2]string{
+		"busy": {"Running", "実行中"}, "waiting": {"Waiting for input", "入力待ち"}, "idle": {"Idle", "待機中"},
+	}
+	language := 0
+	if japanese {
+		language = 1
+	}
+	for i, status := range states {
+		report := demoClaudeSessions(demoClaudeObservedAt(i), status, ref.ID, demoClaudeLaunch)
+		var observedStatus string
+		for _, row := range report.Rows {
+			if row.SessionID == ref.ID && row.Kind == "interactive" {
+				observedStatus = row.ProcessStatus
+				break
+			}
+		}
+		if observedStatus != status {
+			batch.Availability = activity.Unavailable
+			batch.Events = nil
+			break
+		}
+		batch.Events = append(batch.Events, activity.Event{
+			ID: fmt.Sprintf("state-%d", i), Kind: activity.SessionState, ObservedAt: report.ObservedAt, Label: labels[status][language],
+		})
+	}
+	return []activity.Batch{batch}
 }

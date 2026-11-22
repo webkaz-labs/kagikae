@@ -21,6 +21,7 @@ type claudeSessionObservation struct {
 type claudeSessionDisplayRow struct {
 	ID, JobID, Kind, Status, Lifecycle, WaitingFor, CWD string
 	fixtureScope                                        claudeFixtureScope
+	fixtureProcess                                      claudeFixtureProcess
 	fixtureKey                                          string
 	source                                              string
 	observedAt                                          time.Time
@@ -143,6 +144,11 @@ func (a *App) claudeTimelineView(c *ui.Context, selection *claudeTimelineSelecti
 				Role(ui.RoleHeading).Level(2).Tooltip(selection.row.CWD)
 			a.claudeSessionStatusView(c, selection.row.Status).Tooltip(source)
 			a.claudeObservationControl(c, "claude-context", &selection.contextOpen, row.hasStatusConflict())
+			if row.fixtureProcess == demoClaudeLaunch && a.claudeFixtureStep < claudeFixtureCleared {
+				const key = "claude-advance-observation"
+				actionButton(c.Key(key), "refresh", a.text("claudeAdvanceObservation"), false).Shrink(0).
+					FocusBind(&a.managementFocusTarget, key).OnClick(a.advanceClaudeFixtureObservation)
+			}
 		})
 		a.sessionObservedView(c, row.observedAt, row.stale)
 		a.claudeWaitingReason(c, row.Status, row.WaitingFor, t.Warning)
@@ -203,6 +209,9 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 		})
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 			a.claudeSessionStatusView(c, row.Status).Tooltip(a.text(row.source))
+			if row.stale && !details {
+				ui.Text(c, a.text("sessionsStale")).FontSize(t.Rem(.8)).TextColor(t.Warning)
+			}
 			if row.JobID != "" || (report.supplied && row.Kind == "background" && row.Lifecycle != "") {
 				ui.Text(c, a.text(claudeJobLabel(row.Lifecycle))).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}

@@ -1526,6 +1526,16 @@ background-only test bundle launched by macOS. Both runs checked the file and
 network controls, exact request, successful and failed turns and process
 reaping. The distributed desktop app and real plan access remain open.
 
+On 2026-11-22, the read-only Luna signing check refused disposable bundles
+with a missing application-identifier entitlement, a different signing
+identifier, a different package identifier and a modified sealed plist.
+The missing-entitlement fixture used the app's identifiers and a valid
+ad-hoc signature. Running the existing registration-refusal test inside that
+fixture returned the signing-identity error before creating a listener.
+This establishes rejection behavior for the tested artifacts. An
+Apple-signed bundle with the provisioned entitlement remains needed for the
+positive trial. [Apple provisioning requirements](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)
+
 An isolated authorization fixture exercised the loopback callback and the
 post-exchange identity decision. The callback bound the issued client ID,
 exact redirect URI and PKCE verifier to one exchange. Replayed callbacks and

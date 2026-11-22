@@ -125,7 +125,8 @@ func (a *App) canReadSessions() bool {
 }
 
 func (a *App) canReadHerdrAfterManagedFailure() bool {
-	return a.sessionSource == sessionSourceManaged && a.herdrCallerPresent &&
+	return a.managementSection == managementTool && a.sessionDetail == (sessionIdentity{}) &&
+		a.sessionSource == sessionSourceManaged && a.herdrCallerPresent &&
 		(a.sessionState == "unavailable" || a.sessionState == "unsupported") && a.canReadSessions()
 }
 

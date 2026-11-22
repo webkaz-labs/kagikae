@@ -629,9 +629,10 @@ unsupported results remain distinct. Keep prior successful rows after a failed
 refresh only with their original time and an explicit stale/failed indication.
 Name the unavailable source. A failed refresh with retained managed rows
 reopens the existing source and retry controls while keeping list focus.
-When a managed read is unavailable or unsupported and verified Herdr launch
-context exists, offer a direct action to select Herdr and read its caller pane.
-Use the same source change behavior as the selector and keep focus on Herdr.
+When a managed read is unavailable or unsupported and inherited Herdr launch
+context is present, offer a direct action to select Herdr and read its caller
+pane. The read validates the caller. Use the same source change behavior as
+the selector and keep focus on Herdr.
 Use the same short local observation time in the list, session details and
 embedded activity header. The tooltip and accessibility description retain the
 full date, time and offset.

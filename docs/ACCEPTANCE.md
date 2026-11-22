@@ -885,6 +885,14 @@ the app's bundle identity and path before requesting termination.
 The bundled Apple topic helper also returned an available result for the
 fictional read and edit descriptors with networking denied.
 
+On 2026-11-23, the local-only CLI watch emitted an initial real saved-data
+snapshot and another after one explicit stdin refresh. Both passed the Native
+local-only decoder, and three account readings retained their original
+observation times across refresh. A Japanese headless overview identified the
+local source and opened Outlook without producing a numerical forecast. The
+watch exited successfully on pipe close. The probe kept only aggregate results
+and did not exercise remote sampling or an AppKit window.
+
 On 2026-11-21, two instrumented `54137fe` launches used a synthetic CLI child
 in separate temporary homes. The model in normal-window mode applied the
 initial 30% sample. Its overview accessibility tree still showed the startup state.

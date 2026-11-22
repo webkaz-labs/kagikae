@@ -1109,6 +1109,9 @@ details. Place the generation control with the working location in the records
 overview. Explain a missing helper in the record information disclosure and
 show model or language availability beside a requested generation. Keep
 observed records and outcomes separate.
+While generation runs, offer a keyboard-accessible cancel control beside its
+status. Cancel discards any late result and returns focus to the generation
+action. Leave the loaded timeline available.
 When a saved-record read succeeds with no eligible operation requests, show a
 short explanation in the action's place. If refresh removes the focused action,
 move focus to the record information control.

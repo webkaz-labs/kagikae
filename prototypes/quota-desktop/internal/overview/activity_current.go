@@ -67,7 +67,7 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 	if !force && !state.attempted.IsZero() && now.Sub(state.attempted) < time.Second {
 		return
 	}
-	if a.focusTarget == "activity-topic" {
+	if a.focusTarget == activityTopicKey {
 		a.focusTarget = currentContextHelpKey
 	}
 	a.invalidateTopic()

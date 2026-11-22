@@ -89,17 +89,39 @@ func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 	if !hasHeading || !hasAction || action.Bounds.Y < heading.Bounds.Y+heading.Bounds.H {
 		t.Fatal("generation action should follow the working location")
 	}
-	if err := tt.Click("Generate AI task label"); err != nil {
-		t.Fatal(err)
+	for i := 0; i < 20 && !tt.Focused("Generate AI task label"); i++ {
+		tt.Key(0, ui.KeyTab)
 	}
+	if !tt.Focused("Generate AI task label") {
+		t.Fatal("generation action is not reachable by keyboard")
+	}
+	tt.Key(0, ui.KeyEnter)
 	expectInput("internal/overview/session_detail.go")
+	if !tt.Focused("Cancel task label generation") || !tt.HasText("Generating an AI task label") {
+		t.Fatal("the pending operation lost keyboard focus or its status")
+	}
 	a.requestTopic()
 	assertNoCalls()
+	tt.KeyRepeat(0, ui.KeyEnter)
+	if !tt.Focused("Cancel task label generation") || !tt.HasText("Generating an AI task label") {
+		t.Fatal("holding the generation key canceled the request")
+	}
+	tt.Key(0, ui.KeyEnter)
+	apply()
+	tt.Frame()
+	if !tt.Focused("Generate AI task label") || tt.HasText("Cancelled topic") || tt.HasText("Generating an AI task label") || !tt.HasText("Last record in this read") {
+		t.Fatal("cancel did not restore the action or discard the late result")
+	}
+	tt.Key(0, ui.KeyEnter)
+	expectInput("internal/overview/session_detail.go")
+	if !tt.Focused("Cancel task label generation") {
+		t.Fatal("retry did not expose the cancel action")
+	}
 	replies <- topic.Result{Availability: topic.AvailabilityUnavailable, Reason: topic.ReasonModelUnavailable}
 	apply()
 	tt.Frame()
-	if !tt.HasText("On-device model unavailable") {
-		t.Fatal("unavailable label missing")
+	if !tt.HasText("On-device model unavailable") || !tt.Focused("Generate AI task label") {
+		t.Fatalf("unavailability lost its reason or keyboard retry: model focus %q, texts %v", a.focusTarget, tt.Texts())
 	}
 	a.requestTopic()
 	expectInput("internal/overview/session_detail.go")

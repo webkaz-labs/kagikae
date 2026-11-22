@@ -11,6 +11,8 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
+const activityTopicKey = "activity-topic"
+
 type pendingTopic struct {
 	sync.Mutex
 	result *topic.Result

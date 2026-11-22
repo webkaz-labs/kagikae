@@ -1986,8 +1986,21 @@ The exact parent transcript exposed both child actions. A native accessibility
 press selected the continued child and showed its two recorded Read responses.
 Back cleared the child rows. The window closed unfocused and inactive, and the
 fixture configuration tree stayed unchanged. The standalone route was built in
-scratch with the fixture launcher. Product activation, user roots and background
-coverage remain open.
+scratch with the fixture launcher. Product activation and user roots remain
+open.
+
+On 2026-11-22, Claude Code 2.1.327 ran a foreground supervisor with a
+disposable configuration and its derived Unix socket. A background launch
+returned a job ID and the worker exited before executing the fixture command.
+The separately confined observer failed a write canary and returned no rows
+for `agents --json --cwd` in the fixture directory. Adding `--all` returned
+the failed job with the expected working directory. Querying an excluded
+directory returned no rows. The compared configuration tree retained its
+contents and modification times during the read-only calls. The supervisor
+exited and its control socket disappeared. Replaying the captured JSON through
+the Native Japanese session view showed the recorded job failure with unknown
+process state and authentication, and offered no saved activity action.
+Working and blocked background sessions remain unverified.
 
 ### Claude saved-work preflight (2026-11-18)
 

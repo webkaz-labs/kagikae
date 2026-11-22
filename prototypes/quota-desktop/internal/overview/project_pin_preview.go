@@ -20,6 +20,17 @@ type projectPinPreview struct {
 	failed   bool
 }
 
+func (a *App) projectPinApplyFocused() bool {
+	return a.pinPreview != nil && a.managementSection == managementProject && a.managementFocusTarget == pinApplyFocus
+}
+
+func (a *App) focusProjectRead() {
+	a.managementFocusTarget = projectReadFocus
+	if a.managementLoading || a.mutationRunning() || a.collectionBusy {
+		a.managementFocusTarget = "project"
+	}
+}
+
 func (a *App) DismissProjectPinPreview() bool {
 	hadReadFocusRing := a.pinReadFocusRing
 	a.pinReadFocusRing = false

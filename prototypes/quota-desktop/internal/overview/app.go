@@ -331,6 +331,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				}
 			}
 			if err == nil {
+				restoreProjectFocus := live && a.projectPinApplyFocused()
 				a.CloseManagement()
 				a.management = nil
 				a.accountPartial = partial
@@ -340,6 +341,9 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				a.overviewPending = false
 				a.live = live
 				a.managementCLI = live
+				if restoreProjectFocus {
+					a.focusProjectRead()
+				}
 				a.reconcile()
 			}
 			cancel()

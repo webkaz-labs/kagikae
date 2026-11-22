@@ -18,13 +18,18 @@ func TestProjectPinInvalidationReturnsFocusedApplyToRead(t *testing.T) {
 		name           string
 		focusProject   bool
 		collectionBusy bool
+		manualRefresh  bool
 	}{
 		{name: "focused Apply"},
+		{name: "manual overview refresh", manualRefresh: true},
 		{name: "read disabled", collectionBusy: true},
 		{name: "focused project field", focusProject: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a, updates := setupPinPreviewApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+			a, updates := setupPinPreviewApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				if req.Args[0] == "ls" {
+					return runner.ReadResult{Stdout: []byte(accountJSON)}, nil
+				}
 				raw := strings.Replace(pinPreviewFixture, `"ok":true`, `"ok":true,"review_digest":"`+pinApplyFixtureDigest+`"`, 1)
 				return runner.ReadResult{Stdout: []byte(raw)}, nil
 			})
@@ -52,9 +57,19 @@ func TestProjectPinInvalidationReturnsFocusedApplyToRead(t *testing.T) {
 			if tc.focusProject || tc.collectionBusy {
 				want = a.text("project")
 			}
-			a.replaceOverview(slices.Delete(slices.Clone(a.Accounts), 1, 2))
+			if tc.manualRefresh {
+				a.refresh(true)
+				completion := receiveUpdate(t, updates)
+				tt.Frame()
+				if !tt.Focused(apply) {
+					t.Fatal("Apply lost focus before the overview refresh completed")
+				}
+				completion()
+			} else {
+				a.replaceOverview(slices.Delete(slices.Clone(a.Accounts), 1, 2))
+			}
 			tt.Frame()
-			if a.pinPreview != nil || tt.HasText(apply) || !tt.Focused(want) {
+			if a.failed || a.pinPreview != nil || tt.HasText(apply) || !tt.Focused(want) {
 				t.Fatalf("invalidation did not preserve the correct keyboard destination %q", want)
 			}
 		})

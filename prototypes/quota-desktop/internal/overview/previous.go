@@ -40,13 +40,10 @@ func (a *App) replaceOverview(rows []Account) {
 	}
 	if preview := a.pinPreview; preview != nil &&
 		(inventoryChanged || !slices.Equal(pinActiveUnboundAccounts(a.Accounts, preview.accounts), pinActiveUnboundAccounts(rows, preview.accounts))) {
-		focusRead := a.managementSection == managementProject && a.managementFocusTarget == pinApplyFocus
+		focusRead := a.projectPinApplyFocused()
 		a.DismissProjectPinPreview()
 		if focusRead {
-			a.managementFocusTarget = projectReadFocus
-			if a.managementLoading || a.mutationRunning() || a.collectionBusy {
-				a.managementFocusTarget = "project"
-			}
+			a.focusProjectRead()
 		}
 	}
 	invalid := a.historyInvalid || !a.live || inventoryChanged

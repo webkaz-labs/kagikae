@@ -700,9 +700,12 @@ An alternative is the documented [Sign in with ChatGPT registration](https://dev
 and [custom Responses provider](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server).
 The loopback test in the transport preflight covers a bounded inference
 request for tested failures. This route requires app-specific authorization,
-protected credential storage and an account-specific catalog or another
-verified entitlement check. Complete those design and acceptance checks
-before offering it for session data.
+protected credential storage and verification of model access on the selected
+registration. The custom provider can return a bundled catalog from
+`model/list`. Verify access with one explicitly initiated, successfully
+completed turn for the selected model using fictional input. Invalidate that
+result when the registration changes. Complete these checks before offering
+the connection for session data.
 
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command with a timeout and checks PID liveness and process start

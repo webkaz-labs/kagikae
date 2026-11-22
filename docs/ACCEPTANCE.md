@@ -1355,6 +1355,16 @@ and `store: false`. The fixture kept the token out of the Codex auth file and
 made no other request to its loopback server. ChatGPT authorization,
 account-specific model access and real inference remain to be verified.
 
+An isolated authorization fixture exercised the loopback callback and the
+post-exchange identity decision. The callback bound the issued client ID,
+exact redirect URI and PKCE verifier to one exchange. Replayed callbacks and
+access denial with a supplied code caused no exchange. A test issuer signed
+fictional tokens. The identity decision rejected a bad signature, wrong
+issuer, audience or nonce, invalid lifetime and a mismatched returning
+subject. It treated a valid identity without the exact granted plan scope
+as signed in with plan use unavailable. The fixture used an in-memory
+signing key and a local token endpoint.
+
 The launch-isolation control on Codex 0.171.0 seeded a temporary Codex
 `config.toml` with a fictional developer instruction. The instruction reached
 the loopback request even though `thread/start` reported empty

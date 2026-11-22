@@ -194,6 +194,13 @@ not a claim that the saved credential's offline expiry metadata changed.
 This requirement does not settle whether one live store can serve inactive
 accounts; account-specific source coverage is part of the design work.
 
+Forecast continuity after a provider `401` still needs restart coverage. The
+[restart fixture](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+shows that one subsequent success can leave the same stored history and cache
+as an omitted tick. Verify that restarting after that success cannot seed from
+before the rejection and that a quick restart during uninterrupted sampling can
+still reuse recent observations.
+
 The [credential-source feasibility check](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 covers strict user and workspace matching and the selected file through the
 explicit Codex watch trial. Scheduled acquisition reads that store. Request-free

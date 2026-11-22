@@ -478,6 +478,14 @@ tick makes no request and adds no history sample. Once the original bearer
 is restored, the forecast requires fresh responses even though the gap
 between verified responses is within the estimator's accepted interval.
 
+An isolated collector restart fixture on `9406c10` compared a mock `401` with an
+omitted tick between the same successful readings. After the next success, the
+two cases had byte-identical quota history and usage cache files. A new
+collector seeded from those files and produced the same estimate in both
+cases, using a point before the gap and two after it. The running-watch
+rejection test separately confirms that the estimate waits for a third new
+reading when the collector that observed the `401` stays alive.
+
 The same-account rotation fixture on `441645c` replayed the scheduled CLI
 snapshots through the Native decoder and overview in Japanese and English.
 The 5-hour estimate showed `~2h45m` before replacement, disappeared from the

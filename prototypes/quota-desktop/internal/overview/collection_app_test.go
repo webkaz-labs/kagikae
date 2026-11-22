@@ -753,9 +753,15 @@ func TestOutlookRedrawsWhenCodexQuotaRecordExpires(t *testing.T) {
 	if !tt.HasText(mainWindow) || !tt.HasText(sideWindow) {
 		t.Fatalf("expected both reached windows before the recording expires: %v", tt.Texts())
 	}
+	if a.overviewNeedsRead(a.Now()) {
+		t.Fatal("an unexpired recording should not trigger foreground revalidation")
+	}
 	tt.Advance(time.Nanosecond)
 	if tt.HasText(mainWindow) || !tt.HasText(sideWindow) {
 		t.Fatalf("recording expiry should remove only its own reached window: %v", tt.Texts())
+	}
+	if !a.overviewNeedsRead(a.Now()) {
+		t.Fatal("a newer file timestamp masked the expired recording on foreground revalidation")
 	}
 	if got := a.Accounts[0].Usage.recordedAt(); !got.Equal(mustQuotaTestTime(t, mainRecord)) {
 		t.Fatalf("redraw changed the original recording time: %v", got)

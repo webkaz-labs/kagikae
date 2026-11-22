@@ -529,7 +529,9 @@ target without an expected session reference. The isolated two-client trial
 observed both clients moving to the target. A return action also needs a
 verified way to choose the intended client and handle host-window activation.
 In the same setup, `tab.focus` and `pane.focus` updated server selection
-while both attached clients kept their previous views.
+while both attached clients kept their previous views. The v0.9.5 server can
+also apply those public focus operations to all shell clients.
+[Herdr public focus dispatch](https://github.com/herdrdev/herdr/blob/v0.9.5/src/server/headless/client_views.rs#L817-L897)
 Direct attachment and terminal observation can open a separate view without
 changing those views. Both continued delivering output after the selected
 pane's reported session reference changed in fixtures. A session-scoped
@@ -538,7 +540,7 @@ The existing wait implementation checks terminal identity, optional agent
 name and agent kind. Its identity check omits the provider session reference.
 A focus guard needs to compare that reference to cover conversation changes
 within the same terminal.
-[Herdr 0.9.5 wait identity check](https://github.com/herdrdev/herdr/blob/v0.9.5/src/api/wait.rs#L508-L521)
+[Herdr 0.9.5 wait identity check](https://github.com/herdrdev/herdr/blob/v0.9.5/src/api/wait.rs#L537-L550)
 This path is separate from the existing current-pane-only observer.
 
 For a standalone macOS terminal, use the

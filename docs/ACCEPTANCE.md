@@ -2702,6 +2702,14 @@ The view kept the unverified scope label and exposed neither a session ID nor
 a saved-activity action. The app opened and closed inactive and unfocused,
 and the instrumented launch exited successfully.
 
+On 2026-11-23, a macOS descriptor probe recognized a fixture transcript
+while its owner held the matching path open. It returned no match after
+close, for a different UUID or root, or for a nested subagent path. In the
+selected live Herdr foreground Claude process, the same probe found no open
+descriptor for its UUID under the default root that held its registry entry.
+The foreground identity matched before and after the sample. This probe
+queries open-file metadata only. It leaves the live transcript path unknown.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

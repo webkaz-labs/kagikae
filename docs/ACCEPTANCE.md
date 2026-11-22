@@ -566,6 +566,14 @@ their contents, modes, modification times and symlink targets. The windows
 stayed inactive and closed on exit. Physical keys, menu-bar interaction,
 VoiceOver speech and real-account Apply remain separate acceptance checks.
 
+On `0a08cd9`, a separate inactive AppKit fixture changed a comment in the
+selected project's binding fragment after preview. The guarded CLI refused
+Apply from both the Japanese and English views. The preview cleared and
+keyboard focus moved to Reread. A simulated Space reloaded the selected project.
+Independent CLI readback confirmed the original bindings in both fixture
+directories. Across the project trees, configuration and account stores, the
+planned comment edit was the sole change.
+
 On 2026-11-22, an instrumented AppKit fixture on `f8a5adf` exercised stale Pin
 reviews in English and Japanese. It changed the selected fixture's fragment
 after preview. The app sent one guarded Apply and the actual CLI returned a

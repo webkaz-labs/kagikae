@@ -1594,7 +1594,8 @@ installed build was re-measured.
 For Claude, the local read checks that the stable path still names the opened
 file with the same size and modification time. A replacement or detected
 change during the read supplies no local windows for that lookup.
-The statusline bridge preserves the modification time of an identical canonical
+The usage reader skips non-regular files, including named pipes. The statusline
+bridge preserves the modification time of an identical canonical
 record when the latest file is a user-owned regular file with mode `0600`, one
 hard link, and a user-owned config directory with no group or other write access
 in its mode bits. It opens the directory and file without following their final

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
@@ -105,17 +107,19 @@ func (Claude) UsageHome(env adapter.Env) string { return configDir(env) }
 
 func (Claude) LocalUsage(home string) (usagelimit.Reading, bool) {
 	path := filepath.Join(home, usageExactFile)
-	f, err := os.Open(path)
+	// A misconfigured statusline path must not wait for a pipe writer.
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return usagelimit.Reading{}, false
 	}
+	f := os.NewFile(uintptr(fd), path)
 	defer f.Close()
 	return readUsageExact(f)
 }
 
 func readUsageExact(f *os.File) (usagelimit.Reading, bool) {
 	before, err := f.Stat()
-	if err != nil {
+	if err != nil || !before.Mode().IsRegular() {
 		return usagelimit.Reading{}, false
 	}
 	path := f.Name()

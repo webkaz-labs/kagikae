@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
@@ -98,6 +100,26 @@ func TestLocalUsageReadsTheStableFile(t *testing.T) {
 	}
 	if got, want := usagelimit.Format(reading.Windows), "5h 16% · 7d 95%"; got != want {
 		t.Fatalf("Format = %q, want %q", got, want)
+	}
+}
+
+func TestLocalUsageSkipsPipeWithoutWaitingForWriter(t *testing.T) {
+	home := t.TempDir()
+	if err := unix.Mkfifo(filepath.Join(home, usageExactFile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	read := make(chan bool, 1)
+	go func() {
+		_, ok := (Claude{}).LocalUsage(home)
+		read <- ok
+	}()
+	select {
+	case ok := <-read:
+		if ok {
+			t.Fatal("accepted a pipe as a usage record")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("usage reader waited for a pipe writer")
 	}
 }
 

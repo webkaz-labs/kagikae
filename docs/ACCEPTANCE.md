@@ -471,6 +471,13 @@ The saved login and selection stayed byte-identical. The in-memory HTTP
 fixture verified the expected header at each tick. Reports, cache and
 history contained no fixture credentials or identity strings.
 
+The [same-bearer recovery regression](../internal/cmd/quota_live_candidate_test.go)
+covers an atomic replacement with a different fictional user in the same
+workspace, followed by restoration of the original login. The intervening
+tick makes no request and adds no history sample. Once the original bearer
+is restored, the forecast requires fresh responses even though the gap
+between verified responses is within the estimator's accepted interval.
+
 The same-account rotation fixture on `441645c` replayed the scheduled CLI
 snapshots through the Native decoder and overview in Japanese and English.
 The 5-hour estimate showed `~2h45m` before replacement, disappeared from the

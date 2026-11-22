@@ -88,9 +88,11 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 		key := sessionChildKey(child.ThreadID)
 		label := fmt.Sprintf(a.text("sessionChild"), child.ThreadID)
 		description := a.sessionStatusLabel(observation) + " · " + a.sessionObservationLabel(observation.observed, time.RFC3339Nano)
-		location := child.ThreadID
+		shortID := report.threadIDLabel(child.ThreadID)
+		title, tooltip := shortID, child.ThreadID
 		if observation.cwd != nil {
-			location = a.sessionLocation(observation.cwd)
+			title = a.sessionLocation(observation.cwd)
+			tooltip = title
 			description += " · " + *observation.cwd
 		}
 		if observation.stale {
@@ -102,9 +104,9 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 			OnClick(func() { a.openRelatedManagedSession(row.id, child.ThreadID, report, generation) }).Children(func() {
 			ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-					ui.Text(c, location).Grow(1).MinWidth(0).SingleLine().Bold().Tooltip(location)
+					ui.Text(c, title).Grow(1).MinWidth(0).SingleLine().Bold().Tooltip(tooltip)
 					if observation.cwd != nil {
-						ui.Text(c, report.threadIDLabel(child.ThreadID)).Shrink(0).MaxWidthPercent(sessionIDMaxWidthPercent).SingleLine().FontSize(t.Rem(.75)).
+						ui.Text(c, shortID).Shrink(0).MaxWidthPercent(sessionIDMaxWidthPercent).SingleLine().FontSize(t.Rem(.75)).
 							TextColor(t.TextMuted).Tooltip(child.ThreadID)
 					}
 					ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).AccessHidden(true)

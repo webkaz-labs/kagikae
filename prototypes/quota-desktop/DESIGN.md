@@ -691,7 +691,8 @@ explicit read action whenever it is available. Entering from the waiting count
 shows all observations. Preserve the filter on detail return when the exact
 row still matches. Select a Codex row to inspect its work location and observation
 in the same management window. Managed subagent rows use the reported child
-working directory name and a short thread ID when a directory is available.
+working directory name and an abbreviated thread ID. If the directory is
+unknown, use the abbreviated ID alone and keep the full ID accessible.
 The accessibility description includes the full reported working directory.
 The fictional Claude activity keeps the chosen
 row's short location and process observation above both activity tabs. The

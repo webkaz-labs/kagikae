@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -833,6 +834,46 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	action, found := narrow.AccessByRole(ui.RoleButton, child)
 	if !found || !action.Focused || action.Offscreen {
 		t.Fatalf("returning to a long child list hid the focused child: %+v", action)
+	}
+}
+
+func TestManagedSubagentsWithoutDirectoryKeepDistinctVisibleIDs(t *testing.T) {
+	const first = "thread-00000000000000000000-aa1-deadbeefcafe"
+	const second = "thread-00000000000000000000-bb2-deadbeefcafe"
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("relationship navigation requested another CLI read")
+		return runner.ReadResult{}, nil
+	})
+	a.Japanese = true
+	a.setManagementSection(managementTool)
+	a.sessions = &sessionReport{State: "available", ObservedAt: a.Now(), Sessions: []sessionRow{
+		{ThreadID: "thread-main", Status: "idle"},
+		{ThreadID: first, ParentThreadID: "thread-main", Status: "idle"},
+		{ThreadID: second, ParentThreadID: "thread-main", Status: "idle"},
+	}}
+	a.openSessionDetail(sessionIdentity{threadID: "thread-main"})
+	view := ui.NewTesterWith(a.ManagementView, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+	if err := view.Click(fmt.Sprintf(a.text("sessionSubagents"), 2)); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"1-deadbeefcafe", "2-deadbeefcafe"} {
+		if !slices.Contains(view.Texts(), suffix) {
+			t.Fatalf("missing distinct visible suffix %q: %v", suffix, view.Texts())
+		}
+	}
+	child := fmt.Sprintf(a.text("sessionChild"), second)
+	for i := 0; i < 12 && !view.Focused(child); i++ {
+		view.Key(0, ui.KeyTab)
+	}
+	if !view.Focused(child) {
+		t.Fatal("the second child was outside the keyboard path")
+	}
+	view.Key(0, ui.KeyEnter)
+	if !view.HasText(a.text("threadID") + ": " + second) {
+		t.Fatal("selecting the distinct child opened a different thread")
+	}
+	if err := view.Click(a.text("sessionParent")); err != nil || !view.Focused(child) {
+		t.Fatalf("return did not restore the child action: %v", err)
 	}
 }
 

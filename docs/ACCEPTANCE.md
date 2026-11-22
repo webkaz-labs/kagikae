@@ -633,10 +633,13 @@ the automation tree exposed the notice and reread action. Its focus field
 did not identify the reread action. The window remained inactive and non-key
 and closed normally. VoiceOver cursor movement and speech remain open.
 
-The follow-up fixture with the `e79a453` application code exposed the Japanese
-refusal notice in the reread button's accessibility description. The automation
-tree did not mark reread focused after the semantic press. The inactive window
-closed normally.
+The `e79a453` fixture exposed the Japanese refusal notice in the reread
+button's accessibility description. With Apply focused in the fixture,
+Space delivered through the MyGo automation socket moved the fixture's focus
+to Reread after refusal. The semantic press left Reread unfocused. Both runs
+verified the guarded Apply arguments and closed the window while it was still
+inactive and non-key. Physical key delivery and VoiceOver navigation and
+speech remain open.
 
 ### Native executable size and resident memory (2026-11-18)
 

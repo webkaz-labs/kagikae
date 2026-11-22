@@ -1083,18 +1083,21 @@ Herdr observation. Use this flag by itself and close the input after the object.
 KAE_LANG=ja /tmp/kagikae-quota-desktop --claude-parent-pilot < descriptor.json
 ```
 
-The descriptor contains exactly two objects. Provide an independently verified
-launch binding for the selected observation. Use the same complete lowercase
-Claude UUID, canonical absolute launch directory and configuration root, and
-exact component below `projects/` in both objects.
+The descriptor contains `observation` and `binding`. For saved activity,
+provide an independently verified launch binding for the selected observation.
+Use the same complete lowercase Claude UUID, canonical absolute launch
+directory and configuration root, and exact component below `projects/`
+in both objects.
 
 | Object | Fields |
 |---|---|
 | `observation` | `source` (`herdr`), `status` (`busy`, `waiting` or `idle`), `observed_at` (RFC 3339), `session_id`, `launch_cwd`, `config_root`, `project_component` |
 | `binding` | `session_id`, `launch_cwd`, `config_root`, `project_component` |
 
-The input limit is 16 KiB. A binding mismatch keeps the supplied status visible
-and makes saved activity unavailable. Expand the row and select **Open saved
+For a status-only observation, set `binding` to `null` and omit `config_root`
+and `project_component` from `observation`.
+The input limit is 16 KiB. A binding mismatch also keeps the supplied status
+visible and makes saved activity unavailable. Expand the row and select **Open saved
 activity** to read the selected parent log. The operation type, recorded time
 and recorded result remain visible until you leave the view. The reader uses
 the [approved pilot scope](../../docs/SECURITY.md#claude-parent-saved-activity-pilot).
@@ -1107,7 +1110,8 @@ Use **Back to parent saved activity** to return and clear the child view.
 macOS で `--claude-parent-pilot` を単独で指定し、標準入力から JSON を1件渡すと、提供した
 Herdr 観測1件を管理画面で開きます。観測とは独立に確認した起動情報を `binding` に指定します。
 両方の完全な UUID、起動ディレクトリ、設定ルート、`projects/` 直下のディレクトリ名が一致する
-場合に記録を開けます。行を展開して「保存した作業記録を開く」を選ぶと親の記録を読み取り、
+場合に記録を開けます。稼働状態だけを表示するには、`binding` を `null` にし、`observation` の
+`config_root` と `project_component` を省きます。行を展開して「保存した作業記録を開く」を選ぶと親の記録を読み取り、
 操作の種類・記録時刻・記録された結果を表示します。画面を離れると記録を破棄します。
 
 親の記録から直属の委譲を確認できた場合は、「サブエージェント」を開くと、番号と記録上の起動時刻を確認できます。

@@ -18,7 +18,7 @@ type ClaudeParentObservation struct {
 }
 
 // NewClaudeParentPilot presents one supplied observation in the management Tool view.
-func NewClaudeParentPilot(japanese bool, obs ClaudeParentObservation, selection claudeactivity.FileSelection) *App {
+func NewClaudeParentPilot(japanese bool, obs ClaudeParentObservation, selection *claudeactivity.FileSelection) *App {
 	a := New(japanese)
 	if !a.setClaudeParentPilot(obs, selection) {
 		return nil
@@ -30,11 +30,14 @@ func NewClaudeParentPilot(japanese bool, obs ClaudeParentObservation, selection 
 	return a
 }
 
-func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection claudeactivity.FileSelection) bool {
+func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection *claudeactivity.FileSelection) bool {
 	a.DismissClaudeParent()
 	a.claudeParentRowOpen = false
 	a.claudeParentBinding = nil
-	if a.closed || obs.Source != "herdr" || obs.ObservedAt.IsZero() || !obs.FileSelection.Valid() || !selection.Valid() {
+	if a.closed || obs.Source != "herdr" || obs.ObservedAt.IsZero() || !obs.FileSelection.ValidLaunch() {
+		return false
+	}
+	if selection != nil && (!obs.FileSelection.Valid() || !selection.Valid()) {
 		return false
 	}
 	switch obs.Status {
@@ -47,10 +50,10 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection claude
 	}}
 	a.claudeParentBinding = binding
 	a.managementFocusTarget = claudeParentRowKey
-	if selection == obs.FileSelection {
+	if selection != nil && *selection == obs.FileSelection {
 		at := obs.ObservedAt
 		binding.read = func(ctx context.Context, allowChild bool, publishRecent func([]claudeParentRecord) bool) claudeParentData {
-			return readClaudeParent(ctx, selection, at, allowChild, publishRecent)
+			return readClaudeParent(ctx, obs.FileSelection, at, allowChild, publishRecent)
 		}
 	}
 	return true

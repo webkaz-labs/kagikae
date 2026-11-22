@@ -612,7 +612,7 @@ session authentication remains unknown. No automatic source fallback is provided
 
 The [recorded decision](ROADMAP.md#approval--one-session-claude-saved-activity-pilot-2026-11-21)
 governs this explicit prototype entry. The launcher supplies one Herdr
-observation and an independently verified binding. Match the full Claude UUID,
+observation and may supply an independently verified binding. Match the full Claude UUID,
 launch directory, configuration root and project component before offering the
 saved-activity action. Keep the supplied status visible when saved activity is
 unavailable. The entry handles one supplied observation and performs no source

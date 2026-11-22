@@ -26,9 +26,14 @@ type FileSelection struct {
 
 // Valid checks lexical scope before any file is opened.
 func (s FileSelection) Valid() bool {
-	return IsSessionUUID(s.SessionID) && strings.ToLower(s.SessionID) == s.SessionID &&
-		validTranscriptDirectory(s.LaunchCWD) && validTranscriptDirectory(s.ConfigRoot) &&
+	return s.ValidLaunch() && validTranscriptDirectory(s.ConfigRoot) &&
 		len(s.ProjectComponent) <= 255 && projectComponent.MatchString(s.ProjectComponent)
+}
+
+// ValidLaunch checks the identity and directory required for a status-only row.
+func (s FileSelection) ValidLaunch() bool {
+	return IsSessionUUID(s.SessionID) && strings.ToLower(s.SessionID) == s.SessionID &&
+		validTranscriptDirectory(s.LaunchCWD)
 }
 
 // ReadSelectedFile projects one bounded, complete Darwin transcript from the

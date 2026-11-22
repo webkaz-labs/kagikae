@@ -725,9 +725,9 @@ refresh rules.
 | Claude | Use `claude agents --json` in a verified configuration root to list supported interactive and background sessions when the source is ready. | Use the pane's full Claude session UUID, reported working directory and status when available. | Resolve one exact project JSONL in the known launch root and verify embedded identity before projecting supported activity. |
 
 The [selected Claude parent pilot](README.md#selected-claude-parent-pilot)
-opens Management with one supplied observation and verified launch binding.
-The supplied state and timestamp remain visible if the selected saved activity
-is unavailable. Its redaction and disposal rules follow
+opens Management with one supplied observation. Saved activity requires a
+verified launch binding. The supplied state and timestamp remain visible if
+the selected saved activity is unavailable. Its redaction and disposal rules follow
 [Claude parent saved activity pilot](../../docs/SECURITY.md#claude-parent-saved-activity-pilot).
 
 Correlate by tool, verified identity scope and an exact comparable identifier.

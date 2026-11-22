@@ -26,6 +26,10 @@ func pilotDescriptor(root, observedID, bindingID string) string {
 		observedID, pilotCWD, root, pilotProject, bindingID, pilotCWD, root, pilotProject)
 }
 
+func pilotStatusDescriptor() string {
+	return fmt.Sprintf(`{"observation":{"source":"herdr","status":"busy","observed_at":"2026-11-21T02:04:00Z","session_id":%q,"launch_cwd":%q},"binding":null}`, pilotParentID, pilotCWD)
+}
+
 func pilotTranscript(id, tool string) string {
 	return fmt.Sprintf(`{"type":"assistant","sessionId":%q,"cwd":%q,"timestamp":"2026-11-21T02:01:00.123456789Z","message":{"role":"assistant","content":[{"type":"text","text":"CONVERSATION_CANARY"},{"type":"tool_use","id":"TOOL_ID_CANARY","name":%q,"input":{"command":"echo COMMAND_CANARY","description":"LABEL_CANARY","file_path":"FILE_CANARY"}}]}}
 {"type":"user","sessionId":%q,"cwd":%q,"timestamp":"2026-11-21T02:02:00Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"TOOL_ID_CANARY","is_error":true,"content":"OUTPUT_CANARY"}]}}
@@ -39,6 +43,7 @@ func TestClaudeParentPilotStartRoute(t *testing.T) {
 	}{
 		{"selected parent", pilotParentID, pilotParentID},
 		{"mismatched binding", pilotSiblingID, ""},
+		{"unavailable binding and root", "", ""},
 		{"missing file", pilotParentID, ""},
 		{"mismatched file", pilotParentID, pilotSiblingID},
 	} {
@@ -55,7 +60,11 @@ func TestClaudeParentPilotStartRoute(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, pilotSiblingID+".jsonl"), []byte(pilotTranscript(pilotSiblingID, "Edit")), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			code := runPrototype([]string{"--claude-parent-pilot"}, strings.NewReader(pilotDescriptor(root, pilotParentID, tc.bindingID)), func(a *overview.App, _ func(string, string) string) error {
+			descriptor := pilotStatusDescriptor()
+			if tc.bindingID != "" {
+				descriptor = pilotDescriptor(root, pilotParentID, tc.bindingID)
+			}
+			code := runPrototype([]string{"--claude-parent-pilot"}, strings.NewReader(descriptor), func(a *overview.App, _ func(string, string) string) error {
 				callbacks := make(chan func(), 1)
 				a.Publish = func(fn func()) { callbacks <- fn }
 				view := ui.NewTester(a.ManagementView, 820, 650)
@@ -168,6 +177,9 @@ func TestClaudeParentPilotInvalidArguments(t *testing.T) {
 		{"unpaired surrogate in launch scope", strings.ReplaceAll(good, "/fixture/config", `/fixture/\uD800`), nil},
 		{"invalid project", strings.Replace(good, pilotProject, "../CANARY", 1), nil},
 		{"invalid time", strings.Replace(good, "2026-11-21T02:04:00Z", "CANARY", 1), nil},
+		{"partial observation with binding", strings.Replace(good, `,"config_root":"/fixture/config","project_component":"COMPONENT_CANARY"`, "", 1), nil},
+		{"unavailable binding with invalid launch cwd", strings.Replace(pilotStatusDescriptor(), pilotCWD, "../CANARY", 1), nil},
+		{"unavailable binding with invalid UUID", strings.Replace(pilotStatusDescriptor(), pilotParentID, "CANARY", 1), nil},
 		{"disallowed combined source", good, []string{"--kae-binary", "/fixture/kae"}},
 		{"disallowed positional", good, []string{"CANARY"}},
 	} {

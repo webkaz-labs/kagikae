@@ -20,14 +20,20 @@ func parseClaudeParentPilot(input io.Reader, japanese bool) *overview.App {
 		return nil
 	}
 	outer := pilotObjectFields(raw, "observation", "binding")
-	if outer == nil ||
-		pilotObjectFields(outer["observation"], "source", "status", "observed_at", "session_id", "launch_cwd", "config_root", "project_component") == nil ||
-		pilotObjectFields(outer["binding"], "session_id", "launch_cwd", "config_root", "project_component") == nil {
+	if outer == nil {
 		return nil
 	}
+	fields := []string{"source", "status", "observed_at", "session_id", "launch_cwd"}
+	var binding *claudeactivity.FileSelection
+	if !bytes.Equal(bytes.TrimSpace(outer["binding"]), []byte("null")) {
+		fields = append(fields, "config_root", "project_component")
+		if pilotObjectFields(outer["binding"], "session_id", "launch_cwd", "config_root", "project_component") == nil ||
+			json.Unmarshal(outer["binding"], &binding) != nil {
+			return nil
+		}
+	}
 	var observation overview.ClaudeParentObservation
-	var binding claudeactivity.FileSelection
-	if json.Unmarshal(outer["observation"], &observation) != nil || json.Unmarshal(outer["binding"], &binding) != nil {
+	if pilotObjectFields(outer["observation"], fields...) == nil || json.Unmarshal(outer["observation"], &observation) != nil {
 		return nil
 	}
 	return overview.NewClaudeParentPilot(japanese, observation, binding)

@@ -325,7 +325,7 @@ func newClaudeParentPilotTestApp(t *testing.T) (*App, time.Time) {
 	t.Helper()
 	sel := claudeactivity.FileSelection{ConfigRoot: "/fixture/config", ProjectComponent: "fictional", SessionID: "20000000-0000-4000-8000-000000000001", LaunchCWD: "/fixture/project"}
 	at := time.Date(2026, 11, 21, 2, 1, 0, 0, time.UTC)
-	a := NewClaudeParentPilot(false, ClaudeParentObservation{FileSelection: sel, Source: "herdr", Status: "busy", ObservedAt: at}, sel)
+	a := NewClaudeParentPilot(false, ClaudeParentObservation{FileSelection: sel, Source: "herdr", Status: "busy", ObservedAt: at}, &sel)
 	t.Cleanup(a.Close)
 	return a, at
 }

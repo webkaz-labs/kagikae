@@ -2330,6 +2330,13 @@ The light high-contrast status text and local background measured at least
 keys and in-process native accessibility actions. VoiceOver speech and
 physical keyboard input remain separate checks.
 
+On 2026-11-22, a signed, instrumented Japanese AppKit fixture opened the
+existing Claude parent pilot with a fictional Herdr observation, a null
+binding and no configuration root or project component. The accessibility
+tree retained the supplied busy state and Herdr source. Expanding the row
+showed that saved activity was unavailable and exposed no action to open it.
+The fixture closed itself while inactive and unfocused.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without

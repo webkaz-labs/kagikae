@@ -107,7 +107,7 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 					SessionID: "20000000-0000-4000-8000-000000000002", LaunchCWD: "/fixture/other-project",
 				}
 				observation := ClaudeParentObservation{FileSelection: selection, Source: "herdr", Status: "idle", ObservedAt: at.Add(time.Minute)}
-				if !a.setClaudeParentPilot(observation, selection) {
+				if !a.setClaudeParentPilot(observation, &selection) {
 					t.Fatal("could not select the replacement session")
 				}
 			} else {

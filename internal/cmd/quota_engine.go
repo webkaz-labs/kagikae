@@ -323,7 +323,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			if err := ctx.Err(); err != nil {
 				return report, nil, err
 			}
-			if responseRejected {
+			if responseRejected || status == http.StatusUnauthorized {
 				c.discardQuotaContinuity(key)
 			}
 			if status == http.StatusUnauthorized {

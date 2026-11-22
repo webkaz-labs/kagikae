@@ -2018,9 +2018,11 @@ header, invalidate the corresponding in-memory forecast evidence and history see
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request
 scope or disappeared account discards the corresponding live buffer. A renamed
-account starts a new buffer. Matching request fields establish only request-scope
-continuity: they do not prove owner identity or expose a replacement that happens
-between ticks with the same label and request bytes. History stores the
+account starts a new buffer. An HTTP `401` also clears the account's forecast
+buffer and disables history seeding for the running watch. Matching request
+fields establish only request-scope continuity. They cannot establish owner
+identity or detect a replacement between ticks with the same label and request
+bytes. History stores the
 snapshot capture time as `account_generation` for continuity checks. See
 [DATA-MODEL.md](DATA-MODEL.md#quota-history) for the stored fields. Request
 values, hashes and provider identity claims stay out of history and reports.

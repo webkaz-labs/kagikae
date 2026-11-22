@@ -247,3 +247,49 @@ func TestQuotaCollectorSavedCredentialChangesBetweenTicks(t *testing.T) {
 		}
 	}
 }
+
+func TestQuotaForecastRestartsAfterAuthenticationRejection(t *testing.T) {
+	app := testApp(t, nil)
+	start := app.Now()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	status, used, requests := http.StatusOK, 10.0, 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		requests++
+		body := quotaResponse(constants.ToolCodex, used, start.Add(5*time.Hour), false)
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	for _, step := range []struct {
+		minute, status, requests, samples int
+		used                              float64
+		state, forecast                   string
+	}{
+		{0, http.StatusOK, 1, 1, 10, constants.QuotaSampled, constants.ForecastInsufficientHistory},
+		{10, http.StatusOK, 2, 1, 20, constants.QuotaSampled, constants.ForecastInsufficientHistory},
+		{20, http.StatusOK, 3, 1, 30, constants.QuotaSampled, constants.ForecastNumeric},
+		{30, http.StatusUnauthorized, 4, 0, 40, constants.QuotaRequestFailed, ""},
+		{31, http.StatusOK, 4, 0, 40, constants.QuotaCooldown, constants.ForecastInsufficientHistory},
+		{40, http.StatusOK, 5, 1, 50, constants.QuotaSampled, constants.ForecastInsufficientHistory},
+		{50, http.StatusOK, 6, 1, 60, constants.QuotaSampled, constants.ForecastInsufficientHistory},
+		{60, http.StatusOK, 7, 1, 70, constants.QuotaSampled, constants.ForecastNumeric},
+	} {
+		clock, status, used = start.Add(time.Duration(step.minute)*time.Minute), step.status, step.used
+		report, samples, err := collector.tick(t.Context())
+		if err != nil || len(report.Accounts) != 1 || requests != step.requests || len(samples) != step.samples {
+			t.Fatalf("minute %d: accounts=%d requests=%d samples=%d err=%v", step.minute, len(report.Accounts), requests, len(samples), err)
+		}
+		row := report.Accounts[0]
+		if row.State != step.state || (row.RequestAuthentication == constants.QuotaRequestAuthRejected) != (status == http.StatusUnauthorized) {
+			t.Fatalf("minute %d: state=%s request authentication=%q", step.minute, row.State, row.RequestAuthentication)
+		}
+		if step.forecast == "" {
+			if len(row.Forecasts) != 0 || row.Usage == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay {
+				t.Fatalf("minute %d: rejection did not preserve only the cached reading: %+v", step.minute, row)
+			}
+		} else if len(row.Forecasts) != 1 || row.Forecasts[0].State != step.forecast {
+			t.Errorf("minute %d: forecasts=%+v, want %s", step.minute, row.Forecasts, step.forecast)
+		}
+	}
+}

@@ -92,6 +92,21 @@ func TestLimitEventsAfterCredentialChangeRequireNewResponse(t *testing.T) {
 	if got := a.numericForecast(a.Accounts[0], row.Usage.Windows[1], now); got != "" {
 		t.Fatalf("credential change carried an earlier estimate: %q", got)
 	}
+	a.Now = func() time.Time { return now }
+	a.toggleForecast()
+	view := ui.NewTester(a.View, 450, 500)
+	if err := view.Click("codex / main · 5h"); err != nil {
+		t.Fatal(err)
+	}
+	if !view.HasText(a.text("forecast_reached")) {
+		t.Fatal("details did not show the confirmed limit from the new credential's response", view.Texts())
+	}
+
+	row.Usage.Windows[1].ResetsAt = now
+	a.applyQuota(snapshot)
+	if events := a.limitEvents(now); len(events) != 1 || events[0].window.ID != "five_hour" {
+		t.Fatalf("an elapsed weekly reset hid the confirmed 5-hour limit: %+v", events)
+	}
 
 	row.Usage.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
 	a.applyQuota(snapshot)

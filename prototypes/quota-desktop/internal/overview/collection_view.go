@@ -23,6 +23,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	}
 	t := c.Theme()
 	old := a.readingStale(row, now)
+	reachedObservation := row.QuotaState == "sampled" || a.currentQuotaResponse(row, now)
 	type period struct {
 		window    Window
 		eta, rank time.Duration
@@ -76,7 +77,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 				}
 				reason := a.forecastEstimateLabel(p.eta)
 				if reason == "" {
-					if w.Used >= 100 && row.QuotaState == "sampled" {
+					if w.Used >= 100 && reachedObservation {
 						reason = a.text("forecast_reached")
 					} else {
 						reason = a.forecastUnavailableReason(row, w)

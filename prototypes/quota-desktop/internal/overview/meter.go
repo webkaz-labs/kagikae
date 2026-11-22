@@ -20,7 +20,7 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 		return false
 	}
 	// An elapsed sibling window prompts a refresh without expiring another window.
-	watchSample := a.collectionState == "collecting" && row.QuotaState == "sampled"
+	watchSample := a.collectionState == "collecting" && (row.QuotaState == "sampled" || a.currentQuotaResponse(row, now))
 	localReading := a.localQuotaOnly() && reading.hasLocalQuotaProvenance()
 	freshSample := a.live && (watchSample || localReading) &&
 		!observedAt.IsZero() && !now.Before(observedAt)

@@ -82,7 +82,8 @@ func (a *App) quickSwitchView(c *ui.Context) {
 			}
 			// Keep the keyboard position when Preview becomes a status, then Plan details.
 			if a.switchPreviewing {
-				ui.Text(c.Key(quickSwitchPreviewKey), a.text("switchPreviewing")).FillWidth().Role(ui.RoleStatus).Focusable()
+				ui.Text(c.Key(quickSwitchPreviewKey), a.text("switchPreviewing")).FillWidth().Role(ui.RoleStatus).
+					FocusBind(&a.focusTarget, quickSwitchPreviewKey)
 				return
 			}
 			plan := a.switchPlan
@@ -96,7 +97,8 @@ func (a *App) quickSwitchView(c *ui.Context) {
 						a.switchReasonView(c, plan.ErrorCode)
 					}
 				}
-				actionButton(c.Key(quickSwitchPreviewKey), "activity", a.text("switchPreview"), true).Disabled(a.collectionBusy || a.mutationRunning()).OnClick(a.previewSwitch)
+				actionButton(c.Key(quickSwitchPreviewKey), "activity", a.text("switchPreview"), true).
+					FocusBind(&a.focusTarget, quickSwitchPreviewKey).Disabled(a.collectionBusy || a.mutationRunning()).OnClick(a.previewSwitch)
 				return
 			}
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)

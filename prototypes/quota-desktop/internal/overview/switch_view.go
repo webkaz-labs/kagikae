@@ -47,7 +47,7 @@ func (a *App) switchView(c *ui.Context) {
 			a.switchResidentView(c, plan, false)
 			a.sessionDisclosure(c, switchPreviewKey, a.text("quickSwitchDetails"), &a.managementPlanDetails)
 			if a.managementPlanDetails {
-				c.OnShortcut(0, ui.KeyEscape, func() {
+				c.OnWindowShortcut(0, ui.KeyEscape, func() {
 					a.managementPlanDetails = false
 					a.managementFocusTarget = switchPreviewKey
 				})

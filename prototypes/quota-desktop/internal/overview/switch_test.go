@@ -201,6 +201,7 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	})
 	a.Publish = func(fn func()) { updates <- fn }
 	a.setManagementSection(managementAccount)
+	a.ReturnOverview = func() { t.Error("Escape navigated out of the account window") }
 	tt := ui.NewTester(a.ManagementView, 820, 900)
 	if calls != 0 {
 		t.Fatal("opening UI invoked a command")
@@ -239,6 +240,11 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused(preview) {
 		t.Fatal("repeat preview is not reachable from the plan disclosure")
+	}
+	a.managementFocusTarget = "management-overview"
+	tt.Frame()
+	if !tt.Focused(a.text("managementOverview")) {
+		t.Fatal("test did not place focus outside the switch plan")
 	}
 	plan := a.switchPlan
 	tt.Key(0, ui.KeyEscape)

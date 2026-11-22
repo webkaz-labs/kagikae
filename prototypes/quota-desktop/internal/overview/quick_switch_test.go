@@ -114,10 +114,21 @@ func TestQuickSwitchExplainsPreviewDiscardedByWatch(t *testing.T) {
 			t.Fatal("a refresh enabled Apply or started a new command")
 		}
 	}
-	click(a.text("switchPreview"))
+	if !tt.Focused(a.text("switchPreview")) {
+		t.Fatal("the retry did not inherit focus from the discarded plan")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(ui.Shift, ui.KeyTab)
+	restart := a.text("quickSwitchRestart")
+	if !tt.Focused(restart) {
+		t.Fatal("keyboard could not move away from the pending retry")
+	}
 	receiveUpdate(t, updates)()
 	<-requests
 	tt.Frame()
+	if !tt.Focused(restart) {
+		t.Fatal("completion of the replacement preview moved keyboard focus")
+	}
 	if tt.HasText(notice) || a.quickSwitchDetails {
 		t.Fatal("replacement preview kept the prior plan's feedback or disclosure")
 	}

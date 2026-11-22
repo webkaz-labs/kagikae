@@ -957,7 +957,9 @@ same relationship. When observed threads share an ID suffix, extend their
 abbreviations using the whole observation so filtering preserves each label.
 In the managed Codex session detail, show a collapsed subagent section when
 the same observation contains an eligible direct child of the displayed thread.
-Each child keeps its observed status and time. Opening a child leads to its
+For a fresh observation, its heading counts direct children waiting for
+approval or input. Each child keeps its observed reason, status and time.
+Opening a child leads to its
 metadata detail. Under a linked child's project heading, show its subagent
 role and abbreviated thread ID. Expose the full ID in the accessible label.
 Returning to the parent opens its subagent section and restores focus to the

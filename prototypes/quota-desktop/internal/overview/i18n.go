@@ -216,6 +216,7 @@ var messages = map[string][2]string{
 	"sessionParent":                      {"Open parent session", "親セッションを開く"},
 	"sessionChild":                       {"Open subagent %s", "サブエージェント %s を開く"},
 	"sessionSubagents":                   {"Subagents (%d)", "サブエージェント（%d件）"},
+	"sessionSubagentsWaiting":            {"Waiting (%d)", "待機中（%d件）"},
 	"sessionSubagentRole":                {"Subagent", "サブエージェント"},
 	"sessionDirectChildren":              {"Direct children (%d)", "直属の子（%d件）"},
 	"sessionActivityOpen":                {"Open saved activity", "保存された作業記録を開く"},

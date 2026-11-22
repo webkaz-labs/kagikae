@@ -686,7 +686,7 @@ func TestSessionReadWarningAndDisclosureAtLargeText(t *testing.T) {
 
 func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	raw := strings.Replace(sessionsJSON, `"thread_id":"thread-alt"`, `"thread_id":"thread-alt","parent_thread_id":"thread-main","cwd":"/fixture/side-project/imports"`, 1)
-	raw = strings.Replace(raw, `"status":"not_loaded","active_flags":[]}]`, `"status":"idle","active_flags":[]},{"thread_id":"thread-grandchild","parent_thread_id":"thread-alt","status":"system_error","active_flags":[]},{"thread_id":"thread-unrelated","session_id":"session-side","status":"idle","active_flags":[]}]`, 1)
+	raw = strings.Replace(raw, `"status":"not_loaded","active_flags":[]}]`, `"status":"active","active_flags":["waiting_on_user_input"]},{"thread_id":"thread-grandchild","parent_thread_id":"thread-alt","status":"system_error","active_flags":[]},{"thread_id":"thread-unrelated","session_id":"session-side","status":"active","active_flags":["waiting_on_approval"]}]`, 1)
 	updates := make(chan func(), 2)
 	reads := 0
 	a := sessionApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
@@ -733,19 +733,20 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	a.openSessionDetail(root)
 	view.Frame()
 	section := "Subagents (1)"
+	waitingSection := section + " · Waiting (1)"
 	child := "Open subagent thread-alt"
 	childRole := a.text("sessionSubagentRole") + " · thread-alt"
-	disclosure, shown := view.AccessByRole(ui.RoleDisclosure, section)
+	disclosure, shown := view.AccessByRole(ui.RoleDisclosure, waitingSection)
 	if !shown || !disclosure.Focusable || disclosure.Expanded || view.HasText(child) || view.HasText(childRole) {
 		t.Fatalf("subagents not collapsed: %+v", disclosure)
 	}
-	if err := view.Click(section); err != nil {
+	if err := view.Click(waitingSection); err != nil {
 		t.Fatal(err)
 	}
 	observationLabel := a.text("observed") + " " + observed.Local().Format("01/02 15:04")
 	childNode, found := view.AccessByRole(ui.RoleButton, child)
-	expectedChildDescription := "Idle · Observed " + observed.Local().Format(time.RFC3339Nano) + " · /fixture/side-project/imports"
-	if !view.HasText(a.text("threadID")+": thread-main") || !view.HasText(a.text("sessionStatus:idle")) ||
+	expectedChildDescription := "Active · Observed " + observed.Local().Format(time.RFC3339Nano) + " · /fixture/side-project/imports · Waiting for user input"
+	if !view.HasText(a.text("threadID")+": thread-main") || !view.HasText(a.text("sessionFlag:waiting_on_user_input")) ||
 		!view.HasText(observationLabel) || !view.HasText("imports") || !found || childNode.Description != expectedChildDescription || view.HasText("thread-unrelated") {
 		t.Fatal("child metadata did not retain parent, status, time and exact membership")
 	}
@@ -787,6 +788,10 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	if !ok || !button.Disabled || !view.HasText(a.text("sessionsStale")) || !view.HasText(observationLabel) {
 		t.Fatalf("expired relationship retained a fresh action or lost its time: %+v", button)
 	}
+	if _, ok := view.AccessByRole(ui.RoleDisclosure, section); !ok || view.HasText(waitingSection) ||
+		strings.Contains(button.Description, "Waiting for user input") {
+		t.Fatal("expired child observation was advertised as currently waiting")
+	}
 	a.openRelatedManagedSession(root, "thread-alt", report, generation)
 	if a.sessionDetail != root || reads != 1 {
 		t.Fatal("relationship navigation reopened an expired observation or issued another read")
@@ -804,7 +809,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 
 	a.Manage = func() {}
 	a.openSessionWaitRow("thread-main", a.sessions, a.sessionGeneration)
-	for _, control := range []string{section, child} {
+	for _, control := range []string{waitingSection, child} {
 		view.Frame()
 		if err := view.Click(control); err != nil {
 			t.Fatal(err)

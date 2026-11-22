@@ -77,7 +77,19 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 	if len(children) == 0 {
 		return
 	}
-	a.sessionDisclosure(c, "session-subagents", fmt.Sprintf(a.text("sessionSubagents"), len(children)), &a.sessionChildrenOpen)
+	section := fmt.Sprintf(a.text("sessionSubagents"), len(children))
+	if !row.stale && !a.sessionLoading {
+		waiting := 0
+		for _, child := range children {
+			if sessionRowWaiting(child) {
+				waiting++
+			}
+		}
+		if waiting > 0 {
+			section += " · " + fmt.Sprintf(a.text("sessionSubagentsWaiting"), waiting)
+		}
+	}
+	a.sessionDisclosure(c, "session-subagents", section, &a.sessionChildrenOpen)
 	if !a.sessionChildrenOpen {
 		return
 	}
@@ -97,6 +109,10 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 		}
 		if observation.stale {
 			description += " · " + a.text("sessionsStale")
+		} else if !a.sessionLoading {
+			for _, flag := range observation.flags {
+				description += " · " + a.text("sessionFlag:"+flag)
+			}
 		}
 		ui.ButtonBase(c.Key(key)).FillWidth().Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Label(label).
 			Description(description).

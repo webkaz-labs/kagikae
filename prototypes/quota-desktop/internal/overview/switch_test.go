@@ -240,6 +240,13 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	if !tt.Focused(preview) {
 		t.Fatal("repeat preview is not reachable from the plan disclosure")
 	}
+	plan := a.switchPlan
+	tt.Key(0, ui.KeyEscape)
+	if a.managementPlanDetails || a.switchPlan != plan || !tt.Focused(details) || calls != 1 {
+		t.Fatal("Escape did not close plan details and return focus without running another preview")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeySpace)
 	if !tt.Focused(a.text("switchPreviewing")) {
 		t.Fatal("repeat preview lost focus while reading")

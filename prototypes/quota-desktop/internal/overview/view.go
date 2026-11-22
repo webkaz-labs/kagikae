@@ -46,7 +46,10 @@ func (a *App) View(c *ui.Context) {
 		c.OnShortcut(ui.Cmd, ui.KeyF, a.openAccountSearch)
 	}
 	c.OnShortcut(0, ui.KeyEscape, func() {
-		if a.quickSwitchOpen {
+		if a.quickSwitchOpen && a.quickSwitchDetails {
+			a.quickSwitchDetails = false
+			a.focusTarget = quickSwitchPreviewKey
+		} else if a.quickSwitchOpen {
 			a.backFromQuickSwitch()
 		} else if a.accountSearchOpen && a.focusTarget == "account-query" {
 			a.closeAccountSearch()

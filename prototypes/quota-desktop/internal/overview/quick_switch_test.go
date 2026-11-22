@@ -351,8 +351,19 @@ func TestQuickSwitchPolicyRequiresAnotherExplicitPreview(t *testing.T) {
 	if !reflect.DeepEqual(request.Args, []string{"use", "-s", "--json", "--dry-run", "--yes", "codex", "side"}) {
 		t.Fatal("restart preview changed more than policy", request)
 	}
-	if !tt.Focused(a.text("quickSwitchDetails")) {
+	details := a.text("quickSwitchDetails")
+	if !tt.Focused(details) {
 		t.Fatal("focus did not stay with the completed review")
+	}
+	tt.Key(0, ui.KeySpace)
+	if !a.quickSwitchDetails {
+		t.Fatal("keyboard did not expand the review details")
+	}
+	tt.Key(0, ui.KeyTab)
+	plan := a.switchPlan
+	tt.Key(0, ui.KeyEscape)
+	if !a.quickSwitchOpen || a.quickSwitchDetails || a.switchPlan != plan || !tt.Focused(details) || len(requests) != 0 {
+		t.Fatal("Escape did not collapse details and restore focus without changing the plan")
 	}
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused(a.text("quickSwitchApply")) || a.switchApplying || len(requests) != 0 {

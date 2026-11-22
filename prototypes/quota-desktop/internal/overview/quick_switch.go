@@ -2,7 +2,10 @@ package overview
 
 import "github.com/egoist/mygo/ui"
 
-const quickSwitchBackKey = "quick-switch-back"
+const (
+	quickSwitchBackKey    = "quick-switch-back"
+	quickSwitchPreviewKey = "quick-switch-preview"
+)
 
 func (a *App) quickSwitchLabel(target switchTarget) string {
 	return a.text("quickSwitchLabel") + " " + target.Tool + " / " + target.Account + " (" + a.switchScope(target) + ")"

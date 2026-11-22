@@ -53,12 +53,17 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection *claud
 	default:
 		return false
 	}
-	binding := &claudeParentBinding{row: claudeSessionDisplayRow{
-		Status: obs.Status, source: "claudeParentSource", observedAt: obs.ObservedAt,
-	}}
+	binding := &claudeParentBinding{
+		row: claudeSessionDisplayRow{Status: obs.Status, source: "claudeParentSource", observedAt: obs.ObservedAt},
+	}
 	a.claudeParentBinding = binding
 	a.managementFocusTarget = claudeParentRowKey
-	if selection != nil && *selection == obs.FileSelection {
+	switch {
+	case selection == nil:
+		binding.unavailableReason = "claudeParentBindingMissing"
+	case *selection != obs.FileSelection:
+		binding.unavailableReason = "claudeParentBindingMismatch"
+	default:
 		at := obs.ObservedAt
 		binding.read = func(ctx context.Context, allowChild bool, publishRecent func([]claudeParentRecord) bool) claudeParentData {
 			return readClaudeParent(ctx, obs.FileSelection, at, allowChild, publishRecent)

@@ -20,8 +20,9 @@ const (
 )
 
 type claudeParentBinding struct {
-	row  claudeSessionDisplayRow
-	read func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData
+	row               claudeSessionDisplayRow
+	unavailableReason string
+	read              func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData
 }
 
 type claudeParentData struct {
@@ -261,6 +262,7 @@ func (a *App) DisableClaudeParentSavedActivity() {
 	a.DismissClaudeParent()
 	if a.claudeParentBinding != nil {
 		a.claudeParentBinding.read = nil
+		a.claudeParentBinding.unavailableReason = "claudeParentUnavailable"
 	}
 }
 
@@ -287,7 +289,7 @@ func (a *App) claudeParentControl(c *ui.Context) {
 		}
 		ui.Divider(c)
 		if binding.read == nil {
-			ui.Text(c, a.text("claudeParentUnavailable")).Role(ui.RoleStatus)
+			ui.Text(c, a.text(binding.unavailableReason)).Role(ui.RoleStatus)
 			return
 		}
 		ui.Row(c).Children(func() {
@@ -364,8 +366,10 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 			ui.Text(c, a.text("claudeParentReading")).Role(ui.RoleStatus)
 		case child != nil && child.data.parentChanged:
 			ui.Text(c, a.text("claudeChildParentChanged")).Role(ui.RoleStatus)
-		case len(rows) == 0:
+		case rows == nil:
 			ui.Text(c, a.text("claudeParentUnavailable")).Role(ui.RoleStatus)
+		case len(rows) == 0:
+			ui.Text(c, a.text("claudeParentNoOperations")).Role(ui.RoleStatus)
 		default:
 			ui.Text(c, a.text("claudeParentCoverage")).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 			ui.Scroll(c.Key("claude-parent-records")).TrackScroll(scroll).Grow(1).FillWidth().Children(func() {

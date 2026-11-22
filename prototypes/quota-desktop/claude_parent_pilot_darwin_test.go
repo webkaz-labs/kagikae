@@ -39,13 +39,14 @@ func pilotTranscript(id, tool string) string {
 func TestClaudeParentPilotStartRoute(t *testing.T) {
 	t.Setenv("KAE_LANG", "en")
 	for _, tc := range []struct {
-		name, bindingID, fileID string
+		name, bindingID, fileID, result string
 	}{
-		{"selected parent", pilotParentID, pilotParentID},
-		{"mismatched binding", pilotSiblingID, ""},
-		{"unavailable binding and root", "", ""},
-		{"missing file", pilotParentID, ""},
-		{"mismatched file", pilotParentID, pilotSiblingID},
+		{"selected parent", pilotParentID, pilotParentID, ""},
+		{"mismatched binding", pilotSiblingID, "", "Saved-record location does not match the launching session"},
+		{"unavailable binding and root", "", "", "No verified saved-record location was supplied"},
+		{"missing file", pilotParentID, "", "Saved activity unavailable"},
+		{"mismatched file", pilotParentID, pilotSiblingID, "Saved activity unavailable"},
+		{"verified file without supported operations", pilotParentID, pilotParentID, "No supported operations in the retrieved records"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tmp, err := filepath.EvalSymlinks(t.TempDir())
@@ -85,14 +86,18 @@ func TestClaudeParentPilotStartRoute(t *testing.T) {
 					t.Fatal("row selection failed or queued saved records")
 				}
 				if tc.bindingID != pilotParentID {
-					if view.HasText(open) || !view.HasText("Saved activity unavailable") || !view.HasText(status) {
+					if view.HasText(open) || !view.HasText(tc.result) || !view.HasText(status) {
 						t.Fatal(view.Texts())
 					}
 					return nil
 				}
 				if tc.fileID != "" {
 					// The selected file exists only after startup and selection completed.
-					if err := os.WriteFile(filepath.Join(dir, pilotParentID+".jsonl"), []byte(pilotTranscript(tc.fileID, "Bash")), 0o600); err != nil {
+					tool := "Bash"
+					if tc.fileID == pilotParentID && tc.result != "" {
+						tool = "fixture-unsupported"
+					}
+					if err := os.WriteFile(filepath.Join(dir, pilotParentID+".jsonl"), []byte(pilotTranscript(tc.fileID, tool)), 0o600); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -111,8 +116,8 @@ func TestClaudeParentPilotStartRoute(t *testing.T) {
 					t.Fatal(view.Texts())
 				}
 				assertPilotPrivate(t, view)
-				if tc.fileID != pilotParentID {
-					if !view.HasText("Saved activity unavailable") || strings.Contains(fmt.Sprint(view.AccessAll()), end) {
+				if tc.result != "" {
+					if !view.HasText(tc.result) || strings.Contains(fmt.Sprint(view.AccessAll()), end) {
 						t.Fatal(view.Texts())
 					}
 					return nil

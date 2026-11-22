@@ -123,7 +123,7 @@ func TestClaudeStatuslineBindingFixtureOpensOnlyExactProject(t *testing.T) {
 			}
 			const open = "Open saved activity"
 			if !tc.bound {
-				if view.HasText(open) || !view.HasText("Saved activity unavailable") || len(published) != 0 {
+				if view.HasText(open) || !view.HasText("No verified saved-record location was supplied") || len(published) != 0 {
 					t.Fatal("unbound status line exposed saved activity")
 				}
 				return

@@ -831,6 +831,9 @@ Saved tool events retain their own recorded times, and a saved response alone
 does not establish a successful command or a completed task. The parent entry
 reads the selected parent. The separate [direct child trial](#subagent-activity)
 requires an explicit action within that view.
+Keep the process observation visible when a supplied binding is absent or
+does not match, with a distinct reason for each. A verified read with no
+supported operations has its own empty state.
 Both views fold adjacent recorded responses of the same read or search type
 within one turn. Show the count and recorded time span with keyboard access to
 each original record. Keep errors, other actions and records without outcomes

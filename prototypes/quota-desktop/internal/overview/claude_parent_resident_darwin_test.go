@@ -122,7 +122,7 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 	a.requestSessions()
 	view.Frame()
 	openManagementTab(t, view, a, "claudeParentSelect")
-	if !view.HasText(a.text("claudeStatusBusy")) || !view.HasText(a.text("claudeParentUnavailable")) || view.HasText(a.text("claudeTimeline")) {
+	if !view.HasText(a.text("claudeStatusBusy")) || !view.HasText(a.text("claudeParentBindingMismatch")) || view.HasText(a.text("claudeTimeline")) {
 		t.Fatal("mismatched binding hid the status or offered saved activity", view.Texts())
 	}
 }

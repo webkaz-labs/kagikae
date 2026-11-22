@@ -502,6 +502,115 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 	}
 }
 
+func TestQuotaWatchAdoptsAtomicCodexLoginReplacement(t *testing.T) {
+	chdirTemp(t)
+	synctest.Test(t, func(t *testing.T) {
+		const owner, workspace = "fixture-person", "fixture-workspace"
+		f := newQuotaSourceFixture(t)
+		app := f.app
+		app.Now = time.Now
+		start := app.Now().UTC()
+		reset := start.Add(5 * time.Hour)
+		quotaTestAccount(t, app, f.key.tool, f.key.account, "")
+		backend, err := app.secretBackend()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ref := account.SecretRef(f.key.tool, f.key.account, "auth")
+		saved, savedBearer := quotaLiveLogin(owner, owner, workspace, start.Add(-time.Hour))
+		first, firstBearer := quotaLiveLogin(owner, owner, workspace, start.Add(2*time.Hour))
+		replacement, replacementBearer := quotaLiveLogin(owner, owner, workspace, start.Add(3*time.Hour))
+		if err := backend.Set(t.Context(), ref, saved); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, f.auth, string(first))
+		replacementPath := f.auth + ".replacement"
+		writeFile(t, replacementPath, string(replacement))
+		selector := readFile(t, f.fragment)
+		selectionState := readFile(t, app.Paths.StateFile())
+		replaced := make(chan error, 1)
+		timer := time.AfterFunc(2*usageReadingTTL+time.Second, func() { replaced <- os.Rename(replacementPath, f.auth) })
+		defer timer.Stop()
+
+		steps := []struct {
+			bearer  string
+			used    float64
+			changed bool
+			eta     int64
+		}{
+			{bearer: firstBearer, used: 20},
+			{bearer: firstBearer, used: 25},
+			{bearer: firstBearer, used: 30, eta: 8400},
+			{bearer: replacementBearer, used: 45, changed: true},
+			{bearer: replacementBearer, used: 55},
+			{bearer: replacementBearer, used: 65, eta: 2100},
+		}
+		requests := 0
+		app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if requests >= len(steps) || !usageRequestAllowed(req) || req.Header.Get("Authorization") != "Bearer "+steps[requests].bearer ||
+				req.Header.Get("ChatGPT-Account-Id") != workspace {
+				t.Error("unexpected quota request across credential replacement")
+				return nil, errors.New("unexpected quota request")
+			}
+			body := quotaResponse(f.key.tool, steps[requests].used, reset, false)
+			requests++
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Duration(len(steps)-1)*usageReadingTTL+time.Second)
+		defer cancel()
+		code, out := captureStdout(t, func() int {
+			return runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, nil, quotaFlags{codexLiveFile: true}, nil)
+		})
+		if code != constants.ExitOK || requests != len(steps) {
+			t.Fatalf("quota watch exit=%d requests=%d, want %d requests", code, requests, len(steps))
+		}
+		if err := <-replaced; err != nil {
+			t.Fatal(err)
+		}
+		decoder := json.NewDecoder(strings.NewReader(out))
+		for i, step := range steps {
+			var report quotaSnapshot
+			if err := decoder.Decode(&report); err != nil {
+				t.Fatal(err)
+			}
+			wantState := constants.QuotaSampled
+			if step.changed {
+				wantState = constants.QuotaCredentialChanged
+			}
+			if len(report.Accounts) != 1 {
+				t.Fatalf("snapshot %d did not report exactly one account", i+1)
+			}
+			row := report.Accounts[0]
+			if row.Account != f.key.account || row.State != wantState || len(row.Forecasts) != 1 {
+				t.Fatalf("snapshot %d: unexpected state %s or missing forecast", i+1, row.State)
+			}
+			forecast := row.Forecasts[0]
+			if step.eta == 0 {
+				if forecast.State != constants.ForecastInsufficientHistory || forecast.SecondsToLimit != nil {
+					t.Fatalf("snapshot %d: forecast exceeded the current generation's evidence", i+1)
+				}
+			} else if forecast.State != constants.ForecastNumeric || forecast.SecondsToLimit == nil || *forecast.SecondsToLimit != step.eta {
+				t.Fatalf("snapshot %d: forecast %+v, want numeric estimate of %ds", i+1, forecast, step.eta)
+			}
+		}
+		if err := decoder.Decode(new(quotaSnapshot)); err != io.EOF {
+			t.Fatal("unexpected extra watch output")
+		}
+		captured, found, err := backend.Get(t.Context(), ref)
+		if err != nil || !found || string(captured) != string(saved) || readFile(t, f.auth) != string(replacement) ||
+			readFile(t, f.fragment) != selector || readFile(t, app.Paths.StateFile()) != selectionState {
+			t.Fatal("quota watch modified the capture, live credential or selection")
+		}
+		for _, artifact := range []string{out, readFile(t, app.quotaHistoryFile()), readFile(t, app.Paths.UsageCacheFile())} {
+			for _, private := range []string{owner, workspace, quotaIdentityCanary, savedBearer, firstBearer, replacementBearer} {
+				if strings.Contains(artifact, private) {
+					t.Fatal("quota watch leaked credential data")
+				}
+			}
+		}
+	})
+}
+
 func TestQuotaWatchIsolatedSwitchKeepsForecastHistorySeparate(t *testing.T) {
 	chdirTemp(t)
 	synctest.Test(t, func(t *testing.T) {

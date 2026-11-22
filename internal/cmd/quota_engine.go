@@ -318,18 +318,8 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			c.attempts[key] = probeStart
 			// Earlier accounts may finish faster on the following tick.
 			c.scheduleFrom = probeStart
-			parse := probe.prober.ParseUsageBody
-			if checkLiveResponse != nil {
-				parse = func(body []byte, now time.Time) (usagelimit.Reading, bool) {
-					// The bounded read cannot prove the document ended at the cap.
-					if len(body) == usageBodyLimit || !checkLiveResponse(body) {
-						responseRejected = true
-						return usagelimit.Reading{}, false
-					}
-					return probe.prober.ParseUsageBody(body, now)
-				}
-			}
-			reading, ok, status := c.app.doUsageProbe(ctx, req, probeAt, parse)
+			reading, ok, status, rejected := c.app.doUsageProbe(ctx, probe.prober, req, probeAt, checkLiveResponse)
+			responseRejected = rejected
 			if err := ctx.Err(); err != nil {
 				return report, nil, err
 			}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 	"time"
 
@@ -178,7 +179,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	}
 	status := http.StatusOK
 	reset := start.Add(5 * time.Hour)
-	var responseFields string
+	var capWithReadError bool
 	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requests++
 		if !usageRequestAllowed(req) || req.Header.Get("Authorization") != "Bearer "+liveToken ||
@@ -186,9 +187,14 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 			t.Fatal("provider received an unverified request")
 		}
 		body := quotaResponse(tool, float64(15+requests*5), reset, false)
+		var reader io.Reader = strings.NewReader(body)
+		if capWithReadError {
+			body += strings.Repeat(" ", usageBodyLimit-len(body))
+			reader = iotest.DataErrReader(io.MultiReader(strings.NewReader(body), failingReader{err: iotest.ErrTimeout}))
+		}
 		return &http.Response{
 			StatusCode: status,
-			Body:       io.NopCloser(strings.NewReader("{" + responseFields + strings.TrimPrefix(body, "{"))),
+			Body:       io.NopCloser(reader),
 		}, nil
 	})}
 
@@ -331,25 +337,32 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		{68, constants.ForecastInsufficientHistory},
 		{78, constants.ForecastNumeric},
 		{88, constants.QuotaRequestFailed},
+		{89, constants.QuotaCooldown},
 		{98, constants.ForecastInsufficientHistory},
+		{108, constants.ForecastInsufficientHistory},
+		{118, constants.ForecastNumeric},
 	} {
 		clock = start.Add(time.Duration(next.minutes) * time.Minute)
-		responseFields = ""
-		if next.state == constants.QuotaRequestFailed {
-			responseFields = `"user_id":"fixture-response-other-user",`
-		}
+		capWithReadError = next.state == constants.QuotaRequestFailed
+		readsBefore, requestsBefore := reads, requests
 		report, samples, err := reopened.tick(t.Context())
 		if err != nil || len(report.Accounts) != 2 {
 			t.Fatalf("minute %d: invalid snapshot: %v", next.minutes, err)
 		}
 		row := report.Accounts[0]
-		if next.state == constants.QuotaRequestFailed {
+		switch next.state {
+		case constants.QuotaRequestFailed, constants.QuotaCooldown:
 			if row.State != next.state || len(samples) != 0 || len(row.Forecasts) != 0 {
-				t.Fatalf("minute %d: conflicting response supplied quota evidence", next.minutes)
+				t.Fatalf("minute %d: expected %s without quota evidence", next.minutes, next.state)
 			}
-		} else if row.State != constants.QuotaSampled || len(samples) != 1 ||
-			len(row.Forecasts) != 1 || row.Forecasts[0].State != next.state {
-			t.Fatalf("minute %d: expected forecast state %s, got %+v", next.minutes, next.state, row.Forecasts)
+			if next.state == constants.QuotaCooldown && (reads != readsBefore || requests != requestsBefore) {
+				t.Fatal("response rejection did not preserve the acquisition cooldown")
+			}
+		default:
+			if row.State != constants.QuotaSampled || len(samples) != 1 ||
+				len(row.Forecasts) != 1 || row.Forecasts[0].State != next.state {
+				t.Fatalf("minute %d: expected forecast state %s, got %+v", next.minutes, next.state, row.Forecasts)
+			}
 		}
 	}
 	if current, found, err := backend.Get(t.Context(), ref); err != nil || !found || string(current) != string(saved) {

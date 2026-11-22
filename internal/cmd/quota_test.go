@@ -147,6 +147,39 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 			if err != nil || len(newSamples) != 1 || hits != 4 || resumed.Accounts[0].State != constants.QuotaSampled || resumed.Accounts[0].Forecasts[0].State != constants.ForecastNumeric {
 				t.Fatalf("restart did not reuse the recent matching chain: %+v samples=%d hits=%d err=%v", resumed, len(newSamples), hits, err)
 			}
+			clock = start.Add(31 * time.Minute)
+			reset := resumed.Accounts[0].Forecasts[0].ResetsAt
+			for _, tc := range []struct {
+				name    string
+				percent float64
+				reset   time.Time
+				want    string
+			}{
+				{"same reading", 40, reset, constants.ForecastNumeric},
+				{"different percentage", 70, reset, constants.ForecastInsufficientHistory},
+				{"different reset", 40, reset.Add(time.Hour), constants.ForecastInsufficientHistory},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					path := app.Paths.UsageCacheFile()
+					cache, ok := loadUsageCache(path)
+					entry, found := cache.byAccount(tool, "main")
+					if !ok || !found || len(entry.Windows) != 1 {
+						t.Fatal("missing fixture cache window")
+					}
+					entry.Windows[0].UsedPercent, entry.Windows[0].ResetsAt = tc.percent, tc.reset
+					cache.upsert(entry)
+					saveUsageCache(path, cache)
+					snapshot, samples, err := replayCollector.tick(t.Context())
+					if err != nil || len(samples) != 0 || hits != 4 || len(snapshot.Accounts) != 1 {
+						t.Fatalf("expected replay without sampling: %+v samples=%d hits=%d err=%v", snapshot, len(samples), hits, err)
+					}
+					row := snapshot.Accounts[0]
+					if row.State != constants.QuotaCacheReplay || len(row.Forecasts) != 1 || row.Forecasts[0].State != tc.want ||
+						(tc.want != constants.ForecastNumeric && (row.Forecasts[0].SecondsToLimit != nil || row.Forecasts[0].Basis != constants.UsageTimeBasisUnknown)) {
+						t.Fatalf("unexpected forecast for replay: %+v", row.Forecasts)
+					}
+				})
+			}
 		})
 	}
 }

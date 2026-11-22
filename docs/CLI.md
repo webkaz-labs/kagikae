@@ -2113,6 +2113,10 @@ history. Historical points are used only after a new successful provider
 response confirms the current tool/account snapshot generation, window id/length
 and exact reset deadline. No adjacent point gap may exceed 20 minutes. Cache
 replays, local usage files and Claude statusline records are not forecast input.
+Ordinary watch can display an estimate next to a cache replay when the cached
+percentage and reset deadline match that window's last successful response in
+the watch. A different percentage or deadline suppresses the previous forecast
+for that window.
 A successful response that records other windows and omits a window breaks
 that window's series, including when restoring history after a restart.
 A missing reset, changed deadline, percentage decrease or backward clock

@@ -163,6 +163,49 @@ func TestProjectPinPreviewKeyboard(t *testing.T) {
 	}
 }
 
+func TestProjectPinAnnouncesEachPreviewResult(t *testing.T) {
+	for _, language := range []string{"en", "ja"} {
+		t.Run(language, func(t *testing.T) {
+			failed := false
+			a, updates := setupPinPreviewApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				if failed {
+					return runner.ReadResult{}, errRead
+				}
+				return runner.ReadResult{Stdout: []byte(pinPreviewFixture)}, nil
+			})
+			a.Japanese = language == "ja"
+			a.selectPinAccount("claude / side")
+			tt := ui.NewTester(a.ManagementView, 560, 850)
+			tt.UseScreenReader()
+			ready := "Project rebind preview ready. claude. Change account from main to side."
+			if a.Japanese {
+				ready = "作業先の固定変更の計画を確認できます。claude。アカウントを main から side に変更。"
+			}
+			for _, want := range []string{ready, ready, a.text("pinPreviewFailed")} {
+				failed = want != ready
+				a.readPinPreview()
+				receiveUpdate(t, updates)()
+				tt.Frame()
+				if got := tt.Announcements(); !slices.Equal(got, []string{want}) {
+					t.Fatalf("announced %q, want %q", got, want)
+				}
+				tt.Frame()
+				if got := tt.Announcements(); len(got) != 0 {
+					t.Fatalf("unchanged preview was announced again: %q", got)
+				}
+			}
+			a.readPinPreview()
+			publish := receiveUpdate(t, updates)
+			a.HideManagement()
+			publish()
+			tt.Frame()
+			if got := tt.Announcements(); len(got) != 0 {
+				t.Fatalf("discarded preview was announced: %q", got)
+			}
+		})
+	}
+}
+
 func TestProjectPinPreviewDiscardsLateResults(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

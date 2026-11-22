@@ -382,6 +382,7 @@ var messages = map[string][2]string{
 	"pinPreviewAction":        {"Preview project rebind", "作業先の固定変更を確認"},
 	"pinPreviewFailed":        {"Project rebind preview unavailable.", "作業先の固定変更を確認できませんでした。"},
 	"pinPreviewReady":         {"Project rebind preview", "作業先の固定変更の計画"},
+	"pinPreviewAnnounce":      {"Project rebind preview ready. %s", "作業先の固定変更の計画を確認できます。%s"},
 	"pinPreviewAccountChange": {"%s. Change account from %s to %s.", "%s。アカウントを %s から %s に変更。"},
 	"pinPreviewAdHoc":         {"No named profile", "名前付きプロファイルなし"},
 	"pinPreviewProfiles":      {"Profile %s → %s", "プロファイル %s → %s"},

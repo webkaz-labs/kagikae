@@ -11,11 +11,19 @@ import (
 )
 
 type projectPinPreview struct {
-	target   pinPreviewTarget
-	accounts map[string]string
-	cancel   context.CancelFunc
-	result   pinPreview
-	failed   bool
+	target    pinPreviewTarget
+	accounts  map[string]string
+	cancel    context.CancelFunc
+	result    pinPreview
+	failed    bool
+	announced bool
+}
+
+func (p *projectPinPreview) announce(c *ui.Context, message string) {
+	if !p.announced {
+		p.announced = true
+		c.Announce(message)
+	}
 }
 
 func (a *App) DismissProjectPinPreview() bool {
@@ -163,7 +171,9 @@ func (a *App) projectPinPreviewView(c *ui.Context) {
 	}
 	switch {
 	case preview.failed:
-		ui.Text(c, a.text("pinPreviewFailed")).TextColor(t.Warning).Role(ui.RoleStatus)
+		message := a.text("pinPreviewFailed")
+		preview.announce(c, message)
+		ui.Text(c, message).TextColor(t.Warning)
 	default:
 		a.pinPreviewResultView(c, preview)
 	}
@@ -172,6 +182,8 @@ func (a *App) projectPinPreviewView(c *ui.Context) {
 func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 	t := c.Theme()
 	target, plan := preview.target, preview.result
+	label := fmt.Sprintf(a.text("pinPreviewAccountChange"), target.tool, target.beforeAccount, target.account)
+	preview.announce(c, fmt.Sprintf(a.text("pinPreviewAnnounce"), label))
 	profile := func(name string) string {
 		if name == "" {
 			return a.text("pinPreviewAdHoc")
@@ -179,13 +191,12 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 		return name
 	}
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
-		ui.Text(c, a.text("pinPreviewReady")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+		ui.Text(c, a.text("pinPreviewReady")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		ui.Text(c, target.directory).Selectable()
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 			providerMark(c, target.tool, 20)
 			ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 				change := fmt.Sprintf("%s / %s → %s", target.tool, target.beforeAccount, target.account)
-				label := fmt.Sprintf(a.text("pinPreviewAccountChange"), target.tool, target.beforeAccount, target.account)
 				ui.Text(c, change).MinWidth(0).MaxWidthPercent(100).Bold().Label(label)
 				ui.Text(c, a.text("bindingMode:"+target.mode)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			})

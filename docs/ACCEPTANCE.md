@@ -1337,6 +1337,16 @@ model listener received 12 inference POSTs from one `turn/start` in this run.
 The UI reported generation failure. The allowlist bounds the destination.
 The observed request count rules out a one-request guarantee for this setup.
 
+A separate Codex 0.171.0 loopback fixture exercised the documented
+[Sign in with ChatGPT custom-provider configuration](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
+with a fictional access token and both retry settings set to zero.
+A completed response, an HTTP 401, an HTTP 503 and an incomplete stream
+each produced one inference POST. Only the completed response yielded a work
+name. Requests specified `gpt-6-luna`, an empty tools list, a JSON Schema
+and `store: false`. The fixture kept the token out of the Codex auth file and
+made no other request to its loopback server. ChatGPT authorization,
+account-specific model access and real inference remain to be verified.
+
 The launch-isolation control on Codex 0.171.0 seeded a temporary Codex
 `config.toml` with a fictional developer instruction. The instruction reached
 the loopback request even though `thread/start` reported empty

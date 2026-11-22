@@ -239,7 +239,7 @@ Ambiguous は 1 と数えられますが、East Asian Ambiguous を 2 桁で描�
 
 この規約は kae が出す日本語の文字列に掛かります。英語側の出力やコメントが使う `—` `…` `→` `×` `·` は対象外です。既存の日本語文書にある `·` は、kae の出力例の引用か文書内のナビゲーション行です。
 
-この規約の例外が 1 つあります。利用枠の短縮表記を作る helper は `internal/usagelimit/limit.go` の `Separator`（`" · "`、U+00B7）で部品を連結します。これは言語に依存しない値で、日本語でもそのまま使います。一覧は [CLI.md](CLI.md) § Subscription windows in listings の期間ごとの行で表示します。VALIDATION の機械検査が見るのは日本語カタログの文字列なので、この値は検査の外にあります。operator の決定で変えません。Ambiguous を 2 桁で描く端末では、この区切りの分だけ列が 1 桁ずれますが、許容します。
+この規約の例外が 1 つあります。利用枠の短縮表記を作る helper は `internal/usagelimit/limit.go` の `Separator`（`" · "`、U+00B7）で部品を連結します。これは言語に依存しない値で、日本語でもそのまま使います。一覧の表示は [CLI.md](CLI.md) § Subscription windows in listings を参照してください。VALIDATION の機械検査が見るのは日本語カタログの文字列なので、この値は検査の外にあります。operator の決定で変えません。Ambiguous を 2 桁で描く端末では、この区切りの分だけ列が 1 桁ずれますが、許容します。
 
 ### 機械検査
 

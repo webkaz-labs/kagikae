@@ -140,14 +140,18 @@ func TestRegistrationWaitDiscardsCanceledOrExpiredProof(t *testing.T) {
 	}{
 		{"context cancellation", func(_ *PendingRegistration, cancel context.CancelFunc) { cancel() }, context.Canceled},
 		{"close", func(p *PendingRegistration, _ context.CancelFunc) { p.Close() }, context.Canceled},
-		{"expiry", func(p *PendingRegistration, _ context.CancelFunc) { p.expires = time.Time{} }, context.DeadlineExceeded},
+		{"expiry", func(p *PendingRegistration, _ context.CancelFunc) {
+			var cancel context.CancelFunc
+			p.ctx, cancel = context.WithDeadline(p.ctx, time.Time{})
+			cancel()
+		}, context.DeadlineExceeded},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			pending := &PendingRegistration{
-				ctx: ctx, expires: time.Now().Add(time.Minute),
-				result: make(chan registrationResult, 1), closed: make(chan struct{}), stopped: make(chan struct{}),
+				ctx: ctx, cancel: cancel,
+				result: make(chan registrationResult, 1), stopped: make(chan struct{}),
 			}
 			pending.result <- registrationResult{proof: RegistrationCode{code: "fixture-code"}}
 			close(pending.stopped)

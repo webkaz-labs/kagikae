@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -49,12 +48,10 @@ type registrationResult struct {
 // PendingRegistration owns one initial authorization attempt.
 type PendingRegistration struct {
 	ctx       context.Context
-	expires   time.Time
+	cancel    context.CancelFunc
 	authorize string
 	result    chan registrationResult
-	closed    chan struct{}
 	stopped   chan struct{}
-	closeOnce sync.Once
 }
 
 func (*PendingRegistration) String() string   { return "Luna pending registration (redacted)" }
@@ -88,15 +85,15 @@ func StartRegistration(ctx context.Context, hostID string) (*PendingRegistration
 		},
 		result: make(chan registrationResult),
 	}
+	ctx, cancel := context.WithTimeout(ctx, registrationTimeout)
 	pending := &PendingRegistration{
 		ctx:       ctx,
-		expires:   time.Now().Add(registrationTimeout),
+		cancel:    cancel,
 		authorize: callback.authorizationURL(hostID),
 		result:    make(chan registrationResult, 1),
-		closed:    make(chan struct{}),
 		stopped:   make(chan struct{}),
 	}
-	callback.active = func() bool { return pending.status() == nil }
+	callback.active = func() bool { return pending.ctx.Err() == nil }
 	callback.stopped = pending.stopped
 	server := &http.Server{
 		Handler:        callback,
@@ -111,12 +108,8 @@ func StartRegistration(ctx context.Context, hostID string) (*PendingRegistration
 		_ = server.Serve(listener)
 	}()
 	go func() {
-		timer := time.NewTimer(time.Until(pending.expires))
-		defer timer.Stop()
 		select {
 		case <-ctx.Done():
-		case <-timer.C:
-		case <-pending.closed:
 		case result := <-callback.result:
 			pending.result <- result
 			// Let the accepted handler finish writing the browser response.
@@ -136,7 +129,7 @@ func StartRegistration(ctx context.Context, hostID string) (*PendingRegistration
 
 // AuthorizationURL returns the URL for the current browser attempt.
 func (p *PendingRegistration) AuthorizationURL() string {
-	if p.status() != nil {
+	if p.ctx.Err() != nil {
 		return ""
 	}
 	select {
@@ -149,7 +142,7 @@ func (p *PendingRegistration) AuthorizationURL() string {
 
 // Close abandons the attempt and waits for its listener to stop.
 func (p *PendingRegistration) Close() {
-	p.closeOnce.Do(func() { close(p.closed) })
+	p.cancel()
 	<-p.stopped
 	select {
 	case <-p.result:
@@ -163,31 +156,16 @@ func (p *PendingRegistration) Wait() (RegistrationCode, error) {
 	<-p.stopped
 	select {
 	case result := <-p.result:
-		if err := p.status(); err != nil {
+		if err := p.ctx.Err(); err != nil {
 			return RegistrationCode{}, err
 		}
 		return result.proof, result.err
 	default:
-		if err := p.status(); err != nil {
+		if err := p.ctx.Err(); err != nil {
 			return RegistrationCode{}, err
 		}
 		return RegistrationCode{}, ErrRegistrationUnavailable
 	}
-}
-
-func (p *PendingRegistration) status() error {
-	if err := p.ctx.Err(); err != nil {
-		return err
-	}
-	select {
-	case <-p.closed:
-		return context.Canceled
-	default:
-	}
-	if !time.Now().Before(p.expires) {
-		return context.DeadlineExceeded
-	}
-	return nil
 }
 
 type registrationCallback struct {

@@ -127,7 +127,7 @@ var messages = map[string][2]string{
 	"claudeObservationDetails":           {"Observation details", "観測の詳細"},
 	"claudeSessionsTitle":                {"Claude sessions", "Claude セッション"},
 	"claudeSessionSnapshotTitle":         {"Claude session snapshot", "Claude セッションのスナップショット"},
-	"claudeSessionSnapshotSource":        {"Supplied output · claude agents --json", "取り込んだ出力 · claude agents --json"},
+	"claudeSessionSnapshotSource":        {"Imported from standard input", "標準入力から取り込み"},
 	"claudeSessionSnapshotScope":         {"Configuration root unverified. Session login unknown.", "設定ルートは未確認です。セッションのログイン先は不明です。"},
 	"claudeSessionSnapshotImported":      {"Imported at", "取り込み時刻"},
 	"claudeSessionsPreview":              {"Fictional data", "架空データ"},

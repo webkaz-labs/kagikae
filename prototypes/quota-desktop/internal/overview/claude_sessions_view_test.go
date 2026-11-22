@@ -34,7 +34,7 @@ func TestClaudeSessionListPilot(t *testing.T) {
 	tt := ui.NewTesterWith(pilot.View, 360, 400, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
 	for _, label := range []string{
 		"Claude セッションのスナップショット",
-		"取り込んだ出力 · claude agents --json",
+		"標準入力から取り込み",
 		"設定ルートは未確認です。セッションのログイン先は不明です。",
 		"取り込み時刻  " + at.Local().Format(time.RFC3339),
 	} {

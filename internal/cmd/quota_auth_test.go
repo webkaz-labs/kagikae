@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -291,5 +292,137 @@ func TestQuotaForecastRestartsAfterAuthenticationRejection(t *testing.T) {
 		} else if len(row.Forecasts) != 1 || row.Forecasts[0].State != step.forecast {
 			t.Errorf("minute %d: forecasts=%+v, want %s", step.minute, row.Forecasts, step.forecast)
 		}
+	}
+}
+
+func TestQuotaWatchRevokesRestartHistoryAfter401(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		middle     int
+		cancel     bool
+		revokeSeed bool
+	}{
+		{"omitted tick", 0, false, false},
+		{"HTTP 403", http.StatusForbidden, false, false},
+		{"HTTP 401", http.StatusUnauthorized, false, true},
+		{"HTTP 401 during cancellation", http.StatusUnauthorized, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			start := app.Now().UTC()
+			clock := start
+			app.Now = func() time.Time { return clock }
+			quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+			generation := accountGeneration(start)
+			sample := quotaHistorySample{
+				Tool: constants.ToolCodex, Account: "main", AccountGeneration: generation,
+				Sample: usagelimit.Sample{At: start.Add(-30 * time.Minute), Window: usagelimit.Window{
+					ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 40, ResetsAt: start.Add(24 * time.Hour),
+				}},
+			}
+			side, priorCapture := sample, sample
+			side.Account = "side"
+			priorCapture.AccountGeneration = accountGeneration(start.Add(-time.Hour))
+			history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{sample, side, priorCapture}}
+			if err := writeQuotaHistory(app.quotaHistoryFile(), history, start); err != nil {
+				t.Fatal(err)
+			}
+			run := func(minute int, status int, percent float64, cancelBeforeReturn bool) quotaSnapshot {
+				t.Helper()
+				clock = start.Add(time.Duration(minute) * time.Minute)
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+					if cancelBeforeReturn {
+						cancel()
+					}
+					body := quotaResponse(constants.ToolCodex, percent, start.Add(5*time.Hour), false)
+					return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+				})}
+				ticks := make(chan time.Time)
+				close(ticks)
+				code, out := captureStdout(t, func() int { return runQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, ticks) })
+				var result quotaSnapshot
+				if code != constants.ExitOK || cancelBeforeReturn && out != "" {
+					t.Fatalf("minute %d exit %d output %q", minute, code, out)
+				}
+				if !cancelBeforeReturn {
+					if err := json.Unmarshal([]byte(out), &result); err != nil || len(result.Accounts) != 1 {
+						t.Fatalf("minute %d invalid stream: %s: %v", minute, out, err)
+					}
+				}
+				return result
+			}
+			run(0, http.StatusOK, 10, false)
+			run(10, http.StatusOK, 20, false)
+			before, err := loadQuotaHistory(app.quotaHistoryFile())
+			if err != nil || len(before.Samples) != 5 {
+				t.Fatalf("before rejection: %v, %+v", err, before)
+			}
+			if tc.middle != 0 {
+				result := run(20, tc.middle, 30, tc.cancel)
+				if !tc.cancel && (result.Accounts[0].RequestAuthentication == constants.QuotaRequestAuthRejected) != tc.revokeSeed {
+					t.Fatal("wrong request authentication outcome")
+				}
+			}
+			after, err := loadQuotaHistory(app.quotaHistoryFile())
+			if err != nil || len(after.Samples) != len(before.Samples) {
+				t.Fatalf("a failed request changed the observation count: %v, %+v", err, after)
+			}
+			for i, want := range before.Samples {
+				if tc.revokeSeed && want.Account == "main" && want.AccountGeneration == generation {
+					want.AccountGeneration = ""
+				}
+				if got := after.Samples[i]; got != want {
+					t.Fatalf("history point %d = %+v, want %+v", i, got, want)
+				}
+			}
+			run(30, http.StatusOK, 40, false)
+			result := run(40, http.StatusOK, 50, false)
+			want := constants.ForecastNumeric
+			if tc.revokeSeed {
+				want = constants.ForecastInsufficientHistory
+			}
+			if forecasts := result.Accounts[0].Forecasts; len(forecasts) != 1 || forecasts[0].State != want {
+				t.Fatalf("restart forecast %+v, want %s", forecasts, want)
+			}
+			if result := run(50, http.StatusOK, 60, false); result.Accounts[0].Forecasts[0].State != constants.ForecastNumeric {
+				t.Fatal("three new observations did not restore the forecast")
+			}
+		})
+	}
+}
+
+func TestQuotaWatchReportsRevocationWriteFailureDuringCancellation(t *testing.T) {
+	app := testApp(t, nil)
+	now := app.Now().UTC()
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	path := app.quotaHistoryFile()
+	history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{{
+		Tool: constants.ToolCodex, Account: "main", AccountGeneration: accountGeneration(now),
+		Sample: usagelimit.Sample{At: now.Add(-time.Minute), Window: usagelimit.Window{
+			ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 20, ResetsAt: now.Add(time.Hour),
+		}},
+	}}}
+	if err := writeQuotaHistory(path, history, now); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		// Prevent an atomic rename after the watch has read its original history.
+		if err := os.Rename(path, path+".saved"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+		return &http.Response{StatusCode: http.StatusUnauthorized, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})}
+	code, out := captureStdout(t, func() int { return runQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, make(chan time.Time)) })
+	var result errorReport
+	if code != constants.ExitError || json.Unmarshal([]byte(out), &result) != nil || result.Message != "cannot write quota history" {
+		t.Fatalf("uncommitted revocation appeared successful: exit %d, output %q", code, out)
 	}
 }

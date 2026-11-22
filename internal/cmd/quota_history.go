@@ -93,6 +93,21 @@ func (h *quotaHistory) prune(now time.Time) {
 	h.Samples = kept
 }
 
+func (h *quotaHistory) revokeSeed(key toolAccount, generation string) bool {
+	if generation == "" {
+		return false
+	}
+	changed := false
+	for i := range h.Samples {
+		sample := &h.Samples[i]
+		if sample.Tool == key.tool && sample.Account == key.account && sample.AccountGeneration == generation {
+			sample.AccountGeneration = ""
+			changed = true
+		}
+	}
+	return changed
+}
+
 func writeQuotaHistory(path string, h quotaHistory, now time.Time) error {
 	h.prune(now)
 	if h.SchemaVersion != constants.SchemaVersion {

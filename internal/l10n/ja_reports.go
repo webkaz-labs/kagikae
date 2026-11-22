@@ -34,7 +34,7 @@ var jaReports = map[string]string{
 	"quota history cleared":     "利用枠の記録を削除しました",
 	"quota history: %d samples": "利用枠の記録: %d件",
 
-	"older samples excluded from restart forecasts: %d": "旧形式の記録 %d 件は再起動後の予測に使えません",
+	"samples excluded from restart forecasts: %d": "再起動後の予測に使えない記録 %d 件",
 
 	"at this pace, about %s until the limit":  "このペースで上限まで約%s",
 	"at the limit. Resets in %s (%s)":         "上限に達しています。リセットまで %s（%s）",

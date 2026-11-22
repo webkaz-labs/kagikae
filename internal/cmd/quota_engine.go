@@ -76,17 +76,18 @@ type quotaProbe struct {
 }
 
 type quotaCollector struct {
-	readLiveQuota func(context.Context, *state.State, account.Account) ([]byte, bool)
-	app           *App
-	history       []quotaHistorySample
-	canSeed       map[toolAccount]bool
-	series        map[toolAccount]*quotaSeries
-	attempts      map[toolAccount]time.Time
-	lastTick      time.Time
-	scheduleFrom  time.Time
-	owners        *sharedUsageOwners
-	displayOwners sharedUsageOwners
-	retained      map[toolAccount]quotaSampledRow
+	readLiveQuota     func(context.Context, *state.State, account.Account) ([]byte, bool)
+	revokeHistorySeed func(toolAccount, string) error
+	app               *App
+	history           []quotaHistorySample
+	canSeed           map[toolAccount]bool
+	series            map[toolAccount]*quotaSeries
+	attempts          map[toolAccount]time.Time
+	lastTick          time.Time
+	scheduleFrom      time.Time
+	owners            *sharedUsageOwners
+	displayOwners     sharedUsageOwners
+	retained          map[toolAccount]quotaSampledRow
 }
 
 type quotaSampledRow struct {
@@ -321,6 +322,12 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			c.scheduleFrom = probeStart
 			reading, ok, status, rejected := c.app.doUsageProbe(ctx, probe.prober, req, probeAt, checkLiveResponse)
 			responseRejected = rejected
+			// Commit revocation even if cancellation arrived after the response.
+			if status == http.StatusUnauthorized && c.revokeHistorySeed != nil {
+				if err := c.revokeHistorySeed(key, generation); err != nil {
+					return report, nil, err
+				}
+			}
 			if err := ctx.Err(); err != nil {
 				return report, nil, err
 			}

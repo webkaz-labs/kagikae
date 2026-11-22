@@ -862,7 +862,7 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 		t.Fatalf("retention samples=%d err=%v", len(read.Samples), err)
 	}
 	code, out = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{}, false) })
-	if code != constants.ExitOK || out != "quota history: 2 samples\nolder samples excluded from restart forecasts: 1\n" {
+	if code != constants.ExitOK || out != "quota history: 2 samples\nsamples excluded from restart forecasts: 1\n" {
 		t.Fatalf("legacy history summary: code=%d output=%q", code, out)
 	}
 	for _, tc := range []struct {

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -125,6 +126,12 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	}
 	reportLiveFileStatus := mode.codexLiveFile && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
 	history.prune(app.Now().UTC())
+	collector.revokeHistorySeed = func(key toolAccount, generation string) error {
+		if history.revokeSeed(key, generation) {
+			return writeQuotaHistory(app.quotaHistoryFile(), history, app.Now().UTC())
+		}
+		return nil
+	}
 	var timer *time.Timer
 	if ticks == nil {
 		timer = time.NewTimer(usageReadingTTL)
@@ -196,7 +203,7 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 		} else {
 			report, err = tick(publish)
 		}
-		if ctx.Err() != nil {
+		if cause := ctx.Err(); cause != nil && (err == nil || errors.Is(err, cause)) {
 			return constants.ExitOK
 		}
 		if err != nil {
@@ -275,14 +282,14 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 		return encodeJSON(h)
 	}
 	reportf("quota history: %d samples", len(h.Samples))
-	legacy := 0
+	unmarked := 0
 	for _, sample := range h.Samples {
 		if sample.AccountGeneration == "" {
-			legacy++
+			unmarked++
 		}
 	}
-	if legacy > 0 {
-		reportf("older samples excluded from restart forecasts: %d", legacy)
+	if unmarked > 0 {
+		reportf("samples excluded from restart forecasts: %d", unmarked)
 	}
 	return constants.ExitOK
 }

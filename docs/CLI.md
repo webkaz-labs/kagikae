@@ -2018,8 +2018,12 @@ header, invalidate the corresponding in-memory forecast evidence and history see
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request
 scope or disappeared account discards the corresponding live buffer. A renamed
-account starts a new buffer. An HTTP `401` also clears the account's forecast
-buffer and disables history seeding for the running watch. Matching request
+account starts a new buffer. An HTTP `401` clears the account's forecast buffer
+and disables its existing history seed. Before reporting the response, the
+watch removes the restart forecast marker from that account generation's
+retained samples. The usage history remains readable and new successful
+responses can supply a new series. A failed history write stops the watch
+with a storage error. Matching request
 fields establish only request-scope continuity. They cannot establish owner
 identity or detect a replacement between ticks with the same label and request
 bytes. History stores the
@@ -2176,8 +2180,8 @@ or make a forecast by itself. Its schema and retention are in
 [DATA-MODEL.md](DATA-MODEL.md) § Quota history. After a restart, only the newest
 same-generation, same-window, same-reset chain with gaps of at most 20 minutes
 can seed a forecast, and only after a new provider response. Longer gaps and
-resets warm up from new responses. The human summary counts any older-format
-samples without an account-generation marker that cannot seed a forecast.
+resets warm up from new responses. The human summary counts samples without
+an account-generation marker because those samples cannot seed a forecast.
 Invalid or oversize history is rejected with
 a safe error; the 16 MiB capacity bound can stop collection before seven days
 fill for a sufficiently large account set.

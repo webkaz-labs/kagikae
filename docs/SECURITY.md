@@ -387,12 +387,17 @@ status global isolated `{tool, account, home}` shape; that published home path i
 not a usage provenance path. Disk history contains only the statistics/context
 in [DATA-MODEL.md](DATA-MODEL.md) § Quota history, under its private permissions.
 No request ledger, persistent request-scope anchor or identity key is added.
+For a provider `401`, the watch atomically revokes prior samples' restart
+eligibility by removing the existing generation marker for that capture.
+It saves no failed observation. The rewrite runs for a received rejection even
+when graceful cancellation arrives concurrently. A failed rewrite leaves the
+previous file and stops the watch with a storage error.
 History reads/writes enforce the bounded file size and sample validation in that
 contract; malformed fields and oversize contents are not echoed into output.
 
-One writer owns the dedicated quota-history lock. Graceful SIGINT/SIGTERM/context
-cancellation checks the in-flight response before saving, then releases the
-lock on exit. A supervising UI must stop the writer and await exit before clear,
+One writer owns the dedicated quota-history lock. The watch checks for
+cancellation before saving a successful response and releases the lock on exit.
+A supervising UI must stop the writer and await exit before clear,
 and must not restart it during deletion. Actual deletion refuses while the writer
 holds the lock, so a slow old response cannot recreate history after an admitted clear.
 Force-killing a writer cannot guarantee which last complete tick reached disk or

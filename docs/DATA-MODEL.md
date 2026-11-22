@@ -466,6 +466,10 @@ credential, source path, request value/hash, active selection or global isolated
 home. Records without this field remain readable as statistics but cannot seed
 a forecast after restart. The marker prevents samples from a replaced kae
 account snapshot with the same tool/account label from joining its new series.
+On an HTTP `401` received by the watch, remove the optional generation marker
+from retained samples for the rejected tool, account and capture generation.
+Their consumption, observation and reset values remain readable. A later
+successful response may carry its capture generation again.
 
 The file has a 16 MiB read/write cap and compact JSON storage. Oversize input
 or output fails with a fixed safe error; a rejected write keeps the prior file.

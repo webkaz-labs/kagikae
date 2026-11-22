@@ -2468,6 +2468,15 @@ tree retained the supplied busy state and Herdr source. Expanding the row
 showed that saved activity was unavailable and exposed no action to open it.
 The fixture closed itself while inactive and unfocused.
 
+On 2026-11-23, consecutive live Herdr reads agreed on the selected Claude
+observation. The signed, instrumented Japanese AppKit pilot used that observation
+with a null binding. Its accessibility tree showed the reported busy state and
+Herdr source. Expanding the row exposed no saved-activity action, raw session
+UUID or full working directory. The app closed while inactive and unfocused
+and exited successfully. A separate metadata probe could not open the default
+session registry under its read restrictions, so saved-activity attribution
+was unverified in this trial.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without

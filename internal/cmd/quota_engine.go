@@ -395,7 +395,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		for i := range report.Accounts {
 			for j := range report.Accounts[i].Forecasts {
 				f := &report.Accounts[i].Forecasts[j]
-				f.State, f.SecondsToLimit = constants.ForecastClockReversed, nil
+				f.State, f.Basis, f.SecondsToLimit = constants.ForecastClockReversed, constants.UsageTimeBasisUnknown, nil
 			}
 		}
 	}

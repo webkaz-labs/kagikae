@@ -519,7 +519,8 @@ func TestQuotaWatchRequestClockRollbackBreaksOtherAccounts(t *testing.T) {
 	}
 	earlier := report.Accounts[0]
 	if earlier.State != constants.QuotaSampled || len(earlier.Forecasts) != 1 ||
-		earlier.Forecasts[0].State != constants.ForecastClockReversed || earlier.Forecasts[0].SecondsToLimit != nil {
+		earlier.Forecasts[0].State != constants.ForecastClockReversed ||
+		earlier.Forecasts[0].Basis != constants.UsageTimeBasisUnknown || earlier.Forecasts[0].SecondsToLimit != nil {
 		t.Fatalf("response acquired before the rollback must not publish a forecast: %+v", earlier)
 	}
 }

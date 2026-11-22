@@ -72,7 +72,7 @@ func (a *App) overviewNeedsRead(now time.Time) bool {
 
 func (a *App) needsReadingRefresh(row Account, now time.Time) bool {
 	return row.Usage == nil || row.Usage.ObservedAt.IsZero() || now.Before(row.Usage.ObservedAt) ||
-		a.preSwitchUsage(row.Usage) || stale(row, now) || readingTooOld(row.Usage.recordedAt(), now) || len(currentWindows(row, now)) == 0
+		a.preSwitchUsage(row) || stale(row, now) || readingTooOld(row.Usage.recordedAt(), now) || len(currentWindows(row, now)) == 0
 }
 
 func (a *App) readForeground(force bool) {

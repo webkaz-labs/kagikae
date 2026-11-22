@@ -10,12 +10,12 @@ import (
 func (a *App) readingStale(row Account, now time.Time) bool {
 	reading := row.Usage
 	fromWatch := row.QuotaState != "" || (reading != nil && reading.fromWatch)
-	if a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.preSwitchUsage(reading) ||
+	if a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.preSwitchUsage(row) ||
 		a.loading || a.failed || (fromWatch && a.quotaStopped()) {
 		return true
 	}
 	observedAt := reading.displayObservationTime()
-	if readingTooOld(observedAt, now) || (!reading.recordedAt().IsZero() && now.Before(observedAt)) {
+	if readingTooOld(observedAt, now) || now.Before(observedAt) {
 		return true
 	}
 	if !reading.hasElapsedReset(now) {
@@ -29,15 +29,28 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 	return !freshSample || len(currentWindows(row, now)) == 0
 }
 
-func (a *App) preSwitchUsage(reading *Reading) bool {
-	if !a.live || a.switchUsageAfter.IsZero() || reading == nil {
+type switchUsageObservation struct {
+	account string
+	at      time.Time
+}
+
+func (a *App) preSwitchUsage(row Account) bool {
+	if !a.live || a.switchUsageAfter.IsZero() || row.Usage == nil {
 		return false
 	}
-	at := reading.displayObservationTime()
-	if obs := reading.Observation; obs != nil && obs.Delivery == "remote_response" && obs.TimeBasis == "client_response" && !obs.At.IsZero() {
-		at = obs.At
+	at := quotaObservationTime(row.Usage)
+	_, previouslySeen := a.switchFutureUsage[switchUsageObservation{row.key(), at}]
+	return previouslySeen || !at.After(a.switchUsageAfter)
+}
+
+func quotaObservationTime(reading *Reading) time.Time {
+	if reading != nil && reading.Observation != nil {
+		obs := reading.Observation
+		if obs.Delivery == "remote_response" && obs.TimeBasis == "client_response" && !obs.At.IsZero() {
+			return obs.At.UTC()
+		}
 	}
-	return !at.After(a.switchUsageAfter)
+	return reading.displayObservationTime().UTC()
 }
 
 // Snapshot publication and client response times describe different events,

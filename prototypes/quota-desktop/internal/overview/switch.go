@@ -287,6 +287,7 @@ func (a *App) applySwitch() {
 	a.historyInvalid = true
 	a.foregroundAttempt = time.Time{}
 	a.advanceSwitchUsageCutoff()
+	a.rememberFutureSwitchUsage()
 	a.switchApplying = true
 	if a.CloseActivity != nil {
 		a.CloseActivity()
@@ -344,6 +345,28 @@ func (a *App) advanceSwitchUsageCutoff() {
 	if at := a.Now().Round(0); at.After(a.switchUsageAfter) {
 		a.switchUsageAfter = at
 	}
+	for reading := range a.switchFutureUsage {
+		if !reading.at.After(a.switchUsageAfter) {
+			delete(a.switchFutureUsage, reading)
+		}
+	}
+}
+
+func (a *App) rememberFutureSwitchUsage() {
+	remember := func(row Account) {
+		at := quotaObservationTime(row.Usage)
+		if !at.After(a.switchUsageAfter) {
+			return
+		}
+		if a.switchFutureUsage == nil {
+			a.switchFutureUsage = make(map[switchUsageObservation]struct{})
+		}
+		a.switchFutureUsage[switchUsageObservation{row.key(), at}] = struct{}{}
+	}
+	for _, row := range a.Accounts {
+		remember(row)
+	}
+	remember(Account{Tool: "claude", Usage: a.sharedClaudeUsage})
 }
 
 // CanQuit protects application-owned mutation work; hiding/closing views is safe.

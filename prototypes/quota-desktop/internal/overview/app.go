@@ -19,6 +19,7 @@ type App struct {
 	overviewStarted      bool
 	overviewPending      bool
 	switchUsageAfter     time.Time
+	switchFutureUsage    map[switchUsageObservation]struct{}
 	foregroundAttempt    time.Time
 	previousOverview     *PreviousOverviewSnapshot
 	previousOpen         bool

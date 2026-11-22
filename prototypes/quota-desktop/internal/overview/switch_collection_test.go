@@ -136,6 +136,15 @@ func TestSwitchCollectionDrainAndGenerations(t *testing.T) {
 					t.Fatal("inferred selection/auth")
 				}
 			}
+			publishSnapshot := func(snapshot quotaSnapshot, received func() bool) {
+				t.Helper()
+				data, err := json.Marshal(snapshot)
+				if err != nil {
+					t.Fatal(err)
+				}
+				next.lines <- data
+				drainCollection(t, queue, received)
+			}
 			retained, err := decodeQuota(quotaFixture(t))
 			if err != nil {
 				t.Fatal(err)
@@ -146,17 +155,24 @@ func TestSwitchCollectionDrainAndGenerations(t *testing.T) {
 			row.Usage.ObservedAt = testNow.Add(-time.Minute)
 			row.Usage.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
 			row.Usage.Windows[0].ResetsAt = testNow.Add(time.Hour)
-			data, err := json.Marshal(retained)
-			if err != nil {
-				t.Fatal(err)
-			}
-			next.lines <- data
-			drainCollection(t, queue, func() bool { return a.collectionState == "collecting" })
+			publishSnapshot(retained, func() bool { return a.collectionState == "collecting" })
 			if len(a.Accounts) != 1 || !a.readingStale(a.Accounts[0], retained.ObservedAt) || !a.overviewNeedsRead(retained.ObservedAt) {
 				t.Fatal("failed replacement probe made cached usage current")
 			}
-			next.lines <- quotaFixture(t)
-			drainCollection(t, queue, func() bool { return a.Accounts[0].QuotaState == "sampled" })
+			row.State = "sampled"
+			row.Usage.ObservedAt = retained.ObservedAt
+			row.Usage.Observation = &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: testNow.Add(-time.Second)}
+			seconds := int64(300)
+			row.Forecasts = []Forecast{{ID: "five_hour", Minutes: 300, State: "numeric", Basis: "client_response", ResetsAt: row.Usage.Windows[0].ResetsAt, SecondsToLimit: &seconds}}
+			publishSnapshot(retained, func() bool { return a.Accounts[0].QuotaState == "sampled" })
+			if got := a.numericForecast(a.Accounts[0], row.Usage.Windows[0], retained.ObservedAt); got != "" {
+				t.Fatalf("replacement envelope revived a pre-switch forecast: %q", got)
+			}
+			row.Usage.Observation.At = retained.ObservedAt
+			publishSnapshot(retained, func() bool { return a.Accounts[0].Usage.Observation.At.Equal(retained.ObservedAt) })
+			if got := a.numericForecast(a.Accounts[0], row.Usage.Windows[0], retained.ObservedAt); got == "" {
+				t.Fatal("post-switch response did not restore its conditional forecast")
+			}
 			before := append([]Account(nil), a.Accounts...)
 			lateSnapshot()
 			lateTerminal()
@@ -202,6 +218,8 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	if a.overviewNeedsRead(testNow) || a.readingStale(a.Accounts[0], testNow) {
 		t.Fatal("fixture should start with fresh cached usage")
 	}
+	futureReading := a.Accounts[1].Usage
+	futureReading.ObservedAt = testNow.Add(2 * time.Minute)
 	target, _ := a.switchTarget()
 	a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
 	a.collectionBusy = true
@@ -239,11 +257,14 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 		!row.Usage.ObservedAt.Equal(testNow) || !a.overviewNeedsRead(rolledBack) || !a.foregroundAttempt.IsZero() {
 		t.Fatalf("pre-switch reading looked current before readback: %q", a.summary(row, rolledBack))
 	}
+	if !a.readingStale(a.Accounts[1], futureReading.ObservedAt) {
+		t.Fatal("a pre-switch reading with a future file time became current")
+	}
 	a.Now = func() time.Time { return testNow }
 	list := struct {
 		Schema   int       `json:"schema_version"`
 		Accounts []Account `json:"accounts"`
-	}{1, []Account{{Tool: "codex", Name: "main", Usage: reading}, {Tool: "codex", Name: "side", Usage: cloneReading(reading)}}}
+	}{1, []Account{{Tool: "codex", Name: "main", Usage: reading}, {Tool: "codex", Name: "side", Usage: futureReading}}}
 	reader, err := NewReader(a.Switcher.binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 		if strings.Join(request.Args, " ") != "ls account --cached-only --json" {
 			t.Errorf("unexpected readback arguments: %v", request.Args)
@@ -267,7 +288,7 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	a.Now = func() time.Time { return fresh.ObservedAt }
 	a.ActivateOverview()
 	receiveUpdate(t, queue)()
-	if a.readingStale(a.Accounts[0], fresh.ObservedAt) || !a.readingStale(a.Accounts[1], fresh.ObservedAt) || !a.overviewNeedsRead(fresh.ObservedAt) {
+	if a.readingStale(a.Accounts[0], fresh.ObservedAt) || !a.readingStale(a.Accounts[1], futureReading.ObservedAt) || !a.overviewNeedsRead(fresh.ObservedAt) {
 		t.Fatal("accepted observation did not refresh only its own account")
 	}
 	if enabled, err := prefs.Load(); enabled || err != nil {

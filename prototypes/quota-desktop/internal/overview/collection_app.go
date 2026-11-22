@@ -220,7 +220,7 @@ const forecastFreshness = 15 * time.Minute
 func (a *App) currentQuotaResponse(row Account, now time.Time) bool {
 	if !a.live || a.loading || a.failed || a.collectionState != "collecting" ||
 		(row.QuotaState != "sampled" && row.QuotaState != "credential_changed") ||
-		row.RequestAuthentication != "" || row.Usage == nil || row.Usage.Observation == nil || a.preSwitchUsage(row.Usage) {
+		row.RequestAuthentication != "" || row.Usage == nil || row.Usage.Observation == nil || a.preSwitchUsage(row) {
 		return false
 	}
 	o := row.Usage.Observation

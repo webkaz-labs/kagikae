@@ -106,8 +106,8 @@ func (a *App) projectPinOutcomeView(c *ui.Context) {
 		label = "pinIndeterminate"
 		color = t.Warning
 	}
-	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
-		ui.Text(c, a.text(label)).FillWidth().Bold().TextColor(color).Role(ui.RoleStatus)
+	ui.Column(c.Key("pin-outcome:" + operation.target.directory)).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Role(ui.RoleStatus).Children(func() {
+		ui.Text(c, a.text(label)).FillWidth().Bold().TextColor(color)
 		if operation.running || operation.outcome.State == pinApplied {
 			target := operation.target
 			ui.Row(c).Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {

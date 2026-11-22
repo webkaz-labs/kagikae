@@ -268,6 +268,8 @@ collection according to its existing preference. Show the verified target on
 success and keep stderr as a warning indicator. Clear the old binding inventory
 on Apply. For a refusal or an unknown result, prompt the user to read the exact
 project before constructing another plan.
+Expose the operation result and its visible target together in one screen-reader
+status region. Update the region in place for that project.
 Keyboard Apply hands focus to that project's read control. Once the control is
 available again, a fresh key press can reload the project. If the user moves
 focus during Apply, the new position stays in place.

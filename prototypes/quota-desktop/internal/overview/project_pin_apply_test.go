@@ -84,6 +84,9 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 	if a.CanQuit() || a.management != nil || a.pinPreview != nil || globalPreview.Err() == nil || a.switchPreviewing {
 		t.Fatal("mutation did not consume its preview and invalidate stale bindings")
 	}
+	tt.UseScreenReader()
+	tt.Frame()
+	tt.Announcements()
 	a.HideManagement()
 	a.readManagement()
 	a.applyProjectPin()
@@ -99,10 +102,25 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 	if !a.CanQuit() || !tt.HasText(a.text("pinApplied")) {
 		t.Fatal("validated result was lost on hide")
 	}
+	want := a.text("pinApplied") + " claude / side · " + a.text("bindingMode:isolated")
+	if got := tt.Announcements(); !slices.Equal(got, []string{want}) {
+		t.Fatalf("announced %q, want result and target together: %q", got, want)
+	}
+	tt.Frame()
+	if got := tt.Announcements(); len(got) != 0 {
+		t.Fatalf("unchanged result was announced again: %q", got)
+	}
+	a.pinResults["/fixture/side-project"] = &projectPinOperation{
+		target:  pinPreviewTarget{directory: "/fixture/side-project"},
+		outcome: pinApplyOutcome{State: pinRefused},
+	}
 	a.setProject("/fixture/side-project")
 	tt.Frame()
-	if tt.HasText(a.text("pinApplied")) {
-		t.Fatal("a different project showed the operation's result")
+	if tt.HasText(a.text("pinApplied")) || !tt.HasText(a.text("pinRefused")) {
+		t.Fatal("the other project did not show only its own result")
+	}
+	if got := tt.Announcements(); len(got) != 0 {
+		t.Fatalf("the other project's previous result was announced as new: %q", got)
 	}
 }
 

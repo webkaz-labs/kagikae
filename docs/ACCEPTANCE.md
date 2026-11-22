@@ -85,6 +85,14 @@ successful standard-tool read and action establish that this observation does
 not mean MyGo lacks native accessibility. VoiceOver, complete keyboard traversal,
 tray hide/reopen and Quit during Apply remain unverified by these interactions.
 
+On `b6687d5`, Agent Desktop 1.3.0 found the signed, inactive Japanese fixture
+window and returned `window_without_accessibility_element` for its snapshot.
+Its menu-bar extras query returned `ELEMENT_NOT_FOUND`. A separate
+`AXUIElementCopyAttributeValue` call for the exact same process returned the
+window in `AXWindows`. The fixture's AppKit view exposed named buttons after
+its first render. The probe used fictional data and observation-only calls.
+VoiceOver speech and menu-bar interaction remain open.
+
 The polished native build from `817db6e`, using MyGo v0.9.2, was also opened
 against the inert fixture. Actual screenshots showed the circular switch actions
 and provider-marked review. After removing an extra no-argument instance of the

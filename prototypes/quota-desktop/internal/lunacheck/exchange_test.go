@@ -41,6 +41,7 @@ func TestRegistrationExchangeUsesIssuedClientAndSingleRequest(t *testing.T) {
 		{name: "redirect", status: http.StatusTemporaryRedirect},
 		{name: "invalid grant", body: reply, status: http.StatusBadRequest},
 		{name: "missing identity", body: strings.Replace(reply, `"identity-canary"`, `""`, 1), status: http.StatusOK},
+		{name: "duplicate scope", body: `{"scope":"openid",` + reply[1:], status: http.StatusOK},
 		{name: "oversized", body: reply + strings.Repeat(" ", maxTokenReplyBytes), status: http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1616,7 +1616,9 @@ identity unavailable.
 Both tools' local and provider inputs require an explicit numeric used
 percentage from 0 through 100 for each window, including zero. The decoders
 validate each percentage separately so a malformed value leaves other valid
-windows eligible.
+windows eligible. A Codex primary and secondary pair with the same window
+length contributes one reading if the normalized percentage and reset match.
+If two valid windows of the same length disagree, that pair supplies no reading.
 
 For Codex **network** usage responses, reset precedence is a valid legacy
 `resets_at`, then a positive integer `reset_at` within the upstream signed

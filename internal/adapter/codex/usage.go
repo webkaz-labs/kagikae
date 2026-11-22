@@ -171,6 +171,12 @@ func windowsFromPair(primary, secondary *rateWindow, now time.Time) ([]usagelimi
 		windows = append(windows, w)
 	}
 	if w, ok := secondary.window(now); ok {
+		if len(windows) > 0 && windows[0].Minutes == w.Minutes {
+			if windows[0].UsedPercent != w.UsedPercent || !windows[0].ResetsAt.Equal(w.ResetsAt) {
+				return nil, false
+			}
+			return windows, true
+		}
 		windows = append(windows, w)
 	}
 	return windows, len(windows) > 0

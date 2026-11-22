@@ -442,6 +442,34 @@ func TestParseUsageBodyReadsWindowSeconds(t *testing.T) {
 	}
 }
 
+func TestCodexUsagePairsRequireOneObservationPerWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		secondary string
+		want      string
+	}{
+		{"identical", `"used_percent":25,"resets_at":1800000000`, "5h 25%"},
+		{"different utilization", `"used_percent":55,"resets_at":1800000000`, ""},
+		{"different reset", `"used_percent":25,"resets_at":1800000060`, ""},
+		{"missing reset conflicts with known reset", `"used_percent":25`, ""},
+		{"invalid duplicate leaves original", `"used_percent":null`, "5h 25%"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			network := []byte(`{"rate_limit":{"primary_window":{"used_percent":25,"limit_window_seconds":18000,"reset_at":1800000000},"secondary_window":{"window_minutes":300,` + tc.secondary + `}}}`)
+			local := []byte(`{"payload":{"rate_limits":{"primary":{"used_percent":25,"window_minutes":300,"resets_at":1800000000},"secondary":{"window_minutes":300,` + tc.secondary + `}}}}`)
+			for _, fixture := range []struct {
+				body    []byte
+				network bool
+			}{{network, true}, {local, false}} {
+				reading, ok := readingFromCodexJSON(fixture.body, time.Time{}, fixture.network)
+				if got := usagelimit.Format(reading.Windows); ok != (tc.want != "") || got != tc.want {
+					t.Fatalf("network=%v: windows=%q ok=%v, want %q", fixture.network, got, ok, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestParseUsageBodyAnchorsRelativeResetsToNow(t *testing.T) {
 	now := time.Date(2026, 10, 8, 1, 2, 3, 0, time.UTC)
 	body := []byte(`{"rate_limit":{"primary_window":{"used_percent":25,"limit_window_seconds":18000,"reset_after_seconds":120},"secondary_window":{"used_percent":5,"limit_window_seconds":604800,"reset_after_seconds":43200}}}`)

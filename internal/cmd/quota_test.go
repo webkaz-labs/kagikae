@@ -274,6 +274,54 @@ func TestQuotaCollectorDoesNotSeedAWindowMissingFromItsFirstResponse(t *testing.
 	}
 }
 
+func TestQuotaCollectorPreservesWeeklyForecastAcrossFiveHourReset(t *testing.T) {
+	app := testApp(t, nil)
+	start := app.Now().UTC().Truncate(time.Second)
+	now := start
+	app.Now = func() time.Time { return now }
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	firstReset, weekReset := start.Add(25*time.Minute), start.Add(7*24*time.Hour)
+	var body string
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	for i, tc := range []struct {
+		fiveHour, weekly int
+		fiveHourState    string
+		weeklyETA        int64
+	}{
+		{80, 70, constants.ForecastInsufficientHistory, 0},
+		{85, 75, constants.ForecastInsufficientHistory, 0},
+		{90, 80, constants.ForecastResetFirst, 40 * 60},
+		{10, 85, constants.ForecastResetContinuityUnknown, 30 * 60},
+		{15, 90, constants.ForecastInsufficientHistory, 20 * 60},
+	} {
+		now = start.Add(time.Duration(i) * 10 * time.Minute)
+		fiveHourReset := firstReset
+		if !now.Before(firstReset) {
+			fiveHourReset = firstReset.Add(5 * time.Hour)
+		}
+		body = fmt.Sprintf(`{"rate_limit":{"primary_window":{"used_percent":%d,"limit_window_seconds":18000,"reset_at":%d},"secondary_window":{"used_percent":%d,"limit_window_seconds":604800,"reset_at":%d}}}`, tc.fiveHour, fiveHourReset.Unix(), tc.weekly, weekReset.Unix())
+		report, samples, err := collector.tick(t.Context())
+		if err != nil || len(samples) != 2 || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 2 {
+			t.Fatalf("tick %d: report=%+v samples=%d err=%v", i, report, len(samples), err)
+		}
+		fiveHour, weekly := report.Accounts[0].Forecasts[0], report.Accounts[0].Forecasts[1]
+		if fiveHour.ID != constants.UsageWindowFiveHour || fiveHour.State != tc.fiveHourState || fiveHour.SecondsToLimit != nil ||
+			weekly.ID != constants.UsageWindowSevenDay || !weekly.ResetsAt.Equal(weekReset) {
+			t.Fatalf("tick %d joined unrelated windows or periods: %+v", i, report.Accounts[0].Forecasts)
+		}
+		if tc.weeklyETA == 0 {
+			if weekly.State != constants.ForecastInsufficientHistory || weekly.SecondsToLimit != nil {
+				t.Fatalf("tick %d: expected weekly warmup, got %+v", i, weekly)
+			}
+		} else if weekly.State != constants.ForecastNumeric || weekly.SecondsToLimit == nil || *weekly.SecondsToLimit != tc.weeklyETA {
+			t.Fatalf("tick %d: expected weekly ETA of %ds, got %+v", i, tc.weeklyETA, weekly)
+		}
+	}
+}
+
 func TestQuotaWatchClockRollbackDoesNotSeedFromPrunedHistory(t *testing.T) {
 	app := testApp(t, nil)
 	now := app.Now().UTC()

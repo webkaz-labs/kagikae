@@ -564,8 +564,8 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 			live[quotaWindowKey{w.ID, w.Minutes}] = w
 		}
 	}
-	if len(live) == 0 || quotaProjectionContradicts(live, usagelimit.Fresh(view.Windows, now), view.ObservedAt, prior.responseAt) ||
-		(entry.Origin == constants.UsageOriginRemote && quotaProjectionContradicts(live, usagelimit.Fresh(entry.Windows, now), entry.ObservedAt, prior.responseAt)) {
+	if len(live) == 0 || quotaProjectionContradicts(live, view.Windows, view.ObservedAt, prior.responseAt, now) ||
+		(entry.Origin == constants.UsageOriginRemote && quotaProjectionContradicts(live, usagelimit.Fresh(entry.Windows, now), entry.ObservedAt, prior.responseAt, now)) {
 		return false
 	}
 
@@ -584,9 +584,14 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 	return true
 }
 
-func quotaProjectionContradicts(live map[quotaWindowKey]usagelimit.Window, windows []usagelimit.Window, observedAt, responseAt time.Time) bool {
+func quotaProjectionContradicts(live map[quotaWindowKey]usagelimit.Window, windows []usagelimit.Window, observedAt, responseAt, now time.Time) bool {
 	for _, w := range windows {
 		saved, found := live[quotaWindowKey{w.ID, w.Minutes}]
+		// A window can expire between reading the view and publishing it. A
+		// different deadline for a retained window is still reset evidence.
+		if !found && !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+			continue
+		}
 		if found && !w.ResetsAt.IsZero() && !w.ResetsAt.Equal(saved.ResetsAt) {
 			return true
 		}

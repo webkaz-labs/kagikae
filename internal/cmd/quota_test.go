@@ -1478,24 +1478,37 @@ func TestRetainedQuotaProjectionCrossingResetKeepsIndependentForecast(t *testing
 	responseAt := reset.Add(-time.Minute)
 	short := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 80, ResetsAt: reset}
 	weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 70, ResetsAt: reset.AddDate(0, 0, 1)}
-	weeklyForecast := usagelimit.Forecast{ID: weekly.ID, Minutes: weekly.Minutes, State: constants.ForecastNumeric, ResetsAt: weekly.ResetsAt}
-	prior := quotaSampledRow{
+	shortETA, weeklyETA := int64(30), int64(1800)
+	weeklyForecast := usagelimit.Forecast{ID: weekly.ID, Minutes: weekly.Minutes, State: constants.ForecastNumeric, Basis: constants.UsageTimeBasisClientResponse, SecondsToLimit: &weeklyETA, ResetsAt: weekly.ResetsAt}
+	sampled := quotaSampledRow{
 		responseAt: responseAt, snapshotAt: responseAt.Add(time.Second),
 		usage: usageJSON{Windows: []usagelimit.Window{short, weekly}},
 		forecasts: []usagelimit.Forecast{
-			{ID: short.ID, Minutes: short.Minutes, State: constants.ForecastNumeric, ResetsAt: short.ResetsAt},
+			{ID: short.ID, Minutes: short.Minutes, State: constants.ForecastNumeric, Basis: constants.UsageTimeBasisClientResponse, SecondsToLimit: &shortETA, ResetsAt: short.ResetsAt},
 			weeklyForecast,
 		},
 	}
-	// Both windows were eligible when the local view was read. Its short
-	// window reset before the refresh was published.
-	view := usageView{ObservedAt: reset.Add(-time.Second), Windows: []usagelimit.Window{short, weekly}}
-	var row quotaAccount
-	if !prior.project(&row, view, usageEntry{}, reset) || row.Usage == nil ||
-		len(row.Usage.Windows) != 1 || row.Usage.Windows[0] != weekly ||
-		len(row.Forecasts) != 1 || row.Forecasts[0] != weeklyForecast {
-		t.Fatalf("refresh crossing a short reset lost the independent weekly forecast: %+v", row)
-	}
+	t.Run("independent weekly forecast survives", func(t *testing.T) {
+		// Both windows are eligible at read time, before the short reset.
+		view := usageView{ObservedAt: reset.Add(-time.Second), Windows: []usagelimit.Window{short, weekly}}
+		prior := sampled
+		var row quotaAccount
+		if !prior.project(&row, view, usageEntry{}, reset) || row.Usage == nil ||
+			len(row.Usage.Windows) != 1 || row.Usage.Windows[0] != weekly ||
+			len(row.Forecasts) != 1 || row.Forecasts[0] != weeklyForecast {
+			t.Fatalf("refresh crossing a short reset lost the independent weekly forecast: %+v", row)
+		}
+	})
+	t.Run("different weekly reset invalidates old forecast", func(t *testing.T) {
+		newWeekly := weekly
+		newWeekly.ResetsAt = reset
+		view := usageView{ObservedAt: reset.Add(-time.Second), Windows: []usagelimit.Window{short, newWeekly}}
+		prior := sampled
+		var row quotaAccount
+		if prior.project(&row, view, usageEntry{}, reset) {
+			t.Fatalf("refresh kept the weekly forecast after observing a different reset: %+v", row)
+		}
+	})
 }
 
 func TestQuotaRefreshIgnoresSharedFileCachedUnderAnotherAccount(t *testing.T) {

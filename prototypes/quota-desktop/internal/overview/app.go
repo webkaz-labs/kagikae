@@ -60,6 +60,7 @@ type App struct {
 	quickSwitchTarget                *switchTarget
 	quickSwitchSource                string
 	quickSwitchDetails               bool
+	quickSwitchReviewStale           bool
 	quickSwitchReadStatus            string
 	managementPlanDetails            bool
 	quickSwitchScroll                ui.ScrollState

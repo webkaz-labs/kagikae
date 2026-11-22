@@ -489,7 +489,9 @@ or its fixed explanation. Leave-running stays the default.
 The first dedicated Switch action may obtain its preview immediately; a separate
 Apply always requires a successful matching preview. A restart-policy change
 invalidates the plan, and any replacement preview follows an explicit operation
-action. It never applies automatically. Isolated uses the same preview/Apply
+action. When a watch update discards a pending or successful preview, explain
+the update next to Preview and keep Apply disabled until a new preview
+succeeds. It never applies automatically. Isolated uses the same preview/Apply
 structure with `-i` and always uses `--no-restart`. Full plan details remain reachable without
 requiring another management-window journey for the default switch.
 The completed compact preview's notification includes the outcome, account,

@@ -76,7 +76,10 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	// Replace saved authentication on every snapshot; an older CLI's omission
 	// cannot carry a classification across a possible credential change.
 	a.cancelOverviewRead()
+	retryQuickPreview := a.quickSwitchTarget != nil && (a.quickSwitchReviewStale ||
+		a.switchPreviewing || (a.switchPlan != nil && a.switchPlan.Confirmed))
 	a.invalidateSwitchPreview()
+	a.quickSwitchReviewStale = retryQuickPreview
 	var isolated map[string]string
 	if snapshot.SelectionState == "known" {
 		isolated = indexIsolatedSelections(*snapshot.Isolated)

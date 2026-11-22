@@ -74,6 +74,58 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	}
 }
 
+func TestQuickSwitchExplainsPreviewDiscardedByWatch(t *testing.T) {
+	updates := make(chan func(), 2)
+	requests := make(chan runner.ReadRequest, 2)
+	a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		requests <- request
+		return runner.ReadResult{Stdout: []byte(switchJSON(true, false))}, nil
+	})
+	a.Publish = func(fn func()) { updates <- fn }
+	a.Japanese = true
+	a.chooseFilter("codex")
+	tt := ui.NewTester(a.View, 450, 500)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click(a.quickSwitchLabel(switchTarget{Tool: "codex", Account: "side"}))
+	receiveUpdate(t, updates)()
+	<-requests
+	tt.Frame()
+	click(a.text("quickSwitchDetails"))
+	snapshot := quotaSnapshot{
+		SelectionState: "unknown",
+		Accounts:       []quotaAccount{{Tool: "codex", Name: "main"}, {Tool: "codex", Name: "side"}},
+	}
+	const notice = "アカウント情報が更新されました。切替の計画をもう一度確認してください。"
+	for range 2 {
+		a.applyQuota(snapshot)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleStatus, notice); !ok {
+			t.Fatal("discarded preview has no explanation", tt.Texts())
+		}
+		if _, ok := tt.Access(a.text("switchPreview")); !ok {
+			t.Fatal("preview retry is missing")
+		}
+		if button, ok := tt.Access(a.text("quickSwitchApply")); !ok || !button.Disabled || len(requests) != 0 {
+			t.Fatal("a refresh enabled Apply or started a new command")
+		}
+	}
+	click(a.text("switchPreview"))
+	receiveUpdate(t, updates)()
+	<-requests
+	tt.Frame()
+	if tt.HasText(notice) || a.quickSwitchDetails {
+		t.Fatal("replacement preview kept the prior plan's feedback or disclosure")
+	}
+	if button, ok := tt.Access(a.text("quickSwitchApply")); !ok || button.Disabled {
+		t.Fatal("a fresh matching preview did not re-enable Apply")
+	}
+}
+
 func TestQuickSwitchRequiresPreviewForNewEnvironment(t *testing.T) {
 	updates := make(chan func(), 4)
 	requests := make(chan runner.ReadRequest, 4)

@@ -88,7 +88,10 @@ func (a *App) quickSwitchView(c *ui.Context) {
 			}
 			plan := a.switchPlan
 			if plan == nil || !plan.Confirmed || plan.Target != target {
-				if plan != nil {
+				if a.quickSwitchReviewStale {
+					ui.Text(c, a.text("quickSwitchReviewStale")).FillWidth().FontSize(t.Rem(.8)).
+						TextColor(t.TextMuted).Role(ui.RoleStatus)
+				} else if plan != nil {
 					ui.Text(c, a.text("switchPreviewFailed")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
 					if plan.Target == target {
 						a.switchReasonView(c, plan.ErrorCode)

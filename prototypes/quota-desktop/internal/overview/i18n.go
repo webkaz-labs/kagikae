@@ -78,6 +78,7 @@ var messages = map[string][2]string{
 	"quickSwitchPreviewReadyNotice":      {"Switch preview ready. %s. %s. %s.", "切替の計画を確認できます。%s。%s。%s。"},
 	"quickSwitchPreviewFailedNotice":     {"Switch preview unavailable. %s. %s. %s.", "切替の計画を確認できませんでした。%s。%s。%s。"},
 	"quickSwitchDetails":                 {"Plan details", "計画の詳細"},
+	"quickSwitchReviewStale":             {"Account data updated. Preview the switch again.", "アカウント情報が更新されました。切替の計画をもう一度確認してください。"},
 	"quickSwitchApply":                   {"Apply switch", "切替を実行"},
 	"quickSwitchReading":                 {"Reading CLI state…", "CLI の状態を取得中です。"},
 	"quickSwitchReadFailure":             {"Could not read CLI state. Try again.", "CLI の状態を取得できませんでした。再度お試しください。"},

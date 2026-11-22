@@ -18,7 +18,6 @@ func (a *App) startQuickSwitch(key string) {
 	a.quickSwitchTarget = &target
 	a.quickSwitchSource = key
 	a.quickSwitchOpen = true
-	a.quickSwitchDetails = false
 	a.quickSwitchScroll = ui.ScrollState{}
 	a.focusTarget = quickSwitchBackKey
 	a.previewSwitch()
@@ -59,7 +58,6 @@ func (a *App) showQuickSwitchOperation() {
 	a.cancelSavedAuthCheck()
 	a.quickSwitchSource = ""
 	a.quickSwitchOpen = true
-	a.quickSwitchDetails = false
 	a.quickSwitchScroll = ui.ScrollState{}
 	a.focusTarget = quickSwitchBackKey
 }

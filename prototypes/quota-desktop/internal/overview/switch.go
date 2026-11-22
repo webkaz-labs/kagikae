@@ -202,6 +202,8 @@ func (a *App) switchTargetForAccount(row Account, restart bool) (switchTarget, b
 
 func (a *App) invalidateSwitchPreview() {
 	a.managementPlanDetails = false
+	a.quickSwitchDetails = false
+	a.quickSwitchReviewStale = false
 	a.switchGeneration++
 	if a.switchCancel != nil {
 		a.switchCancel()
@@ -221,7 +223,6 @@ func (a *App) setSwitchMode(mode switchMode) {
 		return
 	}
 	a.invalidateSwitchPreview()
-	a.quickSwitchDetails = false
 	if a.quickSwitchTarget != nil {
 		a.quickSwitchTarget.Mode = mode
 		a.quickSwitchTarget.Restart = false

@@ -2695,6 +2695,13 @@ reading. A fixture denied access to a neighboring registry file. The live
 receipt kept only match results. No transcript or account data was read, and
 the result does not establish the saved project component or transcript path.
 
+The same restricted probe supplied a matched live row to the signed Japanese
+session snapshot over standard input. The accessibility tree showed the short
+work location, import time, standard-input source and unknown process state.
+The view kept the unverified scope label and exposed neither a session ID nor
+a saved-activity action. The app opened and closed inactive and unfocused,
+and the instrumented launch exited successfully.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

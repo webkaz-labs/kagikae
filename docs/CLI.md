@@ -2130,10 +2130,14 @@ the watch. A different percentage or deadline suppresses the previous forecast
 for that window.
 A successful response that records other windows and omits a window breaks
 that window's series, including when restoring history after a restart.
-A missing reset, changed deadline, percentage decrease or backward clock
-prevents a numeric forecast; discontinuities discard the previous live series.
-Relative Codex resets that move with successive requests remain
-continuity-unknown; there is no deadline tolerance or rounding to join them.
+A missing reset, discontinuous deadline, percentage decrease or backward clock
+prevents a numeric forecast. Discontinuities discard the previous live series.
+Within one Claude weekly series, deadlines from this watch's own successful
+responses can span at most one second in total. Estimate against the earliest
+deadline in the retained points and publish the last response's original
+deadline in `resets_at`. Series containing restored points still require exact
+deadlines. Other windows require exact deadlines as well. This leaves moving
+relative Codex resets continuity-unknown.
 
 The endpoint candidate requires at least three distinct response times spanning
 at least twenty minutes. It uses the nearest earlier endpoint at least twenty
@@ -2160,7 +2164,7 @@ the reset countdown.
 | `flat` | Eligible endpoint usage has no increase |
 | `stale` | Latest point is too old, or the projected crossing has passed without a new point |
 | `missing_reset` | No usable reset deadline |
-| `reset_continuity_unknown` | Deadlines differ or the reported reset has passed |
+| `reset_continuity_unknown` | Deadlines are discontinuous or the earliest applicable reset has passed |
 | `reset_first` | At the measured pace, reset occurs before or at the projected limit |
 | `unstable` | Percentage/rate changes are invalid, decreasing or too uneven |
 | `clock_reversed` | Response times repeat or move backward, or the client clock moves backward |

@@ -61,11 +61,12 @@ type (
 )
 
 type quotaSeries struct {
-	scope       quotaRequestScope
-	generation  string
-	live        bool
-	seedHistory bool
-	windows     map[quotaWindowKey][]usagelimit.Sample
+	scope           quotaRequestScope
+	generation      string
+	live            bool
+	seedHistory     bool
+	firstResponseAt time.Time
+	windows         map[quotaWindowKey][]usagelimit.Sample
 }
 type quotaProbe struct {
 	prober          adapter.UsageProber
@@ -361,7 +362,8 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		if !displayProjection && !responseRejected && row.RequestAuthentication == "" && len(row.Forecasts) == 0 {
 			for _, w := range usagelimit.Normalize(view.Windows) {
 				estimateAt := c.app.Now().UTC()
-				points := series.windows[quotaWindowKey{w.ID, w.Minutes}]
+				window := quotaWindowKey{w.ID, w.Minutes}
+				points := series.windows[window]
 				clockBeforeResponse := false
 				if len(points) > 0 {
 					last := points[len(points)-1]
@@ -371,7 +373,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 						points = nil
 					}
 				}
-				f := usagelimit.Estimate(points, estimateAt)
+				f := usagelimit.EstimateWithResetRange(points, estimateAt, series.resetTolerance(key, window, points))
 				f.ID, f.Minutes = w.ID, w.Minutes
 				if clockReversed || row.State == constants.ForecastClockReversed || clockBeforeResponse {
 					f.State, f.SecondsToLimit = constants.ForecastClockReversed, nil
@@ -707,6 +709,9 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 }
 
 func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, view usageView, history []quotaHistorySample) ([]usagelimit.Forecast, []quotaHistorySample) {
+	if series.firstResponseAt.IsZero() {
+		series.firstResponseAt = view.ResponseAt
+	}
 	forecasts := []usagelimit.Forecast{}
 	present := map[quotaWindowKey]bool{}
 	for _, w := range view.Windows {
@@ -719,10 +724,11 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		state := ""
 		if len(buffer) > 0 {
 			prev := buffer[len(buffer)-1]
+			earliest, continuous := usagelimit.ContinuousReset(buffer, w.ResetsAt, series.resetTolerance(key, wk, buffer))
 			switch {
 			case !view.ResponseAt.After(prev.At):
 				state = constants.ForecastClockReversed
-			case !w.ResetsAt.Equal(prev.Window.ResetsAt):
+			case !continuous || !earliest.IsZero() && !earliest.After(view.ResponseAt):
 				state = constants.ForecastResetContinuityUnknown
 			case w.UsedPercent < prev.Window.UsedPercent:
 				state = constants.ForecastUnstable
@@ -738,7 +744,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 			buffer = buffer[1:]
 		}
 		series.windows[wk] = buffer
-		f := usagelimit.Estimate(buffer, view.ResponseAt)
+		f := usagelimit.EstimateWithResetRange(buffer, view.ResponseAt, series.resetTolerance(key, wk, buffer))
 		if state != "" {
 			f.State, f.SecondsToLimit = state, nil
 		}
@@ -757,6 +763,15 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		}
 	}
 	return forecasts, history
+}
+
+func (s *quotaSeries) resetTolerance(key toolAccount, window quotaWindowKey, points []usagelimit.Sample) time.Duration {
+	// Restored points do not carry in-memory request-scope evidence.
+	if key.tool == constants.ToolClaude && window.id == constants.UsageWindowSevenDay && window.minutes == 10080 &&
+		len(points) > 0 && !s.firstResponseAt.IsZero() && !points[0].At.Before(s.firstResponseAt) {
+		return time.Second
+	}
+	return 0
 }
 
 const quotaForecastMaxGap = 20 * time.Minute

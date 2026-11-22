@@ -34,6 +34,34 @@ const (
 // response, with at least three distinct responses. Reset continuity is exact;
 // a relative reset that moves between responses is unavailable for estimation.
 func Estimate(samples []Sample, now time.Time) Forecast {
+	return EstimateWithResetRange(samples, now, 0)
+}
+
+// ContinuousReset returns the earliest possible reset in a bounded range.
+// An unknown reset matches only other unknown resets.
+func ContinuousReset(samples []Sample, reset time.Time, tolerance time.Duration) (time.Time, bool) {
+	earliest, latest := reset, reset
+	for _, sample := range samples {
+		at := sample.Window.ResetsAt
+		if at.IsZero() != reset.IsZero() {
+			return time.Time{}, false
+		}
+		if at.Before(earliest) {
+			earliest = at
+		}
+		if at.After(latest) {
+			latest = at
+		}
+		if latest.Sub(earliest) > tolerance {
+			return time.Time{}, false
+		}
+	}
+	return earliest, true
+}
+
+// EstimateWithResetRange bounds the estimate by the earliest reported reset.
+// The forecast still identifies the last sample by its original deadline.
+func EstimateWithResetRange(samples []Sample, now time.Time, tolerance time.Duration) Forecast {
 	f := Forecast{State: constants.ForecastInsufficientHistory, Basis: constants.UsageTimeBasisUnknown}
 	if len(samples) == 0 {
 		return f
@@ -50,7 +78,8 @@ func Estimate(samples []Sample, now time.Time) Forecast {
 		f.State = constants.ForecastStale
 		return f
 	}
-	if !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+	reset := w.ResetsAt
+	if !reset.IsZero() && !reset.After(now) {
 		f.State = constants.ForecastResetContinuityUnknown
 		return f
 	}
@@ -59,12 +88,20 @@ func Estimate(samples []Sample, now time.Time) Forecast {
 			f.State = constants.ForecastUnstable
 			return f
 		}
-		if s.Window.ID != w.ID || s.Window.Minutes != w.Minutes || !s.Window.ResetsAt.Equal(w.ResetsAt) {
+		if s.Window.ID != w.ID || s.Window.Minutes != w.Minutes || tolerance == 0 && !s.Window.ResetsAt.Equal(reset) {
 			f.State = constants.ForecastResetContinuityUnknown
 			return f
 		}
 		if i > 0 && !s.At.After(samples[i-1].At) {
 			f.State = constants.ForecastClockReversed
+			return f
+		}
+	}
+	if tolerance > 0 {
+		var continuous bool
+		reset, continuous = ContinuousReset(samples, reset, tolerance)
+		if !continuous || !reset.IsZero() && !reset.After(now) {
+			f.State = constants.ForecastResetContinuityUnknown
 			return f
 		}
 	}
@@ -104,7 +141,7 @@ func Estimate(samples []Sample, now time.Time) Forecast {
 		return f
 	}
 	seconds := (100 - w.UsedPercent) / rate
-	if seconds >= w.ResetsAt.Sub(last.At).Seconds() {
+	if seconds >= reset.Sub(last.At).Seconds() {
 		f.State = constants.ForecastResetFirst
 		return f
 	}

@@ -377,6 +377,9 @@ not owner identity proof and cannot reveal an unobserved replacement with
 identical fields. A successful response is client-response provenance, not a
 guarantee of a new provider internal measurement. Unknown continuity supplies no
 numeric forecast.
+The [Claude weekly deadline range](CLI.md#conditional-forecasts) applies only to
+successful responses in the same running watch and request scope. History
+keeps each original deadline and needs exact matching for seeding.
 
 Watch output excludes credential values, private account ids, usage-source paths,
 identities and raw snapshot data. Stream-only selection metadata uses the existing

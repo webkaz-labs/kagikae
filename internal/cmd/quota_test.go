@@ -668,6 +668,72 @@ func TestQuotaCollectorContinuityAndCache(t *testing.T) {
 	}
 }
 
+func TestQuotaCollectorClaudeWeeklyResetRange(t *testing.T) {
+	crossSecond := [3]time.Duration{-240 * time.Millisecond, 240 * time.Millisecond, 20 * time.Millisecond}
+	for _, tc := range []struct {
+		name    string
+		offsets [3]time.Duration
+		horizon time.Duration
+		restart bool
+		state   string
+	}{
+		{"same range across a whole second", crossSecond, 90 * time.Minute, false, constants.ForecastNumeric},
+		{"reset before the crossing", crossSecond, 80 * time.Minute, false, constants.ForecastResetFirst},
+		{"drift beyond the full range", [3]time.Duration{0, 600 * time.Millisecond, 1200 * time.Millisecond}, 90 * time.Minute, false, constants.ForecastResetContinuityUnknown},
+		{"restored points require exact deadlines", [3]time.Duration{0, 0, 600 * time.Millisecond}, 90 * time.Minute, true, constants.ForecastResetContinuityUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			start := app.Now().Truncate(time.Second)
+			clock := start
+			app.Now = func() time.Time { return clock }
+			quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+			hits := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				deadline := start.Add(tc.horizon + tc.offsets[hits])
+				hits++
+				body := fmt.Sprintf(`{"seven_day":{"utilization":%d,"resets_at":%q}}`, 10+hits*10, deadline.Format(time.RFC3339Nano))
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			collector := newQuotaCollector(app)
+			var report quotaSnapshot
+			for i, offset := range tc.offsets {
+				clock = start.Add(time.Duration(i) * 10 * time.Minute)
+				got, samples, err := collector.tick(t.Context())
+				if err != nil || len(samples) != 1 {
+					t.Fatalf("tick %d samples=%d err=%v", i, len(samples), err)
+				}
+				report = got
+				deadline := start.Add(tc.horizon + offset)
+				row := report.Accounts[0]
+				if !samples[0].Window.ResetsAt.Equal(deadline) || !row.Usage.Windows[0].ResetsAt.Equal(deadline) ||
+					!row.Forecasts[0].ResetsAt.Equal(deadline) {
+					t.Fatal("a deadline in the stream or history was rewritten")
+				}
+				if tc.restart && i == 0 {
+					collector = newQuotaCollectorWithHistory(app, samples)
+				}
+			}
+			got := report.Accounts[0].Forecasts[0]
+			if got.State != tc.state || (got.SecondsToLimit != nil) != (tc.state == constants.ForecastNumeric) {
+				t.Fatalf("forecast=%+v want state %s", got, tc.state)
+			}
+			if tc.state == constants.ForecastNumeric {
+				if *got.SecondsToLimit != 3600 {
+					t.Fatalf("weekly ETA = %d seconds, want 3600", *got.SecondsToLimit)
+				}
+				clock = clock.Add(time.Minute)
+				report, samples, err := collector.tick(t.Context())
+				row := report.Accounts[0]
+				if err != nil || len(samples) != 0 || hits != 3 || row.State != constants.QuotaCacheReplay ||
+					row.Forecasts[0].SecondsToLimit == nil || *row.Forecasts[0].SecondsToLimit != *got.SecondsToLimit-60 {
+					t.Fatalf("matching cache did not age the estimate without sampling: hits=%d row=%+v err=%v", hits, row, err)
+				}
+			}
+		})
+	}
+}
+
 func TestQuotaCollectorFailedBackoffAndMissingCredential(t *testing.T) {
 	app := testApp(t, nil)
 	start := app.Now()

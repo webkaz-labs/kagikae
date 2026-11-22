@@ -1120,8 +1120,9 @@ editing, commands, and remaining records (coordination, unclassified code and
 other tools). A record with no original time has an unknown time. Counts describe records in the loaded
 range. The full list keeps source order and gives consecutive records of the
 same supported category a shared heading. Each record remains directly
-openable. Gaps and unclassified records interrupt a group. Show a compact
-missing-theme label beside the working-location heading. Keep the full context
+openable. Gaps and unclassified records interrupt a group. When the helper is
+unavailable in the app, show a compact missing-theme label beside the
+working-location heading. Keep the full context
 explanation in the information disclosure and observation gaps visible when
 collapsed.
 Real-record details use this restricted projection rather than the fictional

@@ -1041,8 +1041,9 @@ category. Open a record to see its category and kind at the top, followed by
 record and observation times. Missing record time is labelled unknown.
 Observation gaps stay visible while the list is
 collapsed. A valid supplied working directory's basename is the prominent
-working-location heading, including when no tool records are available. A compact
-label beside that heading marks a missing work theme until generation succeeds. Project and theme
+working-location heading, including when no tool records are available. When
+the Apple helper is missing, a compact label beside the heading marks the
+missing work theme. Project and theme
 availability and the limits of what the records reveal are in **About
 these records**, the circled `i` beside the heading or status. The source caption identifies the launching
 session, and the record count remains visible. The record disclosure's accessibility description
@@ -1104,7 +1105,7 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 詳細には操作の分類・記録の種類を見出しに出し、その下に記録時刻と観測時刻を表示します。元の時刻がない場合は「記録時刻不明」と表示します。
 観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
 末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。作業場所の
-見出しの横には、作業名を生成するまで「テーマ未取得」と表示します。一覧を閉じているときは、最後の保存記録を見出しの下で確認できます。
+見出しの横には、同梱ヘルパーを利用できない場合に「テーマ未取得」と表示します。一覧を閉じているときは、最後の保存記録を見出しの下で確認できます。
 見出しや状態表示の横にある丸囲みの `i` を開くと、PJ・テーマの取得状況や作業内容・ログイン先について分かる範囲を確認できます。
 取得元の説明でアプリを起動した Codex セッションを示し、記録数も表示します。
 記録を開閉する親コントロールのアクセシビリティ説明にも作業場所を含め、詳細ではパスを確認できます。

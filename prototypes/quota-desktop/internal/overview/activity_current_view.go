@@ -58,7 +58,7 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 				providerMark(c, "codex", 19)
 			})
 			ui.Text(c, heading).Grow(1).MinWidth(0).SingleLine().Label(locationLabel).Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
-			if !topicAvailable && (a.topicRequest == nil || a.selected != nil) {
+			if !topicAvailable && a.topicRequest == nil {
 				ui.Text(c, a.text("Theme not obtained", "テーマ未取得")).Tooltip(helperReason).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 			}
 		}

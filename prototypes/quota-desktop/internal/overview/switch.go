@@ -285,6 +285,8 @@ func (a *App) applySwitch() {
 	}
 	a.discardPrevious()
 	a.historyInvalid = true
+	a.switchUsageNeedsRead = true
+	a.foregroundAttempt = time.Time{}
 	a.switchApplying = true
 	if a.CloseActivity != nil {
 		a.CloseActivity()

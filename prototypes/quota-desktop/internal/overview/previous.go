@@ -95,6 +95,7 @@ func (a *App) replaceOverview(rows []Account) {
 		}
 	}
 	a.historyInvalid = false
+	a.switchUsageNeedsRead = false
 	a.Accounts = rows
 }
 

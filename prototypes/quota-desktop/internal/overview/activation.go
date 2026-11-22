@@ -59,7 +59,7 @@ func (a *App) ReadInitialOverviewFallback() {
 }
 
 func (a *App) overviewNeedsRead(now time.Time) bool {
-	if a.overviewPending || a.failed || !a.live || a.accountObservedAt.IsZero() || now.Before(a.accountObservedAt) || now.Sub(a.accountObservedAt) >= 10*time.Minute {
+	if a.overviewPending || a.switchUsageNeedsRead || a.failed || !a.live || a.accountObservedAt.IsZero() || now.Before(a.accountObservedAt) || now.Sub(a.accountObservedAt) >= 10*time.Minute {
 		return true
 	}
 	for _, row := range a.Accounts {

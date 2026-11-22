@@ -175,6 +175,13 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	if err := a.ConfigureCollection(c, prefs); err != nil {
 		t.Fatal(err)
 	}
+	reading := &Reading{Source: "cache", ObservedAt: testNow, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(time.Hour)}}}
+	a.Accounts = []Account{{Tool: "codex", Name: "main", Usage: reading}, {Tool: "codex", Name: "side", Usage: cloneReading(reading)}}
+	a.accountObservedAt = testNow
+	a.foregroundAttempt = testNow
+	if a.overviewNeedsRead(testNow) || a.readingStale(a.Accounts[0], testNow) {
+		t.Fatal("fixture should start with fresh cached usage")
+	}
 	target, _ := a.switchTarget()
 	a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
 	a.collectionBusy = true
@@ -205,6 +212,14 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	receiveUpdate(t, queue)()
 	if a.switchResult == nil || !a.CanQuit() {
 		t.Fatal("stopped collection prevented switch")
+	}
+	if row := a.Accounts[0]; !strings.Contains(a.summary(row, testNow), "Stale reading") ||
+		!row.Usage.ObservedAt.Equal(testNow) || !a.overviewNeedsRead(testNow) || !a.foregroundAttempt.IsZero() {
+		t.Fatalf("pre-switch reading looked current before readback: %q", a.summary(row, testNow))
+	}
+	a.replaceOverview([]Account{{Tool: "codex", Name: "main", Usage: reading}, {Tool: "codex", Name: "side", Usage: cloneReading(reading)}})
+	if a.readingStale(a.Accounts[0], testNow) || a.overviewNeedsRead(testNow) {
+		t.Fatal("accepted readback did not restore current usage")
 	}
 	if enabled, err := prefs.Load(); enabled || err != nil {
 		t.Fatal("stopped choice lost")

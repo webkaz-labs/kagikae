@@ -901,8 +901,7 @@ applied a new 45% sample. It used the app's show path to reopen the overview.
 AppKit reported both overview windows occluded, including after a normal-window
 focus request and after tray reopen. Both checks timed out waiting for updated
 accessibility values while occluded. Both app processes exited. The tray check
-establishes collection and model update while the panel was hidden. First paint
-and passive refresh of the menu-bar panel remain open.
+establishes collection and model update while the panel was hidden.
 
 On 2026-11-23, an ad-hoc-signed AppKit fixture based on `691be56` opened the
 ordinary Japanese overview window using accessory activation and an inactive
@@ -911,9 +910,16 @@ against the current local records. An in-process capture succeeded, and the
 window's accessibility tree exposed the local-source label and a usage
 percentage without UI input. The app was inactive and the window was non-key
 at data publication and close. Normal exit reaped the CLI child. The probe
-retained aggregate results. This check covers startup in the ordinary window;
-menu-bar first paint, provider sampling and VoiceOver speech require separate
-checks.
+retained aggregate results.
+
+A separate signed fixture on `cb63cbc` opened the Japanese tray flyout through
+the app's panel show path after the resident local-only watch published usage.
+The fixture used an inactive show for the flyout. Its first capture succeeded
+and the accessibility tree exposed the local-source label and a usage
+percentage without UI input. The app and flyout were inactive and non-key
+at open and close. The fixture quit normally and reaped its only CLI child.
+Physical menu-bar activation, repaint after a later sample, provider sampling
+and VoiceOver speech require separate checks.
 
 On 2026-11-21, a normal-window trial compared `3d6f0de` with the startup
 fallback from `c8b3a1f`. An isolated CLI fixture withheld the first watch result.

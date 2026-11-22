@@ -14,6 +14,46 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
 )
 
+func TestClaudeParentObservationAgesWhileSavedActivityIsOpen(t *testing.T) {
+	a, at := newClaudeParentPilotTestApp(t)
+	now := at.Add(59 * time.Second)
+	a.Now = func() time.Time { return now }
+	a.claudeParentBinding.read = func(context.Context, bool) claudeParentData {
+		return claudeParentData{rows: []claudeParentRecord{{operation: activity.Edit, at: at, result: "claudeParentResponse"}}}
+	}
+	published := make(chan func(), 1)
+	a.Publish = func(fn func()) { published <- fn }
+	view := ui.NewTester(a.ManagementView, 450, 650)
+	if view.HasText(a.text("sessionsStale")) {
+		t.Fatal("recent observation already marked old")
+	}
+	for _, name := range []string{"Claude parent session", "Open saved activity"} {
+		if err := view.Click(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case fn := <-published:
+		fn()
+	case <-time.After(time.Second):
+		t.Fatal("saved activity was not published")
+	}
+	view.Frame()
+	const record = "Edit, Recorded 2026-11-21T02:01:00Z, Response recorded"
+	if _, ok := view.AccessByRole(ui.RoleGroup, record); !ok || view.HasText(a.text("sessionsStale")) {
+		t.Fatal("recent observation or saved record missing before expiry")
+	}
+	now = at.Add(time.Minute)
+	view.Advance(time.Second)
+	if _, ok := view.AccessByRole(ui.RoleGroup, record); !ok || !view.HasText(a.text("sessionsStale")) {
+		t.Fatal("expiry did not mark the observation while preserving saved activity")
+	}
+	view.Key(0, ui.KeyEscape)
+	if !view.Focused("Open saved activity") || !view.HasText(a.text("sessionsStale")) {
+		t.Fatal("Back lost the older observation or its originating action")
+	}
+}
+
 func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
 	for _, end := range []struct {
 		name   string

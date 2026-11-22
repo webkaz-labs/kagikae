@@ -237,13 +237,18 @@ func (a *App) claudeParentControl(c *ui.Context) {
 }
 
 func (a *App) claudeParentObservationView(c *ui.Context, observation claudeSessionDisplayRow) {
+	remaining := sessionFreshnessRemaining(observation.observedAt, a.Now())
+	stale := observation.stale || remaining == 0
+	if !stale && !c.WindowHidden() {
+		c.After(remaining)
+	}
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 		status := a.claudeSessionStatusView(c, observation.Status)
 		if c.Preferences().HighContrast {
 			status.TextColor(t.Text)
 		}
-		a.claudeObservationProvenance(c, a.text(observation.source), observation.observedAt, observation.stale)
+		a.claudeObservationProvenance(c, a.text(observation.source), observation.observedAt, stale)
 	})
 }
 

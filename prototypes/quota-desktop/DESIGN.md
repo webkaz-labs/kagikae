@@ -905,6 +905,8 @@ trial's single child selection and verifies the child's identity. Show the child
 own reduced records with the selected child number and recorded delegation time.
 Keep the Herdr status and observation time on the parent view. After Back, the
 subagent disclosure shows that the one read was used.
+Mark the Herdr status as an older observation after one minute in both the
+parent entry and its saved activity. This update only redraws the status.
 Closing the application waits for canceled parent and child reads to exit.
 The reads signal completion before publishing to the UI.
 Back returns to the parent and restores focus in the child

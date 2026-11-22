@@ -431,7 +431,7 @@ func (a *App) claudeSavedOperationFilters(c *ui.Context, rows []claudeParentReco
 			}
 			key := "claude-operation-filter:" + string(operation)
 			button := ui.Button(c.Key(key), fmt.Sprintf("%s %d", label, count)).FontSize(t.Rem(.8)).
-				Padding(t.Space(.7), t.Space(1.5)).AccessSelected(*selected == operation).
+				Padding(t.Space(.7), t.Space(1.5)).Role(ui.RoleToggleButton).AccessSelected(*selected == operation).
 				FocusBind(&a.managementFocusTarget, key).OnClick(func() {
 				*selected = operation
 				*scroll = ui.ScrollState{}

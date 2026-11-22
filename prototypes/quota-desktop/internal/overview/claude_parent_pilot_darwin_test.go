@@ -91,8 +91,14 @@ func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleGroup, recordLabel(first, "Response recorded")); ok || !view.Focused(group) {
 		t.Fatal("keyboard collapse did not preserve group focus")
 	}
-	if err := view.Click("Search 2"); err != nil {
-		t.Fatal(err)
+	a.managementFocusTarget = "claude-operation-filter:search"
+	view.Frame()
+	if !view.Focused("Search 2") {
+		t.Fatal("operation filter is not keyboard focusable")
+	}
+	view.Key(0, ui.KeyEnter)
+	if node, ok := view.AccessByRole(ui.RoleToggleButton, "Search 2"); !ok || !node.Checked {
+		t.Fatal("selected operation is missing a checked accessibility state")
 	}
 	if _, ok := view.AccessByRole(ui.RoleDisclosure, group); ok {
 		t.Fatal("filter retained a group of another operation")

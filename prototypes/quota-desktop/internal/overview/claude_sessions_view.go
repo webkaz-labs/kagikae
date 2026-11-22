@@ -228,24 +228,26 @@ func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, hea
 	if row.CWD != "" {
 		location = a.sessionLocation(&row.CWD)
 	}
-	ui.Divider(c)
-	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, location).Bold().Grow(1).MinWidth(t.Rem(5)).SingleLine().Role(ui.RoleHeading).Level(headingLevel)
-		ui.Text(c, a.text(claudeKindLabel(row.Kind))).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
-		a.claudeSessionStatusView(c, row.Status)
-		a.claudeWaitingReason(c, row.Status, row.WaitingFor, t.Warning)
-		if row.Kind == "background" && row.Lifecycle != "" {
-			ui.Text(c, a.text(claudeJobLabel(row.Lifecycle))).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-		}
-		if row.CWD != "" {
-			label := a.text("sessionCWD") + " · " + location
-			actionButton(c.Key("location"), "info", label, false).Role(ui.RoleDisclosure).Expanded(row.locationOpen).
-				OnClick(func() { row.locationOpen = !row.locationOpen })
+	ui.Column(c).FillWidth().Children(func() {
+		ui.Divider(c)
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, location).Bold().Grow(1).MinWidth(t.Rem(5)).SingleLine().Role(ui.RoleHeading).Level(headingLevel)
+			ui.Text(c, a.text(claudeKindLabel(row.Kind))).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			a.claudeSessionStatusView(c, row.Status)
+			a.claudeWaitingReason(c, row.Status, row.WaitingFor, t.Warning)
+			if row.Kind == "background" && row.Lifecycle != "" {
+				ui.Text(c, a.text(claudeJobLabel(row.Lifecycle))).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+			}
+			if row.CWD != "" {
+				label := a.text("sessionCWD") + " · " + location
+				actionButton(c.Key("location"), "info", label, false).Role(ui.RoleDisclosure).Expanded(row.locationOpen).
+					OnClick(func() { row.locationOpen = !row.locationOpen })
+			}
+		})
+		if row.locationOpen {
+			ui.Text(c, row.CWD).FillWidth().Selectable().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		}
 	})
-	if row.locationOpen {
-		ui.Text(c, row.CWD).FillWidth().Selectable().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
-	}
 }
 
 func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, report claudeSessionObservation, details bool, headingLevel int) {

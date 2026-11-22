@@ -92,10 +92,15 @@ func TestClaudeSessionListPilot(t *testing.T) {
 	if node, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok || !node.Expanded || !tt.HasText("/code/side-project/metadata") {
 		t.Fatal("location disclosure did not reveal the selected path", node)
 	}
+	pilot.view.claudeSessionFilter = ""
+	tt.Frame()
+	if !tt.Focused(label) {
+		t.Fatal("restoring the already focused row to its original position changed disclosure focus")
+	}
 	pilot.view.claudeSessionFilter = "main-app"
 	tt.Frame()
-	if tt.HasText("/code/main-app") {
-		t.Fatal("disclosure moved to a different filtered row")
+	if tt.HasText("/code/main-app") || tt.Focused("作業ディレクトリ · main-app") {
+		t.Fatal("disclosure state or focus moved to a different filtered row")
 	}
 	pilot.view.claudeSessionFilter = ""
 	tt.Frame()

@@ -2737,6 +2737,14 @@ The installed `herdr api schema --json` exposes only a `target` string for
 `agent.focus`. It provides no expected session reference with which the
 server could reject a replacement between the read and the focus request.
 
+On 2026-11-23, Herdr 0.9.5 returned the inherited Codex conversation for
+the current pane. The pane's sole matching foreground Codex process agreed
+with macOS on the foreground process group. Its owner, kernel start time
+and controlling terminal were stable across repeated reads. The pane shell
+shared the controlling terminal but belonged to a different process group.
+The probe retained match results only. The terminal verified here is the
+pane PTY. Host client selection and focus remain separate checks.
+
 On 2026-11-22, an isolated Herdr 0.9.5 server ran with two pseudo-terminal
 clients and two fixture tabs. The server accepted a request that included an
 unsupported, deliberately mismatched `expected_session_id` field and selected

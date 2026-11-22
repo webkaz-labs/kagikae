@@ -30,10 +30,18 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 }
 
 type switchUsageObservation struct {
-	account  string
-	at       time.Time
-	fileTime bool
+	account string
+	at      time.Time
+	basis   switchUsageTimeBasis
 }
+
+type switchUsageTimeBasis uint8
+
+const (
+	switchUsagePrecise switchUsageTimeBasis = iota
+	switchUsageFallback
+	switchUsageUnverifiedFile
+)
 
 func (a *App) preSwitchUsage(row Account) bool {
 	if !a.live || a.switchUsageAfter.IsZero() || row.Usage == nil {
@@ -41,14 +49,22 @@ func (a *App) preSwitchUsage(row Account) bool {
 	}
 	key := switchUsageKey(row)
 	_, previouslySeen := a.switchFutureUsage[key]
-	return previouslySeen || !key.at.After(a.switchUsageAfter)
+	if previouslySeen || !key.at.After(a.switchUsageAfter) {
+		return true
+	}
+	_, unverifiedFile := a.switchFutureUsage[switchUsageObservation{row.key(), row.Usage.ObservedAt.UTC(), switchUsageUnverifiedFile}]
+	return unverifiedFile
 }
 
 func switchUsageKey(row Account) switchUsageObservation {
 	if obs := row.Usage.Observation; obs != nil && obs.Delivery == "remote_response" && obs.TimeBasis == "client_response" && !obs.At.IsZero() {
 		return switchUsageObservation{account: row.key(), at: obs.At.UTC()}
 	}
-	return switchUsageObservation{account: row.key(), at: row.Usage.displayObservationTime().UTC(), fileTime: row.Usage.recordedAt().IsZero()}
+	basis := switchUsagePrecise
+	if row.Usage.recordedAt().IsZero() {
+		basis = switchUsageFallback
+	}
+	return switchUsageObservation{row.key(), row.Usage.displayObservationTime().UTC(), basis}
 }
 
 // Snapshot publication and client response times describe different events,

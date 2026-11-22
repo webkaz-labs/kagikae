@@ -358,8 +358,12 @@ func (a *App) rememberFutureSwitchUsage() {
 			return
 		}
 		// A cached-only reader can omit a precise recording or response time.
-		fallback := switchUsageObservation{account: row.key(), at: row.Usage.ObservedAt.UTC(), fileTime: true}
-		for _, key := range [...]switchUsageObservation{switchUsageKey(row), fallback} {
+		key := switchUsageKey(row)
+		fallback := switchUsageObservation{row.key(), row.Usage.ObservedAt.UTC(), switchUsageFallback}
+		if key.basis == switchUsageFallback {
+			fallback.basis = switchUsageUnverifiedFile
+		}
+		for _, key := range [...]switchUsageObservation{key, fallback} {
 			if key.at.After(a.switchUsageAfter) {
 				if a.switchFutureUsage == nil {
 					a.switchFutureUsage = make(map[switchUsageObservation]struct{})

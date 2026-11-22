@@ -225,6 +225,9 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	a.sharedClaudeUsage = shared
 	futureReading.Source = "local"
 	futureReading.Observation = &Observation{Delivery: "local_file", TimeBasis: "unknown", RecordedAt: quotaRecordTime{testNow.Add(time.Minute)}}
+	unknownRecord := cloneReading(futureReading)
+	unknownRecord.Observation.RecordedAt = quotaRecordTime{}
+	a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "alt", Usage: unknownRecord})
 	target, _ := a.switchTarget()
 	a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
 	a.collectionBusy = true
@@ -271,7 +274,7 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	list := struct {
 		Schema   int       `json:"schema_version"`
 		Accounts []Account `json:"accounts"`
-	}{1, []Account{{Tool: "codex", Name: "main", Usage: reading}, {Tool: "codex", Name: "side", Usage: fileTimeOnly}}}
+	}{1, []Account{{Tool: "codex", Name: "main", Usage: reading}, {Tool: "codex", Name: "side", Usage: fileTimeOnly}, {Tool: "codex", Name: "alt", Usage: unknownRecord}}}
 	reader, err := NewReader(a.Switcher.binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 		if strings.Join(request.Args, " ") != "ls account --cached-only --json" {
 			t.Errorf("unexpected readback arguments: %v", request.Args)
@@ -307,7 +310,13 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	if a.readingStale(withNewRecord, fileTimeOnly.ObservedAt) {
 		t.Fatal("an unchanged file time blocked a new precise record")
 	}
+	withRestoredTime := a.Accounts[2]
+	withRestoredTime.Usage = cloneReading(futureReading)
+	if !a.readingStale(withRestoredTime, futureReading.ObservedAt) {
+		t.Fatal("restoring the optional recording time made the old file current")
+	}
 	a.Accounts[1].Usage = cloneReading(fresh)
+	a.Accounts[2].Usage = cloneReading(fresh)
 	a.sharedClaudeUsage = shared
 	if !a.overviewNeedsRead(shared.ObservedAt) {
 		t.Fatal("stale shared usage did not request foreground revalidation")

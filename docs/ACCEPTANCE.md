@@ -1515,6 +1515,17 @@ refusal and size limits. A disposable installed Codex replay used the same
 repository handler under the confined profile, with fixed upstream bytes and
 refusal on 401, 503, redirect and incomplete response.
 
+The [installed-client fixture](../prototypes/quota-desktop/internal/lunacheck/launcher_darwin_test.go)
+reuses the probe launcher, relay and bounded turn reader with a parameterized
+macOS profile. Run `go test ./internal/lunacheck -run '^TestInstalledConfinedLunaRelay$' -count=1`
+from the desktop module with `KAE_TEST_CODEX_BINARY` set to the absolute path
+of a trusted installed Codex executable. The test uses a private workspace
+and fictional catalog and inference responses. On 2026-11-22 it passed
+against Codex 0.171.0 as a test process and from an ad-hoc signed,
+background-only test bundle launched by macOS. Both runs checked the file and
+network controls, exact request, successful and failed turns and process
+reaping. The distributed desktop app and real plan access remain open.
+
 An isolated authorization fixture exercised the loopback callback and the
 post-exchange identity decision. The callback bound the issued client ID,
 exact redirect URI and PKCE verifier to one exchange. Replayed callbacks and

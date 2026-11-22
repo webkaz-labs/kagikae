@@ -670,8 +670,16 @@ inputs and reject late results from a superseded session or input generation.
 Measure the helper and shared model-service costs separately; helper RSS is not
 total model memory.
 
-Store each verified Luna registration in an app-owned macOS Data Protection
-Keychain item. Form its account key from the issued client ID and verified
+For the CLI candidate, run one ephemeral `codex exec` invocation for the
+explicit generation action. Use an empty working directory and a dedicated
+Codex home. Sign in through the Codex CLI and keep login state under Codex's
+management. Send the action-only prompt on standard input and validate the
+structured final label. The activation checks are in the activity timeline
+work linked above.
+
+The separate app-owned registration experiment stores each verified Luna
+registration in an app-owned macOS Data Protection Keychain item. Form its
+account key from the issued client ID and verified
 subject. Scope every access to the app service and that account key. Keep the
 access group fixed to the signed app ID. Keep the item available only while
 this device is unlocked and disable synchronization and authentication prompts.

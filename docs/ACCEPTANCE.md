@@ -1616,6 +1616,16 @@ The installed CLI's ignore-config flag therefore does not establish isolation
 from instructions in the signed-in home. The fixture used no existing login or
 session input.
 
+In a follow-up with an empty Codex home and working directory, an ephemeral
+`codex exec` process on 0.171.0 accepted a fictional action-only prompt on
+standard input and returned a structured work label and a completed turn.
+The macOS profile restricted the subprocess to the loopback provider and
+denied spawning other executables. The receiver got one POST for
+`gpt-6-luna`, with JSON Schema output and `store: false`. Neither tool list
+contained a definition. The request still carried generated developer
+messages. The credential and response were fictional, so this does not
+establish ChatGPT sign-in compatibility or retry behavior.
+
 ### Native activity preview and current-session preflight
 
 On 2026-11-22, an instrumented signed build on `ae4d670` opened the Japanese
@@ -2753,6 +2763,16 @@ received no additional request. The next fictional turn produced an assistant
 record bound to the new UUID. This checks the callback in the configured fixture
 and shows why the old file's continued existence is insufficient evidence that
 it belongs to the current conversation.
+
+A follow-up with the isolated launcher examined the first fictional Read tool
+call and its result after `/clear`. Both records used the new UUID in
+`sessionId` and the previous UUID in `session_id`. A separate control reached
+the selected-file reader after selecting the new UUID. Its log also contained
+the conflicting secondary ID and the reader withheld activity. In the
+disposable copy, changing only the secondary ID values to the new UUID
+restored the expected projection. The two fields can disagree in this
+installed Claude version even when the current conversation and transcript
+path match.
 
 ### Native shortcut and notification preflight (2026-11-18)
 

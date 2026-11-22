@@ -713,13 +713,18 @@ The [explicit Management entry](../prototypes/quota-desktop/README.md#selected-c
 has a signed-window check for an independently bound live Herdr parent. Source
 discovery, standalone live coverage and subagent display remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
-For the optional Codex model, verify CLI availability with fictional input and
-define the outbound input scope before enabling use with session data. The
+For the optional Codex model, evaluate the installed `codex exec` first. Use
+a dedicated Codex home and start in an empty working directory. Codex owns
+the ChatGPT login in that home. The app supplies a bounded action-only
+summary prompt and validates the structured response. Test the launcher
+with fictional input before using any real sign-in or session data. Check
+the generated instructions, tool availability, retry behavior and teardown
+with that profile. Consider a dedicated app-server when the CLI cannot meet
+the input or completion checks. The
 [transport preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
-covers the app-server protocol with a loopback provider fixture. The `codex exec`
-control shows that ignoring user config alone still carries global `AGENTS.md`
-instructions. A signed-in trial needs a verified profile and work directory
-isolated from ambient instructions and existing session state. The managed
+covers both entry points with loopback fixtures. The `codex exec` control
+shows that ignoring user config alone still carries global `AGENTS.md`
+instructions. The managed
 authentication rejection fixture retried inference even with its mock OAuth
 endpoint blocked. The built-in `openai` provider's configuration merge retains
 its retry settings. The external `chatgptAuthTokens` RPC is marked internal-only
@@ -728,10 +733,11 @@ path before enabling the signed-in summary flow.
 [Built-in provider configuration](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/model-provider-info/src/lib.rs#L742-L773)
 · [App-server account schema](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server-protocol/src/protocol/v2/account.rs#L92-L108)
 
-Start with a connection check using the documented
+The separate app-owned registration experiment uses the documented
 [Sign in with ChatGPT registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
 and [custom Responses provider](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
-in a dedicated Codex app-server process. The loopback preflight covers a bounded
+in a dedicated Codex app-server process. Keep this experiment separate from
+the CLI candidate. The loopback preflight covers a bounded
 inference request for the tested failures. Verify the production connection
 check with fictional authorization and input before real use. Bind the granted
 plan scope, protected credential storage and model verification to the selected

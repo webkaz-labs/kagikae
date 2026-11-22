@@ -2835,7 +2835,9 @@ only local and saved sources. In JSON, the optional top-level
 `shared_claude_usage` uses the same window shape as `usage` and carries
 `source: "local"`, `delivery: "local_file"` and `time_basis: "unknown"`.
 It carries no account or path. Its `observed_at` is the file's update time.
-It appears only while the selected record has a window that has yet to reset.
+The shared Claude config directory is eligible even before a Claude account
+has been captured. The reading appears only while the selected record has a
+window that has yet to reset.
 
 In this mode, account rows use current account-owned local stores and saved
 provider readings. The account projection omits legacy local Claude cache

@@ -268,6 +268,7 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	var states map[toolAccount]credentialState
 	var usages map[toolAccount]usageView
 	var shared *usageJSON
+	separateSharedClaude := (tool == "" || tool == constants.ToolClaude) && separateSharedClaudeQuota()
 	if cachedOnly {
 		ctx = secret.WithReadCache(ctx)
 		states = app.capturedCredentialStates(ctx, captured)
@@ -276,8 +277,8 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 		if len(app.quotaHandoff) > 0 {
 			owners = &sharedUsageOwners{matchRecords: true}
 		}
-		usages, shared = app.projectQuotaLocalUsage(ctx, captured, st, app.Now(), &cache, owners, nil)
-	} else if separateSharedClaudeQuota() {
+		usages, shared = app.projectQuotaLocalUsage(ctx, captured, st, app.Now(), &cache, owners, nil, separateSharedClaude)
+	} else if separateSharedClaude {
 		ctx = secret.WithReadCache(ctx)
 		states = app.capturedCredentialStates(ctx, captured)
 		usages, shared = app.accountUsagesProjected(ctx, captured, st, true)

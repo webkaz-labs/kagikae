@@ -438,11 +438,11 @@ func (c *quotaCollector) projectLocalUsage(ctx context.Context, captured []accou
 		displayOwners = &c.displayOwners
 	}
 	saved := newLocalUsageProjection(savedCache, c.owners)
-	return c.app.projectQuotaLocalUsage(ctx, captured, st, now, displayCache, displayOwners, &saved)
+	return c.app.projectQuotaLocalUsage(ctx, captured, st, now, displayCache, displayOwners, &saved, separateSharedClaudeQuota())
 }
 
-func (app *App) projectQuotaLocalUsage(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners, saved *localUsageProjection) (map[toolAccount]usageView, *usageJSON) {
-	views, shared := app.projectLocalReadings(ctx, captured, st, now, cache, owners, saved, separateSharedClaudeQuota())
+func (app *App) projectQuotaLocalUsage(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners, saved *localUsageProjection, separateSharedClaude bool) (map[toolAccount]usageView, *usageJSON) {
+	views, shared := app.projectLocalReadings(ctx, captured, st, now, cache, owners, saved, separateSharedClaude)
 	return replayCachedUsage(views, captured, now, cache), shared
 }
 
@@ -471,7 +471,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		savedCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
 		views, report.SharedClaudeUsage = collector.projectLocalUsage(ctx, captured, st, now, &cache, &savedCache)
 	} else {
-		views, report.SharedClaudeUsage = app.projectQuotaLocalUsage(ctx, captured, st, now, &cache, owners, nil)
+		views, report.SharedClaudeUsage = app.projectQuotaLocalUsage(ctx, captured, st, now, &cache, owners, nil, separateSharedClaudeQuota())
 	}
 	report.Phase = constants.QuotaPhaseComplete
 	report.ObservedAt = app.Now().UTC()

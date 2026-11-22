@@ -168,3 +168,75 @@ func TestSharedClaudeQuotaListingPreservesLegacyCache(t *testing.T) {
 		t.Fatal("existing cache unexpectedly changed")
 	}
 }
+
+func TestSharedClaudeQuotaWithoutClaudeCapture(t *testing.T) {
+	t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
+	chdirTemp(t)
+	app := testApp(t, nil)
+	now := app.Now()
+	dir := filepath.Join(app.Env.Home, ".claude")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	updateShared := func(percent int) {
+		t.Helper()
+		raw := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d}}}`, percent, now.Add(time.Hour).Unix())
+		if _, err := captureClaudeStatusline(raw, dir, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertShared := func(got *usageJSON, want float64) {
+		t.Helper()
+		if got == nil || got.Observation.Delivery != constants.UsageDeliveryLocalFile ||
+			got.Observation.TimeBasis != constants.UsageTimeBasisUnknown ||
+			len(got.Windows) != 1 || got.Windows[0].UsedPercent != want {
+			t.Fatalf("shared reading = %+v, want %v%%", got, want)
+		}
+	}
+
+	var owners sharedUsageOwners
+	updateShared(25)
+	first, err := app.localQuotaSnapshot(t.Context(), &owners)
+	if err != nil || len(first.Accounts) != 0 {
+		t.Fatalf("initial projection: %+v, %v", first, err)
+	}
+	assertShared(first.SharedClaudeUsage, 25)
+
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	updateShared(55)
+	refresh, err := app.localQuotaSnapshot(t.Context(), &owners)
+	if err != nil || len(refresh.Accounts) != 1 ||
+		refresh.Accounts[0].Tool != constants.ToolCodex || refresh.Accounts[0].Usage != nil {
+		t.Fatalf("refresh projection: %+v, %v", refresh, err)
+	}
+	assertShared(refresh.SharedClaudeUsage, 55)
+
+	for _, cachedOnly := range []bool{false, true} {
+		_, _, shared, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolClaude, app.readState(), cachedOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertShared(shared, 55)
+	}
+
+	getenv := app.Env.Getenv
+	app.Env.Getenv = func(name string) string {
+		if name == "CLAUDE_CONFIG_DIR" {
+			t.Fatal("Codex listing consulted the Claude config directory")
+		}
+		return getenv(name)
+	}
+	_, _, shared, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolCodex, app.readState(), false)
+	if err != nil || shared != nil {
+		t.Fatalf("Codex listing included unrelated shared usage: %+v, %v", shared, err)
+	}
+
+	t.Setenv(constants.ClaudeSharedQuotaEnv, "")
+	defaultProjection, err := app.localQuotaSnapshot(t.Context(), &owners)
+	if err != nil || defaultProjection.SharedClaudeUsage != nil {
+		t.Fatalf("default projection included shared usage: %+v, %v", defaultProjection, err)
+	}
+}

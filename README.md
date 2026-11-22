@@ -620,7 +620,9 @@ To use Claude Code's documented statusline input as a local usage source, set
 file. This is opt in; kae never edits settings or hooks. If you already have a
 custom statusline, compose it yourself so its existing display remains. The
 command ignores session and transcript metadata and does not identify the
-account; shared-home mtime attribution still applies. See
+account. By default, shared-home attribution uses the file's modification time.
+Set `KAE_CLAUDE_SHARED_QUOTA=1` to display the shared reading separately,
+including before capturing a Claude account. See
 [the CLI contract](docs/CLI.md#claude-statusline-input).
 
 History keeps consumed percentages, client response times and reset information

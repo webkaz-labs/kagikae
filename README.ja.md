@@ -319,6 +319,8 @@ Claude 設定ファイルで `statusLine.command` を `kae statusline claude` �
 この設定は任意で、kae が設定や hook を編集することはありません。独自の statusline
 をすでに使っている場合は、既存表示を保つよう自分で組み合わせてください。入力の
 セッション情報や transcript の場所は保存せず、アカウントの特定にも使いません。
+`KAE_CLAUDE_SHARED_QUOTA=1` を設定すると、Claude アカウントを保存する前でも
+共有ホームの利用枠をアカウントの一覧とは別に表示できます。
 設定例と共有ホームでの帰属ルールは[CLI仕様](docs/CLI.md#claude-statusline-input)を参照してください。
 
 「このペースで上限まで約…」は、同じ取得範囲とリセット期間で、

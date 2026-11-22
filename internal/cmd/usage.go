@@ -458,7 +458,7 @@ func (p *localUsageProjection) assign(ctx context.Context, keys *credentialKeys,
 
 // resolveLocalUsage gives both projections the same bounded file observation.
 func (app *App) resolveLocalUsage(ctx context.Context, captured []account.Account, st *state.State, display, saved *localUsageProjection) {
-	homes := app.usageHomes(captured, st)
+	homes := app.usageHomes(captured, st, !display.separateSharedClaudeAt.IsZero())
 	keys := &credentialKeys{app: app, captured: captured}
 	for tool, candidates := range homes {
 		ad, reader, ok := localUsageReader(tool)
@@ -598,7 +598,7 @@ func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets 
 	}
 	keys := &credentialKeys{app: app, captured: captured}
 	changed := false
-	for tool, candidates := range app.usageHomes(captured, st) {
+	for tool, candidates := range app.usageHomes(captured, st, false) {
 		outgoing := st.Active[tool]
 		handoff := tool == constants.ToolCodex && app.nextQuotaHandoff != nil
 		sameTarget := outgoing == targets[tool]
@@ -688,7 +688,7 @@ func (home usageHome) accountForReading(reading usagelimit.Reading, previous sha
 // homes are that account's global isolated home and every bound directory's
 // config store. A shared store does not own the file: the account bound there
 // is only the guess for a file kae has not seen before.
-func (app *App) usageHomes(captured []account.Account, st *state.State) map[string][]usageHome {
+func (app *App) usageHomes(captured []account.Account, st *state.State, includeSharedClaude bool) map[string][]usageHome {
 	byTool := map[string]map[string]usageHome{}
 	add := func(tool string, home usageHome) {
 		if home.path == "" {
@@ -719,6 +719,9 @@ func (app *App) usageHomes(captured []account.Account, st *state.State) map[stri
 	tools := map[string][]account.Account{}
 	for _, acc := range captured {
 		tools[acc.Tool] = append(tools[acc.Tool], acc)
+	}
+	if includeSharedClaude && len(tools[constants.ToolClaude]) == 0 {
+		tools[constants.ToolClaude] = nil
 	}
 	for tool := range tools {
 		ad, err := adapter.ForTool(tool)

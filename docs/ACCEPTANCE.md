@@ -1106,8 +1106,8 @@ Codex quota-login parser for the registered captures. Both Codex registrations
 had coherent user and workspace claims. Exactly one matched both live values.
 The trial kept identifiers and payloads in memory and recorded aggregate counts.
 It ended the owned app-server. This establishes a unique registration for the
-observed account. Whether the quota request itself can refresh credentials or
-cross a same-workspace user change remains open.
+observed account. A same-workspace user change within the quota call remains
+an open attribution case.
 
 The command candidate based on `98ba111` ran `kae quota codex --json` using
 installed Codex 0.171.0 and an existing login. The first strict envelope refused
@@ -1130,6 +1130,15 @@ aggregate evidence and did not verify physical menu-bar or VoiceOver input.
 An earlier inactive-window run exposed MyGo's occlusion signal as an
 immediate cancellation. The successful run used native hide and close events
 to end the official read.
+
+A disposable loopback fixture sent `account/rateLimits/read` on Codex 0.171.0
+after initialization. With a fictional login whose access token expired in an
+hour, the local quota endpoint received one request and no renewal request.
+With 30 seconds remaining, it received one quota request and the local token
+endpoint received eight rejected renewal requests. Both quota calls succeeded.
+The login file was unchanged because the fixture declined renewal. With the
+longer-lived login and a quota response of `401`, the quota call failed without
+a renewal request. The fixture used no real account or external endpoint.
 
 ### Codex quota rollout evidence
 
@@ -2508,6 +2517,14 @@ starts with partial coverage after one read of a selected foreground Claude
 session in Herdr. The earlier starts carry their recorded times and no inferred
 outcome. Closing the window cleared its rows and released the reader. This
 trial covered one parent transcript.
+
+The connected Sessions route in `552a9dd` opened a fictional parent and one
+direct child in an inactive Japanese AppKit fixture. Back restored the parent,
+then the Codex observation action remained available. A separate run displayed
+one live Herdr Claude status with independently matched process and registry
+metadata. The transcript path was unverified, so the native view did not offer
+saved activity. Both runs closed their windows and exited. The runs used
+in-process accessibility actions and did not exercise physical input.
 
 An instrumented management trial based on `0f47675` supplied one fictional
 parent and an exact file scope. In a hidden, inactive macOS window, the row's

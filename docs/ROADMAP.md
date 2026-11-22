@@ -249,17 +249,17 @@ delivery time alone cannot establish a new quota reading either.
 [Deferred emission](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/core/src/session/turn.rs#L3804-L3810) ·
 [Cached limits](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/core/src/state/session.rs#L400-L410)
 
-The documented `account/rateLimits/read` request can trigger renewal on the build in the
-[resident process acceptance](ACCEPTANCE.md#codex-resident-processes--local-acceptance-2026-10-06).
+The `account/rateLimits/read` request triggered renewal attempts near expiry
+on Codex 0.171.0 in the [loopback trial](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23).
 That effect exceeds the collector's read-only scope.
 The [official live quota trial](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
 received a current window on Codex 0.171.0. The response identifier matched
 the workspace from the surrounding account reads, and their user and workspace
 matched one kagikae registration. The explicit `kae quota codex` command and
 the connected overview's Codex account detail use this route for a one-shot
-display. Before scheduling it or adding its
-results to forecasts, verify attribution across same-workspace user changes,
-freshness and refresh behavior. The quota notification does not carry the
+display. A scheduled source needs a route without renewal under the current
+collector policy, attribution across same-workspace user changes, and a signal
+that dates each provider response. The quota notification does not carry the
 response's account identifier.
 Codex 0.171.0 supplies cached quota windows to an explicitly selected MCP
 statusline provider as thread-scoped display state. The quota payload has no

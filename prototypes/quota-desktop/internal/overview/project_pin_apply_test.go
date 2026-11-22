@@ -205,6 +205,10 @@ func TestProjectPinUnknownResultRequiresFreshInventory(t *testing.T) {
 	if !tt.HasText(a.text("pinIndeterminate")) || !tt.HasText(a.text("pinReadBinding")) || a.canApplyProjectPin() || a.management != nil || writes != 1 {
 		t.Fatal("uncertain outcome did not require readback")
 	}
+	if read, ok := tt.AccessByRole(ui.RoleButton, a.text("pinReadBinding")); !ok ||
+		!slices.Equal(read.DescribedBy, []string{a.text("pinIndeterminate")}) || !strings.Contains(read.Description, a.text("pinIndeterminate")) {
+		t.Fatalf("Reread did not expose the uncertain outcome as its description: %+v", read)
+	}
 	a.readManagement()
 	receiveUpdate(t, updates)()
 	if targets, _ := a.pinTargets(); len(targets) != 0 || a.currentProjectPinOperation() == nil {
@@ -319,9 +323,12 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 			if !tt.HasText(a.text("pinRefused")) || a.managementLoading {
 				t.Fatal("refusal should wait for explicit recovery")
 			}
+			read, ok := tt.AccessByRole(ui.RoleButton, a.text("pinReadBinding"))
+			if !ok || !slices.Equal(read.DescribedBy, []string{a.text("pinRefused")}) || !strings.Contains(read.Description, a.text("pinRefused")) {
+				t.Fatalf("Reread did not expose the refusal as its description: %+v", read)
+			}
 			if tc.mixed {
-				read, ok := tt.AccessByRole(ui.RoleButton, a.text("pinReadBinding"))
-				if !ok || !read.Focused || read.Disabled {
+				if !read.Focused || read.Disabled {
 					t.Fatalf("Reread should be focused and available after refusal: %+v", read)
 				}
 				// Sample the straight top edge, outside the button and clear of its tooltip.
@@ -357,6 +364,9 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 			tt.Frame()
 			if !tt.HasText(a.text("pinPreviewTarget")) || tt.HasText(a.text("pinRefused")) {
 				t.Fatal("reread did not restore the project picker")
+			}
+			if ordinary, ok := tt.AccessByRole(ui.RoleButton, a.text("readManagement")); !ok || strings.Contains(ordinary.Description, a.text("pinRefused")) {
+				t.Fatal("ordinary read kept the previous refusal description")
 			}
 			tt.KeyRepeat(0, tc.key)
 			if a.managementLoading {

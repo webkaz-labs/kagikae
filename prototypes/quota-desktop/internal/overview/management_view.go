@@ -267,6 +267,7 @@ const projectReadFocus = "read"
 
 func (a *App) managementProjectView(c *ui.Context) {
 	t := c.Theme()
+	var read ui.Element
 	fromSwitch := a.managementOrigin == switchBindingsKey
 	if fromSwitch {
 		ui.Text(c, a.text("switchBindingContext")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
@@ -289,7 +290,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 			if operation != nil {
 				readLabel = "pinReadBinding"
 			}
-			read := actionButton(c.Key("management-read"), "refresh", a.text(readLabel), true).
+			read = actionButton(c.Key("management-read"), "refresh", a.text(readLabel), true).
 				FocusBind(&a.managementFocusTarget, projectReadFocus).
 				HandleInput(func(event ui.InputEvent) bool {
 					return event.Repeat && projectPinActivationKey(event)
@@ -332,7 +333,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 		ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
 		return
 	}
-	a.projectPinOutcomeView(c)
+	a.projectPinOutcomeView(c, read)
 	result := a.management
 	if result == nil {
 		if a.currentProjectPinOperation() == nil {

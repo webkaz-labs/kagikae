@@ -86,7 +86,7 @@ func projectPinActivationKey(event ui.InputEvent) bool {
 	return event.Kind == ui.InputKeyDown && event.Mods == 0 && (event.Key == ui.KeyEnter || event.Key == ui.KeySpace)
 }
 
-func (a *App) projectPinOutcomeView(c *ui.Context) {
+func (a *App) projectPinOutcomeView(c *ui.Context, read ui.Element) {
 	if !absolutePath(a.Project) {
 		return
 	}
@@ -113,7 +113,10 @@ func (a *App) projectPinOutcomeView(c *ui.Context) {
 		color = t.Warning
 	}
 	status.FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
-		ui.Text(c, a.text(label)).FillWidth().Bold().TextColor(color)
+		notice := ui.Text(c, a.text(label)).FillWidth().Bold().TextColor(color)
+		if label == "pinRefused" || label == "pinIndeterminate" {
+			read.DescribedBy(notice)
+		}
 		target := operation.target
 		ui.Row(c).Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {
 			providerMark(c, target.tool, 14)

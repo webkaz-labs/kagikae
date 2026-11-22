@@ -67,7 +67,7 @@ func (a *App) overviewNeedsRead(now time.Time) bool {
 			return true
 		}
 	}
-	return a.sharedClaudeUsage != nil && a.needsReadingRefresh(Account{Usage: a.sharedClaudeUsage}, now)
+	return a.sharedClaudeUsage != nil && a.needsReadingRefresh(Account{Tool: "claude", Usage: a.sharedClaudeUsage}, now)
 }
 
 func (a *App) needsReadingRefresh(row Account, now time.Time) bool {

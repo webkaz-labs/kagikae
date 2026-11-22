@@ -30,27 +30,25 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 }
 
 type switchUsageObservation struct {
-	account string
-	at      time.Time
+	account  string
+	at       time.Time
+	fileTime bool
 }
 
 func (a *App) preSwitchUsage(row Account) bool {
 	if !a.live || a.switchUsageAfter.IsZero() || row.Usage == nil {
 		return false
 	}
-	at := quotaObservationTime(row.Usage)
-	_, previouslySeen := a.switchFutureUsage[switchUsageObservation{row.key(), at}]
-	return previouslySeen || !at.After(a.switchUsageAfter)
+	key := switchUsageKey(row)
+	_, previouslySeen := a.switchFutureUsage[key]
+	return previouslySeen || !key.at.After(a.switchUsageAfter)
 }
 
-func quotaObservationTime(reading *Reading) time.Time {
-	if reading != nil && reading.Observation != nil {
-		obs := reading.Observation
-		if obs.Delivery == "remote_response" && obs.TimeBasis == "client_response" && !obs.At.IsZero() {
-			return obs.At.UTC()
-		}
+func switchUsageKey(row Account) switchUsageObservation {
+	if obs := row.Usage.Observation; obs != nil && obs.Delivery == "remote_response" && obs.TimeBasis == "client_response" && !obs.At.IsZero() {
+		return switchUsageObservation{account: row.key(), at: obs.At.UTC()}
 	}
-	return reading.displayObservationTime().UTC()
+	return switchUsageObservation{account: row.key(), at: row.Usage.displayObservationTime().UTC(), fileTime: row.Usage.recordedAt().IsZero()}
 }
 
 // Snapshot publication and client response times describe different events,

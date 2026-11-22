@@ -220,6 +220,11 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	}
 	futureReading := a.Accounts[1].Usage
 	futureReading.ObservedAt = testNow.Add(2 * time.Minute)
+	shared := cloneReading(futureReading)
+	shared.Source = "local"
+	a.sharedClaudeUsage = shared
+	futureReading.Source = "local"
+	futureReading.Observation = &Observation{Delivery: "local_file", TimeBasis: "unknown", RecordedAt: quotaRecordTime{testNow.Add(time.Minute)}}
 	target, _ := a.switchTarget()
 	a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
 	a.collectionBusy = true
@@ -261,10 +266,12 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 		t.Fatal("a pre-switch reading with a future file time became current")
 	}
 	a.Now = func() time.Time { return testNow }
+	fileTimeOnly := cloneReading(futureReading)
+	fileTimeOnly.Observation.RecordedAt = quotaRecordTime{}
 	list := struct {
 		Schema   int       `json:"schema_version"`
 		Accounts []Account `json:"accounts"`
-	}{1, []Account{{Tool: "codex", Name: "main", Usage: reading}, {Tool: "codex", Name: "side", Usage: futureReading}}}
+	}{1, []Account{{Tool: "codex", Name: "main", Usage: reading}, {Tool: "codex", Name: "side", Usage: fileTimeOnly}}}
 	reader, err := NewReader(a.Switcher.binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 		if strings.Join(request.Args, " ") != "ls account --cached-only --json" {
 			t.Errorf("unexpected readback arguments: %v", request.Args)
@@ -288,8 +295,22 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	a.Now = func() time.Time { return fresh.ObservedAt }
 	a.ActivateOverview()
 	receiveUpdate(t, queue)()
-	if a.readingStale(a.Accounts[0], fresh.ObservedAt) || !a.readingStale(a.Accounts[1], futureReading.ObservedAt) || !a.overviewNeedsRead(fresh.ObservedAt) {
-		t.Fatal("accepted observation did not refresh only its own account")
+	if a.readingStale(a.Accounts[0], fresh.ObservedAt) || !a.overviewNeedsRead(fresh.ObservedAt) {
+		t.Fatal("new observation did not refresh while old usage still needs revalidation")
+	}
+	if !a.readingStale(a.Accounts[1], fileTimeOnly.ObservedAt) {
+		t.Fatal("losing the optional recording time made the old file current")
+	}
+	withNewRecord := a.Accounts[1]
+	withNewRecord.Usage = cloneReading(fileTimeOnly)
+	withNewRecord.Usage.Observation.RecordedAt = quotaRecordTime{fileTimeOnly.ObservedAt}
+	if a.readingStale(withNewRecord, fileTimeOnly.ObservedAt) {
+		t.Fatal("an unchanged file time blocked a new precise record")
+	}
+	a.Accounts[1].Usage = cloneReading(fresh)
+	a.sharedClaudeUsage = shared
+	if !a.overviewNeedsRead(shared.ObservedAt) {
+		t.Fatal("stale shared usage did not request foreground revalidation")
 	}
 	if enabled, err := prefs.Load(); enabled || err != nil {
 		t.Fatal("stopped choice lost")

@@ -354,14 +354,19 @@ func (a *App) advanceSwitchUsageCutoff() {
 
 func (a *App) rememberFutureSwitchUsage() {
 	remember := func(row Account) {
-		at := quotaObservationTime(row.Usage)
-		if !at.After(a.switchUsageAfter) {
+		if row.Usage == nil {
 			return
 		}
-		if a.switchFutureUsage == nil {
-			a.switchFutureUsage = make(map[switchUsageObservation]struct{})
+		// A cached-only reader can omit a precise recording or response time.
+		fallback := switchUsageObservation{account: row.key(), at: row.Usage.ObservedAt.UTC(), fileTime: true}
+		for _, key := range [...]switchUsageObservation{switchUsageKey(row), fallback} {
+			if key.at.After(a.switchUsageAfter) {
+				if a.switchFutureUsage == nil {
+					a.switchFutureUsage = make(map[switchUsageObservation]struct{})
+				}
+				a.switchFutureUsage[key] = struct{}{}
+			}
 		}
-		a.switchFutureUsage[switchUsageObservation{row.key(), at}] = struct{}{}
 	}
 	for _, row := range a.Accounts {
 		remember(row)

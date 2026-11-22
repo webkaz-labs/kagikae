@@ -778,6 +778,7 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 	}
 	// A retained sample's reset may be past now, but was future at observation.
 	h.Samples[1].Window.ResetsAt = now.Add(-6 * 24 * time.Hour)
+	h.Samples[2].AccountGeneration = now.Add(-time.Hour).Format(time.RFC3339Nano)
 	if err := writeQuotaHistory(app.quotaHistoryFile(), h, now); err != nil {
 		t.Fatal(err)
 	}
@@ -792,7 +793,7 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 		t.Fatalf("retention samples=%d err=%v", len(read.Samples), err)
 	}
 	code, out = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{}, false) })
-	if code != constants.ExitOK || out != "quota history: 2 samples\nolder format: 2 samples cannot seed forecasts after restart\n" {
+	if code != constants.ExitOK || out != "quota history: 2 samples\nolder samples excluded from restart forecasts: 1\n" {
 		t.Fatalf("legacy history summary: code=%d output=%q", code, out)
 	}
 	for _, tc := range []struct {
@@ -887,6 +888,10 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 	read, err = readQuotaHistory(app.quotaHistoryFile(), now)
 	if err != nil || len(read.Samples) != 0 {
 		t.Fatalf("clear left samples: %+v %v", read, err)
+	}
+	code, out = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{}, false) })
+	if code != constants.ExitOK || out != "quota history: 0 samples\n" {
+		t.Fatalf("empty history summary: code=%d output=%q", code, out)
 	}
 }
 

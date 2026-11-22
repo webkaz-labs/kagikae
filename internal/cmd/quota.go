@@ -282,7 +282,7 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 		}
 	}
 	if legacy > 0 {
-		reportf("older format: %d samples cannot seed forecasts after restart", legacy)
+		reportf("older samples excluded from restart forecasts: %d", legacy)
 	}
 	return constants.ExitOK
 }

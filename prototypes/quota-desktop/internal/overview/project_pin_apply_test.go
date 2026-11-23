@@ -13,14 +13,16 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
-func TestProjectPinInvalidationReturnsFocusedApplyToRead(t *testing.T) {
+func TestProjectPinInvalidationReturnsFocusedPlanActionToRead(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		focusProject   bool
+		focusClose     bool
 		collectionBusy bool
 		manualRefresh  bool
 	}{
 		{name: "focused Apply"},
+		{name: "focused Close", focusClose: true},
 		{name: "manual overview refresh", manualRefresh: true},
 		{name: "read disabled", collectionBusy: true},
 		{name: "focused project field", focusProject: true},
@@ -42,11 +44,15 @@ func TestProjectPinInvalidationReturnsFocusedApplyToRead(t *testing.T) {
 			receiveUpdate(t, updates)()
 			tt := ui.NewTester(a.ManagementView, 560, 850)
 			apply := a.text("pinApplyAction")
-			for i := 0; i < 20 && !tt.Focused(apply); i++ {
+			action := apply
+			if tc.focusClose {
+				action = a.text("pinPreviewClose")
+			}
+			for i := 0; i < 20 && !tt.Focused(action); i++ {
 				tt.Key(0, ui.KeyTab)
 			}
-			if !tt.Focused(apply) {
-				t.Fatal("test could not reach reviewed Apply")
+			if !tt.Focused(action) {
+				t.Fatalf("test could not reach %q", action)
 			}
 			want := a.text("readManagement")
 			if tc.focusProject {
@@ -126,8 +132,12 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 		t.Fatal("read-only preview did not retain keyboard focus")
 	}
 	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(a.text("pinPreviewClose")) {
+		t.Fatal("Tab from Preview did not reach its close action")
+	}
+	tt.Key(0, ui.KeyTab)
 	if !tt.Focused(apply) {
-		t.Fatal("Tab from the completed preview did not reach Apply")
+		t.Fatal("Tab from the close action did not reach Apply")
 	}
 	globalPreview, cancel := context.WithCancel(context.Background())
 	defer cancel()

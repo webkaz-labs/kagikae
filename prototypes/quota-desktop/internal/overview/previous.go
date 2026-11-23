@@ -40,7 +40,7 @@ func (a *App) replaceOverview(rows []Account) {
 	}
 	if preview := a.pinPreview; preview != nil &&
 		(inventoryChanged || !slices.Equal(pinActiveUnboundAccounts(a.Accounts, preview.accounts), pinActiveUnboundAccounts(rows, preview.accounts))) {
-		focusRead := a.projectPinApplyFocused()
+		focusRead := a.projectPinPlanActionFocused()
 		a.DismissProjectPinPreview()
 		if focusRead {
 			a.focusProjectRead()

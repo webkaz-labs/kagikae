@@ -10,7 +10,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const pinApplyFocus = "pin-apply"
+const (
+	pinApplyFocus   = "pin-apply"
+	pinPreviewFocus = "pin-preview"
+	pinCloseFocus   = "pin-preview-close"
+)
 
 type projectPinPreview struct {
 	target   pinPreviewTarget
@@ -20,8 +24,9 @@ type projectPinPreview struct {
 	failed   bool
 }
 
-func (a *App) projectPinApplyFocused() bool {
-	return a.pinPreview != nil && a.managementSection == managementProject && a.managementFocusTarget == pinApplyFocus
+func (a *App) projectPinPlanActionFocused() bool {
+	return a.pinPreview != nil && a.managementSection == managementProject &&
+		(a.managementFocusTarget == pinApplyFocus || a.managementFocusTarget == pinCloseFocus)
 }
 
 func (a *App) focusProjectRead() {
@@ -40,11 +45,18 @@ func (a *App) DismissProjectPinPreview() bool {
 	if a.pinPreview.cancel != nil {
 		a.pinPreview.cancel()
 	}
-	if a.managementFocusTarget == pinApplyFocus {
+	if a.managementFocusTarget == pinApplyFocus || a.managementFocusTarget == pinCloseFocus {
 		a.managementFocusTarget = ""
 	}
 	a.pinPreview = nil
 	return true
+}
+
+func (a *App) closeProjectPinPreview() {
+	if a.pinPreview != nil {
+		a.DismissProjectPinPreview()
+		a.managementFocusTarget = pinPreviewFocus
+	}
 }
 
 func (a *App) selectPinAccount(account string) {
@@ -164,16 +176,23 @@ func (a *App) projectPinPreviewView(c *ui.Context) {
 		a.selectPinAccount(selected)
 	})
 	preview := a.pinPreview
-	const previewKey = "pin-preview"
-	if preview != nil && preview.cancel != nil {
-		// Preserve the keyboard position while the Preview action is unavailable.
-		ui.Text(c.Key(previewKey), a.text("switchPreviewing")).Padding(t.Space(1.5)).
-			FontSize(t.Rem(.8)).Role(ui.RoleStatus).Focusable()
-	} else {
-		actionButton(c.Key(previewKey), "refresh", a.text("pinPreviewAction"), true).
-			Disabled(!slices.Contains(options, a.pinAccount) || a.Publish == nil || a.managementLoading || a.mutationRunning() || a.collectionBusy).
-			OnClick(a.readPinPreview)
-	}
+	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+		if preview != nil && preview.cancel != nil {
+			// Preserve the keyboard position while the Preview action is unavailable.
+			ui.Text(c.Key(pinPreviewFocus), a.text("switchPreviewing")).Padding(t.Space(1.5)).
+				FontSize(t.Rem(.8)).Role(ui.RoleStatus).Focusable().FocusBind(&a.managementFocusTarget, pinPreviewFocus)
+		} else {
+			actionButton(c.Key(pinPreviewFocus), "refresh", a.text("pinPreviewAction"), true).
+				FocusBind(&a.managementFocusTarget, pinPreviewFocus).
+				Disabled(!slices.Contains(options, a.pinAccount) || a.Publish == nil || a.managementLoading || a.mutationRunning() || a.collectionBusy).
+				OnClick(a.readPinPreview)
+		}
+		if preview != nil {
+			label := a.text("pinPreviewClose")
+			actionButton(c.Key(pinCloseFocus), "close", label, false).Tooltip(label).
+				FocusBind(&a.managementFocusTarget, pinCloseFocus).OnClick(a.closeProjectPinPreview)
+		}
+	})
 	a.pinPreviewResultView(c, preview)
 }
 

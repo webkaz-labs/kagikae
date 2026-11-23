@@ -417,7 +417,8 @@ With an exact binding and loaded accounts, choose a tool and account in Project
 and press **Preview project rebind**. The preview uses
 [`kae pin --dry-run --json <tool> <account>`](../../docs/CLI.md#kae-pin---dry-run---json-tool-account)
 and shows the planned bindings and companion variable names. The action is
-read-only. The preview clears when the scope or a recorded global account used
+read-only. Close the preview with its close icon or Escape to keep your selection
+and return focus to **Preview project rebind**. The preview clears when the scope or a recorded global account used
 by the plan changes, when bindings are reread or when management is dismissed.
 **Apply project rebind** uses the reviewed plan in that exact directory and
 requires a CLI with guarded rebind support. The status stays with that project
@@ -808,6 +809,8 @@ CLI の有効な一覧を取得した後、Claude または Codex の対象行�
 作業先が未選択の場合は固定一覧を開きます。
 一覧の取得は作業先タブで明示的に行い、戻ると切替結果の操作にフォーカスが戻ります。
 作業先タブでは、選択したパスに完全一致する固定先があれば、一覧を閉じても表示します。
+固定変更の確認は、閉じるアイコンか Escape で閉じられます。選択した作業先とアカウントを保ち、
+「作業先の固定変更を確認」にフォーカスが戻ります。
 架空のデモアカウントからは実行できません。管理画面のアカウント選択には、
 選んだツールの取得済み一覧を使います。選択は確認対象だけを変え、計画を無効にします。
 情報取得や切替は実行せず、グローバルの選択の記録は別に表示します。

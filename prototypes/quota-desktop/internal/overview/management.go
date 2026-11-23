@@ -455,7 +455,9 @@ func (a *App) ManagementView(c *ui.Context) {
 	if showSession && a.sessionActivity == nil {
 		c.OnShortcut(0, ui.KeyEscape, a.returnFromSessionDetail)
 	}
-	if a.projectAccountReturn != nil && !a.managementPlanDetails {
+	if a.managementSection == managementProject && a.pinPreview != nil {
+		c.OnShortcut(0, ui.KeyEscape, a.closeProjectPinPreview)
+	} else if a.projectAccountReturn != nil && !a.managementPlanDetails {
 		c.OnShortcut(0, ui.KeyEscape, a.returnToProjectAccountOrigin)
 	}
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))

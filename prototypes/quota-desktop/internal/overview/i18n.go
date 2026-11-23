@@ -429,6 +429,7 @@ var messages = map[string][2]string{
 
 	"pinPreviewTarget":        {"Choose a tool and account", "ツールとアカウントを選択"},
 	"pinPreviewAction":        {"Preview project rebind", "作業先の固定変更を確認"},
+	"pinPreviewClose":         {"Close rebind preview", "固定変更の確認を閉じる"},
 	"pinPreviewFailed":        {"Project rebind preview unavailable.", "作業先の固定変更を確認できませんでした。"},
 	"pinPreviewReady":         {"Project rebind preview", "作業先の固定変更の計画"},
 	"pinPreviewAnnounce":      {"Project rebind preview ready. %s", "作業先の固定変更の計画を確認できます。%s"},

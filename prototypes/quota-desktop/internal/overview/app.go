@@ -343,7 +343,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				a.completeQuickSwitchRead(rows, partial, err)
 			}
 			if err == nil {
-				restoreProjectFocus := live && a.projectPinApplyFocused()
+				restoreProjectFocus := live && a.projectPinPlanActionFocused()
 				a.CloseManagement()
 				a.management = nil
 				a.accountPartial = partial

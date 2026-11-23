@@ -156,9 +156,17 @@ func TestProjectPinPreviewKeyboard(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleText, "claude. Change account from main to side."); !ok {
 		t.Fatal("accessible account change is missing")
 	}
+	project := a.Project
+	tt.Key(0, ui.KeyEscape)
+	if a.pinPreview != nil || tt.HasText(a.text("pinPreviewReady")) || !tt.Focused(action) || a.pinAccount != "claude / side" || a.Project != project {
+		t.Fatal("Escape did not close the plan and return focus without clearing its target")
+	}
+	tt.Key(0, ui.KeyEnter)
+	receiveUpdate(t, updates)()
+	tt.Frame()
 	a.HideManagement()
 	tt.Frame()
-	if tt.HasText(a.text("pinPreviewReady")) || len(requests) != 1 {
+	if tt.HasText(a.text("pinPreviewReady")) || len(requests) != 2 {
 		t.Fatal("hiding management left its preview visible or launched another request")
 	}
 }
@@ -270,19 +278,34 @@ func TestProjectPinPreviewDiscardsLateResults(t *testing.T) {
 }
 
 func TestProjectPinPreviewCancelsActiveRead(t *testing.T) {
-	started := make(chan func(), 1)
-	a, updates := setupPinPreviewApp(t, func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
-		started <- func() {}
-		<-ctx.Done()
-		return runner.ReadResult{}, ctx.Err()
-	})
-	a.selectPinAccount("claude / side")
-	a.readPinPreview()
-	receiveUpdate(t, started)
-	a.HideManagement()
-	receiveUpdate(t, updates)()
-	if a.pinPreview != nil {
-		t.Fatal("cancelled preview was published")
+	for _, action := range []string{"hide", "close"} {
+		t.Run(action, func(t *testing.T) {
+			started := make(chan func(), 1)
+			a, updates := setupPinPreviewApp(t, func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+				started <- func() {}
+				<-ctx.Done()
+				return runner.ReadResult{}, ctx.Err()
+			})
+			a.selectPinAccount("claude / side")
+			project := a.Project
+			a.readPinPreview()
+			receiveUpdate(t, started)
+			if action == "close" {
+				tt := ui.NewTester(a.ManagementView, 360, 850)
+				if err := tt.Click(a.text("pinPreviewClose")); err != nil {
+					t.Fatal(err)
+				}
+				if !tt.Focused(a.text("pinPreviewAction")) || a.pinAccount != "claude / side" || a.Project != project {
+					t.Fatal("closing a pending preview did not preserve its selection and restore focus")
+				}
+			} else {
+				a.HideManagement()
+			}
+			receiveUpdate(t, updates)()
+			if a.pinPreview != nil {
+				t.Fatal("cancelled preview was published")
+			}
+		})
 	}
 }
 

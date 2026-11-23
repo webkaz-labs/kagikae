@@ -663,13 +663,14 @@ history. This exercises live data through the forecast state calculation.
 
 On `56d441a4`, an inactive signed Japanese window opened Settings with
 collection stopped. It read the real cached account inventory, selected the
-already active shared Codex login and started the owned CLI watch. The live
-weekly response arrived with the current-login source label in the overview's
-accessibility description, and the account inventory stayed visible. The CLI
+already active shared Codex login and started the owned CLI watch. The account
+count stayed the same, and the in-process overview tester found the live weekly
+response's current-login source label in the accessibility description. The CLI
 used the disposable IO overlay and kept stored writes in the trial directory.
-Its temporary history contained one generation-tagged weekly sample. Closing
-the window drained the watch, and the harness deleted the temporary cache and
-history. This covers the resident Settings-to-overview path for a live reading.
+Its temporary history contained one generation-tagged weekly sample. The harness
+destroyed the Settings window and shut down the app, draining the watch. It
+deleted the temporary cache and history. This covers live delivery from resident
+Settings to the overview view model.
 Numeric forecast accuracy and credential rotation remain separate checks.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)

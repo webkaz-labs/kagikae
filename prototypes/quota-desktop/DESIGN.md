@@ -65,8 +65,9 @@ Acceptance checks:
   shows the nearest known reset from a currently reached window. Its tooltip and
   accessible description identify the account and window, and include the local
   reset date, weekday and time for a reached window. In the default outlook,
-  show reached windows from fresh watch readings with client-response provenance
-  in reset-time order, including a labelled unknown reset. Follow them with
+  show reached windows from fresh client responses, including a labelled unknown
+  reset, and recorded limits from recent account-attributed local files with a
+  known future reset. Sort reached windows by reset time. Follow them with
   eligible conditional estimates from the
   account rows in time order. When both appear, a compact action beside the
   heading shows the shortest estimate, its window and its account. At larger

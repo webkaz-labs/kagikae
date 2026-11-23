@@ -328,8 +328,10 @@ shortest one. Otherwise, in the default mode it shows the nearest known reset
 among currently reached windows. Its tooltip identifies the account and window
 and includes the reset date and time when showing a reset.
 The default mode shows reached windows with their resets and available conditional
-estimates. When both appear, **Next estimate** shows the shortest estimate and
-its window. Select it to jump to that row.
+estimates. A recent local reading at 100% with a known reset can also appear as
+**100% recorded** for its account. When limits and estimates both appear,
+**Next estimate** shows the shortest estimate and its window. Select it to jump
+to that row.
 From an account's inline details, select its estimate to open the same window in
 the outlook. Close the outlook to return to the estimate in the account details.
 The local-only outlook shows fresh local or cached readings at 100%
@@ -716,7 +718,8 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 通常モードで予測がないときは、上限に達した枠のうち最も近いリセットまでの時間を表示します。
 ポインタを重ねると対象のアカウントと利用枠を確認でき、リセットの表示では月日・曜日・時刻も確認できます。
 時計アイコンで「上限の見通し」を開きます。通常モードでは選択中のツールとアカウント検索の範囲で、
-到達済みの枠とリセット、数値の目安がある枠を確認できます。両方がある場合は「次の上限目安」に
+到達済みの枠とリセット、数値の目安がある枠を確認できます。アカウントを確認できた直近の端末内記録も、
+使用率が 100% でリセット時刻が分かれば「記録 100%」と表示します。両方がある場合は「次の上限目安」に
 最短の目安と枠が表示されます。選ぶと該当する行に移動します。
 一覧から開いたアカウント詳細で上限の目安を選ぶと、見通しの同じ枠に移動します。見通しを閉じるとアカウント詳細に戻ります。
 端末内モードでは、新しい端末内の記録やキャッシュで

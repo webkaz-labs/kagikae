@@ -16,10 +16,11 @@ type forecastDetailRoute struct {
 }
 
 type limitEvent struct {
-	account string
-	window  Window
-	eta     time.Duration
-	key     string
+	account  string
+	window   Window
+	eta      time.Duration
+	key      string
+	recorded bool
 }
 
 const (
@@ -47,23 +48,21 @@ func (a *App) limitEvents(now time.Time) []limitEvent {
 	var events []limitEvent
 	localOnly := a.localQuotaOnly()
 	for _, row := range a.visibleAccounts() {
-		eligible := a.currentQuotaResponse(row, now)
-		if localOnly {
-			eligible = a.live && row.Usage.hasLocalQuotaProvenance()
-		}
-		if !eligible {
+		response := !localOnly && a.currentQuotaResponse(row, now)
+		recorded := a.live && a.hasRecordedQuota(row.Usage)
+		if !response && !recorded {
 			continue
 		}
 		currentUsage := a.currentOutlookUsage(row, now)
 		for _, w := range currentWindows(row, now) {
 			var eta time.Duration
-			if !localOnly {
+			if response {
 				eta = a.remainingForecast(row, w, now)
 			}
-			reached := currentUsage && w.Used == 100 && (!localOnly || !w.ResetsAt.IsZero())
+			reached := currentUsage && w.Used == 100 && (response || !w.ResetsAt.IsZero())
 			if reached || eta > 0 {
 				account := row.key()
-				events = append(events, limitEvent{account: account, window: w, eta: eta, key: forecastEventKey(account, row.Usage, w)})
+				events = append(events, limitEvent{account: account, window: w, eta: eta, key: forecastEventKey(account, row.Usage, w), recorded: recorded})
 			}
 		}
 	}
@@ -172,7 +171,6 @@ const forecastNextKey = "forecast-next"
 func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 	t := c.Theme()
 
-	localOnly := a.localQuotaOnly()
 	// Reset rows sort first. A positive index means the estimates follow them.
 	earliest := slices.IndexFunc(events, func(event limitEvent) bool { return event.eta > 0 })
 	if earliest <= 0 && a.focusTarget == forecastNextKey {
@@ -212,7 +210,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 					reset = a.text("reset") + " " + a.reachedCountdown(e.window, now, true)
 				}
 				reached := "100%"
-				if localOnly {
+				if e.recorded {
 					reached = a.text("forecastLocalReached")
 				}
 				value, hint = reached+" · "+reset, a.resetDescription(e.window, now, false)

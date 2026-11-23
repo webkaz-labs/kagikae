@@ -23,10 +23,14 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 	}
 	// An elapsed sibling window prompts a refresh without expiring another window.
 	watchSample := a.collectionState == "collecting" && (row.QuotaState == "sampled" || a.currentQuotaResponse(row, now))
-	localReading := a.localQuotaOnly() && reading.hasLocalQuotaProvenance()
+	localReading := a.hasRecordedQuota(reading)
 	freshSample := a.live && (watchSample || localReading) &&
 		!observedAt.IsZero() && !now.Before(observedAt)
 	return !freshSample || len(currentWindows(row, now)) == 0
+}
+
+func (a *App) hasRecordedQuota(reading *Reading) bool {
+	return reading.hasLocalQuotaProvenance() && (a.localQuotaOnly() || reading.Source == "local")
 }
 
 type switchUsageObservation struct {

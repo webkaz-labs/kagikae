@@ -161,6 +161,38 @@ func TestLocalLimitEventsRequireFreshEvidenceAndKnownReset(t *testing.T) {
 	}
 }
 
+func TestDefaultOutlookShowsRecordedLocalLimitWithoutAnEstimate(t *testing.T) {
+	a := testApp()
+	a.live, a.collectionState, a.Japanese = true, "collecting", true
+	a.Now = func() time.Time { return testNow }
+	reading := &Reading{
+		Source: "local", ObservedAt: testNow.Add(-time.Minute),
+		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
+		Windows: []Window{
+			{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(time.Hour)},
+			{ID: "seven_day", Minutes: 10080, Used: 0, ResetsAt: testNow},
+		},
+	}
+	a.Accounts = []Account{{Tool: "codex", Name: "main", QuotaState: "request_failed", Usage: reading}}
+	a.toggleForecast()
+	view := ui.NewTester(a.View, 360, 500)
+	view.Frame()
+	button, ok := view.AccessByRole(ui.RoleButton, "codex / main · 5h")
+	if !ok || !strings.Contains(button.Description, "記録 100%") || !strings.Contains(button.Description, a.text("reset")) {
+		t.Fatalf("recorded reset missing from the outlook: %+v", button)
+	}
+	if err := view.Click("codex / main · 5h"); err != nil {
+		t.Fatal(err)
+	}
+	if !view.HasText(a.text("forecastSelected")) {
+		t.Fatal("recorded reset did not open the account period")
+	}
+	reading.Source, reading.Observation.Delivery = "cache", "cache_replay"
+	if events := a.limitEvents(testNow); len(events) != 0 {
+		t.Fatalf("default outlook reused a replayed limit: %+v", events)
+	}
+}
+
 func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	snapshot, err := decodeQuota(quotaFixture(t))
 	if err != nil {

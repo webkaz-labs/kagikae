@@ -766,8 +766,10 @@ The separate app-owned registration experiment stores each verified Luna
 registration in an app-owned macOS Data Protection Keychain item. Form its
 account key from the issued client ID and verified
 subject. Scope every access to the app service and that account key. Keep the
-access group fixed to the signed app ID. Keep the item available only while
-this device is unlocked and disable synchronization and authentication prompts.
+access group fixed to the signed app ID. Verify the running app's
+Apple-anchored signature before registration and Keychain access. Keep the
+item available only while this device is unlocked. Disable synchronization
+and authentication prompts.
 Initial registration creates a new item. Loading checks the stored client ID
 and subject against the selected registration. Cancel and drain checks for
 the selection before removing its item. Local disconnect uses the same key

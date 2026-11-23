@@ -31,7 +31,7 @@ func TestLunaProtectedStoreTrial(t *testing.T) {
 		t.Fatal("could not create the fictional registration")
 	}
 	t.Cleanup(func() {
-		if err := (SavedRegistration{selection: selection}).Disconnect(); err != nil || !registrationTrialItemAbsent(account) {
+		if err := (SavedRegistration{selection: want}).Disconnect(); err != nil || !registrationTrialItemAbsent(account) {
 			t.Error("could not remove the fictional registration and confirm its absence")
 		}
 	})

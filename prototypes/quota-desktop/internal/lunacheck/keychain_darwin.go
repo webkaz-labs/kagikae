@@ -7,9 +7,27 @@ package lunacheck
 #cgo LDFLAGS: -framework Foundation -framework LocalAuthentication -framework Security
 #import <Foundation/Foundation.h>
 #import <LocalAuthentication/LocalAuthentication.h>
+#import <Security/SecCode.h>
+#import <Security/SecRequirement.h>
 #import <Security/Security.h>
 #import <Security/SecTask.h>
 #include <stdlib.h>
+
+static BOOL hasAppleSigningChain(void) {
+	SecCodeRef code = NULL;
+	if (SecCodeCopySelf(kSecCSDefaultFlags, &code) != errSecSuccess) {
+		return NO;
+	}
+	SecRequirementRef requirement = NULL;
+	OSStatus status = SecRequirementCreateWithString(CFSTR("anchor apple generic"),
+		kSecCSDefaultFlags, &requirement);
+	if (status == errSecSuccess) {
+		status = SecCodeCheckValidity(code, kSecCSDefaultFlags, requirement);
+		CFRelease(requirement);
+	}
+	CFRelease(code);
+	return status == errSecSuccess;
+}
 
 static NSString *registrationAccessGroup(void) {
 	SecTaskRef task = SecTaskCreateFromSelf(NULL);
@@ -43,7 +61,7 @@ static NSString *registrationAccessGroup(void) {
 	if ([[group substringToIndex:prefixLength] rangeOfCharacterFromSet:prefixChars.invertedSet].location != NSNotFound) {
 		return nil;
 	}
-	return group;
+	return hasAppleSigningChain() ? group : nil;
 }
 
 static int hasRegistrationSigningIdentity(void) {

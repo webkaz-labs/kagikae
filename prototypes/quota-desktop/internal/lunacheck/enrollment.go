@@ -17,6 +17,7 @@ func (SavedRegistration) String() string   { return "Luna saved registration (re
 func (SavedRegistration) GoString() string { return "Luna saved registration (redacted)" }
 
 // Disconnect removes the selected registration from this app's Keychain.
+// An already absent registration counts as removed.
 // Cancel and drain checks for the selection before calling Disconnect.
 func (r SavedRegistration) Disconnect() error {
 	return (registrationStore{}).remove(r.selection)

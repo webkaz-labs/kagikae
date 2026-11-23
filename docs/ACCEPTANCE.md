@@ -2481,6 +2481,14 @@ working directory. The window opened and closed inactive and unfocused,
 and the process exited normally. This verifies live parent activity and the
 limit state for this source. Live child activity remains unverified.
 
+A separate signed Japanese AppKit run selected a live Herdr parent whose
+file metadata passed the delegation-proof size limit. The probe selected
+the parent from metadata before opening any transcript. The view displayed
+supported operations without the size-limit status. No verified child was
+offered, so the probe did not open a child transcript. The inactive,
+unfocused window closed normally. The result does not establish whether this
+session ever delegated work outside the inspected range.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without

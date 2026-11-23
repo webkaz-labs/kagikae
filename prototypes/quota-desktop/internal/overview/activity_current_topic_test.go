@@ -187,7 +187,8 @@ func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 	backToLatestRecord()
 	location, hasLocation := tt.AccessByRole(ui.RoleHeading, "Working location: side-project")
 	label, hasLabel := tt.AccessByRole(ui.RoleStatus, generated)
-	if !hasLocation || !hasLabel || label.Bounds.Y < location.Bounds.Y+location.Bounds.H || a.projections[0].Availability != activity.Partial {
+	if !hasLocation || !hasLabel || label.Description != "Generated on this Mac" ||
+		label.Bounds.Y < location.Bounds.Y+location.Bounds.H || a.projections[0].Availability != activity.Partial {
 		t.Fatal("model output swallowed or altered observed state")
 	}
 	a.RefreshCurrent()

@@ -717,6 +717,12 @@ inputs and reject late results from a superseded session or input generation.
 Measure the helper and shared model-service costs separately; helper RSS is not
 total model memory.
 
+The fictional model comparison defaults to the on-device model even when the
+test connects a Luna provider. Selecting a different model clears the earlier
+task label and cancels pending generation. Luna receives only operation types
+and generated ordinals. Current-caller task labels identify the on-device source
+in the label's tooltip and accessibility description.
+
 For the CLI candidate, run one ephemeral `codex exec` invocation for the
 explicit generation action. Use an empty working directory and a dedicated
 Codex home. Sign in through the Codex CLI and keep login state under Codex's

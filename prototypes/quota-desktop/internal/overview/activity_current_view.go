@@ -88,7 +88,9 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 			HandleInput(ignoreRepeatedActivation).OnClick(func() { a.current.contextOpen = !a.current.contextOpen })
 	})
 	if topicAvailable {
-		ui.Text(c, a.topicStatus()).FillWidth().MinWidth(0).FontSize(t.Rem(.86)).Bold().Role(ui.RoleStatus)
+		model := a.text("Generated on this Mac", "この Mac の端末内モデルで生成")
+		ui.Text(c, a.topicStatus()).FillWidth().MinWidth(0).FontSize(t.Rem(.86)).Bold().Role(ui.RoleStatus).
+			Description(model).Tooltip(model)
 	}
 	if a.topicRequest != nil && (a.selected == nil || a.topicLoading) {
 		a.currentTopicView(c)

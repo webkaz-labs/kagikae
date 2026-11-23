@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
@@ -21,9 +23,49 @@ type pendingTopic struct {
 	result *topic.Result
 }
 
+type lunaTopicOperation struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+}
+
 func (a *ActivityPreview) ConfigureTopic(request func(context.Context, topic.Input) topic.Result) {
 	a.invalidateTopic()
 	a.topicRequest = request
+}
+
+// configureFictionalLunaTopic attaches a previously checked comparison route
+// to a fictional activity preview. Replacing it requires a fresh selection.
+func (a *ActivityPreview) configureFictionalLunaTopic(request func(context.Context, []lunaTopicOperation) topic.Result) {
+	if a.current != nil || a.closed {
+		return
+	}
+	a.invalidateTopic()
+	a.lunaTopicRequest, a.topicUseLuna = request, false
+}
+
+func (a *ActivityPreview) topicModelChoices(c *ui.Context) {
+	if a.lunaTopicRequest == nil {
+		return
+	}
+	ui.Row(c).Gap(4).Role(ui.RoleGroup).Label(a.text("Task label model", "作業名の生成モデル")).Children(func() {
+		for _, luna := range []bool{false, true} {
+			key, label := "topic-model-local", a.text("On-device", "端末内")
+			if luna {
+				key, label = "topic-model-luna", "GPT-6 Luna"
+			}
+			button := ui.Button(c.Key(key), label).FontSize(c.Theme().Rem(.75)).
+				Role(ui.RoleToggleButton).Checked(luna == a.topicUseLuna).FocusBind(&a.focusTarget, key).
+				OnClick(func() {
+					if a.lunaTopicRequest != nil && luna != a.topicUseLuna {
+						a.invalidateTopic()
+						a.topicUseLuna = luna
+					}
+				})
+			if luna == a.topicUseLuna {
+				button.Bold().Background(c.Theme().SurfaceHover)
+			}
+		}
+	})
 }
 
 func (a *ActivityPreview) invalidateTopic() {
@@ -112,7 +154,8 @@ func activityTopicInput(projection activity.Projection) topic.Input {
 }
 
 func (a *ActivityPreview) topicDisabled() bool {
-	return a.closed || a.topicBusy() || a.topicRequest == nil || a.Publish == nil ||
+	missingBackend := !a.topicUseLuna && a.topicRequest == nil || a.topicUseLuna && a.lunaTopicRequest == nil
+	return a.closed || a.topicBusy() || missingBackend || a.Publish == nil ||
 		a.current != nil && (a.selected != nil || a.current.loading || !a.currentTopicHasSubject() ||
 			a.current.canRefresh != nil && !a.current.canRefresh())
 }
@@ -168,13 +211,22 @@ func (a *ActivityPreview) requestTopic() {
 		a.focusTarget = activityTopicCancelKey
 	}
 	generation, session := a.topicGeneration, a.selectedSession
-	request, publish := a.topicRequest, a.Publish
+	request, luna, useLuna, publish := a.topicRequest, a.lunaTopicRequest, a.topicUseLuna, a.Publish
 	done := make(chan struct{})
 	a.topicDone = done
 	pending := new(pendingTopic)
 	a.topicPending = pending
 	go func() {
-		result := request(ctx, input)
+		var result topic.Result
+		if useLuna {
+			operations := make([]lunaTopicOperation, len(input.Events))
+			for i, event := range input.Events {
+				operations[i] = lunaTopicOperation{ID: event.ID, Kind: event.Kind}
+			}
+			result = luna(ctx, operations)
+		} else {
+			result = request(ctx, input)
+		}
 		pending.Lock()
 		if ctx.Err() == nil {
 			pending.result = new(topic.Result)

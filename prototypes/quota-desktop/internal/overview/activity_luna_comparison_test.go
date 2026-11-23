@@ -27,11 +27,6 @@ const (
 	comparisonURL   = "https://responses.invalid/v1/responses"
 )
 
-type comparisonOperation struct {
-	ID   string `json:"id"`
-	Kind string `json:"kind"`
-}
-
 type comparisonRequest struct {
 	Model  string   `json:"model"`
 	Input  string   `json:"input"`
@@ -131,7 +126,7 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 		requests <- body.Input
 		answer := "READY"
 		if body.Input != comparisonProbe {
-			var operations []comparisonOperation
+			var operations []lunaTopicOperation
 			items := json.NewDecoder(strings.NewReader(body.Input))
 			items.DisallowUnknownFields()
 			if items.Decode(&operations) != nil || len(operations) == 0 || len(operations) > topic.RecentEvents {
@@ -213,11 +208,9 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 		t.Fatal("fictional probe did not complete")
 	}
 
-	a.ConfigureTopic(func(ctx context.Context, input topic.Input) topic.Result {
-		operations := make([]comparisonOperation, len(input.Events))
-		validation := topic.Input{SchemaVersion: topic.SchemaVersion, Events: make([]topic.Event, len(input.Events))}
-		for i, item := range input.Events {
-			operations[i] = comparisonOperation{ID: item.ID, Kind: item.Kind}
+	a.configureFictionalLunaTopic(func(ctx context.Context, operations []lunaTopicOperation) topic.Result {
+		validation := topic.Input{SchemaVersion: topic.SchemaVersion, Events: make([]topic.Event, len(operations))}
+		for i, item := range operations {
 			validation.Events[i] = topic.Event{ID: item.ID, Kind: item.Kind, Label: item.Kind}
 		}
 		raw, _ := json.Marshal(operations)
@@ -232,6 +225,19 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 		return topic.Result{Availability: topic.AvailabilityError, Reason: topic.ReasonGenerationFailed}
 	})
 	view.Frame()
+	checkIdle()
+	if node, ok := view.AccessByRole(ui.RoleToggleButton, "端末内"); !ok || !node.Checked {
+		t.Fatal("connecting Luna did not keep the model choice on-device")
+	}
+	if err := view.Click("GPT-6 Luna"); err != nil {
+		t.Fatal(err)
+	}
+	if node, ok := view.AccessByRole(ui.RoleToggleButton, "GPT-6 Luna"); !ok || !node.Checked {
+		t.Fatal("Luna selection is missing from the accessibility tree")
+	}
+	if view.HasText("AI 作業名: 端末内の作業名") {
+		t.Fatal("switching models retained the prior model's label")
+	}
 	checkIdle()
 	click()
 	publish()
@@ -251,7 +257,7 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 	case <-time.After(2 * time.Second):
 		t.Fatal("old connection had no pending request")
 	}
-	a.ConfigureTopic(nil)
+	a.configureFictionalLunaTopic(nil)
 	releaseReply()
 	publish()
 	checkDecoded(oldLabel)

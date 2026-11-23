@@ -8,6 +8,14 @@ import (
 
 const sessionActivityOpenKey = "session-activity-open"
 
+func (a *App) openCallerActivityFromList(id sessionIdentity, report *herdrSessionReport, generation uint64) {
+	if a.sessionDetail != (sessionIdentity{}) || generation != a.sessionActivityGeneration || !a.callerActivityAvailable(id, report) {
+		return
+	}
+	a.openSessionDetail(id)
+	a.openSessionActivity(id, report, a.sessionActivityGeneration)
+}
+
 // ConfigureCallerActivity binds the launch configuration without opening its source.
 func (a *App) ConfigureCallerActivity(expectedID string, open func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()), publish func(func())) {
 	a.CloseSessionActivity()
@@ -15,10 +23,14 @@ func (a *App) ConfigureCallerActivity(expectedID string, open func(*ActivityPrev
 }
 
 func (a *App) sessionActivityEligible(id sessionIdentity, report *herdrSessionReport) bool {
+	return id == a.sessionDetail && a.callerActivityAvailable(id, report)
+}
+
+func (a *App) callerActivityAvailable(id sessionIdentity, report *herdrSessionReport) bool {
 	return !a.closed && !a.mutationRunning() && !a.collectionBusy && !a.sessionLoading && a.publishCallerActivity != nil &&
 		a.openCallerActivity != nil && a.herdrCallerPresent && a.callerActivityID == a.herdrExpectedSessionID &&
 		a.sessionSource == sessionSourceHerdr && a.managementSection == managementTool && a.managementIsCLI() && a.managementTool() == "codex" &&
-		id == a.sessionDetail && id.threadID == "" && id.herdrRef.matchesCaller(a.callerActivityID) &&
+		id.threadID == "" && id.herdrRef.matchesCaller(a.callerActivityID) &&
 		report != nil && report == a.herdrSessions && report.validEnvelope() && !a.sessionStale &&
 		(report.State == "available" || report.State == "partial") && len(report.Sessions) == 1 && report.Sessions[0].SessionRef == id.herdrRef
 }

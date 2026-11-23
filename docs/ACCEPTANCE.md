@@ -1927,6 +1927,14 @@ partial coverage with no eligible operations. Its window showed the no-operation
 state, made no model request and closed. The probe reported the window inactive.
 The live receipt retained only fixed states and booleans.
 
+On 2026-11-23, an inactive signed Japanese AppKit trial read the current Herdr
+caller with the CLI and opened its actual saved records from the new list
+action. The pinned indexed reader exposed the records, and Back returned to
+the corresponding session detail. The label-generation action was unavailable
+in this observation. The fixture supplied quota data, kept only aggregate
+results and closed its owned processes. A separate existing managed-server
+read was unavailable in the same environment.
+
 A separate, independently reviewed, count-only reader trial used source digest
 `4d72342b36f3ab924b9a5a2ed3ec7cf83b370a546e05adc0f1220804bf400cf0`.
 With the activity window open, its single read matched the current runtime's

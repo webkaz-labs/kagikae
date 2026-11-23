@@ -161,8 +161,8 @@ state, timestamp and full identifiers in the same window. Observation times use
 a short local format, with the full timestamp and offset in the tooltip and
 accessibility description. Back or Escape returns
 to the row. On macOS, a validated Herdr row matching the app's launching Codex
-session can open that caller's saved work records in the same window. Opening
-records is a separate action. The Herdr status stays visible if the saved file
+session offers a separate saved-work action beside the row and in its detail.
+Both open that caller's records in the same window. The Herdr status stays visible if the saved file
 cannot be verified. Back and Escape return one level at a time, from a saved
 record's details to the activity list, then to the session detail. The separate current-caller
 action is also available from the overview.
@@ -754,7 +754,7 @@ ClaudeとCodexでは、期限間近のアカウントの鍵アイコンから、
 Codex のセッション行を開くと、作業場所・取得元・観測時の状態・観測時刻・識別子を同じ画面で確認できます。
 観測時刻は端末の現地時刻で短く表示します。年や時差を含む日時はツールチップとアクセシビリティ情報で確認できます。
 「セッション一覧に戻る」または Escape で元の行に戻ります。macOS では、Herdr の行がアプリを起動した
-Codex セッションと一致すると、そのセッションの保存された作業記録を同じウィンドウで開けます。
+Codex セッションと一致すると、一覧の行の横とセッション詳細から、同じウィンドウで保存された作業記録を開けます。
 保存ファイルを照合できない場合も、Herdr が観測した状態は残ります。「戻る」と Escape は一段ずつ戻ります。
 記録の詳細から作業記録の一覧へ、一覧からセッション詳細へ戻れます。
 取得ボタンの直前に接続時の注意を表示し、取得範囲や観測状態の説明は一覧の下にある「取得元の詳細」で確認できます。

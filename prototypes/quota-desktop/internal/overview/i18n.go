@@ -244,6 +244,7 @@ var messages = map[string][2]string{
 	"sessionSubagentRole":                {"Subagent", "サブエージェント"},
 	"sessionDirectChildren":              {"Direct children (%d)", "直属の子（%d件）"},
 	"sessionActivityOpen":                {"Open saved activity", "保存された作業記録を開く"},
+	"sessionActivityOpenFromList":        {"Open this session’s saved activity", "このセッションの保存された作業記録を開く"},
 	"sessionActivityUnavailable":         {"Saved activity unavailable", "保存された作業記録は利用できません。"},
 	"sessionThemeUnavailable":            {"Work theme unavailable", "作業テーマ不明"},
 	"sessionLoginUnknown":                {"Session login unknown", "セッションのログイン先は不明"},

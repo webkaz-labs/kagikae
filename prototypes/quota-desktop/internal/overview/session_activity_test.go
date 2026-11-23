@@ -45,6 +45,49 @@ func TestHerdrSessionActivityKeepsStatusWhenHistoryIsMissing(t *testing.T) {
 	}
 }
 
+func TestHerdrCallerListOpensSavedActivityDirectly(t *testing.T) {
+	a, updates := herdrActivityApp(t)
+	a.Japanese = true
+	opens := 0
+	a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+		opens++
+		return func(context.Context) currentactivity.Result { return currentFixture() }, func() {}
+	}, a.Publish)
+	tt := ui.NewTester(a.ManagementView, 360, 700)
+	const session, action = "side-project / main", "保存された作業記録を開く"
+	listAction := a.text("sessionActivityOpenFromList")
+	row, rowFound := tt.AccessByRole(ui.RoleButton, session)
+	shortcut, shortcutFound := tt.AccessByRole(ui.RoleButton, listAction)
+	if !rowFound || !shortcutFound || shortcut.Bounds.X < row.Bounds.X+row.Bounds.W ||
+		shortcut.Bounds.X+shortcut.Bounds.W > 360 || opens != 0 {
+		t.Fatalf("expected two separate controls at list width with no activity read: row=%+v, shortcut=%+v", row, shortcut)
+	}
+	report := a.herdrSessions
+	copy := *report
+	a.herdrSessions = &copy
+	a.openCallerActivityFromList(sessionIdentity{herdrRef: report.Sessions[0].SessionRef}, report, a.sessionActivityGeneration)
+	if a.sessionActivity != nil || opens != 0 {
+		t.Fatal("a replaced report opened saved activity")
+	}
+	tt.Frame()
+	if err := tt.Click(listAction); err != nil {
+		t.Fatal(err, tt.Texts())
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if opens != 1 || a.sessionActivity == nil || !tt.HasText("セッション詳細に戻る") {
+		t.Fatal("the list action did not open the activity directly", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(action) || a.sessionActivity != nil {
+		t.Fatal("the session detail did not retain the activity action", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(session) || opens != 1 {
+		t.Fatal("return to the session list lost focus or reopened the activity", tt.Texts())
+	}
+}
+
 func TestHerdrSavedRecordBackReturnsOneLevel(t *testing.T) {
 	a, updates := herdrActivityApp(t)
 	a.Japanese = true

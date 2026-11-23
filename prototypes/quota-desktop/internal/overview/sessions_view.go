@@ -364,8 +364,19 @@ func (a *App) herdrSessionsView(c *ui.Context) {
 	}
 	stale := a.herdrStatusStale(result)
 	a.sessionObservedView(c, result.ObservedAt, stale)
+	generation := a.sessionActivityGeneration
 	for _, row := range result.Sessions {
-		a.sessionRowView(c, herdrSession(row, result.ObservedAt, stale), "")
+		observed := herdrSession(row, result.ObservedAt, stale)
+		if !a.callerActivityAvailable(observed.id, result) {
+			a.sessionRowView(c, observed, "")
+			continue
+		}
+		t := c.Theme()
+		ui.Row(c.Key(observed.id.key() + ":actions")).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+			a.sessionRowView(c, observed, "").Grow(1).Shrink(1).MinWidth(0)
+			actionButton(c.Key("session-list-activity"), "activity", a.text("sessionActivityOpenFromList"), false).
+				OnClick(func() { a.openCallerActivityFromList(observed.id, result, generation) })
+		})
 	}
 }
 
@@ -384,7 +395,7 @@ func (r *sessionReport) threadIDLabel(identifier string) string {
 	return identifier[start:]
 }
 
-func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship string) {
+func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship string) ui.Element {
 	t := c.Theme()
 	key := row.id.key()
 	location := a.sessionLocation(row.cwd)
@@ -428,6 +439,7 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 			a.sessionStatusView(c, row, relationship)
 		})
 	})
+	return button
 }
 
 func (a *App) sessionStatusLabel(row observedSession) string {

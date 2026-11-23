@@ -1139,8 +1139,11 @@ current-record window and resident collection remain separate.
 The resident overview action and standalone `--activity-current` open a separate
 window and resolve its caller before its first read. The macOS management entry
 captures and validates the inherited identity and declared store path at launch
-with a Herdr caller and CLI connection. It first opens the store on the explicit
-matched-row saved-activity action. These views follow the same
+with a Herdr caller and CLI connection. It first opens the store on an explicit
+saved-activity action in that caller's list row or session detail. The list
+action is a separate control beside the inspection row. Both open the same
+activity view, whose Back action leads to the corresponding session detail.
+These views follow the same
 [Current Codex saved-event trial](../../docs/SECURITY.md#current-codex-saved-event-trial)
 and reuse its controller. The inherited `CODEX_SESSION_ID` and `CODEX_THREAD_ID`
 must both be present and equal. Account selection and ordinary management

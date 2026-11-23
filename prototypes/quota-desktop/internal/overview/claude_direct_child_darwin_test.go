@@ -166,3 +166,67 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 		})
 	}
 }
+
+func TestClaudeDirectChildKeepsParentTimelinePositionAndFilter(t *testing.T) {
+	a, at := newClaudeParentPilotTestApp(t)
+	rows := make([]claudeParentRecord, 0, 25)
+	for i := range 24 {
+		rows = append(rows, claudeParentRecord{operation: activity.Read, at: at.Add(time.Duration(i) * time.Second), result: "claudeParentResponse"})
+	}
+	rows = append(rows, claudeParentRecord{operation: activity.Command, at: at.Add(time.Minute), result: "claudeParentError"})
+	a.claudeParentBinding.read = func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData {
+		return claudeParentData{
+			rows: rows,
+			children: &claudeChildLinks{times: []time.Time{at}, read: func(context.Context, int) claudeChildData {
+				return claudeChildData{rows: []claudeParentRecord{
+					{operation: activity.Edit, at: at.Add(time.Second), result: "claudeParentResponse"},
+					{operation: activity.Command, at: at.Add(2 * time.Second), result: "claudeParentError"},
+				}}
+			}},
+		}
+	}
+	published := make(chan func(), 1)
+	a.Publish = func(fn func()) { published <- fn }
+	var window *ui.Context
+	view := ui.NewTester(func(c *ui.Context) {
+		window = c
+		a.ManagementView(c)
+	}, 450, 650)
+	click := func(label string) {
+		t.Helper()
+		if err := view.Click(label); err != nil {
+			t.Fatal(err, view.Texts())
+		}
+	}
+	click("Claude parent session")
+	click("Open saved activity")
+	receiveUpdate(t, published)()
+	view.Frame()
+	click("Read 24")
+	click("Subagents")
+	parent := a.claudeParentRead
+	viewport := parent.scroll.Bounds(window)
+	view.Scroll(viewport.X+20, viewport.Y+20, 0, 160)
+	view.Frame()
+	position := parent.scroll.Y
+	if position == 0 {
+		t.Fatal("parent timeline did not scroll")
+	}
+	click("Open saved activity for subagent 1")
+	receiveUpdate(t, published)()
+	view.Frame()
+	child := parent.child
+	if child.scroll.Y != 0 || child.scroll.Bounds(window).H == 0 || parent.scroll.Bounds(window).H != 0 {
+		t.Fatal("while a child is open, only its own timeline should have a viewport at the top of its records")
+	}
+	if filter, ok := view.AccessByRole(ui.RoleToggleButton, "All 2"); !ok || !filter.Checked {
+		t.Fatal("the child timeline did not start with all of its own records")
+	}
+	click("Edit 1")
+	view.Key(0, ui.KeyEscape)
+	filter, ok := view.AccessByRole(ui.RoleToggleButton, "Read 24")
+	if !view.Focused("Subagents") || !ok || !filter.Checked || parent.scroll.Y != position || child.scroll.Bounds(window).H != 0 {
+		t.Fatalf("returning to the parent: section focus %t, filter found %t and pressed %t, scroll %v (want %v), child viewport %v",
+			view.Focused("Subagents"), ok, filter.Checked, parent.scroll.Y, position, child.scroll.Bounds(window))
+	}
+}

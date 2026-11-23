@@ -324,12 +324,14 @@ func (a *App) claudeParentObservationView(c *ui.Context, observation claudeSessi
 
 func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 	back := func() { a.DismissClaudeParent() }
+	routeKey := "claude-parent-saved-activity"
 	backKey, backLabel, title := "claude-parent-close", a.text("claudeParentBack"), a.text("claudeParentSaved")
 	loading, rows, scroll := run.loading, run.rows, &run.scroll
 	operation := &run.operation
 	expanded := &run.expandedGroups
 	child := run.child
 	if child != nil {
+		routeKey = "claude-child-saved-activity"
 		back = func() {
 			a.dismissClaudeDirectChild(run)
 			a.managementFocusTarget = claudeDirectChildSectionKey
@@ -341,7 +343,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		expanded = &child.expandedGroups
 	}
 	t := c.Theme()
-	ui.Column(c).Fill().Padding(t.Space(2), t.Space(3)).Gap(t.Space(2)).Children(func() {
+	ui.Column(c.Key(routeKey)).Fill().Padding(t.Space(2), t.Space(3)).Gap(t.Space(2)).Children(func() {
 		observation := a.claudeParentBinding.row
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			actionButton(c.Key(backKey), "back", backLabel, false).
@@ -380,7 +382,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		default:
 			ui.Text(c, a.text("claudeParentCoverage")).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 			a.claudeSavedOperationFilters(c, rows, operation, scroll)
-			ui.Scroll(c.Key("claude-parent-records")).TrackScroll(scroll).Grow(1).FillWidth().Children(func() {
+			ui.Scroll(c.Key("claude-saved-records")).TrackScroll(scroll).Grow(1).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).Children(func() {
 					shown := false
 					for i := 0; i < len(rows); {
@@ -431,7 +433,7 @@ func (a *App) claudeSavedOperationFilters(c *ui.Context, rows []claudeParentReco
 			}
 			key := "claude-operation-filter:" + string(operation)
 			button := ui.Button(c.Key(key), fmt.Sprintf("%s %d", label, count)).FontSize(t.Rem(.8)).
-				Padding(t.Space(.7), t.Space(1.5)).Role(ui.RoleToggleButton).AccessSelected(*selected == operation).
+				Padding(t.Space(.7), t.Space(1.5)).Role(ui.RoleToggleButton).Checked(*selected == operation).
 				FocusBind(&a.managementFocusTarget, key).OnClick(func() {
 				*selected = operation
 				*scroll = ui.ScrollState{}

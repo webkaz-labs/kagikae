@@ -41,6 +41,16 @@ func TestEstimateConditionalPace(t *testing.T) {
 			}
 			return s[2].At
 		}},
+		{"rounded-weekly-eta-passes-reset", []float64{30, 35, 40}, constants.ForecastResetFirst, func(s []Sample) time.Time {
+			latest := s[2].At.Add(50 * time.Millisecond)
+			reset := latest.Add(2*time.Hour + 500*time.Millisecond)
+			for i := range s {
+				s[i].At = s[i].At.Add(time.Duration(i) * 25 * time.Millisecond)
+				s[i].Window.ID, s[i].Window.Minutes = constants.UsageWindowSevenDay, 10080
+				s[i].Window.ResetsAt = reset
+			}
+			return latest
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			samples := make([]Sample, len(tc.values))

@@ -141,7 +141,7 @@ func EstimateWithResetRange(samples []Sample, now time.Time, tolerance time.Dura
 		return f
 	}
 	seconds := (100 - w.UsedPercent) / rate
-	if seconds >= reset.Sub(last.At).Seconds() {
+	if math.Ceil(seconds) >= reset.Sub(last.At).Seconds() {
 		f.State = constants.ForecastResetFirst
 		return f
 	}
@@ -151,9 +151,7 @@ func EstimateWithResetRange(samples []Sample, now time.Time, tolerance time.Dura
 		return f
 	}
 	rounded := math.Ceil(remaining)
-	// Consumers age the rounded response estimate and see only the original
-	// deadline. Neither that estimate nor a cache replay can pass the earlier bound.
-	if reset.Before(w.ResetsAt) && (math.Ceil(seconds) >= reset.Sub(last.At).Seconds() || rounded >= reset.Sub(now).Seconds()) {
+	if rounded >= reset.Sub(now).Seconds() {
 		f.State = constants.ForecastResetFirst
 		return f
 	}

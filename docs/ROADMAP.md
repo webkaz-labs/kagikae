@@ -219,8 +219,9 @@ the default Codex home, as defined in [Quota collection](SECURITY.md#quota-colle
 App Settings exposes this trial and keeps the full inventory visible. The
 [collection checks](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 cover the Settings-to-watch path with fictional registrations and a live
-shared weekly sample through the CLI collector. Validate the resident
-real-account path, numeric ETA and credential rotation.
+shared weekly series through the CLI forecast calculation. The live series
+produced an unstable-pace result. Validate the resident real-account path,
+numeric ETA and credential rotation.
 Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.
@@ -790,10 +791,11 @@ returned a label for fictional operations and verified publication in the
 Japanese native preview and its macOS accessibility tree. Real activity input
 still requires an outbound request without global instructions or tool
 definitions. With fabricated auth, a temporary direct-mode catalog, feature
-overrides and a fixed instruction file produced a tool-free request through
-the built-in provider's HTTP fallback. Successful WebSocket serialization,
-authentication retries and managed configuration still need coverage before
-adopting the candidate. The launcher remains limited to fictional operations.
+overrides and a fixed instruction file produced tool-free messages through the
+built-in provider's WebSocket and HTTP routes, including an HTTP 401 sequence.
+Before adoption, check the generated metadata and effective managed policy in
+the signed-in launch configuration. The launcher remains limited to fictional
+operations.
 
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command with a timeout and checks PID liveness and process start

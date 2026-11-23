@@ -652,6 +652,15 @@ with its capture-generation marker. The collector exited normally.
 This run covers integrated CLI acquisition, with numeric
 forecast and credential rotation still open.
 
+On the same day, a confined collector built from `44983eeb` with the
+disposable IO overlay completed three scheduled shared-file reads over twenty
+minutes. Each was a fresh provider response for the same selected account
+and weekly reset. The temporary history held all three samples. The forecast
+moved from insufficient history to unstable pace when usage rose in the first
+interval and stayed level in the second. No numeric estimate was returned.
+The CLI exited normally and the harness removed the temporary quota cache and
+history. This exercises live data through the forecast state calculation.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual
@@ -1722,8 +1731,18 @@ the fictional operation prompt and the stock Codex developer message. Using
 with the file's exact text. The fictional instruction marker and local working
 path were absent, the fabricated auth file was unchanged, and the CLI returned
 the fixture label. This exercised HTTP fallback after local WebSocket upgrade
-failures. A successful WebSocket connection, managed configuration conflicts
-and request retries remain outside this check.
+failures. In the fictional HTTP 401 trial, the fixture received twelve response
+POSTs with identical parsed bodies and zero tools. The CLI exited without a
+label, and the fabricated auth file was unchanged.
+
+A successful loopback WebSocket trial returned the fixture label through the
+built-in provider. The prewarm frame contained the fixed developer text. The
+inference frame contained the same developer text and the fictional prompt.
+Both frames had `store: false`, no tools and no fictional instruction-file
+marker or working path. Codex also sent message and client metadata, including
+installation, thread and turn identifiers. The fixture used a clean temporary
+home. Actual signed-in metadata and effective organization requirements for
+this configuration remain open.
 
 The native preview's launcher was also run without a window using the
 existing file-backed ChatGPT login and two fictional operation types. The

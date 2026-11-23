@@ -1671,6 +1671,16 @@ accessibility press reported success without changing the selected model.
 The trial windows closed without becoming active or focused. A subsequent
 console-state check reported the screen locked.
 
+An instrumented follow-up on `a68eca29` exercised the same signed-in Codex CLI 0.171.0
+through the Japanese AppKit preview. The view initially selected the on-device
+model. The test selected GPT-6 Luna and requested a label through the app's
+view controls using fictional operations. The MyGo view's accessible
+description identified Codex and Luna. After content capture on the locked
+display, the native accessibility tree contained the result. The app was
+inactive and the window unfocused at opening and closing. This covers the
+result's native publication. Physical input, VoiceOver speech and the
+outbound boundary for real records remain separate acceptance checks.
+
 ### Native activity preview and current-session preflight
 
 On 2026-11-23, an instrumented signed AppKit trial opened the Japanese

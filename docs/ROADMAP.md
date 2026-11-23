@@ -773,9 +773,10 @@ has a signed-window check for an independently bound live Herdr parent. The same
 supplied descriptor can open the activity from the connected Sessions tab.
 Automatic source discovery, standalone live coverage and real child-log acceptance remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
-The [signed-in launcher check](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
-returned a Luna label for fictional operations. Verify the connected native
-window path. Real activity input remains pending the outbound request check:
+The [signed-in Luna check](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
+returned a label for fictional operations and verified publication in the
+Japanese native preview and its macOS accessibility tree. Real activity input
+remains pending the outbound request check:
 the loopback preflight observed global instructions and built-in tool definitions
 in otherwise isolated requests, and an inference retry after simulated
 authentication rejection.

@@ -2460,6 +2460,18 @@ and exited successfully. A separate metadata probe could not open the default
 session registry under its read restrictions, so saved-activity attribution
 was unverified in this trial.
 
+A follow-up on 2026-11-23 used the same-user Claude process list to open
+only the corresponding owned, regular PID entries in the default session
+registry. The full session UUID and working directory matched each currently
+observed Herdr Claude row uniquely. A second observation confirmed the same
+Herdr pane and terminal and an unchanged OS-reported process start time.
+The probe did not open any transcript. This verifies the metadata join for
+these sessions. For one row, `herdr pane process-info` also returned a unique
+foreground Claude PID whose registry entry matched the UUID and directory.
+The derived default project component contained an owned regular file for the
+exact UUID. Its metadata alone does not establish the transcript's embedded
+identity or a recorded child relationship.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without

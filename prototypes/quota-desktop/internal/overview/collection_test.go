@@ -163,7 +163,17 @@ func TestCollectionPreferences(t *testing.T) {
 			t.Fatalf("permissions: %v %v", info, err)
 		}
 	}
-	for _, raw := range []string{`{}`, `{"enabled":"false"}`, `{"enabled":true,"extra":"CANARY"}`, `{"enabled":true} {}`} {
+	if err := os.WriteFile(p.Path, []byte(`{"Enabled":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if enabled, err := p.Load(); !enabled || err != nil {
+		t.Fatalf("case-insensitive preference compatibility: %v %v", enabled, err)
+	}
+	for _, raw := range []string{
+		`{}`, `{"enabled":"false"}`, `{"enabled":true,"extra":"CANARY"}`, `{"enabled":true} {}`,
+		`{"en-abled":true}`,
+		`{"enabled":false,"enabled":true}`, `{"enabled":false,"Enabled":true}`,
+	} {
 		if err := os.WriteFile(p.Path, []byte(raw), 0o600); err != nil {
 			t.Fatal(err)
 		}

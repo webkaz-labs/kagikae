@@ -63,10 +63,17 @@ func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 		if len(started) != 0 || err != nil || persisted != !trial {
 			t.Fatal("the choice alone started collection or changed its preference", err)
 		}
-		if err := tt.Click(a.text("collectionStart")); err != nil {
-			t.Fatal(err)
+		// The checkbox precedes the action. Keep this route usable without
+		// a pointer, and keep focus on the same action while it changes label.
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused(a.text("collectionStart")) {
+			t.Fatal("resume was not the next keyboard action", tt.Texts())
 		}
+		tt.Key(0, ui.KeyEnter)
 		waitForSettings()
+		if !tt.Focused(a.text("collectionStop")) {
+			t.Fatal("resume lost keyboard focus after changing to Stop")
+		}
 		select {
 		case got := <-started:
 			if (got == "live") != trial {

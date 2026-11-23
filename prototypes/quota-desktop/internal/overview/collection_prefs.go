@@ -1,8 +1,8 @@
 package overview
 
 import (
-	"bytes"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	json "encoding/json/v2"
 	"io"
 	"os"
 	"path/filepath"
@@ -50,9 +50,8 @@ func (p CollectionPreferences) Load() (bool, error) {
 	var v struct {
 		Enabled *bool `json:"enabled"`
 	}
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
-	if d.Decode(&v) != nil || v.Enabled == nil || d.Decode(new(any)) != io.EOF {
+	if json.Unmarshal(data, &v, json.RejectUnknownMembers(true),
+		json.MatchCaseInsensitiveNames(true), jsonv1.MatchCaseSensitiveDelimiter(true)) != nil || v.Enabled == nil {
 		return false, errRead
 	}
 	return *v.Enabled, nil

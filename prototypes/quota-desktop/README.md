@@ -1067,7 +1067,8 @@ request and response records for reading/search, editing,
 commands, agent coordination and remaining records. The remaining group includes
 unclassified code and other tools. Select a count to open the corresponding
 category. Observation gaps stay visible, and Show all records removes the
-filter. Expand the disclosure to see all records in source
+filter. Closing the filtered list or pressing Escape returns focus to its count.
+Expand the disclosure to see all records in source
 order, with a shared heading for adjacent records in the same supported
 category. Open a record to see its category and kind at the top, followed by
 record and observation times. Missing record time is labelled unknown.
@@ -1135,6 +1136,7 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 件数は「読み込み・検索」「編集」「コマンド」「エージェント連携」「残りの記録」に分けます。
 コード未分類とその他のツールは「残りの記録」に含めます。
 分類の件数を選ぶと該当する記録を開きます。観測の欠落も残り、「全件を表示」で絞り込みを解除できます。
+絞り込んだ一覧を閉じるか Escape を押すと、選んだ件数にフォーカスが戻ります。
 「記録を開く」で保存順にたどれます。同じ種類が続く記録には共通の見出しが付き、詳細は個別に開けます。
 詳細には操作の分類・記録の種類を見出しに出し、その下に記録時刻と観測時刻を表示します。元の時刻がない場合は「記録時刻不明」と表示します。
 観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、

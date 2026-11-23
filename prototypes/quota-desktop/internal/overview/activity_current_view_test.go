@@ -163,8 +163,16 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			if !tt.Focused("全件を表示") || !tt.HasText("連携 / 呼出の記録") || !tt.HasText("観測の欠落") || tt.HasText("編集 / 呼出の記録") {
 				t.Fatal("coordination filter did not isolate its records and keep coverage visible")
 			}
-			if err := tt.Click("記録を閉じる"); err != nil {
+			returned := false
+			if tc.width == 450 {
+				a.returnToSession = func() { returned = true }
+				tt.Frame()
+				tt.Key(0, ui.KeyEscape)
+			} else if err := tt.Click("記録を閉じる"); err != nil {
 				t.Fatal(err)
+			}
+			if returned || a.current.recordFilter != "" || !tt.Focused("エージェント連携 1 件") {
+				t.Fatal("closing the filtered list did not restore its category in the same session")
 			}
 			if err := tt.Click("記録を開く"); err != nil {
 				t.Fatal(err)
@@ -743,5 +751,30 @@ func TestCurrentFilterReconcilesAfterRefresh(t *testing.T) {
 	tt.Frame()
 	if a.current.recordFilter != "" || !tt.Focused(activityAccessibleName(t, tt, "その他 / 応答の記録")) {
 		t.Fatal("refresh hid the focused reclassified response", a.focusTarget)
+	}
+	if err := tt.Click("記録を閉じる"); err != nil {
+		t.Fatal(err)
+	}
+	a.focusTarget = currentFilterPrefix + "edit"
+	tt.Frame()
+	if !tt.Focused("編集 1 件") {
+		t.Fatal("could not focus the category before refresh")
+	}
+	refresh(response, command)
+	if !tt.Focused("記録を開く") {
+		t.Fatal("refresh lost focus after its category disappeared", a.focusTarget)
+	}
+	returned := false
+	a.returnToSession = func() { returned = true }
+	if err := tt.Click("記録を開く"); err != nil {
+		t.Fatal(err)
+	}
+	refresh()
+	if tt.HasText("記録を閉じる") {
+		t.Fatal("gap-only refresh still renders the record list")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !returned {
+		t.Fatal("a hidden record list swallowed Escape")
 	}
 }

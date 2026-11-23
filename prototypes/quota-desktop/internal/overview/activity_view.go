@@ -33,7 +33,11 @@ func (a *ActivityPreview) View(c *ui.Context) {
 			return
 		}
 		ref := a.selectedSession
-		if a.expanded[ref] && a.returnToSession == nil &&
+		if a.current != nil && a.expanded[ref] && a.currentRecordListVisible(ref) {
+			a.collapseCurrentRecords(ref)
+			return
+		}
+		if a.current == nil && a.expanded[ref] && a.returnToSession == nil &&
 			(a.returnToTool == nil || a.scenario == "claude-saved" && slices.ContainsFunc(a.projections, func(p activity.Projection) bool {
 				return p.Session.Ref == ref && p.Session.Parent != nil
 			})) {

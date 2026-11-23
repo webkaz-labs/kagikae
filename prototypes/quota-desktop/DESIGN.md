@@ -1225,7 +1225,9 @@ opens directly. The detail header's Back action and Escape return to the
 record list and restore focus to the originating card or row. The view counts
 request and response records by reading/search, editing, commands, agent
 coordination and remaining records (unclassified code and other tools). Selecting
-a count filters the list and leaves gaps visible. A record with no original time
+a count filters the list and leaves gaps visible. Closing that list with the
+disclosure or Escape restores focus to the count that opened it. If an update
+removes a focused count, focus moves to the disclosure or Refresh. A record with no original time
 has an unknown time. Counts describe records in the loaded range. The full list
 keeps source order and gives consecutive records of the
 same supported category a shared heading. Each record remains directly

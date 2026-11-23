@@ -14,6 +14,7 @@ import (
 const (
 	currentContextHelpKey = "current-context-help"
 	currentLatestKey      = "current-latest-record"
+	currentFilterPrefix   = "record-filter:"
 )
 
 func (a *ActivityPreview) currentTopicView(c *ui.Context) {
@@ -181,7 +182,9 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 					for _, category := range []string{"read", "edit", "command", "coordination", "other"} {
 						if count := counts[category]; count > 0 {
 							label := a.currentFilterLabel(category, count)
-							ui.Button(c.Key("record-filter:"+category), label).FontSize(t.Rem(.76)).Padding(3, 6).TextColor(t.Accent).OnClick(func() {
+							key := currentFilterPrefix + category
+							ui.Button(c.Key(key), label).FontSize(t.Rem(.76)).Padding(3, 6).TextColor(t.Accent).
+								FocusBind(&a.focusTarget, key).OnClick(func() {
 								a.selectActivitySession(ref)
 								a.expanded[ref] = true
 								a.current.recordFilter = category
@@ -199,8 +202,11 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 			key := "activity-expand:" + activitySessionKey(ref)
 			ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).Label(label).Description(locationLabel).FocusBind(&a.focusTarget, key).FillWidth().Padding(3, 0).Radius(t.Radius).OnClick(func() {
 				a.selectActivitySession(ref)
-				a.expanded[ref] = !a.expanded[ref]
-				a.current.recordFilter = ""
+				if a.expanded[ref] {
+					a.collapseCurrentRecords(ref)
+				} else {
+					a.expanded[ref] = true
+				}
 			}).Children(func() {
 				ui.Row(c).FillWidth().Gap(6).Children(func() {
 					ui.Text(c, label).FontSize(t.Rem(.8)).Bold().Grow(1).MinWidth(0).AccessHidden(true)
@@ -231,6 +237,15 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 			}
 		}
 	}
+}
+
+func (a *ActivityPreview) currentRecordListVisible(ref activity.SessionRef) bool {
+	if len(a.projections) == 0 {
+		return false
+	}
+	p := a.projections[0]
+	return p.Session.Ref == ref && p.Availability != activity.Unavailable &&
+		slices.ContainsFunc(p.Rows, func(row activity.Row) bool { return currentDigestCategory(row) != "" })
 }
 
 func currentDigestCategory(row activity.Row) string {

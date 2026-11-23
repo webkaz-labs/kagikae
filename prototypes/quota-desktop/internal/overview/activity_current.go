@@ -158,6 +158,10 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 
 func (a *ActivityPreview) reconcileCurrentFilter(p activity.Projection) {
 	filter := a.current.recordFilter
+	category, chipFocused := strings.CutPrefix(a.focusTarget, currentFilterPrefix)
+	if chipFocused {
+		filter = category
+	}
 	if filter == "" {
 		return
 	}
@@ -176,8 +180,16 @@ func (a *ActivityPreview) reconcileCurrentFilter(p activity.Projection) {
 		}
 	}
 	a.current.recordFilter = ""
-	if a.focusTarget == "record-filter-all" {
+	if chipFocused || a.focusTarget == "record-filter-all" {
 		a.focusTarget = fallback
+	}
+}
+
+func (a *ActivityPreview) collapseCurrentRecords(ref activity.SessionRef) {
+	a.collapseActivityActions(ref)
+	if filter := a.current.recordFilter; filter != "" {
+		a.current.recordFilter = ""
+		a.focusTarget = currentFilterPrefix + filter
 	}
 }
 

@@ -39,8 +39,11 @@ func (a *App) quickSwitchView(c *ui.Context) {
 		intent.Restart = intent.Restart && intent.managedRestart()
 	}
 	ui.Row(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(2)).Children(func() {
-		actionButton(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack"), true).
-			FocusBind(&a.focusTarget, quickSwitchBackKey).HandleInput(ignoreRepeatedActivation).OnClick(a.backFromQuickSwitch)
+		back := actionButton(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack"), true).
+			FocusBind(&a.focusTarget, quickSwitchBackKey).HandleInput(a.quickSwitchBackInput).OnClick(a.backFromQuickSwitch)
+		if !back.Focused() || !c.KeyDown(ui.KeySpace) {
+			a.quickSwitchBackSpaceDown = false
+		}
 		title := "quickSwitchTitle"
 		if a.switchApplying {
 			title = "quickSwitchRunning"
@@ -151,6 +154,26 @@ func (a *App) quickSwitchView(c *ui.Context) {
 			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text("quickSwitchApply")).FillWidth().Disabled(!ready).Description(a.text(apply) + ": " + label + " / " + a.switchScope(intent) + " / " + policy).OnClick(a.applySwitch)
 		})
 	}
+}
+
+func (a *App) quickSwitchBackInput(event ui.InputEvent) bool {
+	if event.Key != ui.KeySpace || event.Mods != 0 {
+		return ignoreRepeatedActivation(event)
+	}
+	// Keep focus here until release so a held Space cannot type into the search field.
+	switch event.Kind {
+	case ui.InputKeyDown:
+		if !event.Repeat {
+			a.quickSwitchBackSpaceDown = true
+		}
+		return true
+	case ui.InputKeyUp:
+		if a.quickSwitchBackSpaceDown {
+			a.backFromQuickSwitch()
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) quickSwitchReadState(c *ui.Context) {

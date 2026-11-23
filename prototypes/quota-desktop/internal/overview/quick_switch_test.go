@@ -806,15 +806,23 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 }
 
 func TestQuickSwitchBackAfterSourceDisappears(t *testing.T) {
-	for _, searchOpen := range []bool{false, true} {
-		t.Run(fmt.Sprintf("search open=%t", searchOpen), func(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		searchOpen bool
+		key        ui.Key
+	}{
+		{"Enter with search closed", false, ui.KeyEnter},
+		{"Enter with search open", true, ui.KeyEnter},
+		{"Space with search open", true, ui.KeySpace},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			updates := make(chan func(), 1)
 			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 				return runner.ReadResult{Stdout: []byte(switchReportJSON)}, nil
 			})
 			a.Publish = func(fn func()) { updates <- fn }
 			a.chooseFilter("codex")
-			if searchOpen {
+			if tc.searchOpen {
 				a.openAccountSearch()
 				a.accountQuery = "side"
 				a.reconcile()
@@ -830,16 +838,43 @@ func TestQuickSwitchBackAfterSourceDisappears(t *testing.T) {
 			if !tt.Focused(a.text("quickSwitchBack")) {
 				t.Fatal("inventory change lost focus on Back")
 			}
-			tt.KeyDown(ui.KeyEnter)
-			tt.KeyRepeat(0, ui.KeyEnter)
-			tt.KeyUp(ui.KeyEnter)
+			if tc.key == ui.KeySpace {
+				tt.KeyDown(ui.KeySpace)
+				// Native blur can reach the app before the next view frame.
+				a.BlurOverview()
+				tt.KeyUp(ui.KeySpace)
+				if !a.quickSwitchOpen || !tt.Focused(a.text("quickSwitchBack")) {
+					t.Fatal("a release after window blur activated Back")
+				}
+			}
+			tt.KeyDown(tc.key)
+			tt.KeyRepeat(0, tc.key)
+			if tc.key == ui.KeySpace {
+				// The platform sends repeated Space as text whenever a search field has focus.
+				if active, _ := tt.TextInputActive(); active {
+					tt.Type(" ")
+				}
+				if !a.quickSwitchOpen || !tt.Focused(a.text("quickSwitchBack")) {
+					t.Error("holding Space navigated before release")
+				}
+			}
+			tt.KeyUp(tc.key)
 			role := ui.RoleButton
-			if searchOpen {
+			if tc.searchOpen {
 				role = ui.RoleTextField
 			}
 			control, ok := tt.AccessByRole(role, a.text("accountSearch"))
-			if a.quickSwitchOpen || !ok || !control.Focused || a.accountSearchOpen != searchOpen {
+			if a.quickSwitchOpen || !ok || !control.Focused || a.accountSearchOpen != tc.searchOpen {
 				t.Fatalf("Back did not return focus to the account search: %+v", control)
+			}
+			if tc.searchOpen && a.accountQuery != "side" {
+				t.Fatalf("returning to search changed the query to %q", a.accountQuery)
+			}
+			if tc.key == ui.KeySpace {
+				tt.Type(" x")
+				if a.accountQuery != "side x" {
+					t.Fatalf("search did not accept intentional text after Back: %q", a.accountQuery)
+				}
 			}
 		})
 	}

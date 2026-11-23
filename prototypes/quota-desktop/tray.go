@@ -84,6 +84,7 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		s.window.OnHide(a.HideOverview)
 		s.window.OnMinimize(a.HideOverview)
 		s.window.OnFocus(a.ActivateOverview)
+		s.window.OnBlur(a.BlurOverview)
 	}
 	showOverview := func() {
 		if s.tray != nil {
@@ -189,6 +190,7 @@ func (s *desktopShell) show(a *overview.App) {
 		s.window = mygo.NewFlyout(mygo.FlyoutOptions{Tray: s.tray, Placement: mygo.PlacementBottom, Width: panelWidth, Height: panelHeight, Focusable: true, Hidden: true, Shadow: true, CornerRadius: 10, Content: ui.View(a.View)})
 		a.Publish = s.publish
 		s.window.OnFocus(a.ActivateOverview)
+		s.window.OnBlur(a.BlurOverview)
 		s.window.OnHide(a.HideOverview)
 		s.window.OnMinimize(a.HideOverview)
 		s.window.OnClose(func(e *mygo.CloseEvent) {

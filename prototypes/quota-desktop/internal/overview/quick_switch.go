@@ -31,7 +31,13 @@ func (a *App) startQuickSwitch(key string) {
 	a.previewSwitch()
 }
 
+// BlurOverview cancels a pending keyboard activation before the next frame.
+func (a *App) BlurOverview() {
+	a.quickSwitchBackSpaceDown = false
+}
+
 func (a *App) backFromQuickSwitch() {
+	a.quickSwitchBackSpaceDown = false
 	a.cancelQuickSwitchRead()
 	if !a.switchApplying {
 		a.invalidateSwitchPreview()

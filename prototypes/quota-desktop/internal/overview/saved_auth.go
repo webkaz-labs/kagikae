@@ -31,6 +31,7 @@ func (a *App) cancelSavedAuthCheck() {
 // HideOverview clears transient state when a resident window is hidden.
 func (a *App) HideOverview() {
 	a.sessionWaitShortcutFocus = false
+	a.BlurOverview()
 	a.cancelAccountDetailChecks()
 }
 

@@ -139,8 +139,9 @@ Acceptance checks:
   indicator. The App settings view presents theme choices directly.
 - The management section selector exposes a labelled tab list and binds its
   selected tab to the corresponding panel. Arrow keys, Home and End change
-  the section while focus stays in the list. Tab enters the selected section's
-  controls without starting a read.
+  the section while focus stays in the list. Tab leaves the list without
+  starting a read. A switch progress or result shortcut, when present, is
+  before the selected section's controls in the Tab order.
 - The recorded global account has an accent dot and a visible Active (global)
   label, independent of the account selected for inspection. This indicator is
   not a directory binding or evidence of a running session's login. Watch

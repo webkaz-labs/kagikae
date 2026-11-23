@@ -202,8 +202,8 @@ This requirement does not settle whether one live store can serve inactive
 accounts; account-specific source coverage is part of the design work.
 
 The watch revokes [restart forecast eligibility](DATA-MODEL.md#quota-history)
-after a provider `401` or a same-capture request-scope change observed on a
-scheduled tick. The recorded usage statistics remain readable.
+after a provider `401` or when a scheduled tick finds the same capture's
+request scope missing, unverified or changed. The usage statistics remain readable.
 The earlier [restart fixture](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 explains why a rejection that predates this handling cannot be recovered from
 history. A failed rewrite or force kill before commit can leave the previous

@@ -407,9 +407,10 @@ not a usage provenance path. Disk history contains only the statistics/context
 in [DATA-MODEL.md](DATA-MODEL.md) § Quota history, under its private permissions.
 No request ledger, persistent request-scope anchor or identity key is added.
 The watch atomically revokes prior samples' restart eligibility on a scheduled
-tick that detects a request-scope change within the same capture generation,
-or on provider `401`. This removes the generation marker for the affected
-capture. A received rejection adds no sample and revokes even during graceful
+tick that finds the request scope missing, unverified or changed within the
+same capture, or on provider `401`. This removes the generation marker for
+the affected capture. A skipped live check supplies no scope evidence.
+A received `401` adds no sample and revokes even during graceful
 cancellation. A failed rewrite leaves the previous file and stops the watch
 with a storage error.
 History reads/writes enforce the bounded file size and sample validation in that

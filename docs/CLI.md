@@ -2046,11 +2046,11 @@ The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request
 scope or disappeared account discards the corresponding live buffer. A renamed
 account starts a new buffer. An HTTP `401` clears the account's forecast buffer
-and disables its history seed. A `401` or a request-scope change detected on a
-scheduled tick within the same capture generation also removes the restart
-forecast marker from prior samples of that capture. The usage history remains
-readable and new successful responses can supply a new series. A failed
-history write stops the watch with a storage error. Matching request
+and disables its history seed. A `401` or a scheduled tick that finds the
+request scope missing, unverified or changed within the same capture also
+removes the restart forecast marker from prior samples of that capture. The
+usage history remains readable and new successful responses can supply a new
+series. A failed history write stops the watch with a storage error. Matching request
 fields establish only request-scope continuity. They cannot establish owner
 identity or detect a replacement between ticks with the same label and request
 bytes. History stores the

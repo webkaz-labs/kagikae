@@ -784,7 +784,14 @@ func TestQuotaCollectorContinuityAndCache(t *testing.T) {
 	}
 }
 
-func TestQuotaWatchDoesNotReseedObservedScopeChange(t *testing.T) {
+func TestQuotaWatchDoesNotReseedAfterScheduledScopeBreak(t *testing.T) {
+	t.Run("changed", func(t *testing.T) { checkQuotaWatchScopeBreak(t, false) })
+	t.Run("missing", func(t *testing.T) { checkQuotaWatchScopeBreak(t, true) })
+}
+
+func checkQuotaWatchScopeBreak(t *testing.T, missing bool) {
+	t.Helper()
+	var wrongEligibility []quotaHistorySample
 	code, out := captureStdout(t, func() int {
 		var exit int
 		synctest.Test(t, func(t *testing.T) {
@@ -815,7 +822,14 @@ func TestQuotaWatchDoesNotReseedObservedScopeChange(t *testing.T) {
 			}
 			go func() {
 				time.Sleep(15 * time.Minute)
-				if err := backend.Set(t.Context(), account.SecretRef(tool, "main", "auth"), []byte(endOfLifeClaudeCred(start, 72*time.Hour, quotaTokenCanary+"-rotated"))); err != nil {
+				ref := account.SecretRef(tool, "main", "auth")
+				if missing {
+					if err := backend.Delete(t.Context(), ref); err != nil {
+						t.Error(err)
+					}
+					time.Sleep(10 * time.Minute)
+				}
+				if err := backend.Set(t.Context(), ref, []byte(endOfLifeClaudeCred(start, 72*time.Hour, quotaTokenCanary+"-rotated"))); err != nil {
 					t.Error(err)
 				}
 			}()
@@ -827,10 +841,14 @@ func TestQuotaWatchDoesNotReseedObservedScopeChange(t *testing.T) {
 			exit = run(25 * time.Minute)
 			if exit == constants.ExitOK {
 				time.Sleep(5 * time.Minute)
-				exit = run(11 * time.Minute)
+				exit = run(21 * time.Minute)
 			}
 			history, err := loadQuotaHistory(app.quotaHistoryFile())
-			if err != nil || len(history.Samples) != 10 {
+			wantSamples := 12
+			if missing {
+				wantSamples--
+			}
+			if err != nil || len(history.Samples) != wantSamples {
 				t.Fatalf("scope change did not preserve all usage observations: %d samples, %v", len(history.Samples), err)
 			}
 			for _, sample := range history.Samples {
@@ -839,7 +857,7 @@ func TestQuotaWatchDoesNotReseedObservedScopeChange(t *testing.T) {
 					want = ""
 				}
 				if sample.AccountGeneration != want {
-					t.Errorf("sample %s at %v has the wrong restart eligibility", sample.Account, sample.At)
+					wrongEligibility = append(wrongEligibility, sample)
 				}
 			}
 		})
@@ -849,28 +867,37 @@ func TestQuotaWatchDoesNotReseedObservedScopeChange(t *testing.T) {
 		t.Fatalf("invalid watch stream, exit %d", code)
 	}
 	dec := json.NewDecoder(strings.NewReader(out))
-	for tick := range 5 {
+	for tick := range 6 {
 		var snap quotaSnapshot
 		if err := dec.Decode(&snap); err != nil || len(snap.Accounts) != 2 {
 			t.Fatalf("tick %d: invalid snapshot: %v", tick, err)
 		}
 		main, side := snap.Accounts[0], snap.Accounts[1]
-		if main.Account != "main" || side.Account != "side" || len(main.Forecasts) != 1 || len(side.Forecasts) != 1 {
+		if main.Account != "main" || side.Account != "side" || len(side.Forecasts) != 1 {
 			t.Fatalf("tick %d: unexpected account projection", tick)
-		}
-		want := constants.ForecastInsufficientHistory
-		if tick == 4 {
-			want = constants.ForecastNumeric
-		}
-		if f := main.Forecasts[0]; f.State != want {
-			t.Errorf("tick %d: main forecast = %s, want %s", tick, f.State, want)
 		}
 		if tick >= 2 && side.Forecasts[0].State != constants.ForecastNumeric {
 			t.Errorf("tick %d: unrelated account lost forecast", tick)
 		}
+		if missing && tick == 2 {
+			if main.State != constants.QuotaUnavailable || len(main.Forecasts) != 0 {
+				t.Error("watch did not observe the missing request scope")
+			}
+			continue
+		}
+		want := constants.ForecastInsufficientHistory
+		if tick == 5 || tick == 4 && !missing {
+			want = constants.ForecastNumeric
+		}
+		if len(main.Forecasts) != 1 || main.Forecasts[0].State != want {
+			t.Errorf("tick %d: main forecasts = %+v, want %s", tick, main.Forecasts, want)
+		}
 		if tick == 2 && main.State != constants.QuotaCredentialChanged {
 			t.Error("watch did not observe the changed credential")
 		}
+	}
+	for _, sample := range wrongEligibility {
+		t.Errorf("sample %s at %v has the wrong restart eligibility", sample.Account, sample.At)
 	}
 }
 

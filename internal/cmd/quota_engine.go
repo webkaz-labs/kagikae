@@ -236,6 +236,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			return report, nil, err
 		}
 		key := toolAccount{acc.Tool, acc.Name}
+		generation := accountGeneration(acc.CapturedAt)
 		present[key] = true
 		row := report.Accounts[i]
 		row.State = constants.QuotaUnavailable
@@ -250,13 +251,15 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		var checkLiveResponse func([]byte) bool
 		if scope == (quotaRequestScope{}) && !live {
 			row.liveFileFailure = probe.liveFileFailure
-			c.discardQuotaContinuity(key)
-			delete(c.series, key)
+			if !clockReversed {
+				if err := c.discardUnverifiedScheduledQuotaScope(key, generation); err != nil {
+					return report, nil, err
+				}
+			}
 			report.Accounts[i] = row
 			continue
 		}
 		series := c.series[key]
-		generation := accountGeneration(acc.CapturedAt)
 		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
 		probeStart := c.app.Now()
 		probeAt := probeStart.UTC()
@@ -312,11 +315,14 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 				scope = quotaRequestScope{}
 			}
 			if scope == (quotaRequestScope{}) || checkLiveResponse == nil {
-				if row.State == constants.QuotaUnavailable && attemptedRead {
-					row.liveFileFailure = quotaLiveFileUnverified
+				if row.State == constants.QuotaUnavailable {
+					if attemptedRead {
+						row.liveFileFailure = quotaLiveFileUnverified
+					}
+					if err := c.discardUnverifiedScheduledQuotaScope(key, generation); err != nil {
+						return report, nil, err
+					}
 				}
-				c.discardQuotaContinuity(key)
-				delete(c.series, key)
 				report.Accounts[i] = row
 				continue
 			}
@@ -715,6 +721,17 @@ func (c *quotaCollector) discardQuotaContinuity(key toolAccount) {
 		clear(series.windows)
 		series.seedHistory = false
 	}
+}
+
+func (c *quotaCollector) discardUnverifiedScheduledQuotaScope(key toolAccount, generation string) error {
+	if c.revokeHistorySeed != nil {
+		if err := c.revokeHistorySeed(key, generation); err != nil {
+			return err
+		}
+	}
+	c.discardQuotaContinuity(key)
+	delete(c.series, key)
+	return nil
 }
 
 func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bool) {

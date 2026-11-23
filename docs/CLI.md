@@ -2753,7 +2753,9 @@ in the default view.
 Each window's percent has its own color: green below 80%, a warning color from
 80%, and an error color at 100%; reset countdowns are dim. Color follows the
 same `NO_COLOR` rule as the rest of the table. A narrow terminal shows one
-block per account, with an indented entry for each window and aligned
+block per account and keeps `5h` and `7d` together when both fit on one line.
+Additional windows and reading age go below the primary pair. When the pair
+itself is wider than the terminal, each window gets its own entry with
 continuation lines as needed. Non-TTY output keeps the table (§ Output Rules).
 
 With `--full`, a window cell includes its local reset date, localized abbreviated

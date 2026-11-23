@@ -124,10 +124,10 @@ var terminalColumns = stdoutColumns
 // cell. Output that is not a terminal keeps the table. With color, headers
 // and titles are bold and "-" cells are dim.
 func printTable(header []string, rows [][]string, color bool) {
-	printTableLayout(header, rows, color, false)
+	printTableLayout(header, rows, color, func(_ int) { printStacked(header, rows, color, 0) })
 }
 
-func printTableLayout(header []string, rows [][]string, color, wrapStacked bool) {
+func printTableLayout(header []string, rows [][]string, color bool, stack func(int)) {
 	widths := make([]int, len(header))
 	for i, h := range header {
 		widths[i] = displayWidth(h)
@@ -144,11 +144,7 @@ func printTableLayout(header []string, rows [][]string, color, wrapStacked bool)
 		total += w
 	}
 	if limit := terminalColumns(); limit > 0 && total > limit && len(header) > 2 {
-		wrapWidth := 0
-		if wrapStacked {
-			wrapWidth = limit
-		}
-		printStacked(header, rows, color, wrapWidth)
+		stack(limit)
 		return
 	}
 	printRow := func(cells []string, style func(string) string) {
@@ -268,15 +264,19 @@ func printStacked(header []string, rows [][]string, color bool, wrapWidth int) {
 			if row[i] == "" {
 				continue
 			}
-			pad := strings.Repeat(" ", label-displayWidth(header[i]))
-			prefix := "  " + dim(header[i], color) + pad + "  "
-			cell := dimUnknown(row[i], color)
-			if available := wrapWidth - label - 4; available > 0 && displayWidth(cell) > available {
-				cell = strings.ReplaceAll(ansi.WrapWc(cell, available, ""), "\n", "\n"+strings.Repeat(" ", label+4))
-			}
-			fmt.Println(prefix + cell)
+			printStackedCell(header[i], row[i], color, label, wrapWidth)
 		}
 	}
+}
+
+func printStackedCell(header, value string, color bool, labelWidth, wrapWidth int) {
+	pad := strings.Repeat(" ", labelWidth-displayWidth(header))
+	prefix := "  " + dim(header, color) + pad + "  "
+	cell := dimUnknown(value, color)
+	if available := wrapWidth - labelWidth - 4; available > 0 && displayWidth(cell) > available {
+		cell = strings.ReplaceAll(ansi.WrapWc(cell, available, ""), "\n", "\n"+strings.Repeat(" ", labelWidth+4))
+	}
+	fmt.Println(prefix + cell)
 }
 
 // displayWidth is the number of terminal columns s occupies: SGR sequences,

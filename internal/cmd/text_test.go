@@ -230,7 +230,7 @@ func TestSubscriptionUsageFullShowsLocalDatesAtListingWidths(t *testing.T) {
 				if longNames {
 					items[0].Account, items[1].Account, items[2].Account = "main-subscription-personal", "side-subscription-personal", "alt-subscription-personal"
 				}
-				for _, columns := range []int{0, 80, 120} {
+				for _, columns := range []int{0, 80, 96, 120} {
 					withTerminalColumns(t, columns)
 					_, out := captureStdout(t, func() int { printSubscriptionUsage(items, limitCellNow, false, true); return 0 })
 					for _, label := range []string{
@@ -242,10 +242,12 @@ func TestSubscriptionUsageFullShowsLocalDatesAtListingWidths(t *testing.T) {
 						}
 					}
 					lines := strings.Split(strings.TrimSpace(out), "\n")
-					if columns == 80 &&
-						(!strings.Contains(out, "\nclaude  "+items[0].Account+" *\n  5h") ||
-							strings.Count(out, "\nclaude  "+items[0].Account+" *\n") != 1) {
-						t.Fatalf("width %d: expected one block for the account:\n%s", columns, out)
+					if columns == 96 {
+						for _, label := range []string{"claude  " + items[0].Account + " *", "5h 16% (2h13m, " + dates[0] + ") · 7d 95% (3d4h, " + dates[1] + ")"} {
+							if strings.Count(out, label) != 1 {
+								t.Fatalf("width %d: expected one %q:\n%s", columns, label, out)
+							}
+						}
 					}
 					if strings.Count(out, age) != 1 || strings.Contains(out, "\x1b[") || strings.Contains(out, mainToken) || strings.Contains(out, sideToken) {
 						t.Fatalf("width %d: expected plain/redacted lines and one reading age:\n%s", columns, out)
@@ -258,6 +260,27 @@ func TestSubscriptionUsageFullShowsLocalDatesAtListingWidths(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSubscriptionUsageKeepsCompactWindowsTogetherWhenOtherColumnsDoNotFit(t *testing.T) {
+	withTerminalColumns(t, 52)
+	items := subscriptionUsageFixture()
+	items[0].Account = "main-subscription-personal-long"
+	_, out := captureStdout(t, func() int { printSubscriptionUsage(items, limitCellNow, true, false); return 0 })
+	plain := stripANSI(out)
+	for _, want := range []string{
+		"claude  main-subscription-personal-long *\n  5h 16% (2h13m) · 7d 95% (3d4h)",
+		"claude  side  5h - · 7d -", "90m 100%", "22h13m ago", "no reading",
+	} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("missing %q:\n%s", want, plain)
+		}
+	}
+	for _, line := range strings.Split(plain, "\n") {
+		if columns := displayWidth(line); columns > 52 {
+			t.Errorf("line uses %d of 52 columns: %q", columns, line)
+		}
 	}
 }
 

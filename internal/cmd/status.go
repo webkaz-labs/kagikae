@@ -591,7 +591,33 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		}
 		rows[i] = aligned
 	}
-	printTableLayout(header, rows, color, true)
+	printTableLayout(header, rows, color, func(limit int) {
+		labelWidth := 0
+		for _, label := range header[baseColumns:] {
+			labelWidth = max(labelWidth, displayWidth(label))
+		}
+		for _, row := range rows {
+			pair := dim(header[fiveHourColumn], color) + " " + dimUnknown(row[fiveHourColumn], color) +
+				usagelimit.Separator + dim(header[weeklyColumn], color) + " " + dimUnknown(row[weeklyColumn], color)
+			pairWidth := displayWidth(pair)
+			if pairWidth+2 > limit {
+				printStacked(header, [][]string{row}, color, limit)
+				continue
+			}
+			title := bold(row[0]+"  "+row[1], color)
+			if displayWidth(title)+2+pairWidth <= limit {
+				fmt.Println(title + "  " + pair)
+			} else {
+				fmt.Println(title)
+				fmt.Println("  " + pair)
+			}
+			for i := baseColumns; i < len(row); i++ {
+				if row[i] != "" {
+					printStackedCell(header[i], row[i], color, labelWidth, limit)
+				}
+			}
+		}
+	})
 }
 
 func subscriptionWindowCell(part usagelimit.Part, color, full bool) string {

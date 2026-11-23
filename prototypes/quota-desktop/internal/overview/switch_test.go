@@ -174,6 +174,11 @@ func TestSwitchFixedContract(t *testing.T) {
 }
 
 func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
+	t.Run("tracks progress and result", func(t *testing.T) { testSwitchPreviewAndApplyLifetime(t, false) })
+	t.Run("respects moved focus", func(t *testing.T) { testSwitchPreviewAndApplyLifetime(t, true) })
+}
+
+func testSwitchPreviewAndApplyLifetime(t *testing.T, moveFocus bool) {
 	updates := make(chan func(), 8)
 	applyStarted, release := make(chan struct{}), make(chan struct{})
 	t.Cleanup(func() {
@@ -272,6 +277,10 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 		t.Fatal("confirmation is not reachable from the plan disclosure")
 	}
 	tt.Key(0, ui.KeyEnter)
+	if !a.switchApplying {
+		t.Fatal("keyboard activation did not start Apply")
+	}
+	// A second Apply while the reviewed operation is running must do nothing.
 	a.applySwitch()
 	select {
 	case <-applyStarted:
@@ -283,6 +292,13 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	}
 	if a.isolatedSelections != nil {
 		t.Fatal("switch retained the previous isolated selection")
+	}
+	tt.Frame()
+	if !tt.Focused(a.text("switchApplying")) {
+		t.Fatal("keyboard activation did not move focus from Apply to switch progress")
+	}
+	if node, ok := tt.AccessByRole(ui.RoleStatus, a.text("switchApplying")); !ok || !node.Focusable {
+		t.Fatal("progress status is unavailable to accessibility")
 	}
 	a.refresh(false)
 	if !a.live || !a.managementCLI || a.loading || !a.switchApplying {
@@ -299,11 +315,27 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	if !tt.HasText("codex / side") || !tt.HasText("Global / shared · Restart not allowed") || !tt.HasText(a.text("switchApplying")) || tt.HasText("claude / main") {
 		t.Fatal("running operation did not retain its original target, scope and restart policy", tt.Texts())
 	}
+	wantFocus := a.text("switchApplied")
+	if moveFocus {
+		wantFocus = a.text("managementOverview")
+		for i := 0; i < 24 && !tt.Focused(wantFocus); i++ {
+			tt.Key(ui.Shift, ui.KeyTab)
+		}
+		if !tt.Focused(wantFocus) {
+			t.Fatal("could not leave progress while waiting")
+		}
+	}
 	close(release)
 	receiveUpdate(t, updates)()
 	tt.Frame()
 	if calls != 3 || !a.CanQuit() || a.switchResult == nil || !a.switchResult.Applied || a.switchResult.Target.Account != "side" || a.switchResult.Target.Tool != "codex" {
 		t.Fatal("app-owned result lost or retargeted")
+	}
+	if !tt.Focused(wantFocus) {
+		t.Fatal("completion changed the focus position")
+	}
+	if node, ok := tt.AccessByRole(ui.RoleStatus, a.text("switchApplied")); !ok || !node.Focusable {
+		t.Fatal("result status is unavailable to accessibility")
 	}
 	for i, row := range a.Accounts {
 		if row.Tool != before[i].Tool || row.Name != before[i].Name || row.Active || row.Credential != "" || !row.ReloginBy.IsZero() || row.GlobalMode != "unknown" {

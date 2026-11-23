@@ -603,6 +603,9 @@ A failed read returns that position to Preview. The Account view announces the
 failure and any recognized reason together. In either switch view, Escape
 closes expanded plan details and returns focus to their disclosure. The reviewed
 plan remains ready for Apply.
+In the Account view, activating the focused Apply button moves focus to the
+operation status. That status keeps its focus position as the result replaces
+progress. Completion preserves an intervening focus move.
 
 Quick-review intent is distinct from ordinary account/project inspection. An
 unrelated management change must not silently retarget or cancel its review.

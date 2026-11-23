@@ -51,7 +51,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 	ui.Scroll(c.Key("quick-switch-content")).TrackScroll(&a.quickSwitchScroll).Grow(1).FillWidth().Children(func() {
 		ui.Column(c).FillWidth().Padding(0, t.Space(3), t.Space(2)).Gap(t.Space(2)).Children(func() {
 			if a.switchApplying || a.quickSwitchTarget == nil {
-				a.switchOperation(c, a.Reader != nil || a.LiveSource != nil)
+				a.switchOperation(c, a.Reader != nil || a.LiveSource != nil, nil)
 				if !a.switchApplying && a.switchResult != nil {
 					a.quickSwitchReadState(c)
 				}

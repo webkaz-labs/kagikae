@@ -363,6 +363,12 @@ shared selection and credential and preserved saved account data. With
 network access denied, a new Codex reported the target's masked synthetic key.
 No physical input or VoiceOver session was used.
 
+On 2026-11-24, signed inactive Japanese AppKit fixtures exercised the
+Account view against a synthetic switch runner. In-process keyboard events
+moved focus from Apply to progress. The result kept that position in one
+run and kept the newly selected Overview button in the other. Both windows
+exited inactive and unfocused.
+
 #### Shared Codex refresh across a switch (2026-11-22)
 
 The `4c79ba3` CLI switched between fictional ChatGPT accounts with

@@ -2,7 +2,10 @@ package overview
 
 import "github.com/egoist/mygo/ui"
 
-const switchPreviewKey = "switch-preview"
+const (
+	switchPreviewKey         = "switch-preview"
+	switchOperationStatusKey = "switch-operation-status"
+)
 
 func (a *App) switchView(c *ui.Context) {
 	t := c.Theme()
@@ -59,7 +62,15 @@ func (a *App) switchView(c *ui.Context) {
 			}
 			context := target.Tool + " / " + target.Account + " · " + a.switchScope(target) + " · " + a.quickSwitchPolicy(target)
 			ui.Text(c, context).FillWidth().Bold().FontSize(t.Rem(.8))
-			ui.PrimaryButton(c.Key("switch-apply"), a.text("switchConfirm")).FillWidth().Description(context).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(a.applySwitch)
+			apply := ui.PrimaryButton(c.Key("switch-apply"), a.text("switchConfirm")).FillWidth().Description(context).
+				Disabled(a.mutationRunning() || a.collectionBusy)
+			apply.OnClick(func() {
+				focused := apply.Focused()
+				a.applySwitch()
+				if focused && a.switchApplying {
+					a.managementFocusTarget = switchOperationStatusKey
+				}
+			})
 		}
 	}
 	a.switchOperationView(c)
@@ -164,13 +175,20 @@ func (a *App) switchPlanActions(c *ui.Context, plan *switchOutcome) {
 }
 
 func (a *App) switchOperationView(c *ui.Context) {
-	a.switchOperation(c, false)
+	a.switchOperation(c, false, &a.managementFocusTarget)
 }
 
-func (a *App) switchOperation(c *ui.Context, hasReadAction bool) {
+func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *string) {
 	t := c.Theme()
+	status := func(label string) ui.Element {
+		n := ui.Text(c.Key(switchOperationStatusKey), a.text(label)).Role(ui.RoleStatus)
+		if statusFocus != nil {
+			n.Focusable().FocusBind(statusFocus, switchOperationStatusKey)
+		}
+		return n
+	}
 	if a.switchApplying {
-		ui.Text(c, a.text("switchApplying")).Bold().Role(ui.RoleStatus)
+		status("switchApplying").Bold()
 	}
 	var operation *switchTarget
 	if a.switchApplying {
@@ -193,21 +211,21 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool) {
 		})
 	}
 	if result := a.switchResult; result != nil {
-		status := "switchUnknown"
+		label := "switchUnknown"
 		if result.Confirmed && result.Applied {
-			status = "switchApplied"
+			label = "switchApplied"
 			if result.Target.Mode == switchIsolated {
-				status = "switchIsolatedApplied"
+				label = "switchIsolatedApplied"
 			} else if hasReadAction {
-				status = "quickSwitchApplied"
+				label = "quickSwitchApplied"
 			}
 		}
-		ui.Text(c, a.text(status)).Role(ui.RoleStatus)
+		status(label)
 		if !result.Confirmed {
 			a.switchReasonView(c, result.ErrorCode)
 		}
 		if result.Confirmed {
-			a.switchResidentView(c, result, status == "quickSwitchApplied")
+			a.switchResidentView(c, result, label == "quickSwitchApplied")
 		}
 	}
 }

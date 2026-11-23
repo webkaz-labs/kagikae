@@ -396,26 +396,35 @@ func quotaUsageText(windows []usagelimit.Window, forecasts []usagelimit.Forecast
 	remaining := slices.Clone(forecasts)
 	for i, part := range parts {
 		texts[i] = part.Text()
-		if part.Reset == "" {
-			continue
-		}
-		if part.Level == usagelimit.LevelFull {
+		if part.Level == usagelimit.LevelFull && part.Reset != "" {
 			texts[i] = fmt.Sprintf("%s %s (%s, %s)", part.Label, part.Percent, part.Reset, subscriptionResetAt(part.ResetsAt))
 		}
 		index := slices.IndexFunc(remaining, func(f usagelimit.Forecast) bool {
 			if part.ID != f.ID || part.Minutes != f.Minutes || !part.ResetsAt.Equal(f.ResetsAt) {
 				return false
 			}
-			if part.Level == usagelimit.LevelFull {
-				return f.State == constants.ForecastReached
+			switch f.State {
+			case constants.ForecastNumeric:
+				return part.Level != usagelimit.LevelFull && part.Reset != "" && f.SecondsToLimit != nil && *f.SecondsToLimit > 0
+			case constants.ForecastReached:
+				return part.Level == usagelimit.LevelFull && part.Reset != ""
+			case "":
+				return false
+			default:
+				return true
 			}
-			return f.State == constants.ForecastNumeric && f.SecondsToLimit != nil && *f.SecondsToLimit > 0
 		})
 		if index < 0 {
 			continue
 		}
-		if f := remaining[index]; f.State == constants.ForecastNumeric {
+		f := remaining[index]
+		switch f.State {
+		case constants.ForecastNumeric:
 			texts[i] += " [" + quotaETA(*f.SecondsToLimit) + "]"
+		case constants.ForecastReached:
+			// The reached window already shows its reset next to the usage.
+		default:
+			texts[i] += " [" + quotaStateText(f.State) + "]"
 		}
 		remaining = slices.Delete(remaining, index, index+1)
 	}

@@ -614,10 +614,10 @@ isolated home when the saved token expires. See
 responses, with a stable reset and at least three points spanning twenty minutes.
 A cache replay adds no point. Changes in credentials, scope,
 reset or pace can prevent a number; a successful response does not prove a new
-provider measurement or predict the next burst. An at-limit window with a known
-future reset shows the countdown and local date, weekday, time and UTC offset.
-For recorded 100% windows, the usage line shows the reset date when no
-forecast row already shows the same window and reset. This includes `--local-only`.
+provider measurement or predict the next burst. Watch shows a window's forecast
+or why it is unavailable beside its usage. A recorded 100% window with a known
+future reset shows the countdown and local date, weekday, time and UTC offset,
+including in `--local-only` mode.
 In the default mode, watch can resume forecasts after restart once it receives
 a new provider response for the same account snapshot and reset period as its
 recent, continuous history.

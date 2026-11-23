@@ -1244,12 +1244,26 @@ func TestQuotaSnapshotForecastPeriodAndResetText(t *testing.T) {
 			{ID: constants.UsageWindowSevenDay, State: constants.ForecastReached, ResetsAt: now.Add(210 * time.Minute)},
 			{ID: "window_360", Minutes: 360, State: constants.ForecastReached, ResetsAt: now},
 		},
+	}, {
+		Tool: constants.ToolCodex, Account: "side", State: constants.QuotaSampled,
+		Usage: &usageJSON{Windows: []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, UsedPercent: 28, ResetsAt: now.Add(2 * time.Hour)},
+			{ID: constants.UsageWindowSevenDay, UsedPercent: 63, ResetsAt: now.Add(72 * time.Hour)},
+		}},
+		Forecasts: []usagelimit.Forecast{
+			{ID: constants.UsageWindowFiveHour, State: constants.ForecastInsufficientHistory, ResetsAt: now.Add(2 * time.Hour)},
+			{ID: constants.UsageWindowSevenDay, State: constants.ForecastFlat, ResetsAt: now.Add(72 * time.Hour)},
+		},
 	}}}
 	for _, tc := range []struct{ name, rows string }{
 		{"English", "    5h 42% (4h0m) [at this pace, about 1h10m until the limit] · 7d 100% (3h30m, 2026-06-12 Fri 00:30 +09:00)\n" +
-			"    6h: at the limit\n"},
+			"    6h: at the limit\n" +
+			"  codex/side: response received\n" +
+			"    5h 28% (2h0m) [not enough observations] · 7d 63% (3d0h) [usage is flat]\n"},
 		{"Japanese", "    5h 42% (4h0m) [このペースで上限まで約1h10m] · 7d 100% (3h30m, 2026-06-12 金 00:30 +09:00)\n" +
-			"    6h: 上限に達しています\n"},
+			"    6h: 上限に達しています\n" +
+			"  codex/side: 取得しました\n" +
+			"    5h 28% (2h0m) [予測に必要な記録がありません] · 7d 63% (3d0h) [使用率に変化がありません]\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.name == "Japanese" {
@@ -1310,6 +1324,11 @@ func TestQuotaSnapshotShowsRecordedCapDatesWithoutMatchingForecast(t *testing.T)
 		want      string
 	}{
 		{"cache replay", nil, usage},
+		{
+			"reached after reset changed",
+			[]usagelimit.Forecast{{ID: constants.UsageWindowSevenDay, Minutes: 10080, State: constants.ForecastResetContinuityUnknown, ResetsAt: long}},
+			strings.TrimSuffix(usage, "\n") + " [reset continuity unknown]\n",
+		},
 		{
 			"reached forecast for weekly",
 			[]usagelimit.Forecast{{ID: constants.UsageWindowSevenDay, Minutes: 10080, State: constants.ForecastReached, ResetsAt: long}},

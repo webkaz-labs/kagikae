@@ -369,6 +369,16 @@ moved focus from Apply to progress. The result kept that position in one
 run and kept the newly selected Overview button in the other. Both windows
 exited inactive and unfocused.
 
+A signed Japanese AppKit fixture on `1bf5815b` compared completed, pending
+and failed restart reports from a synthetic runner. The window-scoped MyGo
+automation selected restart, requested a new preview and applied that plan.
+Escape returned to the compact overview. Its status and result button
+description separated reported credential application from restart attention.
+The rendered overview showed the attention text for pending and failed
+restarts, and the result detail exposed the corresponding outcomes. The
+windows closed inactive and unfocused. Physical keyboard delivery, VoiceOver
+speech and actual client restart remain separate checks.
+
 #### Shared Codex refresh across a switch (2026-11-22)
 
 The `4c79ba3` CLI switched between fictional ChatGPT accounts with

@@ -1635,6 +1635,18 @@ block. It still included a marker from the fictional global `AGENTS.md` and an
 was absent. Check the nested input when evaluating this boundary. The invocation
 returned the fixture label using the loopback provider's dummy key.
 
+A further loopback check on Codex 0.171.0 denied reads of both global
+instruction files in the disposable Codex home and disabled the code-mode
+and executor feature overrides. One request returned the fictional label
+without the instruction-file marker or working directory. It still carried
+an `additional_tools` item with the `functions` namespace and four tools.
+The [release catalog](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/models-manager/models.json#L1045-L1061)
+sets Luna's tool mode to `code_mode_only`. The
+[mode selection](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/core/src/tools/mod.rs#L69-L90)
+consults feature flags only when the model leaves the mode unset. This
+verifies elimination of the test instruction-file content under the read
+restriction. It leaves the Luna tool-definition boundary unsatisfied.
+
 With a fabricated Codex-managed login, an HTTP 200 response yielded a label
 from one request. An HTTP 401 yielded no label after two requests despite
 zero transport retries. The fixture auth file was unchanged. The tests cover

@@ -138,7 +138,7 @@ func readUsageExact(f *os.File) (usagelimit.Reading, bool) {
 	if err != nil || !os.SameFile(before, info) || before.Size() != info.Size() || !before.ModTime().Equal(info.ModTime()) {
 		return usagelimit.Reading{}, false
 	}
-	return usagelimit.Reading{Path: path, ModTime: before.ModTime(), Windows: windows}, true
+	return usagelimit.Reading{Path: path, ModTime: before.ModTime(), LocalFile: before, Windows: windows}, true
 }
 
 func parseUsageExact(data []byte) ([]usagelimit.Window, bool) {

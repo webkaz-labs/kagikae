@@ -94,6 +94,91 @@ func TestClaudeIsolatedStatuslineReplayStaysDisplayOnly(t *testing.T) {
 	}
 }
 
+func TestSeparateClaudeQuotaKeepsAliasesUnassigned(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		dirAlias    bool
+		link        func(string, string) error
+		activated   bool
+		otherOwner  bool
+		wantAccount bool
+	}{
+		{name: "directory symlink to shared home", dirAlias: true, link: os.Symlink},
+		{name: "file symlink to shared record", link: os.Symlink},
+		{name: "hard link to shared record", link: os.Link},
+		{name: "activated isolated home links to default shared record", activated: true, link: os.Symlink},
+		{name: "conflicting account-owned homes", link: os.Link, otherOwner: true},
+		{name: "independent records with identical bytes", wantAccount: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
+			chdirTemp(t)
+			env := map[string]string{}
+			app := testApp(t, env)
+			const tool, leaf = constants.ToolClaude, "usage-exact.json"
+			quotaTestAccount(t, app, tool, "side", "-side")
+			shared := filepath.Join(app.Env.Home, ".claude")
+			source := shared
+			if tc.otherOwner {
+				quotaTestAccount(t, app, tool, "main", "")
+				source = app.Paths.GlobalIsolatedHomeDir(tool, "main")
+			}
+			owned := app.Paths.GlobalIsolatedHomeDir(tool, "side")
+			if tc.activated {
+				env["CLAUDE_CONFIG_DIR"] = owned
+			}
+			now := app.Now()
+			record := fmt.Sprintf(`{"fiveHour":{"usedPercent":42,"resetsAt":%d}}`, now.Add(time.Hour).Unix())
+			sourceRecord := filepath.Join(source, leaf)
+			writeFile(t, sourceRecord, record)
+			if err := os.Chtimes(sourceRecord, now, now); err != nil {
+				t.Fatal(err)
+			}
+			destination := filepath.Join(owned, leaf)
+			if tc.link != nil {
+				if tc.dirAlias {
+					sourceRecord, destination = source, owned
+				}
+				if err := os.MkdirAll(filepath.Dir(destination), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := tc.link(sourceRecord, destination); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				writeFile(t, destination, record)
+				if err := os.Chtimes(destination, now, now); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := app.localQuotaSnapshot(t.Context(), &sharedUsageOwners{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tick, samples, err := newQuotaCollector(app).tickWithUsage(t.Context(), true, nil)
+			if err != nil || len(samples) != 0 {
+				t.Fatalf("local file produced a scheduled sample: %d, %v", len(samples), err)
+			}
+			for _, report := range []quotaSnapshot{got, tick} {
+				if report.SharedClaudeUsage == nil || len(report.SharedClaudeUsage.Windows) != 1 || report.SharedClaudeUsage.Windows[0].UsedPercent != 42 {
+					t.Fatalf("shared or ambiguous record was not shown separately: %+v", report.SharedClaudeUsage)
+				}
+				for _, row := range report.Accounts {
+					if (row.Usage != nil) != tc.wantAccount || len(row.Forecasts) != 0 {
+						t.Fatalf("wrong account attribution or forecast for %s: usage=%v forecasts=%+v", row.Account, row.Usage != nil, row.Forecasts)
+					}
+				}
+			}
+			cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+			for _, entry := range cache.Entries {
+				if !tc.wantAccount && entry.Tool == tool && entry.Origin == constants.UsageOriginLocal {
+					t.Fatal("saved cache attributed a shared or ambiguous statusline record")
+				}
+			}
+		})
+	}
+}
+
 func TestSharedClaudeQuotaKeepsProviderForecast(t *testing.T) {
 	t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
 	chdirTemp(t)

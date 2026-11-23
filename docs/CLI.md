@@ -2897,9 +2897,13 @@ has been captured. The reading appears only while the selected record has a
 window that has yet to reset.
 
 In this mode, account rows use current account-owned local stores and saved
-provider readings. The account projection omits legacy local Claude cache
-entries, whose stored timestamps cannot establish ownership. Listing does
-not request Claude quota in this mode. Scheduled provider watch requests
+provider readings. When the projection opens the same file through a shared
+home or through homes for different accounts, it treats the record as shared.
+This includes hard links and symbolic aliases. The underlying shared Claude
+home also participates when a managed config directory is active. The account
+projection omits legacy local Claude cache entries, whose stored timestamps
+cannot establish ownership. Listing does not request Claude quota in this mode.
+Scheduled provider watch requests
 keep their existing behavior. Shared readings do not feed account
 forecasts or quota history. The CLI's default output is unchanged.
 

@@ -478,17 +478,11 @@ func (app *App) resolveLocalUsage(ctx context.Context, captured []account.Accoun
 		if !ok {
 			continue
 		}
+		if tool == constants.ToolClaude && display.claudeMode == claudeUsageSeparate {
+			projectSeparateClaudeUsage(reader, candidates, display, saved)
+			continue
+		}
 		for _, home := range candidates {
-			if display.claudeMode == claudeUsageSeparate && tool == constants.ToolClaude && !home.pathOwned {
-				if reading, ok := reader.LocalUsage(home.path); ok && !reading.ModTime.After(display.separateSharedClaudeAt) {
-					previous := display.sharedClaude
-					if previous.Path == "" || reading.ModTime.After(previous.ModTime) ||
-						(reading.ModTime.Equal(previous.ModTime) && reading.Path < previous.Path) {
-						display.sharedClaude = reading
-					}
-				}
-				continue
-			}
 			sharedHome := sharedUsageHome{tool, home.path}
 			previous := display.previousOwner(sharedHome, home.pathOwned)
 			var receipt quotaHandoffReceipt
@@ -755,6 +749,9 @@ func (app *App) usageHomes(captured []account.Account, st *state.State, includeS
 			}
 		}
 		add(tool, usageHome{path: live, account: owner, pathOwned: pathOwned})
+		if tool == constants.ToolClaude && includeSharedClaude {
+			add(tool, usageHome{path: app.realToolHome(tool)})
+		}
 		for _, acc := range tools[tool] {
 			add(tool, usageHome{
 				path:      app.Paths.GlobalIsolatedHomeDir(tool, acc.Name),

@@ -51,11 +51,13 @@ func (r *LocalRecord) Same(other *LocalRecord) bool {
 
 // Reading is what a local file or a response body yielded. Path and ModTime
 // identify the file a later listing must not reassign to a different account
-// while the file is unchanged. Both are empty for a remote reading.
+// while the file is unchanged. Both are empty for a remote reading. LocalFile
+// identifies the opened file for alias detection when supplied by the reader.
 type Reading struct {
 	Path       string
 	ModTime    time.Time
 	RecordedAt time.Time
+	LocalFile  os.FileInfo  `json:"-"`
 	Record     *LocalRecord `json:"-"`
 	Windows    []Window
 }

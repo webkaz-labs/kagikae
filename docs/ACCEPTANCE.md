@@ -663,6 +663,29 @@ On 2026-11-23, `kae pin --dry-run --json <tool> <account>` on
 The report matched the prior and requested selections and included a review
 digest. The binding inventory matched before and after the preview.
 
+### Native read-only reviews with real account data (2026-11-23)
+
+The installed CLI reported build revision `10ef8c89` with
+`vcs.modified=true`. Its SHA-256 was
+`6537000944660ea4de9415480fc1ad2438f83d1f1979461f541aa30969b7c958`.
+It returned successful shared dry-run plans for one registered
+Codex target and one registered Claude target. For one existing directory
+binding, the Pin dry run returned the expected directory and mode, preserved
+the other tool bindings and included a review digest. Inventory reads before
+and after those previews agreed on the active selections and directory bindings.
+
+A signed Japanese AppKit fixture on `133a92a2` used the installed CLI and the
+real cached account and binding inventory. Its runner admitted read-only
+inventory commands and forwarded only dry runs for switch and Pin. In-process
+view controls opened the Codex shared switch review with restart disabled by
+default. Selecting restart invalidated that plan and the second preview
+reflected the new policy. The Pin preview matched the selected directory,
+included the review digest and offered a separate Apply action. The runner
+received exactly three dry runs. Neither Apply action was invoked. The app
+was inactive and the window unfocused at opening and closing. This covers
+live preview data and the review controls. Real Apply, managed restart,
+physical keyboard interaction and VoiceOver speech remain outside this trial.
+
 ### Project Pin Apply with synthetic bindings (2026-11-21)
 
 The `e5770f0` Project view was exercised in English and Japanese AppKit

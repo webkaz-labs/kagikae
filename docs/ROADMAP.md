@@ -158,6 +158,9 @@ Project view uses the [guarded result](CLI.md#kae-pin---json---expect-plan-diges
 Complete physical keyboard, VoiceOver and menu-bar acceptance for that flow.
 The [signed Pin fixture](ACCEPTANCE.md#project-pin-preview-with-synthetic-bindings-2026-11-21)
 establishes external macOS roles and labels while the window is inactive.
+The [live preview trial](ACCEPTANCE.md#native-read-only-reviews-with-real-account-data-2026-11-23)
+verifies the installed CLI's read-only plans and the native Codex restart
+choice and Pin review against real account data.
 
 Usage history feeds the CLI forecast after a new response verifies a recent,
 same-generation and same-reset history chain; agent activity remains a separate

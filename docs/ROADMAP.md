@@ -796,11 +796,14 @@ A fabricated Enterprise configuration added its managed instructions to the
 inference even with a fixed instruction file. A startup config print detected
 that requirement without sending a prompt. In 0.171.0, the app-server's
 requirements read and thread start also load policy separately. A prior read
-cannot attest the later load. Before adopting real input, verify effective
-requirements for the inference itself and the generated metadata in the signed-in
-configuration. The launcher remains limited to fictional operations.
+cannot attest the later load. Codex's `PreModelRequest` hook receives attempt
+metadata and cannot inspect or block the outgoing request. Before adopting real
+input, verify effective requirements for the inference itself and the generated
+metadata in the signed-in configuration. The launcher remains limited to
+fictional operations.
 [Configuration loading](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server/src/config_manager.rs#L632-L711)
 · [Thread start](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server/src/request_processors/thread_processor.rs#L1421-L1426)
+· [Model-request hooks](https://learn.chatgpt.com/docs/hooks#premodelrequest-and-postmodelrequest)
 
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command with a timeout and checks PID liveness and process start

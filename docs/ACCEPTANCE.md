@@ -2472,6 +2472,15 @@ The derived default project component contained an owned regular file for the
 exact UUID. Its metadata alone does not establish the transcript's embedded
 identity or a recorded child relationship.
 
+The signed Japanese AppKit pilot then opened that parent through the saved
+activity action. It displayed supported operation records from the recent
+window. The parent exceeded the approved delegation-proof size limit, so the
+view displayed the unverified-link status and did not offer a child action.
+The accessibility check found neither the raw session UUID nor the full
+working directory. The window opened and closed inactive and unfocused,
+and the process exited normally. This verifies live parent activity and the
+limit state for this source. Live child activity remains unverified.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without

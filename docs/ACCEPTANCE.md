@@ -710,6 +710,14 @@ verified the guarded Apply arguments and closed the window while it was still
 inactive and non-key. Physical key delivery and VoiceOver navigation and
 speech remain open.
 
+On 2026-11-23, the signed Japanese AppKit fixture applied a guarded rebind
+using the real CLI and synthetic accounts. An explicit reread confirmed the
+applied account and mode for the selected project. A separate run changed
+that fixture binding through the CLI before reread and displayed the mismatch.
+The reread button exposed each result in its accessibility description. The
+sibling project tree and its binding survived both runs unchanged, and the
+windows closed inactive.
+
 ### Native executable size and resident memory (2026-11-18)
 
 An isolated same-source build comparison used `9beb3d4`, Go 1.27.4 and MyGo

@@ -226,6 +226,63 @@ func TestProjectPinAnnouncesCompletionWithoutARunningFrame(t *testing.T) {
 	}
 }
 
+func TestProjectPinAppliedReread(t *testing.T) {
+	const exact = `{"directory":"/fixture/main-app","mode":"isolated","profile":"main","accounts":{"claude":"side","codex":"main"}}`
+	for _, tc := range []struct {
+		name, row, want string
+		partial         bool
+	}{
+		{"matches", exact, "pinRereadMatches", false},
+		{"partial exact", exact, "pinRereadMatches", true},
+		{"account differs", strings.Replace(exact, `"claude":"side"`, `"claude":"main"`, 1), "pinRereadDiffers", false},
+		{"tool missing", strings.Replace(exact, `"claude":"side",`, "", 1), "pinRereadDiffers", false},
+		{"mode differs", strings.Replace(exact, "isolated", "shared", 1), "pinRereadDiffers", false},
+		{"other directory", strings.Replace(exact, "main-app", "side-project", 1), "pinRereadDiffers", false},
+		{"absent", "", "pinRereadDiffers", false},
+		{"partial absent", "", "pinApplied", true},
+		{"ambiguous project", exact + "," + exact, "pinApplied", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, updates := setupPinPreviewApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				if slices.Equal(request.Args, []string{"ls", "pin", "--json"}) {
+					return runner.ReadResult{Warning: tc.partial, Stdout: []byte(`{"schema_version":1,"bound_directories":[` + tc.row + `]}`)}, nil
+				}
+				return runner.ReadResult{}, runner.ErrRead
+			})
+			a.pinResults = map[string]*projectPinOperation{a.Project: {
+				target:  pinPreviewTarget{directory: a.Project, tool: "claude", account: "side", mode: "isolated"},
+				outcome: pinApplyOutcome{State: pinApplied},
+			}}
+			view := ui.NewTester(a.ManagementView, 560, 850)
+			view.UseScreenReader()
+			if err := view.Click(a.text("pinReadBinding")); err != nil {
+				t.Fatal(err)
+			}
+			receiveUpdate(t, updates)()
+			view.Frame()
+			if !view.HasText(a.text(tc.want)) {
+				t.Fatalf("missing %s", tc.want)
+			}
+			if tc.want == "pinApplied" {
+				if a.currentProjectPinOperation() == nil {
+					t.Fatal("incomplete read consumed the receipt")
+				}
+				return
+			}
+			read, ok := view.AccessByRole(ui.RoleButton, a.text("readManagement"))
+			if !ok || !slices.Equal(read.DescribedBy, []string{a.text(tc.want)}) ||
+				!slices.Contains(view.Announcements(), a.text(tc.want)) {
+				t.Fatalf("missing readback on button or live region: %+v", read)
+			}
+			a.setProject("/fixture/side-project")
+			view.Frame()
+			if view.HasText(a.text(tc.want)) {
+				t.Fatal("comparison remained on a different project")
+			}
+		})
+	}
+}
+
 func TestProjectPinUnknownResultRequiresFreshInventory(t *testing.T) {
 	writes := 0
 	partial := true

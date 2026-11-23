@@ -27,6 +27,7 @@ type accountResult struct {
 type (
 	managementScope  struct{ Account, Tool, Project string }
 	managementResult struct {
+		pinReadback                      string
 		Scope                            managementScope
 		ObservedAt                       time.Time
 		InventoryDir                     string

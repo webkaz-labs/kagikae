@@ -469,6 +469,7 @@ func (a *App) readManagement() {
 	a.CloseManagement()
 	a.managementCLI = true
 	scope := a.managementScope()
+	projectRead := a.managementSection == managementProject
 	ctx, cancel := context.WithCancel(context.Background())
 	a.managementCancel = cancel
 	a.managementLoading = true
@@ -481,10 +482,8 @@ func (a *App) readManagement() {
 				return
 			}
 			result.ObservedAt = a.Now()
+			a.recordPinReadback(&result, projectRead)
 			a.management = &result
-			if result.PinsState == "available" || (result.PinsState == "partial" && result.exactBinding(scope.Project) != nil) {
-				delete(a.pinResults, scope.Project)
-			}
 			a.managementLoading = false
 			cancel()
 		})

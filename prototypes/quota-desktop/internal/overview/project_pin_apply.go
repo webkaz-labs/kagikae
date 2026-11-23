@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"maps"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -22,6 +23,29 @@ func (a *App) currentProjectPinOperation() *projectPinOperation {
 		return a.pinOperation
 	}
 	return a.pinResults[a.Project]
+}
+
+func (a *App) recordPinReadback(result *managementResult, projectRead bool) {
+	directory := result.Scope.Project
+	operation := a.pinResults[directory]
+	if operation == nil {
+		return
+	}
+	current := result.exactBinding(directory)
+	if result.PinsState != "available" && (result.PinsState != "partial" || current == nil) {
+		return
+	}
+	if operation.outcome.State == pinApplied {
+		if !projectRead || (current == nil && slices.ContainsFunc(result.Pins, func(row binding) bool { return row.Directory == directory })) {
+			return
+		}
+		target := operation.target
+		result.pinReadback = "pinRereadDiffers"
+		if current != nil && current.Mode == target.mode && current.Accounts[target.tool] == target.account {
+			result.pinReadback = "pinRereadMatches"
+		}
+	}
+	delete(a.pinResults, directory)
 }
 
 func (a *App) canApplyProjectPin() bool {
@@ -93,6 +117,16 @@ func (a *App) projectPinOutcomeView(c *ui.Context, read ui.Element) {
 	status := ui.Column(c.Key("pin-outcome:" + a.Project)).Role(ui.RoleStatus)
 	operation := a.currentProjectPinOperation()
 	if operation == nil {
+		if result := a.management; result != nil && result.Scope == a.managementScope() && result.pinReadback != "" {
+			status.FillWidth().Children(func() {
+				text := ui.Text(c, a.text(result.pinReadback)).FillWidth()
+				if result.pinReadback == "pinRereadDiffers" {
+					text.TextColor(c.Theme().Warning)
+				}
+				read.DescribedBy(text)
+			})
+			return
+		}
 		// Keep the live region mounted if Apply finishes between frames.
 		status.Absolute().Width(0).Height(0)
 		return

@@ -157,7 +157,13 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 				a.sessionObservationView(c, row)
 				if openActivity != nil {
 					actionButton(c.Key(sessionActivityOpenKey), "activity", a.text("sessionActivityOpen"), true).
-						FocusBind(&a.managementFocusTarget, sessionActivityOpenKey).OnClick(openActivity)
+						FocusBind(&a.managementFocusTarget, sessionActivityOpenKey).
+						HandleInput(ignoreRepeatedActivation).
+						OnShortcut(0, ui.KeyEscape, func() {
+							if !c.ShortcutRepeated() {
+								a.returnFromSessionDetail()
+							}
+						}).OnClick(openActivity)
 				} else {
 					ui.Text(c, a.text("sessionActivityUnavailable")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 				}

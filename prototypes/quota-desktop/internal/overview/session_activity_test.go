@@ -86,9 +86,11 @@ func TestManagedFailureOpensOnlyCurrentCallerRecords(t *testing.T) {
 	if opens != 1 || !view.Focused(back) || view.HasText(a.text("sessionFailed:managed_server")) {
 		t.Fatal("the current records route did not open with Back focused", view.Texts())
 	}
-	view.Key(0, ui.KeyEscape)
+	view.KeyDown(ui.KeyEnter)
+	view.KeyRepeat(0, ui.KeyEnter)
+	view.KeyUp(ui.KeyEnter)
 	if closes != 1 || a.sessionActivity != nil || !view.Focused(label) || !view.HasText(a.text("sessionFailed:managed_server")) {
-		t.Fatal("Back did not dispose of the reader and restore the original action", view.Texts())
+		t.Fatal("holding Back did not close once and restore the original action", view.Texts())
 	}
 	if err := view.Click(label); err != nil {
 		t.Fatal(err)
@@ -166,8 +168,17 @@ func TestManagedDetailOpensActivityOnlyForTheBoundThread(t *testing.T) {
 		t.Fatal("the list shortcut accepted a replaced observation")
 	}
 	view.Frame()
-	if err := view.Click(listAction); err != nil {
-		t.Fatal(err, view.Texts())
+	for i := 0; i < 20 && !view.Focused(listAction); i++ {
+		view.Key(0, ui.KeyTab)
+	}
+	if !view.Focused(listAction) {
+		t.Fatal("the list activity shortcut was not keyboard reachable")
+	}
+	view.KeyDown(ui.KeyEnter)
+	view.KeyRepeat(0, ui.KeyEnter)
+	view.KeyUp(ui.KeyEnter)
+	if a.sessionActivity == nil || !view.Focused("Back to session") {
+		t.Fatal("holding Enter while opening activity activated Back")
 	}
 	receiveUpdate(t, updates)()
 	view.Frame()
@@ -177,13 +188,19 @@ func TestManagedDetailOpensActivityOnlyForTheBoundThread(t *testing.T) {
 		view.HasText("Theme not obtained") {
 		t.Fatal("the matching detail did not show the caller's activity")
 	}
-	view.Key(0, ui.KeyEscape)
+	view.KeyDown(ui.KeySpace)
 	if closes != 1 || a.sessionActivity != nil || !view.Focused(label) {
 		t.Fatal("Back did not dispose the caller activity and restore its opener")
 	}
+	view.KeyRepeat(0, ui.KeySpace)
+	view.KeyUp(ui.KeySpace)
+	if opens != 1 || a.sessionActivity != nil || !view.Focused(label) {
+		t.Fatal("holding Space on Back reopened the activity")
+	}
+	view.Frame()
 	view.Key(0, ui.KeyEscape)
 	if a.sessionDetail != (sessionIdentity{}) || !view.Focused("side-project / main") {
-		t.Fatal("Back did not return to the matching list row")
+		t.Fatalf("Back did not return to the matching list row: detail=%v target=%q view=%v", a.sessionDetail, a.managementFocusTarget, view.Texts())
 	}
 	if err := view.Click("side-project / main"); err != nil {
 		t.Fatal(err, view.Texts())

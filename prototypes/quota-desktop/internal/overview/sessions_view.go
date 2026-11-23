@@ -180,7 +180,7 @@ func (a *App) sessionsView(c *ui.Context) {
 		if a.canOpenCallerActivityAfterManagedFailure() {
 			generation, activityGeneration := a.sessionGeneration, a.sessionActivityGeneration
 			actionButton(c.Key(callerActivityListKey), "activity", a.text("activityAction"), true).
-				FocusBind(&a.managementFocusTarget, callerActivityListKey).OnClick(func() {
+				FocusBind(&a.managementFocusTarget, callerActivityListKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
 				a.openCallerActivityAfterManagedFailure(generation, activityGeneration)
 			})
 		}

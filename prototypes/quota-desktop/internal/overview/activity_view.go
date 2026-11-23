@@ -72,7 +72,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 						if a.backToList {
 							label = a.text("Back to sessions", "セッション一覧に戻る")
 						}
-						actionButton(c.Key("activity-session"), "back", label, true).FocusBind(&a.focusTarget, "activity-session").OnClick(a.returnToSession)
+						actionButton(c.Key("activity-session"), "back", label, true).
+							FocusBind(&a.focusTarget, "activity-session").
+							HandleInput(ignoreRepeatedActivation).OnClick(a.returnToSession)
 					}
 				} else if a.current != nil && a.selected != nil {
 					label := a.text("Back", "戻る")

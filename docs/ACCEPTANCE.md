@@ -2312,6 +2312,9 @@ An inactive follow-up drove the managed list shortcut through the view tester.
 Escape returned from the activity to its detail action and then to the matching
 list row. The signed window closed and the test exited normally. A separate
 read of the installed CLI still reported the real managed source unavailable.
+On `78179e1a` with the keyboard fix, the same signed fixture used test key
+events for held Enter and Space. Each navigated only once. A fresh Escape
+returned to the originating row. The inactive window closed normally.
 
 ### Claude session-list source preflight (2026-11-18)
 

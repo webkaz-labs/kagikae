@@ -341,26 +341,35 @@ func TestQuickSwitchReadbackSeparatesApplyFromRecordedSelection(t *testing.T) {
 	}
 }
 
-func TestQuickSwitchReadbackUsesCurrentWatchSelection(t *testing.T) {
+func TestQuickSwitchReadbackWaitsForItsOwnInventoryDuringCollection(t *testing.T) {
 	a := New(false)
 	a.switchResult = &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side"}, Confirmed: true, Applied: true}
-	a.switchUsageAfter = time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
-	a.quickSwitchReadAfter = a.switchUsageAfter.Add(time.Minute)
-	a.watchRefreshPending = true
-	a.loading = true
-	a.quickSwitchReadStatus = "quickSwitchReading"
-	active := true
-	snapshot := quotaSnapshot{SelectionState: "known", Isolated: &[]isolatedSelection{}, Accounts: []quotaAccount{{Tool: "codex", Name: "side", Active: &active}}}
-	snapshot.ObservedAt = a.quickSwitchReadAfter.Add(-time.Second)
-	a.applyQuota(snapshot)
-	if a.quickSwitchReadStatus != "quickSwitchReading" || !a.watchRefreshPending || !a.loading {
-		t.Fatal("a prior watch observation satisfied or canceled the explicit readback")
+	a.showQuickSwitchOperation()
+	a.Collector = &Collector{}
+	a.collectionEnabled = true
+	a.collectionState = "collecting"
+	updates := make(chan func(), 1)
+	a.Publish = func(fn func()) { updates <- fn }
+	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if !slices.Equal(req.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+			t.Error("unexpected CLI route", req.Args)
+		}
+		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"side","active":true}],"global_isolated":[]}`)}, nil
+	})
+	view := ui.NewTester(a.View, 450, 600)
+	if err := view.Click(a.text("quickSwitchCheckLocalSelection")); err != nil {
+		t.Fatal(err)
 	}
-	snapshot.ObservedAt = a.quickSwitchReadAfter.Add(time.Second)
-	snapshot.Accounts[0].Name = "main"
+	active := true
+	snapshot := quotaSnapshot{ObservedAt: time.Now().Add(time.Minute), SelectionState: "known", Isolated: &[]isolatedSelection{}, Accounts: []quotaAccount{{Tool: "codex", Name: "main", Active: &active}}}
 	a.applyQuota(snapshot)
-	if a.quickSwitchReadStatus != "quickSwitchSelectionDiffers" || a.quickSwitchObservedSelection.Account != "main" || a.watchRefreshPending || a.loading {
-		t.Fatal("the fresh observation did not complete the pending readback", a.quickSwitchReadStatus)
+	if a.quickSwitchReadStatus != "quickSwitchReading" {
+		t.Fatal("scheduled watch update affected the explicit readback")
+	}
+	receiveUpdate(t, updates)()
+	if a.quickSwitchReadStatus != "quickSwitchSelectionMatches" || a.quickSwitchObservedSelection.Account != "side" ||
+		a.quickSwitchReadCancel != nil || !a.Accounts[0].Active || a.Accounts[0].Name != "main" {
+		t.Fatal("explicit readback borrowed or replaced the watch selection", a.quickSwitchReadStatus)
 	}
 }
 

@@ -163,10 +163,6 @@ func (a *App) replacingOverview() bool {
 }
 
 func (a *App) failWatchRefresh() {
-	quick := a.quickSwitchReadStatus == "quickSwitchReading"
 	a.cancelOverviewRead()
-	if quick {
-		a.quickSwitchReadStatus = "quickSwitchReadFailure"
-	}
 	a.failed = true
 }

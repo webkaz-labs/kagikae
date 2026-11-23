@@ -159,22 +159,12 @@ func (a *App) quickSwitchReadState(c *ui.Context) {
 	label := "quickSwitchReadState"
 	if result := a.switchResult; a.quickSwitchTarget == nil && result != nil && result.Confirmed && result.Applied && result.Target.Mode == switchShared {
 		label = "quickSwitchCheckSelection"
-		if a.localQuotaOnly() && a.watchOwnsRefresh() {
+		if a.Collector != nil && (a.collectionActive() || a.localQuotaOnly() && a.watchOwnsRefresh()) {
 			label = "quickSwitchCheckLocalSelection"
 		}
 	}
-	actionButton(c.Key("quick-switch-read"), "refresh", a.text(label), true).Disabled(a.loading || a.mutationRunning() || a.collectionBusy).OnClick(func() {
-		started := a.Now().Round(0)
-		a.refreshOverview(true, true)
-		if a.quickSwitchTarget == nil && a.switchResult != nil {
-			if a.loading {
-				a.quickSwitchReadAfter = started
-				a.quickSwitchReadStatus = "quickSwitchReading"
-			} else if a.failed {
-				a.quickSwitchReadStatus = "quickSwitchReadFailure"
-			}
-		}
-	})
+	actionButton(c.Key("quick-switch-read"), "refresh", a.text(label), true).
+		Disabled(a.loading || a.quickSwitchReadCancel != nil || a.mutationRunning() || a.collectionBusy).OnClick(a.readQuickSwitchResult)
 	if a.quickSwitchReadStatus != "" {
 		status := a.text(a.quickSwitchReadStatus)
 		if a.quickSwitchReadStatus == "quickSwitchSelectionMatches" || a.quickSwitchReadStatus == "quickSwitchSelectionDiffers" {

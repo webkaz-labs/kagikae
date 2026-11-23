@@ -498,9 +498,10 @@ selections and running sessions stay in place. The isolated plan exposes the
 home and fragment in its details. Its
 successful execution report establishes the reported setup. Watch snapshots and
 direct account listings with the opt-in selection field confirm the recorded
-global mode and isolated account. The explicit result read uses the active
-refreshable watch or `kae ls account --cached-only --json`, preserving the
-collection preference. An older CLI without the selection field keeps the
+global mode and isolated account. The explicit result check uses
+`kae ls account --cached-only --json`, preserving the collection preference.
+While collection is enabled, the explicit check reports selection separately
+and the watch continues to own the overview. An older CLI without the selection field keeps the
 mode unknown. Its shared selection uses a neutral label.
 
 The row's switch action uses a quiet circular opposed-arrow mark, visible without
@@ -625,7 +626,7 @@ selection and mode. In the compact result, an explicit read compares an
 unambiguous recorded account and mode with the operation's target. Report a
 match, a different recorded selection with its account and mode, or an
 unverified selection. Keep this feedback separate from the CLI's Apply and
-resident reports. Earlier watch observations do not complete the explicit read.
+resident reports. Scheduled watch snapshots do not complete the explicit read.
 A default watch snapshot and account listing can
 provide the CLI's saved-credential classification when available. In-memory tests
 and renders use fixtures. Real-account switching and restarts have separate

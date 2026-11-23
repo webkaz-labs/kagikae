@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"context"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -31,7 +32,7 @@ func (a *App) startQuickSwitch(key string) {
 }
 
 func (a *App) backFromQuickSwitch() {
-	a.quickSwitchReadStatus = ""
+	a.cancelQuickSwitchRead()
 	if !a.switchApplying {
 		a.invalidateSwitchPreview()
 	}
@@ -54,6 +55,54 @@ func (a *App) backFromQuickSwitch() {
 	if a.accountSearchOpen {
 		a.focusTarget = "account-query"
 	}
+}
+
+func (a *App) cancelQuickSwitchRead() {
+	if a.quickSwitchReadCancel != nil {
+		a.quickSwitchReadCancel()
+		a.quickSwitchReadCancel = nil
+	}
+	a.quickSwitchReadStatus = ""
+	a.quickSwitchObservedSelection = switchTarget{}
+}
+
+func (a *App) readQuickSwitchResult() {
+	if a.closed || a.loading || a.quickSwitchReadCancel != nil || a.collectionBusy || a.mutationRunning() {
+		return
+	}
+	if a.quickSwitchTarget != nil || a.switchResult == nil {
+		a.refreshOverview(true, true)
+		return
+	}
+	if a.Reader == nil || !a.collectionActive() || a.Collector == nil {
+		a.refreshOverview(true, true)
+		if a.loading {
+			a.quickSwitchReadStatus = "quickSwitchReading"
+		} else if a.failed {
+			a.quickSwitchReadStatus = "quickSwitchReadFailure"
+		}
+		return
+	}
+	if a.Publish == nil {
+		return
+	}
+	// Watch snapshots cannot be matched to a specific refresh request. Read the
+	// result separately so scheduled quota updates keep their own lifecycle.
+	ctx, cancel := context.WithCancel(context.Background())
+	a.quickSwitchReadCancel = cancel
+	a.quickSwitchReadStatus = "quickSwitchReading"
+	reader, publish := a.Reader, a.Publish
+	go func() {
+		result, err := reader.cachedAccounts(ctx)
+		publish(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			cancel()
+			a.quickSwitchReadCancel = nil
+			a.completeQuickSwitchRead(result.accounts, result.partial, err)
+		})
+	}()
 }
 
 func (a *App) showQuickSwitchOperation() {

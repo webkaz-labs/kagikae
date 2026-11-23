@@ -67,7 +67,7 @@ type App struct {
 	quickSwitchReviewStale           bool
 	quickSwitchReadStatus            string
 	quickSwitchObservedSelection     switchTarget
-	quickSwitchReadAfter             time.Time
+	quickSwitchReadCancel            context.CancelFunc
 	managementPlanDetails            bool
 	quickSwitchScroll                ui.ScrollState
 	accountPartial                   bool
@@ -224,12 +224,12 @@ func (a *App) QuotaHandoff() *runner.QuotaHandoff { return &a.quotaHandoff }
 
 func (a *App) CloseOverview() {
 	a.HideOverview()
-	a.quickSwitchReadStatus = ""
+	a.cancelQuickSwitchRead()
 	a.cancelOverviewRead()
 }
 
 func (a *App) cancelOverviewRead() {
-	if a.quickSwitchReadStatus == "quickSwitchReading" {
+	if a.quickSwitchReadStatus == "quickSwitchReading" && a.quickSwitchReadCancel == nil {
 		a.quickSwitchReadStatus = ""
 	}
 	if a.cancel != nil {
@@ -307,7 +307,9 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
-	a.quickSwitchReadStatus = ""
+	if a.quickSwitchReadCancel == nil {
+		a.quickSwitchReadStatus = ""
+	}
 	a.loading = true
 	a.failed = false
 	reader, publish, clock := a.Reader, a.Publish, a.Now
@@ -337,7 +339,9 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 			a.loading = false
 			a.overviewPending = false
 			a.failed = err != nil
-			a.completeQuickSwitchRead(rows, partial, err)
+			if a.quickSwitchReadCancel == nil {
+				a.completeQuickSwitchRead(rows, partial, err)
+			}
 			if err == nil {
 				restoreProjectFocus := live && a.projectPinApplyFocused()
 				a.CloseManagement()

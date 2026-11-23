@@ -304,7 +304,9 @@ diagnostics are replaced with fixed errors. A stopped or unavailable collector
 marks retained watch readings stale rather than claiming ongoing collection.
 
 In the default mode each usage-window header can show a conditional CLI estimate badge,
-for example `Limit ~1h` / `上限目安 ~1h`, beside its duration. Details explain the same-pace condition
+for example `Limit ~1h` / `上限目安 ~1h`, beside its duration. In a two-column
+layout, a card with an estimate shows the current percentage beside its meter.
+Details explain the same-pace condition
 and unavailable states. When a watched window is below its limit and has no
 numeric estimate, hover over its duration to see the reason. The desktop ages
 the CLI's ETA from each account's
@@ -699,6 +701,7 @@ CLIの通常のキャッシュ更新や通信が発生しえます。取得失�
 情報がない場合は残量不明です。画像出力とテストは架空データのみを使います。
 
 通常モードでは、期間名の横に「上限目安 ~1h」を色付きのラベルで表示できます。
+枠を横に並べる場合は、予測がある枠のバーの横に現在の使用率を表示します。
 同じペースが続く場合の目安で、リセットまでの時間とは区別します。
 自動計測の結果で使用率が100%未満の枠に数値の目安が出ないときは、期間名にポインタを置くと理由を読めます。
 CLIの予測を各アカウントの応答受信時刻から経過した時間で補正し、ほかのアカウントの取得中に

@@ -207,13 +207,15 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 	}
 	ui.Grid(c).FillWidth().Columns(columns).AlignItems(ui.Start).Gap(t.Space(1)).Children(func() {
 		for _, w := range windows {
+			estimate := a.numericForecast(row, w, now)
+			percentByMeter := estimate != "" && columns > 1
 			ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(1)).Padding(t.Space(.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.Text).Children(func() {
 				header := ui.Row(c).FillWidth().Gap(t.Space(1))
 				if w.Used >= 100 {
 					header.Gap(t.Space(.5))
 				}
 				header.Children(func() {
-					if estimate := a.numericForecast(row, w, now); estimate != "" {
+					if estimate != "" {
 						ui.Text(c, windowName(w)).FontSize(t.Rem(.68)).TextColor(t.TextMuted)
 						background := t.Accent.Alpha(.12)
 						if c.Preferences().HighContrast {
@@ -241,13 +243,21 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 					if old && w.Used < 100 {
 						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).Shrink(0).TextColor(t.TextMuted).Description(a.text("stale"))
 					}
-					used := usagePercent(w.Used)
-					if old && w.Used >= 100 {
-						used = a.text("previous") + used
+					if !percentByMeter {
+						used := usagePercent(w.Used)
+						if old && w.Used >= 100 {
+							used = a.text("previous") + used
+						}
+						ui.Text(c, used).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
 					}
-					ui.Text(c, used).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
 				})
-				if w.Used < 100 {
+				if percentByMeter {
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.75)).Children(func() {
+						ui.Box(c).Grow(1).MinWidth(0).Children(func() { a.meter(c, row, w, old) })
+						ui.Text(c, usagePercent(w.Used)).Shrink(0).Bold().FontSize(t.Rem(.8)).
+							TextColor(meterColor(c, w, old)).AccessHidden(true)
+					})
+				} else if w.Used < 100 {
 					a.meter(c, row, w, old)
 				}
 				description := a.resetDescription(w, now, old)

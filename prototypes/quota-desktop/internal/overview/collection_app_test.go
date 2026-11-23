@@ -1173,11 +1173,19 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 		view.Frame()
 		short, shortOK := view.Find("上限目安 ~59m")
 		long, longOK := view.Find(tc.compact)
+		usage := usagePercent(row.Usage.Windows[0].Used)
+		used, usedOK := view.Find(usage)
+		bar, barOK := view.Find(row.key() + " 5h " + usage + " " + a.text("used"))
 		account := accountDisclosure(t, view, "claude / main")
 		if !shortOK || !longOK || long.X <= short.X || long.X+long.W > width ||
 			long.Y < account.Bounds.Y || long.Y+long.H > account.Bounds.Y+account.Bounds.H || !view.HasText("45%") ||
 			!strings.Contains(account.Description, tc.compact) {
 			t.Fatalf("%s: compact overview lost a meter or its status: short=%+v long=%+v", tc.state, short, long)
+		}
+		if !usedOK || !barOK || used.X < bar.X+bar.W || used.X+used.W > long.X || used.Y < short.Y+short.H ||
+			bar.Y+bar.H/2 < used.Y || bar.Y+bar.H/2 > used.Y+used.H ||
+			used.Y < account.Bounds.Y || used.Y+used.H > account.Bounds.Y+account.Bounds.H {
+			t.Fatalf("%s: forecast card lost its current percentage or progress bar: used=%+v bar=%+v", tc.state, used, bar)
 		}
 		if err := view.Click(account.Name); err != nil {
 			t.Fatal(err)

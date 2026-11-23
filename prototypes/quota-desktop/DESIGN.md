@@ -53,6 +53,8 @@ Acceptance checks:
   the countdown, full date and time zone.
   A numeric forecast belongs in the existing duration header, for example
   `5h · Limit ~1h` / `5h · 上限目安 ~1h`, rather than a separate list row.
+  When windows sit side by side, put the percentage beside the meter in
+  cards with a numeric forecast to keep both values legible.
   At 100%, retain the reset presentation. An elapsed ETA never becomes a
   fabricated 100% reading.
   Values are never summed or used to rank accounts. Unknown window lengths use

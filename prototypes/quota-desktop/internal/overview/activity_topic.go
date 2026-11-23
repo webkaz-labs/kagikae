@@ -24,8 +24,8 @@ type pendingTopic struct {
 }
 
 type lunaTopicOperation struct {
-	ID   string `json:"id"`
-	Kind string `json:"kind"`
+	ID   string
+	Kind string
 }
 
 func (a *ActivityPreview) ConfigureTopic(request func(context.Context, topic.Input) topic.Result) {
@@ -33,8 +33,8 @@ func (a *ActivityPreview) ConfigureTopic(request func(context.Context, topic.Inp
 	a.topicRequest = request
 }
 
-// configureFictionalLunaTopic attaches a previously checked comparison route
-// to a fictional activity preview. Replacing it requires a fresh selection.
+// configureFictionalLunaTopic sets the comparison provider for a fictional
+// activity preview and resets the selected model.
 func (a *ActivityPreview) configureFictionalLunaTopic(request func(context.Context, []lunaTopicOperation) topic.Result) {
 	if a.current != nil || a.closed {
 		return

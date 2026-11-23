@@ -619,7 +619,7 @@ The opt-in source label on `b8aabb7e` distinguished a new accepted
 file-login response from cache replay in a Japanese macOS fixture. A real
 scheduled watch tick returned one sampled Codex row without the success
 label and one row outside the isolated selection. The watch exited normally.
-Real file-login acquisition after a captured credential expires remains open.
+That isolated-mode run left file-login acquisition after capture expiry open.
 
 On 2026-11-24, a disposable shared Codex probe matched the current default
 file login to the captured user and workspace and received a weekly window
@@ -629,6 +629,22 @@ In a separate fictional run the new CLI preserved all account rows through
 baseline, scheduled completion and stdin refresh. The earlier binary rejected
 the full-inventory option before output. A Japanese AppKit fixture opened the
 native Settings view without activation or focus and closed on exit.
+
+A signed, instrumented Japanese AppKit fixture chose the shared-file mode
+in Settings and received a snapshot with all fictional registrations from
+its owned CLI watch. The window was visible while the app remained inactive
+and unfocused. The fixture exited normally.
+
+A separate 2026-11-24 collector run used the live shared file with the
+captured login already expired. A disposable build opened the existing locks
+without creating them and kept the selection and credential checks. It
+redirected the quota cache and history to private temporary storage. The
+process sandbox blocked filesystem writes outside the trial directory
+apart from the null device. The scheduled response carried the file-login
+source marker and a weekly window. The temporary history contained a sample
+with its capture-generation marker. The collector exited normally.
+This run covers integrated CLI acquisition, with numeric
+forecast and credential rotation still open.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)
 

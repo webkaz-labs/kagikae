@@ -1198,7 +1198,10 @@ installed Codex 0.171.0 and an existing login. The first strict envelope refused
 the installed server's notifications with additive metadata. Ignoring bounded
 one-way notifications permitted the public command to exit successfully with
 one registered account and one current quota window. The receipt kept only the
-exit code and aggregate results. The command race fixture separately refused
+exit code and aggregate results. A fresh binary built from `3c291f56` also
+returned a window after matching the live login to a registered account.
+The older installed `kae` on this host refused the subcommand.
+The command race fixture separately refused
 a duplicate registration before quota dispatch and withheld the reading when
 the user changed between the surrounding account reads.
 
@@ -1621,7 +1624,16 @@ The native preview's launcher was also run without a window using the
 existing file-backed ChatGPT login and two fictional operation types. The
 owned Codex process reached the deadline without a validated label, including
 when launched outside the automation sandbox. This run does not establish
-subscription inference or identify the source of the delay.
+subscription inference. The matching CLI environment reported a ChatGPT
+login through `codex login status`. A process sample with networking denied
+showed SQLite activity in the disposable database directory before any turn
+output. The [installed release's state initialization](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/rollout/src/state_db.rs)
+can backfill the selected Codex home's rollout index when using a new
+database. This makes initialization a candidate cause. The loopback test with
+synthetic saved-session metadata returned a schema-conforming label both
+with a fresh database and with the initialized database. That test did not
+reproduce the live delay. A comparison using the operator's existing state
+database has not run.
 
 ### Native activity preview and current-session preflight
 

@@ -226,22 +226,26 @@ func TestProjectPinAnnouncesCompletionWithoutARunningFrame(t *testing.T) {
 	}
 }
 
-func TestProjectPinAppliedReread(t *testing.T) {
+func TestProjectPinRereadComparesBinding(t *testing.T) {
 	const exact = `{"directory":"/fixture/main-app","mode":"isolated","profile":"main","accounts":{"claude":"side","codex":"main"}}`
 	for _, tc := range []struct {
 		name, row, want string
 		partial         bool
+		uncertain       bool
 	}{
-		{"matches", exact, "pinRereadMatches", false},
-		{"partial exact", exact, "pinRereadMatches", true},
-		{"account differs", strings.Replace(exact, `"claude":"side"`, `"claude":"main"`, 1), "pinRereadDiffers", false},
-		{"tool missing", strings.Replace(exact, `"claude":"side",`, "", 1), "pinRereadDiffers", false},
-		{"mode differs", strings.Replace(exact, "isolated", "shared", 1), "pinRereadDiffers", false},
-		{"other directory", strings.Replace(exact, "main-app", "side-project", 1), "pinRereadDiffers", false},
-		{"absent", "", "pinRereadDiffers", false},
-		{"partial absent", "", "pinApplied", true},
-		{"ambiguous project", exact + "," + exact, "pinApplied", false},
-		{"unavailable inventory", "{", "pinApplied", false},
+		{"matches", exact, "pinRereadMatches", false, false},
+		{"partial exact", exact, "pinRereadMatches", true, false},
+		{"account differs", strings.Replace(exact, `"claude":"side"`, `"claude":"main"`, 1), "pinRereadDiffers", false, false},
+		{"tool missing", strings.Replace(exact, `"claude":"side",`, "", 1), "pinRereadDiffers", false, false},
+		{"mode differs", strings.Replace(exact, "isolated", "shared", 1), "pinRereadDiffers", false, false},
+		{"other directory", strings.Replace(exact, "main-app", "side-project", 1), "pinRereadDiffers", false, false},
+		{"absent", "", "pinRereadDiffers", false, false},
+		{"partial absent", "", "pinApplied", true, false},
+		{"ambiguous project", exact + "," + exact, "pinApplied", false, false},
+		{"unavailable inventory", "{", "pinApplied", false, false},
+		{"matches after uncertain Apply", exact, "pinRereadRequestedMatches", true, true},
+		{"mode differs after uncertain Apply", strings.Replace(exact, "isolated", "shared", 1), "pinRereadRequestedDiffers", false, true},
+		{"ambiguous after uncertain Apply", exact + "," + exact, "pinIndeterminate", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, updates := setupPinPreviewApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
@@ -250,9 +254,13 @@ func TestProjectPinAppliedReread(t *testing.T) {
 				}
 				return runner.ReadResult{}, runner.ErrRead
 			})
+			state := pinApplied
+			if tc.uncertain {
+				state = pinIndeterminate
+			}
 			a.pinResults = map[string]*projectPinOperation{a.Project: {
 				target:  pinPreviewTarget{directory: a.Project, tool: "claude", account: "side", mode: "isolated"},
-				outcome: pinApplyOutcome{State: pinApplied},
+				outcome: pinApplyOutcome{State: state},
 			}}
 			view := ui.NewTester(a.ManagementView, 560, 850)
 			view.UseScreenReader()
@@ -264,7 +272,7 @@ func TestProjectPinAppliedReread(t *testing.T) {
 			if !view.HasText(a.text(tc.want)) {
 				t.Fatalf("missing %s", tc.want)
 			}
-			if tc.want == "pinApplied" {
+			if tc.want == "pinApplied" || tc.want == "pinIndeterminate" {
 				if a.currentProjectPinOperation() == nil {
 					t.Fatal("incomplete read consumed the receipt")
 				}
@@ -349,6 +357,10 @@ func TestProjectPinUnknownResultRequiresFreshInventory(t *testing.T) {
 	receiveUpdate(t, updates)()
 	if targets, _ := a.pinTargets(); len(targets) != 1 || a.currentProjectPinOperation() != nil || a.canApplyProjectPin() || writes != 1 {
 		t.Fatal("readback did not restore the exact project or allowed reuse of its plan")
+	}
+	tt.Frame()
+	if !tt.HasText(a.text("pinRereadRequestedDiffers")) || tt.HasText(a.text("pinApplied")) {
+		t.Fatal("the fresh observed binding was not distinguished from the uncertain write", tt.Texts())
 	}
 }
 

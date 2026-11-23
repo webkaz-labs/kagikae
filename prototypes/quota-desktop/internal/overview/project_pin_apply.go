@@ -35,14 +35,21 @@ func (a *App) recordPinReadback(result *managementResult) {
 	if result.PinsState != "available" && (result.PinsState != "partial" || current == nil) {
 		return
 	}
-	if operation.outcome.State == pinApplied {
+	if operation.outcome.State == pinApplied || operation.outcome.State == pinIndeterminate {
 		if current == nil && slices.ContainsFunc(result.Pins, func(row binding) bool { return row.Directory == directory }) {
 			return
 		}
 		target := operation.target
-		result.pinReadback = "pinRereadDiffers"
-		if current != nil && current.Mode == target.mode && current.Accounts[target.tool] == target.account {
+		matches := current != nil && current.Mode == target.mode && current.Accounts[target.tool] == target.account
+		switch {
+		case operation.outcome.State == pinIndeterminate && matches:
+			result.pinReadback = "pinRereadRequestedMatches"
+		case operation.outcome.State == pinIndeterminate:
+			result.pinReadback = "pinRereadRequestedDiffers"
+		case matches:
 			result.pinReadback = "pinRereadMatches"
+		default:
+			result.pinReadback = "pinRereadDiffers"
 		}
 	}
 	delete(a.pinResults, directory)
@@ -120,7 +127,7 @@ func (a *App) projectPinOutcomeView(c *ui.Context, read ui.Element) {
 		if result := a.management; result != nil && result.Scope == a.managementScope() && result.pinReadback != "" {
 			status.FillWidth().Children(func() {
 				text := ui.Text(c, a.text(result.pinReadback)).FillWidth()
-				if result.pinReadback == "pinRereadDiffers" {
+				if result.pinReadback == "pinRereadDiffers" || result.pinReadback == "pinRereadRequestedDiffers" {
 					text.TextColor(c.Theme().Warning)
 				}
 				read.DescribedBy(text)

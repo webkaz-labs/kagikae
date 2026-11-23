@@ -419,8 +419,9 @@ by the plan changes, when bindings are reread or when management is dismissed.
 requires a CLI with guarded rebind support. The status stays with that project
 if you hide the window. After Apply, **Reread project binding** compares the
 selected project's recorded account and mode with those from the Apply result.
-If the CLI refuses the plan or the result is unknown, reread before reviewing
-another change.
+After an unknown result, reread to see whether the recorded binding matches
+the request while the Apply outcome remains unconfirmed. After a refusal or an
+unknown result, reread before reviewing another change.
 Tool and kae location paths are selectable text. Copy uses the displayed path;
 it does not reread files or change settings.
 The CLI owns binding resolution and path discovery. Kae locations are directories,
@@ -771,6 +772,7 @@ CLI の固定一覧は件数と取得状態を残して閉じています。デ�
 作業先の入力欄に戻ります。選択だけでは取得せず、前の結果は再取得するまで元の取得対象を示します。
 固定の変更後に「固定の内容を読み直す」を選ぶと、取得した作業先のアカウントと固定モードを
 変更時の内容と照合します。
+変更操作の結果が不明なときも、読み直した固定が依頼内容と一致するか確認できます。その場合、変更操作の結果は未確認と表示します。
 ツールと kae の場所のパスは、文字列を選択してコピーできます。
 表示中のパスをコピーするだけで、再取得や設定変更は行いません。
 管理情報も明示的な手動取得で、`kae ls pin --json`、

@@ -726,6 +726,12 @@ The MyGo automation tree exposed each result in the Project read control's
 accessibility description. Both runs preserved the sibling project tree and
 its binding. The windows closed inactive.
 
+A separate inactive AppKit fixture discarded the successful CLI Apply reply
+after the guarded write in a temporary home. In two runs, the explicit reread
+reported a matching recorded binding and a different recorded binding. Both
+messages kept the Apply outcome unconfirmed and appeared in the read control's
+accessibility description. The sibling project tree and binding stayed intact.
+
 ### Native executable size and resident memory (2026-11-18)
 
 An isolated same-source build comparison used `9beb3d4`, Go 1.27.4 and MyGo

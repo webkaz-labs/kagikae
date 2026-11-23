@@ -448,6 +448,9 @@ var messages = map[string][2]string{
 	"pinRefused":              {"The change was refused. Read the project again before making a new plan.", "変更は適用されませんでした。作業先を読み直してから、もう一度確認してください。"},
 	"pinIndeterminate":        {"Result unknown. Read this project's binding before retrying.", "変更結果を確認できませんでした。再実行する前に、この作業先の固定を読み直してください。"},
 
+	"pinRereadRequestedMatches": {"The recorded binding matches the requested account and mode. The outcome of Apply is unconfirmed.", "現在の固定は依頼したアカウントとモードに一致しています。変更操作の結果は未確認です。"},
+	"pinRereadRequestedDiffers": {"The reread did not find the requested binding. The outcome of Apply is unconfirmed.", "依頼内容に一致する固定は見つかりませんでした。変更操作の結果は未確認です。"},
+
 	"managementAccount":       {"Account", "アカウント"},
 	"managementNavigation":    {"Management sections", "管理画面の切替"},
 	"managementTool":          {"Tool", "ツール"},

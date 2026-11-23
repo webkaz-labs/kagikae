@@ -334,7 +334,16 @@ func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) 
 	tt.Key(ui.Cmd, ui.KeyR)
 	apply()
 	tt.Frame()
-	if !tt.HasText("取得した記録に AI 作業名の対象操作なし") || tt.HasText("AI 作業名を生成") {
-		t.Fatal("the record list should explain why generation is unavailable")
+	if !tt.HasText("記録から作業の対象を特定できません") || tt.HasText("作業名の対象となる操作記録なし") || tt.HasText("AI 作業名を生成") {
+		t.Fatal("unclassified requests should show unknown subject, not an empty timeline")
+	}
+	reads <- currentactivity.Result{Batch: activity.Batch{Availability: activity.Partial, ObservedAt: testNow, Events: []activity.Event{
+		{ID: "coverage-1", Kind: activity.Gap, Label: "incomplete_coverage", ObservedAt: testNow},
+	}}}
+	tt.Key(ui.Cmd, ui.KeyR)
+	apply()
+	tt.Frame()
+	if !tt.HasText("作業名の対象となる操作記録なし") || tt.HasText("記録から作業の対象を特定できません") || tt.HasText("AI 作業名を生成") {
+		t.Fatal("a coverage marker alone should not count as a tool record")
 	}
 }

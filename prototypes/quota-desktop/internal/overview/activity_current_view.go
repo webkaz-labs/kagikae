@@ -3,6 +3,7 @@ package overview
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 
@@ -21,8 +22,11 @@ func (a *ActivityPreview) currentTopicView(c *ui.Context) {
 	if showGenerate && !a.currentTopicHasSubject() {
 		if !a.current.loading && len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
 			message := a.topicSubjectUnknown()
-			if len(a.current.topicInput.Events) == 0 {
-				message = a.text("No eligible operations for an AI task label in the retrieved records", "取得した記録に AI 作業名の対象操作なし")
+			hasToolRecords := slices.ContainsFunc(a.projections[0].Rows, func(row activity.Row) bool {
+				return currentDigestCategory(row) != ""
+			})
+			if !hasToolRecords {
+				message = a.text("No tool records for an AI task label", "作業名の対象となる操作記録なし")
 			}
 			ui.Text(c, message).
 				FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)

@@ -1659,6 +1659,13 @@ after in-process presses failed to dispatch in the inactive fixture. This
 checks the overview-to-model path with fictional input. Physical interaction,
 menu-bar mode and real current-caller generation remain open.
 
+On 2026-11-23, an inactive signed AppKit probe on `5d5cf7b1` used the
+validated launch identity of the current Codex session. The indexed reader
+published a partial saved-record view. Its selected range contained tool
+records and yielded no eligible task-label descriptors, so the view withheld
+the Apple generation action. No model request ran. The probe recorded
+availability and action presence, and closed without activating the window.
+
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional
 activity window. Expanding a session, inspecting a failed command and pressing
 Escape returned focus to that command. Manual Apple topic generation returned

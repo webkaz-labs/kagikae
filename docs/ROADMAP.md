@@ -386,6 +386,14 @@ interaction and acceptance checks.
 See [Quota collection](SECURITY.md#quota-collection) and
 [kae quota Semantics](CLI.md#kae-quota-semantics).
 
+#### Approval — Codex refresh verification and one standalone Claude parent (2026-11-23)
+
+> Codexの予測を画面更新後も残すため、すでに数値予測が出た選択中の独立アカウントに限り、手動・前面復帰の更新時にも同じ認証か端末内で読み取り照合してよいですか？ 一致した場合だけ元の時刻付きで表示します。通信・ログイン・認証の書き換えはありません。現行の docs/SECURITY.md § Quota collection は認証ファイルを読むのを定期取得時に限っています。
+
+> HerdrなしのClaude実機確認では、対象の1セッションについて、Claudeが出したセッションID・作業先・保存先の3項目を照合し、一致した親ログ1件を開いて操作の種類・時刻・結果だけを一時表示してよいですか？ 現行の docs/SECURITY.md § Claude parent saved activity pilot の実ログ範囲はHerdrで確認したセッションです。
+
+> さっきの確認2件は許可する
+
 ### Approval — native switch interaction policy (2026-11-17)
 
 > アカウント切り替え画面では、既存クライアントの再起動をどのように扱いますか？ docs/SECURITY.md の「keep the account they started with」のとおり、既存セッションへの反映は別に扱う必要があります。これは画面の動作方針の選択です。
@@ -827,6 +835,8 @@ and [Subagent activity](../prototypes/quota-desktop/DESIGN.md#subagent-activity)
 > 同じ親ログの最大8 MiBの読み取りを承認する
 
 See [Claude parent saved activity pilot](SECURITY.md#claude-parent-saved-activity-pilot).
+
+The standalone trial follows the [recorded decision](#approval--codex-refresh-verification-and-one-standalone-claude-parent-2026-11-23).
 
 ### Current-session event trial
 

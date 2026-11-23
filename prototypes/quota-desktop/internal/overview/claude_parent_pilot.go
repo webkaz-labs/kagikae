@@ -21,6 +21,7 @@ const (
 
 type claudeParentBinding struct {
 	row               claudeSessionDisplayRow
+	projectName       string
 	unavailableReason string
 	read              func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData
 }
@@ -276,7 +277,7 @@ func (a *App) claudeParentControl(c *ui.Context) {
 	binding := a.claudeParentBinding
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		title := a.text("claudeParentSelect")
-		ui.ButtonBase(c.Key(claudeParentRowKey)).Role(ui.RoleDisclosure).Label(title).Expanded(a.claudeParentRowOpen).
+		ui.ButtonBase(c.Key(claudeParentRowKey)).Role(ui.RoleDisclosure).Label(title).Description(binding.projectName).Expanded(a.claudeParentRowOpen).
 			FillWidth().Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).
 			FocusBind(&a.managementFocusTarget, claudeParentRowKey).OnClick(func() {
 			a.claudeParentRowOpen = !a.claudeParentRowOpen
@@ -288,7 +289,7 @@ func (a *App) claudeParentControl(c *ui.Context) {
 			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
 			ui.Text(c, title).Bold().Margin(0, t.Space(1))
 		})
-		a.claudeParentObservationView(c, binding.row)
+		a.claudeParentObservationView(c, binding)
 		if !a.claudeParentRowOpen {
 			return
 		}
@@ -306,7 +307,20 @@ func (a *App) claudeParentControl(c *ui.Context) {
 	})
 }
 
-func (a *App) claudeParentObservationView(c *ui.Context, observation claudeSessionDisplayRow) {
+func claudeParentProjectName(c *ui.Context, project string) {
+	if project == "" {
+		return
+	}
+	t := c.Theme()
+	color := t.TextMuted
+	if c.Preferences().HighContrast {
+		color = t.Text
+	}
+	ui.Text(c, project).MaxWidthPercent(100).FontSize(t.Rem(.85)).TextColor(color)
+}
+
+func (a *App) claudeParentObservationView(c *ui.Context, binding *claudeParentBinding) {
+	observation := binding.row
 	remaining := sessionFreshnessRemaining(observation.observedAt, a.Now())
 	stale := observation.stale || remaining == 0
 	if !stale && !c.WindowHidden() {
@@ -314,6 +328,7 @@ func (a *App) claudeParentObservationView(c *ui.Context, observation claudeSessi
 	}
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+		claudeParentProjectName(c, binding.projectName)
 		status := a.claudeSessionStatusView(c, observation.Status)
 		if c.Preferences().HighContrast {
 			status.TextColor(t.Text)
@@ -344,7 +359,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 	}
 	t := c.Theme()
 	ui.Column(c.Key(routeKey)).Fill().Padding(t.Space(2), t.Space(3)).Gap(t.Space(2)).Children(func() {
-		observation := a.claudeParentBinding.row
+		binding := a.claudeParentBinding
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			actionButton(c.Key(backKey), "back", backLabel, false).
 				FocusBind(&a.managementFocusTarget, backKey).OnClick(back)
@@ -352,12 +367,15 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 			ui.Text(c, title).Grow(1).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2)
 		})
 		if child == nil {
-			a.claudeParentObservationView(c, observation)
+			a.claudeParentObservationView(c, binding)
 		} else {
 			delegated := a.text("claudeDirectChildDelegated") + " "
 			exact := delegated + child.delegatedAt.Format(time.RFC3339Nano)
-			ui.Text(c, delegated+child.delegatedAt.Local().Format("2006-01-02 15:04:05")).
-				FontSize(t.Rem(.85)).TextColor(t.TextMuted).Label(exact).Tooltip(exact)
+			ui.Row(c).FillWidth().Wrap().Gap(t.Space(1.5)).Children(func() {
+				claudeParentProjectName(c, binding.projectName)
+				ui.Text(c, delegated+child.delegatedAt.Local().Format("2006-01-02 15:04:05")).
+					FontSize(t.Rem(.85)).TextColor(t.TextMuted).Label(exact).Tooltip(exact)
+			})
 		}
 		ui.Divider(c)
 		c.OnShortcut(0, ui.KeyEscape, back)
@@ -399,9 +417,9 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 						}
 						shown = true
 						if end == i+1 {
-							a.claudeSavedRecordView(c, rows[i], observation.observedAt)
+							a.claudeSavedRecordView(c, rows[i], binding.row.observedAt)
 						} else {
-							a.claudeSavedGroupView(c, rows[i:end], observation.observedAt, i, expanded)
+							a.claudeSavedGroupView(c, rows[i:end], binding.row.observedAt, i, expanded)
 						}
 						i = end
 					}

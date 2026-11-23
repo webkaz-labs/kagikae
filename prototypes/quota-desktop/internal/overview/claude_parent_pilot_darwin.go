@@ -3,7 +3,10 @@ package overview
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
@@ -16,6 +19,7 @@ type ClaudeParentObservation struct {
 	Status          string    `json:"status"`
 	ObservedAt      time.Time `json:"observed_at"`
 	BindingMismatch bool      `json:"-"`
+	ProjectLabel    string    `json:"-"`
 }
 
 // NewClaudeParentPilot presents one supplied observation in the management Tool view.
@@ -46,6 +50,13 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection *claud
 	if a.closed || obs.Source != "herdr" || obs.ObservedAt.IsZero() || !obs.FileSelection.ValidLaunch() {
 		return false
 	}
+	if label := obs.ProjectLabel; label != "" && (!utf8.ValidString(label) || utf8.RuneCountInString(label) > 80 ||
+		strings.TrimSpace(label) != label || strings.ContainsAny(label, "/\\") ||
+		strings.ContainsFunc(label, func(r rune) bool {
+			return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
+		})) {
+		return false
+	}
 	if selection != nil && (!obs.FileSelection.Valid() || !selection.Valid()) {
 		return false
 	}
@@ -55,7 +66,8 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection *claud
 		return false
 	}
 	binding := &claudeParentBinding{
-		row: claudeSessionDisplayRow{Status: obs.Status, source: "claudeParentSource", observedAt: obs.ObservedAt},
+		row:         claudeSessionDisplayRow{Status: obs.Status, source: "claudeParentSource", observedAt: obs.ObservedAt},
+		projectName: obs.ProjectLabel,
 	}
 	a.claudeParentBinding = binding
 	a.managementFocusTarget = claudeParentRowKey

@@ -175,6 +175,7 @@ func TestClaudeParentPilotInvalidArguments(t *testing.T) {
 		{"wrong source", strings.Replace(good, `"herdr"`, `"CANARY"`, 1), nil},
 		{"invalid UUID", strings.Replace(good, pilotParentID, "CANARY", 1), nil},
 		{"invalid launch cwd", strings.Replace(good, pilotCWD, "../CANARY", 1), nil},
+		{"path as project label", strings.Replace(good, `{"observation":`, `{"project_label":"/fixture/CANARY","observation":`, 1), nil},
 		{"unpaired surrogate in launch scope", strings.ReplaceAll(good, "/fixture/config", `/fixture/\uD800`), nil},
 		{"invalid project", strings.Replace(good, pilotProject, "../CANARY", 1), nil},
 		{"invalid time", strings.Replace(good, "2026-11-21T02:04:00Z", "CANARY", 1), nil},

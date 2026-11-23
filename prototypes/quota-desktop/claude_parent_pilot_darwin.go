@@ -34,8 +34,12 @@ func readClaudeParentPilot(input io.Reader, install func(overview.ClaudeParentOb
 		return false
 	}
 	outer := pilotObjectFields(raw, "observation", "binding")
+	var projectLabel *string
 	if outer == nil {
-		return false
+		outer = pilotObjectFields(raw, "observation", "binding", "project_label")
+		if outer == nil || json.Unmarshal(outer["project_label"], &projectLabel) != nil || projectLabel == nil || *projectLabel == "" {
+			return false
+		}
 	}
 	fields := []string{"source", "status", "observed_at", "session_id", "launch_cwd"}
 	bindingRaw := outer["binding"]
@@ -46,6 +50,9 @@ func readClaudeParentPilot(input io.Reader, install func(overview.ClaudeParentOb
 	var observation overview.ClaudeParentObservation
 	if pilotObjectFields(outer["observation"], fields...) == nil || json.Unmarshal(outer["observation"], &observation) != nil {
 		return false
+	}
+	if projectLabel != nil {
+		observation.ProjectLabel = *projectLabel
 	}
 	if !hasBinding {
 		return install(observation, nil)

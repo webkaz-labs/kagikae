@@ -62,7 +62,8 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(project, pilotParentID+".jsonl"), []byte(parent), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			code := runPrototype([]string{"--claude-parent-pilot"}, strings.NewReader(pilotDescriptor(root, pilotParentID, pilotParentID)), func(a *overview.App, _ func(string, string) string) error {
+			descriptor := strings.Replace(pilotDescriptor(root, pilotParentID, pilotParentID), `{"observation":`, `{"project_label":"side-project","observation":`, 1)
+			code := runPrototype([]string{"--claude-parent-pilot"}, strings.NewReader(descriptor), func(a *overview.App, _ func(string, string) string) error {
 				const (
 					parentTitle  = "Saved Claude activity"
 					disclosure   = "Subagents"
@@ -123,7 +124,8 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 				publish()
 				_, childVisible := view.AccessByRole(ui.RoleGroup, childRecord)
 				_, parentVisible := view.AccessByRole(ui.RoleGroup, parentRecord)
-				if !view.HasText(childTitle) || view.HasText("Herdr observation") || parentVisible ||
+				if !view.HasText(childTitle) || !view.HasText("side-project") || view.HasText(pilotCWD) ||
+					view.HasText("Herdr observation") || parentVisible ||
 					childVisible != tc.available || view.HasText("Saved activity unavailable") == tc.available {
 					t.Fatal("wrong child activity, availability or parent provenance")
 				}

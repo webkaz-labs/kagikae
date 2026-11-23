@@ -38,6 +38,10 @@ func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
 	published := make(chan func(), 1)
 	a.Publish = func(fn func()) { published <- fn }
 	view := ui.NewTester(a.ManagementView, 450, 650)
+	if row, ok := view.AccessByRole(ui.RoleDisclosure, "Claude parent session"); !ok ||
+		row.Description != "side-project" || !view.HasText("side-project") || view.HasText("/fixture/project") {
+		t.Fatal("Claude parent row did not expose just the short project name")
+	}
 	for _, name := range []string{"Claude parent session", "Open saved activity"} {
 		if err := view.Click(name); err != nil {
 			t.Fatal(err)
@@ -45,6 +49,9 @@ func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
 	}
 	receiveUpdate(t, published)()
 	view.Frame()
+	if !view.HasText("side-project") || view.HasText("/fixture/project") {
+		t.Fatal("saved activity did not retain the short project name")
+	}
 	group := "Reads ×2 · " + claudeSavedClock(*first.OccurredAt, at) + " – " + claudeSavedClock(*second.OccurredAt, at)
 	recordLabel := func(event activity.Event, result string) string {
 		return "Read, Recorded " + event.OccurredAt.Format(time.RFC3339Nano) + ", " + result
@@ -428,7 +435,7 @@ func newClaudeParentPilotTestApp(t *testing.T) (*App, time.Time) {
 	t.Helper()
 	sel := claudeactivity.FileSelection{ConfigRoot: "/fixture/config", ProjectComponent: "fictional", SessionID: "20000000-0000-4000-8000-000000000001", LaunchCWD: "/fixture/project"}
 	at := time.Date(2026, 11, 21, 2, 1, 0, 0, time.UTC)
-	a := NewClaudeParentPilot(false, ClaudeParentObservation{FileSelection: sel, Source: "herdr", Status: "busy", ObservedAt: at}, &sel)
+	a := NewClaudeParentPilot(false, ClaudeParentObservation{FileSelection: sel, Source: "herdr", Status: "busy", ObservedAt: at, ProjectLabel: "side-project"}, &sel)
 	t.Cleanup(a.Close)
 	return a, at
 }

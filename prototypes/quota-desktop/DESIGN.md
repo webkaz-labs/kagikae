@@ -898,6 +898,9 @@ requires an explicit action within that view.
 Keep the process observation visible when a supplied binding is absent or
 does not match, with a distinct reason for each. A verified read with no
 supported operations has its own empty state.
+Show the descriptor's optional display project label on the supplied parent
+row and in the parent and direct-child timelines. Keep it separate from
+launch identity, and keep source and transcript paths out of the timeline.
 Both views fold adjacent recorded responses of the same read or search type
 within one turn. Show the count and recorded time span with keyboard access to
 each original record. Keep errors, other actions and records without outcomes

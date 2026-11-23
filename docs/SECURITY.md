@@ -653,10 +653,14 @@ in memory only. Generate only from the current published records while refresh
 is idle. On refresh start or dismissal, cancel generation, clear its descriptors
 and result, and reject any late completion.
 
-An unavailable or unsupported managed session read can offer a manual route to
-the already bound current caller. Use the captured launch identity, the same
-bounded neutral projection and the inline view's disposal rules. Keep work-name
-descriptors and generation scoped to the dedicated and matched Herdr views.
+A fresh managed observation can offer a manual saved-activity action in the
+detail for the exact launching thread when its declared store matches the
+managed CLI's default home. Match the thread ID and the inherited launch
+identity. A session-tree ID or working directory alone is insufficient.
+An unavailable or unsupported managed read can offer the existing manual
+route to that caller. Both actions use the same bounded neutral projection
+and inline disposal rules. Work-name descriptors and generation remain
+scoped to the dedicated and matched Herdr views.
 
 Update only while the activity view is open. Apply the
 [refresh handoff decision](ROADMAP.md#approval--current-record-refresh-handoff-2026-11-18):

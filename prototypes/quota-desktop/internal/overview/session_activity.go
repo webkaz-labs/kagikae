@@ -20,9 +20,10 @@ func (a *App) openCallerActivityFromList(id sessionIdentity, report *herdrSessio
 }
 
 // ConfigureCallerActivity binds the launch configuration without opening its source.
-func (a *App) ConfigureCallerActivity(expectedID string, open func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()), publish func(func())) {
+func (a *App) ConfigureCallerActivity(expectedID string, managedHome bool, open func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()), publish func(func())) {
 	a.CloseSessionActivity()
-	a.callerActivityID, a.openCallerActivity, a.publishCallerActivity = expectedID, open, publish
+	a.callerActivityID, a.callerActivityManagedHome = expectedID, managedHome
+	a.openCallerActivity, a.publishCallerActivity = open, publish
 }
 
 func (a *App) sessionActivityEligible(id sessionIdentity, report *herdrSessionReport) bool {
@@ -30,12 +31,27 @@ func (a *App) sessionActivityEligible(id sessionIdentity, report *herdrSessionRe
 }
 
 func (a *App) callerActivityAvailable(id sessionIdentity, report *herdrSessionReport) bool {
-	return !a.closed && !a.mutationRunning() && !a.collectionBusy && !a.sessionLoading && a.publishCallerActivity != nil &&
-		a.openCallerActivity != nil && a.herdrCallerPresent && a.callerActivityID == a.herdrExpectedSessionID &&
-		a.sessionSource == sessionSourceHerdr && a.managementSection == managementTool && a.managementIsCLI() && a.managementTool() == "codex" &&
+	return a.canOpenBoundSessionActivity() && a.herdrCallerPresent && a.callerActivityID == a.herdrExpectedSessionID &&
+		a.sessionSource == sessionSourceHerdr &&
 		id.threadID == "" && id.herdrRef.matchesCaller(a.callerActivityID) &&
 		report != nil && report == a.herdrSessions && report.validEnvelope() && !a.sessionStale &&
 		(report.State == "available" || report.State == "partial") && len(report.Sessions) == 1 && report.Sessions[0].SessionRef == id.herdrRef
+}
+
+func (a *App) canOpenBoundSessionActivity() bool {
+	return !a.closed && !a.mutationRunning() && !a.collectionBusy && !a.sessionLoading &&
+		a.publishCallerActivity != nil && a.openCallerActivity != nil &&
+		a.managementSection == managementTool && a.managementIsCLI() && a.managementTool() == "codex"
+}
+
+func (a *App) managedSessionActivityEligible(id sessionIdentity, report *sessionReport) bool {
+	if !a.canOpenBoundSessionActivity() || !a.callerActivityManagedHome || a.sessionSource != sessionSourceManaged ||
+		id != a.sessionDetail || id.threadID == "" || id.threadID != a.callerActivityID ||
+		report == nil || report != a.sessions || report.Scope != "real_home_managed" || !report.hasObservation() || a.managedSessionsStale(report) {
+		return false
+	}
+	_, found := a.observedSessionByID(id)
+	return found
 }
 
 func (a *App) canOpenCallerActivityAfterManagedFailure() bool {
@@ -60,6 +76,13 @@ func (a *App) openSessionActivity(id sessionIdentity, report *herdrSessionReport
 	a.startSessionActivity(false, func() bool { return a.sessionActivityEligible(id, report) })
 }
 
+func (a *App) openManagedSessionActivity(id sessionIdentity, report *sessionReport, renderedGeneration uint64) {
+	if renderedGeneration != a.sessionActivityGeneration || !a.managedSessionActivityEligible(id, report) {
+		return
+	}
+	a.startSessionActivity(false, func() bool { return a.managedSessionActivityEligible(id, report) })
+}
+
 func (a *App) startSessionActivity(backToList bool, eligible func() bool) {
 	if a.sessionActivity != nil {
 		return
@@ -77,6 +100,7 @@ func (a *App) startSessionActivity(backToList bool, eligible func() bool) {
 	}
 	preview := NewCurrentActivityPreview(a.Japanese)
 	preview.backToList = backToList
+	preview.noWorkName = a.sessionSource == sessionSourceManaged && !backToList
 	read, closeSource := a.openCallerActivity(preview)
 	if !valid() {
 		preview.Close()
@@ -111,7 +135,7 @@ func (a *App) CloseSessionActivity() {
 			return
 		}
 		a.managementFocusTarget = sessionDetailBackKey
-		if a.sessionActivityEligible(a.sessionDetail, a.herdrSessions) {
+		if a.sessionActivityEligible(a.sessionDetail, a.herdrSessions) || a.managedSessionActivityEligible(a.sessionDetail, a.sessions) {
 			a.managementFocusTarget = sessionActivityOpenKey
 		}
 	}

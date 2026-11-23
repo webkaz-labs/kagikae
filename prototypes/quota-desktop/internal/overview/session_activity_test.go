@@ -65,7 +65,7 @@ func TestManagedFailureOpensOnlyCurrentCallerRecords(t *testing.T) {
 	view := ui.NewTester(a.ManagementView, 560, 650)
 	const back = "セッション一覧に戻る"
 	label := a.text("activityAction")
-	a.ConfigureCallerActivity("main", open, a.Publish)
+	a.ConfigureCallerActivity("main", false, open, a.Publish)
 	view.Frame()
 	if view.HasText(label) {
 		t.Fatal("current records appeared before the managed read")
@@ -102,11 +102,95 @@ func TestManagedFailureOpensOnlyCurrentCallerRecords(t *testing.T) {
 	}
 }
 
+func TestManagedDetailOpensActivityOnlyForTheBoundThread(t *testing.T) {
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("activity navigation requested a session report")
+		return runner.ReadResult{}, errRead
+	})
+	t.Cleanup(a.Close)
+	a.setManagementSection(managementTool)
+	updates := make(chan func(), 4)
+	a.Publish = func(fn func()) { updates <- fn }
+	tree, cwd := "shared-tree", "/fixture/side-project"
+	truncated := false
+	a.sessions = &sessionReport{Scope: "real_home_managed", State: "available", ObservedAt: a.Now(), Truncated: &truncated, Sessions: []sessionRow{
+		{ThreadID: "main", SessionID: &tree, CWD: &cwd, Status: "active", ActiveFlags: []string{"waiting_on_approval"}},
+		{ThreadID: "side", ParentThreadID: "main", SessionID: &tree, CWD: &cwd, Status: "idle"},
+	}}
+	opens, closes := 0, 0
+	open := func(preview *ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+		opens++
+		if preview.AcceptsCurrentWorkName() {
+			t.Fatal("managed observation expanded the model input scope")
+		}
+		return func(context.Context) currentactivity.Result { return currentFixture() }, func() { closes++ }
+	}
+	view := ui.NewTester(a.ManagementView, 450, 650)
+	label := a.text("sessionActivityOpen")
+	main, side := sessionIdentity{threadID: "main"}, sessionIdentity{threadID: "side"}
+	for _, tc := range []struct {
+		name        string
+		id          sessionIdentity
+		managedHome bool
+		stale       bool
+	}{
+		{"same tree and cwd, different thread", side, true, false},
+		{"same thread, different store", main, false, false},
+		{"stale observation", main, true, true},
+	} {
+		a.sessionStale = tc.stale
+		a.ConfigureCallerActivity("main", tc.managedHome, open, a.Publish)
+		a.openSessionDetail(tc.id)
+		view.Frame()
+		if _, ok := view.AccessByRole(ui.RoleButton, label); ok || opens != 0 {
+			t.Fatalf("%s offered a saved-record read", tc.name)
+		}
+	}
+	a.sessionStale = false
+	a.ConfigureCallerActivity("main", true, open, a.Publish)
+	a.openSessionDetail(main)
+	view.Frame()
+	if err := view.Click(label); err != nil {
+		t.Fatal(err, view.Texts())
+	}
+	receiveUpdate(t, updates)()
+	view.Frame()
+	if opens != 1 || a.sessionActivity == nil || !view.HasText(a.text("sessionsSource:"+sessionSourceManaged)) ||
+		!view.HasText(a.text("sessionFlag:waiting_on_approval")) ||
+		!view.HasText(a.sessionObservationLabel(a.sessions.ObservedAt, "01/02 15:04")) || !view.HasText("Show records") ||
+		view.HasText("Theme not obtained") {
+		t.Fatal("the matching detail did not show the caller's activity")
+	}
+	view.Key(0, ui.KeyEscape)
+	if closes != 1 || a.sessionActivity != nil || !view.Focused(label) {
+		t.Fatal("Back did not dispose the caller activity and restore its opener")
+	}
+	generation, previous := a.sessionActivityGeneration, a.sessions
+	replacement := *previous
+	a.sessions = &replacement
+	a.openManagedSessionActivity(main, previous, generation)
+	if opens != 1 {
+		t.Fatal("an action rendered for a previous observation authorized a new read")
+	}
+	if err := view.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	late := receiveUpdate(t, updates)
+	preview := a.sessionActivity
+	a.Now = func() time.Time { return replacement.ObservedAt.Add(sessionWaitFreshness) }
+	view.Frame()
+	late()
+	view.Frame()
+	if closes != 2 || a.sessionActivity != nil || len(preview.projections) != 0 || !view.Focused(a.text("sessionDetailBack")) {
+		t.Fatal("an expired managed observation kept or published the activity")
+	}
+}
+
 func TestHerdrCallerListOpensSavedActivityDirectly(t *testing.T) {
 	a, updates := herdrActivityApp(t)
 	a.Japanese = true
 	opens := 0
-	a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+	a.ConfigureCallerActivity("main", false, func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		opens++
 		return func(context.Context) currentactivity.Result { return currentFixture() }, func() {}
 	}, a.Publish)
@@ -149,7 +233,7 @@ func TestHerdrSavedRecordBackReturnsOneLevel(t *testing.T) {
 	a, updates := herdrActivityApp(t)
 	a.Japanese = true
 	reads := 0
-	a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+	a.ConfigureCallerActivity("main", false, func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		reads++
 		return func(context.Context) currentactivity.Result { return currentFixture() }, func() {}
 	}, a.Publish)
@@ -196,7 +280,7 @@ func TestHerdrCurrentActivityOffersManualWorkNameAndDrainsOnHide(t *testing.T) {
 	started := make(chan topic.Input, 2)
 	replies := make(chan topic.Result)
 	closed := false
-	a.ConfigureCallerActivity("main", func(preview *ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+	a.ConfigureCallerActivity("main", false, func(preview *ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		preview.ConfigureTopic(func(ctx context.Context, input topic.Input) topic.Result {
 			started <- input
 			select {
@@ -272,7 +356,7 @@ func TestHerdrSessionActivityKeepsDistinctReportedLocations(t *testing.T) {
 	for _, savedDirectory := range []string{"/code/side-project", "/code/another/side-project"} {
 		t.Run(savedDirectory, func(t *testing.T) {
 			a, updates := herdrActivityApp(t)
-			a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+			a.ConfigureCallerActivity("main", false, func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 				return func(context.Context) currentactivity.Result {
 					result := currentFixture()
 					result.WorkingDirectory = savedDirectory
@@ -304,7 +388,7 @@ func TestHerdrSessionActivityKeepsDistinctReportedLocations(t *testing.T) {
 func TestHerdrStatusAgesWhileTimelineRemainsOpen(t *testing.T) {
 	a, updates := herdrActivityApp(t)
 	opens, closes := 0, 0
-	a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+	a.ConfigureCallerActivity("main", false, func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		opens++
 		return func(context.Context) currentactivity.Result { return currentFixture() }, func() { closes++ }
 	}, a.Publish)
@@ -351,7 +435,7 @@ func checkHerdrUnavailableActivity(t *testing.T, reason, notice string) {
 	a, updates := herdrActivityApp(t)
 	opens, closes, standaloneCloses := 0, 0, 0
 	a.CloseActivity = func() { standaloneCloses++ }
-	a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+	a.ConfigureCallerActivity("main", false, func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		opens++
 		if standaloneCloses != opens {
 			t.Error("inline source opened before standalone activity disposed")
@@ -431,7 +515,7 @@ func TestHerdrSessionActivityRequiresExactCurrentCallerReport(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, _ := herdrActivityApp(t)
-			a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+			a.ConfigureCallerActivity("main", false, func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 				t.Fatal("ineligible row opened saved activity")
 				return nil, nil
 			}, a.Publish)
@@ -466,7 +550,7 @@ func TestHerdrSessionActivityDoesNotPublishAfterTeardown(t *testing.T) {
 					t.Error("standalone preview opened before disposing of inline source")
 				}
 			}
-			a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+			a.ConfigureCallerActivity("main", false, func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 				return func(context.Context) currentactivity.Result { return currentFixture() }, func() { sourceClosed = true }
 			}, a.Publish)
 			a.openSessionDetail(sessionIdentity{herdrRef: a.herdrSessions.Sessions[0].SessionRef})
@@ -489,7 +573,7 @@ func TestHerdrSessionActivityDoesNotPublishAfterTeardown(t *testing.T) {
 
 func TestHerdrSessionActivityChecksSelectionAfterStandaloneDisposal(t *testing.T) {
 	a, _ := herdrActivityApp(t)
-	a.ConfigureCallerActivity("main", func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+	a.ConfigureCallerActivity("main", false, func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		t.Fatal("stale selection opened a source")
 		return nil, nil
 	}, a.Publish)

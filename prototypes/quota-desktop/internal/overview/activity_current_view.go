@@ -73,7 +73,7 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 	t := c.Theme()
 	topicAvailable := a.hasCurrentTopic()
 	var helperReason string
-	if a.topicRequest == nil && !a.current.loading && len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
+	if !a.noWorkName && a.topicRequest == nil && !a.current.loading && len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
 		helperReason = a.currentHelperUnavailable()
 	}
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
@@ -84,7 +84,7 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 				providerMark(c, "codex", 19)
 			})
 			ui.Text(c, heading).Grow(1).MinWidth(0).SingleLine().Label(locationLabel).Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
-			if !topicAvailable && a.topicRequest == nil {
+			if !a.noWorkName && !topicAvailable && a.topicRequest == nil {
 				ui.Text(c, a.text("Theme not obtained", "テーマ未取得")).Tooltip(helperReason).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 			}
 		}
@@ -106,7 +106,7 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 				ui.Text(c, helperReason).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			}
 			context := a.text("Project and theme not obtained", "PJ・テーマ未取得")
-			if topicAvailable {
+			if topicAvailable || a.noWorkName {
 				context = a.text("Project unverified", "PJ 未確認")
 			}
 			ui.Text(c, context).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)

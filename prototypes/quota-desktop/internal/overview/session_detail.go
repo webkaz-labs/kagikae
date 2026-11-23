@@ -124,8 +124,13 @@ func (a *App) sessionLocation(cwd *string) string {
 
 func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 	t := c.Theme()
-	report, generation := a.herdrSessions, a.sessionActivityGeneration
-	canReadActivity := a.sessionActivityEligible(row.id, report)
+	generation := a.sessionActivityGeneration
+	var openActivity func()
+	if report := a.herdrSessions; a.sessionActivityEligible(row.id, report) {
+		openActivity = func() { a.openSessionActivity(row.id, report, generation) }
+	} else if report := a.sessions; a.managedSessionActivityEligible(row.id, report) {
+		openActivity = func() { a.openManagedSessionActivity(row.id, report, generation) }
+	}
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Padding(t.Space(2), t.Space(4)).Children(func() {
 		actionButton(c.Key(sessionDetailBackKey), "back", a.text("sessionDetailBack"), true).
 			FocusBind(&a.managementFocusTarget, sessionDetailBackKey).OnClick(a.returnFromSessionDetail)
@@ -150,9 +155,9 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 					})
 				})
 				a.sessionObservationView(c, row)
-				if canReadActivity {
+				if openActivity != nil {
 					actionButton(c.Key(sessionActivityOpenKey), "activity", a.text("sessionActivityOpen"), true).
-						FocusBind(&a.managementFocusTarget, sessionActivityOpenKey).OnClick(func() { a.openSessionActivity(row.id, report, generation) })
+						FocusBind(&a.managementFocusTarget, sessionActivityOpenKey).OnClick(openActivity)
 				} else {
 					ui.Text(c, a.text("sessionActivityUnavailable")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 				}
@@ -183,9 +188,19 @@ func (a *App) sessionActivityView(c *ui.Context, row observedSession, preview *A
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Padding(t.Space(2), t.Space(4)).Children(func() {
 		ui.Text(c, a.sessionStatusLabel(row)).Bold().FontSize(t.Rem(.85))
+		locationLabel := "herdrSessionCWD"
+		if row.id.threadID != "" {
+			locationLabel = "sessionCWD"
+			ui.Text(c, a.text("sessionsSource:"+sessionSourceManaged)).FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+			if !row.stale {
+				for _, flag := range row.flags {
+					ui.Text(c, a.text("sessionFlag:"+flag)).FontSize(t.Rem(.78)).TextColor(t.Warning)
+				}
+			}
+		}
 		a.sessionObservedView(c, row.observed, row.stale)
 		if row.cwd != nil && *row.cwd != preview.current.workingDirectory {
-			location := a.text("herdrSessionCWD") + ": "
+			location := a.text(locationLabel) + ": "
 			fullPath := location + *row.cwd
 			ui.Text(c, location+a.sessionLocation(row.cwd)).MaxWidth(280).MinWidth(0).SingleLine().FontSize(t.Rem(.78)).TextColor(t.TextMuted).
 				Tooltip(fullPath).Description(fullPath)

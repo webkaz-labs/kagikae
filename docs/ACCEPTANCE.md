@@ -2239,6 +2239,14 @@ included the matching thread IDs and omitted the rollout paths. The server
 exited and removed its sockets. This covers the installed Unix listener with
 fictional threads. The live Herdr binding remains open.
 
+On 2026-11-24, a signed instrumented Japanese window consumed a fictional
+managed report and opened the launching thread's saved activity from its
+default-store rollout fixture. The sibling shared the reported session-tree
+ID and working directory. The window offered activity only for the exact
+launching thread. Back disposed of its source and restored the opener.
+The window stayed inactive and unfocused and the fixture exited normally.
+The operator's default managed socket was absent at preflight.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

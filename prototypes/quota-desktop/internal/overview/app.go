@@ -102,6 +102,7 @@ type App struct {
 	sessionDetailScroll              ui.ScrollState
 	sessionChildrenOpen              bool
 	callerActivityID                 string
+	callerActivityManagedHome        bool
 	openCallerActivity               func(*ActivityPreview) (func(context.Context) currentactivity.Result, func())
 	publishCallerActivity            func(func())
 	sessionActivity                  *ActivityPreview

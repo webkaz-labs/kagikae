@@ -46,7 +46,7 @@ func NewCurrentActivityPreview(japanese bool) *ActivityPreview {
 
 // AcceptsCurrentWorkName limits descriptor acquisition to the dedicated and verified Herdr views.
 func (a *ActivityPreview) AcceptsCurrentWorkName() bool {
-	return a.current != nil && !a.backToList
+	return a.current != nil && !a.backToList && !a.noWorkName
 }
 
 // StartCurrent is called only after the native window exists and its publisher is ready.

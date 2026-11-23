@@ -151,7 +151,9 @@ func (s *desktopShell) configureCallerActivity(a *overview.App, config currentac
 		return
 	}
 	mygo.App.OnQuit(off)
-	a.ConfigureCallerActivity(config.SessionID, func(preview *overview.ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+	home, err := os.UserHomeDir()
+	managedHome := err == nil && cleanCurrentPath(home) && config.Store == filepath.Join(home, ".codex")
+	a.ConfigureCallerActivity(config.SessionID, managedHome, func(preview *overview.ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		source := newCurrentCallerSource(config)
 		configureCurrentActivityTopic(preview, source, projectRoot, a.Japanese)
 		return source.Read, func() {

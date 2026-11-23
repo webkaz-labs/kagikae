@@ -523,6 +523,10 @@ establish an identity link for each interactive launch route. Verify wider
 coverage, startup effects, and the permitted fields and lifetime of the
 selected transcript before activation. Expanded live access requires
 separate source-specific approval for either provider.
+The [managed caller fixture](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
+opens the already bound launching thread's activity from its exact managed
+row in the default store. Verify that path against an existing real-home
+managed server when the caller is listed.
 The [supplied Claude session list](../prototypes/quota-desktop/README.md#supplied-claude-session-list)
 uses an explicit metadata snapshot in either the standalone or connected Sessions
 view. Automatic root selection and saved activity for those rows still need

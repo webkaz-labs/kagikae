@@ -338,7 +338,7 @@ func (s *Source) readRollout(ctx context.Context, now time.Time, sample *indexAc
 	if descriptors != nil && s.topicProject == workingDirectory {
 		projectRoot = s.topicProject
 	}
-	events, reason := projectRecords(ctx, data, start, now, projectRoot, descriptors)
+	events, reason := projectRecords(ctx, data, start, now, s.config.SessionID, projectRoot, descriptors)
 	if reason != "" {
 		return nil, "", reason
 	}

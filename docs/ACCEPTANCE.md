@@ -1696,6 +1696,12 @@ the coverage marker still visible. No eligible file target was projected and
 the Apple helper was not invoked. The probe closed without activating the
 window and recorded only counts and UI outcomes.
 
+A signed current-caller check on 2026-11-23 used the same indexed reader and
+counted 11 edit records from same-thread structured file-change items in the
+bounded range. The read reported partial coverage and zero work-name targets.
+The window stayed inactive and closed. The trial recorded counts and view
+outcomes, and did not invoke a model.
+
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional
 activity window. Expanding a session, inspecting a failed command and pressing
 Escape returned focus to that command. Manual Apple topic generation returned

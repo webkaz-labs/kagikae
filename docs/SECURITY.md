@@ -606,7 +606,10 @@ lifecycle, source-supplied exit information and the
 [working-location metadata](../prototypes/quota-desktop/DESIGN.md#current-session-working-location).
 Unknown/code-mode structure stays
 unclassified; command output text alone does not verify an exit code or test
-result. Do not retain or display conversation, reasoning, progress comments,
+result. A same-thread structured `FileChange` completion contributes only the
+fixed edit category and timestamp. Codex omits the execution environment from
+this item, so its paths do not establish a local project target for work-name
+input. Do not retain or display conversation, reasoning, progress comments,
 full commands/output or credentials. The [local work-name trial](ROADMAP.md#approval--current-codex-local-work-name-2026-11-22)
 uses a separate, bounded descriptor projection in an explicitly opened
 current-caller activity view. This can be the dedicated records window or the

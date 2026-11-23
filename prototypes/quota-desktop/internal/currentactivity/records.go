@@ -126,7 +126,7 @@ func toolCategory(name string) string {
 	return "other"
 }
 
-func projectRecords(ctx context.Context, data []byte, offset int64, now time.Time, root string, descriptors *topicRecords) ([]activity.Event, string) {
+func projectRecords(ctx context.Context, data []byte, offset int64, now time.Time, threadID, root string, descriptors *topicRecords) ([]activity.Event, string) {
 	// Work backward to select recent complete records before bounded parsing.
 	end := bytes.LastIndexByte(data, '\n') + 1
 	if end == 0 {
@@ -142,6 +142,7 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 	}
 	var events []activity.Event
 	calls := make(map[string]string)
+	editRecords := make(map[string]bool)
 	for pos := start; pos < end; {
 		if ctx.Err() != nil {
 			return nil, "cancelled"
@@ -159,10 +160,12 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 		if err != nil {
 			continue
 		}
-		if obj["type"] == "session_meta" {
+		recordType, _ := obj["type"].(string)
+		switch recordType {
+		case "session_meta":
 			return nil, "metadata_header_invalid"
-		}
-		if obj["type"] != "response_item" {
+		case "response_item", "event_msg":
+		default:
 			continue
 		}
 		payload, ok := obj["payload"].(map[string]any)
@@ -170,9 +173,20 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 			continue
 		}
 		kind, _ := payload["type"].(string)
-		event := activity.Event{ID: fmt.Sprintf("record-%x", recordOffset), ObservedAt: now}
-		switch kind {
-		case "function_call", "custom_tool_call":
+		event := activity.Event{ObservedAt: now}
+		switch {
+		case recordType == "event_msg":
+			if kind != "item_completed" || threadID == "" || payload["thread_id"] != threadID {
+				continue
+			}
+			item, _ := payload["item"].(map[string]any)
+			id, _ := item["id"].(string)
+			if item["type"] != "FileChange" || !safeID.MatchString(id) || editRecords[id] {
+				continue
+			}
+			editRecords[id] = true
+			event.Kind, event.Label = activity.ToolResponse, "edit"
+		case kind == "function_call" || kind == "custom_tool_call":
 			event.Kind = activity.ToolRequest
 			name := recordedToolName(payload)
 			event.Label = toolCategory(name)
@@ -183,13 +197,16 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 				}
 			}
 			if call, ok := payload["call_id"].(string); ok && safeID.MatchString(call) {
+				if event.Label == "edit" {
+					editRecords[call] = true
+				}
 				if _, duplicate := calls[call]; duplicate {
 					calls[call] = "other"
 				} else {
 					calls[call] = event.Label
 				}
 			}
-		case "function_call_output", "custom_tool_call_output":
+		case kind == "function_call_output" || kind == "custom_tool_call_output":
 			event.Kind, event.Label = activity.ToolResponse, "other"
 			if call, ok := payload["call_id"].(string); ok && safeID.MatchString(call) {
 				if category, exists := calls[call]; exists {
@@ -204,6 +221,7 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 				event.OccurredAt = &at
 			}
 		}
+		event.ID = fmt.Sprintf("record-%x", recordOffset)
 		events = append(events, event)
 	}
 	return append(events, coverage(now, offset+int64(len(data)))), ""

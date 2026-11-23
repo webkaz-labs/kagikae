@@ -1190,6 +1190,9 @@ unclassified. Pairing a validated call reference may transfer only its fixed
 category to a response; references do not leave the source boundary. Source
 timestamps label record time, separately from collection time. Exclude these
 records from the existing action-only model descriptors.
+In a paginated Codex rollout, a same-thread structured `FileChange` completion
+can also supply a neutral edit record. Keep one per item ID and prefer a prior
+direct edit request. File paths, contents and outcome are outside this projection.
 The [local work-name trial](../../docs/ROADMAP.md#approval--current-codex-local-work-name-2026-11-22)
 uses the same bounded projection in the dedicated current-caller window and
 in saved activity explicitly opened from the verified Herdr caller.

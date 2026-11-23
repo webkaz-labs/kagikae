@@ -93,7 +93,7 @@ func TestCurrentTopicUsesRecentRequestsAndFixedLabels(t *testing.T) {
 	raw.WriteString(`{"type":"response_item","payload":{"type":"function_call","name":"read_file","namespace":[],"arguments":"{\"path\":\"SENTINEL_PRIVATE.go\"}"}}` + "\n")
 	raw.WriteString(`{"type":"response_item","payload":{"type":"function_call","name":"collaboration.spawn_agent"}}` + "\n")
 	var descriptors topicRecords
-	_, reason := projectRecords(t.Context(), []byte(raw.String()), 0, time.Now(), "/code/side-project", &descriptors)
+	_, reason := projectRecords(t.Context(), []byte(raw.String()), 0, time.Now(), "main", "/code/side-project", &descriptors)
 	input := descriptors.input()
 	want := []topic.Event{
 		{ID: "action-1", Kind: "read", Label: "path-5.go"},

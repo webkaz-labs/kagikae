@@ -187,7 +187,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		if baselineDue && backendErr == nil {
 			probe := c.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return now })
-			if quotaProbeScope(probe.saved, acc.Tool) != (quotaRequestScope{}) {
+			if quotaProbeScope(probe.saved, acc.Tool) != (quotaRequestScope{}) || probe.readLive != nil {
 				row.State = constants.QuotaPending
 			}
 		}

@@ -218,9 +218,12 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		}
 	}
 	first, samples, err := collector.tickWithUsage(t.Context(), true, func(baseline quotaSnapshot) error {
-		if reads != 0 || requests != 0 || baseline.Phase != constants.QuotaPhaseBaseline ||
-			baseline.Accounts[0].State != constants.QuotaUnavailable {
-			t.Fatalf("baseline ran acquisition or treated live availability as known: reads=%d requests=%d row=%+v", reads, requests, baseline.Accounts[0])
+		if reads != 0 || requests != 0 || baseline.Phase != constants.QuotaPhaseBaseline {
+			t.Fatalf("baseline ran acquisition: reads=%d requests=%d phase=%s", reads, requests, baseline.Phase)
+		}
+		check(baseline, constants.QuotaPending, "")
+		if row := baseline.Accounts[0]; row.LiveFileStatus != "" || len(row.Forecasts) != 0 {
+			t.Fatal("baseline asserted successful live acquisition")
 		}
 		checkReasons(baseline, false, false, false)
 		return nil

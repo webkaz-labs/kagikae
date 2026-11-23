@@ -1973,8 +1973,10 @@ Local/cache projections have no numeric forecast and add no history sample.
 Existing ownership, attribution, Codex veto and reset rules still apply. This is
 the native overview's explicit opt-in; ordinary watch keeps its default boundary.
 This opt-in adds `phase: "baseline"` and `phase: "complete"` to snapshots.
-The initial baseline may mark provider-eligible rows `pending`; its forecasts
-are empty. Complete snapshots have no pending rows. Default watch omits `phase`
+The initial baseline may mark provider-eligible rows `pending`, including
+selected Codex file-trial candidates awaiting verification. It neither opens
+the live credential file nor reports a successful response. Its forecasts are
+empty. Complete snapshots have no pending rows. Default watch omits `phase`
 and retains its existing states and one-snapshot-per-tick behavior.
 
 `kae quota watch --local-only [--json]` emits one `phase: "complete"` snapshot

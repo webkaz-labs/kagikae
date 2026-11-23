@@ -543,7 +543,8 @@ func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTa
 	t := c.Theme()
 	label := a.quickSwitchLabel(target)
 	action := ui.ButtonBase(c.Key("quick-switch:"+rowKey)).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Shrink(0).
-		Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.startQuickSwitch(rowKey) })
+		Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).
+		HandleInput(ignoreRepeatedActivation).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.startQuickSwitch(rowKey) })
 	if c.Preferences().HighContrast {
 		action.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
 	} else if a.mutationRunning() || a.collectionBusy {

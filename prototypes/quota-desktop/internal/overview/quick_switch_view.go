@@ -231,7 +231,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 				button := ui.ButtonBase(c.Key("quick-switch-operation")).Grow(1).MinWidth(0).MinHeight(36).
 					Padding(t.Space(.5), t.Space(1)).Radius(t.Radius).Label(a.text(action)).
 					Tooltip(a.text(action)+" · "+label).Description(label+" / "+context+" / "+outcome).
-					FocusBind(&a.focusTarget, "quick-switch-operation").OnClick(a.showQuickSwitchOperation)
+					FocusBind(&a.focusTarget, "quick-switch-operation").HandleInput(ignoreRepeatedActivation).OnClick(a.showQuickSwitchOperation)
 				if button.Hovered() {
 					button.Background(t.SurfaceHover)
 				}

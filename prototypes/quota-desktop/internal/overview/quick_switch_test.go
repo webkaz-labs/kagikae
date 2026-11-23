@@ -654,6 +654,18 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 			if !tt.Focused(a.text("quickSwitchViewResult")) {
 				t.Fatal("returning from result lost its source action")
 			}
+			if err := tt.Click(a.text("quickSwitchViewResult")); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.Focused(a.text("quickSwitchBack")) {
+				t.Fatal("opening the result did not focus Back")
+			}
+			tt.KeyDown(ui.KeyEnter)
+			tt.KeyRepeat(0, ui.KeyEnter)
+			tt.KeyUp(ui.KeyEnter)
+			if a.quickSwitchOpen || !tt.Focused(a.text("quickSwitchViewResult")) || len(requests) != 2 {
+				t.Fatal("holding Enter on Back reopened the result or lost its source focus")
+			}
 		})
 	}
 }
@@ -687,6 +699,21 @@ func TestQuickSwitchBackRestoresSourceAndRejectsLatePreview(t *testing.T) {
 	tt.Frame()
 	if a.quickSwitchOpen || a.switchPlan != nil || a.filter != "codex" || a.selected != "codex/main" || !tt.Focused("Switch codex / side (Global / shared)") || math.Abs(float64(a.listScroll.Y-scroll)) > 1 {
 		t.Fatal("Escape did not restore the source action or accepted a late preview")
+	}
+	const source = "Switch codex / side (Global / shared)"
+	if err := tt.Click(source); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if a.switchPlan == nil || !tt.Focused(a.text("quickSwitchBack")) {
+		t.Fatal("reopening the review did not focus Back on a completed plan")
+	}
+	tt.KeyDown(ui.KeyEnter)
+	tt.KeyRepeat(0, ui.KeyEnter)
+	tt.KeyUp(ui.KeyEnter)
+	if a.quickSwitchOpen || a.switchPreviewing || a.switchPlan != nil || !tt.Focused(source) || math.Abs(float64(a.listScroll.Y-scroll)) > 1 {
+		t.Fatal("holding Enter on Back reopened the review or lost its source focus")
 	}
 }
 

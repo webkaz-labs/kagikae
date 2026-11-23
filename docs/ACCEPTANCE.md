@@ -1614,6 +1614,14 @@ provider with `project_doc_max_bytes=0`. Even in an empty Codex home, Codex adde
 developer messages and advertised tool namespaces. Disabling agents removed
 the collaboration namespace. The functions namespace remained.
 
+A separate loopback invocation on 2026-11-23 disabled environment context,
+permission, app and collaboration instructions through the Codex configuration.
+The request excluded the disposable working directory and environment-context
+block. It still included a marker from the fictional global `AGENTS.md` and an
+`additional_tools` item inside `input`, even though the top-level `tools` field
+was absent. Check the nested input when evaluating this boundary. The invocation
+returned the fixture label using the loopback provider's dummy key.
+
 With a fabricated Codex-managed login, an HTTP 200 response yielded a label
 from one request. An HTTP 401 yielded no label after two requests despite
 zero transport retries. The fixture auth file was unchanged. The tests cover

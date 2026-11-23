@@ -675,10 +675,11 @@ func TestQuotaWatchAdoptsAtomicCodexLoginReplacement(t *testing.T) {
 		defer timer.Stop()
 
 		steps := []struct {
-			bearer  string
-			used    float64
-			changed bool
-			eta     int64
+			bearer   string
+			used     float64
+			changed  bool
+			rollback bool
+			eta      int64
 		}{
 			{bearer: firstBearer, used: 20},
 			{bearer: firstBearer, used: 25},
@@ -686,6 +687,10 @@ func TestQuotaWatchAdoptsAtomicCodexLoginReplacement(t *testing.T) {
 			{bearer: replacementBearer, used: 45, changed: true},
 			{bearer: replacementBearer, used: 55},
 			{bearer: replacementBearer, used: 65, eta: 2100},
+			{bearer: replacementBearer, used: 70, rollback: true},
+			{bearer: replacementBearer, used: 75},
+			{bearer: replacementBearer, used: 80},
+			{bearer: replacementBearer, used: 85, eta: 1800},
 		}
 		requests := 0
 		app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -694,7 +699,19 @@ func TestQuotaWatchAdoptsAtomicCodexLoginReplacement(t *testing.T) {
 				t.Error("unexpected quota request across credential replacement")
 				return nil, errors.New("unexpected quota request")
 			}
-			body := quotaResponse(f.key.tool, steps[requests].used, reset, false)
+			step := steps[requests]
+			body := quotaResponse(f.key.tool, step.used, reset, false)
+			if step.rollback {
+				responseRead := false
+				app.Now = func() time.Time {
+					if !responseRead {
+						responseRead = true
+						return time.Now()
+					}
+					app.Now = time.Now
+					return time.Now().Add(-time.Second)
+				}
+			}
 			requests++
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 		})}
@@ -723,6 +740,14 @@ func TestQuotaWatchAdoptsAtomicCodexLoginReplacement(t *testing.T) {
 				t.Fatalf("snapshot %d did not report exactly one account", i+1)
 			}
 			row := report.Accounts[0]
+			if step.rollback {
+				if row.Account != f.key.account || row.State != constants.QuotaSampled || row.Usage == nil || len(row.Usage.Windows) != 1 ||
+					row.Usage.Windows[0].UsedPercent != step.used || len(row.Forecasts) != 1 || row.Forecasts[0].State != constants.ForecastClockReversed ||
+					row.Forecasts[0].Basis != constants.UsageTimeBasisUnknown || row.Forecasts[0].SecondsToLimit != nil || row.LiveFileStatus != "" {
+					t.Fatalf("snapshot %d published a forecast or source through clock rollback: %+v", i+1, row)
+				}
+				continue
+			}
 			if row.Account != f.key.account || row.State != wantState || len(row.Forecasts) != 1 ||
 				row.LiveFileStatus != "file_login_sampled" {
 				t.Fatalf("snapshot %d: state=%s, forecasts=%d, live_file_status=%q", i+1, row.State, len(row.Forecasts), row.LiveFileStatus)
@@ -745,6 +770,15 @@ func TestQuotaWatchAdoptsAtomicCodexLoginReplacement(t *testing.T) {
 			t.Fatal("quota watch modified the capture, live credential or selection")
 		}
 		history := readFile(t, app.quotaHistoryFile())
+		persisted, err := loadQuotaHistory(app.quotaHistoryFile())
+		if err != nil || len(persisted.Samples) != len(steps)-1 {
+			t.Fatalf("clock rollback did not exclude exactly one response from history: samples=%d err=%v", len(persisted.Samples), err)
+		}
+		for _, sample := range persisted.Samples {
+			if sample.Window.UsedPercent == 70 {
+				t.Fatal("history retained the response dated after the rollback")
+			}
+		}
 		cache := readFile(t, app.Paths.UsageCacheFile())
 		for _, artifact := range []string{out, history, cache} {
 			for _, private := range []string{owner, workspace, quotaIdentityCanary, savedBearer, firstBearer, replacementBearer} {

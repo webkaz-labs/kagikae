@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"time"
 
@@ -410,6 +411,14 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		saveUsageCache(c.app.Paths.UsageCacheFile(), cache)
 	}
 	report.ObservedAt = c.app.Now().UTC()
+	// The clock can move after the final response and recover before history is written.
+	sampleCount := len(samples)
+	samples = slices.DeleteFunc(samples, func(sample quotaHistorySample) bool {
+		return sample.At.After(report.ObservedAt)
+	})
+	if len(samples) < sampleCount {
+		reverseClock()
+	}
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
 		if row.liveFileSampledAt.After(report.ObservedAt) {

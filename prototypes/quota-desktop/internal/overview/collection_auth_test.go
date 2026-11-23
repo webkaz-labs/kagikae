@@ -274,7 +274,11 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			}
 			a.detailOpen = true
 			view.Frame()
-			for _, want := range []string{tc.label, tc.forecastLabel, a.text("quotaObservationDetails"), a.Accounts[0].Usage.ObservedAt.Local().Format("01/02 15:04")} {
+			if row := a.Accounts[0]; row.QuotaState != tc.state || row.Usage.Observation.At.Format(time.RFC3339) != responseAt {
+				t.Fatalf("trial provenance replaced sample state or time: %+v", row)
+			}
+			responseLabel := a.Accounts[0].Usage.Observation.At.Local().Format("01/02 15:04")
+			for _, want := range []string{tc.label, tc.forecastLabel, a.text("quotaObservationDetails"), responseLabel} {
 				if !view.HasText(want) {
 					t.Fatalf("missing detail text %q", want)
 				}
@@ -282,17 +286,25 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			if view.HasText(compact) || view.HasText(a.text("sourceCache")) {
 				t.Fatal("the new reading was also labelled as a remembered reading")
 			}
-			if row := a.Accounts[0]; row.QuotaState != tc.state || row.Usage.Observation.At.Format(time.RFC3339) != responseAt {
-				t.Fatalf("trial provenance replaced sample state or time: %+v", row)
-			}
-			next, err := decodeQuota([]byte(strings.Replace(raw, marker, "", 1)))
+			unmarked := strings.Replace(raw, marker, "", 1)
+			next, err := decodeQuota([]byte(unmarked))
 			if err != nil {
 				t.Fatalf("older CLI snapshot rejected: %v", err)
 			}
 			a.applyQuota(next)
 			view.Frame()
-			if view.HasText(tc.label) || !view.HasText(a.text("sourceCache")) || !view.HasText(tc.forecastLabel) {
+			if view.HasText(tc.label) || view.HasText(a.text("sourceCache")) || !view.HasText(a.text("sourceProvider")) || !view.HasText(tc.forecastLabel) {
 				t.Fatal("an unmarked snapshot retained trial provenance or lost its forecast state")
+			}
+			replayJSON := strings.NewReplacer(`"state":"`+tc.state+`"`, `"state":"cache_replay"`, `"remote_response"`, `"cache_replay"`).Replace(unmarked)
+			replayed, err := decodeQuota([]byte(replayJSON))
+			if err != nil {
+				t.Fatalf("cache replay snapshot rejected: %v", err)
+			}
+			a.applyQuota(replayed)
+			view.Frame()
+			if !view.HasText(a.text("sourceCache")) || view.HasText(a.text("sourceProvider")) || view.HasText(tc.label) {
+				t.Fatal("cache replay was not identified as saved information", view.Texts())
 			}
 			a.detailOpen = false
 			view.Frame()

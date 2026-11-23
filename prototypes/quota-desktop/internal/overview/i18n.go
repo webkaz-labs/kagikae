@@ -543,6 +543,7 @@ var messages = map[string][2]string{
 	"age":                   {"Reading age", "記録の経過"},
 	"sourceLocal":           {"Source: local tool reading", "取得元: ツールの記録"},
 	"sourceCache":           {"Source: remembered reading", "取得元: 保存された情報"},
+	"sourceProvider":        {"Source: provider response", "取得元: 提供元の応答"},
 	"independent":           {"Windows are independent. Capacity is never added across accounts.", "各期間の上限は独立しています。アカウント間の残量は合算しません。"},
 	"cacheHint":             {"Manual reads respect the CLI cache; they do not force a provider request.", "手動取得でも CLI のキャッシュが適用されます。通信の強制更新ではありません。"},
 	"localQuotaReadHint":    {"Refresh from local records and the saved CLI cache.", "端末内の記録と CLI のキャッシュから更新します。"},

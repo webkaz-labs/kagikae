@@ -584,15 +584,21 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 		if row.Usage != nil && len(row.Usage.Windows) > 0 {
 			localFile := row.Usage.Source == "local"
 			source := "sourceCache"
+			observedAt := row.Usage.ObservedAt
+			if localFile {
+				source = "sourceLocal"
+			} else if observed := row.Usage.Observation; observed != nil && observed.Delivery == "remote_response" &&
+				observed.TimeBasis == "client_response" && !observed.At.IsZero() && !observed.At.After(now) {
+				source = "sourceProvider"
+				observedAt = observed.At
+			}
 			if row.LiveFileStatus == quotaLiveFileSampled {
 				source = "quotaLiveFileSampled"
-			} else if localFile {
-				source = "sourceLocal"
 			}
 			age := a.text("ageUnknown")
 			instant := ""
-			if !row.Usage.ObservedAt.IsZero() {
-				local := row.Usage.ObservedAt.Local()
+			if !observedAt.IsZero() {
+				local := observedAt.Local()
 				const fullTimeLayout = "2006-01-02 15:04 MST (UTC-07:00)"
 				layout := "01/02 15:04"
 				if len(past) > 0 {
@@ -606,7 +612,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 				} else if localFile {
 					age = a.quotaEvidenceTime(row.Usage, layout) + " · " + a.text("ageUnknown")
 				} else {
-					age = a.text("age") + ": " + duration(now.Sub(row.Usage.ObservedAt)) + " · " + local.Format(layout)
+					age = a.text("age") + ": " + duration(now.Sub(observedAt)) + " · " + local.Format(layout)
 				}
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {

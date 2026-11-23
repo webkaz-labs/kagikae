@@ -38,9 +38,9 @@ Acceptance checks:
 - Without an explicit CLI binary, the view is visibly labelled synthetic.
   A CLI-connected startup has empty pending/stopped/failed states, never demo
   values awaiting a manual button press. Valid empty inventory is distinct from
-  a pending or failed read. Manual CLI readings keep the per-reading local/cache source and
-  observation age. Default-mode watch details distinguish client-response
-  provenance from cache replay or unknown timing. The refresh control explains
+  a pending or failed read. Account details distinguish local tool readings,
+  remembered readings and dated provider responses. A dated provider response
+  shows the recorded client receipt time. The refresh control explains
   the selected mode's read path. The default source label explains retained
   readings.
 - Each window has its own used percentage and reset information. Windows below

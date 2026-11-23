@@ -12,6 +12,7 @@ var messages = map[string][2]string{
 	"forecastBack":            {"Back to quota outlook", "上限の見通しに戻る"},
 	"forecastBackShort":       {"Outlook", "見通し"},
 	"forecastEmpty":           {"No current limits or estimates to show.", "現在表示できる上限到達や予測はありません。"},
+	"forecastEstimateElapsed": {"Estimated time passed. Waiting for a new reading.", "予測時刻を経過。次の取得待ち"},
 	"forecastOutlookWarmup":   {"Collecting history for estimates.", "予測に必要な履歴を収集中"},
 	"forecastNeedsCollection": {"Estimates need a recent collection response.", "上限の予測には直近の収集応答が必要です。"},
 	"forecastDemoEmpty":       {"Demo readings are illustrative; the live outlook uses collected responses.", "デモの記録は参考値です。ライブ予測には収集した応答を使います。"},

@@ -260,9 +260,12 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 			if untilReset := w.ResetsAt.Sub(now); untilReset > 0 {
 				delay = min(delay, untilReset)
 			}
-			if eta := a.remainingForecast(row, w, now); eta > 0 {
+			if expectedAt := a.forecastExpectedAt(row, w, now); !expectedAt.IsZero() {
 				freshFor := forecastFreshness - now.Sub(row.Usage.Observation.At)
-				delay = min(delay, freshFor, eta)
+				delay = min(delay, freshFor)
+				if expectedAt.After(now) {
+					delay = min(delay, expectedAt.Sub(now))
+				}
 			}
 		}
 	}
@@ -272,18 +275,23 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 // remainingForecast only ages the CLI's conditional ETA; it never derives pace
 // from readings or turns an elapsed estimate into a current 100% observation.
 func (a *App) remainingForecast(row Account, w Window, now time.Time) time.Duration {
+	return max(0, a.forecastExpectedAt(row, w, now).Sub(now))
+}
+
+func (a *App) forecastExpectedAt(row Account, w Window, now time.Time) time.Time {
 	if w.Used >= 100 || row.QuotaState != "sampled" || !a.currentQuotaResponse(row, now) {
-		return 0
+		return time.Time{}
 	}
 	f := windowForecast(row, w)
-	if f.State != "numeric" || f.Basis != "client_response" || f.SecondsToLimit == nil || !f.ResetsAt.Equal(w.ResetsAt) || !f.ResetsAt.After(now) {
-		return 0
+	if f.State != "numeric" || f.Basis != "client_response" || f.SecondsToLimit == nil || *f.SecondsToLimit <= 0 ||
+		!f.ResetsAt.Equal(w.ResetsAt) || !f.ResetsAt.After(now) {
+		return time.Time{}
 	}
-	remaining := time.Duration(*f.SecondsToLimit)*time.Second - now.Sub(row.Usage.Observation.At)
-	if remaining <= 0 || remaining >= f.ResetsAt.Sub(now) {
-		return 0
+	expectedAt := row.Usage.Observation.At.Add(time.Duration(*f.SecondsToLimit) * time.Second)
+	if !expectedAt.Before(f.ResetsAt) {
+		return time.Time{}
 	}
-	return remaining
+	return expectedAt
 }
 
 func windowForecast(row Account, w Window) Forecast {

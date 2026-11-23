@@ -299,13 +299,16 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 	}
 	var currentWindowsCount int
 	var commonState string
-	warmingUp := false
+	warmingUp, elapsed := false, false
 	for _, row := range rows {
 		if !a.currentQuotaResponse(row, now) {
 			continue
 		}
 		old := a.readingStale(row, now)
 		for _, window := range currentWindows(row, now) {
+			if expectedAt := a.forecastExpectedAt(row, window, now); !expectedAt.IsZero() && !expectedAt.After(now) {
+				elapsed = true
+			}
 			state := a.compactForecastState(row, window, now, old)
 			switch state {
 			case "reset_continuity_unknown":
@@ -320,6 +323,9 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 			}
 			currentWindowsCount++
 		}
+	}
+	if elapsed {
+		return "forecastEstimateElapsed"
 	}
 	if warmingUp {
 		return "forecastOutlookWarmup"

@@ -103,6 +103,8 @@ Acceptance checks:
   recent collection response, and a current response with no reached limits or
   estimates. When a visible current window is still gathering enough history
   for an estimate, show that as the empty outlook's single message.
+  While the response is still fresh, an elapsed estimate shows that the outlook
+  is waiting for another reading. Reaching the limit still requires a reading.
   In local-only mode, distinguish an absence of current readings from an
   absence of recorded limits with a known reset time.
   Reuse the account list's no-match wording. Pending, loading and failed states
@@ -449,9 +451,10 @@ The overview shows a compact period label for insufficient history, flat usage,
 unstable pace, unverified reset continuity or a reset expected before the limit
 when the displayed period has a fresh response and its reset time matches the
 forecast status.
-If the filtered outlook has no events, report unverified reset continuity ahead
-of the general warmup message. Otherwise show a common reason when the current
-windows all report flat usage, unstable pace or a reset before the limit.
+If the filtered outlook has no events, report unverified reset continuity
+first, then an elapsed estimate from a fresh response, then warmup. Otherwise
+show a common reason when the current windows all report flat usage, unstable
+pace or a reset before the limit.
 The period cards use one column at larger text sizes.
 Account details show the CLI's unavailable reason beside its period. The
 estimate-and-response disclosure explains the same-pace condition and shows the

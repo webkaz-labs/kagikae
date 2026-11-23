@@ -465,6 +465,7 @@ func TestForecastPanelPreservesAccountSearch(t *testing.T) {
 }
 
 func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
+	const elapsedAt = 14*time.Minute + 45*time.Second
 	responseWithForecast := func(state string) func(*testing.T, *App) {
 		return func(t *testing.T, a *App) {
 			t.Helper()
@@ -552,6 +553,16 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 			},
 		},
 		{
+			name:     "estimate time passes without a new reading",
+			want:     "forecastEstimateElapsed",
+			japanese: true,
+			setup: func(t *testing.T, a *App) {
+				responseWithForecast("numeric")(t, a)
+				seconds := int64(elapsedAt / time.Second)
+				a.Accounts[0].Forecasts[0].SecondsToLimit = &seconds
+			},
+		},
+		{
 			name:  "fresh response with flat usage",
 			want:  "forecast_flat",
 			setup: responseWithForecast("flat"),
@@ -633,7 +644,11 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 			a := testApp()
 			tc.setup(t, a)
 			a.Japanese = tc.japanese
-			a.Now = func() time.Time { return testNow.Add(time.Minute) }
+			now := testNow.Add(time.Minute)
+			if tc.want == "forecastEstimateElapsed" {
+				now = testNow.Add(elapsedAt)
+			}
+			a.Now = func() time.Time { return now }
 			tt := ui.NewTesterWith(a.View, 450, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
 			if err := tt.Click(a.text("forecastOverview")); err != nil {
 				t.Fatal(err)
@@ -651,8 +666,21 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 			if tc.want == "forecastOutlookWarmup" {
 				message = "予測に必要な履歴を収集中"
 			}
+			if tc.want == "forecastEstimateElapsed" {
+				message = "予測時刻を経過。次の取得待ち"
+			}
 			if !tt.HasText(message) {
 				t.Fatalf("empty state %q missing from outlook: %v", message, tt.Texts())
+			}
+			if tc.want == "forecastEstimateElapsed" {
+				if got := a.overviewFrameDelay(now); got != 15*time.Second {
+					t.Fatalf("waiting message should redraw at response expiry, got %s", got)
+				}
+				now = testNow.Add(15 * time.Minute)
+				tt.Frame()
+				if tt.HasText(message) || !tt.HasText(a.text("forecastNeedsCollection")) {
+					t.Fatal("waiting message survived response expiry", tt.Texts())
+				}
 			}
 		})
 	}

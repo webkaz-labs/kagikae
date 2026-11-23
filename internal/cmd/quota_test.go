@@ -784,6 +784,96 @@ func TestQuotaCollectorContinuityAndCache(t *testing.T) {
 	}
 }
 
+func TestQuotaWatchDoesNotReseedObservedScopeChange(t *testing.T) {
+	code, out := captureStdout(t, func() int {
+		var exit int
+		synctest.Test(t, func(t *testing.T) {
+			app := testApp(t, nil)
+			app.Now = time.Now
+			start := app.Now()
+			const tool = constants.ToolClaude
+			quotaTestAccount(t, app, tool, "main", "-main")
+			quotaTestAccount(t, app, tool, "side", "-side")
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				elapsed := app.Now().Sub(start)
+				if req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary+"-side" {
+					want := "Bearer " + quotaTokenCanary + "-main"
+					if elapsed >= 20*time.Minute {
+						want = "Bearer " + quotaTokenCanary + "-rotated"
+					}
+					if req.Header.Get("Authorization") != want {
+						t.Errorf("wrong fixture scope at %v", elapsed)
+					}
+				}
+				used := 10 * float64(1+elapsed/(10*time.Minute))
+				body := quotaResponse(tool, used, start.Add(5*time.Hour), false)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			backend, err := app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			go func() {
+				time.Sleep(15 * time.Minute)
+				if err := backend.Set(t.Context(), account.SecretRef(tool, "main", "auth"), []byte(endOfLifeClaudeCred(start, 72*time.Hour, quotaTokenCanary+"-rotated"))); err != nil {
+					t.Error(err)
+				}
+			}()
+			run := func(duration time.Duration) int {
+				ctx, cancel := context.WithTimeout(t.Context(), duration)
+				defer cancel()
+				return runQuotaWatch(ctx, app, commonOpts{Format: formatJSON}, nil)
+			}
+			exit = run(25 * time.Minute)
+			if exit == constants.ExitOK {
+				time.Sleep(5 * time.Minute)
+				exit = run(11 * time.Minute)
+			}
+			history, err := loadQuotaHistory(app.quotaHistoryFile())
+			if err != nil || len(history.Samples) != 10 {
+				t.Fatalf("scope change did not preserve all usage observations: %d samples, %v", len(history.Samples), err)
+			}
+			for _, sample := range history.Samples {
+				want := accountGeneration(start)
+				if sample.Account == "main" && sample.At.Before(start.Add(20*time.Minute)) {
+					want = ""
+				}
+				if sample.AccountGeneration != want {
+					t.Errorf("sample %s at %v has the wrong restart eligibility", sample.Account, sample.At)
+				}
+			}
+		})
+		return exit
+	})
+	if code != constants.ExitOK || strings.Contains(out, quotaTokenCanary) {
+		t.Fatalf("invalid watch stream, exit %d", code)
+	}
+	dec := json.NewDecoder(strings.NewReader(out))
+	for tick := range 5 {
+		var snap quotaSnapshot
+		if err := dec.Decode(&snap); err != nil || len(snap.Accounts) != 2 {
+			t.Fatalf("tick %d: invalid snapshot: %v", tick, err)
+		}
+		main, side := snap.Accounts[0], snap.Accounts[1]
+		if main.Account != "main" || side.Account != "side" || len(main.Forecasts) != 1 || len(side.Forecasts) != 1 {
+			t.Fatalf("tick %d: unexpected account projection", tick)
+		}
+		want := constants.ForecastInsufficientHistory
+		if tick == 4 {
+			want = constants.ForecastNumeric
+		}
+		if f := main.Forecasts[0]; f.State != want {
+			t.Errorf("tick %d: main forecast = %s, want %s", tick, f.State, want)
+		}
+		if tick >= 2 && side.Forecasts[0].State != constants.ForecastNumeric {
+			t.Errorf("tick %d: unrelated account lost forecast", tick)
+		}
+		if tick == 2 && main.State != constants.QuotaCredentialChanged {
+			t.Error("watch did not observe the changed credential")
+		}
+	}
+}
+
 func TestQuotaCollectorClaudeWeeklyResetRange(t *testing.T) {
 	crossSecond := [3]time.Duration{-240 * time.Millisecond, 240 * time.Millisecond, 20 * time.Millisecond}
 	for _, tc := range []struct {

@@ -466,8 +466,9 @@ credential, source path, request value/hash, active selection or global isolated
 home. Records without this field remain readable as statistics but cannot seed
 a forecast after restart. The marker prevents samples from a replaced kae
 account snapshot with the same tool/account label from joining its new series.
-On an HTTP `401` received by the watch, remove the optional generation marker
-from retained samples for the rejected tool, account and capture generation.
+When a scheduled watch tick detects a different request scope within one
+capture generation, or the watch receives HTTP `401`, remove the optional
+generation marker from the prior samples for that tool, account and capture.
 Their consumption, observation and reset values remain readable. A later
 successful response may carry its capture generation again.
 

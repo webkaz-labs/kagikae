@@ -324,6 +324,11 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		}
 		changed := series != nil && (series.scope != scope || series.live != live)
 		generationChanged := series != nil && series.generation != generation
+		if changed && !generationChanged && c.revokeHistorySeed != nil {
+			if err := c.revokeHistorySeed(key, generation); err != nil {
+				return report, nil, err
+			}
+		}
 		if changed || generationChanged || live {
 			delete(c.canSeed, key)
 		}

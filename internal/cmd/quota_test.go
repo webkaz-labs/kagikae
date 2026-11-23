@@ -1364,6 +1364,8 @@ func TestQuotaSnapshotForecastPeriodAndResetText(t *testing.T) {
 		return forecast
 	}
 	elapsed := usagelimit.Window{ID: "window_720", Minutes: 720, UsedPercent: 98, ResetsAt: now.Add(time.Hour)}
+	unmatched := short
+	unmatched.ID, unmatched.Minutes = "window_540", 540
 	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{{
 		Tool: constants.ToolCodex, Account: "main", State: constants.QuotaSampled,
 		Usage: &usageJSON{Windows: []usagelimit.Window{
@@ -1376,6 +1378,7 @@ func TestQuotaSnapshotForecastPeriodAndResetText(t *testing.T) {
 			{ID: constants.UsageWindowSevenDay, State: constants.ForecastReached, ResetsAt: now.Add(210 * time.Minute)},
 			numeric(now.Add(-5*time.Minute), 78, 88, elapsed),
 			{ID: "window_360", Minutes: 360, State: constants.ForecastReached, ResetsAt: now},
+			numeric(now.Add(-5*time.Minute), 26, 34, unmatched),
 		},
 	}, {
 		Tool: constants.ToolCodex, Account: "side", State: constants.QuotaSampled,
@@ -1391,10 +1394,12 @@ func TestQuotaSnapshotForecastPeriodAndResetText(t *testing.T) {
 	for _, tc := range []struct{ name, rows string }{
 		{"English", "    5h 42% (4h0m) [at this pace, about 1h7m until the limit] · 7d 100% (3h30m, 2026-06-12 Fri 00:30 +09:00) · 12h 98% (1h0m) [forecast expired. Awaiting next reading]\n" +
 			"    6h: at the limit\n" +
+			"    9h: at this pace, about 1h7m until the limit\n" +
 			"  codex/side: response received\n" +
 			"    5h 28% (2h0m) [not enough observations] · 7d 63% (3d0h) [usage is flat]\n"},
 		{"Japanese", "    5h 42% (4h0m) [このペースで上限まで約1h7m] · 7d 100% (3h30m, 2026-06-12 金 00:30 +09:00) · 12h 98% (1h0m) [予測の有効時間を経過。次の取得待ち]\n" +
 			"    6h: 上限に達しています\n" +
+			"    9h: このペースで上限まで約1h7m\n" +
 			"  codex/side: 取得しました\n" +
 			"    5h 28% (2h0m) [予測に必要な記録がありません] · 7d 63% (3d0h) [使用率に変化がありません]\n"},
 	} {

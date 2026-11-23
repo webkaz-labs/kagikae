@@ -286,6 +286,10 @@ on Apply. For a refusal or an unknown result, prompt the user to read the exact
 project before constructing another plan.
 Expose the operation result and its visible target together in one screen-reader
 status region. Update the region in place for that project.
+An explicit reread after a confirmed Apply compares the selected project's
+account and binding mode with the applied target. Announce the comparison in
+the same region. Keep the receipt when the read fails, the project row is
+ambiguous or a partial inventory has no exact project row.
 Keyboard Apply hands focus to that project's read control. Once the control is
 available again, a fresh key press can reload the project. If the user moves
 focus during Apply, the new position stays in place.

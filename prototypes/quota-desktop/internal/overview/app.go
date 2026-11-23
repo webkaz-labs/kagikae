@@ -469,7 +469,6 @@ func (a *App) readManagement() {
 	a.CloseManagement()
 	a.managementCLI = true
 	scope := a.managementScope()
-	projectRead := a.managementSection == managementProject
 	ctx, cancel := context.WithCancel(context.Background())
 	a.managementCancel = cancel
 	a.managementLoading = true
@@ -482,7 +481,7 @@ func (a *App) readManagement() {
 				return
 			}
 			result.ObservedAt = a.Now()
-			a.recordPinReadback(&result, projectRead)
+			a.recordPinReadback(&result)
 			a.management = &result
 			a.managementLoading = false
 			cancel()

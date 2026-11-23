@@ -431,7 +431,7 @@ var messages = map[string][2]string{
 	"pinApplyAction":          {"Apply project rebind", "作業先の固定を変更"},
 	"pinApplying":             {"Updating the project binding…", "作業先の固定を変更中…"},
 	"pinRereadMatches":        {"The reread confirms the account and mode applied to this project.", "この作業先に固定したアカウントとモードを再確認しました。"},
-	"pinRereadDiffers":        {"The reread did not find the account and mode applied to this project.", "再取得した固定が、変更時のアカウント・モードと一致しません。"},
+	"pinRereadDiffers":        {"The reread did not find the account and mode applied to this project.", "読み直した結果、変更時のアカウント・モードに一致する固定は見つかりませんでした。"},
 	"pinApplied":              {"Project binding updated.", "作業先の固定を変更しました。"},
 	"pinReadBinding":          {"Reread project binding", "固定の内容を読み直す"},
 	"pinRefused":              {"The change was refused. Read the project again before making a new plan.", "変更は適用されませんでした。作業先を読み直してから、もう一度確認してください。"},

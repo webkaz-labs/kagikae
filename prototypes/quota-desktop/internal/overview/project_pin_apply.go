@@ -25,7 +25,7 @@ func (a *App) currentProjectPinOperation() *projectPinOperation {
 	return a.pinResults[a.Project]
 }
 
-func (a *App) recordPinReadback(result *managementResult, projectRead bool) {
+func (a *App) recordPinReadback(result *managementResult) {
 	directory := result.Scope.Project
 	operation := a.pinResults[directory]
 	if operation == nil {
@@ -36,7 +36,7 @@ func (a *App) recordPinReadback(result *managementResult, projectRead bool) {
 		return
 	}
 	if operation.outcome.State == pinApplied {
-		if !projectRead || (current == nil && slices.ContainsFunc(result.Pins, func(row binding) bool { return row.Directory == directory })) {
+		if current == nil && slices.ContainsFunc(result.Pins, func(row binding) bool { return row.Directory == directory }) {
 			return
 		}
 		target := operation.target

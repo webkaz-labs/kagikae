@@ -241,6 +241,7 @@ func TestProjectPinAppliedReread(t *testing.T) {
 		{"absent", "", "pinRereadDiffers", false},
 		{"partial absent", "", "pinApplied", true},
 		{"ambiguous project", exact + "," + exact, "pinApplied", false},
+		{"unavailable inventory", "{", "pinApplied", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, updates := setupPinPreviewApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {

@@ -1707,6 +1707,24 @@ zero transport retries. The fixture auth file was unchanged. The tests cover
 the fictional provider and leave behavior with the signed-in subscription
 and the full outbound request check open.
 
+On 2026-11-24, a disposable 0.171.0 catalog selected direct tool mode and
+disabled the model's shell, patch, search and experimental tools. Feature
+overrides disabled the remaining utility tools. A custom loopback provider
+using fabricated ChatGPT auth still received an image-generation namespace
+until `features.image_generation=false` was set.
+
+With that override, a local TLS fixture also completed the built-in ChatGPT
+provider's workspace discovery. It refused WebSocket upgrades and decoded
+the resulting zstd-compressed HTTP request to `/backend-api/codex/responses`.
+The request had `store: false` and no top-level or nested tools. It contained
+the fictional operation prompt and the stock Codex developer message. Using
+`model_instructions_file` for a fixed label instruction replaced that message
+with the file's exact text. The fictional instruction marker and local working
+path were absent, the fabricated auth file was unchanged, and the CLI returned
+the fixture label. This exercised HTTP fallback after local WebSocket upgrade
+failures. A successful WebSocket connection, managed configuration conflicts
+and request retries remain outside this check.
+
 The native preview's launcher was also run without a window using the
 existing file-backed ChatGPT login and two fictional operation types. The
 owned Codex process reached the deadline without a validated label, including

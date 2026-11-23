@@ -789,10 +789,11 @@ The [signed-in Luna check](ACCEPTANCE.md#optional-codex-luna-transport-preflight
 returned a label for fictional operations and verified publication in the
 Japanese native preview and its macOS accessibility tree. Real activity input
 still requires an outbound request without global instructions or tool
-definitions. Denying reads of the global instruction files removed the
-fictional marker in loopback, but Luna's release catalog kept the built-in tool
-definitions despite the feature overrides. The launcher remains limited to
-fictional operations.
+definitions. With fabricated auth, a temporary direct-mode catalog, feature
+overrides and a fixed instruction file produced a tool-free request through
+the built-in provider's HTTP fallback. Successful WebSocket serialization,
+authentication retries and managed configuration still need coverage before
+adopting the candidate. The launcher remains limited to fictional operations.
 
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command with a timeout and checks PID liveness and process start

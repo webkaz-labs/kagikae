@@ -1602,8 +1602,8 @@ change during the read supplies no local windows for that lookup.
 The usage reader skips records larger than 1 MiB and non-regular files,
 including named pipes. The statusline bridge preserves the modification time
 of an identical canonical record when the latest file is a user-owned regular
-file with mode `0600` and one hard link, in a user-owned config directory without
-group or other write access. It opens the directory and file without following
+file with mode `0600` and one hard link, in a user-owned config directory with no
+group or other write bits set. It opens the directory and file without following
 their final symlinks and checks that they still match before skipping the write. See
 [CLI.md](CLI.md) § Claude statusline input for the shared-home scope and equal
 window ambiguity.

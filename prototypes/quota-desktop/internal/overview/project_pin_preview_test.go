@@ -114,7 +114,7 @@ func setupPinPreviewApp(t *testing.T, run runner.ReadRun) (*App, chan func()) {
 }
 
 func TestProjectPinPreviewKeyboard(t *testing.T) {
-	requests := make(chan runner.ReadRequest, 2)
+	requests := make(chan runner.ReadRequest, 3)
 	a, updates := setupPinPreviewApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 		requests <- request
 		return runner.ReadResult{Stdout: []byte(pinPreviewFixture)}, nil
@@ -164,9 +164,24 @@ func TestProjectPinPreviewKeyboard(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	receiveUpdate(t, updates)()
 	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(a.text("pinPreviewClose")) {
+		t.Fatal("close action was not keyboard reachable")
+	}
+	tt.Key(0, ui.KeySpace)
+	if a.pinPreview != nil || !tt.Focused(action) {
+		t.Fatal("closing the plan did not restore preview focus")
+	}
+	tt.KeyRepeat(0, ui.KeySpace)
+	if a.pinPreview != nil || len(requests) != 2 {
+		t.Fatal("holding Space after closing the plan reopened the preview")
+	}
+	tt.Key(0, ui.KeySpace)
+	receiveUpdate(t, updates)()
+	tt.Frame()
 	a.HideManagement()
 	tt.Frame()
-	if tt.HasText(a.text("pinPreviewReady")) || len(requests) != 2 {
+	if tt.HasText(a.text("pinPreviewReady")) || len(requests) != 3 {
 		t.Fatal("hiding management left its preview visible or launched another request")
 	}
 }

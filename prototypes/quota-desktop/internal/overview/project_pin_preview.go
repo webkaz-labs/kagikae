@@ -185,12 +185,14 @@ func (a *App) projectPinPreviewView(c *ui.Context) {
 			actionButton(c.Key(pinPreviewFocus), "refresh", a.text("pinPreviewAction"), true).
 				FocusBind(&a.managementFocusTarget, pinPreviewFocus).
 				Disabled(!slices.Contains(options, a.pinAccount) || a.Publish == nil || a.managementLoading || a.mutationRunning() || a.collectionBusy).
+				HandleInput(ignoreRepeatedActivation).
 				OnClick(a.readPinPreview)
 		}
 		if preview != nil {
 			label := a.text("pinPreviewClose")
 			actionButton(c.Key(pinCloseFocus), "close", label, false).Tooltip(label).
-				FocusBind(&a.managementFocusTarget, pinCloseFocus).OnClick(a.closeProjectPinPreview)
+				FocusBind(&a.managementFocusTarget, pinCloseFocus).
+				HandleInput(ignoreRepeatedActivation).OnClick(a.closeProjectPinPreview)
 		}
 	})
 	a.pinPreviewResultView(c, preview)

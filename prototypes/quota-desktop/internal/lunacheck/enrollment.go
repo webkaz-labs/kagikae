@@ -16,6 +16,12 @@ type SavedRegistration struct {
 func (SavedRegistration) String() string   { return "Luna saved registration (redacted)" }
 func (SavedRegistration) GoString() string { return "Luna saved registration (redacted)" }
 
+// Disconnect removes the selected registration from this app's Keychain.
+// Cancel and drain checks for the selection before calling Disconnect.
+func (r SavedRegistration) Disconnect() error {
+	return (registrationStore{}).remove(r.selection)
+}
+
 // Finish waits for the authorization, verifies the account and plan grant, and
 // stores the registration. The caller still owns the attempt and must Close it.
 // Model availability requires a separate check.

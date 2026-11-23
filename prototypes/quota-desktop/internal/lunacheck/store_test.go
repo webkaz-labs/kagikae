@@ -30,6 +30,11 @@ func (m memoryRegistrationKeychain) load(account string) ([]byte, error) {
 	return slices.Clone(payload), nil
 }
 
+func (m memoryRegistrationKeychain) remove(account string) error {
+	delete(m.records, account)
+	return nil
+}
+
 func storedRegistrationFixture() verifiedRegistration {
 	return verifiedRegistration{
 		clientID: "oaiapp_synthetic-canary", subject: "subject-canary", accessToken: "access-canary",
@@ -101,6 +106,36 @@ func TestRegistrationStoreRejectsInvalidRecords(t *testing.T) {
 		keychain.records[account] = payload
 		if loaded, err := store.load(selection); !errors.Is(err, errRegistrationStorage) || loaded != (verifiedRegistration{}) {
 			t.Fatal("invalid protected record yielded a registration")
+		}
+	}
+}
+
+func TestRegistrationStoreRemovesOnlyTheSelectedRegistration(t *testing.T) {
+	keychain := memoryRegistrationKeychain{records: make(map[string][]byte)}
+	store := registrationStore{keychain: keychain}
+	first := storedRegistrationFixture()
+	selection, err := store.save(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := first
+	other.subject = "other-subject"
+	otherSelection, err := store.save(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.remove(registrationSelection{}); !errors.Is(err, errRegistrationStorage) || len(keychain.records) != 2 {
+		t.Fatal("invalid selection removed a registration")
+	}
+	for range 2 {
+		if err := store.remove(selection); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.load(selection); !errors.Is(err, errRegistrationStorage) {
+			t.Fatal("removed registration can still be loaded")
+		}
+		if retained, err := store.load(otherSelection); err != nil || retained != other {
+			t.Fatal("removal changed the other registration", err)
 		}
 	}
 }

@@ -1013,14 +1013,15 @@ bash native/index/check-luna-signing.sh "$trial_app" &&
 ```
 
 The test creates and reloads a uniquely addressed fictional registration,
-checks that a second create is refused, and verifies deletion of the test item.
+checks that a second create is refused, and verifies removal using the
+app's local disconnect operation.
 The denied or locked Keychain case requires a separate check. This probe does
 not exercise production app startup or sign-in.
 
 Luna の保存試験は専用の macOS テストユーザーと、上記の識別子に対応する
 プロビジョニング済みの使い捨てアプリで行います。一時ホームだけでは Keychain は
-分離されません。上の手順で署名を確認し、架空データの保存・再読込・上書き拒否・削除を
-検証します。アクセス拒否時とロック時の確認は別に行います。
+分離されません。上の手順で署名を確認し、架空データの保存・再読込・上書き拒否と、
+接続解除による端末内の登録削除を検証します。アクセス拒否時とロック時の確認は別に行います。
 
 ## Current-caller records trial
 

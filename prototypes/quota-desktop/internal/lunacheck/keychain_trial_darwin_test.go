@@ -21,8 +21,7 @@ func TestLunaProtectedStoreTrial(t *testing.T) {
 	registration.subject = "keychain-trial-" + registrationRandom()
 	want := registrationSelection{clientID: registration.clientID, subject: registration.subject}
 	account, err := want.account()
-	const checkOnly, deleteFirst = false, true
-	if err != nil || !registrationTrialItemAbsent(account, checkOnly) {
+	if err != nil || !registrationTrialItemAbsent(account) {
 		t.Fatal("could not establish a vacant address for the fictional registration")
 	}
 
@@ -32,7 +31,7 @@ func TestLunaProtectedStoreTrial(t *testing.T) {
 		t.Fatal("could not create the fictional registration")
 	}
 	t.Cleanup(func() {
-		if !registrationTrialItemAbsent(account, deleteFirst) {
+		if err := (SavedRegistration{selection: selection}).Disconnect(); err != nil || !registrationTrialItemAbsent(account) {
 			t.Error("could not remove the fictional registration and confirm its absence")
 		}
 	})
@@ -47,7 +46,7 @@ func TestLunaProtectedStoreTrial(t *testing.T) {
 		{clientID: registration.clientID, subject: registration.subject + "-other"},
 	} {
 		wrongAccount, err := wrong.account()
-		if err != nil || wrongAccount == account || !registrationTrialItemAbsent(wrongAccount, checkOnly) {
+		if err != nil || wrongAccount == account || !registrationTrialItemAbsent(wrongAccount) {
 			t.Fatal("could not establish absence for a different selection")
 		}
 		if loaded, err := store.load(wrong); !errors.Is(err, errRegistrationStorage) || loaded != (verifiedRegistration{}) {

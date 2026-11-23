@@ -109,14 +109,21 @@ static void releaseRegistration(CFDataRef data) {
 	CFRelease(data);
 }
 
-#ifdef KAGIKAE_LUNA_KEYCHAIN_TRIAL
-int lunaTrialRegistrationAbsent(const char *service, const char *account, _Bool deleteFirst) {
+static OSStatus removeRegistration(const char *service, const char *account) {
 	@autoreleasepool {
 		NSMutableDictionary *query = registrationQuery(service, account);
 		if (query == nil) {
-			return 0;
+			return errSecNotAvailable;
 		}
-		if (deleteFirst && SecItemDelete((CFDictionaryRef)query) != errSecSuccess) {
+		return SecItemDelete((CFDictionaryRef)query);
+	}
+}
+
+#ifdef KAGIKAE_LUNA_KEYCHAIN_TRIAL
+int lunaTrialRegistrationAbsent(const char *service, const char *account) {
+	@autoreleasepool {
+		NSMutableDictionary *query = registrationQuery(service, account);
+		if (query == nil) {
 			return 0;
 		}
 		return SecItemCopyMatching((CFDictionaryRef)query, NULL) == errSecItemNotFound;
@@ -175,6 +182,21 @@ func (nativeRegistrationKeychain) load(account string) ([]byte, error) {
 		return nil, errRegistrationStorage
 	}
 	return C.GoBytes(unsafe.Pointer(bytes), C.int(length)), nil
+}
+
+func (nativeRegistrationKeychain) remove(account string) error {
+	if !validKeychainAccount(account) {
+		return errRegistrationStorage
+	}
+	service := C.CString(registrationKeychainService)
+	defer C.free(unsafe.Pointer(service))
+	identifier := C.CString(account)
+	defer C.free(unsafe.Pointer(identifier))
+	status := C.removeRegistration(service, identifier)
+	if status != C.errSecSuccess && status != C.errSecItemNotFound {
+		return errRegistrationStorage
+	}
+	return nil
 }
 
 func validKeychainAccount(account string) bool {

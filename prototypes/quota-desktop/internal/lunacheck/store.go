@@ -34,6 +34,7 @@ type registrationKeychain interface {
 	// the payload before returning. Load returns a caller-owned buffer.
 	add(account string, payload []byte) error
 	load(account string) ([]byte, error)
+	remove(account string) error
 }
 
 type registrationStore struct {
@@ -108,4 +109,12 @@ func (s registrationStore) load(selection registrationSelection) (verifiedRegist
 		idToken: record.IDToken, refreshToken: record.RefreshToken, grantedScopes: record.GrantedScopes,
 		accessExpiresAt: record.AccessExpires,
 	}, nil
+}
+
+func (s registrationStore) remove(selection registrationSelection) error {
+	account, err := selection.account()
+	if err != nil || s.backend().remove(account) != nil {
+		return errRegistrationStorage
+	}
+	return nil
 }

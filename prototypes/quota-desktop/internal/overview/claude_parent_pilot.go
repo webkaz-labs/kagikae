@@ -19,6 +19,8 @@ const (
 	claudeDirectChildBackKey    = "claude-direct-child-back"
 )
 
+const claudeSavedDelegation activity.Operation = "delegation"
+
 type claudeParentBinding struct {
 	row               claudeSessionDisplayRow
 	projectName       string
@@ -45,6 +47,7 @@ type claudeChildData struct {
 type claudeParentRecord struct {
 	operation activity.Operation
 	at        time.Time
+	requestAt time.Time
 	result    string
 	continues bool
 }
@@ -440,7 +443,7 @@ func (a *App) claudeSavedOperationFilters(c *ui.Context, rows []claudeParentReco
 	counts[""] = len(rows)
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("claudeSavedOperationFilters")).Children(func() {
-		for _, operation := range []activity.Operation{"", activity.Read, activity.Search, activity.Edit, activity.Command} {
+		for _, operation := range []activity.Operation{"", activity.Read, activity.Search, activity.Edit, activity.Command, claudeSavedDelegation} {
 			count := counts[operation]
 			if count == 0 {
 				continue
@@ -468,13 +471,24 @@ func (a *App) claudeSavedRecordView(c *ui.Context, record claudeParentRecord, ob
 	operation, result := a.text("claudeParentOp:"+string(record.operation)), a.text(record.result)
 	recorded := a.text("claudeParentRecorded")
 	exact := recorded + " " + record.at.Format(time.RFC3339Nano)
-	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Role(ui.RoleGroup).
-		Label(operation + ", " + exact + ", " + result).Tooltip(exact).Children(func() {
+	row := ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Role(ui.RoleGroup).
+		Label(operation + ", " + exact + ", " + result)
+	var request string
+	if !record.requestAt.IsZero() {
+		request = a.text("claudeParentDelegationRequest")
+		requestDetail := request + " " + record.requestAt.Format(time.RFC3339Nano)
+		row.Description(requestDetail)
+		exact += "\n" + requestDetail
+	}
+	row.Tooltip(exact).Children(func() {
 		ui.Text(c, recorded+" "+claudeSavedClock(record.at, observedAt)).FontSize(t.Rem(.85)).TextColor(t.TextMuted).AccessHidden(true)
 		ui.Text(c, operation).Bold().Grow(1).AccessHidden(true)
 		label := ui.Text(c, result).FontSize(t.Rem(.85)).AccessHidden(true)
 		if record.result == "claudeParentError" && !c.Preferences().HighContrast {
 			label.TextColor(t.Warning)
+		}
+		if request != "" {
+			ui.Text(c, request+" "+claudeSavedClock(record.requestAt, observedAt)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted).AccessHidden(true)
 		}
 	})
 }

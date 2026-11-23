@@ -1266,6 +1266,9 @@ the [approved pilot scope](../../docs/SECURITY.md#claude-parent-saved-activity-p
 If the retrieved records contain no supported operations, the view says so.
 When several operation types are present, select a count to filter the parent
 or child records. Returning from the child restores the parent's filter.
+The timeline shows recorded subagent requests and launches with their times.
+A launch leaves the outcome unknown. A matching request and launch share one
+row when they are adjacent.
 
 When the permitted parent read verifies a direct delegation, expand
 **Subagents** to see numbered choices with recorded launch times. Selecting one
@@ -1294,8 +1297,9 @@ UUID、起動ディレクトリ、設定ルート、`projects/` 直下のディ�
 「保存した作業記録を開く」を選択すると親の記録を読み取り、操作の種類・記録時刻・
 記録された結果を表示します。画面を離れると記録を破棄します。
 取得した記録に表示できる操作がない場合は、その旨を表示します。
-複数の種類がある場合は、読み取り・検索・編集・コマンドの件数から表示を絞り込めます。
+複数の種類がある場合は、読み取り・検索・編集・コマンド・サブエージェントへの委譲の件数から表示を絞り込めます。
 子の記録にも同じ操作があり、親に戻ると親の絞り込みが復元されます。
+委譲の依頼と起動を記録時刻付きで表示します。起動後の結果は不明として扱い、対応する依頼と起動が連続するときは1行にまとめます。
 
 親の記録から直属の委譲を確認できた場合は、「サブエージェント」を開くと、番号と記録上の起動時刻を確認できます。
 この試行で選べる子は1件です。「親セッションの保存記録へ戻る」を選ぶと、子の表示を破棄して親の記録に戻ります。

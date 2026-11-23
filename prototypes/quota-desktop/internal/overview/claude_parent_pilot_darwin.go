@@ -131,7 +131,32 @@ func validClaudeParentBatch(batch activity.Batch, sessionID string) bool {
 func reduceClaudeSavedRecords(batch activity.Batch) []claudeParentRecord {
 	rows := make([]claudeParentRecord, 0, len(batch.Events))
 	for i, event := range batch.Events {
-		if event.Kind != activity.Action || event.OccurredAt == nil || event.OccurredAt.IsZero() {
+		if event.OccurredAt == nil || event.OccurredAt.IsZero() {
+			continue
+		}
+		if event.Kind != activity.Action && event.Label == "coordination" {
+			row := claudeParentRecord{operation: claudeSavedDelegation, at: event.OccurredAt.UTC()}
+			switch {
+			case event.Kind == activity.ToolRequest:
+				row.result = "claudeParentDelegationRequest"
+			case event.Kind == activity.ToolResponse && event.Result != nil && event.Result.DelegationRequestID != "":
+				row.result = "claudeParentDelegationLaunch"
+				if i > 0 {
+					request := batch.Events[i-1]
+					if request.ID == event.Result.DelegationRequestID && request.Kind == activity.ToolRequest &&
+						request.Label == event.Label && request.OccurredAt != nil && !request.OccurredAt.IsZero() {
+						row.requestAt = request.OccurredAt.UTC()
+						rows[len(rows)-1] = row
+						continue
+					}
+				}
+			default:
+				continue
+			}
+			rows = append(rows, row)
+			continue
+		}
+		if event.Kind != activity.Action {
 			continue
 		}
 		switch event.Operation {

@@ -13,10 +13,10 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
 )
 
-func directPilotLaunch(tool, actor string) string {
-	return fmt.Sprintf(`{"type":"assistant","sessionId":%q,"cwd":%q,"timestamp":"2026-11-21T02:02:01Z","message":{"role":"assistant","content":[{"type":"tool_use","id":%q,"name":"Agent","input":{}}]}}
-{"type":"user","sessionId":%q,"cwd":%q,"timestamp":"2026-11-21T02:02:02Z","toolUseResult":{"agentId":%q,"status":"async_launched"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":%q,"content":"LAUNCH_CANARY"}]}}
-`, pilotParentID, pilotCWD, tool, pilotParentID, pilotCWD, actor, tool)
+func directPilotLaunch(tool, actor, operation string, second int, intervening string) string {
+	return fmt.Sprintf(`{"type":"assistant","sessionId":%q,"cwd":%q,"timestamp":"2026-11-21T02:02:%02dZ","message":{"role":"assistant","content":[{"type":"tool_use","id":%q,"name":%q,"input":{}}]}}
+%s{"type":"user","sessionId":%q,"cwd":%q,"timestamp":"2026-11-21T02:02:%02dZ","toolUseResult":{"agentId":%q,"status":"async_launched"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":%q,"content":"LAUNCH_CANARY"}]}}
+`, pilotParentID, pilotCWD, second, tool, operation, intervening, pilotParentID, pilotCWD, second+3, actor, tool)
 }
 
 func directPilotChild(actor string) string {
@@ -42,8 +42,8 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 		{name: "parent exceeds delegation proof cap", prefix: strings.Repeat(padding, 4), aboveCap: true},
 		{
 			name: "competing launches before the parent display window", conflict: true,
-			prefix: directPilotLaunch("EARLY_FIRST_CANARY", firstActor) +
-				directPilotLaunch("EARLY_SECOND_CANARY", secondActor) + padding,
+			prefix: directPilotLaunch("EARLY_FIRST_CANARY", firstActor, "Agent", 1, "") +
+				directPilotLaunch("EARLY_SECOND_CANARY", secondActor, "Task", 5, "") + padding,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,8 +57,9 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 			if err := os.MkdirAll(subagents, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			parent := tc.prefix + pilotTranscript(pilotParentID, "Bash") +
-				directPilotLaunch("FIRST_LAUNCH_CANARY", firstActor) + directPilotLaunch("SECOND_LAUNCH_CANARY", secondActor)
+			read := strings.NewReplacer("02:01:00.123456789Z", "02:02:06Z", "02:02:00Z", "02:02:07Z", "FILE_CANARY", "coordination").Replace(pilotTranscript(pilotParentID, "Read"))
+			parent := tc.prefix + directPilotLaunch("FIRST_LAUNCH_CANARY", firstActor, "Agent", 1, "") +
+				directPilotLaunch("SECOND_LAUNCH_CANARY", secondActor, "Task", 5, read)
 			if err := os.WriteFile(filepath.Join(project, pilotParentID+".jsonl"), []byte(parent), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -70,7 +71,7 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 					openFirst    = "Open saved activity for subagent 1"
 					openSelected = "Open saved activity for subagent 2"
 					childTitle   = "Subagent 2 · Saved activity"
-					parentRecord = "Command, Recorded 2026-11-21T02:02:00Z, Tool error recorded"
+					parentRecord = "Read, Recorded 2026-11-21T02:02:07Z, Tool error recorded"
 					childRecord  = "Read, Recorded 2026-11-21T02:03:02Z, Response recorded"
 				)
 				callbacks := make(chan func(), 1)
@@ -91,6 +92,22 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 				publish()
 				if tc.prefix != "" && !tc.aboveCap {
 					publish() // The long read also publishes its recent rows.
+				}
+				const (
+					delegation    = "Subagent delegation, Recorded "
+					firstLaunch   = delegation + "2026-11-21T02:02:04Z, Launch recorded · Outcome unknown"
+					firstRequest  = "Request recorded 2026-11-21T02:02:01Z"
+					secondRequest = delegation + "2026-11-21T02:02:05Z, Request recorded"
+					secondLaunch  = delegation + "2026-11-21T02:02:08Z, Launch recorded · Outcome unknown"
+				)
+				merged, mergedOK := view.AccessByRole(ui.RoleGroup, firstLaunch)
+				_, duplicatedRequest := view.AccessByRole(ui.RoleGroup, delegation+"2026-11-21T02:02:01Z, Request recorded")
+				request, requestOK := view.AccessByRole(ui.RoleGroup, secondRequest)
+				intervening, readOK := view.AccessByRole(ui.RoleGroup, parentRecord)
+				launch, launchOK := view.AccessByRole(ui.RoleGroup, secondLaunch)
+				if !mergedOK || merged.Description != firstRequest || duplicatedRequest || !requestOK || !readOK || !launchOK ||
+					!(merged.Bounds.Y < request.Bounds.Y && request.Bounds.Y < intervening.Bounds.Y && intervening.Bounds.Y < launch.Bounds.Y) {
+					t.Fatal("saved activity did not combine adjacent delegation records and preserve intervening operations", view.Texts())
 				}
 				linked, ok := view.AccessByRole(ui.RoleDisclosure, disclosure)
 				limit, limited := view.AccessByRole(ui.RoleStatus, "Subagent links unverified")

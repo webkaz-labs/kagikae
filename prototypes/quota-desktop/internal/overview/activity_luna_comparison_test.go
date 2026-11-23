@@ -198,11 +198,6 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 			t.Fatal("fictional response was not decoded")
 		}
 	}
-	click()
-	publish()
-	if !view.HasText("AI 作業名: 端末内の作業名") || len(requests) != 0 {
-		t.Fatal("the default local path contacted the comparison endpoint")
-	}
 	probe, err := comparisonResponse(t.Context(), client, comparisonProbe)
 	if err != nil || probe != "READY" || len(requests) != 1 || <-requests != comparisonProbe {
 		t.Fatal("fictional probe did not complete")
@@ -228,6 +223,11 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 	checkIdle()
 	if node, ok := view.AccessByRole(ui.RoleToggleButton, "端末内"); !ok || !node.Checked {
 		t.Fatal("connecting Luna did not keep the model choice on-device")
+	}
+	click()
+	publish()
+	if !view.HasText("AI 作業名: 端末内の作業名") || len(requests) != 0 {
+		t.Fatal("the default local path contacted the comparison endpoint")
 	}
 	if err := view.Click("GPT-6 Luna"); err != nil {
 		t.Fatal(err)
@@ -257,11 +257,18 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 	case <-time.After(2 * time.Second):
 		t.Fatal("old connection had no pending request")
 	}
-	a.configureFictionalLunaTopic(nil)
+	if err := view.Click("端末内"); err != nil {
+		t.Fatal(err)
+	}
 	releaseReply()
 	publish()
 	checkDecoded(oldLabel)
 	if a.topicResult != nil || view.HasText("AI 作業名: "+oldLabel) || len(requests) != 0 {
-		t.Fatal("disconnect published an old result or caused another request")
+		t.Fatal("switching models published an old result or caused another request")
+	}
+	a.configureFictionalLunaTopic(nil)
+	view.Frame()
+	if view.HasText("GPT-6 Luna") || a.lunaTopicRequest != nil {
+		t.Fatal("disconnected provider was still offered")
 	}
 }

@@ -1174,7 +1174,7 @@ and reuse its controller. The inherited `CODEX_SESSION_ID` and `CODEX_THREAD_ID`
 must both be present and equal. Account selection and ordinary management
 navigation do not open the store or read activity records.
 The separate window reacquires on activation, every 15 seconds while focused,
-and on manual refresh. Scheduled updates pause during work-name generation and
+and on manual refresh. Automatic updates pause during work-name generation and
 while a generated label is shown. Blur stops the timer. Hide, minimize and
 close dispose the source. The management entry refreshes explicitly. Coalesce
 concurrent reads through publication.

@@ -1062,7 +1062,7 @@ See [resident entry acceptance](../../docs/ROADMAP.md#activity-timeline-and-loca
 for the checks required before resident rollout.
 
 The separate window reads on opening, on return and every 15 seconds while
-focused. It pauses scheduled updates during work-name generation and while the
+focused. It pauses automatic updates during work-name generation and while the
 label is shown. Refresh is also available. The inline Sessions view refreshes
 on request. A normal desktop or terminal launch may lack caller
 context and remains unavailable. Both inherited `CODEX_SESSION_ID` and
@@ -1142,7 +1142,7 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 常駐版への反映前に必要な確認は、[入口の受入条件](../../docs/ROADMAP.md#activity-timeline-and-local-summaries)を参照してください。
 
 別ウィンドウを開いた時と戻った時に取得し、フォーカス中は15秒ごとに更新します。
-作業名を生成中または表示中は定期更新を止めます。手動で「再取得」もできます。
+作業名を生成中または表示中は自動更新を止めます。手動で「再取得」もできます。
 セッション画面内で開いた記録は「再取得」で更新します。
 閉じた状態でも、取得範囲で最後に保存された操作の記録と件数が見えます。最後の記録を選ぶと直接詳細が開き、
 ヘッダーの戻る矢印で元のカードにフォーカスが戻ります。

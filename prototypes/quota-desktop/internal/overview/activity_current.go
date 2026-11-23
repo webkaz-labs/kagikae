@@ -58,8 +58,8 @@ func (a *ActivityPreview) StartCurrent(read func(context.Context) currentactivit
 	a.refreshCurrent(true)
 }
 
-func (a *ActivityPreview) ActivateCurrent() { a.refreshCurrent(false) }
-func (a *ActivityPreview) RefreshCurrent()  { a.refreshCurrent(true) }
+func (a *ActivityPreview) ActivateCurrent() bool { return a.FollowCurrent() }
+func (a *ActivityPreview) RefreshCurrent()       { a.refreshCurrent(true) }
 
 // FollowCurrent refreshes from the focused window without interrupting a work name.
 func (a *ActivityPreview) FollowCurrent() bool {

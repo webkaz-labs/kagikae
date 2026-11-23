@@ -210,10 +210,12 @@ func newCurrentActivityWindow(japanese bool, width, height int, projectRoot stri
 		preview.ReturnOverview = func() { w.dispose(back) }
 	}
 	w.window.OnFocus(func() {
-		if !w.closed {
-			w.window.Update(func() { preview.ActivateCurrent(); w.window.Invalidate() })
+		w.window.Update(func() {
+			if w.canFollow() && preview.ActivateCurrent() {
+				w.window.Invalidate()
+			}
 			w.follow()
-		}
+		})
 	})
 	w.window.OnBlur(w.stopFollowing)
 	w.window.OnHide(w.close)

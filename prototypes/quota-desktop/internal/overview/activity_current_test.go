@@ -173,15 +173,15 @@ func TestCurrentFollowRespectsWorkNameAndManualRefresh(t *testing.T) {
 
 	a.topicLoading = true
 	a.FollowCurrent()
-	if !a.topicLoading || a.current.loading {
-		t.Fatal("scheduled read interrupted generation")
+	if a.ActivateCurrent() || !a.topicLoading || a.current.loading {
+		t.Fatal("automatic read interrupted generation")
 	}
 	a.topicLoading = false
 	label := &topic.Result{Availability: topic.AvailabilityAvailable, Topic: "Example"}
 	a.topicResult = label
 	a.FollowCurrent()
-	if a.topicResult != label || a.current.loading {
-		t.Fatal("scheduled read cleared a published work name")
+	if a.ActivateCurrent() || a.topicResult != label || a.current.loading {
+		t.Fatal("automatic read cleared a published work name")
 	}
 	a.RefreshCurrent()
 	if a.topicResult != nil || !a.current.loading {

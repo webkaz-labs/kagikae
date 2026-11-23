@@ -149,6 +149,36 @@ func TestSavedCredentialListTimePrecedesQueuedPresentation(t *testing.T) {
 	}
 }
 
+func TestQuotaCredentialChangeExplainsForecastRestart(t *testing.T) {
+	for _, tc := range []struct{ name, reading, want string }{
+		{"fresh Codex login", `"delivery":"remote_response","time_basis":"client_response","at":"2026-11-17T00:00:00Z"`, "認証変更・予測を再計測"},
+		{"cache replay", `"delivery":"cache_replay","time_basis":"unknown"`, "認証変更・予測を再計測 · 新しい応答なし"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const prefix = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[`
+			const result = `{"tool":"codex","account":"main","state":"credential_changed","forecasts":[],"usage":{"source":"cache","observed_at":"2026-11-17T00:00:00Z","windows":[{"id":"seven_day","minutes":10080,"used_percent":56,"resets_at":"2026-11-19T00:00:00Z"}],"observation":{`
+			snapshot, err := decodeQuota([]byte(prefix + result + tc.reading + `}}}]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := testApp()
+			a.Japanese = true
+			a.Now = func() time.Time { return snapshot.ObservedAt }
+			a.applyQuota(snapshot)
+			a.collectionState = "collecting"
+			view := ui.NewTester(a.View, 360, 520)
+			update := a.quotaRowUpdate(a.Accounts[0], snapshot.ObservedAt)
+			if update != tc.want || !view.HasText(tc.want) || !view.HasText("56%") {
+				t.Fatalf("update missing or drops the weekly reading: %q", update)
+			}
+			row := accountDisclosure(t, view, "codex / main")
+			if !strings.Contains(row.Description, tc.want) {
+				t.Fatal("the account's accessible description omitted the reason")
+			}
+		})
+	}
+}
+
 func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 	raw := `{"schema_version":1,"event":"snapshot","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"main","state":"credential_changed","request_authentication":"rejected","credential":"stale","relogin_by":"2026-11-16T00:00:00Z","forecasts":[]}]}`
 	snapshot, err := decodeQuota([]byte(raw))
@@ -164,7 +194,7 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 	for i, want := range []string{"Authentication rejected (401)", "取得時に認証を拒否（401）"} {
 		a.Japanese = i == 1
 		view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
-		if !view.HasText(want) {
+		if !view.HasText(want) || view.HasText(a.text("quotaRowCredentialChanged")) {
 			t.Fatalf("missing account update %q", want)
 		}
 	}

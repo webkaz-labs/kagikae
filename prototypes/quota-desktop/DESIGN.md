@@ -422,7 +422,12 @@ selection change. Keep the result out of the overview reading and forecast
 history. Local-only launches omit the action.
 
 Show supported per-account provider outcomes alongside retained readings in the
-default mode. The native CLI children opt in to optional Codex quota recording
+default mode. A credential change explains why the account's forecast is
+starting over. Distinguish a replay from a new response and keep request
+authentication rejection as the primary status when both are reported.
+Keep the credential-change label compact in the overview. Reading times
+remain in account details.
+The native CLI children opt in to optional Codex quota recording
 times. Account details show a supplied recording time and make the original
 file update time available in the tooltip and accessibility description. Use
 the recording time for the display's stale state. Without recording time, show

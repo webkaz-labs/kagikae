@@ -91,6 +91,12 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 		state = a.text("quotaRowPending")
 	case row.QuotaState == "request_failed":
 		state = a.text("quotaRowFailed")
+	case providerWatch && row.QuotaState == "credential_changed":
+		restarted := a.text("quotaRowCredentialChanged")
+		if row.Usage != nil && row.Usage.Observation != nil && row.Usage.Observation.Delivery == "cache_replay" {
+			return restarted + " · " + a.text("quotaRowReplay")
+		}
+		return restarted
 	case providerWatch && providerLabel != "":
 		state = providerLabel
 	case a.loading && hasReading:

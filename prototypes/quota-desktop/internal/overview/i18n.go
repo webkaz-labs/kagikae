@@ -52,6 +52,7 @@ var messages = map[string][2]string{
 	"quotaRowPending":                    {"Update pending", "取得待ち"},
 	"quotaRowCooldown":                   {"Waiting for next request", "次の取得待ち"},
 	"quotaRowFailed":                     {"Last request failed", "前回の取得に失敗"},
+	"quotaRowCredentialChanged":          {"Credentials changed · forecast restarted", "認証変更・予測を再計測"},
 	"quotaRowAuthRejected":               {"Authentication rejected (401)", "取得時に認証を拒否（401）"},
 	"quotaRowUnavailable":                {"Automatic update unavailable", "自動取得できず"},
 	"quotaLiveFileNotSelected":           {"Outside the Codex isolated selection", "Codexの独立環境の選択対象外"},

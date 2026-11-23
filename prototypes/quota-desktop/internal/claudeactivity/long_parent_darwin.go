@@ -37,17 +37,20 @@ type parentProofRequest struct {
 
 // inspectLongParent reuses the existing display suffix and proof checks the
 // disjoint prefix and then that buffered suffix against the same stamped size.
-func inspectLongParent(input io.ReaderAt, size int64, selection FileSelection, batch activity.Batch,
+func inspectLongParent(parentCtx context.Context, input io.ReaderAt, size int64, selection FileSelection, batch activity.Batch,
 	request parentProofRequest,
 ) (inspectedTranscript, error) {
 	prefixBytes := size - MaxBytes
 	tail := make([]byte, MaxBytes)
-	if n, err := input.ReadAt(tail, prefixBytes); n != len(tail) || err != nil && err != io.EOF {
-		return inspectedTranscript{}, errRead
+	if err := readTranscriptRange(parentCtx, input, tail, prefixBytes); err != nil {
+		return inspectedTranscript{}, err
 	}
 	display, displayOffset := recentWindow(tail, prefixBytes)
-	batch = projectRecentWindow(batch, display, displayOffset, selection.SessionID, selection.LaunchCWD)
+	batch = projectRecentWindow(parentCtx, batch, display, displayOffset, selection.SessionID, selection.LaunchCWD)
 	parent := inspectedTranscript{batch: batch}
+	if err := parentCtx.Err(); err != nil {
+		return inspectedTranscript{}, err
+	}
 	if len(batch.Events) == 0 {
 		return parent, nil
 	}

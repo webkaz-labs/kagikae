@@ -83,7 +83,7 @@ func TestReadSelectedParentPilotLongProof(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			selection, path := transcriptFixture(t)
 			writeTranscriptFixture(t, path, tc.input)
-			ordinary, err := ReadSelectedFileWithRecent(selection, observedAt)
+			ordinary, err := ReadSelectedFileWithRecent(t.Context(), selection, observedAt)
 			if err != nil || ordinary.Availability != activity.Partial || len(ordinary.Events) == 0 {
 				t.Fatal("baseline must show ordinary recent rows without disclosing a child", err)
 			}
@@ -101,7 +101,7 @@ func TestReadSelectedParentPilotLongProof(t *testing.T) {
 			start := time.Now()
 			var children *DirectChildSelection
 			request := parentProofRequest{ctx: ctx, limits: limits}
-			batch, err := readSelectedFile(selection, observedAt, true, &children, &request)
+			batch, err := readSelectedFile(t.Context(), selection, observedAt, true, &children, &request)
 			if want := !tc.cancel && size > limits.bytes; request.sizeLimited != want {
 				t.Fatalf("proof limit marker = %t, want %t", request.sizeLimited, want)
 			}
@@ -138,6 +138,7 @@ type parentProofReadAt struct {
 	source io.ReaderAt
 	size   int64
 	next   int64
+	suffix int64
 	calls  int
 	cancel context.CancelFunc
 	t      *testing.T
@@ -146,9 +147,10 @@ type parentProofReadAt struct {
 func (r *parentProofReadAt) ReadAt(p []byte, off int64) (int, error) {
 	r.t.Helper()
 	boundary := r.size - MaxBytes
-	if r.calls == 0 {
-		if off != boundary || len(p) != MaxBytes {
-			r.t.Fatal("first read must be the exact display suffix", off, len(p))
+	inSuffix := r.suffix < MaxBytes
+	if inSuffix {
+		if off != boundary+r.suffix || off+int64(len(p)) > r.size {
+			r.t.Fatal("suffix read overlapped or left the display range", off, len(p))
 		}
 	} else {
 		if off != r.next || off+int64(len(p)) > boundary {
@@ -159,7 +161,9 @@ func (r *parentProofReadAt) ReadAt(p []byte, off int64) (int, error) {
 		}
 	}
 	count, err := r.source.ReadAt(p, off)
-	if r.calls > 0 {
+	if inSuffix {
+		r.suffix += int64(count)
+	} else {
 		r.next += int64(count)
 	}
 	r.calls++
@@ -204,12 +208,12 @@ func TestInspectLongParentReadsDisjointRanges(t *testing.T) {
 			published := 0
 			request := parentProofRequest{ctx: ctx, limits: limits, publishRecent: func(batch activity.Batch) bool {
 				published++
-				if reads.calls != 1 || !reflect.DeepEqual(batch, want) {
+				if reads.suffix != MaxBytes || reads.next != 0 || !reflect.DeepEqual(batch, want) {
 					t.Fatal("recent projection did not precede prefix proof")
 				}
 				return true
 			}}
-			got, err := inspectLongParent(reads, size, selection, base, request)
+			got, err := inspectLongParent(t.Context(), reads, size, selection, base, request)
 			if err != nil || !reflect.DeepEqual(got.batch, want) || (got.calls != nil) != tc.wantFull {
 				t.Fatal("proof changed parent rows or granted incomplete evidence", err)
 			}
@@ -217,7 +221,7 @@ func TestInspectLongParentReadsDisjointRanges(t *testing.T) {
 				t.Fatalf("recent publications = %d, want one", published)
 			}
 			if tc.wantFull && reads.next != size-MaxBytes || tc.cancel && (reads.next == 0 || reads.next >= size-MaxBytes) ||
-				tc.entry == "" && reads.calls != 1 {
+				tc.entry == "" && reads.next != 0 {
 				t.Fatalf("unexpected prefix bytes or reader invocations: %d bytes, %d calls", reads.next, reads.calls)
 			}
 			t.Logf("physical_prefix=%d physical_suffix=%d calls=%d", reads.next, MaxBytes, reads.calls)

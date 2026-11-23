@@ -3,6 +3,7 @@ package claudeactivity
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -34,7 +35,7 @@ var (
 // newline-terminated records count. The optional cwd is a caller-supplied
 // lexical base for explicit absolute tool targets. The projection never opens paths.
 func Project(input io.Reader, sessionID, cwd string, observedAt time.Time) (activity.Batch, error) {
-	result, err := project(input, transcriptSelection{sessionID: sessionID, cwd: cwd}, observedAt)
+	result, err := project(context.Background(), input, transcriptSelection{sessionID: sessionID, cwd: cwd}, observedAt)
 	return result.batch, err
 }
 
@@ -43,7 +44,7 @@ func Project(input io.Reader, sessionID, cwd string, observedAt time.Time) (acti
 // launch directory. A conflicting identity or incomplete input leaves the
 // selected history unavailable.
 func ProjectSelected(input, sessionID, launchCWD string, observedAt time.Time) (activity.Batch, error) {
-	result, err := projectSelected(input, transcriptSelection{sessionID: sessionID, cwd: launchCWD}, observedAt)
+	result, err := projectSelected(context.Background(), input, transcriptSelection{sessionID: sessionID, cwd: launchCWD}, observedAt)
 	return result.batch, err
 }
 
@@ -59,7 +60,7 @@ type inspectedTranscript struct {
 	calls *callIndex
 }
 
-func projectSelected(input string, selection transcriptSelection, observedAt time.Time) (inspectedTranscript, error) {
+func projectSelected(ctx context.Context, input string, selection transcriptSelection, observedAt time.Time) (inspectedTranscript, error) {
 	if selection.sessionID != strings.ToLower(selection.sessionID) || !validTranscriptDirectory(selection.cwd) {
 		return inspectedTranscript{}, errSelection
 	}
@@ -67,7 +68,7 @@ func projectSelected(input string, selection transcriptSelection, observedAt tim
 		input = ""
 	}
 	selection.requireBinding = true
-	return project(strings.NewReader(input), selection, observedAt)
+	return project(ctx, strings.NewReader(input), selection, observedAt)
 }
 
 func validTranscriptDirectory(path string) bool {
@@ -82,7 +83,7 @@ func IsSessionUUID(id string) bool {
 	return sessionUUID.MatchString(id)
 }
 
-func project(input io.Reader, selection transcriptSelection, observedAt time.Time) (inspectedTranscript, error) {
+func project(ctx context.Context, input io.Reader, selection transcriptSelection, observedAt time.Time) (inspectedTranscript, error) {
 	if input == nil || !IsSessionUUID(selection.sessionID) || observedAt.IsZero() {
 		return inspectedTranscript{}, errSelection
 	}
@@ -102,6 +103,9 @@ func project(input io.Reader, selection transcriptSelection, observedAt time.Tim
 	inLongLine := false
 	verified, projected := false, false
 	for line := 1; line <= MaxLines; {
+		if err := ctx.Err(); err != nil {
+			return unavailable, err
+		}
 		raw, err := reader.ReadSlice('\n')
 		if err == io.EOF {
 			break

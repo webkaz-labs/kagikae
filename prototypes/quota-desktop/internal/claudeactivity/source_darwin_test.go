@@ -1,6 +1,8 @@
 package claudeactivity
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -94,16 +96,27 @@ func TestReadSelectedFileWithRecentKeepsTheExactBinding(t *testing.T) {
 	response := fixtureRecord("user", sessionMain, fmt.Sprintf(`,"cwd":%q`, cwdMain), fixtureResult("toolu_main", ""))
 	writeTranscriptFixture(t, path, strings.Repeat("x", MaxBytes)+"\n"+use+response)
 	wantUnavailableFile(t, selection, nil)
-	batch, err := ReadSelectedFileWithRecent(selection, observedAt)
+	batch, err := ReadSelectedFileWithRecent(t.Context(), selection, observedAt)
 	if err != nil || batch.Availability != activity.Partial || len(batch.Events) != 2 ||
 		batch.Events[0].ID != fmt.Sprintf("claude-recent-%d-0", MaxBytes+1) || batch.Events[1].Phase != activity.Finished ||
 		batch.Events[1].ActionID != batch.Events[0].ID {
 		t.Fatalf("expected the recent matched pair: %+v, err=%v", batch, err)
 	}
 	selection.LaunchCWD = "/fictional/main-app"
-	batch, err = ReadSelectedFileWithRecent(selection, observedAt)
+	batch, err = ReadSelectedFileWithRecent(t.Context(), selection, observedAt)
 	if err != nil || batch.Availability != activity.Unavailable || len(batch.Events) != 0 {
 		t.Fatalf("wrong launch directory projected activity: %+v, err=%v", batch, err)
+	}
+}
+
+func TestCancelledParentReadDiscardsRecords(t *testing.T) {
+	selection, path := transcriptFixture(t)
+	writeTranscriptFixture(t, path, transcriptRecord(sessionMain, cwdMain))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	batch, err := ReadSelectedFileWithRecent(ctx, selection, observedAt)
+	if !errors.Is(err, context.Canceled) || batch.Availability != activity.Unavailable || len(batch.Events) != 0 {
+		t.Fatalf("cancelled read returned activity: %+v, %v", batch, err)
 	}
 }
 
@@ -123,7 +136,7 @@ func TestReadSelectedParentDoesNotAttributeOtherActionsOrAmbiguousResults(t *tes
 		t.Run(tc.name, func(t *testing.T) {
 			selection, path := transcriptFixture(t)
 			writeTranscriptFixture(t, path, tc.prefix+parent+malformed+result+other+otherResult)
-			batch, err := ReadSelectedFileWithRecent(selection, observedAt)
+			batch, err := ReadSelectedFileWithRecent(t.Context(), selection, observedAt)
 			if err != nil || batch.Availability != activity.Partial || len(batch.Events) != 1 {
 				t.Fatalf("wanted one parent start: %+v, %v", batch, err)
 			}

@@ -1,6 +1,7 @@
 package claudeactivity
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"strings"
 	"time"
@@ -73,13 +74,13 @@ func ProjectDirectChild(parentInput, childInput, sessionID, launchCWD, childID s
 		sessionID: sessionID, cwd: launchCWD,
 		childClaims: map[string]*directChildClaim{childID: &claim},
 	}
-	parent, err := projectSelected(parentInput, selection, observedAt)
+	parent, err := projectSelected(context.Background(), parentInput, selection, observedAt)
 	launch := parent.launchRequest(claim)
 	if err != nil || launch == "" {
 		return activity.Batch{}, err
 	}
 	selection.childID, selection.childClaims = childID, nil
-	child, err := projectSelected(childInput, selection, observedAt)
+	child, err := projectSelected(context.Background(), childInput, selection, observedAt)
 	if err != nil {
 		return activity.Batch{}, err
 	}
@@ -138,14 +139,14 @@ func ProjectNestedChild(rootInput string, direct, nested ChildFixture, sessionID
 		}
 		rootClaims[sibling.AgentID] = new(directChildClaim)
 	}
-	root, err := projectSelected(rootInput, selection, observedAt)
+	root, err := projectSelected(context.Background(), rootInput, selection, observedAt)
 	launch := root.launchRequest(toDirect)
 	if err != nil || launch == "" {
 		return activity.Batch{}, activity.Batch{}, err
 	}
 	selection.childID = direct.AgentID
 	selection.childClaims = map[string]*directChildClaim{nested.AgentID: &toGrandchild}
-	middle, err := projectSelected(direct.Transcript, selection, observedAt)
+	middle, err := projectSelected(context.Background(), direct.Transcript, selection, observedAt)
 	if err != nil {
 		return activity.Batch{}, activity.Batch{}, err
 	}
@@ -165,7 +166,7 @@ func ProjectNestedChild(rootInput string, direct, nested ChildFixture, sessionID
 		var competingSibling directChildClaim
 		selection.childID = sibling.AgentID
 		selection.childClaims = map[string]*directChildClaim{nested.AgentID: &competingSibling}
-		other, err := projectSelected(sibling.Transcript, selection, observedAt)
+		other, err := projectSelected(context.Background(), sibling.Transcript, selection, observedAt)
 		if err != nil {
 			return directBatch, activity.Batch{}, err
 		}
@@ -174,7 +175,7 @@ func ProjectNestedChild(rootInput string, direct, nested ChildFixture, sessionID
 		}
 	}
 	selection.childID, selection.childClaims = nested.AgentID, nil
-	leaf, err := projectSelected(nested.Transcript, selection, observedAt)
+	leaf, err := projectSelected(context.Background(), nested.Transcript, selection, observedAt)
 	if err != nil {
 		return directBatch, activity.Batch{}, err
 	}

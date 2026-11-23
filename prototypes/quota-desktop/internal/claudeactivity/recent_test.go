@@ -1,6 +1,7 @@
 package claudeactivity
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -31,7 +32,7 @@ func TestProjectRecentBoundsAndEventIDs(t *testing.T) {
 		if err != nil || batch.Availability != activity.Partial || len(batch.Events) != 2 {
 			t.Fatalf("bound pair = %+v, %v", batch, err)
 		}
-		if reader.calls != 1 || reader.bytes != MaxBytes || reader.offset != int64(len(input)-MaxBytes) {
+		if reader.calls != MaxBytes/MaxLineBytes || reader.bytes != MaxBytes || reader.offset != int64(len(input)-MaxBytes) {
 			t.Fatalf("suffix read = %d call(s), %d bytes from %d", reader.calls, reader.bytes, reader.offset)
 		}
 		start, finish := batch.Events[0], batch.Events[1]
@@ -192,7 +193,7 @@ func TestProjectRecentOversizedRecordBoundary(t *testing.T) {
 			if err != nil || batch.Availability != want || len(batch.Events) != tc.events {
 				t.Fatalf("events = %d, availability = %s, error = %v; want %d %s", len(batch.Events), batch.Availability, err, tc.events, want)
 			}
-			if reader.calls != 1 || reader.bytes != MaxBytes || reader.offset != int64(len(input)-MaxBytes) {
+			if reader.calls != MaxBytes/MaxLineBytes || reader.bytes != MaxBytes || reader.offset != int64(len(input)-MaxBytes) {
 				t.Fatalf("suffix read = %d call(s), %d bytes from %d", reader.calls, reader.bytes, reader.offset)
 			}
 			for i, relativeOffset := range tc.fallbackOffsets {
@@ -288,17 +289,36 @@ func TestProjectRecentRejectsFailedReadsAndInvalidSelection(t *testing.T) {
 	}
 }
 
+func TestProjectRecentStopsAfterAnInFlightReadFinishes(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	input := strings.Repeat("x", MaxBytes) + "\n" +
+		fixtureRecord("assistant", sessionMain, fmt.Sprintf(`,"cwd":%q`, cwdMain), fixtureUse("toolu_read", "Read", "{}"))
+	reader := &recentReaderAt{Reader: strings.NewReader(input), afterRead: cancel}
+	batch, err := projectRecent(ctx, reader, int64(len(input)), sessionMain, cwdMain, observedAt)
+	if !errors.Is(err, context.Canceled) || len(batch.Events) != 0 || reader.calls != 1 || reader.bytes != MaxLineBytes {
+		t.Fatalf("cancelled suffix read issued %d reads (%d bytes) or projected records: %+v, %v", reader.calls, reader.bytes, batch, err)
+	}
+}
+
 type recentReaderAt struct {
 	*strings.Reader
 	calls, bytes int
 	offset       int64
+	afterRead    func()
 }
 
 func (r *recentReaderAt) ReadAt(out []byte, offset int64) (int, error) {
+	if r.calls == 0 {
+		r.offset = offset
+	}
 	r.calls++
 	r.bytes += len(out)
-	r.offset = offset
-	return r.Reader.ReadAt(out, offset)
+	n, err := r.Reader.ReadAt(out, offset)
+	if r.afterRead != nil {
+		r.afterRead()
+	}
+	return n, err
 }
 
 type recentBrokenReaderAt struct{}

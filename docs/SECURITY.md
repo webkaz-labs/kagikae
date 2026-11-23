@@ -705,7 +705,10 @@ read-only with symlink checks and validate its embedded identity. Project at mos
 queueing UI publication. Keep source paths, operation targets, raw identifiers,
 conversations, commands and output out of the projection. The view retains only
 the reduced records in memory and submits no model requests. Dismissal, hide,
-minimize, close or navigation away invalidates publication and clears the rows.
+minimize, close or navigation away cancels the parent read, invalidates
+publication and clears the rows. The reader checks cancellation after each
+bounded read and between records. A filesystem operation already in progress
+can finish before the worker observes cancellation and closes the file.
 
 The [direct child trial](ROADMAP.md#approval--one-direct-claude-subagent-trial-2026-11-22)
 permits one explicit selection of one direct child of this verified Herdr parent.

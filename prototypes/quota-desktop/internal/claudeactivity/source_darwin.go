@@ -1,7 +1,7 @@
 package claudeactivity
 
 import (
-	"io"
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -43,16 +43,16 @@ func (s FileSelection) TranscriptPath() string {
 // ReadSelectedFile projects one bounded, complete Darwin transcript from the
 // supplied selection. Missing, unsafe or changed files leave history unavailable.
 func ReadSelectedFile(selection FileSelection, observedAt time.Time) (activity.Batch, error) {
-	return readSelectedFile(selection, observedAt, false, nil, nil)
+	return readSelectedFile(context.Background(), selection, observedAt, false, nil, nil)
 }
 
 // ReadSelectedFileWithRecent uses a bounded recent projection for an oversized
 // transcript. The exact-file selection and stamp validation apply in both modes.
-func ReadSelectedFileWithRecent(selection FileSelection, observedAt time.Time) (activity.Batch, error) {
-	return readSelectedFile(selection, observedAt, true, nil, nil)
+func ReadSelectedFileWithRecent(ctx context.Context, selection FileSelection, observedAt time.Time) (activity.Batch, error) {
+	return readSelectedFile(ctx, selection, observedAt, true, nil, nil)
 }
 
-func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent bool,
+func readSelectedFile(ctx context.Context, selection FileSelection, observedAt time.Time, allowRecent bool,
 	children **DirectChildSelection, proof *parentProofRequest,
 ) (activity.Batch, error) {
 	unavailable, err := ProjectSelected("", selection.SessionID, selection.LaunchCWD, observedAt)
@@ -61,6 +61,9 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 	}
 	if !selection.Valid() {
 		return unavailable, errSelection
+	}
+	if err := ctx.Err(); err != nil {
+		return unavailable, err
 	}
 	path := selection.TranscriptPath()
 	file, before, ok := ownedfile.Open(path, false)
@@ -80,28 +83,43 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 			request := *proof
 			if publish := request.publishRecent; publish != nil {
 				request.publishRecent = func(recent activity.Batch) bool {
-					if request.ctx.Err() != nil || checkTranscriptStamp(file, path, before, ownedfile.Open) != transcriptMatch {
+					if ctx.Err() != nil ||
+						checkTranscriptStamp(file, path, before, ownedfile.Open) != transcriptMatch || ctx.Err() != nil {
 						return false
 					}
 					return publish(recent)
 				}
 			}
-			inspected, err = inspectLongParent(file, before.Size, selection, unavailable, request)
+			inspected, err = inspectLongParent(ctx, file, before.Size, selection, unavailable, request)
 			batch = inspected.batch
 		} else {
-			batch, err = ProjectRecent(file, before.Size, selection.SessionID, selection.LaunchCWD, observedAt)
+			batch, err = projectRecent(ctx, file, before.Size, selection.SessionID, selection.LaunchCWD, observedAt)
 		}
 	} else {
-		data, readErr := io.ReadAll(io.LimitReader(file, MaxBytes+1))
-		if readErr != nil || int64(len(data)) != before.Size {
+		data := make([]byte, before.Size)
+		readErr := readTranscriptRange(ctx, file, data, 0)
+		if err := ctx.Err(); err != nil {
+			return unavailable, err
+		}
+		if readErr != nil {
 			return unavailable, nil
 		}
-		inspected, err = projectSelected(string(data), transcriptSelection{
+		inspected, err = projectSelected(ctx, string(data), transcriptSelection{
 			sessionID: selection.SessionID, cwd: selection.LaunchCWD, collectChildClaims: children != nil,
 		}, observedAt)
 		batch = inspected.batch
 	}
-	if err != nil || checkTranscriptStamp(file, path, before, ownedfile.Open) != transcriptMatch {
+	if err := ctx.Err(); err != nil {
+		return unavailable, err
+	}
+	if err != nil {
+		return unavailable, nil
+	}
+	stamp := checkTranscriptStamp(file, path, before, ownedfile.Open)
+	if err := ctx.Err(); err != nil {
+		return unavailable, err
+	}
+	if stamp != transcriptMatch {
 		return unavailable, nil
 	}
 	if children != nil && (proof == nil || proof.ctx.Err() == nil) {
@@ -110,6 +128,12 @@ func readSelectedFile(selection FileSelection, observedAt time.Time, allowRecent
 		} else {
 			*children = directChildren(selection, path, before, inspected)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		if children != nil {
+			*children = nil
+		}
+		return unavailable, err
 	}
 	return batch, nil
 }

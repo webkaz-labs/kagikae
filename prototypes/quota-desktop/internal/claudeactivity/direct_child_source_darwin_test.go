@@ -2,6 +2,7 @@ package claudeactivity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -79,6 +80,24 @@ func TestReadSelectedParentPilotKeepsRecentRowsWithoutGrant(t *testing.T) {
 				t.Fatal("parent rows were lost or an unverified child was selectable", err)
 			}
 		})
+	}
+}
+
+func TestCancelledParentPilotCannotPublishAChildLink(t *testing.T) {
+	selection, path := transcriptFixture(t)
+	scope := transcriptRecord(sessionMain, cwdMain) + parentLaunchFixture("toolu_fixture_parent", childFixtureID)
+	writeTranscriptFixture(t, path, strings.Repeat("x", MaxBytes)+"\n"+scope)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	published := false
+	batch, proof, err := ReadSelectedParentPilot(ctx, selection, observedAt, func(recent activity.Batch) bool {
+		published = len(recent.Events) > 0
+		cancel()
+		return true
+	})
+	if !published || !errors.Is(err, context.Canceled) || batch.Availability != activity.Unavailable ||
+		len(batch.Events) != 0 || proof.Children != nil || proof.SizeLimited {
+		t.Fatalf("cancelled parent proof retained a batch or grant: %+v, %+v, %v", batch, proof, err)
 	}
 }
 
@@ -226,7 +245,7 @@ func TestReadSelectedParentPilotWithholdsContradictoryClaim(t *testing.T) {
 			if len(children.LaunchTimes()) != 0 {
 				t.Fatalf("contradictory response for the same actor authorized %d child attempt(s)", len(children.LaunchTimes()))
 			}
-			ordinary, err := ReadSelectedFileWithRecent(selection, observedAt)
+			ordinary, err := ReadSelectedFileWithRecent(t.Context(), selection, observedAt)
 			if err != nil || !reflect.DeepEqual(batch, ordinary) {
 				t.Fatal("child claim collection changed the ordinary parent projection", err)
 			}

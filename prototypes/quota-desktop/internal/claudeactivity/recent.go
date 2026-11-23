@@ -2,6 +2,7 @@ package claudeactivity
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"fmt"
@@ -29,6 +30,10 @@ type recentRecord struct {
 // A matching tool ID elsewhere in that window blocks the completion.
 // Event IDs use the absolute record offset and the original content-block index.
 func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, observedAt time.Time) (activity.Batch, error) {
+	return projectRecent(context.Background(), input, size, sessionID, launchCWD, observedAt)
+}
+
+func projectRecent(ctx context.Context, input io.ReaderAt, size int64, sessionID, launchCWD string, observedAt time.Time) (activity.Batch, error) {
 	batch, err := ProjectSelected("", sessionID, launchCWD, observedAt)
 	if err != nil || size <= MaxBytes {
 		return batch, err
@@ -38,12 +43,37 @@ func ProjectRecent(input io.ReaderAt, size int64, sessionID, launchCWD string, o
 	}
 	offset := size - MaxBytes
 	raw := make([]byte, MaxBytes)
-	if n, err := input.ReadAt(raw, offset); n != len(raw) || err != nil && err != io.EOF {
-		return activity.Batch{}, errRead
+	if err := readTranscriptRange(ctx, input, raw, offset); err != nil {
+		return activity.Batch{}, err
 	}
 
 	raw, offset = recentWindow(raw, offset)
-	return projectRecentWindow(batch, raw, offset, sessionID, launchCWD), nil
+	projected := projectRecentWindow(ctx, batch, raw, offset, sessionID, launchCWD)
+	if err := ctx.Err(); err != nil {
+		return batch, err
+	}
+	return projected, nil
+}
+
+// readTranscriptRange checks cancellation between bounded reads. A read already
+// in the kernel may finish before cancellation can be observed.
+func readTranscriptRange(ctx context.Context, input io.ReaderAt, raw []byte, offset int64) error {
+	for len(raw) > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		part := raw[:min(len(raw), MaxLineBytes)]
+		n, readErr := input.ReadAt(part, offset)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if n != len(part) || readErr != nil && readErr != io.EOF {
+			return errRead
+		}
+		raw = raw[len(part):]
+		offset += int64(len(part))
+	}
+	return ctx.Err()
 }
 
 func recentWindow(raw []byte, offset int64) ([]byte, int64) {
@@ -66,11 +96,14 @@ func recentWindow(raw []byte, offset int64) ([]byte, int64) {
 	return raw, offset
 }
 
-func projectRecentWindow(batch activity.Batch, raw []byte, offset int64, sessionID, launchCWD string) activity.Batch {
+func projectRecentWindow(ctx context.Context, batch activity.Batch, raw []byte, offset int64, sessionID, launchCWD string) activity.Batch {
 	var records []recentRecord
 	pairStart := 0
 	verifiedMessage, skippedContent := false, false
 	for len(raw) > 0 {
+		if ctx.Err() != nil {
+			return batch
+		}
 		end := bytes.IndexByte(raw, '\n') + 1
 		line, recordOffset := raw[:end], offset
 		raw = raw[end:]
@@ -105,14 +138,14 @@ func projectRecentWindow(batch activity.Batch, raw []byte, offset int64, session
 		}
 	}
 
-	events := recentEvents(records[pairStart:], launchCWD, batch.ObservedAt)
+	events := recentEvents(ctx, records[pairStart:], launchCWD, batch.ObservedAt)
 	if len(events) == 0 && pairStart > 0 {
 		// Assistant tool blocks supply requests. Keep responses outside this
 		// fallback even when a request and response precede the same cut.
 		requests := slices.DeleteFunc(records[:pairStart], func(candidate recentRecord) bool {
 			return !candidate.bound || candidate.record.Type != "assistant"
 		})
-		events = recentEvents(requests, launchCWD, batch.ObservedAt)
+		events = recentEvents(ctx, requests, launchCWD, batch.ObservedAt)
 	}
 	// A clean, independently matched display window can be empty. Omitted
 	// tool records or skipped content are insufficient to establish that.
@@ -122,7 +155,7 @@ func projectRecentWindow(batch activity.Batch, raw []byte, offset int64, session
 	return batch
 }
 
-func recentEvents(records []recentRecord, launchCWD string, observedAt time.Time) []activity.Event {
+func recentEvents(ctx context.Context, records []recentRecord, launchCWD string, observedAt time.Time) []activity.Event {
 	// Budget whole records before pairing. Unbound records can shadow an ID
 	// but cannot contribute events or consume the display budget.
 	first, remaining := len(records), activity.MaxEvents-1
@@ -138,6 +171,9 @@ func recentEvents(records []recentRecord, launchCWD string, observedAt time.Time
 	}
 	calls := callIndex{byID: make(map[string]*toolCall), turns: make(map[turnKey]string)}
 	for _, candidate := range records[first:] {
+		if ctx.Err() != nil {
+			return nil
+		}
 		if candidate.bound {
 			calls.consumeTools(candidate.record, candidate.raw, candidate.tools, launchCWD,
 				fmt.Sprintf("claude-recent-%d", candidate.offset), observedAt, true)

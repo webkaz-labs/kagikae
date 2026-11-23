@@ -111,7 +111,7 @@ func readClaudeParent(ctx context.Context, selection claudeactivity.FileSelectio
 			return publishRecent(rows)
 		})
 	} else {
-		batch, err = claudeactivity.ReadSelectedFileWithRecent(selection, at)
+		batch, err = claudeactivity.ReadSelectedFileWithRecent(ctx, selection, at)
 	}
 	if err != nil || !validClaudeParentBatch(batch, selection.SessionID) {
 		return claudeParentData{}

@@ -44,7 +44,7 @@ type ParentPilotProof struct {
 func ReadSelectedParentPilot(ctx context.Context, selection FileSelection, observedAt time.Time, publishRecent func(activity.Batch) bool) (activity.Batch, ParentPilotProof, error) {
 	var children *DirectChildSelection
 	request := parentProofRequest{ctx: ctx, limits: approvedParentProofLimits(), publishRecent: publishRecent}
-	batch, err := readSelectedFile(selection, observedAt, true, &children, &request)
+	batch, err := readSelectedFile(ctx, selection, observedAt, true, &children, &request)
 	return batch, ParentPilotProof{Children: children, SizeLimited: request.sizeLimited}, err
 }
 
@@ -139,7 +139,7 @@ func (s *DirectChildSelection) read(ctx context.Context, index int, open transcr
 	if err != nil || int64(len(data)) != before.Size || ctx.Err() != nil {
 		return unavailable, nil
 	}
-	projected, err := projectSelected(string(data), transcriptSelection{
+	projected, err := projectSelected(ctx, string(data), transcriptSelection{
 		sessionID: s.selection.SessionID, cwd: s.selection.LaunchCWD, childID: chosen.actor,
 	}, s.observedAt)
 	if err != nil || ctx.Err() != nil || checkTranscriptStamp(child, childPath, before, open) != transcriptMatch {

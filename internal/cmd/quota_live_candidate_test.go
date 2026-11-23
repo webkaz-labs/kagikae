@@ -93,6 +93,71 @@ func TestRetainedLiveForecastOnlyRevalidatesCurrentEvidence(t *testing.T) {
 	}
 }
 
+func TestQuotaLiveForecastWarmsUpAfterCacheOmitsWindow(t *testing.T) {
+	for _, refresh := range []bool{false, true} {
+		t.Run(fmt.Sprintf("refresh=%t", refresh), func(t *testing.T) {
+			app := testApp(t, nil)
+			start := app.Now().UTC()
+			clock := start
+			app.Now = func() time.Time { return clock }
+			key := toolAccount{constants.ToolCodex, "main"}
+			quotaTestAccount(t, app, key.tool, key.account, "")
+			backend, err := app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved, _ := quotaLiveLogin("owner", "owner", "workspace", start.Add(-time.Hour))
+			live, _ := quotaLiveLogin("owner", "owner", "workspace", start.Add(2*time.Hour))
+			if err := backend.Set(t.Context(), account.SecretRef(key.tool, key.account, "auth"), saved); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := app.mutateState(func(st *state.State) { st.Synced = map[string]string{key.tool: key.account} }); err != nil {
+				t.Fatal(err)
+			}
+			collector := newQuotaCollector(app)
+			collector.retained = map[toolAccount]quotaSampledRow{}
+			collector.readLiveQuota = func(context.Context, *state.State, account.Account, bool) ([]byte, bool) { return live, true }
+			reset := start.Add(5 * time.Hour)
+			requests := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				requests++
+				body := quotaResponse(key.tool, 20+clock.Sub(start).Minutes(), reset, false)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			tick := func(minutes int, expected string) {
+				t.Helper()
+				clock = start.Add(time.Duration(minutes) * time.Minute)
+				report, _, err := collector.tick(t.Context())
+				if err != nil || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 1 || report.Accounts[0].Forecasts[0].State != expected {
+					t.Fatalf("scheduled tick at minute %d: report=%+v err=%v", minutes, report, err)
+				}
+			}
+			tick(0, constants.ForecastInsufficientHistory)
+			tick(11, constants.ForecastInsufficientHistory)
+			tick(22, constants.ForecastNumeric)
+			path := app.Paths.UsageCacheFile()
+			previous := readFile(t, path)
+			saveUsageCache(path, usageCache{Entries: []usageEntry{{
+				Tool: key.tool, Account: key.account, Origin: constants.UsageOriginRemote, ObservedAt: start.Add(30 * time.Minute),
+				Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 35, ResetsAt: start.Add(24 * time.Hour)}},
+			}}})
+			if refresh {
+				clock = start.Add(31 * time.Minute)
+				report, err := app.projectQuotaSnapshot(t.Context(), nil, collector)
+				if err != nil || requests != 3 || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 0 {
+					t.Fatalf("refresh reused an omitted forecast: report=%+v err=%v", report, err)
+				}
+				// A later reader can replace the shared cache again before the scheduled tick.
+				writeFile(t, path, previous)
+			}
+			tick(41, constants.ForecastInsufficientHistory)
+			if requests != 4 {
+				t.Fatalf("expected four scheduled provider requests, got %d", requests)
+			}
+		})
+	}
+}
+
 func quotaLiveLogin(user, bearerUser, workspace string, expiry time.Time) (data []byte, token string) {
 	claims := func(name string) string {
 		b := fmt.Appendf(nil, `{"exp":%d,"https://api.openai.com/auth":{"chatgpt_user_id":%q,"chatgpt_account_id":%q}}`, expiry.Unix(), name, workspace)

@@ -251,6 +251,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			reverseClock()
 			series = nil
 		}
+		series.discardLiveCacheConflicts(entry, probeAt)
 		var view usageView
 		if cached && entry.Origin == constants.UsageOriginRemote {
 			view = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, probeAt), Delivery: constants.UsageDeliveryCacheReplay}
@@ -578,6 +579,10 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 			series := collector.series[key]
 			liveEligible := series != nil && series.live && series.generation == generation &&
 				scope == (quotaRequestScope{}) && probe.readLive != nil
+			entry, _ := originalCache.byAccount(key.tool, key.account)
+			if liveEligible && cacheReadable {
+				series.discardLiveCacheConflicts(entry, report.ObservedAt)
+			}
 			if series != nil && series.live {
 				if !liveEligible {
 					collector.discardQuotaContinuity(key)
@@ -586,7 +591,6 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 				collector.discardQuotaContinuity(key)
 			}
 			if prior, ok := collector.retained[key]; ok && prior.generation == generation {
-				entry, _ := originalCache.byAccount(key.tool, key.account)
 				projected, _ := cache.byAccount(key.tool, key.account)
 				// The local resolver can replace a remote entry with a fully elapsed
 				// local reading. A missing view here is affirmative reset evidence.
@@ -611,6 +615,24 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		collector.retained = next
 	}
 	return report, ctx.Err()
+}
+
+// A newer cache entry can invalidate a live window, but it cannot supply a sample.
+func (series *quotaSeries) discardLiveCacheConflicts(entry usageEntry, now time.Time) {
+	if series == nil || !series.live || entry.Origin != constants.UsageOriginRemote || entry.ObservedAt.After(now) || len(entry.Windows) == 0 {
+		return
+	}
+	for key, points := range series.windows {
+		if len(points) == 0 || !entry.ObservedAt.After(points[len(points)-1].At) {
+			continue
+		}
+		last := points[len(points)-1].Window
+		if !slices.ContainsFunc(entry.Windows, func(w usagelimit.Window) bool {
+			return key == (quotaWindowKey{w.ID, w.Minutes}) && w.ResetsAt.Equal(last.ResetsAt) && w.UsedPercent >= last.UsedPercent
+		}) {
+			delete(series.windows, key)
+		}
+	}
 }
 
 func (c *quotaCollector) projectRetainedLiveQuota(key toolAccount, probe quotaProbe, prior *quotaSampledRow, row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {

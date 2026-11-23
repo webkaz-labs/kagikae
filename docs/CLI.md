@@ -2150,6 +2150,9 @@ the watch. A different percentage or deadline suppresses the previous forecast
 for that window.
 A successful response that records other windows and omits a window breaks
 that window's series, including when restoring history after a restart.
+In the Codex live-file trial, a newer remote cache entry also invalidates a
+window it omits or reports with a different reset or lower usage.
+Unaffected windows keep their series. The newer cache entry contributes no point.
 A missing reset, discontinuous deadline, percentage decrease or backward clock
 prevents a numeric forecast. Discontinuities discard the previous live series.
 Within one Claude weekly series, deadlines from this watch's own successful

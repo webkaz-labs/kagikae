@@ -15,19 +15,17 @@ import (
 var ErrLunaUnlisted = errors.New("Luna is not listed for this ChatGPT account")
 
 // CheckCatalog checks Luna's availability using this registration's current
-// saved grant. The caller cancels in-flight checks and discards results on a
-// registration change or disconnect. A successful check is provisional until
-// the probe turn completes.
+// saved grant. A successful check is provisional until the probe turn completes.
 func (r SavedRegistration) CheckCatalog(ctx context.Context) error {
 	return r.checkCatalog(ctx, registrationStore{}, nil, time.Now)
 }
 
-func (r SavedRegistration) checkCatalog(ctx context.Context, store registrationStore, transport http.RoundTripper, clock func() time.Time) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	if ctx.Err() != nil {
+func (r SavedRegistration) checkCatalog(parent context.Context, store registrationStore, transport http.RoundTripper, clock func() time.Time) (result error) {
+	ctx, finish := r.startCheck(parent)
+	if finish == nil {
 		return ErrUnverified
 	}
+	defer func() { result = finish(result) }()
 	registration, err := store.load(r.selection)
 	if err != nil {
 		return ErrUnverified

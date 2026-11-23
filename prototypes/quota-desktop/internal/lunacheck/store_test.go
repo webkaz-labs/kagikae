@@ -139,3 +139,38 @@ func TestRegistrationStoreRemovesOnlyTheSelectedRegistration(t *testing.T) {
 		}
 	}
 }
+
+type retryRemovalKeychain struct {
+	memoryRegistrationKeychain
+	attempts int
+}
+
+func (m *retryRemovalKeychain) remove(account string) error {
+	m.attempts++
+	if m.attempts == 1 {
+		return errRegistrationStorage
+	}
+	return m.memoryRegistrationKeychain.remove(account)
+}
+
+func TestDisconnectKeepsChecksDisabledWhileRemovalCanBeRetried(t *testing.T) {
+	keychain := &retryRemovalKeychain{memoryRegistrationKeychain: memoryRegistrationKeychain{records: make(map[string][]byte)}}
+	store := registrationStore{keychain: keychain}
+	selection, err := store.save(storedRegistrationFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := newSavedRegistration(selection)
+	if err := saved.disconnect(store); !errors.Is(err, errRegistrationStorage) {
+		t.Fatal("the failed removal was not reported", err)
+	}
+	if _, finish := saved.startCheck(t.Context()); finish != nil {
+		t.Fatal("failed removal re-enabled checks")
+	}
+	if err := saved.disconnect(store); err != nil {
+		t.Fatal("could not retry removal", err)
+	}
+	if err := saved.disconnect(store); err != nil || keychain.attempts != 2 {
+		t.Fatal("repeated disconnect after removal should be inert", err)
+	}
+}

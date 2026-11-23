@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 	"time"
 )
 
@@ -95,7 +96,7 @@ func TestSavedRegistrationChecksDirectResponses(t *testing.T) {
 					return nil, ErrUnverified
 				}
 			})
-			saved := SavedRegistration{selection: selection}
+			saved := newSavedRegistration(selection)
 			if err := saved.checkDirectResponses(ctx, store, transport, clock); !errors.Is(err, tc.want) {
 				t.Fatalf("probe returned %v, want %v", err, tc.want)
 			}
@@ -104,6 +105,61 @@ func TestSavedRegistrationChecksDirectResponses(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDisconnectDrainsCheckAndRejectsLateSuccess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := registrationStore{keychain: memoryRegistrationKeychain{records: make(map[string][]byte)}}
+		registration := storedRegistrationFixture()
+		selection, err := store.save(registration)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved := newSavedRegistration(selection)
+		copyOfSaved := saved
+		clock := func() time.Time { return registration.accessExpiresAt.Add(-time.Minute) }
+		probing, canceled, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		transport := catalogRoundTrip(func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodGet {
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"models":[{"slug":"gpt-6-luna","visibility":"list"}]}`))}, nil
+			}
+			close(probing)
+			<-req.Context().Done()
+			close(canceled)
+			<-release
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(completedResponsesFrame))}, nil
+		})
+		noRequests := catalogRoundTrip(func(*http.Request) (*http.Response, error) {
+			t.Error("duplicate or disconnected check sent a request")
+			return nil, ErrUnverified
+		})
+		checked := make(chan error, 1)
+		go func() { checked <- saved.checkDirectResponses(t.Context(), store, transport, clock) }()
+		<-probing
+		if err := copyOfSaved.checkCatalog(t.Context(), store, noRequests, clock); !errors.Is(err, ErrUnverified) {
+			t.Error("a second check started before the first completed")
+		}
+		disconnected := make(chan error, 1)
+		go func() { disconnected <- copyOfSaved.disconnect(store) }()
+		<-canceled
+		synctest.Wait()
+		if _, err := store.load(selection); err != nil || len(disconnected) != 0 {
+			t.Error("disconnect removed the item before the check drained")
+		}
+		close(release)
+		if err := <-checked; !errors.Is(err, ErrUnverified) {
+			t.Fatal("late completion verified a disconnected registration", err)
+		}
+		if err := <-disconnected; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.load(selection); !errors.Is(err, errRegistrationStorage) {
+			t.Fatal("disconnect left the registration in storage")
+		}
+		if err := saved.checkCatalog(t.Context(), store, noRequests, clock); !errors.Is(err, ErrUnverified) {
+			t.Fatal("a copied handle verified a disconnected registration")
+		}
+	})
 }
 
 func assertDirectProbeRequest(t *testing.T, req *http.Request) {

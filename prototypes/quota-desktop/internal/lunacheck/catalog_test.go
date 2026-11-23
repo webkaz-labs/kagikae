@@ -70,7 +70,7 @@ func TestSavedRegistrationChecksOnlyItsOwnCurrentCatalog(t *testing.T) {
 				}
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
 			})
-			saved := SavedRegistration{selection: tc.selection}
+			saved := newSavedRegistration(tc.selection)
 			if err := saved.checkCatalog(ctx, store, transport, func() time.Time { return now }); !errors.Is(err, tc.want) {
 				t.Fatalf("catalog returned %v, want %v", err, tc.want)
 			}

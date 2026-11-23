@@ -1,8 +1,10 @@
 package lunacheck
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -11,16 +13,79 @@ var ErrRegistrationPlanGrant = errors.New("Luna registration did not grant plan 
 // SavedRegistration identifies the registration created by a successful attempt.
 type SavedRegistration struct {
 	selection registrationSelection
+	lifetime  *registrationLifetime
+}
+
+type registrationLifetime struct {
+	mu           sync.Mutex
+	checkCancel  context.CancelFunc
+	checkDone    chan struct{}
+	disconnected bool
+	removed      bool
+}
+
+func newSavedRegistration(selection registrationSelection) SavedRegistration {
+	return SavedRegistration{selection: selection, lifetime: &registrationLifetime{}}
 }
 
 func (SavedRegistration) String() string   { return "Luna saved registration (redacted)" }
 func (SavedRegistration) GoString() string { return "Luna saved registration (redacted)" }
 
-// Disconnect removes the selected registration from this app's Keychain.
-// An already absent registration counts as removed.
-// Cancel and drain checks for the selection before calling Disconnect.
+// Disconnect disables checks for this registration, cancels and drains any
+// pending check, and removes its Keychain item. An absent item counts as removed.
 func (r SavedRegistration) Disconnect() error {
-	return (registrationStore{}).remove(r.selection)
+	return r.disconnect(registrationStore{})
+}
+
+func (r SavedRegistration) disconnect(store registrationStore) error {
+	life := r.lifetime
+	if life == nil {
+		return errRegistrationStorage
+	}
+	life.mu.Lock()
+	life.disconnected = true
+	done := life.checkDone
+	if done != nil {
+		life.checkCancel()
+	}
+	life.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+	life.mu.Lock()
+	defer life.mu.Unlock()
+	if life.removed {
+		return nil
+	}
+	err := store.remove(r.selection)
+	life.removed = err == nil
+	return err
+}
+
+func (r SavedRegistration) startCheck(parent context.Context) (context.Context, func(error) error) {
+	life := r.lifetime
+	if life == nil {
+		return nil, nil
+	}
+	life.mu.Lock()
+	defer life.mu.Unlock()
+	if life.disconnected || life.checkDone != nil || parent.Err() != nil {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	life.checkCancel = cancel
+	life.checkDone = make(chan struct{})
+	return ctx, func(err error) error {
+		life.mu.Lock()
+		defer life.mu.Unlock()
+		if life.disconnected || ctx.Err() != nil {
+			err = ErrUnverified
+		}
+		cancel()
+		close(life.checkDone)
+		life.checkCancel, life.checkDone = nil, nil
+		return err
+	}
 }
 
 // Finish waits for the authorization, verifies the account and plan grant, and
@@ -59,5 +124,5 @@ func (p *PendingRegistration) finish(transport http.RoundTripper, store registra
 	if err != nil {
 		return SavedRegistration{}, err
 	}
-	return SavedRegistration{selection: selection}, nil
+	return newSavedRegistration(selection), nil
 }

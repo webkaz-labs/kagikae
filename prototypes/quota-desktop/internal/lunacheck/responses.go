@@ -16,17 +16,17 @@ import (
 const directResponsesURL = "https://api.openai.com/v1/responses"
 
 // CheckDirectResponses runs the fixed fictional probe for transport comparison.
-// The caller cancels on registration change or disconnect and discards stale results.
+// The caller discards queued results when the selected registration changes.
 func (r SavedRegistration) CheckDirectResponses(ctx context.Context) error {
 	return r.checkDirectResponses(ctx, registrationStore{}, nil, time.Now)
 }
 
-func (r SavedRegistration) checkDirectResponses(ctx context.Context, store registrationStore, transport http.RoundTripper, clock func() time.Time) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	if ctx.Err() != nil {
+func (r SavedRegistration) checkDirectResponses(parent context.Context, store registrationStore, transport http.RoundTripper, clock func() time.Time) (result error) {
+	ctx, finish := r.startCheck(parent)
+	if finish == nil {
 		return ErrUnverified
 	}
+	defer func() { result = finish(result) }()
 	registration, err := store.load(r.selection)
 	if err != nil {
 		return ErrUnverified

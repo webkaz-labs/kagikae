@@ -771,9 +771,12 @@ Apple-anchored signature before registration and Keychain access. Keep the
 item available only while this device is unlocked. Disable synchronization
 and authentication prompts.
 Initial registration creates a new item. Loading checks the stored client ID
-and subject against the selected registration. Cancel and drain checks for
-the selection before removing its item. Local disconnect uses the same key
-and access group as registration and loading.
+and subject against the selected registration. Each registration accepts one
+connection check at a time. Local disconnect invalidates that registration's
+checks, cancels and drains any pending check, and removes its item using the
+same key and access group as registration and loading. A failed removal can
+be retried without re-enabling checks. The view invalidates queued results
+when it starts disconnecting or changes the selected registration.
 
 Use fictional events to establish the projection and summary behavior first.
 Real source selection, permitted content fields, continuous collection and

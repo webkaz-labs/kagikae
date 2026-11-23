@@ -360,13 +360,16 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		}
 		fmt.Printf("  %s/%s: %s; %s\n", row.Tool, row.Account, state,
 			l10n.Sprintf("snapshot auth: %s", auth))
+		forecasts := row.Forecasts
 		if row.Usage != nil {
-			fmt.Printf("    %s\n", quotaUsageText(row.Usage.Windows, row.Forecasts, report.ObservedAt))
+			var usage string
+			usage, forecasts = quotaUsageText(row.Usage.Windows, forecasts, report.ObservedAt)
+			fmt.Printf("    %s\n", usage)
 		}
-		for _, f := range row.Forecasts {
+		for _, f := range forecasts {
 			text := quotaStateText(f.State)
 			if f.State == constants.ForecastNumeric && f.SecondsToLimit != nil {
-				text = l10n.Sprintf("at this pace, about %s until the limit", usagelimit.CompactDuration(time.Duration(*f.SecondsToLimit)*time.Second))
+				text = quotaETA(*f.SecondsToLimit)
 			}
 			if f.State == constants.ForecastReached && f.ResetsAt.After(report.ObservedAt) {
 				text = l10n.Sprintf("at the limit. Resets in %s (%s)", usagelimit.CompactDuration(f.ResetsAt.Sub(report.ObservedAt)), subscriptionResetAt(f.ResetsAt))
@@ -378,25 +381,45 @@ func printQuotaSnapshot(report quotaSnapshot) {
 
 func printSharedClaudeUsage(reading *usageJSON, now time.Time) {
 	if reading != nil {
-		fmt.Printf("  %s\n    %s\n", l10n.Sprintf("Claude shared record (account unverified)"),
-			quotaUsageText(reading.Windows, nil, now))
+		usage, _ := quotaUsageText(reading.Windows, nil, now)
+		fmt.Printf("  %s\n    %s\n", l10n.Sprintf("Claude shared record (account unverified)"), usage)
 	}
 }
 
-func quotaUsageText(windows []usagelimit.Window, forecasts []usagelimit.Forecast, now time.Time) string {
+func quotaUsageText(windows []usagelimit.Window, forecasts []usagelimit.Forecast, now time.Time) (string, []usagelimit.Forecast) {
 	parts := usagelimit.Parts(windows, now)
 	texts := make([]string, len(parts))
+	remaining := slices.Clone(forecasts)
 	for i, part := range parts {
-		alreadyShown := func(f usagelimit.Forecast) bool {
-			return f.State == constants.ForecastReached && f.ResetsAt.Equal(part.ResetsAt) && quotaForecastLabel(f) == part.Label
+		texts[i] = part.Text()
+		if part.Reset == "" {
+			continue
 		}
-		if part.Level == usagelimit.LevelFull && part.Reset != "" && !slices.ContainsFunc(forecasts, alreadyShown) {
+		if part.Level == usagelimit.LevelFull {
 			texts[i] = fmt.Sprintf("%s %s (%s, %s)", part.Label, part.Percent, part.Reset, subscriptionResetAt(part.ResetsAt))
-		} else {
-			texts[i] = part.Text()
 		}
+		index := slices.IndexFunc(remaining, func(f usagelimit.Forecast) bool {
+			if part.ID != f.ID || part.Minutes != f.Minutes || !part.ResetsAt.Equal(f.ResetsAt) {
+				return false
+			}
+			if part.Level == usagelimit.LevelFull {
+				return f.State == constants.ForecastReached
+			}
+			return f.State == constants.ForecastNumeric && f.SecondsToLimit != nil && *f.SecondsToLimit > 0
+		})
+		if index < 0 {
+			continue
+		}
+		if f := remaining[index]; f.State == constants.ForecastNumeric {
+			texts[i] += " [" + quotaETA(*f.SecondsToLimit) + "]"
+		}
+		remaining = slices.Delete(remaining, index, index+1)
 	}
-	return strings.Join(texts, usagelimit.Separator)
+	return strings.Join(texts, usagelimit.Separator), remaining
+}
+
+func quotaETA(seconds int64) string {
+	return l10n.Sprintf("at this pace, about %s until the limit", usagelimit.CompactDuration(time.Duration(seconds)*time.Second))
 }
 
 func quotaForecastLabel(f usagelimit.Forecast) string {

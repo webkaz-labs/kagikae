@@ -32,7 +32,8 @@ func runOfficialCodexQuota(ctx context.Context, app *App, opts commonOpts) int {
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
-	fmt.Printf("%s/%s  %s\n", report.Tool, report.Account, quotaUsageText(report.Windows, nil, report.ReceivedAt))
+	usage, _ := quotaUsageText(report.Windows, nil, report.ReceivedAt)
+	fmt.Printf("%s/%s  %s\n", report.Tool, report.Account, usage)
 	return constants.ExitOK
 }
 

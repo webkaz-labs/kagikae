@@ -2041,12 +2041,11 @@ values, hashes and provider identity claims stay out of history and reports.
 ### Watch stream
 
 Human output is a timestamped stream of usage and conditional forecast states.
-Forecast rows use the compact window names from the usage summary. A reached
-window with a future reset shows the remaining time and the local date,
-weekday, time and UTC offset.
-For a recorded 100% window, the usage line includes its future reset date
-unless a forecast row already shows the same window and reset. This includes
-`--local-only` output and saved readings in the initial baseline.
+The usage line puts each matching numerical estimate beside its window's usage,
+and shows a reached window's future reset once, with remaining time and local
+date, weekday, time and UTC offset. This reset format also applies to
+`--local-only` and saved baseline readings. Forecasts that lack a matching
+reading or explain unavailable estimates remain labelled by window below it.
 For provider state `unavailable`, a snapshot with usage has a human heading
 that identifies a local reading or a saved reading. A `request_failed` heading
 keeps the failure or authentication rejection and identifies any local or saved

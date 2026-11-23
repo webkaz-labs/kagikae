@@ -1235,18 +1235,20 @@ func TestQuotaSnapshotForecastPeriodAndResetText(t *testing.T) {
 	estimate := int64(4200)
 	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{{
 		Tool: constants.ToolCodex, Account: "main", State: constants.QuotaSampled,
+		Usage: &usageJSON{Windows: []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, UsedPercent: 42, ResetsAt: now.Add(4 * time.Hour)},
+			{ID: constants.UsageWindowSevenDay, UsedPercent: 100, ResetsAt: now.Add(210 * time.Minute)},
+		}},
 		Forecasts: []usagelimit.Forecast{
-			{ID: constants.UsageWindowFiveHour, State: constants.ForecastNumeric, SecondsToLimit: &estimate},
+			{ID: constants.UsageWindowFiveHour, State: constants.ForecastNumeric, SecondsToLimit: &estimate, ResetsAt: now.Add(4 * time.Hour)},
 			{ID: constants.UsageWindowSevenDay, State: constants.ForecastReached, ResetsAt: now.Add(210 * time.Minute)},
 			{ID: "window_360", Minutes: 360, State: constants.ForecastReached, ResetsAt: now},
 		},
 	}}}
 	for _, tc := range []struct{ name, rows string }{
-		{"English", "    5h: at this pace, about 1h10m until the limit\n" +
-			"    7d: at the limit. Resets in 3h30m (2026-06-12 Fri 00:30 +09:00)\n" +
+		{"English", "    5h 42% (4h0m) [at this pace, about 1h10m until the limit] · 7d 100% (3h30m, 2026-06-12 Fri 00:30 +09:00)\n" +
 			"    6h: at the limit\n"},
-		{"Japanese", "    5h: このペースで上限まで約1h10m\n" +
-			"    7d: 上限に達しています。リセットまで 3h30m（2026-06-12 金 00:30 +09:00）\n" +
+		{"Japanese", "    5h 42% (4h0m) [このペースで上限まで約1h10m] · 7d 100% (3h30m, 2026-06-12 金 00:30 +09:00)\n" +
 			"    6h: 上限に達しています\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1297,27 +1299,36 @@ func TestQuotaSnapshotShowsRecordedCapDatesWithoutMatchingForecast(t *testing.T)
 	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{{
 		Tool: constants.ToolCodex, Account: "main", State: constants.QuotaCacheReplay,
 		Usage: &usageJSON{Source: constants.UsageSourceCache, Windows: []usagelimit.Window{
-			{ID: constants.UsageWindowFiveHour, UsedPercent: 100, ResetsAt: short},
-			{ID: constants.UsageWindowSevenDay, UsedPercent: 100, ResetsAt: long},
+			{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 100, ResetsAt: short},
+			{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 100, ResetsAt: long},
 		}},
 	}}}
+	const usage = "    5h 100% (2h13m, 2026-06-11 Thu 23:13 +09:00) · 7d 100% (3d4h, 2026-06-15 Mon 01:00 +09:00)\n"
 	for _, tc := range []struct {
 		name      string
 		forecasts []usagelimit.Forecast
 		want      string
 	}{
-		{"cache replay", nil, "    5h 100% (2h13m, 2026-06-11 Thu 23:13 +09:00) · 7d 100% (3d4h, 2026-06-15 Mon 01:00 +09:00)\n"},
+		{"cache replay", nil, usage},
 		{
 			"reached forecast for weekly",
-			[]usagelimit.Forecast{{ID: constants.UsageWindowSevenDay, State: constants.ForecastReached, ResetsAt: long}},
-			"    5h 100% (2h13m, 2026-06-11 Thu 23:13 +09:00) · 7d 100% (3d4h)\n" +
-				"    7d: at the limit. Resets in 3d4h (2026-06-15 Mon 01:00 +09:00)\n",
+			[]usagelimit.Forecast{{ID: constants.UsageWindowSevenDay, Minutes: 10080, State: constants.ForecastReached, ResetsAt: long}},
+			usage,
 		},
 		{
 			"reached forecast has different reset",
-			[]usagelimit.Forecast{{ID: constants.UsageWindowSevenDay, State: constants.ForecastReached, ResetsAt: short}},
-			"    5h 100% (2h13m, 2026-06-11 Thu 23:13 +09:00) · 7d 100% (3d4h, 2026-06-15 Mon 01:00 +09:00)\n" +
-				"    7d: at the limit. Resets in 2h13m (2026-06-11 Thu 23:13 +09:00)\n",
+			[]usagelimit.Forecast{{ID: constants.UsageWindowSevenDay, Minutes: 10080, State: constants.ForecastReached, ResetsAt: short}},
+			usage + "    7d: at the limit. Resets in 2h13m (2026-06-11 Thu 23:13 +09:00)\n",
+		},
+		{
+			"same label and reset for a different window ID",
+			[]usagelimit.Forecast{{ID: "window_300", Minutes: 300, State: constants.ForecastReached, ResetsAt: short}},
+			usage + "    5h: at the limit. Resets in 2h13m (2026-06-11 Thu 23:13 +09:00)\n",
+		},
+		{
+			"same ID and reset with a different window length",
+			[]usagelimit.Forecast{{ID: constants.UsageWindowFiveHour, Minutes: 360, State: constants.ForecastReached, ResetsAt: short}},
+			usage + "    5h: at the limit. Resets in 2h13m (2026-06-11 Thu 23:13 +09:00)\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -947,7 +947,7 @@ func TestManagedSubagentsWithoutDirectoryKeepDistinctVisibleIDs(t *testing.T) {
 	})
 	a.Japanese = true
 	a.setManagementSection(managementTool)
-	a.sessions = &sessionReport{State: "available", ObservedAt: a.Now(), Sessions: []sessionRow{
+	a.sessions = &sessionReport{State: "available", ObservedAt: a.Now(), Truncated: new(bool), Sessions: []sessionRow{
 		{ThreadID: "thread-main", Status: "idle"},
 		{ThreadID: first, ParentThreadID: "thread-main", Status: "idle"},
 		{ThreadID: second, ParentThreadID: "thread-main", Status: "idle"},
@@ -969,12 +969,24 @@ func TestManagedSubagentsWithoutDirectoryKeepDistinctVisibleIDs(t *testing.T) {
 	if !view.Focused(child) {
 		t.Fatal("the second child was outside the keyboard path")
 	}
-	view.Key(0, ui.KeyEnter)
+	view.KeyDown(ui.KeyEnter)
+	view.KeyRepeat(0, ui.KeyEnter)
+	view.KeyUp(ui.KeyEnter)
 	if !view.HasText(a.text("threadID") + ": " + second) {
-		t.Fatal("selecting the distinct child opened a different thread")
+		t.Fatal("holding Enter on the child did not keep the exact child open")
 	}
-	if err := view.Click(a.text("sessionParent")); err != nil || !view.Focused(child) {
-		t.Fatalf("return did not restore the child action: %v", err)
+	parent := a.text("sessionParent")
+	for i := 0; i < 12 && !view.Focused(parent); i++ {
+		view.Key(0, ui.KeyTab)
+	}
+	if !view.Focused(parent) {
+		t.Fatal("the parent action was outside the keyboard path")
+	}
+	view.KeyDown(ui.KeySpace)
+	view.KeyRepeat(0, ui.KeySpace)
+	view.KeyUp(ui.KeySpace)
+	if !view.HasText(a.text("threadID")+": thread-main") || !view.Focused(child) {
+		t.Fatal("holding Space on the parent action did not keep the parent open and restore the child action")
 	}
 }
 

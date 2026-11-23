@@ -59,8 +59,10 @@ func TestManagedSessionDetailUsesThreadAndRestoresRow(t *testing.T) {
 		}
 		if tc.escape {
 			tt.Key(0, ui.KeyEscape)
-		} else if err := tt.Click("Back to sessions"); err != nil {
-			t.Fatal(err)
+		} else {
+			tt.KeyDown(ui.KeyEnter)
+			tt.KeyRepeat(0, ui.KeyEnter)
+			tt.KeyUp(ui.KeyEnter)
 		}
 		tt.Frame()
 		if tt.HasText("Back to sessions") || !tt.Focused(label) || math.Abs(float64(a.managementScroll.Y-before)) > 1 {

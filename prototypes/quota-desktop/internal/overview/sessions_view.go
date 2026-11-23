@@ -443,7 +443,7 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 		}
 	}
 	button := ui.ButtonBase(c.Key(key)).Label(label).Description(description).FillWidth().Padding(t.Space(3)).Background(t.Surface).Radius(t.Radius).
-		Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.openSessionDetail(row.id) })
+		HandleInput(ignoreRepeatedActivation).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.openSessionDetail(row.id) })
 	if a.managementFocusTarget == key {
 		button.Focus(ui.FocusOptions{PreventScroll: a.revealSessionKey != key})
 		a.revealSessionKey = ""

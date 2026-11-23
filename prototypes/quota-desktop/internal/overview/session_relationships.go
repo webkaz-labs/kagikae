@@ -116,7 +116,7 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 		}
 		ui.ButtonBase(c.Key(key)).FillWidth().Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Label(label).
 			Description(description).
-			FocusBind(&a.managementFocusTarget, key).Disabled(disabled).
+			FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).Disabled(disabled).
 			OnClick(func() { a.openRelatedManagedSession(row.id, child.ThreadID, report, generation) }).Children(func() {
 			ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
@@ -144,7 +144,7 @@ func (a *App) sessionParentAction(c *ui.Context, row observedSession) {
 	}
 	key := "session-parent:" + parent
 	actionButton(c.Key(key), "back", a.text("sessionParent"), true).
-		FocusBind(&a.managementFocusTarget, key).Disabled(a.sessionRelationshipDisabled(row)).
+		FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).Disabled(a.sessionRelationshipDisabled(row)).
 		OnClick(func() { a.openRelatedManagedSession(row.id, parent, report, generation) })
 }
 

@@ -1149,16 +1149,16 @@ func TestQuotaSnapshotSavedCredentialText(t *testing.T) {
 		{"English", false, []string{
 			"  claude/main: quota unavailable; snapshot auth: 3 day(s) left",
 			"  claude/side: request failed; snapshot auth: stale",
-			"  claude/alt: authentication rejected during fetch (401); snapshot auth: -",
+			"  claude/alt: authentication rejected during fetch (401)",
 			"  claude/beta: credentials changed; forecast restarted; authentication rejected during fetch (401); snapshot auth: 3 day(s) left",
-			"  codex/main: saved reading; no new observation; snapshot auth: -",
+			"  codex/main: saved reading; no new observation",
 		}},
 		{"Japanese", true, []string{
 			"  claude/main: 利用枠を確認できません; スナップショットの認証: 残り 3 日",
 			"  claude/side: 取得できませんでした; スナップショットの認証: 古い",
-			"  claude/alt: 取得時に認証を拒否（401）; スナップショットの認証: -",
+			"  claude/alt: 取得時に認証を拒否（401）",
 			"  claude/beta: 認証情報の変更により予測を再開; 取得時に認証を拒否（401）; スナップショットの認証: 残り 3 日",
-			"  codex/main: 保存済みの値; スナップショットの認証: -",
+			"  codex/main: 保存済みの値",
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1199,20 +1199,20 @@ func TestQuotaSnapshotHeadingIdentifiesRetainedReading(t *testing.T) {
 		headers []string
 	}{
 		{"English", []string{
-			"claude/main: local usage reading; snapshot auth: -",
-			"claude/side: saved reading; no new observation; snapshot auth: -",
-			"claude/alt: authentication rejected during fetch (401); local usage reading; snapshot auth: -",
-			"claude/beta: request failed; saved reading; no new observation; snapshot auth: -",
-			"codex/main: saved reading; no new observation; Codex file login could not be verified; snapshot auth: -",
-			"codex/side: local usage reading; account outside Codex isolated selection; snapshot auth: -",
+			"claude/main: local usage reading",
+			"claude/side: saved reading; no new observation",
+			"claude/alt: authentication rejected during fetch (401); local usage reading",
+			"claude/beta: request failed; saved reading; no new observation",
+			"codex/main: saved reading; no new observation; Codex file login could not be verified",
+			"codex/side: local usage reading; account outside Codex isolated selection",
 		}},
 		{"Japanese", []string{
-			"claude/main: 端末内の利用枠の記録; スナップショットの認証: -",
-			"claude/side: 保存済みの値; スナップショットの認証: -",
-			"claude/alt: 取得時に認証を拒否（401）; 端末内の利用枠の記録; スナップショットの認証: -",
-			"claude/beta: 取得できませんでした; 保存済みの値; スナップショットの認証: -",
-			"codex/main: 保存済みの値; Codex ファイルの認証を確認できず; スナップショットの認証: -",
-			"codex/side: 端末内の利用枠の記録; Codex の独立取得対象外（未選択）; スナップショットの認証: -",
+			"claude/main: 端末内の利用枠の記録",
+			"claude/side: 保存済みの値",
+			"claude/alt: 取得時に認証を拒否（401）; 端末内の利用枠の記録",
+			"claude/beta: 取得できませんでした; 保存済みの値",
+			"codex/main: 保存済みの値; Codex ファイルの認証を確認できず",
+			"codex/side: 端末内の利用枠の記録; Codex の独立取得対象外（未選択）",
 		}},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {

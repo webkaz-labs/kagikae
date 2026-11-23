@@ -360,8 +360,10 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		} else {
 			auth = credentialCell(row.Credential, row.ReloginBy, report.ObservedAt)
 		}
-		fmt.Printf("  %s/%s: %s; %s\n", row.Tool, row.Account, state,
-			l10n.Sprintf("snapshot auth: %s", auth))
+		if auth != "-" {
+			state += "; " + l10n.Sprintf("snapshot auth: %s", auth)
+		}
+		fmt.Printf("  %s/%s: %s\n", row.Tool, row.Account, state)
 		forecasts := row.Forecasts
 		if row.Usage != nil {
 			var usage string

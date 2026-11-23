@@ -2053,10 +2053,10 @@ reading shown below it.
 If the usage cache cannot be read, the human watch output explains why
 scheduled requests are paused. The collector checks the cache again on its
 next scheduled tick.
-Each account heading also shows a compact saved-credential cell using the listing
-freshness formatter (§ Credential freshness in listings), timed from the snapshot;
-`-` means unknown. The label describes the saved snapshot, not a running session's
-login. Usage failure or cache replay does not hide this independent classification.
+When saved-login freshness is available, the account heading shows `snapshot auth`
+using the listing freshness formatter (§ Credential freshness in listings), timed
+from the snapshot. This classification describes the saved login and also appears
+alongside usage failure or cache replay.
 `--json` emits NDJSON: one complete snapshot object per tick, on one line. This
 example is formatted for reading; the actual event is compact:
 

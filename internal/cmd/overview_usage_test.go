@@ -264,7 +264,7 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
-	if strings.Count(out, "local usage reading;") != 1 || strings.Count(out, "quota unavailable;") != 1 {
+	if strings.Count(out, "  claude/main: local usage reading\n") != 1 || strings.Count(out, "  claude/side: quota unavailable\n") != 1 {
 		t.Fatalf("snapshot did not distinguish its local reading and missing usage: %q", out)
 	}
 }

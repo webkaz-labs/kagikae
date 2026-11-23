@@ -61,10 +61,10 @@ Acceptance checks:
   their supplied duration. No reading is an explicit unknown state.
 - The clock control opens an optional quota outlook within the current tool
   and account-name filter. In the account list, the control shows the shortest
-  eligible estimate when one is available. Otherwise, in the default mode it
-  shows the nearest known reset from a currently reached window. Its tooltip and
-  accessible description identify the account and window, and include the local
-  reset date, weekday and time for a reached window. In the default outlook,
+  eligible estimate when one is available. Otherwise it shows the nearest known
+  reset from an eligible reached window. Its tooltip and accessible description
+  identify the account and window, mark a recorded limit, and include the local
+  reset date, weekday and time. In the default outlook,
   show reached windows from fresh client responses, including a labelled unknown
   reset, and recorded limits from recent account-attributed local files with a
   known future reset. Sort reached windows by reset time. Follow them with

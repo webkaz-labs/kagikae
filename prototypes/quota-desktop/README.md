@@ -324,9 +324,9 @@ assumptions and recorded response time. An unavailable reason remains beside its
 period. With focus on the expanded disclosure, Escape closes it first.
 The clock icon opens **Quota outlook** for the current tool and account search.
 When a current estimate is available, the clock in the account list shows the
-shortest one. Otherwise, in the default mode it shows the nearest known reset
-among currently reached windows. Its tooltip identifies the account and window
-and includes the reset date and time when showing a reset.
+shortest one. Otherwise it shows the nearest known reset among eligible reached
+windows, including local-only readings. Its tooltip identifies the account and
+window, marks recorded limits, and includes the reset date and time.
 The default mode shows reached windows with their resets and available conditional
 estimates. A recent local reading at 100% with a known reset can also appear as
 **100% recorded** for its account. When limits and estimates both appear,
@@ -716,8 +716,8 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 通常モードのアカウント詳細では「予測と応答の詳細」で、予測の前提と記録された応答時刻を確認できます。
 予測できない理由は該当する期間の横に表示します。展開した見出しにフォーカスしているときは、Escape で先にその詳細を閉じます。
 予測があると一覧の時計に「上限 ~1h」のように最短の目安を表示します。
-通常モードで予測がないときは、上限に達した枠のうち最も近いリセットまでの時間を表示します。
-ポインタを重ねると対象のアカウントと利用枠を確認でき、リセットの表示では月日・曜日・時刻も確認できます。
+予測がないときは、端末内モードでも、上限に達した枠のうち最も近いリセットまでの時間を表示します。
+ポインタを重ねると対象のアカウントと利用枠を確認できます。リセットの表示では月日・曜日・時刻が分かり、端末内の記録には「記録 100%」が付きます。
 時計アイコンで「上限の見通し」を開きます。通常モードでは選択中のツールとアカウント検索の範囲で、
 到達済みの枠とリセット、数値の目安がある枠を確認できます。アカウントを確認できた直近の端末内記録も、
 使用率が 100% でリセット時刻が分かれば「記録 100%」と表示します。両方がある場合は「次の上限目安」に

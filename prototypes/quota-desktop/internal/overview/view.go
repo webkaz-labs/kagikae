@@ -27,7 +27,7 @@ func (a *App) View(c *ui.Context) {
 		}
 	}
 	var forecastEvents []limitEvent
-	if !a.quickSwitchOpen && forecastAccount == nil && (a.forecastOpen || (a.live && !a.localQuotaOnly())) {
+	if !a.quickSwitchOpen && forecastAccount == nil && (a.forecastOpen || a.live) {
 		forecastEvents = a.limitEvents(now)
 		if a.forecastOpen {
 			a.revealForecastEvent(forecastEvents)
@@ -278,12 +278,16 @@ func (a *App) forecastClock(c *ui.Context, now time.Time, events []limitEvent) {
 			compact = a.text("forecastClockCompact") + " " + eta
 			detail = a.text("forecastNext") + " " + eta + " · " + windowName(event.window) + " · " + account
 			qualifier = " · " + a.text("conditionalPace")
-		} else if !a.localQuotaOnly() && len(events) > 0 && events[0].window.ResetsAt.After(now) {
+		} else if len(events) > 0 && events[0].window.ResetsAt.After(now) {
 			event := events[0]
 			countdown := compactDuration(event.window.ResetsAt.Sub(now))
 			account := strings.Replace(event.account, "/", " / ", 1)
 			compact = a.text("resetHeading") + " " + countdown
-			detail = account + " · " + windowName(event.window) + " · " + a.resetDescription(event.window, now, false)
+			detail = account + " · " + windowName(event.window) + " · "
+			if event.recorded {
+				detail += a.text("forecastLocalReached") + " · "
+			}
+			detail += a.resetDescription(event.window, now, false)
 		}
 	}
 	var clock ui.Element

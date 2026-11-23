@@ -330,11 +330,14 @@ func testOutlookResetDate(t *testing.T, localOnly bool, availability, reached st
 	})
 	clock := a.text("forecastOverview")
 	button, ok := tt.AccessByRole(ui.RoleButton, clock)
-	if !ok || tt.HasText("リセット 6m") != !localOnly {
+	if !ok || !tt.HasText("リセット 6m") {
 		t.Fatal("clock did not match the reached reset and selected quota mode", button)
 	}
-	if !localOnly && (!strings.Contains(button.Description, "2026-11-16 22:00") || !strings.HasSuffix(button.Description, "月")) {
+	if !strings.Contains(button.Description, "2026-11-16 22:00") || !strings.HasSuffix(button.Description, "月") {
 		t.Fatal("clock did not describe the local reset date and weekday", button)
+	}
+	if strings.Contains(button.Description, a.text("forecastLocalReached")) != localOnly {
+		t.Fatal("clock did not distinguish a recorded limit from a client response", button)
 	}
 	if err := tt.Click(clock); err != nil {
 		t.Fatal(err)

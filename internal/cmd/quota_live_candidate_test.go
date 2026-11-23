@@ -34,13 +34,15 @@ func quotaLiveLogin(user, bearerUser, workspace string, expiry time.Time) (data 
 func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 	const owner, workspace = "fixture-person", "fixture-workspace"
 	for _, tc := range []struct {
-		name     string
-		liveFile bool
-		earlier  bool
-		retry    bool
+		name           string
+		liveFile       bool
+		earlier        bool
+		retry          bool
+		invalidCapture bool
 	}{
 		{name: "baseline without live file"},
 		{name: "baseline with live file", liveFile: true},
+		{name: "expired capture has contradictory claims", liveFile: true, invalidCapture: true},
 		{name: "earlier account with live file", liveFile: true, earlier: true},
 		{name: "delayed backend retry with live file", liveFile: true, retry: true},
 	} {
@@ -59,6 +61,9 @@ func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 				t.Fatal(err)
 			}
 			saved, _ := quotaLiveLogin(owner, owner, workspace, start.Add(time.Second))
+			if tc.invalidCapture {
+				saved, _ = quotaLiveLogin(owner, "fixture-other", workspace, start.Add(-time.Second))
+			}
 			if err := backend.Set(t.Context(), account.SecretRef(f.key.tool, f.key.account, "auth"), saved); err != nil {
 				t.Fatal(err)
 			}
@@ -93,8 +98,12 @@ func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 			var baseline func(quotaSnapshot) error
 			if !tc.earlier && !tc.retry {
 				baseline = func(initial quotaSnapshot) error {
-					if len(initial.Accounts) != 1 || initial.Accounts[0].State != constants.QuotaPending {
-						t.Fatal("the initial baseline did not see the still-valid capture")
+					want := constants.QuotaPending
+					if tc.invalidCapture {
+						want = constants.QuotaUnavailable
+					}
+					if len(initial.Accounts) != 1 || initial.Accounts[0].State != want {
+						t.Fatalf("unexpected baseline eligibility, want %s", want)
 					}
 					clock = start.Add(time.Second)
 					return nil
@@ -102,7 +111,7 @@ func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 			}
 			report, _, err := collector.tickWithUsage(t.Context(), true, baseline)
 			wantState, wantRequests := constants.QuotaUnavailable, 0
-			if tc.liveFile {
+			if tc.liveFile && !tc.invalidCapture {
 				wantState, wantRequests = constants.QuotaSampled, 1
 			}
 			index := 0

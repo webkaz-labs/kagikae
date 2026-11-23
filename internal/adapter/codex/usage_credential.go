@@ -11,6 +11,12 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/jwt"
 )
 
+// HasExpiredQuotaCapture checks only the supplied capture. It performs no IO.
+func (Codex) HasExpiredQuotaCapture(saved []byte, now time.Time) bool {
+	captured, ok := parseQuotaLogin(saved)
+	return ok && captured.expiredAt(now)
+}
+
 // ProbeUsageWithLiveCredential builds a usage request for the same user and
 // workspace as an expired capture. It calls read at most once, after verifying
 // the capture has a dated, expired bearer and coherent token claims. The
@@ -19,7 +25,7 @@ import (
 // The caller must supply trusted inputs because JWT signatures are not verified.
 func (Codex) ProbeUsageWithLiveCredential(saved []byte, now func() time.Time, read func() ([]byte, bool)) (*http.Request, func([]byte) bool) {
 	captured, ok := parseQuotaLogin(saved)
-	if !ok || now == nil || read == nil || captured.expiry > now().Unix() {
+	if !ok || now == nil || read == nil || !captured.expiredAt(now()) {
 		return nil, nil
 	}
 	payload, ok := read()
@@ -27,7 +33,7 @@ func (Codex) ProbeUsageWithLiveCredential(saved []byte, now func() time.Time, re
 		return nil, nil
 	}
 	live, ok := parseQuotaLogin(payload)
-	if !ok || live.expiry <= now().Unix() || live.owner != captured.owner {
+	if !ok || live.expiredAt(now()) || live.owner != captured.owner {
 		return nil, nil
 	}
 	req, ok := usageRequest(live.bearer, live.owner.AccountID)
@@ -61,6 +67,8 @@ type quotaLogin struct {
 	bearer string
 	expiry int64
 }
+
+func (login quotaLogin) expiredAt(now time.Time) bool { return login.expiry <= now.Unix() }
 
 func parseQuotaLogin(payload []byte) (quotaLogin, bool) {
 	var doc struct {

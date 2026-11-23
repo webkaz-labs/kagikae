@@ -338,7 +338,8 @@ from "not yet captured", so `capture` fails with `auth_missing` (exit 3) while
 state. `doctor` and `status` carry the same hint as a warning.
 
 The [quota watch file trial](SECURITY.md#quota-collection) uses the file driver
-and has its own eligibility checks.
+and has its own eligibility checks. The initial watch baseline checks only
+the saved capture's expiry and JWT claim consistency for a file-trial candidate.
 
 #### Keyring item contract
 

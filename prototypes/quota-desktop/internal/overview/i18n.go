@@ -43,7 +43,7 @@ var messages = map[string][2]string{
 	"quotaRowUnavailable":                {"Automatic update unavailable", "自動取得できず"},
 	"quotaLiveFileNotSelected":           {"Outside the Codex isolated selection", "Codexの独立環境の選択対象外"},
 	"quotaLiveFileUnverified":            {"Could not verify the current Codex login", "現在のCodex認証を確認できず"},
-	"quotaLiveFileCompact":               {"Current login", "現在のログインで取得"},
+	"quotaLiveFileCompact":               {"Used current login", "現在のログインで取得"},
 	"quotaLiveFileSampled":               {"Fetched with current Codex login", "現在の Codex 認証で取得"},
 	"quotaRowReplay":                     {"No new provider response", "新しい応答なし"},
 	"quotaRowReadingTime":                {"Recorded", "記録"},

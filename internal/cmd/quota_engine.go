@@ -74,6 +74,7 @@ type quotaProbe struct {
 	saved           *http.Request
 	readLive        func() (req *http.Request, checkResponse func([]byte) bool, resolvedAt time.Time, attempted bool)
 	liveFileFailure quotaLiveFileFailure
+	liveCandidate   bool
 }
 
 type quotaCollector struct {
@@ -186,8 +187,8 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		if baselineDue && backendErr == nil {
-			probe := c.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return now })
-			if quotaProbeScope(probe.saved, acc.Tool) != (quotaRequestScope{}) || probe.readLive != nil {
+			probe := c.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return now }, true)
+			if quotaProbeScope(probe.saved, acc.Tool) != (quotaRequestScope{}) || probe.liveCandidate {
 				row.State = constants.QuotaPending
 			}
 		}
@@ -221,7 +222,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		// The baseline and earlier requests can outlast this capture's expiry.
 		var probe quotaProbe
 		if backendErr == nil {
-			probe = c.prepareQuotaProbe(ctx, be, acc, st, c.app.Now)
+			probe = c.prepareQuotaProbe(ctx, be, acc, st, c.app.Now, false)
 		}
 		req := probe.saved
 		scope := quotaProbeScope(req, acc.Tool)
@@ -550,7 +551,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 			generation := accountGeneration(acc.CapturedAt)
 			var probe quotaProbe
 			if be != nil {
-				probe = collector.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return report.ObservedAt })
+				probe = collector.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return report.ObservedAt }, false)
 			}
 			scope := quotaProbeScope(probe.saved, acc.Tool)
 			series := collector.series[key]
@@ -669,7 +670,7 @@ func quotaProbeScope(req *http.Request, tool string) quotaRequestScope {
 
 // prepareQuotaProbe reads the capture. A scheduled tick may resolve a live
 // candidate only at the point it can send a request.
-func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backend, acc account.Account, st *state.State, now func() time.Time) quotaProbe {
+func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backend, acc account.Account, st *state.State, now func() time.Time, baseline bool) quotaProbe {
 	ad, err := adapter.ForTool(acc.Tool)
 	if err != nil {
 		return quotaProbe{}
@@ -703,10 +704,14 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		return quotaProbe{liveFileFailure: quotaLiveFileNotSelected}
 	}
 	liveProber, ok := ad.(interface {
+		HasExpiredQuotaCapture([]byte, time.Time) bool
 		ProbeUsageWithLiveCredential([]byte, func() time.Time, func() ([]byte, bool)) (*http.Request, func([]byte) bool)
 	})
 	if !ok {
 		return quotaProbe{}
+	}
+	if baseline {
+		return quotaProbe{liveCandidate: liveProber.HasExpiredQuotaCapture(savedAuth, now())}
 	}
 	return quotaProbe{prober: prober, readLive: func() (*http.Request, func([]byte) bool, time.Time, bool) {
 		var checkedAt time.Time

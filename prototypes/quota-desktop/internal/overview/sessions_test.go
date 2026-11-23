@@ -956,8 +956,15 @@ func TestManagedSubagentsWithoutDirectoryKeepDistinctVisibleIDs(t *testing.T) {
 		{ThreadID: first, ParentThreadID: "thread-main", Status: "idle"},
 		{ThreadID: second, ParentThreadID: "thread-main", Status: "idle"},
 	}}
-	a.openSessionDetail(sessionIdentity{threadID: "thread-main"})
 	view := ui.NewTesterWith(a.ManagementView, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+	for _, child := range []struct{ id, label string }{{first, "1-deadbeefcafe"}, {second, "2-deadbeefcafe"}} {
+		row, ok := view.AccessByRole(ui.RoleButton, child.label)
+		if !ok || !view.HasText(child.label) || !strings.Contains(row.Description, child.id) || !strings.Contains(row.Description, a.text("sessionSubagentRole")) {
+			t.Fatalf("child list row %q lost its distinct short or complete identity: %+v", child.label, row)
+		}
+	}
+	a.openSessionDetail(sessionIdentity{threadID: "thread-main"})
+	view.Frame()
 	if err := view.Click(fmt.Sprintf(a.text("sessionSubagents"), 2)); err != nil {
 		t.Fatal(err)
 	}

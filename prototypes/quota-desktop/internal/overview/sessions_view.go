@@ -428,6 +428,11 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 		suffix = a.sessions.threadIDLabel(identifier)
 	}
 	label := location + " / " + suffix
+	title, titleTooltip := location, location
+	shortIDOnly := row.parentThreadID != "" && row.cwd == nil
+	if shortIDOnly {
+		label, title, titleTooltip = suffix, suffix, identifier
+	}
 	description := a.sessionStatusLabel(row) + " · " + identifier
 	if row.cwd != nil {
 		description += " · " + *row.cwd
@@ -452,8 +457,10 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 	button.Children(func() {
 		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 			ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
-				ui.Text(c, location).Grow(1).MinWidth(0).Bold().SingleLine().Tooltip(location)
-				ui.Text(c, suffix).MaxWidthPercent(sessionIDMaxWidthPercent).SingleLine().FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(identifier)
+				ui.Text(c, title).Grow(1).MinWidth(0).Bold().SingleLine().Tooltip(titleTooltip)
+				if !shortIDOnly {
+					ui.Text(c, suffix).MaxWidthPercent(sessionIDMaxWidthPercent).SingleLine().FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(identifier)
+				}
 				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).AccessHidden(true)
 			})
 			a.sessionStatusView(c, row, relationship)

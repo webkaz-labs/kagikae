@@ -2051,6 +2051,9 @@ For provider state `unavailable`, a snapshot with usage has a human heading
 that identifies a local reading or a saved reading. A `request_failed` heading
 keeps the failure or authentication rejection and identifies any local or saved
 reading shown below it.
+If the usage cache cannot be read, the human watch output explains why
+scheduled requests are paused. The collector checks the cache again on its
+next scheduled tick.
 Each account heading also shows a compact saved-credential cell using the listing
 freshness formatter (§ Credential freshness in listings), timed from the snapshot;
 `-` means unknown. The label describes the saved snapshot, not a running session's

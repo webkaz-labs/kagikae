@@ -316,6 +316,9 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 
 func printQuotaSnapshot(report quotaSnapshot) {
 	fmt.Println(report.ObservedAt.Format(time.RFC3339))
+	if report.cacheUnreadable && report.Phase != constants.QuotaPhaseBaseline {
+		fmt.Printf("  %s\n", l10n.Sprintf("scheduled quota requests paused because the usage cache could not be read"))
+	}
 	printSharedClaudeUsage(report.SharedClaudeUsage, report.ObservedAt)
 	for _, row := range report.Accounts {
 		state := quotaStateText(row.State)

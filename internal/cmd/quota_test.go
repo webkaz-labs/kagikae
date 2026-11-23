@@ -56,6 +56,42 @@ func quotaResponse(tool string, percent float64, reset time.Time, relative bool)
 	return fmt.Sprintf(`{"rate_limit":{"primary_window":{"used_percent":%g,"limit_window_seconds":18000,"reset_at":%d}}}`, percent, reset.Unix())
 }
 
+func TestQuotaWatchReportsUnreadableUsageCache(t *testing.T) {
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	cache := app.Paths.UsageCacheFile()
+	const damaged = "PRIVATE-CACHE-CANARY"
+	writeFile(t, cache, damaged)
+	hits := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		hits++
+		body := quotaResponse(constants.ToolClaude, 30, app.Now().Add(time.Hour), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+
+	collector := newQuotaCollector(app)
+	report, samples, err := collector.tick(t.Context())
+	if err != nil || len(samples) != 0 || hits != 0 || report.Accounts[0].State != constants.QuotaUnavailable || readFile(t, cache) != damaged {
+		t.Fatalf("watch used or modified an unreadable cache: state=%s calls=%d samples=%d err=%v", report.Accounts[0].State, hits, len(samples), err)
+	}
+	l10ntest.UseJapanese(t)
+	const notice = "利用枠のキャッシュを読み取れないため、定期取得を保留しています"
+	_, output := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+	data, err := json.Marshal(report)
+	if err != nil || !strings.Contains(output, notice) || strings.Contains(output, cache) || strings.Contains(output, damaged) ||
+		strings.Contains(string(data), notice) || strings.Contains(string(data), damaged) ||
+		!strings.Contains(string(data), `"state":"unavailable"`) {
+		t.Fatal("human or JSON output mishandled the cache diagnostic")
+	}
+
+	writeFile(t, cache, `{"schema_version":1,"entries":[]}`)
+	report, samples, err = collector.tick(t.Context())
+	_, output = captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+	if err != nil || len(samples) != 1 || hits != 1 || strings.Contains(output, notice) {
+		t.Fatalf("watch did not resume when the cache became readable: calls=%d samples=%d err=%v", hits, len(samples), err)
+	}
+}
+
 func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 	for _, tool := range []string{constants.ToolClaude, constants.ToolCodex} {
 		t.Run(tool, func(t *testing.T) {

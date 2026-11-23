@@ -26,7 +26,8 @@ var jaReports = map[string]string{
 	"stale observation": "観測が古いため予測できません",
 	"quota unavailable": "利用枠を確認できません",
 	// quota.go.
-	"Claude shared record (account unverified)": "Claude 共有の記録（アカウント未確認）",
+	"Claude shared record (account unverified)":                                 "Claude 共有の記録（アカウント未確認）",
+	"scheduled quota requests paused because the usage cache could not be read": "利用枠のキャッシュを読み取れないため、定期取得を保留しています",
 
 	"stale":                     "古い",
 	"snapshot auth: %s":         "スナップショットの認証: %s",

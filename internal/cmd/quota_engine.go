@@ -26,6 +26,8 @@ type quotaSnapshot struct {
 	SharedClaudeUsage *usageJSON              `json:"shared_claude_usage,omitempty"`
 	SelectionState    string                  `json:"selection_state"`
 	GlobalIsolated    *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
+
+	cacheUnreadable bool
 }
 
 type quotaAccount struct {
@@ -143,6 +145,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	c.lastTick = start
 	c.scheduleFrom = start
 	cache, writable := loadUsageCache(c.app.Paths.UsageCacheFile())
+	report.cacheUnreadable = !writable
 	be, backendErr := c.app.secretBackend()
 	if backendErr == nil {
 		be = secret.Cached(be)

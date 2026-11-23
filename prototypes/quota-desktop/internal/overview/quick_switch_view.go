@@ -178,7 +178,7 @@ func (a *App) quickSwitchReadState(c *ui.Context) {
 
 func (a *App) quickSwitchStatus(c *ui.Context) {
 	var target switchTarget
-	status, action := "", "quickSwitchViewResult"
+	status, action, restartNotice := "", "quickSwitchViewResult", ""
 	if a.switchApplying {
 		target, status, action = a.switchRunningTarget, "quickSwitchRunning", "quickSwitchViewProgress"
 	} else if result := a.switchResult; result != nil {
@@ -187,6 +187,8 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 			status = "quickSwitchApplied"
 			if target.Mode == switchIsolated {
 				status = "switchIsolatedAppliedCompact"
+			} else if result.restartNeedsAttention() {
+				restartNotice = a.text("quickSwitchRestartAttention")
 			}
 		}
 	} else {
@@ -203,6 +205,16 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 			color = t.Text
 		}
 	}
+	spans := []ui.Span{{Text: outcome, Color: color}}
+	if restartNotice != "" {
+		attention := t.Warning
+		if c.Preferences().HighContrast {
+			attention = t.Text
+		}
+		spans = append(spans, ui.Span{Text: " · " + restartNotice, Color: attention})
+		outcome += " · " + restartNotice
+	}
+	spans = append(spans, ui.Span{Text: " · " + context, Color: t.TextMuted})
 	ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Children(func() {
 		ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(1), t.Space(1.5)).Gap(t.Space(.5)).
 			Radius(t.Radius).Background(t.Surface).Children(func() {
@@ -230,11 +242,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 						FocusBind(&a.focusTarget, switchBindingsKey).OnClick(a.requestSwitchBindings)
 				}
 			})
-			ui.RichText(
-				c.Key("quick-switch-status"),
-				ui.Span{Text: outcome, Color: color},
-				ui.Span{Text: " · " + context, Color: t.TextMuted},
-			).FillWidth().Padding(0, t.Space(1)).FontSize(t.Rem(.8)).Role(ui.RoleStatus).
+			ui.RichText(c.Key("quick-switch-status"), spans...).FillWidth().Padding(0, t.Space(1)).FontSize(t.Rem(.8)).Role(ui.RoleStatus).
 				Label(label + " / " + context + " / " + outcome)
 		})
 	})

@@ -113,6 +113,7 @@ var messages = map[string][2]string{
 	"quickSwitchInOverview":              {"The switch review is open in the overview. Account and project inspection do not change its target.", "一覧から切替を確認中です。アカウントや作業先の参照で切替先は変わりません。"},
 	"quickSwitchRunning":                 {"Switch running", "切替を実行中"},
 	"quickSwitchApplied":                 {"CLI reported credentials applied", "CLI が認証情報の適用を報告しました"},
+	"quickSwitchRestartAttention":        {"Client restart needs attention", "クライアントの再起動を確認"},
 	"quickSwitchUnconfirmed":             {"Outcome unconfirmed", "切替の結果は未確認"},
 	"quickSwitchViewProgress":            {"View progress", "実行状況"},
 	"quickSwitchViewResult":              {"View result", "結果を確認"},

@@ -738,6 +738,37 @@ func TestQuickSwitchApplyPreservesKeyboardPathDuringReadback(t *testing.T) {
 	}
 }
 
+func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *testing.T) {
+	for _, tc := range []struct {
+		kind, observed, outcome, notice string
+		japanese                        bool
+	}{
+		{kind: "daemon", observed: "differs", outcome: "restarted"},
+		{kind: "session", observed: "unknown", outcome: "warned"},
+		{kind: "daemon", observed: "differs", outcome: "restart_pending", notice: "Client restart needs attention"},
+		{kind: "desktop_app", observed: "running", outcome: "relaunch_failed", notice: "クライアントの再起動を確認", japanese: true},
+	} {
+		t.Run(tc.outcome, func(t *testing.T) {
+			a := testApp()
+			a.Japanese = tc.japanese
+			target := switchTarget{Tool: "codex", Account: "side", Mode: switchShared, Restart: true}
+			a.switchResult = &switchOutcome{
+				Target: target, Confirmed: true, Applied: true, Warning: true,
+				Residents: []switchResident{{Kind: tc.kind, Observed: tc.observed, Outcome: tc.outcome}},
+			}
+			view := ui.NewTester(a.View, 360, 500)
+			applied := a.text("quickSwitchApplied")
+			summary := "codex / side / " + a.switchScope(target) + " · " + a.quickSwitchPolicy(target) + " / " + applied
+			if tc.notice != "" {
+				summary += " · " + tc.notice
+			}
+			if _, ok := view.AccessByRole(ui.RoleStatus, summary); !ok || !view.HasText(applied) || tc.notice != "" && !view.HasText(" · "+tc.notice) {
+				t.Fatalf("overview did not retain both outcomes: %v", view.Texts())
+			}
+		})
+	}
+}
+
 func TestQuickSwitchBackAfterSourceDisappears(t *testing.T) {
 	for _, searchOpen := range []bool{false, true} {
 		t.Run(fmt.Sprintf("search open=%t", searchOpen), func(t *testing.T) {

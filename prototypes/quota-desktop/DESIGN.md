@@ -616,8 +616,9 @@ When the source action is unavailable on return, focus its original account row
 if it is still visible.
 Running and completed outcomes stay available from the overview after dismissal.
 The compact overview result keeps the original target, scope, policy and
-reported outcome together. The target and chevron open progress or result
-details. The separate folder shortcut opens Project after completion and
+reported outcome together. When credentials were applied and a reported client
+restart needs attention, the overview shows both. The target and chevron open
+progress or result details. The separate folder shortcut opens Project after completion and
 retains the destination name in hover help and accessibility. Status is
 available to assistive technology independently of either control. The account
 rows show selection from the CLI inventory.

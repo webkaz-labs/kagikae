@@ -68,7 +68,11 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					if a.selected != nil {
 						actionButton(c.Key("activity-back"), "back", a.text("Back to saved activity", "作業記録に戻る"), true).FocusBind(&a.focusTarget, "activity-back").OnClick(a.back)
 					} else {
-						actionButton(c.Key("activity-session"), "back", a.text("Back to session", "セッション詳細に戻る"), true).FocusBind(&a.focusTarget, "activity-session").OnClick(a.returnToSession)
+						label := a.text("Back to session", "セッション詳細に戻る")
+						if a.backToList {
+							label = a.text("Back to sessions", "セッション一覧に戻る")
+						}
+						actionButton(c.Key("activity-session"), "back", label, true).FocusBind(&a.focusTarget, "activity-session").OnClick(a.returnToSession)
 					}
 				} else if a.current != nil && a.selected != nil {
 					label := a.text("Back", "戻る")
@@ -82,7 +86,7 @@ func (a *ActivityPreview) View(c *ui.Context) {
 				}
 				if a.current != nil {
 					title := a.text("Current Codex", "現在のCodex")
-					if a.returnToSession != nil {
+					if a.returnToSession != nil && !a.backToList {
 						title = a.text("Saved activity", "作業記録")
 					}
 					ui.Text(c, title).Bold().Grow(1).FontSize(t.Rem(.94))

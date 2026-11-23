@@ -127,6 +127,9 @@ collection do not request sessions. The supplied CLI must support this command.
 After the first managed observation, open **Managed server · Source and refresh
 options** to change the source or read again. The observation time, coverage
 and refresh errors stay visible when the options are closed.
+On macOS, when the managed source is unavailable, a verified launch from Codex also
+offers **Current Codex records**. Open it to view the launching session's saved
+activity, and use **Back to sessions** or Escape to return to the same action.
 When the managed list has multiple observations, filter them by reported
 working directory or thread ID. Command+F (Ctrl+F on Windows and Linux) focuses
 the search field while it is visible. Searching uses the rows already loaded.
@@ -602,6 +605,8 @@ Codex の管理画面では、取得元を選んで専用の手動取得操作�
 行を開くと完全な ID と作業ディレクトリのパスを確認できます。
 取得後は「実ホームの管理サーバー · 取得オプション」から取得元を変更・再取得できます。
 閉じていても観測時刻、観測範囲、再取得時のエラーは表示されます。
+macOS で管理サーバーから取得できず、このアプリの起動元が確認できる場合は「現在の Codex の記録」が表示されます。
+選ぶと起動元の保存された作業記録が開き、「セッション一覧に戻る」または Escape で元の操作に戻ります。
 別の端末やデスクトップアプリ内のサーバーは対象外で、結果を保存したり利用枠の予測に使ったりしません。
 「Herdr 呼び出し元ペイン」を選ぶと、手動操作で固定の
 `kae sessions codex --source herdr --json` を実行します。対象の Herdr 内の Codex タスクから

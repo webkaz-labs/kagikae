@@ -6,7 +6,10 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 )
 
-const sessionActivityOpenKey = "session-activity-open"
+const (
+	sessionActivityOpenKey = "session-activity-open"
+	callerActivityListKey  = "sessions-current-records"
+)
 
 func (a *App) openCallerActivityFromList(id sessionIdentity, report *herdrSessionReport, generation uint64) {
 	if a.sessionDetail != (sessionIdentity{}) || generation != a.sessionActivityGeneration || !a.callerActivityAvailable(id, report) {
@@ -35,14 +38,36 @@ func (a *App) callerActivityAvailable(id sessionIdentity, report *herdrSessionRe
 		(report.State == "available" || report.State == "partial") && len(report.Sessions) == 1 && report.Sessions[0].SessionRef == id.herdrRef
 }
 
+func (a *App) canOpenCallerActivityAfterManagedFailure() bool {
+	return a.callerActivityID != "" && a.openCallerActivity != nil && a.publishCallerActivity != nil &&
+		a.managementSection == managementTool && a.sessionDetail == (sessionIdentity{}) && a.sessionSource == sessionSourceManaged &&
+		(a.sessionState == "unavailable" || a.sessionState == "unsupported") && a.canReadSessions()
+}
+
+func (a *App) openCallerActivityAfterManagedFailure(generation, activityGeneration uint64) {
+	if generation != a.sessionGeneration || activityGeneration != a.sessionActivityGeneration || !a.canOpenCallerActivityAfterManagedFailure() {
+		return
+	}
+	a.startSessionActivity(true, func() bool {
+		return generation == a.sessionGeneration && a.canOpenCallerActivityAfterManagedFailure()
+	})
+}
+
 func (a *App) openSessionActivity(id sessionIdentity, report *herdrSessionReport, renderedGeneration uint64) {
-	if a.sessionActivity != nil || renderedGeneration != a.sessionActivityGeneration || !a.sessionActivityEligible(id, report) {
+	if renderedGeneration != a.sessionActivityGeneration || !a.sessionActivityEligible(id, report) {
+		return
+	}
+	a.startSessionActivity(false, func() bool { return a.sessionActivityEligible(id, report) })
+}
+
+func (a *App) startSessionActivity(backToList bool, eligible func() bool) {
+	if a.sessionActivity != nil {
 		return
 	}
 	a.sessionActivityGeneration++
 	generation := a.sessionActivityGeneration
 	valid := func() bool {
-		return generation == a.sessionActivityGeneration && a.sessionActivityEligible(id, report)
+		return generation == a.sessionActivityGeneration && eligible()
 	}
 	if a.CloseActivity != nil {
 		a.CloseActivity()
@@ -51,6 +76,7 @@ func (a *App) openSessionActivity(id sessionIdentity, report *herdrSessionReport
 		return
 	}
 	preview := NewCurrentActivityPreview(a.Japanese)
+	preview.backToList = backToList
 	read, closeSource := a.openCallerActivity(preview)
 	if !valid() {
 		preview.Close()
@@ -77,6 +103,13 @@ func (a *App) CloseSessionActivity() {
 	if preview := a.sessionActivity; preview != nil {
 		a.sessionActivity = nil
 		preview.Close()
+		if preview.backToList {
+			a.managementFocusTarget = "sessions-read"
+			if a.canOpenCallerActivityAfterManagedFailure() {
+				a.managementFocusTarget = callerActivityListKey
+			}
+			return
+		}
 		a.managementFocusTarget = sessionDetailBackKey
 		if a.sessionActivityEligible(a.sessionDetail, a.herdrSessions) {
 			a.managementFocusTarget = sessionActivityOpenKey

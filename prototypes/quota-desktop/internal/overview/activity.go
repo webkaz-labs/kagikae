@@ -23,6 +23,7 @@ type ActivityPreview struct {
 	returnToTool     func()
 	claudeFixture    claudeFixtureActivity
 	returnToSession  func()
+	backToList       bool
 	topicRequest     func(context.Context, topic.Input) topic.Result
 	lunaTopicRequest func(context.Context, []topic.Operation) topic.Result
 	topicUseLuna     bool

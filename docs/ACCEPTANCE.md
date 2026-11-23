@@ -1708,6 +1708,13 @@ eight as separate controls and retained the coverage marker. Escape closed
 the filtered list and restored its count control. The probe stayed inactive,
 closed the window, and used in-process view actions.
 
+A signed Japanese Management window opened with the launcher's approved Codex
+caller context and the Herdr variables removed. A fixture managed-server report
+was unavailable. The explicit current-records action opened real saved work
+through the bundled indexed reader. Escape closed the reader and restored focus
+to the action. The window stayed inactive and unfocused, the model action was
+absent, and the process closed normally. The probe used in-process view actions.
+
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional
 activity window. Expanding a session, inspecting a failed command and pressing
 Escape returned focus to that command. Manual Apple topic generation returned

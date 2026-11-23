@@ -90,7 +90,7 @@ func (a *App) showSessionDetail(id sessionIdentity, keepListOrigin bool) {
 }
 
 func (a *App) closeSessionDetail() {
-	if a.sessionDetail == (sessionIdentity{}) {
+	if a.sessionDetail == (sessionIdentity{}) && a.sessionActivity == nil {
 		return
 	}
 	a.CloseSessionActivity()

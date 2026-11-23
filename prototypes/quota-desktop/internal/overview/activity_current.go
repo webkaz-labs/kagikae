@@ -43,6 +43,11 @@ func NewCurrentActivityPreview(japanese bool) *ActivityPreview {
 	return &ActivityPreview{Japanese: japanese, current: &currentActivity{now: time.Now}, expanded: make(map[activity.SessionRef]bool), focusTarget: "activity-refresh"}
 }
 
+// AcceptsCurrentWorkName limits descriptor acquisition to the dedicated and verified Herdr views.
+func (a *ActivityPreview) AcceptsCurrentWorkName() bool {
+	return a.current != nil && !a.backToList
+}
+
 // StartCurrent is called only after the native window exists and its publisher is ready.
 func (a *ActivityPreview) StartCurrent(read func(context.Context) currentactivity.Result, closeSource func()) {
 	if a.current == nil || a.current.started || a.closed {
@@ -318,6 +323,9 @@ func (a *ActivityPreview) currentStatus() string {
 	case "platform_unavailable":
 		return a.text("This source is unavailable on this platform.", "この環境ではこの取得元を利用できません。")
 	case currentUnsafeBinding:
+		if a.backToList {
+			return a.text("Source binding is unsafe or changed. Return to sessions and reopen the current records.", "取得元を安全に確認できません。セッション一覧に戻り、現在の Codex の記録を開き直してください。")
+		}
 		if a.returnToSession != nil {
 			return a.text("Source binding is unsafe or changed. Use Back to session, then reopen saved activity.", "保存記録とセッションの対応を確認できません。セッション詳細に戻り、作業記録を開き直してください。")
 		}
@@ -326,6 +334,9 @@ func (a *ActivityPreview) currentStatus() string {
 		}
 		return a.text("Source binding is unsafe or changed. Close this window and reopen it from the same Codex session.", "取得元を安全に確認できません。このウィンドウを閉じ、同じ Codex セッションから開き直してください。")
 	default:
+		if a.backToList {
+			return a.text("Saved records are unavailable. Return to sessions and reopen the current records to try again.", "保存された記録を取得できません。セッション一覧に戻り、現在の Codex の記録を開き直してください。")
+		}
 		if a.returnToSession != nil {
 			return a.text("Saved records are unavailable. Return to the session and reopen saved activity to try again.", "保存された記録を取得できません。再試行するには、セッション詳細に戻って作業記録を開き直してください。")
 		}

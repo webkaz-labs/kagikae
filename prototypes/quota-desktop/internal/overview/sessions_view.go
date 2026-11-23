@@ -177,6 +177,13 @@ func (a *App) sessionsView(c *ui.Context) {
 				a.readHerdrAfterManagedFailure(generation)
 			})
 		}
+		if a.canOpenCallerActivityAfterManagedFailure() {
+			generation, activityGeneration := a.sessionGeneration, a.sessionActivityGeneration
+			actionButton(c.Key(callerActivityListKey), "activity", a.text("activityAction"), true).
+				FocusBind(&a.managementFocusTarget, callerActivityListKey).OnClick(func() {
+				a.openCallerActivityAfterManagedFailure(generation, activityGeneration)
+			})
+		}
 	})
 	if herdr {
 		a.herdrSessionsView(c)

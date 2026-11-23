@@ -924,6 +924,11 @@ the current-caller reader. The row never supplies a path or chooses a file.
 Keep the Herdr observation visible during the read and when history is
 unavailable. The operation records retain their own source and times. Closing
 or hiding the view disposes the reader under the current-caller rules.
+When the managed server is unavailable or unsupported, Sessions can open the
+launching Codex session's saved records on an explicit action. The exact
+captured caller supplies the binding. Escape returns to Sessions and restores
+focus on the action. Work-name generation stays with the dedicated and matched
+Herdr views.
 
 ### Return to a running session
 

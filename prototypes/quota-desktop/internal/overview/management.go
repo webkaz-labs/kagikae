@@ -446,7 +446,7 @@ func (a *App) ManagementView(c *ui.Context) {
 		a.managementFocusTarget = "managementTool"
 	}
 	selectedSession, showSession := a.selectedSession()
-	if !showSession {
+	if !showSession && (a.sessionActivity == nil || !a.sessionActivity.backToList) {
 		a.closeSessionDetail()
 	}
 	if preview := a.sessionActivity; preview != nil && !preview.current.canRefresh() {
@@ -517,6 +517,10 @@ func (a *App) ManagementView(c *ui.Context) {
 			}
 			if selection := a.claudeTimelineSelection; selection != nil {
 				a.claudeTimelineView(c, selection)
+				return
+			}
+			if preview := a.sessionActivity; preview != nil && preview.backToList {
+				ui.Box(c).FillWidth().Grow(1).Children(func() { preview.View(c) })
 				return
 			}
 			if showSession {

@@ -240,9 +240,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		}
 		prefs, _ := overview.DefaultCollectionPreferences()
 		_ = a.ConfigureCollection(collector, prefs)
-		if callerPresent {
-			callerActivity = resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
-		}
+		callerActivity = resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
 	}
 	defer a.Close()
 	if runtime.GOOS == "darwin" && !*normal {

@@ -45,6 +45,63 @@ func TestHerdrSessionActivityKeepsStatusWhenHistoryIsMissing(t *testing.T) {
 	}
 }
 
+func TestManagedFailureOpensOnlyCurrentCallerRecords(t *testing.T) {
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{}, errRead
+	})
+	t.Cleanup(a.Close)
+	a.Japanese = true
+	a.setManagementSection(managementTool)
+	updates := make(chan func(), 4)
+	a.Publish = func(fn func()) { updates <- fn }
+	opens, closes := 0, 0
+	open := func(preview *ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
+		opens++
+		if preview.AcceptsCurrentWorkName() || a.sessionDetail != (sessionIdentity{}) {
+			t.Fatal("the fallback acquired model descriptors or selected a server row")
+		}
+		return func(context.Context) currentactivity.Result { return currentFixture() }, func() { closes++ }
+	}
+	view := ui.NewTester(a.ManagementView, 560, 650)
+	const back = "セッション一覧に戻る"
+	label := a.text("activityAction")
+	a.ConfigureCallerActivity("main", open, a.Publish)
+	view.Frame()
+	if view.HasText(label) {
+		t.Fatal("current records appeared before the managed read")
+	}
+	if err := view.Click(a.text("sessionsRead")); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	view.Frame()
+	if opens != 0 || !view.HasText(label) || !view.HasText(a.text("sessionFailed:managed_server")) {
+		t.Fatal("failure either read records automatically or lost the explicit action", view.Texts())
+	}
+	if err := view.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	view.Frame()
+	if opens != 1 || !view.Focused(back) || view.HasText(a.text("sessionFailed:managed_server")) {
+		t.Fatal("the current records route did not open with Back focused", view.Texts())
+	}
+	view.Key(0, ui.KeyEscape)
+	if closes != 1 || a.sessionActivity != nil || !view.Focused(label) || !view.HasText(a.text("sessionFailed:managed_server")) {
+		t.Fatal("Back did not dispose of the reader and restore the original action", view.Texts())
+	}
+	if err := view.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	late := receiveUpdate(t, updates)
+	preview := a.sessionActivity
+	a.setManagementSection(managementProject)
+	late()
+	if opens != 2 || closes != 2 || a.sessionActivity != nil || len(preview.projections) != 0 {
+		t.Fatal("navigation failed to discard the source or accepted a late update")
+	}
+}
+
 func TestHerdrCallerListOpensSavedActivityDirectly(t *testing.T) {
 	a, updates := herdrActivityApp(t)
 	a.Japanese = true

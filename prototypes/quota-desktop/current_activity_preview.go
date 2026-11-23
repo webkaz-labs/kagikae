@@ -123,6 +123,9 @@ func (s *desktopShell) configureCallerActivity(a *overview.App, config currentac
 }
 
 func configureCurrentActivityTopic(preview *overview.ActivityPreview, source *currentactivity.Source, projectRoot string, japanese bool) {
+	if !preview.AcceptsCurrentWorkName() {
+		return
+	}
 	executor := activityTopicExecutor("", japanese)
 	if executor.HelperPath != "" {
 		source.EnableTopicProjection(projectRoot)

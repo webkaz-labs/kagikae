@@ -616,8 +616,13 @@ unclassified; command output text alone does not verify an exit code or test
 result. A same-thread structured `FileChange` completion contributes only the
 fixed edit category and timestamp. Codex omits the execution environment from
 this item, so its paths do not establish a local project target for work-name
-input. A structured `SubAgentActivity` item with a matching thread contributes
-only its fixed activity kind and timestamp. Child references are used transiently
+input. A same-thread structured `CommandExecution` completion contributes the
+command category, record time and explicit exit code when the code agrees with
+the completed or failed status. Accept agent and unified execution startup
+sources. Ignore user shell and interaction records, missing codes and negative
+startup sentinels. Its arguments, output and paths stay outside the projection
+and model inputs. A structured `SubAgentActivity` item with a matching thread
+contributes only its fixed activity kind and timestamp. Child references are used transiently
 to validate the record and are discarded with other source fields. Do not retain
 or display conversation, reasoning, progress comments,
 full commands/output or credentials. The [local work-name trial](ROADMAP.md#approval--current-codex-local-work-name-2026-11-22)

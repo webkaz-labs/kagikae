@@ -1074,12 +1074,12 @@ directly. The header's Back arrow restores focus to the card. The collapsed view
 shows counts for reading/search, editing, commands, agent coordination and
 remaining records. Agent coordination includes lifecycle notices. The remaining group includes
 unclassified code and other tools. Select a count to open the corresponding
-category. Observation gaps stay visible, and Show all records removes the
-filter. Closing the filtered list or pressing Escape returns focus to its count.
+category. Observation gaps and recorded failures stay visible. Show all records
+removes the filter. Closing the filtered list or pressing Escape returns focus to its count.
 Expand the disclosure to see all records in source
-order, with a shared heading for adjacent records in the same supported
-category. Open a record to see its category and kind at the top, followed by
-record and observation times. Missing record time is labelled unknown.
+order, with a shared heading for adjacent neutral records in the same supported
+category. Command outcomes have their own rows. Open a record to see its category
+and kind, followed by record and observation times. Missing record time is labelled unknown.
 Observation gaps stay visible while the list is
 collapsed. A valid supplied working directory's basename is the prominent
 working-location heading, including when no tool records are available. When
@@ -1091,8 +1091,9 @@ session, and the record count remains visible. The record disclosure's accessibi
 also includes the location; its path is available in record details. Missing or
 invalid location metadata leaves the location unknown. This does not verify a
 project identity, account association or theme, and the directory is not inspected.
-These are observations, not command execution or task-completion states;
-authentication and command outcomes remain unknown. Details exclude raw names,
+Authentication remains unknown. Codex's structured command completion records
+can show an explicit exit code in the timeline and its detail. A process exit
+does not determine whether a test or task completed. Details exclude raw names,
 identifiers, saved-event file paths, commands, output and conversation text.
 The latest complete records within a bounded tail are considered. Truncation
 and unsupported records remain explicit limits.
@@ -1144,9 +1145,9 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 件数は「読み込み・検索」「編集」「コマンド」「エージェント連携」「残りの記録」に分けます。
 「エージェント連携」では、連携ツールの呼び出しと、サブエージェントの開始・中断・完了などの活動通知を区別して表示します。
 コード未分類とその他のツールは「残りの記録」に含めます。
-分類の件数を選ぶと該当する記録を開きます。観測の欠落も残り、「全件を表示」で絞り込みを解除できます。
+分類の件数を選ぶと該当する記録を開きます。観測の欠落と記録された失敗は、絞り込んでも表示します。「全件を表示」で解除できます。
 絞り込んだ一覧を閉じるか Escape を押すと、選んだ件数にフォーカスが戻ります。
-「記録を開く」で保存順にたどれます。同じ種類が続く記録には共通の見出しが付き、詳細は個別に開けます。
+「記録を開く」で保存順にたどれます。同じ分類の呼出・応答・活動通知が続く場合は共通の見出しが付きます。コマンドの結果は単独の行に表示し、どの記録も個別に開けます。
 詳細には操作の分類・記録の種類を見出しに出し、その下に記録時刻と観測時刻を表示します。元の時刻がない場合は「記録時刻不明」と表示します。
 観測の欠落は閉じた状態でも示します。有効な作業ディレクトリが記録されていれば、
 末尾の名前を作業場所の主見出しにし、ツール記録がない場合も表示します。作業場所の
@@ -1155,8 +1156,8 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 取得元の説明でアプリを起動した Codex セッションを示し、記録数も表示します。
 記録を開閉する親コントロールのアクセシビリティ説明にも作業場所を含め、詳細ではパスを確認できます。
 場所の情報がないか無効な場合は不明のままです。PJの同一性・アカウントとの対応・テーマを確定するものではなく、
-そのディレクトリの中身は調べません。コマンドの実行結果や作業完了とは区別し、
-ログイン先と結果は不明です。
+そのディレクトリの中身は調べません。ログイン先は不明です。Codex が終了コードを明示した
+コマンドは、タイムラインと詳細で確認できます。テストや作業の完了は終了コードから判定しません。
 詳細には生のツール名・識別子・記録ファイルの場所・コマンド・出力・会話を含めません。
 容量を制限した末尾から完全な記録を選び、欠落や未対応の記録を表示します。
 

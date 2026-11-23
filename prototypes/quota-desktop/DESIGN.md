@@ -1204,6 +1204,10 @@ records from the existing action-only model descriptors.
 In a paginated Codex rollout, a same-thread structured `FileChange` completion
 can also supply a neutral edit record. Keep one per item ID and prefer a prior
 direct edit request. File paths, contents and outcome are outside this projection.
+A same-thread structured `CommandExecution` completion with a matching status
+and exit code shows the recorded command result under Commands. Keep one
+outcome per item ID. A process exit does not identify the command or establish
+a test result.
 A same-thread structured `SubAgentActivity` item appears under agent coordination
 as a lifecycle notice, distinct from the tool call and response. Show recorded
 starts, interactions, interruptions and completion notices in source order.
@@ -1235,8 +1239,8 @@ Short saved-record timestamps use the device's local clock and include the date
 when it differs from the observation date. Full record details include explicit
 time-zone offsets.
 
-Show only the approved projection in observed records: fixed current-session
-name, category, record kind, permitted times and the working-location metadata below.
+Observed records show the fixed current-session name, category, record kind,
+permitted times, explicit command exit codes and working-location metadata.
 Classify exact supported tool names in either qualified form or the separate
 `namespace` and `name` fields used by Codex. An unrecognized namespace leaves
 the request in the remaining-record group.
@@ -1246,22 +1250,22 @@ Group current activity records behind one disclosure without asserting semantic 
 boundaries. In the collapsed view, the last supported record in source order
 opens directly. The detail header's Back action and Escape return to the
 record list and restore focus to the originating card or row. The view counts
-request and response records by reading/search, editing, commands, agent
-coordination and remaining records (unclassified code and other tools). Agent
-coordination also counts lifecycle notices. Selecting
-a count filters the list and leaves gaps visible. Closing that list with the
+records by reading/search, editing, commands, agent coordination and remaining
+records (unclassified code and other tools). Commands include structured
+outcomes. Agent coordination includes lifecycle notices. Selecting a count
+filters the list and keeps gaps and failures visible. Closing that list with the
 disclosure or Escape restores focus to the count that opened it. If an update
 removes a focused count, focus moves to the disclosure or Refresh. A record with no original time
 has an unknown time. Counts describe records in the loaded range. The full list
-keeps source order and gives consecutive records of the
-same supported category a shared heading. Each record remains directly
-openable. Gaps and unclassified records interrupt a group. When the helper is
+keeps source order and gives consecutive neutral records of the same supported
+category a shared heading. Outcomes stand on their own. Each record remains
+directly openable. Gaps and unclassified records interrupt a group. When the helper is
 unavailable in the app, show a compact missing-theme label beside the
 working-location heading. Keep the full context
 explanation in the information disclosure and observation gaps visible when
 collapsed.
-Real-record details use this restricted projection rather than the fictional
-metadata view. Authentication and command outcomes remain unknown. Missing or
+Real-record details show the restricted projection. Authentication remains
+unknown. Command outcomes require an explicit structured exit code. Missing or
 failed reads never show fictional data or relabel a retained record as fresh.
 
 Keep source acquisition in a source-specific module and the event projection

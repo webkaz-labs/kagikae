@@ -297,7 +297,7 @@ func (a *ActivityPreview) rowLabel(row activity.Row) string {
 		}
 		return row.Label
 	}
-	if a.scenario == "claude-saved" {
+	if a.scenario == "claude-saved" || a.current != nil && row.Operation == activity.Command {
 		return a.currentCategoryLabel(string(row.Operation))
 	}
 	return a.text("Recorded action", "記録された操作")

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -143,6 +144,7 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 	var events []activity.Event
 	calls := make(map[string]string)
 	editRecords := make(map[string]bool)
+	commandRecords := make(map[string]bool)
 	lifecycleRecords := make(map[[3]string]bool)
 	for pos := start; pos < end; {
 		if ctx.Err() != nil {
@@ -186,6 +188,14 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 				continue
 			}
 			switch item["type"] {
+			case "CommandExecution":
+				code, ok := recordedCommandExit(item)
+				if !ok || commandRecords[id] {
+					continue
+				}
+				commandRecords[id] = true
+				event.Kind, event.Operation, event.Phase = activity.Action, activity.Command, activity.Finished
+				event.Result = &activity.Result{ExitCode: &code}
 			case "FileChange":
 				if editRecords[id] {
 					continue
@@ -245,6 +255,21 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 		events = append(events, event)
 	}
 	return append(events, coverage(now, offset+int64(len(data)))), ""
+}
+
+func recordedCommandExit(item map[string]any) (int, bool) {
+	if item["source"] != "agent" && item["source"] != "unified_exec_startup" {
+		return 0, false
+	}
+	number, ok := item["exit_code"].(json.Number)
+	if !ok {
+		return 0, false
+	}
+	code, err := strconv.ParseInt(string(number), 10, 32)
+	if err != nil || code < 0 {
+		return 0, false
+	}
+	return int(code), code == 0 && item["status"] == "completed" || code > 0 && item["status"] == "failed"
 }
 
 func coverage(now time.Time, offset int64) activity.Event {

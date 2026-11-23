@@ -101,6 +101,50 @@ func TestLatestBoundAndUnsupportedRecords(t *testing.T) {
 	}
 }
 
+func TestStructuredCodexCommandOutcome(t *testing.T) {
+	const item = `{"type":"event_msg","timestamp":"2026-11-17T01:02:03Z","payload":{"type":"item_completed","thread_id":"main","item":{"type":"CommandExecution","id":"call-1","source":"agent","status":"failed","exit_code":2,"command":["SENTINEL"],"cwd":"file:///SENTINEL","aggregated_output":"SENTINEL"}}}`
+	for _, tc := range []struct {
+		name, from, to string
+		want           int
+	}{
+		{name: "failed", want: 2},
+		{name: "unified execution", from: `"agent"`, to: `"unified_exec_startup"`, want: 2},
+		{name: "succeeded", from: `"failed","exit_code":2`, to: `"completed","exit_code":0`},
+		{name: "other thread", from: `"main"`, to: `"side"`, want: -1},
+		{name: "user command", from: `"agent"`, to: `"user_shell"`, want: -1},
+		{name: "process interaction", from: `"agent"`, to: `"unified_exec_interaction"`, want: -1},
+		{name: "rejected launch", from: `"failed"`, to: `"declined"`, want: -1},
+		{name: "no status", from: `"failed"`, to: `null`, want: -1},
+		{name: "no exit", from: `"exit_code":2`, to: `"exit_code":null`, want: -1},
+		{name: "startup error sentinel", from: `"exit_code":2`, to: `"exit_code":-1`, want: -1},
+		{name: "conflicting status", from: `"exit_code":2`, to: `"exit_code":0`, want: -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			line := strings.Replace(item, tc.from, tc.to, 1)
+			var descriptors topicRecords
+			events, reason := projectRecords(t.Context(), []byte(line+"\n"+line+"\n"), 0, time.Now(), "main", "/code/side-project", &descriptors)
+			if reason != "" || len(descriptors.events) != 0 || len(events) == 0 || events[len(events)-1].Kind != activity.Gap {
+				t.Fatalf("unexpected projection: %+v (%s)", events, reason)
+			}
+			if tc.want < 0 && len(events) == 1 {
+				return
+			}
+			if len(events) != 2 || tc.want < 0 {
+				t.Fatalf("unexpected event count: %+v", events)
+			}
+			event := events[0]
+			if event.Kind != activity.Action || event.Operation != activity.Command || event.Phase != activity.Finished ||
+				event.OccurredAt == nil || event.Result == nil || event.Result.ExitCode == nil || *event.Result.ExitCode != tc.want {
+				t.Fatalf("unexpected command outcome: %+v", event)
+			}
+			encoded, err := json.Marshal(event)
+			if err != nil || strings.Contains(string(encoded), "SENTINEL") || strings.Contains(string(encoded), "call-1") {
+				t.Fatalf("unprojected command metadata: %q (%v)", encoded, err)
+			}
+		})
+	}
+}
+
 func TestStructuredCodexFileChangeKeepsOnlyTheEditObservation(t *testing.T) {
 	const request = `{"type":"response_item","payload":{"type":"function_call","name":"functions.exec","call_id":"call-1","arguments":"SENTINEL_CODE"}}`
 	const direct = `{"type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","call_id":"call-2","input":"SENTINEL_PATCH"}}`

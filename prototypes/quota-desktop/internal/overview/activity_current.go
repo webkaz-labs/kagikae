@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -250,16 +251,23 @@ func currentActivityProjection(result currentactivity.Result) (activity.Projecti
 		batch.Availability = activity.Partial
 		seen := map[string]bool{}
 		for _, event := range result.Batch.Events {
-			label := event.Label
+			projected := activity.Event{ID: event.ID, Kind: event.Kind, Label: event.Label, ObservedAt: event.ObservedAt, OccurredAt: event.OccurredAt}
 			switch event.Kind {
 			case activity.Gap:
-				label = "partial_coverage"
+				projected.Label = "partial_coverage"
+			case activity.Action:
+				if event.Operation != activity.Command || event.Phase != activity.Finished || event.Label != "" ||
+					event.Result == nil || event.Result.ExitCode == nil || *event.Result.ExitCode < 0 || *event.Result.ExitCode > math.MaxInt32 {
+					return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
+				}
+				projected.Operation, projected.Phase = activity.Command, activity.Finished
+				projected.Result = &activity.Result{ExitCode: event.Result.ExitCode}
 			case activity.AgentLifecycle:
-				if !activity.ValidAgentLifecycle(label) {
+				if !activity.ValidAgentLifecycle(event.Label) {
 					return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
 				}
 			case activity.ToolRequest, activity.ToolResponse:
-				if !currentToolCategory(label) {
+				if !currentToolCategory(event.Label) {
 					return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
 				}
 			default:
@@ -278,7 +286,7 @@ func currentActivityProjection(result currentactivity.Result) (activity.Projecti
 				return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
 			}
 			seen[event.ID] = true
-			batch.Events = append(batch.Events, activity.Event{ID: event.ID, Kind: event.Kind, Label: label, ObservedAt: event.ObservedAt, OccurredAt: event.OccurredAt})
+			batch.Events = append(batch.Events, projected)
 		}
 		// The coverage marker counts toward the same 500-record memory limit.
 		if len(batch.Events) == 0 || batch.Events[len(batch.Events)-1].Kind != activity.Gap {

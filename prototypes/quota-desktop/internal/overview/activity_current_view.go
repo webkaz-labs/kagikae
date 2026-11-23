@@ -24,7 +24,7 @@ func (a *ActivityPreview) currentTopicView(c *ui.Context) {
 		if !a.current.loading && len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
 			message := a.topicSubjectUnknown()
 			hasToolRecords := slices.ContainsFunc(a.projections[0].Rows, func(row activity.Row) bool {
-				return row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse
+				return row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse || row.Kind == activity.Action
 			})
 			if !hasToolRecords {
 				message = a.text("No tool records for an AI task label", "作業名の対象となる操作記録なし")
@@ -249,6 +249,9 @@ func (a *ActivityPreview) currentRecordListVisible(ref activity.SessionRef) bool
 }
 
 func currentDigestCategory(row activity.Row) string {
+	if row.Kind == activity.Action && row.Operation == activity.Command {
+		return "command"
+	}
 	if row.Kind == activity.AgentLifecycle {
 		return "coordination"
 	}
@@ -280,7 +283,8 @@ func (a *ActivityPreview) currentFilterLabel(category string, count int) string 
 
 func currentRecordVisible(row activity.Row, filter string) bool {
 	category := currentDigestCategory(row)
-	return filter == "" || category == "" || row.Result != nil || category == filter
+	return filter == "" || category == "" || category == filter ||
+		row.Result != nil && (row.Result.ExitCode == nil || *row.Result.ExitCode != 0)
 }
 
 func currentRecordGroupCategory(row activity.Row) string {

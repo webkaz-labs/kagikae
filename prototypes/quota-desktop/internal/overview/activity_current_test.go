@@ -56,6 +56,44 @@ func TestCurrentProjectionAllowlistAndRecordSemantics(t *testing.T) {
 	}
 }
 
+func TestCurrentStructuredCommandOutcomeVisibleInTimelineAndDetails(t *testing.T) {
+	fixture := currentFixture()
+	at := fixture.Batch.ObservedAt
+	code := 2
+	fixture.Batch.Events = []activity.Event{
+		{ID: "record-1", Kind: activity.ToolRequest, Label: "read", ObservedAt: at},
+		{ID: "record-2", Kind: activity.Action, Operation: activity.Command, Phase: activity.Finished, Result: &activity.Result{ExitCode: &code, DelegationRequestID: "private-link", ToolError: true}, ActorRef: "private-actor", ObservedAt: at, OccurredAt: &at},
+	}
+	projection, reason := currentActivityProjection(fixture)
+	if len(projection.Rows) != 3 || reason != "incomplete_coverage" {
+		t.Fatalf("missing command record: %+v (%s)", projection, reason)
+	}
+	row := projection.Rows[1]
+	if row.Result == nil || row.Result.ToolError || row.Result.DelegationRequestID != "" || row.ActorRef != "" {
+		t.Fatalf("unprojected command metadata: %+v", row)
+	}
+	a := NewCurrentActivityPreview(true)
+	a.projections, a.current.started = []activity.Projection{projection}, true
+	a.selectedSession = projection.Session.Ref
+	a.expanded[projection.Session.Ref] = true
+	tt := ui.NewTester(a.View, 450, 700)
+	if !tt.HasText("コマンド終了 2") {
+		t.Fatal("missing command exit in timeline")
+	}
+	a.current.recordFilter = "read"
+	if tt = ui.NewTester(a.View, 450, 700); !tt.HasText("コマンド終了 2") {
+		t.Fatal("command failure hidden by the read filter")
+	}
+	a.selected = &activitySelection{CurrentKey: activityRowKey(projection.Session.Ref, row)}
+	tt = ui.NewTester(a.View, 450, 700)
+	if !tt.HasText("コマンド / コマンド終了 2") || tt.HasText("実際のログインとコマンドの結果: 不明") {
+		t.Fatal("missing or contradictory command details")
+	}
+	if got := activityTopicInput(projection); len(got.Events) != 0 {
+		t.Fatal("command outcome reached model descriptors", got)
+	}
+}
+
 func TestCurrentRetentionCountsCoverageAndDropsUnknownKinds(t *testing.T) {
 	result := currentFixture()
 	template := result.Batch.Events[0]

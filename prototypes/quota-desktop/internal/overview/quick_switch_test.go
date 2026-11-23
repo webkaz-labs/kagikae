@@ -926,7 +926,9 @@ func TestQuickSwitchBindingNavigation(t *testing.T) {
 				}
 				name := fmt.Sprintf("binding-%s-%d", filepath.Base(project), width)
 				writeTestPNG(t, os.Getenv("KAE_QUICK_SWITCH_RENDER_DIR"), name, management.Image())
-				if err := management.Click(a.text("managementOverview")); err != nil {
+				if width == 360 && project == "/code/side-project" {
+					management.Key(0, ui.KeyEscape)
+				} else if err := management.Click(a.text("managementOverview")); err != nil {
 					t.Fatal(err)
 				}
 				overview.Frame()

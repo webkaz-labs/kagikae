@@ -1188,6 +1188,7 @@ func TestClaudeSessionObservationViews(t *testing.T) {
 
 func TestClaudeSavedEscapeUsesFocusedChild(t *testing.T) {
 	a := New(true)
+	a.ReturnOverview = func() { t.Error("Escape left management from an embedded activity") }
 	a.setManagementTool("claude")
 	a.setManagementSection(managementTool)
 	tt := ui.NewTesterWith(a.ManagementView, 820, 1200, ui.TesterOptions{})
@@ -1197,7 +1198,19 @@ func TestClaudeSavedEscapeUsesFocusedChild(t *testing.T) {
 	const boundaryOpen = "境界値の確認 / 操作を開く"
 	const boundaryClose = "境界値の確認 / 操作を閉じる"
 	const entry = "保存した作業記録を開く · side-project / 入力検証"
-	for _, label := range []string{entry, children, researchOpen, boundaryOpen} {
+	if err := tt.Click(entry); err != nil {
+		t.Fatal(err)
+	}
+	a.managementFocusTarget = "management-overview"
+	tt.Frame()
+	if !tt.Focused(a.text("managementOverview")) {
+		t.Fatal("fixture did not move focus outside the embedded activity")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.claudeTimelineSelection == nil {
+		t.Fatal("Escape on the management header dismissed the embedded activity")
+	}
+	for _, label := range []string{children, researchOpen, boundaryOpen} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}

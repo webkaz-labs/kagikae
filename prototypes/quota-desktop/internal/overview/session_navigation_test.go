@@ -47,10 +47,19 @@ func TestOverviewSessionsNavigationPreservesContext(t *testing.T) {
 		if !management.Focused("claude") {
 			t.Fatal("sessions did not focus the selected provider")
 		}
-		if err := management.Click(a.text("managementOverview")); err != nil {
+		if japanese {
+			management.KeyRepeat(0, ui.KeyEscape)
+			if !opened {
+				t.Fatal("held Escape returned to the overview")
+			}
+			management.Key(0, ui.KeyEscape)
+		} else if err := management.Click(a.text("managementOverview")); err != nil {
 			t.Fatal(err)
 		}
 		overview.Frame()
+		if japanese {
+			overview.KeyRepeat(0, ui.KeyEscape)
+		}
 		if opened || a.selected != "claude/main" || a.filter != "claude" || !a.detailOpen || !overview.Focused(a.text("sessionsAction")) {
 			t.Fatal("return did not restore the overview context and action focus")
 		}

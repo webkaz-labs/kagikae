@@ -551,6 +551,15 @@ func (a *App) ManagementView(c *ui.Context) {
 			})
 		})
 	})
+	// Embedded activity views own their own return route, even when focus is
+	// on a management header outside their shortcut scope.
+	if a.ReturnOverview != nil && a.claudeParentRead == nil && a.claudeTimelineSelection == nil && a.sessionActivity == nil {
+		c.OnShortcut(0, ui.KeyEscape, func() {
+			if !c.ShortcutRepeated() {
+				a.ReturnOverview()
+			}
+		})
+	}
 }
 
 func (a *App) managementSelectedAccount() Account {

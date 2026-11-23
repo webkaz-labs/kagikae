@@ -18,6 +18,7 @@ func TestManagementCollectionFeedbackSurvivesDeleteConfirmation(t *testing.T) {
 	for _, outcome := range []string{"cleared", "clearFailed", "save-warning"} {
 		t.Run(outcome, func(t *testing.T) {
 			a := testApp()
+			a.ReturnOverview = func() { t.Error("history confirmation returned to the overview") }
 			queue := make(chan func(), 16)
 			a.Publish = func(fn func()) { queue <- fn }
 			a.Reader, _ = NewReader("/tmp/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {

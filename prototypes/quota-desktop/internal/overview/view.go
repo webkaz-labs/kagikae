@@ -49,6 +49,9 @@ func (a *App) View(c *ui.Context) {
 		c.OnShortcut(ui.Cmd, ui.KeyF, a.openAccountSearch)
 	}
 	c.OnShortcut(0, ui.KeyEscape, func() {
+		if c.ShortcutRepeated() {
+			return
+		}
 		if a.quickSwitchOpen && a.quickSwitchDetails {
 			a.quickSwitchDetails = false
 			a.focusTarget = quickSwitchPreviewKey

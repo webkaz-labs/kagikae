@@ -244,6 +244,10 @@ Account tab for the selected row. Opening these views is navigation only.
 Use a compact header with the destination title for the Settings, Sessions and
 switch-result binding entry points. Focus the settings control on direct
 Settings entry.
+In the main management views, Escape follows the header's return to the
+overview when no dialog is open and no focused control handles it. Returning
+restores the opening control's focus. Embedded activity keeps its own Back route.
+Holding Escape after returning does not dismiss or change the overview.
 
 Account owns credential evidence and switch status. The key shortcut for an
 expiring Claude or Codex credential opens that account's saved verdict and

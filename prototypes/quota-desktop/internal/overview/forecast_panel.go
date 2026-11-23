@@ -267,11 +267,15 @@ func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {
 
 func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 	rows := a.visibleAccounts()
+	hasSharedReading := a.localQuotaOnly() &&
+		a.currentOutlookUsage(Account{Tool: "claude", Usage: a.visibleSharedClaudeQuota(now)}, now)
 	if len(rows) == 0 {
 		if a.accountQuery != "" && len(a.Accounts) > 0 {
 			return "accountSearchEmpty"
 		}
-		return "empty"
+		if !hasSharedReading {
+			return "empty"
+		}
 	}
 	if a.collectionState == "starting" {
 		return ""
@@ -283,6 +287,9 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 		return "forecastNoAccountLimits"
 	}
 	if a.localQuotaOnly() {
+		if hasSharedReading {
+			return "forecastLocalEmpty"
+		}
 		for _, row := range rows {
 			if row.Usage.hasLocalQuotaProvenance() && a.currentOutlookUsage(row, now) && len(currentWindows(row, now)) > 0 {
 				return "forecastLocalEmpty"

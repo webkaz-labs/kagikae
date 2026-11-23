@@ -775,6 +775,18 @@ func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
 	if !tt.HasText(heading) {
 		t.Fatal("stopped watch suppressed a fresh manual reading")
 	}
+
+	belowLimit := *reading
+	belowLimit.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: 54, ResetsAt: testNow.Add(time.Hour)}}
+	a.applyQuota(quotaSnapshot{SharedClaudeUsage: &belowLimit, ObservedAt: testNow})
+	a.collectionState = "collecting"
+	for _, accounts := range [][]Account{nil, {{Tool: "claude", Name: "main"}}} {
+		a.Accounts = accounts
+		tt.Frame()
+		if !tt.HasText(a.text("forecastLocalEmpty")) || tt.HasText(heading) || tt.HasText(a.text("forecastLocalNoCurrent")) {
+			t.Fatal("Outlook confused a current shared reading below the limit with missing records")
+		}
+	}
 }
 
 func TestSharedClaudeQuotaRedrawsAtResetAndFreshnessBoundaries(t *testing.T) {

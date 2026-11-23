@@ -1164,6 +1164,19 @@ from its fake CLI. The app loaded a cached listing and showed that collection wa
 unavailable. A MyGo tester activated manual refresh. The next listing replaced
 the cached value, collection remained unavailable, and the fixture quit.
 
+### Native local quota outlook with existing readings (2026-11-23)
+
+The installed CLI's local-only watch returned an unassigned shared Claude
+reading and a Codex local reading. A signed, non-activating macOS fixture used
+the production Native local collector with that CLI. The Japanese Overview
+showed the shared Claude card and distinguished the file update from the
+unknown measurement time. No Claude account row took ownership of the shared
+reading. In the below-limit case, opening Outlook showed no recorded limit
+with a known reset time and offered no numeric forecast. The fixture closed
+its window and drained the watch. This covers existing local records and the
+UI fallback; it supplies no evidence of a new provider observation or of
+forecast accuracy.
+
 ### Codex official live quota read (2026-11-23)
 
 On candidate `aa55518`, the real-home managed control socket was absent.

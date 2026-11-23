@@ -1685,6 +1685,23 @@ absence of eligible operations. It did not call the helper. The trials used
 in-process native accessibility actions, retained only aggregate outcomes,
 and closed their inactive windows.
 
+On 2026-11-24, the packaged Apple helper from `f7162a3e` returned a Japanese
+and an English work name for their respective fictional named-file inputs.
+Both responses named only the supplied evidence ID. A separate inactive
+instrumented bundle based on `4c030ee7` read the actual launching session.
+The bounded projection was partial and contained no eligible work-name
+descriptors. Records remained available and the explanation for unavailable
+generation was present in the accessibility description. The window stayed
+unfocused and closed without calling the model for the live session.
+Codex 0.171.0's paginated command completion stores a parsed command and
+working directory without the selected executor ID. The parsed read path is
+a best-effort command interpretation, and a `file:///` URI also appears in
+Codex's remote-environment fixtures. These fields do not establish a local work
+target for the tested view.
+[Command item](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/protocol/src/items.rs#L257-L295)
+· [Parsed commands](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/protocol/src/parse_command.rs#L7-L25)
+· [Remote environment fixture](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/core/src/agents_md_tests.rs)
+
 A separate MyGo v0.9.2 copy based on `8becdf7` compared opaque, regular Glass and
 clear Glass over a fictional app-owned backdrop, with unchanged list structure.
 Actual window captures preserved numerical values, bars and controls; clear

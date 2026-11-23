@@ -714,7 +714,12 @@ func TestQuickSwitchApplyPreservesKeyboardPathDuringReadback(t *testing.T) {
 	if !tt.Focused(apply) || a.switchApplying {
 		t.Fatal("Tab did not reach the reviewed Apply action")
 	}
-	tt.Key(0, ui.KeyEnter)
+	tt.KeyDown(ui.KeyEnter)
+	tt.KeyRepeat(0, ui.KeyEnter)
+	tt.KeyUp(ui.KeyEnter)
+	if !a.quickSwitchOpen {
+		t.Fatal("holding Enter during Apply left the switch progress view")
+	}
 	if !a.switchApplying || !tt.Focused(back) {
 		t.Error("Apply removed keyboard focus instead of moving it to the stable Back action")
 	}

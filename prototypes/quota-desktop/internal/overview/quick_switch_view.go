@@ -39,7 +39,8 @@ func (a *App) quickSwitchView(c *ui.Context) {
 		intent.Restart = intent.Restart && intent.managedRestart()
 	}
 	ui.Row(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(2)).Children(func() {
-		actionButton(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack"), true).FocusBind(&a.focusTarget, quickSwitchBackKey).OnClick(a.backFromQuickSwitch)
+		actionButton(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack"), true).
+			FocusBind(&a.focusTarget, quickSwitchBackKey).HandleInput(ignoreRepeatedActivation).OnClick(a.backFromQuickSwitch)
 		title := "quickSwitchTitle"
 		if a.switchApplying {
 			title = "quickSwitchRunning"

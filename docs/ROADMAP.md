@@ -575,6 +575,14 @@ A focus guard needs to compare that reference to cover conversation changes
 within the same terminal.
 [Herdr 0.9.5 wait identity check](https://github.com/herdrdev/herdr/blob/v0.9.5/src/api/wait.rs#L537-L550)
 This path is separate from the existing current-pane-only observer.
+The upstream client-shell handler already scopes some view operations to the
+connected client. A guarded return candidate needs its own request in that
+path, a full provider-session reference and terminal generation check before
+the same client's focus changes, and a way to bring that client's host window
+forward. A hook-updated reference alone cannot guard Claude's `/clear` because
+the corresponding startup hook runs in the background.
+[Current client dispatch](https://github.com/herdrdev/herdr/blob/master/src/server/headless/client_views.rs#L843-L903)
+· [Claude SessionStart ordering](https://code.claude.com/docs/en/hooks#sessionstart)
 
 Herdr desktop has a separate command surface. Its command inventory in
 `herdr-app` 0.1.16 lists `agent.focus` with a terminal ID and `pane.focus`
@@ -603,7 +611,10 @@ Codex's installed `thread/read`
 schema provides neither PID nor TTY; verify an explicit client-to-thread
 binding before offering a standalone Codex destination. iTerm2's
 [session activation API](https://iterm2.com/python-api/session.html#iterm2.Session.async_activate)
-is an additional candidate once exact session-to-TTY matching is verified.
+selects an exact terminal session. Its
+[transaction](https://iterm2.com/python-api/transaction.html) serializes iTerm2
+state only. A Claude conversation change in the same terminal still needs a
+guard that covers activation.
 Validate the minimal metadata scope and focus action before enabling either
 route in the native app.
 

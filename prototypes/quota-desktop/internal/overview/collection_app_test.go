@@ -1239,24 +1239,32 @@ func TestMissingCodexWindowIsExplainedOnlyInDetails(t *testing.T) {
 	weekly := Window{ID: "seven_day", Minutes: 10080, Used: 56, ResetsAt: snapshot.ObservedAt.Add(24 * time.Hour)}
 	expired := short
 	expired.ResetsAt = snapshot.ObservedAt.Add(-time.Minute)
-	const missingShort = "今回の応答に 5h 枠の記録なし"
-	const missingWeekly = "今回の応答に 7d 枠の記録なし"
+	const missingShort = "この記録に 5h 枠のデータなし"
+	const missingWeekly = "この記録に 7d 枠のデータなし"
 	for _, tc := range []struct {
 		name, tool, state, want string
 		windows                 []Window
+		retained                bool
 	}{
-		{"weekly only", "codex", "sampled", missingShort, []Window{weekly}},
-		{"five hours only", "codex", "sampled", missingWeekly, []Window{short}},
-		{"both", "codex", "sampled", "", []Window{short, weekly}},
-		{"elapsed window was present", "codex", "sampled", "", []Window{expired, weekly}},
-		{"cache replay", "codex", "cache_replay", "", []Window{weekly}},
-		{"Claude response", "claude", "sampled", "", []Window{weekly}},
+		{"weekly only", "codex", "sampled", missingShort, []Window{weekly}, false},
+		{"five hours only", "codex", "sampled", missingWeekly, []Window{short}, false},
+		{"both", "codex", "sampled", "", []Window{short, weekly}, false},
+		{"elapsed window was present", "codex", "sampled", "", []Window{expired, weekly}, false},
+		{"retained projection", "codex", "sampled", missingShort, []Window{weekly}, true},
+		{"cache replay", "codex", "cache_replay", "", []Window{weekly}, false},
+		{"Claude response", "claude", "sampled", "", []Window{weekly}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
 			a.Japanese = true
-			a.Now = func() time.Time { return snapshot.ObservedAt }
-			a.applyQuota(snapshot)
+			projected := snapshot
+			if tc.retained {
+				projected.Accounts = slices.Clone(snapshot.Accounts)
+				projected.Accounts[0].SampledSnapshotAt = snapshot.ObservedAt
+				projected.ObservedAt = snapshot.ObservedAt.Add(time.Minute)
+			}
+			a.Now = func() time.Time { return projected.ObservedAt }
+			a.applyQuota(projected)
 			a.collectionState = "collecting"
 			row := &a.Accounts[0]
 			reading := *row.Usage

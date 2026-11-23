@@ -709,8 +709,9 @@ unchanged.
 The local install at `7fc80226` completed one scheduled shared-file observation
 on 2026-11-24. The baseline showed a weekly window from the local file. The
 complete snapshot showed a remote response for the same window marked
-`file_login_sampled`. Both lacked a five-hour window. The forecast reported
-`insufficient_history`. The watch exited after the first complete snapshot.
+`file_login_sampled`. Neither snapshot listed a five-hour window. The forecast
+reported `insufficient_history`. The watch exited after the first complete
+snapshot.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)
 

@@ -74,10 +74,14 @@ func TestCurrentTopicUsesRecentRequestsAndFixedLabels(t *testing.T) {
 		case 15:
 			arguments = `{"path":"read"}`
 		}
-		payload, err := json.Marshal(map[string]any{
+		request := map[string]any{
 			"type": "function_call", "name": "read_file", "call_id": "SENTINEL_CALL",
 			"arguments": arguments,
-		})
+		}
+		if index == 15 {
+			request["namespace"] = "functions"
+		}
+		payload, err := json.Marshal(request)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,6 +90,7 @@ func TestCurrentTopicUsesRecentRequestsAndFixedLabels(t *testing.T) {
 	raw.WriteString(`{"type":"response_item","timestamp":"2026-11-17T01:02:03Z","payload":{"type":"function_call","name":"exec_command","arguments":"SENTINEL_SHELL"}}` + "\n")
 	raw.WriteString(`{"type":"response_item","payload":{"type":"function_call_output","name":"read_file","call_id":"SENTINEL_CALL","output":"SENTINEL_OUTPUT"}}` + "\n")
 	raw.WriteString(`{"type":"response_item","payload":{"type":"function_call","name":"functions.exec","arguments":"SENTINEL_CODE"}}` + "\n")
+	raw.WriteString(`{"type":"response_item","payload":{"type":"function_call","name":"read_file","namespace":[],"arguments":"{\"path\":\"SENTINEL_PRIVATE.go\"}"}}` + "\n")
 	raw.WriteString(`{"type":"response_item","payload":{"type":"function_call","name":"collaboration.spawn_agent"}}` + "\n")
 	var descriptors topicRecords
 	_, reason := projectRecords(t.Context(), []byte(raw.String()), 0, time.Now(), "/code/side-project", &descriptors)

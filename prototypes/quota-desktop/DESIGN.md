@@ -1214,6 +1214,9 @@ time-zone offsets.
 
 Show only the approved projection in observed records: fixed current-session name, category,
 request/response record, permitted times and the working-location metadata below.
+Classify exact supported tool names in either qualified form or the separate
+`namespace` and `name` fields used by Codex. An unrecognized namespace leaves
+the request in the remaining-record group.
 Keep raw tool names, saved-event source paths,
 session/call identifiers, arguments, output and unprojected metadata private.
 Group current tool records behind one disclosure without asserting semantic work

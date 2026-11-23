@@ -23,18 +23,41 @@ func TestStrictJSON(t *testing.T) {
 }
 
 func TestToolCategoriesAreExactAndNeutral(t *testing.T) {
-	for _, tc := range []struct{ name, category string }{
-		{"functions.exec", "code_unclassified"},
-		{"exec", "code_unclassified"},
-		{"functions.exec_command", "command"},
-		{"exec_command", "command"},
-		{"functions.apply_patch", "edit"},
-		{"unknown.exec_command", "other"},
-		{"functions.exec_command extra", "other"},
+	for _, tc := range []struct {
+		name      string
+		namespace any
+		category  string
+	}{
+		{"functions.exec", nil, "code_unclassified"},
+		{"exec", nil, "code_unclassified"},
+		{"functions.exec_command", nil, "command"},
+		{"exec_command", nil, "command"},
+		{"exec_command", "functions", "command"},
+		{"functions.apply_patch", nil, "edit"},
+		{"spawn_agent", "collaboration", "coordination"},
+		{"spawn_agent", "functions", "coordination"},
+		{"functions.spawn_agent", nil, "coordination"},
+		{"spawn_agent", nil, "coordination"},
+		{"spawn_agent", json.RawMessage("null"), "coordination"},
+		{"close_agent", "multi_agent_v1", "coordination"},
+		{"unknown.exec_command", nil, "other"},
+		{"functions.exec_command extra", nil, "other"},
+		{"spawn_agent", "SENTINEL_UNKNOWN_NAMESPACE", "other"},
+		{"functions.exec_command", "SENTINEL_CONFLICT", "other"},
+		{"exec_command", true, "other"},
+		{"exec_command", []any{}, "other"},
+		{"exec_command", map[string]any{}, "other"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			name, _ := json.Marshal(tc.name)
-			raw := fmt.Sprintf("{\"type\":\"response_item\",\"timestamp\":\"2026-11-17T01:02:03Z\",\"payload\":{\"type\":\"function_call\",\"name\":%s,\"call_id\":\"main\",\"arguments\":\"SENTINEL_COMMAND\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call_output\",\"call_id\":\"main\",\"output\":\"SENTINEL_OUTPUT exit 0 tests passed\"}}\n", name)
+		t.Run(fmt.Sprintf("%s/%v", tc.name, tc.namespace), func(t *testing.T) {
+			payload := map[string]any{"type": "function_call", "name": tc.name, "call_id": "main", "arguments": "SENTINEL_COMMAND"}
+			if tc.namespace != nil {
+				payload["namespace"] = tc.namespace
+			}
+			request, err := json.Marshal(payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw := fmt.Sprintf("{\"type\":\"response_item\",\"timestamp\":\"2026-11-17T01:02:03Z\",\"payload\":%s}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call_output\",\"call_id\":\"main\",\"output\":\"SENTINEL_OUTPUT exit 0 tests passed\"}}\n", request)
 			events, reason := projectRecords(context.Background(), []byte(raw), 80, time.Now(), "", nil)
 			if reason != "" || len(events) != 3 || events[0].Kind != activity.ToolRequest || events[1].Kind != activity.ToolResponse || events[0].Label != tc.category || events[1].Label != tc.category || events[0].OccurredAt == nil || events[1].OccurredAt != nil {
 				t.Fatalf("unexpected projection: %#v %s", events, reason)

@@ -75,7 +75,7 @@ func jsonValue(d *json.Decoder, depth int) (any, error) {
 		}
 		return m, nil
 	case '[':
-		// Unprojected arrays need validation, not retention.
+		// Validate arrays without retaining their contents, and keep them distinct from null.
 		for d.More() {
 			if _, err := jsonValue(d, depth+1); err != nil {
 				return nil, err
@@ -85,9 +85,21 @@ func jsonValue(d *json.Decoder, depth int) (any, error) {
 		if err != nil || end != json.Delim(']') {
 			return nil, errors.New("invalid array")
 		}
-		return nil, nil
+		return struct{}{}, nil
 	}
 	return nil, errors.New("invalid delimiter")
+}
+
+func recordedToolName(payload map[string]any) string {
+	name, _ := payload["name"].(string)
+	switch namespace := payload["namespace"]; namespace {
+	case nil, "":
+		return name
+	case "functions", "collaboration", "multi_agent_v1":
+		return namespace.(string) + "." + name
+	default:
+		return ""
+	}
 }
 
 func toolCategory(name string) string {
@@ -102,7 +114,13 @@ func toolCategory(name string) string {
 		return "search"
 	case "functions.apply_patch", "apply_patch":
 		return "edit"
-	case "collaboration.spawn_agent", "collaboration.send_message", "collaboration.wait_agent", "collaboration.followup_task", "collaboration.interrupt_agent", "collaboration.list_agents":
+	case "spawn_agent", "send_message", "wait_agent", "followup_task", "interrupt_agent", "list_agents",
+		"functions.spawn_agent", "functions.send_message", "functions.wait_agent",
+		"functions.followup_task", "functions.interrupt_agent", "functions.list_agents",
+		"collaboration.spawn_agent", "collaboration.send_message", "collaboration.wait_agent",
+		"collaboration.followup_task", "collaboration.interrupt_agent", "collaboration.list_agents",
+		"multi_agent_v1.spawn_agent", "multi_agent_v1.send_input", "multi_agent_v1.resume_agent",
+		"multi_agent_v1.wait_agent", "multi_agent_v1.close_agent":
 		return "coordination"
 	}
 	return "other"
@@ -156,7 +174,7 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 		switch kind {
 		case "function_call", "custom_tool_call":
 			event.Kind = activity.ToolRequest
-			name, _ := payload["name"].(string)
+			name := recordedToolName(payload)
 			event.Label = toolCategory(name)
 			if descriptors != nil {
 				switch event.Label {

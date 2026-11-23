@@ -1674,6 +1674,13 @@ records and yielded no eligible task-label descriptors, so the view withheld
 the Apple generation action. No model request ran. The probe recorded
 availability and action presence, and closed without activating the window.
 
+A later inactive signed AppKit check used the namespace-aware tool classifier
+with the same current-caller entry. The Japanese agent-coordination count was
+visible for the loaded records and its action opened the filtered list with
+the coverage marker still visible. No eligible file target was projected and
+the Apple helper was not invoked. The probe closed without activating the
+window and recorded only counts and UI outcomes.
+
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional
 activity window. Expanding a session, inspecting a failed command and pressing
 Escape returned focus to that command. Manual Apple topic generation returned

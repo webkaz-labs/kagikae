@@ -2062,8 +2062,10 @@ values, hashes and provider identity claims stay out of history and reports.
 
 Human output is a timestamped stream of usage and conditional forecast states.
 The usage line puts each matching forecast beside its window's usage, including
-the reason when a numerical estimate is unavailable. A reached window's future
-reset appears once, with remaining time and local
+the reason when a numerical estimate is unavailable. The countdown is relative
+to the printed snapshot time. If the forecast or its response evidence has
+expired by then, the line shows that it is waiting for a new reading. A reached
+window's future reset appears once, with remaining time and local
 date, weekday, time and UTC offset. This reset format also applies to
 `--local-only` and saved baseline readings. Forecasts that lack a matching
 displayed window remain labelled by window below it.

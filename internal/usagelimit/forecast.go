@@ -22,6 +22,8 @@ type Forecast struct {
 	Basis          string    `json:"basis"`
 	SecondsToLimit *int64    `json:"seconds_to_limit,omitempty"`
 	ResetsAt       time.Time `json:"resets_at,omitempty"`
+	responseAt     time.Time
+	limitAt        time.Time
 }
 
 const (
@@ -29,6 +31,15 @@ const (
 	// ForecastMaxAge bounds use of a response as current forecast evidence.
 	ForecastMaxAge = 15 * time.Minute
 )
+
+// RemainingAt ages an in-process estimate for display without changing its report values.
+func (f Forecast) RemainingAt(now time.Time) time.Duration {
+	if f.State != constants.ForecastNumeric || f.responseAt.IsZero() || now.Before(f.responseAt) ||
+		now.Sub(f.responseAt) >= ForecastMaxAge {
+		return 0
+	}
+	return max(0, f.limitAt.Sub(now))
+}
 
 // Estimate uses the nearest endpoint at least twenty minutes before the last
 // response, with at least three distinct responses. Reset continuity is exact;
@@ -158,5 +169,6 @@ func EstimateWithResetRange(samples []Sample, now time.Time, tolerance time.Dura
 	}
 	eta := int64(rounded)
 	f.State, f.SecondsToLimit = constants.ForecastNumeric, &eta
+	f.responseAt, f.limitAt = last.At, now.Add(time.Duration(eta)*time.Second)
 	return f
 }

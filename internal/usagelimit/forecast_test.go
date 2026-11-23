@@ -83,6 +83,13 @@ func TestEstimateConditionalPace(t *testing.T) {
 				if got.SecondsToLimit == nil || *got.SecondsToLimit != 4200 {
 					t.Fatalf("ETA=%v want 4200", got.SecondsToLimit)
 				}
+				replay := Estimate(samples, now.Add(time.Minute))
+				if remaining := replay.RemainingAt(now.Add(5 * time.Minute)); remaining != 65*time.Minute {
+					t.Fatalf("remaining after replay = %s, want 65m", remaining)
+				}
+				if remaining := replay.RemainingAt(now.Add(ForecastMaxAge)); remaining != 0 {
+					t.Fatalf("remaining at response expiry = %s, want 0", remaining)
+				}
 			} else if got.SecondsToLimit != nil {
 				t.Fatalf("unavailable state carries ETA: %+v", got)
 			}

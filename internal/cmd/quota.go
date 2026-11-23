@@ -406,10 +406,7 @@ func printQuotaSnapshot(report quotaSnapshot) {
 			fmt.Printf("    %s\n", usage)
 		}
 		for _, f := range forecasts {
-			text := quotaStateText(f.State)
-			if f.State == constants.ForecastNumeric && f.SecondsToLimit != nil {
-				text = quotaETA(*f.SecondsToLimit)
-			}
+			text := quotaForecastText(f, report.ObservedAt)
 			if f.State == constants.ForecastReached && f.ResetsAt.After(report.ObservedAt) {
 				text = l10n.Sprintf("at the limit. Resets in %s (%s)", usagelimit.CompactDuration(f.ResetsAt.Sub(report.ObservedAt)), subscriptionResetAt(f.ResetsAt))
 			}
@@ -453,21 +450,22 @@ func quotaUsageText(windows []usagelimit.Window, forecasts []usagelimit.Forecast
 			continue
 		}
 		f := remaining[index]
-		switch f.State {
-		case constants.ForecastNumeric:
-			texts[i] += " [" + quotaETA(*f.SecondsToLimit) + "]"
-		case constants.ForecastReached:
-			// The reached window already shows its reset next to the usage.
-		default:
-			texts[i] += " [" + quotaStateText(f.State) + "]"
+		if f.State != constants.ForecastReached {
+			texts[i] += " [" + quotaForecastText(f, now) + "]"
 		}
 		remaining = slices.Delete(remaining, index, index+1)
 	}
 	return strings.Join(texts, usagelimit.Separator), remaining
 }
 
-func quotaETA(seconds int64) string {
-	return l10n.Sprintf("at this pace, about %s until the limit", usagelimit.CompactDuration(time.Duration(seconds)*time.Second))
+func quotaForecastText(f usagelimit.Forecast, now time.Time) string {
+	if f.State != constants.ForecastNumeric || f.SecondsToLimit == nil {
+		return quotaStateText(f.State)
+	}
+	if remaining := f.RemainingAt(now); remaining > 0 {
+		return l10n.Sprintf("at this pace, about %s until the limit", usagelimit.CompactDuration(remaining))
+	}
+	return l10n.Sprintf("forecast expired. Awaiting next reading")
 }
 
 func quotaForecastLabel(f usagelimit.Forecast) string {

@@ -240,6 +240,10 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 		reads != 3 || requests != 3 || collector.series[toolAccount{tool, "main"}] == nil {
 		t.Fatal("refresh must leave shared file verification to scheduled ticks")
 	}
+	collector.revokeHistorySeed = func(toolAccount, string) error {
+		t.Error("a deselected shared account was not checked for a saved request scope")
+		return nil
+	}
 	selectAccount("side")
 	now = now.Add(10 * time.Minute)
 	report, samples, err := collector.tickWithUsage(t.Context(), true, nil)

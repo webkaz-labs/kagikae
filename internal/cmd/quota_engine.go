@@ -245,28 +245,33 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		if backendErr == nil {
 			probe = c.prepareQuotaProbe(ctx, be, acc, st, c.app.Now, false)
 		}
+		if err := ctx.Err(); err != nil {
+			return report, nil, err
+		}
 		req := probe.saved
 		scope := quotaProbeScope(req, acc.Tool)
 		live := scope == (quotaRequestScope{}) && probe.readLive != nil
 		var checkLiveResponse func([]byte) bool
+		probeStart := c.app.Now()
+		probeAt := probeStart.UTC()
+		if !clockReversed && probeAt.Before(now) {
+			reverseClock()
+		}
 		if scope == (quotaRequestScope{}) && !live {
 			row.liveFileFailure = probe.liveFileFailure
-			if !clockReversed {
-				if err := c.discardUnverifiedScheduledQuotaScope(key, generation); err != nil {
+			checkedSaved := backendErr == nil && (c.sharedCodexAccount == "" || quotaSharedSelected(st, acc.Name)) && probe.liveFileFailure != quotaLiveFileNotSelected
+			if checkedSaved && !clockReversed && c.revokeHistorySeed != nil {
+				if err := c.revokeHistorySeed(key, generation); err != nil {
 					return report, nil, err
 				}
 			}
+			c.discardQuotaContinuity(key)
+			delete(c.series, key)
 			report.Accounts[i] = row
 			continue
 		}
 		series := c.series[key]
 		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
-		probeStart := c.app.Now()
-		probeAt := probeStart.UTC()
-		if !clockReversed && probeAt.Before(now) {
-			reverseClock()
-			series = nil
-		}
 		series.discardLiveCacheConflicts(entry, probeAt)
 		var view usageView
 		if cached && entry.Origin == constants.UsageOriginRemote {
@@ -315,14 +320,11 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 				scope = quotaRequestScope{}
 			}
 			if scope == (quotaRequestScope{}) || checkLiveResponse == nil {
-				if row.State == constants.QuotaUnavailable {
-					if attemptedRead {
-						row.liveFileFailure = quotaLiveFileUnverified
-					}
-					if err := c.discardUnverifiedScheduledQuotaScope(key, generation); err != nil {
-						return report, nil, err
-					}
+				if row.State == constants.QuotaUnavailable && attemptedRead {
+					row.liveFileFailure = quotaLiveFileUnverified
 				}
+				c.discardQuotaContinuity(key)
+				delete(c.series, key)
 				report.Accounts[i] = row
 				continue
 			}
@@ -721,17 +723,6 @@ func (c *quotaCollector) discardQuotaContinuity(key toolAccount) {
 		clear(series.windows)
 		series.seedHistory = false
 	}
-}
-
-func (c *quotaCollector) discardUnverifiedScheduledQuotaScope(key toolAccount, generation string) error {
-	if c.revokeHistorySeed != nil {
-		if err := c.revokeHistorySeed(key, generation); err != nil {
-			return err
-		}
-	}
-	c.discardQuotaContinuity(key)
-	delete(c.series, key)
-	return nil
 }
 
 func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bool) {

@@ -406,10 +406,10 @@ status global isolated `{tool, account, home}` shape; that published home path i
 not a usage provenance path. Disk history contains only the statistics/context
 in [DATA-MODEL.md](DATA-MODEL.md) § Quota history, under its private permissions.
 No request ledger, persistent request-scope anchor or identity key is added.
-The watch atomically revokes prior samples' restart eligibility on a scheduled
-tick that finds the request scope missing, unverified or changed within the
-same capture, or on provider `401`. This removes the generation marker for
-the affected capture. A skipped live check supplies no scope evidence.
+The watch atomically revokes prior samples' restart eligibility on provider
+`401`, a scheduled saved-credential check with no usable request scope, or a
+same-capture scope change on a scheduled tick. This removes the generation
+marker for the affected capture. A skipped check supplies no scope evidence.
 A received `401` adds no sample and revokes even during graceful
 cancellation. A failed rewrite leaves the previous file and stops the watch
 with a storage error.

@@ -298,6 +298,37 @@ func TestQuotaForecastRestartsAfterAuthenticationRejection(t *testing.T) {
 	}
 }
 
+func TestInterruptedSavedQuotaCheckDoesNotRevokeRestartHistory(t *testing.T) {
+	for _, mode := range []string{"cancelled", "clock rollback"} {
+		t.Run(mode, func(t *testing.T) {
+			app := testApp(t, nil)
+			quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+			clock := app.Now()
+			app.Now = func() time.Time { return clock }
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			interrupted := false
+			app.backendForTest = &quotaRetryBackend{Backend: secrettest.NewMem(), onRetry: func() {
+				interrupted = true
+				if mode == "cancelled" {
+					cancel()
+				} else {
+					clock = clock.Add(-time.Second)
+				}
+			}}
+			collector := newQuotaCollector(app)
+			collector.revokeHistorySeed = func(toolAccount, string) error {
+				t.Error("an interrupted check revoked restart history")
+				return nil
+			}
+			_, samples, err := collector.tick(ctx)
+			if !interrupted || len(samples) != 0 || mode == "cancelled" && !errors.Is(err, context.Canceled) || mode != "cancelled" && err != nil {
+				t.Fatalf("saved scope interruption was not exercised: samples=%d err=%v", len(samples), err)
+			}
+		})
+	}
+}
+
 func TestQuotaWatchRevokesRestartHistoryAfter401(t *testing.T) {
 	for _, tc := range []struct {
 		name       string

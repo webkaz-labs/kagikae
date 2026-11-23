@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,9 +16,8 @@ import (
 func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) {
 	const canary, label, oldLabel = "PRIVATE_FIXTURE_canary_path.go", "記録の確認", "古い応答"
 	requests := make(chan []topic.Operation, 8)
-	release := make(chan struct{})
-	releaseReply := sync.OnceFunc(func() { close(release) })
-	holdResponse := atomic.Bool{}
+	holds := make(chan chan struct{}, 1)
+	releaseReply := func() {}
 	cancelled := make(chan bool, 1)
 
 	a := NewActivityPreview(true)
@@ -63,10 +61,12 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 	a.ConfigureFictionalLunaTopic(func(ctx context.Context, operations []topic.Operation) topic.Result {
 		requests <- operations
 		name := label
-		if holdResponse.Load() {
+		select {
+		case release := <-holds:
 			<-release
 			cancelled <- ctx.Err() == context.Canceled
 			name = oldLabel
+		default:
 		}
 		return topic.Result{Availability: topic.AvailabilityAvailable, Topic: name}
 	})
@@ -111,31 +111,49 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 	a.setScenario("gap")
 	a.expanded[a.selectedSession] = true
 	view.Frame()
-	checkIdle()
-	holdResponse.Store(true)
-	click()
-	select {
-	case <-requests:
-	case <-time.After(2 * time.Second):
-		t.Fatal("old connection had no pending request")
-	}
-	if pending, ok := view.AccessByRole(ui.RoleStatus, "AI 作業名を生成中"); !ok || pending.Description != "" {
-		t.Fatal("pending status was attributed to a generated result")
-	}
-	view.Announcements()
-	if err := view.Click("端末内"); err != nil {
-		t.Fatal(err)
-	}
-	releaseReply()
-	publish()
-	if !<-cancelled {
-		t.Fatal("switching models did not cancel the pending request")
-	}
-	if a.topicResult != nil || view.HasText("AI 作業名: "+oldLabel) || len(requests) != 0 {
-		t.Fatal("switching models published an old result or caused another request")
-	}
-	if spoken := view.Announcements(); len(spoken) != 0 {
-		t.Fatalf("switching models announced unrelated status: %v", spoken)
+	for _, switchModel := range []bool{false, true} {
+		checkIdle()
+		release := make(chan struct{})
+		releaseReply = sync.OnceFunc(func() { close(release) })
+		holds <- release
+		a.focusTarget = activityTopicKey
+		view.Frame()
+		view.KeyDown(ui.KeyEnter)
+		view.KeyRepeat(0, ui.KeyEnter)
+		view.KeyUp(ui.KeyEnter)
+		select {
+		case <-requests:
+		case <-time.After(2 * time.Second):
+			t.Fatal("Luna had no pending request")
+		}
+		const cancelLabel = "作業名の生成を中止"
+		if !view.Focused(cancelLabel) {
+			t.Fatal("pending Luna generation did not focus Cancel")
+		}
+		if pending, ok := view.AccessByRole(ui.RoleStatus, "AI 作業名を生成中"); !ok || pending.Description != "" {
+			t.Fatal("pending status was attributed to a generated result")
+		}
+		view.Announcements()
+		if switchModel {
+			if err := view.Click("端末内"); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			view.KeyDown(ui.KeyEnter)
+			view.KeyRepeat(0, ui.KeyEnter)
+			view.KeyUp(ui.KeyEnter)
+		}
+		releaseReply()
+		publish()
+		if !<-cancelled || a.topicResult != nil || view.HasText("AI 作業名: "+oldLabel) || len(requests) != 0 {
+			t.Fatalf("stopping generation published an old result or caused another request (switch=%t)", switchModel)
+		}
+		if !switchModel && (!view.Focused("AI 作業名") || !a.topicUseLuna) {
+			t.Fatal("cancel did not preserve Luna and return focus to the generation action")
+		}
+		if spoken := view.Announcements(); len(spoken) != 0 {
+			t.Fatalf("stopping generation announced unrelated status: %v", spoken)
+		}
 	}
 	a.ConfigureFictionalLunaTopic(nil)
 	view.Frame()

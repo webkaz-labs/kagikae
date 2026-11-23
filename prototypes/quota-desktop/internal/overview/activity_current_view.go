@@ -29,25 +29,10 @@ func (a *ActivityPreview) currentTopicView(c *ui.Context, unavailableReason stri
 	}
 	ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 		if showGenerate {
-			generate := actionButton(c.Key(activityTopicKey), "activity", a.text("Generate AI task label", "AI 作業名を生成"), true).
-				FocusBind(&a.focusTarget, activityTopicKey).
-				Description(a.text("Use recent operation types and safe relative file paths on this Mac.", "最近の操作の種類と安全な相対パスをこの Mac で使います。"))
-			if a.topicDisabled() {
-				generate.AccessDisabled(true).TabStop(false).Opacity(.5)
-			} else {
-				generate.HandleInput(ignoreRepeatedActivation).OnClick(a.requestTopic)
-			}
+			a.topicGenerateAction(c, "activity", a.text("Generate AI task label", "AI 作業名を生成"),
+				a.text("Use recent operation types and safe relative file paths on this Mac.", "最近の操作の種類と安全な相対パスをこの Mac で使います。"))
 		}
-		if a.topicLoading {
-			label := a.text("Cancel task label generation", "作業名の生成を中止")
-			actionButton(c.Key(activityTopicCancelKey), "close", label, false).Tooltip(label).
-				FocusBind(&a.focusTarget, activityTopicCancelKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
-				if a.topicLoading {
-					a.invalidateTopic()
-					a.restoreTopicFocus()
-				}
-			})
-		}
+		a.topicCancelAction(c)
 		if status := a.topicStatus(); status != "" && !a.hasCurrentTopic() {
 			ui.Text(c, status).MinWidth(0).FontSize(t.Rem(.78)).Role(ui.RoleStatus)
 		}

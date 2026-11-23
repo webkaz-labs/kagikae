@@ -160,9 +160,32 @@ func (a *ActivityPreview) restoreTopicFocus() {
 		return
 	}
 	a.focusTarget = activityTopicKey
-	if a.selected != nil {
+	if a.current != nil && a.selected != nil {
 		a.focusTarget = currentContextHelpKey
 	}
+}
+
+func (a *ActivityPreview) topicGenerateAction(c *ui.Context, icon, label, description string) ui.Element {
+	button := actionButton(c.Key(activityTopicKey), icon, label, true).
+		FocusBind(&a.focusTarget, activityTopicKey).Description(description)
+	if a.topicDisabled() {
+		return button.AccessDisabled(true).TabStop(false).Opacity(.5)
+	}
+	return button.HandleInput(ignoreRepeatedActivation).OnClick(a.requestTopic)
+}
+
+func (a *ActivityPreview) topicCancelAction(c *ui.Context) {
+	if !a.topicLoading {
+		return
+	}
+	label := a.text("Cancel task label generation", "作業名の生成を中止")
+	actionButton(c.Key(activityTopicCancelKey), "close", label, false).Tooltip(label).
+		FocusBind(&a.focusTarget, activityTopicCancelKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
+		if a.topicLoading {
+			a.invalidateTopic()
+			a.restoreTopicFocus()
+		}
+	})
 }
 
 func (a *ActivityPreview) currentTopicHasSubject() bool {
@@ -202,7 +225,7 @@ func (a *ActivityPreview) requestTopic() {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.topicCancel = cancel
 	a.topicLoading = true
-	if a.current != nil && a.focusTarget == activityTopicKey {
+	if a.focusTarget == activityTopicKey {
 		a.focusTarget = activityTopicCancelKey
 	}
 	generation, session := a.topicGeneration, a.selectedSession

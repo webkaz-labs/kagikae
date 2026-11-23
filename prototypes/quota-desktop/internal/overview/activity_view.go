@@ -133,19 +133,26 @@ func (a *ActivityPreview) View(c *ui.Context) {
 			} else if a.scenario == codexMetadataScenario {
 				ui.Text(c, a.text("Codex app-server · Session status", "Codex app-server・セッションの状態")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			} else if a.scenario != "claude-saved" || a.returnToTool == nil {
+				caption := a.countLabel()
+				if a.scenario == "claude-saved" {
+					caption = a.text("Saved tool calls and responses", "保存されたツールの呼び出しと応答")
+				}
+				modelChoices := a.returnToTool == nil && a.lunaTopicRequest != nil
+				if modelChoices {
+					ui.Text(c, caption).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				}
 				ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-					caption := a.countLabel()
-					if a.scenario == "claude-saved" {
-						caption = a.text("Saved tool calls and responses", "保存されたツールの呼び出しと応答")
+					if !modelChoices {
+						ui.Text(c, caption).Grow(1).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 					}
-					ui.Text(c, caption).Grow(1).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 					if a.returnToTool == nil {
 						a.topicModelChoices(c)
 						description := a.text("Generate a task label on this device", "この端末で作業名を生成")
 						if a.topicUseLuna {
 							description = a.text("Send fictional operation types to GPT-6 Luna via Codex", "架空の操作の種類を Codex 経由で GPT-6 Luna に送信")
 						}
-						actionButton(c.Key("activity-topic"), "refresh", a.text("AI task label", "AI 作業名"), true).FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicDisabled()).Description(description).Tooltip(description).OnClick(a.requestTopic)
+						a.topicGenerateAction(c, "refresh", a.text("AI task label", "AI 作業名"), description).Tooltip(description)
+						a.topicCancelAction(c)
 					}
 				})
 			}

@@ -49,7 +49,7 @@ func TestResolveCurrentCallerUsesOnlySuppliedUnambiguousContext(t *testing.T) {
 func TestActivityCurrentRejectsMixedEntriesBeforeIO(t *testing.T) {
 	original := os.Args
 	t.Cleanup(func() { os.Args = original })
-	for _, flag := range []string{"--activity-demo", "--activity-demo=", "--activity-demo=false", "--kae-binary=", "--kae-binary=/synthetic/kae", "--render=", "--render=/synthetic/image.png", "--render-view=overview", "--render-view=", "--summary-helper=", "--summary-helper=/synthetic/helper"} {
+	for _, flag := range []string{"--activity-demo", "--activity-demo=", "--activity-demo=false", "--kae-binary=", "--kae-binary=/synthetic/kae", "--render=", "--render=/synthetic/image.png", "--render-view=overview", "--render-view=", "--summary-helper=", "--summary-helper=/synthetic/helper", "--luna-codex=/synthetic/codex"} {
 		t.Run(flag, func(t *testing.T) {
 			os.Args = []string{"quota-desktop", "--activity-current", flag}
 			if code := run(); code != 2 {

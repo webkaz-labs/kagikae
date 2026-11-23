@@ -1617,6 +1617,12 @@ zero transport retries. The fixture auth file was unchanged. The tests cover
 the fictional provider and leave behavior with the signed-in subscription
 and the full outbound request check open.
 
+The native preview's launcher was also run without a window using the
+existing file-backed ChatGPT login and two fictional operation types. The
+owned Codex process reached the deadline without a validated label, including
+when launched outside the automation sandbox. This run does not establish
+subscription inference or identify the source of the delay.
+
 ### Native activity preview and current-session preflight
 
 On 2026-11-23, an instrumented signed AppKit trial opened the Japanese

@@ -130,7 +130,11 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					ui.Text(c, caption).Grow(1).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 					if a.returnToTool == nil {
 						a.topicModelChoices(c)
-						actionButton(c.Key("activity-topic"), "refresh", a.text("AI task label", "AI 作業名"), true).FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicDisabled()).Description(a.text("Generate a topic for the selected fictional session. Execution status stays separate.", "選択した架空セッションの作業名を生成します。実行状態は別に表示します。")).OnClick(a.requestTopic)
+						description := a.text("Generate a task label on this device", "この端末で作業名を生成")
+						if a.topicUseLuna {
+							description = a.text("Send fictional operation types to GPT-6 Luna via Codex", "架空の操作の種類を Codex 経由で GPT-6 Luna に送信")
+						}
+						actionButton(c.Key("activity-topic"), "refresh", a.text("AI task label", "AI 作業名"), true).FocusBind(&a.focusTarget, "activity-topic").Disabled(a.topicDisabled()).Description(description).Tooltip(description).OnClick(a.requestTopic)
 					}
 				})
 			}

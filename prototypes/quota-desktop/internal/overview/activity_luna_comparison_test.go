@@ -16,7 +16,7 @@ import (
 
 func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) {
 	const canary, label, oldLabel = "PRIVATE_FIXTURE_canary_path.go", "記録の確認", "古い応答"
-	requests := make(chan []lunaTopicOperation, 8)
+	requests := make(chan []topic.Operation, 8)
 	release := make(chan struct{})
 	releaseReply := sync.OnceFunc(func() { close(release) })
 	holdResponse := atomic.Bool{}
@@ -59,7 +59,7 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 			t.Fatal("rendering started a comparison request before the manual action")
 		}
 	}
-	a.configureFictionalLunaTopic(func(ctx context.Context, operations []lunaTopicOperation) topic.Result {
+	a.ConfigureFictionalLunaTopic(func(ctx context.Context, operations []topic.Operation) topic.Result {
 		requests <- operations
 		name := label
 		if holdResponse.Load() {
@@ -99,7 +99,7 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 		t.Fatal("unexpected operation count")
 	}
 	for i, operation := range operations {
-		want := lunaTopicOperation{ID: fmt.Sprintf("action-%d", i+1), Kind: operation.Kind}
+		want := topic.Operation{ID: fmt.Sprintf("action-%d", i+1), Kind: operation.Kind}
 		if operation != want ||
 			!slices.Contains([]string{"read", "edit", "search", "command"}, operation.Kind) {
 			t.Fatal("unexpected operation projection")
@@ -128,7 +128,7 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 	if a.topicResult != nil || view.HasText("AI 作業名: "+oldLabel) || len(requests) != 0 {
 		t.Fatal("switching models published an old result or caused another request")
 	}
-	a.configureFictionalLunaTopic(nil)
+	a.ConfigureFictionalLunaTopic(nil)
 	view.Frame()
 	if view.HasText("GPT-6 Luna") || a.lunaTopicRequest != nil {
 		t.Fatal("disconnected provider was still offered")

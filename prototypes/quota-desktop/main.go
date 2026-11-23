@@ -42,6 +42,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	height := flags.Int("height", panelHeight, tr("activity demo/offline render height, 300–1200", "タイムライン試作・画像の高さ（300〜1200）"))
 	renderView := flags.String("render-view", "overview", tr("offline view: overview or management", "画像の画面: overview または management"))
 	summaryHelper := flags.String("summary-helper", "", tr("absolute Apple topic helper path; activity demo only", "Apple 作業名ヘルパーの絶対パス（タイムライン試作のみ）"))
+	lunaCodex := flags.String("luna-codex", "", tr("absolute Codex path with an existing file-backed ChatGPT login; fictional activity demo only", "ファイル型の ChatGPT ログインがある Codex の絶対パス（架空のタイムライン試作のみ）"))
 	activityCurrent := flags.Bool("activity-current", false, tr("open current Codex saved tool records in a separate window", "現在のCodexの保存されたツールの記録を別ウィンドウで表示"))
 	activityProject := flags.String("activity-current-project", "", tr("absolute project root for current Codex AI task labels", "現在の Codex の AI 作業名に使うプロジェクトの絶対パス"))
 	activityDemo := flags.Bool("activity-demo", false, tr("open a separate fictional activity preview", "架空のタイムラインを別ウィンドウで表示"))
@@ -61,7 +62,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		return 2
 	}
 	summaryHelperSet, renderViewSet, binarySet, renderSet, activityDemoSet, activityProjectSet := false, false, false, false, false, false
-	var localQuotaSet, codexLiveFileSet, sessionListPilotSet bool
+	var localQuotaSet, codexLiveFileSet, sessionListPilotSet, lunaCodexSet bool
 	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "quota-local-only":
@@ -76,6 +77,8 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 			activityProjectSet = true
 		case "summary-helper":
 			summaryHelperSet = true
+		case "luna-codex":
+			lunaCodexSet = true
 		case "render-view":
 			renderViewSet = true
 		case "kae-binary":
@@ -84,6 +87,10 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 			sessionListPilotSet = true
 		}
 	})
+	if lunaCodexSet && (!*activityDemo || *activityCurrent || renderSet || !cleanCurrentPath(*lunaCodex)) {
+		fmt.Fprintln(os.Stderr, tr("luna-codex requires an absolute path and an interactive activity demo", "luna-codex には絶対パスとタイムライン試作ウィンドウが必要です"))
+		return 2
+	}
 	if sessionListPilotSet {
 		invalid := tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください")
 		if !*sessionListPilot || runtime.GOOS != "darwin" || flags.NFlag() != 1 || flags.NArg() != 0 || !pilotInputAvailable(stdin) {
@@ -172,7 +179,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 			fmt.Fprintln(os.Stderr, tr("activity demo cannot use a CLI binary or render-view; run with --help", "タイムライン試作と CLI 接続・render-view は併用できません。--help で確認してください"))
 			return 2
 		}
-		return runActivityPreview(japanese, *render, *dark, *width, *height, *summaryHelper, tr)
+		return runActivityPreview(japanese, *render, *dark, *width, *height, *summaryHelper, *lunaCodex, tr)
 	}
 	expectedSessionID := os.Getenv("CODEX_SESSION_ID")
 	callerPresent := os.Getenv("HERDR_ENV") != "" && os.Getenv("HERDR_PANE_ID") != "" && os.Getenv("HERDR_SOCKET_PATH") != ""

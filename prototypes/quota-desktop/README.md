@@ -854,7 +854,7 @@ CLI が報告した適用の成功を取り消すものではなく、成功も�
 
 `--activity-demo` opens a separate normal window titled `Activity preview · fictional data`
 (`タイムライン試作・架空データ` in Japanese).
-It uses fixed fictional session/action batches and never connects to the CLI,
+It uses fixed fictional session/action batches and never connects to the `kae` CLI,
 reads session sources, loads collection preferences, or changes the quota view.
 Choose a fictional example from its menu, expand a session's actions, and open
 recorded metadata. In **Parallel work**, the parent's collapsed **Subagents**
@@ -915,10 +915,16 @@ cloud fallback is included.
 requires --activity-demo and a normalized absolute path. The regular quota
 startup and its existing session observers are separate.
 
+To try GPT-6 Luna with an existing file-backed Codex ChatGPT login, add
+`--luna-codex /absolute/path/to/codex` to the interactive `--activity-demo`.
+Select **GPT-6 Luna** and request an **AI task label**. The app sends the
+fictional operation types and generated ordinals through Codex. The on-device
+model is the initial selection.
+
 ### 日本語
 
 --activity-demo は「タイムライン試作・架空データ」という別の通常ウィンドウを開きます。
-固定した架空のセッションと操作だけを表示し、CLI 接続、実際のセッション情報の参照、
+固定した架空のセッションと操作だけを表示し、`kae` への接続、実際のセッション情報の参照、
 利用枠の計測設定の読込は行いません。メニューから例を選び、セッションの操作と記録の詳細を
 開けます。「戻る」と Escape は元の操作へフォーカスを戻します。
 「並行作業」では、親セッションの下に折りたたんだ「サブエージェント」を表示します。
@@ -956,7 +962,11 @@ Apple SDK 26 以降で[署名付きアプリをビルド](#current-caller-record
 架空セッションの操作の説明だけで、セッションやアクターの識別子、時刻、実行結果、エージェントの報告は含めません。
 AI 作業名は記録された実行状態や結果を書き換えません。失敗時や利用できない場合は手動で
 再試行でき、同じ入力で生成に成功した作業名は再利用します。例やセッションを変えると、
-進行中の要求を取り消して古い結果を破棄します。自動生成やクラウドへの切替は行いません。
+進行中の要求を取り消して古い結果を破棄します。自動生成やクラウドへの自動切替は行いません。
+
+Codex に保存済みのファイル型の ChatGPT ログインで GPT-6 Luna を試すには、架空のタイムラインを
+`--activity-demo --luna-codex /absolute/path/to/codex` で起動します。初期選択は「端末内」です。
+「GPT-6 Luna」を選んで「AI 作業名」を押すと、架空の操作の種類と連番を Codex 経由で送信します。
 
 ### Build the optional Apple helper
 
@@ -972,8 +982,7 @@ KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo --summary-helper /tmp/kag
 
 Generation requires macOS 26 or newer, Apple Intelligence and an available
 on-device model. On an unsupported system, the action reports unavailability
-and the observed timeline stays usable. The preview sends no network request
-or cloud fallback.
+and the observed timeline stays usable. The Apple helper runs on-device.
 A helper process uses the system model service, so its own memory is not total
 model memory.
 

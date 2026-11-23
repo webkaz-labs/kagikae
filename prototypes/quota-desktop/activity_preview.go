@@ -9,11 +9,16 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
-func runActivityPreview(japanese bool, render string, dark bool, width, height int, helper string, tr func(string, string) string) int {
+func runActivityPreview(japanese bool, render string, dark bool, width, height int, helper, luna string, tr func(string, string) string) int {
 	preview := overview.NewActivityPreview(japanese)
 	defer preview.Close()
+	if luna != "" {
+		executor := topic.CodexExecutor{Binary: luna, English: !japanese}
+		preview.ConfigureFictionalLunaTopic(executor.SummarizeFictional)
+	}
 	if helper != "" || render == "" {
 		executor := activityTopicExecutor(helper, japanese)
 		if executor.HelperPath != "" {

@@ -37,11 +37,12 @@ func (e Executor) Summarize(ctx context.Context, input Input) Result {
 		request.Args = []string{"--english"}
 	}
 	out, err := run(ctx, request)
+	return decodeProcessResult(ctx, input, out, err)
+}
+
+func decodeProcessResult(ctx context.Context, input Input, out runner.ReadResult, err error) Result {
 	if ctx.Err() != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return failure(AvailabilityError, ReasonTimeout)
-		}
-		return failure(AvailabilityError, ReasonCancelled)
+		return cancelledResult(ctx.Err())
 	}
 	if err != nil {
 		if errors.Is(err, runner.ErrStdinUnavailable) {
@@ -60,4 +61,11 @@ func (e Executor) Summarize(ctx context.Context, input Input) Result {
 		return failure(AvailabilityError, ReasonInvalidOutput)
 	}
 	return result
+}
+
+func cancelledResult(err error) Result {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return failure(AvailabilityError, ReasonTimeout)
+	}
+	return failure(AvailabilityError, ReasonCancelled)
 }

@@ -765,8 +765,9 @@ has a signed-window check for an independently bound live Herdr parent. The same
 supplied descriptor can open the activity from the connected Sessions tab.
 Automatic source discovery, standalone live coverage and real child-log acceptance remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
-Validate the signed-in Codex launcher, structured result and child process
-cleanup with fictional input. The
+The fictional activity preview can launch Luna through a file-backed Codex
+ChatGPT login. Confirm successful generation and child process cleanup with
+the signed-in CLI. The
 [CLI preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
 observed global instructions and built-in tool definitions in otherwise
 isolated requests, as well as an inference retry after simulated authentication

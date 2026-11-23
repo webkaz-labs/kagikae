@@ -24,6 +24,8 @@ type StdinRequest struct {
 	Binary        string
 	Args          []string
 	Input         []byte
+	Dir           string
+	Env           []string
 	IsolateCaller bool
 }
 type StdinRun func(context.Context, StdinRequest) (ReadResult, error)
@@ -35,12 +37,18 @@ func StdinCommand(ctx context.Context, request StdinRequest) (ReadResult, error)
 	if !filepath.IsAbs(request.Binary) || filepath.Clean(request.Binary) != request.Binary || len(request.Input) > MaxStdinInput {
 		return invalid, ErrStdin
 	}
+	if request.Dir != "" && (!filepath.IsAbs(request.Dir) || filepath.Clean(request.Dir) != request.Dir) {
+		return invalid, ErrStdin
+	}
 	if _, ok := ctx.Deadline(); !ok {
 		return invalid, ErrStdin
 	}
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
+	cmd.Dir = request.Dir
 	if request.IsolateCaller {
 		cmd.Env, cmd.Dir = []string{}, "/"
+	} else if request.Env != nil {
+		cmd.Env = request.Env
 	} else {
 		cmd.Env = withoutQuotaHandoff(cmd.Environ())
 	}

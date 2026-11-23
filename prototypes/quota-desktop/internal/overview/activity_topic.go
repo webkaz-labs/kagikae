@@ -23,19 +23,14 @@ type pendingTopic struct {
 	result *topic.Result
 }
 
-type lunaTopicOperation struct {
-	ID   string
-	Kind string
-}
-
 func (a *ActivityPreview) ConfigureTopic(request func(context.Context, topic.Input) topic.Result) {
 	a.invalidateTopic()
 	a.topicRequest = request
 }
 
-// configureFictionalLunaTopic sets the comparison provider for a fictional
+// ConfigureFictionalLunaTopic sets the comparison provider for a fictional
 // activity preview and resets the selected model.
-func (a *ActivityPreview) configureFictionalLunaTopic(request func(context.Context, []lunaTopicOperation) topic.Result) {
+func (a *ActivityPreview) ConfigureFictionalLunaTopic(request func(context.Context, []topic.Operation) topic.Result) {
 	if a.current != nil || a.closed {
 		return
 	}
@@ -219,9 +214,9 @@ func (a *ActivityPreview) requestTopic() {
 	go func() {
 		var result topic.Result
 		if useLuna {
-			operations := make([]lunaTopicOperation, len(input.Events))
+			operations := make([]topic.Operation, len(input.Events))
 			for i, event := range input.Events {
-				operations[i] = lunaTopicOperation{ID: event.ID, Kind: event.Kind}
+				operations[i] = topic.Operation{ID: event.ID, Kind: event.Kind}
 			}
 			result = luna(ctx, operations)
 		} else {
@@ -263,6 +258,9 @@ func (a *ActivityPreview) topicStatus() string {
 	}
 	if a.topicResult.Reason == topic.ReasonSubjectUnknown {
 		return a.topicSubjectUnknown()
+	}
+	if a.topicUseLuna && a.topicResult.Reason == topic.ReasonTimeout {
+		return a.text("Luna didn’t respond in time", "Luna から時間内に応答がありませんでした")
 	}
 	if a.topicResult.Availability == topic.AvailabilityUnavailable {
 		if a.current != nil {

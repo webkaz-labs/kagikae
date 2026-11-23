@@ -24,7 +24,7 @@ type ActivityPreview struct {
 	claudeFixture    claudeFixtureActivity
 	returnToSession  func()
 	topicRequest     func(context.Context, topic.Input) topic.Result
-	lunaTopicRequest func(context.Context, []lunaTopicOperation) topic.Result
+	lunaTopicRequest func(context.Context, []topic.Operation) topic.Result
 	topicUseLuna     bool
 	selectedSession  activity.SessionRef
 	topicSession     activity.SessionRef

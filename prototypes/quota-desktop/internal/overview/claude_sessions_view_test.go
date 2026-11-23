@@ -119,7 +119,9 @@ func TestClaudeSnapshotKeepsSameUUIDAndLocationObservationsSeparate(t *testing.T
 	// same session UUID and working directory.
 	raw := fmt.Sprintf(`[
 		{"kind":"interactive","pid":420,"startedAt":1,"sessionId":%q,"cwd":"/code/side-project","status":"busy"},
-		{"kind":"interactive","pid":421,"startedAt":2,"sessionId":%q,"cwd":"/code/side-project","status":"waiting","waitingFor":"input needed"}
+		{"kind":"interactive","pid":421,"startedAt":2,"sessionId":%q,"cwd":"/code/side-project","status":"waiting","waitingFor":"input needed"},
+		{"kind":"interactive","pid":422,"startedAt":3,"cwd":"/code/alt/side-project","status":"idle"},
+		{"kind":"interactive","pid":423,"startedAt":4,"cwd":"/code/1 · side-project","status":"idle"}
 	]`, demoClaudeSessionID, demoClaudeSessionID)
 	report, err := claudemetadata.Project([]byte(raw), demoClaudeObservedAt(0))
 	if err != nil {
@@ -128,18 +130,33 @@ func TestClaudeSnapshotKeepsSameUUIDAndLocationObservationsSeparate(t *testing.T
 	pilot := NewClaudeSessionListPilot(false, report)
 	t.Cleanup(pilot.Close)
 	tt := ui.NewTester(pilot.View, 450, 520)
-	locations := 0
 	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleHeading && node.Name == "side-project" {
-			locations++
-		}
-		if node.Role == ui.RoleButton || (node.Role == ui.RoleDisclosure && node.Name != "Working directory · side-project") || strings.Contains(node.Name, demoClaudeSessionID) {
+		if node.Role == ui.RoleButton || strings.Contains(node.Name, demoClaudeSessionID) {
 			t.Fatalf("unverified observation exposed a binding or identifier: %+v", node)
 		}
 	}
-	if locations != 2 || !tt.HasText("Busy (process report)") ||
+	for _, title := range []string{"1 · side-project", "2 · side-project", "3 · side-project", "4 · side-project"} {
+		if _, ok := tt.AccessByRole(ui.RoleHeading, title); !ok {
+			t.Fatalf("missing distinct heading %q", title)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Working directory · "+title); !ok {
+			t.Fatalf("missing distinct disclosure for %q", title)
+		}
+	}
+	if !tt.HasText("Busy (process report)") ||
 		!tt.HasText("Waiting (process report)") || !tt.HasText("Input needed") {
 		t.Fatal("same UUID and CWD collapsed independent observations", tt.Texts())
+	}
+	if err := tt.Click("Working directory · 1 · side-project"); err != nil || !tt.HasText("/code/1 · side-project") || tt.HasText("/code/side-project") {
+		t.Fatalf("numbered location conflicted with a literal location: %v", err)
+	}
+	pilot.view.claudeSessionFilter = "alt"
+	tt.Frame()
+	if tt.HasText("1 · side-project") || tt.HasText("2 · side-project") || tt.HasText("3 · side-project") || !tt.HasText("4 · side-project") {
+		t.Fatal("filter changed the visible observation's number", tt.Texts())
+	}
+	if err := tt.Click("Working directory · 4 · side-project"); err != nil || !tt.HasText("/code/alt/side-project") {
+		t.Fatalf("distinct location disclosure selected the wrong row: %v", err)
 	}
 }
 

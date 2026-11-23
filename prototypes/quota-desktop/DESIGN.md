@@ -779,8 +779,10 @@ The standalone Claude list can display an explicitly supplied metadata
 snapshot with reported locations and statuses. Label its time as import time.
 Filter the imported rows by their reported working directory. The snapshot
 requires its own verified launch binding before offering saved activity.
-Use the short location in each row. Open its location disclosure to see the
-full reported path, and keep the disclosure attached to the row while filtering.
+Use the short location in each row. Number repeated location names in snapshot
+order, and keep those numbers when filtering. Use the same name and number on
+the location disclosure, which shows the full reported path and stays attached
+to the row while filtering.
 The connected Sessions tab can display the same bounded list via stdin.
 Give a supplied list the Claude tab as the default when no tool is selected.
 The snapshot and the separately bound Herdr parent use separate launch options.

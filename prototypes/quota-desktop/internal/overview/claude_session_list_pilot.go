@@ -1,6 +1,8 @@
 package overview
 
 import (
+	"path/filepath"
+
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudemetadata"
@@ -23,9 +25,24 @@ func suppliedClaudeSessionSnapshot(report claudemetadata.Report) claudeSessionOb
 		supplied: true, State: report.State, ObservedAt: report.ObservedAt, Truncated: report.Truncated,
 		Rows: make([]claudeSessionDisplayRow, 0, len(report.Rows)),
 	}
+	locationCounts, locationSeen := map[string]int{}, map[string]int{}
 	for _, row := range report.Rows {
+		locationCounts[filepath.Base(row.CWD)]++
+	}
+	for _, row := range report.Rows {
+		location := filepath.Base(row.CWD)
+		ordinal := 0
+		if row.CWD != "" && locationCounts[location] > 1 {
+			ordinal = locationSeen[location] + 1
+			// Reserve literal names that already start with a number.
+			for locationCounts[numberedClaudeLocation(location, ordinal)] != 0 {
+				ordinal++
+			}
+			locationSeen[location] = ordinal
+		}
 		snapshot.Rows = append(snapshot.Rows, claudeSessionDisplayRow{
 			Kind: row.Kind, Status: row.ProcessStatus, Lifecycle: row.JobState, WaitingFor: row.WaitingFor, CWD: row.CWD,
+			locationOrdinal: ordinal,
 		})
 	}
 	return snapshot

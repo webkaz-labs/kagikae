@@ -23,6 +23,7 @@ type claudeSessionObservation struct {
 type claudeSessionDisplayRow struct {
 	ID, JobID, Kind, Status, Lifecycle, WaitingFor, CWD string
 	locationOpen                                        bool
+	locationOrdinal                                     int
 	fixtureScope                                        claudeFixtureScope
 	fixtureProcess                                      claudeFixtureProcess
 	fixtureKey                                          string
@@ -222,11 +223,18 @@ func claudeKindLabel(kind string) string {
 	}
 }
 
+func numberedClaudeLocation(location string, ordinal int) string {
+	return strconv.Itoa(ordinal) + " · " + location
+}
+
 func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, headingLevel int) {
 	t := c.Theme()
 	location := a.text("sessionCWDUnknown")
 	if row.CWD != "" {
 		location = a.sessionLocation(&row.CWD)
+	}
+	if row.locationOrdinal > 0 {
+		location = numberedClaudeLocation(location, row.locationOrdinal)
 	}
 	ui.Column(c).FillWidth().Children(func() {
 		ui.Divider(c)

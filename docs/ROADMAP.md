@@ -145,6 +145,10 @@ collection stopped, including hiding and reopening the native flyout during
 the synthetic switch flow. The [isolated Codex client check](ACCEPTANCE.md#global-isolated-switch-read-by-a-new-codex-client-2026-11-22)
 covers local credential selection in the mise-resolved environment with fabricated
 accounts. Physical keyboard, live authentication and managed restart remain separate.
+The operator owns the real-account switch after local installation.
+
+> 実アカウント切り替えは、ローカルインストール後、こちらで行う。その他を完了させて。
+
 The [shared restart review trial](ACCEPTANCE.md#shared-codex-restart-review-with-synthetic-credentials-2026-11-22)
 covers the explicit second preview and shared Apply through the CLI in a headless
 fixture.

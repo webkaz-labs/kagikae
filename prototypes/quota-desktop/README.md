@@ -465,8 +465,11 @@ Codex row. That explicit action gets the plan and opens its review in the same
 panel; the separate Apply executes only a matching successful plan. Back before
 Apply cancels the review and restores the list position and source control.
 During execution, Back returns to the list. The overview keeps the original
-target, scope, restart policy and reported outcome together, including after
-hiding and reopening. Watch refresh and a current CLI both confirm the
+target, environment, restart policy and reported outcome together, including
+after hiding and reopening. When the CLI reports a failed, pending or unverified
+restart, **Check restart** appears beside the credential result. Open the result
+for the client's specific status.
+Watch refresh and a current CLI both confirm the
 recorded global environment. With collection stopped, **Read CLI state** uses
 local and cached data. If that listing succeeds without the global selection
 field, it shows the recorded shared account and leaves the global mode unknown.
@@ -823,7 +826,9 @@ CLI の有効な一覧を取得した後、Claude または Codex の対象行�
 同じパネルに既定の共有環境の計画を表示します。「独立環境」を選んだら「切替の計画を確認」を押します。
 実行には、対象・環境・再起動方針が一致する計画が必要です。実行前に一覧へ戻ると確認を取り消し、
 元の位置と操作へフォーカスを戻します。実行中も一覧へ戻れます。パネルを隠して開き直した後も、
-一覧で元の対象・範囲・再起動方針・報告された結果をまとめて確認できます。
+一覧で元の対象・環境・再起動方針・報告された結果をまとめて確認できます。
+再起動の失敗・未完了・未確認などを CLI が報告した場合は、認証情報の適用結果の横に「再起動を確認」と表示します。
+結果を開くと、クライアントごとの状態を確認できます。
 グローバルの環境は利用枠の収集結果や対応 CLI で確認できます。収集を停止している場合は、
 「CLI の状態を取得」が端末内のデータで更新します。取得に成功してグローバルの選択情報が
 含まれない場合は、共有先の記録を表示し、グローバルのモードは不明です。

@@ -757,13 +757,20 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 				Residents: []switchResident{{Kind: tc.kind, Observed: tc.observed, Outcome: tc.outcome}},
 			}
 			view := ui.NewTester(a.View, 360, 500)
-			applied := a.text("quickSwitchApplied")
-			summary := "codex / side / " + a.switchScope(target) + " · " + a.quickSwitchPolicy(target) + " / " + applied
+			summary := "codex / side / " + a.switchScope(target) + " · " + a.quickSwitchPolicy(target) + " / " + a.text("quickSwitchApplied")
 			if tc.notice != "" {
 				summary += " · " + tc.notice
 			}
-			if _, ok := view.AccessByRole(ui.RoleStatus, summary); !ok || !view.HasText(applied) || tc.notice != "" && !view.HasText(" · "+tc.notice) {
-				t.Fatalf("overview did not retain both outcomes: %v", view.Texts())
+			status, ok := view.AccessByRole(ui.RoleStatus, summary)
+			if !ok || status.Offscreen {
+				t.Fatalf("overview did not expose both outcomes: %+v", status)
+			}
+			result, ok := view.AccessByRole(ui.RoleButton, a.text("quickSwitchViewResult"))
+			if !ok || !strings.Contains(result.Description, summary) {
+				t.Fatalf("result action did not expose the full summary: %+v", result)
+			}
+			if tc.japanese && status.Bounds.H > 20 {
+				t.Fatalf("Japanese restart status wrapped in the narrow panel: %+v", status.Bounds)
 			}
 		})
 	}

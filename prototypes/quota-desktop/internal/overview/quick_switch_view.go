@@ -196,8 +196,17 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 	}
 	t := c.Theme()
 	label := target.Tool + " / " + target.Account
-	context := a.switchScope(target) + " · " + a.quickSwitchPolicy(target)
+	policy := a.quickSwitchPolicy(target)
+	context := a.switchScope(target) + " · " + policy
 	outcome := a.text(status)
+	visibleOutcome := outcome
+	if status == "quickSwitchApplied" {
+		visibleOutcome = a.text("quickSwitchAppliedShort")
+	}
+	mode := a.text("switchModeShared")
+	if target.Mode == switchIsolated {
+		mode = a.text("switchModeIsolated")
+	}
 	color := t.TextMuted
 	if status == "quickSwitchUnconfirmed" {
 		color = t.Warning
@@ -205,16 +214,16 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 			color = t.Text
 		}
 	}
-	spans := []ui.Span{{Text: outcome, Color: color}}
+	spans := []ui.Span{{Text: visibleOutcome, Color: color}}
 	if restartNotice != "" {
 		attention := t.Warning
 		if c.Preferences().HighContrast {
 			attention = t.Text
 		}
-		spans = append(spans, ui.Span{Text: " · " + restartNotice, Color: attention})
+		spans = append(spans, ui.Span{Text: " · " + a.text("quickSwitchRestartAttentionShort"), Color: attention})
 		outcome += " · " + restartNotice
 	}
-	spans = append(spans, ui.Span{Text: " · " + context, Color: t.TextMuted})
+	spans = append(spans, ui.Span{Text: " · " + mode + " · " + policy, Color: t.TextMuted})
 	ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Children(func() {
 		ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(1), t.Space(1.5)).Gap(t.Space(.5)).
 			Radius(t.Radius).Background(t.Surface).Children(func() {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -34,6 +35,12 @@ func TestAppSettingsCopiesClaudeStatuslineForTheConnectedCLI(t *testing.T) {
 	view.SetClipboard("existing")
 	setup := a.text("claudeStatuslineSettings")
 	copyLabel := a.text("claudeStatuslineCopy")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		if view.HasText(setup) {
+			t.Fatal("POSIX setup appeared on an unsupported platform")
+		}
+		return
+	}
 	if _, ok := view.AccessByRole(ui.RoleDisclosure, setup); !ok || view.HasText(copyLabel) {
 		t.Fatal("expected collapsed Claude setup in App Settings", view.Texts())
 	}

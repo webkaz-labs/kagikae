@@ -26,7 +26,7 @@ var messages = map[string][2]string{
 	"collectionSettings":      {"Automatic collection", "自動計測"},
 
 	"claudeStatuslineSettings":   {"Claude quota via statusline", "Claude の利用枠連携"},
-	"claudeStatuslineHint":       {"Add the statusLine field to Claude Code's settings.json. To keep an existing statusline, combine the commands.", "Claude Code の settings.json に statusLine を追加してください。既存のステータスラインを使い続けるには、現在のコマンドに組み込んでください。"},
+	"claudeStatuslineHint":       {"Merge the statusLine entry into Claude Code's settings.json. If you already use a statusline, combine the commands.", "Claude Code の既存の settings.json には statusLine 項目だけを追加してください。設定済みの場合は、現在のコマンドに組み込んでください。"},
 	"claudeStatuslineCopy":       {"Copy statusline settings", "ステータスライン設定をコピー"},
 	"claudeStatuslineCopied":     {"Settings copied", "設定をコピーしました"},
 	"claudeStatuslineCopyFailed": {"Could not copy settings", "設定をコピーできませんでした"},

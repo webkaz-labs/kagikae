@@ -3,6 +3,7 @@ package overview
 import (
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -47,7 +48,7 @@ func (a *App) appSettingsControls(c *ui.Context) {
 	if a.Collector != nil {
 		a.collectionSettingsControls(c, busy)
 	}
-	if a.Reader != nil {
+	if a.Reader != nil && (runtime.GOOS == "darwin" || runtime.GOOS == "linux") {
 		a.claudeStatuslineSettings(c.Key("settings-claude-statusline"))
 	}
 	if a.ShortcutStatus != "" {

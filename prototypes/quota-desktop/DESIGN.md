@@ -145,9 +145,10 @@ Acceptance checks:
 - The watch and saved overview request the [shared Claude reading](../../docs/CLI.md#claude-statusline-input)
   separately from account rows. The account-unverified card can display the
   reset of an observed limit, without becoming a selectable account or an input
-  to forecasts. App Settings offers a collapsed setup control for a connected
-  CLI. Its copy action writes a `statusLine` snippet for that executable to the
-  clipboard. Claude Code settings and launch state are outside that action.
+  to forecasts. On macOS and Linux, App Settings offers a collapsed setup control
+  for a connected CLI. The copy action writes a `statusLine` snippet to the
+  clipboard. The snippet uses the connected executable. Claude Code settings
+  and launch state are outside that action.
 - A chevron and the account disclosure's accessibility state indicate whether its
   details are open. Its accessible name starts with the tool and account, followed
   by the recorded selection label when present and the usage summary. Its help

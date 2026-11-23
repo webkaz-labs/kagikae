@@ -202,8 +202,8 @@ With a compatible CLI, the latest Claude reading from a shared store appears
 as an account-unverified card. The card stays separate from account rows,
 including in the limit outlook and when the app reads the saved overview
 with collection stopped. Its reset time remains visible when available.
-In App Settings, open **Claude quota via statusline** to copy a `statusLine`
-snippet for the connected CLI. Merge it into Claude Code's `settings.json`
+On macOS and Linux, open **Claude quota via statusline** in App Settings to copy
+a `statusLine` snippet for the connected CLI. Merge it into Claude Code's `settings.json`
 for the intended config directory. If you already use a statusline, combine
 the commands. See [Claude statusline input](../../docs/CLI.md#claude-statusline-input).
 
@@ -615,7 +615,7 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 対応する CLI では、Claude の共有ストアの最新記録を「アカウント未確認」のカードで表示します。
 上限の見通しや計測停止中に参照する保存済み一覧でも、アカウント別の枠とは別に表示します。
 リセット時刻が分かる場合はカードに表示します。
-アプリ設定の「Claude の利用枠連携」から、接続中の CLI を使う `statusLine` 設定をコピーできます。
+macOS と Linux では、アプリ設定の「Claude の利用枠連携」から、接続中の CLI を使う `statusLine` 設定をコピーできます。
 対象の設定ディレクトリの `settings.json` に追加してください。既存のステータスラインを使い続けるには、現在のコマンドに組み込んでください。
 [Claude ステータスラインの入力仕様](../../docs/CLI.md#claude-statusline-input)を参照してください。
 

@@ -348,8 +348,15 @@ the lock before the network request. Require
 the captured and candidate ID and access claims from the owned inputs to agree
 on user and workspace. Compare those claims locally without verifying JWT
 signatures. Check the candidate expiry after the read, then construct the
-existing GET from that bearer and workspace header. A baseline, cache-only or
-stdin projection cannot open that credential store. The trial performs no
+existing GET from that bearer and workspace header. Baseline and cache-only
+projections leave that credential store unopened. For an
+[approved stdin refresh](ROADMAP.md#approval--codex-refresh-verification-and-one-standalone-claude-parent-2026-11-23),
+the selected account's retained live-file response must still have an eligible
+numeric forecast. Resolve the same file under the existing shared state lock
+without creating the lock. Compare the actual request scope in memory and
+reuse the original response and snapshot times only after an exact match.
+The refresh makes no provider request and writes no credential, state, cache
+or history. The trial performs no
 credential, selection or config write, login, token refresh or keychain
 fallback. Keep credentials and identities out of persistence, logs and reports.
 

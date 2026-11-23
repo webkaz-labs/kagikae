@@ -349,8 +349,9 @@ An unsupported local stream leaves the saved overview reads available.
 
 An explicit `--quota-codex-live-file` launch with `--kae-binary` passes the
 CLI trial flag to the owned overview watch. Use the same baseline, complete
-snapshot and stdin protocol. Replayed usage keeps its original timestamp and
-an empty forecast array when supplied by the CLI. A usage error before the
+snapshot and stdin protocol. The CLI can retain a numeric file-login forecast
+on manual or foreground refresh after revalidating the same verified login.
+The estimate keeps its original timestamps. A usage error before the
 first output leaves collection unavailable and the saved overview available.
 The default watch compatibility retry applies to default launches.
 App Settings also offers the same trial above Start or Resume in the automatic

@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -423,5 +424,44 @@ func TestRecordedCredentialDeadlineLocalInstant(t *testing.T) {
 		if a.reloginDeadlineLabel(row) != "" || a.credentialCheckedLabel(row) != "" {
 			t.Fatal("invented deadline")
 		}
+	}
+}
+
+func TestQuotaLiveFileRefreshRetainsOriginalForecastTime(t *testing.T) {
+	scheduled, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scheduled.Phase = "complete"
+	row := &scheduled.Accounts[0]
+	row.Tool = "codex"
+	row.LiveFileStatus = quotaLiveFileSampled
+	scheduled.ObservedAt = row.Usage.Observation.At.Add(time.Second)
+	a := testApp()
+	a.live = true
+	a.collectionState = "collecting"
+	a.applyQuota(scheduled)
+	if got := a.remainingForecast(a.Accounts[0], row.Usage.Windows[0], scheduled.ObservedAt); got != time.Hour-time.Second {
+		t.Fatalf("initial forecast = %s", got)
+	}
+
+	row.LiveFileStatus = ""
+	row.SampledSnapshotAt = scheduled.ObservedAt
+	originalResponseAt := row.Usage.Observation.At
+	refreshAt := originalResponseAt.Add(time.Minute)
+	scheduled.ObservedAt = refreshAt
+	raw, err := json.Marshal(scheduled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refreshed, err := decodeQuota(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.applyQuota(refreshed)
+	got := a.Accounts[0]
+	if !got.QuotaObservedAt.Equal(originalResponseAt.Add(time.Second)) || !got.Usage.Observation.At.Equal(originalResponseAt) ||
+		a.remainingForecast(got, got.Usage.Windows[0], refreshAt) != 59*time.Minute {
+		t.Fatalf("refresh lost or redated the original forecast: %+v", got)
 	}
 }

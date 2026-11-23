@@ -1947,7 +1947,8 @@ token and captured login must agree on the user and workspace. The normal
 cadence and backoff apply to the same usage endpoint. The trial does not combine
 with `--local-only`. A cache replay or stdin refresh may show historical usage
 with its original timestamp. A forecast using the live file requires a scheduled
-response and starts a new series after restarting the watch. The source and
+response and starts a new series after restarting the watch. A stdin refresh can
+retain an eligible numeric forecast by revalidating the live file. The source and
 request boundary are described in [Quota collection](SECURITY.md#quota-collection).
 When a scheduled tick cannot use a saved Codex login, the human report can
 identify an account outside the isolated selection or a file trial that could
@@ -2019,6 +2020,10 @@ the same capture generation and request scope, an unexpired window and compatibl
 reset evidence. A refresh adds no provider request or history sample and leaves
 the cache and history files untouched. Rows without a retained sample show the
 local/cache state. Provider request outcomes are reported by scheduled ticks.
+For the Codex file trial, revalidate only when the selected isolated account has
+an eligible numeric forecast from a retained live-file response. Use the existing
+state lock and retain the same response and snapshot times only on a matching
+request scope. The refresh omits the scheduled success marker.
 Observed account or request-scope changes, including a missing credential or
 header, invalidate the corresponding in-memory forecast evidence and history seed.
 

@@ -37,8 +37,8 @@ const (
 	quotaSourceTooLarge         quotaSourceError = "source_too_large"
 )
 
-// quotaFileSource authorizes a read of one adapter-resolved file. Prepare and
-// read it immediately before an eligible probe, with the caller's tick selection.
+// quotaFileSource authorizes a read of one adapter-resolved file against the
+// caller's recorded selection. Resolve and read it under the shared state lock.
 type quotaFileSource struct {
 	stateFile, fragment, configFile quotaSourceFile
 	credentialPath                  string
@@ -46,7 +46,7 @@ type quotaFileSource struct {
 
 // readQuotaLiveCodexFile validates the capture's label and secret reference
 // against the canonical metadata before touching the authorized live source.
-func (app *App) readQuotaLiveCodexFile(ctx context.Context, tick *state.State, captured account.Account) ([]byte, bool) {
+func (app *App) readQuotaLiveCodexFile(ctx context.Context, tick *state.State, captured account.Account, createLock bool) ([]byte, bool) {
 	key := toolAccount{captured.Tool, captured.Name}
 	if key.tool != constants.ToolCodex || !config.ValidFileName(key.account) || captured.CapturedAt.IsZero() {
 		return nil, false
@@ -56,7 +56,7 @@ func (app *App) readQuotaLiveCodexFile(ctx context.Context, tick *state.State, c
 		return nil, false
 	}
 	var stateLock quotaSourceFile
-	file, err := stateLock.open(ctx, lock.Path(app.Paths.LocksDir(), lockNameState), true, nil, true)
+	file, err := stateLock.open(ctx, lock.Path(app.Paths.LocksDir(), lockNameState), true, nil, createLock)
 	if err != nil {
 		return nil, false
 	}

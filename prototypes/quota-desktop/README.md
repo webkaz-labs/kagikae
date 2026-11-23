@@ -227,7 +227,8 @@ isolated file login after the saved access token expires, when the user and
 workspace match. The CLI applies the existing usage endpoint and cadence.
 The account detail labels a new reading fetched with the current Codex login.
 `--quota-local-only` and `--quota-codex-live-file` are mutually exclusive.
-Stdin refresh can replay usage with its original timestamp and empty forecasts.
+Manual and foreground refreshes can keep an eligible estimate at its original
+response time after verifying the same selected file login locally.
 If the CLI rejects the trial option, collection is unavailable and the
 cached-only overview remains available. See [quota collection](../../docs/SECURITY.md#quota-collection).
 
@@ -647,8 +648,8 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 保存済みアクセストークンが期限切れで、選択中の管理対象の独立ファイル型認証と
 ユーザー・ワークスペースが一致したとき、定期取得で現在の認証を使えます。取得先と間隔は
 既存の CLI に従います。現在の認証で新しく取得したときは、アカウントの詳細に表示します。
-`--quota-local-only` とは併用できません。標準入力から再取得すると、
-元の時刻の記録を予測なしで表示する場合があります。CLI が試行オプションを拒否した場合は
+`--quota-local-only` とは併用できません。手動更新や前面復帰では、選択中のファイル認証が一致し、
+予測が引き続き有効なら、元の応答時刻で表示します。CLI が試行オプションを拒否した場合は
 取得不能と表示し、保存済みの一覧は参照できます。[利用枠の取得範囲](../../docs/SECURITY.md#quota-collection)
 
 計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くときや

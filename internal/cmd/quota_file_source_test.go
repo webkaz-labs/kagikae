@@ -326,7 +326,7 @@ func TestQuotaFileSourceReadCoordinatesWithStateLock(t *testing.T) {
 		t.Fatalf("load fixture capture: found=%t err=%v", found, err)
 	}
 	lockPath := lock.Path(app.Paths.LocksDir(), lockNameState)
-	if data, ok := app.readQuotaLiveCodexFile(t.Context(), f.tick, captured); ok || len(data) != 0 {
+	if data, ok := app.readQuotaLiveCodexFile(t.Context(), f.tick, captured, true); ok || len(data) != 0 {
 		t.Error("live read proceeded without an existing state lock")
 	}
 	if _, err := os.Lstat(lockPath); !errors.Is(err, os.ErrNotExist) {
@@ -337,7 +337,13 @@ func TestQuotaFileSourceReadCoordinatesWithStateLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer watch.Release()
-	if data, ok := app.readQuotaLiveCodexFile(t.Context(), f.tick, captured); !ok || string(data) != quotaSourceAuthFixture {
+	if data, ok := app.readQuotaLiveCodexFile(t.Context(), f.tick, captured, false); ok || len(data) != 0 {
+		t.Error("refresh read proceeded without an existing state lock")
+	}
+	if _, err := os.Lstat(lockPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("refresh created a state lock")
+	}
+	if data, ok := app.readQuotaLiveCodexFile(t.Context(), f.tick, captured, true); !ok || string(data) != quotaSourceAuthFixture {
 		t.Error("live read could not open a state lock after a runtime reset")
 	}
 	if info, err := os.Lstat(lockPath); err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 || info.Size() != 0 {
@@ -349,12 +355,12 @@ func TestQuotaFileSourceReadCoordinatesWithStateLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer held.Release()
-	if data, ok := app.readQuotaLiveCodexFile(t.Context(), f.tick, captured); ok || len(data) != 0 {
+	if data, ok := app.readQuotaLiveCodexFile(t.Context(), f.tick, captured, true); ok || len(data) != 0 {
 		t.Error("live read proceeded while the state writer held the lock")
 	}
 	held.Release()
 	writeFile(t, lockPath, "lock-file-canary")
-	data, ok := app.readQuotaLiveCodexFile(t.Context(), f.tick, captured)
+	data, ok := app.readQuotaLiveCodexFile(t.Context(), f.tick, captured, false)
 	if !ok || string(data) != quotaSourceAuthFixture {
 		t.Fatal("eligible live read could not use the idle existing state lock")
 	}
@@ -368,7 +374,7 @@ func TestQuotaFileSourceReadCoordinatesWithStateLock(t *testing.T) {
 	if err := os.Symlink(renamed, lockPath); err != nil {
 		t.Fatal(err)
 	}
-	if data, ok := app.readQuotaLiveCodexFile(t.Context(), f.tick, captured); ok || len(data) != 0 {
+	if data, ok := app.readQuotaLiveCodexFile(t.Context(), f.tick, captured, true); ok || len(data) != 0 {
 		t.Error("live read followed a redirected state lock")
 	}
 }

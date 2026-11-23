@@ -20,7 +20,78 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
+
+func TestRetainedLiveForecastOnlyRevalidatesCurrentEvidence(t *testing.T) {
+	at := time.Date(2026, 11, 23, 1, 0, 0, 0, time.UTC)
+	key := toolAccount{constants.ToolCodex, "main"}
+	short := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 35, ResetsAt: at.Add(2 * time.Hour)}
+	long := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 45, ResetsAt: at.Add(24 * time.Hour)}
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://chatgpt.com/backend-api/wham/usage", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer fixture")
+	request.Header.Set("ChatGPT-Account-Id", "fixture")
+	scope := quotaProbeScope(request, key.tool)
+	forecast := func(w usagelimit.Window, seconds int64) usagelimit.Forecast {
+		return usagelimit.Forecast{ID: w.ID, Minutes: w.Minutes, State: constants.ForecastNumeric, SecondsToLimit: &seconds, ResetsAt: w.ResetsAt}
+	}
+	for _, tc := range []struct {
+		name              string
+		now, revalidated  time.Time
+		windows           []usagelimit.Window
+		forecasts         []usagelimit.Forecast
+		entry             usageEntry
+		wantReads         int
+		wantFirstState    string
+		wantForecastCount int
+	}{
+		{
+			name: "clock earlier than previous verification", now: at.Add(time.Minute), revalidated: at.Add(2 * time.Minute),
+			windows: []usagelimit.Window{short}, forecasts: []usagelimit.Forecast{forecast(short, 3600)},
+		},
+		{
+			name: "rounded estimate lands at reset", now: at,
+			windows: []usagelimit.Window{short}, forecasts: []usagelimit.Forecast{forecast(short, 7200)},
+		},
+		{
+			name: "new cache receipt omits the only forecast window", now: at.Add(2 * time.Minute),
+			windows: []usagelimit.Window{short, long}, forecasts: []usagelimit.Forecast{forecast(long, 3600)},
+			entry: usageEntry{Origin: constants.UsageOriginRemote, ObservedAt: at.Add(time.Minute), Windows: []usagelimit.Window{short}},
+		},
+		{
+			name: "one estimated crossing has passed", now: at.Add(2 * time.Minute),
+			windows: []usagelimit.Window{short, long}, forecasts: []usagelimit.Forecast{forecast(short, 120), forecast(long, 3600)},
+			wantReads: 1, wantFirstState: constants.ForecastStale, wantForecastCount: 2,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prior := quotaSampledRow{
+				live: true, scope: scope, snapshotAt: at, responseAt: at, revalidatedAt: tc.revalidated,
+				usage: usageJSON{Windows: tc.windows}, forecasts: tc.forecasts,
+			}
+			reads := 0
+			probe := quotaProbe{readLive: func(createLock bool) (*http.Request, func([]byte) bool, time.Time, bool) {
+				if createLock {
+					t.Fatal("refresh attempted to create the lock")
+				}
+				reads++
+				return request, func([]byte) bool { return true }, tc.now, true
+			}}
+			collector := quotaCollector{}
+			row := quotaAccount{}
+			kept := collector.projectRetainedLiveQuota(key, probe, &prior, &row, usageView{}, tc.entry, tc.now)
+			if kept != (tc.wantReads != 0) || reads != tc.wantReads || len(row.Forecasts) != tc.wantForecastCount {
+				t.Fatalf("retained=%t reads=%d forecasts=%+v", kept, reads, row.Forecasts)
+			}
+			if kept && (row.Forecasts[0].State != tc.wantFirstState || row.Forecasts[0].SecondsToLimit != nil) {
+				t.Fatalf("passed forecast still presents a numeric estimate: %+v", row.Forecasts[0])
+			}
+		})
+	}
+}
 
 func quotaLiveLogin(user, bearerUser, workspace string, expiry time.Time) (data []byte, token string) {
 	claims := func(name string) string {
@@ -178,10 +249,14 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	live, liveToken := quotaLiveLogin(owner, owner, workspace, start.Add(time.Hour))
 	firstLiveToken := liveToken
 	reads, requests := 0, 0
+	var refreshing bool
 	var resolveDelay time.Duration
-	collector.readLiveQuota = func(_ context.Context, _ *state.State, acc account.Account) ([]byte, bool) {
+	collector.readLiveQuota = func(_ context.Context, _ *state.State, acc account.Account, createLock bool) ([]byte, bool) {
 		if acc.Tool != tool || acc.Name != "main" {
 			t.Fatal("resolver asked about an unrelated account")
+		}
+		if createLock == refreshing {
+			t.Fatal("live credential read used the wrong state lock policy")
 		}
 		reads++
 		clock = clock.Add(resolveDelay)
@@ -283,10 +358,58 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	cacheBefore := readFile(t, app.Paths.UsageCacheFile())
+	historyBefore := readFile(t, app.quotaHistoryFile())
+	matchingLive := live
+	rotatedLive, _ := quotaLiveLogin(owner, owner, workspace, start.Add(2*time.Hour))
+	refreshing = true
+	refreshReports := []quotaSnapshot{}
+	for i, step := range []struct {
+		name    string
+		login   []byte
+		read    bool
+		retains bool
+	}{
+		{"first matching refresh", matchingLive, true, true},
+		{"repeated matching refresh", matchingLive, true, true},
+		{"bearer changed", rotatedLive, true, false},
+		{"previous bearer cannot revive receipt", matchingLive, false, false},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			clock = start.Add(time.Duration(23+i) * time.Minute)
+			live = step.login
+			wantReads := reads
+			if step.read {
+				wantReads++
+			}
+			report, err := app.projectQuotaSnapshot(t.Context(), nil, collector)
+			if err != nil || reads != wantReads || requests != 3 || len(report.Accounts) != 2 {
+				t.Fatalf("refresh reads=%d want %d, requests=%d err=%v", reads, wantReads, requests, err)
+			}
+			if !report.ObservedAt.Equal(clock) || readFile(t, app.Paths.UsageCacheFile()) != cacheBefore ||
+				readFile(t, app.quotaHistoryFile()) != historyBefore {
+				t.Fatal("read-only refresh changed quota data or did not advance the report time")
+			}
+			row := report.Accounts[0]
+			if !step.retains {
+				if row.SampledSnapshotAt != "" || len(row.Forecasts) != 0 || row.State != constants.QuotaCacheReplay {
+					t.Fatalf("refresh reused a mismatched receipt: %+v", row)
+				}
+			} else if row.State != constants.QuotaSampled || row.SampledSnapshotAt != third.ObservedAt.Format(time.RFC3339Nano) ||
+				row.Usage == nil || row.Usage.Observation == nil || *row.Usage.Observation != *third.Accounts[0].Usage.Observation ||
+				len(row.Forecasts) != 1 || row.Forecasts[0].State != constants.ForecastNumeric ||
+				row.Forecasts[0].SecondsToLimit == nil || *row.Forecasts[0].SecondsToLimit != 9240 {
+				t.Fatalf("refresh lost or redated its forecast: %+v", row)
+			}
+			refreshReports = append(refreshReports, report)
+		})
+	}
+	refreshing = false
+
 	clock = start.Add(32 * time.Minute)
 	live, _ = quotaLiveLogin(owner, "fixture-wrong-bearer", workspace, start.Add(2*time.Hour))
 	mismatched, none, err := collector.tick(t.Context())
-	if err != nil || reads != 4 || requests != 3 || len(none) != 0 {
+	if err != nil || reads != 7 || requests != 3 || len(none) != 0 {
 		t.Fatalf("mismatched bearer regressed to request: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
 	check(mismatched, constants.QuotaUnavailable, "")
@@ -298,7 +421,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	live, liveToken = quotaLiveLogin(owner, owner, workspace, start.Add(3*time.Hour))
 	status = http.StatusOK
 	afterRestart, _, err := reopened.tick(t.Context())
-	if err != nil || reads != 5 || requests != 4 {
+	if err != nil || reads != 8 || requests != 4 {
 		t.Fatalf("expected fresh response across restart, reads=%d requests=%d err=%v", reads, requests, err)
 	}
 	check(afterRestart, constants.QuotaSampled, "")
@@ -310,14 +433,14 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	status = http.StatusUnauthorized
 	live, liveToken = quotaLiveLogin(owner, owner, workspace, start.Add(4*time.Hour))
 	rejected, none, err := reopened.tick(t.Context())
-	if err != nil || reads != 6 || requests != 5 || len(none) != 0 {
+	if err != nil || reads != 9 || requests != 5 || len(none) != 0 {
 		t.Fatalf("rotation and auth rejection were not independent: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
 	check(rejected, constants.QuotaCredentialChanged, constants.QuotaRequestAuthRejected)
 	checkReasons(rejected, true, false, false)
 	clock = start.Add(45 * time.Minute)
 	cooldown, none, err := reopened.tick(t.Context())
-	if err != nil || reads != 6 || requests != 5 || len(none) != 0 {
+	if err != nil || reads != 9 || requests != 5 || len(none) != 0 {
 		t.Fatalf("cooldown touched live credentials or added evidence: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
 	check(cooldown, constants.QuotaCooldown, "")
@@ -327,7 +450,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	live, liveToken = quotaLiveLogin(owner, owner, workspace, clock.Add(time.Minute))
 	resolveDelay = 2 * time.Minute
 	expired, none, err := reopened.tick(t.Context())
-	if err != nil || reads != 7 || requests != 5 || len(none) != 0 {
+	if err != nil || reads != 10 || requests != 5 || len(none) != 0 {
 		t.Fatalf("bearer expired during resolution reached the provider: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
 	check(expired, constants.QuotaUnavailable, "")
@@ -337,7 +460,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	live, liveToken = quotaLiveLogin(owner, owner, workspace, start.Add(5*time.Hour))
 	resolveDelay, status = 0, http.StatusOK
 	rotated, newSamples, err := reopened.tick(t.Context())
-	if err != nil || reads != 8 || requests != 6 || len(newSamples) != 1 {
+	if err != nil || reads != 11 || requests != 6 || len(newSamples) != 1 {
 		t.Fatalf("rotated live bearer failed after eligible acquisition: reads=%d requests=%d samples=%d err=%v", reads, requests, len(newSamples), err)
 	}
 	check(rotated, constants.QuotaSampled, "")
@@ -390,7 +513,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 			}
 		}
 	}
-	for _, datum := range []any{first, projected, replay, second, third, rejected, mismatched, cooldown, expired, rotated} {
+	for _, datum := range []any{first, projected, replay, second, third, refreshReports, rejected, mismatched, cooldown, expired, rotated} {
 		raw, err := json.Marshal(datum)
 		if err != nil {
 			t.Fatal(err)

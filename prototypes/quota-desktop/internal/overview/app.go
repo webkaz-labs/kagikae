@@ -67,6 +67,7 @@ type App struct {
 	quickSwitchReviewStale           bool
 	quickSwitchReadStatus            string
 	quickSwitchObservedSelection     switchTarget
+	quickSwitchReadAfter             time.Time
 	managementPlanDetails            bool
 	quickSwitchScroll                ui.ScrollState
 	accountPartial                   bool

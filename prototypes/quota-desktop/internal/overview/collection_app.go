@@ -101,10 +101,14 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
-	if a.watchRefreshPending && !snapshot.ObservedAt.IsZero() && !snapshot.ObservedAt.Before(a.switchUsageAfter) {
-		a.completeQuickSwitchRead(rows, false, nil)
+	waitingForSelection := a.watchRefreshPending && a.quickSwitchReadStatus == "quickSwitchReading"
+	freshSelection := !snapshot.ObservedAt.IsZero() && !snapshot.ObservedAt.Before(a.quickSwitchReadAfter) && !snapshot.ObservedAt.Before(a.switchUsageAfter)
+	if !waitingForSelection || freshSelection {
+		if waitingForSelection {
+			a.completeQuickSwitchRead(rows, false, nil)
+		}
+		a.cancelOverviewRead()
 	}
-	a.cancelOverviewRead()
 	a.replaceOverview(rows)
 	if snapshot.SharedClaudeUsage != nil {
 		reading := *snapshot.SharedClaudeUsage

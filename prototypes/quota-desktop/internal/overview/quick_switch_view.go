@@ -164,9 +164,15 @@ func (a *App) quickSwitchReadState(c *ui.Context) {
 		}
 	}
 	actionButton(c.Key("quick-switch-read"), "refresh", a.text(label), true).Disabled(a.loading || a.mutationRunning() || a.collectionBusy).OnClick(func() {
+		started := a.Now().Round(0)
 		a.refreshOverview(true, true)
-		if a.quickSwitchTarget == nil && a.switchResult != nil && a.loading {
-			a.quickSwitchReadStatus = "quickSwitchReading"
+		if a.quickSwitchTarget == nil && a.switchResult != nil {
+			if a.loading {
+				a.quickSwitchReadAfter = started
+				a.quickSwitchReadStatus = "quickSwitchReading"
+			} else if a.failed {
+				a.quickSwitchReadStatus = "quickSwitchReadFailure"
+			}
 		}
 	})
 	if a.quickSwitchReadStatus != "" {

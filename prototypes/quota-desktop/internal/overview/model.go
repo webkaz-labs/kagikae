@@ -72,6 +72,29 @@ func visible(accounts []Account, tool string) []Account {
 	return out
 }
 
+func recordedGlobalSelection(rows []Account, tool string) (mode, shared, isolated string) {
+	mode = "unknown"
+	found, count := false, 0
+	for _, row := range rows {
+		if row.Tool != tool {
+			continue
+		}
+		if !found {
+			mode, isolated, found = row.GlobalMode, row.IsolatedAccount, true
+		} else if mode != row.GlobalMode || isolated != row.IsolatedAccount {
+			return "unknown", "", ""
+		}
+		if row.Active {
+			shared = row.Name
+			count++
+		}
+	}
+	if count != 1 {
+		shared = ""
+	}
+	return
+}
+
 func (row *Account) setGlobalSelection(isolated map[string]string) {
 	row.GlobalMode = "unknown"
 	row.IsolatedAccount = ""

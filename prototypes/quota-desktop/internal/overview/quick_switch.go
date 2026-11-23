@@ -80,7 +80,7 @@ func (a *App) completeQuickSwitchRead(rows []Account, partial bool, err error) {
 		return
 	}
 	result := a.switchResult
-	if result == nil || !result.Confirmed || !result.Applied {
+	if result == nil {
 		return
 	}
 	selection, ok := recordedSwitchSelection(rows, result.Target.Tool)
@@ -96,33 +96,14 @@ func (a *App) completeQuickSwitchRead(rows []Account, partial bool, err error) {
 }
 
 func recordedSwitchSelection(rows []Account, tool string) (switchTarget, bool) {
-	var mode, account string
-	for _, row := range rows {
-		if row.Tool != tool {
-			continue
-		}
-		if row.GlobalMode != "shared" && row.GlobalMode != "isolated" || mode != "" && mode != row.GlobalMode {
-			return switchTarget{}, false
-		}
-		mode = row.GlobalMode
-		if mode == "isolated" {
-			if row.IsolatedAccount == "" || account != "" && account != row.IsolatedAccount {
-				return switchTarget{}, false
-			}
-			account = row.IsolatedAccount
-		} else if row.Active {
-			if account != "" {
-				return switchTarget{}, false
-			}
-			account = row.Name
-		}
+	mode, shared, isolated := recordedGlobalSelection(rows, tool)
+	switch mode {
+	case "shared":
+		return switchTarget{Tool: tool, Account: shared}, shared != ""
+	case "isolated":
+		return switchTarget{Tool: tool, Account: isolated, Mode: switchIsolated}, isolated != "" &&
+			slices.ContainsFunc(rows, func(row Account) bool { return row.Tool == tool && row.Name == isolated })
+	default:
+		return switchTarget{}, false
 	}
-	selection := switchTarget{Tool: tool, Account: account}
-	if mode == "isolated" {
-		selection.Mode = switchIsolated
-		if !slices.ContainsFunc(rows, func(row Account) bool { return row.Tool == tool && row.Name == account }) {
-			return switchTarget{}, false
-		}
-	}
-	return selection, account != ""
 }

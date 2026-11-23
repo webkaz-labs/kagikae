@@ -523,26 +523,11 @@ func (a *App) placeRows(c *ui.Context, rows []place) {
 // managementGlobal projects only the currently chosen tool, independently of
 // the selected account, which can still belong to another tool.
 func (a *App) managementGlobal() (mode, shared, isolated string) {
-	mode, shared = "unknown", a.text("globalUnknown")
 	if !a.live {
-		return "", shared, ""
+		return "", a.text("globalUnknown"), ""
 	}
-	found, count := false, 0
-	for _, row := range a.Accounts {
-		if row.Tool != a.managementTool() {
-			continue
-		}
-		if !found {
-			mode, isolated, found = row.GlobalMode, row.IsolatedAccount, true
-		} else if mode != row.GlobalMode || isolated != row.IsolatedAccount {
-			return "unknown", a.text("globalUnknown"), ""
-		}
-		if row.Active {
-			shared = row.Name
-			count++
-		}
-	}
-	if count != 1 {
+	mode, shared, isolated = recordedGlobalSelection(a.Accounts, a.managementTool())
+	if shared == "" {
 		shared = a.text("globalUnknown")
 	}
 	return

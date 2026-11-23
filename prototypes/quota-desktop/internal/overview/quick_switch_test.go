@@ -303,16 +303,17 @@ func TestIsolatedSwitchManualReadbackWithoutCollection(t *testing.T) {
 func TestQuickSwitchReadbackSeparatesApplyFromRecordedSelection(t *testing.T) {
 	for _, tc := range []struct {
 		name, anotherActive, globalIsolated, want string
-		partial                                   bool
+		partial, unconfirmed                      bool
 	}{
-		{"matches", "false", "[]", "Recorded selection confirmed: codex / side · Global / shared", false},
-		{"different mode", "false", `[{"tool":"codex","account":"side","home":"/fixture/side"}]`, "Recorded selection differs from the switch target: codex / side · Global / isolated", false},
-		{"ambiguous shared account", "true", "[]", "Could not verify the recorded selection.", false},
-		{"partial inventory", "false", "[]", "Could not verify the recorded selection.", true},
+		{"matches", "false", "[]", "Recorded selection confirmed: codex / side · Global / shared", false, false},
+		{"matches after uncertain apply", "false", "[]", "Recorded selection confirmed: codex / side · Global / shared", false, true},
+		{"different mode", "false", `[{"tool":"codex","account":"side","home":"/fixture/side"}]`, "Recorded selection differs from the switch target: codex / side · Global / isolated", false, false},
+		{"ambiguous shared account", "true", "[]", "Could not verify the recorded selection.", false, false},
+		{"partial inventory", "false", "[]", "Could not verify the recorded selection.", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := New(false)
-			a.switchResult = &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side", Restart: true}, Confirmed: true, Applied: true}
+			a.switchResult = &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side", Restart: true}, Confirmed: !tc.unconfirmed, Applied: !tc.unconfirmed}
 			a.showQuickSwitchOperation()
 			updates := make(chan func(), 1)
 			a.Publish = func(fn func()) { updates <- fn }
@@ -324,12 +325,16 @@ func TestQuickSwitchReadbackSeparatesApplyFromRecordedSelection(t *testing.T) {
 				return runner.ReadResult{Stdout: []byte(inventory), Warning: tc.partial}, nil
 			})
 			view := ui.NewTester(a.View, 360, 600)
-			if err := view.Click(a.text("quickSwitchCheckSelection")); err != nil {
+			action, outcome := "quickSwitchCheckSelection", "quickSwitchApplied"
+			if tc.unconfirmed {
+				action, outcome = "quickSwitchReadState", "switchUnknown"
+			}
+			if err := view.Click(a.text(action)); err != nil {
 				t.Fatal(err)
 			}
 			receiveUpdate(t, updates)()
 			view.Frame()
-			if _, ok := view.AccessByRole(ui.RoleStatus, tc.want); !ok || !view.HasText(a.text("quickSwitchApplied")) {
+			if _, ok := view.AccessByRole(ui.RoleStatus, tc.want); !ok || !view.HasText(a.text(outcome)) {
 				t.Fatal("the explicit read must report selection separately from Apply", view.Texts())
 			}
 		})
@@ -340,19 +345,22 @@ func TestQuickSwitchReadbackUsesCurrentWatchSelection(t *testing.T) {
 	a := New(false)
 	a.switchResult = &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side"}, Confirmed: true, Applied: true}
 	a.switchUsageAfter = time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
+	a.quickSwitchReadAfter = a.switchUsageAfter.Add(time.Minute)
+	a.watchRefreshPending = true
+	a.loading = true
+	a.quickSwitchReadStatus = "quickSwitchReading"
 	active := true
-	snapshot := quotaSnapshot{SelectionState: "known", Isolated: &[]isolatedSelection{}, Accounts: []quotaAccount{{Tool: "codex", Name: "main", Active: &active}}}
-	for _, age := range []time.Duration{-time.Second, time.Second} {
-		a.watchRefreshPending = true
-		a.quickSwitchReadStatus = "quickSwitchReading"
-		snapshot.ObservedAt = a.switchUsageAfter.Add(age)
-		a.applyQuota(snapshot)
-		if age < 0 && a.quickSwitchReadStatus != "" {
-			t.Fatal("pre-switch snapshot confirmed a readback")
-		}
-		if age > 0 && (a.quickSwitchReadStatus != "quickSwitchSelectionDiffers" || a.quickSwitchObservedSelection.Account != "main") {
-			t.Fatal("current watch snapshot did not identify the different account")
-		}
+	snapshot := quotaSnapshot{SelectionState: "known", Isolated: &[]isolatedSelection{}, Accounts: []quotaAccount{{Tool: "codex", Name: "side", Active: &active}}}
+	snapshot.ObservedAt = a.quickSwitchReadAfter.Add(-time.Second)
+	a.applyQuota(snapshot)
+	if a.quickSwitchReadStatus != "quickSwitchReading" || !a.watchRefreshPending || !a.loading {
+		t.Fatal("a prior watch observation satisfied or canceled the explicit readback")
+	}
+	snapshot.ObservedAt = a.quickSwitchReadAfter.Add(time.Second)
+	snapshot.Accounts[0].Name = "main"
+	a.applyQuota(snapshot)
+	if a.quickSwitchReadStatus != "quickSwitchSelectionDiffers" || a.quickSwitchObservedSelection.Account != "main" || a.watchRefreshPending || a.loading {
+		t.Fatal("the fresh observation did not complete the pending readback", a.quickSwitchReadStatus)
 	}
 }
 

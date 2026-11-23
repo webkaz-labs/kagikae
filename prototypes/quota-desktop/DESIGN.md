@@ -625,8 +625,8 @@ selection and mode. In the compact result, an explicit read compares an
 unambiguous recorded account and mode with the operation's target. Report a
 match, a different recorded selection with its account and mode, or an
 unverified selection. Keep this feedback separate from the CLI's Apply and
-resident reports. Ignore a watch observation predating the operation for this
-comparison. A default watch snapshot and account listing can
+resident reports. Earlier watch observations do not complete the explicit read.
+A default watch snapshot and account listing can
 provide the CLI's saved-credential classification when available. In-memory tests
 and renders use fixtures. Real-account switching and restarts have separate
 acceptance checks.

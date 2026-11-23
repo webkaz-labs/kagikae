@@ -661,6 +661,17 @@ interval and stayed level in the second. No numeric estimate was returned.
 The CLI exited normally and the harness removed the temporary quota cache and
 history. This exercises live data through the forecast state calculation.
 
+On `56d441a4`, an inactive signed Japanese window opened Settings with
+collection stopped. It read the real cached account inventory, selected the
+already active shared Codex login and started the owned CLI watch. The live
+weekly response arrived with the current-login source label in the overview's
+accessibility description, and the account inventory stayed visible. The CLI
+used the disposable IO overlay and kept stored writes in the trial directory.
+Its temporary history contained one generation-tagged weekly sample. Closing
+the window drained the watch, and the harness deleted the temporary cache and
+history. This covers the resident Settings-to-overview path for a live reading.
+Numeric forecast accuracy and credential rotation remain separate checks.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

@@ -218,10 +218,9 @@ The explicit shared-file watch is scoped to one already-selected account in
 the default Codex home, as defined in [Quota collection](SECURITY.md#quota-collection).
 App Settings exposes this trial and keeps the full inventory visible. The
 [collection checks](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-cover the Settings-to-watch path with fictional registrations and a live
-shared weekly series through the CLI forecast calculation. The live series
-produced an unstable-pace result. Validate the resident real-account path,
-numeric ETA and credential rotation.
+cover a live shared weekly reading through the resident Settings-to-overview
+path and a live series through the CLI forecast calculation. The series
+produced an unstable-pace result. Validate numeric ETA and credential rotation.
 Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.

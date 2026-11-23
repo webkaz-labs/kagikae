@@ -34,6 +34,16 @@ renders cover the manual action, bounds and retained stale data. A positive
 live-server read and an actual native manual-action interaction have not been
 established by this run; synthetic results do not settle them.
 
+### Managed observation fallback with the current Codex caller (2026-11-24)
+
+The local CLI at `7fc80226` returned `unavailable` from the declared
+real-home managed source. A signed instrumented Japanese management window
+built from `baf60ff5` used that CLI read result and then opened the approved
+launching caller's records on an explicit action. The bundled reader returned
+saved activity with 216 projected records. An app-local Escape restored focus
+to the current-records action, and the window stayed inactive and closed.
+This checks the saved-record path when the managed source is unavailable.
+
 ### Herdr current-pane metadata
 
 With the kagikae checkout based on `8632295`, installed Herdr 0.9.5 reported

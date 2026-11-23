@@ -460,18 +460,22 @@ func TestManagementProjectBoundAccountRoute(t *testing.T) {
 		t.Fatal("the exact loaded binding is not keyboard reachable")
 	}
 	overviewSelection, snapshot, scope := a.selected, a.management, a.management.Scope
-	tt.Key(0, ui.KeyEnter)
+	tt.KeyDown(ui.KeyEnter)
+	tt.KeyRepeat(0, ui.KeyEnter)
+	tt.KeyUp(ui.KeyEnter)
 	back := a.text("projectAccountBack")
 	if a.managementSection != managementAccount || a.ManagementAccount != "codex/main" || !tt.Focused(back) {
-		t.Fatal("inspection did not open the exact account and focus Back")
+		t.Fatal("holding Enter did not open just the exact account and focus Back")
 	}
 	if tt.HasText(snapshot.InventoryDir) || tt.HasText("claude / alt") || snapshot.Scope != scope {
 		t.Fatal("Account showed Project inventory or relabeled its scope")
 	}
-	tt.Key(0, ui.KeySpace)
+	tt.KeyDown(ui.KeySpace)
+	tt.KeyRepeat(0, ui.KeySpace)
+	tt.KeyUp(ui.KeySpace)
 	if a.managementSection != managementProject || a.Project != pin.Directory || a.management != snapshot ||
 		a.managementScope() != scope || a.managementBindingsOpen || !tt.Focused(link) {
-		t.Fatal("Back did not restore the original Project scope, disclosure and focus")
+		t.Fatal("holding Back did not restore the original Project scope, disclosure and focus")
 	}
 	tt.Key(0, ui.KeyEnter)
 	a.management = nil // An overview update invalidates the saved management reading.

@@ -443,7 +443,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 						key := projectAccountFocus(tool)
 						ui.ButtonBase(c.Key(key)).Label(a.text("inspectAccount")+" · "+label).FillWidth().Justify(ui.Start).
 							Padding(t.Space(1.5), 0).Radius(t.Radius).
-							FocusBind(&a.managementFocusTarget, key).OnClick(func() {
+							FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).OnClick(func() {
 							a.inspectProjectAccount(pin.Directory, tool, account)
 						}).Children(func() {
 							ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {

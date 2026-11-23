@@ -484,7 +484,7 @@ func (a *App) ManagementView(c *ui.Context) {
 			})
 			if a.projectAccountReturn != nil {
 				actionButton(c.Key(projectAccountBackFocus), "back", a.text("projectAccountBack"), true).
-					FocusBind(&a.managementFocusTarget, projectAccountBackFocus).OnClick(a.returnToProjectAccountOrigin)
+					FocusBind(&a.managementFocusTarget, projectAccountBackFocus).HandleInput(ignoreRepeatedActivation).OnClick(a.returnToProjectAccountOrigin)
 			} else if a.ReturnOverview != nil {
 				actionButton(c.Key("management-overview"), "back", a.text("managementOverview"), true).
 					FocusBind(&a.managementFocusTarget, "management-overview").OnClick(a.ReturnOverview)

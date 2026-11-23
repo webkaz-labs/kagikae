@@ -267,8 +267,10 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			a.selected = "codex/main"
 			view := ui.NewTester(a.View, 450, 1000)
 			view.Frame()
-			if view.HasText(tc.label) {
-				t.Fatal("trial provenance shown outside account detail")
+			compact := a.text("quotaLiveFileCompact")
+			node := accountDisclosure(t, view, "codex / main")
+			if !view.HasText(compact) || !strings.Contains(node.Description, tc.label) {
+				t.Fatal("collapsed account omitted file-login response source", node, view.Texts())
 			}
 			a.detailOpen = true
 			view.Frame()
@@ -277,7 +279,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 					t.Fatalf("missing detail text %q", want)
 				}
 			}
-			if view.HasText(a.text("sourceCache")) {
+			if view.HasText(compact) || view.HasText(a.text("sourceCache")) {
 				t.Fatal("the new reading was also labelled as a remembered reading")
 			}
 			if row := a.Accounts[0]; row.QuotaState != tc.state || row.Usage.Observation.At.Format(time.RFC3339) != responseAt {
@@ -291,6 +293,11 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			view.Frame()
 			if view.HasText(tc.label) || !view.HasText(a.text("sourceCache")) || !view.HasText(tc.forecastLabel) {
 				t.Fatal("an unmarked snapshot retained trial provenance or lost its forecast state")
+			}
+			a.detailOpen = false
+			view.Frame()
+			if view.HasText(compact) || strings.Contains(accountDisclosure(t, view, "codex / main").Description, tc.label) {
+				t.Fatal("unmarked account retained compact file-login source")
 			}
 		})
 	}

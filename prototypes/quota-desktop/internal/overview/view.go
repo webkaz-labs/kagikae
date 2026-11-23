@@ -463,6 +463,15 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 		details = append(details, a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)"))
 	}
 	expanded := a.detailOpen && rowKey == a.selected
+	sourceHint := ""
+	if row.LiveFileStatus == quotaLiveFileSampled && !expanded {
+		sourceHint = a.text("quotaLiveFileSampled")
+		details = append(details, sourceHint)
+		if update != "" {
+			update += " · "
+		}
+		update += a.text("quotaLiveFileCompact")
+	}
 	container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
 	if rowKey == a.selected {
 		container.Background(t.SurfaceHover)
@@ -496,7 +505,10 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 				ui.Column(c).Grow(1).Children(func() {
 					a.accountMeters(c, row, now)
 					if update != "" {
-						ui.Text(c, update).FillWidth().FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+						status := ui.Text(c, update).FillWidth().FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+						if sourceHint != "" {
+							status.Tooltip(sourceHint)
+						}
 					}
 				})
 			})

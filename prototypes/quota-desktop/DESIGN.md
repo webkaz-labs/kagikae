@@ -383,9 +383,10 @@ Keep overview
 refresh and failure separate from per-account watch outcomes. Cache replay does
 not supply a numeric forecast.
 In the Codex file trial, show the scheduled observation's local eligibility
-reason when the CLI supplies it. In the account detail, show when a new
-accepted response used the current file login. Retain visible reading times
-and forecast states separately. Cache replay carries no success label.
+reason when the CLI supplies it. Mark new accepted responses that use the
+current file login in the collapsed account row or at the reading source in
+the detail. Retain visible reading times and forecast states separately. Cache
+replay carries no success label.
 
 An elapsed reset removes a value from current-capacity/ETA calculation, not from
 historical presentation. Render the accepted row's past window neutrally as a

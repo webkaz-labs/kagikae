@@ -611,9 +611,9 @@ and [Terminal.app trial](ACCEPTANCE.md#terminalapp-focus-and-claude-process-bind
 verified the correct tab with fixtures sharing a working directory. The latter
 also verified a standalone Claude session's reported PID against the kernel
 TTY. Connect the Claude route and verify missing TTY, stale registry rows,
-PID or TTY reuse and denied Automation. The native process check compares the
-foreground process group and device with the captured process binding. The
-PTY case in the Terminal.app trial shows that
+PID or TTY reuse and denied Automation. Follow the
+[process binding criteria](../prototypes/quota-desktop/DESIGN.md#return-to-a-running-session).
+The PTY case in the Terminal.app trial shows that
 a TTY match and an unchanged PID and start time can survive a foreground group
 change. The same trial verifies that Claude's `/clear` can replace the
 conversation while those fields remain stable and no process event fires.

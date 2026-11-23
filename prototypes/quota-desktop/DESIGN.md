@@ -933,9 +933,9 @@ controlling TTY for the supplied local PID. Keep PID and start time together
 once the source confirms the process binding. Revalidate both the binding and
 destination when the user clicks. In Herdr, verify the recognized agent in a
 pane on the verified server. In a standalone terminal, match the exact TTY in
-an existing tab or split. The macOS process check requires a same-user
-foreground process and compares the terminal's character-device identity to
-its controlling TTY. A matching process still needs a fresh source
+an existing tab or split. On macOS, require a same-user process in the TTY's
+foreground process group and match the terminal's character-device identity
+to the process's controlling TTY. A matching process still needs a fresh source
 conversation and a verified terminal destination before activation.
 The action brings the existing
 destination to the front. See the

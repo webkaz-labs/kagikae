@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,6 +101,43 @@ func TestManagedSessionDetailDisplaysStaleStatusUntilRowDisappears(t *testing.T)
 	tt.Frame()
 	if tt.HasText("Back to sessions") || tt.HasText("Thread ID: thread-main") || !tt.Focused(a.text("managementTool")) {
 		t.Fatal("missing row retained selected detail or lost fallback focus")
+	}
+}
+
+func TestManagedSessionDetailReturnsToVisibleRowAfterWaitExpires(t *testing.T) {
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("return requested a new session report")
+		return runner.ReadResult{}, errRead
+	})
+	a.setManagementSection(managementTool)
+	a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Truncated: new(bool)}
+	for n := range 20 {
+		a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: fmt.Sprintf("thread-%d", n), Status: "idle"})
+	}
+	const id = "thread-side"
+	a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: id, Status: "active", ActiveFlags: []string{"waiting_on_approval"}})
+
+	tt := ui.NewTester(a.ManagementView, 450, 500)
+	label := a.text("sessionCWDUnknown") + " / " + id
+	wait := a.text("sessionFlag:waiting_on_approval")
+	before, found := tt.AccessByRole(ui.RoleButton, label)
+	if !found || before.Offscreen || !strings.Contains(before.Description, wait) {
+		t.Fatalf("fresh waiting row is missing or out of view: %+v", before)
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	if a.sessionDetail.threadID != id {
+		t.Fatal("fixture did not open the exact thread detail")
+	}
+	scroll := a.managementScroll.Y
+	a.Now = func() time.Time { return testNow.Add(sessionWaitFreshness) }
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	after, found := tt.AccessByRole(ui.RoleButton, label)
+	if !found || !after.Focused || after.Offscreen || !strings.Contains(after.Description, a.text("sessionsStale")) || strings.Contains(after.Description, wait) || a.managementScroll.Y != scroll {
+		t.Fatalf("return lost visible focus, scroll, or stale status: %+v", after)
 	}
 }
 

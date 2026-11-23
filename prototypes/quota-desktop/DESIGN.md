@@ -839,8 +839,9 @@ Opening Sessions shows the observation without reading the transcript.
 The parent and direct-child views share the standalone
 entry's verified binding, one-child allowance and dismissal rules. Present the session list before
 tool locations. A managed Codex list with multiple observations can be filtered
-locally by reported working directory or thread ID. Keep wait priority and
-observation details on the remaining rows. After a managed observation arrives,
+locally by reported working directory or thread ID. Prioritize reported waits
+and keep the observation's row order when its wait indicators expire. After a
+managed observation arrives,
 put source selection and refresh behind a disclosure. Keep observation time,
 coverage and refresh errors visible. Show the connection warning before the
 explicit read action whenever it is available. Entering from the waiting count

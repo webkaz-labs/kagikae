@@ -313,7 +313,7 @@ func (a *App) managedSessionsView(c *ui.Context) {
 		}
 	}
 	query := a.sessionSearch(c, "managed-session-filter", &a.sessionFilter, "sessionFilterHint", len(rows))
-	if !stale && slices.ContainsFunc(rows, sessionRowWaiting) {
+	if slices.ContainsFunc(rows, sessionRowWaiting) {
 		rows = slices.Clone(rows)
 		slices.SortStableFunc(rows, func(left, right sessionRow) int {
 			return len(right.ActiveFlags) - len(left.ActiveFlags)

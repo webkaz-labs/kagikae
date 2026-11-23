@@ -296,7 +296,11 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			if view.HasText(tc.label) || view.HasText(a.text("sourceCache")) || !view.HasText(a.text("sourceProvider")) || !view.HasText(tc.forecastLabel) {
 				t.Fatal("an unmarked snapshot retained trial provenance or lost its forecast state")
 			}
-			replayJSON := strings.NewReplacer(`"state":"`+tc.state+`"`, `"state":"cache_replay"`, `"remote_response"`, `"cache_replay"`).Replace(unmarked)
+			replayJSON := strings.NewReplacer(
+				`"state":"`+tc.state+`"`, `"state":"cache_replay"`,
+				`"delivery":"remote_response","time_basis":"client_response","at":"`+responseAt+`"`,
+				`"delivery":"cache_replay","time_basis":"unknown"`,
+			).Replace(unmarked)
 			replayed, err := decodeQuota([]byte(replayJSON))
 			if err != nil {
 				t.Fatalf("cache replay snapshot rejected: %v", err)
@@ -305,6 +309,17 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			view.Frame()
 			if !view.HasText(a.text("sourceCache")) || view.HasText(a.text("sourceProvider")) || view.HasText(tc.label) {
 				t.Fatal("cache replay was not identified as saved information", view.Texts())
+			}
+			rollbackJSON := strings.NewReplacer(snapshotAt, "2026-11-16T08:59:59Z", forecast, `"forecasts":[]`).Replace(unmarked)
+			rolledBack, err := decodeQuota([]byte(rollbackJSON))
+			if err != nil {
+				t.Fatalf("rollback snapshot rejected: %v", err)
+			}
+			a.applyQuota(rolledBack)
+			view.Frame()
+			if !view.HasText(a.text("sourceCache")) || !view.HasText(a.text("responseTimeUnknown")) ||
+				view.HasText(a.text("sourceProvider")) || view.HasText(responseLabel) {
+				t.Fatal("a later render disguised a response after the snapshot as timely", view.Texts())
 			}
 			a.detailOpen = false
 			view.Frame()

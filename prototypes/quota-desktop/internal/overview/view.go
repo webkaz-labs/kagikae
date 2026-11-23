@@ -587,13 +587,12 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 			observedAt := row.Usage.ObservedAt
 			if localFile {
 				source = "sourceLocal"
-			} else if observed := row.Usage.Observation; observed != nil && observed.Delivery == "remote_response" &&
-				observed.TimeBasis == "client_response" && !observed.At.IsZero() && !observed.At.After(now) {
+			} else if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
 				source = "sourceProvider"
-				observedAt = observed.At
-			}
-			if row.LiveFileStatus == quotaLiveFileSampled {
-				source = "quotaLiveFileSampled"
+				observedAt = responseAt
+				if row.LiveFileStatus == quotaLiveFileSampled {
+					source = "quotaLiveFileSampled"
+				}
 			}
 			age := a.text("ageUnknown")
 			instant := ""

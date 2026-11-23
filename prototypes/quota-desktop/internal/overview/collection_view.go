@@ -116,11 +116,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 		return
 	}
 	if !a.localQuotaOnly() {
-		var observation *Observation
-		if row.Usage != nil {
-			observation = row.Usage.Observation
-		}
-		a.quotaObservationDetails(c.Key("quota-observation:"+row.key()), len(periods) > 0, observation)
+		a.quotaObservationDetails(c.Key("quota-observation:"+row.key()), len(periods) > 0, row, now)
 	}
 	if row.GlobalMode == "unknown" {
 		ui.Text(c, a.text("selectionUnknown")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
@@ -130,15 +126,22 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	}
 }
 
-func (a *App) quotaObservationDetails(c *ui.Context, hasPeriods bool, observation *Observation) {
+func (row Account) quotaResponseAt(now time.Time) time.Time {
+	if row.Usage != nil {
+		if observed := row.Usage.Observation; observed.hasResponseBy(row.QuotaObservedAt) && !observed.At.After(now) {
+			return observed.At
+		}
+	}
+	return time.Time{}
+}
+
+func (a *App) quotaObservationDetails(c *ui.Context, hasPeriods bool, row Account, now time.Time) {
 	t := c.Theme()
 	stamp := ""
-	if observation != nil {
-		if observation.TimeBasis == "client_response" && !observation.At.IsZero() {
-			stamp = a.text("clientResponseTime") + ": " + observation.At.Local().Format("2006-01-02 15:04:05 MST (UTC-07:00)")
-		} else {
-			ui.Text(c, a.text("responseTimeUnknown")).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-		}
+	if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
+		stamp = a.text("clientResponseTime") + ": " + responseAt.Local().Format("2006-01-02 15:04:05 MST (UTC-07:00)")
+	} else if row.Usage != nil && row.Usage.Observation != nil {
+		ui.Text(c, a.text("responseTimeUnknown")).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 	}
 	if !hasPeriods && stamp == "" {
 		return

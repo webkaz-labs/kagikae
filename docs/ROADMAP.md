@@ -576,12 +576,24 @@ within the same terminal.
 [Herdr 0.9.5 wait identity check](https://github.com/herdrdev/herdr/blob/v0.9.5/src/api/wait.rs#L537-L550)
 This path is separate from the existing current-pane-only observer.
 The upstream client-shell handler already scopes some view operations to the
-connected client. A guarded return candidate needs its own request in that
-path, a full provider-session reference and terminal generation check before
-the same client's focus changes, and a way to bring that client's host window
-forward. A hook-updated reference alone cannot guard Claude's `/clear` because
-the corresponding startup hook runs in the background.
+connected client. The selected pane within a tab is shared. For a first
+guarded return trial, require that the intended pane is already selected in
+its tab. Check the intended connection, terminal generation and full
+provider-session reference before promoting a client or changing navigation.
+Report success after the intended host view acknowledges activation.
+[Client focus projection](https://github.com/herdrdev/herdr/blob/v0.9.5/src/server/headless/client_views.rs#L328-L391)
+
+Test a Codex TUI that switches its displayed thread while Herdr still reports
+the first thread and the PID and terminal remain the same. A stale request
+must leave both clients unchanged, including when the clients share a
+multi-pane tab. Compare the active TUI thread and its presentation
+generation through the activation boundary. Codex's terminal-title
+`session-id` segment truncates the identifier, and lifecycle hooks run
+in the app-server. A hook-updated reference alone also leaves a gap for
+Claude's `/clear` because its startup hook runs in the background.
 [Current client dispatch](https://github.com/herdrdev/herdr/blob/master/src/server/headless/client_views.rs#L843-L903)
+· [Codex terminal title](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/tui/src/chatwidget/status_surfaces.rs#L891-L893)
+· [Codex client attribution](https://github.com/openai/codex/issues/48500)
 · [Claude SessionStart ordering](https://code.claude.com/docs/en/hooks#sessionstart)
 
 Herdr desktop has a separate command surface. Its command inventory in

@@ -223,7 +223,9 @@ func TestClaudeDirectChildKeepsParentTimelinePositionAndFilter(t *testing.T) {
 		t.Fatal("the child timeline did not start with all of its own records")
 	}
 	click("Edit 1")
-	view.Key(0, ui.KeyEscape)
+	view.KeyDown(ui.KeyEscape)
+	view.KeyRepeat(0, ui.KeyEscape)
+	view.KeyUp(ui.KeyEscape)
 	filter, ok := view.AccessByRole(ui.RoleToggleButton, "Read 24")
 	if !view.Focused("Subagents") || !ok || !filter.Checked || parent.scroll.Y != position || child.scroll.Bounds(window).H != 0 {
 		t.Fatalf("returning to the parent: section focus %t, filter found %t and pressed %t, scroll %v (want %v), child viewport %v",

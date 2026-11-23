@@ -284,7 +284,7 @@ func (a *App) claudeParentControl(c *ui.Context) {
 		title := a.text("claudeParentSelect")
 		ui.ButtonBase(c.Key(claudeParentRowKey)).Role(ui.RoleDisclosure).Label(title).Description(binding.projectName).Expanded(a.claudeParentRowOpen).
 			FillWidth().Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).
-			FocusBind(&a.managementFocusTarget, claudeParentRowKey).OnClick(func() {
+			FocusBind(&a.managementFocusTarget, claudeParentRowKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
 			a.claudeParentRowOpen = !a.claudeParentRowOpen
 		}).Children(func() {
 			angle := float32(180)
@@ -306,6 +306,7 @@ func (a *App) claudeParentControl(c *ui.Context) {
 		ui.Row(c).Children(func() {
 			actionButton(c.Key(claudeParentOpenKey), "activity", a.text("claudeTimeline"), true).
 				FocusBind(&a.managementFocusTarget, claudeParentOpenKey).Disabled(!a.canOpenClaudeParent(binding)).
+				HandleInput(ignoreRepeatedActivation).
 				OnClick(func() { a.openClaudeParent(binding) })
 		})
 		ui.Text(c, a.text("claudeSessionsAuth")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
@@ -367,7 +368,7 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		binding := a.claudeParentBinding
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			actionButton(c.Key(backKey), "back", backLabel, false).
-				FocusBind(&a.managementFocusTarget, backKey).OnClick(back)
+				FocusBind(&a.managementFocusTarget, backKey).HandleInput(ignoreRepeatedActivation).OnClick(back)
 			providerMark(c, "claude", 16)
 			ui.Text(c, title).Grow(1).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2)
 		})
@@ -382,7 +383,11 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 			})
 		}
 		ui.Divider(c)
-		c.OnShortcut(0, ui.KeyEscape, back)
+		c.OnShortcut(0, ui.KeyEscape, func() {
+			if !c.ShortcutRepeated() {
+				back()
+			}
+		})
 		if child == nil {
 			if run.directLaunchCount > 0 {
 				a.claudeDirectChildSection(c, run)
@@ -558,6 +563,7 @@ func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {
 		Label(label).Description(count).Expanded(run.childSectionOpen).
 		Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).Background(t.SurfaceHover).
 		FocusBind(&a.managementFocusTarget, claudeDirectChildSectionKey).
+		HandleInput(ignoreRepeatedActivation).
 		OnClick(func() { run.childSectionOpen = !run.childSectionOpen }).
 		Children(func() {
 			angle := float32(180)
@@ -587,6 +593,7 @@ func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {
 				summary, exact := a.claudeDirectLaunchSummary(at)
 				button := ui.ButtonBase(c.Key("claude-direct-child-" + strconv.Itoa(number))).Label(label).Description(exact).
 					FillWidth().Justify(ui.Start).Padding(t.Space(1.5)).Radius(t.Radius).Tooltip(exact).
+					HandleInput(ignoreRepeatedActivation).
 					OnClick(func() { a.openClaudeDirectChild(run, i) })
 				if button.Hovered() {
 					button.Background(t.SurfaceHover)

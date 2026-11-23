@@ -158,9 +158,14 @@ func TestClaudeParentObservationAgesWhileSavedActivityIsOpen(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleGroup, record); !ok || !view.HasText(a.text("sessionsStale")) {
 		t.Fatal("expiry did not mark the observation while preserving saved activity")
 	}
-	view.Key(0, ui.KeyEscape)
+	if !view.Focused("Back to Claude sessions") {
+		t.Fatal("saved activity lost the focused Back action")
+	}
+	view.KeyDown(ui.KeyEnter)
+	view.KeyRepeat(0, ui.KeyEnter)
+	view.KeyUp(ui.KeyEnter)
 	if !view.Focused("Open saved activity") || !view.HasText(a.text("sessionsStale")) {
-		t.Fatal("Back lost the older observation or its originating action")
+		t.Fatal("holding Back did not return once to the originating action and keep the older observation")
 	}
 }
 

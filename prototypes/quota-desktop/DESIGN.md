@@ -1199,9 +1199,10 @@ These views follow the same
 and reuse its controller. The inherited `CODEX_SESSION_ID` and `CODEX_THREAD_ID`
 must both be present and equal. Account selection and ordinary management
 navigation do not open the store or read activity records.
-The managed detail offers the same explicit action for a fresh exact thread
-match when the captured caller store matches the CLI's declared default
-Codex home. Managed status and saved work retain their respective sources.
+The managed list and detail offer the same explicit action for a fresh exact
+thread match when the captured caller store matches the CLI's declared default
+Codex home. The list action opens the activity directly, and Back leads to the
+matching detail. Managed status and saved work retain their respective sources.
 An expired or replaced observation closes the attached view and invalidates
 its action. The managed path uses only the neutral saved-record projection.
 The separate window reacquires on activation, every 15 seconds while focused,

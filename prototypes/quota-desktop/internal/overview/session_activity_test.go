@@ -148,9 +148,25 @@ func TestManagedDetailOpensActivityOnlyForTheBoundThread(t *testing.T) {
 	}
 	a.sessionStale = false
 	a.ConfigureCallerActivity("main", true, open, a.Publish)
-	a.openSessionDetail(main)
+	a.closeSessionDetail()
 	view.Frame()
-	if err := view.Click(label); err != nil {
+	listAction := a.text("sessionActivityOpenFromList")
+	row, rowFound := view.AccessByRole(ui.RoleButton, "side-project / main")
+	shortcut, shortcutFound := view.AccessByRole(ui.RoleButton, listAction)
+	child, childFound := view.AccessByRole(ui.RoleButton, "side-project / side")
+	if !rowFound || !shortcutFound || !childFound || shortcut.Bounds.X < row.Bounds.X+row.Bounds.W ||
+		shortcut.Bounds.Y >= child.Bounds.Y || opens != 0 {
+		t.Fatal("the activity shortcut was not alongside only the matching managed row", view.Texts())
+	}
+	listReport := a.sessions
+	listReplacement := *listReport
+	a.sessions = &listReplacement
+	a.openManagedActivityFromList(main, listReport, a.sessionActivityGeneration)
+	if opens != 0 || a.sessionDetail != (sessionIdentity{}) {
+		t.Fatal("the list shortcut accepted a replaced observation")
+	}
+	view.Frame()
+	if err := view.Click(listAction); err != nil {
 		t.Fatal(err, view.Texts())
 	}
 	receiveUpdate(t, updates)()
@@ -164,6 +180,13 @@ func TestManagedDetailOpensActivityOnlyForTheBoundThread(t *testing.T) {
 	view.Key(0, ui.KeyEscape)
 	if closes != 1 || a.sessionActivity != nil || !view.Focused(label) {
 		t.Fatal("Back did not dispose the caller activity and restore its opener")
+	}
+	view.Key(0, ui.KeyEscape)
+	if a.sessionDetail != (sessionIdentity{}) || !view.Focused("side-project / main") {
+		t.Fatal("Back did not return to the matching list row")
+	}
+	if err := view.Click("side-project / main"); err != nil {
+		t.Fatal(err, view.Texts())
 	}
 	generation, previous := a.sessionActivityGeneration, a.sessions
 	replacement := *previous

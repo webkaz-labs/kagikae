@@ -131,9 +131,9 @@ On macOS, when the managed source is unavailable, a verified launch from Codex a
 offers **Current Codex records**. Open it to view the launching session's saved
 activity, and use **Back to sessions** or Escape to return to the same action.
 When a fresh managed row is the app's launching thread and its saved records
-use the default Codex home, its detail offers **Open saved activity**. The
-reader opens that thread's saved timeline on demand, with the managed
-observation shown separately.
+use the default Codex home, use the activity icon beside the row or **Open saved
+activity** in its detail. Back from the timeline opens the matching session
+detail. The timeline keeps the managed observation visible as separate context.
 When the managed list has multiple observations, filter them by reported
 working directory or thread ID. Command+F (Ctrl+F on Windows and Linux) focuses
 the search field while it is visible. Searching uses the rows already loaded.
@@ -620,8 +620,9 @@ Codex の管理画面では、取得元を選んで専用の手動取得操作�
 閉じていても観測時刻、観測範囲、再取得時のエラーは表示されます。
 macOS で管理サーバーから取得できず、このアプリの起動元が確認できる場合は「現在の Codex の記録」が表示されます。
 選ぶと起動元の保存された作業記録が開き、「セッション一覧に戻る」または Escape で元の操作に戻ります。
-新しい管理サーバーの観測行が起動元のスレッドと一致し、保存先が既定の Codex ホームの場合、詳細に
-「保存された作業記録を開く」が表示されます。開いた画面では、管理サーバーの観測と保存された作業記録を区別します。
+新しい管理サーバーの観測行が起動元のスレッドと一致し、保存先が既定の Codex ホームの場合、行の横の作業記録アイコンか、
+詳細の「保存された作業記録を開く」から開けます。作業記録から戻ると、同じセッションの詳細が開きます。
+開いた画面では、管理サーバーの観測と保存された作業記録を区別します。
 別の端末やデスクトップアプリ内のサーバーは対象外で、結果を保存したり利用枠の予測に使ったりしません。
 「Herdr 呼び出し元ペイン」を選ぶと、手動操作で固定の
 `kae sessions codex --source herdr --json` を実行します。対象の Herdr 内の Codex タスクから

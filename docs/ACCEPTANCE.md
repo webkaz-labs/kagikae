@@ -2289,6 +2289,10 @@ ID and working directory. The window offered activity only for the exact
 launching thread. Back disposed of its source and restored the opener.
 The window stayed inactive and unfocused and the fixture exited normally.
 The operator's default managed socket was absent at preflight.
+An inactive follow-up drove the managed list shortcut through the view tester.
+Escape returned from the activity to its detail action and then to the matching
+list row. The signed window closed and the test exited normally. A separate
+read of the installed CLI still reported the real managed source unavailable.
 
 ### Claude session-list source preflight (2026-11-18)
 

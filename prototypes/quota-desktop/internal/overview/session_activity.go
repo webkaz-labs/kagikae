@@ -45,13 +45,25 @@ func (a *App) canOpenBoundSessionActivity() bool {
 }
 
 func (a *App) managedSessionActivityEligible(id sessionIdentity, report *sessionReport) bool {
+	return id == a.sessionDetail && a.managedCallerActivityAvailable(id, report)
+}
+
+func (a *App) managedCallerActivityAvailable(id sessionIdentity, report *sessionReport) bool {
 	if !a.canOpenBoundSessionActivity() || !a.callerActivityManagedHome || a.sessionSource != sessionSourceManaged ||
-		id != a.sessionDetail || id.threadID == "" || id.threadID != a.callerActivityID ||
+		id.threadID == "" || id.threadID != a.callerActivityID ||
 		report == nil || report != a.sessions || report.Scope != "real_home_managed" || !report.hasObservation() || a.managedSessionsStale(report) {
 		return false
 	}
 	_, found := a.observedSessionByID(id)
 	return found
+}
+
+func (a *App) openManagedActivityFromList(id sessionIdentity, report *sessionReport, generation uint64) {
+	if a.sessionDetail != (sessionIdentity{}) || generation != a.sessionActivityGeneration || !a.managedCallerActivityAvailable(id, report) {
+		return
+	}
+	a.openSessionDetail(id)
+	a.openManagedSessionActivity(id, report, a.sessionActivityGeneration)
 }
 
 func (a *App) canOpenCallerActivityAfterManagedFailure() bool {

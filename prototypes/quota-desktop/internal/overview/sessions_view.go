@@ -320,6 +320,7 @@ func (a *App) managedSessionsView(c *ui.Context) {
 		})
 	}
 	matched := false
+	generation := a.sessionActivityGeneration
 	for _, row := range rows {
 		if !matchesSessionFilter(row.ThreadID, row.CWD, query) {
 			continue
@@ -332,7 +333,12 @@ func (a *App) managedSessionsView(c *ui.Context) {
 		if count := childCounts[row.ThreadID]; count > 0 {
 			links = append(links, fmt.Sprintf(a.text("sessionDirectChildren"), count))
 		}
-		a.sessionRowView(c, managedSession(row, result.ObservedAt, stale), strings.Join(links, " · "))
+		observed := managedSession(row, result.ObservedAt, stale)
+		var openActivity func()
+		if a.managedCallerActivityAvailable(observed.id, result) {
+			openActivity = func() { a.openManagedActivityFromList(observed.id, result, generation) }
+		}
+		a.sessionListRow(c, observed, strings.Join(links, " · "), openActivity)
 	}
 	a.sessionSearchFeedback(c.Key("managed-session-filter-feedback"), len(rows) > 0 && !matched)
 }
@@ -374,17 +380,24 @@ func (a *App) herdrSessionsView(c *ui.Context) {
 	generation := a.sessionActivityGeneration
 	for _, row := range result.Sessions {
 		observed := herdrSession(row, result.ObservedAt, stale)
-		if !a.callerActivityAvailable(observed.id, result) {
-			a.sessionRowView(c, observed, "")
-			continue
+		var openActivity func()
+		if a.callerActivityAvailable(observed.id, result) {
+			openActivity = func() { a.openCallerActivityFromList(observed.id, result, generation) }
 		}
-		t := c.Theme()
-		ui.Row(c.Key(observed.id.key() + ":actions")).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-			a.sessionRowView(c, observed, "").Grow(1).Shrink(1).MinWidth(0)
-			actionButton(c.Key("session-list-activity"), "activity", a.text("sessionActivityOpenFromList"), false).
-				OnClick(func() { a.openCallerActivityFromList(observed.id, result, generation) })
-		})
+		a.sessionListRow(c, observed, "", openActivity)
 	}
+}
+
+func (a *App) sessionListRow(c *ui.Context, row observedSession, relationship string, openActivity func()) {
+	if openActivity == nil {
+		a.sessionRowView(c, row, relationship)
+		return
+	}
+	ui.Row(c.Key(row.id.key() + ":actions")).FillWidth().AlignItems(ui.Center).Gap(c.Theme().Space(1)).Children(func() {
+		a.sessionRowView(c, row, relationship).Grow(1).Shrink(1).MinWidth(0)
+		actionButton(c.Key("session-list-activity"), "activity", a.text("sessionActivityOpenFromList"), false).
+			OnClick(openActivity)
+	})
 }
 
 func sessionIDSuffix(identifier string) string {

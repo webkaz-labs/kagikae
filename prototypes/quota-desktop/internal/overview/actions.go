@@ -20,6 +20,7 @@ var actionIcons = func() map[string]*ui.SVG {
 		"sessions": "M4 5h16v11H4zM8 20h8M8 9l2 2-2 2M13 13h3",
 		"mark":     markPath,
 		"back":     "M15 5 8 12l7 7",
+		"parent":   "M12 19V5m-5 5 5-5 5 5",
 		"close":    "m6 6 12 12M18 6 6 18",
 		"check":    "m5 12 4 4L19 6",
 		"copy":     "M9 8h11v13H9zM15 8V3H4v13h5",

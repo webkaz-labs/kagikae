@@ -1102,7 +1102,10 @@ Opening a child leads to its
 metadata detail. Under a linked child's project heading, show its subagent
 role and abbreviated thread ID. Expose the full ID in the accessible label.
 Returning to the parent opens its subagent section and restores focus to the
-child action. A missing link leaves the row
+child action. Distinguish opening the parent from returning to the list.
+The parent action exposes the destination's working-location name when
+available and the thread ID in its tooltip and accessibility description.
+A missing link leaves the row
 independently visible. The [parent relationship decision](../../docs/ROADMAP.md#approval--parent-relationships-in-the-codex-observation-2026-11-22)
 governs this metadata route. The manual managed-server read uses the [CLI
 opt-in](../../docs/CLI.md#session-observation-json). Opening the section reads

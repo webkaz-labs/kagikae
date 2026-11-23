@@ -855,6 +855,10 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleText, childRole); !ok {
 		t.Fatal("child detail did not identify the verified subagent beside its project")
 	}
+	parentAction, ok := view.AccessByRole(ui.RoleButton, a.text("sessionParent"))
+	if !ok || parentAction.Description != "side-project · Thread ID: thread-main" {
+		t.Fatalf("parent action does not identify its exact destination: %+v", parentAction)
+	}
 	if err := view.Click(section); err != nil {
 		t.Fatal(err)
 	}
@@ -976,6 +980,10 @@ func TestManagedSubagentsWithoutDirectoryKeepDistinctVisibleIDs(t *testing.T) {
 		t.Fatal("holding Enter on the child did not keep the exact child open")
 	}
 	parent := a.text("sessionParent")
+	parentAction, ok := view.AccessByRole(ui.RoleButton, parent)
+	if !ok || parentAction.Description != "スレッド ID: thread-main" {
+		t.Fatalf("parent action lost its exact destination without a working directory: %+v", parentAction)
+	}
 	for i := 0; i < 12 && !view.Focused(parent); i++ {
 		view.Key(0, ui.KeyTab)
 	}

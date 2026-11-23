@@ -142,8 +142,16 @@ func (a *App) sessionParentAction(c *ui.Context, row observedSession) {
 	if parent == "" || report == nil {
 		return
 	}
+	destination, found := a.observedSessionByID(sessionIdentity{threadID: parent})
+	if !found {
+		return
+	}
+	description := a.text("threadID") + ": " + parent
+	if destination.cwd != nil {
+		description = a.sessionLocation(destination.cwd) + " · " + description
+	}
 	key := "session-parent:" + parent
-	actionButton(c.Key(key), "back", a.text("sessionParent"), true).
+	actionButtonBase(c.Key(key), "parent", a.text("sessionParent"), true).Description(description).Tooltip(description).
 		FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).Disabled(a.sessionRelationshipDisabled(row)).
 		OnClick(func() { a.openRelatedManagedSession(row.id, parent, report, generation) })
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
 func (a *ActivityPreview) View(c *ui.Context) {
@@ -400,8 +401,12 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 				color = t.Danger
 			}
 		}
-		if a.selectedSession == ref && a.topicStatus() != "" {
-			ui.Text(c, a.topicStatus()).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		if status := a.topicStatus(); a.selectedSession == ref && status != "" {
+			label := ui.Text(c.Key("topic-status"), status).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			if a.topicUseLuna && a.topicResult != nil && a.topicResult.Availability == topic.AvailabilityAvailable {
+				model := a.text("Generated with GPT-6 Luna via Codex", "Codex 経由で GPT-6 Luna が生成")
+				label.Description(model).Tooltip(model)
+			}
 		}
 		if c.Preferences().HighContrast {
 			color = t.Text

@@ -43,6 +43,7 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 	})
 	a.expanded[a.selectedSession] = true
 	view := ui.NewTester(a.View, 450, 600)
+	view.UseScreenReader()
 	click := func() {
 		t.Helper()
 		if err := view.Click("AI 作業名"); err != nil {
@@ -91,7 +92,8 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 	checkIdle()
 	click()
 	publish()
-	if !view.HasText("AI 作業名: "+label) || len(requests) != 1 {
+	result, ok := view.AccessByRole(ui.RoleStatus, "AI 作業名: "+label)
+	if !ok || result.Description != "Codex 経由で GPT-6 Luna が生成" || len(requests) != 1 {
 		t.Fatal("the manual Luna result did not appear after exactly one request")
 	}
 	operations := <-requests
@@ -117,6 +119,10 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 	case <-time.After(2 * time.Second):
 		t.Fatal("old connection had no pending request")
 	}
+	if pending, ok := view.AccessByRole(ui.RoleStatus, "AI 作業名を生成中"); !ok || pending.Description != "" {
+		t.Fatal("pending status was attributed to a generated result")
+	}
+	view.Announcements()
 	if err := view.Click("端末内"); err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +133,9 @@ func TestFictionalLunaComparisonUsesManualTopicAndDropsLateResult(t *testing.T) 
 	}
 	if a.topicResult != nil || view.HasText("AI 作業名: "+oldLabel) || len(requests) != 0 {
 		t.Fatal("switching models published an old result or caused another request")
+	}
+	if spoken := view.Announcements(); len(spoken) != 0 {
+		t.Fatalf("switching models announced unrelated status: %v", spoken)
 	}
 	a.ConfigureFictionalLunaTopic(nil)
 	view.Frame()

@@ -750,8 +750,10 @@ total model memory.
 The fictional model comparison defaults to the on-device model even when the
 test connects a Luna provider. Selecting a different model clears the earlier
 task label and cancels pending generation. Luna receives only operation types
-and generated ordinals. Current-caller task labels identify the on-device source
-in the label's tooltip and accessibility description.
+and generated ordinals. The fictional preview exposes generation status and the
+result as status text. A Luna result identifies its model and Codex connection in
+the tooltip and accessibility description. Current-caller task labels identify
+the on-device source in the same places.
 
 For the optional model, use one ephemeral `codex exec` invocation with the
 operator's existing signed-in Codex. Run it from an empty working directory.

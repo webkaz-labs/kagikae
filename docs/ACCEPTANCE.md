@@ -1649,6 +1649,15 @@ existing Codex login and a disposable SQLite directory. The child exited zero
 after 44.7 seconds and the result cited both generated action IDs. This is
 end-to-end evidence for the launcher outside the native window.
 
+A Japanese AppKit trial dispatched model selection and generation through the
+app's view controls, using fictional operations and the same signed-in CLI.
+The validated Luna label reached the view after publication. The inactive
+window did not redraw during the observation interval, so this does not
+verify the result in its native accessibility tree. A separate in-process
+accessibility press reported success without changing the selected model.
+The trial windows closed without becoming active or focused. A subsequent
+console-state check reported the screen locked.
+
 ### Native activity preview and current-session preflight
 
 On 2026-11-23, an instrumented signed AppKit trial opened the Japanese

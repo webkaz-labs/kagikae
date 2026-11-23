@@ -235,15 +235,11 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 			ui.Text(c, a.text("unavailable")).FillWidth().FontSize(c.Theme().Rem(.85))
 			continue
 		}
-		line := ui.Text(c, kind+": "+outcome).FillWidth().FontSize(c.Theme().Rem(.85))
-		if result.Applied {
-			if result.Target.Restart && resident.Kind == "daemon" {
-				observed = a.text("residentInitialDaemonCheck") + " · " + observed
-			}
-			ui.Text(c, observed).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
-		} else {
-			line.Description(observed)
+		ui.Text(c, kind+": "+outcome).FillWidth().FontSize(c.Theme().Rem(.85))
+		if result.Applied && result.Target.Restart && resident.Kind == "daemon" {
+			observed = a.text("residentInitialDaemonCheck") + " · " + observed
 		}
+		ui.Text(c, observed).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 	}
 	if result.Warning {
 		ui.Text(c, a.text("switchWarnings")).FillWidth().TextColor(c.Theme().Warning).FontSize(c.Theme().Rem(.85))

@@ -170,7 +170,12 @@ func (a *App) quickSwitchReadState(c *ui.Context) {
 		}
 	})
 	if a.quickSwitchReadStatus != "" {
-		ui.Text(c, a.text(a.quickSwitchReadStatus)).FillWidth().Role(ui.RoleStatus)
+		status := a.text(a.quickSwitchReadStatus)
+		if a.quickSwitchReadStatus == "quickSwitchSelectionMatches" || a.quickSwitchReadStatus == "quickSwitchSelectionDiffers" {
+			observed := a.quickSwitchObservedSelection
+			status = fmt.Sprintf(status, observed.Tool+" / "+observed.Account, a.switchScope(observed))
+		}
+		ui.Text(c, status).FillWidth().Role(ui.RoleStatus)
 	}
 }
 

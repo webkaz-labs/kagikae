@@ -66,6 +66,7 @@ type App struct {
 	quickSwitchDetails               bool
 	quickSwitchReviewStale           bool
 	quickSwitchReadStatus            string
+	quickSwitchObservedSelection     switchTarget
 	managementPlanDetails            bool
 	quickSwitchScroll                ui.ScrollState
 	accountPartial                   bool
@@ -335,12 +336,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 			a.loading = false
 			a.overviewPending = false
 			a.failed = err != nil
-			if a.quickSwitchReadStatus == "quickSwitchReading" {
-				a.quickSwitchReadStatus = ""
-				if err != nil {
-					a.quickSwitchReadStatus = "quickSwitchReadFailure"
-				}
-			}
+			a.completeQuickSwitchRead(rows, partial, err)
 			if err == nil {
 				restoreProjectFocus := live && a.projectPinApplyFocused()
 				a.CloseManagement()

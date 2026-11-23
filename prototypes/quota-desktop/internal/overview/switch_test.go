@@ -222,6 +222,9 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	if calls != 1 || !tt.HasText(a.text("switchConfirm")) || !tt.HasText(a.text("quickSwitchAdvisory")) {
 		t.Fatal("preview did not enable separate apply")
 	}
+	if !tt.HasText(a.text("residentObserved:present")) || !tt.HasText(a.text("residentObserved:unknown")) {
+		t.Fatal("preview omitted the observed resident states before confirmation", tt.Texts())
+	}
 	context := "codex / side · " + a.text("quickSwitchScope") + " · " + a.quickSwitchPolicy(a.switchPlan.Target)
 	if confirm, ok := tt.AccessByRole(ui.RoleButton, a.text("switchConfirm")); !ok || confirm.Description != context || !tt.HasText(context) {
 		t.Fatal("confirmation lost its target, scope or policy", confirm)

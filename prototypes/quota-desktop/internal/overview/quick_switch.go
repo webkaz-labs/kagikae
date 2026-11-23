@@ -1,6 +1,10 @@
 package overview
 
-import "github.com/egoist/mygo/ui"
+import (
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
 
 const (
 	quickSwitchBackKey    = "quick-switch-back"
@@ -63,4 +67,62 @@ func (a *App) showQuickSwitchOperation() {
 	a.quickSwitchOpen = true
 	a.quickSwitchScroll = ui.ScrollState{}
 	a.focusTarget = quickSwitchBackKey
+}
+
+func (a *App) completeQuickSwitchRead(rows []Account, partial bool, err error) {
+	if a.quickSwitchReadStatus != "quickSwitchReading" {
+		return
+	}
+	a.quickSwitchReadStatus = ""
+	a.quickSwitchObservedSelection = switchTarget{}
+	if err != nil {
+		a.quickSwitchReadStatus = "quickSwitchReadFailure"
+		return
+	}
+	result := a.switchResult
+	if result == nil || !result.Confirmed || !result.Applied {
+		return
+	}
+	selection, ok := recordedSwitchSelection(rows, result.Target.Tool)
+	if partial || !ok {
+		a.quickSwitchReadStatus = "quickSwitchSelectionUnknown"
+		return
+	}
+	a.quickSwitchObservedSelection = selection
+	a.quickSwitchReadStatus = "quickSwitchSelectionMatches"
+	if selection.Account != result.Target.Account || selection.Mode != result.Target.Mode {
+		a.quickSwitchReadStatus = "quickSwitchSelectionDiffers"
+	}
+}
+
+func recordedSwitchSelection(rows []Account, tool string) (switchTarget, bool) {
+	var mode, account string
+	for _, row := range rows {
+		if row.Tool != tool {
+			continue
+		}
+		if row.GlobalMode != "shared" && row.GlobalMode != "isolated" || mode != "" && mode != row.GlobalMode {
+			return switchTarget{}, false
+		}
+		mode = row.GlobalMode
+		if mode == "isolated" {
+			if row.IsolatedAccount == "" || account != "" && account != row.IsolatedAccount {
+				return switchTarget{}, false
+			}
+			account = row.IsolatedAccount
+		} else if row.Active {
+			if account != "" {
+				return switchTarget{}, false
+			}
+			account = row.Name
+		}
+	}
+	selection := switchTarget{Tool: tool, Account: account}
+	if mode == "isolated" {
+		selection.Mode = switchIsolated
+		if !slices.ContainsFunc(rows, func(row Account) bool { return row.Tool == tool && row.Name == account }) {
+			return switchTarget{}, false
+		}
+	}
+	return selection, account != ""
 }

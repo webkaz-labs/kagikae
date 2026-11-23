@@ -75,7 +75,6 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	scope := a.managementScope()
 	// Replace saved authentication on every snapshot; an older CLI's omission
 	// cannot carry a classification across a possible credential change.
-	a.cancelOverviewRead()
 	retryQuickPreview := a.quickSwitchTarget != nil && (a.quickSwitchReviewStale ||
 		a.switchPreviewing || (a.switchPlan != nil && a.switchPlan.Confirmed))
 	a.invalidateSwitchPreview()
@@ -102,6 +101,10 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
+	if a.watchRefreshPending && !snapshot.ObservedAt.IsZero() && !snapshot.ObservedAt.Before(a.switchUsageAfter) {
+		a.completeQuickSwitchRead(rows, false, nil)
+	}
+	a.cancelOverviewRead()
 	a.replaceOverview(rows)
 	if snapshot.SharedClaudeUsage != nil {
 		reading := *snapshot.SharedClaudeUsage

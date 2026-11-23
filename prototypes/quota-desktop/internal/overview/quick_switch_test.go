@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -275,6 +276,13 @@ func TestIsolatedSwitchManualReadbackWithoutCollection(t *testing.T) {
 			if !tt.HasText(a.text("switchIsolatedApplied")) || a.collectionEnabled || a.collectionState != "stopped" {
 				t.Fatal("manual read changed the collection choice or erased the switch report")
 			}
+			want := a.text("quickSwitchSelectionUnknown")
+			if test.wantMode == "isolated" {
+				want = fmt.Sprintf(a.text("quickSwitchSelectionMatches"), "codex / side", a.switchScope(target))
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, want); !ok {
+				t.Fatal("the isolated readback was not reported", tt.Texts())
+			}
 			if err := tt.Click(a.text("quickSwitchBack")); err != nil {
 				t.Fatal(err)
 			}
@@ -289,6 +297,62 @@ func TestIsolatedSwitchManualReadbackWithoutCollection(t *testing.T) {
 				t.Fatal("switch readback did not use the local/cache account listing", request.Args)
 			}
 		})
+	}
+}
+
+func TestQuickSwitchReadbackSeparatesApplyFromRecordedSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name, anotherActive, globalIsolated, want string
+		partial                                   bool
+	}{
+		{"matches", "false", "[]", "Recorded selection confirmed: codex / side · Global / shared", false},
+		{"different mode", "false", `[{"tool":"codex","account":"side","home":"/fixture/side"}]`, "Recorded selection differs from the switch target: codex / side · Global / isolated", false},
+		{"ambiguous shared account", "true", "[]", "Could not verify the recorded selection.", false},
+		{"partial inventory", "false", "[]", "Could not verify the recorded selection.", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := New(false)
+			a.switchResult = &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side", Restart: true}, Confirmed: true, Applied: true}
+			a.showQuickSwitchOperation()
+			updates := make(chan func(), 1)
+			a.Publish = func(fn func()) { updates <- fn }
+			a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				if !slices.Equal(req.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+					t.Error("unexpected readback command", req.Args)
+				}
+				inventory := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"codex","account":"side","active":true},{"tool":"codex","account":"main","active":%s}],"global_isolated":%s}`, tc.anotherActive, tc.globalIsolated)
+				return runner.ReadResult{Stdout: []byte(inventory), Warning: tc.partial}, nil
+			})
+			view := ui.NewTester(a.View, 360, 600)
+			if err := view.Click(a.text("quickSwitchCheckSelection")); err != nil {
+				t.Fatal(err)
+			}
+			receiveUpdate(t, updates)()
+			view.Frame()
+			if _, ok := view.AccessByRole(ui.RoleStatus, tc.want); !ok || !view.HasText(a.text("quickSwitchApplied")) {
+				t.Fatal("the explicit read must report selection separately from Apply", view.Texts())
+			}
+		})
+	}
+}
+
+func TestQuickSwitchReadbackUsesCurrentWatchSelection(t *testing.T) {
+	a := New(false)
+	a.switchResult = &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side"}, Confirmed: true, Applied: true}
+	a.switchUsageAfter = time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
+	active := true
+	snapshot := quotaSnapshot{SelectionState: "known", Isolated: &[]isolatedSelection{}, Accounts: []quotaAccount{{Tool: "codex", Name: "main", Active: &active}}}
+	for _, age := range []time.Duration{-time.Second, time.Second} {
+		a.watchRefreshPending = true
+		a.quickSwitchReadStatus = "quickSwitchReading"
+		snapshot.ObservedAt = a.switchUsageAfter.Add(age)
+		a.applyQuota(snapshot)
+		if age < 0 && a.quickSwitchReadStatus != "" {
+			t.Fatal("pre-switch snapshot confirmed a readback")
+		}
+		if age > 0 && (a.quickSwitchReadStatus != "quickSwitchSelectionDiffers" || a.quickSwitchObservedSelection.Account != "main") {
+			t.Fatal("current watch snapshot did not identify the different account")
+		}
 	}
 }
 

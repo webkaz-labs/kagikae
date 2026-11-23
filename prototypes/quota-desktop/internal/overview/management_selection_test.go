@@ -601,6 +601,15 @@ func TestManagementPurposeEntry(t *testing.T) {
 				}
 				t.Logf("%s width=%d action y=%.1f bottom=%.1f", origin, width, node.Bounds.Y, node.Bounds.Y+node.Bounds.H)
 				writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), fmt.Sprintf("%s-%d", origin, width), tt.Image())
+				if origin == "manage" {
+					if !tt.Focused(a.text("project")) {
+						t.Fatal("opening Project did not focus its directory field")
+					}
+					tt.Key(0, ui.KeyTab)
+					if !tt.Focused(a.text(entry.action)) || calls.Load() != 0 {
+						t.Fatal("Tab did not reach the explicit read action without reading")
+					}
+				}
 			})
 		}
 	}

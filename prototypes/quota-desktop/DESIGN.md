@@ -241,6 +241,9 @@ preference storage and operational limits. The next slices follow
 The overview labels updates by their current data source. Settings opens the App
 tab, the toolbar management action opens Project, and account details opens the
 Account tab for the selected row. Opening these views is navigation only.
+The toolbar Project entry focuses the directory field in connected mode or the
+bindings disclosure in the demo. Tab from the directory field reaches the
+explicit read action when it is available.
 Use a compact header with the destination title for the Settings, Sessions and
 switch-result binding entry points. Focus the settings control on direct
 Settings entry.

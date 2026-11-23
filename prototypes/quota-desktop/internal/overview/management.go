@@ -152,8 +152,15 @@ func (a *App) requestManagementFor(section managementSection, account string) {
 	}
 	a.setManagementSection(section)
 	a.managementOrigin = "manage"
-	if section == managementAccount {
+	switch section {
+	case managementAccount:
 		a.managementOrigin = "detail-manage"
+	case managementProject:
+		if !a.managementIsCLI() {
+			a.managementFocusTarget = "management-bindings"
+		} else if a.Reader != nil {
+			a.managementFocusTarget = "project"
+		}
 	}
 	if a.Manage != nil {
 		a.Manage()

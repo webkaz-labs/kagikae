@@ -176,9 +176,9 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 			}
 			ui.Text(c, a.summary(p)).FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 			if !a.expanded[ref] {
-				grouping := a.text("Remaining records include coordination, unclassified code and other tools.", "残りの記録には連携・コード未分類・その他のツールが含まれます。")
+				grouping := a.text("Remaining records include unclassified code and other tools.", "残りの記録にはコード未分類とその他のツールが含まれます。")
 				ui.Row(c).Role(ui.RoleGroup).Label(a.text("Tool records by category", "分類別のツール記録")).Description(grouping).Tooltip(grouping).FillWidth().Wrap().Gap(4).Children(func() {
-					for _, category := range []string{"read", "edit", "command", "other"} {
+					for _, category := range []string{"read", "edit", "command", "coordination", "other"} {
 						if count := counts[category]; count > 0 {
 							label := a.currentFilterLabel(category, count)
 							ui.Button(c.Key("record-filter:"+category), label).FontSize(t.Rem(.76)).Padding(3, 6).TextColor(t.Accent).OnClick(func() {
@@ -240,7 +240,7 @@ func currentDigestCategory(row activity.Row) string {
 	switch row.Label {
 	case "read", "search":
 		return "read"
-	case "edit", "command":
+	case "edit", "command", "coordination":
 		return row.Label
 	default:
 		return "other"
@@ -252,6 +252,8 @@ func (a *ActivityPreview) currentFilterLabel(category string, count int) string 
 	switch category {
 	case "read":
 		label = a.text("Read / search", "読み込み・検索")
+	case "coordination":
+		label = a.text("Agent coordination", "エージェント連携")
 	case "other":
 		label = a.text("Remaining records", "残りの記録")
 	}

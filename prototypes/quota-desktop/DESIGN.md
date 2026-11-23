@@ -1219,11 +1219,12 @@ session/call identifiers, arguments, output and unprojected metadata private.
 Group current tool records behind one disclosure without asserting semantic work
 boundaries. In the collapsed view, the last supported record in source order
 opens directly. The detail header's Back action and Escape return to the
-record list and restore focus to the originating card or row. The view counts request
-and response records in four groups: reading/search,
-editing, commands, and remaining records (coordination, unclassified code and
-other tools). A record with no original time has an unknown time. Counts describe records in the loaded
-range. The full list keeps source order and gives consecutive records of the
+record list and restore focus to the originating card or row. The view counts
+request and response records by reading/search, editing, commands, agent
+coordination and remaining records (unclassified code and other tools). Selecting
+a count filters the list and leaves gaps visible. A record with no original time
+has an unknown time. Counts describe records in the loaded range. The full list
+keeps source order and gives consecutive records of the
 same supported category a shared heading. Each record remains directly
 openable. Gaps and unclassified records interrupt a group. When the helper is
 unavailable in the app, show a compact missing-theme label beside the

@@ -1064,7 +1064,7 @@ fixed tool categories and request/response record times with incomplete-coverage
 labels. Select the last-record card to open its details directly. The header's
 Back arrow restores focus to the card. The collapsed view shows counts of
 request and response records for reading/search, editing,
-commands and remaining records. The remaining group includes coordination,
+commands, agent coordination and remaining records. The remaining group includes
 unclassified code and other tools. Select a count to open the corresponding
 category. Observation gaps stay visible, and Show all records removes the
 filter. Expand the disclosure to see all records in source
@@ -1132,7 +1132,8 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 この中間試行では、フォーカスが変わらない間の定期更新は行いません。
 閉じた状態でも、取得範囲で最後に保存された操作の記録と件数が見えます。最後の記録を選ぶと直接詳細が開き、
 ヘッダーの戻る矢印で元のカードにフォーカスが戻ります。
-件数は「読み込み・検索」「編集」「コマンド」「残りの記録」に分け、連携、コード未分類、その他のツールは「残りの記録」に含めます。
+件数は「読み込み・検索」「編集」「コマンド」「エージェント連携」「残りの記録」に分けます。
+コード未分類とその他のツールは「残りの記録」に含めます。
 分類の件数を選ぶと該当する記録を開きます。観測の欠落も残り、「全件を表示」で絞り込みを解除できます。
 「記録を開く」で保存順にたどれます。同じ種類が続く記録には共通の見出しが付き、詳細は個別に開けます。
 詳細には操作の分類・記録の種類を見出しに出し、その下に記録時刻と観測時刻を表示します。元の時刻がない場合は「記録時刻不明」と表示します。

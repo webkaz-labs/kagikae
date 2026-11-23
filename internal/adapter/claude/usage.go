@@ -22,7 +22,10 @@ import (
 // directory. Claude Code does not write it: a user's statusline script does,
 // from the statusline's rate_limits input. Names with a random suffix are temp
 // files; only the stable name is a record.
-const usageExactFile = "usage-exact.json"
+const (
+	usageExactFile      = "usage-exact.json"
+	usageExactByteLimit = 1 << 20
+)
 
 // UsageFromStatusline extracts only the documented subscription windows from
 // Claude Code's statusline input and returns the existing local-record format.
@@ -119,12 +122,12 @@ func (Claude) LocalUsage(home string) (usagelimit.Reading, bool) {
 
 func readUsageExact(f *os.File) (usagelimit.Reading, bool) {
 	before, err := f.Stat()
-	if err != nil || !before.Mode().IsRegular() {
+	if err != nil || !before.Mode().IsRegular() || before.Size() > usageExactByteLimit {
 		return usagelimit.Reading{}, false
 	}
 	path := f.Name()
-	data, err := io.ReadAll(f)
-	if err != nil {
+	data, err := io.ReadAll(io.LimitReader(f, before.Size()+1))
+	if err != nil || int64(len(data)) != before.Size() {
 		return usagelimit.Reading{}, false
 	}
 	windows, ok := parseUsageExact(data)

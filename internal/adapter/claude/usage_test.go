@@ -123,6 +123,24 @@ func TestLocalUsageSkipsPipeWithoutWaitingForWriter(t *testing.T) {
 	}
 }
 
+func TestLocalUsageBoundsStatuslineRecord(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, usageExactFile)
+	const record = `{"fiveHour":{"usedPercent":16}}`
+	for _, tc := range []struct {
+		size int
+		want bool
+	}{{1 << 20, true}, {1<<20 + 1, false}} {
+		if err := os.WriteFile(path, []byte(record+strings.Repeat(" ", tc.size-len(record))), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		reading, ok := (Claude{}).LocalUsage(home)
+		if ok != tc.want || ok && usagelimit.Format(reading.Windows) != "5h 16%" {
+			t.Errorf("statusline record with %d bytes: readable=%t, want %t", tc.size, ok, tc.want)
+		}
+	}
+}
+
 func TestLocalUsageDiscardsReplacedFile(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, usageExactFile)

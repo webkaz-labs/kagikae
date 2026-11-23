@@ -1,7 +1,9 @@
 package overview
 
 import (
+	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -45,6 +47,9 @@ func (a *App) appSettingsControls(c *ui.Context) {
 	if a.Collector != nil {
 		a.collectionSettingsControls(c, busy)
 	}
+	if a.Reader != nil {
+		a.claudeStatuslineSettings(c.Key("settings-claude-statusline"))
+	}
 	if a.ShortcutStatus != "" {
 		ui.Divider(c)
 		ui.Text(c, a.text("globalShortcut")).Bold()
@@ -54,6 +59,47 @@ func (a *App) appSettingsControls(c *ui.Context) {
 		}
 		ui.Text(c, message).FillWidth().FontSize(t.Rem(.85)).Role(ui.RoleStatus)
 	}
+}
+
+func (a *App) claudeStatuslineSettings(c *ui.Context) {
+	t := c.Theme()
+	ui.Divider(c)
+	section := ui.Column(c).FillWidth().Gap(t.Space(1))
+	open := ui.Local(section, "open", func() bool { return false })
+	section.Children(func() {
+		disclosure := ui.CollapsibleBase(c, open)
+		label := a.text("claudeStatuslineSettings")
+		trigger := disclosure.Trigger.Label(label).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Radius(t.Radius).
+			FocusBind(&a.managementFocusTarget, "settings-claude-statusline")
+		if trigger.Hovered() {
+			trigger.Background(t.SurfaceHover)
+		}
+		trigger.Children(func() {
+			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180 + 90*disclosure.Progress()).AccessHidden(true)
+			ui.Text(c, label).Bold()
+		})
+		disclosure.Panel(func() {
+			feedback := ui.Local(ui.Text(c, a.text("claudeStatuslineHint")).FillWidth().FontSize(t.Rem(.8)), "copy", func() string { return "" })
+			binary := a.Reader.binary
+			actionButton(c.Key("copy-claude-statusline"), "copy", a.text("claudeStatuslineCopy"), true).
+				OnClick(func() {
+					// Claude executes the command as shell text. Quote the configured path as one literal word.
+					command := "'" + strings.ReplaceAll(binary, "'", "'\"'\"'") + "' statusline claude"
+					snippet, _ := json.MarshalIndent(map[string]map[string]string{
+						"statusLine": {"type": "command", "command": command},
+					}, "", "  ")
+					c.WriteClipboardThen(string(snippet), func(err error) {
+						*feedback = "claudeStatuslineCopied"
+						if err != nil {
+							*feedback = "claudeStatuslineCopyFailed"
+						}
+					})
+				})
+			if *feedback != "" {
+				ui.Text(c, a.text(*feedback)).FillWidth().FontSize(t.Rem(.8)).Role(ui.RoleStatus)
+			}
+		}).FillWidth().Gap(t.Space(1))
+	})
 }
 
 func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {

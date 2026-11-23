@@ -202,6 +202,10 @@ With a compatible CLI, the latest Claude reading from a shared store appears
 as an account-unverified card. The card stays separate from account rows,
 including in the limit outlook and when the app reads the saved overview
 with collection stopped. Its reset time remains visible when available.
+In App Settings, open **Claude quota via statusline** to copy a `statusLine`
+snippet for the connected CLI. Merge it into Claude Code's `settings.json`
+for the intended config directory. If you already use a statusline, combine
+the commands. See [Claude statusline input](../../docs/CLI.md#claude-statusline-input).
 
 Add `--quota-local-only` to use local records and the saved CLI cache for quota
 updates. The app runs `kae quota watch --local-only --json --refresh-stdin`
@@ -324,6 +328,8 @@ and includes the reset date and time when showing a reset.
 The default mode shows reached windows with their resets and available conditional
 estimates. When both appear, **Next estimate** shows the shortest estimate and
 its window. Select it to jump to that row.
+From an account's inline details, select its estimate to open the same window in
+the outlook. Close the outlook to return to the estimate in the account details.
 The local-only outlook shows fresh local or cached readings at 100%
 when a future reset is known. A recorded reset shows its countdown and local
 date, weekday and time. Empty and failed reads retain their own messages.
@@ -609,6 +615,9 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 対応する CLI では、Claude の共有ストアの最新記録を「アカウント未確認」のカードで表示します。
 上限の見通しや計測停止中に参照する保存済み一覧でも、アカウント別の枠とは別に表示します。
 リセット時刻が分かる場合はカードに表示します。
+アプリ設定の「Claude の利用枠連携」から、接続中の CLI を使う `statusLine` 設定をコピーできます。
+対象の設定ディレクトリの `settings.json` に追加してください。既存のステータスラインを使い続けるには、現在のコマンドに組み込んでください。
+[Claude ステータスラインの入力仕様](../../docs/CLI.md#claude-statusline-input)を参照してください。
 
 `--quota-local-only` を追加すると、端末内の記録と CLI のキャッシュから利用枠を表示します。
 常駐時は `kae quota watch --local-only --json --refresh-stdin` を使います。最初の結果が届いた
@@ -701,6 +710,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 時計アイコンで「上限の見通し」を開きます。通常モードでは選択中のツールとアカウント検索の範囲で、
 到達済みの枠とリセット、数値の目安がある枠を確認できます。両方がある場合は「次の上限目安」に
 最短の目安と枠が表示されます。選ぶと該当する行に移動します。
+一覧から開いたアカウント詳細で上限の目安を選ぶと、見通しの同じ枠に移動します。見通しを閉じるとアカウント詳細に戻ります。
 端末内モードでは、新しい端末内の記録やキャッシュで
 100% に達し、今後のリセット時刻が分かる枠を表示します。リセットまでの時間と月日・曜日・時刻を確認できます。
 枠を選ぶとアカウント詳細が開き、選んだ枠を先頭に「見通しで選択」と表示して輪郭を強調します。

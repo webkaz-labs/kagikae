@@ -22,7 +22,10 @@ type limitEvent struct {
 	key     string
 }
 
-const forecastEventPrefix = "forecast-event:"
+const (
+	forecastEventPrefix    = "forecast-event:"
+	forecastEstimatePrefix = "forecast-estimate:"
+)
 
 func forecastEventKey(account string, reading *Reading, w Window) string {
 	key := forecastEventPrefix + account + "/" + windowKey(w.ID, w.Minutes) + "/"
@@ -119,6 +122,23 @@ func (a *App) toggleForecast() {
 	a.forecastRevealKey = ""
 	a.focusTarget = "forecast"
 	a.forecastList = ui.ListState{}
+	if !a.forecastOpen && a.forecastReturnEvent != "" {
+		if a.detailOpen {
+			a.focusTarget = "back"
+			if slices.ContainsFunc(a.limitEvents(a.Now()), func(event limitEvent) bool {
+				return event.account == a.selected && event.key == a.forecastReturnEvent && event.eta > 0
+			}) {
+				a.focusTarget = forecastEstimatePrefix + a.forecastReturnEvent
+			}
+		}
+		a.forecastReturnEvent = ""
+	}
+}
+
+func (a *App) openForecastEstimate(event string) {
+	a.toggleForecast()
+	a.forecastRevealKey = event
+	a.forecastReturnEvent = event
 }
 
 func (a *App) returnToForecast() {

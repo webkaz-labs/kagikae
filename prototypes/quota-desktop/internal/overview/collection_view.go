@@ -66,7 +66,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 			if old {
 				used = a.text("previous") + used
 			}
-			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				heading := windowName(w) + " · " + used
 				if p.selected {
 					heading += " · " + a.text("forecastSelected")
@@ -76,6 +76,15 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 					return
 				}
 				reason := a.forecastEstimateLabel(p.eta)
+				if p.eta > 0 && !fromOutlook {
+					event := forecastEventKey(accountKey, row.Usage, w)
+					key := forecastEstimatePrefix + event
+					hint := a.text("forecastJumpToEstimate") + " · " + a.text("forecastOverview") + " · " + a.text("conditionalPace")
+					actionButtonBase(c.Key(key), "clock", reason, true).Padding(t.Space(.75), t.Space(1)).
+						Label(reason+" · "+windowName(w)).Description(hint).Tooltip(hint).
+						FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })
+					return
+				}
 				if reason == "" {
 					if w.Used >= 100 && reachedObservation {
 						reason = a.text("forecast_reached")

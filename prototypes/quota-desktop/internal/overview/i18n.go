@@ -24,10 +24,17 @@ var messages = map[string][2]string{
 	"collectionForecastHelp":  {"About quota estimates", "上限の目安について"},
 	"collectionLocalHelp":     {"About local-only quota readings", "端末内の利用枠記録について"},
 	"collectionSettings":      {"Automatic collection", "自動計測"},
-	"confirmHistoryTitle":     {"Delete local quota history?", "端末内の使用率の履歴を削除"},
-	"confirmHistoryBody":      {"Collection will stop and saved usage history will be deleted. Collection stays stopped until you resume it.", "計測を停止し、端末内に保存した使用率の履歴を削除します。再開するまで計測は停止したままです。"},
-	"deleteHistory":           {"Delete history", "履歴を削除"},
-	"cancelSettings":          {"Cancel", "キャンセル"},
+
+	"claudeStatuslineSettings":   {"Claude quota via statusline", "Claude の利用枠連携"},
+	"claudeStatuslineHint":       {"Add the statusLine field to Claude Code's settings.json. To keep an existing statusline, combine the commands.", "Claude Code の settings.json に statusLine を追加してください。既存のステータスラインを使い続けるには、現在のコマンドに組み込んでください。"},
+	"claudeStatuslineCopy":       {"Copy statusline settings", "ステータスライン設定をコピー"},
+	"claudeStatuslineCopied":     {"Settings copied", "設定をコピーしました"},
+	"claudeStatuslineCopyFailed": {"Could not copy settings", "設定をコピーできませんでした"},
+
+	"confirmHistoryTitle": {"Delete local quota history?", "端末内の使用率の履歴を削除"},
+	"confirmHistoryBody":  {"Collection will stop and saved usage history will be deleted. Collection stays stopped until you resume it.", "計測を停止し、端末内に保存した使用率の履歴を削除します。再開するまで計測は停止したままです。"},
+	"deleteHistory":       {"Delete history", "履歴を削除"},
+	"cancelSettings":      {"Cancel", "キャンセル"},
 
 	"collectionCodexLiveFile":          {"Use current Codex login (trial)", "現在の Codex 認証を使う（試行）"},
 	"collectionCodexLiveFileHelp":      {"For this launch. After the saved token expires, scheduled collection can use the selected isolated Codex login if its user and workspace match the saved login.", "今回の起動中のみ有効です。保存済みトークンの期限切れ後、選択中の Codex 独立環境のユーザーとワークスペースが保存済みの認証と一致すれば定期取得に使います。"},

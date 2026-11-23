@@ -2,6 +2,8 @@ package overview
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,6 +22,42 @@ func openManagementTab(t *testing.T, tt *ui.Tester, a *App, label string) {
 	t.Helper()
 	if err := tt.Click(a.text(label)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAppSettingsCopiesClaudeStatuslineForTheConnectedCLI(t *testing.T) {
+	a, calls := managementNavigationFixture(t)
+	a.Japanese = true
+	a.Reader.binary = "/fixture/it's $HOME/kae"
+	view := ui.NewTester(a.ManagementView, 360, 650)
+	openManagementTab(t, view, a, "managementApp")
+	view.SetClipboard("existing")
+	setup := a.text("claudeStatuslineSettings")
+	copyLabel := a.text("claudeStatuslineCopy")
+	if _, ok := view.AccessByRole(ui.RoleDisclosure, setup); !ok || view.HasText(copyLabel) {
+		t.Fatal("expected collapsed Claude setup in App Settings", view.Texts())
+	}
+	if err := view.Click(setup); err != nil || view.Clipboard() != "existing" {
+		t.Fatal("opening setup changed the clipboard", err)
+	}
+	view.Advance(time.Second)
+	view.FailClipboard(errors.New("fixture denied copying"))
+	if err := view.Click(copyLabel); err != nil || view.Clipboard() != "existing" || !view.HasText(a.text("claudeStatuslineCopyFailed")) {
+		t.Fatal("copy denial did not leave the clipboard intact and show feedback", err, view.Texts())
+	}
+	view.FailClipboard(nil)
+	if err := view.Click(copyLabel); err != nil {
+		t.Fatal(err)
+	}
+	var settings map[string]map[string]string
+	if err := json.Unmarshal([]byte(view.Clipboard()), &settings); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]map[string]string{"statusLine": {
+		"type": "command", "command": `'/fixture/it'"'"'s $HOME/kae' statusline claude`,
+	}}
+	if !reflect.DeepEqual(settings, want) || !view.HasText(a.text("claudeStatuslineCopied")) || calls.Load() != 0 {
+		t.Fatalf("unexpected settings or extra IO: %v, %v, calls=%d", settings, view.Texts(), calls.Load())
 	}
 }
 

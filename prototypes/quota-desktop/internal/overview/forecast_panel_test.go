@@ -786,6 +786,67 @@ func TestForecastEventReturnsAfterReorder(t *testing.T) {
 	}
 }
 
+func TestAccountEstimateOpensItsOutlookEvent(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testApp()
+	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
+	a.Now = func() time.Time { return snapshot.ObservedAt }
+	row := &a.Accounts[0]
+	week := Window{ID: "seven_day", Minutes: 10080, Used: 36, ResetsAt: a.Now().Add(48 * time.Hour)}
+	weeklyETA := int64(3 * 60 * 60)
+	row.Usage.Windows = append(row.Usage.Windows, week)
+	row.Forecasts = append(row.Forecasts, Forecast{ID: week.ID, Minutes: week.Minutes, State: "numeric", Basis: "client_response", SecondsToLimit: &weeklyETA, ResetsAt: week.ResetsAt})
+	a.chooseFilter("claude")
+	a.accountQuery = "MAI"
+	tt := ui.NewTester(a.View, 420, 650)
+	if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {
+		t.Fatal(err)
+	}
+	const estimate, event = "Limit ~3h · 7d", "claude / main · 7d"
+	button, found := tt.AccessByRole(ui.RoleButton, estimate)
+	if !found || !strings.Contains(button.Description, "Quota outlook") || !strings.Contains(button.Description, a.text("conditionalPace")) {
+		t.Fatalf("weekly detail has no documented Outlook action: %+v", button)
+	}
+	for i := 0; i < 20 && !tt.Focused(estimate); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(estimate) {
+		t.Fatal("weekly estimate absent from keyboard order")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.Focused(event) || a.accountQuery != "MAI" || a.filter != "claude" || a.selected != "claude/main" || a.loading {
+		t.Fatal("weekly action did not open its own Outlook event with account context", tt.Texts())
+	}
+	if err := tt.Click(event); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := tt.AccessByRole(ui.RoleButton, estimate); found {
+		t.Fatal("an Outlook account detail must use its existing Back action")
+	}
+	if err := tt.Click(a.text("forecastBack")); err != nil || !tt.Focused(event) {
+		t.Fatal("Back did not restore the Outlook event", err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(estimate) || !a.detailOpen || a.forecastOpen {
+		t.Fatal("closing Outlook did not restore its originating detail estimate", tt.Texts())
+	}
+	if err := tt.Click(estimate); err != nil {
+		t.Fatal(err)
+	}
+	row.Forecasts[1].State = "flat"
+	tt.Frame()
+	if err := tt.Click(a.text("forecastOverview")); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused(a.text("backToAccounts")) || !a.detailOpen || a.forecastOpen {
+		t.Fatal("closing Outlook after losing the estimate did not restore the detail Back action", tt.Texts())
+	}
+}
+
 func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 	snapshot, err := decodeQuota(quotaFixture(t))
 	if err != nil {

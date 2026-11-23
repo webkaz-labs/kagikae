@@ -39,10 +39,14 @@ established by this run; synthetic results do not settle them.
 The local CLI at `7fc80226` returned `unavailable` from the declared
 real-home managed source. A signed instrumented Japanese management window
 built from `baf60ff5` used that CLI read result and then opened the approved
-launching caller's records on an explicit action. The bundled reader returned
+launching caller's records on an explicit action. The direct file reader returned
 saved activity with 216 projected records. An app-local Escape restored focus
 to the current-records action, and the window stayed inactive and closed.
 This checks the saved-record path when the managed source is unavailable.
+
+The same trial on `e37c3c77` used the digest-verified bundle index helper and
+returned saved activity with 212 projected records. Escape again restored
+focus to the current-records action. The app stayed inactive and exited.
 
 ### Herdr current-pane metadata
 
@@ -1981,6 +1985,11 @@ the blocked-generation reason in the record information control's accessible
 description. Saved records remained available. The inactive window closed
 normally. VoiceOver speech and model generation remain separate checks.
 
+The signed `e37c3c77` work-name probe loaded a partial view of the current
+caller through the digest-verified index helper. It found no eligible operation
+descriptors in the retained range. The inactive Japanese window displayed saved
+records, withheld generation, and closed without a model request.
+
 On 2026-11-23, an inactive signed Japanese AppKit trial read the current Herdr
 caller with the CLI and opened its actual saved records from the new list
 action. The pinned indexed reader exposed the records, and Back returned to
@@ -3099,6 +3108,16 @@ foreground Codex process. A read-only macOS process query for that PID
 confirmed the same process group and found a controlling TTY and start time.
 The commands queried state only. Identifying the attached terminal client
 and guarding against a later replacement remain separate checks.
+
+On 2026-11-24, the installed CLI and running Herdr server agreed on protocol
+22. The current pane still matched the exact calling Codex conversation.
+The pane lookup supplied a revision and terminal ID, and the process lookup
+supplied one foreground process and a process group. The installed request
+schema accepts only a target for `agent.focus`, `tab.focus` and `pane.focus`.
+`client_shell.surface.set` accepts an `active` boolean for the requesting
+client shell. The focus requests have no condition for the reported revision
+or conversation and no selector for the intended client. No focus call was made.
+See the [Herdr socket API](https://herdr.dev/tui/docs/socket-api/#schema).
 
 A separate prompt-free macOS Apple Events preflight from the command runner
 returned `procNotFound` for both Ghostty and Terminal.app. This result leaves

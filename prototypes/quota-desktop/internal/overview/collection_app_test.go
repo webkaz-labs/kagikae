@@ -16,6 +16,42 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
+func TestCodexLiveFileSettingsShowRecordedSelection(t *testing.T) {
+	a := testApp()
+	a.Collector = &Collector{startCodexLiveFile: func(string) (runner.WatchProcess, error) {
+		t.Fatal("rendering settings must not start a watch")
+		return nil, errRead
+	}}
+	a.setManagementSection(managementApp)
+	tt := ui.NewTester(a.ManagementView, 480, 560)
+	const absent = "No global isolated Codex account selected"
+	const present = "Recorded isolated selection · main"
+	const unknown = "Global selection/mode unknown"
+	for _, tc := range []struct {
+		isolated []isolatedSelection
+		want     string
+		enabled  bool
+	}{
+		{isolated: []isolatedSelection{}},
+		{isolated: []isolatedSelection{}, want: absent, enabled: true},
+		{isolated: []isolatedSelection{{Tool: "codex", Account: "main", Home: "/code/main-app"}}, want: present, enabled: true},
+		{want: unknown, enabled: true},
+	} {
+		snapshot := quotaSnapshot{SelectionState: "unknown", ObservedAt: testNow}
+		if tc.isolated != nil {
+			snapshot.SelectionState, snapshot.Isolated = "known", &tc.isolated
+		}
+		a.applyQuota(snapshot)
+		a.Collector.selectCodexLiveFile(tc.enabled)
+		tt.Frame()
+		for _, label := range []string{absent, present, unknown} {
+			if _, ok := tt.AccessByRole(ui.RoleStatus, label); ok != (label == tc.want) {
+				t.Fatalf("selection %q, trial %t: wrong visibility for %q", snapshot.SelectionState, tc.enabled, label)
+			}
+		}
+	}
+}
+
 func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 	a := testApp()
 	prefs := CollectionPreferences{filepath.Join(t.TempDir(), "collection.json")}

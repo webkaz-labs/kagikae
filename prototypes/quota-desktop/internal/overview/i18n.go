@@ -39,6 +39,8 @@ var messages = map[string][2]string{
 	"collectionCodexLiveFile":          {"Use current Codex login (trial)", "現在の Codex 認証を使う（試行）"},
 	"collectionCodexLiveFileHelp":      {"For this launch. After the saved token expires, scheduled collection can use the selected isolated Codex login if its user and workspace match the saved login.", "今回の起動中のみ有効です。保存済みトークンの期限切れ後、選択中の Codex 独立環境のユーザーとワークスペースが保存済みの認証と一致すれば定期取得に使います。"},
 	"collectionCodexLiveFileStopFirst": {"Stop collection to change this option.", "変更するには計測を停止してください。"},
+	"collectionCodexSelectionNone":     {"No global isolated Codex account selected", "Codex のグローバル独立環境は未選択"},
+	"collectionCodexSelectionRecorded": {"Recorded isolated selection · %s", "独立環境の選択記録 · %s"},
 
 	"managementAppSettings":     {"App settings", "アプリ設定"},
 	"managementBindingsHeading": {"Directory bindings", "作業先の固定"},

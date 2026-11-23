@@ -222,9 +222,11 @@ default mode.
 Add `--quota-codex-live-file` with `--kae-binary` to opt this launch into the
 existing CLI trial. You can also select **Use current Codex login (trial)** in
 App Settings after stopping collection, then resume collection. The choice
-applies to this launch. A scheduled request can use the selected managed Codex
-isolated file login after the saved access token expires, when the user and
-workspace match. The CLI applies the existing usage endpoint and cadence.
+applies to this launch. With the trial selected, App Settings distinguishes a
+recorded isolated selection, no selection and an unknown state. A scheduled
+request can use the selected managed Codex isolated file login after the saved
+access token expires, when the user and workspace match. The CLI applies the
+existing usage endpoint and cadence.
 The account detail labels a new reading fetched with the current Codex login.
 `--quota-local-only` and `--quota-codex-live-file` are mutually exclusive.
 Manual and foreground refreshes can keep an eligible estimate at its original
@@ -644,7 +646,7 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 
 `--kae-binary` と `--quota-codex-live-file` を指定すると、この起動で CLI の試行を使います。
 アプリ設定では計測を停止して「現在の Codex 認証を使う（試行）」を選び、計測を再開できます。
-選択は今回の起動中のみ有効です。
+選択は今回の起動中のみ有効です。試行を選ぶと、Codex の独立環境の選択記録、未選択、または不明の状態を表示します。
 保存済みアクセストークンが期限切れで、選択中の管理対象の独立ファイル型認証と
 ユーザー・ワークスペースが一致したとき、定期取得で現在の認証を使えます。取得先と間隔は
 既存の CLI に従います。現在の認証で新しく取得したときは、アカウントの詳細に表示します。

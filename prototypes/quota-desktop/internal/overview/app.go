@@ -32,6 +32,7 @@ type App struct {
 	collectionBusy       bool
 	collectionState      string
 	sharedClaudeUsage    *Reading
+	isolatedSelections   map[string]string
 	collectionWarning    bool
 	collectionCancel     context.CancelFunc
 	collectionDone       chan struct{}
@@ -269,6 +270,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 		a.DismissClaudeSessionSnapshot()
 		a.DismissClaudeParent()
 		a.cliIntent = false
+		a.isolatedSelections = nil
 		a.switchRestartAccount = ""
 		a.managementSwitchMode = switchShared
 		a.historyInvalid = true
@@ -319,6 +321,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 		var rows []Account
 		var err error
 		var sharedClaudeUsage *Reading
+		var isolatedSelections map[string]string
 		partial := false
 		if live && reader != nil {
 			read := reader.accounts
@@ -328,6 +331,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 			result, readErr := read(ctx)
 			rows, err, partial = result.accounts, readErr, result.partial
 			sharedClaudeUsage = result.sharedClaudeUsage
+			isolatedSelections = result.isolatedSelections
 		} else {
 			rows, err = source(ctx)
 		}
@@ -350,6 +354,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				a.accountObservedAt = completedAt
 				a.replaceOverview(rows)
 				a.sharedClaudeUsage = sharedClaudeUsage
+				a.isolatedSelections = isolatedSelections
 				a.overviewPending = false
 				a.live = live
 				a.managementCLI = live

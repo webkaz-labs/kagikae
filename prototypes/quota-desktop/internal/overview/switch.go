@@ -306,6 +306,7 @@ func (a *App) applySwitch() {
 	collectionState := a.collectionState
 	a.suspendCollection("switchPaused")
 	// Neither a plan nor a terminal CLI result proves current selection/auth.
+	a.isolatedSelections = nil
 	for i := range a.Accounts {
 		row := &a.Accounts[i]
 		row.Active = false

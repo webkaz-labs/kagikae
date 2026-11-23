@@ -103,6 +103,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		rows = append(rows, row)
 	}
 	a.replaceOverview(rows)
+	a.isolatedSelections = isolated
 	if snapshot.SharedClaudeUsage != nil {
 		reading := *snapshot.SharedClaudeUsage
 		reading.fromWatch = true

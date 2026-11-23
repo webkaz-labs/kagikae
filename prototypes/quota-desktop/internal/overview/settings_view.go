@@ -144,6 +144,16 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 				a.Collector.selectCodexLiveFile(selected)
 			}
 		})
+		if selected {
+			status := a.text("selectionUnknown")
+			if a.isolatedSelections != nil {
+				status = a.text("collectionCodexSelectionNone")
+				if account := a.isolatedSelections["codex"]; account != "" {
+					status = fmt.Sprintf(a.text("collectionCodexSelectionRecorded"), account)
+				}
+			}
+			ui.Text(c, status).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+		}
 	}
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 		actionButton(c.Key("settings-collection"), "activity", a.text(action), true).Disabled(busy).OnClick(func() { a.SetCollectionEnabled(!enabled) })

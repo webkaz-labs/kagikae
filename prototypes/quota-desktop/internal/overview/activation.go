@@ -112,6 +112,7 @@ func (a *App) readForeground(force bool) {
 				scope := a.managementScope()
 				a.replaceOverview(result.accounts)
 				a.sharedClaudeUsage = result.sharedClaudeUsage
+				a.isolatedSelections = result.isolatedSelections
 				a.accountPartial = result.partial
 				a.accountObservedAt = completedAt
 				a.live = true

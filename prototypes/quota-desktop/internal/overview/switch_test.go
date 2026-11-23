@@ -266,6 +266,7 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 		t.Fatal("repeat preview did not restore focus on the plan disclosure")
 	}
 	before := append([]Account(nil), a.Accounts...)
+	a.isolatedSelections = map[string]string{"codex": "main"}
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused(a.text("switchConfirm")) {
 		t.Fatal("confirmation is not reachable from the plan disclosure")
@@ -279,6 +280,9 @@ func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	}
 	if a.CanQuit() {
 		t.Fatal("normal quit allowed during mutation")
+	}
+	if a.isolatedSelections != nil {
+		t.Fatal("switch retained the previous isolated selection")
 	}
 	a.refresh(false)
 	if !a.live || !a.managementCLI || a.loading || !a.switchApplying {

@@ -114,6 +114,11 @@ func TestAccountListingIgnoresInvalidGlobalSelection(t *testing.T) {
 			if err != nil || len(rows) != 1 || !rows[0].Active || rows[0].Credential != "ok" || rows[0].GlobalMode != test.wantMode {
 				t.Fatal("global metadata did not preserve the inventory and distinguish known from unknown", err)
 			}
+			empty := `{"schema_version":1,"accounts":[],"global_isolated":` + test.projection + "}"
+			result, err := decodeAccountInventory([]byte(empty))
+			if err != nil || (result.isolatedSelections != nil) != (test.wantMode == "shared") {
+				t.Fatal("empty inventory lost the known or unknown selection state", err)
+			}
 		})
 	}
 }

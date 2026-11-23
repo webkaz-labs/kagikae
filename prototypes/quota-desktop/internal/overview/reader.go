@@ -20,9 +20,10 @@ type Reader struct {
 	run    runner.ReadRun
 }
 type accountResult struct {
-	accounts          []Account
-	partial           bool
-	sharedClaudeUsage *Reading
+	accounts           []Account
+	partial            bool
+	sharedClaudeUsage  *Reading
+	isolatedSelections map[string]string
 }
 type (
 	managementScope  struct{ Account, Tool, Project string }

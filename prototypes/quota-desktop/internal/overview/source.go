@@ -80,7 +80,7 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 			a.Usage.validateRecordTime(a.Tool, now)
 		}
 	}
-	result := accountResult{accounts: report.Accounts}
+	result := accountResult{accounts: report.Accounts, isolatedSelections: isolated}
 	if len(report.Shared) != 0 {
 		var reading Reading
 		var fields quotaPercentages

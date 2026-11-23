@@ -1297,9 +1297,11 @@ The timeline shows recorded subagent requests and launches with their times.
 A launch leaves the outcome unknown. A matching request and launch share one
 row when they are adjacent.
 
-When a Herdr parent read verifies a direct delegation, expand
-**Subagents** to see numbered choices with recorded launch times. Selecting one
-opens that child's saved activity and consumes the trial's single selection.
+When a Herdr parent read verifies a direct delegation, **Subagents** shows
+the count of recorded direct launches. Expand it for numbered choices with
+the launch time and an unknown outcome. The tooltip and accessibility
+description identify the parent Claude record as the source. Selecting a
+child opens its saved activity and consumes the trial's single selection.
 Use **Back to parent saved activity** to return and clear the child view.
 
 macOS で `--claude-parent-pilot` を単独で指定し、標準入力から JSON を1件渡すと、提供した
@@ -1333,5 +1335,7 @@ Herdr を使わない Claude では、起動情報を独立に確認した `obse
 子の記録にも同じ操作があり、親に戻ると親の絞り込みが復元されます。
 委譲の依頼と起動を記録時刻付きで表示します。起動後の結果は不明として扱い、対応する依頼と起動が連続するときは1行にまとめます。
 
-Herdr の親の記録から直属の委譲を確認できた場合は、「サブエージェント」を開くと、番号と記録上の起動時刻を確認できます。
+Herdr の親の記録から直属の委譲を確認できた場合は、「サブエージェント」に起動記録の件数を表示します。
+開くと、番号・記録上の起動時刻・結果不明の状態を確認できます。ツールチップと読み上げ用の説明には、
+Claude の親セッションの保存記録が取得元であることも表示します。
 この試行で選べる子は1件です。「親セッションの保存記録へ戻る」を選ぶと、子の表示を破棄して親の記録に戻ります。

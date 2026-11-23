@@ -64,7 +64,7 @@ type claudeParentRead struct {
 	operation         activity.Operation
 	expandedGroups    map[int]bool
 	children          *claudeChildLinks
-	childSection      bool
+	directLaunchCount int
 	childProofLimited bool
 	childSectionOpen  bool
 	childLinksScroll  ui.ScrollState
@@ -148,7 +148,9 @@ func (a *App) openClaudeParent(binding *claudeParentBinding) {
 					return
 				}
 				run.rows, run.children, run.loading = run.pending.rows, run.pending.children, false
-				run.childSection = run.children != nil
+				if run.children != nil {
+					run.directLaunchCount = len(run.children.times)
+				}
 				run.childProofLimited = run.pending.childProofLimited
 				run.pending = claudeParentData{}
 				run.pendingRecent = nil
@@ -372,18 +374,17 @@ func (a *App) claudeParentSavedView(c *ui.Context, run *claudeParentRead) {
 		if child == nil {
 			a.claudeParentObservationView(c, binding)
 		} else {
-			delegated := a.text("claudeDirectChildDelegated") + " "
-			exact := delegated + child.delegatedAt.Format(time.RFC3339Nano)
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(1.5)).Children(func() {
 				claudeParentProjectName(c, binding.projectName)
-				ui.Text(c, delegated+child.delegatedAt.Local().Format("2006-01-02 15:04:05")).
-					FontSize(t.Rem(.85)).TextColor(t.TextMuted).Label(exact).Tooltip(exact)
+				summary, description := a.claudeDirectLaunchSummary(child.delegatedAt)
+				ui.Text(c, summary).
+					FontSize(t.Rem(.85)).TextColor(t.TextMuted).Label(description).Tooltip(description)
 			})
 		}
 		ui.Divider(c)
 		c.OnShortcut(0, ui.KeyEscape, back)
 		if child == nil {
-			if run.childSection {
+			if run.directLaunchCount > 0 {
 				a.claudeDirectChildSection(c, run)
 			} else if run.childProofLimited {
 				reason := a.text("claudeChildProofLimitDetail")
@@ -543,11 +544,18 @@ func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, obs
 	}
 }
 
+func (a *App) claudeDirectLaunchSummary(at time.Time) (visible, exact string) {
+	launch := a.text("claudeParentDelegationLaunch") + " · "
+	return launch + at.Local().Format("2006-01-02 15:04:05"),
+		launch + at.Format(time.RFC3339Nano) + " · " + a.text("claudeDirectLaunchSource")
+}
+
 func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {
 	t := c.Theme()
 	label := a.text("claudeDirectChildSection")
+	count := fmt.Sprintf(a.text("claudeDirectLaunchCount"), run.directLaunchCount)
 	ui.ButtonBase(c.Key(claudeDirectChildSectionKey)).Role(ui.RoleDisclosure).
-		Label(label).Expanded(run.childSectionOpen).
+		Label(label).Description(count).Expanded(run.childSectionOpen).
 		Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).Background(t.SurfaceHover).
 		FocusBind(&a.managementFocusTarget, claudeDirectChildSectionKey).
 		OnClick(func() { run.childSectionOpen = !run.childSectionOpen }).
@@ -559,6 +567,7 @@ func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
 				ui.Text(c, label).Bold().AccessHidden(true)
+				ui.Text(c, strconv.Itoa(run.directLaunchCount)).TextColor(t.TextMuted).AccessHidden(true)
 			})
 		})
 	if !run.childSectionOpen {
@@ -575,10 +584,9 @@ func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {
 			for i, at := range run.children.times {
 				number := i + 1
 				label := fmt.Sprintf(a.text("claudeDirectChildOpen"), number)
-				delegated := a.text("claudeDirectChildDelegated") + " "
-				exact := delegated + at.Format(time.RFC3339Nano)
+				summary, exact := a.claudeDirectLaunchSummary(at)
 				button := ui.ButtonBase(c.Key("claude-direct-child-" + strconv.Itoa(number))).Label(label).Description(exact).
-					FillWidth().Justify(ui.Start).Padding(t.Space(1.5)).Radius(t.Radius).
+					FillWidth().Justify(ui.Start).Padding(t.Space(1.5)).Radius(t.Radius).Tooltip(exact).
 					OnClick(func() { a.openClaudeDirectChild(run, i) })
 				if button.Hovered() {
 					button.Background(t.SurfaceHover)
@@ -587,7 +595,7 @@ func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 						ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 							ui.Text(c, fmt.Sprintf(a.text("claudeDirectChildName"), number)).Bold().AccessHidden(true)
-							ui.Text(c, delegated+at.Local().Format("2006-01-02 15:04:05")).
+							ui.Text(c, summary).
 								FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
 						})
 						ui.Icon(c, actionIcons["back"]).Size(14, 14).Shrink(0).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)

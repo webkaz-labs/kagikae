@@ -15,18 +15,18 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 		name                                                                            string
 		japanese                                                                        bool
 		disclosure, openParent, section, choices, first, second, last, parentRow, limit string
-		childTitle, delegated, parentSource, consumed, changed                          string
+		childTitle, launch, launchSource, count, parentSource, consumed, changed        string
 	}{
 		{
 			"English", false, "Claude parent session", "Open saved activity", "Subagents", "Subagent saved activity choices",
 			"Open saved activity for subagent 1", "Open saved activity for subagent 2", "Open saved activity for subagent 16", "Command, Recorded 2026-11-21T02:01:00Z, Tool error recorded", "This trial allows one subagent read",
-			"Subagent 16 · Saved activity", "Delegated", "Herdr observation", "Subagent read used",
+			"Subagent 16 · Saved activity", "Launch recorded · Outcome unknown", "Parent Claude saved activity", "Recorded direct launches · 16", "Herdr observation", "Subagent read used",
 			"The parent record changed before the subagent could be verified.",
 		},
 		{
 			"Japanese", true, "Claude 親セッション", "保存した作業記録を開く", "サブエージェント", "サブエージェントの保存記録一覧",
 			"サブエージェント 1 の保存記録を表示", "サブエージェント 2 の保存記録を表示", "サブエージェント 16 の保存記録を表示", "コマンド, 記録 2026-11-21T02:01:00Z, ツールエラーの記録あり", "この試行で取得できるサブエージェントは1件です",
-			"サブエージェント 16 の保存記録", "委譲", "Herdr の観測", "サブエージェント取得枠を使用済み",
+			"サブエージェント 16 の保存記録", "起動の記録あり・結果不明", "Claude 親セッションの保存記録", "直属の起動記録 16 件", "Herdr の観測", "サブエージェント取得枠を使用済み",
 			"親の記録が変わったため、サブエージェントを確認できませんでした。",
 		},
 	} {
@@ -65,6 +65,9 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 				t.Fatal("parent projection did not publish")
 			}
 			view.Frame()
+			if disclosure, ok := view.AccessByRole(ui.RoleDisclosure, tc.section); !ok || disclosure.Description != tc.count {
+				t.Fatal("collapsed disclosure must announce the direct launch count")
+			}
 			click(tc.section)
 			viewport, viewportOK := view.Access(tc.choices)
 			first, firstOK := view.AccessByRole(ui.RoleButton, tc.first)
@@ -72,8 +75,8 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 			last, lastOK := view.AccessByRole(ui.RoleButton, tc.last)
 			parentRow, parentOK := view.AccessByRole(ui.RoleGroup, tc.parentRow)
 			limit, limitOK := view.AccessByRole(ui.RoleStatus, tc.limit)
-			visibleTime := tc.delegated + " " + at.Local().Format("2006-01-02 15:04:05")
-			exactTime := tc.delegated + " " + at.Format(time.RFC3339Nano)
+			visibleTime := tc.launch + " · " + at.Local().Format("2006-01-02 15:04:05")
+			exactTime := tc.launch + " · " + at.Format(time.RFC3339Nano) + " · " + tc.launchSource
 			if !viewportOK || !firstOK || !secondOK || !lastOK || !parentOK || parentRow.Offscreen ||
 				!limitOK || limit.Offscreen || limit.Bounds.Y+limit.Bounds.H > first.Bounds.Y || !first.Focusable || !second.Focusable ||
 				first.Offscreen || second.Offscreen || !last.Offscreen ||
@@ -91,7 +94,7 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 			click(tc.last)
 			view.Frame()
 			if _, ok := view.AccessByRole(ui.RoleHeading, tc.childTitle); !ok ||
-				!view.HasText(tc.delegated+" "+at.Format(time.RFC3339Nano)) {
+				!view.HasText(exactTime) {
 				t.Fatal("selected child number and delegation time disappeared", view.Texts())
 			}
 			if view.HasText(tc.parentSource) {
@@ -118,6 +121,9 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 			view.Key(0, ui.KeyEscape)
 			if !view.Focused(tc.section) || view.HasText(tc.childTitle) || view.HasText(tc.changed) {
 				t.Fatal("Escape did not restore the parent child section", view.Texts())
+			}
+			if disclosure, ok := view.AccessByRole(ui.RoleDisclosure, tc.section); !ok || disclosure.Description != tc.count {
+				t.Fatal("returning from the child must preserve the recorded launch count")
 			}
 			if !view.HasText(tc.parentSource) || !view.HasText(tc.consumed) || view.HasText(tc.limit) {
 				t.Fatal("the parent view did not distinguish the consumed read from child choices", view.Texts())

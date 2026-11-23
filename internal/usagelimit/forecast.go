@@ -141,7 +141,7 @@ func EstimateWithResetRange(samples []Sample, now time.Time, tolerance time.Dura
 		return f
 	}
 	seconds := (100 - w.UsedPercent) / rate
-	if math.Ceil(seconds) >= reset.Sub(last.At).Seconds() {
+	if seconds >= reset.Sub(last.At).Seconds() {
 		f.State = constants.ForecastResetFirst
 		return f
 	}
@@ -151,7 +151,8 @@ func EstimateWithResetRange(samples []Sample, now time.Time, tolerance time.Dura
 		return f
 	}
 	rounded := math.Ceil(remaining)
-	if rounded >= reset.Sub(now).Seconds() {
+	// The response and replay ETAs use different anchors. Both must round to before reset.
+	if math.Ceil(seconds) >= reset.Sub(last.At).Seconds() || rounded >= reset.Sub(now).Seconds() {
 		f.State = constants.ForecastResetFirst
 		return f
 	}

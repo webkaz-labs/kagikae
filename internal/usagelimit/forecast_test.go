@@ -51,6 +51,20 @@ func TestEstimateConditionalPace(t *testing.T) {
 			}
 			return latest
 		}},
+		{"elapsed-eta-before-reset", []float64{4.4, 49.2, 94}, constants.ForecastStale, func(s []Sample) time.Time {
+			latest := s[2].At
+			for i := range s {
+				s[i].Window.ResetsAt = latest.Add(80*time.Second + 600*time.Millisecond)
+			}
+			return latest.Add(80*time.Second + 500*time.Millisecond)
+		}},
+		{"rounded-replay-eta-passes-reset", []float64{4.4, 49.2, 94}, constants.ForecastResetFirst, func(s []Sample) time.Time {
+			latest := s[2].At
+			for i := range s {
+				s[i].Window.ResetsAt = latest.Add(81*time.Second + 200*time.Millisecond)
+			}
+			return latest.Add(300 * time.Millisecond)
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			samples := make([]Sample, len(tc.values))

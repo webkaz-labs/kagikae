@@ -214,6 +214,7 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 			quotaResponse(tool, float64(25+requests*5), start.Add(5*time.Hour), false),
 		))}, nil
 	})}
+	history := quotaHistory{SchemaVersion: constants.SchemaVersion}
 	for i, want := range []string{constants.ForecastInsufficientHistory, constants.ForecastInsufficientHistory, constants.ForecastNumeric} {
 		now = start.Add(time.Duration(i) * 10 * time.Minute)
 		report, samples, err := collector.tickWithUsage(t.Context(), true, func(baseline quotaSnapshot) error {
@@ -226,6 +227,7 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 		if err != nil || len(report.Accounts) != 2 || len(samples) != 1 {
 			t.Fatalf("tick %d did not produce one scoped observation: %v", i, err)
 		}
+		history.Samples = append(history.Samples, samples...)
 		row := report.Accounts[0]
 		if row.Account != "main" || row.State != constants.QuotaSampled || len(row.Forecasts) != 1 || row.Forecasts[0].State != want {
 			t.Fatalf("tick %d has unexpected account, sample or forecast state", i)
@@ -240,21 +242,80 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 		reads != 3 || requests != 3 || collector.series[toolAccount{tool, "main"}] == nil {
 		t.Fatal("refresh must leave shared file verification to scheduled ticks")
 	}
+	if err := commitQuotaHistory(app.quotaHistoryFile(), history); err != nil {
+		t.Fatal(err)
+	}
+	before, err := loadQuotaHistory(app.quotaHistoryFile())
+	if err != nil || len(before.Samples) != 3 {
+		t.Fatalf("expected three persisted observations before rotation: %v", err)
+	}
+	revocations := 0
+	collector.revokeHistorySeed = func(key toolAccount, generation string) error {
+		revocations++
+		if !history.revokeSeed(key, generation) {
+			t.Fatal("rotating the shared login did not revoke the prior history seed")
+		}
+		return commitQuotaHistory(app.quotaHistoryFile(), history)
+	}
+	live, bearer = quotaLiveLogin(owner, owner, workspace, start.Add(2*time.Hour))
+	now = now.Add(10 * time.Minute)
+	rotated, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+	if err != nil || len(rotated.Accounts) != 2 || len(samples) != 1 || reads != 4 || requests != 4 || revocations != 1 {
+		t.Fatalf("rotation result: accounts=%d samples=%d reads=%d requests=%d revocations=%d err=%v",
+			len(rotated.Accounts), len(samples), reads, requests, revocations, err)
+	}
+	row := rotated.Accounts[0]
+	if row.State != constants.QuotaCredentialChanged || len(row.Forecasts) != 1 || row.Forecasts[0].State != constants.ForecastInsufficientHistory {
+		t.Fatal("the first rotated observation must start a new forecast")
+	}
+	history.Samples = append(history.Samples, samples...)
+	if err := commitQuotaHistory(app.quotaHistoryFile(), history); err != nil {
+		t.Fatal(err)
+	}
+	persisted, err := loadQuotaHistory(app.quotaHistoryFile())
+	if err != nil || len(persisted.Samples) != 4 || persisted.Samples[3] != samples[0] || samples[0].AccountGeneration == "" {
+		t.Fatalf("history must include the rotated observation: %v", err)
+	}
+	for i, want := range before.Samples {
+		if want.AccountGeneration != samples[0].AccountGeneration {
+			t.Fatalf("previous observation %d must belong to the same capture", i)
+		}
+		want.AccountGeneration = ""
+		if persisted.Samples[i] != want {
+			t.Fatalf("rotation must preserve previous observation %d with only its restart marker removed", i)
+		}
+	}
+	reopened := newQuotaCollectorWithHistory(app, persisted.Samples)
+	reopened.sharedCodexAccount = "main"
+	reopened.sharedFullInventory = true
+	reopened.readLiveQuota = collector.readLiveQuota
+	for i, want := range []string{constants.ForecastInsufficientHistory, constants.ForecastInsufficientHistory, constants.ForecastNumeric} {
+		now = now.Add(10 * time.Minute)
+		result, fresh, err := reopened.tickWithUsage(t.Context(), true, nil)
+		if err != nil || len(result.Accounts) != 2 || len(fresh) != 1 || reads != 5+i || requests != 5+i {
+			t.Fatalf("restarted tick %d: accounts=%d samples=%d reads=%d requests=%d err=%v", i, len(result.Accounts), len(fresh), reads, requests, err)
+		}
+		row := result.Accounts[0]
+		if row.State != constants.QuotaSampled || len(row.Forecasts) != 1 || row.Forecasts[0].State != want {
+			t.Fatalf("restarted tick %d: state=%q forecasts=%+v, want sampled with %q", i, row.State, row.Forecasts, want)
+		}
+	}
+	collector = reopened
 	collector.revokeHistorySeed = func(toolAccount, string) error {
 		t.Error("a deselected shared account was not checked for a saved request scope")
 		return nil
 	}
 	selectAccount("side")
 	now = now.Add(10 * time.Minute)
-	report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+	report, samples, err = collector.tickWithUsage(t.Context(), true, nil)
 	if err != nil || len(report.Accounts) != 2 || report.Accounts[0].State != constants.QuotaUnavailable ||
-		report.Accounts[1].Active == nil || !*report.Accounts[1].Active || len(samples) != 0 || reads != 3 || requests != 3 {
+		report.Accounts[1].Active == nil || !*report.Accounts[1].Active || len(samples) != 0 || reads != 7 || requests != 7 {
 		t.Fatal("full inventory must show the new selection without collecting for it")
 	}
 	collector.sharedFullInventory = false
 	report, samples, err = collector.tick(t.Context())
 	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaUnavailable ||
-		len(samples) != 0 || reads != 3 || requests != 3 {
+		len(samples) != 0 || reads != 7 || requests != 7 {
 		t.Fatal("watch continued collecting after the shared selection changed")
 	}
 }

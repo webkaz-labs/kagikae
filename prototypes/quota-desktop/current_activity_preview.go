@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"runtime"
 	"sync"
+	"time"
 	"unicode"
 
 	"github.com/egoist/mygo"
@@ -92,10 +93,48 @@ type currentActivityWindow struct {
 	preview     *overview.ActivityPreview
 	closeSource func()
 	offAppHide  func()
+	followTimer *time.Timer
 	closed      bool
 }
 
+const currentActivityFollowInterval = 15 * time.Second
+
 func (w *currentActivityWindow) close() { w.dispose(nil) }
+
+func (w *currentActivityWindow) stopFollowing() {
+	if w.followTimer != nil {
+		w.followTimer.Stop()
+		w.followTimer = nil
+	}
+}
+
+func (w *currentActivityWindow) canFollow() bool {
+	return !w.closed && !w.window.IsDestroyed() && w.window.IsFocused() &&
+		w.window.IsVisible() && !w.window.IsMinimized()
+}
+
+func (w *currentActivityWindow) follow() {
+	if w.followTimer != nil || !w.canFollow() {
+		return
+	}
+	var timer *time.Timer
+	timer = time.AfterFunc(currentActivityFollowInterval, func() {
+		mygo.RunOnMain(func() {
+			if w.followTimer != timer {
+				return
+			}
+			w.followTimer = nil
+			if !w.canFollow() {
+				return
+			}
+			if w.preview.FollowCurrent() {
+				w.window.Invalidate()
+			}
+			w.follow()
+		})
+	})
+	w.followTimer = timer
+}
 
 func (s *desktopShell) configureCallerActivity(a *overview.App, config currentactivity.Config, projectRoot string) {
 	if runtime.GOOS != "darwin" || config.SessionID == "" {
@@ -138,6 +177,7 @@ func (w *currentActivityWindow) dispose(beforeDestroy func()) {
 		return
 	}
 	w.closed = true
+	w.stopFollowing()
 	if w.offAppHide != nil {
 		w.offAppHide()
 		w.offAppHide = nil
@@ -172,8 +212,10 @@ func newCurrentActivityWindow(japanese bool, width, height int, projectRoot stri
 	w.window.OnFocus(func() {
 		if !w.closed {
 			w.window.Update(func() { preview.ActivateCurrent(); w.window.Invalidate() })
+			w.follow()
 		}
 	})
+	w.window.OnBlur(w.stopFollowing)
 	w.window.OnHide(w.close)
 	w.window.OnMinimize(w.close)
 	w.window.OnClosed(w.close)
@@ -197,5 +239,6 @@ func newCurrentActivityWindow(japanese bool, width, height int, projectRoot stri
 		return w
 	}
 	w.window.Update(func() { preview.StartCurrent(source.Read, w.closeSource); w.window.Invalidate() })
+	w.follow()
 	return w
 }

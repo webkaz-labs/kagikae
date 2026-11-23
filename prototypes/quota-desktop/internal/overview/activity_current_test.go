@@ -12,6 +12,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
 func currentFixture() currentactivity.Result {
@@ -156,6 +157,46 @@ func TestCurrentReadCoalescingRetentionRefreshAndClose(t *testing.T) {
 	if len(a.projections) != 0 || a.current.workingDirectory != "" {
 		t.Fatal("late callback revived records")
 	}
+}
+
+func TestCurrentFollowRespectsWorkNameAndManualRefresh(t *testing.T) {
+	a := NewCurrentActivityPreview(false)
+	defer a.Close()
+	now := time.Now()
+	a.current.now = func() time.Time { return now }
+	callbacks := make(chan func(), 1)
+	a.Publish = func(fn func()) { callbacks <- fn }
+	a.StartCurrent(func(context.Context) currentactivity.Result { return currentFixture() }, nil)
+	<-a.current.done
+	(<-callbacks)()
+	now = now.Add(time.Minute)
+
+	a.topicLoading = true
+	a.FollowCurrent()
+	if !a.topicLoading || a.current.loading {
+		t.Fatal("scheduled read interrupted generation")
+	}
+	a.topicLoading = false
+	label := &topic.Result{Availability: topic.AvailabilityAvailable, Topic: "Example"}
+	a.topicResult = label
+	a.FollowCurrent()
+	if a.topicResult != label || a.current.loading {
+		t.Fatal("scheduled read cleared a published work name")
+	}
+	a.RefreshCurrent()
+	if a.topicResult != nil || !a.current.loading {
+		t.Fatal("manual refresh did not clear the work name and read")
+	}
+	<-a.current.done
+	(<-callbacks)()
+
+	now = now.Add(time.Minute)
+	a.FollowCurrent()
+	if !a.current.loading || len(a.projections) != 1 {
+		t.Fatal("scheduled refresh did not retain prior records while reading")
+	}
+	<-a.current.done
+	(<-callbacks)()
 }
 
 func TestCurrentCloseCancelsAndDrainsWithoutPublication(t *testing.T) {

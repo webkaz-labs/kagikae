@@ -61,19 +61,24 @@ func (a *ActivityPreview) StartCurrent(read func(context.Context) currentactivit
 func (a *ActivityPreview) ActivateCurrent() { a.refreshCurrent(false) }
 func (a *ActivityPreview) RefreshCurrent()  { a.refreshCurrent(true) }
 
+// FollowCurrent refreshes from the focused window without interrupting a work name.
+func (a *ActivityPreview) FollowCurrent() bool {
+	return !a.topicLoading && !a.hasCurrentTopic() && a.refreshCurrent(false)
+}
+
 func (a *ActivityPreview) currentRefreshDisabled() bool {
 	return a.closed || a.current.loading || a.current.reason == currentUnsafeBinding ||
 		a.returnToSession != nil && len(a.projections) != 0 && a.projections[0].Availability == activity.Unavailable
 }
 
-func (a *ActivityPreview) refreshCurrent(force bool) {
+func (a *ActivityPreview) refreshCurrent(force bool) bool {
 	state := a.current
 	if state == nil || a.currentRefreshDisabled() || !state.started || state.read == nil || a.Publish == nil || state.canRefresh != nil && !state.canRefresh() {
-		return
+		return false
 	}
 	now := state.now()
 	if !force && !state.attempted.IsZero() && now.Sub(state.attempted) < time.Second {
-		return
+		return false
 	}
 	if a.focusTarget == activityTopicKey || a.focusTarget == activityTopicCancelKey {
 		a.focusTarget = currentContextHelpKey
@@ -160,6 +165,7 @@ func (a *ActivityPreview) refreshCurrent(force bool) {
 			}
 		})
 	}()
+	return true
 }
 
 func (a *ActivityPreview) reconcileCurrentFilter(p activity.Projection) {

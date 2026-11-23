@@ -1168,10 +1168,11 @@ These views follow the same
 and reuse its controller. The inherited `CODEX_SESSION_ID` and `CODEX_THREAD_ID`
 must both be present and equal. Account selection and ordinary management
 navigation do not open the store or read activity records.
-The separate window reacquires on activation and supports manual refresh. The
-management entry refreshes explicitly. Coalesce concurrent reads
-through publication. This is an intermediate source trial; continuous open-view
-updates remain a separate acceptance step.
+The separate window reacquires on activation, every 15 seconds while focused,
+and on manual refresh. Scheduled updates pause during work-name generation and
+while a generated label is shown. Blur stops the timer. Hide, minimize and
+close dispose the source. The management entry refreshes explicitly. Coalesce
+concurrent reads through publication.
 The [refresh handoff decision](../../docs/ROADMAP.md#approval--current-record-refresh-handoff-2026-11-18)
 governs replacement reads. Keep the previous projection and working location
 visible with an explicit previous-records/refreshing status until publication.

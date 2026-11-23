@@ -1059,9 +1059,10 @@ context, independently of account selection or the currently focused agent.
 See [resident entry acceptance](../../docs/ROADMAP.md#activity-timeline-and-local-summaries)
 for the checks required before resident rollout.
 
-The window automatically reads after opening and reacquires on activation;
-Refresh is also available. This intermediate trial does not periodically update
-while focus stays unchanged. A normal desktop or terminal launch may lack caller
+The separate window reads on opening, on return and every 15 seconds while
+focused. It pauses scheduled updates during work-name generation and while the
+label is shown. Refresh is also available. The inline Sessions view refreshes
+on request. A normal desktop or terminal launch may lack caller
 context and remains unavailable. Both inherited `CODEX_SESSION_ID` and
 `CODEX_THREAD_ID` must be present and equal. The declared `CODEX_HOME`, or the
 home's `.codex` default, selects the store; account, directory and newest-file
@@ -1138,8 +1139,9 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 対象はアプリ起動元の Codex のままで、選択アカウントや現在フォーカス中のエージェントとは別です。
 常駐版への反映前に必要な確認は、[入口の受入条件](../../docs/ROADMAP.md#activity-timeline-and-local-summaries)を参照してください。
 
-画面を開いた後と、画面に戻った時に自動で取得します。「再取得」も使えます。
-この中間試行では、フォーカスが変わらない間の定期更新は行いません。
+別ウィンドウを開いた時と戻った時に取得し、フォーカス中は15秒ごとに更新します。
+作業名を生成中または表示中は定期更新を止めます。手動で「再取得」もできます。
+セッション画面内で開いた記録は「再取得」で更新します。
 閉じた状態でも、取得範囲で最後に保存された操作の記録と件数が見えます。最後の記録を選ぶと直接詳細が開き、
 ヘッダーの戻る矢印で元のカードにフォーカスが戻ります。
 件数は「読み込み・検索」「編集」「コマンド」「エージェント連携」「残りの記録」に分けます。

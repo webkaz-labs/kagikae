@@ -203,11 +203,17 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 	if !view.Focused(a.text("officialQuotaCancel")) {
 		t.Fatal("focus did not move to the cancellation action during the check")
 	}
+	var provider context.Context
+	select {
+	case provider = <-second:
+	case <-time.After(3 * time.Second):
+		t.Fatal("official quota retry did not start")
+	}
 	view.Key(0, ui.KeyEnter)
 	view.Key(0, ui.KeyTab)
 	releaseCancel()
 	receiveUpdate(t, updates)()
-	if (<-second).Err() != context.Canceled {
+	if provider.Err() != context.Canceled {
 		t.Fatal("cancel action did not cancel the provider invocation")
 	}
 	resultVisible(true, "officialQuotaCanceled")

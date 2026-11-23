@@ -114,6 +114,7 @@ var messages = map[string][2]string{
 	"projectPlacesNeedDirectory":         {"Choose an absolute project directory, then read management information.", "絶対パスの作業先を選び、管理情報を取得してください。"},
 	"claudeParentRecorded":               {"Recorded", "記録"},
 	"claudeParentSource":                 {"Herdr observation", "Herdr の観測"},
+	"claudeParentStatuslineSource":       {"Supplied Claude status line", "提供された Claude のステータスライン"},
 	"claudeParentSelect":                 {"Claude parent session", "Claude 親セッション"},
 	"claudeParentSaved":                  {"Saved Claude activity", "Claude の保存記録"},
 	"claudeParentBack":                   {"Back to Claude sessions", "Claude セッションに戻る"},

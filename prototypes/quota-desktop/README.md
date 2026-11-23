@@ -1218,8 +1218,8 @@ Claude」を開きます。管理画面を閉じる、隠す、最小化する�
 ## Selected Claude parent pilot
 
 On macOS, launch the prototype with `--claude-parent-pilot` and pass one JSON
-descriptor on standard input. This opens the Management window for the supplied
-Herdr observation. Use this flag by itself and close the input after the object.
+descriptor on standard input. This opens the Management window for one supplied
+Claude observation. Use this flag by itself and close input after the object.
 
 ```sh
 KAE_LANG=ja /tmp/kagikae-quota-desktop --claude-parent-pilot < descriptor.json
@@ -1243,14 +1243,14 @@ provide independently verified launch evidence for the selected observation.
 Add an optional top-level `project_label`, for example `"side-project"`, to
 show that name in the session row and the parent and child timelines.
 Use a single display name of up to 80 characters without a path or surrounding spaces.
-In the original binding format, use the same complete lowercase Claude UUID,
+For an original Herdr binding, use the same complete lowercase Claude UUID,
 canonical absolute launch directory and configuration root, and exact
 component below `projects/` in both objects.
 
 | Object | Fields |
 |---|---|
-| `observation` | `source` (`herdr`), `status` (`busy`, `waiting` or `idle`), `observed_at` (RFC 3339), `session_id`, `launch_cwd`, `config_root`, `project_component` |
-| `binding` (original format) | `session_id`, `launch_cwd`, `config_root`, `project_component` |
+| `observation` | `source` (`herdr` or `statusline`), `status` (`busy`, `waiting` or `idle` for Herdr, `unknown` for status line), `observed_at` (RFC 3339), `session_id`, `launch_cwd`, `config_root`, `project_component` |
+| `binding` (original Herdr format) | `session_id`, `launch_cwd`, `config_root`, `project_component` |
 
 As an alternative, `binding` can carry a reduced Claude status-line object
 containing only `session_id`, `workspace.project_dir` and `transcript_path`.
@@ -1259,7 +1259,13 @@ status line. The prototype checks the ID, original project directory and exact
 transcript path against that observation before offering saved activity.
 [Claude status-line fields](https://code.claude.com/docs/en/statusline#available-data)
 
-For a status-only observation, set `binding` to `null` and omit `config_root`
+For one standalone Claude session, use `source: "statusline"` and
+`status: "unknown"` in `observation` with its independently verified launch
+fields. Supply the three reduced status-line fields as `binding`. The same
+actions open the verified parent in the standalone and connected views.
+Child logs are available only through the separate Herdr trial.
+
+For a status-only Herdr observation, set `binding` to `null` and omit `config_root`
 and `project_component` from `observation`. The expanded row explains that no
 verified saved-record location was supplied. If a supplied binding differs
 from the observation, it shows a mismatch and keeps the status visible.
@@ -1276,29 +1282,34 @@ The timeline shows recorded subagent requests and launches with their times.
 A launch leaves the outcome unknown. A matching request and launch share one
 row when they are adjacent.
 
-When the permitted parent read verifies a direct delegation, expand
+When a Herdr parent read verifies a direct delegation, expand
 **Subagents** to see numbered choices with recorded launch times. Selecting one
 opens that child's saved activity and consumes the trial's single selection.
 Use **Back to parent saved activity** to return and clear the child view.
 
 macOS で `--claude-parent-pilot` を単独で指定し、標準入力から JSON を1件渡すと、提供した
-Herdr 観測1件を管理画面で開きます。メニューバー版では、上の `--claude-parent-observation` で
+Claude の観測1件を管理画面で開きます。メニューバー版では、上の `--claude-parent-observation` で
 同じ JSON を渡し、「セッション → Claude」を開きます。観測時刻も表示します。
 「セッション」からこの Claude の観測を開くと、行が展開されます。照合済みの保存先があれば
 「保存した作業記録を開く」にフォーカスが移り、その操作で記録を読み込みます。
 一覧と親子のタイムラインにプロジェクト名を表示するには、JSON の最上位に
 `"project_label": "side-project"` のように表示名を指定します。表示名は80文字以内で、改行、パス、前後の空白は使えません。
-稼働状態だけを表示するには、`binding` を `null` にし、
+Herdr の稼働状態だけを表示するには、`binding` を `null` にし、
 `observation` の `config_root` と `project_component` を省きます。行を展開すると、照合済みの保存先が
 指定されていないことを表示します。指定した情報が一致しない場合は、その旨と稼働状態を表示します。
 
-従来の形式では、`observation` と `binding` に同じ起動情報を指定します。完全な
+従来の Herdr の形式では、`observation` と `binding` に同じ起動情報を指定します。完全な
 UUID、起動ディレクトリ、設定ルート、`projects/` 直下のディレクトリ名を照合します。
 
 `binding` には、Claudeのステータスラインから `session_id`、
 `workspace.project_dir`、`transcript_path` だけを抜き出した JSON も使えます。
 `observation` には独立して確認した起動情報を渡してください。ID・起動時の作業
 ディレクトリ・保存記録のパスがすべて一致した場合に、保存記録を開く操作が表示されます。
+
+Herdr を使わない Claude では、起動情報を独立に確認した `observation` に
+`source: "statusline"` と `status: "unknown"` を指定し、ステータスラインの3項目を
+`binding` に渡します。単独・接続済みのどちらの画面でも、照合済みの親の記録を開けます。
+子ログを開く機能は Herdr での試行が対象です。
 
 「保存した作業記録を開く」を選択すると親の記録を読み取り、操作の種類・記録時刻・
 記録された結果を表示します。画面を離れると記録を破棄します。
@@ -1307,5 +1318,5 @@ UUID、起動ディレクトリ、設定ルート、`projects/` 直下のディ�
 子の記録にも同じ操作があり、親に戻ると親の絞り込みが復元されます。
 委譲の依頼と起動を記録時刻付きで表示します。起動後の結果は不明として扱い、対応する依頼と起動が連続するときは1行にまとめます。
 
-親の記録から直属の委譲を確認できた場合は、「サブエージェント」を開くと、番号と記録上の起動時刻を確認できます。
+Herdr の親の記録から直属の委譲を確認できた場合は、「サブエージェント」を開くと、番号と記録上の起動時刻を確認できます。
 この試行で選べる子は1件です。「親セッションの保存記録へ戻る」を選ぶと、子の表示を破棄して親の記録に戻ります。

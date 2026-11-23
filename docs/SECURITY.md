@@ -674,7 +674,7 @@ Keep the supplied metadata separate from the Herdr parent descriptor.
 ### Claude parent saved activity pilot
 
 The [recorded decision](ROADMAP.md#approval--one-session-claude-saved-activity-pilot-2026-11-21)
-governs this explicit prototype entry. The launcher supplies one Herdr
+governs the Herdr source for this prototype. The launcher supplies one Herdr
 observation and may supply an independently verified binding. Match the full Claude UUID,
 launch directory, configuration root and project component before offering the
 saved-activity action. Keep the supplied status visible when saved activity is
@@ -686,6 +686,13 @@ The binding may consist of the reduced Claude status-line fields `session_id`,
 supplied launch fields and the exact path computed from those fields. A mismatch
 leaves status visible without saved activity. The path comes from the verified
 launch scope.
+
+The [standalone Claude trial](ROADMAP.md#approval--codex-refresh-verification-and-one-standalone-claude-parent-2026-11-23)
+requires the reduced status-line fields as the binding for an independently
+verified launch scope. It reports the supplied status line with unknown process
+state. The read is limited to one exact parent transcript, with the same
+projection and disposal rules. The direct-child trial remains exclusive to the
+Herdr source.
 
 On the explicit saved-activity action, open the exact owned parent transcript
 read-only with symlink checks and validate its embedded identity. Project at most

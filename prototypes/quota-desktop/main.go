@@ -49,7 +49,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	normal := flags.Bool("window", false, tr("open a normal preview window instead of the menu bar panel", "メニューバーのパネルの代わりに通常ウィンドウで開く"))
 	shortcut := flags.String("shortcut", "", tr("global shortcut for the menu bar panel, e.g. CmdOrCtrl+Shift+Space", "メニューバーパネルを開くグローバルショートカット（例 CmdOrCtrl+Shift+Space）"))
 	parentPilot := flags.Bool("claude-parent-pilot", false, tr("macOS only; open one supplied Claude session in Management (JSON descriptor on stdin)", "macOS 専用。渡された Claude セッション1件を管理画面で表示（標準入力の JSON）"))
-	parentObservation := flags.Bool("claude-parent-observation", false, tr("macOS only; show one supplied Herdr Claude session in the connected Sessions tab (JSON descriptor on stdin)", "macOS 専用。接続済みのセッション画面に Herdr の Claude セッション1件を表示（標準入力の JSON）"))
+	parentObservation := flags.Bool("claude-parent-observation", false, tr("macOS only; show one supplied Claude session in the connected Sessions tab (JSON descriptor on stdin)", "macOS 専用。接続済みのセッション画面に渡された Claude セッション1件を表示（標準入力の JSON）"))
 	sessionListPilot := flags.Bool("claude-sessions-pilot", false, tr("macOS only; show a snapshot supplied as claude agents --json on stdin", "macOS 専用。標準入力で渡した claude agents --json の一覧を表示"))
 	sessionListObservation := flags.Bool("claude-sessions-observation", false, tr("macOS only; show claude agents --json from stdin in Sessions; requires --kae-binary", "macOS 専用。標準入力の claude agents --json をセッション画面に表示。--kae-binary が必要"))
 	if err := flags.Parse(args); err != nil {

@@ -54,10 +54,11 @@ func readClaudeParentPilot(input io.Reader, install func(overview.ClaudeParentOb
 	if projectLabel != nil {
 		observation.ProjectLabel = *projectLabel
 	}
+	statusline := observation.Source == overview.ClaudeParentSourceStatusline
 	if !hasBinding {
-		return install(observation, nil)
+		return !statusline && install(observation, nil)
 	}
-	if pilotObjectFields(bindingRaw, "session_id", "launch_cwd", "config_root", "project_component") != nil {
+	if !statusline && pilotObjectFields(bindingRaw, "session_id", "launch_cwd", "config_root", "project_component") != nil {
 		var binding claudeactivity.FileSelection
 		return json.Unmarshal(bindingRaw, &binding) == nil && install(observation, &binding)
 	}

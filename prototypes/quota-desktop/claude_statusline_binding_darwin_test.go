@@ -119,3 +119,125 @@ func TestClaudeStatuslineBindingOpensOnlyExactProject(t *testing.T) {
 		})
 	}
 }
+
+func TestClaudeStandaloneStatuslineParentStartRoute(t *testing.T) {
+	t.Setenv("KAE_LANG", "en")
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	launch := overview.ClaudeParentObservation{
+		Source: overview.ClaudeParentSourceStatusline, Status: "unknown",
+		ObservedAt: time.Date(2026, 11, 22, 4, 0, 0, 0, time.UTC),
+		FileSelection: claudeactivity.FileSelection{
+			ConfigRoot: filepath.Join(tmp, "ROOT_CANARY"), ProjectComponent: pilotProject, SessionID: pilotParentID, LaunchCWD: pilotCWD,
+		},
+	}
+	transcript := launch.TranscriptPath()
+	for _, tc := range []struct {
+		name, path, tool string
+	}{
+		{"selected", transcript, "Bash"},
+		{"same ID in another root", filepath.Join(tmp, "other", "projects", pilotProject, pilotParentID+".jsonl"), "Edit"},
+	} {
+		if err := os.MkdirAll(filepath.Dir(tc.path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		record := pilotTranscript(pilotParentID, tc.tool)
+		if tc.name == "selected" {
+			record += directPilotLaunch("DELEGATION_CANARY", "ACTOR_CANARY", "Agent", 1, "")
+		}
+		if err := os.WriteFile(tc.path, []byte(record), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	descriptor := func(observation overview.ClaudeParentObservation, binding any) []byte {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{"observation": observation, "binding": binding})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	inputBinding := func(id, cwd, path string) map[string]any {
+		return map[string]any{"session_id": id, "workspace": map[string]string{"project_dir": cwd}, "transcript_path": path}
+	}
+	good := inputBinding(pilotParentID, pilotCWD, transcript)
+	for _, tc := range []struct {
+		name    string
+		binding any
+		matches bool
+	}{
+		{"matching launch", good, true},
+		{"different root with same session", inputBinding(pilotParentID, pilotCWD, filepath.Join(tmp, "other", "projects", pilotProject, pilotParentID+".jsonl")), false},
+		{"different session", inputBinding(pilotSiblingID, pilotCWD, transcript), false},
+		{"different project directory", inputBinding(pilotParentID, "/fixture/other-app", transcript), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code := runPrototype([]string{"--claude-parent-pilot"}, bytes.NewReader(descriptor(launch, tc.binding)), func(a *overview.App, _ func(string, string) string) error {
+				published := make(chan func(), 1)
+				a.Publish = func(fn func()) { published <- fn }
+				view := ui.NewTester(a.ManagementView, 820, 650)
+				pilotClick(t, view, "Claude parent session")
+				const open = "Open saved activity"
+				if !view.HasText("Supplied Claude status line") || !view.HasText("Process state unknown") ||
+					view.HasText("Herdr observation") || len(published) != 0 {
+					t.Fatal(view.Texts())
+				}
+				if !tc.matches {
+					if view.HasText(open) || !view.HasText("Saved-record location does not match the launching session") {
+						t.Fatal("unmatched Claude status line offered saved activity")
+					}
+					return nil
+				}
+				pilotClick(t, view, open)
+				select {
+				case fn := <-published:
+					fn()
+				case <-time.After(3 * time.Second):
+					t.Fatal("selected transcript did not publish")
+				}
+				view.Frame()
+				assertPilotPrivate(t, view)
+				if _, ok := view.AccessByRole(ui.RoleGroup, "Command, Recorded 2026-11-21T02:02:00Z, Tool error recorded"); !ok ||
+					view.HasText("Edit") || view.HasText("Subagents") || view.HasText("Subagent links unverified") {
+					t.Fatal(view.Texts())
+				}
+				if _, ok := view.AccessByRole(ui.RoleGroup, "Subagent delegation, Recorded 2026-11-21T02:02:04Z, Launch recorded · Outcome unknown"); !ok {
+					t.Fatal("fixture did not expose the recorded parent delegation")
+				}
+				pilotClick(t, view, "Back to Claude sessions")
+				if view.HasText("Tool error recorded") || !view.HasText(open) {
+					t.Fatal("return left saved activity open")
+				}
+				return nil
+			})
+			if code != 0 {
+				t.Fatalf("valid standalone descriptor exited %d", code)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name   string
+		status string
+		input  any
+	}{
+		{"mirrored launch fields", "unknown", launch.FileSelection},
+		{"missing callback", "unknown", nil},
+		{"asserted process state", "busy", good},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			observation := launch
+			observation.Status = tc.status
+			if code := runPrototype([]string{"--claude-parent-pilot"}, bytes.NewReader(descriptor(observation, tc.input)), rejectPilotStart(t)); code != 2 {
+				t.Fatalf("invalid standalone descriptor exited %d", code)
+			}
+		})
+	}
+	connected := overview.New(false)
+	t.Cleanup(connected.Close)
+	if !configureClaudeParentPilot(bytes.NewReader(descriptor(launch, good)), connected) {
+		t.Fatal("connected observation rejected the matching Claude status line")
+	}
+}

@@ -2696,6 +2696,13 @@ covers a same-directory collision using the installed CLI with a confined
 fixture. It does not establish how to discover or verify a live multi-session
 configuration root.
 
+On 2026-11-23, a signed Japanese connected Management fixture supplied one
+standalone status-line binding. Its explicit parent action showed a recorded
+tool error, and Escape cleared the records and returned focus to the action.
+The view showed status-line provenance and withstood the check for absent child
+controls. The instrumented window stayed inactive and unfocused. Both the
+descriptor and transcript were fictional.
+
 With the read policy narrowed to the registry directory, the installed CLI
 failed to start the listing even though a control could read the target
 registry file. A temporary bootstrap home with a registry link and minimal

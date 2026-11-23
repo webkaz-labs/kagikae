@@ -12,7 +12,9 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
 )
 
-// ClaudeParentObservation is one caller-supplied Herdr observation with a launch scope.
+const ClaudeParentSourceStatusline = "statusline"
+
+// ClaudeParentObservation is one caller-supplied observation with a launch scope.
 type ClaudeParentObservation struct {
 	claudeactivity.FileSelection
 	Source          string    `json:"source"`
@@ -47,7 +49,7 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection *claud
 	a.DismissClaudeParent()
 	a.claudeParentRowOpen = false
 	a.claudeParentBinding = nil
-	if a.closed || obs.Source != "herdr" || obs.ObservedAt.IsZero() || !obs.FileSelection.ValidLaunch() {
+	if a.closed || obs.ObservedAt.IsZero() || !obs.FileSelection.ValidLaunch() {
 		return false
 	}
 	if label := obs.ProjectLabel; label != "" && (!utf8.ValidString(label) || utf8.RuneCountInString(label) > 80 ||
@@ -60,13 +62,23 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection *claud
 	if selection != nil && (!obs.FileSelection.Valid() || !selection.Valid()) {
 		return false
 	}
-	switch obs.Status {
-	case "busy", "waiting", "idle":
+	var sourceLabel string
+	switch obs.Source {
+	case "herdr":
+		if obs.Status != "busy" && obs.Status != "waiting" && obs.Status != "idle" {
+			return false
+		}
+		sourceLabel = "claudeParentSource"
+	case ClaudeParentSourceStatusline:
+		if obs.Status != "unknown" || !obs.FileSelection.Valid() || selection == nil && !obs.BindingMismatch {
+			return false
+		}
+		sourceLabel = "claudeParentStatuslineSource"
 	default:
 		return false
 	}
 	binding := &claudeParentBinding{
-		row:         claudeSessionDisplayRow{Status: obs.Status, source: "claudeParentSource", observedAt: obs.ObservedAt},
+		row:         claudeSessionDisplayRow{Status: obs.Status, source: sourceLabel, observedAt: obs.ObservedAt},
 		projectName: obs.ProjectLabel,
 	}
 	a.claudeParentBinding = binding
@@ -79,7 +91,7 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection *claud
 	default:
 		at := obs.ObservedAt
 		binding.read = func(ctx context.Context, allowChild bool, publishRecent func([]claudeParentRecord) bool) claudeParentData {
-			return readClaudeParent(ctx, obs.FileSelection, at, allowChild, publishRecent)
+			return readClaudeParent(ctx, obs.FileSelection, at, allowChild && obs.Source == "herdr", publishRecent)
 		}
 	}
 	return true

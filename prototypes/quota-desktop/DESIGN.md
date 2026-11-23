@@ -903,6 +903,9 @@ The [approved one-session pilot](../../docs/ROADMAP.md#approval--one-session-cla
 uses an isolated macOS prototype. Verify launch-root and project binding
 independently of the transcript before connecting it. Keep the acquisition
 bound to its selected view and reject publication after the view is dismissed.
+The standalone entry also checks the supplied reduced Claude status line against
+independently verified launch fields. It uses the exact parent view with an
+unknown process state and leaves child acquisition to the Herdr trial.
 Saved tool events retain their own recorded times, and a saved response alone
 does not establish a successful command or a completed task. The parent entry
 reads the selected parent. The separate [direct child trial](#subagent-activity)

@@ -661,6 +661,12 @@ interval and stayed level in the second. No numeric estimate was returned.
 The CLI exited normally and the harness removed the temporary quota cache and
 history. This exercises live data through the forecast state calculation.
 
+On `721a8483` with a disposable IO overlay, the live shared watch stored
+four new weekly samples and finished normally. The pace moved from insufficient
+history to unstable and then flat as the later readings held steady. The watch
+reported no numeric estimate and the harness removed its temporary cache and
+history. This confirms that a later flat interval can replace an unstable forecast.
+
 On `56d441a4`, an inactive signed Japanese window opened Settings with
 collection stopped. It read the real cached account inventory, selected the
 already active shared Codex login and started the owned CLI watch. The account

@@ -219,8 +219,9 @@ the default Codex home, as defined in [Quota collection](SECURITY.md#quota-colle
 App Settings exposes this trial and keeps the full inventory visible. The
 [collection checks](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 cover a live shared weekly reading through resident Settings and the in-process
-overview tester, and a live series through the CLI forecast calculation. The series
-produced an unstable-pace result. Validate numeric ETA and credential rotation.
+overview tester, and live series through the CLI forecast calculation. The
+latest series moved from unstable pace to flat. Validate numeric ETA and
+credential rotation.
 Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.

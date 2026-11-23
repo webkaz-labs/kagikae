@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
@@ -30,8 +31,9 @@ func TestFictionalCodexTopicUsesOnlyOperationKindsAndChecksEvidence(t *testing.T
 			if err != nil || len(children) != 0 || !filepath.IsAbs(work) {
 				t.Fatalf("expected an empty absolute working directory: %v", err)
 			}
-			if _, ok := ctx.Deadline(); !ok {
-				t.Fatal("missing deadline")
+			deadline, ok := ctx.Deadline()
+			if remaining := time.Until(deadline); !ok || remaining <= 45*time.Second || remaining > 85*time.Second {
+				t.Fatalf("deadline must cover the observed signed-in launch and cap total wait: %v", remaining)
 			}
 			schema := slices.Index(request.Args, "--output-schema")
 			if request.Binary != executor.Binary || schema < 0 ||

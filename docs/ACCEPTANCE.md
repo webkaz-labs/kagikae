@@ -1643,6 +1643,12 @@ with a fresh database and with the initialized database. That test did not
 reproduce the live delay. A comparison using the operator's existing state
 database has not run.
 
+On 2026-11-23, the same native launcher configuration with an 85-second
+deadline returned a validated label for two fictional operations using the
+existing Codex login and a disposable SQLite directory. The child exited zero
+after 44.7 seconds and the result cited both generated action IDs. This is
+end-to-end evidence for the launcher outside the native window.
+
 ### Native activity preview and current-session preflight
 
 On 2026-11-23, an instrumented signed AppKit trial opened the Japanese

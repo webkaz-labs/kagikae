@@ -50,7 +50,7 @@ func (e CodexExecutor) SummarizeFictional(ctx context.Context, operations []Oper
 	if _, err := Encode(input); err != nil {
 		return failure(AvailabilityError, ReasonInvalidInput)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 85*time.Second)
 	defer cancel()
 	if ctx.Err() != nil {
 		return cancelledResult(ctx.Err())

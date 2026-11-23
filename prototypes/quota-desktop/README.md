@@ -928,7 +928,8 @@ To try GPT-6 Luna with an existing file-backed Codex ChatGPT login, add
 `--luna-codex /absolute/path/to/codex` to the interactive `--activity-demo`.
 Select **GPT-6 Luna** and request an **AI task label**. The app sends the
 fictional operation types and generated ordinals through Codex. The on-device
-model is the initial selection.
+model is the initial selection. The Luna request deadline is 85 seconds,
+including Codex startup.
 
 ### 日本語
 
@@ -976,6 +977,7 @@ AI 作業名は記録された実行状態や結果を書き換えません。�
 Codex に保存済みのファイル型の ChatGPT ログインで GPT-6 Luna を試すには、架空のタイムラインを
 `--activity-demo --luna-codex /absolute/path/to/codex` で起動します。初期選択は「端末内」です。
 「GPT-6 Luna」を選んで「AI 作業名」を押すと、架空の操作の種類と連番を Codex 経由で送信します。
+Codex の起動を含め、Luna の応答は最長 85 秒待ちます。
 
 ### Build the optional Apple helper
 

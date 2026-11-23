@@ -259,7 +259,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			reverseClock()
 		}
 		revokeUnavailableSeed := func(at time.Time) error {
-			if probe.savedChecked && !clockReversed && !at.Before(latestForecastAt) && c.revokeHistorySeed != nil {
+			if probe.savedChecked && !clockReversed && !at.Before(probeAt) && !at.Before(latestForecastAt) && c.revokeHistorySeed != nil {
 				return c.revokeHistorySeed(key, generation)
 			}
 			return nil

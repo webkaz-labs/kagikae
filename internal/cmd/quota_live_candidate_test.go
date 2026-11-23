@@ -399,14 +399,20 @@ func (b *quotaRetryBackend) Get(ctx context.Context, key string) ([]byte, bool, 
 }
 
 func TestQuotaIsolatedLiveChecksPersistOnlyConclusiveSavedScopeFailure(t *testing.T) {
-	for _, name := range []string{"unusable capture", "live read unavailable"} {
-		t.Run(name, func(t *testing.T) {
+	for _, test := range []struct {
+		name                   string
+		read, rollback, revoke bool
+	}{
+		{name: "unusable capture", revoke: true},
+		{name: "live read unavailable", read: true},
+		{name: "clock rollback after probe start", rollback: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			app := testApp(t, nil)
 			const tool = constants.ToolCodex
 			quotaTestAccount(t, app, tool, "main", "")
 			payload := []byte(`{"OPENAI_API_KEY":"fixture-key"}`)
-			wantRead := name == "live read unavailable"
-			if wantRead {
+			if test.read {
 				payload, _ = quotaLiveLogin("fixture-user", "fixture-user", "fixture-workspace", app.Now().Add(-time.Hour))
 			}
 			if err := testBackend(t, app).Set(t.Context(), account.SecretRef(tool, "main", "auth"), payload); err != nil {
@@ -419,6 +425,19 @@ func TestQuotaIsolatedLiveChecksPersistOnlyConclusiveSavedScopeFailure(t *testin
 				t.Fatal("unresolved credential reached the provider")
 				return nil, nil
 			})}
+			var clockSteps []time.Duration
+			if test.rollback {
+				start := app.Now()
+				clockSteps = []time.Duration{0, 0, 0, 30 * time.Second, 10 * time.Second, 10 * time.Second}
+				app.Now = func() time.Time {
+					if len(clockSteps) == 0 {
+						t.Fatal("unexpected clock read")
+					}
+					value := start.Add(clockSteps[0])
+					clockSteps = clockSteps[1:]
+					return value
+				}
+			}
 			collector := newQuotaCollector(app)
 			var read, revoked bool
 			collector.readLiveQuota = func(context.Context, *state.State, account.Account, bool) ([]byte, bool) {
@@ -430,8 +449,8 @@ func TestQuotaIsolatedLiveChecksPersistOnlyConclusiveSavedScopeFailure(t *testin
 				return nil
 			}
 			report, _, err := collector.tick(t.Context())
-			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaUnavailable || read != wantRead || revoked == wantRead {
-				t.Fatalf("isolated saved check: read=%v revoked=%v report=%+v err=%v", read, revoked, report, err)
+			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaUnavailable || read != test.read || revoked != test.revoke || len(clockSteps) != 0 {
+				t.Fatalf("isolated saved check: read=%v revoked=%v pending clock reads=%d report=%+v err=%v", read, revoked, len(clockSteps), report, err)
 			}
 		})
 	}

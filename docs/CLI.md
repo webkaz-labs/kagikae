@@ -2566,8 +2566,9 @@ in the same transaction.
   table, each row prints as a block instead: the first two cells as a title line,
   then an indented `Header  value` entry per remaining non-empty cell.
   Subscription blocks can pair their primary windows (§ Subscription windows in
-  listings). Values that need more space wrap onto aligned continuation lines.
-  Non-TTY output keeps the table layout. Columns align by display width.
+  listings). Subscription values that need more space wrap onto aligned
+  continuation lines. Non-TTY output keeps the table layout. Columns align by
+  display width.
   With color (not `--no-color`, `NO_COLOR` unset, stdout a terminal), headers and
   row titles are bold, stacked labels and `-` placeholders are dim, and an
   active `*` is green.

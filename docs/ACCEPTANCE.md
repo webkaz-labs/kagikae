@@ -727,6 +727,14 @@ complete snapshot showed a remote response for the same window marked
 reported `insufficient_history`. The watch exited after the first complete
 snapshot.
 
+A second watch from the same local install completed four scheduled responses
+on 2026-11-24 at ten-minute intervals and exited successfully. All four were
+fresh `file_login_sampled` responses for the selected shared account's weekly
+window with the same reset. Usage was `58, 58, 59, 59` percent. The forecasts
+reported `insufficient_history` twice and then `unstable` twice, with no
+numeric estimate. The run saw no credential change and did not exercise
+rotation or numeric forecast accuracy.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

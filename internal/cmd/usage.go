@@ -479,7 +479,9 @@ func (app *App) resolveLocalUsage(ctx context.Context, captured []account.Accoun
 			continue
 		}
 		if tool == constants.ToolClaude && display.claudeMode == claudeUsageSeparate {
-			projectSeparateClaudeUsage(reader, candidates, display, saved)
+			if statusline, ok := reader.(claudeUsageReader); ok {
+				projectSeparateClaudeUsage(statusline, candidates, display, saved)
+			}
 			continue
 		}
 		for _, home := range candidates {

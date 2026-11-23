@@ -1600,7 +1600,9 @@ For Claude, the local read checks that the stable path still names the opened
 file with the same size and modification time. A replacement or detected
 change during the read supplies no local windows for that lookup.
 The separate shared Claude projection groups successful reads by the opened
-file's device and inode before assigning a home. The identity stays in memory.
+file's device and inode before associating them with accounts. It rechecks the
+candidate paths after collection to detect replacements and shared aliases.
+The identity stays in memory.
 The usage reader skips records larger than 1 MiB and non-regular files,
 including named pipes. The statusline bridge preserves the modification time
 of an identical canonical record when the latest file is a user-owned regular

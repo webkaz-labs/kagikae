@@ -119,9 +119,11 @@ func TestSeparateClaudeQuotaKeepsAliasesUnassigned(t *testing.T) {
 			quotaTestAccount(t, app, tool, "side", "-side")
 			shared := filepath.Join(app.Env.Home, ".claude")
 			source := shared
+			accountCount := 1
 			if tc.otherOwner {
 				quotaTestAccount(t, app, tool, "main", "")
 				source = app.Paths.GlobalIsolatedHomeDir(tool, "main")
+				accountCount++
 			}
 			owned := app.Paths.GlobalIsolatedHomeDir(tool, "side")
 			if tc.activated {
@@ -160,6 +162,9 @@ func TestSeparateClaudeQuotaKeepsAliasesUnassigned(t *testing.T) {
 				t.Fatalf("local file produced a scheduled sample: %d, %v", len(samples), err)
 			}
 			for _, report := range []quotaSnapshot{got, tick} {
+				if len(report.Accounts) != accountCount {
+					t.Fatalf("unexpected account inventory: %+v", report.Accounts)
+				}
 				if report.SharedClaudeUsage == nil || len(report.SharedClaudeUsage.Windows) != 1 || report.SharedClaudeUsage.Windows[0].UsedPercent != 42 {
 					t.Fatalf("shared or ambiguous record was not shown separately: %+v", report.SharedClaudeUsage)
 				}
@@ -169,7 +174,10 @@ func TestSeparateClaudeQuotaKeepsAliasesUnassigned(t *testing.T) {
 					}
 				}
 			}
-			cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+			cache, readable := loadUsageCache(app.Paths.UsageCacheFile())
+			if !readable {
+				t.Fatal("saved usage cache is unreadable")
+			}
 			for _, entry := range cache.Entries {
 				if !tc.wantAccount && entry.Tool == tool && entry.Origin == constants.UsageOriginLocal {
 					t.Fatal("saved cache attributed a shared or ambiguous statusline record")
@@ -177,6 +185,46 @@ func TestSeparateClaudeQuotaKeepsAliasesUnassigned(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSeparateClaudeQuotaRechecksAliasesAfterAtomicReplacement(t *testing.T) {
+	shared, isolated := t.TempDir(), t.TempDir()
+	reader := claudeUsageReplacingReader{shared: shared}
+	const file = "usage-exact.json"
+	path := filepath.Join(shared, file)
+	next := path + ".next"
+	writeFile(t, path, `{"fiveHour":{"usedPercent":42}}`)
+	writeFile(t, next, `{"fiveHour":{"usedPercent":75}}`)
+	if err := os.Symlink(path, filepath.Join(isolated, file)); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Add(time.Minute)
+	reader.replace = func() {
+		if err := os.Rename(next, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	display := newLocalUsageProjection(&usageCache{}, nil)
+	saved := newLocalUsageProjection(&usageCache{}, nil)
+	display.separateSharedClaudeAt = now
+	projectSeparateClaudeUsage(reader, []usageHome{{path: shared}, {path: isolated, account: "side", pathOwned: true}}, &display, &saved)
+	if len(display.newest) != 0 || len(saved.newest) != 0 || len(display.sharedClaude.Windows) != 1 || display.sharedClaude.Windows[0].UsedPercent != 75 {
+		t.Fatalf("replacement through the shared alias was not projected only as shared: %+v", display.sharedClaude.Windows)
+	}
+}
+
+type claudeUsageReplacingReader struct {
+	claudeadapter.Claude
+	shared  string
+	replace func()
+}
+
+func (r claudeUsageReplacingReader) LocalUsage(home string) (usagelimit.Reading, bool) {
+	reading, ok := r.Claude.LocalUsage(home)
+	if home == r.shared {
+		r.replace()
+	}
+	return reading, ok
 }
 
 func TestSharedClaudeQuotaKeepsProviderForecast(t *testing.T) {

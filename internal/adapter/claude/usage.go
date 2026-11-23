@@ -108,8 +108,11 @@ const (
 
 func (Claude) UsageHome(env adapter.Env) string { return configDir(env) }
 
-func (Claude) LocalUsage(home string) (usagelimit.Reading, bool) {
-	path := filepath.Join(home, usageExactFile)
+// UsageRecordPath names the stable file used for local usage and alias checks.
+func (Claude) UsageRecordPath(home string) string { return filepath.Join(home, usageExactFile) }
+
+func (c Claude) LocalUsage(home string) (usagelimit.Reading, bool) {
+	path := c.UsageRecordPath(home)
 	// A misconfigured statusline path must not wait for a pipe writer.
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {

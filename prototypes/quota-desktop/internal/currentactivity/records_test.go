@@ -130,3 +130,44 @@ func TestStructuredCodexFileChangeKeepsOnlyTheEditObservation(t *testing.T) {
 		t.Fatalf("unprojected metadata: %q (%v)", encoded, err)
 	}
 }
+
+func TestStructuredCodexSubagentLifecycleStaysWithinTheCaller(t *testing.T) {
+	const event = `{"type":"event_msg","timestamp":"2026-11-17T01:02:03Z","payload":{"type":"item_completed","thread_id":"main","turn_id":"SENTINEL_TURN","item":{"type":"SubAgentActivity","id":"SENTINEL_ITEM","kind":"started","agent_thread_id":"SENTINEL_CHILD","agent_path":"/root/SENTINEL_NAME","model":"SENTINEL_MODEL","reasoning_effort":"high"}}}`
+	for _, tc := range []struct{ kind, change, replacement, want string }{
+		{kind: "started", want: "started"},
+		{kind: "interacted", want: "interacted"},
+		{kind: "interrupted", want: "interrupted"},
+		{kind: "completed", want: "completed"},
+		{kind: "unknown"},
+		{kind: "started", change: `"thread_id":"main"`, replacement: `"thread_id":"side"`},
+		{kind: "started", change: `"agent_thread_id":"SENTINEL_CHILD"`, replacement: `"agent_thread_id":"main"`},
+		{kind: "started", change: `"agent_thread_id":"SENTINEL_CHILD"`, replacement: `"agent_thread_id":null`},
+		{kind: "started", change: `"turn_id":"SENTINEL_TURN"`, replacement: `"turn_id":null`},
+	} {
+		raw := strings.Replace(event, `"kind":"started"`, `"kind":"`+tc.kind+`"`, 1)
+		if tc.change != "" {
+			raw = strings.Replace(raw, tc.change, tc.replacement, 1)
+		}
+		var descriptors topicRecords
+		rows, reason := projectRecords(t.Context(), []byte(raw+"\n"+raw+"\n"), 0, time.Now(), "main", "/code/side-project", &descriptors)
+		if tc.want == "" {
+			if reason != "" || len(rows) != 1 || rows[0].Kind != activity.Gap {
+				t.Fatalf("unexpected acceptance for %s/%s: %+v (%s)", tc.kind, tc.change, rows, reason)
+			}
+			continue
+		}
+		if reason != "" || len(rows) != 2 || rows[0].Kind != activity.AgentLifecycle || rows[0].Label != tc.want || rows[0].OccurredAt == nil || rows[1].Kind != activity.Gap {
+			t.Fatalf("unexpected %s projection: %+v (%s)", tc.kind, rows, reason)
+		}
+		encoded, err := json.Marshal(rows)
+		if err != nil || strings.Contains(string(encoded), "SENTINEL") || rows[0].Result != nil || len(descriptors.events) != 0 {
+			t.Fatalf("unexpected content or outcome: %q (%v)", encoded, err)
+		}
+	}
+	completion := strings.Replace(event, `"kind":"started"`, `"kind":"completed"`, 1)
+	laterTurn := strings.Replace(event, `"turn_id":"SENTINEL_TURN"`, `"turn_id":"SENTINEL_TURN_2"`, 1)
+	rows, reason := projectRecords(t.Context(), []byte(strings.Join([]string{event, event, completion, laterTurn, ""}, "\n")), 0, time.Now(), "main", "", nil)
+	if reason != "" || len(rows) != 4 || rows[0].Label != "started" || rows[1].Label != "completed" || rows[2].Label != "started" {
+		t.Fatalf("distinct notices sharing an item ID were lost: %+v (%s)", rows, reason)
+	}
+}

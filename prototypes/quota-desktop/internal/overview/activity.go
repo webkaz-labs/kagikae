@@ -135,14 +135,18 @@ func (a *ActivityPreview) summary(p activity.Projection) string {
 		if p.Availability == activity.Unavailable {
 			return a.text("Observation unavailable", "観測できません")
 		}
-		count := 0
+		count, lifecycle := 0, false
 		for _, row := range p.Rows {
-			if row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse {
+			if currentDigestCategory(row) != "" {
 				count++
 			}
+			lifecycle = lifecycle || row.Kind == activity.AgentLifecycle
 		}
 		if count == 0 {
 			return a.text("No tool records in the bounded read · incomplete evidence", "取得範囲にツールの記録なし・不完全な観測")
+		}
+		if lifecycle {
+			return a.text(fmt.Sprintf("%d activity records · incomplete evidence", count), fmt.Sprintf("作業記録 %d 件・不完全な観測", count))
 		}
 		return a.text(fmt.Sprintf("%d tool records · incomplete evidence", count), fmt.Sprintf("ツールの記録 %d 件・不完全な観測", count))
 	}
@@ -219,6 +223,8 @@ func (a *ActivityPreview) resultLabel(row activity.Row) string {
 		return a.text("Recorded input request", "入力要求の記録")
 	case activity.SessionState:
 		return a.text("Session status observed", "状態の観測")
+	case activity.AgentLifecycle:
+		return a.text("Lifecycle record", "活動通知の記録")
 	case activity.AgentReport:
 		return a.text("Agent report", "エージェントの報告")
 	case activity.Gap:
@@ -246,6 +252,18 @@ func (a *ActivityPreview) resultLabel(row activity.Row) string {
 }
 
 func (a *ActivityPreview) rowLabel(row activity.Row) string {
+	if row.Kind == activity.AgentLifecycle {
+		switch row.Label {
+		case "started":
+			return a.text("Subagent started", "サブエージェントを開始")
+		case "interacted":
+			return a.text("Subagent interaction", "サブエージェントと連携")
+		case "interrupted":
+			return a.text("Subagent interrupted", "サブエージェントを中断")
+		case "completed":
+			return a.text("Subagent completion notice", "サブエージェントの完了通知")
+		}
+	}
 	if row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse {
 		if a.scenario == "claude-saved" && row.Label == "coordination" {
 			return a.text("Subagent delegation", "サブエージェントへの委譲")

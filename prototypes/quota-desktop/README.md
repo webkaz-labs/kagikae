@@ -1007,7 +1007,7 @@ Apple SDK 26 以降では下記の署名付きアプリのビルド手順で同�
 ## Current-caller records trial
 
 On macOS, the overview's **Current Codex records** action opens a separate
-window for the app's launching Codex task's saved tool records. Standalone
+window for the app's launching Codex task's saved activity records. Standalone
 `--activity-current` opens the same view. Start a newly built executable directly
 from a command issued by that task to inherit its caller context:
 
@@ -1061,12 +1061,12 @@ context and remains unavailable. Both inherited `CODEX_SESSION_ID` and
 home's `.codex` default, selects the store; account, directory and newest-file
 discovery do not select a session.
 
-The read-only source checks ownership, identity and path binding. It displays
-fixed tool categories and request/response record times with incomplete-coverage
-labels. Select the last-record card to open its details directly. The header's
-Back arrow restores focus to the card. The collapsed view shows counts of
-request and response records for reading/search, editing,
-commands, agent coordination and remaining records. The remaining group includes
+The read-only source checks ownership, identity and path binding. It shows fixed
+tool categories, request/response times and recorded subagent activity with
+incomplete-coverage labels. Select the last-record card to open its details
+directly. The header's Back arrow restores focus to the card. The collapsed view
+shows counts for reading/search, editing, commands, agent coordination and
+remaining records. Agent coordination includes lifecycle notices. The remaining group includes
 unclassified code and other tools. Select a count to open the corresponding
 category. Observation gaps stay visible, and Show all records removes the
 filter. Closing the filtered list or pressing Escape returns focus to its count.
@@ -1115,7 +1115,7 @@ start quota collection or connect to a server.
 Other operating systems report unavailable.
 
 macOS では、概要の「現在の Codex の記録」から、アプリの起動元 Codex の保存された
-ツール記録を別のウィンドウで開きます。単独起動の `--activity-current` も同じ画面を
+作業記録を別のウィンドウで開きます。単独起動の `--activity-current` も同じ画面を
 開きます。呼出元の情報を引き継ぐには、新しくビルドした実行ファイルを、その Codex が
 実行するコマンドから直接起動します。通常のデスクトップや端末からの起動では、呼出元の情報がなく、
 取得できない場合があります。引き継いだ2つの識別子があり、一致することが必要です。
@@ -1136,6 +1136,7 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 閉じた状態でも、取得範囲で最後に保存された操作の記録と件数が見えます。最後の記録を選ぶと直接詳細が開き、
 ヘッダーの戻る矢印で元のカードにフォーカスが戻ります。
 件数は「読み込み・検索」「編集」「コマンド」「エージェント連携」「残りの記録」に分けます。
+「エージェント連携」では、連携ツールの呼び出しと、サブエージェントの開始・中断・完了などの活動通知を区別して表示します。
 コード未分類とその他のツールは「残りの記録」に含めます。
 分類の件数を選ぶと該当する記録を開きます。観測の欠落も残り、「全件を表示」で絞り込みを解除できます。
 絞り込んだ一覧を閉じるか Escape を押すと、選んだ件数にフォーカスが戻ります。

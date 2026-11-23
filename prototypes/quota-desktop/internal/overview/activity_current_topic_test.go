@@ -337,13 +337,16 @@ func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) 
 	if !tt.HasText("記録から作業の対象を特定できません") || tt.HasText("作業名の対象となる操作記録なし") || tt.HasText("AI 作業名を生成") {
 		t.Fatal("unclassified requests should show unknown subject, not an empty timeline")
 	}
-	reads <- currentactivity.Result{Batch: activity.Batch{Availability: activity.Partial, ObservedAt: testNow, Events: []activity.Event{
+	for _, record := range []activity.Event{
 		{ID: "coverage-1", Kind: activity.Gap, Label: "incomplete_coverage", ObservedAt: testNow},
-	}}}
-	tt.Key(ui.Cmd, ui.KeyR)
-	apply()
-	tt.Frame()
-	if !tt.HasText("作業名の対象となる操作記録なし") || tt.HasText("記録から作業の対象を特定できません") || tt.HasText("AI 作業名を生成") {
-		t.Fatal("a coverage marker alone should not count as a tool record")
+		{ID: "record-1", Kind: activity.AgentLifecycle, Label: "started", ObservedAt: testNow},
+	} {
+		reads <- currentactivity.Result{Batch: activity.Batch{Availability: activity.Partial, ObservedAt: testNow, Events: []activity.Event{record}}}
+		tt.Key(ui.Cmd, ui.KeyR)
+		apply()
+		tt.Frame()
+		if !tt.HasText("作業名の対象となる操作記録なし") || tt.HasText("記録から作業の対象を特定できません") || tt.HasText("AI 作業名を生成") {
+			t.Fatalf("%s alone should not count as a tool record", record.Kind)
+		}
 	}
 }

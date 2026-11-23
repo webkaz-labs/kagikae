@@ -36,13 +36,14 @@ type Batch struct {
 type Kind string
 
 const (
-	Action       Kind = "action"
-	AgentReport  Kind = "agent_report"
-	InputRequest Kind = "input_request"
-	SessionState Kind = "session_state"
-	Gap          Kind = "gap"
-	ToolRequest  Kind = "tool_request"
-	ToolResponse Kind = "tool_response"
+	Action         Kind = "action"
+	AgentReport    Kind = "agent_report"
+	InputRequest   Kind = "input_request"
+	SessionState   Kind = "session_state"
+	Gap            Kind = "gap"
+	ToolRequest    Kind = "tool_request"
+	ToolResponse   Kind = "tool_response"
+	AgentLifecycle Kind = "agent_lifecycle"
 )
 
 type Operation string

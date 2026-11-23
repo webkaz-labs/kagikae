@@ -1193,6 +1193,11 @@ records from the existing action-only model descriptors.
 In a paginated Codex rollout, a same-thread structured `FileChange` completion
 can also supply a neutral edit record. Keep one per item ID and prefer a prior
 direct edit request. File paths, contents and outcome are outside this projection.
+A same-thread structured `SubAgentActivity` item appears under agent coordination
+as a lifecycle notice, distinct from the tool call and response. Show recorded
+starts, interactions, interruptions and completion notices in source order.
+Completion describes the notice Codex recorded. Each row shows its recorded
+time and the common coverage warning remains visible.
 The [local work-name trial](../../docs/ROADMAP.md#approval--current-codex-local-work-name-2026-11-22)
 uses the same bounded projection in the dedicated current-caller window and
 in saved activity explicitly opened from the verified Herdr caller.
@@ -1219,19 +1224,20 @@ Short saved-record timestamps use the device's local clock and include the date
 when it differs from the observation date. Full record details include explicit
 time-zone offsets.
 
-Show only the approved projection in observed records: fixed current-session name, category,
-request/response record, permitted times and the working-location metadata below.
+Show only the approved projection in observed records: fixed current-session
+name, category, record kind, permitted times and the working-location metadata below.
 Classify exact supported tool names in either qualified form or the separate
 `namespace` and `name` fields used by Codex. An unrecognized namespace leaves
 the request in the remaining-record group.
 Keep raw tool names, saved-event source paths,
 session/call identifiers, arguments, output and unprojected metadata private.
-Group current tool records behind one disclosure without asserting semantic work
+Group current activity records behind one disclosure without asserting semantic work
 boundaries. In the collapsed view, the last supported record in source order
 opens directly. The detail header's Back action and Escape return to the
 record list and restore focus to the originating card or row. The view counts
 request and response records by reading/search, editing, commands, agent
-coordination and remaining records (unclassified code and other tools). Selecting
+coordination and remaining records (unclassified code and other tools). Agent
+coordination also counts lifecycle notices. Selecting
 a count filters the list and leaves gaps visible. Closing that list with the
 disclosure or Escape restores focus to the count that opened it. If an update
 removes a focused count, focus moves to the disclosure or Refresh. A record with no original time

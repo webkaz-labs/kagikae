@@ -99,8 +99,9 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 				{ID: "coverage-3", Kind: activity.Gap, ObservedAt: observed},
 				{ID: "record-4", Kind: activity.ToolRequest, Label: "edit", ObservedAt: observed, OccurredAt: &older},
 				{ID: "record-5", Kind: activity.ToolRequest, Label: "coordination", ObservedAt: observed, OccurredAt: &older},
-				{ID: "record-6", Kind: activity.ToolRequest, Label: "code_unclassified", ObservedAt: observed, OccurredAt: &older},
-				{ID: "record-7", Kind: activity.ToolResponse, Label: "command", ObservedAt: observed, OccurredAt: &latest},
+				{ID: "record-6", Kind: activity.AgentLifecycle, Label: "completed", ObservedAt: observed, OccurredAt: &older},
+				{ID: "record-7", Kind: activity.ToolRequest, Label: "code_unclassified", ObservedAt: observed, OccurredAt: &older},
+				{ID: "record-8", Kind: activity.ToolResponse, Label: "command", ObservedAt: observed, OccurredAt: &latest},
 			}
 			recordTime := "記録 " + latest.Local().Format("15:04")
 			if tc.previousDay {
@@ -125,7 +126,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			if !ok || !contextOK || !digestOK || !disclosureOK || heading.Bounds.X >= context.Bounds.X || heading.Bounds.Y >= digest.Y || digest.Y >= disclosure.Y {
 				t.Fatal("working location, topic context, digest and disclosure are out of order", heading, context, digest, disclosure)
 			}
-			for _, visible := range []string{"最後の記録（取得範囲）", recordTime, "ツールの記録 6 件・不完全な観測", "読み込み・検索 2 件", "編集 1 件", "コマンド 1 件", "エージェント連携 1 件", "残りの記録 1 件", "観測の欠落"} {
+			for _, visible := range []string{"最後の記録（取得範囲）", recordTime, "作業記録 7 件・不完全な観測", "読み込み・検索 2 件", "編集 1 件", "コマンド 1 件", "エージェント連携 2 件", "残りの記録 1 件", "観測の欠落"} {
 				r, ok := tt.Find(visible)
 				if !ok || r.X < 0 || r.X+r.W > float32(tc.width) || r.Y+r.H > 650 {
 					t.Fatalf("digest item %q is absent or clipped: %+v", visible, r)
@@ -157,12 +158,20 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			if a.selected != nil || !tt.Focused(openLatest) || a.expanded[projection.Session.Ref] || tt.HasText("作業ディレクトリ: /code/side-project") {
 				t.Fatal("return lost the latest-record control or exposed the full path in the list")
 			}
-			if err := tt.Click("エージェント連携 1 件"); err != nil {
+			if err := tt.Click("エージェント連携 2 件"); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.Focused("全件を表示") || !tt.HasText("連携 / 呼出の記録") || !tt.HasText("観測の欠落") || tt.HasText("編集 / 呼出の記録") {
+			const notice = "サブエージェントの完了通知 / 活動通知の記録"
+			if !tt.Focused("全件を表示") || !tt.HasText("連携 / 呼出の記録") || !tt.HasText(notice) || !tt.HasText("観測の欠落") || tt.HasText("編集 / 呼出の記録") {
 				t.Fatal("coordination filter did not isolate its records and keep coverage visible")
 			}
+			if err := tt.Click(activityAccessibleName(t, tt, notice)); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleHeading, notice); !ok {
+				t.Fatal("subagent notice did not open as lifecycle metadata")
+			}
+			tt.Key(0, ui.KeyEscape)
 			returned := false
 			if tc.width == 450 {
 				a.returnToSession = func() { returned = true }
@@ -171,14 +180,14 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			} else if err := tt.Click("記録を閉じる"); err != nil {
 				t.Fatal(err)
 			}
-			if returned || a.current.recordFilter != "" || !tt.Focused("エージェント連携 1 件") {
+			if returned || a.current.recordFilter != "" || !tt.Focused("エージェント連携 2 件") {
 				t.Fatal("closing the filtered list did not restore its category in the same session")
 			}
 			if err := tt.Click("記録を開く"); err != nil {
 				t.Fatal(err)
 			}
 			var previous float32
-			for _, detail := range []string{"読み込み / 呼出の記録", "検索 / 応答の記録", "観測の欠落", "編集 / 呼出の記録", "連携 / 呼出の記録", "コード・未分類 / 呼出の記録", "コマンド / 応答の記録"} {
+			for _, detail := range []string{"読み込み / 呼出の記録", "検索 / 応答の記録", "観測の欠落", "編集 / 呼出の記録", "連携 / 呼出の記録", notice, "コード・未分類 / 呼出の記録", "コマンド / 応答の記録"} {
 				r, ok := tt.Find(activityAccessibleName(t, tt, detail))
 				if !ok || r.Y <= previous {
 					t.Fatalf("expanded record %q is absent or outside source order: %+v", detail, r)

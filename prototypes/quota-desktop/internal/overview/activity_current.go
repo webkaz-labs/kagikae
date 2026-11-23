@@ -245,13 +245,19 @@ func currentActivityProjection(result currentactivity.Result) (activity.Projecti
 		batch.Availability = activity.Partial
 		seen := map[string]bool{}
 		for _, event := range result.Batch.Events {
-			if event.Kind != activity.ToolRequest && event.Kind != activity.ToolResponse && event.Kind != activity.Gap {
-				return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
-			}
 			label := event.Label
-			if event.Kind == activity.Gap {
+			switch event.Kind {
+			case activity.Gap:
 				label = "partial_coverage"
-			} else if !currentToolCategory(label) {
+			case activity.AgentLifecycle:
+				if !activity.ValidAgentLifecycle(label) {
+					return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
+				}
+			case activity.ToolRequest, activity.ToolResponse:
+				if !currentToolCategory(label) {
+					return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
+				}
+			default:
 				return activity.Projection{Session: batch.Session, Availability: activity.Unavailable, ObservedAt: batch.ObservedAt}, "invalid_projection"
 			}
 			if len(batch.Events) >= activity.MaxEvents || (len(batch.Events) >= activity.MaxEvents-1 && event.Kind != activity.Gap) {
@@ -304,7 +310,7 @@ func (a *ActivityPreview) currentStatus() string {
 		return a.text("Saved records unavailable", "保存された記録を取得できません")
 	}
 	if a.projections[0].Availability != activity.Unavailable {
-		return a.text("Partial evidence · saved tool records only", "一部の記録・保存されたツールの記録のみ")
+		return a.text("Partial saved activity", "保存された作業記録の一部")
 	}
 	switch a.current.reason {
 	case "context_unavailable":

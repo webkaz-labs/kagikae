@@ -24,7 +24,7 @@ func (a *ActivityPreview) currentTopicView(c *ui.Context) {
 		if !a.current.loading && len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
 			message := a.topicSubjectUnknown()
 			hasToolRecords := slices.ContainsFunc(a.projections[0].Rows, func(row activity.Row) bool {
-				return currentDigestCategory(row) != ""
+				return row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse
 			})
 			if !hasToolRecords {
 				message = a.text("No tool records for an AI task label", "作業名の対象となる操作記録なし")
@@ -178,7 +178,7 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 			ui.Text(c, a.summary(p)).FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 			if !a.expanded[ref] {
 				grouping := a.text("Remaining records include unclassified code and other tools.", "残りの記録にはコード未分類とその他のツールが含まれます。")
-				ui.Row(c).Role(ui.RoleGroup).Label(a.text("Tool records by category", "分類別のツール記録")).Description(grouping).Tooltip(grouping).FillWidth().Wrap().Gap(4).Children(func() {
+				ui.Row(c).Role(ui.RoleGroup).Label(a.text("Activity records by category", "分類別の作業記録")).Description(grouping).Tooltip(grouping).FillWidth().Wrap().Gap(4).Children(func() {
 					for _, category := range []string{"read", "edit", "command", "coordination", "other"} {
 						if count := counts[category]; count > 0 {
 							label := a.currentFilterLabel(category, count)
@@ -249,6 +249,9 @@ func (a *ActivityPreview) currentRecordListVisible(ref activity.SessionRef) bool
 }
 
 func currentDigestCategory(row activity.Row) string {
+	if row.Kind == activity.AgentLifecycle {
+		return "coordination"
+	}
 	if row.Kind != activity.ToolRequest && row.Kind != activity.ToolResponse {
 		return ""
 	}

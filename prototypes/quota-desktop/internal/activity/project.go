@@ -146,6 +146,10 @@ func validEvent(event Event) bool {
 			return event.Operation == "" && event.Phase == "" && event.Result == nil && event.ActionID == "" &&
 				event.OccurredAt == nil && event.Label != ""
 		}
+		if event.Kind == AgentLifecycle {
+			return event.Operation == "" && event.Phase == "" && event.Result == nil &&
+				event.ActionID == "" && event.ActorRef == "" && event.TurnID == "" && ValidAgentLifecycle(event.Label)
+		}
 		return (event.Kind == AgentReport || event.Kind == InputRequest || event.Kind == Gap) &&
 			event.Operation == "" && event.Phase == "" && event.Result == nil && event.ActionID == ""
 	}
@@ -155,6 +159,15 @@ func validEvent(event Event) bool {
 	}
 	return event.Result == nil || event.Result.DelegationRequestID == "" &&
 		event.Phase == Finished && (event.Result.ExitCode != nil || event.Result.ToolError)
+}
+
+// ValidAgentLifecycle reports whether a label is a supported lifecycle notice.
+func ValidAgentLifecycle(label string) bool {
+	switch label {
+	case "started", "interacted", "interrupted", "completed":
+		return true
+	}
+	return false
 }
 
 func validToolCategory(label string) bool {

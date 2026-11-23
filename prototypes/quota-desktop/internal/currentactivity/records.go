@@ -143,6 +143,7 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 	var events []activity.Event
 	calls := make(map[string]string)
 	editRecords := make(map[string]bool)
+	lifecycleRecords := make(map[[3]string]bool)
 	for pos := start; pos < end; {
 		if ctx.Err() != nil {
 			return nil, "cancelled"
@@ -181,11 +182,30 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 			}
 			item, _ := payload["item"].(map[string]any)
 			id, _ := item["id"].(string)
-			if item["type"] != "FileChange" || !safeID.MatchString(id) || editRecords[id] {
+			if !safeID.MatchString(id) {
 				continue
 			}
-			editRecords[id] = true
-			event.Kind, event.Label = activity.ToolResponse, "edit"
+			switch item["type"] {
+			case "FileChange":
+				if editRecords[id] {
+					continue
+				}
+				editRecords[id] = true
+				event.Kind, event.Label = activity.ToolResponse, "edit"
+			case "SubAgentActivity":
+				phase, _ := item["kind"].(string)
+				child, _ := item["agent_thread_id"].(string)
+				turn, _ := payload["turn_id"].(string)
+				key := [3]string{turn, id, phase}
+				if !activity.ValidAgentLifecycle(phase) || !safeID.MatchString(turn) ||
+					!safeID.MatchString(child) || child == threadID || lifecycleRecords[key] {
+					continue
+				}
+				lifecycleRecords[key] = true
+				event.Kind, event.Label = activity.AgentLifecycle, phase
+			default:
+				continue
+			}
 		case kind == "function_call" || kind == "custom_tool_call":
 			event.Kind = activity.ToolRequest
 			name := recordedToolName(payload)

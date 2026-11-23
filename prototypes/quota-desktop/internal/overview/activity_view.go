@@ -633,7 +633,7 @@ func (a *ActivityPreview) currentMetadataView(c *ui.Context) {
 		return
 	}
 	heading := a.resultLabel(row)
-	if row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse {
+	if currentDigestCategory(row) != "" {
 		heading = a.rowLabel(row) + " / " + heading
 	}
 	ui.Text(c, heading).FillWidth().Role(ui.RoleHeading).Level(2).Bold().FontSize(t.Rem(1.15))

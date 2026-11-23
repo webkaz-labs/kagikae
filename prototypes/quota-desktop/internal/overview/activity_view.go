@@ -24,6 +24,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 		c.OnShortcut(ui.Cmd, ui.KeyR, a.RefreshCurrent)
 	}
 	c.OnShortcut(0, ui.KeyEscape, func() {
+		if c.ShortcutRepeated() {
+			return
+		}
 		if a.current != nil && a.current.contextOpen {
 			a.current.contextOpen = false
 			a.focusTarget = currentContextHelpKey

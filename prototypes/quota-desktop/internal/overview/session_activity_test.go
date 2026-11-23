@@ -297,7 +297,9 @@ func TestHerdrSavedRecordBackReturnsOneLevel(t *testing.T) {
 			t.Fatal("record detail did not show and focus the immediate return destination")
 		}
 		if escape {
-			tt.Key(0, ui.KeyEscape)
+			tt.KeyDown(ui.KeyEscape)
+			tt.KeyRepeat(0, ui.KeyEscape)
+			tt.KeyUp(ui.KeyEscape)
 		} else {
 			click("作業記録に戻る")
 		}
@@ -305,7 +307,10 @@ func TestHerdrSavedRecordBackReturnsOneLevel(t *testing.T) {
 			t.Fatal("back skipped the activity list or lost record focus")
 		}
 	}
-	click("セッション詳細に戻る")
+	tt.Key(0, ui.KeyEscape) // Collapse the record list before leaving the timeline.
+	tt.KeyDown(ui.KeyEscape)
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyUp(ui.KeyEscape)
 	if !tt.Focused(open) {
 		t.Fatal("back did not restore the open-activity action")
 	}

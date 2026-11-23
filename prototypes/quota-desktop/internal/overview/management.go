@@ -460,7 +460,11 @@ func (a *App) ManagementView(c *ui.Context) {
 		a.CloseSessionActivity()
 	}
 	if showSession && a.sessionActivity == nil {
-		c.OnShortcut(0, ui.KeyEscape, a.returnFromSessionDetail)
+		c.OnShortcut(0, ui.KeyEscape, func() {
+			if !c.ShortcutRepeated() {
+				a.returnFromSessionDetail()
+			}
+		})
 	}
 	if a.managementSection == managementProject && a.pinPreview != nil {
 		c.OnShortcut(0, ui.KeyEscape, a.closeProjectPinPreview)

@@ -765,66 +765,12 @@ has a signed-window check for an independently bound live Herdr parent. The same
 supplied descriptor can open the activity from the connected Sessions tab.
 Automatic source discovery, standalone live coverage and real child-log acceptance remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
-For the optional Codex model, evaluate the installed `codex exec` first. Use
-a dedicated Codex home and start in an empty working directory. Codex owns
-the ChatGPT login in that home. The app supplies a bounded action-only
-summary prompt and validates the structured response. Test the launcher
-with fictional input before using any real sign-in or session data. Before
-using real session data, define the permitted contents of the entire outbound
-request, including Codex-generated messages, and verify that request with
-the dedicated profile. Check tool availability, retry behavior and teardown.
-Consider a dedicated app-server when the CLI cannot meet the input or
-completion checks. The
-[transport preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
-covers both entry points with loopback fixtures. The `codex exec` control
-shows that ignoring user config alone still carries global `AGENTS.md`
-instructions. The managed
-authentication rejection fixture retried inference even with its mock OAuth
-endpoint blocked. The built-in `openai` provider's configuration merge retains
-its retry settings. The external `chatgptAuthTokens` RPC is marked internal-only
-in this version. Establish an allowed request budget and a supported isolation
-path before enabling the signed-in summary flow.
-[Built-in provider configuration](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/model-provider-info/src/lib.rs#L742-L773)
-· [App-server account schema](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server-protocol/src/protocol/v2/account.rs#L92-L108)
-
-The separate app-owned registration experiment uses the documented
-[Sign in with ChatGPT registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
-and [custom Responses provider](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
-in a dedicated Codex app-server process. Keep this experiment separate from
-the CLI candidate. The loopback preflight covers a bounded
-inference request for the tested failures. Verify the production connection
-check with fictional authorization and input before real use. Bind the granted
-plan scope, protected credential storage and model verification to the selected
-registration and account. Check the [account-scoped model catalog](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference#1-list-available-models),
-then require one explicitly initiated, successfully completed turn for the
-selected model using fictional input. Invalidate the result on registration
-change or disconnect.
-Verify the [registration store](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries)
-with the app's signed identity and a fictional credential before enabling real
-sign-in. Check that the app can reload the exact item and that a denied or
-locked Keychain leaves the connection unavailable without prompting.
-Before that trial, run
-`bash prototypes/quota-desktop/native/index/check-luna-signing.sh /absolute/path/to/kagikae.app`
-from the repository root with the path to the supplied signed bundle.
-The check verifies signature integrity, the product identifiers, the concrete
-application identifier entitlement and the signature's Apple anchor. The
-runtime trial establishes whether the app can access Data Protection Keychain.
-Use the [Luna protected-store trial](../prototypes/quota-desktop/README.md#luna-protected-store-trial)
-to exercise the native registration adapter with fictional data under that identity.
-Keep the dedicated launcher in the loopback fixture until the installed
-client's outbound payload is bounded. The transport preflight shows the
-installed client adding tool definitions and generated context to the fixed
-probe. The same preflight verifies a loopback relay reconstructing the fixed
-probe under a disposable macOS confinement profile that preserves Codex's
-managed preferences check. Verify that profile, the one-request boundary and
-teardown in the packaged app before allowing a real grant.
-
-The [transport preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
-also compares direct Responses streaming with fictional grants. Direct
-Responses streaming remains a comparison candidate for the Codex route. The
-internal connection check uses the selected registration's model catalog and
-a fixed fictional prompt. Before enabling it, verify protected-store access
-and explicitly check one authorized account's model access.
+Validate the signed-in Codex launcher, structured result and child process
+cleanup with fictional input. The
+[CLI preflight](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
+observed global instructions and built-in tool definitions in otherwise
+isolated requests, as well as an inference retry after simulated authentication
+rejection. Real activity input remains pending the outbound request check.
 
 The inspected [c9watch CLI detector](https://github.com/minchenlee/c9watch/blob/fb4768ce926b78dbe51b5ec0400df73017075e1e/src-tauri/core/src/session/detector_cli.rs#L337)
 uses this command with a timeout and checks PID liveness and process start

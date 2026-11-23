@@ -748,35 +748,17 @@ task label and cancels pending generation. Luna receives only operation types
 and generated ordinals. Current-caller task labels identify the on-device source
 in the label's tooltip and accessibility description.
 
-For the CLI candidate, run one ephemeral `codex exec` invocation for the
-explicit generation action. Use an empty working directory and a dedicated
-Codex home. Sign in through the Codex CLI and keep login state under Codex's
-management. Send the action-only prompt on standard input and validate the
-structured final label. The activation checks are in the activity timeline
-work linked above.
+For the optional model, use one ephemeral `codex exec` invocation with the
+operator's existing signed-in Codex. Run it from an empty working directory.
+Send the bounded action-only prompt on standard input and validate the
+structured final label. Codex manages its own authentication.
 
-The CLI request may contain the action descriptors with generated ordinals,
-the fixed summary prompt and output schema, and Codex's built-in instructions,
-isolated runtime context and new invocation metadata. Before allowing real
-session input, verify that the complete request excludes ambient instructions,
-original workspace paths and identifiers, conversation content, and tool
-definitions. The isolated work directory can appear in generated context.
-
-The separate app-owned registration experiment stores each verified Luna
-registration in an app-owned macOS Data Protection Keychain item. Form its
-account key from the issued client ID and verified
-subject. Scope every access to the app service and that account key. Keep the
-access group fixed to the signed app ID. Verify the running app's
-Apple-anchored signature before registration and Keychain access. Keep the
-item available only while this device is unlocked. Disable synchronization
-and authentication prompts.
-Initial registration creates a new item. Loading checks the stored client ID
-and subject against the selected registration. Each registration accepts one
-connection check at a time. Local disconnect invalidates that registration's
-checks, cancels and drains any pending check, and removes its item using the
-same key and access group as registration and loading. A failed removal can
-be retried without re-enabling checks. The view invalidates queued results
-when it starts disconnecting or changes the selected registration.
+Before enabling real session input, verify that the entire outbound request
+excludes ambient instructions, original workspace paths and identifiers,
+conversation content, and tool definitions. Include Codex-generated
+instructions and context in that inspection. Use fictional operations for
+the launcher trial. See the
+[preflight](../../docs/ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22).
 
 Use fictional events to establish the projection and summary behavior first.
 Real source selection, permitted content fields, continuous collection and

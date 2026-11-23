@@ -198,7 +198,14 @@ func TestSeparateClaudeQuotaRechecksAliasesAfterAtomicReplacement(t *testing.T) 
 	if err := os.Symlink(path, filepath.Join(isolated, file)); err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now().Add(time.Minute)
+	now := time.Now()
+	// The retired file sorts newer. Its disappearance must veto those bytes.
+	for offset, file := range []string{path, next} {
+		stamp := now.Add(-time.Duration(offset+1) * time.Minute)
+		if err := os.Chtimes(file, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
 	reader.replace = func() {
 		if err := os.Rename(next, path); err != nil {
 			t.Fatal(err)

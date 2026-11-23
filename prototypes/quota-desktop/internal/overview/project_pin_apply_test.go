@@ -82,6 +82,44 @@ func TestProjectPinInvalidationReturnsFocusedPlanActionToRead(t *testing.T) {
 	}
 }
 
+func TestProjectPinEscapeDismissesReviewWhileActionHelpIsShowing(t *testing.T) {
+	for _, focus := range []struct {
+		name string
+		keys []ui.Modifiers
+	}{
+		{"pinPreviewAction", []ui.Modifiers{0, ui.Shift}},
+		{"pinApplyAction", []ui.Modifiers{0, 0}},
+	} {
+		t.Run(focus.name, func(t *testing.T) {
+			a, updates := setupPinPreviewApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				raw := strings.Replace(pinPreviewFixture, `"ok":true`, `"ok":true,"review_digest":"`+pinApplyFixtureDigest+`"`, 1)
+				return runner.ReadResult{Stdout: []byte(raw)}, nil
+			})
+			a.Switcher, _ = NewSwitcher("/fixture/bin/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("dismissing the review attempted a write")
+				return runner.ReadResult{}, runner.ErrSwitch
+			})
+			const selected = "claude / side"
+			a.selectPinAccount(selected)
+			a.readPinPreview()
+			receiveUpdate(t, updates)()
+			view := ui.NewTester(a.ManagementView, 560, 850)
+			a.managementFocusTarget = pinPreviewFocus
+			view.Frame()
+			for _, mods := range focus.keys {
+				view.Key(mods, ui.KeyTab)
+			}
+			if !view.Focused(a.text(focus.name)) {
+				t.Fatal("test did not focus the review action")
+			}
+			view.Key(0, ui.KeyEscape)
+			if a.pinPreview != nil || a.pinAccount != selected || !view.Focused(a.text("pinPreviewAction")) {
+				t.Fatal("Escape did not dismiss the review and restore Preview without losing the target")
+			}
+		})
+	}
+}
+
 func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	reads := make(chan runner.ReadRequest, 2)

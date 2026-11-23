@@ -182,11 +182,14 @@ func (a *App) projectPinPreviewView(c *ui.Context) {
 			ui.Text(c.Key(pinPreviewFocus), a.text("switchPreviewing")).Padding(t.Space(1.5)).
 				FontSize(t.Rem(.8)).Role(ui.RoleStatus).Focusable().FocusBind(&a.managementFocusTarget, pinPreviewFocus)
 		} else {
-			actionButton(c.Key(pinPreviewFocus), "refresh", a.text("pinPreviewAction"), true).
+			action := actionButton(c.Key(pinPreviewFocus), "refresh", a.text("pinPreviewAction"), true).
 				FocusBind(&a.managementFocusTarget, pinPreviewFocus).
 				Disabled(!slices.Contains(options, a.pinAccount) || a.Publish == nil || a.managementLoading || a.mutationRunning() || a.collectionBusy).
 				HandleInput(ignoreRepeatedActivation).
 				OnClick(a.readPinPreview)
+			if preview != nil {
+				action.OnShortcut(0, ui.KeyEscape, a.closeProjectPinPreview)
+			}
 		}
 		if preview != nil {
 			label := a.text("pinPreviewClose")

@@ -210,6 +210,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	}
 	present := map[toolAccount]bool{}
 	samples := []quotaHistorySample{}
+	latestForecastAt := now
 	cacheChanged := false
 	clear(c.retained)
 	for i, acc := range captured {
@@ -349,6 +350,9 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			}
 			windows := usagelimit.Normalize(usagelimit.Fresh(reading.Windows, completed))
 			if ok && len(windows) > 0 {
+				if completed.After(latestForecastAt) {
+					latestForecastAt = completed
+				}
 				view = usageView{Source: constants.UsageSourceCache, ObservedAt: probeAt, Windows: windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: completed}
 				row.State = constants.QuotaSampled
 				if live {
@@ -375,6 +379,9 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		if !displayProjection && !responseRejected && row.RequestAuthentication == "" && len(row.Forecasts) == 0 {
 			for _, w := range usagelimit.Normalize(view.Windows) {
 				estimateAt := c.app.Now().UTC()
+				if estimateAt.After(latestForecastAt) {
+					latestForecastAt = estimateAt
+				}
 				window := quotaWindowKey{w.ID, w.Minutes}
 				points := series.windows[window]
 				clockBeforeResponse := false
@@ -411,34 +418,34 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		saveUsageCache(c.app.Paths.UsageCacheFile(), cache)
 	}
 	report.ObservedAt = c.app.Now().UTC()
-	// The clock can move after the final response and recover before history is written.
-	sampleCount := len(samples)
-	samples = slices.DeleteFunc(samples, func(sample quotaHistorySample) bool {
-		return sample.At.After(report.ObservedAt)
-	})
-	if len(samples) < sampleCount {
-		reverseClock()
-	}
-	for i := range report.Accounts {
-		row := &report.Accounts[i]
-		if row.liveFileSampledAt.After(report.ObservedAt) {
-			row.liveFileSampledAt = time.Time{}
-		}
-	}
-	if clockReversed {
-		clear(c.retained)
-		for i := range report.Accounts {
-			for j := range report.Accounts[i].Forecasts {
-				f := &report.Accounts[i].Forecasts[j]
-				f.State, f.Basis, f.SecondsToLimit = constants.ForecastClockReversed, constants.UsageTimeBasisUnknown, nil
-			}
-		}
+	if clockReversed || report.ObservedAt.Before(latestForecastAt) {
+		samples = c.discardQuotaClockEvidence(&report, samples)
 	}
 	for key, prior := range c.retained {
 		prior.snapshotAt = report.ObservedAt
 		c.retained[key] = prior
 	}
 	return report, samples, nil
+}
+
+func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, samples []quotaHistorySample) []quotaHistorySample {
+	clear(c.series)
+	clear(c.canSeed)
+	clear(c.retained)
+	for i := range report.Accounts {
+		row := &report.Accounts[i]
+		if row.liveFileSampledAt.After(report.ObservedAt) {
+			row.liveFileSampledAt = time.Time{}
+		}
+		for j := range row.Forecasts {
+			f := &row.Forecasts[j]
+			f.State, f.Basis, f.SecondsToLimit = constants.ForecastClockReversed, constants.UsageTimeBasisUnknown, nil
+		}
+	}
+	// A rollback detected here can disappear before the history write.
+	return slices.DeleteFunc(samples, func(sample quotaHistorySample) bool {
+		return sample.At.After(report.ObservedAt)
+	})
 }
 
 func quotaRemoteCacheCurrent(entry usageEntry, now time.Time) bool {

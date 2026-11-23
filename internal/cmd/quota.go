@@ -159,6 +159,11 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if err != nil || ctx.Err() != nil {
 			return report, err
 		}
+		historyAt := app.Now().UTC()
+		if historyAt.Before(report.ObservedAt) {
+			report.ObservedAt = historyAt
+			samples = collector.discardQuotaClockEvidence(&report, samples)
+		}
 		if reportLiveFileStatus || reportLiveFileUsed {
 			for i := range report.Accounts {
 				row := &report.Accounts[i]
@@ -173,7 +178,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if err := ctx.Err(); err != nil {
 			return report, err
 		}
-		if err := writeQuotaHistory(app.quotaHistoryFile(), &history, app.Now().UTC()); err != nil {
+		if err := writeQuotaHistory(app.quotaHistoryFile(), &history, historyAt); err != nil {
 			return report, err
 		}
 		if timer != nil {

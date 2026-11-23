@@ -153,16 +153,18 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 			}
 			reset := resumed.Accounts[0].Forecasts[0].ResetsAt
 			for _, tc := range []struct {
-				name    string
-				at      time.Duration
-				percent float64
-				reset   time.Time
-				want    string
+				name              string
+				at                time.Duration
+				percent           float64
+				reset             time.Time
+				want              string
+				rollbackAtPublish bool
 			}{
-				{"clock before last response and different percentage", 30*time.Minute + time.Second, 70, reset, constants.ForecastClockReversed},
-				{"same reading", 31 * time.Minute, 40, reset, constants.ForecastNumeric},
-				{"different percentage", 31 * time.Minute, 70, reset, constants.ForecastInsufficientHistory},
-				{"different reset", 31 * time.Minute, 40, reset.Add(time.Hour), constants.ForecastInsufficientHistory},
+				{"clock before last response and different percentage", 30*time.Minute + time.Second, 70, reset, constants.ForecastClockReversed, false},
+				{"same reading", 31 * time.Minute, 40, reset, constants.ForecastNumeric, false},
+				{"different percentage", 31 * time.Minute, 70, reset, constants.ForecastInsufficientHistory, false},
+				{"different reset", 31 * time.Minute, 40, reset.Add(time.Hour), constants.ForecastInsufficientHistory, false},
+				{"same reading with rollback after estimating", 32 * time.Minute, 40, reset, constants.ForecastClockReversed, true},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					path := app.Paths.UsageCacheFile()
@@ -175,6 +177,20 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 					cache.upsert(entry)
 					saveUsageCache(path, cache)
 					clock = start.Add(tc.at)
+					if tc.rollbackAtPublish {
+						// Advance for estimation only, then return to the tick's start for publication.
+						reads := 0
+						steadyClock := app.Now
+						app.Now = func() time.Time {
+							reads++
+							// Tick start, saved freshness, request preparation and cache eligibility precede estimation.
+							if reads == 5 {
+								return clock.Add(time.Second)
+							}
+							return clock
+						}
+						t.Cleanup(func() { app.Now = steadyClock })
+					}
 					snapshot, samples, err := replayCollector.tick(t.Context())
 					if err != nil || len(samples) != 0 || hits != 4 || len(snapshot.Accounts) != 1 {
 						t.Fatalf("expected replay without sampling: %+v samples=%d hits=%d err=%v", snapshot, len(samples), hits, err)
@@ -183,6 +199,14 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 					if row.State != constants.QuotaCacheReplay || len(row.Forecasts) != 1 || row.Forecasts[0].State != tc.want ||
 						(tc.want != constants.ForecastNumeric && (row.Forecasts[0].SecondsToLimit != nil || row.Forecasts[0].Basis != constants.UsageTimeBasisUnknown)) {
 						t.Fatalf("unexpected forecast for replay: %+v", row.Forecasts)
+					}
+					if tc.rollbackAtPublish {
+						clock = start.Add(40 * time.Minute)
+						snapshot, samples, err = replayCollector.tick(t.Context())
+						if err != nil || len(samples) != 1 || hits != 5 || snapshot.Accounts[0].State != constants.QuotaSampled ||
+							len(snapshot.Accounts[0].Forecasts) != 1 || snapshot.Accounts[0].Forecasts[0].State != constants.ForecastInsufficientHistory {
+							t.Fatalf("new sample reused pre-rollback evidence: %+v samples=%d hits=%d err=%v", snapshot, len(samples), hits, err)
+						}
 					}
 				})
 			}
@@ -523,6 +547,61 @@ func TestQuotaWatchRequestClockRollbackBreaksOtherAccounts(t *testing.T) {
 		earlier.Forecasts[0].State != constants.ForecastClockReversed ||
 		earlier.Forecasts[0].Basis != constants.UsageTimeBasisUnknown || earlier.Forecasts[0].SecondsToLimit != nil {
 		t.Fatalf("response acquired before the rollback must not publish a forecast: %+v", earlier)
+	}
+}
+
+func TestQuotaWatchClockRollbackBeforeHistoryWrite(t *testing.T) {
+	app := testApp(t, nil)
+	start := app.Now().UTC()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	const tool = constants.ToolClaude
+	quotaTestAccount(t, app, tool, "main", "")
+	reset := start.Add(5 * time.Hour)
+	history := quotaHistory{SchemaVersion: constants.SchemaVersion}
+	for i := range 2 {
+		history.Samples = append(history.Samples, quotaHistorySample{
+			Tool: tool, Account: "main", AccountGeneration: accountGeneration(start),
+			Sample: usagelimit.Sample{At: start.Add(time.Duration(i+1) * usageReadingTTL), Window: usagelimit.Window{
+				ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: float64(20 + 10*i), ResetsAt: reset,
+			}},
+		})
+	}
+	clock = start.Add(3 * usageReadingTTL)
+	path := app.quotaHistoryFile()
+	if err := writeQuotaHistory(path, &history, clock); err != nil {
+		t.Fatal(err)
+	}
+	rollback := clock.Add(-time.Second)
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		reads := 0
+		app.Now = func() time.Time {
+			reads++
+			if reads == 3 { // Response completion and snapshot construction have already read the clock.
+				return rollback
+			}
+			return clock
+		}
+		body := quotaResponse(tool, 40, reset, false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	ticks := make(chan time.Time)
+	close(ticks)
+	code, raw := captureStdout(t, func() int {
+		return runQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks)
+	})
+	var report quotaSnapshot
+	if err := json.Unmarshal([]byte(raw), &report); code != constants.ExitOK || err != nil || len(report.Accounts) != 1 {
+		t.Fatalf("watch did not emit a complete report: code=%d err=%v report=%+v", code, err, report)
+	}
+	row := report.Accounts[0]
+	if !report.ObservedAt.Equal(rollback) || row.State != constants.QuotaSampled || len(row.Forecasts) != 1 ||
+		row.Forecasts[0].State != constants.ForecastClockReversed || row.Forecasts[0].Basis != constants.UsageTimeBasisUnknown || row.Forecasts[0].SecondsToLimit != nil {
+		t.Fatalf("published response kept forecast evidence across rollback: observed=%v row=%+v", report.ObservedAt, row)
+	}
+	persisted, err := loadQuotaHistory(path)
+	if err != nil || !slices.Equal(history.Samples, persisted.Samples) {
+		t.Fatalf("history should contain the earlier observations only: samples=%+v err=%v", persisted.Samples, err)
 	}
 }
 

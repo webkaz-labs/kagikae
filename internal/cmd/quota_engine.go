@@ -719,14 +719,17 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		st == nil || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
 		return quotaProbe{}
 	}
-	if st.Synced[constants.ToolCodex] != acc.Name {
-		return quotaProbe{liveFileFailure: quotaLiveFileNotSelected}
-	}
 	liveProber, ok := ad.(interface {
 		HasExpiredQuotaCapture([]byte, time.Time) bool
 		ProbeUsageWithLiveCredential([]byte, func() time.Time, func() ([]byte, bool)) (*http.Request, func([]byte) bool)
 	})
 	if !ok {
+		return quotaProbe{}
+	}
+	if st.Synced[constants.ToolCodex] != acc.Name {
+		if !baseline && liveProber.HasExpiredQuotaCapture(savedAuth, now()) {
+			return quotaProbe{liveFileFailure: quotaLiveFileNotSelected}
+		}
 		return quotaProbe{}
 	}
 	if baseline {

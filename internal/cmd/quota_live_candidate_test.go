@@ -422,6 +422,7 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 		truncated      bool
 		expiredWindow  bool
 		savedUsable    bool
+		sideAPIKey     bool
 		lateRollback   bool
 		want           string
 		wantStatus     string
@@ -429,6 +430,7 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 		{name: "default has no live request", report: true, reportUsed: true, want: constants.QuotaUnavailable},
 		{name: "explicit opt-in uses selected file", flag: true, want: constants.QuotaSampled},
 		{name: "legacy status has no success value", flag: true, report: true, want: constants.QuotaSampled},
+		{name: "API key has no isolated file hint", flag: true, report: true, sideAPIKey: true, want: constants.QuotaSampled},
 		{name: "saved token supplies its own response", flag: true, reportUsed: true, savedUsable: true, want: constants.QuotaSampled},
 		{name: "expired response window does not supply a reading", flag: true, reportUsed: true, expiredWindow: true, want: constants.QuotaRequestFailed},
 		{name: "late clock rollback withholds source evidence", flag: true, reportUsed: true, lateRollback: true, want: constants.QuotaSampled},
@@ -521,6 +523,9 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 				if name == "main" && tc.savedUsable {
 					payload, savedToken = quotaLiveLogin(owner, owner, workspace, start.Add(3*time.Hour))
 				}
+				if name == "side" && tc.sideAPIKey {
+					payload = []byte(`{"auth_mode":"apikey","OPENAI_API_KEY":"fixture-api-key"}`)
+				}
 				if err := backend.Set(t.Context(), account.SecretRef(f.key.tool, name, "auth"), payload); err != nil {
 					t.Fatal(err)
 				}
@@ -590,12 +595,12 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 				t.Fatalf("watch did not report the expected scoped result: exit=%d accounts=%+v", code, report.Accounts)
 			}
 			wantSide := ""
-			if tc.flag && tc.report {
+			if tc.flag && tc.report && !tc.sideAPIKey {
 				wantSide = constants.QuotaLiveFileNotSelected
 			}
 			if report.Accounts[0].LiveFileStatus != tc.wantStatus || report.Accounts[1].LiveFileStatus != wantSide ||
 				(wantSide == "" && tc.wantStatus == "" && strings.Contains(raw, `"live_file_status"`)) {
-				t.Fatal("unexpected negotiated status in quota snapshot")
+				t.Fatalf("unexpected negotiated status in quota snapshot: main=%q side=%q", report.Accounts[0].LiveFileStatus, report.Accounts[1].LiveFileStatus)
 			}
 			wantRequests := 0
 			if tc.want == constants.QuotaSampled || tc.want == constants.QuotaRequestFailed {

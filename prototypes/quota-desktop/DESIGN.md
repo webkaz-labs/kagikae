@@ -475,7 +475,11 @@ show a common reason when the current windows all report flat usage, unstable
 pace or a reset before the limit.
 The period cards use one column at larger text sizes.
 Account details show the CLI's unavailable reason beside its period. The
-estimate-and-response disclosure explains the same-pace condition and shows the
+detail identifies an omitted 5h or 7d window when a fresh Codex response includes
+the other standard window and still has a current period to display. Check the
+response's window IDs before filtering expired periods. The notice stays in
+account details and describes the response's coverage. The estimate-and-response
+disclosure explains the same-pace condition and shows the
 recorded client response time in local time. An explicit unknown-time notice
 stays visible. While the expanded disclosure has focus, Escape closes it first.
 Group usage and reset by window in account details, with estimates or provider

@@ -59,6 +59,7 @@ var messages = map[string][2]string{
 	"quotaLiveFileCompact":               {"Used current login", "現在のログインで取得"},
 	"quotaLiveFileSampled":               {"Fetched with current Codex login", "現在の Codex 認証で取得"},
 	"quotaRowReplay":                     {"No new provider response", "新しい応答なし"},
+	"quotaResponseWindowOmitted":         {"No %s data in this response", "今回の応答に %s 枠の記録なし"},
 	"quotaRowReadingTime":                {"Recorded", "記録"},
 	"sharedClaudeQuota":                  {"Claude shared record · Account unverified", "Claude 共有の記録・アカウント未確認"},
 	"quotaFileUpdated":                   {"File updated", "ファイル更新"},

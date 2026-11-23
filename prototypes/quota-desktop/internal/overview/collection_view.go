@@ -2,6 +2,7 @@ package overview
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"slices"
 	"time"
@@ -116,6 +117,18 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 		return
 	}
 	if !a.localQuotaOnly() {
+		if len(periods) > 0 && row.Tool == "codex" && a.currentQuotaResponse(row, now) {
+			hasShort := slices.ContainsFunc(row.Usage.Windows, func(w Window) bool { return w.ID == "five_hour" })
+			hasWeekly := slices.ContainsFunc(row.Usage.Windows, func(w Window) bool { return w.ID == "seven_day" })
+			if hasShort != hasWeekly {
+				missing := "5h"
+				if hasShort {
+					missing = "7d"
+				}
+				ui.Text(c, fmt.Sprintf(a.text("quotaResponseWindowOmitted"), missing)).
+					FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			}
+		}
 		a.quotaObservationDetails(c.Key("quota-observation:"+row.key()), len(periods) > 0, row, now)
 	}
 	if row.GlobalMode == "unknown" {

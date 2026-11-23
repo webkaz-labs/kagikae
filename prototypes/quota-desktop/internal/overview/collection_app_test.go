@@ -1230,6 +1230,57 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 	}
 }
 
+func TestMissingCodexWindowIsExplainedOnlyInDetails(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	short := snapshot.Accounts[0].Usage.Windows[0]
+	weekly := Window{ID: "seven_day", Minutes: 10080, Used: 56, ResetsAt: snapshot.ObservedAt.Add(24 * time.Hour)}
+	expired := short
+	expired.ResetsAt = snapshot.ObservedAt.Add(-time.Minute)
+	const missingShort = "今回の応答に 5h 枠の記録なし"
+	const missingWeekly = "今回の応答に 7d 枠の記録なし"
+	for _, tc := range []struct {
+		name, tool, state, want string
+		windows                 []Window
+	}{
+		{"weekly only", "codex", "sampled", missingShort, []Window{weekly}},
+		{"five hours only", "codex", "sampled", missingWeekly, []Window{short}},
+		{"both", "codex", "sampled", "", []Window{short, weekly}},
+		{"elapsed window was present", "codex", "sampled", "", []Window{expired, weekly}},
+		{"cache replay", "codex", "cache_replay", "", []Window{weekly}},
+		{"Claude response", "claude", "sampled", "", []Window{weekly}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.Japanese = true
+			a.Now = func() time.Time { return snapshot.ObservedAt }
+			a.applyQuota(snapshot)
+			a.collectionState = "collecting"
+			row := &a.Accounts[0]
+			reading := *row.Usage
+			reading.Windows = tc.windows
+			if tc.state == "cache_replay" {
+				reading.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
+			}
+			row.Tool, row.QuotaState, row.Usage, row.Forecasts = tc.tool, tc.state, &reading, nil
+			view := ui.NewTester(a.View, 360, 520)
+			if view.HasText(missingShort) || view.HasText(missingWeekly) {
+				t.Fatal("the omitted period added text to the overview")
+			}
+			if err := view.Click(accountDisclosure(t, view, tc.tool+" / main").Name); err != nil {
+				t.Fatal(err)
+			}
+			for _, label := range []string{missingShort, missingWeekly} {
+				if _, ok := view.AccessByRole(ui.RoleStatus, label); ok != (label == tc.want) {
+					t.Fatalf("status %q present=%t; want %q", label, ok, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 	snapshot, err := decodeQuota(quotaFixture(t))
 	if err != nil {

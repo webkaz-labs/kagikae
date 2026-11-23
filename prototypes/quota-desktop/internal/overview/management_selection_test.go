@@ -561,8 +561,8 @@ func TestManagementProjectTabKeepsKeyboardFocus(t *testing.T) {
 		}
 	}
 	tt.Key(0, ui.KeyTab)
-	if tt.Focused(a.text("managementApp")) || calls.Load() != 0 {
-		t.Fatal("the next Tab stayed on the tab or opened a CLI read")
+	if !tt.Focused(a.text("system")) || calls.Load() != 0 {
+		t.Fatal("Tab did not focus the current theme without a CLI read")
 	}
 }
 

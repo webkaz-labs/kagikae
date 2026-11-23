@@ -290,27 +290,38 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 		}
 		return "forecastLocalNoCurrent"
 	}
-	hasCurrentWindow, warmingUp := false, false
+	var currentWindowsCount int
+	var commonState string
+	warmingUp := false
 	for _, row := range rows {
 		if !a.currentQuotaResponse(row, now) {
 			continue
 		}
-		windows := currentWindows(row, now)
-		hasCurrentWindow = hasCurrentWindow || len(windows) > 0
 		old := a.readingStale(row, now)
-		for _, window := range windows {
-			switch a.compactForecastState(row, window, now, old) {
+		for _, window := range currentWindows(row, now) {
+			state := a.compactForecastState(row, window, now, old)
+			switch state {
 			case "reset_continuity_unknown":
 				return "forecast_reset_continuity_unknown"
 			case "insufficient_history":
 				warmingUp = true
 			}
+			if currentWindowsCount == 0 {
+				commonState = state
+			} else if commonState != state {
+				commonState = ""
+			}
+			currentWindowsCount++
 		}
 	}
 	if warmingUp {
 		return "forecastOutlookWarmup"
 	}
-	if hasCurrentWindow {
+	switch commonState {
+	case "flat", "unstable", "reset_first":
+		return "forecast_" + commonState
+	}
+	if currentWindowsCount > 0 {
 		return "forecastEmpty"
 	}
 	return "forecastNeedsCollection"

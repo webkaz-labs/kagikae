@@ -440,10 +440,12 @@ redraw. Reading expiry uses the original Codex record time when supplied and
 the observation time otherwise.
 This redraw uses the same carried evidence and does not request a new reading.
 The overview shows a compact period label for insufficient history, flat usage,
-unstable pace or unverified reset continuity when the displayed period has a
-fresh response and its reset time matches the forecast status.
+unstable pace, unverified reset continuity or a reset expected before the limit
+when the displayed period has a fresh response and its reset time matches the
+forecast status.
 If the filtered outlook has no events, report unverified reset continuity ahead
-of the general warmup or empty message.
+of the general warmup message. Otherwise show a common reason when the current
+windows all report flat usage, unstable pace or a reset before the limit.
 The period cards use one column at larger text sizes.
 Account details show the CLI's unavailable reason beside its period. The
 estimate-and-response disclosure explains the same-pace condition and shows the

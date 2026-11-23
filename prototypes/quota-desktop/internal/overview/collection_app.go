@@ -304,7 +304,7 @@ func (a *App) compactForecastState(row Account, w Window, now time.Time, old boo
 		return ""
 	}
 	switch f.State {
-	case "insufficient_history", "flat", "unstable", "reset_continuity_unknown":
+	case "insufficient_history", "flat", "unstable", "reset_continuity_unknown", "reset_first":
 		return f.State
 	}
 	return ""
@@ -320,6 +320,8 @@ func (a *App) compactForecastLabel(state string) string {
 		return a.text("forecastUnstableCompact")
 	case "reset_continuity_unknown":
 		return a.text("forecastResetContinuityCompact")
+	case "reset_first":
+		return a.text("forecastResetFirstCompact")
 	}
 	return ""
 }

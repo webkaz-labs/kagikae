@@ -553,8 +553,25 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 		},
 		{
 			name:  "fresh response with flat usage",
-			want:  "forecastEmpty",
+			want:  "forecast_flat",
 			setup: responseWithForecast("flat"),
+		},
+		{
+			name:     "reset comes before the estimate",
+			want:     "forecast_reset_first",
+			japanese: true,
+			setup:    responseWithForecast("reset_first"),
+		},
+		{
+			name: "two current windows have different reasons",
+			want: "forecastEmpty",
+			setup: func(t *testing.T, a *App) {
+				responseWithForecast("flat")(t, a)
+				row := &a.Accounts[0]
+				reset := testNow.Add(24 * time.Hour)
+				row.Usage.Windows = append(row.Usage.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 45, ResetsAt: reset})
+				row.Forecasts = append(row.Forecasts, Forecast{ID: "seven_day", Minutes: 10080, State: "unstable", Basis: "client_response", ResetsAt: reset})
+			},
 		},
 		{
 			name: "weekly period still available after short period reset",

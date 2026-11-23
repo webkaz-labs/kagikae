@@ -281,6 +281,7 @@ var messages = map[string][2]string{
 	"forecastFlatCompact":                {"Flat", "横ばい"},
 	"forecastUnstableCompact":            {"Variable", "変動大"},
 	"forecastResetContinuityCompact":     {"Reset gap", "周期未確認"},
+	"forecastResetFirstCompact":          {"Reset first", "リセットが先"},
 	"forecast_reached":                   {"Reached at observation", "観測時に上限到達"},
 	"forecast_flat":                      {"Usage is flat; no numerical estimate", "使用率の変化がないため数値の予測はありません"},
 	"forecast_not_collecting":            {"No numerical estimate while collection is inactive", "計測していないため数値の予測は表示しません"},

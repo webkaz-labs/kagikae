@@ -1168,6 +1168,7 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 		{"flat", "7d 横ばい"},
 		{"unstable", "7d 変動大"},
 		{"reset_continuity_unknown", "7d 周期未確認"},
+		{"reset_first", "7d リセットが先"},
 	} {
 		row.Forecasts[1].State = tc.state
 		view.Frame()

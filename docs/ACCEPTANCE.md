@@ -3113,8 +3113,9 @@ On 2026-11-24, the installed CLI and running Herdr server agreed on protocol
 22. The current pane still matched the exact calling Codex conversation.
 The pane lookup supplied a revision and terminal ID, and the process lookup
 supplied one foreground process and a process group. The installed request
-schema accepts only a target for `agent.focus`, `tab.focus` and `pane.focus`.
-`client_shell.surface.set` accepts an `active` boolean for the requesting
+schema lists `target` for `agent.focus`, `tab_id` for `tab.focus`, and
+`pane_id` for `pane.focus`. It lists only an `active` boolean for
+`client_shell.surface.set`, which applies to the requesting
 client shell. The focus requests have no condition for the reported revision
 or conversation and no selector for the intended client. No focus call was made.
 See the [Herdr socket API](https://herdr.dev/tui/docs/socket-api/#schema).

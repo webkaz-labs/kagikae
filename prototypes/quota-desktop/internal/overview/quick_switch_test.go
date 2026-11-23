@@ -759,8 +759,10 @@ func TestQuickSwitchApplyPreservesKeyboardPathDuringReadback(t *testing.T) {
 		t.Error("completed Apply lost its result or moved focus")
 	}
 	a.loading = true
-	tt.Key(0, ui.KeyEscape)
-	if a.quickSwitchOpen || a.selected != "codex/main" || !accountDisclosure(t, tt, "codex / side").Focused {
+	tt.KeyDown(ui.KeyEnter)
+	tt.KeyRepeat(0, ui.KeyEnter)
+	tt.KeyUp(ui.KeyEnter)
+	if a.quickSwitchOpen || a.detailOpen || a.selected != "codex/main" || !accountDisclosure(t, tt, "codex / side").Focused {
 		t.Fatal("return during inventory read did not focus the originating account row")
 	}
 }
@@ -825,7 +827,12 @@ func TestQuickSwitchBackAfterSourceDisappears(t *testing.T) {
 			a.Accounts = slices.DeleteFunc(a.Accounts, func(row Account) bool { return row.key() == "codex/side" })
 			a.reconcile()
 			tt.Frame()
-			tt.Key(0, ui.KeyEscape)
+			if !tt.Focused(a.text("quickSwitchBack")) {
+				t.Fatal("inventory change lost focus on Back")
+			}
+			tt.KeyDown(ui.KeyEnter)
+			tt.KeyRepeat(0, ui.KeyEnter)
+			tt.KeyUp(ui.KeyEnter)
 			role := ui.RoleButton
 			if searchOpen {
 				role = ui.RoleTextField

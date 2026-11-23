@@ -250,7 +250,8 @@ func (a *App) filters(c *ui.Context, now time.Time, events []limitEvent) {
 		if a.accountSearchOpen {
 			key, icon = "accountSearchClose", "close"
 		}
-		button := actionButton(c.Key("account-search"), icon, a.text(key), false).Size(24, 24).Padding(0).FocusBind(&a.focusTarget, "account-search")
+		button := actionButton(c.Key("account-search"), icon, a.text(key), false).Size(24, 24).Padding(0).
+			FocusBind(&a.focusTarget, "account-search").HandleInput(ignoreRepeatedActivation)
 		if !a.accountSearchOpen {
 			button.KeyShortcuts(ui.Cmd, ui.KeyF)
 		}
@@ -485,7 +486,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	}
 	container.Children(func() {
 		ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
-			FocusBind(&a.focusTarget, "account:"+rowKey).Description(strings.Join(details, " · ")).OnClick(func() { a.openDetail(rowKey) }).Children(func() {
+			FocusBind(&a.focusTarget, "account:"+rowKey).Description(strings.Join(details, " · ")).
+			HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openDetail(rowKey) }).Children(func() {
 			ui.Row(c).FillWidth().Gap(t.Space(1.5)).Children(func() {
 				ui.Column(c).Width(nameWidth).Shrink(0).Gap(t.Space(.5)).Children(func() {
 					ui.Row(c).FillWidth().Gap(t.Space(.75)).Children(func() {

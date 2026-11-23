@@ -253,6 +253,7 @@ func newManagementWindow(a *overview.App, tr func(string, string) string, hidden
 		a.DismissClaudeSessionSnapshot()
 		a.CloseManagement()
 	})
+	window.OnMinimize(a.CloseSessionActivity)
 	dismissManagementPreview := func() {
 		timeline := a.DismissClaudeTimeline()
 		pin := a.DismissProjectPinPreview()

@@ -214,10 +214,11 @@ explicit Codex watch trial. Scheduled acquisition reads that store. Request-free
 refresh projects retained usage with its original timestamp. Validate real
 rotation and forecast continuity before deciding whether to enable the trial
 by default.
-The shared-file overlay in the same feasibility check verifies selection and
-identity against fictional credentials. Before trialing the shared store, define
-how custom Codex homes affect eligibility and verify the default file-backed
-path with a live selection under its own approved scope.
+The explicit shared-file watch is scoped to one already-selected account in
+the default Codex home, as defined in [Quota collection](SECURITY.md#quota-collection).
+The first live shared probe matched the user and workspace and returned a
+current weekly window. Live forecast continuity and rotation acceptance remain
+open for this mode.
 Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.

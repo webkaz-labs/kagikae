@@ -14,13 +14,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 const (
-	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file] [--json] | watch --local-only [--json] | codex [--json] | history [--json] | clear [--yes|--dry-run] [--json]"
+	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | history [--json] | clear [--yes|--dry-run] [--json]"
 	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
 )
 
@@ -29,7 +30,18 @@ type quotaHistoryRevocationError struct{ error }
 func (e quotaHistoryRevocationError) Unwrap() error { return e.error }
 
 func CmdQuota(ctx context.Context, args []string) int {
-	flags, positional := splitArgs(args)
+	for i := 0; i+1 < len(args); i++ {
+		switch args[i] {
+		case "--config", "-config", "--format", "-format":
+			i++
+		case "--codex-shared-file", "-codex-shared-file":
+			if strings.HasPrefix(args[i+1], "-") {
+				return usageError("--codex-shared-file requires a valid account name")
+			}
+			i++
+		}
+	}
+	flags, positional := splitArgs(args, "--codex-shared-file")
 	clear := len(positional) == 1 && positional[0] == "clear"
 	var mode quotaFlags
 	var extraFlags *flag.FlagSet
@@ -43,11 +55,13 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if len(positional) != 1 || !slices.Contains([]string{"watch", "codex", "history", "clear"}, positional[0]) {
 		return usageLine(quotaSynopsis)
 	}
-	includeGiven, localGiven, refreshGiven, liveGiven := false, false, false, false
+	var includeGiven, localGiven, refreshGiven, liveGiven, sharedGiven bool
 	extraFlags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "codex-live-file":
 			liveGiven = true
+		case "codex-shared-file":
+			sharedGiven = true
 		case "include-local-usage":
 			includeGiven = true
 		case "local-only":
@@ -70,6 +84,17 @@ func CmdQuota(ctx context.Context, args []string) int {
 	}
 	if liveGiven && localGiven {
 		return usageError("--local-only cannot be combined with --codex-live-file")
+	}
+	if sharedGiven {
+		if positional[0] != "watch" {
+			return usageError("--codex-shared-file is only valid for quota watch")
+		}
+		if localGiven || liveGiven {
+			return usageError("--codex-shared-file cannot be combined with --local-only or --codex-live-file")
+		}
+		if !config.ValidFileName(mode.codexSharedFile) {
+			return usageError("--codex-shared-file requires a valid account name")
+		}
 	}
 	if refreshGiven && (positional[0] != "watch" || (!mode.localOnly && !mode.includeLocalUsage) || opts.Format != formatJSON) {
 		return usageError("--refresh-stdin requires quota watch --json with --local-only or --include-local-usage")
@@ -128,7 +153,11 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	if mode.codexLiveFile {
 		collector.readLiveQuota = app.readQuotaLiveCodexFile
 	}
-	liveFileJSON := mode.codexLiveFile && opts.Format == formatJSON
+	if mode.codexSharedFile != "" {
+		collector.sharedCodexAccount = mode.codexSharedFile
+		collector.readLiveQuota = app.readQuotaSharedCodexFile
+	}
+	liveFileJSON := (mode.codexLiveFile || mode.codexSharedFile != "") && opts.Format == formatJSON
 	reportLiveFileStatus := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
 	reportLiveFileUsed := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileUsedEnv) == "1"
 	collector.revokeHistorySeed = func(key toolAccount, generation string) error {

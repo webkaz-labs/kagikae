@@ -606,17 +606,46 @@ func TestOverviewUsageFlagsRejectBeforeIO(t *testing.T) {
 		{"quota", "history", "--codex-live-file=false"},
 		{"quota", "clear", "--yes", "--codex-live-file"},
 		{"quota", "watch", "--local-only", "--codex-live-file"},
+		{"quota", "history", "--codex-shared-file", "main"},
+		{"quota", "watch", "--codex-shared-file"},
+		{"quota", "watch", "--codex-shared-file", "--json"},
+		{"quota", "watch", "-codex-shared-file", "--local-only"},
+		{"quota", "watch", "--codex-shared-file="},
+		{"quota", "watch", "--codex-shared-file", ".."},
+		{"quota", "watch", "--codex-shared-file", "side/" + quotaTokenCanary},
+		{"quota", "watch", "--local-only", "--codex-shared-file", "main"},
+		{"quota", "watch", "--codex-live-file=false", "--codex-shared-file", "main"},
 		{"quota", "watch", "--local-only", "--refresh-stdin"},
 		{"quota", "watch", "--json", "--refresh-stdin"},
 	} {
-		code, out := captureStdout(t, func() int { return Root(args) })
-		if code != constants.ExitUsage || strings.Contains(out, quotaTokenCanary) {
-			t.Fatalf("args=%v code=%d out=%s", args, code, out)
+		code, stdout, stderr := captureBoth(t, func() int { return Root(args) })
+		if code != constants.ExitUsage || strings.Contains(stdout, quotaTokenCanary) || strings.Contains(stderr, quotaTokenCanary) {
+			t.Fatalf("args=%v code=%d stdout=%s stderr=%s", args, code, stdout, stderr)
 		}
 	}
 	for _, path := range []string{app.Paths.LocksDir(), app.Paths.UsageCacheFile(), app.quotaHistoryFile()} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("invalid flag IO: %s %v", path, err)
+		}
+	}
+}
+
+func TestQuotaWatchAcceptsSharedFileAccount(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	isolateProcessEnv(t, app)
+	watchLock, err := app.acquireNamedLock("quota-history", quotaBusy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(watchLock.Release)
+	for _, args := range [][]string{
+		{"quota", "watch", "--codex-shared-file", "main", "--json"},
+		{"quota", "--codex-shared-file=main", "watch", "--include-local-usage", "--json"},
+	} {
+		code, out := captureStdout(t, func() int { return Root(args) })
+		if code != constants.ExitLockBusy || !strings.Contains(out, quotaBusy) {
+			t.Fatalf("args=%v code=%d out=%s", args, code, out)
 		}
 	}
 }
@@ -627,6 +656,10 @@ func TestOverviewUsageFlagCompletionAndPendingText(t *testing.T) {
 		if !slices.Contains(flagCompletions(cmd), flag) || slices.Contains(valuedFlagCompletions(cmd), flag) {
 			t.Fatalf("wrong boolean flag spec: %s %s", cmd, flag)
 		}
+	}
+	const sharedFile = "--codex-shared-file"
+	if !slices.Contains(flagCompletions("quota"), sharedFile) || !slices.Contains(valuedFlagCompletions("quota"), sharedFile) {
+		t.Fatalf("wrong valued flag spec: quota %s", sharedFile)
 	}
 	if got := quotaStateText(constants.QuotaPending); got != "waiting for provider response" {
 		t.Fatal(got)

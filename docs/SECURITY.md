@@ -360,7 +360,17 @@ or history. The trial performs no
 credential, selection or config write, login, token refresh or keychain
 fallback. Keep credentials and identities out of persistence, logs and reports.
 
-The isolated file trial checks any supplied non-null response `account_id` or
+The explicit `--codex-shared-file ACCOUNT` trial selects only the named
+Codex registration. Require the same recorded shared selection in the tick
+and locked state, no global isolated Codex entry, and the default Codex
+home with its owned file store. An inherited custom home or provider
+override makes that source ineligible. Apply the same captured and live
+identity checks, expiry rules and scheduled cadence. A selection mismatch
+makes no provider request for any account. A stdin refresh shows the
+local/cache projection. It neither opens the shared live credential file
+nor carries forward a forecast from it.
+
+The file trials check any supplied non-null response `account_id` or
 `user_id` against the login verified for that GET. Conflicting, malformed or
 ambiguous identity, and a response that reaches the byte cap, add no usage or
 forecast evidence. The watch drops that account's live forecast series and

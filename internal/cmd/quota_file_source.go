@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BurntSushi/toml"
 	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -44,9 +45,27 @@ type quotaFileSource struct {
 	credentialPath                  string
 }
 
-// readQuotaLiveCodexFile validates the capture's label and secret reference
-// against the canonical metadata before touching the authorized live source.
+type quotaFileMode uint8
+
+const (
+	quotaFileIsolated quotaFileMode = iota
+	quotaFileShared
+)
+
 func (app *App) readQuotaLiveCodexFile(ctx context.Context, tick *state.State, captured account.Account, createLock bool) ([]byte, bool) {
+	return app.readQuotaCodexFile(ctx, tick, captured, quotaFileIsolated, createLock)
+}
+
+func (app *App) readQuotaSharedCodexFile(ctx context.Context, tick *state.State, captured account.Account, createLock bool) ([]byte, bool) {
+	if !app.quotaSharedCodexEnvAllowed() {
+		return nil, false
+	}
+	return app.readQuotaCodexFile(ctx, tick, captured, quotaFileShared, createLock)
+}
+
+// readQuotaCodexFile validates the capture's label and secret reference
+// against the canonical metadata before touching the authorized live source.
+func (app *App) readQuotaCodexFile(ctx context.Context, tick *state.State, captured account.Account, mode quotaFileMode, createLock bool) ([]byte, bool) {
 	key := toolAccount{captured.Tool, captured.Name}
 	if key.tool != constants.ToolCodex || !config.ValidFileName(key.account) || captured.CapturedAt.IsZero() {
 		return nil, false
@@ -83,7 +102,7 @@ func (app *App) readQuotaLiveCodexFile(ctx context.Context, tick *state.State, c
 		!current.CapturedAt.Equal(captured.CapturedAt) || current.Artifacts["auth"] != saved {
 		return nil, false
 	}
-	source, err := app.resolveQuotaFileSource(ctx, tick, key)
+	source, err := app.resolveQuotaFileSource(ctx, tick, key, mode)
 	if err != nil || !metadata.current(ctx) {
 		return nil, false
 	}
@@ -97,8 +116,14 @@ func (app *App) readQuotaLiveCodexFile(ctx context.Context, tick *state.State, c
 	return payload, true
 }
 
-func (app *App) resolveQuotaFileSource(ctx context.Context, tick *state.State, key toolAccount) (quotaFileSource, error) {
-	if key.tool != constants.ToolCodex || tick == nil || tick.Synced[key.tool] != key.account || !config.ValidFileName(key.account) {
+func (app *App) resolveQuotaFileSource(ctx context.Context, tick *state.State, key toolAccount, mode quotaFileMode) (quotaFileSource, error) {
+	selected := func(st *state.State) bool {
+		if mode == quotaFileShared {
+			return quotaSharedSelected(st, key.account)
+		}
+		return st != nil && st.Synced[key.tool] == key.account
+	}
+	if key.tool != constants.ToolCodex || !config.ValidFileName(key.account) || !selected(tick) {
 		return quotaFileSource{}, quotaSourceNotSelected
 	}
 	var source quotaFileSource
@@ -110,35 +135,46 @@ func (app *App) resolveQuotaFileSource(ctx context.Context, tick *state.State, k
 		return quotaFileSource{}, err
 	}
 	var recorded state.State
-	if err := json.Unmarshal(current, &recorded); err != nil || recorded.SchemaVersion != constants.SchemaVersion {
+	if err := json.Unmarshal(current, &recorded, json.RejectUnknownMembers(mode == quotaFileShared)); err != nil || recorded.SchemaVersion != constants.SchemaVersion {
 		return quotaFileSource{}, quotaSourceUnsafe
 	}
-	if recorded.Synced[key.tool] != key.account {
+	if !selected(&recorded) {
 		return quotaFileSource{}, quotaSourceBindingChanged
 	}
+	source.fragment.allowMissingParent = mode == quotaFileShared
 	content, err := source.fragment.read(ctx, app.Paths.MiseGlobalFragmentFile(), false)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) && mode == quotaFileIsolated {
 		return quotaFileSource{}, quotaSourceBindingChanged
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return quotaFileSource{}, err
 	}
 	consistent, err := app.globalFragmentContentConsistent(string(content), recorded.Synced)
 	if err != nil || !consistent {
 		return quotaFileSource{}, quotaSourceBindingChanged
 	}
-	home := app.Paths.GlobalIsolatedHomeDir(key.tool, key.account)
-	env := adapter.Env{GOOS: app.Env.GOOS, Getenv: func(name string) string {
-		if name == isolationEnvVar(key.tool) {
-			return home
+	env := adapter.Env{GOOS: app.Env.GOOS, Getenv: func(string) string { return "" }}
+	if mode == quotaFileShared {
+		env.Home = app.Env.Home
+	} else {
+		home := app.Paths.GlobalIsolatedHomeDir(key.tool, key.account)
+		env.Getenv = func(name string) string {
+			if name == isolationEnvVar(key.tool) {
+				return home
+			}
+			return ""
 		}
-		return ""
-	}}
+	}
+	home := (codex.Codex{}).UsageHome(env)
 	spec, err := (codex.Codex{}).LocalFileCredentialSpec(env, func(path string) ([]byte, error) {
 		if filepath.Dir(path) != home {
 			return nil, quotaSourceUnsafe
 		}
-		return source.configFile.read(ctx, path, false)
+		content, err := source.configFile.read(ctx, path, false)
+		if err == nil && mode == quotaFileShared && !quotaSharedCodexConfigAllowed(content) {
+			return nil, quotaSourceUnsupportedStore
+		}
+		return content, err
 	})
 	if errors.Is(err, adapter.ErrUnsupported) {
 		return quotaFileSource{}, quotaSourceUnsupportedStore
@@ -151,6 +187,39 @@ func (app *App) resolveQuotaFileSource(ctx context.Context, tick *state.State, k
 	}
 	source.credentialPath = spec.Target
 	return source, nil
+}
+
+func (app *App) quotaSharedCodexEnvAllowed() bool {
+	env := app.Env
+	if app.shellEnv != nil {
+		env = *app.shellEnv
+	}
+	for _, name := range []string{"CODEX_HOME", "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"} {
+		if env.IsSet(name) {
+			return false
+		}
+	}
+	home := app.Env.Home
+	return filepath.IsAbs(home) && filepath.Clean(home) == home && home != "/"
+}
+
+func quotaSharedCodexConfigAllowed(content []byte) bool {
+	var settings map[string]any
+	meta, err := toml.Decode(string(content), &settings)
+	if err != nil {
+		return false
+	}
+	for _, key := range meta.Keys() {
+		setting := key[0]
+		if len(key) >= 3 && strings.EqualFold(setting, "profiles") {
+			setting = key[2]
+		}
+		switch strings.ToLower(setting) {
+		case "chatgpt_base_url", "openai_base_url", "model_provider", "model_providers":
+			return false
+		}
+	}
+	return true
 }
 
 func (source quotaFileSource) current(ctx context.Context) bool {
@@ -181,13 +250,15 @@ func (source quotaFileSource) read(ctx context.Context) ([]byte, error) {
 	return data, nil
 }
 
-// The reader opens each path component without following links. Only an absent
-// leaf in an opened directory can stand for a missing config file.
+// The reader opens each path component without following links. A missing
+// config requires an opened parent; only the shared fragment permits a missing parent.
 type quotaSourceFile struct {
-	path   string
-	dir    unix.Stat_t
-	file   unix.Stat_t
-	exists bool
+	path               string
+	dir                unix.Stat_t
+	file               unix.Stat_t
+	exists             bool
+	allowMissingParent bool
+	missingParent      bool
 }
 
 func (file *quotaSourceFile) read(ctx context.Context, path string, private bool) ([]byte, error) {
@@ -216,15 +287,18 @@ func (file *quotaSourceFile) readInParent(ctx context.Context, path string, priv
 }
 
 func (file *quotaSourceFile) open(ctx context.Context, path string, private bool, expectedParent *unix.Stat_t, createLock bool) (*os.File, error) {
-	dir, parent, err := openQuotaSourceParent(ctx, path)
+	file.path = path
+	dir, parent, err := openQuotaSourceParent(ctx, path, file.allowMissingParent)
 	if err != nil {
+		file.missingParent = errors.Is(err, fs.ErrNotExist)
+		file.dir = parent
 		return nil, err
 	}
 	defer unix.Close(dir)
 	if expectedParent != nil && (parent.Dev != expectedParent.Dev || parent.Ino != expectedParent.Ino) {
 		return nil, quotaSourceBindingChanged
 	}
-	file.path, file.dir = path, parent
+	file.dir = parent
 	leaf := filepath.Base(path)
 	err = unix.Fstatat(dir, leaf, &file.file, unix.AT_SYMLINK_NOFOLLOW)
 	if createLock && errors.Is(err, fs.ErrNotExist) {
@@ -279,12 +353,13 @@ func createQuotaStateLock(dir int, leaf string) error {
 }
 
 func (file quotaSourceFile) current(ctx context.Context) bool {
-	dir, parent, err := openQuotaSourceParent(ctx, file.path)
+	dir, parent, err := openQuotaSourceParent(ctx, file.path, file.allowMissingParent)
+	sameParent := parent.Dev == file.dir.Dev && parent.Ino == file.dir.Ino
 	if err != nil {
-		return false
+		return file.missingParent && errors.Is(err, fs.ErrNotExist) && sameParent
 	}
 	defer unix.Close(dir)
-	if parent.Dev != file.dir.Dev || parent.Ino != file.dir.Ino {
+	if file.missingParent || !sameParent {
 		return false
 	}
 	var observed unix.Stat_t
@@ -300,7 +375,7 @@ func sameQuotaSourceFile(a, b unix.Stat_t) bool {
 		a.Uid == b.Uid && a.Nlink == b.Nlink && a.Mtim == b.Mtim && a.Ctim == b.Ctim
 }
 
-func openQuotaSourceParent(ctx context.Context, path string) (int, unix.Stat_t, error) {
+func openQuotaSourceParent(ctx context.Context, path string, allowMissing bool) (int, unix.Stat_t, error) {
 	var info unix.Stat_t
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return -1, info, quotaSourceUnsafe
@@ -317,16 +392,25 @@ func openQuotaSourceParent(ctx context.Context, path string) (int, unix.Stat_t, 
 				return -1, info, err
 			}
 			next, err := unix.Openat(fd, part, flags, 0)
-			unix.Close(fd)
 			if err != nil {
+				missing := allowMissing && errors.Is(err, fs.ErrNotExist) && quotaSourceParentOwned(fd, &info)
+				unix.Close(fd)
+				if missing {
+					return -1, info, fs.ErrNotExist
+				}
 				return -1, info, quotaSourceUnsafe
 			}
+			unix.Close(fd)
 			fd = next
 		}
 	}
-	if unix.Fstat(fd, &info) != nil || int(info.Uid) != os.Geteuid() || info.Mode&0o022 != 0 {
+	if !quotaSourceParentOwned(fd, &info) {
 		unix.Close(fd)
 		return -1, info, quotaSourceUnsafe
 	}
 	return fd, info, nil
+}
+
+func quotaSourceParentOwned(fd int, info *unix.Stat_t) bool {
+	return unix.Fstat(fd, info) == nil && int(info.Uid) == os.Geteuid() && info.Mode&0o022 == 0
 }

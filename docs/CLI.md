@@ -1964,6 +1964,19 @@ changed and the new response was accepted. Baselines, cache replay and stdin
 refresh omit the success value. Human watch output shows the source of the
 new response.
 
+`kae quota watch --codex-shared-file main` opts into a separate trial for one
+named Codex registration. The account must already be selected in shared
+mode, and the default Codex home must resolve to the file-based login.
+Only that account receives scheduled requests, after the expired capture
+and current file agree on the user and workspace. The watch stops sampling
+that account when the recorded selection changes. Scheduled ticks use the
+same cadence and forecast continuity rules as the isolated trial and may
+report `file_login_unverified` or `file_login_sampled`. Combine it with
+`--include-local-usage` to also show local readings in memory. With stdin
+refresh, the shared watch shows the local/cache projection until the next
+scheduled file verification. It cannot be combined with
+`--local-only` or `--codex-live-file`.
+
 `kae quota watch --include-local-usage [--json]` opts into the listing's bounded
 local/cache display resolver. It emits an initial inventory and saved-reading
 snapshot before provider probes. The same tick owns the loaded cache and all

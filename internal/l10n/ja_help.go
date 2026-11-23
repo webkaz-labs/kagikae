@@ -110,7 +110,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae preservation rm <id>             delete a preserved record with confirmation
   kae backup list [--json]             list switch backups
   kae sessions codex [--source managed_server|herdr] [--json]  observe existing sessions from an explicit source
-  kae quota watch [--include-local-usage] [--codex-live-file] [--json]
+  kae quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json]
                                       collect quota and conditional forecasts every 10 minutes
   kae quota watch --local-only [--json]
   kae quota codex [--json]             read the signed-in Codex account quota once
@@ -211,7 +211,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae preservation rm <id>             確認のうえ保全記録を削除
   kae backup list [--json]             切替のバックアップの一覧
   kae sessions codex [--source managed_server|herdr] [--json]  指定した取得元の起動済みセッションを確認
-  kae quota watch [--include-local-usage] [--codex-live-file] [--json]
+  kae quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json]
                                       10分ごとに利用枠を取得し、このペースでの予測を表示
   kae quota watch --local-only [--json]
   kae quota codex [--json]             ログイン中の Codex の利用枠を1回取得

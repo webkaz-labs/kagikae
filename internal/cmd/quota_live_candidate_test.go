@@ -167,6 +167,102 @@ func quotaLiveLogin(user, bearerUser, workspace string, expiry time.Time) (data 
 	return fmt.Appendf(nil, `{"auth_mode":"chatgpt","tokens":{"id_token":%q,"access_token":%q,"account_id":%q}}`, claims(user), token, workspace), token
 }
 
+func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
+	const tool, owner, workspace = constants.ToolCodex, "fixture-person", "fixture-workspace"
+	app := testApp(t, nil)
+	start := app.Now().UTC()
+	now := start
+	app.Now = func() time.Time { return now }
+	quotaTestAccount(t, app, tool, "main", "")
+	quotaTestAccount(t, app, tool, "side", "")
+	backend, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, expires := range map[string]time.Time{"main": start.Add(-time.Hour), "side": start.Add(time.Hour)} {
+		saved, _ := quotaLiveLogin(owner, owner, workspace, expires)
+		if err := backend.Set(t.Context(), account.SecretRef(tool, name, "auth"), saved); err != nil {
+			t.Fatal(err)
+		}
+	}
+	selectAccount := func(name string) {
+		t.Helper()
+		if _, err := app.mutateState(func(st *state.State) { st.Active[tool] = name }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	selectAccount("main")
+	collector := newQuotaCollector(app)
+	collector.sharedCodexAccount = "main"
+	collector.retained = map[toolAccount]quotaSampledRow{}
+	live, bearer := quotaLiveLogin(owner, owner, workspace, start.Add(time.Hour))
+	var reads, requests int
+	collector.readLiveQuota = func(_ context.Context, st *state.State, acc account.Account, _ bool) ([]byte, bool) {
+		reads++
+		if acc.Name != "main" || !quotaSharedSelected(st, acc.Name) {
+			t.Fatal("resolving an unrelated or no longer selected account")
+		}
+		return live, true
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requests++
+		if req.Header.Get("Authorization") != "Bearer "+bearer || req.Header.Get("ChatGPT-Account-Id") != workspace {
+			t.Fatal("request did not use the matching live file login")
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(
+			quotaResponse(tool, float64(25+requests*5), start.Add(5*time.Hour), false),
+		))}, nil
+	})}
+	for i, want := range []string{constants.ForecastInsufficientHistory, constants.ForecastInsufficientHistory, constants.ForecastNumeric} {
+		now = start.Add(time.Duration(i) * 10 * time.Minute)
+		report, samples, err := collector.tick(t.Context())
+		if err != nil || len(report.Accounts) != 1 || len(samples) != 1 {
+			t.Fatalf("tick %d did not produce one scoped observation: %v", i, err)
+		}
+		row := report.Accounts[0]
+		if row.Account != "main" || row.State != constants.QuotaSampled || len(row.Forecasts) != 1 || row.Forecasts[0].State != want {
+			t.Fatalf("tick %d has unexpected account, sample or forecast state", i)
+		}
+	}
+	report, err := app.projectQuotaSnapshot(t.Context(), nil, collector)
+	if err != nil || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 0 ||
+		reads != 3 || requests != 3 || collector.series[toolAccount{tool, "main"}] == nil {
+		t.Fatal("refresh must leave shared file verification to scheduled ticks")
+	}
+	selectAccount("side")
+	now = now.Add(10 * time.Minute)
+	report, samples, err := collector.tick(t.Context())
+	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaUnavailable ||
+		len(samples) != 0 || reads != 3 || requests != 3 {
+		t.Fatal("watch continued collecting after the shared selection changed")
+	}
+}
+
+func TestQuotaSharedFileProjectionKeepsOtherCodexCreatorEvidence(t *testing.T) {
+	app := testApp(t, nil)
+	_, st := seedVetoCodex(t, app, vetoMainID, vetoSideID)
+	st.Active[constants.ToolCodex] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	writeRollout(t, sharedCodexHome(app), vetoSideID)
+	collector := newQuotaCollector(app)
+	collector.sharedCodexAccount = "main"
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("unexpected provider request")
+		return nil, nil
+	})}
+	check := func(report quotaSnapshot, err error) {
+		t.Helper()
+		if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Account != "main" || report.Accounts[0].Usage != nil {
+			t.Fatal("projection must exclude a rollout belonging to another registered account")
+		}
+	}
+	check(app.projectQuotaSnapshot(t.Context(), nil, collector))
+	report, _, err := collector.tickWithUsage(t.Context(), true, nil)
+	check(report, err)
+}
+
 func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 	const owner, workspace = "fixture-person", "fixture-workspace"
 	for _, tc := range []struct {

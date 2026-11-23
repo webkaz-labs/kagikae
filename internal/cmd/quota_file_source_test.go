@@ -32,14 +32,7 @@ const quotaSourceAuthFixture = `{"tokens":{"access_token":"synthetic-local-beare
 func newQuotaSourceFixture(t *testing.T) quotaSourceFixture {
 	t.Helper()
 	ambient := t.TempDir()
-	app := testApp(t, map[string]string{"CODEX_HOME": ambient})
-	app.Env.GOOS = "darwin"
-	canonicalHome, err := filepath.EvalSymlinks(app.Env.Home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	app.Env.Home = canonicalHome
-	app.Paths = paths.Resolve(app.Env.Getenv, canonicalHome)
+	app := newQuotaSourceApp(t, map[string]string{"CODEX_HOME": ambient})
 	key := toolAccount{constants.ToolCodex, "main"}
 	tick := state.New()
 	tick.Synced = map[string]string{key.tool: key.account}
@@ -61,6 +54,89 @@ func newQuotaSourceFixture(t *testing.T) quotaSourceFixture {
 	return f
 }
 
+func newQuotaSourceApp(t *testing.T, env map[string]string) *App {
+	t.Helper()
+	app := testApp(t, env)
+	app.Env.GOOS = "darwin"
+	canonicalHome, err := filepath.EvalSymlinks(app.Env.Home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Env.Home = canonicalHome
+	app.Paths = paths.Resolve(app.Env.Getenv, canonicalHome)
+	return app
+}
+
+func TestQuotaFileSourceReadsOnlySelectedDefaultSharedFile(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		env      map[string]string
+		config   string
+		active   string
+		synced   map[string]string
+		recorded string
+		fragment bool
+		want     bool
+	}{
+		{name: "default path without mise config", active: "main", want: true},
+		{name: "consistent completion fragment", active: "main", fragment: true, want: true},
+		{name: "consistent separate isolation", active: "main", synced: map[string]string{constants.ToolClaude: "side"}, fragment: true, want: true},
+		{name: "missing fragment disagrees with separate isolation", active: "main", synced: map[string]string{constants.ToolClaude: "side"}},
+		{name: "inactive capture", active: "side"},
+		{name: "active account changed after tick", active: "main", recorded: `{"schema_version":1,"active":{"codex":"side"}}`},
+		{name: "noncanonical isolation field", active: "main", recorded: `{"schema_version":1,"active":{"codex":"main"},"Synced":{"codex":"main"}}`},
+		{name: "isolated selection", active: "main", synced: map[string]string{constants.ToolCodex: "main"}, fragment: true},
+		{name: "inherited custom home", active: "main", env: map[string]string{"CODEX_HOME": "custom"}},
+		{name: "inherited empty home", active: "main", env: map[string]string{"CODEX_HOME": ""}},
+		{name: "inherited API credential", active: "main", env: map[string]string{"OPENAI_API_KEY": "fixture"}},
+		{name: "inherited API origin", active: "main", env: map[string]string{"OPENAI_BASE_URL": "https://example.invalid"}},
+		{name: "custom configured provider", active: "main", config: "model_provider = 'fixture'"},
+		{name: "custom configured origin", active: "main", config: "chatgpt_base_url = 'https://example.invalid'"},
+		{name: "profile provider override", active: "main", config: "[profiles.fixture]\nmodel_provider = 'fixture'"},
+		{name: "automatic store", active: "main", config: "cli_auth_credentials_store = 'auto'"},
+		{name: "explicit file store", active: "main", config: "cli_auth_credentials_store = 'file'", want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := newQuotaSourceApp(t, tc.env)
+			key := toolAccount{constants.ToolCodex, "main"}
+			tick := state.New()
+			tick.Active[key.tool], tick.Synced = tc.active, tc.synced
+			if err := state.Save(app.Paths.StateFile(), tick); err != nil {
+				t.Fatal(err)
+			}
+			if tc.recorded != "" {
+				writeFile(t, app.Paths.StateFile(), tc.recorded)
+			}
+			if tc.fragment {
+				content := miseHookBlock("zsh")
+				if len(tc.synced) != 0 {
+					content = app.renderGlobalFragment(tc.synced) + content
+				}
+				writeFile(t, app.Paths.MiseGlobalFragmentFile(), content)
+			}
+			home := filepath.Join(app.Env.Home, ".codex")
+			writeFile(t, filepath.Join(home, "auth.json"), quotaSourceAuthFixture)
+			if tc.config != "" {
+				writeFile(t, filepath.Join(home, "config.toml"), tc.config)
+			}
+			quotaTestAccount(t, app, key.tool, key.account, "")
+			captured, found, err := account.Load(app.Paths.AccountDir(key.tool, key.account))
+			if err != nil || !found {
+				t.Fatalf("load fixture capture: found=%t err=%v", found, err)
+			}
+			watch, err := app.acquireNamedLock("quota-history", quotaBusy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer watch.Release()
+			data, ok := app.readQuotaSharedCodexFile(t.Context(), tick, captured, true)
+			if ok != tc.want || tc.want && string(data) != quotaSourceAuthFixture || !tc.want && len(data) != 0 {
+				t.Fatalf("shared file admitted=%t, bytes=%d, want admitted=%t", ok, len(data), tc.want)
+			}
+		})
+	}
+}
+
 func TestQuotaFileSourceResolvesSelectedOwnedFile(t *testing.T) {
 	for _, storeConfig := range []string{"", "model = \"fixture\"\n", "cli_auth_credentials_store = \"file\"\n"} {
 		t.Run(storeConfig, func(t *testing.T) {
@@ -78,7 +154,7 @@ func TestQuotaFileSourceResolvesSelectedOwnedFile(t *testing.T) {
 			}
 			fake := &runnertest.Fake{}
 			runner.With(fake, func() {
-				source, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key)
+				source, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key, quotaFileIsolated)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -206,7 +282,7 @@ func TestQuotaFileSourceRefusesUnprovenInputs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newQuotaSourceFixture(t)
 			tt.change(t, &f)
-			source, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key)
+			source, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key, quotaFileIsolated)
 			if err == nil {
 				var data []byte
 				data, err = source.read(t.Context())
@@ -242,7 +318,7 @@ func TestQuotaFileSourceRefusesNonFileStoreWithoutSubprocess(t *testing.T) {
 			writeFile(t, f.config, tc.config+"\n")
 			fake := &runnertest.Fake{}
 			runner.With(fake, func() {
-				if _, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key); !errors.Is(err, quotaSourceUnsupportedStore) {
+				if _, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key, quotaFileIsolated); !errors.Is(err, quotaSourceUnsupportedStore) {
 					t.Fatalf("resolve error = %v, want %v", err, quotaSourceUnsupportedStore)
 				}
 			})
@@ -280,7 +356,7 @@ func TestQuotaFileSourceRechecksValidatedBinding(t *testing.T) {
 			if tt.name == "config mode changed" {
 				writeFile(t, f.config, "cli_auth_credentials_store = \"file\"\n")
 			}
-			source, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key)
+			source, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key, quotaFileIsolated)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -292,7 +368,7 @@ func TestQuotaFileSourceRechecksValidatedBinding(t *testing.T) {
 		})
 	}
 	f := newQuotaSourceFixture(t)
-	source, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key)
+	source, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key, quotaFileIsolated)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +458,7 @@ func TestQuotaFileSourceReadCoordinatesWithStateLock(t *testing.T) {
 func TestQuotaFileSourceBindsCredentialOpenToConfigParent(t *testing.T) {
 	f := newQuotaSourceFixture(t)
 	writeFile(t, f.config, "cli_auth_credentials_store = \"file\"\n")
-	source, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key)
+	source, err := f.app.resolveQuotaFileSource(t.Context(), f.tick, f.key, quotaFileIsolated)
 	if err != nil {
 		t.Fatal(err)
 	}

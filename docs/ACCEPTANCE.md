@@ -2947,6 +2947,15 @@ showed one command with a recorded response through the bounded projection,
 then discarded it and restored focus on Back. This trial exercised the live
 file and standalone route through the view harness.
 
+The standalone and connected Sessions entries were then opened in signed,
+instrumented Japanese AppKit windows from `ca74301e`. Both used that same
+status-line observation and approved parent transcript. The connected entry
+used a fictional quota CLI. The work-record action received focus, and
+app-local Enter opened the saved activity with a recorded command response.
+App-local Escape removed the records and restored focus to the action.
+The accessibility trees omitted the checked session identifier, transcript
+path and command string. The windows stayed inactive and closed.
+
 With the read policy narrowed to the registry directory, the installed CLI
 failed to start the listing even though a control could read the target
 registry file. A temporary bootstrap home with a registry link and minimal

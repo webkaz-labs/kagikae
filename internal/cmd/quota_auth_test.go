@@ -101,7 +101,16 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 				return &http.Response{StatusCode: status, Header: http.Header{"X-Private": []string{"PRIVATE-RESPONSE-HEADER"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
 			start := time.Now()
-			report, samples, err := newQuotaCollector(app).tick(t.Context())
+			collector := newQuotaCollector(app)
+			var revoked bool
+			collector.revokeHistorySeed = func(toolAccount, string) error {
+				revoked = true
+				return nil
+			}
+			report, samples, err := collector.tick(t.Context())
+			if tc.missing && !revoked || tc.backendError && revoked {
+				t.Errorf("restart history revoked=%v after missing=%v or backend error=%v", revoked, tc.missing, tc.backendError)
+			}
 			t.Logf("backend Gets=%d HTTP requests=%d tick=%s", counter.gets[ref], hits, time.Since(start))
 			if err != nil || len(report.Accounts) != 1 {
 				t.Fatalf("report=%+v err=%v", report, err)
@@ -326,6 +335,43 @@ func TestInterruptedSavedQuotaCheckDoesNotRevokeRestartHistory(t *testing.T) {
 				t.Fatalf("saved scope interruption was not exercised: samples=%d err=%v", len(samples), err)
 			}
 		})
+	}
+}
+
+func TestSavedQuotaCheckAfterIntraTickClockRollbackKeepsRestartHistory(t *testing.T) {
+	app := testApp(t, nil)
+	const tool = constants.ToolClaude
+	quotaTestAccount(t, app, tool, "main", "-main")
+	quotaTestAccount(t, app, tool, "side", "-side")
+	start := app.Now()
+	if err := testBackend(t, app).Delete(t.Context(), account.SecretRef(tool, "side", "auth")); err != nil {
+		t.Fatal(err)
+	}
+	var providerReturned, responseDated bool
+	app.Now = func() time.Time {
+		if !providerReturned {
+			return start
+		}
+		if !responseDated {
+			responseDated = true
+			return start.Add(30 * time.Second)
+		}
+		return start.Add(10 * time.Second)
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		providerReturned = true
+		body := quotaResponse(tool, 10, start.Add(5*time.Hour), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	collector.revokeHistorySeed = func(key toolAccount, _ string) error {
+		t.Errorf("clock rollback revoked restart history for %v", key)
+		return nil
+	}
+	report, samples, err := collector.tick(t.Context())
+	if err != nil || !responseDated || len(samples) != 0 || len(report.Accounts) != 2 ||
+		len(report.Accounts[0].Forecasts) != 1 || report.Accounts[0].Forecasts[0].State != constants.ForecastClockReversed {
+		t.Fatalf("same-tick clock rollback not exercised: report=%+v samples=%d err=%v", report, len(samples), err)
 	}
 }
 

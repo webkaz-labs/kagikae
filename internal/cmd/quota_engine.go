@@ -78,6 +78,7 @@ type quotaProbe struct {
 	readLive        func(createLock bool) (req *http.Request, checkResponse func([]byte) bool, resolvedAt time.Time, attempted bool)
 	liveFileFailure quotaLiveFileFailure
 	liveCandidate   bool
+	savedChecked    bool
 }
 
 type quotaCollector struct {
@@ -259,8 +260,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		}
 		if scope == (quotaRequestScope{}) && !live {
 			row.liveFileFailure = probe.liveFileFailure
-			checkedSaved := backendErr == nil && (c.sharedCodexAccount == "" || quotaSharedSelected(st, acc.Name)) && probe.liveFileFailure != quotaLiveFileNotSelected
-			if checkedSaved && !clockReversed && c.revokeHistorySeed != nil {
+			if probe.savedChecked && !clockReversed && !probeAt.Before(latestForecastAt) && c.revokeHistorySeed != nil {
 				if err := c.revokeHistorySeed(key, generation); err != nil {
 					return report, nil, err
 				}
@@ -861,6 +861,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		return quotaProbe{}
 	}
 	var savedAuth []byte
+	savedChecked := true
 	for _, name := range acc.ArtifactNames() {
 		art := acc.Artifacts[name]
 		isAuth := name == "auth" && art.SecretRef == account.SecretRef(acc.Tool, acc.Name, name)
@@ -868,7 +869,11 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 			continue
 		}
 		data, found, err := be.Get(ctx, art.SecretRef)
-		if err != nil || !found {
+		if err != nil {
+			savedChecked = false
+			continue
+		}
+		if !found {
 			continue
 		}
 		if !shared {
@@ -882,20 +887,20 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	}
 	if c.readLiveQuota == nil || acc.Tool != constants.ToolCodex ||
 		st == nil || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
-		return quotaProbe{}
+		return quotaProbe{savedChecked: savedChecked}
 	}
 	liveProber, ok := ad.(interface {
 		HasExpiredQuotaCapture([]byte, time.Time) bool
 		ProbeUsageWithLiveCredential([]byte, func() time.Time, func() ([]byte, bool)) (*http.Request, func([]byte) bool)
 	})
 	if !ok {
-		return quotaProbe{}
+		return quotaProbe{savedChecked: savedChecked}
 	}
 	if !shared && st.Synced[constants.ToolCodex] != acc.Name {
 		if !baseline && liveProber.HasExpiredQuotaCapture(savedAuth, now()) {
 			return quotaProbe{liveFileFailure: quotaLiveFileNotSelected}
 		}
-		return quotaProbe{}
+		return quotaProbe{savedChecked: savedChecked}
 	}
 	if baseline {
 		return quotaProbe{liveCandidate: liveProber.HasExpiredQuotaCapture(savedAuth, now())}

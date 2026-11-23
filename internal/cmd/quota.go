@@ -505,7 +505,7 @@ func quotaStateText(state string) string {
 	case constants.ForecastResetFirst:
 		return l10n.Sprintf("at this pace, reset comes first")
 	case constants.ForecastUnstable:
-		return l10n.Sprintf("usage pace is unstable")
+		return l10n.Sprintf("no steady usage pace in recent readings")
 	case constants.ForecastClockReversed:
 		return l10n.Sprintf("clock moved backwards")
 	default:

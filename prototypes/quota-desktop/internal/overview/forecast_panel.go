@@ -189,7 +189,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			a.forecastList = ui.ListState{}
 			if !a.loading && !a.failed && !a.overviewPending {
 				if message := a.forecastEmptyState(now, shared != nil); message != "" {
-					ui.Text(c, a.text(message)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+					ui.Text(c, a.text(message)).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 				}
 			}
 			return

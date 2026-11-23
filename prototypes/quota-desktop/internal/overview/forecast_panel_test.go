@@ -568,6 +568,12 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 			setup: responseWithForecast("flat"),
 		},
 		{
+			name:     "recent readings do not support a steady pace",
+			want:     "forecast_unstable",
+			japanese: true,
+			setup:    responseWithForecast("unstable"),
+		},
+		{
 			name:     "reset comes before the estimate",
 			want:     "forecast_reset_first",
 			japanese: true,
@@ -671,6 +677,9 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 			}
 			if !tt.HasText(message) {
 				t.Fatalf("empty state %q missing from outlook: %v", message, tt.Texts())
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, message); !ok {
+				t.Fatalf("empty state %q is missing its accessibility status role", message)
 			}
 			if tc.want == "forecastEstimateElapsed" {
 				if got := a.overviewFrameDelay(now); got != 15*time.Second {

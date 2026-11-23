@@ -53,7 +53,7 @@ var jaReports = map[string]string{
 	"reset time unknown":                      "リセット時刻が不明です",
 	"reset continuity unknown":                "同じリセット期間か確認できません",
 	"at this pace, reset comes first":         "このペースでは先にリセットされます",
-	"usage pace is unstable":                  "使用率の変化が不安定です",
+	"no steady usage pace in recent readings": "直近の記録から一定の使用ペースを見積もれません",
 	"clock moved backwards":                   "時刻が戻ったため予測できません",
 
 	"authentication rejected during fetch (401)": "取得時に認証を拒否（401）",

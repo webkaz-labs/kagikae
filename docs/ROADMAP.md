@@ -221,14 +221,15 @@ the default Codex home, as defined in [Quota collection](SECURITY.md#quota-colle
 App Settings exposes this trial and keeps the full inventory visible. The
 [collection checks](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 cover a live shared weekly reading through resident Settings and the in-process
-overview tester, and live series through the CLI forecast calculation. The
-latest series moved from unstable pace to flat. Validate numeric ETA and
-credential rotation.
+overview tester, and an eight-response live series through the CLI forecast
+calculation. The latest series rose from 52% to 54% and ended flat, without a
+numeric ETA. Validate numeric ETA and credential rotation.
 The [Codex 0.171.0 backend model](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/codex-backend-openapi-models/src/models/rate_limit_window_snapshot.rs#L16)
-uses whole percentages. Compare longer weekly estimates on an independently
-verified series with multiple increases and on a known stop. A one-hour
-two-block comparison recovered a synthetic slow pace but also produced an
-estimate just after a synthetic stop.
+uses whole percentages. A longer synthetic replay shows that a constant pace
+and a stop can produce the same rounded readings and the same conditional ETA
+range. Before changing the forecast threshold, compare independently observed
+sustained account usage and a known stop against the current estimator. Use an
+observed threshold crossing or finer quota readings to check ETA accuracy.
 Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.

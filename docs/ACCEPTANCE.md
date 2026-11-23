@@ -689,6 +689,23 @@ deleted the temporary cache and history. This covers live delivery from resident
 Settings to the overview view model.
 Numeric forecast accuracy and credential rotation remain separate checks.
 
+The confined shared-file collector based on `721a8483` completed another
+series on 2026-11-24. It received eight fresh responses for the same selected
+account and weekly reset at ten-minute intervals. Reported usage was
+`52, 52, 52, 53, 53, 54, 54, 54` percent. The forecast first reported
+insufficient history, then flat and unstable pace, and finally flat again.
+The process exited with eight temporary history entries and the harness removed
+that history and cache. The series did not exercise numeric forecast accuracy.
+
+An offline comparison intersected the constant-rate bounds from each pair of
+whole-percent readings. A steady synthetic trajectory with underlying usage
+`52.2 + 0.0375 × elapsed minutes`, rounded down, matched the observed sequence
+at all scheduled times. Freezing that trajectory after minute 50 produced the
+same displayed sequence through minute 70 and the same conditional range. The
+fixtures first diverged on the next observation at minute 80. The real series
+has no independent stop marker. The comparison leaves numeric forecast criteria
+unchanged.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

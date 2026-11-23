@@ -2565,8 +2565,9 @@ in the same transaction.
 - Human tables fit the terminal. When stdout is a terminal narrower than the
   table, each row prints as a block instead: the first two cells as a title line,
   then an indented `Header  value` entry per remaining non-empty cell.
-  Subscription values that need more space wrap onto aligned continuation
-  lines. Non-TTY output keeps the table layout. Columns align by display width.
+  Subscription blocks can pair their primary windows (§ Subscription windows in
+  listings). Values that need more space wrap onto aligned continuation lines.
+  Non-TTY output keeps the table layout. Columns align by display width.
   With color (not `--no-color`, `NO_COLOR` unset, stdout a terminal), headers and
   row titles are bold, stacked labels and `-` placeholders are dim, and an
   active `*` is green.
@@ -2753,10 +2754,11 @@ in the default view.
 Each window's percent has its own color: green below 80%, a warning color from
 80%, and an error color at 100%; reset countdowns are dim. Color follows the
 same `NO_COLOR` rule as the rest of the table. A narrow terminal shows one
-block per account and keeps `5h` and `7d` together when both fit on one line.
-Additional windows and reading age go below the primary pair. When the pair
-itself is wider than the terminal, each window gets its own entry with
-continuation lines as needed. Non-TTY output keeps the table (§ Output Rules).
+block per account. It keeps `5h` and `7d` together beside the account or on the
+next line if the pair fits with a two-column indent. Additional windows and
+reading age go below the primary pair. If the pair needs more space, each window
+gets its own entry with continuation lines as needed. Non-TTY output keeps the
+table (§ Output Rules).
 
 With `--full`, a window cell includes its local reset date, localized abbreviated
 weekday, time and UTC offset, for example `16% (2h13m, 2026-09-29 Tue 21:13 +09:00)`.

@@ -97,6 +97,16 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 			cell: constants.CredentialOK, findingsOf: map[string]int{},
 		},
 		{
+			name: "stale snapshot with a fresh live login", snapshot: tombstone, live: fresh,
+			liveState: constants.CredentialOK, snapState: constants.CredentialStale,
+			cell: "saved login stale", findingsOf: map[string]int{constants.CheckCredentialStale: 1},
+		},
+		{
+			name: "stale snapshot and stale live login", snapshot: tombstone, live: tombstone,
+			liveState: constants.CredentialStale, snapState: constants.CredentialStale,
+			cell: "re-login now (live login)", findingsOf: map[string]int{constants.CheckCredentialStale: 1},
+		},
+		{
 			// One login nearing one deadline is one finding, not two.
 			name:      "as bad as the snapshot",
 			snapshot:  func(now time.Time) string { return endOfLifeClaudeCred(now, 3*24*time.Hour, "a") },

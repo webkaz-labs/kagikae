@@ -62,11 +62,8 @@ func credentialRank(state string) int {
 	}
 }
 
-// liveCredentialWorse reports whether the active account's live copy deserves
-// reporting next to its snapshot: it needs attention (expiring or stale) and is
-// worse than the snapshot's state. One rule for the `kae status` cell and doctor's
-// live half, so the two agree. A live copy only as bad as the snapshot adds
-// nothing: the active account's remedy is `kae relogin <tool>` for either.
+// liveCredentialWorse requires a live login that needs attention and has a
+// worse state than its snapshot. Doctor uses it to avoid duplicate findings.
 func liveCredentialWorse(live, snapshot string) bool {
 	needsAttention := live == constants.CredentialExpiring || live == constants.CredentialStale
 	return needsAttention && credentialRank(live) > credentialRank(snapshot)

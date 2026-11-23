@@ -2698,9 +2698,9 @@ recapture path that forgot to refresh it would have `kae ls` reporting a healthy
 account that is dead. Snapshot bytes only change when kae rewrites them, so
 reading them is exactly as accurate and cannot fall out of step.
 
-The human tables render this as a `Credential` column, spelling out the time left
-(`3 day(s) left`) rather than repeating the state word, `re-login now` for a stale
-one, and `-` for one kae could not judge.
+The human tables render this as a `Credential` column with the time left
+(`3 day(s) left`), `saved login stale` for a stale snapshot, and `-` when kae
+could not judge the saved login.
 
 **The active account's live login** (`kae status` only). The snapshot is not what the
 tool runs on: for the account a row names, the tool reads its live store, and that copy
@@ -2715,13 +2715,13 @@ its own homes in this shell (a bound directory) or in global isolated mode
 holds. A bound directory's live copy is
 reported by `kae doctor` instead ("Bound-directory credentials").
 
-**The worse-of-two rule**, shared by this cell and `kae doctor`'s live half of
-`credential_stale` / `credential_expiring`: the live copy is reported only when it is
-`expiring` or `stale` and worse than the snapshot (a snapshot kae could not judge,
-or could not read, ranks below both). The cell then shows the live state, marked
-`re-login now (live login)` or `N day(s) left (live login)`; otherwise it shows the
-snapshot as before. A live copy that is merely as bad as the snapshot adds nothing,
-because the remedy for the active account is the same `kae relogin <tool>` either way.
+**Which value status shows.** A confirmed stale live copy displays
+`re-login now (live login)`. An expiring live copy displays
+`N day(s) left (live login)` when it is worse than the snapshot. Other cells
+show the snapshot. Under the **worse-of-two rule**, `kae doctor` reports a
+separate live finding only when the live copy needs attention and is worse than
+the snapshot. A snapshot kae could not judge or read ranks below both `expiring`
+and `stale`.
 
 **Cost.** One store read, coalesced through the command's keychain read cache with
 the reads of the same item that already happen — `Detect` in `kae status`;

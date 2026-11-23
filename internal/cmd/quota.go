@@ -354,9 +354,11 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		if row.State == constants.QuotaRequestFailed && retainedReading != "" {
 			state += "; " + retainedReading
 		}
-		auth := credentialCell(row.Credential, row.ReloginBy, report.ObservedAt)
+		var auth string
 		if row.Credential == constants.CredentialStale {
 			auth = l10n.Sprintf("stale")
+		} else {
+			auth = credentialCell(row.Credential, row.ReloginBy, report.ObservedAt)
 		}
 		fmt.Printf("  %s/%s: %s; %s\n", row.Tool, row.Account, state,
 			l10n.Sprintf("snapshot auth: %s", auth))

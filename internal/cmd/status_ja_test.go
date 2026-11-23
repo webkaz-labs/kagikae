@@ -241,7 +241,7 @@ func TestJapaneseStatusPrintsBoundDirectoryHomesAndWarningCount(t *testing.T) {
 			t.Errorf("the status text lacks %q:\n%s", want, out)
 		}
 	}
-	if got := credentialCell(constants.CredentialStale, "", time.Now()); got != "今すぐ再ログイン" {
+	if got := credentialCell(constants.CredentialStale, "", time.Now()); got != "保存済み認証が古い" {
 		t.Errorf("a stale credential cell = %q", got)
 	}
 	if got := credentialCell(constants.CredentialOK, "", time.Now()); got != constants.CredentialOK {

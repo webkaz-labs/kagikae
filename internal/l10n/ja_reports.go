@@ -30,6 +30,7 @@ var jaReports = map[string]string{
 	"scheduled quota requests paused because the usage cache could not be read": "利用枠のキャッシュを読み取れないため、定期取得を保留しています",
 
 	"stale":                     "古い",
+	"saved login stale":         "保存済み認証が古い",
 	"snapshot auth: %s":         "スナップショットの認証: %s",
 	"Would clear quota history": "利用枠の記録を削除する予定です",
 	"quota history cleared":     "利用枠の記録を削除しました",

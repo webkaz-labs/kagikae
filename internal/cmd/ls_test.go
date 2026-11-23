@@ -454,14 +454,14 @@ func TestInventoryCommandsReportCredentialFreshness(t *testing.T) {
 	// The human table: a column, and the lead time spelled out rather than a state
 	// word the user has to translate.
 	_, text := captureStdout(t, func() int { return runLs(ctx, app, opts) })
-	for _, want := range []string{"Credential", "re-login now", "3 day(s) left", constants.CredentialOK} {
+	for _, want := range []string{"Credential", "saved login stale", "3 day(s) left", constants.CredentialOK} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ls table missing %q:\n%s", want, text)
 		}
 	}
 	// `kae accounts` shares the row shape, so it must show the same thing.
 	_, accountsText := captureStdout(t, func() int { return runAccounts(ctx, app, opts) })
-	if !strings.Contains(accountsText, "Credential") || !strings.Contains(accountsText, "3 day(s) left") {
+	if !strings.Contains(accountsText, "Credential") || !strings.Contains(accountsText, "3 day(s) left") || !strings.Contains(accountsText, "saved login stale") {
 		t.Errorf("kae accounts lost the credential column:\n%s", accountsText)
 	}
 }

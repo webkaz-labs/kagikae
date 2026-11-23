@@ -729,7 +729,7 @@ test "$(grep -c healthy "$HOME/A.json")" -eq 0              # assert: NO credent
 # --- B. the inventory column (ls / accounts / status) ---
 cd "$HOME"                             # bare ls also lists places from cwd: not the checkout
 /tmp/kae ls --no-color > "$HOME/B.txt"
-grep -qE '^claude +dead .+re-login now( {2,}.*)?$'          "$HOME/B.txt"   # assert: a Credential
+grep -qE '^claude +dead .+saved login stale( {2,}.*)?$'     "$HOME/B.txt"   # assert: a Credential
 grep -qE '^claude +healthy .+ ok( {2,}.*)?$'                "$HOME/B.txt"   #   column reading
 grep -qE '^claude +soon .+[0-9]+ day\(s\) left( {2,}.*)?$'  "$HOME/B.txt"   #   these three
 grep -qE '^Tool +Account +Active +Credential$' "$HOME/B.txt"   # assert: piped default has

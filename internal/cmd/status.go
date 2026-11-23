@@ -220,11 +220,13 @@ func (app *App) statusRowIsRealHome(tool string, pinnedAccounts map[string]strin
 	return !app.toolIsolated(tool)
 }
 
-// statusCredentialCell renders a status row's Credential cell: the snapshot's
-// state, or the live copy's marked as such when liveCredentialWorse says it adds
-// to it — the rule doctor's live half applies, so the cell and the check agree.
+// statusCredentialCell reports a confirmed stale live login even when the
+// snapshot is also stale. Other live warnings follow doctor's severity rule.
 // worst is the state the cell shows, for the caller's coloring.
 func statusCredentialCell(ts toolStatus, now time.Time) (cell, worst string) {
+	if ts.LiveCredential == constants.CredentialStale {
+		return l10n.Sprintf("%s (live login)", l10n.Sprintf("re-login now")), ts.LiveCredential
+	}
 	if liveCredentialWorse(ts.LiveCredential, ts.Credential) {
 		return l10n.Sprintf("%s (live login)", credentialCell(ts.LiveCredential, ts.LiveReloginBy, now)), ts.LiveCredential
 	}
@@ -327,10 +329,8 @@ func stampOrEmpty(t time.Time) string {
 	return utcStamp(t)
 }
 
-// credentialCell renders a credential state for a human table. It says how much
-// time is left rather than repeating the state word, because the number is the
-// part that decides whether to act; a state kae could not judge is the same "-"
-// every other unknown optional cell uses.
+// credentialCell renders the saved login state or the lead time for an expiring
+// login. A state kae could not judge uses the optional cell placeholder "-".
 //
 // It reads the report's own fields, not the state map, so the table and `--json`
 // cannot describe the same account differently. An unparseable deadline degrades
@@ -338,7 +338,7 @@ func stampOrEmpty(t time.Time) string {
 func credentialCell(state, reloginBy string, now time.Time) string {
 	switch state {
 	case constants.CredentialStale:
-		return l10n.Sprintf("re-login now")
+		return l10n.Sprintf("saved login stale")
 	case constants.CredentialExpiring:
 		if by, err := time.Parse(time.RFC3339, reloginBy); err == nil {
 			return leadTimeLeft(by.Sub(now))

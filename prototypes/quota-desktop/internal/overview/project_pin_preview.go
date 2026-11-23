@@ -192,6 +192,7 @@ func (a *App) projectPinPreviewView(c *ui.Context) {
 			label := a.text("pinPreviewClose")
 			actionButton(c.Key(pinCloseFocus), "close", label, false).Tooltip(label).
 				FocusBind(&a.managementFocusTarget, pinCloseFocus).
+				OnShortcut(0, ui.KeyEscape, a.closeProjectPinPreview).
 				HandleInput(ignoreRepeatedActivation).OnClick(a.closeProjectPinPreview)
 		}
 	})
@@ -254,10 +255,13 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 			ui.Text(c, a.text("pinPreviewWarning")).TextColor(t.Warning)
 		}
 		if plan.ReviewDigest != "" && a.Switcher != nil {
-			actionButton(c.Key(pinApplyFocus), "check", a.text("pinApplyAction"), true).
+			description := target.directory + " · " + label + " " + a.text("bindingMode:"+target.mode)
+			actionButtonBase(c.Key(pinApplyFocus), "check", a.text("pinApplyAction"), true).
+				Description(description).Tooltip(description).
 				Background(t.Accent.Alpha(.14)).TextColor(t.Accent).
 				Bind(&a.pinApplyControl).
 				FocusBind(&a.managementFocusTarget, pinApplyFocus).
+				OnShortcut(0, ui.KeyEscape, a.closeProjectPinPreview).
 				Disabled(!a.canApplyProjectPin()).
 				OnClick(func() { a.applyProjectPin() }).
 				HandleInput(func(event ui.InputEvent) bool {

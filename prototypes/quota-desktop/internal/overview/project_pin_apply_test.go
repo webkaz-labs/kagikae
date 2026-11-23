@@ -139,6 +139,10 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 	if !tt.Focused(apply) {
 		t.Fatal("Tab from the close action did not reach Apply")
 	}
+	target, ok := tt.AccessByRole(ui.RoleButton, apply)
+	if !ok || target.Description != "/fixture/main-app · claude. Change account from main to side. Isolated mode" {
+		t.Fatalf("the focused Apply action did not describe the reviewed project and account change: %+v", target)
+	}
 	globalPreview, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	a.quickSwitchTarget = &switchTarget{Tool: "claude", Account: "side"}

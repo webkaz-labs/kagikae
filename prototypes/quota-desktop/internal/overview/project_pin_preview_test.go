@@ -157,6 +157,10 @@ func TestProjectPinPreviewKeyboard(t *testing.T) {
 		t.Fatal("accessible account change is missing")
 	}
 	project := a.Project
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(a.text("pinPreviewClose")) {
+		t.Fatal("close action was not keyboard reachable")
+	}
 	tt.Key(0, ui.KeyEscape)
 	if a.pinPreview != nil || tt.HasText(a.text("pinPreviewReady")) || !tt.Focused(action) || a.pinAccount != "claude / side" || a.Project != project {
 		t.Fatal("Escape did not close the plan and return focus without clearing its target")

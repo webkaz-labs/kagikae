@@ -303,8 +303,10 @@ recorded global selection of an unbound tool changes, and when leaving, hiding,
 minimizing or closing management. If an overview update discards a plan while
 Apply or Close has keyboard focus, move focus to the current project's read control.
 Use the project field while that control is unavailable.
-Show Apply on a matching preview with a review digest. Run the guarded CLI in
-the reviewed directory after pausing collection and consuming the preview.
+Show Apply on a matching preview with a review digest. Its tooltip and
+accessibility description identify the reviewed directory, account change
+and binding mode. Run the guarded CLI in the reviewed directory after pausing
+collection and consuming the preview.
 Cancel stale readers before writing. Hiding or navigating leaves the operation
 running, and ordinary Quit opens its Project status until it finishes. Resume
 collection according to its existing preference. Show the verified target on

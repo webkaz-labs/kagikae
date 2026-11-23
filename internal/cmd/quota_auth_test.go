@@ -27,7 +27,7 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 		payload                                 func(time.Time) string
 		cached, cooldown, missing, backendError bool
 		status, reads, requests                 int
-		deadline                                bool
+		deadline, checkRevocation, revoke       bool
 	}{
 		{name: "sampled", state: constants.QuotaSampled, credential: constants.CredentialExpiring, reads: 1, requests: 1, deadline: true},
 		{name: "cache replay", state: constants.QuotaCacheReplay, credential: constants.CredentialExpiring, cached: true, reads: 1, deadline: true},
@@ -39,9 +39,12 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 		{name: "Codex unpublished refresh expiry", tool: constants.ToolCodex, state: constants.QuotaSampled, payload: func(now time.Time) string {
 			return fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"access_token":%q,"refresh_token":%q,"account_id":%q}}`, jwtWithExp(now.Add(3*24*time.Hour)), quotaTokenCanary, quotaIdentityCanary)
 		}, reads: 1, requests: 1},
+		{name: "Codex usage scope missing workspace", tool: constants.ToolCodex, state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, deadline: true, payload: func(now time.Time) string {
+			return fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"access_token":%q}}`, jwtWithExp(now.Add(3*24*time.Hour)))
+		}, reads: 1, checkRevocation: true, revoke: true},
 		{name: "Codex API key unknown", tool: constants.ToolCodex, state: constants.QuotaUnavailable, payload: func(time.Time) string { return fmt.Sprintf(`{"OPENAI_API_KEY":%q}`, quotaTokenCanary) }, reads: 1},
-		{name: "missing backend value", state: constants.QuotaUnavailable, missing: true, reads: 1},
-		{name: "backend read error", state: constants.QuotaUnavailable, backendError: true, reads: 2},
+		{name: "missing backend value", state: constants.QuotaUnavailable, missing: true, reads: 1, checkRevocation: true, revoke: true},
+		{name: "backend read error", state: constants.QuotaUnavailable, backendError: true, reads: 2, checkRevocation: true},
 		{name: "dateable without UsageProber", tool: constants.ToolOpencode, state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, payload: func(now time.Time) string {
 			return fmt.Sprintf(`{"access":%q,"expires":%d}`, quotaTokenCanary, now.Add(3*24*time.Hour).UnixMilli())
 		}, reads: 1, deadline: true},
@@ -108,8 +111,8 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 				return nil
 			}
 			report, samples, err := collector.tick(t.Context())
-			if tc.missing && !revoked || tc.backendError && revoked {
-				t.Errorf("restart history revoked=%v after missing=%v or backend error=%v", revoked, tc.missing, tc.backendError)
+			if tc.checkRevocation && revoked != tc.revoke {
+				t.Errorf("restart history revoked=%v, want %v", revoked, tc.revoke)
 			}
 			t.Logf("backend Gets=%d HTTP requests=%d tick=%s", counter.gets[ref], hits, time.Since(start))
 			if err != nil || len(report.Accounts) != 1 {

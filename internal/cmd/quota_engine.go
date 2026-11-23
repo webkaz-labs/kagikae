@@ -258,12 +258,16 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		if !clockReversed && probeAt.Before(now) {
 			reverseClock()
 		}
+		revokeUnavailableSeed := func(at time.Time) error {
+			if probe.savedChecked && !clockReversed && !at.Before(latestForecastAt) && c.revokeHistorySeed != nil {
+				return c.revokeHistorySeed(key, generation)
+			}
+			return nil
+		}
 		if scope == (quotaRequestScope{}) && !live {
 			row.liveFileFailure = probe.liveFileFailure
-			if probe.savedChecked && !clockReversed && !probeAt.Before(latestForecastAt) && c.revokeHistorySeed != nil {
-				if err := c.revokeHistorySeed(key, generation); err != nil {
-					return report, nil, err
-				}
+			if err := revokeUnavailableSeed(probeAt); err != nil {
+				return report, nil, err
 			}
 			c.discardQuotaContinuity(key)
 			delete(c.series, key)
@@ -320,6 +324,11 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 				scope = quotaRequestScope{}
 			}
 			if scope == (quotaRequestScope{}) || checkLiveResponse == nil {
+				if !attemptedRead && c.sharedCodexAccount == "" {
+					if err := revokeUnavailableSeed(c.app.Now().UTC()); err != nil {
+						return report, nil, err
+					}
+				}
 				if row.State == constants.QuotaUnavailable && attemptedRead {
 					row.liveFileFailure = quotaLiveFileUnverified
 				}
@@ -878,7 +887,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		}
 		if !shared {
 			if req, ok := prober.ProbeUsage(data, now()); ok {
-				return quotaProbe{prober: prober, saved: req}
+				return quotaProbe{prober: prober, saved: req, savedChecked: savedChecked}
 			}
 		}
 		if isAuth {
@@ -905,7 +914,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	if baseline {
 		return quotaProbe{liveCandidate: liveProber.HasExpiredQuotaCapture(savedAuth, now())}
 	}
-	return quotaProbe{prober: prober, readLive: func(createLock bool) (*http.Request, func([]byte) bool, time.Time, bool) {
+	return quotaProbe{prober: prober, savedChecked: savedChecked, readLive: func(createLock bool) (*http.Request, func([]byte) bool, time.Time, bool) {
 		var checkedAt time.Time
 		attemptedRead := false
 		req, checkResponse := liveProber.ProbeUsageWithLiveCredential(savedAuth, func() time.Time {

@@ -398,6 +398,45 @@ func (b *quotaRetryBackend) Get(ctx context.Context, key string) ([]byte, bool, 
 	return b.Backend.Get(ctx, key)
 }
 
+func TestQuotaIsolatedLiveChecksPersistOnlyConclusiveSavedScopeFailure(t *testing.T) {
+	for _, name := range []string{"unusable capture", "live read unavailable"} {
+		t.Run(name, func(t *testing.T) {
+			app := testApp(t, nil)
+			const tool = constants.ToolCodex
+			quotaTestAccount(t, app, tool, "main", "")
+			payload := []byte(`{"OPENAI_API_KEY":"fixture-key"}`)
+			wantRead := name == "live read unavailable"
+			if wantRead {
+				payload, _ = quotaLiveLogin("fixture-user", "fixture-user", "fixture-workspace", app.Now().Add(-time.Hour))
+			}
+			if err := testBackend(t, app).Set(t.Context(), account.SecretRef(tool, "main", "auth"), payload); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := app.mutateState(func(st *state.State) { st.Synced = map[string]string{tool: "main"} }); err != nil {
+				t.Fatal(err)
+			}
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				t.Fatal("unresolved credential reached the provider")
+				return nil, nil
+			})}
+			collector := newQuotaCollector(app)
+			var read, revoked bool
+			collector.readLiveQuota = func(context.Context, *state.State, account.Account, bool) ([]byte, bool) {
+				read = true
+				return nil, false
+			}
+			collector.revokeHistorySeed = func(toolAccount, string) error {
+				revoked = true
+				return nil
+			}
+			report, _, err := collector.tick(t.Context())
+			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaUnavailable || read != wantRead || revoked == wantRead {
+				t.Fatalf("isolated saved check: read=%v revoked=%v report=%+v err=%v", read, revoked, report, err)
+			}
+		})
+	}
+}
+
 func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	const outsideTrial = "account outside Codex isolated selection"
 	const unverifiable = "Codex file login could not be verified"

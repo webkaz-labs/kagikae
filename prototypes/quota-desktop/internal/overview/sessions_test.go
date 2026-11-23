@@ -963,6 +963,21 @@ func TestManagedSubagentsWithoutDirectoryKeepDistinctVisibleIDs(t *testing.T) {
 			t.Fatalf("child list row %q lost its distinct short or complete identity: %+v", child.label, row)
 		}
 	}
+	const secondLabel = "2-deadbeefcafe"
+	for i := 0; i < 12 && !view.Focused(secondLabel); i++ {
+		view.Key(0, ui.KeyTab)
+	}
+	if !view.Focused(secondLabel) {
+		t.Fatal("the shortened list label was outside the keyboard path")
+	}
+	view.Key(0, ui.KeyEnter)
+	if !view.HasText(a.text("threadID") + ": " + second) {
+		t.Fatal("the shortened list label opened the wrong child")
+	}
+	view.Key(0, ui.KeyEscape)
+	if !view.Focused(secondLabel) {
+		t.Fatal("returning from the child lost focus on the shortened list label")
+	}
 	a.openSessionDetail(sessionIdentity{threadID: "thread-main"})
 	view.Frame()
 	if err := view.Click(fmt.Sprintf(a.text("sessionSubagents"), 2)); err != nil {

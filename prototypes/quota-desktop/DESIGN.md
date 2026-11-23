@@ -375,6 +375,17 @@ watch's startup options without starting a watch or writing preferences.
 Capture the selected command and fallback rule once per watch start.
 Local-only collection has no trial control.
 
+App Settings shows a shared Codex trial when the inventory confirms one
+active shared account. The checkbox names that account. Choosing it while
+collection is stopped fixes the name for this launch and selects the owned
+watch's `--codex-shared-file ACCOUNT` option. Require `--full-inventory` with
+the local projection so an older CLI rejects the command before replacing
+the overview with a one-account snapshot. If the recorded selection changes, keep
+the original choice visible with a status and leave provider acquisition
+paused for that choice. Stdin refresh displays the local/cache projection
+until the next eligible scheduled response. A CLI that rejects the option
+leaves the cached overview available.
+
 The default startup receives the CLI's saved-reading baseline, then complete scheduled snapshots.
 Local-only startup receives the complete local/cache projection. If the normal
 startup window is still shown and its first watch result has not arrived after

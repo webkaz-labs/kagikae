@@ -66,6 +66,10 @@ func (h *QuotaHandoff) StartCodexLiveFileOverviewWatch(binary string) (WatchProc
 	return h.startWatch(binary, true, "quota", "watch", "--include-local-usage", "--json", "--refresh-stdin", "--codex-live-file")
 }
 
+func (h *QuotaHandoff) StartCodexSharedFileOverviewWatch(binary, account string) (WatchProcess, error) {
+	return h.startWatch(binary, true, "quota", "watch", "--include-local-usage", "--json", "--refresh-stdin", "--full-inventory", "--codex-shared-file="+account)
+}
+
 // StartLegacyOverviewWatch uses the normal CLI protocol before stdin refresh.
 func (h *QuotaHandoff) StartLegacyOverviewWatch(binary string) (WatchProcess, error) {
 	return h.startWatch(binary, false, "quota", "watch", "--include-local-usage", "--json")
@@ -86,7 +90,9 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, separateSharedClaudeEnv)
 	}
-	if slices.Contains(args, "--codex-live-file") {
+	if slices.ContainsFunc(args, func(arg string) bool {
+		return arg == "--codex-live-file" || strings.HasPrefix(arg, "--codex-shared-file=")
+	}) {
 		cmd.Env = append(cmd.Env, quotaLiveFileStatusEnv+"=1", quotaLiveFileUsedEnv+"=1")
 	}
 	cmd.WaitDelay = 100 * time.Millisecond

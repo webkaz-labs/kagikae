@@ -132,7 +132,9 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	if enabled {
 		action = "collectionStop"
 	}
-	if supported, selected := a.Collector.codexLiveFileChoice(); supported {
+	sharedSupported, sharedTarget := a.Collector.codexSharedFileChoice()
+	sharedActive := a.activeSharedCodexAccount()
+	if supported, selected := a.Collector.codexLiveFileChoice(); supported && (selected || sharedActive == "" && sharedTarget == "") {
 		hint := a.text("collectionCodexLiveFileHelp")
 		if enabled {
 			hint += " " + a.text("collectionCodexLiveFileStopFirst")
@@ -155,6 +157,32 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 			ui.Text(c, status).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 	}
+	if sharedSupported && (sharedActive != "" || sharedTarget != "") {
+		target := sharedTarget
+		if target == "" {
+			target = sharedActive
+		}
+		selected := sharedTarget != ""
+		hint := a.text("collectionCodexSharedFileHelp")
+		if enabled {
+			hint += " " + a.text("collectionCodexLiveFileStopFirst")
+		}
+		ui.Checkbox(c.Key("settings-codex-shared-file"), &selected, fmt.Sprintf(a.text("collectionCodexSharedFile"), target)).
+			Disabled(busy || enabled).Description(hint).Tooltip(hint).
+			FocusBind(&a.managementFocusTarget, "settings-codex-shared-file").OnChange(func() {
+			if a.closed || a.collectionActive() || a.collectionBusy || a.mutationRunning() {
+				return
+			}
+			if !selected {
+				a.Collector.selectCodexSharedFile("")
+			} else if target == a.activeSharedCodexAccount() {
+				a.Collector.selectCodexSharedFile(target)
+			}
+		})
+		if sharedTarget != "" && sharedActive != sharedTarget {
+			ui.Text(c, a.text("collectionCodexSharedSelectionChanged")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+		}
+	}
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 		actionButton(c.Key("settings-collection"), "activity", a.text(action), true).Disabled(busy).OnClick(func() { a.SetCollectionEnabled(!enabled) })
 		if !localOnly {
@@ -171,6 +199,14 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	if ui.AlertDialog(c, &a.confirmClearHistory, a.text("confirmHistoryTitle"), a.text("confirmHistoryBody"), a.text("deleteHistory"), a.text("cancelSettings")) == 0 {
 		a.ClearCollection()
 	}
+}
+
+func (a *App) activeSharedCodexAccount() string {
+	mode, shared, _ := recordedGlobalSelection(a.Accounts, "codex")
+	if mode == "shared" && pinAccountName(shared) {
+		return shared
+	}
+	return ""
 }
 
 func (a *App) collectionActive() bool {

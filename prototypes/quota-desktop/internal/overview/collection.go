@@ -313,8 +313,10 @@ type Collector struct {
 	generation      uint64
 	enabled, closed bool
 
-	startCodexLiveFile runner.WatchStart
-	codexLiveFile      bool
+	startCodexLiveFile   runner.WatchStart
+	startCodexSharedFile func(binary, account string) (runner.WatchProcess, error)
+	codexLiveFile        bool
+	codexSharedFile      string
 }
 type CollectionEvent struct {
 	Generation           uint64
@@ -345,6 +347,7 @@ func NewConnectedCollector(binary string, handoff *runner.QuotaHandoff, read run
 		return nil, err
 	}
 	c.startCodexLiveFile = handoff.StartCodexLiveFileOverviewWatch
+	c.startCodexSharedFile = handoff.StartCodexSharedFileOverviewWatch
 	c.codexLiveFile = codexLiveFile
 	return c, nil
 }
@@ -360,6 +363,26 @@ func (c *Collector) selectCodexLiveFile(selected bool) {
 	defer c.mu.Unlock()
 	if c.startCodexLiveFile != nil && !c.enabled && !c.closed {
 		c.codexLiveFile = selected
+		if selected {
+			c.codexSharedFile = ""
+		}
+	}
+}
+
+func (c *Collector) codexSharedFileChoice() (supported bool, selected string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.startCodexSharedFile != nil, c.codexSharedFile
+}
+
+func (c *Collector) selectCodexSharedFile(account string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.startCodexSharedFile != nil && !c.enabled && !c.closed && (account == "" || pinAccountName(account)) {
+		c.codexSharedFile = account
+		if account != "" {
+			c.codexLiveFile = false
+		}
 	}
 }
 
@@ -447,6 +470,11 @@ func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 	start, legacyFallback := c.start, c.legacyFallback
 	if c.codexLiveFile {
 		start, legacyFallback = c.startCodexLiveFile, false
+	}
+	if account := c.codexSharedFile; account != "" {
+		start, legacyFallback = func(binary string) (runner.WatchProcess, error) {
+			return c.startCodexSharedFile(binary, account)
+		}, false
 	}
 	p, err := start(c.binary)
 	if err != nil {

@@ -234,6 +234,12 @@ response time after verifying the same selected file login locally.
 If the CLI rejects the trial option, collection is unavailable and the
 cached-only overview remains available. See [quota collection](../../docs/SECURITY.md#quota-collection).
 
+For an active shared Codex account, stop collection in App Settings, select
+**Use shared Codex login** beside its name, then resume. Scheduled requests
+follow that account, and all accounts remain in the overview. If the shared
+selection changes, the checkbox keeps the original name and indicates that
+the account is no longer confirmed as active.
+
 At readiness with collection stopped, the app reads the saved overview once.
 Opening the overview or returning focus revalidates missing/stale readings.
 A refresh-capable watch provides an updated view and retains eligible estimates
@@ -653,6 +659,10 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 `--quota-local-only` とは併用できません。手動更新や前面復帰では、選択中のファイル認証が一致し、
 予測が引き続き有効なら、元の応答時刻で表示します。CLI が試行オプションを拒否した場合は
 取得不能と表示し、保存済みの一覧は参照できます。[利用枠の取得範囲](../../docs/SECURITY.md#quota-collection)
+
+共有モードの Codex は、アプリ設定で計測を停止し、対象名が付いた「Codex の共有ログインを使う」を選んで再開します。
+定期取得の対象は指定した1件で、概要にはすべてのアカウントが表示されます。
+共有の選択を切り替えた場合は、元の対象名を残し、使用中と確認できない旨を表示します。
 
 計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くときや
 フォーカスが戻るときに記録が古い、または不足していれば再確認します。対応する watch が計測中なら、

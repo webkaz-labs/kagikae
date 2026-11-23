@@ -1972,8 +1972,10 @@ and current file agree on the user and workspace. The watch stops sampling
 that account when the recorded selection changes. Scheduled ticks use the
 same cadence and forecast continuity rules as the isolated trial and may
 report `file_login_unverified` or `file_login_sampled`. Combine it with
-`--include-local-usage` to also show local readings in memory. With stdin
-refresh, the shared watch shows the local/cache projection until the next
+`--include-local-usage --full-inventory` to show the entire account inventory with in-memory
+local and cached readings. Other rows omit request authentication,
+credential freshness and forecasts. With stdin refresh, the shared watch
+shows that same inventory and its local/cache projection until the next
 scheduled file verification. It cannot be combined with
 `--local-only` or `--codex-live-file`.
 

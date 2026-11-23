@@ -55,13 +55,15 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if len(positional) != 1 || !slices.Contains([]string{"watch", "codex", "history", "clear"}, positional[0]) {
 		return usageLine(quotaSynopsis)
 	}
-	var includeGiven, localGiven, refreshGiven, liveGiven, sharedGiven bool
+	var includeGiven, localGiven, refreshGiven, liveGiven, sharedGiven, fullInventoryGiven bool
 	extraFlags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "codex-live-file":
 			liveGiven = true
 		case "codex-shared-file":
 			sharedGiven = true
+		case "full-inventory":
+			fullInventoryGiven = true
 		case "include-local-usage":
 			includeGiven = true
 		case "local-only":
@@ -95,6 +97,9 @@ func CmdQuota(ctx context.Context, args []string) int {
 		if !config.ValidFileName(mode.codexSharedFile) {
 			return usageError("--codex-shared-file requires a valid account name")
 		}
+	}
+	if fullInventoryGiven && (!sharedGiven || !mode.includeLocalUsage) {
+		return usageError("--full-inventory requires --codex-shared-file and --include-local-usage")
 	}
 	if refreshGiven && (positional[0] != "watch" || (!mode.localOnly && !mode.includeLocalUsage) || opts.Format != formatJSON) {
 		return usageError("--refresh-stdin requires quota watch --json with --local-only or --include-local-usage")
@@ -155,6 +160,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	}
 	if mode.codexSharedFile != "" {
 		collector.sharedCodexAccount = mode.codexSharedFile
+		collector.sharedFullInventory = mode.fullInventory
 		collector.readLiveQuota = app.readQuotaSharedCodexFile
 	}
 	liveFileJSON := (mode.codexLiveFile || mode.codexSharedFile != "") && opts.Format == formatJSON

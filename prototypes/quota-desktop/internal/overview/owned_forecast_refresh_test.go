@@ -154,29 +154,26 @@ func TestQuotaRetainedSampleTimestamp(t *testing.T) {
 func TestCollectorLegacyFallbackRequiresDefaultModeAndPreStreamUsageExit(t *testing.T) {
 	for _, tc := range []struct {
 		name, startup string
-		trial         bool
+		option        string
 		wantSnapshot  bool
 		wantWarning   bool
 	}{
-		{"default usage exit", "printf 'usage rejection\\n' >&2; exit 64", false, true, false},
-		{"older CLI rejects file trial", "printf 'unsupported option\\n' >&2; exit 64", true, false, true},
-		{"other exit", "printf 'current watch failed\\n' >&2; exit 1", false, false, true},
-		{"usage exit with stdout", "printf 'partial'; exit 64", false, false, false},
+		{"default usage exit", "printf 'usage rejection\\n' >&2; exit 64", "", true, false},
+		{"older CLI rejects file trial", "printf 'unsupported option\\n' >&2; exit 64", " --codex-live-file", false, true},
+		{"older CLI rejects shared inventory", "printf 'unsupported option\\n' >&2; exit 64", " --full-inventory --codex-shared-file=main", false, true},
+		{"other exit", "printf 'current watch failed\\n' >&2; exit 1", "", false, true},
+		{"usage exit with stdout", "printf 'partial'; exit 64", "", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			binary := filepath.Join(t.TempDir(), "inert-watch")
 			raw := quotaFixture(t)
-			option := ""
-			if tc.trial {
-				option = " --codex-live-file"
-			}
 			script := fmt.Sprintf(`#!/bin/sh
 case "$*" in
   'quota watch --include-local-usage --json --refresh-stdin%s') %s ;;
   'quota watch --include-local-usage --json') printf '%%s\n' '%s' ;;
   *) exit 3 ;;
 esac
-`, option, tc.startup, raw)
+`, tc.option, tc.startup, raw)
 			if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -185,11 +182,14 @@ esac
 				return runner.ReadResult{}, errRead
 			}
 			handoff := (*runner.QuotaHandoff)(nil)
-			collector, err := NewConnectedCollector(binary, handoff, read, tc.trial)
+			collector, err := NewConnectedCollector(binary, handoff, read, tc.option == " --codex-live-file")
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(collector.Close)
+			if tc.option == " --full-inventory --codex-shared-file=main" {
+				collector.selectCodexSharedFile("main")
+			}
 			events := make(chan CollectionEvent, 3)
 			gen := collector.SetEnabled(true)
 			collector.Start(gen, func(e CollectionEvent) { events <- e })

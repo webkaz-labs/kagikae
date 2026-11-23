@@ -10,6 +10,7 @@ var jaErrors = map[string]string{
 	"--codex-shared-file is only valid for quota watch":                                                 "--codex-shared-file は quota watch でのみ指定できます",
 	"--codex-shared-file cannot be combined with --local-only or --codex-live-file":                     "--codex-shared-file は --local-only または --codex-live-file と同時に指定できません",
 	"--codex-shared-file requires a valid account name":                                                 "--codex-shared-file には有効なアカウント名を指定してください",
+	"--full-inventory requires --codex-shared-file and --include-local-usage":                           "--full-inventory には --codex-shared-file と --include-local-usage が必要です",
 	"--include-local-usage is only valid for quota watch":                                               "--include-local-usage は quota watch でのみ指定できます",
 	"--refresh-stdin requires quota watch --json with --local-only or --include-local-usage":            "--refresh-stdin には quota watch --json と --local-only または --include-local-usage が必要です",
 	"--refresh-stdin requires a stdin pipe":                                                             "標準入力がパイプの場合のみ --refresh-stdin を指定できます",

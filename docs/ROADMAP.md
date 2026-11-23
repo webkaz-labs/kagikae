@@ -216,9 +216,11 @@ rotation and forecast continuity before deciding whether to enable the trial
 by default.
 The explicit shared-file watch is scoped to one already-selected account in
 the default Codex home, as defined in [Quota collection](SECURITY.md#quota-collection).
-The first live shared probe matched the user and workspace and returned a
-current weekly window. Live forecast continuity and rotation acceptance remain
-open for this mode.
+App Settings exposes this trial and keeps the full inventory visible. The
+2026-11-24 live probes matched the user and workspace and returned the weekly
+window. An offline replay of the roughly twenty-minute sequence produced an
+unstable pace, so numeric ETA, integrated live collection and rotation
+acceptance remain open for this mode.
 Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.

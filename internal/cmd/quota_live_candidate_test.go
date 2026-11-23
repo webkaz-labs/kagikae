@@ -194,6 +194,7 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 	selectAccount("main")
 	collector := newQuotaCollector(app)
 	collector.sharedCodexAccount = "main"
+	collector.sharedFullInventory = true
 	collector.retained = map[toolAccount]quotaSampledRow{}
 	live, bearer := quotaLiveLogin(owner, owner, workspace, start.Add(time.Hour))
 	var reads, requests int
@@ -215,23 +216,39 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 	})}
 	for i, want := range []string{constants.ForecastInsufficientHistory, constants.ForecastInsufficientHistory, constants.ForecastNumeric} {
 		now = start.Add(time.Duration(i) * 10 * time.Minute)
-		report, samples, err := collector.tick(t.Context())
-		if err != nil || len(report.Accounts) != 1 || len(samples) != 1 {
+		report, samples, err := collector.tickWithUsage(t.Context(), true, func(baseline quotaSnapshot) error {
+			if len(baseline.Accounts) != 2 || baseline.Accounts[0].State != constants.QuotaPending ||
+				baseline.Accounts[1].Account != "side" || baseline.Accounts[1].State == constants.QuotaPending {
+				t.Fatal("baseline must show the inventory and mark only the requested account pending")
+			}
+			return nil
+		})
+		if err != nil || len(report.Accounts) != 2 || len(samples) != 1 {
 			t.Fatalf("tick %d did not produce one scoped observation: %v", i, err)
 		}
 		row := report.Accounts[0]
 		if row.Account != "main" || row.State != constants.QuotaSampled || len(row.Forecasts) != 1 || row.Forecasts[0].State != want {
 			t.Fatalf("tick %d has unexpected account, sample or forecast state", i)
 		}
+		other := report.Accounts[1]
+		if other.Account != "side" || other.Credential != "" || len(other.Forecasts) != 0 {
+			t.Fatal("the other account must remain display-only")
+		}
 	}
 	report, err := app.projectQuotaSnapshot(t.Context(), nil, collector)
-	if err != nil || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 0 ||
+	if err != nil || len(report.Accounts) != 2 || len(report.Accounts[0].Forecasts) != 0 || len(report.Accounts[1].Forecasts) != 0 ||
 		reads != 3 || requests != 3 || collector.series[toolAccount{tool, "main"}] == nil {
 		t.Fatal("refresh must leave shared file verification to scheduled ticks")
 	}
 	selectAccount("side")
 	now = now.Add(10 * time.Minute)
-	report, samples, err := collector.tick(t.Context())
+	report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+	if err != nil || len(report.Accounts) != 2 || report.Accounts[0].State != constants.QuotaUnavailable ||
+		report.Accounts[1].Active == nil || !*report.Accounts[1].Active || len(samples) != 0 || reads != 3 || requests != 3 {
+		t.Fatal("full inventory must show the new selection without collecting for it")
+	}
+	collector.sharedFullInventory = false
+	report, samples, err = collector.tick(t.Context())
 	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaUnavailable ||
 		len(samples) != 0 || reads != 3 || requests != 3 {
 		t.Fatal("watch continued collecting after the shared selection changed")
@@ -248,14 +265,15 @@ func TestQuotaSharedFileProjectionKeepsOtherCodexCreatorEvidence(t *testing.T) {
 	writeRollout(t, sharedCodexHome(app), vetoSideID)
 	collector := newQuotaCollector(app)
 	collector.sharedCodexAccount = "main"
+	collector.sharedFullInventory = true
 	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		t.Fatal("unexpected provider request")
 		return nil, nil
 	})}
 	check := func(report quotaSnapshot, err error) {
 		t.Helper()
-		if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Account != "main" || report.Accounts[0].Usage != nil {
-			t.Fatal("projection must exclude a rollout belonging to another registered account")
+		if err != nil || len(report.Accounts) != 2 || report.Accounts[0].Account != "main" || report.Accounts[0].Usage != nil || report.Accounts[1].Account != "side" {
+			t.Fatal("projection must keep the inventory without attributing another account's rollout to main")
 		}
 	}
 	check(app.projectQuotaSnapshot(t.Context(), nil, collector))

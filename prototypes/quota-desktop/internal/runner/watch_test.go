@@ -46,8 +46,13 @@ func TestMain(m *testing.M) {
 		if mode == "overview" {
 			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin"}
 		}
-		if mode == "live-file" {
-			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin", "--codex-live-file"}
+		if mode == "live-file" || mode == "shared-file" {
+			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin"}
+			if mode == "live-file" {
+				args = append(args, "--codex-live-file")
+			} else {
+				args = append(args, "--full-inventory", "--codex-shared-file=main")
+			}
 			if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "1" || os.Getenv("KAE_QUOTA_LIVE_FILE_USED") != "1" {
 				os.Exit(3)
 			}
@@ -141,7 +146,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"normal", "overview", "live-file", "warning", "oversize"} {
+	for _, mode := range []string{"normal", "overview", "live-file", "shared-file", "warning", "oversize"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("KAE_INERT_WATCH_HELPER", mode)
 			start := StartWatch
@@ -150,8 +155,12 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 				start = (*QuotaHandoff)(nil).StartOverviewWatch
 			case "live-file":
 				start = (*QuotaHandoff)(nil).StartCodexLiveFileOverviewWatch
+			case "shared-file":
+				start = func(binary string) (WatchProcess, error) {
+					return (*QuotaHandoff)(nil).StartCodexSharedFileOverviewWatch(binary, "main")
+				}
 			}
-			refreshable := mode == "overview" || mode == "live-file"
+			refreshable := mode == "overview" || mode == "live-file" || mode == "shared-file"
 			normal := mode == "normal" || refreshable
 			p, err := start(binary)
 			if err != nil {

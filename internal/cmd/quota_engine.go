@@ -81,19 +81,20 @@ type quotaProbe struct {
 }
 
 type quotaCollector struct {
-	readLiveQuota      func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
-	sharedCodexAccount string
-	revokeHistorySeed  func(toolAccount, string) error
-	app                *App
-	history            []quotaHistorySample
-	canSeed            map[toolAccount]bool
-	series             map[toolAccount]*quotaSeries
-	attempts           map[toolAccount]time.Time
-	lastTick           time.Time
-	scheduleFrom       time.Time
-	owners             *sharedUsageOwners
-	displayOwners      sharedUsageOwners
-	retained           map[toolAccount]quotaSampledRow
+	readLiveQuota       func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
+	sharedCodexAccount  string
+	sharedFullInventory bool
+	revokeHistorySeed   func(toolAccount, string) error
+	app                 *App
+	history             []quotaHistorySample
+	canSeed             map[toolAccount]bool
+	series              map[toolAccount]*quotaSeries
+	attempts            map[toolAccount]time.Time
+	lastTick            time.Time
+	scheduleFrom        time.Time
+	owners              *sharedUsageOwners
+	displayOwners       sharedUsageOwners
+	retained            map[toolAccount]quotaSampledRow
 }
 
 type quotaSampledRow struct {
@@ -136,7 +137,10 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		return report, nil, err
 	}
 	inventory := captured
-	captured = c.watchAccounts(captured)
+	probeAccounts := c.watchAccounts(inventory)
+	if !c.sharedFullInventory {
+		captured = probeAccounts
+	}
 	initial := c.lastTick.IsZero()
 	clockReversed := false
 	reverseClock := func() {
@@ -158,7 +162,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	ctx = secret.WithReadCache(ctx)
 	var credentials map[toolAccount]credentialState
 	if backendErr == nil {
-		credentials = c.app.credentialStates(ctx, be, captured)
+		credentials = c.app.credentialStates(ctx, be, probeAccounts)
 	}
 	// Preserve GET eligibility before the local resolver updates working entries.
 	remoteCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
@@ -201,6 +205,9 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 				row.State = constants.QuotaPending
 			}
 		}
+		if c.sharedCodexAccount != "" && !c.watchesAccount(acc) && fallback[key].Delivery == constants.UsageDeliveryCacheReplay {
+			row.State = constants.QuotaCacheReplay
+		}
 		row.Usage = fallback[key].report()
 		report.Accounts = append(report.Accounts, row)
 	}
@@ -222,6 +229,9 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	cacheChanged := false
 	clear(c.retained)
 	for i, acc := range captured {
+		if !c.watchesAccount(acc) {
+			continue
+		}
 		if err := ctx.Err(); err != nil {
 			return report, nil, err
 		}
@@ -516,7 +526,11 @@ func (c *quotaCollector) projectLocalUsage(ctx context.Context, captured []accou
 	if c.sharedCodexAccount != "" {
 		// Keep other registered Codex accounts available for creator attribution,
 		// while projecting these local readings in memory only.
-		return c.app.projectQuotaLocalUsage(ctx, captured, st, now, displayCache, displayOwners, nil, claudeUsageExcluded)
+		claudeMode := claudeUsageExcluded
+		if c.sharedFullInventory {
+			claudeMode = configuredClaudeUsageMode("")
+		}
+		return c.app.projectQuotaLocalUsage(ctx, captured, st, now, displayCache, displayOwners, nil, claudeMode)
 	}
 	saved := newLocalUsageProjection(savedCache, c.owners)
 	return c.app.projectQuotaLocalUsage(ctx, captured, st, now, displayCache, displayOwners, &saved, configuredClaudeUsageMode(""))
@@ -540,12 +554,15 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	var credentials map[toolAccount]credentialState
 	var originalCache usageCache
 	if collector != nil {
-		captured = collector.watchAccounts(captured)
+		probeAccounts := collector.watchAccounts(inventory)
+		if !collector.sharedFullInventory {
+			captured = probeAccounts
+		}
 		// The projection may remove cache entries or replace local copies in memory.
 		originalCache.Entries = append([]usageEntry(nil), cache.Entries...)
 		if backend, err := app.secretBackend(); err == nil {
 			be = secret.Cached(backend)
-			credentials = app.credentialStates(ctx, be, captured)
+			credentials = app.credentialStates(ctx, be, probeAccounts)
 		}
 	}
 	var views map[toolAccount]usageView
@@ -797,11 +814,15 @@ func (c *quotaCollector) watchAccounts(accounts []account.Account) []account.Acc
 		return accounts
 	}
 	for _, a := range accounts {
-		if a.Tool == constants.ToolCodex && a.Name == c.sharedCodexAccount {
+		if c.watchesAccount(a) {
 			return []account.Account{a}
 		}
 	}
 	return nil
+}
+
+func (c *quotaCollector) watchesAccount(acc account.Account) bool {
+	return c.sharedCodexAccount == "" || acc.Tool == constants.ToolCodex && acc.Name == c.sharedCodexAccount
 }
 
 func quotaSharedSelected(st *state.State, name string) bool {
@@ -815,7 +836,7 @@ func quotaSharedSelected(st *state.State, name string) bool {
 // prepareQuotaProbe reads the capture and defers the live read to the caller.
 func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backend, acc account.Account, st *state.State, now func() time.Time, baseline bool) quotaProbe {
 	shared := c.sharedCodexAccount != ""
-	if shared && (acc.Tool != constants.ToolCodex || acc.Name != c.sharedCodexAccount || !quotaSharedSelected(st, acc.Name)) {
+	if shared && (!c.watchesAccount(acc) || !quotaSharedSelected(st, acc.Name)) {
 		return quotaProbe{}
 	}
 	ad, err := adapter.ForTool(acc.Tool)

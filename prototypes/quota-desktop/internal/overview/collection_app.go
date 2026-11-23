@@ -84,6 +84,10 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	if snapshot.SelectionState == "known" {
 		isolated = indexIsolatedSelections(*snapshot.Isolated)
 	}
+	var sharedTrial string
+	if a.Collector != nil {
+		_, sharedTrial = a.Collector.codexSharedFileChoice()
+	}
 	rows := make([]Account, 0, len(snapshot.Accounts))
 	for _, source := range snapshot.Accounts {
 		row := Account{
@@ -95,6 +99,9 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		}
 		if !source.SampledSnapshotAt.IsZero() {
 			row.QuotaObservedAt = source.SampledSnapshotAt
+		}
+		if sharedTrial != "" && row.QuotaState == "unavailable" && (source.Tool != "codex" || source.Name != sharedTrial) {
+			row.QuotaState = ""
 		}
 		if snapshot.SelectionState == "known" {
 			row.Active = source.Active != nil && *source.Active

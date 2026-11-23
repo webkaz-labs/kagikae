@@ -615,6 +615,8 @@ func TestOverviewUsageFlagsRejectBeforeIO(t *testing.T) {
 		{"quota", "watch", "--codex-shared-file", "side/" + quotaTokenCanary},
 		{"quota", "watch", "--local-only", "--codex-shared-file", "main"},
 		{"quota", "watch", "--codex-live-file=false", "--codex-shared-file", "main"},
+		{"quota", "watch", "--full-inventory", "--include-local-usage"},
+		{"quota", "watch", "--full-inventory", "--codex-shared-file=main"},
 		{"quota", "watch", "--local-only", "--refresh-stdin"},
 		{"quota", "watch", "--json", "--refresh-stdin"},
 	} {
@@ -642,6 +644,7 @@ func TestQuotaWatchAcceptsSharedFileAccount(t *testing.T) {
 	for _, args := range [][]string{
 		{"quota", "watch", "--codex-shared-file", "main", "--json"},
 		{"quota", "--codex-shared-file=main", "watch", "--include-local-usage", "--json"},
+		{"quota", "watch", "--codex-shared-file=main", "--include-local-usage", "--full-inventory", "--json"},
 	} {
 		code, out := captureStdout(t, func() int { return Root(args) })
 		if code != constants.ExitLockBusy || !strings.Contains(out, quotaBusy) {
@@ -651,7 +654,7 @@ func TestQuotaWatchAcceptsSharedFileAccount(t *testing.T) {
 }
 
 func TestOverviewUsageFlagCompletionAndPendingText(t *testing.T) {
-	for _, spec := range [][2]string{{"ls", "--cached-only"}, {"quota", "--include-local-usage"}, {"quota", "--local-only"}, {"quota", "--refresh-stdin"}, {"quota", "--codex-live-file"}} {
+	for _, spec := range [][2]string{{"ls", "--cached-only"}, {"quota", "--include-local-usage"}, {"quota", "--local-only"}, {"quota", "--refresh-stdin"}, {"quota", "--codex-live-file"}, {"quota", "--full-inventory"}} {
 		cmd, flag := spec[0], spec[1]
 		if !slices.Contains(flagCompletions(cmd), flag) || slices.Contains(valuedFlagCompletions(cmd), flag) {
 			t.Fatalf("wrong boolean flag spec: %s %s", cmd, flag)

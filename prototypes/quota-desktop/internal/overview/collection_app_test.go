@@ -52,6 +52,43 @@ func TestCodexLiveFileSettingsShowRecordedSelection(t *testing.T) {
 	}
 }
 
+func TestSharedCodexCollectionKeepsChosenAccountAndOtherRows(t *testing.T) {
+	a := testApp()
+	a.Collector = &Collector{startCodexSharedFile: func(string, string) (runner.WatchProcess, error) {
+		t.Fatal("choosing an account must not start collection")
+		return nil, errRead
+	}}
+	a.setManagementSection(managementApp)
+	setAccount := func(active string) {
+		isolated := []isolatedSelection{}
+		account := func(name string) quotaAccount {
+			selected := name == active
+			return quotaAccount{Tool: "codex", Name: name, Active: &selected, State: "unavailable"}
+		}
+		a.applyQuota(quotaSnapshot{
+			SelectionState: "known", Isolated: &isolated, ObservedAt: testNow,
+			Accounts: []quotaAccount{account("main"), account("side")},
+		})
+	}
+	setAccount("main")
+	tt := ui.NewTester(a.ManagementView, 480, 560)
+	label := fmt.Sprintf(a.text("collectionCodexSharedFile"), "main")
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	setAccount("side")
+	tt.Frame()
+	if node, ok := tt.AccessByRole(ui.RoleCheckBox, label); !ok || !node.Checked || node.Disabled {
+		t.Fatal("selection change must leave the explicit choice visible until cleared")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, a.text("collectionCodexSharedSelectionChanged")); !ok {
+		t.Fatal("the prior shared account's selection warning is missing")
+	}
+	if len(a.Accounts) != 2 || !a.Accounts[1].Active || a.Accounts[1].QuotaState != "" {
+		t.Fatal("the other account must stay visible without a watcher error")
+	}
+}
+
 func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 	a := testApp()
 	prefs := CollectionPreferences{filepath.Join(t.TempDir(), "collection.json")}

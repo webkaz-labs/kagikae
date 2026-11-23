@@ -366,9 +366,11 @@ and locked state, no global isolated Codex entry, and the default Codex
 home with its owned file store. An inherited custom home or provider
 override makes that source ineligible. Apply the same captured and live
 identity checks, expiry rules and scheduled cadence. A selection mismatch
-makes no provider request for any account. A stdin refresh shows the
-local/cache projection. It neither opens the shared live credential file
-nor carries forward a forecast from it.
+makes no provider request for any account. An explicit local usage
+projection includes the full inventory and retains the existing creator
+attribution checks. Its local readings stay in memory. A stdin refresh
+shows that projection without opening the shared live credential file or
+carrying forward a forecast from it.
 
 The file trials check any supplied non-null response `account_id` or
 `user_id` against the login verified for that GET. Conflicting, malformed or

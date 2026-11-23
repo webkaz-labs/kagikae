@@ -621,6 +621,15 @@ scheduled watch tick returned one sampled Codex row without the success
 label and one row outside the isolated selection. The watch exited normally.
 Real file-login acquisition after a captured credential expires remains open.
 
+On 2026-11-24, a disposable shared Codex probe matched the current default
+file login to the captured user and workspace and received a weekly window
+at each scheduled observation. Offline replay classified the pace as unstable.
+The probe did not seed the watch history or exercise credential rotation.
+In a separate fictional run the new CLI preserved all account rows through
+baseline, scheduled completion and stdin refresh. The earlier binary rejected
+the full-inventory option before output. A Japanese AppKit fixture opened the
+native Settings view without activation or focus and closed on exit.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

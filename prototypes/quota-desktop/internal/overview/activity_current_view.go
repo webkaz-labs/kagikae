@@ -17,19 +17,12 @@ const (
 	currentFilterPrefix   = "record-filter:"
 )
 
-func (a *ActivityPreview) currentTopicView(c *ui.Context) {
+func (a *ActivityPreview) currentTopicView(c *ui.Context, unavailableReason string) {
 	t := c.Theme()
 	showGenerate := a.selected == nil
 	if showGenerate && !a.currentTopicHasSubject() {
-		if !a.current.loading && len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
-			message := a.topicSubjectUnknown()
-			hasToolRecords := slices.ContainsFunc(a.projections[0].Rows, func(row activity.Row) bool {
-				return row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse || row.Kind == activity.Action
-			})
-			if !hasToolRecords {
-				message = a.text("No tool records for an AI task label", "作業名の対象となる操作記録なし")
-			}
-			ui.Text(c, message).
+		if unavailableReason != "" {
+			ui.Text(c, unavailableReason).
 				FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 		return
@@ -69,13 +62,28 @@ func (a *ActivityPreview) hasCurrentTopic() bool {
 	return a.topicResult != nil && a.topicResult.Availability == topic.AvailabilityAvailable
 }
 
+func (a *ActivityPreview) currentTopicUnavailableReason() string {
+	if a.noWorkName || a.current.loading || len(a.projections) == 0 || a.projections[0].Availability == activity.Unavailable {
+		return ""
+	}
+	if a.topicRequest == nil {
+		return a.currentHelperUnavailable()
+	}
+	if a.currentTopicHasSubject() {
+		return ""
+	}
+	if slices.ContainsFunc(a.projections[0].Rows, func(row activity.Row) bool {
+		return row.Kind == activity.ToolRequest || row.Kind == activity.ToolResponse || row.Kind == activity.Action
+	}) {
+		return a.topicSubjectUnknown()
+	}
+	return a.text("No tool records for an AI task label", "作業名の対象となる操作記録なし")
+}
+
 func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, heading string) {
 	t := c.Theme()
 	topicAvailable := a.hasCurrentTopic()
-	var helperReason string
-	if !a.noWorkName && a.topicRequest == nil && !a.current.loading && len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
-		helperReason = a.currentHelperUnavailable()
-	}
+	unavailableReason := a.currentTopicUnavailableReason()
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		if locationLabel == "" {
 			ui.Text(c, heading).Grow(1).MinWidth(0).FontSize(t.Rem(.73)).Role(ui.RoleStatus)
@@ -85,11 +93,11 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 			})
 			ui.Text(c, heading).Grow(1).MinWidth(0).SingleLine().Label(locationLabel).Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
 			if !a.noWorkName && !topicAvailable && a.topicRequest == nil {
-				ui.Text(c, a.text("Theme not obtained", "テーマ未取得")).Tooltip(helperReason).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+				ui.Text(c, a.text("Theme not obtained", "テーマ未取得")).Tooltip(unavailableReason).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 			}
 		}
 		actionButton(c.Key(currentContextHelpKey), "info", a.text("About these records", "この記録について"), false).
-			Shrink(0).Role(ui.RoleDisclosure).Description(helperReason).Expanded(a.current.contextOpen).FocusBind(&a.focusTarget, currentContextHelpKey).
+			Shrink(0).Role(ui.RoleDisclosure).Description(unavailableReason).Expanded(a.current.contextOpen).FocusBind(&a.focusTarget, currentContextHelpKey).
 			HandleInput(ignoreRepeatedActivation).OnClick(func() { a.current.contextOpen = !a.current.contextOpen })
 	})
 	if topicAvailable {
@@ -98,12 +106,12 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 			Description(model).Tooltip(model)
 	}
 	if a.topicRequest != nil && (a.selected == nil || a.topicLoading) {
-		a.currentTopicView(c)
+		a.currentTopicView(c, unavailableReason)
 	}
 	if a.current.contextOpen {
 		ui.Column(c.Key("current-context-detail")).FillWidth().Gap(4).Padding(3, 6).Children(func() {
-			if helperReason != "" {
-				ui.Text(c, helperReason).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			if a.topicRequest == nil && unavailableReason != "" {
+				ui.Text(c, unavailableReason).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			}
 			context := a.text("Project and theme not obtained", "PJ・テーマ未取得")
 			if topicAvailable || a.noWorkName {

@@ -1272,7 +1272,8 @@ status. Cancel discards any late result and returns focus to the generation
 action. Leave the loaded timeline available.
 When a saved-record read succeeds without a usable task subject, distinguish
 an empty tool list from records whose subject is unknown. If refresh removes the focused action,
-move focus to the record information control.
+move focus to the record information control. Include the reason in that
+control's accessible description.
 Short saved-record timestamps use the device's local clock and include the date
 when it differs from the observation date. Full record details include explicit
 time-zone offsets.

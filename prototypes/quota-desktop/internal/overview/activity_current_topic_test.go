@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -319,6 +320,10 @@ func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) 
 	if !tt.Focused("この記録について") || a.focusTarget != currentContextHelpKey {
 		t.Fatalf("focus should move to record help when the generation action disappears: target=%q", a.focusTarget)
 	}
+	help, found := tt.AccessByRole(ui.RoleDisclosure, "この記録について")
+	if !found || !strings.HasSuffix(help.Description, "記録から作業の対象を特定できません") {
+		t.Fatalf("focused help did not explain why generation was removed: found=%v description=%q", found, help.Description)
+	}
 	a.requestTopic()
 	if a.topicLoading {
 		t.Fatal("generation started without an identified subject")
@@ -347,6 +352,10 @@ func TestCurrentTopicShowsReasonWhenRecordsHaveNoEligibleRequests(t *testing.T) 
 		tt.Frame()
 		if !tt.HasText("作業名の対象となる操作記録なし") || tt.HasText("記録から作業の対象を特定できません") || tt.HasText("AI 作業名を生成") {
 			t.Fatalf("%s alone should not count as a tool record", record.Kind)
+		}
+		help, found := tt.AccessByRole(ui.RoleDisclosure, "この記録について")
+		if !found || !strings.HasSuffix(help.Description, "作業名の対象となる操作記録なし") {
+			t.Fatalf("record help did not explain why %s cannot supply a task label", record.Kind)
 		}
 	}
 }

@@ -1886,6 +1886,13 @@ partial coverage with no eligible operations. Its window showed the no-operation
 state, made no model request and closed. The probe reported the window inactive.
 The live receipt retained only fixed states and booleans.
 
+On 2026-11-24, a signed Japanese current-caller window built from `4c030ee7`
+with the work-name accessibility change and pinned helpers returned partial
+coverage and no eligible file target. Its view tester found
+the blocked-generation reason in the record information control's accessible
+description. Saved records remained available. The inactive window closed
+normally. VoiceOver speech and model generation remain separate checks.
+
 On 2026-11-23, an inactive signed Japanese AppKit trial read the current Herdr
 caller with the CLI and opened its actual saved records from the new list
 action. The pinned indexed reader exposed the records, and Back returned to

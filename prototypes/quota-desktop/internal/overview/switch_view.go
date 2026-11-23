@@ -40,8 +40,10 @@ func (a *App) switchView(c *ui.Context) {
 	}
 	if plan := a.switchPlan; plan != nil && ok && plan.Target == target {
 		if !plan.Confirmed {
-			ui.Text(c, a.text("switchPreviewFailed")).TextColor(t.Warning)
-			a.switchReasonView(c, plan.ErrorCode)
+			ui.Column(c.Key("switch-preview-error")).FillWidth().Role(ui.RoleAlert).Children(func() {
+				ui.Text(c, a.text("switchPreviewFailed")).TextColor(t.Warning)
+				a.switchReasonView(c, plan.ErrorCode)
+			})
 		} else {
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			a.switchResidentView(c, plan, false)

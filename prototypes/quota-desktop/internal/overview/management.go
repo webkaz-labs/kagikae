@@ -495,25 +495,7 @@ func (a *App) ManagementView(c *ui.Context) {
 			}
 			ui.Text(c, a.collectionStatus()).FillWidth().Padding(0, t.Space(3), t.Space(1)).FontSize(t.Rem(.8)).TextColor(color).Role(role)
 		}
-		ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(3), t.Space(1)).Gap(t.Space(1)).Children(func() {
-			for _, section := range []struct {
-				id    managementSection
-				label string
-				icon  string
-			}{
-				{managementAccount, "managementAccount", "manage"},
-				{managementTool, "managementTool", "sessions"},
-				{managementProject, "managementProject", "folder"},
-				{managementApp, "managementApp", "settings"},
-			} {
-				managementChoice(c.Key(section.label), a.text(section.label), section.icon, a.managementSection == section.id, false).FocusBind(&a.managementFocusTarget, section.label).OnClick(func() {
-					if a.managementSection != section.id || a.managementReloginGuide {
-						a.setManagementSection(section.id)
-						a.managementFocusTarget = section.label
-					}
-				})
-			}
-		})
+		activeTab, tabLabel := a.managementTabs(c.Key("management-tabs"))
 		if (a.managementSection != managementAccount || a.managementReloginGuide) && (a.switchApplying || a.switchResult != nil) {
 			label := "switchLast"
 			if a.switchApplying {
@@ -524,38 +506,42 @@ func (a *App) ManagementView(c *ui.Context) {
 			})
 		}
 		ui.Divider(c)
-		if run := a.claudeParentRead; run != nil {
-			a.claudeParentSavedView(c, run)
-			return
-		}
-		if selection := a.claudeTimelineSelection; selection != nil {
-			a.claudeTimelineView(c, selection)
-			return
-		}
-		if showSession {
-			if a.sessionActivity != nil {
-				a.sessionActivityView(c, selectedSession, a.sessionActivity)
-			} else {
-				a.sessionDetailView(c, selectedSession)
+		panel := ui.Column(c.Key("management-panel")).Grow(1).FillWidth().Role(ui.RoleTabPanel).Label(tabLabel)
+		activeTab.Controls(panel)
+		panel.Children(func() {
+			if run := a.claudeParentRead; run != nil {
+				a.claudeParentSavedView(c, run)
+				return
 			}
-			return
-		}
-		ui.Scroll(c.Key("management-content")).TrackScroll(&a.managementScroll).Grow(1).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3), t.Space(3)).Gap(t.Space(2)).Children(func() {
-				if a.standaloneClaudeParent() && a.managementSection != managementTool {
-					ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).Role(ui.RoleStatus)
-					return
+			if selection := a.claudeTimelineSelection; selection != nil {
+				a.claudeTimelineView(c, selection)
+				return
+			}
+			if showSession {
+				if a.sessionActivity != nil {
+					a.sessionActivityView(c, selectedSession, a.sessionActivity)
+				} else {
+					a.sessionDetailView(c, selectedSession)
 				}
-				switch a.managementSection {
-				case managementAccount:
-					a.managementAccountView(c)
-				case managementTool:
-					a.managementToolView(c)
-				case managementProject:
-					a.managementProjectView(c)
-				case managementApp:
-					a.managementAppView(c)
-				}
+				return
+			}
+			ui.Scroll(c.Key("management-content")).TrackScroll(&a.managementScroll).Grow(1).FillWidth().Children(func() {
+				ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3), t.Space(3)).Gap(t.Space(2)).Children(func() {
+					if a.standaloneClaudeParent() && a.managementSection != managementTool {
+						ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).Role(ui.RoleStatus)
+						return
+					}
+					switch a.managementSection {
+					case managementAccount:
+						a.managementAccountView(c)
+					case managementTool:
+						a.managementToolView(c)
+					case managementProject:
+						a.managementProjectView(c)
+					case managementApp:
+						a.managementAppView(c)
+					}
+				})
 			})
 		})
 	})

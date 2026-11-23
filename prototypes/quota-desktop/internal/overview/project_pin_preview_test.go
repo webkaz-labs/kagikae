@@ -213,18 +213,18 @@ func TestProjectPinPreviewDoesNotAnnounceUnshownResult(t *testing.T) {
 	a.selectPinAccount("claude / side")
 	tt := ui.NewTester(a.ManagementView, 820, 850)
 	tt.UseScreenReader()
-	tool := a.text("managementTool")
-	for i := 0; i < 18 && !tt.Focused(tool); i++ {
+	project := a.text("managementProject")
+	for i := 0; i < 18 && !tt.Focused(project); i++ {
 		tt.Key(0, ui.KeyTab)
 	}
-	if !tt.Focused(tool) {
-		t.Fatal("Tool tab was not reachable")
+	if !tt.Focused(project) {
+		t.Fatal("the selected Project tab was not reachable")
 	}
 	a.readPinPreview()
 	tt.Frame()
 	tt.Announcements()
 	receiveUpdate(t, updates)()
-	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyLeft)
 	if a.managementSection != managementTool || tt.HasText(a.text("pinPreviewReady")) {
 		t.Fatal("Tool tab did not replace Project")
 	}

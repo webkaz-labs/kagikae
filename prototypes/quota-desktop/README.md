@@ -384,7 +384,8 @@ ages/countdowns update once per minute while the panel is visible. Expired usage
 windows follow the previous-period presentation above; activation reads use only
 local/cache evidence. No reading means unknown capacity.
 
-The management window separates Account, Tool, Project and App. Account shows
+The management window has Account, Tool, Project and App tabs. With a tab in
+focus, use the arrow keys, Home or End to change sections. Account shows
 authentication and switch details. Tool shows the recorded global selection,
 tool locations and Codex sessions. Project holds the shared binding inventory
 and manual CLI read. App holds appearance, collection and source controls and
@@ -745,7 +746,7 @@ native版を先に更新するか、CLIと同時に更新してください。
 認証が有効、または判定が未取得になった場合は、案内から再ログイン手順を取り下げます。
 ClaudeとCodexでは、期限間近のアカウントの鍵アイコンから、記録された期限と共有先・固定先それぞれの復旧手順を確認できます。
 手順のコマンドは必要に応じて端末で実行します。戻る操作で元のアカウントへ戻ります。
-管理画面は「アカウント」「ツール」「作業先」「アプリ」に分かれます。「アカウント」は認証と切替、
+管理画面には「アカウント」「ツール」「作業先」「アプリ」のタブがあります。タブにフォーカスがあるときは、矢印・Home・End キーで切り替えられます。「アカウント」は認証と切替、
 「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。
 「作業先」に全ツール共通の固定一覧と手動取得をまとめます。「アプリ」には外観、自動計測、
 取得元の設定と kae の場所を置きます。概要の「設定」から「アプリ設定」を直接開き、設定操作にフォーカスを移します。

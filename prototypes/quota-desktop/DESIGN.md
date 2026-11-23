@@ -137,6 +137,10 @@ Acceptance checks:
   Provider artwork retains its supplied colors and proportions.
   Selection uses a quiet surface, while focus keeps a distinct native
   indicator. The App settings view presents theme choices directly.
+- The management section selector exposes a labelled tab list and binds its
+  selected tab to the corresponding panel. Arrow keys, Home and End change
+  the section while focus stays in the list. Tab enters the selected section's
+  controls without starting a read.
 - The recorded global account has an accent dot and a visible Active (global)
   label, independent of the account selected for inspection. This indicator is
   not a directory binding or evidence of a running session's login. Watch
@@ -558,7 +562,8 @@ The confirmation repeats the target, selected global mode and policy next to
 Apply. The plan-details disclosure carries shared-mode file actions or isolated
 paths, the full advisory and the repeat-preview action.
 Keyboard focus follows Preview through the read status to the plan disclosure.
-A failed read returns that position to Preview. In either switch view, Escape
+A failed read returns that position to Preview. The Account view announces the
+failure and any recognized reason together. In either switch view, Escape
 closes expanded plan details and returns focus to their disclosure. The reviewed
 plan remains ready for Apply.
 

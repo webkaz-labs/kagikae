@@ -449,6 +449,7 @@ var messages = map[string][2]string{
 	"pinIndeterminate":        {"Result unknown. Read this project's binding before retrying.", "変更結果を確認できませんでした。再実行する前に、この作業先の固定を読み直してください。"},
 
 	"managementAccount":       {"Account", "アカウント"},
+	"managementNavigation":    {"Management sections", "管理画面の切替"},
 	"managementTool":          {"Tool", "ツール"},
 	"managementProject":       {"Project", "作業先"},
 	"projectAccountBack":      {"Back to Project", "作業先に戻る"},

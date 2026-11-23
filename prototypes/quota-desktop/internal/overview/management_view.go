@@ -11,9 +11,13 @@ import (
 )
 
 func managementChoice(c *ui.Context, label, icon string, selected, disabled bool) ui.Element {
+	button := ui.ButtonBase(c).Label(label).AccessSelected(selected).Disabled(disabled)
+	return styleManagementChoice(c, button, label, icon, selected, disabled)
+}
+
+func styleManagementChoice(c *ui.Context, button ui.Element, label, icon string, selected, disabled bool) ui.Element {
 	t := c.Theme()
-	button := ui.ButtonBase(c).Label(label).AccessSelected(selected).Disabled(disabled).
-		Padding(t.Space(1.5)).Radius(t.Radius).TextColor(t.TextMuted)
+	button.Padding(t.Space(1.5)).Radius(t.Radius).TextColor(t.TextMuted)
 	if selected || (!disabled && button.Hovered()) {
 		button.Background(t.SurfaceHover).TextColor(t.Text)
 	}
@@ -33,6 +37,47 @@ func managementChoice(c *ui.Context, label, icon string, selected, disabled bool
 				Height(2).Radius(1).Background(indicator).AccessHidden(true)
 		}
 	})
+}
+
+func (a *App) managementTabs(c *ui.Context) (current ui.Element, currentLabel string) {
+	sections := [...]struct {
+		id          managementSection
+		label, icon string
+	}{
+		{managementAccount, "managementAccount", "manage"},
+		{managementTool, "managementTool", "sessions"},
+		{managementProject, "managementProject", "folder"},
+		{managementApp, "managementApp", "settings"},
+	}
+	selected := 0
+	for i, section := range sections {
+		if section.id == a.managementSection {
+			selected = i
+			break
+		}
+	}
+	activate := func(i int) {
+		section := sections[i]
+		a.setManagementSection(section.id)
+		a.managementFocusTarget = section.label
+	}
+	t := c.Theme()
+	tabs := ui.TabsBase(c, &selected, len(sections))
+	tabs.List.Label(a.text("managementNavigation")).FillWidth().Wrap().Padding(0, t.Space(3), t.Space(1)).Gap(t.Space(1)).
+		OnChange(func() { activate(selected) }).Children(func() {
+		for i, section := range sections {
+			label := a.text(section.label)
+			tab := tabs.Tab(i).Label(label).FocusBind(&a.managementFocusTarget, section.label)
+			if i == selected {
+				current, currentLabel = tab, label
+				if a.managementReloginGuide {
+					tab.OnClick(func() { activate(i) })
+				}
+			}
+			styleManagementChoice(c, tab, label, section.icon, i == selected, false)
+		}
+	})
+	return current, currentLabel
 }
 
 func (a *App) managementToolPicker(c *ui.Context) {

@@ -639,6 +639,7 @@ func TestSwitchCurrentPreviewCancellationCanRetry(t *testing.T) {
 	a.Publish = func(fn func()) { updates <- fn }
 	a.setManagementSection(managementAccount)
 	tt := ui.NewTester(a.ManagementView, 820, 900)
+	tt.UseScreenReader()
 	preview := a.text("switchPreview")
 	for i := 0; i < 20 && !tt.Focused(preview); i++ {
 		tt.Key(0, ui.KeyTab)
@@ -655,8 +656,12 @@ func TestSwitchCurrentPreviewCancellationCanRetry(t *testing.T) {
 	a.switchCancel()
 	receiveUpdate(t, updates)()
 	tt.Frame()
-	if a.switchPreviewing || a.switchCancel != nil || a.switchPlan == nil || a.switchPlan.Confirmed || !tt.HasText(a.text("switchPreviewFailed")) || !tt.Focused(preview) {
+	if a.switchPreviewing || a.switchCancel != nil || a.switchPlan == nil || a.switchPlan.Confirmed || !tt.Focused(preview) {
 		t.Fatal("current cancelled preview did not restore a focused retry")
+	}
+	wantAlert := a.text("switchPreviewFailed") + " " + a.text("switchReasonUnknown")
+	if alerts := tt.Alerts(); len(alerts) != 1 || alerts[0] != wantAlert {
+		t.Fatalf("preview failure announcements = %q, want %q", alerts, wantAlert)
 	}
 	tt.Key(0, ui.KeyEnter)
 	receiveUpdate(t, updates)()

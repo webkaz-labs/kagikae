@@ -2761,6 +2761,14 @@ The view showed status-line provenance and withstood the check for absent child
 controls. The instrumented window stayed inactive and unfocused. Both the
 descriptor and transcript were fictional.
 
+On 2026-11-24, a standalone Claude session supplied the reduced status-line
+binding for one live parent. The read-only agent list and process metadata
+matched the session and launch directory independently. The exact parent
+contained several lines over the per-line limit. The Japanese in-process view
+showed one command with a recorded response through the bounded projection,
+then discarded it and restored focus on Back. This trial exercised the live
+file and standalone route through the view harness.
+
 With the read policy narrowed to the registry directory, the installed CLI
 failed to start the listing even though a control could read the target
 registry file. A temporary bootstrap home with a registry link and minimal

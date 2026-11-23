@@ -101,7 +101,7 @@ func TestReadSelectedParentPilotLongProof(t *testing.T) {
 			start := time.Now()
 			var children *DirectChildSelection
 			request := parentProofRequest{ctx: ctx, limits: limits}
-			batch, err := readSelectedFile(t.Context(), selection, observedAt, true, &children, &request)
+			batch, err := readSelectedFile(t.Context(), selection, observedAt, parentRecent, &children, &request)
 			if want := !tc.cancel && size > limits.bytes; request.sizeLimited != want {
 				t.Fatalf("proof limit marker = %t, want %t", request.sizeLimited, want)
 			}

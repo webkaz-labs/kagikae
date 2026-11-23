@@ -120,6 +120,46 @@ func TestCancelledParentReadDiscardsRecords(t *testing.T) {
 	}
 }
 
+func TestReadSelectedStandaloneFileHandlesOversizedRecordsInSmallTranscript(t *testing.T) {
+	t.Parallel()
+	scope := fmt.Sprintf(`,"cwd":%q`, cwdMain)
+	use := fixtureRecord("assistant", sessionMain, scope, fixtureUse("toolu_main", "Bash", `{"command":"pwd"}`))
+	response := fixtureRecord("user", sessionMain, scope, fixtureResult("toolu_main", ""))
+	longRecord := func(session string) string {
+		return fmt.Sprintf("{\"type\":\"system\",\"sessionId\":%q,\"cwd\":%q,\"data\":%q}\n", session, cwdMain, strings.Repeat("x", MaxLineBytes))
+	}
+	for _, tc := range []struct {
+		name, input string
+		events      int
+	}{
+		{"matching oversized record", longRecord(sessionMain) + use + response, 2},
+		{"conflicting oversized record", longRecord(sessionSide) + use + response, 0},
+		{"incomplete transcript", longRecord(sessionMain) + use + strings.TrimSuffix(response, "\n"), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selection, path := transcriptFixture(t)
+			writeTranscriptFixture(t, path, tc.input)
+			batch, err := ReadSelectedStandaloneFile(t.Context(), selection, observedAt)
+			if err != nil || len(batch.Events) != tc.events {
+				t.Fatalf("events=%d, wanted %d; %v", len(batch.Events), tc.events, err)
+			}
+			if tc.events == 0 && batch.Availability != activity.Unavailable {
+				t.Fatal("unsafe input did not remain unavailable")
+			}
+			if tc.events == 2 && (batch.Availability != activity.Partial || batch.Events[0].Operation != activity.Command ||
+				batch.Events[1].Phase != activity.Finished || batch.Events[1].ActionID != batch.Events[0].ID) {
+				t.Fatal("matching command and result did not survive the oversized record")
+			}
+			if tc.events == 2 {
+				herdr, err := ReadSelectedFileWithRecent(t.Context(), selection, observedAt)
+				if err != nil || herdr.Availability != activity.Unavailable || len(herdr.Events) != 0 {
+					t.Fatal("the standalone fallback changed the Herdr parent-only reader")
+				}
+			}
+		})
+	}
+}
+
 func TestReadSelectedParentDoesNotAttributeOtherActionsOrAmbiguousResults(t *testing.T) {
 	t.Parallel()
 	scope := fmt.Sprintf(`,"cwd":%q`, cwdMain)

@@ -44,7 +44,7 @@ type ParentPilotProof struct {
 func ReadSelectedParentPilot(ctx context.Context, selection FileSelection, observedAt time.Time, publishRecent func(activity.Batch) bool) (activity.Batch, ParentPilotProof, error) {
 	var children *DirectChildSelection
 	request := parentProofRequest{ctx: ctx, limits: approvedParentProofLimits(), publishRecent: publishRecent}
-	batch, err := readSelectedFile(ctx, selection, observedAt, true, &children, &request)
+	batch, err := readSelectedFile(ctx, selection, observedAt, parentRecent, &children, &request)
 	return batch, ParentPilotProof{Children: children, SizeLimited: request.sizeLimited}, err
 }
 

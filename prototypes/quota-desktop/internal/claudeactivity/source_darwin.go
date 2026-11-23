@@ -1,6 +1,7 @@
 package claudeactivity
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -43,16 +44,29 @@ func (s FileSelection) TranscriptPath() string {
 // ReadSelectedFile projects one bounded, complete Darwin transcript from the
 // supplied selection. Missing, unsafe or changed files leave history unavailable.
 func ReadSelectedFile(selection FileSelection, observedAt time.Time) (activity.Batch, error) {
-	return readSelectedFile(context.Background(), selection, observedAt, false, nil, nil)
+	return readSelectedFile(context.Background(), selection, observedAt, parentComplete, nil, nil)
 }
 
-// ReadSelectedFileWithRecent uses a bounded recent projection for an oversized
-// transcript. The exact-file selection and stamp validation apply in both modes.
+// ReadSelectedFileWithRecent uses the bounded recent projection for oversized files.
 func ReadSelectedFileWithRecent(ctx context.Context, selection FileSelection, observedAt time.Time) (activity.Batch, error) {
-	return readSelectedFile(ctx, selection, observedAt, true, nil, nil)
+	return readSelectedFile(ctx, selection, observedAt, parentRecent, nil, nil)
 }
 
-func readSelectedFile(ctx context.Context, selection FileSelection, observedAt time.Time, allowRecent bool,
+// ReadSelectedStandaloneFile also uses the recent projection for oversized lines
+// in a complete transcript within the byte and line-count limits.
+func ReadSelectedStandaloneFile(ctx context.Context, selection FileSelection, observedAt time.Time) (activity.Batch, error) {
+	return readSelectedFile(ctx, selection, observedAt, parentStandalone, nil, nil)
+}
+
+type parentProjectionMode uint8
+
+const (
+	parentComplete parentProjectionMode = iota
+	parentRecent
+	parentStandalone
+)
+
+func readSelectedFile(ctx context.Context, selection FileSelection, observedAt time.Time, mode parentProjectionMode,
 	children **DirectChildSelection, proof *parentProofRequest,
 ) (activity.Batch, error) {
 	unavailable, err := ProjectSelected("", selection.SessionID, selection.LaunchCWD, observedAt)
@@ -76,7 +90,7 @@ func readSelectedFile(ctx context.Context, selection FileSelection, observedAt t
 	var inspected inspectedTranscript
 	proofSizeExceeded := proof != nil && before.Size > proof.limits.bytes
 	if before.Size > MaxBytes {
-		if !allowRecent {
+		if mode == parentComplete {
 			return unavailable, nil
 		}
 		if proof != nil && children != nil && !proofSizeExceeded {
@@ -104,10 +118,14 @@ func readSelectedFile(ctx context.Context, selection FileSelection, observedAt t
 		if readErr != nil {
 			return unavailable, nil
 		}
-		inspected, err = projectSelected(ctx, string(data), transcriptSelection{
-			sessionID: selection.SessionID, cwd: selection.LaunchCWD, collectChildClaims: children != nil,
-		}, observedAt)
-		batch = inspected.batch
+		if mode == parentStandalone && completeTranscriptWithOversizedLine(data) {
+			batch = projectRecentWindow(ctx, unavailable, data, 0, selection.SessionID, selection.LaunchCWD)
+		} else {
+			inspected, err = projectSelected(ctx, string(data), transcriptSelection{
+				sessionID: selection.SessionID, cwd: selection.LaunchCWD, collectChildClaims: children != nil,
+			}, observedAt)
+			batch = inspected.batch
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return unavailable, err
@@ -136,6 +154,19 @@ func readSelectedFile(ctx context.Context, selection FileSelection, observedAt t
 		return unavailable, err
 	}
 	return batch, nil
+}
+
+func completeTranscriptWithOversizedLine(data []byte) bool {
+	newline := []byte{'\n'}
+	if !bytes.HasSuffix(data, newline) || bytes.Count(data, newline) > MaxLines {
+		return false
+	}
+	for line := range bytes.SplitSeq(data, newline) {
+		if len(line) > MaxLineBytes {
+			return true
+		}
+	}
+	return false
 }
 
 func stampTranscript(file *os.File) (ownedfile.Stamp, bool) {

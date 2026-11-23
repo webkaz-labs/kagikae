@@ -774,7 +774,9 @@ verified the launch root and partial coverage for one Herdr parent session.
 The [explicit Management entry](../prototypes/quota-desktop/README.md#selected-claude-parent-pilot)
 has a signed-window check for an independently bound live Herdr parent. The same
 supplied descriptor can open the activity from the connected Sessions tab.
-Automatic source discovery, standalone live coverage and real child-log acceptance remain open.
+The standalone trial verifies one live parent through the Japanese view harness.
+Automatic source discovery, physical standalone entry and real child-log
+acceptance remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 The [signed-in Luna check](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
 returned a label for fictional operations and verified publication in the

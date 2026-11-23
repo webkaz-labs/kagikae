@@ -89,20 +89,23 @@ func (a *App) setClaudeParentPilot(obs ClaudeParentObservation, selection *claud
 	case selection == nil:
 		binding.unavailableReason = "claudeParentBindingMissing"
 	default:
-		at := obs.ObservedAt
 		binding.read = func(ctx context.Context, allowChild bool, publishRecent func([]claudeParentRecord) bool) claudeParentData {
-			return readClaudeParent(ctx, obs.FileSelection, at, allowChild && obs.Source == "herdr", publishRecent)
+			return readClaudeParent(ctx, obs, allowChild, publishRecent)
 		}
 	}
 	return true
 }
 
-func readClaudeParent(ctx context.Context, selection claudeactivity.FileSelection, at time.Time, allowChild bool, publishRecent func([]claudeParentRecord) bool) claudeParentData {
+func readClaudeParent(ctx context.Context, obs ClaudeParentObservation, allowChild bool, publishRecent func([]claudeParentRecord) bool) claudeParentData {
+	selection, at := obs.FileSelection, obs.ObservedAt
 	var batch activity.Batch
 	var proof claudeactivity.ParentPilotProof
 	var err error
 	var rows []claudeParentRecord
-	if allowChild {
+	switch {
+	case obs.Source == ClaudeParentSourceStatusline:
+		batch, err = claudeactivity.ReadSelectedStandaloneFile(ctx, selection, at)
+	case allowChild && obs.Source == "herdr":
 		batch, proof, err = claudeactivity.ReadSelectedParentPilot(ctx, selection, at, func(recent activity.Batch) bool {
 			if !validClaudeParentBatch(recent, selection.SessionID) {
 				return false
@@ -110,7 +113,7 @@ func readClaudeParent(ctx context.Context, selection claudeactivity.FileSelectio
 			rows = reduceClaudeSavedRecords(recent)
 			return publishRecent(rows)
 		})
-	} else {
+	default:
 		batch, err = claudeactivity.ReadSelectedFileWithRecent(ctx, selection, at)
 	}
 	if err != nil || !validClaudeParentBatch(batch, selection.SessionID) {

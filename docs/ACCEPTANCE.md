@@ -1753,8 +1753,17 @@ inference frame contained the same developer text and the fictional prompt.
 Both frames had `store: false`, no tools and no fictional instruction-file
 marker or working path. Codex also sent message and client metadata, including
 installation, thread and turn identifiers. The fixture used a clean temporary
-home. Actual signed-in metadata and effective organization requirements for
-this configuration remain open.
+home. Actual signed-in metadata remains open.
+
+A follow-up used fabricated Enterprise auth against the same built-in provider
+route. It compared an empty cloud configuration bundle with a bundle containing
+`additional_developer_instructions`. Both calls fetched the bundle and returned
+the fixture label. Only the instructed case included the fictional managed text,
+as a separate developer message in the inference frame. Both were tool-free.
+`codex app-server --print-startup-config` detected that managed field in a
+separate trial without sending an inference frame. These reads used isolated
+temporary homes. A startup print does not establish the effective requirements
+of a later inference invocation.
 
 The native preview's launcher was also run without a window using the
 existing file-backed ChatGPT login and two fictional operation types. The

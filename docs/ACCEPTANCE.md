@@ -597,6 +597,30 @@ returned session cost and token totals, with no model requests or quota event.
 The confinement preflight permitted the mock endpoint and denied a second
 local port and access to an outside file canary.
 
+On 2026-11-24, installed Claude Code 2.1.327 returned a structured
+`usage_report` from a confined `/usage` invocation. The trial used fictional
+subscription OAuth state, a temporary trust certificate and a loopback TLS
+proxy that served the provider hostnames locally. An isolated request reached
+the quota fixture with its expected fictional bearer and returned the
+five-hour and weekly meters. No model call was observed. The report did not
+contain an account identity or measurement time. Setting a custom model base
+URL in a separate loopback trial returned a report with no rate limits.
+
+With an hour of credential lifetime, the proxy observed no renewal. With
+30 seconds remaining or an expired credential, it observed two refresh-token
+requests per invocation. It also observed one after a quota response of 401.
+The fixture declined renewal and the isolated credential file stayed byte-identical. The
+401 trial exited successfully with no rate limits in the report. The expiry
+fixtures accepted the pre-existing fictional bearer at the usage endpoint even
+after the mock renewal failed. This is evidence about CLI behavior, not about
+whether a production endpoint would accept that bearer.
+
+A stream-JSON trial then sent `/usage` twice in the same disposable Claude
+process. The second report repeated the first response's percentages, and the
+proxy saw only one quota request even though a second request would have returned
+different values. Receipt time alone cannot identify a new quota sample. These
+results used no real login or external network destination.
+
 The same installed CLI answered the stream control `initialize` while using
 fictional OAuth state, before any model request. Its `account` response reported
 the email from the local identity cache when the credential came from the

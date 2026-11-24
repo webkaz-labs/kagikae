@@ -246,6 +246,12 @@ account-level reading. The stream initialization can report an account label
 from the local cache, with the same attribution weakness as `claude auth status`.
 For already-running sessions, account attribution and the provider's
 observation time still need independent evidence.
+The official [Agent SDK `usage_report`](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
+is an on-demand candidate. Installed Claude Code 2.1.327 returned the
+subscription windows in a [confined `/usage` trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22).
+The route can trigger OAuth renewal near expiry or after rejection, and repeated
+reports can reuse the same response. A scheduled collector needs a separate way
+to establish account binding, identify a fresh response and avoid renewal.
 The shared-home switch trial reproduced a callback from a previous session
 being shown under the incoming shared account. Separate configured homes kept
 the readings apart in the isolated-switch control.

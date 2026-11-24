@@ -591,6 +591,16 @@ count. Before considering it for an existing Herdr session, verify with
 disposable transcripts which files it opens and whether reading can stop at
 the approved byte cap. Keep the bounded direct file path until that is verified.
 
+Python SDK 0.2.140's `get_session_info(session_id, directory=...)` can fall
+back to a sibling worktree when the requested project has no matching file.
+It reads transcript head and tail for a title and can return the first user
+prompt. Its working directory can come from the transcript or the lookup
+scope, so a result cannot independently bind the transcript to a live
+foreground process. Keep the independently supplied launch and transcript
+binding for this trial.
+[Lookup](https://github.com/anthropics/claude-agent-sdk-python/blob/v0.2.140/src/claude_agent_sdk/_internal/sessions.py#L664-L725)
+· [Read and field extraction](https://github.com/anthropics/claude-agent-sdk-python/blob/v0.2.140/src/claude_agent_sdk/_internal/sessions.py#L314-L455)
+
 Claude Code also writes separate child metadata in an
 [`agent-<id>.meta.json` file](https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/_internal/sessions.py#L1478-L1489).
 The [isolated trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)

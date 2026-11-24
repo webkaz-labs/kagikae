@@ -3097,6 +3097,13 @@ action displayed the fictional parent's recorded Read response. Back
 restored both groups and removed the record. The fixture then closed normally.
 This check used the local MyGo inspector and fictional input.
 
+On `af162f77`, a signed Japanese AppKit fixture supplied the same session
+UUID and working directory in two snapshot rows with different fictional
+process IDs and in the verified parent. Both numbered location disclosures
+were operable. Only the parent exposed a saved-activity action. The action
+showed its recorded Read response, and Back restored both groups. The
+fixture stayed inactive and closed normally.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On 2026-11-24, Claude Code 2.1.327 ran in a disposable configuration against

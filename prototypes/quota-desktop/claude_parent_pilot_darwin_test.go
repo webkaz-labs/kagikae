@@ -45,7 +45,10 @@ func TestConnectedClaudeParentAndSessionList(t *testing.T) {
 		t.Fatal(err)
 	}
 	parent := pilotDescriptor(root, pilotParentID, pilotParentID)
-	list := fmt.Sprintf(`[{"kind":"interactive","sessionId":%q,"pid":22,"startedAt":1800000000000,"cwd":%q,"status":"waiting","waitingFor":"dialog open"}]`, pilotParentID, pilotCWD)
+	list := fmt.Sprintf(`[
+		{"kind":"interactive","sessionId":%q,"pid":22,"startedAt":1800000000000,"cwd":%q,"status":"waiting","waitingFor":"dialog open"},
+		{"kind":"interactive","sessionId":%q,"pid":23,"startedAt":1800000001000,"cwd":%q,"status":"idle"}
+	]`, pilotParentID, pilotCWD, pilotParentID, pilotCWD)
 	combined := fmt.Sprintf(`{"parent":%s,"sessions":%s}`, parent, list)
 	reader, err := overview.NewReader(filepath.Join(root, "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		t.Error("supplied observations issued a CLI read")
@@ -78,12 +81,27 @@ func TestConnectedClaudeParentAndSessionList(t *testing.T) {
 	const snapshot, open = "Claude session snapshot", "Open saved activity"
 	title, hasList := view.AccessByRole(ui.RoleHeading, snapshot)
 	button, hasParentAction := view.AccessByRole(ui.RoleButton, open)
-	if !hasList || !hasParentAction || button.Bounds.Y >= title.Bounds.Y || !button.Focused || !view.HasText("Dialog open") || len(publication) != 0 {
+	if !hasList || !hasParentAction || button.Bounds.Y >= title.Bounds.Y || !button.Focused ||
+		!view.HasText("Dialog open") || !view.HasText("Idle (process report)") || !view.HasText("Imported from standard input") || len(publication) != 0 {
 		t.Fatal("expected independent, inactive list and parent action", view.Texts())
 	}
-	pilotClick(t, view, "Working directory · CWD_CANARY")
+	locations := [...]string{"Working directory · 1 · CWD_CANARY", "Working directory · 2 · CWD_CANARY"}
+	for clicked, label := range locations {
+		pilotClick(t, view, label)
+		for index, location := range locations {
+			if node, ok := view.AccessByRole(ui.RoleDisclosure, location); !ok || node.Expanded != (index <= clicked) {
+				t.Fatalf("location disclosure %q changed the wrong row: %+v", location, node)
+			}
+		}
+	}
+	if !view.HasText(pilotCWD) || strings.Contains(strings.Join(view.Texts(), "\n"), pilotParentID) {
+		t.Fatal("location details must expose the working directory without the session ID")
+	}
 	actions := 0
 	for _, node := range view.AccessAll() {
+		if strings.Contains(fmt.Sprint(node), pilotParentID) {
+			t.Fatal("the combined view exposed a session ID through accessibility")
+		}
 		if node.Name == open && node.Role == ui.RoleButton {
 			actions++
 		}

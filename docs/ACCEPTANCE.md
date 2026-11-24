@@ -2935,6 +2935,18 @@ offered, so the probe did not open a child transcript. The inactive,
 unfocused window closed normally. The result does not establish whether this
 session ever delegated work outside the inspected range.
 
+On 2026-11-24, a private Herdr 0.9.5 server ran Claude Code 2.1.327 in a
+disposable pane against synthetic loopback replies. The bundled Claude hook
+reported the session UUID to Herdr. `herdr pane get` and
+`herdr pane process-info` agreed on the session UUID and working directory
+through the hook report and foreground Claude launch. For this noninteractive
+run, `herdr agent list` returned no rows and the pane state was unknown.
+The headless MyGo test supplied an idle state and the known fixture project
+location. The production parent pilot exposed the verified child action and
+showed the recorded Read response. Back removed the child view. The visible
+text excluded the session UUID, transcript filename and fixture content.
+Live direct-child activity and automatic discovery remain unverified.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On 2026-11-24, Claude Code 2.1.327 ran in a disposable configuration against

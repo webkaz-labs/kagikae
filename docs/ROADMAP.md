@@ -594,11 +594,13 @@ Claude Code also writes separate child metadata in an
 [`agent-<id>.meta.json` file](https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/_internal/sessions.py#L1478-L1489).
 The [isolated trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
 matched a nested child's metadata to its spawning tool call and agent even
-when the saved result omitted the child's structured ID. Evaluate a bounded
-read of that exact metadata file against the matched spawner. The Python SDK's
-reader enumerates child files and reads the chosen transcript before paging.
-Keep the existing live scope until a metadata binding and its read scope are
-verified separately.
+when the saved result omitted the child's structured ID. A matching sidecar
+and recent parent records corroborate a candidate. The oversized-parent fixture
+showed that they cannot distinguish a conflicting claim outside the read window.
+The Python SDK enumerates child files and reads the chosen transcript before
+paging. Keep the complete bounded proof for existing live sources. A different
+source would need verifiable coverage of all competing claims for the exact
+parent generation.
 
 ### Return-to-session checks
 

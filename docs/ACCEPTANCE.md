@@ -2948,6 +2948,16 @@ file recorded the synthetic Read response. Both processes exited normally.
 This checks the installed producer and the matching fields with fixture data.
 It leaves live sidecar discovery and binding open.
 
+An overlay using the generated direct-child files tested the bounded parent
+suffix plus exact sidecar as a candidate. The matching files corroborated the
+visible launch. An incorrect tool-use ID, nested parent ID and oversized
+sidecar were rejected. A second parent had the same suffix and sidecar with
+a competing claim in the unread prefix. The candidate could not distinguish
+the two, while the complete projection rejected the conflict when it was in
+range. For the oversized input, the production entry displayed parent activity,
+reported the proof-size limit and withheld the child link. This rejects the
+bounded suffix and sidecar as a replacement for the complete uniqueness check.
+
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without
 Herdr, with a disposable HOME, a separate configuration root, hooks disabled,
 and synthetic model replies from a loopback fixture. In that root,

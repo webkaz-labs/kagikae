@@ -483,7 +483,7 @@ forecast status.
 If the filtered outlook has no events, report unverified reset continuity
 first, then an elapsed estimate from a fresh response, then warmup. Otherwise
 show a common reason when the current windows all report flat usage, unstable
-pace or a reset before the limit.
+pace, a reset before the limit or an unknown reset time.
 The period cards use one column at larger text sizes.
 Account details show the CLI's unavailable reason beside its period. The
 detail identifies a missing 5h or 7d window when a fresh Codex reading includes

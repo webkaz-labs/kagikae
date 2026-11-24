@@ -235,6 +235,13 @@ normal quit while inactive with its panel closed. AppKit and process checks
 found the replacement inactive with no visible panel and one owned local-only
 watch. The startup log was empty.
 
+On `65f1ed21`, a signed Japanese AppKit fixture supplied a fictional current
+weekly Codex response without a reset time. Outlook exposed the missing-reset
+message as an accessibility status. The window stayed inactive and unfocused
+and closed normally. The signed resident replacement used the same app ID and
+Japanese local-only arguments. AppKit and process checks found it inactive,
+with its panel closed and one owned local-only watch.
+
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
 A Japanese AppKit normal window from `670566b` exercised the native switch

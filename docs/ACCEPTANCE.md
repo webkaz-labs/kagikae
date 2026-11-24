@@ -874,6 +874,19 @@ The refresh reported `state: "unavailable"` together with
 `delivery: "local_file"`. This state describes the local projection. The
 scheduled snapshot in the same process had reported `state: "sampled"`.
 
+The CLI change in `08a684d6` was exercised with the same selected
+shared account and the new refresh marker enabled. The initial scheduled
+snapshot replayed a local weekly reading without the marker. The stdin
+snapshot retained the reading, inventory and selection, and returned
+`refresh_projection: true`. Cache and history contents, inode and
+modification time were unchanged across the refresh.
+The native view test passed that projection and a scheduled failure with the
+same reading through the decoder. It verified their different labels and
+checked forecast warmup after a separate sampled response. The signed
+resident was upgraded to this revision with a CLI built from the same
+commit. It stayed inactive with the panel closed and one owned local-only
+watch.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

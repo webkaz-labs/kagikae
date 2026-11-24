@@ -993,6 +993,13 @@ account after a real-account switch. This records operator-reported readback
 for a new client. The switch mode, restart choice and keyboard path were
 unspecified.
 
+In the running Japanese menu-bar panel, Computer Use sent Tab and Return to
+open a different Codex account's shared switch review. Space enabled the restart
+choice and disabled Apply until a new preview. Tab and Return requested that
+preview, which listed the ChatGPT desktop app for restart and found no CLI-managed
+daemon. Shift+Tab and Tab moved focus between the restart choice and plan
+details. This run used macOS keyboard events and stopped at the preview.
+
 ### Project Pin Apply with synthetic bindings (2026-11-21)
 
 The `e5770f0` Project view was exercised in English and Japanese AppKit

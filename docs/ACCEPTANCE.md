@@ -290,6 +290,12 @@ and Japanese local-only arguments. AppKit reported the panel closed and the app
 inactive. Process inspection found one owned watch and an empty startup log.
 Spoken VoiceOver output remains a separate check.
 
+The signed `bbae5e26` bundle replaced `57450bf4` under the same app ID
+and Japanese local-only launch. Both helper files passed signature and linked
+digest checks. AppKit confirmed the resident inactive with the panel closed
+before and after replacement. The old app and its owned watch exited. The new
+resident had one local-only watch and an empty startup log.
+
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
 A Japanese AppKit normal window from `670566b` exercised the native switch
@@ -864,6 +870,9 @@ account. Its weekly window came from the local file, and the snapshot
 contained neither a live-file success marker nor a forecast. Cache and
 history file contents, inode and modification time were unchanged across
 that refresh. The watch exited successfully when stdin closed.
+The refresh reported `state: "unavailable"` together with
+`delivery: "local_file"`. This state describes the local projection. The
+scheduled snapshot in the same process had reported `state: "sampled"`.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)
 

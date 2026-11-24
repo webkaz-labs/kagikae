@@ -306,7 +306,7 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 		}
 		old := a.readingStale(row, now)
 		for _, window := range currentWindows(row, now) {
-			if expectedAt := a.forecastExpectedAt(row, window, now); !expectedAt.IsZero() && !expectedAt.After(now) {
+			if a.forecastElapsed(row, window, now) {
 				elapsed = true
 			}
 			state := a.compactForecastState(row, window, now, old)

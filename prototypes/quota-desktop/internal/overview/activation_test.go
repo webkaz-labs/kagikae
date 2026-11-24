@@ -646,7 +646,7 @@ func TestWatchOverviewRefreshKeepsForecastUntilOriginalDeadline(t *testing.T) {
 	if view.HasText(estimate) || !a.loading {
 		t.Fatal("the pending read extended the forecast deadline")
 	}
-	if got := a.forecastUnavailableReason(row, row.Usage.Windows[0]); got != a.text("forecast_stale") {
+	if got := a.forecastUnavailableReason(row, row.Usage.Windows[0], a.Now()); got != a.text("forecastEstimateElapsed") {
 		t.Fatalf("pending watch refresh mislabeled the expired estimate: %s", got)
 	}
 	a.failWatchRefresh()

@@ -90,7 +90,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 					if w.Used >= 100 && reachedObservation {
 						reason = a.text("forecast_reached")
 					} else {
-						reason = a.forecastUnavailableReason(row, w)
+						reason = a.forecastUnavailableReason(row, w, now)
 					}
 				}
 				label := ui.Text(c, reason).FontSize(t.Rem(.8)).TextColor(t.Text)

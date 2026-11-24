@@ -301,6 +301,11 @@ func (a *App) forecastExpectedAt(row Account, w Window, now time.Time) time.Time
 	return expectedAt
 }
 
+func (a *App) forecastElapsed(row Account, w Window, now time.Time) bool {
+	expectedAt := a.forecastExpectedAt(row, w, now)
+	return !expectedAt.IsZero() && !expectedAt.After(now)
+}
+
 func windowForecast(row Account, w Window) Forecast {
 	key := windowKey(w.ID, w.Minutes)
 	for _, f := range row.Forecasts {
@@ -366,7 +371,7 @@ func (a *App) activeLabel(row Account) string {
 	return a.text("activeCompact")
 }
 
-func (a *App) forecastUnavailableReason(row Account, w Window) string {
+func (a *App) forecastUnavailableReason(row Account, w Window, now time.Time) string {
 	if row.RequestAuthentication == quotaRequestAuthRejected {
 		return a.text("quotaRowAuthRejected")
 	}
@@ -391,6 +396,9 @@ func (a *App) forecastUnavailableReason(row Account, w Window) string {
 		}
 		state := f.State
 		if state == "numeric" {
+			if a.forecastElapsed(row, w, now) {
+				return a.text("forecastEstimateElapsed")
+			}
 			state = "stale"
 			switch {
 			case !a.live || a.collectionState != "collecting":

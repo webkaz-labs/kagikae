@@ -584,7 +584,7 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 		{"stale", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"future", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"missing-timing", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
-		{"elapsed", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
+		{"elapsed", "Estimated time passed. Waiting for a new reading.", "予測時刻を経過。次の取得待ち"},
 		{"reset-first", "At this pace, reset comes first", "このペースでは先にリセットされる見込みです"},
 		{"reset-first-old-period", "Reset continuity unknown", "リセットの連続性を確認できません"},
 		{"reached", "Reached at observation", "観測時に上限到達"},
@@ -644,7 +644,7 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 				if got := a.numericForecast(row, w, now); got != "" {
 					t.Fatalf("invented numeric forecast: %q", got)
 				}
-				if got := a.forecastUnavailableReason(row, w); got != want {
+				if got := a.forecastUnavailableReason(row, w, now); got != want {
 					t.Fatalf("Japanese=%t: explanation=%q, want %q", ja, got, want)
 				}
 			}
@@ -740,6 +740,27 @@ func TestOverviewRedrawsWhenForecastExpires(t *testing.T) {
 			}
 			if !a.Accounts[0].Usage.Observation.At.Equal(responseAt) {
 				t.Fatal("a redraw must preserve the original response time")
+			}
+			if !tc.outlook {
+				a.openDetail(row.key())
+				tt.Frame()
+				if !tt.HasText(a.text("forecastEstimateElapsed")) {
+					t.Fatal("account details did not explain the elapsed estimate")
+				}
+				fresh, err := decodeQuota(quotaFixture(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				fresh.ObservedAt = a.Now()
+				fresh.Accounts[0].Usage.ObservedAt = fresh.ObservedAt
+				fresh.Accounts[0].Usage.Observation.At = fresh.ObservedAt
+				a.applyQuota(fresh)
+				tt.Frame()
+				updated := a.Accounts[0]
+				estimate := a.numericForecast(updated, updated.Usage.Windows[0], a.Now())
+				if estimate == "" || !tt.HasText(estimate) || tt.HasText(a.text("forecastEstimateElapsed")) {
+					t.Fatal("new response did not replace the waiting message with its estimate")
+				}
 			}
 		})
 	}
@@ -1214,7 +1235,7 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 			if tc.state == "unavailable" && !strings.HasPrefix(a.quotaRowUpdate(row, snapshot.ObservedAt), "Automatic update unavailable") {
 				t.Fatal("unavailable automatic update obscured the local reading")
 			}
-			if got := a.forecastUnavailableReason(row, row.Usage.Windows[0]); got != a.text(tc.reason) {
+			if got := a.forecastUnavailableReason(row, row.Usage.Windows[0], snapshot.ObservedAt); got != a.text(tc.reason) {
 				t.Fatalf("%s with empty forecasts: %q", tc.state, got)
 			}
 			if tc.state == "cooldown" || tc.state == "clock_reversed" {

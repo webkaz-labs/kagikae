@@ -178,6 +178,18 @@ func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 	a.requestTopic()
 	expectInput("internal/overview/session_detail.go")
 	openPendingRecord()
+	replies <- topic.Result{Availability: topic.AvailabilityUnavailable, Reason: topic.ReasonUnsupportedLocale}
+	apply()
+	tt.Frame()
+	const languageUnavailable = "Language unsupported by the on-device model"
+	if _, found := tt.AccessByRole(ui.RoleStatus, languageUnavailable); !found ||
+		!tt.Focused("About these records") || tt.HasText("Generate AI task label") || tt.HasText("Generating an AI task label") {
+		t.Fatal("the record detail lost the model's availability reason or interrupted reading")
+	}
+	backToLatestRecord()
+	a.requestTopic()
+	expectInput("internal/overview/session_detail.go")
+	openPendingRecord()
 	replies <- topic.Result{Availability: topic.AvailabilityAvailable, Topic: "All work completed"}
 	apply()
 	tt.Frame()

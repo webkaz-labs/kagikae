@@ -90,7 +90,7 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 		ui.Text(c, a.topicStatus()).FillWidth().MinWidth(0).FontSize(t.Rem(.86)).Bold().Role(ui.RoleStatus).
 			Description(model).Tooltip(model)
 	}
-	if a.topicRequest != nil && (a.selected == nil || a.topicLoading) {
+	if a.topicRequest != nil && (a.selected == nil || a.topicLoading || (a.topicResult != nil && !topicAvailable)) {
 		a.currentTopicView(c, unavailableReason)
 	}
 	if a.current.contextOpen {

@@ -2945,7 +2945,18 @@ The headless MyGo test supplied an idle state and the known fixture project
 location. The production parent pilot exposed the verified child action and
 showed the recorded Read response. Back removed the child view. The visible
 text excluded the session UUID, transcript filename and fixture content.
-Live direct-child activity and automatic discovery remain unverified.
+
+A follow-up used the same isolated versions and synthetic replies in an
+interactive pane. `herdr agent list` and `herdr pane get` reported the same
+Claude session UUID and working directory. The foreground Claude PID matched
+the `claude agents --json` row in the disposable configuration root. The
+reduced status line matched that UUID, working directory, and the generated
+parent transcript path. While the startup permission dialog was open, Herdr
+reported `idle` and Claude reported `waiting`. After the synthetic turn, the
+headless MyGo test used the observed Herdr state and the matched location to
+open the child, display the recorded Read response and return to the parent.
+The launcher supplied these fields to the pilot. Live-account direct-child
+activity and in-app discovery remain unverified.
 
 ### Claude standalone session and subagent trial (2026-11-18)
 

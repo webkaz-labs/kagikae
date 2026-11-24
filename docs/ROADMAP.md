@@ -583,6 +583,13 @@ operations to the original child transcript. A different lineage needs its own
 evidence. The [official `PostToolUse` hook for `Agent`](https://code.claude.com/docs/en/hooks#agent)
 remains a candidate for cases without a saved link.
 
+The TypeScript SDK's [saved-message reader](https://code.claude.com/docs/en/agent-sdk/typescript#getsessionmessages)
+exposes the parent tool call and, for nested children, the parent agent. It
+returns raw message payloads. Its documented limit bounds the returned message
+count. Before considering it for an existing Herdr session, verify with
+disposable transcripts which files it opens and whether reading can stop at
+the approved byte cap. Keep the bounded direct file path until that is verified.
+
 ### Return-to-session checks
 
 Follow [Return to a running session](../prototypes/quota-desktop/DESIGN.md#return-to-a-running-session).

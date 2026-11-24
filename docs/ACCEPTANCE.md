@@ -259,6 +259,12 @@ eligible work-name descriptors and made no model request. The resident
 replacement kept the same app ID and Japanese local-only arguments. It started
 inactive with its panel closed and one owned watch.
 
+On `4c7bc40c`, the indexed bundle build emitted the signed bundle normally.
+Separate runs omitted one linker digest at a time while still packaging both
+helpers. Each exited with the missing helper's name and left the requested
+output directory absent. The check covers omitted digest bytes. The app still
+verifies each helper when it uses it.
+
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
 A Japanese AppKit normal window from `670566b` exercised the native switch

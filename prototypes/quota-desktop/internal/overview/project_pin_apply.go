@@ -35,10 +35,10 @@ func (a *App) recordPinReadback(result *managementResult) {
 	if result.PinsState != "available" && (result.PinsState != "partial" || current == nil) {
 		return
 	}
+	if current == nil && slices.ContainsFunc(result.Pins, func(row binding) bool { return row.Directory == directory }) {
+		return
+	}
 	if operation.outcome.State == pinApplied || operation.outcome.State == pinIndeterminate {
-		if current == nil && slices.ContainsFunc(result.Pins, func(row binding) bool { return row.Directory == directory }) {
-			return
-		}
 		target := operation.target
 		matches := current != nil && current.Mode == target.mode && current.Accounts[target.tool] == target.account
 		switch {

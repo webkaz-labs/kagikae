@@ -2263,6 +2263,16 @@ refreshes. Escape restored the last-record action's focus. Closing cleared the
 projection, and both windows stayed inactive and unfocused. The probe output
 kept only counts and booleans.
 
+On 2026-11-25, the signed-in Codex 0.171.0 client used direct tool mode in a
+disposable project and saved one `apply_patch` request targeting
+`notes.txt`. The edit did not write a file. After removing the temporary
+login reference, the signed Japanese standalone window read the exact
+caller via a copy of its index with a live WAL. It matched the working
+directory and offered work-name generation. An explicit in-window action
+returned and displayed a label from the bundled Apple helper. The window
+closed inactive and unfocused. This covers the provider-produced request
+shape and on-device generation from a disposable real session.
+
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional
 activity window. Expanding a session, inspecting a failed command and pressing
 Escape returned focus to that command. Manual Apple topic generation returned

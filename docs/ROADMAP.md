@@ -500,8 +500,9 @@ lifetime. Tray and physical input acceptance remain separate.
 The [local model trial](ACCEPTANCE.md#local-activity-model-and-material-trials)
 supports testing a narrower topic-only model role with deterministic status.
 The [current-caller work-name check](ACCEPTANCE.md#native-activity-preview-and-current-session-preflight)
-records an instrumented signed standalone run with a fictional source. Verify generation
-on a real current caller with supported requests and on the resident route.
+records signed standalone generation with a provider-produced direct
+`apply_patch` request from a disposable signed-in Codex session. Verify
+generation in the resident view when its caller has a supported request.
 Evaluate meaningful work units and project/theme presentation before
 extending to other sources. Keep source and model-input selection within their
 recorded decisions. Compare native material independently:

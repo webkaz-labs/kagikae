@@ -855,6 +855,16 @@ forecast. The scheduled forecast moved from `insufficient_history` to `flat`,
 then `unstable` when the reported usage changed. It supplied no numeric estimate.
 The watch exited normally. No response reported rejected authentication.
 
+On 2026-11-24, the same local install ran a shared-file watch with
+`--include-local-usage --full-inventory --json --refresh-stdin`. The first
+scheduled complete snapshot reported a verified remote response for the
+weekly window with `insufficient_history`. A newline on the same process
+returned a complete snapshot in 91 ms with the same inventory and selected
+account. Its weekly window came from the local file, and the snapshot
+contained neither a live-file success marker nor a forecast. Cache and
+history file contents, inode and modification time were unchanged across
+that refresh. The watch exited successfully when stdin closed.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

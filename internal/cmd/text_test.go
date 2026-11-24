@@ -220,24 +220,33 @@ func TestSubscriptionUsageFullShowsLocalDatesAtListingWidths(t *testing.T) {
 		t.Run(language, func(t *testing.T) {
 			dates := []string{"2026-09-29 Tue 21:13 +09:00", "2026-10-02 Fri 23:00 +09:00"}
 			age, unknown := "22h13m ago", "no reading"
+			reset := "reset"
 			if language == "ja" {
 				l10ntest.UseJapanese(t)
 				dates = []string{"2026-09-29 火 21:13 +09:00", "2026-10-02 金 23:00 +09:00"}
 				age, unknown = "22h13m 前", "記録なし"
+				reset = "リセット"
 			}
 			for _, longNames := range []bool{false, true} {
 				items := subscriptionUsageFixture()
 				if longNames {
 					items[0].Account, items[1].Account, items[2].Account = "main-subscription-personal", "side-subscription-personal", "alt-subscription-personal"
 				}
-				for _, columns := range []int{0, 80, 96, 120} {
+				for _, columns := range []int{0, 52, 80, 96, 120} {
 					withTerminalColumns(t, columns)
 					_, out := captureStdout(t, func() int { printSubscriptionUsage(items, limitCellNow, false, true); return 0 })
-					for _, label := range []string{
-						"16% (2h13m, " + dates[0] + ")", "95% (3d4h, " + dates[1] + ")",
-						"90m 100% (-)", unknown, age,
-					} {
-						if !strings.Contains(out, label) {
+					want := []string{"90m 100% (-)", unknown, age}
+					if columns == 52 || columns == 80 {
+						if !strings.Contains(out, "5h 16% (2h13m) · 7d 95% (3d4h)") {
+							t.Errorf("width %d: primary windows must share one line:\n%s", columns, out)
+						}
+						want = append(want, "5h "+reset+" "+dates[0], "7d "+reset+" "+dates[1])
+					} else {
+						want = append(want, "16% (2h13m, "+dates[0]+")", "95% (3d4h, "+dates[1]+")")
+					}
+					normalized := strings.Join(strings.Fields(out), " ")
+					for _, label := range want {
+						if !strings.Contains(normalized, label) {
 							t.Errorf("width %d: missing %q:\n%s", columns, label, out)
 						}
 					}
@@ -304,7 +313,7 @@ func TestSubscriptionUsageWrapsAdditionalDatedWindows(t *testing.T) {
 			}
 		}
 		plain := strings.Join(strings.Fields(stripANSI(out)), " ")
-		for _, want := range []string{"5h 16% (2h13m, 2026-09-29 Tue 21:13 +09:00)", "90m 55% (45m, 2026-09-29 Tue 19:45 +09:00)", "125m 60% (1h10m, 2026-09-29 Tue 20:10 +09:00)"} {
+		for _, want := range []string{"90m 55% (45m, 2026-09-29 Tue 19:45 +09:00)", "125m 60% (1h10m, 2026-09-29 Tue 20:10 +09:00)"} {
 			if !strings.Contains(plain, want) {
 				t.Errorf("width %d: missing %q:\n%s", columns, want, out)
 			}

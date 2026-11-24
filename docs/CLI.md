@@ -2788,9 +2788,11 @@ Each window's percent has its own color: green below 80%, a warning color from
 same `NO_COLOR` rule as the rest of the table. A narrow terminal shows one
 block per account. It keeps `5h` and `7d` together beside the account or on the
 next line if the pair fits with a two-column indent. Additional windows and
-reading age go below the primary pair. If the pair needs more space, each window
-gets its own entry with continuation lines as needed. Non-TTY output keeps the
-table (§ Output Rules).
+reading age go below the primary pair. With `--full`, if the primary pair fits
+only without the dates, keep the percentages and countdowns together and show
+each window's labeled reset date below. If the compact pair still needs more
+space, each window gets its own entry with continuation lines as needed.
+Non-TTY output keeps the table (§ Output Rules).
 
 With `--full`, a window cell includes its local reset date, localized abbreviated
 weekday, time and UTC offset, for example `16% (2h13m, 2026-09-29 Tue 21:13 +09:00)`.

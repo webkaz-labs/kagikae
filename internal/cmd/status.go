@@ -537,8 +537,12 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 	)
 	baseColumns := len(header)
 	rows := make([][]string, 0, len(items))
+	var primary [][2]usagelimit.Part
+	if full {
+		primary = make([][2]usagelimit.Part, len(items))
+	}
 	otherColumns, hasAge := 0, false
-	for _, item := range items {
+	for i, item := range items {
 		name := item.Account
 		if item.Active {
 			name += " " + activeMark(true, color)
@@ -564,8 +568,14 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			switch {
 			case part.Label == "5h" && row[fiveHourColumn] == "-":
 				row[fiveHourColumn] = cell
+				if full {
+					primary[i][0] = part
+				}
 			case part.Label == "7d" && row[weeklyColumn] == "-":
 				row[weeklyColumn] = cell
+				if full {
+					primary[i][1] = part
+				}
 			default:
 				row = append(row, part.Label+" "+cell)
 			}
@@ -596,10 +606,20 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		for _, label := range header[baseColumns:] {
 			labelWidth = max(labelWidth, displayWidth(label))
 		}
-		for _, row := range rows {
-			pair := dim(header[fiveHourColumn], color) + " " + dimUnknown(row[fiveHourColumn], color) +
-				usagelimit.Separator + dim(header[weeklyColumn], color) + " " + dimUnknown(row[weeklyColumn], color)
+		for index, row := range rows {
+			pair := subscriptionWindowPair(row[fiveHourColumn], row[weeklyColumn], color)
 			pairWidth := displayWidth(pair)
+			dateDetails := full && pairWidth+2 > limit
+			if dateDetails {
+				compact := [2]string{"-", "-"}
+				for i, part := range primary[index] {
+					if part.Label != "" {
+						compact[i] = subscriptionWindowCell(part, color, false)
+					}
+				}
+				pair = subscriptionWindowPair(compact[0], compact[1], color)
+				pairWidth = displayWidth(pair)
+			}
 			if pairWidth+2 > limit {
 				printStacked(header, [][]string{row}, color, limit)
 				continue
@@ -611,13 +631,28 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 				fmt.Println(title)
 				fmt.Println("  " + pair)
 			}
+			detailLabelWidth := labelWidth
+			if dateDetails {
+				labels := [2]string{l10n.Sprintf("%s reset", "5h"), l10n.Sprintf("%s reset", "7d")}
+				detailLabelWidth = max(labelWidth, displayWidth(labels[0]), displayWidth(labels[1]))
+				for i, part := range primary[index] {
+					if part.Label != "" {
+						printStackedCell(labels[i], dim(subscriptionResetAt(part.ResetsAt), color), color, detailLabelWidth, limit)
+					}
+				}
+			}
 			for i := baseColumns; i < len(row); i++ {
 				if row[i] != "" {
-					printStackedCell(header[i], row[i], color, labelWidth, limit)
+					printStackedCell(header[i], row[i], color, detailLabelWidth, limit)
 				}
 			}
 		}
 	})
+}
+
+func subscriptionWindowPair(short, weekly string, color bool) string {
+	return dim("5h", color) + " " + dimUnknown(short, color) +
+		usagelimit.Separator + dim("7d", color) + " " + dimUnknown(weekly, color)
 }
 
 func subscriptionWindowCell(part usagelimit.Part, color, full bool) string {

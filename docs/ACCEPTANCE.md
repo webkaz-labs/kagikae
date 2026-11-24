@@ -1473,6 +1473,20 @@ from its fake CLI. The app loaded a cached listing and showed that collection wa
 unavailable. A MyGo tester activated manual refresh. The next listing replaced
 the cached value, collection remained unavailable, and the fixture quit.
 
+### Narrow subscription listings on the local CLI (2026-11-24)
+
+`mise run install` installed the local CLI from `5a50a3e0`. Its completion
+refresh step exited successfully. The active local-build receipt matched the
+destination and the installed executable digest. Go build metadata reported
+that revision with `vcs.modified=true`. The tracked worktree was clean.
+
+The installed executable ran bare `kae --full` and `kae ls --full` on
+Japanese pseudo-terminals at 52, 80 and 120 columns using a disposable account
+and statusline data. Both commands showed adjacent percentages and countdowns
+with separate labeled dates at 52 and 80 columns, and the table at 120.
+Parsed `--full --json` output matched the previous build in the same fixture.
+The repeat blocked network and real keychain access.
+
 ### Native local quota outlook with existing readings (2026-11-23)
 
 The installed CLI's local-only watch returned an unassigned shared Claude

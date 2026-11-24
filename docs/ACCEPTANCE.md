@@ -3303,6 +3303,16 @@ descriptor for its UUID under the default root that held its registry entry.
 The foreground identity matched before and after the sample. This probe
 queries open-file metadata only. It leaves the live transcript path unknown.
 
+On 2026-11-24, a signed instrumented Japanese window from `9cc09d1f`
+displayed the combined Sessions input using an actual Herdr Claude observation
+and its matching registry entry. The foreground process, full session ID,
+working directory and startup time matched across the restricted registry read.
+The native window exposed both source groups and the missing-binding status.
+The accessibility tree omitted the raw ID and the saved-activity action.
+The open-file metadata check yielded no matching transcript handle. No
+transcript was opened. The foreground Claude process stayed the same and
+the inactive window closed normally.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

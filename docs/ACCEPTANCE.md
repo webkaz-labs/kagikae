@@ -1920,6 +1920,12 @@ after in-process presses failed to dispatch in the inactive fixture. This
 checks the overview-to-model path with fictional input. Physical interaction,
 menu-bar mode and real current-caller generation remain open.
 
+On 2026-11-24, the signed helper bundled with `96aaaf39` ran on this Mac
+with fictional read and edit descriptors for `internal/overview/session_detail.go`.
+The default Japanese request returned `セッション詳細の確認`, with evidence IDs
+from the supplied descriptors, and the helper exited zero without stderr.
+This invocation exercised the bundled on-device model outside the app view.
+
 On 2026-11-23, an inactive signed AppKit probe on `5d5cf7b1` used the
 validated launch identity of the current Codex session. The indexed reader
 published a partial saved-record view. Its selected range contained tool

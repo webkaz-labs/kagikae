@@ -281,6 +281,15 @@ log. The previous app and watch had exited. The resident started without
 supplied Claude data. The Herdr metadata preflight found no Claude observation
 with a full session ID for the selected-parent trial, and opened no transcript.
 
+On `57450bf4`, an external macOS accessibility client read the Japanese
+switch-result button in a signed fixture. Its help contained one complete
+summary of the account, scope, restart policy and recorded outcome. The
+fixture used synthetic data, stayed inactive and unfocused, and closed
+normally. The resident then moved to the signed candidate under the same app ID
+and Japanese local-only arguments. AppKit reported the panel closed and the app
+inactive. Process inspection found one owned watch and an empty startup log.
+Spoken VoiceOver output remains a separate check.
+
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
 A Japanese AppKit normal window from `670566b` exercised the native switch

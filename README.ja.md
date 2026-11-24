@@ -300,6 +300,8 @@ Herdr の状態は Codex server の活動や認証とは区別し、既定の取
 
 `kae quota codex` は、ログイン中の Codex の利用枠を1回取得します。必要に応じて
 Codex が自身の認証を更新します。この結果は予測用の履歴には入りません。
+`kae quota claude` では、Claude Code の標準ログインの利用枠を1回取得できます。
+認証は Claude Code が扱い、取得した利用枠は登録済みアカウントや予測履歴に紐づけません。
 
 ```bash
 kae quota watch

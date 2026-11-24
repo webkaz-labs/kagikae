@@ -279,6 +279,17 @@ by an external login process is outside the kagikae lock. The command records
 no credentials, provider identifiers, or response bodies, and adds no forecast
 sample.
 
+`kae quota claude` is an explicit one-shot request through installed Claude
+Code. The child starts in an empty temporary working directory with its native
+login environment and omits token and provider override environment variables.
+After the official login-status check, it runs the fixed `/usage` command with tools,
+user/project settings sources, and session persistence disabled. Claude Code
+manages its own login and may renew it during this operation. Kagikae reads only
+the bounded command stream, extracts the supported quota windows and leaves
+them detached from the registered account list. It saves no provider output,
+cache entry or forecast sample and makes no direct authenticated Claude request
+on this path.
+
 `kae statusline claude` is an explicit local bridge for Claude Code's documented
 statusline stdin. It accepts at most 1 MiB, extracts only the 5-hour and 7-day
 `rate_limits` windows, and atomically writes the existing `usage-exact.json`

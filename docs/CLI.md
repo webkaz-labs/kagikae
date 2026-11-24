@@ -84,6 +84,7 @@ kae backup list [--json]             # list switch backups
 kae quota watch [--json]             # collect subscription usage and conditional forecasts
 kae quota watch --local-only [--json] # watch local and cached subscription readings
 kae quota codex [--json]             # read the signed-in Codex quota once
+kae quota claude [--json]            # read the default Claude Code login's quota once
 kae statusline claude               # accept Claude's statusline JSON on stdin, save local quota windows
 kae quota history [--json]           # read seven days of usage samples
 kae quota clear [--dry-run] [--yes] [--json] # preview deletion, or delete with --yes after stopping
@@ -1922,6 +1923,13 @@ the request. The command displays the windows once, writes no quota cache or
 history, and starts no model turn. JSON includes `schema_version`, the tool and
 registered account label, `received_at` on the client clock and normalized
 `windows`. An unverified or changed account produces an error.
+
+`kae quota claude [--json]` runs installed Claude Code's `/usage` once for its
+default native subscription login. Claude Code can renew its own login during
+this action. The result is separate from kagikae's registered accounts and
+forecast history. JSON contains `schema_version`, `tool`, the client
+`received_at` and normalized `windows`. A report without supported subscription
+windows is unavailable. [Claude Code's report schema](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
 
 `kae quota watch [--json]` is an explicit, foreground collector for captured
 accounts. It takes an initial tick and schedules the next one ten minutes

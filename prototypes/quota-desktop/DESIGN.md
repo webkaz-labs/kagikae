@@ -431,6 +431,14 @@ Cancel and discard the detail read on close, hide, navigation or account
 selection change. Keep the result out of the overview reading and forecast
 history. Local-only launches omit the action.
 
+Expose one explicit `kae quota claude --json` action near the shared Claude
+reading in the connected overview. Label the result as the default Claude Code
+login. Keep its receipt and windows separate from registered account meters,
+status-line observations and forecasts. The action is available without a
+saved Claude reading. Disclose possible Claude Code login renewal in its
+help. Cancel and discard the result on hide, close, or leaving the supported
+overview filters. Keep it unavailable in local-only launches.
+
 Show supported per-account provider outcomes alongside retained readings in the
 default mode. A credential change explains why the account's forecast is
 starting over. Distinguish a replay from a new response and keep request

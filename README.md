@@ -593,6 +593,9 @@ The default source never falls back to Herdr. See [the caller-pane contract](doc
 
 Use `kae quota codex` to check the signed-in Codex account once. Codex may renew
 its own login, and the result stays out of forecast history.
+Use `kae quota claude` to check the default Claude Code login once. Claude Code
+manages its login, and its readings stay separate from registered accounts and
+forecast history.
 
 ```bash
 kae quota watch

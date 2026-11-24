@@ -268,9 +268,15 @@ The [separate shared-record view](CLI.md#claude-statusline-input) leaves this
 record visible without projecting it onto an account. A
 [read-only live probe](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 matched the selected shared login using the Anthropic profile endpoint, then
-received both quota windows with the same bearer. Integrate that binding into
-scheduled collection and validate same-window observations and rotation before
-using it for forecasts. The status-line record still lacks that binding.
+received both quota windows with the same bearer. Keep that as feasibility
+evidence. Use output from the official Claude Code client for the replacement
+collector, in view of [Anthropic's authentication rules for third-party tools](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).
+The official status-line `prompt_id` correlates a user prompt with multiple
+request events. The quota windows carry no response identifier, and callbacks
+also run for timer and UI changes. Leave these records out of forecast history
+until a supported source can tie a quota observation to a specific response
+and account. [Status-line updates](https://code.claude.com/docs/en/statusline#when-the-status-line-updates)
+· [Event correlation attributes](https://code.claude.com/docs/en/monitoring-usage#event-correlation-attributes)
 
 Claude's organization analytics report historical usage and cost. An account
 can refill its five-hour or weekly allowance through a courtesy reset while

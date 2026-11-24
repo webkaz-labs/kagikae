@@ -732,6 +732,18 @@ forecast acceptance remain open. The overlay performed no login, refresh,
 credential write, or watch-history write. Its receipt retained only match
 booleans, status codes and the window count.
 
+On 2026-11-25, the installed Claude Code 2.1.327 also returned a structured
+`/usage` report with a percentage and reset for both subscription windows in
+the existing signed-in environment. The first confined run omitted the macOS
+login environment and produced no report. Restoring that environment without
+passing authentication variables let `claude auth status --json` recognize the
+native login with networking denied. One `/usage` invocation in an empty
+temporary directory returned the report, with no ordinary assistant event and
+with session persistence disabled. The receipt records only result status,
+window kinds and field presence. This confirms that Claude Code can supply both
+windows for a one-shot display. Scheduled forecasts still need account binding
+and observation freshness.
+
 A disposable Native replay on `190a35b` connected the ordinary local-only
 collector to that CLI. It opened a Japanese overview with the first Claude
 record and refreshed via the running watch after installing a second record

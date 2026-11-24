@@ -189,6 +189,14 @@ Codex の詳細にある「ログイン中の Codex の利用枠を取得」で�
 Codex が認証を更新する
 場合があります。端末内の記録のみで起動した場合は、この操作を表示しません。
 
+In All or Claude, the Claude Code quota action checks the default login once.
+It shows the receipt separately from registered accounts and estimates. Claude
+Code manages its login and may renew it. Local-only launches omit this action.
+
+「すべて」または「Claude」の一覧から、Claude Code の標準ログインの利用枠を1回取得できます。
+結果は登録済みアカウントや予測と分けて表示します。Claude Code が認証を更新する場合が
+あります。端末内の記録のみで起動した場合、この操作は表示しません。
+
 To load the account/usage overview automatically, enable resident collection and explicit switch controls:
 
 ```sh

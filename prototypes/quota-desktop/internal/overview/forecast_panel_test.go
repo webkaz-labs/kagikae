@@ -753,6 +753,13 @@ func TestSharedCodexForecastWaitsForScheduledReading(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleStatus, pending); !ok || len(a.limitEvents(a.Now())) != 0 {
 		t.Fatal("outlook did not distinguish a shared-file wait from an available estimate", view.Texts())
 	}
+	source.State = "unavailable"
+	a.applyQuota(snapshot)
+	view.Frame()
+	if view.HasText(pending) || a.forecastUnavailableReason(a.Accounts[0], row.Usage.Windows[0], a.Now()) != "自動取得できず" {
+		t.Fatal("an unavailable scheduled read must preserve the unavailable diagnostic")
+	}
+	source.State = "cache_replay"
 	inactive := false
 	source.Active = &inactive
 	a.applyQuota(snapshot)

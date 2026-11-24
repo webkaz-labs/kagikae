@@ -16,7 +16,7 @@ var messages = map[string][2]string{
 	"forecastEstimateElapsed": {"Estimated time passed. Waiting for a new reading.", "予測時刻を経過。次の取得待ち"},
 	"forecastOutlookWarmup":   {"Collecting history for estimates.", "予測に必要な履歴を収集中"},
 	"forecastNeedsCollection": {"Estimates need a recent collection response.", "上限の予測には直近の収集応答が必要です。"},
-	"forecastAwaitingShared":  {"Estimate waits for the next scheduled reading", "予測は次の定期取得待ち"},
+	"forecastAwaitingShared":  {"Waiting for the next scheduled quota reading", "予測は次の定期取得待ち"},
 	"forecastDemoEmpty":       {"Demo readings are illustrative; the live outlook uses collected responses.", "デモの記録は参考値です。ライブ予測には収集した応答を使います。"},
 	"forecastLocalOnly":       {"Estimates are unavailable in local-only mode.", "端末内の記録のみを表示するモードでは、上限の目安は表示できません。"},
 	"forecastLocalReached":    {"100% recorded", "記録 100%"},

@@ -566,7 +566,9 @@ managed server when the caller is listed.
 The [supplied Claude session list](../prototypes/quota-desktop/README.md#supplied-claude-session-list)
 uses an explicit metadata snapshot in either the standalone or connected Sessions
 view. Automatic root selection and saved activity for those rows still need
-verified bindings. The same-directory
+verified bindings. The [live CLI check](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
+matched the Herdr PID and session UUID. Its `claude agents --json` row supplied
+no transcript path. The same-directory
 trial can produce the same UUID in two roots. Match the selected row to an
 independently scoped launch and recheck its current conversation and exact
 transcript path when opening saved activity.
@@ -641,7 +643,9 @@ verifies same-server focus, a detected replacement and a disconnected query.
 Before enabling it, verify a destination handle or server-side guard that
 rejects a replacement between lookup and focus. Herdr 0.9.5
 [`agent.focus`](https://herdr.dev/tui/docs/socket-api/#raw-methods) takes a
-target without an expected session reference. The isolated two-client trial
+target without an expected session reference. The installed CLI's bundled
+`herdr api schema --json` describes this request with only `target`.
+The isolated two-client trial
 observed both clients moving to the target. A return action also needs a
 verified way to choose the intended client and handle host-window activation.
 In the same setup, `tab.focus` and `pane.focus` updated server selection

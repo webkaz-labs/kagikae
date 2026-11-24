@@ -3484,6 +3484,13 @@ The open-file metadata check yielded no matching transcript handle. No
 transcript was opened. The foreground Claude process stayed the same and
 the inactive window closed normally.
 
+On 2026-11-25, Claude Code 2.1.327's `claude agents --json --cwd` returned a
+row matching the verified live Herdr PID and session UUID while networking and
+file writes were denied. The matched row supplied no transcript path. Herdr
+and the kernel still reported the same foreground identity after the read.
+The official listing establishes a corroborating live row in this setup.
+The explicit saved-activity action still requires a transcript binding.
+
 ### macOS terminal destination preflight (2026-11-18)
 
 On candidate `53f0be2`, a disposable child launched with `forkpty` reported

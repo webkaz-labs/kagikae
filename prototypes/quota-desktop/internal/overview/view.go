@@ -15,11 +15,17 @@ func (a *App) View(c *ui.Context) {
 	t := c.Theme()
 	now := a.Now()
 	providers := a.overviewProviders(now)
-	if a.filter != "" && !slices.Contains(providers, a.filter) {
-		if a.focusTarget == overviewFilterKey+a.filter {
-			a.focusTarget = overviewFilterKey
-		}
+	if !slices.Contains(providers, a.filter) {
 		a.chooseFilter("")
+	}
+	wantedTool, wantsFilter := strings.CutPrefix(a.focusTarget, overviewFilterKey)
+	if wantsFilter || a.focusTarget == "" {
+		focused := ui.FocusedValue(c, &a.focusTarget)
+		if tool, isFilter := strings.CutPrefix(focused, overviewFilterKey); isFilter && !slices.Contains(providers, tool) {
+			a.focusTarget = overviewFilterKey + a.filter
+		} else if wantsFilter && !slices.Contains(providers, wantedTool) {
+			a.focusTarget = focused
+		}
 	}
 	var forecastAccount *Account
 	if a.forecastDetail.event != "" {

@@ -885,13 +885,14 @@ func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
 
 func TestSharedClaudeQuotaHasProviderFilterWithoutAnAccount(t *testing.T) {
 	a := testApp()
+	reading := &Reading{
+		Source: "local", ObservedAt: testNow,
+		Windows: []Window{{ID: "seven_day", Minutes: 10080, Used: 54, ResetsAt: testNow.Add(20 * time.Second)}},
+	}
 	snapshot := quotaSnapshot{
-		SharedClaudeUsage: &Reading{
-			Source: "local", ObservedAt: testNow,
-			Windows: []Window{{ID: "seven_day", Minutes: 10080, Used: 54, ResetsAt: testNow.Add(20 * time.Second)}},
-		},
-		ObservedAt: testNow,
-		Accounts:   []quotaAccount{{Tool: "codex", Name: "main"}},
+		SharedClaudeUsage: reading,
+		ObservedAt:        testNow,
+		Accounts:          []quotaAccount{{Tool: "codex", Name: "main"}},
 	}
 	a.applyQuota(snapshot)
 	tt := newOverviewClockTester(a, testNow)
@@ -914,14 +915,16 @@ func TestSharedClaudeQuotaHasProviderFilterWithoutAnAccount(t *testing.T) {
 	if err := tt.Click("claude"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.Focused("claude") {
-		t.Fatal("the selected Claude control should be focused before the reset")
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("codex") || a.filter != "claude" {
+		t.Fatal("Tab from the selected Claude control should focus Codex")
 	}
-	tt.Advance(20 * time.Second)
+	a.Now = func() time.Time { return testNow.Add(20 * time.Second) }
+	tt.Key(ui.Shift, ui.KeyTab)
 	if _, exists := tt.AccessByRole(ui.RoleButton, "claude"); exists || a.filter != "" || tt.HasText(heading) || !tt.Focused(a.text("allCompact")) {
-		t.Fatal("the last shared window resetting should return to All without waiting for a watch update")
+		t.Fatal("moving focus onto Claude at the last shared reset should return selection and focus to All")
 	}
-	snapshot.SharedClaudeUsage.Windows[0].ResetsAt = testNow.Add(time.Hour)
+	reading.Windows[0].ResetsAt = testNow.Add(time.Hour)
 	a.applyQuota(snapshot)
 	tt.Frame()
 	if err := tt.Click("claude"); err != nil {
@@ -936,6 +939,28 @@ func TestSharedClaudeQuotaHasProviderFilterWithoutAnAccount(t *testing.T) {
 	tt.Frame()
 	if _, exists := tt.AccessByRole(ui.RoleButton, "claude"); exists || a.filter != "" || len(a.visibleAccounts()) != 1 || !tt.Focused("codex") {
 		t.Fatal("removing the shared reading should return to All when Claude has no accounts")
+	}
+	snapshot.SharedClaudeUsage = reading
+	a.applyQuota(snapshot)
+	tt.Frame()
+	if err := tt.Click("codex"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("claude") || a.filter != "codex" {
+		t.Fatal("keyboard traversal should focus Claude while leaving Codex selected")
+	}
+	snapshot.SharedClaudeUsage = nil
+	a.applyQuota(snapshot)
+	tt.Frame()
+	if !tt.Focused("codex") || a.filter != "codex" {
+		t.Fatal("a disappearing unselected filter should return focus to the selected filter")
+	}
+	snapshot.SharedClaudeUsage = reading
+	a.applyQuota(snapshot)
+	tt.Frame()
+	if !tt.Focused("codex") || a.filter != "codex" {
+		t.Fatal("a returning filter should leave the current focus and selection alone")
 	}
 }
 

@@ -250,6 +250,15 @@ Refresh, and the automatic update entry point accepted a later read. The fixture
 closed without activation. The resident replacement started with its panel
 closed and one owned local-only watch under the same app ID.
 
+The `059baacb` update used the signed index bundle build. Both bundled helper
+digests were present in the main executable and matched the shipped files.
+The Apple helper returned a result for fictional descriptors. An inactive
+probe with the same helper pins read the launching Codex session through the
+index and displayed partial saved activity. That observation supplied no
+eligible work-name descriptors and made no model request. The resident
+replacement kept the same app ID and Japanese local-only arguments. It started
+inactive with its panel closed and one owned watch.
+
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
 A Japanese AppKit normal window from `670566b` exercised the native switch

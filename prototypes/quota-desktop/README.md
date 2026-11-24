@@ -1054,17 +1054,19 @@ bash native/index/build.sh /private/tmp/kagikae-indexed
 KAE_LANG=ja '/private/tmp/kagikae-indexed/kagikae Quota Prototype.app/Contents/MacOS/kagikae Quota Prototype' --activity-current
 ```
 
-The trial resolves the supplied thread through the Codex SQLite index using
-the signed helper bundled with the app. Use canonical absolute home and store
-paths with readable, owned database, WAL and shared-memory files. A missing
-helper, unsupported index or changed
+Use this bundle build when updating the resident app. It links the digests of
+the signed helpers into the main executable. The trial resolves the supplied
+thread through the Codex SQLite index using the bundled helper. Use canonical
+absolute home and store paths with readable, owned database, WAL and
+shared-memory files. A missing helper, unsupported index or changed
 binding makes the saved records unavailable in the indexed build. If the reader
 rejects its binding, start a fresh read by returning and reopening saved activity,
 or by closing and reopening the standalone window from the same caller.
 The ordinary development build uses the original
 bounded filename lookup.
 
-索引を使う試行版は、上のコマンドで署名付きのアプリにまとめます。対象の
+索引を使う試行版と常駐版の更新には、上のコマンドで署名付きアプリをビルドします。
+この手順は同梱ヘルパーの検証用ハッシュをアプリ本体に埋め込みます。対象の
 Codexセッションからアプリ内の実行ファイルを直接起動してください。ホームと
 保存先はシンボリックリンクを含まない正規の絶対パスを使い、DB・WAL・共有メモリ
 ファイルは自分が所有し、読み取れる必要があります。索引ファイルや同梱ヘルパーを

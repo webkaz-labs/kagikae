@@ -148,8 +148,9 @@ accounts. Physical keyboard, live authentication and managed restart remain sepa
 The operator owns the real-account switch after local installation.
 The [operator-confirmed switch](ACCEPTANCE.md#operator-confirmed-codex-account-switch-2026-11-25)
 covers readback in a newly opened Codex client and macOS keyboard navigation
-through a restart-enabled preview. Actual restart from the native flow remains
-open.
+through a restart-enabled preview. The operator confirmed the ChatGPT desktop
+relaunch from that flow. Native acceptance for restarting a CLI-managed daemon
+requires a running managed daemon.
 
 > 実アカウント切り替えは、ローカルインストール後、こちらで行う。その他を完了させて。
 

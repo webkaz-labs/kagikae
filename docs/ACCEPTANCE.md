@@ -1000,6 +1000,10 @@ preview, which listed the ChatGPT desktop app for restart and found no CLI-manag
 daemon. Shift+Tab and Tab moved focus between the restart choice and plan
 details. This run used macOS keyboard events and stopped at the preview.
 
+The operator then applied the restart-enabled switch and reported that the
+ChatGPT desktop app closed and reopened. The reported result covers the app
+relaunch. The plan had no CLI-managed daemon to restart.
+
 ### Project Pin Apply with synthetic bindings (2026-11-21)
 
 The `e5770f0` Project view was exercised in English and Japanese AppKit

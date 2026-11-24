@@ -9,22 +9,26 @@ import (
 	"time"
 )
 
-// ReadOfficialCodexQuota runs only the one-shot quota command. The caller owns
-// its deadline, and the CLI owns the app-server child.
-func ReadOfficialCodexQuota(ctx context.Context, request ReadRequest) (ReadResult, error) {
+// ReadOfficialQuota runs only supported one-shot quota commands. The caller
+// owns the deadline, and the CLI owns its provider child.
+func ReadOfficialQuota(ctx context.Context, request ReadRequest) (ReadResult, error) {
 	invalid := ReadResult{ExitCode: -1}
 	if _, ok := ctx.Deadline(); !ok {
 		return invalid, ErrRead
 	}
 	if !filepath.IsAbs(request.Binary) || filepath.Clean(request.Binary) != request.Binary ||
 		!filepath.IsAbs(request.Dir) || filepath.Clean(request.Dir) != request.Dir ||
-		request.CaptureQuotaHandoff || !slices.Equal(request.Args, []string{"quota", "codex", "--json"}) {
+		request.CaptureQuotaHandoff {
 		return invalid, ErrRead
 	}
-	cmd := exec.CommandContext(ctx, request.Binary, "quota", "codex", "--json")
+	if !slices.Equal(request.Args, []string{"quota", "codex", "--json"}) &&
+		!slices.Equal(request.Args, []string{"quota", "claude", "--json"}) {
+		return invalid, ErrRead
+	}
+	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
 	cmd.Dir = request.Dir
 	cmd.Env = withoutQuotaHandoff(cmd.Environ())
-	// Give kae time to interrupt its RPC and reap the app-server before forcing exit.
+	// Give kae time to interrupt the provider read and reap its child before forcing exit.
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = time.Second
 	var out boundedOutput

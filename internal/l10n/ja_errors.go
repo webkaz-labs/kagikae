@@ -4,6 +4,7 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"could not read Claude quota (requires Claude Code %s and a subscription)":                          "Claude の利用枠を取得できませんでした。Claude Code %s と購読ログインが必要です",
 	"could not verify Codex quota for one registered account":                                           "Codex の利用枠を登録済みのアカウント1件に照合できませんでした",
 	"--codex-live-file is only valid for quota watch":                                                   "--codex-live-file は quota watch でのみ指定できます",
 	"--local-only cannot be combined with --codex-live-file":                                            "--local-only と --codex-live-file は同時に指定できません",

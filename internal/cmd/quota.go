@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | history [--json] | clear [--yes|--dry-run] [--json]"
+	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | claude [--json] | history [--json] | clear [--yes|--dry-run] [--json]"
 	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
 )
 
@@ -52,7 +52,7 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if !ok {
 		return constants.ExitUsage
 	}
-	if len(positional) != 1 || !slices.Contains([]string{"watch", "codex", "history", "clear"}, positional[0]) {
+	if len(positional) != 1 || !slices.Contains([]string{"watch", "codex", "claude", "history", "clear"}, positional[0]) {
 		return usageLine(quotaSynopsis)
 	}
 	var includeGiven, localGiven, refreshGiven, liveGiven, sharedGiven, fullInventoryGiven bool
@@ -108,9 +108,12 @@ func CmdQuota(ctx context.Context, args []string) int {
 		return usageLine(quotaSynopsis)
 	}
 	app := newApp(opts.ConfigPath)
-	if positional[0] == "codex" {
+	if positional[0] == "codex" || positional[0] == "claude" {
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
+		if positional[0] == "claude" {
+			return runOfficialClaudeQuota(ctx, app, opts)
+		}
 		return runOfficialCodexQuota(ctx, app, opts)
 	}
 	if positional[0] == "watch" {

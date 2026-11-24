@@ -182,22 +182,39 @@ func (a *App) currentSharedClaudeQuota(now time.Time) *Reading {
 }
 
 func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time) {
-	if reading == nil {
+	canCheck := a.officialQuotaAvailable(officialClaudeQuotaKey)
+	if reading == nil && !canCheck {
 		return
 	}
 	row := Account{Tool: "claude", Usage: reading}
 	t := c.Theme()
 	ui.Column(c.Key("shared-claude-quota")).FillWidth().Padding(0, t.Space(2)).Gap(t.Space(.5)).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
+		check := a.officialQuotaFor(officialClaudeQuotaKey)
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
 			providerMark(c, row.Tool, 14)
-			heading := ui.Text(c, a.text("sharedClaudeQuota")).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2)
-			description := a.text("ageUnknown")
-			if !reading.ObservedAt.IsZero() {
-				description = a.quotaEvidenceTime(reading, "01/02 15:04") + " · " + description
+			label := a.text("claudeQuota")
+			if reading != nil {
+				label = a.text("sharedClaudeQuota")
 			}
-			heading.Description(description).Tooltip(description)
+			heading := ui.Text(c, label).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2)
+			if reading != nil {
+				description := a.text("ageUnknown")
+				if !reading.ObservedAt.IsZero() {
+					description = a.quotaEvidenceTime(reading, "01/02 15:04") + " · " + description
+				}
+				heading.Description(description).Tooltip(description)
+			}
+			if canCheck {
+				a.officialQuotaButton(c, officialClaudeQuotaKey, check)
+				a.officialQuotaStatus(c, check)
+			}
 		})
-		a.accountMeters(c, row, now)
+		if reading != nil {
+			a.accountMeters(c, row, now)
+		}
+		if canCheck {
+			a.officialQuotaResult(c, officialClaudeQuotaKey, check, now)
+		}
 	})
 }
 

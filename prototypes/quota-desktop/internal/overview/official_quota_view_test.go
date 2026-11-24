@@ -42,7 +42,7 @@ func TestOfficialQuotaShowsOnlyExplicitMatchingReading(t *testing.T) {
 			updates := make(chan func(), 2)
 			calls := make(chan runner.ReadRequest, 2)
 			a.Publish = func(fn func()) { updates <- fn }
-			a.ConfigureOfficialCodexQuota(func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+			a.ConfigureOfficialQuota(func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 				calls <- request
 				result := fmt.Sprintf(`{"schema_version":1,"tool":"codex","account":%q,"received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87,"resets_at":%q},{"id":"seven_day","minutes":10080,"used_percent":71,"resets_at":%q}]}`,
 					tc.account, testNow.Format(time.RFC3339), testNow.Add(30*time.Second).Format(time.RFC3339), testNow.Add(time.Hour).Format(time.RFC3339))
@@ -152,7 +152,7 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 	releaseCancel := sync.OnceFunc(func() { close(drain) })
 	finishMismatch := make(chan struct{})
 	calls := 0
-	a.ConfigureOfficialCodexQuota(func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+	a.ConfigureOfficialQuota(func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
 		calls++
 		account := "main"
 		switch calls {
@@ -248,7 +248,7 @@ func testLeavingOverviewCancelsOfficialQuota(t *testing.T, leave func(*App)) {
 	a.Publish = func(fn func()) { updates <- fn }
 	entered := make(chan context.Context, 1)
 	presented := false
-	a.ConfigureOfficialCodexQuota(func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+	a.ConfigureOfficialQuota(func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
 		entered <- ctx
 		<-ctx.Done()
 		return runner.ReadResult{}, ctx.Err()
@@ -282,5 +282,108 @@ func testLeavingOverviewCancelsOfficialQuota(t *testing.T, leave func(*App)) {
 	receiveUpdate(t, updates)()
 	if a.officialQuotaCheck != nil || a.officialQuotaDone != nil {
 		t.Fatal("hidden overview retained official quota state")
+	}
+}
+
+func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing.T) {
+	a := testApp()
+	a.cliIntent, a.live = true, true
+	a.Accounts = nil
+	a.reconcile()
+	binary := filepath.Join(t.TempDir(), "kae")
+	a.Reader, _ = NewReader(binary, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("explicit quota used the resident reader")
+		return runner.ReadResult{}, errRead
+	})
+	updates := make(chan func(), 2)
+	a.Publish = func(fn func()) { updates <- fn }
+	requests := make(chan runner.ReadRequest, 2)
+	retry := make(chan context.Context, 1)
+	calls := 0
+	a.ConfigureOfficialQuota(func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		requests <- request
+		calls++
+		if calls == 2 {
+			retry <- ctx
+			<-ctx.Done()
+			return runner.ReadResult{}, ctx.Err()
+		}
+		report := fmt.Sprintf(`{"schema_version":1,"tool":"claude","received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87,"resets_at":%q}]}`,
+			testNow.Format(time.RFC3339), testNow.Add(time.Hour).Format(time.RFC3339))
+		return runner.ReadResult{Stdout: []byte(report)}, nil
+	}, func() bool { return true })
+	t.Cleanup(a.Close)
+	action := a.text("officialClaudeQuotaAction")
+	a.focusTarget = officialClaudeQuotaActionKey
+	view := ui.NewTester(a.View, 360, 560)
+	view.Frame()
+	button, available := view.Access(action)
+	if !available || button.Description != a.text("officialClaudeQuotaHelp") || button.Bounds.W > 24 ||
+		!view.Focused(action) || a.officialQuotaDone != nil || len(requests) != 0 {
+		t.Fatalf("idle icon available=%t, description=%q, focused=%t, texts=%q", available, button.Description, view.Focused(action), view.Texts())
+	}
+
+	local := &Reading{Source: "local", ObservedAt: testNow, Windows: []Window{{ID: "five_hour", Used: 100, ResetsAt: testNow.Add(time.Minute)}}}
+	a.sharedClaudeUsage = local
+	a.Accounts = []Account{{Tool: "claude", Name: "main"}}
+	a.chooseFilter("claude")
+	view.Frame()
+	account := accountDisclosure(t, view, "claude / main")
+	forecast := a.limitEvents(testNow)
+	view.Key(0, ui.KeyEnter)
+	receiveUpdate(t, updates)()
+	request := <-requests
+	if request.Binary != binary || request.Dir != filepath.Dir(binary) ||
+		!slices.Equal(request.Args, []string{"quota", "claude", "--json"}) {
+		t.Fatalf("unexpected quota request %+v", request)
+	}
+	view.Frame()
+	const result = "5h · 87%"
+	if !view.HasText(a.text("officialClaudeQuotaResult")) || !view.HasText(result) ||
+		!view.HasText(a.text("sharedClaudeQuota")) || accountDisclosure(t, view, "claude / main").Name != account.Name ||
+		a.Accounts[0].Usage != nil || a.sharedClaudeUsage != local || !slices.Equal(a.limitEvents(testNow), forecast) ||
+		!view.Focused(action) {
+		t.Fatalf("official reading changed local usage, account, reset, or focus: %q", view.Texts())
+	}
+
+	view.Key(0, ui.KeyEnter)
+	cancel := a.text("officialQuotaCancel")
+	if !view.Focused(cancel) || !view.HasText(result) {
+		t.Fatal("retry dropped the reading or did not focus cancel")
+	}
+	var provider context.Context
+	select {
+	case provider = <-retry:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Claude quota retry did not start")
+	}
+	view.Key(0, ui.KeyEnter)
+	receiveUpdate(t, updates)()
+	view.Frame()
+	if provider.Err() != context.Canceled || !view.Focused(action) || !view.HasText(result) {
+		t.Fatal("cancel did not stop the Claude child, retain the reading and restore icon focus")
+	}
+	caption, found := view.Access(a.text("officialClaudeQuotaResult"))
+	if !found || !strings.Contains(caption.Description, a.localResetTime(testNow, true)) {
+		t.Fatal("the latest official receipt time is missing from the result description")
+	}
+	a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "side"})
+	a.chooseFilter("")
+	a.openDetail("codex/side")
+	view.Frame()
+	if _, available := view.Access(action); available || view.HasText(result) || a.officialQuotaFor(officialClaudeQuotaKey) != nil {
+		t.Fatal("entering Codex detail retained or exposed the separate overview action")
+	}
+	a.back()
+	a.toggleForecast()
+	view.Frame()
+	if view.HasText(result) || !view.HasText(a.text("sharedClaudeQuota")) {
+		t.Fatal("official Claude result leaked into Outlook or displaced shared reading")
+	}
+	a.toggleForecast()
+	a.Collector = &Collector{localOnly: true}
+	view.Frame()
+	if _, available := view.Access(action); available {
+		t.Fatal("local-only overview exposed the official Claude action")
 	}
 }

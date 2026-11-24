@@ -1,0 +1,159 @@
+package claude
+
+import (
+	"bufio"
+	"context"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
+	"io"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+// OfficialQuotaVersion is the Claude Code release verified for structured /usage.
+const OfficialQuotaVersion = "2.1.327"
+
+const officialQuotaOutputLimit = 1 << 20
+
+var errOfficialQuota = l10n.Errorf("quota unavailable")
+
+// ReadOfficialQuota uses Claude's default login in a neutral directory.
+func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env, work string) ([]usagelimit.Window, error) {
+	binary, err := env.LookPath(c.Binary())
+	if err != nil || !filepath.IsAbs(binary) || !filepath.IsAbs(env.Home) {
+		return nil, errOfficialQuota
+	}
+	childEnv := []string{
+		"HOME=" + env.Home, "PATH=" + env.Getenv("PATH"), "TMPDIR=" + work,
+		"DISABLE_TELEMETRY=1", "DISABLE_ERROR_REPORTING=1", "LANG=en_US.UTF-8",
+	}
+	for _, key := range []string{
+		"USER", "LOGNAME", "SHELL", "__CF_USER_TEXT_ENCODING", "SECURITYSESSIONID",
+		"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
+	} {
+		if value := env.Getenv(key); value != "" {
+			childEnv = append(childEnv, key+"="+value)
+		}
+	}
+	run := func(ctx context.Context, args []string, read func(io.Reader) error) error {
+		return runner.RunOwnedStdio(ctx, binary, work, childEnv, args, func(in io.WriteCloser, out io.Reader) error {
+			if err := in.Close(); err != nil {
+				return errOfficialQuota
+			}
+			return read(out)
+		})
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	preflight, cancelPreflight := context.WithTimeout(ctx, 6*time.Second)
+	err = run(preflight, []string{"--version"}, func(out io.Reader) error {
+		version, err := io.ReadAll(io.LimitReader(out, 256))
+		if err != nil || len(version) == 256 || strings.TrimSpace(string(version)) != OfficialQuotaVersion+" (Claude Code)" {
+			return errOfficialQuota
+		}
+		return nil
+	})
+	if err == nil {
+		err = run(preflight, []string{"auth", "status", "--json"}, readOfficialQuotaLogin)
+	}
+	cancelPreflight()
+	if err != nil {
+		return nil, errOfficialQuota
+	}
+	args := []string{
+		"--print", "--verbose", "--output-format", "stream-json", "--no-session-persistence",
+		"--setting-sources", "", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
+		"--tools", "", "--no-chrome", "--", "/usage",
+	}
+	var windows []usagelimit.Window
+	err = run(ctx, args, func(out io.Reader) error {
+		var parseErr error
+		windows, parseErr = parseOfficialQuota(out)
+		return parseErr
+	})
+	if err != nil {
+		return nil, errOfficialQuota
+	}
+	return windows, nil
+}
+
+func readOfficialQuotaLogin(out io.Reader) error {
+	data, err := io.ReadAll(io.LimitReader(out, officialQuotaOutputLimit+1))
+	var status struct {
+		LoggedIn         bool   `json:"loggedIn"`
+		AuthMethod       string `json:"authMethod"`
+		APIProvider      string `json:"apiProvider"`
+		SubscriptionType string `json:"subscriptionType"`
+	}
+	if err != nil || len(data) > officialQuotaOutputLimit || json.Unmarshal(data, &status) != nil || !status.LoggedIn ||
+		status.AuthMethod != "claude.ai" || status.APIProvider != "firstParty" || strings.TrimSpace(status.SubscriptionType) == "" {
+		return errOfficialQuota
+	}
+	return nil
+}
+
+type officialQuotaReport struct {
+	RateLimits struct {
+		Limits []struct {
+			Kind     string         `json:"kind"`
+			Percent  jsontext.Value `json:"percent"`
+			ResetsAt jsontext.Value `json:"resets_at"`
+		} `json:"limits"`
+	} `json:"rate_limits"`
+}
+
+func parseOfficialQuota(out io.Reader) ([]usagelimit.Window, error) {
+	body := &io.LimitedReader{R: out, N: officialQuotaOutputLimit + 1}
+	scan := bufio.NewScanner(body)
+	scan.Buffer(nil, officialQuotaOutputLimit+1)
+	var report *officialQuotaReport
+	for scan.Scan() {
+		var event struct {
+			Type    string         `json:"type"`
+			Usage   jsontext.Value `json:"usage_report"`
+			IsError bool           `json:"is_error"`
+		}
+		if json.Unmarshal(scan.Bytes(), &event) != nil || event.Type == "" || event.IsError {
+			return nil, errOfficialQuota
+		}
+		if event.Type == "assistant" || len(event.Usage) != 0 {
+			if report != nil || event.Type != "assistant" || json.Unmarshal(event.Usage, &report) != nil || report == nil {
+				return nil, errOfficialQuota
+			}
+		}
+	}
+	if scan.Err() != nil || body.N <= 0 || report == nil {
+		return nil, errOfficialQuota
+	}
+	windows := make([]usagelimit.Window, 0, 2)
+	seen := make(map[string]bool, 2)
+	for _, limit := range report.RateLimits.Limits {
+		var minutes int
+		switch limit.Kind {
+		case "session":
+			minutes = 300
+		case "weekly_all":
+			minutes = 10080
+		default:
+			continue
+		}
+		id := usagelimit.IDForMinutes(minutes)
+		used, ok := usagelimit.ParsePercent(limit.Percent)
+		var reset time.Time
+		if seen[id] || !ok || json.Unmarshal(limit.ResetsAt, &reset) != nil || reset.IsZero() {
+			return nil, errOfficialQuota
+		}
+		seen[id] = true
+		windows = append(windows, usagelimit.Window{ID: id, UsedPercent: used, ResetsAt: reset.UTC(), Minutes: minutes})
+	}
+	if len(windows) == 0 {
+		return nil, errOfficialQuota
+	}
+	return usagelimit.Normalize(windows), nil
+}

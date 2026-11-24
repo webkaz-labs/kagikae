@@ -242,7 +242,15 @@ func (a *App) cancelOverviewRead() {
 	a.loading = false
 	a.watchRefreshPending = false
 }
-func (a *App) chooseFilter(tool string) { a.filter = tool; a.reconcile() }
+
+func (a *App) chooseFilter(tool string) {
+	a.filter = tool
+	if tool != "" && tool != "claude" && a.officialQuotaFor(officialClaudeQuotaKey) != nil {
+		a.cancelOfficialQuotaCheck()
+	}
+	a.reconcile()
+}
+
 func (a *App) reconcile() {
 	rows := a.visibleAccounts()
 	for _, row := range rows {
@@ -250,7 +258,7 @@ func (a *App) reconcile() {
 			return
 		}
 	}
-	a.cancelAccountDetailChecks()
+	a.cancelAccountSelectionChecks()
 	a.detailOpen = false
 	a.selected = ""
 	if len(rows) > 0 {

@@ -21,7 +21,7 @@ func init() {
 	if mode == "" {
 		return
 	}
-	if !slices.Equal(os.Args[1:], []string{"quota", "codex", "--json"}) ||
+	if !slices.Equal(os.Args[1:], []string{"quota", os.Getenv("KAE_INERT_OFFICIAL_QUOTA_TOOL"), "--json"}) ||
 		os.Getenv(quotaHandoffEnv) != "" || os.Getenv(legacyQuotaHandoffEnv) != "" {
 		os.Exit(2)
 	}
@@ -51,7 +51,7 @@ func init() {
 	os.Exit(0)
 }
 
-func officialQuotaRequest(t *testing.T, mode string) ReadRequest {
+func officialQuotaRequest(t *testing.T, mode, tool string) ReadRequest {
 	t.Helper()
 	binary, err := os.Executable()
 	if err != nil {
@@ -63,24 +63,29 @@ func officialQuotaRequest(t *testing.T, mode string) ReadRequest {
 	}
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	t.Setenv("KAE_INERT_OFFICIAL_QUOTA_HELPER", mode)
+	t.Setenv("KAE_INERT_OFFICIAL_QUOTA_TOOL", tool)
 	t.Setenv(quotaHandoffEnv, "/ignored")
 	t.Setenv(legacyQuotaHandoffEnv, "/ignored")
-	return ReadRequest{Binary: binary, Dir: dir, Args: []string{"quota", "codex", "--json"}}
+	return ReadRequest{Binary: binary, Dir: dir, Args: []string{"quota", tool, "--json"}}
 }
 
-func TestReadOfficialCodexQuotaBoundaries(t *testing.T) {
+func TestReadOfficialQuotaBoundaries(t *testing.T) {
 	for _, tc := range []struct {
 		mode string
+		tool string
 		code int
 		want error
 	}{
-		{"success", 0, nil}, {"failure", 10, ErrRead}, {"oversized", 0, ErrRead},
+		{"success", "codex", 0, nil},
+		{"success", "claude", 0, nil},
+		{"failure", "codex", 10, ErrRead},
+		{"oversized", "codex", 0, ErrRead},
 	} {
-		t.Run(tc.mode, func(t *testing.T) {
-			request := officialQuotaRequest(t, tc.mode)
+		t.Run(tc.mode+"/"+tc.tool, func(t *testing.T) {
+			request := officialQuotaRequest(t, tc.mode, tc.tool)
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			got, err := ReadOfficialCodexQuota(ctx, request)
+			got, err := ReadOfficialQuota(ctx, request)
 			if err != tc.want || got.ExitCode != tc.code {
 				t.Fatalf("exit code=%d, error=%v", got.ExitCode, err)
 			}
@@ -103,26 +108,27 @@ func TestReadOfficialCodexQuotaBoundaries(t *testing.T) {
 		{"handoff", func(r *ReadRequest) { r.CaptureQuotaHandoff = true }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			request := officialQuotaRequest(t, "success")
+			request := officialQuotaRequest(t, "success", "codex")
 			tc.change(&request)
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			if got, err := ReadOfficialCodexQuota(ctx, request); err != ErrRead || got.ExitCode != -1 || got.Stdout != nil {
+			if got, err := ReadOfficialQuota(ctx, request); err != ErrRead || got.ExitCode != -1 || got.Stdout != nil {
 				t.Fatal("invalid request was not refused before starting the child")
 			}
 		})
 	}
 }
 
-func TestReadOfficialCodexQuotaCancellation(t *testing.T) {
+func TestReadOfficialQuotaCancellation(t *testing.T) {
 	for _, tc := range []struct {
 		mode string
+		tool string
 		code int
 	}{
-		{"interrupt", 0}, {"stubborn", -1},
+		{"interrupt", "codex", 0}, {"interrupt", "claude", 0}, {"stubborn", "codex", -1},
 	} {
-		t.Run(tc.mode, func(t *testing.T) {
-			request := officialQuotaRequest(t, tc.mode)
+		t.Run(tc.mode+"/"+tc.tool, func(t *testing.T) {
+			request := officialQuotaRequest(t, tc.mode, tc.tool)
 			ready := filepath.Join(request.Dir, "ready")
 			if err := syscall.Mkfifo(ready, 0o600); err != nil {
 				t.Fatal(err)
@@ -140,7 +146,7 @@ func TestReadOfficialCodexQuotaCancellation(t *testing.T) {
 			}
 			done := make(chan outcome, 1)
 			go func() {
-				result, err := ReadOfficialCodexQuota(ctx, request)
+				result, err := ReadOfficialQuota(ctx, request)
 				done <- outcome{result, err}
 			}()
 			started := make(chan error, 1)

@@ -248,7 +248,7 @@ var positionalCommands = map[string]bool{
 	"preservation": true,  // list/restore/rm
 	"backup":       true,  // list
 	"sessions":     true,  // codex
-	"quota":        true,  // watch/codex/history/clear
+	"quota":        true,  // watch/codex/claude/history/clear
 	"statusline":   true,  // claude
 	"rollback":     false, // the backup id is --to's value, not a positional
 	"completion":   true,  // <bash|zsh|fish>
@@ -390,7 +390,7 @@ var subcommandVerbs = map[string][]string{
 	"preservation": {"list", "restore", "rm"},
 	"backup":       {"list"},
 	"sessions":     {"codex"},
-	"quota":        {"watch", "codex", "history", "clear"},
+	"quota":        {"watch", "codex", "claude", "history", "clear"},
 	"mise":         {"init"},
 	// Not sub-verbs but the same thing structurally: a fixed run inlined at the
 	// np==0 slot, which nothing else asserts. Left out, `kae completion <TAB>`

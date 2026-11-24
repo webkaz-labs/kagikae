@@ -1925,7 +1925,8 @@ registered account label, `received_at` on the client clock and normalized
 `windows`. An unverified or changed account produces an error.
 
 `kae quota claude [--json]` runs installed Claude Code's `/usage` once for its
-default native subscription login. Claude Code can renew its own login during
+default native subscription login. It uses the verified Claude Code 2.1.327
+release. Claude Code can renew its own login during
 this action. The result is separate from kagikae's registered accounts and
 forecast history. JSON contains `schema_version`, `tool`, the client
 `received_at` and normalized `windows`. A report without supported subscription

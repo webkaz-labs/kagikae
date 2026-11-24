@@ -114,6 +114,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                       collect quota and conditional forecasts every 10 minutes
   kae quota watch --local-only [--json]
   kae quota codex [--json]             read the signed-in Codex account quota once
+  kae quota claude [--json]            read quota for the default Claude Code login once
   kae quota history [--json]           show seven days of quota samples
   kae quota clear [--dry-run] [--yes] [--json]
                                       preview deletion; stop watch and use --yes to delete
@@ -215,6 +216,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                       10分ごとに利用枠を取得し、このペースでの予測を表示
   kae quota watch --local-only [--json]
   kae quota codex [--json]             ログイン中の Codex の利用枠を1回取得
+  kae quota claude [--json]            Claude Code の既定のログインの利用枠を1回取得
   kae quota history [--json]           7日分の利用枠の記録を表示
   kae quota clear [--dry-run] [--yes] [--json]
                                       削除予定を確認。削除には取得を止めて --yes を指定

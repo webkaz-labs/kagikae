@@ -18,6 +18,11 @@ recorded against a tier-2 tool here is a description of that tool, not a task.
 
 ## Claude Code
 
+The explicit quota read uses installed Claude Code's default native login and
+its structured `/usage` output. The adapter passes only the supported usage
+windows to the caller. See [Quota collection](SECURITY.md#quota-collection)
+for subprocess and retention boundaries.
+
 ### Live auth locations
 
 | Platform | Credential storage |

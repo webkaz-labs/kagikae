@@ -399,6 +399,13 @@ var messages = map[string][2]string{
 	"savedAuthDeadline":        {"Saved auth deadline", "保存認証の期限"},
 	"savedAuthCompactDeadline": {"Auth expiry", "認証期限"},
 
+	"claudeQuota":                 {"Claude quota", "Claude の利用枠"},
+	"officialClaudeQuotaAction":   {"Check default Claude Code login quota", "Claude Code の標準ログインの利用枠を取得"},
+	"officialClaudeQuotaHelp":     {"Check the default login once using the official Claude Code CLI. Claude Code may renew its login.", "Claude Code の標準ログインの利用枠を公式 CLI で 1 回取得します。Claude Code が認証を更新する場合があります。"},
+	"officialClaudeQuotaLoading":  {"Checking Claude…", "Claude に問い合わせ中…"},
+	"officialClaudeQuotaFailed":   {"Claude quota could not be confirmed.", "Claude の利用枠を確認できませんでした。"},
+	"officialClaudeQuotaResult":   {"Claude Code default login · Official CLI", "Claude Code の標準ログイン・公式 CLI"},
+	"officialClaudeQuotaReceived": {"Received at", "取得時刻"},
 	"officialQuotaAction":         {"Check signed-in Codex quota", "ログイン中の Codex の利用枠を取得"},
 	"officialQuotaHelp":           {"Check the signed-in account once. Codex may renew its login.", "現在のログイン先に1回問い合わせます。Codex が認証を更新する場合があります。"},
 	"officialQuotaLoading":        {"Checking Codex…", "Codex に問い合わせ中…"},

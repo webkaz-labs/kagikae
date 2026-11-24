@@ -282,8 +282,9 @@ sample.
 `kae quota claude` is an explicit one-shot request through installed Claude
 Code. The child starts in an empty temporary working directory with its native
 login environment and omits token and provider override environment variables.
-After the official login-status check, it runs the fixed `/usage` command with tools,
-user/project settings sources, and session persistence disabled. Claude Code
+It checks the verified client version and first-party subscription login before
+running the fixed `/usage` command with tools, user/project settings sources,
+and session persistence disabled. Claude Code
 manages its own login and may renew it during this operation. Kagikae reads only
 the bounded command stream, extracts the supported quota windows and leaves
 them detached from the registered account list. It saves no provider output,

@@ -3,6 +3,7 @@ package l10n
 // jaReports renders the human reports on stdout: tables, headers and summaries.
 // Keys are grouped by source file.
 var jaReports = map[string]string{
+	"Default Claude Code login":     "Claude Code の既定のログイン",
 	"waiting for provider response": "プロバイダーの応答待ち",
 	"available":                     "確認済み",
 	"unknown":                       "不明",

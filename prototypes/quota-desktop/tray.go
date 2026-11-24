@@ -50,7 +50,7 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 			}
 		}
 		if enableOfficial {
-			a.ConfigureOfficialCodexQuota(runner.ReadOfficialCodexQuota, s.overviewPresented)
+			a.ConfigureOfficialQuota(runner.ReadOfficialQuota, s.overviewPresented)
 		}
 	}
 	var setWaitIcon func(bool)

@@ -744,6 +744,12 @@ window kinds and field presence. This confirms that Claude Code can supply both
 windows for a one-shot display. Scheduled forecasts still need account binding
 and observation freshness.
 
+The connected Japanese Native flyout used its built CLI to request the same
+live subscription report. The action appeared after the saved overview loaded.
+An app-local accessibility activation returned both windows in the separate
+official Claude Code card. The flyout remained inactive and unfocused, then
+closed with the trial app. The receipt contains no account identity or values.
+
 A disposable Native replay on `190a35b` connected the ordinary local-only
 collector to that CLI. It opened a Japanese overview with the first Claude
 record and refreshed via the running watch after installing a second record

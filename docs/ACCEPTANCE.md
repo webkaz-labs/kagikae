@@ -1836,6 +1836,21 @@ these observations establish neither general accuracy nor total model cost.
 Execution state remains a deterministic event-projection responsibility. No
 real transcript reader, resident AI integration or external-model call was added.
 
+On 2026-11-24, the signed helper from `08a684d6` ran on macOS 27.2.1
+with the same two fictional Japanese descriptors in three calls, interleaved
+with empty-event controls. All three returned a label with valid evidence
+IDs. The first took 3.21 s and the next two took 1.01 s and 0.99 s. Helper
+peak RSS was 21.1–21.8 MiB, compared with 8.7 MiB for the controls.
+Sampling the existing Apple service processes separately, the first call
+coincided with peak RSS increases of 21.9 MiB for `aned`, 11.1 MiB for
+`modelmanagerd` and 7.3 MiB for `modelcatalogd`. Those processes accumulated
+0.60 CPU seconds over the same interval. In later calls, their individual
+RSS increases were at most 1.25 MiB and their combined CPU time increments
+were 0.20 and 0.23 s. Service residency was uncontrolled. The distinct
+process peaks may occur at different times. RSS includes shared pages and
+the measurements cover the selected processes, without device memory.
+They leave total inference memory and energy unmeasured.
+
 The Apple helper in `1b2aac7` sorts JSON keys and asks for the subject of
 the work. In two runs per variant across nine fictional examples, the
 candidate repeated its prompt and topic-and-evidence response for each input.

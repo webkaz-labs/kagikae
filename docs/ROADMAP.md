@@ -469,8 +469,9 @@ separates observed actions, agent-authored reports and generated descriptions.
 First compare bounded fictional timelines and Japanese Apple-model summaries,
 including failed tests, incomplete commands, parallel agents and observation gaps.
 Keep execution and result states deterministic; schema-valid model text can
-still falsely claim completion. Verify latency, helper resources and the shared
-model-service cost before resident integration. Then establish the exact real
+still falsely claim completion. The [local activity model trial](ACCEPTANCE.md#local-activity-model-and-material-trials)
+compares helper latency and RSS with sampled shared-service CPU and RSS.
+Total inference memory and energy remain unmeasured. Establish the exact real
 source, content projection, update trigger and retention contract before live
 activation; the existing observers do not authorize broader reads.
 

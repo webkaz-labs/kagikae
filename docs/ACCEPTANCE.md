@@ -1368,6 +1368,16 @@ its window and drained the watch. This covers existing local records and the
 UI fallback; it supplies no evidence of a new provider observation or of
 forecast accuracy.
 
+On candidate `c939115b`, a signed Japanese Native fixture used its own
+local-only collector with the installed CLI. The real shared Claude reading
+appeared in All and the Claude filter. It disappeared under the Codex filter.
+The accessibility description reported an unknown measurement time, and the
+reading remained separate from account records and forecasts. The regression
+test also covered the Claude filter without a registered Claude account,
+including its return to All and keyboard focus at the last window reset.
+The real-data fixture closed its window and its one owned watcher without
+activating or taking focus.
+
 ### Codex official live quota read (2026-11-23)
 
 On candidate `aa55518`, the real-home managed control socket was absent.

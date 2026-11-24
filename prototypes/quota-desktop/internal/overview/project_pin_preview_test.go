@@ -161,6 +161,10 @@ func TestProjectPinPreviewKeyboard(t *testing.T) {
 	if !tt.Focused(a.text("pinPreviewClose")) {
 		t.Fatal("close action was not keyboard reachable")
 	}
+	closeAction, ok := tt.AccessByRole(ui.RoleButton, "Close rebind preview")
+	if !ok || closeAction.Description != "Returns focus to Preview project rebind." {
+		t.Fatalf("close action should describe where focus returns: %+v", closeAction)
+	}
 	tt.Key(0, ui.KeyEscape)
 	if a.pinPreview != nil || tt.HasText(a.text("pinPreviewReady")) || !tt.Focused(action) || a.pinAccount != "claude / side" || a.Project != project {
 		t.Fatal("Escape did not close the plan and return focus without clearing its target")

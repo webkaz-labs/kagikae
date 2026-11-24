@@ -193,7 +193,8 @@ func (a *App) projectPinPreviewView(c *ui.Context) {
 		}
 		if preview != nil {
 			label := a.text("pinPreviewClose")
-			actionButton(c.Key(pinCloseFocus), "close", label, false).Tooltip(label).
+			help := fmt.Sprintf(a.text("pinPreviewCloseHelp"), a.text("pinPreviewAction"))
+			actionButton(c.Key(pinCloseFocus), "close", label, false).Description(help).Tooltip(label).
 				FocusBind(&a.managementFocusTarget, pinCloseFocus).
 				OnShortcut(0, ui.KeyEscape, a.closeProjectPinPreview).
 				HandleInput(ignoreRepeatedActivation).OnClick(a.closeProjectPinPreview)

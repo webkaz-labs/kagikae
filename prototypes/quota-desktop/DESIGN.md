@@ -301,7 +301,8 @@ companion variable names. Keep keyboard focus at Preview while the read is
 pending and when the plan arrives. Announce each visible completed preview once,
 including the account change on success or the preview error on failure.
 The close action and Escape cancel or dismiss that preview and return focus to
-Preview. They keep the selected target and project.
+Preview. The close action's accessibility help names that destination. Both
+actions keep the selected target and project.
 Discard pending and displayed previews when the scope, binding inventory or
 recorded global selection of an unbound tool changes, and when leaving, hiding,
 minimizing or closing management. If an overview update discards a plan while

@@ -986,6 +986,13 @@ The trial blocked network access and Apple Events and checked that the
 recorded account selection, binding inventory, config and state were unchanged.
 Real Apply remained with the operator.
 
+### Operator-confirmed Codex account switch (2026-11-25)
+
+The operator confirmed that a newly opened Codex client used the selected
+account after a real-account switch. This records operator-reported readback
+for a new client. The switch mode, restart choice and keyboard path were
+unspecified.
+
 ### Project Pin Apply with synthetic bindings (2026-11-21)
 
 The `e5770f0` Project view was exercised in English and Japanese AppKit

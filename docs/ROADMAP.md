@@ -146,6 +146,9 @@ the synthetic switch flow. The [isolated Codex client check](ACCEPTANCE.md#globa
 covers local credential selection in the mise-resolved environment with fabricated
 accounts. Physical keyboard, live authentication and managed restart remain separate.
 The operator owns the real-account switch after local installation.
+The [operator-confirmed switch](ACCEPTANCE.md#operator-confirmed-codex-account-switch-2026-11-25)
+covers readback in a newly opened Codex client. Physical keyboard and managed
+restart acceptance remain open.
 
 > 実アカウント切り替えは、ローカルインストール後、こちらで行う。その他を完了させて。
 

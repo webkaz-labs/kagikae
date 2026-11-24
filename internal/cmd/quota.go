@@ -185,8 +185,11 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	if refresh != nil {
 		collector.owners = new(sharedUsageOwners)
 		collector.retained = map[toolAccount]quotaSampledRow{}
+		markProjection := mode.codexSharedFile != "" && app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1"
 		project = func() (quotaSnapshot, error) {
-			return app.projectQuotaSnapshot(ctx, collector.owners, collector)
+			report, err := app.projectQuotaSnapshot(ctx, collector.owners, collector)
+			report.RefreshProjection = markProjection
+			return report, err
 		}
 	}
 	return runQuotaStream(ctx, opts, ticks, refresh, project, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {

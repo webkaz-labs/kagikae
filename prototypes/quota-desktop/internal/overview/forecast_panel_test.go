@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -741,6 +742,7 @@ func TestSharedCodexForecastWaitsForScheduledReading(t *testing.T) {
 	a.Japanese = true
 	a.Collector = &Collector{codexSharedFile: "main"}
 	a.collectionState = "collecting"
+	a.Now = func() time.Time { return snapshot.ObservedAt.Add(time.Minute) }
 	a.applyQuota(snapshot)
 	const pending = "予測は次の定期取得待ち"
 	row := a.Accounts[0]
@@ -753,17 +755,51 @@ func TestSharedCodexForecastWaitsForScheduledReading(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleStatus, pending); !ok || len(a.limitEvents(a.Now())) != 0 {
 		t.Fatal("outlook did not distinguish a shared-file wait from an available estimate", view.Texts())
 	}
-	source.State = "unavailable"
-	a.applyQuota(snapshot)
-	view.Frame()
-	if view.HasText(pending) || a.forecastUnavailableReason(a.Accounts[0], row.Usage.Windows[0], a.Now()) != "自動取得できず" {
-		t.Fatal("an unavailable scheduled read must preserve the unavailable diagnostic")
+	apply := func() {
+		t.Helper()
+		raw, err := json.Marshal(snapshot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := decodeQuota(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.applyQuota(decoded)
+		view.Frame()
 	}
-	source.State = "cache_replay"
+	snapshot.Phase = "complete"
+	source.State = "sampled"
+	source.LiveFileStatus = "file_login_sampled"
+	source.Usage.Windows = []Window{{ID: "seven_day", Minutes: 10080, Used: 63, ResetsAt: snapshot.ObservedAt.Add(24 * time.Hour)}}
+	source.Usage.Observation = &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: snapshot.ObservedAt}
+	source.Forecasts = []Forecast{{ID: "seven_day", Minutes: 10080, State: "insufficient_history", Basis: "client_response", ResetsAt: source.Usage.Windows[0].ResetsAt}}
+	apply()
+	if view.HasText(pending) || !view.HasText(a.text("forecastOutlookWarmup")) {
+		t.Fatal("a sampled response should show forecast warmup", view.Texts())
+	}
+	source.State = "unavailable"
+	source.LiveFileStatus = ""
+	source.Forecasts = []Forecast{}
+	source.Usage.Source = "local"
+	source.Usage.Observation = &Observation{Delivery: "local_file", TimeBasis: "unknown"}
+	snapshot.RefreshProjection = true
+	apply()
+	if _, ok := view.AccessByRole(ui.RoleStatus, pending); !ok {
+		t.Fatal("local reading after refresh must show a forecast wait", view.Texts())
+	}
+	if got := a.quotaRowUpdate(a.Accounts[0], a.Now()); !strings.Contains(got, pending) {
+		t.Fatalf("local refresh row status = %q, want %q", got, pending)
+	}
+	snapshot.RefreshProjection = false
+	apply()
+	if view.HasText(pending) || !strings.Contains(a.quotaRowUpdate(a.Accounts[0], a.Now()), "自動取得できず") {
+		t.Fatal("an unmarked unavailable scheduled read must preserve the unavailable diagnostic")
+	}
+	snapshot.RefreshProjection = true
 	inactive := false
 	source.Active = &inactive
-	a.applyQuota(snapshot)
-	view.Frame()
+	apply()
 	if view.HasText(pending) {
 		t.Fatal("a different selection must not suggest another scheduled reading for this row")
 	}

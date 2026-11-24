@@ -36,6 +36,8 @@ type Account struct {
 	Credential            string     `json:"credential"`
 	ReloginBy             time.Time  `json:"relogin_by"`
 	Usage                 *Reading   `json:"usage"`
+
+	quotaRefreshProjection bool
 }
 
 func (a Account) key() string { return a.Tool + "/" + a.Name }

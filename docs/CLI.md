@@ -1976,7 +1976,11 @@ report `file_login_unverified` or `file_login_sampled`. Combine it with
 local and cached readings. Other rows omit request authentication,
 credential freshness and forecasts. With stdin refresh, the shared watch
 shows that same inventory and its local/cache projection until the next
-scheduled file verification. It cannot be combined with
+scheduled file verification. A consumer that sets
+`KAE_QUOTA_REFRESH_PROJECTION=1` on this shared-file watch receives
+`refresh_projection: true` only on complete snapshots requested through stdin.
+Scheduled snapshots and ordinary consumer output omit the field.
+The shared-file trial cannot be combined with
 `--local-only` or `--codex-live-file`.
 
 `kae quota watch --include-local-usage [--json]` opts into the listing's bounded

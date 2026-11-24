@@ -389,8 +389,11 @@ the local projection so an older CLI rejects the command before replacing
 the overview with a one-account snapshot. If the recorded selection changes, keep
 the original choice visible with a status and leave provider acquisition
 paused for that choice. Stdin refresh displays the local/cache projection
-until the next eligible scheduled response. A CLI that rejects the option
-leaves the cached overview available.
+until the next eligible scheduled response. With the watch's
+`refresh_projection` marker, a local projection for the selected shared
+account shows the wait for the next scheduled quota reading. Scheduled
+collection diagnostics stay attached to scheduled snapshots. A CLI that
+rejects the option leaves the cached overview available.
 
 The default startup receives the CLI's saved-reading baseline, then complete scheduled snapshots.
 Local-only startup receives the complete local/cache projection. If the normal

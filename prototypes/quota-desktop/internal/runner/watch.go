@@ -18,6 +18,7 @@ const WatchLineLimit = 1 << 20
 const (
 	quotaLiveFileStatusEnv = "KAE_QUOTA_LIVE_FILE_STATUS"
 	quotaLiveFileUsedEnv   = "KAE_QUOTA_LIVE_FILE_USED"
+	quotaProjectionEnv     = "KAE_QUOTA_REFRESH_PROJECTION"
 )
 
 type WatchResult struct {
@@ -84,16 +85,19 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 	cmd := exec.CommandContext(context.Background(), binary, args...)
 	env := slices.DeleteFunc(withoutQuotaHandoff(cmd.Environ()), func(value string) bool {
 		name, _, _ := strings.Cut(value, "=")
-		return strings.EqualFold(name, quotaLiveFileStatusEnv) || strings.EqualFold(name, quotaLiveFileUsedEnv)
+		return strings.EqualFold(name, quotaLiveFileStatusEnv) || strings.EqualFold(name, quotaLiveFileUsedEnv) ||
+			strings.EqualFold(name, quotaProjectionEnv)
 	})
 	cmd.Env = append(env, localUsageRecordedAtEnv)
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, separateSharedClaudeEnv)
 	}
-	if slices.ContainsFunc(args, func(arg string) bool {
-		return arg == "--codex-live-file" || strings.HasPrefix(arg, "--codex-shared-file=")
-	}) {
+	shared := slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--codex-shared-file=") })
+	if shared || slices.Contains(args, "--codex-live-file") {
 		cmd.Env = append(cmd.Env, quotaLiveFileStatusEnv+"=1", quotaLiveFileUsedEnv+"=1")
+	}
+	if shared {
+		cmd.Env = append(cmd.Env, quotaProjectionEnv+"=1")
 	}
 	cmd.WaitDelay = 100 * time.Millisecond
 	p := &watchProcess{cmd: cmd, lines: make(chan []byte, 1), done: make(chan struct{}), stopping: make(chan struct{})}

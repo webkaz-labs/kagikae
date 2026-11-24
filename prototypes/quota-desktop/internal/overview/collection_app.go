@@ -90,17 +90,19 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	}
 	rows := make([]Account, 0, len(snapshot.Accounts))
 	for _, source := range snapshot.Accounts {
+		isSharedTarget := source.Tool == "codex" && source.Name == sharedTrial
 		row := Account{
 			Tool: source.Tool, Name: source.Name,
 			Credential: source.Credential, ReloginBy: source.ReloginBy,
 			Usage: source.Usage, Forecasts: source.Forecasts,
 			QuotaState: source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
-			LiveFileStatus: source.LiveFileStatus,
+			LiveFileStatus:         source.LiveFileStatus,
+			quotaRefreshProjection: snapshot.RefreshProjection && isSharedTarget,
 		}
 		if !source.SampledSnapshotAt.IsZero() {
 			row.QuotaObservedAt = source.SampledSnapshotAt
 		}
-		if sharedTrial != "" && row.QuotaState == "unavailable" && (source.Tool != "codex" || source.Name != sharedTrial) {
+		if sharedTrial != "" && row.QuotaState == "unavailable" && !isSharedTarget {
 			row.QuotaState = ""
 		}
 		if snapshot.SelectionState == "known" {
@@ -380,7 +382,8 @@ func (a *App) activeLabel(row Account) string {
 func (a *App) awaitingSharedForecast(row Account) bool {
 	if a.Collector == nil || a.collectionState != "collecting" || a.failed || row.Tool != "codex" ||
 		!row.Active || row.GlobalMode != "shared" || row.RequestAuthentication != "" || row.LiveFileStatus != "" ||
-		len(row.Forecasts) != 0 || row.QuotaState != "cache_replay" {
+		len(row.Forecasts) != 0 || (row.QuotaState != "cache_replay" &&
+		!(row.QuotaState == "unavailable" && row.quotaRefreshProjection)) {
 		return false
 	}
 	_, selected := a.Collector.codexSharedFileChoice()

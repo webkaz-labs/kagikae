@@ -120,6 +120,12 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 func (a *App) providerQuotaStateLabel(row Account) string {
 	switch row.QuotaState {
 	case "unavailable":
+		if row.quotaRefreshProjection {
+			if a.awaitingSharedForecast(row) {
+				return a.text("forecastAwaitingShared")
+			}
+			return ""
+		}
 		return a.quotaUnavailableLabel(row)
 	case "cache_replay":
 		return a.text("quotaRowReplay")

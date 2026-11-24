@@ -1231,6 +1231,37 @@ func TestQuotaWatchNDJSONAndGrammar(t *testing.T) {
 	}
 }
 
+func TestSharedQuotaWatchMarksOnlyOptedInStdinProjection(t *testing.T) {
+	for _, flag := range []string{"", "1"} {
+		t.Run("opt_in_"+flag, func(t *testing.T) {
+			app := testApp(t, map[string]string{constants.QuotaRefreshProjectionEnv: flag})
+			ready := make(chan struct{}, 1)
+			ready <- struct{}{}
+			close(ready)
+			refresh := &quotaRefreshInput{ready: ready}
+			code, out := captureStdout(t, func() int {
+				return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, make(chan time.Time),
+					quotaFlags{includeLocalUsage: true, fullInventory: true, codexSharedFile: "main"}, refresh)
+			})
+			lines := strings.Split(strings.TrimSpace(out), "\n")
+			if code != 0 || len(lines) < 2 {
+				t.Fatalf("watch code=%d output=%s", code, out)
+			}
+			for i, line := range lines {
+				want := flag == "1" && i == len(lines)-1
+				var fields map[string]json.RawMessage
+				if err := json.Unmarshal([]byte(line), &fields); err != nil {
+					t.Fatal(err)
+				}
+				got, present := fields["refresh_projection"]
+				if present != want || present && string(got) != "true" {
+					t.Fatalf("line %d refresh_projection = %s, want present=%v", i, got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestQuotaSnapshotSavedCredentialText(t *testing.T) {
 	now := time.Date(2026, time.June, 11, 1, 20, 0, 0, time.UTC)
 	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{

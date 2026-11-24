@@ -20,6 +20,7 @@ import (
 type quotaSnapshot struct {
 	SchemaVersion     int                     `json:"schema_version"`
 	Phase             string                  `json:"phase,omitempty"`
+	RefreshProjection bool                    `json:"refresh_projection,omitempty"`
 	Event             string                  `json:"event"`
 	ObservedAt        time.Time               `json:"observed_at"`
 	Accounts          []quotaAccount          `json:"accounts"`

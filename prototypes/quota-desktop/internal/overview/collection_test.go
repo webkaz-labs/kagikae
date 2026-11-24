@@ -34,6 +34,9 @@ func TestQuotaContractAndSafeFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := []string{
+		`{"phase":"baseline","refresh_projection":true,` + string(raw[1:]),
+		`{"phase":"complete","refresh_projection":false,` + string(raw[1:]),
+		`{"phase":"complete","refresh_projection":true,"refresh_projection":null,` + string(raw[1:]),
 		strings.Replace(string(raw), `"used_percent":30,`, "", 1),
 		strings.Replace(string(raw), `"used_percent":30`, `"used_percent":null`, 1), strings.Replace(string(raw), `"event":"snapshot"`, `"event":"snapshot","token":"CANARY"`, 1), strings.Replace(string(raw), `"used_percent":30`, `"used_percent":101`, 1), strings.Replace(string(raw), `"seconds_to_limit":3600`, `"seconds_to_limit":-1`, 1), strings.Replace(string(raw), `"selection_state":"known"`, `"selection_state":"unknown"`, 1), `{"schema_version":1,"ok":false,"error_code":"usage","message":"CANARY"}`, strings.Repeat("x", runner.WatchLineLimit+1),
 	}

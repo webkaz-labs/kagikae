@@ -86,6 +86,7 @@ type quotaAccount struct {
 }
 type quotaSnapshot struct {
 	Phase             string               `json:"phase,omitempty"`
+	RefreshProjection bool                 `json:"refresh_projection,omitempty"`
 	Schema            int                  `json:"schema_version"`
 	Event             string               `json:"event"`
 	ObservedAt        time.Time            `json:"observed_at"`
@@ -136,6 +137,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 
 	var required struct {
 		SharedClaudeUsage *quotaPercentages `json:"shared_claude_usage"`
+		RefreshProjection json.RawMessage   `json:"refresh_projection"`
 		Accounts          []struct {
 			Credential            json.RawMessage   `json:"credential"`
 			ReloginBy             json.RawMessage   `json:"relogin_by"`
@@ -145,7 +147,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			Usage                 *quotaPercentages `json:"usage"`
 		} `json:"accounts"`
 	}
-	if json.Unmarshal(raw, &required) != nil {
+	if json.Unmarshal(raw, &required) != nil || (len(required.RefreshProjection) > 0 && (string(required.RefreshProjection) != "true" || v.Phase != "complete")) {
 		return quotaSnapshot{}, errRead
 	}
 	if u := v.SharedClaudeUsage; u != nil {
@@ -387,7 +389,7 @@ func (c *Collector) selectCodexSharedFile(account string) {
 }
 
 func (s quotaSnapshot) validLocalOnly() bool {
-	if s.Phase != "complete" {
+	if s.Phase != "complete" || s.RefreshProjection {
 		return false
 	}
 	for _, row := range s.Accounts {

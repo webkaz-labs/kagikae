@@ -2273,6 +2273,14 @@ returned and displayed a label from the bundled Apple helper. The window
 closed inactive and unfocused. This covers the provider-produced request
 shape and on-device generation from a disposable real session.
 
+The same provider-produced record also generated a label from the connected
+Japanese overview's 「現在の Codex の記録」 action. A signed AppKit fixture
+opened the tray panel with focus disabled and the real CLI in local-only mode.
+The activity window used the indexed caller reader and bundled Apple helper.
+Window-scoped automation selected generation and observed the work name.
+Both windows stayed inactive and unfocused. The fixture closed its windows
+and removed its tray item.
+
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional
 activity window. Expanding a session, inspecting a failed command and pressing
 Escape returned focus to that command. Manual Apple topic generation returned

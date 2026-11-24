@@ -135,7 +135,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		fmt.Fprintln(os.Stderr, tr("claude-parent-observation requires a CLI-connected macOS overview and a descriptor on stdin", "claude-parent-observation には macOS の CLI 接続済み利用枠画面と標準入力の記述子が必要です"))
 		return 2
 	}
-	if *sessionListObservation && (runtime.GOOS != "darwin" || *parentObservation || *binary == "" || *activityCurrent || activityDemoSet || summaryHelperSet || renderSet || renderViewSet || !pilotInputAvailable(stdin)) {
+	if *sessionListObservation && (runtime.GOOS != "darwin" || *binary == "" || *activityCurrent || activityDemoSet || summaryHelperSet || renderSet || renderViewSet || !pilotInputAvailable(stdin)) {
 		fmt.Fprintln(os.Stderr, tr("claude-sessions-observation requires a CLI-connected macOS overview and a session list on stdin", "claude-sessions-observation には macOS の CLI 接続済み利用枠画面と標準入力のセッション一覧が必要です"))
 		return 2
 	}
@@ -216,11 +216,18 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 			return 2
 		}
 		a.ConfigureOverview(reader)
-		if *parentObservation && !configureClaudeParentPilot(stdin, a) {
-			fmt.Fprintln(os.Stderr, tr("invalid Claude observation on stdin", "標準入力の Claude 観測情報が正しくありません"))
-			return 2
-		}
-		if *sessionListObservation {
+		switch {
+		case *parentObservation && *sessionListObservation:
+			if !configureClaudeSessionsAndParent(stdin, a) {
+				fmt.Fprintln(os.Stderr, tr("expected a Claude observation object with parent and sessions on stdin", "標準入力に parent と sessions を含む Claude 観測情報のオブジェクトが必要です"))
+				return 2
+			}
+		case *parentObservation:
+			if !configureClaudeParentPilot(stdin, a) {
+				fmt.Fprintln(os.Stderr, tr("invalid Claude observation on stdin", "標準入力の Claude 観測情報が正しくありません"))
+				return 2
+			}
+		case *sessionListObservation:
 			report, ok := readClaudeSessionList(stdin)
 			if !ok {
 				fmt.Fprintln(os.Stderr, tr("invalid Claude session list on stdin", "標準入力の Claude セッション一覧が正しくありません"))

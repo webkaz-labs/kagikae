@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
 const (
@@ -28,6 +30,76 @@ func pilotDescriptor(root, observedID, bindingID string) string {
 
 func pilotStatusDescriptor() string {
 	return fmt.Sprintf(`{"observation":{"source":"herdr","status":"busy","observed_at":"2026-11-21T02:04:00Z","session_id":%q,"launch_cwd":%q},"binding":null}`, pilotParentID, pilotCWD)
+}
+
+func TestConnectedClaudeParentAndSessionList(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(root, "projects", pilotProject)
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, pilotParentID+".jsonl"), []byte(pilotTranscript(pilotParentID, "Edit")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	parent := pilotDescriptor(root, pilotParentID, pilotParentID)
+	list := fmt.Sprintf(`[{"kind":"interactive","sessionId":%q,"pid":22,"startedAt":1800000000000,"cwd":%q,"status":"waiting","waitingFor":"dialog open"}]`, pilotParentID, pilotCWD)
+	combined := fmt.Sprintf(`{"parent":%s,"sessions":%s}`, parent, list)
+	reader, err := overview.NewReader(filepath.Join(root, "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("supplied observations issued a CLI read")
+		return runner.ReadResult{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := overview.New(false)
+	t.Cleanup(a.Close)
+	a.ConfigureOverview(reader)
+	a.Manage = func() {}
+	publication := make(chan func(), 1)
+	a.Publish = func(fn func()) { publication <- fn }
+	for _, invalid := range []string{
+		combined + ` {}`,
+		fmt.Sprintf(`{"parent":%s,"sessions":null,"sessions":%s}`, parent, list),
+		fmt.Sprintf(`{"parent":%s,"sessions":null}`, parent),
+		fmt.Sprintf(`{"parent":%s,"sessions":%s}`, `{}`, list),
+	} {
+		if configureClaudeSessionsAndParent(strings.NewReader(invalid), a) {
+			t.Fatal("invalid combined input accepted")
+		}
+	}
+	if !configureClaudeSessionsAndParent(strings.NewReader(combined), a) {
+		t.Fatal("valid combined input refused")
+	}
+	pilotClick(t, ui.NewTester(a.View, 450, 520), "Sessions")
+	view := ui.NewTester(a.ManagementView, 820, 650)
+	const snapshot, open = "Claude session snapshot", "Open saved activity"
+	if _, ok := view.AccessByRole(ui.RoleHeading, snapshot); !ok || !view.Focused(open) || !view.HasText("Dialog open") || len(publication) != 0 {
+		t.Fatal("expected independent, inactive list and parent action", view.Texts())
+	}
+	view.Key(0, ui.KeyEnter)
+	select {
+	case fn := <-publication:
+		fn()
+	case <-time.After(3 * time.Second):
+		t.Fatal("explicit parent action failed to publish")
+	}
+	view.Frame()
+	if !view.HasText("Saved Claude activity") || view.HasText(snapshot) || !view.HasText("Edit") {
+		t.Fatal("parent activity did not open independently", view.Texts())
+	}
+	assertPilotPrivate(t, view)
+	view.Key(0, ui.KeyEscape)
+	if !view.Focused(open) || !view.HasText(snapshot) {
+		t.Fatal("return did not restore both groups and parent focus", view.Texts())
+	}
+	a.DismissClaudeSessionSnapshot()
+	view.Frame()
+	if view.HasText(snapshot) || !view.Focused(open) {
+		t.Fatal("snapshot dismissal changed the parent observation", view.Texts())
+	}
 }
 
 func pilotTranscript(id, tool string) string {

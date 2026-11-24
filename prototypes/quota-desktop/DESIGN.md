@@ -834,7 +834,10 @@ the location disclosure, which shows the full reported path and stays attached
 to the row while filtering.
 The connected Sessions tab can display the same bounded list via stdin.
 Give a supplied list the Claude tab as the default when no tool is selected.
-The snapshot and the separately bound Herdr parent use separate launch options.
+The connected app accepts both launch options with one object containing the
+parent descriptor and the supplied array. Show the parent card above the
+snapshot. Offer saved activity exclusively on the separately bound parent, even
+when a reported row has the same session UUID and working directory.
 The Herdr parent descriptor also accepts three reduced status-line fields as
 its binding. Check the complete UUID, original project directory and exact
 transcript path against independently supplied launch evidence.

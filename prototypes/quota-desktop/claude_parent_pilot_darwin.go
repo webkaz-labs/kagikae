@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudeactivity"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/claudemetadata"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/jsoncheck"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
 )
@@ -25,6 +26,27 @@ func parseClaudeParentPilot(input io.Reader, japanese bool) *overview.App {
 
 func configureClaudeParentPilot(input io.Reader, app *overview.App) bool {
 	return readClaudeParentPilot(input, app.ConfigureClaudeParentPilot)
+}
+
+func configureClaudeSessionsAndParent(input io.Reader, app *overview.App) bool {
+	const limit = claudeParentDescriptorLimit + claudemetadata.MaxInputBytes + 1024
+	raw, err := io.ReadAll(io.LimitReader(input, limit+1))
+	defer clear(raw)
+	if err != nil || len(raw) > limit {
+		return false
+	}
+	fields := pilotObjectFields(raw, "parent", "sessions")
+	if fields == nil {
+		return false
+	}
+	defer clear(fields["parent"])
+	defer clear(fields["sessions"])
+	report, ok := readClaudeSessionList(bytes.NewReader(fields["sessions"]))
+	if !ok || !configureClaudeParentPilot(bytes.NewReader(fields["parent"]), app) {
+		return false
+	}
+	app.ConfigureClaudeSessionSnapshot(report)
+	return true
 }
 
 func readClaudeParentPilot(input io.Reader, install func(overview.ClaudeParentObservation, *claudeactivity.FileSelection) bool) bool {

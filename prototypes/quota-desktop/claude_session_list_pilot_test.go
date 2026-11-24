@@ -52,7 +52,7 @@ func TestParseClaudeSessionListPilot(t *testing.T) {
 func TestConnectedClaudeSessionListRejectsInvalidInput(t *testing.T) {
 	for _, args := range [][]string{
 		{"--claude-sessions-observation"},
-		{"--claude-sessions-observation", "--kae-binary=/fixture/kae", "--claude-parent-observation"},
+		{"--claude-sessions-observation", "--kae-binary=/fixture/kae", "--claude-parent-observation", "--activity-demo"},
 		{"--claude-sessions-observation", "--kae-binary=/fixture/kae", "--render=/fixture/overview.png"},
 	} {
 		input := strings.NewReader(`{"rows":[]}`)
@@ -64,5 +64,9 @@ func TestConnectedClaudeSessionListRejectsInvalidInput(t *testing.T) {
 	args := []string{"--claude-sessions-observation", "--kae-binary=/fixture/kae"}
 	if code := runPrototype(args, strings.NewReader(`{"rows":[]}`), nil); code != 2 {
 		t.Fatalf("invalid stdin accepted: exit %d", code)
+	}
+	args = append(args, "--claude-parent-observation")
+	if code := runPrototype(args, strings.NewReader(`[]`), nil); code != 2 {
+		t.Fatalf("list-only stdin accepted with both flags: exit %d", code)
 	}
 }

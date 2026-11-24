@@ -1266,6 +1266,12 @@ KAE_LANG=ja /tmp/kagikae-quota-desktop --kae-binary /absolute/path/to/kae \
   --claude-parent-observation < descriptor.json
 ```
 
+To show the parent above a supplied session list in the same tab, pass both
+`--claude-parent-observation` and `--claude-sessions-observation`. Supply one
+JSON object on stdin with the existing descriptor as `parent` and the
+`claude agents --json` array as `sessions`. Only the independently bound parent
+offers saved activity.
+
 The app shows the supplied observation time. When the Sessions shortcut lands
 on this Claude observation, it expands the row and focuses **Open saved activity**
 if the binding is available. Activating that action reads the saved activity.
@@ -1325,6 +1331,10 @@ Use **Back to parent saved activity** to return and clear the child view.
 macOS で `--claude-parent-pilot` を単独で指定し、標準入力から JSON を1件渡すと、提供した
 Claude の観測1件を管理画面で開きます。メニューバー版では、上の `--claude-parent-observation` で
 同じ JSON を渡し、「セッション → Claude」を開きます。観測時刻も表示します。
+親セッションを一覧と同時に表示するには、`--claude-parent-observation` と
+`--claude-sessions-observation` の両方を指定します。標準入力に JSON オブジェクトを1件渡し、
+`parent` に親の記述子、`sessions` に `claude agents --json` の配列を入れます。
+親は一覧の上に表示され、保存した作業記録は照合済みの親からだけ開けます。
 「セッション」からこの Claude の観測を開くと、行が展開されます。照合済みの保存先があれば
 「保存した作業記録を開く」にフォーカスが移り、その操作で記録を読み込みます。
 一覧と親子のタイムラインにプロジェクト名を表示するには、JSON の最上位に

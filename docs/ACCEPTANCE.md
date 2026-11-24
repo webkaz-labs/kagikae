@@ -2792,6 +2792,16 @@ On `78179e1a` with the keyboard fix, the same signed fixture used test key
 events for held Enter and Space. Each navigated only once. A fresh Escape
 returned to the originating row. The inactive window closed normally.
 
+On 2026-11-25, one explicit read of the existing real-home managed source
+returned unavailable. A separate read of the inherited Herdr caller returned
+the exact current Codex session reference, with no parent metadata and unknown
+account. The current tool process's Codex ancestor had no explicit listener,
+remote, or proxy option. The tool's inherited environment advertised no Codex
+socket or endpoint. The project's existing lifecycle hook declarations all
+pointed to the same missing temporary executable. The launch check covered only
+the current process context. It did not change hooks, start a server, or
+inspect any transcript.
+
 ### Claude session-list source preflight (2026-11-18)
 
 The [official JSON interface](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)

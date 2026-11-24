@@ -941,7 +941,10 @@ The standalone trial follows the [recorded decision](#approval--codex-refresh-ve
 ### Current-session event trial
 
 The current owner-hosted task can be observed through its injected owner tools,
-but an externally usable endpoint is not established. Keep that proof separate
+but an externally usable endpoint is not established. The
+[current launch check](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
+found no declared Codex listener and found the earlier temporary hook helper
+missing. Keep that proof separate
 from the real-home managed-server source. The project-local cooperative trial
 follows [its recorded decision](#approval--project-local-current-session-event-trial-2026-11-17).
 Before activation, prepare and independently review a silent, bounded observer

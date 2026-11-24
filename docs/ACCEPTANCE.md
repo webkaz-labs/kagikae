@@ -800,6 +800,18 @@ was inactive and the window unfocused at opening and closing. This covers
 live preview data and the review controls. Real Apply, managed restart,
 physical keyboard interaction and VoiceOver speech remain outside this trial.
 
+On 2026-11-24 the local CLI at `7fc80226` returned successful isolated
+dry-run plans for registered Claude and Codex targets. Each plan matched its
+target and supplied an absolute private home and mise fragment. Cached
+inventory reads before and after the two plans agreed on the recorded global
+selections. A signed Japanese AppKit fixture at `4ced476b` then exercised the
+compact Codex review with that CLI. Changing from a seeded shared plan to
+isolated disabled Apply until an explicit preview. The runner forwarded one
+isolated dry run with `--no-restart`. The review showed the expected scope,
+new-process policy and both plan paths. The window stayed inactive and
+unfocused, then closed. This checks the read-only review with in-process view
+actions; real Apply and physical keyboard input remain separate.
+
 ### Project Pin Apply with synthetic bindings (2026-11-21)
 
 The `e5770f0` Project view was exercised in English and Japanese AppKit

@@ -3397,6 +3397,17 @@ client shell. The focus requests have no condition for the reported revision
 or conversation and no selector for the intended client. No focus call was made.
 See the [Herdr socket API](https://herdr.dev/tui/docs/socket-api/#schema).
 
+A follow-up on `5e5cb42f` compared the active Herdr Claude observation
+with the selected PID's restricted Claude registry entry. The session ID and
+working directory matched, and the registry timestamp was consistent with the
+process launch. The macOS kernel reported a stable
+start time and controlling TTY for the matched Claude process and for the
+calling Codex process. Each Herdr foreground group matched the kernel group.
+Their TTY devices differed, and each pane shell shared its own pane's TTY
+while belonging to a different process group. This identifies the two
+inner pane terminals. The live Herdr session snapshot exposed no host-client
+selector, and the trial invoked no focus operation.
+
 A separate prompt-free macOS Apple Events preflight from the command runner
 returned `procNotFound` for both Ghostty and Terminal.app. This result leaves
 GUI-runner authorization and terminal focus unverified.

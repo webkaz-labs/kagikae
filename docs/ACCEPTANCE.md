@@ -1497,6 +1497,15 @@ record reappeared, the focused filter stayed in place.
 The real-data fixture closed its window and its one owned watcher without
 activating or taking focus.
 
+Later on 2026-11-24, the local-only CLI watch from `08a684d6` saw both
+shared Claude windows. An external write changed the selected file's
+metadata while the same watch was running. A newline refreshed the
+snapshot in 189 ms with the newer file timestamp and the same window
+values. The time basis remained unknown, forecasts stayed empty and cache
+and history contents, inode and modification time matched before and
+after the refresh. The watch exited successfully at stdin EOF. The
+probe did not identify the writer or the quota measurement time.
+
 ### Codex official live quota read (2026-11-23)
 
 On candidate `aa55518`, the real-home managed control socket was absent.

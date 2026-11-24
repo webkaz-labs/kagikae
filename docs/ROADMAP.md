@@ -151,9 +151,9 @@ The [operator-confirmed switch](ACCEPTANCE.md#operator-confirmed-codex-account-s
 covers readback in a newly opened Codex client and macOS keyboard navigation
 through a restart-enabled preview. The operator confirmed the ChatGPT desktop
 relaunch from that flow. The [managed daemon trial](ACCEPTANCE.md#managed-codex-daemon-restart-through-kae-2026-11-25)
-verifies the installed CLI can restart the official daemon with a disposable
-login and reconnect to it. The native Apply path against a running managed
-daemon remains a separate check.
+verifies that the installed CLI and native Apply can restart the official
+daemon with a disposable login and that the same socket accepts a new
+connection. Current-session app-server observation is tracked separately.
 
 > 実アカウント切り替えは、ローカルインストール後、こちらで行う。その他を完了させて。
 

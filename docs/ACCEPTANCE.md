@@ -1017,6 +1017,15 @@ process helper verified UID, executable, working directory and start time
 through macOS process metadata. The trial covers the CLI's actual daemon
 lifecycle with a disposable login and an empty session list.
 
+An ad-hoc-signed Japanese AppKit fixture used the same installed CLI and
+official daemon with a fresh disposable HOME. Window-scoped input opened the
+shared switch review, enabled restart, requested a new preview and applied
+the switch. The result showed 「再起動完了（CLI の報告）」. Independent
+checks found a changed daemon PID, the selected fictional login on disk
+and a healthy `kae sessions codex --json` response. The fixture stayed
+inactive and unfocused, then closed. The daemon stopped and its socket
+disappeared.
+
 ### Menu-bar Pin keyboard preview (2026-11-25)
 
 The operator opened the Pin preview with the keyboard from the Japanese

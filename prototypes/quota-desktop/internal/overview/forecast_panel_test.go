@@ -580,6 +580,18 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 			setup:    responseWithForecast("reset_first"),
 		},
 		{
+			name:     "weekly response has no reset time",
+			want:     "forecast_missing_reset",
+			japanese: true,
+			setup: func(t *testing.T, a *App) {
+				responseWithForecast("missing_reset")(t, a)
+				row := &a.Accounts[0]
+				row.Tool = "codex"
+				row.Usage.Windows = []Window{{ID: "seven_day", Minutes: 10080, Used: 62}}
+				row.Forecasts = []Forecast{{ID: "seven_day", Minutes: 10080, State: "missing_reset", Basis: "client_response"}}
+			},
+		},
+		{
 			name: "two current windows have different reasons",
 			want: "forecastEmpty",
 			setup: func(t *testing.T, a *App) {

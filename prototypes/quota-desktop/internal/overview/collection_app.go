@@ -316,12 +316,18 @@ func windowForecast(row Account, w Window) Forecast {
 	return Forecast{}
 }
 
-func (a *App) compactForecastState(row Account, w Window, now time.Time, old bool) string {
+func (a *App) currentForecastState(row Account, w Window, now time.Time, old bool) string {
 	if old || w.Used >= 100 || a.localQuotaOnly() || !a.currentQuotaResponse(row, now) {
 		return ""
 	}
 	f := windowForecast(row, w)
-	if f.Basis != "client_response" || !w.ResetsAt.After(now) || !f.ResetsAt.Equal(w.ResetsAt) {
+	if f.Basis != "client_response" || !f.ResetsAt.Equal(w.ResetsAt) {
+		return ""
+	}
+	if w.ResetsAt.IsZero() && f.State == "missing_reset" {
+		return f.State
+	}
+	if !w.ResetsAt.After(now) {
 		return ""
 	}
 	switch f.State {

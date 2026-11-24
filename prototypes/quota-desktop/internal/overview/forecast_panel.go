@@ -309,7 +309,7 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 			if a.forecastElapsed(row, window, now) {
 				elapsed = true
 			}
-			state := a.compactForecastState(row, window, now, old)
+			state := a.currentForecastState(row, window, now, old)
 			switch state {
 			case "reset_continuity_unknown":
 				return "forecast_reset_continuity_unknown"
@@ -331,7 +331,7 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 		return "forecastOutlookWarmup"
 	}
 	switch commonState {
-	case "flat", "unstable", "reset_first":
+	case "flat", "unstable", "reset_first", "missing_reset":
 		return "forecast_" + commonState
 	}
 	if currentWindowsCount > 0 {

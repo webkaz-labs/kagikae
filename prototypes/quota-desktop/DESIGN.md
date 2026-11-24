@@ -156,9 +156,9 @@ Acceptance checks:
   separately from account rows. Both All and the Claude filter can show the
   shared reading, including when there are no registered Claude accounts.
   If the final shared window resets or the record disappears with no Claude
-  accounts, the Claude filter returns to All. Focus follows only when it was
-  on the disappearing filter. The account-unverified card can show an observed
-  limit's reset and stays separate from accounts and forecasts.
+  accounts, selection returns to All. If the disappearing filter held focus,
+  focus moves to the selected filter. The account-unverified card can show an
+  observed limit's reset and stays separate from accounts and forecasts.
   In local-only mode, a current shared reading below the limit
   counts as a local record for the Outlook's empty state. On macOS and Linux,
   App Settings offers a collapsed setup control for a connected CLI. The copy

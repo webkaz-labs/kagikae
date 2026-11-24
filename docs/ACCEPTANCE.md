@@ -229,6 +229,12 @@ one resident app and one owned local-only watch. AppKit reported no activation
 or visible panel at the verification point. The startup log was empty. This
 verifies background launch and watch ownership.
 
+Later on 2026-11-24, the signed `49fb08f7` bundle replaced `15f331b8` with the
+same app ID and Japanese local-only settings. The previous app exited via a
+normal quit while inactive with its panel closed. AppKit and process checks
+found the replacement inactive with no visible panel and one owned local-only
+watch. The startup log was empty.
+
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
 A Japanese AppKit normal window from `670566b` exercised the native switch
@@ -776,6 +782,16 @@ window with the same reset. Usage was `58, 58, 59, 59` percent. The forecasts
 reported `insufficient_history` twice and then `unstable` twice, with no
 numeric estimate. The run saw no credential change and did not exercise
 rotation or numeric forecast accuracy.
+
+The same `7fc80226` install completed another scheduled shared-file watch on
+2026-11-24 using the selected shared account and ordinary quota storage.
+Three fresh `file_login_sampled` responses at ten-minute intervals provided
+only the weekly window, at `62, 62, 62` percent with the same reset. The
+forecast moved from `insufficient_history` to `flat` without a numeric
+estimate. No response reported rejected authentication. The bounded watch
+exited normally. This exercises scheduled acquisition and the forecast state
+transition with unchanged reported usage. Credential rotation and numeric
+accuracy remain open.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
@@ -1368,13 +1384,14 @@ its window and drained the watch. This covers existing local records and the
 UI fallback; it supplies no evidence of a new provider observation or of
 forecast accuracy.
 
-On candidate `c939115b`, a signed Japanese Native fixture used its own
+On 2026-11-24, a signed Japanese Native fixture on `49fb08f7` used its own
 local-only collector with the installed CLI. The real shared Claude reading
 appeared in All and the Claude filter. It disappeared under the Codex filter.
 The accessibility description reported an unknown measurement time, and the
 reading remained separate from account records and forecasts. The regression
 test also covered the Claude filter without a registered Claude account,
-including its return to All and keyboard focus at the last window reset.
+including concurrent keyboard movement at the last window reset. When the
+record reappeared, the focused filter stayed in place.
 The real-data fixture closed its window and its one owned watcher without
 activating or taking focus.
 

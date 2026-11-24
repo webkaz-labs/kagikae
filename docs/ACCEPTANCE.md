@@ -2937,6 +2937,17 @@ session ever delegated work outside the inspected range.
 
 ### Claude standalone session and subagent trial (2026-11-18)
 
+On 2026-11-24, Claude Code 2.1.327 ran in a disposable configuration against
+synthetic loopback replies. The sandbox refused a second port and an unrelated
+file. Separate runs produced a direct child and a nested pair. Claude wrote a
+metadata sidecar for each child. The direct sidecar's tool-use ID matched the
+parent tool result, which also named the child. The nested sidecar named its
+spawning agent and matched the tool call and response in that agent's saved
+records. The nested response omitted the child's structured ID. Its own saved
+file recorded the synthetic Read response. Both processes exited normally.
+This checks the installed producer and the matching fields with fixture data.
+It leaves live sidecar discovery and binding open.
+
 On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without
 Herdr, with a disposable HOME, a separate configuration root, hooks disabled,
 and synthetic model replies from a loopback fixture. In that root,

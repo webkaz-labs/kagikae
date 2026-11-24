@@ -590,6 +590,16 @@ count. Before considering it for an existing Herdr session, verify with
 disposable transcripts which files it opens and whether reading can stop at
 the approved byte cap. Keep the bounded direct file path until that is verified.
 
+Claude Code also writes separate child metadata in an
+[`agent-<id>.meta.json` file](https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/_internal/sessions.py#L1478-L1489).
+The [isolated trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
+matched a nested child's metadata to its spawning tool call and agent even
+when the saved result omitted the child's structured ID. Evaluate a bounded
+read of that exact metadata file against the matched spawner. The Python SDK's
+reader enumerates child files and reads the chosen transcript before paging.
+Keep the existing live scope until a metadata binding and its read scope are
+verified separately.
+
 ### Return-to-session checks
 
 Follow [Return to a running session](../prototypes/quota-desktop/DESIGN.md#return-to-a-running-session).

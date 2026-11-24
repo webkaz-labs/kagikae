@@ -795,7 +795,7 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 				t.Fatalf("overview did not expose both outcomes: %+v", status)
 			}
 			result, ok := view.AccessByRole(ui.RoleButton, a.text("quickSwitchViewResult"))
-			if !ok || !strings.Contains(result.Description, summary) {
+			if !ok || result.Description != summary {
 				t.Fatalf("result action did not expose the full summary: %+v", result)
 			}
 			if tc.japanese && status.Bounds.H > 20 {

@@ -661,7 +661,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 				ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				ageLabel := ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				if instant != "" {
-					ageLabel.Tooltip(instant).Description(instant)
+					ageLabel.Tooltip(instant)
 				}
 				if a.readingStale(*row, now) {
 					ui.Text(c, a.text("stale")).Bold().FontSize(t.Rem(.8)).TextColor(t.Warning)

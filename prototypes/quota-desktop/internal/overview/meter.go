@@ -247,7 +247,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 						}
 						if w.Used < 100 && a.live && !a.localQuotaOnly() && row.QuotaState != "" {
 							reason := a.text("limitEstimate") + " · " + a.forecastUnavailableReason(row, w, now)
-							label.Tooltip(reason).Description(reason)
+							label.Tooltip(reason)
 						}
 					}
 					if old && w.Used < 100 {

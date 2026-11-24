@@ -326,8 +326,8 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 			details := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, now) }, 360, 500)
 			file := mustQuotaTestTime(t, fileTime).Local()
 			node, ok := details.AccessByRole(ui.RoleText, short)
-			if !details.HasText(short) || !ok || !strings.Contains(node.Description, "記録時刻 "+recorded.Format(time.RFC3339Nano)) ||
-				!strings.Contains(node.Description, "ファイル更新 "+file.Format(time.RFC3339Nano)) || strings.Contains(strings.Join(details.Texts(), "\n"), "取得時刻不明") {
+			wantHelp := "記録時刻 " + recorded.Format(time.RFC3339Nano) + " · ファイル更新 " + file.Format(time.RFC3339Nano)
+			if !details.HasText(short) || !ok || node.Description != wantHelp || strings.Contains(strings.Join(details.Texts(), "\n"), "取得時刻不明") {
 				t.Fatalf("unexpected account detail evidence: %+v; %v", node, details.Texts())
 			}
 			if tc.stale {

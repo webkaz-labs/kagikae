@@ -183,7 +183,7 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 			a.sessionWorkingDirectoryView(c, row.cwd)
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 				ui.Text(c, a.text("sessionLoginUnknown")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).
-					Tooltip(a.text("sessionsAuth")).Description(a.text("sessionsAuth"))
+					Tooltip(a.text("sessionsAuth"))
 				ui.Text(c, a.text("sessionThemeUnavailable")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			})
 		})
@@ -209,7 +209,7 @@ func (a *App) sessionActivityView(c *ui.Context, row observedSession, preview *A
 			location := a.text(locationLabel) + ": "
 			fullPath := location + *row.cwd
 			ui.Text(c, location+a.sessionLocation(row.cwd)).MaxWidth(280).MinWidth(0).SingleLine().FontSize(t.Rem(.78)).TextColor(t.TextMuted).
-				Tooltip(fullPath).Description(fullPath)
+				Tooltip(fullPath)
 			if preview.current.workingDirectory != "" {
 				ui.Text(c, a.text("recordedLocationDiffers")).FontSize(t.Rem(.78)).TextColor(t.Warning)
 			}

@@ -855,6 +855,9 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleText, childRole); !ok {
 		t.Fatal("child detail did not identify the verified subagent beside its project")
 	}
+	if login, ok := view.AccessByRole(ui.RoleText, a.text("sessionLoginUnknown")); !ok || login.Description != a.text("sessionsAuth") {
+		t.Fatalf("login guidance must appear once: %+v", login)
+	}
 	parentAction, ok := view.AccessByRole(ui.RoleButton, a.text("sessionParent"))
 	if !ok || parentAction.Description != "side-project · Thread ID: thread-main" {
 		t.Fatalf("parent action does not identify its exact destination: %+v", parentAction)

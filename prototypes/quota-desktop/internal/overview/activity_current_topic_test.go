@@ -204,7 +204,14 @@ func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 		label.Bounds.Y < location.Bounds.Y+location.Bounds.H || a.projections[0].Availability != activity.Partial {
 		t.Fatal("model output swallowed or altered observed state")
 	}
-	a.RefreshCurrent()
+	const resume = "Resume updates"
+	button, canResume := tt.AccessByRole(ui.RoleButton, resume)
+	if !canResume || button.Disabled || button.Description != "Resume automatic updates and clear the AI task label." {
+		t.Fatalf("the current timeline should explain resuming and clearing the AI label: found=%t, button=%+v, texts=%v", canResume, button, tt.Texts())
+	}
+	if err := tt.Click(resume); err != nil {
+		t.Fatal(err)
+	}
 	a.requestTopic()
 	assertNoCalls()
 	if a.topicResult != nil || len(a.current.topicInput.Events) != 0 || len(a.projections[0].Rows) != 3 {
@@ -212,6 +219,10 @@ func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 	}
 	readInputs <- "./read"
 	apply()
+	tt.Frame()
+	if !tt.Focused("Refresh") || tt.HasText(resume) {
+		t.Fatal("resuming should restore the ordinary refresh action without losing focus")
+	}
 	a.requestTopic()
 	expectInput("./read")
 	oldTopic := a.topicPending

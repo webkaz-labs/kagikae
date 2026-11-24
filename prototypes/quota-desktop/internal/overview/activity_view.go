@@ -95,7 +95,19 @@ func (a *ActivityPreview) View(c *ui.Context) {
 						title = a.text("Saved activity", "作業記録")
 					}
 					ui.Text(c, title).Bold().Grow(1).FontSize(t.Rem(.94))
-					actionButton(c.Key("activity-refresh"), "refresh", a.text("Refresh", "再取得"), true).FocusBind(&a.focusTarget, "activity-refresh").Disabled(a.currentRefreshDisabled()).OnClick(a.RefreshCurrent)
+					label := a.text("Refresh", "再取得")
+					hint := label
+					if a.hasCurrentTopic() {
+						if a.returnToSession == nil {
+							label = a.text("Resume updates", "自動更新を再開")
+							hint = a.text("Resume automatic updates and clear the AI task label.", "自動更新を再開し、AI 作業名の表示を消します。")
+						} else {
+							hint = a.text("Refresh the records and clear the AI task label.", "記録を再取得し、AI 作業名の表示を消します。")
+						}
+					}
+					actionButtonBase(c.Key("activity-refresh"), "refresh", label, true).Tooltip(hint).
+						FocusBind(&a.focusTarget, "activity-refresh").Disabled(a.currentRefreshDisabled()).
+						HandleInput(ignoreRepeatedActivation).OnClick(a.RefreshCurrent)
 				} else {
 					title := a.text("Activity preview / Fictional data", "タイムライン試作・架空データ")
 					if a.scenario == "claude-saved" {

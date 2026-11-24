@@ -1019,6 +1019,14 @@ verified the guarded Apply arguments and closed the window while it was still
 inactive and non-key. Physical key delivery and VoiceOver navigation and
 speech remain open.
 
+On 2026-11-24, an inactive Japanese AppKit fixture for `5d827c5a` used
+the actual CLI with two synthetic bindings. The automation tree exposed
+the Close button and its help naming the Preview action. An app-local press
+closed the preview, restored focus to Preview and left both bindings
+unchanged. The fixture exited normally. The signed Japanese resident was
+replaced with the same change using its existing CLI and one local-only
+watch. The updated resident stayed inactive with the panel closed.
+
 On 2026-11-23, the signed Japanese AppKit fixture applied a guarded rebind
 using the real CLI and synthetic accounts. An explicit reread confirmed the
 applied account and mode for the selected project. A separate run changed

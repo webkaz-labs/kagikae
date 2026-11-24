@@ -1004,6 +1004,19 @@ The operator then applied the restart-enabled switch and reported that the
 ChatGPT desktop app closed and reopened. The reported result covers the app
 relaunch. The plan had no CLI-managed daemon to restart.
 
+### Managed Codex daemon restart through kae (2026-11-25)
+
+The installed `kae` and Codex 0.171.0 ran on macOS in a disposable HOME with
+fabricated accounts, blocked IP networking and blocked Apple Events. The
+trial started the official managed daemon before restoring the fictional
+shared login. After a dry run, `kae use -s codex main --yes --json` applied the
+target login and reported the daemon restarted. The daemon PID changed; the
+same declared socket answered `kae sessions codex --json` before and after.
+The trial stopped the daemon and verified the socket was gone. A fixture-only
+process helper verified UID, executable, working directory and start time
+through macOS process metadata. The trial covers the CLI's actual daemon
+lifecycle with a disposable login and an empty session list.
+
 ### Menu-bar Pin keyboard preview (2026-11-25)
 
 The operator opened the Pin preview with the keyboard from the Japanese

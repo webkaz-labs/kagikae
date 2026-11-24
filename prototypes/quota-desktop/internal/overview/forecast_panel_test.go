@@ -227,12 +227,31 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	if !found || !strings.Contains(button.Description, jump) || !tt.HasText("上限 ~18m") {
 		t.Fatal("account list did not show its shortest estimate in the outlook control", button)
 	}
+	clockTip := jump + " · " + a.text("conditionalPace")
+	tt.Move(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText(clockTip) || button.Description != clockTip {
+		t.Fatalf("clock needs forecast condition: tooltip found=%v, description=%q, want %q", tt.HasText(clockTip), button.Description, clockTip)
+	}
+	tt.Move(359, 419)
+	tt.Advance(time.Second)
 	if err := tt.Click(clock); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("claude / main") {
 		t.Fatal("shortcut must show its account before the estimate row is scrolled into view")
 	}
+	shortcut, found := tt.AccessByRole(ui.RoleButton, jump)
+	if !found || !strings.Contains(shortcut.Description, a.text("conditionalPace")) {
+		t.Fatal("shortcut accessibility description is missing the forecast condition", shortcut)
+	}
+	tt.Move(shortcut.Bounds.X+shortcut.Bounds.W/2, shortcut.Bounds.Y+shortcut.Bounds.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText(clockTip) {
+		t.Fatal("shortcut tooltip is missing the forecast condition", tt.Texts())
+	}
+	tt.Move(359, 419)
+	tt.Advance(time.Second)
 	if node, found := tt.AccessByRole(ui.RoleButton, event); found && !node.Offscreen {
 		t.Fatal("fixture must put the estimated window below the visible reset rows")
 	}

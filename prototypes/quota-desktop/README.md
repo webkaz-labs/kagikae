@@ -340,14 +340,15 @@ assumptions and recorded response time. An unavailable reason remains beside its
 period. With focus on the expanded disclosure, Escape closes it first.
 The clock icon opens **Quota outlook** for the current tool and account search.
 When a current estimate is available, the clock in the account list shows the
-shortest one. Otherwise it shows the nearest known reset among eligible reached
-windows, including local-only readings. Its tooltip identifies the account and
-window, marks recorded limits, and includes the reset date and time.
+shortest one. The estimate tooltip identifies the account and window and
+explains the same-pace condition. Otherwise the clock shows the nearest known
+reset among eligible reached windows, including local-only readings. The reset
+tooltip marks recorded limits and includes the account, window, date and time.
 The default mode shows reached windows with their resets and available conditional
 estimates. A recent local reading at 100% with a known reset can also appear as
 **100% recorded** for its account. When limits and estimates both appear,
-**Next estimate** shows the shortest estimate and its window. Select it to jump
-to that row.
+**Next estimate** shows the shortest estimate and its window. Its tooltip
+explains the same-pace condition. Select it to jump to that row.
 From an account's inline details, select its estimate to open the same window in
 the outlook. Close the outlook to return to the estimate in the account details.
 The local-only outlook shows fresh local or cached readings at 100%

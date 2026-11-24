@@ -306,15 +306,14 @@ func (a *App) filters(c *ui.Context, providers []string, now time.Time, events [
 func (a *App) forecastClock(c *ui.Context, now time.Time, events []limitEvent) {
 	t := c.Theme()
 	label := a.text("forecastOverview")
-	var compact, detail, qualifier string
+	var compact, detail string
 	if !a.forecastOpen {
 		if i := slices.IndexFunc(events, func(event limitEvent) bool { return event.eta > 0 }); i >= 0 {
 			event := events[i]
 			eta := forecastETALabel(event.eta)
 			account := strings.Replace(event.account, "/", " / ", 1)
 			compact = a.text("forecastClockCompact") + " " + eta
-			detail = a.text("forecastNext") + " " + eta + " · " + windowName(event.window) + " · " + account
-			qualifier = " · " + a.text("conditionalPace")
+			detail = a.text("forecastNext") + " " + eta + " · " + windowName(event.window) + " · " + account + " · " + a.text("conditionalPace")
 		} else if len(events) > 0 && events[0].window.ResetsAt.After(now) {
 			event := events[0]
 			countdown := compactDuration(event.window.ResetsAt.Sub(now))
@@ -330,7 +329,7 @@ func (a *App) forecastClock(c *ui.Context, now time.Time, events []limitEvent) {
 	var clock ui.Element
 	if compact != "" {
 		clock = actionButtonBase(c, "clock", compact, true).Label(label).
-			Tooltip(detail).Description(detail+qualifier).
+			Tooltip(detail).
 			Padding(t.Space(.75), t.Space(1)).Radius(t.Radius).Background(t.SurfaceHover)
 	} else {
 		clock = actionButton(c, "clock", label, false).Size(24, 24).Padding(0)

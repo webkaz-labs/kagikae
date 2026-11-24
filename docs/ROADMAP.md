@@ -130,9 +130,10 @@ Automatic overview acquisition and stale-record presentation follow the
 The [bounded overview acceptance](ACCEPTANCE.md#automatic-overview-and-previous-period-records)
 distinguishes normal-window fixture checks from the real menu-bar launch.
 The Japanese demo has passed the physical tray open, dismiss, reopen and Quit
-checks recorded there. Complete live-provider acceptance, physical keyboard
-traversal and VoiceOver separately from the isolated startup, foreground
+checks recorded there. Complete live-provider acceptance and physical keyboard
+traversal separately from the isolated startup, foreground
 freshness, late-result, reset/backoff and historical-retention regressions.
+Defer spoken VoiceOver acceptance and live Pin Apply for now.
 Management/session connections remain manual and the stopped collection
 preference remains unchanged.
 
@@ -161,8 +162,7 @@ The [single-tool re-bind preview](CLI.md#kae-pin---dry-run---json-tool-account)
 provides the machine-readable plan for a directory binding change. The Native
 Project view uses the [guarded result](CLI.md#kae-pin---json---expect-plan-digest-tool-account).
 The [menu-bar Pin keyboard preview](ACCEPTANCE.md#menu-bar-pin-keyboard-preview-2026-11-25)
-covers opening the preview and restoring focus on Escape. VoiceOver speech
-and live Apply remain separate checks.
+covers opening the preview and restoring focus on Escape.
 The [signed Pin fixture](ACCEPTANCE.md#project-pin-preview-with-synthetic-bindings-2026-11-21)
 establishes external macOS roles and labels while the window is inactive.
 The [live preview trial](ACCEPTANCE.md#native-read-only-reviews-with-real-account-data-2026-11-23)
@@ -835,8 +835,7 @@ has a signed-window check for an independently bound live Herdr parent. The same
 supplied descriptor can open the activity from the connected Sessions tab.
 The standalone trial opens one actual parent transcript through both the
 standalone and connected Sessions entries in signed Japanese windows. Automatic source
-discovery, physical keyboard and VoiceOver checks, and real child-log acceptance
-remain open.
+discovery, physical keyboard checks and real child-log acceptance remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 The [signed-in Luna check](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
 returned a label for fictional operations and verified publication in the

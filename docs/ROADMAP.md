@@ -235,9 +235,11 @@ unstable forecast states. Validate numeric ETA and credential rotation.
 The [Codex 0.171.0 backend model](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/codex-backend-openapi-models/src/models/rate_limit_window_snapshot.rs#L16)
 uses whole percentages. A longer synthetic replay shows that a constant pace
 and a stop can produce the same rounded readings and the same conditional ETA
-range. Before changing the forecast threshold, compare independently observed
-sustained account usage and a known stop against the current estimator. Use an
-observed threshold crossing or finer quota readings to check ETA accuracy.
+range. The retained-history replay found reached readings but no eligible
+below-limit and reached pair. Before changing the forecast threshold, compare
+independently observed sustained account usage and a known stop against the
+current estimator. Use an observed threshold crossing or finer quota readings
+to check ETA accuracy.
 Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.

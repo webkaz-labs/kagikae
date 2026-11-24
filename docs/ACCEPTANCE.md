@@ -872,6 +872,18 @@ fixtures first diverged on the next observation at minute 80. The real series
 has no independent stop marker. The comparison leaves numeric forecast criteria
 unchanged.
 
+On 2026-11-25, a read-only `kae quota history --json` replay used the
+collector's restart seeding and estimator at each saved response. Of 75 Codex
+observations, 28 kept an account-generation marker. The replay classified those
+as insufficient history (11), reached (9), unstable (6), and flat (2).
+None paired a below-limit response with a later reached response in the same
+generation and reset within the collector's maximum gap. The 48 Claude
+observations carried no generation marker. A synthetic control with stable
+increases and a reached response produced forecasts within the crossing
+interval. The test kept only aggregate results and made no provider request.
+The real history establishes the observed forecast states. It leaves numeric
+accuracy and credential rotation open.
+
 The local install at `7fc80226` completed one scheduled shared-file observation
 on 2026-11-24. The baseline showed a weekly window from the local file. The
 complete snapshot showed a remote response for the same window marked

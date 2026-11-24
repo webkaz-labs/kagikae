@@ -719,6 +719,19 @@ credential file remained unchanged and no real account or external endpoint
 was used. This rules out those two producer fields as proof of response
 correlation and credential identity on the tested route.
 
+On 2026-11-25, a read-only collector overlay resolved the live OAuth
+credential of the already selected account in the default shared Claude
+home. The unexpired bearer returned HTTP 200 from the Anthropic profile route.
+The returned account UUID and organization UUID matched the local record, and
+the email matched both that record and the captured registration. The overlay
+then used the same bearer for a single GET to the existing usage endpoint. It
+received HTTP 200 with five-hour and weekly windows, a recent response Date,
+a request ID, and no Age header. The checks establish account binding for that
+request and provide client response timing. Provider measurement timing and
+forecast acceptance remain open. The overlay performed no login, refresh,
+credential write, or watch-history write. Its receipt retained only match
+booleans, status codes and the window count.
+
 A disposable Native replay on `190a35b` connected the ordinary local-only
 collector to that CLI. It opened a Japanese overview with the first Claude
 record and refreshed via the running watch after installing a second record

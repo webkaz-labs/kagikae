@@ -265,8 +265,12 @@ The shared-home switch trial reproduced a callback from a previous session
 being shown under the incoming shared account. Separate configured homes kept
 the readings apart in the isolated-switch control.
 The [separate shared-record view](CLI.md#claude-statusline-input) leaves this
-record visible without projecting it onto an account. Proving identity and
-sample timing for a Claude forecast remains open.
+record visible without projecting it onto an account. A
+[read-only live probe](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+matched the selected shared login using the Anthropic profile endpoint, then
+received both quota windows with the same bearer. Integrate that binding into
+scheduled collection and validate same-window observations and rotation before
+using it for forecasts. The status-line record still lacks that binding.
 
 Claude's organization analytics report historical usage and cost. An account
 can refill its five-hour or weekly allowance through a courtesy reset while

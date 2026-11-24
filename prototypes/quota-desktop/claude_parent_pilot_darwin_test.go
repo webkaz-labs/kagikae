@@ -76,10 +76,22 @@ func TestConnectedClaudeParentAndSessionList(t *testing.T) {
 	pilotClick(t, ui.NewTester(a.View, 450, 520), "Sessions")
 	view := ui.NewTester(a.ManagementView, 820, 650)
 	const snapshot, open = "Claude session snapshot", "Open saved activity"
-	if _, ok := view.AccessByRole(ui.RoleHeading, snapshot); !ok || !view.Focused(open) || !view.HasText("Dialog open") || len(publication) != 0 {
+	title, hasList := view.AccessByRole(ui.RoleHeading, snapshot)
+	button, hasParentAction := view.AccessByRole(ui.RoleButton, open)
+	if !hasList || !hasParentAction || button.Bounds.Y >= title.Bounds.Y || !button.Focused || !view.HasText("Dialog open") || len(publication) != 0 {
 		t.Fatal("expected independent, inactive list and parent action", view.Texts())
 	}
-	view.Key(0, ui.KeyEnter)
+	pilotClick(t, view, "Working directory · CWD_CANARY")
+	actions := 0
+	for _, node := range view.AccessAll() {
+		if node.Name == open && node.Role == ui.RoleButton {
+			actions++
+		}
+	}
+	if actions != 1 || len(publication) != 0 {
+		t.Fatal("list disclosure exposed another record action or acquired records")
+	}
+	pilotClick(t, view, open)
 	select {
 	case fn := <-publication:
 		fn()

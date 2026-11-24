@@ -131,12 +131,12 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments", "引数が正しくありません"))
 		return 2
 	}
-	if *parentObservation && (runtime.GOOS != "darwin" || *binary == "" || *activityCurrent || activityDemoSet || summaryHelperSet || renderSet || renderViewSet || !pilotInputAvailable(stdin)) {
-		fmt.Fprintln(os.Stderr, tr("claude-parent-observation requires a CLI-connected macOS overview and a descriptor on stdin", "claude-parent-observation には macOS の CLI 接続済み利用枠画面と標準入力の記述子が必要です"))
-		return 2
-	}
-	if *sessionListObservation && (runtime.GOOS != "darwin" || *binary == "" || *activityCurrent || activityDemoSet || summaryHelperSet || renderSet || renderViewSet || !pilotInputAvailable(stdin)) {
-		fmt.Fprintln(os.Stderr, tr("claude-sessions-observation requires a CLI-connected macOS overview and a session list on stdin", "claude-sessions-observation には macOS の CLI 接続済み利用枠画面と標準入力のセッション一覧が必要です"))
+	if (*parentObservation || *sessionListObservation) && (runtime.GOOS != "darwin" || *binary == "" || *activityCurrent || activityDemoSet || summaryHelperSet || renderSet || renderViewSet || !pilotInputAvailable(stdin)) {
+		if *parentObservation {
+			fmt.Fprintln(os.Stderr, tr("claude-parent-observation requires a CLI-connected macOS overview and a descriptor on stdin", "claude-parent-observation には macOS の CLI 接続済み利用枠画面と標準入力の記述子が必要です"))
+		} else {
+			fmt.Fprintln(os.Stderr, tr("claude-sessions-observation requires a CLI-connected macOS overview and a session list on stdin", "claude-sessions-observation には macOS の CLI 接続済み利用枠画面と標準入力のセッション一覧が必要です"))
+		}
 		return 2
 	}
 	if localQuotaSet && codexLiveFileSet {

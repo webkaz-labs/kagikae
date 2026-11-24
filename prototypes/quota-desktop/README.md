@@ -1279,8 +1279,9 @@ Leaving the activity view clears its records.
 
 The descriptor contains `observation` and `binding`. For saved activity,
 provide independently verified launch evidence for the selected observation.
-Add an optional top-level `project_label`, for example `"side-project"`, to
-show that name in the session row and the parent and child timelines.
+Add an optional `project_label` to the parent descriptor, for example
+`"side-project"`, to name its card and parent and child timelines. With both
+options, put the label inside `parent`.
 Use a single display name of up to 80 characters without a path or surrounding spaces.
 For an original Herdr binding, use the same complete lowercase Claude UUID,
 canonical absolute launch directory and configuration root, and exact
@@ -1308,7 +1309,7 @@ For a status-only Herdr observation, set `binding` to `null` and omit `config_ro
 and `project_component` from `observation`. The expanded row explains that no
 verified saved-record location was supplied. If a supplied binding differs
 from the observation, it shows a mismatch and keeps the status visible.
-The input limit is 16 KiB.
+The parent descriptor is limited to 16 KiB.
 
 When the binding matches, expand the row and select **Open saved activity**
 to read the selected parent log. The operation type, recorded time
@@ -1337,8 +1338,10 @@ Claude の観測1件を管理画面で開きます。メニューバー版では
 親は一覧の上に表示され、保存した作業記録は照合済みの親からだけ開けます。
 「セッション」からこの Claude の観測を開くと、行が展開されます。照合済みの保存先があれば
 「保存した作業記録を開く」にフォーカスが移り、その操作で記録を読み込みます。
-一覧と親子のタイムラインにプロジェクト名を表示するには、JSON の最上位に
-`"project_label": "side-project"` のように表示名を指定します。表示名は80文字以内で、改行、パス、前後の空白は使えません。
+親セッションの行と親子のタイムラインにプロジェクト名を表示するには、親の記述子に
+`"project_label": "side-project"` のように表示名を指定します。両方のオプションを使う場合は
+`parent` の中に指定します。表示名は80文字以内で、改行、パス、前後の空白は使えません。
+親の記述子は16 KiBまでです。
 Herdr の稼働状態だけを表示するには、`binding` を `null` にし、
 `observation` の `config_root` と `project_component` を省きます。行を展開すると、照合済みの保存先が
 指定されていないことを表示します。指定した情報が一致しない場合は、その旨と稼働状態を表示します。

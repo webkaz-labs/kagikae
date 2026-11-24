@@ -1004,6 +1004,13 @@ The operator then applied the restart-enabled switch and reported that the
 ChatGPT desktop app closed and reopened. The reported result covers the app
 relaunch. The plan had no CLI-managed daemon to restart.
 
+### Menu-bar Pin keyboard preview (2026-11-25)
+
+The operator opened the Pin preview with the keyboard from the Japanese
+menu-bar prototype. Escape closed the preview and returned focus to
+「作業先の固定変更を確認」. This preview trial leaves VoiceOver speech
+and live Apply unverified.
+
 ### Project Pin Apply with synthetic bindings (2026-11-21)
 
 The `e5770f0` Project view was exercised in English and Japanese AppKit

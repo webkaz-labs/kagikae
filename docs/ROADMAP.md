@@ -160,7 +160,9 @@ fixture.
 The [single-tool re-bind preview](CLI.md#kae-pin---dry-run---json-tool-account)
 provides the machine-readable plan for a directory binding change. The Native
 Project view uses the [guarded result](CLI.md#kae-pin---json---expect-plan-digest-tool-account).
-Complete physical keyboard, VoiceOver and menu-bar acceptance for that flow.
+The [menu-bar Pin keyboard preview](ACCEPTANCE.md#menu-bar-pin-keyboard-preview-2026-11-25)
+covers opening the preview and restoring focus on Escape. VoiceOver speech
+and live Apply remain separate checks.
 The [signed Pin fixture](ACCEPTANCE.md#project-pin-preview-with-synthetic-bindings-2026-11-21)
 establishes external macOS roles and labels while the window is inactive.
 The [live preview trial](ACCEPTANCE.md#native-read-only-reviews-with-real-account-data-2026-11-23)

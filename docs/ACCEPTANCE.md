@@ -707,6 +707,18 @@ reported the token source and omitted the email across those cache variations.
 The SDK exposes this initialization field through
 [`initializationResult()`](https://code.claude.com/docs/en/agent-sdk/typescript#sdkcontrolinitializeresponse).
 
+On 2026-11-24, Claude Code 2.1.327 sent a single fictional request in
+each of two confined runs. The loopback endpoint supplied request IDs and
+five-hour and weekly rate-limit headers, and received Claude's OTLP JSON
+logs. Each `api_request` event had the supplied response request ID and
+no quota fields. The stream's `rate_limit_event` had `unifiedWindows` and a
+session ID, with no occurrence of that response request ID. Changing only
+the local identity cache changed the account UUID in the telemetry event
+while the fixture accepted the identical bearer in both cases. The
+credential file remained unchanged and no real account or external endpoint
+was used. This rules out those two producer fields as proof of response
+correlation and credential identity on the tested route.
+
 A disposable Native replay on `190a35b` connected the ordinary local-only
 collector to that CLI. It opened a Japanese overview with the first Claude
 record and refreshed via the running watch after installing a second record

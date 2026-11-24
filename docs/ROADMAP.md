@@ -867,7 +867,11 @@ reading can be timed at its source and independently attributed to an account
 and workspace. Claude's documented OpenTelemetry request events can carry a
 request ID when the response supplies one. Statusline documents a prompt ID,
 which can span multiple requests, so that ID cannot join a quota reading to
-exactly one request.
+exactly one request. In the [confined telemetry trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22),
+the quota event omitted the response request ID and the telemetry account UUID
+followed the local identity cache with the bearer held fixed. Before reopening
+this route, verify a response identifier in both records and a credential-bound
+account attribute.
 [Telemetry correlation](https://code.claude.com/docs/en/monitoring-usage#event-correlation-attributes)
 · [Statusline fields](https://code.claude.com/docs/en/statusline#available-data)
 Codex continues to use local session rollout rate limits.

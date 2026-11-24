@@ -609,11 +609,20 @@ URL in a separate loopback trial returned a report with no rate limits.
 With an hour of credential lifetime, the proxy observed no renewal. With
 30 seconds remaining or an expired credential, it observed two refresh-token
 requests per invocation. It also observed one after a quota response of 401.
-The fixture declined renewal and the isolated credential file stayed byte-identical. The
-401 trial exited successfully with no rate limits in the report. The expiry
+The fixture declined renewal and the isolated credential file stayed byte-identical.
+The 401 trial exited successfully with no rate limits in the report. The expiry
 fixtures accepted the pre-existing fictional bearer at the usage endpoint even
 after the mock renewal failed. This is evidence about CLI behavior, not about
 whether a production endpoint would accept that bearer.
+
+In a follow-up, the same loopback proxy accepted fictional OAuth renewal and
+returned the corresponding fictional profile. Both the expired-credential
+and initial-401 runs stored the replacement access and refresh tokens in the
+disposable credential file. The usage request used the replacement bearer,
+with a retry after the initial-401 response. Both returned the plan meters
+without a model request. A separate fixture containing only
+`CLAUDE_CODE_OAUTH_TOKEN`, with no stored credentials or identity cache,
+emitted no structured usage report and made no quota or refresh request.
 
 A stream-JSON trial then sent `/usage` twice in the same disposable Claude
 process. The second report repeated the first response's percentages, and the

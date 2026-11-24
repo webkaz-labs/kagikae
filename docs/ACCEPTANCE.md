@@ -265,6 +265,15 @@ helpers. Each exited with the missing helper's name and left the requested
 output directory absent. The check covers omitted digest bytes. The app still
 verifies each helper when it uses it.
 
+The signed `fea14e39` build replaced `059baacb` under the same app ID and
+Japanese local-only arguments. AppKit reported the old app inactive with its
+panel closed before a normal quit. Process inspection confirmed that the old
+app and watch exited. The replacement was inactive, with no visible panel,
+one owned local-only watch and an empty startup log. The Japanese forecast
+tooltips were rendered from fictional data in the headless tester. Physical
+tray interaction, VoiceOver speech and a live numeric forecast remain separate
+checks.
+
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
 A Japanese AppKit normal window from `670566b` exercised the native switch

@@ -2967,6 +2967,14 @@ open the child, display the recorded Read response and return to the parent.
 The launcher supplied these fields to the pilot. Live-account direct-child
 activity and in-app discovery remain unverified.
 
+On `5fe29343`, the connected launch accepted one supplied parent descriptor
+and a separate Claude CLI array on stdin. The signed fixture opened the
+Japanese Management view without activating or focusing the app. Its
+accessibility tree showed both sources and one saved-activity action. The
+action displayed the fictional parent's recorded Read response. Back
+restored both groups and removed the record. The fixture then closed normally.
+This check used the local MyGo inspector and fictional input.
+
 ### Claude standalone session and subagent trial (2026-11-18)
 
 On 2026-11-24, Claude Code 2.1.327 ran in a disposable configuration against

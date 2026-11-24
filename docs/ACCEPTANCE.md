@@ -1959,6 +1959,16 @@ through the bundled indexed reader. Escape closed the reader and restored focus
 to the action. The window stayed inactive and unfocused, the model action was
 absent, and the process closed normally. The probe used in-process view actions.
 
+On 2026-11-24, an instrumented signed Japanese AppKit window at `9530886e`
+opened the approved launching caller's records through the pinned index helper.
+An in-process action opened the last record, then explicitly refreshed. The
+view kept that detail while showing the previous-records refresh status and
+retained the same record after publication. Both projections contained 204
+reduced records. Escape returned focus to the last-record action and closing
+cleared the projection. The window stayed inactive and unfocused. The receipt
+contains only counts and status flags. This covers a live refresh with the same
+record available before and after. Arrival of a new record remains unverified.
+
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional
 activity window. Expanding a session, inspecting a failed command and pressing
 Escape returned focus to that command. Manual Apple topic generation returned

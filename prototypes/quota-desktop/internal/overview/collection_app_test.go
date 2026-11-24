@@ -883,6 +883,43 @@ func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
 	}
 }
 
+func TestSharedClaudeQuotaHasProviderFilterWithoutAnAccount(t *testing.T) {
+	a := testApp()
+	a.applyQuota(quotaSnapshot{
+		SharedClaudeUsage: &Reading{
+			Source: "local", ObservedAt: testNow,
+			Windows: []Window{{ID: "seven_day", Minutes: 10080, Used: 54, ResetsAt: testNow.Add(time.Hour)}},
+		},
+		ObservedAt: testNow,
+	})
+	a.Accounts = []Account{{Tool: "codex", Name: "main"}}
+	tt := ui.NewTester(a.View, 450, 650)
+	heading := a.text("sharedClaudeQuota")
+	if !tt.HasText(heading) {
+		t.Fatal("All should show the shared reading")
+	}
+	if err := tt.Click("claude"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(heading) || tt.HasText(a.text("empty")) || a.filter != "claude" || len(a.visibleAccounts()) != 0 {
+		t.Fatal("Claude should show the shared reading without displaying or inventing an account")
+	}
+	if err := tt.Click("codex"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText(heading) || len(a.visibleAccounts()) != 1 {
+		t.Fatal("Codex should show its account without the shared Claude reading")
+	}
+	if err := tt.Click("claude"); err != nil {
+		t.Fatal(err)
+	}
+	a.sharedClaudeUsage = nil
+	tt.Frame()
+	if _, exists := tt.AccessByRole(ui.RoleButton, "claude"); exists || a.filter != "" || len(a.visibleAccounts()) != 1 {
+		t.Fatal("removing the shared reading should return to All when Claude has no accounts")
+	}
+}
+
 func TestSharedClaudeQuotaRedrawsAtResetAndFreshnessBoundaries(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

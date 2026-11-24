@@ -12,6 +12,10 @@ func (a *App) View(c *ui.Context) {
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
 	t := c.Theme()
 	now := a.Now()
+	providers := a.overviewProviders()
+	if a.filter != "" && !slices.Contains(providers, a.filter) {
+		a.chooseFilter("")
+	}
 	var forecastAccount *Account
 	if a.forecastDetail.event != "" {
 		if a.live {
@@ -139,14 +143,15 @@ func (a *App) View(c *ui.Context) {
 		}
 		a.quickSwitchStatus(c)
 		a.sessionWaitSummary(c, now)
-		a.filters(c, now, forecastEvents)
+		a.filters(c, providers, now, forecastEvents)
 		if forecastAccount != nil {
 			ui.Scroll(c.Key("forecast-account-detail")).FillWidth().Grow(1).Children(func() { a.detail(c, forecastAccount, now) })
 		} else if a.forecastOpen {
 			a.forecastPanel(c, now, forecastEvents)
 		} else {
-			a.sharedClaudeQuota(c, a.visibleSharedClaudeQuota(now), now)
-			a.virtualAccounts(c, now)
+			shared := a.visibleSharedClaudeQuota(now)
+			a.sharedClaudeQuota(c, shared, now)
+			a.virtualAccounts(c, now, shared != nil)
 		}
 	})
 }
@@ -210,20 +215,29 @@ func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI bool) {
 	button.Tooltip(label)
 }
 
-func (a *App) filters(c *ui.Context, now time.Time, events []limitEvent) {
+func (a *App) overviewProviders() []string {
+	providers := []string{""}
+	for _, row := range visible(a.Accounts, "") {
+		if providers[len(providers)-1] != row.Tool {
+			providers = append(providers, row.Tool)
+		}
+	}
+	if a.live && a.sharedClaudeUsage != nil {
+		if index, found := slices.BinarySearch(providers, "claude"); !found {
+			providers = slices.Insert(providers, index, "claude")
+		}
+	}
+	return providers
+}
+
+func (a *App) filters(c *ui.Context, providers []string, now time.Time, events []limitEvent) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(.5)).Label(a.text("filter")).Children(func() {
-		filters := []string{""}
-		for _, row := range visible(a.Accounts, "") {
-			if filters[len(filters)-1] != row.Tool {
-				filters = append(filters, row.Tool)
-			}
-		}
 		tabPadding := t.Space(2)
-		if len(filters) >= 4 {
+		if len(providers) >= 4 {
 			tabPadding = t.Space(1)
 		}
-		for _, tool := range filters {
+		for _, tool := range providers {
 			label := tool
 			if tool == "" {
 				label = a.text("allCompact")
@@ -322,7 +336,7 @@ func (a *App) closeAccountSearch() {
 
 type overviewRowRef struct{ kind, key string }
 
-func (a *App) virtualAccounts(c *ui.Context, now time.Time) {
+func (a *App) virtualAccounts(c *ui.Context, now time.Time, hasSharedQuota bool) {
 	t := c.Theme()
 	rows := a.visibleAccounts()
 	refs := make([]overviewRowRef, 0, len(rows)+8)
@@ -343,7 +357,8 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time) {
 		refs = append(refs, overviewRowRef{"account", key})
 	}
 	a.revealAccountKey = ""
-	if len(rows) == 0 && !a.overviewPending && !a.failed && !a.loading {
+	showSearchEmpty := a.accountQuery != "" && len(a.Accounts) != 0
+	if len(rows) == 0 && (!hasSharedQuota || showSearchEmpty) && !a.overviewPending && !a.failed && !a.loading {
 		refs = append(refs, overviewRowRef{"empty", ""})
 	}
 	if a.previousOverview != nil {
@@ -366,7 +381,7 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time) {
 				}
 			case "empty":
 				key := "empty"
-				if a.accountQuery != "" && len(a.Accounts) != 0 {
+				if showSearchEmpty {
 					key = "accountSearchEmpty"
 				}
 				ui.Text(c, a.text(key)).TextColor(t.TextMuted)

@@ -377,9 +377,22 @@ func (a *App) activeLabel(row Account) string {
 	return a.text("activeCompact")
 }
 
+func (a *App) awaitingSharedForecast(row Account) bool {
+	if a.Collector == nil || a.collectionState != "collecting" || a.failed || row.Tool != "codex" ||
+		!row.Active || row.GlobalMode != "shared" || row.RequestAuthentication != "" || row.LiveFileStatus != "" ||
+		len(row.Forecasts) != 0 || (row.QuotaState != "cache_replay" && row.QuotaState != "unavailable") {
+		return false
+	}
+	_, selected := a.Collector.codexSharedFileChoice()
+	return selected != "" && row.Name == selected && selected == a.activeSharedCodexAccount()
+}
+
 func (a *App) forecastUnavailableReason(row Account, w Window, now time.Time) string {
 	if row.RequestAuthentication == quotaRequestAuthRejected {
 		return a.text("quotaRowAuthRejected")
+	}
+	if a.awaitingSharedForecast(row) {
+		return a.text("forecastAwaitingShared")
 	}
 	if label := a.providerQuotaStateLabel(row); label != "" {
 		return label

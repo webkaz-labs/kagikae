@@ -337,5 +337,8 @@ func (a *App) forecastEmptyState(now time.Time, hasSharedLimit bool) string {
 	if currentWindowsCount > 0 {
 		return "forecastEmpty"
 	}
+	if slices.ContainsFunc(rows, a.awaitingSharedForecast) {
+		return "forecastAwaitingShared"
+	}
 	return "forecastNeedsCollection"
 }

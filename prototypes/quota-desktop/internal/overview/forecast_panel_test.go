@@ -727,6 +727,41 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 	}
 }
 
+func TestSharedCodexForecastWaitsForScheduledReading(t *testing.T) {
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &snapshot.Accounts[0]
+	source.Tool = "codex"
+	source.State = "cache_replay"
+	source.Forecasts = []Forecast{}
+	source.Usage.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
+	a := testApp()
+	a.Japanese = true
+	a.Collector = &Collector{codexSharedFile: "main"}
+	a.collectionState = "collecting"
+	a.applyQuota(snapshot)
+	const pending = "予測は次の定期取得待ち"
+	row := a.Accounts[0]
+	detail := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, a.Now()) }, 360, 500)
+	if !detail.HasText(pending) {
+		t.Fatal("account detail does not explain the shared forecast wait", detail.Texts())
+	}
+	a.toggleForecast()
+	view := ui.NewTester(a.View, 360, 500)
+	if _, ok := view.AccessByRole(ui.RoleStatus, pending); !ok || len(a.limitEvents(a.Now())) != 0 {
+		t.Fatal("outlook did not distinguish a shared-file wait from an available estimate", view.Texts())
+	}
+	inactive := false
+	source.Active = &inactive
+	a.applyQuota(snapshot)
+	view.Frame()
+	if view.HasText(pending) {
+		t.Fatal("a different selection must not suggest another scheduled reading for this row")
+	}
+}
+
 func TestForecastPanelKeyboardScroll(t *testing.T) {
 	snapshot, err := decodeQuota(quotaFixture(t))
 	if err != nil {

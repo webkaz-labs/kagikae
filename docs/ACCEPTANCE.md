@@ -274,6 +274,13 @@ tooltips were rendered from fictional data in the headless tester. Physical
 tray interaction, VoiceOver speech and a live numeric forecast remain separate
 checks.
 
+The signed `5fe29343` runtime bundle replaced `fea14e39` with the same app ID
+and Japanese local-only launch. AppKit and process inspection found the new app
+inactive with its panel closed, one owned local-only watch and an empty startup
+log. The previous app and watch had exited. The resident started without
+supplied Claude data. The Herdr metadata preflight found no Claude observation
+with a full session ID for the selected-parent trial, and opened no transcript.
+
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
 A Japanese AppKit normal window from `670566b` exercised the native switch
@@ -2054,6 +2061,12 @@ visible for the loaded records and its action opened the filtered list with
 the coverage marker still visible. No eligible file target was projected and
 the Apple helper was not invoked. The probe closed without activating the
 window and recorded only counts and UI outcomes.
+
+On `5fe29343`, the signed inactive probe with both helper pins opened the
+launching Codex session and displayed a partial saved-record view. The reader
+supplied no eligible work-name descriptors. The generation action was absent,
+and no Apple model request ran. The probe closed normally while inactive and
+unfocused. This checks the generation gate for that live observation.
 
 A signed current-caller check on 2026-11-23 used the same indexed reader and
 counted 11 edit records from same-thread structured file-change items in the

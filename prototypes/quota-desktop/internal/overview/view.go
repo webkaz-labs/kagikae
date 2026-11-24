@@ -313,7 +313,7 @@ func (a *App) forecastClock(c *ui.Context, now time.Time, events []limitEvent) {
 			eta := forecastETALabel(event.eta)
 			account := strings.Replace(event.account, "/", " / ", 1)
 			compact = a.text("forecastClockCompact") + " " + eta
-			detail = a.text("forecastNext") + " " + eta + " · " + windowName(event.window) + " · " + account + " · " + a.text("conditionalPace")
+			detail = a.text("forecastNext") + " " + eta + " · " + windowName(event.window) + " · " + account + "\n" + a.text("forecastAtCurrentPace")
 		} else if len(events) > 0 && events[0].window.ResetsAt.After(now) {
 			event := events[0]
 			countdown := compactDuration(event.window.ResetsAt.Sub(now))

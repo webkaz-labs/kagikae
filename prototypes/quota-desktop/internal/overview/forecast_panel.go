@@ -251,10 +251,9 @@ func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {
 	value := a.text("forecastNext") + " " + forecastETALabel(event.eta) + " · " + window
 	account := strings.Replace(event.account, "/", " / ", 1)
 	label := value + " · " + account
-	condition := a.text("conditionalPace")
-	hint := a.text("forecastJumpToEstimate") + " · " + condition
+	hint := a.text("forecastJumpToEstimate") + " · " + a.text("forecastAtCurrentPace")
 	ui.ButtonBase(c).MaxWidthPercent(100).MinWidth(0).Radius(t.Radius).Padding(t.Space(1)).Background(t.SurfaceHover).
-		Label(label).Description(hint).Tooltip(label+" · "+condition).
+		Label(label).Description(hint).Tooltip(label+"\n"+a.text("forecastAtCurrentPace")).
 		FocusBind(&a.focusTarget, forecastNextKey).OnClick(func() {
 		a.forecastRevealKey = event.key
 	}).Children(func() {

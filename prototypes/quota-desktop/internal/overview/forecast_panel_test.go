@@ -227,7 +227,8 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	if !found || !strings.Contains(button.Description, jump) || !tt.HasText("上限 ~18m") {
 		t.Fatal("account list did not show its shortest estimate in the outlook control", button)
 	}
-	clockTip := jump + " · " + a.text("conditionalPace")
+	const condition = "今のペースが続く場合"
+	clockTip := jump + "\n" + condition
 	tt.Move(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
 	tt.Advance(time.Second)
 	if !tt.HasText(clockTip) || button.Description != clockTip {
@@ -242,7 +243,7 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 		t.Fatal("shortcut must show its account before the estimate row is scrolled into view")
 	}
 	shortcut, found := tt.AccessByRole(ui.RoleButton, jump)
-	if !found || !strings.Contains(shortcut.Description, a.text("conditionalPace")) {
+	if !found || !strings.Contains(shortcut.Description, condition) {
 		t.Fatal("shortcut accessibility description is missing the forecast condition", shortcut)
 	}
 	tt.Move(shortcut.Bounds.X+shortcut.Bounds.W/2, shortcut.Bounds.Y+shortcut.Bounds.H/2)

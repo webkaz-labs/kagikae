@@ -243,7 +243,7 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 	if a.quickSwitchOpen {
 		return delay
 	}
-	if reading := a.visibleSharedClaudeQuota(now); reading != nil {
+	if reading := a.currentSharedClaudeQuota(now); reading != nil {
 		if untilStale := reading.ObservedAt.Add(readingFreshness).Sub(now); untilStale > 0 {
 			delay = min(delay, untilStale)
 		}

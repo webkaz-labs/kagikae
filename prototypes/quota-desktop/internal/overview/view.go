@@ -12,7 +12,7 @@ func (a *App) View(c *ui.Context) {
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
 	t := c.Theme()
 	now := a.Now()
-	providers := a.overviewProviders()
+	providers := a.overviewProviders(now)
 	if a.filter != "" && !slices.Contains(providers, a.filter) {
 		a.chooseFilter("")
 	}
@@ -157,8 +157,14 @@ func (a *App) View(c *ui.Context) {
 }
 
 func (a *App) visibleSharedClaudeQuota(now time.Time) *Reading {
-	if !a.live || (a.filter != "" && a.filter != "claude") ||
-		len(currentWindows(Account{Usage: a.sharedClaudeUsage}, now)) == 0 {
+	if a.filter != "" && a.filter != "claude" {
+		return nil
+	}
+	return a.currentSharedClaudeQuota(now)
+}
+
+func (a *App) currentSharedClaudeQuota(now time.Time) *Reading {
+	if !a.live || len(currentWindows(Account{Usage: a.sharedClaudeUsage}, now)) == 0 {
 		return nil
 	}
 	return a.sharedClaudeUsage
@@ -215,14 +221,14 @@ func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI bool) {
 	button.Tooltip(label)
 }
 
-func (a *App) overviewProviders() []string {
+func (a *App) overviewProviders(now time.Time) []string {
 	providers := []string{""}
 	for _, row := range visible(a.Accounts, "") {
 		if providers[len(providers)-1] != row.Tool {
 			providers = append(providers, row.Tool)
 		}
 	}
-	if a.live && a.sharedClaudeUsage != nil {
+	if a.currentSharedClaudeQuota(now) != nil {
 		if index, found := slices.BinarySearch(providers, "claude"); !found {
 			providers = slices.Insert(providers, index, "claude")
 		}

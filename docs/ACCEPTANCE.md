@@ -1967,7 +1967,17 @@ retained the same record after publication. Both projections contained 204
 reduced records. Escape returned focus to the last-record action and closing
 cleared the projection. The window stayed inactive and unfocused. The receipt
 contains only counts and status flags. This covers a live refresh with the same
-record available before and after. Arrival of a new record remains unverified.
+record available before and after.
+
+On `f8e7f62a`, two bounded live refresh trials compared the normalized record
+keys in the same caller source. The count stayed at 197 in the first trial and
+198 in the second. Each refresh exposed five previously unseen operation records
+and changed the last-record action's target. In the second trial the greatest
+recorded byte position also advanced. This confirms newly visible records in
+saved-source order. The detail retained its original key during and after both
+refreshes. Escape restored the last-record action's focus. Closing cleared the
+projection, and both windows stayed inactive and unfocused. The probe output
+kept only counts and booleans.
 
 On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional
 activity window. Expanding a session, inspecting a failed command and pressing

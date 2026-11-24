@@ -823,6 +823,13 @@ exited normally. This exercises scheduled acquisition and the forecast state
 transition with unchanged reported usage. Credential rotation and numeric
 accuracy remain open.
 
+A follow-up shared-file watch on the same install began with a 62% cache
+reading and received fresh weekly readings of `63, 63, 63, 64` percent at
+ten-minute intervals against the same reset. The cache baseline supplied no
+forecast. The scheduled forecast moved from `insufficient_history` to `flat`,
+then `unstable` when the reported usage changed. It supplied no numeric estimate.
+The watch exited normally. No response reported rejected authentication.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

@@ -8,12 +8,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const overviewFilterKey = "filter:"
+
 func (a *App) View(c *ui.Context) {
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
 	t := c.Theme()
 	now := a.Now()
 	providers := a.overviewProviders(now)
 	if a.filter != "" && !slices.Contains(providers, a.filter) {
+		if a.focusTarget == overviewFilterKey+a.filter {
+			a.focusTarget = overviewFilterKey
+		}
 		a.chooseFilter("")
 	}
 	var forecastAccount *Account
@@ -248,7 +253,9 @@ func (a *App) filters(c *ui.Context, providers []string, now time.Time, events [
 			if tool == "" {
 				label = a.text("allCompact")
 			}
-			button := ui.ButtonBase(c.Key("filter:"+tool)).Label(label).FontSize(t.Rem(.8)).Padding(t.Space(1), tabPadding).Radius(t.Radius).AccessSelected(a.filter == tool).OnClick(func() { a.chooseFilter(tool) }).Children(func() {
+			focus := overviewFilterKey + tool
+			button := ui.ButtonBase(c.Key(focus)).Label(label).FontSize(t.Rem(.8)).Padding(t.Space(1), tabPadding).Radius(t.Radius).
+				AccessSelected(a.filter == tool).FocusBind(&a.focusTarget, focus).OnClick(func() { a.chooseFilter(tool) }).Children(func() {
 				ui.Row(c).Gap(t.Space(1)).Children(func() {
 					if providerIcons[tool][0] != nil {
 						// Keep the existing text-driven tab height while centering the14DIP mark.

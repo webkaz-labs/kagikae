@@ -914,8 +914,11 @@ func TestSharedClaudeQuotaHasProviderFilterWithoutAnAccount(t *testing.T) {
 	if err := tt.Click("claude"); err != nil {
 		t.Fatal(err)
 	}
+	if !tt.Focused("claude") {
+		t.Fatal("the selected Claude control should be focused before the reset")
+	}
 	tt.Advance(20 * time.Second)
-	if _, exists := tt.AccessByRole(ui.RoleButton, "claude"); exists || a.filter != "" || tt.HasText(heading) {
+	if _, exists := tt.AccessByRole(ui.RoleButton, "claude"); exists || a.filter != "" || tt.HasText(heading) || !tt.Focused(a.text("allCompact")) {
 		t.Fatal("the last shared window resetting should return to All without waiting for a watch update")
 	}
 	snapshot.SharedClaudeUsage.Windows[0].ResetsAt = testNow.Add(time.Hour)
@@ -924,10 +927,14 @@ func TestSharedClaudeQuotaHasProviderFilterWithoutAnAccount(t *testing.T) {
 	if err := tt.Click("claude"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("codex") {
+		t.Fatal("Codex should be the next focus target")
+	}
 	snapshot.SharedClaudeUsage = nil
 	a.applyQuota(snapshot)
 	tt.Frame()
-	if _, exists := tt.AccessByRole(ui.RoleButton, "claude"); exists || a.filter != "" || len(a.visibleAccounts()) != 1 {
+	if _, exists := tt.AccessByRole(ui.RoleButton, "claude"); exists || a.filter != "" || len(a.visibleAccounts()) != 1 || !tt.Focused("codex") {
 		t.Fatal("removing the shared reading should return to All when Claude has no accounts")
 	}
 }

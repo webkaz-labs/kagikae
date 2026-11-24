@@ -242,6 +242,14 @@ and closed normally. The signed resident replacement used the same app ID and
 Japanese local-only arguments. AppKit and process checks found it inactive,
 with its panel closed and one owned local-only watch.
 
+On `2f971df1`, a signed inactive Japanese AppKit fixture at 360 points with
+large text showed Resume updates while a fictional task label paused the
+timeline. The in-process tester read the effect through accessibility help,
+activated the control and verified that the label cleared, focus stayed on
+Refresh, and the automatic update entry point accepted a later read. The fixture
+closed without activation. The resident replacement started with its panel
+closed and one owned local-only watch under the same app ID.
+
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
 A Japanese AppKit normal window from `670566b` exercised the native switch

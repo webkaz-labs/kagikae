@@ -1228,9 +1228,10 @@ An expired or replaced observation closes the attached view and invalidates
 its action. The managed path uses only the neutral saved-record projection.
 The separate window reacquires on activation, every 15 seconds while focused,
 and on manual refresh. Automatic updates pause during work-name generation and
-while a generated label is shown. Blur stops the timer. Hide, minimize and
-close dispose the source. The management entry refreshes explicitly. Coalesce
-concurrent reads through publication.
+while a generated label is shown. Resume updates clears the label, refreshes the
+records and restores automatic updates while the window has focus. Blur stops
+the timer. Hide, minimize and close dispose the source. The management entry
+refreshes explicitly. Coalesce concurrent reads through publication.
 The [refresh handoff decision](../../docs/ROADMAP.md#approval--current-record-refresh-handoff-2026-11-18)
 governs replacement reads. Keep the previous projection and working location
 visible with an explicit previous-records/refreshing status until publication.

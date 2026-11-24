@@ -220,6 +220,15 @@ replacement. Process metadata confirmed one new app and its owned CLI child;
 the inspected launch log was empty. This verifies launch ownership, not panel
 visibility, live switching, timeline rollout or forecast accuracy.
 
+On 2026-11-24 the Japanese resident app moved from `400abb90` to the signed
+`15f331b8` bundle under the same app ID. AppKit reported the old app inactive
+with no visible panel before a normal quit. The old app and its watch exited.
+The replacement used the existing `7fc80226` CLI and the same local-only
+collection and current-activity project arguments. Process inspection found
+one resident app and one owned local-only watch. AppKit reported no activation
+or visible panel at the verification point. The startup log was empty. This
+verifies background launch and watch ownership.
+
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
 A Japanese AppKit normal window from `670566b` exercised the native switch

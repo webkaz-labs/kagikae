@@ -964,6 +964,16 @@ new-process policy and both plan paths. The window stayed inactive and
 unfocused, then closed. This checks the read-only review with in-process view
 actions; real Apply and physical keyboard input remain separate.
 
+After installing `5a50a3e0` on 2026-11-24, the CLI previewed the same
+non-active Codex registration in shared mode with and without restart
+permission, and in isolated mode. The shared previews reported the running
+ChatGPT desktop app as `opted_out` with `--no-restart` and `planned` with
+`--yes`. Both described the absent managed socket and warned about existing
+sessions. The isolated preview supplied the private home and mise fragment.
+The trial blocked network access and Apple Events and checked that the
+recorded account selection, binding inventory, config and state were unchanged.
+Real Apply remained with the operator.
+
 ### Project Pin Apply with synthetic bindings (2026-11-21)
 
 The `e5770f0` Project view was exercised in English and Japanese AppKit

@@ -858,6 +858,16 @@ reset times and unchanged usage. The live forecast progressed from
 five-hour reset, and its forecast stayed `missing_reset`. None of these
 responses produced a numerical ETA.
 
+On 2026-11-25, the opt-in trend stream on `3d3d19c0` completed three
+scheduled cycles. The second cycle supplied observed points for Claude's
+five-hour and weekly windows and Codex's weekly window. The final point
+matched the corresponding response time and displayed percentage for every
+reported series. On the third cycle, Claude reported `flat` and `reached`
+windows, and Codex reported `unstable` and `insufficient_history` windows
+with trends. The watch exited normally. Native graph rendering and keyboard
+navigation were verified separately with synthetic watch input. The live
+stream did not produce a numerical ETA.
+
 On 2026-11-25, the ordinary watch reported an unavailable Claude registration.
 A read-only check found an expired saved access token and a refresh deadline
 still in the future. After the operator used that account for a normal Claude

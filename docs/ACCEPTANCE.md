@@ -830,8 +830,8 @@ recovery from an expired Codex capture remain separate acceptance checks.
 The next scheduled provider sample, after the watch was reopened, carried the
 same account-generation markers. Its recorded Claude weekly reset differed
 from the previous one by 270,418,000 ns within the same wall-clock second.
-Its usage was unchanged. The estimator requires an exact deadline, so this
-pair cannot supply continuous weekly history.
+Its usage was unchanged. The estimator at the time required an exact deadline,
+which prevented this pair from supplying continuous weekly history.
 
 The reopened watch exited normally after three scheduled snapshots with
 successful responses. Across the original and reopened runs, the four Claude
@@ -848,6 +848,15 @@ known deadline. Exact deadline comparison reported uncertain continuity.
 The replay of these deadline offsets covers continuing a flat series and
 estimating a rising fixture series, while still rejecting drift outside the
 tolerance. The live usage did not produce a numerical ETA.
+
+The watch on `9eb6a24f` then received new responses for two Claude and two
+Codex registrations in all three scheduled cycles and exited normally. For
+one Claude registration, `kae quota history --json` showed three five-hour
+observations over 1,202.511 seconds, with a 545.865 ms spread in reported
+reset times and unchanged usage. The live forecast progressed from
+`insufficient_history` to `flat`. The other Claude registration reported no
+five-hour reset, and its forecast stayed `missing_reset`. None of these
+responses produced a numerical ETA.
 
 On 2026-11-25, the ordinary watch reported an unavailable Claude registration.
 A read-only check found an expired saved access token and a refresh deadline

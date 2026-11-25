@@ -383,12 +383,14 @@ independent current-session monitoring.
 The [desktop local daemon path](ACCEPTANCE.md#desktop-local-daemon-path-2026-11-25)
 identifies a build-specific opt-in to the default socket that kae already
 observes. For ordinary desktop launches, prioritize a saved-record timeline.
-Prototype selection from a [local Codex chat link](https://learn.chatgpt.com/docs/app/commands#deep-links):
-resolve its exact thread ID in the owned local index and verify the matching
-record before showing operations. Start with fictional data. The existing
-current-caller read contract governs live access until a separate desktop
-source is accepted. Treat shared-daemon observation as opt-in live status.
-Verify one new desktop task on that daemon before adding launcher support.
+The [selected desktop pilot](SECURITY.md#selected-desktop-codex-saved-record-pilot)
+resolves an exact thread ID from a
+[local Codex chat link](https://learn.chatgpt.com/docs/app/commands#deep-links).
+The [preflight](ACCEPTANCE.md#selected-desktop-saved-record-preflight) covers a
+selected real CLI thread. Verify a selected real Desktop thread before enabling
+the pilot in the standard launch. Treat shared-daemon
+observation as opt-in live status. Verify one new desktop task on that daemon
+before adding launcher support.
 ACP context usage is not subscription capacity, and an active account record is
 not evidence of a running session's login. The policy decisions are recorded in the approval sections below.
 

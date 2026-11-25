@@ -113,6 +113,29 @@ focus the count. Press Enter or Space to open the existing observations.
 
 ## Existing Codex sessions
 
+### Saved records from a local Codex chat link
+
+On macOS, the indexed bundle's `--codex-desktop-link-pilot` launch option enables
+**Codex chat link** in Management → Tool → Codex. Copy a local ChatGPT Codex
+chat link with ⌘⌥L, paste the `codex://threads/…` link, and choose
+**Open saved records**. This opens the selected chat's bounded operation
+timeline from the default Codex home. For a locally saved CLI thread in the
+same index, use `codex://threads/<exact-thread-id>`. The pilot requires a
+matching non-archived record and a readable, owned, nonempty SQLite database,
+WAL and SHM. Use **Back to sessions** to close the timeline and return to the
+cleared input field.
+
+macOS の索引付き試作を `--codex-desktop-link-pilot` 付きで起動すると、
+管理 → ツール → Codex に「Codex チャットのリンク」が出ます。ChatGPT の Codex
+チャットで ⌘⌥L を押し、`codex://threads/…` のローカルリンクを貼り付けて
+「保存記録を開く」を選びます。同じ索引に保存された CLI のスレッドも、正確な
+スレッド ID を使った `codex://threads/<thread-id>` で開けます。既定の Codex
+保存先に、自分が所有して読み取れる空でない SQLite DB・WAL・SHM と、
+アーカイブされていない一致する記録が必要です。「セッション一覧に戻る」で
+記録を閉じ、空の入力欄に戻ります。
+
+### Running sessions
+
 The overview's **Sessions** action opens the management Tool tab. It carries
 the Claude or Codex filter when one is selected. **Return to overview** restores
 the previous filter and account view. Navigation does not request session data.

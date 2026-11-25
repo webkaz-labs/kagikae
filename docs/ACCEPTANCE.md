@@ -84,6 +84,14 @@ unavailable, and the database, WAL and rollouts retained their contents.
 This establishes lookup and projection for the fixture. The installed
 desktop workflow and a selected real transcript remain separate checks.
 
+A signed, instrumented Japanese AppKit window used the Management entry with
+that fixture and verified that Back discarded the projected records and
+restored link-field focus. A separate run submitted the verified launching
+CLI thread's exact link and displayed its work location and last-record
+action. Back cleared the view and restored focus to the input. Both windows
+stayed inactive and unfocused and closed normally. The selected real
+Desktop-thread trial remains open.
+
 ### Herdr current-pane metadata
 
 With the kagikae checkout based on `8632295`, installed Herdr 0.9.5 reported

@@ -692,6 +692,23 @@ paths, parse diagnostics or source errors. A read-only preflight may retain only
 nonidentifying availability/schema counts, not copies of real events. Actual
 session authentication remains unknown. No automatic source fallback is provided.
 
+### Selected desktop Codex saved-record pilot
+
+An explicit `--codex-desktop-link-pilot` launch makes the selector available in
+Codex Sessions. A submitted canonical local chat link selects one exact thread
+ID in `.codex` under the app process's home (`HOME`). Require the existing digest-verified
+index helper, readable and owned nonempty SQLite database, WAL and SHM files,
+a bound rollout under the normal `sessions` directory, and the matching
+embedded identity. Missing, archived or unverified results leave the selected
+activity unavailable without fallback.
+
+Use the bounded neutral projection and record limits in
+[Current Codex saved-event trial](#current-codex-saved-event-trial), including
+validated working-location metadata where available. The selector
+does not enumerate threads, connect to a server or prepare model inputs.
+Clear the pasted link and editor history when disposing of the draft. Clear
+projected records on return, dismissal or when invalidating the selected view.
+
 ### Supplied Claude session list
 
 The [metadata snapshot](../prototypes/quota-desktop/README.md#supplied-claude-session-list)

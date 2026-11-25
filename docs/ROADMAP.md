@@ -380,6 +380,10 @@ that runtime has no established external listener. The separate explicit Herdr
 source has its own current-task evidence below. Direct-server acceptance must observe that exact current task;
 a new unrelated server or a manually exported last-observed snapshot is not
 independent current-session monitoring.
+The [desktop local daemon path](ACCEPTANCE.md#desktop-local-daemon-path-2026-11-25)
+identifies a build-specific opt-in to the default socket that kae already
+observes. Verify a new desktop task on that shared daemon before adding
+launcher support.
 ACP context usage is not subscription capacity, and an active account record is
 not evidence of a running session's login. The policy decisions are recorded in the approval sections below.
 

@@ -48,6 +48,22 @@ The same trial on `e37c3c77` used the digest-verified bundle index helper and
 returned saved activity with 212 projected records. Escape again restored
 focus to the current-records action. The app stayed inactive and exited.
 
+### Desktop local daemon path (2026-11-25)
+
+On `8192c08b`, the running ChatGPT desktop app 26.1120.50957 had an App
+Server child with connected standard streams, no named Unix socket and no
+TCP listener. The parent app's named sockets included Electron single-instance,
+app-tools and browser-use endpoints. This inspection read only process and
+socket metadata.
+
+Static inspection of that installed app found a launcher branch gated by
+`CODEX_APP_SERVER_USE_LOCAL_DAEMON=1`. For an eligible local launch, the app
+checks `codex app-server daemon version` and uses the default control socket
+after its compatibility check. This establishes an opt-in path for this
+desktop build. The running app was left connected to its original child.
+The separate 0.171.0 terminal CLI probes the default daemon socket during
+eligible normal launches, as shown in its startup orchestration.
+
 ### Herdr current-pane metadata
 
 With the kagikae checkout based on `8632295`, installed Herdr 0.9.5 reported

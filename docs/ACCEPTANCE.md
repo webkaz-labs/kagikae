@@ -339,8 +339,9 @@ panel closed before a normal quit. Process inspection confirmed that the old
 app and watch exited. The replacement was inactive, with no visible panel,
 one owned local-only watch and an empty startup log. The Japanese forecast
 tooltips were rendered from fictional data in the headless tester. Physical
-tray interaction, VoiceOver speech and a live numeric forecast remain separate
-checks.
+tray interaction and VoiceOver speech are separate checks. The
+[live forecast check](#native-local-quota-outlook-with-existing-readings-2026-11-23)
+covers the numeric display.
 
 The signed `5fe29343` runtime bundle replaced `fea14e39` with the same app ID
 and Japanese local-only launch. AppKit and process inspection found the new app
@@ -1746,7 +1747,19 @@ usable reset deadline. Codex's sampled weekly windows went from flat or
 unstable to flat by the final tick. Both watches exited successfully without
 a numeric ETA. An estimator probe based on `e4d5c2ca` replayed the retained,
 generation-bound account samples and also yielded no numeric ETA for either
-provider. The real-data ETA display remains open.
+provider.
+
+Later on 2026-11-26, an instrumented CLI based on `7f261a7d` sampled one
+active Claude account after its saved login was recaptured. Three successful
+responses in one watch showed 64%, 74%, and 78% for the same five-hour window
+over about 20 minutes. The last response produced a conditional ETA of
+1,890 seconds. A Japanese AppKit fixture using the Native overview at that
+revision rendered the live five-hour reading and forecast in a redacted,
+single-account snapshot.
+The accessibility tree showed `上限目安 ~29m` when checked after the countdown
+had aged, with the same-pace condition and the observed 64% to 78% trend.
+The fixture remained inactive and unfocused and closed after the check.
+This verifies the conditional display from real account data.
 
 ### Codex official live quota read (2026-11-23)
 

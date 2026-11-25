@@ -231,8 +231,8 @@ App Settings exposes this trial and keeps the full inventory visible. The
 [collection checks](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 cover a live shared weekly reading through resident Settings and the in-process
 overview tester. The [November 26 account-attributed quota watch](ACCEPTANCE.md#native-local-quota-outlook-with-existing-readings-2026-11-23)
-also verified the trend timestamps and percentages. Validate numeric ETA and
-credential rotation.
+verified the conditional numeric ETA and trend display from real Claude
+responses. Validate a Codex numeric ETA and credential rotation separately.
 The [Codex 0.171.0 backend model](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/codex-backend-openapi-models/src/models/rate_limit_window_snapshot.rs#L16)
 uses whole percentages. A longer synthetic replay shows that a constant pace
 and a stop can produce the same rounded readings and the same conditional ETA

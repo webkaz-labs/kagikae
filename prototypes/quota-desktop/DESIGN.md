@@ -194,9 +194,11 @@ Acceptance checks:
   account's result in the credential section with its own check time. The result
   stays separate from the overview rows, active selection and re-login guidance.
   Leaving the detail or losing window visibility discards the read and its result.
-- Management uses explicit manual read-only CLI requests. Account/row selection,
-  opening settings or opening a management window does not start collection.
-  Select an absolute project path explicitly before resolving project places;
+- Connected management views automatically read the local CLI metadata they
+  display. The Project and App tabs can load shared inventories without a
+  selected project. Account details reuse the loaded account overview. Explicit
+  refresh remains available. Select an absolute project path before resolving tool
+  places;
   desktop cwd is not the current project. The selected path is the subprocess
   cwd, and the CLI owns binding/place resolution. Kae locations are the returned
   directories, not a guessed exact configuration file.
@@ -206,7 +208,7 @@ Acceptance checks:
   context and observation time; a late result cannot replace another selected
   account/project or become live data after switching to the demo.
 - Synthetic management and authentication examples stay explicitly labelled and
-  never fill missing live readings. Manual reads, explicit switching and resident
+  never fill missing live readings. Management reads, explicit switching and resident
   collection are separate operations. Definition contents, upstream settings
   values, isolated switching, binding mutation, history charts and ACP
   connections are outside this prototype. Collection controls are app settings.
@@ -244,7 +246,7 @@ preference storage and operational limits. The next slices follow
 
 The overview labels updates by their current data source. Settings opens the App
 tab, the toolbar management action opens Project, and account details opens the
-Account tab for the selected row. Opening these views is navigation only.
+Account tab for the selected row. Connected views with missing management metadata load it as they open.
 The toolbar Project entry focuses the directory field in connected mode or the
 bindings disclosure in the demo. Tab from the directory field reaches the
 explicit read action when it is available.
@@ -267,7 +269,7 @@ Account tab returns to the regular account controls, and a retained switch
 result stays reachable.
 Tool owns its recorded
 global selection, tool locations and its session controls. Project owns the
-shared bound-directory inventory, project selector and manual CLI read. App owns
+shared bound-directory inventory, project selector and refresh control. App owns
 appearance, collection and source controls, along with the kae locations. Keep
 collection progress and warnings in the management header. During switch Apply,
 a blocked Quit opens Account and prioritizes operation feedback.
@@ -287,12 +289,13 @@ selected path, open the inventory disclosure. The route retains the manual
 read action and returns to its originating overview control. An exact record
 does not establish the account of a running session.
 Keep availability visible. Choosing a directory collapses the group and returns
-to the explicit read action or the project field when the action is disabled.
+focus to the project field while automatic reading begins.
 Keep instructions next to the project field as hover and keyboard-focus help.
-Reading without a project still obtains the shared inventories. Tool places
-require an absolute project path and another explicit read. Keep the original
-scope and timestamps on results after selection changes. Show session
-connection notices alongside the manual action.
+Opening Project or App obtains shared inventories. Tool places require an
+absolute project path. Choosing a bound path or committing an entered one starts
+the scoped read. Keep the original scope and timestamps on retained results.
+Cancel stale reads when their scope changes or the window is hidden. Show session
+connection notices alongside the explicit session action.
 In Project, the exact binding and the loaded accounts enable a tool and account
 choice for a single-tool rebind. Choosing an account is navigation. An explicit
 Preview project rebind action reads the plan in that project directory. Show the
@@ -415,8 +418,9 @@ Codex local readings, foreground revalidation considers both the file update
 time and the verified recording time. A newer watch result invalidates an
 older foreground request. Explicit demo selection
 stays demo. Stop still prevents resident watch/history writes; foreground reads
-may show saved data without changing that preference. Management and session
-reads remain explicit.
+may show saved data without changing that preference. Management uses separate
+local metadata reads. Session connections, transcript reads and signed-in
+one-shot provider checks require their own actions.
 
 In a connected Codex account detail, the explicit signed-in Codex action runs
 `kae quota codex --json` once. Its help discloses possible login renewal by

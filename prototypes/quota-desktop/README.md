@@ -90,8 +90,9 @@ rows above the viewport, the list keeps its place by a surviving row's identity.
 Eligible live rows also have a separate
 Switch action: review and Apply stay in the compact panel. **Bindings & locations...** opens a separate scrollable
 window for global recorded selection, directory bindings, tool places and kae
-locations. Management and session reads remain explicit. Overview activation can revalidate saved readings as described below. Demo authentication and
-management examples stay labelled synthetic.
+locations. Local management metadata loads in the relevant views. Session
+connections have explicit controls. Demo authentication and management
+examples stay labelled synthetic.
 
 Click outside the panel, press Escape in the list, or use Hide to dismiss it;
 the app stays resident. Right-click the icon for Open and Quit (the standard
@@ -417,11 +418,11 @@ The management window has Account, Tool, Project and App tabs. With a tab in
 focus, use the arrow keys, Home or End to change sections. Account shows
 authentication and switch details. Tool shows the recorded global selection,
 tool locations and Codex sessions. Project holds the shared binding inventory
-and manual CLI read. App holds appearance, collection and source controls and
+and a refresh control. App holds appearance, collection and source controls and
 kae locations. The overview Settings button opens App settings and focuses its
-settings control. Without a
-project, the manual read still obtains shared inventories. Tool places require
-an absolute project directory and an explicit reread. The manual read uses the fixed
+settings control. Connected Project and App views load their shared inventories
+automatically. Tool places load after you select an absolute project directory.
+These local reads use the fixed
 `kae ls pin --json`, `kae ls <tool> --places-only --json`, and
 `kae ls kae --json` reports. Choose an absolute project directory before resolving
 its tool places; the subprocess uses that directory, not the desktop's cwd.
@@ -434,10 +435,9 @@ With the list collapsed, the Project tab shows the selected path's exact
 binding or whether the available reading has no matching entry.
 Select a bound account to open its status when that account is loaded.
 **Back to Project** returns to the binding.
-Choosing a directory collapses the group and returns focus to the explicit
-read action or to the project field when reading is disabled. Selection
-alone does not read. Existing results keep their original scope until another
-explicit read.
+Choosing a directory collapses the group, returns focus to the project field
+and starts a scoped read. For a typed path, press Enter or leave the field to confirm it.
+Existing results keep their original scope while the new reading is pending.
 With an exact binding and loaded accounts, choose a tool and account in Project
 and press **Preview project rebind**. The preview uses
 [`kae pin --dry-run --json <tool> <account>`](../../docs/CLI.md#kae-pin---dry-run---json-tool-account)
@@ -604,7 +604,7 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 残る場合は、その行を目印にスクロール位置を保ちます。
 実データの対象行には別の「切替」操作があり、同じパネル内で計画確認と実行ができます。
 「固定の内容・場所...」は別のウィンドウで、グローバルの選択の記録・作業先の固定・
-ツールの場所・kaeの保存先を表示します。管理情報とセッションは明示的に手動取得します。
+ツールの場所・kae の保存先を表示します。管理情報は必要な画面で自動取得し、セッション接続は専用の操作から始めます。
 概要を開くときの記録の再確認は後述します。
 デモの認証状態や管理情報は、架空データと明示します。
 内容が収まらない場合はスクロールできます。外側のクリック・一覧でのEscape・
@@ -691,8 +691,8 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 20 秒で打ち切り、進行中の取得を
 重ねず、再試行は 30 秒に 1 回までに制限します。ローカルとキャッシュを読み、提供元への通信や
 キャッシュの保存、計測の再開、停止設定の変更は行いません。新しい計測結果が届けば古い
-再確認を取り消します。明示的にデモを選んだ後は自動取得しません。管理情報とセッションの
-画面を開く操作では、この取得を始めません。
+再確認を取り消します。明示的にデモを選んだ後は自動取得しません。管理画面の端末内の
+情報取得とセッション接続は、概要の再確認とは別の経路です。
 
 記録の取得元と元の観測時刻を保ちます。リセット時刻を過ぎた使用率は、無彩色の前回の記録として
 アカウントの行の 1 行にまとめます。行を選ぶと、元の取得元・観測時刻・リセットの完全な日時を
@@ -794,7 +794,7 @@ ClaudeとCodexでは、期限間近のアカウントの鍵アイコンから、
 手順のコマンドは必要に応じて端末で実行します。戻る操作で元のアカウントへ戻ります。
 管理画面には「アカウント」「ツール」「作業先」「アプリ」のタブがあります。タブにフォーカスがあるときは、矢印・Home・End キーで切り替えられます。「アカウント」は認証と切替、
 「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。
-「作業先」に全ツール共通の固定一覧と手動取得をまとめます。「アプリ」には外観、自動計測、
+「作業先」に全ツール共通の固定一覧と再取得操作をまとめます。「アプリ」には外観、自動計測、
 取得元の設定と kae の場所を置きます。概要の「設定」から「アプリ設定」を直接開き、設定操作にフォーカスを移します。
 概要の「セッション」は、「ツール」を開きます。Claude または Codex で絞り込んでいる場合は、そのツールを選びます。
 「概要に戻る」で直前の絞り込みとアカウント表示に戻れます。画面移動だけではセッション情報を取得しません。
@@ -806,21 +806,21 @@ Codex セッションと一致すると、一覧の行の横とセッション�
 記録の詳細から作業記録の一覧へ、一覧からセッション詳細へ戻れます。
 取得ボタンの直前に接続時の注意を表示し、取得範囲や観測状態の説明は一覧の下にある「取得元の詳細」で確認できます。
 起動元を対象にした「現在の Codex の記録」は、概要から引き続き開けます。
-作業先なしでも共通の一覧は取得できます。ツールの場所には作業先の絶対パスと明示的な再取得が必要です。
+「作業先」と「アプリ」は共通の一覧を自動取得します。ツールの場所は作業先の絶対パスが決まると取得します。
 CLI の固定一覧は件数と取得状態を残して閉じています。デモでは作業先の概要を表示します。
 一覧を開くと詳しい保存先を確認できます。作業先を選ぶボタンの読み上げ名には完全なパスを含め、
 固定のモードは画面の言語で表示します。一覧を閉じた状態では選択中のパスと完全に一致する
 固定を表示し、取得結果に一致がなければその旨を表示します。
 固定先のツールとアカウントがアカウント一覧に読み込まれている場合は、固定先を選んでその状態を確認できます。
 「作業先に戻る」で元の固定に戻れます。
-作業先を選ぶと一覧を閉じ、明示的な取得操作へ戻ります。取得操作が無効なときは
-作業先の入力欄に戻ります。選択だけでは取得せず、前の結果は再取得するまで元の取得対象を示します。
+作業先を選ぶと一覧を閉じ、読み込みを始めます。入力欄にパスを打った場合は、Enter を押すか
+入力欄から移動すると読み込みを始めます。前の結果は元の取得対象を表示します。
 固定の変更後に「固定の内容を読み直す」を選ぶと、取得した作業先のアカウントと固定モードを
 変更時の内容と照合します。
 変更操作の結果が不明なときも、読み直した固定が依頼内容と一致するか確認できます。その場合、変更操作の結果は未確認と表示します。
 ツールと kae の場所のパスは、文字列を選択してコピーできます。
 表示中のパスをコピーするだけで、再取得や設定変更は行いません。
-管理情報も明示的な手動取得で、`kae ls pin --json`、
+管理情報の自動取得と手動の再取得には、`kae ls pin --json`、
 `kae ls <tool> --places-only --json`、`kae ls kae --json`を使います。
 作業先は絶対パスで選び、そのディレクトリをCLIの実行場所にします。
 入力方法は、作業先の欄にポインタを置くか、Tab でフォーカスすると確認できます。
@@ -847,7 +847,7 @@ CLI の有効な一覧を取得した後、Claude または Codex の対象行�
 異なる場合は記録されている選択を表示し、記録が不完全な場合や選択が一意に定まらない場合は未確認と表示します。
 フォルダーのアイコンから、選択中の作業先と一致する固定の記録を開けます。
 作業先が未選択の場合は固定一覧を開きます。
-一覧の取得は作業先タブで明示的に行い、戻ると切替結果の操作にフォーカスが戻ります。
+一覧は作業先タブで読み込みます。概要に戻ると切替結果の操作にフォーカスが戻ります。
 作業先タブでは、選択したパスに完全一致する固定先があれば、一覧を閉じても表示します。
 固定変更の確認は、閉じるアイコンか Escape で閉じられます。選択した作業先とアカウントを保ち、
 「作業先の固定変更を確認」にフォーカスが戻ります。

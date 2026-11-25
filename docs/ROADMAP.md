@@ -134,8 +134,8 @@ checks recorded there. Complete live-provider acceptance and physical keyboard
 traversal separately from the isolated startup, foreground
 freshness, late-result, reset/backoff and historical-retention regressions.
 Defer spoken VoiceOver acceptance and live Pin Apply for now.
-Management/session connections remain manual and the stopped collection
-preference remains unchanged.
+Verify automatic local management reads on the desktop with the stopped
+collection preference. Session connections remain explicit.
 
 The [prototype README](../prototypes/quota-desktop/README.md) owns account, binding
 and place views, resident collection and explicit global switching. Switch plans
@@ -273,6 +273,9 @@ matched the selected shared login using the Anthropic profile endpoint, then
 received both quota windows with the same bearer. Keep that as feasibility
 evidence. Use output from the official Claude Code client for the replacement
 collector, in view of [Anthropic's authentication rules for third-party tools](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).
+The replacement must work for registered accounts without requiring additional
+Claude configuration homes. The official one-shot CLI currently checks the
+default login; it does not supply fresh readings for other registered accounts.
 The official status-line `prompt_id` correlates a user prompt with multiple
 request events. The quota windows carry no response identifier, and callbacks
 also run for timer and UI changes. Leave these records out of forecast history
@@ -870,8 +873,11 @@ requirements read and thread start also load policy separately. A prior read
 cannot attest the later load. Codex's `PreModelRequest` hook receives attempt
 metadata and cannot inspect or block the outgoing request. Before adopting real
 input, verify effective requirements for the inference itself and the generated
-metadata in the signed-in configuration. The launcher remains limited to
-fictional operations.
+metadata in the signed-in configuration. The
+[guarded signed-in trial](ACCEPTANCE.md#guarded-signed-in-luna-transport-2026-11-25)
+validated a current-session label with only operation types and ordinals.
+The native launcher remains limited to fictional operations. Integrate a
+verified guard before enabling the native view to send real records.
 [Configuration loading](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server/src/config_manager.rs#L632-L711)
 · [Thread start](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server/src/request_processors/thread_processor.rs#L1421-L1426)
 · [Model-request hooks](https://learn.chatgpt.com/docs/hooks#premodelrequest-and-postmodelrequest)

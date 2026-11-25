@@ -2217,6 +2217,24 @@ inactive and the window unfocused at opening and closing. This covers the
 result's native publication. Physical input, VoiceOver speech and the
 outbound boundary for real records remain separate acceptance checks.
 
+### Guarded signed-in Luna transport (2026-11-25)
+
+A disposable Codex 0.171.0 build checked each inference request immediately
+before dispatch. It rejected unexpected fields and tools, removed generated
+message and client identifiers, and sent no prompt to a redirect destination.
+Loopback checks covered successful generation, unexpected instructions and
+operation data, managed routing, retries, and bootstrap destination checks.
+
+On macOS the first signed-in attempt failed during TLS verification for
+workspace discovery. Using the system public CA bundle in the confined
+process produced a validated label for fictional input. The first
+current-session trial returned no usable label. A retry returned a validated
+label with evidence IDs from the supplied list. The request used only the
+allowed operation types and newly assigned ordinals as session data. The
+launcher reported a validation outcome without saving the label or changing
+the login file. This verifies the disposable path. Packaging and use of this
+guard in the native activity view still need acceptance.
+
 ### Native activity preview and current-session preflight
 
 On 2026-11-23, an instrumented signed AppKit trial opened the Japanese

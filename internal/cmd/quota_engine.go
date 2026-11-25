@@ -991,8 +991,13 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 
 func (s *quotaSeries) resetTolerance(key toolAccount, window quotaWindowKey, points []usagelimit.Sample) time.Duration {
 	// Restored points do not carry in-memory request-scope evidence.
-	if key.tool == constants.ToolClaude && window.id == constants.UsageWindowSevenDay && window.minutes == 10080 &&
-		len(points) > 0 && !s.firstResponseAt.IsZero() && !points[0].At.Before(s.firstResponseAt) {
+	if key.tool != constants.ToolClaude || len(points) == 0 ||
+		s.firstResponseAt.IsZero() || points[0].At.Before(s.firstResponseAt) {
+		return 0
+	}
+	switch window {
+	case quotaWindowKey{id: constants.UsageWindowFiveHour, minutes: 300},
+		quotaWindowKey{id: constants.UsageWindowSevenDay, minutes: 10080}:
 		return time.Second
 	}
 	return 0

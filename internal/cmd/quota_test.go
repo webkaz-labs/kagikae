@@ -748,7 +748,7 @@ func TestQuotaCollectorContinuityAndCache(t *testing.T) {
 					percent = 5
 				}
 				if hits == 3 && tc.name == "reset-change" {
-					reset = reset.Add(time.Second)
+					reset = reset.Add(2 * time.Second)
 				}
 				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(quotaResponse(tc.tool, percent, reset, tc.name == "relative-reset-drift")))}, nil
 			})}
@@ -901,21 +901,26 @@ func checkQuotaWatchScopeBreak(t *testing.T, missing bool) {
 	}
 }
 
-func TestQuotaCollectorClaudeWeeklyResetRange(t *testing.T) {
+func TestQuotaCollectorClaudeResetRange(t *testing.T) {
 	crossSecond := [3]time.Duration{-240 * time.Millisecond, 240 * time.Millisecond, 20 * time.Millisecond}
 	for _, tc := range []struct {
 		name    string
+		window  string
 		offsets [3]time.Duration
 		horizon time.Duration
 		step    float64
 		restart bool
 		state   string
 	}{
-		{"one second across a whole-second boundary", [3]time.Duration{-240 * time.Millisecond, 760 * time.Millisecond, 20 * time.Millisecond}, 90 * time.Minute, 10, false, constants.ForecastNumeric},
-		{"reset before the crossing", crossSecond, 80 * time.Minute, 10, false, constants.ForecastResetFirst},
-		{"rounded ETA after earliest reset", [3]time.Duration{400 * time.Millisecond, 800 * time.Millisecond, 1200 * time.Millisecond}, 21 * time.Minute, 48000 / 1260.3, false, constants.ForecastResetFirst},
-		{"drift one nanosecond beyond the full range", [3]time.Duration{0, 600 * time.Millisecond, time.Second + time.Nanosecond}, 90 * time.Minute, 10, false, constants.ForecastResetContinuityUnknown},
-		{"restored points require exact deadlines", [3]time.Duration{0, 0, 600 * time.Millisecond}, 90 * time.Minute, 10, true, constants.ForecastResetContinuityUnknown},
+		{"one second across a whole-second boundary", "seven_day", [3]time.Duration{-240 * time.Millisecond, 760 * time.Millisecond, 20 * time.Millisecond}, 90 * time.Minute, 10, false, constants.ForecastNumeric},
+		{"reset before the crossing", "seven_day", crossSecond, 80 * time.Minute, 10, false, constants.ForecastResetFirst},
+		{"rounded ETA after earliest reset", "seven_day", [3]time.Duration{400 * time.Millisecond, 800 * time.Millisecond, 1200 * time.Millisecond}, 21 * time.Minute, 48000 / 1260.3, false, constants.ForecastResetFirst},
+		{"drift one nanosecond beyond the full range", "seven_day", [3]time.Duration{0, 600 * time.Millisecond, time.Second + time.Nanosecond}, 90 * time.Minute, 10, false, constants.ForecastResetContinuityUnknown},
+		{"restored points require exact deadlines", "seven_day", [3]time.Duration{0, 0, 600 * time.Millisecond}, 90 * time.Minute, 10, true, constants.ForecastResetContinuityUnknown},
+		{"five-hour observed drift with unchanged usage", "five_hour", [3]time.Duration{0, -199 * time.Millisecond, -278 * time.Millisecond}, 90 * time.Minute, 0, false, constants.ForecastFlat},
+		{"five-hour observed drift with rising usage", "five_hour", [3]time.Duration{0, -199 * time.Millisecond, -278 * time.Millisecond}, 90 * time.Minute, 10, false, constants.ForecastNumeric},
+		{"five-hour different reset invalidates previous points", "five_hour", [3]time.Duration{0, 600 * time.Millisecond, time.Second + time.Nanosecond}, 90 * time.Minute, 10, false, constants.ForecastResetContinuityUnknown},
+		{"five-hour restored points require exact deadlines", "five_hour", [3]time.Duration{0, 0, 600 * time.Millisecond}, 90 * time.Minute, 10, true, constants.ForecastResetContinuityUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -928,7 +933,7 @@ func TestQuotaCollectorClaudeWeeklyResetRange(t *testing.T) {
 				deadline := start.Add(tc.horizon + tc.offsets[hits])
 				used := 20 + float64(hits)*tc.step
 				hits++
-				body := fmt.Sprintf(`{"seven_day":{"utilization":%g,"resets_at":%q}}`, used, deadline.Format(time.RFC3339Nano))
+				body := fmt.Sprintf(`{%q:{"utilization":%g,"resets_at":%q}}`, tc.window, used, deadline.Format(time.RFC3339Nano))
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
 			collector := newQuotaCollector(app)
@@ -951,12 +956,19 @@ func TestQuotaCollectorClaudeWeeklyResetRange(t *testing.T) {
 				}
 			}
 			got := report.Accounts[0].Forecasts[0]
-			if got.State != tc.state || (got.SecondsToLimit != nil) != (tc.state == constants.ForecastNumeric) {
+			if got.ID != tc.window || got.State != tc.state || (got.SecondsToLimit != nil) != (tc.state == constants.ForecastNumeric) {
 				t.Fatalf("forecast=%+v want state %s", got, tc.state)
+			}
+			if tc.state == constants.ForecastResetContinuityUnknown {
+				series := collector.series[toolAccount{tool: constants.ToolClaude, account: "main"}]
+				points := series.windows[quotaWindowKey{id: got.ID, minutes: got.Minutes}]
+				if len(points) != 1 || !points[0].Window.ResetsAt.Equal(got.ResetsAt) {
+					t.Fatalf("reset did not discard the prior observations: %+v", points)
+				}
 			}
 			if tc.state == constants.ForecastNumeric {
 				if *got.SecondsToLimit != 3600 {
-					t.Fatalf("weekly ETA = %d seconds, want 3600", *got.SecondsToLimit)
+					t.Fatalf("ETA = %d seconds, want 3600", *got.SecondsToLimit)
 				}
 				clock = clock.Add(time.Minute)
 				report, samples, err := collector.tick(t.Context())

@@ -100,6 +100,16 @@ The reason for the initial unavailable result was not established. The
 diagnostic retained only the outcome and did not report the link, path, or
 record content.
 
+On 2026-11-26, a disposable SQLite fixture committed an unrelated thread
+between reads of the same selected path. The signed helper stayed connected
+while the selected-link reader repeated the read and projected that thread's
+operations. The strict current-caller path continued to reject a changed
+generation. In a separate live check, the signed indexed bundle launched
+without application arguments. The operator reported that the same local
+ChatGPT desktop link displayed work records on the first attempt.
+The same revision's read-only diagnostic also projected operation records
+from the verified existing CLI thread with the signed helper.
+
 In a disposable Apple SQLite 3.54.0 fixture, the production Seatbelt profile
 denied the ordinary reader and an exclusive-locking variant when database
 sidecars were absent. An immutable connection returned the prior rollout

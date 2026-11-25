@@ -388,9 +388,8 @@ resolves an exact thread ID from a
 [local Codex chat link](https://learn.chatgpt.com/docs/app/commands#deep-links).
 The [acceptance record](ACCEPTANCE.md#selected-desktop-saved-record-preflight)
 covers a selected real CLI thread and a normally launched Desktop thread. The
-Desktop view displayed records when reopened after an initially unavailable
-read. Recheck first-open behavior on an ordinary launch of the indexed bundle
-after the bounded retry change. Treat shared-daemon
+operator confirmed first-open display on an ordinary launch of the indexed
+bundle with the bounded retry change. Treat shared-daemon
 observation as opt-in live status. Verify one new desktop task on that daemon
 before adding launcher support.
 ACP context usage is not subscription capacity, and an active account record is

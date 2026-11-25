@@ -29,8 +29,9 @@ type (
 	Result struct {
 		Batch            activity.Batch
 		Reason           string
-		WorkingDirectory string      `json:"-"`
-		TopicInput       topic.Input `json:"-"`
+		WorkingDirectory string            `json:"-"`
+		TopicInput       topic.Input       `json:"-"`
+		LunaOperations   []topic.Operation `json:"-"`
 	}
 )
 
@@ -49,6 +50,7 @@ type Source struct {
 	binding      *binding
 	stopped      string
 	topicEnabled bool
+	lunaEnabled  bool
 	topicProject string
 	closed       bool
 }
@@ -59,6 +61,8 @@ func New(config Config) *Source { return &Source{config: config} }
 func (s *Source) EnableTopicProjection(projectRoot string) {
 	s.topicEnabled, s.topicProject = true, projectRoot
 }
+
+func (s *Source) EnableLunaProjection() { s.lunaEnabled = true }
 
 // BundledIndexEnabled reports whether the bundle build selected the index.
 // Invalid nonempty digests select the mode but cannot authorize a helper.
@@ -92,8 +96,8 @@ func (s *Source) Read(ctx context.Context) Result {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	var descriptors *topicRecords
-	if s.topicEnabled {
-		descriptors = new(topicRecords)
+	if s.topicEnabled || s.lunaEnabled {
+		descriptors = &topicRecords{skipLocal: !s.topicEnabled, lunaEnabled: s.lunaEnabled}
 	}
 	events, workingDirectory, reason := s.read(ctx, now, descriptors)
 	if reason != "" {
@@ -103,7 +107,10 @@ func (s *Source) Read(ctx context.Context) Result {
 		return Result{Batch: batch, Reason: reason}
 	}
 	batch.Availability, batch.Events = activity.Partial, events
-	return Result{Batch: batch, Reason: "incomplete_coverage", WorkingDirectory: workingDirectory, TopicInput: descriptors.input()}
+	return Result{
+		Batch: batch, Reason: "incomplete_coverage", WorkingDirectory: workingDirectory,
+		TopicInput: descriptors.input(), LunaOperations: descriptors.lunaOperations(),
+	}
 }
 
 func (s *Source) stop(reason string) {
@@ -120,5 +127,6 @@ func (s *Source) Close() {
 	s.stop("closed")
 	s.config = Config{}
 	s.topicEnabled, s.topicProject = false, ""
+	s.lunaEnabled = false
 	s.closed = true
 }

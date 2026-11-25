@@ -17,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/apphide"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
 var currentCallerID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
@@ -72,14 +73,21 @@ func newCurrentCallerSource(config currentactivity.Config) *currentactivity.Sour
 	return currentactivity.New(config)
 }
 
-func runCurrentActivityPreview(japanese bool, width, height int, projectRoot string, tr func(string, string) string) int {
+type currentLunaPilot struct {
+	caller   currentactivity.Config
+	executor topic.GuardedLunaExecutor
+}
+
+func runCurrentActivityPreview(japanese bool, width, height int, projectRoot string, tr func(string, string) string, luna *currentLunaPilot) int {
 	var lifetime *currentActivityWindow
 	defer func() {
 		if lifetime != nil {
 			lifetime.close()
 		}
 	}()
-	mygo.App.WhenReady(func() { lifetime = newCurrentActivityWindow(japanese, width, height, projectRoot, tr, nil) })
+	mygo.App.WhenReady(func() {
+		lifetime = newCurrentActivityWindow(japanese, width, height, projectRoot, tr, nil, luna)
+	})
 	if err := runNativeApp(tr("en", "ja")); err != nil {
 		fmt.Fprintln(os.Stderr, tr("current activity preview could not start", "現在の操作の記録を起動できませんでした"))
 		return 1
@@ -196,7 +204,7 @@ func (w *currentActivityWindow) dispose(beforeDestroy func()) {
 	}
 }
 
-func newCurrentActivityWindow(japanese bool, width, height int, projectRoot string, tr func(string, string) string, back func()) *currentActivityWindow {
+func newCurrentActivityWindow(japanese bool, width, height int, projectRoot string, tr func(string, string) string, back func(), luna *currentLunaPilot) *currentActivityWindow {
 	preview := overview.NewCurrentActivityPreview(japanese)
 	w := &currentActivityWindow{preview: preview}
 	w.window = mygo.NewWindow(mygo.WindowOptions{Title: tr("Current Codex · operation records", "現在のCodex・操作の記録"), Width: width, Height: height, UseContentSize: true, MinWidth: 360, MinHeight: 400, Content: ui.View(preview.View)})
@@ -233,8 +241,17 @@ func newCurrentActivityWindow(japanese bool, width, height int, projectRoot stri
 		}
 	}
 	// Caller capture and source IO follow native window setup.
-	config := resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
+	var config currentactivity.Config
+	if luna == nil {
+		config = resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
+	} else {
+		config = luna.caller
+	}
 	source := newCurrentCallerSource(config)
+	if luna != nil {
+		source.EnableLunaProjection()
+		preview.ConfigureCurrentLunaTopic(luna.executor.Summarize)
+	}
 	configureCurrentActivityTopic(preview, source, projectRoot, japanese)
 	// The owner also closes a source whose queued StartCurrent never runs.
 	w.closeSource = sync.OnceFunc(source.Close)

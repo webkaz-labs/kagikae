@@ -116,3 +116,27 @@ func TestCurrentTopicUsesRecentRequestsAndFixedLabels(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCurrentLunaIncludesMixedOperationsInRecordOrder(t *testing.T) {
+	raw := strings.Join([]string{
+		`{"type":"response_item","payload":{"type":"function_call","name":"read_file","call_id":"read-1","arguments":"{\"path\":\"internal/overview/session_detail.go\"}"}}`,
+		`{"type":"event_msg","payload":{"type":"item_completed","thread_id":"main","item":{"type":"FileChange","id":"edit-1"}}}`,
+		`{"type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","call_id":"edit-1","input":"SENTINEL_PATCH"}}`,
+		`{"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"exec-1","arguments":"SENTINEL_COMMAND"}}`,
+		`{"type":"event_msg","payload":{"type":"item_completed","thread_id":"main","item":{"type":"CommandExecution","id":"exec-1","source":"agent","status":"completed","exit_code":0}}}`,
+		`{"type":"event_msg","payload":{"type":"item_completed","thread_id":"main","item":{"type":"CommandExecution","id":"exec-2","source":"agent","status":"failed","exit_code":1}}}`,
+		`{"type":"event_msg","payload":{"type":"item_completed","thread_id":"side","item":{"type":"FileChange","id":"edit-2"}}}`,
+		"",
+	}, "\n")
+	descriptors := topicRecords{skipLocal: true, lunaEnabled: true}
+	_, reason := projectRecords(t.Context(), []byte(raw), 0, time.Now(), "main", "/code/side-project", &descriptors)
+	want := []topic.Operation{
+		{ID: "action-1", Kind: "read"},
+		{ID: "action-2", Kind: "edit"},
+		{ID: "action-3", Kind: "command"},
+		{ID: "action-4", Kind: "command"},
+	}
+	if got := descriptors.lunaOperations(); reason != "" || !slices.Equal(got, want) || len(descriptors.input().Events) != 0 {
+		t.Fatalf("unexpected operation projection: %v, reason=%q", got, reason)
+	}
+}

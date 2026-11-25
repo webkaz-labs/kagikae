@@ -20,17 +20,27 @@ const (
 func (a *ActivityPreview) currentTopicView(c *ui.Context, unavailableReason string) {
 	t := c.Theme()
 	showGenerate := a.selected == nil
-	if showGenerate && !a.currentTopicHasSubject() {
+	if showGenerate {
+		a.topicModelChoices(c)
+	}
+	if showGenerate && (!a.currentTopicEligible() || !a.topicUseLuna && a.topicRequest == nil) {
 		if unavailableReason != "" {
 			ui.Text(c, unavailableReason).
 				FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 		return
 	}
+	if showGenerate && a.topicUseLuna {
+		ui.Text(c, a.currentLunaDisclosure()).FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+	}
 	ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 		if showGenerate {
-			a.topicGenerateAction(c, "activity", a.text("Generate AI task label", "AI 作業名を生成"),
-				a.text("Use recent operation types and safe relative file paths on this Mac.", "最近の操作の種類と安全な相対パスをこの Mac で使います。"))
+			if a.topicUseLuna {
+				a.topicGenerateAction(c, "activity", a.text("Generate AI operation summary", "AI で操作を要約"), a.currentLunaDisclosure())
+			} else {
+				a.topicGenerateAction(c, "activity", a.text("Generate AI task label", "AI 作業名を生成"),
+					a.text("Use recent operation types and safe relative file paths on this Mac.", "最近の操作の種類と安全な相対パスをこの Mac で使います。"))
+			}
 		}
 		a.topicCancelAction(c)
 		if status := a.topicStatus(); status != "" && !a.hasCurrentTopic() {
@@ -51,6 +61,12 @@ func (a *ActivityPreview) currentTopicUnavailableReason() string {
 	if a.noWorkName || a.current.loading || len(a.projections) == 0 || a.projections[0].Availability == activity.Unavailable {
 		return ""
 	}
+	if a.topicUseLuna {
+		if a.currentTopicEligible() {
+			return ""
+		}
+		return a.text("No eligible records for an AI operation summary", "AI で要約できる操作記録なし")
+	}
 	if a.topicRequest == nil {
 		return a.currentHelperUnavailable()
 	}
@@ -69,6 +85,7 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 	t := c.Theme()
 	topicAvailable := a.hasCurrentTopic()
 	unavailableReason := a.currentTopicUnavailableReason()
+	topicConfigured := !a.noWorkName && (a.topicRequest != nil || a.lunaTopicRequest != nil && a.allowsCurrentLunaTopic())
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		if locationLabel == "" {
 			ui.Text(c, heading).Grow(1).MinWidth(0).FontSize(t.Rem(.73)).Role(ui.RoleStatus)
@@ -77,7 +94,7 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 				providerMark(c, "codex", 19)
 			})
 			ui.Text(c, heading).Grow(1).MinWidth(0).SingleLine().Label(locationLabel).Tooltip(locationLabel).FontSize(t.Rem(1.16)).Bold().Role(ui.RoleHeading).Level(2)
-			if !a.noWorkName && !topicAvailable && a.topicRequest == nil {
+			if !a.noWorkName && !topicAvailable && !topicConfigured {
 				ui.Text(c, a.text("Theme not obtained", "テーマ未取得")).Tooltip(unavailableReason).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 			}
 		}
@@ -87,19 +104,22 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 	})
 	if topicAvailable {
 		model := a.text("Generated on this Mac", "この Mac の端末内モデルで生成")
+		if a.topicUseLuna {
+			model = a.lunaTopicSource()
+		}
 		ui.Text(c, a.topicStatus()).FillWidth().MinWidth(0).FontSize(t.Rem(.86)).Bold().Role(ui.RoleStatus).
 			Description(model).Tooltip(model)
 	}
-	if a.topicRequest != nil && (a.selected == nil || a.topicLoading || (a.topicResult != nil && !topicAvailable)) {
+	if topicConfigured && (a.selected == nil || a.topicLoading || (a.topicResult != nil && !topicAvailable)) {
 		a.currentTopicView(c, unavailableReason)
 	}
 	if a.current.contextOpen {
 		ui.Column(c.Key("current-context-detail")).FillWidth().Gap(4).Padding(3, 6).Children(func() {
-			if a.topicRequest == nil && unavailableReason != "" {
+			if !topicConfigured && unavailableReason != "" {
 				ui.Text(c, unavailableReason).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			}
 			context := a.text("Project and theme not obtained", "PJ・テーマ未取得")
-			if topicAvailable || a.noWorkName {
+			if topicAvailable && !a.topicUseLuna || a.noWorkName {
 				context = a.text("Project unverified", "PJ 未確認")
 			}
 			ui.Text(c, context).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)

@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,142 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
+
+func TestCurrentLunaSummaryRequiresSelectionAndGeneration(t *testing.T) {
+	a := NewCurrentActivityPreview(false)
+	defer a.Close()
+	updates := make(chan func(), 8)
+	a.Publish = func(fn func()) { updates <- fn }
+	apply := func() { receiveUpdate(t, updates)() }
+	requests := make(chan []topic.Operation, 4)
+	replies := make(chan topic.Result, 1)
+	a.ConfigureCurrentLunaTopic(func(ctx context.Context, operations []topic.Operation) topic.Result {
+		requests <- operations
+		select {
+		case reply := <-replies:
+			return reply
+		case <-ctx.Done():
+			return topic.Result{Availability: topic.AvailabilityAvailable, Topic: "Late summary"}
+		}
+	})
+	fixture := currentactivity.Result{
+		Batch: activity.Batch{Availability: activity.Partial, ObservedAt: testNow, Events: []activity.Event{
+			{ID: "record-a", Kind: activity.ToolResponse, Label: "edit", ObservedAt: testNow},
+		}},
+		WorkingDirectory: "/code/side-project",
+		LunaOperations:   []topic.Operation{{ID: "action-1", Kind: "read"}, {ID: "action-2", Kind: "search"}},
+		TopicInput: topic.Input{SchemaVersion: topic.SchemaVersion, Events: []topic.Event{
+			{ID: "source-record-id", Kind: "read", Label: "internal/overview/session_detail.go"},
+			{ID: "another-record-id", Kind: "search", Label: "search"},
+		}},
+	}
+	a.StartCurrent(func(context.Context) currentactivity.Result { return fixture }, nil)
+	apply()
+	view := ui.NewTester(a.View, 450, 600)
+	checkIdle := func() {
+		t.Helper()
+		if a.topicBusy() || len(requests) != 0 {
+			t.Fatal("Luna ran without an eligible generation action")
+		}
+	}
+	click := func(label string) {
+		t.Helper()
+		if err := view.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const (
+		luna       = "GPT-6 Luna"
+		action     = "Generate AI operation summary"
+		cancel     = "Cancel operation summary generation"
+		disclosure = "Send recent operation types and generated ordinals to GPT-6 Luna in the cloud via Codex."
+	)
+	view.Frame()
+	if selected, ok := view.AccessByRole(ui.RoleToggleButton, "On-device"); !ok || !selected.Checked ||
+		!view.HasText("AI task label helper unavailable in this app") || view.HasText(disclosure) || view.HasText(action) || len(a.current.topicInput.Events) != 0 {
+		t.Fatal("configuring Luna alone displaced the Apple default or retained local path labels")
+	}
+	if remote, ok := view.AccessByRole(ui.RoleToggleButton, luna); !ok || remote.Checked || remote.Description != disclosure {
+		t.Fatal("Luna choice lacks its payload disclosure")
+	}
+	a.requestTopic()
+	checkIdle()
+	click(luna)
+	checkIdle()
+	if generate, ok := view.AccessByRole(ui.RoleButton, action); !ok || generate.Disabled || generate.Description != disclosure || !view.HasText(disclosure) {
+		t.Fatalf("Luna generation lacks its payload disclosure: found=%t node=%+v model=%t operations=%v texts=%v",
+			ok, generate, a.topicUseLuna, a.current.lunaOperations, view.Texts())
+	}
+	want := []topic.Operation{{ID: "action-1", Kind: "read"}, {ID: "action-2", Kind: "search"}}
+	generate := func() {
+		t.Helper()
+		a.focusTarget = activityTopicKey
+		view.Frame()
+		view.Key(0, ui.KeyEnter)
+		select {
+		case got := <-requests:
+			if !slices.Equal(got, want) {
+				t.Fatalf("Luna received %v, want %v", got, want)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("explicit Luna generation did not run")
+		}
+		if !view.Focused(cancel) {
+			t.Fatal("generating did not focus Cancel")
+		}
+	}
+	generate()
+	view.Key(0, ui.KeyEnter)
+	apply()
+	view.Frame()
+	if !view.Focused(action) || a.topicResult != nil {
+		t.Fatal("cancelling lost the selected Luna action or published a late result")
+	}
+	generate()
+	click("Open the last record")
+	if view.HasText(action) || view.HasText(luna) || !view.HasText(cancel) {
+		t.Fatal("record detail should expose the pending cancel action only")
+	}
+	replies <- topic.Result{Availability: topic.AvailabilityAvailable, Topic: "Read and search"}
+	apply()
+	view.Frame()
+	if summary, ok := view.AccessByRole(ui.RoleStatus, "AI operation summary: Read and search"); !ok ||
+		summary.Description != "Generated with GPT-6 Luna via Codex" {
+		t.Fatal("record detail lacked the attributed operation summary")
+	}
+	click("Back")
+	a.requestTopic()
+	checkIdle()
+	click("On-device")
+	if a.topicResult != nil || view.HasText("AI operation summary: Read and search") {
+		t.Fatal("switching to Apple retained the previous Luna operation summary")
+	}
+	click(luna)
+	generate()
+	click("On-device")
+	apply()
+	view.Frame()
+	if a.topicUseLuna || a.topicResult != nil {
+		t.Fatal("switching models while pending published a late Luna summary")
+	}
+	checkIdle()
+}
+
+func TestCurrentLunaOnlyConfiguresStandaloneCurrentRecords(t *testing.T) {
+	overview := NewCurrentActivityPreview(false)
+	overview.ReturnOverview = func() {}
+	session := NewCurrentActivityPreview(false)
+	session.returnToSession = func() {}
+	disabled := NewCurrentActivityPreview(false)
+	disabled.noWorkName = true
+	for _, preview := range []*ActivityPreview{NewActivityPreview(false), overview, session, disabled} {
+		preview.ConfigureCurrentLunaTopic(func(context.Context, []topic.Operation) topic.Result { return topic.Result{} })
+		if preview.lunaTopicRequest != nil || ui.NewTester(preview.View, 450, 600).HasText("GPT-6 Luna") {
+			t.Fatal("Luna was enabled outside standalone current records")
+		}
+		preview.Close()
+	}
+}
 
 func TestCurrentTopicGenerationIsManualAndBoundToPublishedRead(t *testing.T) {
 	a := NewCurrentActivityPreview(false)

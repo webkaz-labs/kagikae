@@ -37,6 +37,8 @@ type currentActivity struct {
 	mailboxWorkingDirectory string
 	topicInput              topic.Input
 	mailboxTopicInput       topic.Input
+	lunaOperations          []topic.Operation
+	mailboxLunaOperations   []topic.Operation
 }
 
 // NewCurrentActivityPreview starts empty and performs no source or fixture IO.
@@ -85,6 +87,7 @@ func (a *ActivityPreview) refreshCurrent(force bool) bool {
 	}
 	a.invalidateTopic()
 	state.topicInput = topic.Input{}
+	state.lunaOperations = nil
 	state.attempted, state.loading, state.reason = now, true, ""
 	state.generation++
 	generation := state.generation
@@ -93,6 +96,7 @@ func (a *ActivityPreview) refreshCurrent(force bool) bool {
 	done := make(chan struct{})
 	state.done = done
 	read, publish, topicEnabled := state.read, a.Publish, a.topicRequest != nil
+	lunaEnabled := a.lunaTopicRequest != nil && a.allowsCurrentLunaTopic()
 	go func() {
 		result := read(ctx)
 		projection, reason := currentActivityProjection(result)
@@ -109,6 +113,9 @@ func (a *ActivityPreview) refreshCurrent(force bool) bool {
 			if topicEnabled && projection.Availability != activity.Unavailable {
 				state.mailboxTopicInput = result.TopicInput
 			}
+			if lunaEnabled && projection.Availability != activity.Unavailable {
+				state.mailboxLunaOperations = result.LunaOperations
+			}
 		}
 		state.mailboxMu.Unlock()
 		result, projection = currentactivity.Result{}, activity.Projection{}
@@ -123,7 +130,9 @@ func (a *ActivityPreview) refreshCurrent(force bool) bool {
 			projection, reason := state.mailbox, state.mailboxReason
 			workingDirectory := state.mailboxWorkingDirectory
 			topicInput := state.mailboxTopicInput
+			lunaOperations := state.mailboxLunaOperations
 			state.mailboxTopicInput = topic.Input{}
+			state.mailboxLunaOperations = nil
 			state.mailbox, state.mailboxReason = nil, ""
 			state.mailboxWorkingDirectory = ""
 			state.mailboxMu.Unlock()
@@ -133,6 +142,9 @@ func (a *ActivityPreview) refreshCurrent(force bool) bool {
 				a.projections = []activity.Projection{*projection}
 				a.selectedSession = projection.Session.Ref
 				state.workingDirectory, state.topicInput = workingDirectory, topicInput
+				if a.lunaTopicRequest != nil && a.allowsCurrentLunaTopic() {
+					state.lunaOperations = lunaOperations
+				}
 				if projection.Availability == activity.Unavailable {
 					state.recordFilter = ""
 					state.contextOpen = false
@@ -227,8 +239,10 @@ func (a *ActivityPreview) closeCurrent() {
 	state.mailbox, state.mailboxReason = nil, ""
 	state.mailboxWorkingDirectory = ""
 	state.mailboxTopicInput = topic.Input{}
+	state.mailboxLunaOperations = nil
 	state.mailboxMu.Unlock()
 	state.topicInput = topic.Input{}
+	state.lunaOperations = nil
 	state.loading, state.read, state.reason = false, nil, ""
 	state.canRefresh = nil
 	state.workingDirectory = ""

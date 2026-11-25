@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sync"
@@ -38,11 +39,41 @@ func (a *ActivityPreview) ConfigureFictionalLunaTopic(request func(context.Conte
 	a.lunaTopicRequest, a.topicUseLuna = request, false
 }
 
-func (a *ActivityPreview) topicModelChoices(c *ui.Context) {
-	if a.lunaTopicRequest == nil {
+// ConfigureCurrentLunaTopic sets the optional operation-summary provider for a standalone current records window.
+func (a *ActivityPreview) ConfigureCurrentLunaTopic(request func(context.Context, []topic.Operation) topic.Result) {
+	if !a.allowsCurrentLunaTopic() || a.closed {
 		return
 	}
-	ui.Row(c).Gap(4).Role(ui.RoleGroup).Label(a.text("Task label model", "作業名の生成モデル")).Children(func() {
+	a.invalidateTopic()
+	a.lunaTopicRequest, a.topicUseLuna = request, false
+	a.restoreTopicFocus()
+	if request == nil && (a.focusTarget == "topic-model-local" || a.focusTarget == "topic-model-luna") {
+		a.focusTarget = currentContextHelpKey
+	}
+}
+
+func (a *ActivityPreview) allowsCurrentLunaTopic() bool {
+	return a.AcceptsCurrentWorkName() && a.returnToSession == nil && a.ReturnOverview == nil
+}
+
+func (a *ActivityPreview) currentLunaDisclosure() string {
+	return a.text("Send recent operation types and generated ordinals to GPT-6 Luna in the cloud via Codex.",
+		"最近の操作の種類と生成した連番を Codex 経由でクラウドの GPT-6 Luna に送信します。")
+}
+
+func (a *ActivityPreview) lunaTopicSource() string {
+	return a.text("Generated with GPT-6 Luna via Codex", "Codex 経由で GPT-6 Luna が生成")
+}
+
+func (a *ActivityPreview) topicModelChoices(c *ui.Context) {
+	if a.lunaTopicRequest == nil || a.current != nil && !a.allowsCurrentLunaTopic() {
+		return
+	}
+	modelLabel := a.text("Task label model", "作業名の生成モデル")
+	if a.current != nil {
+		modelLabel = a.text("Summary model", "要約の生成モデル")
+	}
+	ui.Row(c).Gap(4).Role(ui.RoleGroup).Label(modelLabel).Children(func() {
 		for _, luna := range []bool{false, true} {
 			key, label := "topic-model-local", a.text("On-device", "端末内")
 			if luna {
@@ -51,11 +82,17 @@ func (a *ActivityPreview) topicModelChoices(c *ui.Context) {
 			button := ui.Button(c.Key(key), label).FontSize(c.Theme().Rem(.75)).
 				Role(ui.RoleToggleButton).Checked(luna == a.topicUseLuna).FocusBind(&a.focusTarget, key).
 				OnClick(func() {
-					if a.lunaTopicRequest != nil && luna != a.topicUseLuna {
+					if !a.closed && a.lunaTopicRequest != nil && luna != a.topicUseLuna &&
+						(a.current == nil || a.allowsCurrentLunaTopic() && a.selected == nil) {
 						a.invalidateTopic()
 						a.topicUseLuna = luna
+						a.restoreTopicFocus()
 					}
 				})
+			if luna && a.current != nil {
+				disclosure := a.currentLunaDisclosure()
+				button.Description(disclosure).Tooltip(disclosure)
+			}
 			if luna == a.topicUseLuna {
 				button.Bold().Background(c.Theme().SurfaceHover)
 			}
@@ -150,9 +187,21 @@ func activityTopicInput(projection activity.Projection) topic.Input {
 
 func (a *ActivityPreview) topicDisabled() bool {
 	missingBackend := !a.topicUseLuna && a.topicRequest == nil || a.topicUseLuna && a.lunaTopicRequest == nil
-	return a.closed || a.topicBusy() || missingBackend || a.Publish == nil ||
-		a.current != nil && (a.selected != nil || a.current.loading || !a.currentTopicHasSubject() ||
-			a.current.canRefresh != nil && !a.current.canRefresh())
+	if a.closed || a.topicBusy() || missingBackend || a.Publish == nil {
+		return true
+	}
+	if a.current == nil {
+		return false
+	}
+	return a.selected != nil || a.current.loading || a.noWorkName ||
+		a.current.canRefresh != nil && !a.current.canRefresh() || !a.currentTopicEligible()
+}
+
+func (a *ActivityPreview) currentTopicEligible() bool {
+	if a.topicUseLuna {
+		return a.allowsCurrentLunaTopic() && len(a.current.lunaOperations) > 0
+	}
+	return a.currentTopicHasSubject()
 }
 
 func (a *ActivityPreview) restoreTopicFocus() {
@@ -160,18 +209,24 @@ func (a *ActivityPreview) restoreTopicFocus() {
 		return
 	}
 	a.focusTarget = activityTopicKey
-	if a.current != nil && a.selected != nil {
+	if a.current != nil && (a.selected != nil || !a.currentTopicEligible() ||
+		!a.topicUseLuna && a.topicRequest == nil) {
 		a.focusTarget = currentContextHelpKey
 	}
 }
 
-func (a *ActivityPreview) topicGenerateAction(c *ui.Context, icon, label, description string) ui.Element {
-	button := actionButton(c.Key(activityTopicKey), icon, label, true).
-		FocusBind(&a.focusTarget, activityTopicKey).Description(description)
-	if a.topicDisabled() {
-		return button.AccessDisabled(true).TabStop(false).Opacity(.5)
+func (a *ActivityPreview) topicGenerateAction(c *ui.Context, icon, label, description string) {
+	tooltip := description
+	if a.current != nil && !a.topicUseLuna {
+		tooltip = label
 	}
-	return button.HandleInput(ignoreRepeatedActivation).OnClick(a.requestTopic)
+	button := actionButtonBase(c.Key(activityTopicKey), icon, label, true).
+		FocusBind(&a.focusTarget, activityTopicKey).Description(description).Tooltip(tooltip)
+	if a.topicDisabled() {
+		button.AccessDisabled(true).TabStop(false).Opacity(.5)
+		return
+	}
+	button.HandleInput(ignoreRepeatedActivation).OnClick(a.requestTopic)
 }
 
 func (a *ActivityPreview) topicCancelAction(c *ui.Context) {
@@ -179,6 +234,9 @@ func (a *ActivityPreview) topicCancelAction(c *ui.Context) {
 		return
 	}
 	label := a.text("Cancel task label generation", "作業名の生成を中止")
+	if a.current != nil && a.topicUseLuna {
+		label = a.text("Cancel operation summary generation", "操作の要約を中止")
+	}
 	actionButton(c.Key(activityTopicCancelKey), "close", label, false).Tooltip(label).
 		FocusBind(&a.focusTarget, activityTopicCancelKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
 		if a.topicLoading {
@@ -199,9 +257,13 @@ func (a *ActivityPreview) requestTopic() {
 		return
 	}
 	var input topic.Input
-	if a.current != nil {
+	var operations []topic.Operation
+	switch {
+	case a.current != nil && a.topicUseLuna:
+		operations = slices.Clone(a.current.lunaOperations)
+	case a.current != nil:
 		input = a.current.topicInput
-	} else {
+	default:
 		for _, projection := range a.projections {
 			if projection.Session.Ref == a.selectedSession {
 				input = activityTopicInput(projection)
@@ -209,11 +271,25 @@ func (a *ActivityPreview) requestTopic() {
 			}
 		}
 	}
-	data, err := topic.Encode(input)
+	var data []byte
+	var err error
+	switch {
+	case a.current != nil && a.topicUseLuna:
+		data, err = json.Marshal(operations)
+	default:
+		data, err = topic.Encode(input)
+	}
 	if err != nil {
 		a.topicResult = &topic.Result{Availability: topic.AvailabilityError, Reason: topic.ReasonInvalidInput}
 		a.topicSession = a.selectedSession
 		return
+	}
+	if a.topicUseLuna && a.current == nil {
+		operations = make([]topic.Operation, len(input.Events))
+		for i, event := range input.Events {
+			operations[i] = topic.Operation{ID: event.ID, Kind: event.Kind}
+		}
+		input = topic.Input{}
 	}
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256(data))
 	if a.topicResult != nil && a.topicResult.Availability == topic.AvailabilityAvailable && a.topicSession == a.selectedSession && a.topicFingerprint == fingerprint {
@@ -237,10 +313,6 @@ func (a *ActivityPreview) requestTopic() {
 	go func() {
 		var result topic.Result
 		if useLuna {
-			operations := make([]topic.Operation, len(input.Events))
-			for i, event := range input.Events {
-				operations[i] = topic.Operation{ID: event.ID, Kind: event.Kind}
-			}
 			result = luna(ctx, operations)
 		} else {
 			result = request(ctx, input)
@@ -251,7 +323,7 @@ func (a *ActivityPreview) requestTopic() {
 			*pending.result = result
 		}
 		pending.Unlock()
-		input, result = topic.Input{}, topic.Result{}
+		input, operations, result = topic.Input{}, nil, topic.Result{}
 		close(done)
 		publish(func() {
 			if a.closed || ctx.Err() != nil || generation != a.topicGeneration || session != a.selectedSession {
@@ -270,6 +342,9 @@ func (a *ActivityPreview) requestTopic() {
 }
 
 func (a *ActivityPreview) topicStatus() string {
+	if a.current != nil && a.topicUseLuna {
+		return a.currentLunaStatus()
+	}
 	if a.topicLoading {
 		return a.text("Generating an AI task label", "AI 作業名を生成中")
 	}
@@ -301,6 +376,25 @@ func (a *ActivityPreview) topicStatus() string {
 		return a.text("AI task label unavailable", "AI 作業名を利用できません")
 	}
 	return a.text("Cannot generate an AI task label", "AI 作業名を生成できません")
+}
+
+func (a *ActivityPreview) currentLunaStatus() string {
+	if a.topicLoading {
+		return a.text("Generating an AI operation summary", "AI で操作を要約中")
+	}
+	if a.topicResult == nil {
+		return ""
+	}
+	if a.topicResult.Availability == topic.AvailabilityAvailable {
+		return a.text("AI operation summary: ", "AI による操作の要約: ") + a.topicResult.Topic
+	}
+	if a.topicResult.Reason == topic.ReasonTimeout {
+		return a.text("Luna didn’t respond in time", "Luna から時間内に応答がありませんでした")
+	}
+	if a.topicResult.Availability == topic.AvailabilityUnavailable {
+		return a.text("GPT-6 Luna unavailable", "GPT-6 Luna を利用できません")
+	}
+	return a.text("Cannot generate an AI operation summary", "AI で操作を要約できません")
 }
 
 func (a *ActivityPreview) currentHelperUnavailable() string {

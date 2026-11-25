@@ -77,6 +77,28 @@ func TestActivityCurrentProjectRejectsInvalidAndOtherEntryArguments(t *testing.T
 	}
 }
 
+func TestGuardedLunaRequiresAnExplicitStandaloneCaller(t *testing.T) {
+	const codex = "--activity-current-luna-codex=/synthetic/codex"
+	const catalog = "--activity-current-luna-catalog=/synthetic/models.json"
+	t.Setenv("CODEX_SESSION_ID", "synthetic-session")
+	t.Setenv("CODEX_THREAD_ID", "different-session")
+	for _, args := range [][]string{
+		{codex, catalog},
+		{"--activity-demo", codex, catalog},
+		{"--activity-current", codex},
+		{"--activity-current", catalog},
+		{"--activity-current", "--activity-current-luna-codex=codex", catalog},
+		{"--activity-current", codex, catalog, "--render=/synthetic/image.png"},
+		{"--activity-current", codex, catalog},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			if got := runPrototype(args, nil, nil); got != 2 {
+				t.Fatalf("invalid guarded Luna entry accepted: exit %d", got)
+			}
+		})
+	}
+}
+
 func TestCodexLiveFileLaunchRejectsDisconnectedAndPreviewModes(t *testing.T) {
 	for _, tc := range []struct {
 		name string

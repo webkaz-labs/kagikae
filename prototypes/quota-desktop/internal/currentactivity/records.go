@@ -146,6 +146,10 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 	editRecords := make(map[string]bool)
 	commandRecords := make(map[string]bool)
 	lifecycleRecords := make(map[[3]string]bool)
+	var operationRecords map[[2]string]bool
+	if descriptors != nil && descriptors.lunaEnabled {
+		operationRecords = make(map[[2]string]bool)
+	}
 	for pos := start; pos < end; {
 		if ctx.Err() != nil {
 			return nil, "cancelled"
@@ -177,6 +181,7 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 		}
 		kind, _ := payload["type"].(string)
 		event := activity.Event{ObservedAt: now}
+		var operationKind, operationID string
 		switch {
 		case recordType == "event_msg":
 			if kind != "item_completed" || threadID == "" || payload["thread_id"] != threadID {
@@ -196,12 +201,14 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 				commandRecords[id] = true
 				event.Kind, event.Operation, event.Phase = activity.Action, activity.Command, activity.Finished
 				event.Result = &activity.Result{ExitCode: &code}
+				operationKind, operationID = "command", id
 			case "FileChange":
 				if editRecords[id] {
 					continue
 				}
 				editRecords[id] = true
 				event.Kind, event.Label = activity.ToolResponse, "edit"
+				operationKind, operationID = "edit", id
 			case "SubAgentActivity":
 				phase, _ := item["kind"].(string)
 				child, _ := item["agent_thread_id"].(string)
@@ -220,13 +227,15 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 			event.Kind = activity.ToolRequest
 			name := recordedToolName(payload)
 			event.Label = toolCategory(name)
-			if descriptors != nil {
-				switch event.Label {
-				case "read", "search", "edit", "command":
+			switch event.Label {
+			case "read", "search", "edit", "command":
+				operationKind = event.Label
+				if descriptors != nil && !descriptors.skipLocal {
 					descriptors.add(event.Label, topicRequestTarget(payload, name, root))
 				}
 			}
 			if call, ok := payload["call_id"].(string); ok && safeID.MatchString(call) {
+				operationID = call
 				if event.Label == "edit" {
 					editRecords[call] = true
 				}
@@ -245,6 +254,15 @@ func projectRecords(ctx context.Context, data []byte, offset int64, now time.Tim
 			}
 		default:
 			continue
+		}
+		if operationRecords != nil && operationKind != "" {
+			key := [2]string{operationKind, operationID}
+			if operationID == "" || !operationRecords[key] {
+				descriptors.addOperation(operationKind)
+				if operationID != "" {
+					operationRecords[key] = true
+				}
+			}
 		}
 		if stamp, ok := obj["timestamp"].(string); ok {
 			if at, err := time.Parse(time.RFC3339Nano, stamp); err == nil && !at.IsZero() {

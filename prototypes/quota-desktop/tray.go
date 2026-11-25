@@ -126,7 +126,7 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		s.activity = newCurrentActivityWindow(a.Japanese, 760, 650, activityProject, tr, func() {
 			a.RestoreActivityFocus()
 			showOverview()
-		})
+		}, nil)
 	}
 	if normal {
 		openWindow()

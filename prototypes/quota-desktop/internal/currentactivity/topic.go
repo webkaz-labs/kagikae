@@ -10,9 +10,30 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
-// topicRecords collects only recent requests entering the opted-in window.
+// topicRecords collects the opted-in model inputs from the same recent records.
 type topicRecords struct {
-	events []topic.Event
+	events      []topic.Event
+	operations  []topic.Operation
+	skipLocal   bool
+	lunaEnabled bool
+}
+
+func (r *topicRecords) addOperation(kind string) {
+	if len(r.operations) == topic.RecentEvents {
+		copy(r.operations, r.operations[1:])
+		r.operations = r.operations[:len(r.operations)-1]
+	}
+	r.operations = append(r.operations, topic.Operation{Kind: kind})
+}
+
+func (r *topicRecords) lunaOperations() []topic.Operation {
+	if r == nil {
+		return nil
+	}
+	for i := range r.operations {
+		r.operations[i].ID = "action-" + strconv.Itoa(i+1)
+	}
+	return r.operations
 }
 
 func (r *topicRecords) add(kind, target string) {

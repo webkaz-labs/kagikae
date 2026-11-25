@@ -101,6 +101,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 						if a.returnToSession == nil {
 							label = a.text("Resume updates", "自動更新を再開")
 							hint = a.text("Resume automatic updates and clear the AI task label.", "自動更新を再開し、AI 作業名の表示を消します。")
+							if a.topicUseLuna {
+								hint = a.text("Resume automatic updates and clear the AI operation summary.", "自動更新を再開し、AI による操作の要約を消します。")
+							}
 						} else {
 							hint = a.text("Refresh the records and clear the AI task label.", "記録を再取得し、AI 作業名の表示を消します。")
 						}
@@ -166,7 +169,7 @@ func (a *ActivityPreview) View(c *ui.Context) {
 						if a.topicUseLuna {
 							description = a.text("Send fictional operation types to GPT-6 Luna via Codex", "架空の操作の種類を Codex 経由で GPT-6 Luna に送信")
 						}
-						a.topicGenerateAction(c, "refresh", a.text("AI task label", "AI 作業名"), description).Tooltip(description)
+						a.topicGenerateAction(c, "refresh", a.text("AI task label", "AI 作業名"), description)
 						a.topicCancelAction(c)
 					}
 				})
@@ -432,7 +435,7 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 		if status := a.topicStatus(); a.selectedSession == ref && status != "" {
 			label := ui.Text(c.Key("topic-status"), status).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 			if a.topicUseLuna && a.topicResult != nil && a.topicResult.Availability == topic.AvailabilityAvailable {
-				model := a.text("Generated with GPT-6 Luna via Codex", "Codex 経由で GPT-6 Luna が生成")
+				model := a.lunaTopicSource()
 				label.Description(model).Tooltip(model)
 			}
 		}

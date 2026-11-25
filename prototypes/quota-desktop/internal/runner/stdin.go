@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
@@ -26,6 +27,7 @@ type StdinRequest struct {
 	Input         []byte
 	Dir           string
 	Env           []string
+	ExtraFiles    []*os.File
 	IsolateCaller bool
 }
 type StdinRun func(context.Context, StdinRequest) (ReadResult, error)
@@ -44,6 +46,7 @@ func StdinCommand(ctx context.Context, request StdinRequest) (ReadResult, error)
 		return invalid, ErrStdin
 	}
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
+	cmd.ExtraFiles = request.ExtraFiles
 	cmd.Dir = request.Dir
 	if request.IsolateCaller {
 		cmd.Env, cmd.Dir = []string{}, "/"

@@ -18,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
 func main()    { os.Exit(run()) }
@@ -45,6 +46,8 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	lunaCodex := flags.String("luna-codex", "", tr("absolute Codex path with an existing file-backed ChatGPT login; fictional activity demo only", "ファイル型の ChatGPT ログインがある Codex の絶対パス（架空のタイムライン試作のみ）"))
 	activityCurrent := flags.Bool("activity-current", false, tr("open current Codex saved tool records in a separate window", "現在のCodexの保存されたツールの記録を別ウィンドウで表示"))
 	activityProject := flags.String("activity-current-project", "", tr("absolute project root for current Codex AI task labels", "現在の Codex の AI 作業名に使うプロジェクトの絶対パス"))
+	activityLunaCodex := flags.String("activity-current-luna-codex", "", tr("pinned guarded Codex executable for optional Luna summaries in the current-records window", "現在の記録で Luna を選択できるようにする、検証済みの Codex 実行ファイル"))
+	activityLunaCatalog := flags.String("activity-current-luna-catalog", "", tr("pinned Luna model catalog for the guarded Codex executable", "検証済みの Codex で使う Luna モデルカタログ"))
 	activityDemo := flags.Bool("activity-demo", false, tr("open a separate fictional activity preview", "架空のタイムラインを別ウィンドウで表示"))
 	normal := flags.Bool("window", false, tr("open a normal preview window instead of the menu bar panel", "メニューバーのパネルの代わりに通常ウィンドウで開く"))
 	shortcut := flags.String("shortcut", "", tr("global shortcut for the menu bar panel, e.g. CmdOrCtrl+Shift+Space", "メニューバーパネルを開くグローバルショートカット（例 CmdOrCtrl+Shift+Space）"))
@@ -62,7 +65,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		return 2
 	}
 	summaryHelperSet, renderViewSet, binarySet, renderSet, activityDemoSet, activityProjectSet := false, false, false, false, false, false
-	var localQuotaSet, codexLiveFileSet, sessionListPilotSet, lunaCodexSet bool
+	var localQuotaSet, codexLiveFileSet, sessionListPilotSet, lunaCodexSet, activityLunaSet bool
 	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "quota-local-only":
@@ -79,6 +82,8 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 			summaryHelperSet = true
 		case "luna-codex":
 			lunaCodexSet = true
+		case "activity-current-luna-codex", "activity-current-luna-catalog":
+			activityLunaSet = true
 		case "render-view":
 			renderViewSet = true
 		case "kae-binary":
@@ -89,6 +94,11 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	})
 	if lunaCodexSet && (!*activityDemo || *activityCurrent || renderSet || !cleanCurrentPath(*lunaCodex)) {
 		fmt.Fprintln(os.Stderr, tr("luna-codex requires an absolute path and an interactive activity demo", "luna-codex には絶対パスとタイムライン試作ウィンドウが必要です"))
+		return 2
+	}
+	if activityLunaSet && (!*activityCurrent || runtime.GOOS != "darwin" || !cleanCurrentPath(*activityLunaCodex) ||
+		!cleanCurrentPath(*activityLunaCatalog)) {
+		fmt.Fprintln(os.Stderr, tr("guarded Luna requires macOS, activity-current, and absolute executable and catalog paths", "Luna の試用には macOS、activity-current、実行ファイルとカタログの絶対パスが必要です"))
 		return 2
 	}
 	if sessionListPilotSet {
@@ -167,7 +177,21 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		return 2
 	}
 	if *activityCurrent {
-		return runCurrentActivityPreview(japanese, *width, *height, *activityProject, tr)
+		var luna *currentLunaPilot
+		if activityLunaSet {
+			config := resolveCurrentCaller(os.LookupEnv, os.UserHomeDir)
+			if config.SessionID == "" {
+				fmt.Fprintln(os.Stderr, tr("guarded Luna requires a verified current Codex caller", "Luna の試用には現在の Codex セッションを確認できる起動環境が必要です"))
+				return 2
+			}
+			executor, err := topic.NewGuardedLunaExecutor(*activityLunaCodex, filepath.Join(config.Store, "auth.json"), *activityLunaCatalog, !japanese)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, tr("this build cannot load the guarded Luna executable", "このビルドでは検証済みの Luna 実行ファイルを使用できません"))
+				return 2
+			}
+			luna = &currentLunaPilot{caller: config, executor: executor}
+		}
+		return runCurrentActivityPreview(japanese, *width, *height, *activityProject, tr, luna)
 	}
 	if summaryHelperSet && (*summaryHelper == "" || !*activityDemo || !filepath.IsAbs(*summaryHelper) || filepath.Clean(*summaryHelper) != *summaryHelper || strings.IndexFunc(*summaryHelper, unicode.IsControl) >= 0) {
 		fmt.Fprintln(os.Stderr, tr("summary-helper requires an absolute clean path and activity-demo; run with --help", "summary-helper には正規化された絶対パスと activity-demo が必要です。--help で確認してください"))

@@ -1147,6 +1147,26 @@ root. The specified root must match the recorded working directory exactly.
 The helper input excludes absolute paths, commands, output and conversation.
 Cancel pending generation from either the timeline or an open record.
 Refresh or dismissal clears the label and cancels pending generation.
+
+The isolated Luna pilot uses a build with the validated guard digest linked
+into the executable. In standalone `--activity-current` mode, pass
+`--activity-current-luna-codex` and `--activity-current-luna-catalog` with
+the absolute paths of the matching verified artifacts. Open it from the
+current authenticated Codex task. The on-device model starts selected.
+With **GPT-6 Luna** selected, **Generate AI operation summary** sends the
+recent operation types and generated ordinals via Codex.
+
+With the verified guard and catalog paths and the reviewed binary SHA-256
+already set as shell variables, build into a new output directory:
+
+```sh
+MYGO_LDFLAGS="-X github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic.guardedLunaBinarySHA256=$verified_luna_sha" \
+  bash native/index/build.sh "$output_dir"
+KAE_LANG=ja "$output_dir/kagikae Quota Prototype.app/Contents/MacOS/kagikae Quota Prototype" \
+  --activity-current --activity-current-luna-codex "$guarded_codex" \
+  --activity-current-luna-catalog "$luna_catalog"
+```
+
 The [saved-event retention limits](../../docs/SECURITY.md#current-codex-saved-event-trial)
 bound the in-memory records and temporary refresh handoff. During refresh, the
 previous reading stays visible with a refreshing label; selected details survive
@@ -1208,6 +1228,13 @@ macOS では、概要の「現在の Codex の記録」から、アプリの起�
 完全に一致する必要があります。絶対パス・コマンド・出力・会話はモデルに渡しません。
 生成中は、タイムラインと個別の記録のどちらからでも中止できます。
 再取得を始めるか画面を閉じると、生成中の要求を取り消し、作業名を消去します。
+
+Luna の隔離試用には、検証済みガードのハッシュを埋め込んだビルドを使います。
+ログイン済みの Codex セッションから単独の `--activity-current` を起動し、
+`--activity-current-luna-codex` と `--activity-current-luna-catalog` に
+対応する検証済みファイルの絶対パスを渡します。初期選択は端末内モデルです。
+「GPT-6 Luna」を選び「AI で操作を要約」を押すと、最近の操作の種類と連番を Codex 経由で送ります。
+検証済みのハッシュとファイルのパスをシェル変数に設定して、上のビルド・起動コマンドを使います。
 
 記録は端末内のメモリだけに保持し、[保存記録の保持上限](../../docs/SECURITY.md#current-codex-saved-event-trial)を適用します。
 再取得中は前回の記録であることを明示して表示を残し、同じ記録が残れば選択した詳細も維持します。

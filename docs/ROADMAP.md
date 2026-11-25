@@ -134,8 +134,8 @@ checks recorded there. Complete live-provider acceptance and physical keyboard
 traversal separately from the isolated startup, foreground
 freshness, late-result, reset/backoff and historical-retention regressions.
 Defer spoken VoiceOver acceptance and live Pin Apply for now.
-Verify automatic local management reads on the desktop with the stopped
-collection preference. Session connections remain explicit.
+An inactive AppKit fixture verified automatic management reads with collection
+stopped. Session connections remain explicit.
 
 The [prototype README](../prototypes/quota-desktop/README.md) owns account, binding
 and place views, resident collection and explicit global switching. Switch plans
@@ -876,8 +876,8 @@ input, verify effective requirements for the inference itself and the generated
 metadata in the signed-in configuration. The
 [guarded signed-in trial](ACCEPTANCE.md#guarded-signed-in-luna-transport-2026-11-25)
 validated a current-session label with only operation types and ordinals.
-The native launcher remains limited to fictional operations. Integrate a
-verified guard before enabling the native view to send real records.
+The signed standalone Native pilot exercises the guard with a pinned Codex
+executable and catalog. General distribution is a separate decision.
 [Configuration loading](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server/src/config_manager.rs#L632-L711)
 · [Thread start](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server/src/request_processors/thread_processor.rs#L1421-L1426)
 · [Model-request hooks](https://learn.chatgpt.com/docs/hooks#premodelrequest-and-postmodelrequest)

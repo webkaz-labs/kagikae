@@ -821,17 +821,14 @@ result as status text. A Luna result identifies its model and Codex connection i
 the tooltip and accessibility description. Current-caller task labels identify
 the on-device source in the same places.
 
-For the optional model, use one ephemeral `codex exec` invocation with the
-operator's existing signed-in Codex. Run it from an empty working directory.
-Send the bounded action-only prompt on standard input and validate the
-structured final label. Codex manages its own authentication.
-
-Before enabling real session input, verify that the entire outbound request
-excludes ambient instructions, original workspace paths and identifiers,
-conversation content, and tool definitions. Include Codex-generated
-instructions and context in that inspection. Use fictional operations for
-the launcher trial. See the
-[preflight](../../docs/ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22).
+The standalone current-records pilot offers Luna only with a pinned guard
+binary and model catalog. The on-device model stays selected initially.
+Choosing Luna shows the destination and the input fields before generation.
+One ephemeral `codex exec` uses an empty working directory and a read-only
+descriptor bound to the current Codex login file. The guard checks the complete
+outbound inference request before dispatch, and the app verifies the returned
+label against its supplied ordinals. See the
+[guarded transport trial](../../docs/ACCEPTANCE.md#guarded-signed-in-luna-transport-2026-11-25).
 
 Use fictional events to establish the projection and summary behavior first.
 Real source selection, permitted content fields, continuous collection and

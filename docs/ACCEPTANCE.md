@@ -2240,8 +2240,18 @@ current-session trial returned no usable label. A retry returned a validated
 label with evidence IDs from the supplied list. The request used only the
 allowed operation types and newly assigned ordinals as session data. The
 launcher reported a validation outcome without saving the label or changing
-the login file. This verifies the disposable path. Packaging and use of this
-guard in the native activity view still need acceptance.
+the login file.
+
+The standalone Native pilot pins a build that reads the current login through
+an inherited read-only descriptor. A loopback trial exercised repeated reads
+and returned a validated label using only its fictional login. A separate
+macOS sandbox trial allowed the descriptor reads and refused direct access to
+the source path, auth writes, and child processes. It confirmed core dumps
+were disabled. A signed Japanese AppKit trial selected Luna from the default
+on-device setting and requested one summary of the current Codex session.
+The MyGo view reported a validated operation summary with Codex and Luna
+attribution. The window and app remained unfocused and inactive and the
+window closed. The regular menu-bar app continues to use its on-device path.
 
 ### Native activity preview and current-session preflight
 

@@ -1738,12 +1738,15 @@ probe did not identify the writer or the quota measurement time.
 
 On 2026-11-26, a CLI candidate based on `6b0f2509` with the quota trend
 code in `3d3d19c0` collected fresh account-attributed Claude and Codex
-readings. The same-window trend points ended at the
-corresponding observed percentage and measurement time. The watch showed
-Claude reached and Codex flat, unstable or warming up. Neither provider
-produced a numeric ETA. Replaying the retained, generation-bound account
-samples through an estimator probe based on `e4d5c2ca` also yielded no
-numeric ETA for either provider. The real-data ETA display remains open.
+readings. The same-window trend points ended at the corresponding observed
+percentage and client response time. In the follow-up watch, the initial tick
+replayed cached results and later ticks sampled both providers. Claude's
+weekly window remained at the limit and its sampled five-hour window had no
+usable reset deadline. Codex's sampled weekly windows went from flat or
+unstable to flat by the final tick. Both watches exited successfully without
+a numeric ETA. An estimator probe based on `e4d5c2ca` replayed the retained,
+generation-bound account samples and also yielded no numeric ETA for either
+provider. The real-data ETA display remains open.
 
 ### Codex official live quota read (2026-11-23)
 

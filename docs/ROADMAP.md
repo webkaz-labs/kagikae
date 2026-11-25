@@ -230,8 +230,9 @@ the default Codex home, as defined in [Quota collection](SECURITY.md#quota-colle
 App Settings exposes this trial and keeps the full inventory visible. The
 [collection checks](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 cover a live shared weekly reading through resident Settings and the in-process
-overview tester. Scheduled live CLI observations have produced flat and
-unstable forecast states. Validate numeric ETA and credential rotation.
+overview tester. The [November 26 account-attributed quota watch](ACCEPTANCE.md#native-local-quota-outlook-with-existing-readings-2026-11-23)
+also verified the trend timestamps and percentages. Validate numeric ETA and
+credential rotation.
 The [Codex 0.171.0 backend model](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/codex-backend-openapi-models/src/models/rate_limit_window_snapshot.rs#L16)
 uses whole percentages. A longer synthetic replay shows that a constant pace
 and a stop can produce the same rounded readings and the same conditional ETA
@@ -596,14 +597,13 @@ links and missing end records. Confirm that both tool variants retain the
 parent view and keep each child's timeline distinct. Verify a source-supplied
 parent/child link for each provider and the approved fields before connecting
 live child activity. Check child transcripts separately from parent logs.
-The [Claude standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
-also records the disposable Management check for explicit direct-child
-selection and return to the parent, and the signed trial on the same route.
-Complete live child acceptance under the
-[long parent read decision](#approval--long-parent-read-for-the-direct-claude-subagent-trial-2026-11-22).
-The standalone acceptance also covers disposal during a synthetic Native
-binding change with a child open. Repeat that check on any multi-session live
-entry point before activating it.
+The [Claude saved-work checks](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
+cover explicit direct-child selection and return to the parent from a live
+Herdr session with a supplied binding. The
+[standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
+also covers disposal during a synthetic Native binding change with a child
+open. Repeat the disposal check on any multi-session live entry point before
+activating it.
 For Codex, the [Herdr app-server trial](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
 confirms that the installed server supplies a matching `parentThreadId` on the
 metadata-only read. The fictional session tree exercises sibling and nested
@@ -868,8 +868,8 @@ The [explicit Management entry](../prototypes/quota-desktop/README.md#selected-c
 has a signed-window check for an independently bound live Herdr parent. The same
 supplied descriptor can open the activity from the connected Sessions tab.
 The standalone trial opens one actual parent transcript through both the
-standalone and connected Sessions entries in signed Japanese windows. Automatic source
-discovery, physical keyboard checks and real child-log acceptance remain open.
+standalone and connected Sessions entries in signed Japanese windows. Automatic
+source discovery and physical keyboard checks on these routes remain open.
 Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
 The [signed-in Luna check](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
 returned a label for fictional operations and verified publication in the

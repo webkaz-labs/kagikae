@@ -1736,6 +1736,15 @@ and history contents, inode and modification time matched before and
 after the refresh. The watch exited successfully at stdin EOF. The
 probe did not identify the writer or the quota measurement time.
 
+On 2026-11-26, a CLI candidate based on `6b0f2509` with the quota trend
+code in `3d3d19c0` collected fresh account-attributed Claude and Codex
+readings. The same-window trend points ended at the
+corresponding observed percentage and measurement time. The watch showed
+Claude reached and Codex flat, unstable or warming up. Neither provider
+produced a numeric ETA. Replaying the retained, generation-bound account
+samples through an estimator probe based on `e4d5c2ca` also yielded no
+numeric ETA for either provider. The real-data ETA display remains open.
+
 ### Codex official live quota read (2026-11-23)
 
 On candidate `aa55518`, the real-home managed control socket was absent.
@@ -3336,8 +3345,20 @@ parent transcript path. While the startup permission dialog was open, Herdr
 reported `idle` and Claude reported `waiting`. After the synthetic turn, the
 headless MyGo test used the observed Herdr state and the matched location to
 open the child, display the recorded Read response and return to the parent.
-The launcher supplied these fields to the pilot. Live-account direct-child
-activity and in-app discovery remain unverified.
+The launcher supplied these fields to the pilot.
+
+On 2026-11-26, the native candidate in `47faa42c` was tested with Claude
+Code using its existing login in a short Herdr pane.
+The Herdr session UUID and working directory matched the selected foreground
+process and the corresponding Claude PID metadata. The launcher passed that
+verified descriptor to an inactive Japanese AppKit pilot with a MyGo
+inspector. Native accessibility actions opened the selected parent and then
+its sole direct child from Claude's actual saved records. The child showed
+a Read operation, its recorded timestamp, and a recorded response. Back
+cleared the child and returned to the parent without exposing a repeat
+selection. The accessibility tree excluded the fixture name and contents,
+the transcript location, and the session UUID. The pane and pilot window
+were closed.
 
 On `5fe29343`, the connected launch accepted one supplied parent descriptor
 and a separate Claude CLI array on stdin. The signed fixture opened the
@@ -3458,8 +3479,8 @@ under the original actor in the same file and inode, preserving the original
 byte prefix. The current projector gave each sibling only its own Reads and
 kept the continued Read on the first sibling. The harness reaped the confined
 process after forced termination. This verifies the saved lineage and replay
-for the tested client and mock replies. Live discovery and live child display
-remain separate acceptance checks.
+for the tested client and mock replies. A separate [saved-work check](#claude-saved-work-preflight-2026-11-18)
+covers a live Herdr session supplied by a launcher. Automatic discovery remains open.
 
 A signed, instrumented Native build on `c11020a` replayed byte-identical copies
 of these Claude-generated transcripts through the explicit Management parent
@@ -3494,8 +3515,9 @@ were exercised in lifecycle tests.
 A separate run of that build matched one existing Herdr parent's launch scope.
 Its parent file exceeded the complete-input window, so no eligible child action
 appeared and no child transcript opened. The inactive window closed and the
-probe retained counts and fixed statuses. A verified live child display remains
-open. The pilot exposes one bound session.
+probe retained counts and fixed statuses. The pilot exposes one bound session.
+The [saved-work check](#claude-saved-work-preflight-2026-11-18) also covers a
+short live parent whose direct child could be verified.
 
 A signed, instrumented window replaced one fictional binding with another
 while the first child records were visible. The replacement cleared the

@@ -694,13 +694,21 @@ session authentication remains unknown. No automatic source fallback is provided
 
 ### Selected desktop Codex saved-record pilot
 
-An explicit `--codex-desktop-link-pilot` launch makes the selector available in
-Codex Sessions. A submitted canonical local chat link selects one exact thread
+The macOS indexed bundle makes the selector available in interactive Codex
+Sessions. A submitted canonical local chat link selects one exact thread
 ID in `.codex` under the app process's home (`HOME`). Require the existing digest-verified
 index helper, readable and owned nonempty SQLite database, WAL and SHM files,
 a bound rollout under the normal `sessions` directory, and the matching
 embedded identity. Missing, archived or unverified results leave the selected
 activity unavailable without fallback.
+
+On the initial link read, a database generation advance with the same exact
+indexed rollout path permits one retry within the original read deadline.
+Discard the first projection, keep the verified rollout, header and index file
+bindings, and repeat the full acquisition through the same helper connection.
+Publish only after stable index samples and the same binding pass verification.
+Current-caller reads and later
+refreshes retain strict generation checks.
 
 Use the bounded neutral projection and record limits in
 [Current Codex saved-event trial](#current-codex-saved-event-trial), including

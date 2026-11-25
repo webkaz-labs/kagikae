@@ -141,6 +141,7 @@ func (s *DirectChildSelection) read(ctx context.Context, index int, open transcr
 	}
 	projected, err := projectSelected(ctx, string(data), transcriptSelection{
 		sessionID: s.selection.SessionID, cwd: s.selection.LaunchCWD, childID: chosen.actor,
+		lineBytes: verifiedTranscriptLineBytes(data),
 	}, s.observedAt)
 	if err != nil || ctx.Err() != nil || checkTranscriptStamp(child, childPath, before, open) != transcriptMatch {
 		return unavailable, err

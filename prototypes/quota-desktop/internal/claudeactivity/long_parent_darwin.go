@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	maxParentProofBytes     = 8 << 20
-	maxParentProofLineBytes = 1 << 20
+	maxParentProofBytes  = 8 << 20
+	maxVerifiedLineBytes = 1 << 20
 )
 
 func approvedParentProofLimits() proofLimits {
@@ -92,7 +92,7 @@ func proveLongParent(ctx context.Context, prefix io.Reader, tail, display []byte
 		byID: make(map[string]*toolCall), turns: make(map[turnKey]string), childClaims: actors,
 	}
 	scan = func(raw []byte, at int64) bool {
-		if !bytes.HasPrefix(bytes.TrimLeft(raw, " \t\r\n"), []byte{'{'}) || !jsontext.Value(raw).IsValid() {
+		if !validProofRecord(raw) {
 			return false
 		}
 		record, err := decodeRecord(raw)
@@ -155,7 +155,7 @@ func walkProofLines(ctx context.Context, input io.Reader, expected int64, maxLin
 		raw, err := reader.ReadSlice('\n')
 		if err == bufio.ErrBufferFull {
 			if largeLine == nil {
-				largeLine = make([]byte, 0, maxParentProofLineBytes+1)
+				largeLine = make([]byte, 0, maxVerifiedLineBytes+1)
 			}
 			largeLine = append(largeLine[:0], raw...)
 			for err == bufio.ErrBufferFull && ctx.Err() == nil {

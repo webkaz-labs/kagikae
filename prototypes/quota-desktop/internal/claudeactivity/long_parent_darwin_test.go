@@ -32,7 +32,7 @@ func TestReadSelectedParentPilotLongProof(t *testing.T) {
 	hiddenToolConflict := strings.ReplaceAll(request, `"Agent"`, `"Read"`)
 	hiddenUnboundClaim := strings.ReplaceAll(other, `"cwd":"/fictional/side-project"`, `"fixture":true`)
 	hiddenDuplicateField := `{"type":"system","nested":{"id":"fixture","id":"side"}}` + "\n"
-	hugeLine := `{"type":"system","padding":"` + strings.Repeat("x", maxParentProofLineBytes) + "\"}\n"
+	hugeLine := `{"type":"system","padding":"` + strings.Repeat("x", maxVerifiedLineBytes) + "\"}\n"
 	unfinished := `{"type":"system"`
 	parentTail := first + launch
 	nearCap := strings.Repeat(paddingRecord, (maxParentProofBytes-len(parentTail))/len(paddingRecord))

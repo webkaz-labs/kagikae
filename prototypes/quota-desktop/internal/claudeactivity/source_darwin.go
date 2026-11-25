@@ -121,9 +121,13 @@ func readSelectedFile(ctx context.Context, selection FileSelection, observedAt t
 		if mode == parentStandalone && completeTranscriptWithOversizedLine(data) {
 			batch = projectRecentWindow(ctx, unavailable, data, 0, selection.SessionID, selection.LaunchCWD)
 		} else {
-			inspected, err = projectSelected(ctx, string(data), transcriptSelection{
+			scope := transcriptSelection{
 				sessionID: selection.SessionID, cwd: selection.LaunchCWD, collectChildClaims: children != nil,
-			}, observedAt)
+			}
+			if mode == parentRecent {
+				scope.lineBytes = verifiedTranscriptLineBytes(data)
+			}
+			inspected, err = projectSelected(ctx, string(data), scope, observedAt)
 			batch = inspected.batch
 		}
 	}
@@ -154,6 +158,13 @@ func readSelectedFile(ctx context.Context, selection FileSelection, observedAt t
 		return unavailable, err
 	}
 	return batch, nil
+}
+
+func verifiedTranscriptLineBytes(data []byte) int {
+	if len(data) > MaxLineBytes+1 && completeTranscriptWithOversizedLine(data) {
+		return min(len(data), maxVerifiedLineBytes)
+	}
+	return 0
 }
 
 func completeTranscriptWithOversizedLine(data []byte) bool {

@@ -29,6 +29,10 @@ func actorFixture(actor string) string {
 		fixtureRecord("user", sessionMain, scope, fixtureResult("toolu_child", ""))
 }
 
+func wideClaudeContextFixture() string {
+	return "{\"type\":\"system\",\"context\":\"" + strings.Repeat("x", 192<<10) + "\"}\n"
+}
+
 func directChildFixturePath(t *testing.T, parent, actor string) string {
 	t.Helper()
 	dir := filepath.Join(filepath.Dir(parent), sessionMain, "subagents")
@@ -52,7 +56,7 @@ func TestReadSelectedParentPilotReadsOnlySelectedChild(t *testing.T) {
 		t.Fatal("expected parent projection and two eligible launches before either child file exists", err)
 	}
 	selectedPath := directChildFixturePath(t, path, secondActor)
-	writeTranscriptFixture(t, selectedPath, actorFixture(secondActor))
+	writeTranscriptFixture(t, selectedPath, wideClaudeContextFixture()+actorFixture(secondActor))
 	child, err := children.Read(t.Context(), 1)
 	if err != nil || child.Availability != activity.Partial || child.Session.Parent == nil ||
 		*child.Session.Parent != batch.Session.Ref || len(child.Events) != 2 || child.Events[1].Phase != activity.Finished {
@@ -78,6 +82,44 @@ func TestReadSelectedParentPilotKeepsRecentRowsWithoutGrant(t *testing.T) {
 			children := proof.Children
 			if err != nil || batch.Availability != activity.Partial || children != nil {
 				t.Fatal("parent rows were lost or an unverified child was selectable", err)
+			}
+		})
+	}
+}
+
+func TestReadSelectedParentPilotWideLineInShortTranscript(t *testing.T) {
+	launch := parentLaunchFixture("toolu_fixture_parent", childFixtureID)
+	wideRecord := func(sessionID string, size int) string {
+		return fmt.Sprintf("{\"type\":\"system\",\"sessionId\":%q,\"cwd\":%q,\"padding\":%q}\n", sessionID, cwdMain, strings.Repeat("x", size))
+	}
+	lineCapPadding := maxVerifiedLineBytes + 1 - len(wideRecord(sessionMain, 0))
+	for _, tc := range []struct {
+		name, record string
+		want         bool
+	}{
+		{"matching 256 KiB record", wideRecord(sessionMain, 256<<10), true},
+		{"conflicting identity in wide record", wideRecord(sessionSide, 256<<10), false},
+		{"wide nonobject record", "null" + strings.Repeat(" ", MaxLineBytes) + "\n", false},
+		{"narrow nonobject record before wide object", "null\n" + wideRecord(sessionMain, 256<<10), false},
+		{"wide nested duplicate key", "{\"type\":\"system\",\"extra\":{\"key\":1,\"key\":2},\"pad\":\"" + strings.Repeat("x", MaxLineBytes) + "\"}\n", false},
+		{"record at proof line limit", wideRecord(sessionMain, lineCapPadding), true},
+		{"record exceeds proof line limit", wideRecord(sessionMain, lineCapPadding+1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selection, path := transcriptFixture(t)
+			writeTranscriptFixture(t, path, tc.record+launch)
+			batch, proof, err := ReadSelectedParentPilot(t.Context(), selection, observedAt, nil)
+			wantAvailability, wantChoices := activity.Unavailable, 0
+			if tc.want {
+				wantAvailability, wantChoices = activity.Partial, 1
+			}
+			if err != nil || batch.Availability != wantAvailability || len(proof.Children.LaunchTimes()) != wantChoices {
+				t.Fatalf("parent availability=%v, child choices=%d, want %v and %d; %v",
+					batch.Availability, len(proof.Children.LaunchTimes()), wantAvailability, wantChoices, err)
+			}
+			parentOnly, err := ReadSelectedFileWithRecent(t.Context(), selection, observedAt)
+			if err != nil || !reflect.DeepEqual(parentOnly, batch) {
+				t.Fatal("returning to the parent without a child grant changed its projection", err)
 			}
 		})
 	}
@@ -137,6 +179,9 @@ func TestDirectChildSelectionRejectsUnsafeRead(t *testing.T) {
 		}, false, nil},
 		{"oversized child", func(t *testing.T, _, child string) {
 			writeTranscriptFixture(t, child, strings.Repeat("x", MaxBytes+1)+actorFixture(childFixtureID))
+		}, false, nil},
+		{"short invalid frame mixed with a wide child record", func(t *testing.T, _, child string) {
+			writeTranscriptFixture(t, child, "null\n"+wideClaudeContextFixture()+actorFixture(childFixtureID))
 		}, false, nil},
 		{"canceled selection", func(t *testing.T, _, child string) {
 			writeTranscriptFixture(t, child, actorFixture(childFixtureID))

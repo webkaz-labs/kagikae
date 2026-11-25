@@ -3,8 +3,10 @@ package claudeactivity
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -50,6 +52,7 @@ func ProjectSelected(input, sessionID, launchCWD string, observedAt time.Time) (
 
 type transcriptSelection struct {
 	sessionID, cwd, childID string
+	lineBytes               int
 	requireBinding          bool
 	collectChildClaims      bool
 	childClaims             map[string]*directChildClaim
@@ -98,7 +101,8 @@ func project(ctx context.Context, input io.Reader, selection transcriptSelection
 		Events:       []activity.Event{},
 	}
 	unavailable := inspectedTranscript{batch: batch}
-	reader := bufio.NewReaderSize(io.LimitReader(input, MaxBytes), MaxLineBytes+1)
+	lineBytes := max(MaxLineBytes, selection.lineBytes)
+	reader := bufio.NewReaderSize(io.LimitReader(input, MaxBytes), lineBytes+1)
 	calls := callIndex{byID: make(map[string]*toolCall), turns: make(map[turnKey]string), childClaims: selection.childClaims, collectChildClaims: selection.collectChildClaims}
 	inLongLine := false
 	verified, projected := false, false
@@ -121,6 +125,9 @@ func project(ctx context.Context, input io.Reader, selection transcriptSelection
 			return inspectedTranscript{}, errRead
 		}
 		if !inLongLine {
+			if selection.lineBytes > MaxLineBytes && !validProofRecord(raw) {
+				return unavailable, nil
+			}
 			record, err := decodeRecord(raw)
 			if err != nil && selection.requireBinding {
 				return unavailable, nil
@@ -145,6 +152,10 @@ func project(ctx context.Context, input io.Reader, selection transcriptSelection
 		return inspectedTranscript{batch: batch, calls: &calls}, nil
 	}
 	return unavailable, nil
+}
+
+func validProofRecord(raw []byte) bool {
+	return bytes.HasPrefix(bytes.TrimLeft(raw, " \t\r\n"), []byte{'{'}) && jsontext.Value(raw).IsValid()
 }
 
 type callIndex struct {

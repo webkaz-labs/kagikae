@@ -150,12 +150,6 @@ func TestReadSelectedStandaloneFileHandlesOversizedRecordsInSmallTranscript(t *t
 				batch.Events[1].Phase != activity.Finished || batch.Events[1].ActionID != batch.Events[0].ID) {
 				t.Fatal("matching command and result did not survive the oversized record")
 			}
-			if tc.events == 2 {
-				herdr, err := ReadSelectedFileWithRecent(t.Context(), selection, observedAt)
-				if err != nil || herdr.Availability != activity.Unavailable || len(herdr.Events) != 0 {
-					t.Fatal("the standalone fallback changed the Herdr parent-only reader")
-				}
-			}
 		})
 	}
 }

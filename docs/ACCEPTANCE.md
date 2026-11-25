@@ -69,6 +69,21 @@ default flag. This check did not relaunch the desktop app.
 The separate 0.171.0 terminal CLI probes the default daemon socket during
 eligible normal launches, as shown in its startup orchestration.
 
+### Selected desktop saved-record preflight
+
+On 2026-11-25, a Japanese MyGo prototype accepted the documented local chat
+link through a one-line field. A keypress and a button opened the selected
+fictional thread. Editing and submitting an HTTPS share link did not open a
+source. Returning cleared the previous selection and its records before
+opening a different thread.
+
+A separate macOS check used the bundled index helper and a disposable SQLite
+database with an active WAL. Two exact local links resolved to different
+project locations and operation categories. A missing ID returned
+unavailable, and the database, WAL and rollouts retained their contents.
+This establishes lookup and projection for the fixture. The installed
+desktop workflow and a selected real transcript remain separate checks.
+
 ### Herdr current-pane metadata
 
 With the kagikae checkout based on `8632295`, installed Herdr 0.9.5 reported

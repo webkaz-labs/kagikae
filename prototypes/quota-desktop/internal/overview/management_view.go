@@ -233,7 +233,12 @@ func (a *App) managementToolView(c *ui.Context) {
 			a.claudeSessionsView(c, *report)
 		case "codex":
 			ui.Text(c, a.text("sessionsTitle")).Bold()
-			ui.Text(c, a.text("sessionsCLIRequired")).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
+			notice := "sessionsCLIRequired"
+			if a.desktopLink.open != nil {
+				notice = "sessionsCLIManagedListing"
+			}
+			ui.Text(c, a.text(notice)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
+			a.desktopLinkControl(c)
 		}
 		global := a.fixture.global[tool]
 		if global == "" {

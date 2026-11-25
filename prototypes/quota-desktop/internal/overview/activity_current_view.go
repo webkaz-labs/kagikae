@@ -130,6 +130,9 @@ func (a *ActivityPreview) currentContextView(c *ui.Context, locationLabel, headi
 }
 
 func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projection) {
+	if a.fromDesktopLink && p.Availability == activity.Unavailable {
+		return
+	}
 	t := c.Theme()
 	ref := p.Session.Ref
 	locationLabel := a.text("Working location unknown", "作業場所不明")

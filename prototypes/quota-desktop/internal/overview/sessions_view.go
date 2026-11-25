@@ -157,6 +157,7 @@ func (a *App) sessionsView(c *ui.Context) {
 			toolIdentity(c, "codex")
 			ui.Text(c, a.text("sessionsTitle")).Bold()
 		})
+		a.desktopLinkControl(c)
 		managedResult := !herdr && a.sessions.hasObservation()
 		readKey := "sessions-read"
 		if managedResult {

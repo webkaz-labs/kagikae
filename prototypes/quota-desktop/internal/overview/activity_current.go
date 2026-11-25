@@ -345,6 +345,9 @@ func (a *ActivityPreview) currentStatus() string {
 	if a.projections[0].Availability != activity.Unavailable {
 		return a.text("Partial saved activity", "保存された作業記録の一部")
 	}
+	if a.fromDesktopLink {
+		return a.text("Saved records could not be verified for this link. Return to sessions to try again.", "このリンクの保存記録を確認できません。セッション一覧に戻ってもう一度お試しください。")
+	}
 	switch a.current.reason {
 	case "context_unavailable":
 		return a.text("Current caller identity or store is unavailable. Restart with an unambiguous caller context.", "現在の呼出元または保存先を確認できません。呼出元が明確な状態で再起動してください。")

@@ -94,6 +94,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 					if a.returnToSession != nil && !a.backToList {
 						title = a.text("Saved activity", "作業記録")
 					}
+					if a.fromDesktopLink {
+						title = a.text("Saved Codex activity", "Codexの保存作業記録")
+					}
 					ui.Text(c, title).Bold().Grow(1).FontSize(t.Rem(.94))
 					label := a.text("Refresh", "再取得")
 					hint := label
@@ -137,6 +140,9 @@ func (a *ActivityPreview) View(c *ui.Context) {
 			}
 			if a.current != nil {
 				source := a.text("Saved records from the app's launching Codex session", "アプリを起動した Codex セッションの保存記録")
+				if a.fromDesktopLink {
+					source = a.text("Saved records for the selected Codex chat", "選択した Codex チャットの保存記録")
+				}
 				if a.ReturnOverview != nil {
 					source += a.text(" · Selected account link unverified", "・選択アカウントとの対応は未確認")
 				}

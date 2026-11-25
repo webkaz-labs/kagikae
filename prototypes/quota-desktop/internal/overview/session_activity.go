@@ -135,10 +135,15 @@ func (a *App) startSessionActivity(backToList bool, eligible func() bool) {
 
 // CloseSessionActivity disposes of the inline source, including on native app hide.
 func (a *App) CloseSessionActivity() {
+	a.clearDesktopLinkDraft()
 	a.sessionActivityGeneration++
 	if preview := a.sessionActivity; preview != nil {
 		a.sessionActivity = nil
 		preview.Close()
+		if preview.fromDesktopLink {
+			a.managementFocusTarget = desktopLinkInputKey
+			return
+		}
 		if preview.backToList {
 			a.managementFocusTarget = "sessions-read"
 			if a.canOpenCallerActivityAfterManagedFailure() {

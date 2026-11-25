@@ -1,4 +1,4 @@
-// Package currentactivity reads only one explicitly supplied current-session source.
+// Package currentactivity reads one explicitly selected Codex saved session.
 package currentactivity
 
 import (

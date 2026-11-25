@@ -113,6 +113,66 @@ func TestBundledIndexNeverFallsBack(t *testing.T) {
 	}
 }
 
+func TestDesktopLinkUsesOnlyIndexedRolloutAndMatchingHeader(t *testing.T) {
+	const id = "11111111-1111-4111-8111-111111111111"
+	thread, ok := ParseDesktopLink("codex://threads/" + id)
+	if !ok {
+		t.Fatal("fixture link rejected")
+	}
+	for _, scenario := range []string{"selected", "wrong header", "missing lookup"} {
+		t.Run(scenario, func(t *testing.T) {
+			_, helper, _, _ := selectedIndexFixture(t)
+			home, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			store := filepath.Join(home, ".codex")
+			sessionDir := filepath.Join(store, "sessions", "2026", "11", "25")
+			if err := os.MkdirAll(sessionDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			selected := filepath.Join(sessionDir, "rollout-indexed.jsonl")
+			decoy := filepath.Join(sessionDir, "rollout-decoy-"+id+".jsonl")
+			for _, file := range []string{"state_5.sqlite", "state_5.sqlite-wal", "state_5.sqlite-shm"} {
+				if err := os.WriteFile(filepath.Join(store, file), []byte("synthetic index component"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for path, label := range map[string]string{selected: "read_file", decoy: "exec_command"} {
+				embeddedID := id
+				if path == selected && scenario == "wrong header" {
+					embeddedID = "22222222-2222-4222-8222-222222222222"
+				}
+				body := fmt.Sprintf("{\"type\":\"session_meta\",\"payload\":{\"id\":%q}}\n", embeddedID) +
+					strings.Replace(fixtureRequest, "functions.exec", "functions."+label, 1)
+				if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			source := NewDesktopLinkSource(thread, home)
+			defer source.Close()
+			source.index.resolve = func() (string, error) { return helper, nil }
+			source.index.start = func(_ context.Context, supplied Config, readHome, _ string) (indexProtocol, error) {
+				if supplied != (Config{SessionID: id, Store: store}) || readHome != home {
+					t.Fatal("link selected the wrong index identity or store")
+				}
+				if scenario == "missing lookup" {
+					return nil, errors.New("missing synthetic index row")
+				}
+				return &testIndexProtocol{next: func(int) indexSample { return indexSample{version: 2, path: selected} }}, nil
+			}
+			result := source.Read(context.Background())
+			if scenario == "selected" {
+				if result.Batch.Availability != activity.Partial || len(result.Batch.Events) != 2 || result.Batch.Events[0].Label != "read" {
+					t.Fatalf("matching index did not select only its recorded operations: %s", result.Reason)
+				}
+			} else if result.Batch.Availability != activity.Unavailable || len(result.Batch.Events) != 0 {
+				t.Fatal("unverified index selection projected records or fell back to the decoy")
+			}
+		})
+	}
+}
+
 func TestBundledIndexHelperSizeCap(t *testing.T) {
 	_, helper, _, _ := selectedIndexFixture(t)
 	if _, err := bundlehelper.Verify(context.Background(), helper, bundledIndexHelperSHA256); err != nil {

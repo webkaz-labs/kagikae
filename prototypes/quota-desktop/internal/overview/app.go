@@ -109,6 +109,7 @@ type App struct {
 	publishCallerActivity            func(func())
 	sessionActivity                  *ActivityPreview
 	sessionActivityGeneration        uint64
+	desktopLink                      desktopLinkSelection
 	claudeParentBinding              *claudeParentBinding
 	claudeParentPresented            func() bool
 	claudeParentRead                 *claudeParentRead
@@ -415,6 +416,7 @@ func (a *App) HideManagement() {
 }
 
 func (a *App) closeManagement(keepWaitObservation bool) {
+	a.clearDesktopLinkDraft()
 	a.DismissProjectPinPreview()
 	a.confirmClearHistory = false
 	a.claudeSessionFilter = ""

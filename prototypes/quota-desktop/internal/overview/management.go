@@ -74,6 +74,7 @@ const (
 )
 
 func (a *App) setManagementSection(section managementSection) {
+	a.clearDesktopLinkDraft()
 	if a.managementSection != section {
 		projectToolTransition := a.managementSection == managementProject && section == managementTool ||
 			a.managementSection == managementTool && section == managementProject
@@ -529,10 +530,12 @@ func (a *App) ManagementView(c *ui.Context) {
 					FocusBind(&a.managementFocusTarget, "management-overview").OnClick(a.ReturnOverview)
 			}
 		})
-		if !a.managementIsCLI() && !a.standaloneClaudeParent() {
+		if !a.managementIsCLI() && !a.standaloneClaudeParent() && (a.sessionActivity == nil || !a.sessionActivity.fromDesktopLink) {
 			status := "managementDemo"
 			if a.switchApplying || a.switchResult != nil {
 				status = "managementOperation"
+			} else if a.desktopLink.open != nil && a.managementSection == managementTool && a.managementFixtureTool() == "codex" {
+				status = "managementDemoAccounts"
 			}
 			ui.Text(c, a.text(status)).FillWidth().Padding(0, t.Space(3), t.Space(1)).TextColor(t.Warning).FontSize(t.Rem(.85))
 		}

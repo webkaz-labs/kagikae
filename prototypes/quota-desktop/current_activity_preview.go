@@ -182,6 +182,20 @@ func configureCurrentActivityTopic(preview *overview.ActivityPreview, source *cu
 	}
 }
 
+func (s *desktopShell) configureDesktopLinkActivity(a *overview.App) {
+	// Native application Hide bypasses the management window's OnHide.
+	off, err := apphide.Observe(a.CloseDesktopLinkActivity)
+	if err != nil {
+		return
+	}
+	mygo.App.OnQuit(off)
+	a.ConfigureDesktopLinkActivity(func(thread currentactivity.DesktopThread) (func(context.Context) currentactivity.Result, func()) {
+		home, _ := os.UserHomeDir()
+		source := currentactivity.NewDesktopLinkSource(thread, home)
+		return source.Read, source.Close
+	}, s.publish)
+}
+
 func (w *currentActivityWindow) dispose(beforeDestroy func()) {
 	if w == nil || w.closed {
 		return

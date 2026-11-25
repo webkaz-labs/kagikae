@@ -790,6 +790,14 @@ whole-second boundary. An offline comparison using a maximum one-second range
 across the whole sequence retained all four points. Usage was flat throughout
 that comparison. The Codex weekly window stayed at its limit.
 
+On 2026-11-25, the ordinary watch reported an unavailable Claude registration.
+A read-only check found an expired saved access token and a refresh deadline
+still in the future. After the operator used that account for a normal Claude
+request, the saved access token was usable and a complete watch snapshot
+sampled both Claude registrations. No additional Claude configuration home
+was created. The refreshed registration had one reached window and one with
+insufficient history for an estimate.
+
 On `1a670418` the live watch completed three scheduled samples in a single
 run. Each contained new responses for one Claude and one Codex registration.
 The Claude weekly forecast progressed from insufficient history to flat usage.

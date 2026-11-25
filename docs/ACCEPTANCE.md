@@ -81,16 +81,24 @@ A separate macOS check used the bundled index helper and a disposable SQLite
 database with an active WAL. Two exact local links resolved to different
 project locations and operation categories. A missing ID returned
 unavailable, and the database, WAL and rollouts retained their contents.
-This establishes lookup and projection for the fixture. The installed
-desktop workflow and a selected real transcript remain separate checks.
+This establishes lookup and projection for the fixture.
 
 A signed, instrumented Japanese AppKit window used the Management entry with
 that fixture and verified that Back discarded the projected records and
 restored link-field focus. A separate run submitted the verified launching
 CLI thread's exact link and displayed its work location and last-record
 action. Back cleared the view and restored focus to the input. Both windows
-stayed inactive and unfocused and closed normally. The selected real
-Desktop-thread trial remains open.
+stayed inactive and unfocused and closed normally.
+
+On 2026-11-25, the operator selected a local Codex chat in the normally
+launched ChatGPT desktop app. The Japanese menu-bar pilot initially reported
+that saved records were unavailable. A local diagnostic with the same signed
+index helper and production reader found the exact indexed rollout and
+successfully projected operation records. The operator returned to Sessions,
+opened the same link and confirmed that the app displayed the work records.
+The reason for the initial unavailable result was not established. The
+diagnostic retained only the outcome and did not report the link, path, or
+record content.
 
 In a disposable Apple SQLite 3.54.0 fixture, the production Seatbelt profile
 denied the ordinary reader and an exclusive-locking variant when database

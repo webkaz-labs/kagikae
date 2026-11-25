@@ -386,9 +386,10 @@ observes. For ordinary desktop launches, prioritize a saved-record timeline.
 The [selected desktop pilot](SECURITY.md#selected-desktop-codex-saved-record-pilot)
 resolves an exact thread ID from a
 [local Codex chat link](https://learn.chatgpt.com/docs/app/commands#deep-links).
-The [preflight](ACCEPTANCE.md#selected-desktop-saved-record-preflight) covers a
-selected real CLI thread. Verify a selected real Desktop thread before enabling
-the pilot in the standard launch. Treat shared-daemon
+The [acceptance record](ACCEPTANCE.md#selected-desktop-saved-record-preflight)
+covers a selected real CLI thread and a normally launched Desktop thread. The
+Desktop view displayed records when reopened after an initially unavailable
+read. The selector remains opt-in at launch. Treat shared-daemon
 observation as opt-in live status. Verify one new desktop task on that daemon
 before adding launcher support.
 ACP context usage is not subscription capacity, and an active account record is

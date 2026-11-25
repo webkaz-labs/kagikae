@@ -79,7 +79,7 @@ func (a *App) applyProjectPin() bool {
 	}
 	a.CloseOverview()
 	a.CloseManagement()
-	a.management = nil
+	a.discardManagementReadings()
 	a.pinAccount = ""
 	previousCollectionState := a.collectionState
 	a.suspendCollection("switchPaused")

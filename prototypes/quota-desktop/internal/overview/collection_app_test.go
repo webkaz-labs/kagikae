@@ -181,10 +181,21 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	a.Publish = func(fn func()) { queue <- fn }
 	binary := filepath.Join(t.TempDir(), "kae")
 	reader, err := NewReader(binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
-		if request.Binary != binary || !slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+		if request.Binary != binary {
+			t.Errorf("unexpected reader binary: %q", request.Binary)
+		}
+		var body string
+		switch {
+		case slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"}):
+			body = accountJSON
+		case slices.Equal(request.Args, []string{"ls", "pin", "--json"}):
+			body = `{"schema_version":1,"bound_directories":[]}`
+		case slices.Equal(request.Args, []string{"ls", "kae", "--json"}):
+			body = `{"schema_version":1,"tool":"kae","places":[]}`
+		default:
 			t.Errorf("non-local read: %v", request.Args)
 		}
-		return runner.ReadResult{Stdout: []byte(accountJSON)}, nil
+		return runner.ReadResult{Stdout: []byte(body)}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -275,6 +286,8 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	}
 	a.setManagementSection(managementApp)
 	settings := ui.NewTester(a.ManagementView, 450, 500)
+	receiveUpdate(t, queue)()
+	settings.Frame()
 	if !settings.HasText(a.text("collectionLocalPolicy")) || settings.HasText(a.text("collectionClear")) {
 		t.Fatal("local-only settings incorrectly offer history deletion")
 	}
@@ -831,6 +844,10 @@ func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
 	a.applyQuota(quotaSnapshot{SharedClaudeUsage: reading, ObservedAt: testNow})
 	a.Accounts = []Account{{Tool: "claude", Name: "main"}}
 	a.collectionState = "collecting"
+	meters := ui.NewTester(func(c *ui.Context) { a.accountMeters(c, a.Accounts[0], testNow) }, 450, 150)
+	if !meters.HasText(a.text("claudeSharedOnly")) || meters.HasText("100%") {
+		t.Fatal("an account without a reading should point to shared data without inheriting its percentage")
+	}
 	a.forecastOpen = true
 	heading := a.text("sharedClaudeQuota")
 	tt := ui.NewTester(a.View, 450, 650)

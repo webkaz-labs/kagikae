@@ -275,6 +275,7 @@ func (a *App) managementToolView(c *ui.Context) {
 	case "codex":
 		a.sessionsView(c)
 	}
+	a.readVisibleManagement(c, false)
 	mode, global, isolated := a.managementGlobal()
 	label := a.text("globalRecorded")
 	if mode != "" {
@@ -316,8 +317,11 @@ func (a *App) managementToolView(c *ui.Context) {
 		if len(result.Places) == 0 && (result.PlacesState == "available" || result.PlacesState == "partial") {
 			ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
 		}
-	} else {
-		ui.Text(c, a.text("managementReadInProject")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	} else if !a.managementLoading {
+		a.groupState(c, "directories", "projectPlacesNeedDirectory")
+	}
+	if absolutePath(a.Project) && (a.managementTool() == "claude" || a.managementTool() == "codex") {
+		a.managementRefreshControl(c.Key("tool-refresh"))
 	}
 }
 
@@ -337,9 +341,16 @@ func (a *App) managementProjectView(c *ui.Context) {
 		if a.managementIsCLI() {
 			project := a.Project
 			ui.Field(c, a.text("project"), func() {
-				ui.TextInput(c.Key("project-path"), &project).FocusBind(&a.managementFocusTarget, "project").
-					Placeholder("/code/side-project").Tooltip(a.text("projectHint")).FillWidth().OnChange(func() { a.setProject(project) })
+				field := ui.TextInput(c.Key("project-path"), &project).FocusBind(&a.managementFocusTarget, "project").
+					Placeholder("/code/side-project").Tooltip(a.text("projectHint")).FillWidth().OnChange(func() {
+					a.setProject(project)
+					a.managementProjectEditing = true
+				}).OnSubmit(func() { a.managementProjectEditing = false })
+				if field.FocusLeft() {
+					a.managementProjectEditing = false
+				}
 			}).FillWidth()
+			a.readVisibleManagement(c, false)
 			if a.Project != "" && !absolutePath(a.Project) {
 				ui.Text(c, a.text("pathInvalid")).TextColor(t.Warning)
 			}
@@ -370,9 +381,12 @@ func (a *App) managementProjectView(c *ui.Context) {
 					})
 				}
 			}
-			if operation != nil && operation.running && a.managementFocusTarget == projectReadFocus {
-				// Keep keyboard focus from Apply while the read is unavailable.
-				read.AccessDisabled(true).TabStop(false).Opacity(.5).Description(a.text("pinApplying"))
+			if a.managementFocusTarget == projectReadFocus && (a.managementLoading || operation != nil && operation.running) {
+				label := "readingManagement"
+				if operation != nil && operation.running {
+					label = "pinApplying"
+				}
+				read.AccessDisabled(true).TabStop(false).Opacity(.5).Description(a.text(label))
 			} else {
 				read.Disabled(a.managementLoading || a.mutationRunning() || a.collectionBusy).OnClick(a.readManagement)
 			}
@@ -394,7 +408,10 @@ func (a *App) managementProjectView(c *ui.Context) {
 	a.projectPinOutcomeView(c, read)
 	result := a.management
 	if result == nil {
-		if a.currentProjectPinOperation() == nil {
+		result = a.managementAppReading
+	}
+	if result == nil {
+		if a.currentProjectPinOperation() == nil && !a.managementLoading {
 			ui.Text(c, a.text("notRead")).TextColor(t.TextMuted)
 		}
 		return
@@ -474,10 +491,11 @@ func (a *App) managementProjectView(c *ui.Context) {
 				actionButtonBase(c.Key("project:"+pin.Directory), "folder", choose, true).
 					Label(choose + " · " + pin.Directory).Tooltip(pin.Directory).OnClick(func() {
 					a.setProject(pin.Directory)
+					a.managementProjectEditing = false
 					*open = false
 					a.managementScroll = ui.ScrollState{}
 					a.managementFocusTarget = projectReadFocus
-					if a.managementLoading || a.mutationRunning() || a.collectionBusy {
+					if a.canReadManagement() || a.managementLoading || a.mutationRunning() || a.collectionBusy {
 						a.managementFocusTarget = "project"
 					}
 				})
@@ -516,9 +534,15 @@ func (a *App) managementAppView(c *ui.Context) {
 		ui.Text(c, a.text("settingsReadOnly")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
 		return
 	}
-	result := a.management
+	a.readVisibleManagement(c, false)
+	result := a.appManagementReading()
 	if result == nil {
-		ui.Text(c, a.text("managementReadInProject")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		if a.Reader != nil {
+			a.groupState(c, "settingsLocation", "")
+			a.managementRefreshControl(c.Key("settings-management-refresh"))
+		} else {
+			ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
+		}
 		return
 	}
 	a.managementInventoryContext(c, result)
@@ -528,6 +552,18 @@ func (a *App) managementAppView(c *ui.Context) {
 		ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
 	}
 	ui.Text(c, a.text("readOnlyLimits")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	if a.Reader != nil {
+		a.managementRefreshControl(c.Key("settings-management-refresh"))
+	}
+}
+
+func (a *App) managementRefreshControl(c *ui.Context) {
+	if a.managementLoading {
+		ui.Text(c, a.text("readingManagement")).Role(ui.RoleStatus)
+	}
+	pinReadback := a.managementSection == managementTool && a.currentProjectPinOperation() != nil
+	actionButton(c, "refresh", a.text("refreshManagement"), true).Disabled(!a.canReadManagement() || a.managementLoading || pinReadback).
+		OnClick(func() { a.readVisibleManagement(c, true) })
 }
 
 func (a *App) managementInventoryContext(c *ui.Context, result *managementResult) {
@@ -539,6 +575,9 @@ func (a *App) managementInventoryContext(c *ui.Context, result *managementResult
 func (a *App) groupState(c *ui.Context, label, state string) {
 	ui.Divider(c)
 	ui.Text(c, a.text(label)).Bold()
+	if state == "" {
+		return
+	}
 	color := c.Theme().TextMuted
 	if state == "partial" || state == "unavailable" {
 		color = c.Theme().Warning

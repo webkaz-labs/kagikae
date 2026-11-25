@@ -247,6 +247,9 @@ func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) s
 func newManagementWindow(a *overview.App, tr func(string, string) string, hidden bool) *mygo.Window {
 	window := mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Hidden: hidden, Content: ui.View(a.ManagementView)})
 	a.ConfigureClaudeParentPresentation(func() bool { return windowPresented(window) })
+	a.ConfigureManagementPresentation(func() bool { return windowPresented(window) })
+	window.OnFocus(window.Invalidate)
+	window.OnRestore(window.Invalidate)
 	window.OnHide(func() {
 		a.DismissClaudeSessionSnapshot()
 		a.HideManagement()
@@ -257,6 +260,7 @@ func newManagementWindow(a *overview.App, tr func(string, string) string, hidden
 	})
 	window.OnMinimize(a.CloseSessionActivity)
 	dismissManagementPreview := func() {
+		a.HideManagementRead()
 		timeline := a.DismissClaudeTimeline()
 		pin := a.DismissProjectPinPreview()
 		parent := a.DismissClaudeParent()

@@ -80,6 +80,7 @@ func TestManagementAccountChoiceIsExplicitAndInvalidatesPlan(t *testing.T) {
 	}
 	a.Publish = func(fn func()) { fn() }
 	a.SetManagementAccount("claude/main")
+	a.setManagementSection(managementAccount)
 	a.switchPlan = &switchOutcome{Target: switchTarget{Tool: "claude", Account: "main"}, Confirmed: true}
 	tt := ui.NewTester(a.ManagementView, 450, 1000)
 	openManagementTab(t, tt, a, "managementAccount")
@@ -310,10 +311,17 @@ func TestManagementNavigationViews(t *testing.T) {
 	}
 }
 
-func TestManagementBoundDirectoryReturnsToExplicitRead(t *testing.T) {
+func TestManagementBoundDirectoryLoadsAndFocusesSelectedProject(t *testing.T) {
 	for _, busy := range []bool{false, true} {
 		t.Run(fmt.Sprint(busy), func(t *testing.T) {
 			a, calls := managementNavigationFixture(t)
+			publish := make(chan func(), 1)
+			a.Publish = func(fn func()) { publish <- fn }
+			var requests []runner.ReadRequest
+			a.Reader.run = func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				requests = append(requests, req)
+				return runner.ReadResult{}, errRead
+			}
 			a.focusTarget = "overview-untouched"
 			tt := ui.NewTester(a.ManagementView, 820, 650)
 			label := fmt.Sprintf(a.text("projectBindingsCount"), 20)
@@ -363,15 +371,12 @@ func TestManagementBoundDirectoryReturnsToExplicitRead(t *testing.T) {
 			}
 			tt.Key(0, ui.KeySpace)
 			tt.Frame()
-			if a.Project != a.management.Pins[19].Directory || a.managementBindingsOpen || calls.Load() != 0 {
-				t.Fatal("selection changed scope incorrectly or performed IO")
+			if a.Project != a.management.Pins[19].Directory || a.managementBindingsOpen || a.managementLoading == busy {
+				t.Fatal("selection changed scope incorrectly or did not respect collection busy state")
 			}
-			target := a.text("readManagement")
-			if busy {
-				target = a.text("project")
-			}
+			target := a.text("project")
 			if !tt.Focused(target) {
-				t.Fatal("selection did not focus explicit read or disabled fallback", target)
+				t.Fatal("selection did not focus the chosen project", target)
 			}
 			if a.focusTarget != "overview-untouched" || a.management.Scope.Project == a.Project {
 				t.Fatal("management stole overview focus or relabelled old scope")
@@ -385,23 +390,10 @@ func TestManagementBoundDirectoryReturnsToExplicitRead(t *testing.T) {
 			}
 			t.Logf("20th directory selected; target=%q bounds=%+v scrollY=%.1f runnerCalls=%d", target, info.Bounds, a.managementScroll.Y, calls.Load())
 			if !busy {
-				publish := make(chan func(), 1)
-				a.Publish = func(fn func()) { publish <- fn }
-				var requests []runner.ReadRequest
-				a.Reader.run = func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
-					requests = append(requests, req)
-					return runner.ReadResult{}, errRead
-				}
-				tt.Key(0, ui.KeySpace)
-				select {
-				case fn := <-publish:
-					fn()
-				case <-time.After(5 * time.Second):
-					t.Fatal("explicit management read did not finish")
-				}
+				receiveUpdate(t, publish)()
 				want := []runner.ReadRequest{{Binary: a.Reader.binary, Dir: a.Reader.dir, Args: []string{"ls", "pin", "--json"}}, {Binary: a.Reader.binary, Dir: a.Reader.dir, Args: []string{"ls", "kae", "--json"}}, {Binary: a.Reader.binary, Dir: a.Project, Args: []string{"ls", "codex", "--places-only", "--json"}}}
 				if !reflect.DeepEqual(requests, want) || a.management.Scope.Project != a.Project {
-					t.Fatal("explicit read lost selected scope", requests)
+					t.Fatal("automatic read lost selected scope", requests)
 				}
 			}
 		})

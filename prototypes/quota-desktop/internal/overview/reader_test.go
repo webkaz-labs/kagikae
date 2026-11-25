@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -189,21 +190,27 @@ func receiveUpdate(t *testing.T, updates <-chan func()) func() {
 func TestManagementReadGenerationAndLifetime(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "kae")
-	for _, change := range []string{"project", "account", "hide", "close", "demo"} {
+	for _, change := range []string{"project", "invalid project", "account", "section", "hidden", "hidden before callback", "close", "quit", "demo"} {
 		t.Run(change, func(t *testing.T) {
 			a := testApp()
 			a.live = true
 			a.ManagementAccount = "claude/main"
 			a.Project = filepath.Join(root, "first")
-			started := make(chan struct{})
+			started := make(chan context.Context, 1)
 			release := make(chan struct{})
+			t.Cleanup(func() {
+				select {
+				case <-release:
+				default:
+					close(release)
+				}
+			})
 			updates := make(chan func(), 4)
 			a.Publish = func(fn func()) { updates <- fn }
-			calls := 0
-			a.Reader, _ = NewReader(binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
-				calls++
-				if calls == 1 {
-					close(started)
+			var calls atomic.Int32
+			a.Reader, _ = NewReader(binary, func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				if calls.Add(1) == 1 {
+					started <- ctx
 					<-release
 				}
 				switch strings.Join(request.Args, " ") {
@@ -212,33 +219,66 @@ func TestManagementReadGenerationAndLifetime(t *testing.T) {
 				case "ls kae --json":
 					return runner.ReadResult{Stdout: []byte(fixtureJSON(kaeJSON, root))}, nil
 				}
+				if !absolutePath(request.Dir) {
+					t.Errorf("tool location used invalid cwd %q", request.Dir)
+				}
 				return runner.ReadResult{Stdout: []byte(fixtureJSON(claudePlacesJSON, root))}, nil
 			})
-			a.readManagement()
+			presented := false
+			a.ConfigureManagementPresentation(func() bool { return presented })
+			tt := ui.NewTester(a.ManagementView, 820, 650)
+			if a.managementLoading {
+				t.Fatal("hidden window started a management read")
+			}
+			presented = true
+			tt.Frame()
+			var first context.Context
 			select {
-			case <-started:
+			case first = <-started:
 			case <-time.After(time.Second):
 				t.Fatal("read not started")
 			}
 			switch change {
-			case "project":
-				a.setProject(filepath.Join(root, "second"))
-				a.readManagement()
+			case "project", "invalid project":
+				project := filepath.Join(root, "second")
+				if change == "invalid project" {
+					project = "relative/path"
+				}
+				a.setProject(project)
+				tt.Frame()
+				if !a.managementLoading {
+					t.Fatal("committing the path did not restart the inventory read")
+				}
 				receiveUpdate(t, updates)()
 			case "account":
 				a.SetManagementAccount("codex/main")
-			case "hide":
-				a.CloseManagement()
+			case "section":
+				openManagementTab(t, tt, a, "managementAccount")
+			case "hidden":
+				tt.SetWindowHidden(true)
 			case "close":
+				a.CloseManagement()
+			case "quit":
 				a.Close()
 			case "demo":
 				a.refresh(false)
 				receiveUpdate(t, updates)()
 			}
+			if change != "hidden before callback" && first.Err() != context.Canceled {
+				t.Fatalf("%s did not cancel the previous request: %v", change, first.Err())
+			}
 			close(release)
-			receiveUpdate(t, updates)()
-			if change == "project" {
-				if a.management == nil || a.management.Scope.Project != filepath.Join(root, "second") || a.managementLoading {
+			completion := receiveUpdate(t, updates)
+			if change == "hidden before callback" {
+				presented = false
+			}
+			completion()
+			if change == "project" || change == "invalid project" {
+				wantProject := filepath.Join(root, "second")
+				if change == "invalid project" {
+					wantProject = ""
+				}
+				if a.management == nil || a.management.Scope.Project != wantProject || a.management.PinsState != "available" || a.managementLoading {
 					t.Fatal("late old result overwrote newer context")
 				}
 				return
@@ -246,19 +286,30 @@ func TestManagementReadGenerationAndLifetime(t *testing.T) {
 			if a.management != nil || a.managementLoading {
 				t.Fatal("obsolete or hidden read replaced model", change)
 			}
+			if change == "hidden before callback" {
+				if a.managementCancel != nil {
+					t.Fatal("hidden completion retained the cancelled request")
+				}
+				presented = true
+				tt.Frame()
+				receiveUpdate(t, updates)()
+				if a.management == nil || a.managementLoading {
+					t.Fatal("reopening the window did not retry the discarded read")
+				}
+			}
 		})
 	}
 }
 
-func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
+func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "kae")
 	a := testApp()
 	a.live = true
 	a.ManagementAccount = "claude/main"
-	calls := 0
+	requests := make(chan runner.ReadRequest, 12)
 	a.Reader, _ = NewReader(binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
-		calls++
+		requests <- request
 		raw := pinJSON
 		if request.Args[1] == "kae" {
 			raw = kaeJSON
@@ -269,22 +320,45 @@ func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
 	})
 	updates := make(chan func(), 1)
 	a.Publish = func(fn func()) { updates <- fn }
+	t.Cleanup(a.Close)
 	tt := ui.NewTester(a.ManagementView, 820, 650)
-	if calls != 0 || !tt.HasText(a.text("notRead")) || tt.HasText("~/.config/kagikae/config.toml") {
-		t.Fatal("view auto-read or mixed fixture data")
+	if !tt.HasText(a.text("readingManagement")) || tt.HasText(a.text("notRead")) || tt.HasText("~/.config/kagikae/config.toml") {
+		t.Fatal("first visible frame did not show the connected reading in progress")
 	}
+	tt.Frame()
+	tt.Frame()
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	checkRequests := func(project string) {
+		t.Helper()
+		want := []runner.ReadRequest{
+			{Binary: binary, Dir: root, Args: []string{"ls", "pin", "--json"}},
+			{Binary: binary, Dir: root, Args: []string{"ls", "kae", "--json"}},
+		}
+		if project != "" {
+			want = append(want, runner.ReadRequest{Binary: binary, Dir: project, Args: []string{"ls", "claude", "--places-only", "--json"}})
+		}
+		var got []runner.ReadRequest
+		for len(requests) != 0 {
+			got = append(got, <-requests)
+		}
+		if !reflect.DeepEqual(want, got) {
+			t.Fatalf("requests = %+v, want %+v", got, want)
+		}
+	}
+	checkRequests("")
 	a.SetManagementAccount("claude/side")
 	openManagementTab(t, tt, a, "managementAccount")
 	if !tt.HasText("side") {
 		t.Fatal("inspected account is missing")
 	}
 	openManagementTab(t, tt, a, "managementTool")
-	if calls != 0 || !tt.HasText(a.text("globalRecorded")+": main") || !tt.HasText(a.text("scopeExplanation")) {
+	if a.managementLoading || !tt.HasText(a.text("globalRecorded")+": main") || !tt.HasText(a.text("scopeExplanation")) {
 		t.Fatal("inspection lost the independent global selection, context or fetched CLI")
 	}
 	a.setManagementTool("codex")
 	tt.Frame()
-	if !tt.HasText(a.text("globalRecorded")+": main") || calls != 0 {
+	if !tt.HasText(a.text("globalRecorded")+": main") || a.managementLoading {
 		t.Fatal("global selection depended on the inspected account's tool")
 	}
 	openManagementTab(t, tt, a, "managementAccount")
@@ -296,17 +370,30 @@ func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
 	if err := tt.Click(a.text("project")); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type(filepath.Join(root, "side-project"))
-	if a.Project != filepath.Join(root, "side-project") || calls != 0 {
-		t.Fatal("project entry fetched CLI")
+	project := filepath.Join(root, "side-project")
+	tt.Type(filepath.Join(root, "side"))
+	if a.managementLoading {
+		t.Fatal("typing a path prefix started a read before committing the project")
 	}
-	if err := tt.Click(a.text("readManagement")); err != nil {
-		t.Fatal(err)
+	tt.Type("-project")
+	if a.Project != project || a.managementLoading {
+		t.Fatal("project entry did not keep the path pending until Enter")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !a.managementLoading || !tt.Focused(a.text("project")) || a.management.Scope.Project != "" {
+		t.Fatal("Enter did not start reading the selected project while preserving focus and the previous inventory")
+	}
+	generation := a.managementGeneration
+	openManagementTab(t, tt, a, "managementTool")
+	openManagementTab(t, tt, a, "managementProject")
+	if !a.managementLoading || a.managementGeneration != generation {
+		t.Fatal("Project and Tool did not share the pending read for the same scope")
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()
-	if calls != 3 || a.management == nil || a.management.Scope.Account != "claude/side" || a.management.ObservedAt != testNow {
-		t.Fatal("manual read scope lost")
+	checkRequests(project)
+	if a.management == nil || a.management.Scope.Account != "claude/side" || a.management.ObservedAt != testNow {
+		t.Fatal("automatic reading lost selected scope or observation time")
 	}
 	if err := tt.Click(fmt.Sprintf(a.text("projectBindingsCount"), len(a.management.Pins))); err != nil {
 		t.Fatal(err)
@@ -342,11 +429,41 @@ func TestLiveManagementUIIsManualAndScoped(t *testing.T) {
 		t.Fatal("app omitted its configuration directory or feature limits")
 	}
 	openManagementTab(t, tt, a, "managementTool")
+	a.SetManagementAccount("claude/main")
+	tt.Frame()
+	if !a.managementLoading || !tt.HasText(a.text("oldScope")) || !tt.HasText(scope) {
+		t.Fatal("changing the account in the same project did not revalidate the retained Tool reading")
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	checkRequests(a.Project)
+	if tt.HasText(a.text("oldScope")) || a.management.Scope.Account != "claude/main" {
+		t.Fatal("Tool still showed a previous account after the scoped read completed")
+	}
+	scope = a.text("resultScope") + ": claude/main / " + a.Project
 	a.setProject(filepath.Join(root, "second"))
 	tt.Frame()
-	if calls != 3 || !tt.HasText(a.text("oldScope")) || !tt.HasText(scope) || tt.HasText(at) {
-		t.Fatal("changed project silently reused previous scope")
+	if !a.managementLoading || !tt.HasText(a.text("oldScope")) || !tt.HasText(scope) || tt.HasText(at) {
+		t.Fatal("changed project did not keep the previous reading visibly scoped during refresh")
 	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	checkRequests(a.Project)
+	if tt.HasText(a.text("oldScope")) || a.management.Scope.Project != a.Project {
+		t.Fatal("replacement reading did not take the selected scope")
+	}
+	openManagementTab(t, tt, a, "managementProject")
+	if err := tt.Click(a.text("project")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type(filepath.Join(root, "third"))
+	tt.Key(0, ui.KeyTab)
+	if !a.managementLoading || tt.Focused(a.text("project")) {
+		t.Fatal("leaving the project field did not commit and read the edited absolute path")
+	}
+	receiveUpdate(t, updates)()
+	checkRequests(filepath.Join(root, "third"))
 }
 
 func fixtureJSON(raw, root string) string {
@@ -491,6 +608,7 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 	if !tt.HasText(a.text("globalRecorded") + ": " + a.text("globalUnknown")) {
 		t.Fatal("tool-only management inferred a global account before inventory was read")
 	}
+	openManagementTab(t, tt, a, "managementAccount")
 	a.refresh(true)
 	receiveUpdate(t, updates)()
 	tt.Frame()

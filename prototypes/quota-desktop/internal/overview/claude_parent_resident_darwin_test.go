@@ -82,7 +82,7 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !view.HasText(a.text("claudeParentSource")) || !view.HasText(a.text("claudeStatusBusy")) ||
-		!view.HasText(a.text("managementReadInProject")) || view.HasText(a.text("claudeSessionsUnavailable")) {
+		!view.HasText(a.text("projectPlacesNeedDirectory")) || view.HasText(a.text("claudeSessionsUnavailable")) {
 		t.Fatal("resident Claude lost its status or location controls", view.Texts())
 	}
 	openManagementTab(t, view, a, "claudeParentSelect")
@@ -109,6 +109,8 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleGroup, record); ok || a.claudeParentRead != nil || !view.HasText(a.text("readManagement")) {
 		t.Fatal("Project navigation retained saved rows or hid the CLI read control", view.Texts())
 	}
+	deliver(view)
+	projectReads := cliReads.Load()
 	a.filter = "claude"
 	a.claudeParentRowOpen = false
 	a.requestSessions()
@@ -116,7 +118,7 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 	if !view.Focused(a.text("claudeTimeline")) || !view.HasText(a.text("claudeParentSource")) {
 		t.Fatal("resident Claude Sessions did not open the observation and focus Saved activity", view.Texts())
 	}
-	if a.claudeParentRead != nil || parentReads.Load() != 1 || cliReads.Load() != 1 {
+	if a.claudeParentRead != nil || parentReads.Load() != 1 || cliReads.Load() != projectReads {
 		t.Fatal("resident Claude Sessions started a read during navigation")
 	}
 	view.Key(0, ui.KeyEnter)

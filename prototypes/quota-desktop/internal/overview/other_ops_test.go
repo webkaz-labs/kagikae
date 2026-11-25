@@ -18,11 +18,12 @@ func TestManagementCollectionFeedbackSurvivesDeleteConfirmation(t *testing.T) {
 	for _, outcome := range []string{"cleared", "clearFailed", "save-warning"} {
 		t.Run(outcome, func(t *testing.T) {
 			a := testApp()
+			a.management = &managementResult{PinsState: "available", KaeState: "available"}
 			a.ReturnOverview = func() { t.Error("history confirmation returned to the overview") }
 			queue := make(chan func(), 16)
 			a.Publish = func(fn func()) { queue <- fn }
 			a.Reader, _ = NewReader("/tmp/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
-				t.Error("opening management or settings requested CLI information")
+				t.Error("opening management or settings repeated an existing CLI inventory read")
 				return runner.ReadResult{}, errRead
 			})
 			p := &delayedWatch{fakeWatch: newFakeWatch(), exited: make(chan struct{})}
@@ -125,9 +126,11 @@ func TestManagementRoutineReadAndOptionalEvidenceHaveSeparateScopes(t *testing.T
 		a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: fmt.Sprintf("thread-%d", i), Status: "idle"})
 	}
 	tt := ui.NewTester(a.ManagementView, 820, 650)
-	if len(commands) != 0 || !tt.HasText(a.text("readManagement")) || tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsTitle")) {
-		t.Fatal("primary read shares space with optional operation evidence or auto-read")
+	if !tt.HasText(a.text("readingManagement")) || !tt.HasText(a.text("readManagement")) || tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsTitle")) {
+		t.Fatal("primary automatic read shares space with optional operation evidence or did not show progress")
 	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
 	openManagementTab(t, tt, a, "managementAccount")
 	if !tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("settingsAction")) {
 		t.Fatal("account switch is missing or app settings leak into account scope")
@@ -138,14 +141,7 @@ func TestManagementRoutineReadAndOptionalEvidenceHaveSeparateScopes(t *testing.T
 	if !tt.HasText(a.text("sessionsManagedActions")) || readPresent || settingsPresent {
 		t.Fatal("session connection is missing or other controls leak into tool scope")
 	}
-	openManagementTab(t, tt, a, "managementProject")
-	if err := tt.Click(a.text("readManagement")); err != nil {
-		t.Fatal(err)
-	}
-	receiveUpdate(t, updates)()
-	tt.Frame()
-	openManagementTab(t, tt, a, "managementTool")
-	if !reflect.DeepEqual(commands, []string{"ls pin --json", "ls kae --json"}) || !tt.HasText("Choose an absolute project directory, then read management information.") {
+	if !reflect.DeepEqual(commands, []string{"ls pin --json", "ls kae --json"}) || !tt.HasText("Choose an absolute directory in Project to see tool locations.") {
 		t.Fatal("blank-project reading did not preserve independent inventories and explain skipped places", commands, tt.Texts())
 	}
 	openManagementTab(t, tt, a, "managementApp")

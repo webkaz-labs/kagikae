@@ -74,6 +74,17 @@ const (
 )
 
 func (a *App) setManagementSection(section managementSection) {
+	if a.managementSection != section {
+		projectToolTransition := a.managementSection == managementProject && section == managementTool ||
+			a.managementSection == managementTool && section == managementProject
+		scope := a.managementRequestedScope
+		keepRead := projectToolTransition && scope == a.managementScope() && scope.Project != "" &&
+			(scope.Tool == "claude" || scope.Tool == "codex")
+		if a.managementAutomaticRead && !keepRead {
+			a.cancelManagementRead()
+		}
+		a.managementProjectEditing = false
+	}
 	a.cancelOfficialQuotaCheck()
 	a.DismissProjectPinPreview()
 	a.confirmClearHistory = false
@@ -442,7 +453,28 @@ func (a *App) managementHeading() string {
 	return a.text("management")
 }
 
+func (a *App) ConfigureManagementPresentation(presented func() bool) {
+	a.managementPresented = presented
+}
+
+func (a *App) HideManagementRead() {
+	if a.managementLoading {
+		a.cancelManagementRead()
+	}
+}
+
+func (a *App) managementReadVisible(c *ui.Context) bool {
+	return !c.WindowHidden() && a.managementWindowPresented()
+}
+
+func (a *App) managementWindowPresented() bool {
+	return a.managementPresented == nil || a.managementPresented()
+}
+
 func (a *App) ManagementView(c *ui.Context) {
+	if !a.managementReadVisible(c) {
+		a.HideManagementRead()
+	}
 	if a.managementSection == managementTool && a.sessionSource == sessionSourceHerdr && !a.sessionStale && !c.WindowHidden() {
 		if remaining := a.herdrSessions.statusFreshnessRemaining(a.Now()); remaining > 0 {
 			c.After(remaining)
@@ -458,6 +490,9 @@ func (a *App) ManagementView(c *ui.Context) {
 	}
 	if preview := a.sessionActivity; preview != nil && !preview.current.canRefresh() {
 		a.CloseSessionActivity()
+	}
+	if a.managementAutomaticRead && (showSession || a.sessionActivity != nil || a.claudeParentRead != nil || a.claudeTimelineSelection != nil) {
+		a.cancelManagementRead()
 	}
 	if showSession && a.sessionActivity == nil {
 		c.OnShortcut(0, ui.KeyEscape, func() {

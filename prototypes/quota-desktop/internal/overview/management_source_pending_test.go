@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -29,26 +29,36 @@ func TestConnectedManagementDoesNotFallBackToDemoBeforeFirstReading(t *testing.T
 			}
 			a := testApp()
 			a.Reader = reader
-			published := make(chan struct{}, 1)
-			a.Publish = func(fn func()) {
-				fn()
-				published <- struct{}{}
-			}
+			published := make(chan func(), 1)
+			a.Publish = func(fn func()) { published <- fn }
 			a.ConfigureOverview(reader)
 			a.DemoSource = func(context.Context) ([]Account, error) { return demo(testNow), nil }
 			if failed {
 				a.refresh(true)
-				select {
-				case <-published:
-				case <-time.After(2 * time.Second):
-					t.Fatal("failed CLI read did not publish its result")
-				}
+				receiveUpdate(t, published)()
 			}
 			if !a.managementIsCLI() || !a.cliIntent || a.live {
 				t.Fatal("connected source was not retained before a successful reading")
 			}
 
+			a.setManagementSection(managementApp)
 			tt := ui.NewTester(a.ManagementView, 450, 650)
+			if !a.managementLoading || !tt.HasText(a.text("readingManagement")) {
+				t.Fatal("App settings did not automatically load CLI locations")
+			}
+			receiveUpdate(t, published)()
+			tt.Frame()
+			if !tt.HasText(a.text("unavailable")) {
+				t.Fatal("App settings did not show the failed CLI location read")
+			}
+			if err := tt.Click(a.text("refreshManagement")); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.HasText(a.text("readingManagement")) || !tt.HasText(a.text("unavailable")) {
+				t.Fatal("explicit retry did not keep the prior result during the next read")
+			}
+			receiveUpdate(t, published)()
+			tt.Frame()
 			for _, section := range []string{"managementApp", "managementProject", "managementTool"} {
 				openManagementTab(t, tt, a, section)
 				for _, fixture := range []string{"~/code/side-project", "~/.config/kagikae/config.toml", "~/.claude/projects/-code-side-project"} {
@@ -57,23 +67,19 @@ func TestConnectedManagementDoesNotFallBackToDemoBeforeFirstReading(t *testing.T
 					}
 				}
 			}
-			if !tt.HasText(a.text("liveCompact")) || !tt.HasText(a.text("readManagement")) {
-				t.Fatal("connected management did not show its source and explicit read state", tt.Texts())
+			if !tt.HasText(a.text("liveCompact")) || !tt.HasText(a.text("projectPlacesNeedDirectory")) || a.managementLoading {
+				t.Fatal("connected management did not show its source and pending project selection", tt.Texts())
 			}
-			wantCalls := 0
+			wantCalls := 4
 			if failed {
-				wantCalls = 1
+				wantCalls++
 			}
 			if calls != wantCalls {
 				t.Fatalf("management navigation invoked an extra CLI read: %d", calls)
 			}
 
 			a.refresh(false)
-			select {
-			case <-published:
-			case <-time.After(2 * time.Second):
-				t.Fatal("explicit demo read did not publish its result")
-			}
+			receiveUpdate(t, published)()
 			tt.Frame()
 			if a.managementIsCLI() || a.cliIntent || !tt.HasText(a.text("managementDemo")) || len(a.Accounts) == 0 {
 				t.Fatal("explicit demo selection did not restore labelled synthetic management", tt.Texts())
@@ -83,8 +89,10 @@ func TestConnectedManagementDoesNotFallBackToDemoBeforeFirstReading(t *testing.T
 }
 
 func TestPendingConnectedSettingsShowCLIAsOverviewSource(t *testing.T) {
-	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
-		t.Fatal("opening settings should not run CLI")
+	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if req.Args[1] == "account" {
+			t.Error("opening settings read the overview accounts")
+		}
 		return runner.ReadResult{}, errRead
 	})
 	if err != nil {
@@ -96,5 +104,40 @@ func TestPendingConnectedSettingsShowCLIAsOverviewSource(t *testing.T) {
 	openManagementTab(t, tt, a, "managementApp")
 	if !tt.HasText(a.text("overviewSource")) || !tt.HasText(a.text("liveCompact")) || tt.HasText(a.text("demoCompact")) {
 		t.Fatal("management settings contradicted the pending CLI overview source", tt.Texts())
+	}
+}
+
+func TestManagementProjectUsesSelectedToolAfterOpeningApp(t *testing.T) {
+	root := t.TempDir()
+	project := filepath.Join(root, "side-project")
+	a := testApp()
+	a.live, a.selected, a.Project = true, "claude/main", project
+	a.Manage = func() {}
+	updates := make(chan func(), 1)
+	a.Publish = func(fn func()) { updates <- fn }
+	var locationDir string
+	reader, err := NewReader(filepath.Join(root, "kae"), func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if slices.Equal(req.Args, []string{"ls", "claude", "--places-only", "--json"}) {
+			locationDir = req.Dir
+		}
+		return runner.ReadResult{}, errRead
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	t.Cleanup(a.Close)
+	a.requestAppSettings()
+	tt := ui.NewTester(a.ManagementView, 820, 650)
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	a.requestManagement(managementProject)
+	tt.Frame()
+	if a.ManagementAccount != a.selected || a.managementTool() != "claude" {
+		t.Fatal("opening Project after App did not inherit the selected overview account and tool")
+	}
+	receiveUpdate(t, updates)()
+	if locationDir != project {
+		t.Fatalf("Tool places used %q, want selected project %q", locationDir, project)
 	}
 }

@@ -149,6 +149,7 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Switcher = switcher
+	a.managementAppReading = &managementResult{KaeState: "available"}
 	tt := ui.NewTester(a.ManagementView, 560, 850)
 	apply := a.text("pinApplyAction")
 	a.selectPinAccount("claude / side")
@@ -196,7 +197,7 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 		!slices.Equal(request.Args, []string{"pin", "--json", "--expect-plan", digest, "claude", "side"}) {
 		t.Fatalf("unexpected request: %#v", request)
 	}
-	if a.CanQuit() || a.management != nil || a.pinPreview != nil || globalPreview.Err() == nil || a.switchPreviewing {
+	if a.CanQuit() || a.management != nil || a.managementAppReading != nil || a.pinPreview != nil || globalPreview.Err() == nil || a.switchPreviewing {
 		t.Fatal("mutation did not consume its preview and invalidate stale bindings")
 	}
 	tt.UseScreenReader()

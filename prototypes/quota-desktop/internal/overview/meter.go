@@ -213,8 +213,12 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 			ui.Text(c, a.summary(row, now)).FillWidth().SingleLine().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(description).Tooltip(description)
 			return
 		}
-		ui.Text(c, a.text("noReading")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted).
-			Tooltip(a.text("noReadingHint"))
+		label, hint := "noReading", "noReadingHint"
+		if row.Tool == "claude" && row.Name != "" && a.currentSharedClaudeQuota(now) != nil {
+			label, hint = "claudeSharedOnly", "claudeSharedOnlyHint"
+		}
+		ui.Text(c, a.text(label)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted).
+			Description(a.text(hint)).Tooltip(a.text(hint))
 		return
 	}
 	columns := min(2, len(windows))

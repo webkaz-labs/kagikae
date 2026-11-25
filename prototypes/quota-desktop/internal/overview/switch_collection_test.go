@@ -452,6 +452,7 @@ func TestSwitchRejectsLateAccountAndManagementReads(t *testing.T) {
 	if a.switchPlan == nil || !a.switchPlan.Confirmed {
 		t.Fatal("missing preview")
 	}
+	a.managementAppReading = &managementResult{KaeState: "available"}
 	a.applySwitch()
 	waitSignal(t, applyStarted, "Apply not started")
 	lateManagement := receiveUpdate(t, queue)
@@ -460,7 +461,7 @@ func TestSwitchRejectsLateAccountAndManagementReads(t *testing.T) {
 	before := append([]Account(nil), a.Accounts...)
 	lateAccount()
 	lateManagement()
-	if !reflect.DeepEqual(a.Accounts, before) || a.management != nil || a.loading || a.managementLoading {
+	if !reflect.DeepEqual(a.Accounts, before) || a.management != nil || a.managementAppReading != nil || a.loading || a.managementLoading {
 		t.Fatal("old read restored pre-Apply projection")
 	}
 	a.Close()

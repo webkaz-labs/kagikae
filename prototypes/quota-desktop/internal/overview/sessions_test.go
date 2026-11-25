@@ -262,6 +262,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	}
 	a.Project = t.TempDir()
 	scope := a.managementScope()
+	a.management = &managementResult{Scope: scope, PlacesState: "available"}
 	a.setManagementSection(managementProject)
 	a.readSessions()
 	receiveUpdate(t, updates)()

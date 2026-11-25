@@ -312,7 +312,7 @@ func (a *App) applySwitch() {
 	a.CloseOverview()
 	a.DismissClaudeSessionSnapshot()
 	a.CloseManagement()
-	a.management = nil
+	a.discardManagementReadings()
 	collectionState := a.collectionState
 	a.suspendCollection("switchPaused")
 	// Neither a plan nor a terminal CLI result proves current selection/auth.

@@ -85,6 +85,7 @@ type App struct {
 	pinOperation                     *projectPinOperation
 	pinResults                       map[string]*projectPinOperation
 	management                       *managementResult
+	managementAppReading             *managementResult
 	managementSection                managementSection
 	managementBindingsOpen           bool
 	managementFixtureDirectoriesOpen bool
@@ -125,6 +126,10 @@ type App struct {
 	managementLoading                bool
 	managementCancel                 context.CancelFunc
 	managementGeneration             uint64
+	managementRequestedScope         managementScope
+	managementAutomaticRead          bool
+	managementPresented              func() bool
+	managementProjectEditing         bool
 	sessions                         *sessionReport
 	herdrSessions                    *herdrSessionReport
 	sessionSource                    string
@@ -295,7 +300,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	if !live && (a.live || a.managementCLI) {
 		a.CloseOverview()
 		a.CloseManagement()
-		a.management = nil
+		a.discardManagementReadings()
 		a.sessions = nil
 		a.herdrSessions = nil
 		a.sessionFilter = ""
@@ -359,7 +364,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 			if err == nil {
 				restoreProjectFocus := live && a.projectPinPlanActionFocused()
 				a.CloseManagement()
-				a.management = nil
+				a.discardManagementReadings()
 				a.accountPartial = partial
 				a.accountObservedAt = completedAt
 				a.replaceOverview(rows)
@@ -398,12 +403,14 @@ func (a *App) back() {
 
 func (a *App) CloseManagement() {
 	a.switchRestartAccount = ""
+	a.managementProjectEditing = false
 	a.closeManagement(false)
 }
 
 func (a *App) HideManagement() {
 	a.switchRestartAccount = ""
 	a.projectAccountReturn = nil
+	a.managementProjectEditing = false
 	a.closeManagement(!a.sessionLoading && a.freshSessionWaitCount(a.Now()) > 0)
 }
 
@@ -423,12 +430,18 @@ func (a *App) closeManagement(keepWaitObservation bool) {
 	} else {
 		a.invalidateSessions()
 	}
+	a.cancelManagementRead()
+}
+
+func (a *App) cancelManagementRead() {
 	a.managementGeneration++
 	if a.managementCancel != nil {
 		a.managementCancel()
 		a.managementCancel = nil
 	}
 	a.managementLoading = false
+	a.managementAutomaticRead = false
+	a.managementRequestedScope = managementScope{}
 }
 
 func (a *App) managementScope() managementScope {
@@ -480,28 +493,105 @@ func (a *App) setProject(path string) {
 }
 
 func (a *App) readManagement() {
-	if a.closed || a.mutationRunning() || a.collectionBusy || a.Reader == nil || a.Publish == nil {
+	if !a.canReadManagement() || a.managementLoading {
 		return
 	}
 	a.CloseManagement()
+	a.managementProjectEditing = false
 	a.managementCLI = true
+	a.startManagementRead(a.managementScope(), false)
+}
+
+func (a *App) canReadManagement() bool {
+	return !a.closed && !a.mutationRunning() && !a.collectionBusy && a.Reader != nil && a.Publish != nil
+}
+
+func (a *App) appManagementReading() *managementResult {
+	if a.managementAppReading != nil {
+		return a.managementAppReading
+	}
+	return a.management
+}
+
+func (a *App) discardManagementReadings() {
+	a.management = nil
+	a.managementAppReading = nil
+}
+
+func (a *App) readVisibleManagement(c *ui.Context, retry bool) {
+	if !a.managementReadVisible(c) || !a.canReadManagement() || !a.managementIsCLI() || (a.loading && !a.cliIntent) {
+		return
+	}
 	scope := a.managementScope()
+	switch a.managementSection {
+	case managementApp:
+		if !retry && a.appManagementReading() != nil {
+			return
+		}
+		scope = managementScope{}
+	case managementTool:
+		if scope.Project == "" || (scope.Tool != "claude" && scope.Tool != "codex") || a.currentProjectPinOperation() != nil {
+			return
+		}
+	case managementProject:
+		if a.managementProjectEditing || a.currentProjectPinOperation() != nil ||
+			!retry && scope.Project == "" && a.managementAppReading != nil {
+			return
+		}
+	default:
+		return
+	}
+	if a.managementLoading {
+		if !a.managementAutomaticRead || a.managementRequestedScope == scope {
+			return
+		}
+		a.cancelManagementRead()
+	}
+	if !retry && a.management != nil {
+		previous := a.management.Scope
+		if previous == scope || a.managementSection == managementProject &&
+			(scope.Project == "" || previous.Tool == scope.Tool && previous.Project == scope.Project) {
+			return
+		}
+	}
+	a.startManagementRead(scope, true)
+}
+
+func (a *App) startManagementRead(scope managementScope, automatic bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.managementCancel = cancel
 	a.managementLoading = true
+	a.managementAutomaticRead = automatic
+	a.managementRequestedScope = scope
 	generation := a.managementGeneration
 	reader, publish := a.Reader, a.Publish
 	go func() {
 		result := reader.management(ctx, scope)
 		publish(func() {
-			if a.closed || ctx.Err() != nil || generation != a.managementGeneration || scope != a.managementScope() || !a.managementIsCLI() {
+			if a.closed || ctx.Err() != nil || generation != a.managementGeneration {
+				return
+			}
+			a.cancelManagementRead()
+			if !a.managementIsCLI() || automatic && !a.managementWindowPresented() {
+				return
+			}
+			appReading := automatic && a.managementSection == managementApp
+			if !appReading && scope != a.managementScope() {
 				return
 			}
 			result.ObservedAt = a.Now()
-			a.recordPinReadback(&result)
-			a.management = &result
-			a.managementLoading = false
-			cancel()
+			if !automatic {
+				a.recordPinReadback(&result)
+			}
+			if a.managementSection == managementProject && a.pinPreview != nil {
+				a.DismissProjectPinPreview()
+			}
+			if appReading {
+				a.managementAppReading = &result
+			} else {
+				a.management = &result
+				a.managementAppReading = nil
+			}
 		})
 	}()
 }

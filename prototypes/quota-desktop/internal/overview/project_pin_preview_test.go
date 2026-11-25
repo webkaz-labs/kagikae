@@ -99,6 +99,7 @@ func setupPinPreviewApp(t *testing.T, run runner.ReadRun) (*App, chan func()) {
 	a.Accounts = []Account{{Tool: "claude", Name: "main"}, {Tool: "claude", Name: "side"}, {Tool: "codex", Name: "main"}}
 	a.Project = "/fixture/main-app"
 	a.management = &managementResult{
+		Scope:     a.managementScope(),
 		PinsState: "available",
 		Pins:      []binding{{Directory: a.Project, Mode: "isolated", Profile: "main", Accounts: map[string]string{"claude": "main", "codex": "main"}}},
 	}

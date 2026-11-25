@@ -61,6 +61,11 @@ Static inspection of that installed app found a launcher branch gated by
 checks `codex app-server daemon version` and uses the default control socket
 after its compatibility check. This establishes an opt-in path for this
 desktop build. The running app was left connected to its original child.
+Replaying the installed launch branch with a compatible daemon fixture and
+the ordinary launch environment selected stdio without consulting the
+daemon. Setting the flag selected the Unix socket, with stdio as the fallback
+when the daemon check failed. The bundle and macOS launch environment had no
+default flag. This check did not relaunch the desktop app.
 The separate 0.171.0 terminal CLI probes the default daemon socket during
 eligible normal launches, as shown in its startup orchestration.
 

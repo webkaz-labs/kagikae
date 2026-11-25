@@ -72,7 +72,19 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 				if p.selected {
 					heading += " · " + a.text("forecastSelected")
 				}
-				ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
+				trend := a.currentQuotaTrend(row, w, now)
+				hint := a.quotaTrendHint(trend)
+				group := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1))
+				if hint != "" {
+					group.Tooltip(hint)
+				}
+				group.Children(func() {
+					label := ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
+					if hint != "" {
+						label.Description(hint)
+						quotaSparkline(c, trend)
+					}
+				})
 				if row.QuotaState == "" || a.localQuotaOnly() {
 					return
 				}

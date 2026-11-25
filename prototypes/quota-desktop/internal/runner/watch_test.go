@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +66,11 @@ func TestMain(m *testing.M) {
 		}
 		if strings.HasPrefix(mode, "refresh-") {
 			args = []string{"quota", "watch", "--local-only", "--json", "--refresh-stdin"}
+		}
+		withTrend := slices.Contains(args, "--include-local-usage")
+		trend := os.Getenv("KAE_QUOTA_FORECAST_TREND")
+		if withTrend && trend != "1" || !withTrend && trend != "" {
+			os.Exit(3)
 		}
 		if !reflect.DeepEqual(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" {
 			os.Exit(3)

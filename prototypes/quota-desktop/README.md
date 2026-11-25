@@ -383,6 +383,10 @@ estimates. A recent local reading at 100% with a known reset can also appear as
 explains the same-pace condition. Select it to jump to that row.
 From an account's inline details, select its estimate to open the same window in
 the outlook. Close the outlook to return to the estimate in the account details.
+When the CLI provides continuous observations, a small line beside the usage
+shows how it has changed. Account details can show it for a flat period, too.
+The row's tooltip and accessibility description give the span and endpoint
+percentages, including at small widths or with enlarged text.
 The local-only outlook shows fresh local or cached readings at 100%
 when a future reset is known. A recorded reset shows its countdown and local
 date, weekday and time. Empty and failed reads retain their own messages.
@@ -784,6 +788,8 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 使用率が 100% でリセット時刻が分かれば「記録 100%」と表示します。両方がある場合は「次の上限目安」に
 最短の目安と枠が表示されます。ポインタを重ねると、今のペースが続く場合の目安だと確認できます。選ぶと該当する行に移動します。
 一覧から開いたアカウント詳細で上限の目安を選ぶと、見通しの同じ枠に移動します。見通しを閉じるとアカウント詳細に戻ります。
+連続した計測結果があれば、使用率の横に小さな折れ線で推移を表示します。アカウント詳細では、使用率が横ばいの枠でも確認できます。
+画面が狭い場合や文字を拡大している場合も、ツールチップと読み上げ用の説明で観測期間と最初・最後の使用率を確認できます。
 端末内モードでは、新しい端末内の記録やキャッシュで
 100% に達し、今後のリセット時刻が分かる枠を表示します。リセットまでの時間と月日・曜日・時刻を確認できます。
 枠を選ぶとアカウント詳細が開き、選んだ枠を先頭に「見通しで選択」と表示して輪郭を強調します。

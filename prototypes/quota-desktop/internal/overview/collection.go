@@ -16,12 +16,13 @@ import (
 )
 
 type Forecast struct {
-	ID             string    `json:"id"`
-	Minutes        int       `json:"minutes,omitempty"`
-	State          string    `json:"state"`
-	Basis          string    `json:"basis"`
-	SecondsToLimit *int64    `json:"seconds_to_limit,omitempty"`
-	ResetsAt       time.Time `json:"resets_at,omitempty"`
+	ID             string        `json:"id"`
+	Minutes        int           `json:"minutes,omitempty"`
+	State          string        `json:"state"`
+	Basis          string        `json:"basis"`
+	SecondsToLimit *int64        `json:"seconds_to_limit,omitempty"`
+	ResetsAt       time.Time     `json:"resets_at,omitempty"`
+	Trend          forecastTrend `json:"trend,omitempty"`
 }
 type Observation struct {
 	Delivery   string          `json:"delivery"`

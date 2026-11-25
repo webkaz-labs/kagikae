@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -341,7 +342,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 	const result = "5h · 87%"
 	if !view.HasText(a.text("officialClaudeQuotaResult")) || !view.HasText(result) ||
 		!view.HasText(a.text("sharedClaudeQuota")) || accountDisclosure(t, view, "claude / main").Name != account.Name ||
-		a.Accounts[0].Usage != nil || a.sharedClaudeUsage != local || !slices.Equal(a.limitEvents(testNow), forecast) ||
+		a.Accounts[0].Usage != nil || a.sharedClaudeUsage != local || !reflect.DeepEqual(a.limitEvents(testNow), forecast) ||
 		!view.Focused(action) {
 		t.Fatalf("official reading changed local usage, account, reset, or focus: %q", view.Texts())
 	}

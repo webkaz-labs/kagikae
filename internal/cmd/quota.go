@@ -158,6 +158,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	}
 	// Future records are excluded from stats, but can disqualify a history seed.
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
+	collector.reportForecastTrend = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaForecastTrendEnv) == "1"
 	if mode.codexLiveFile {
 		collector.readLiveQuota = app.readQuotaLiveCodexFile
 	}

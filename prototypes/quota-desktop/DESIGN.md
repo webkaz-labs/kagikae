@@ -503,7 +503,17 @@ show a common reason when the current windows all report flat usage, unstable
 pace, a reset before the limit or an unknown reset time.
 The period cards use one column at larger text sizes.
 Account details show the CLI's unavailable reason beside its period. The
-detail identifies a missing 5h or 7d window when a fresh Codex reading includes
+normal watch requests an optional series of observed usage from the CLI. The
+outlook places a small sparkline beside the percentage for estimates, and
+account details show it beside a matching period even when usage is flat and
+there is no numeric estimate. The plot uses the actual response times and a
+shared 0–100% scale. It ends at the latest verified observation. The existing
+row or period heading provides the span and endpoint percentages in its
+tooltip and accessibility description. At narrow widths and enlarged text
+sizes the description remains available and the plot is hidden. Reached
+periods keep their reset presentation.
+
+The detail identifies a missing 5h or 7d window when a fresh Codex reading includes
 the other standard window and still has a current period to display. Check the
 window IDs supplied by the CLI before filtering expired periods in the view.
 The notice describes the displayed reading, including a retained projection.

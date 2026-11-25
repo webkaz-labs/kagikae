@@ -2168,6 +2168,17 @@ reject the snapshot.
 
 ### Conditional forecasts
 
+`KAE_QUOTA_FORECAST_TREND=1` opts a `quota watch --include-local-usage --json`
+consumer into an optional `trend` array on each forecast. It contains the newest
+two to twelve observations from the current continuous window in chronological
+order. Each point contains `observed_at` (client response time, UTC RFC3339Nano)
+and `used_percent`. The final point matches the displayed response and window.
+The series uses a known reset time, excludes earlier points before a decrease,
+and is absent from cache replay, local-only readings, and stale or invalid
+responses. A verified retained response can keep its original points on a
+read-only refresh. The optional projection does not change quota history or the
+forecast calculation.
+
 `internal/usagelimit` supplies the shared estimator. Its input is the current
 watch run's successful responses plus an eligible recent chain from quota
 history. Historical points are used only after a new successful provider

@@ -14,14 +14,20 @@ type Sample struct {
 	Window Window    `json:"window"`
 }
 
+type ForecastPoint struct {
+	ObservedAt  time.Time `json:"observed_at"`
+	UsedPercent float64   `json:"used_percent"`
+}
+
 // Forecast is a conditional endpoint pace, not a provider freshness guarantee.
 type Forecast struct {
-	ID             string    `json:"id"`
-	Minutes        int       `json:"minutes,omitempty"`
-	State          string    `json:"state"`
-	Basis          string    `json:"basis"`
-	SecondsToLimit *int64    `json:"seconds_to_limit,omitempty"`
-	ResetsAt       time.Time `json:"resets_at,omitempty"`
+	ID             string          `json:"id"`
+	Minutes        int             `json:"minutes,omitempty"`
+	State          string          `json:"state"`
+	Basis          string          `json:"basis"`
+	SecondsToLimit *int64          `json:"seconds_to_limit,omitempty"`
+	ResetsAt       time.Time       `json:"resets_at,omitempty"`
+	Trend          []ForecastPoint `json:"trend,omitempty"`
 	responseAt     time.Time
 	limitAt        time.Time
 }

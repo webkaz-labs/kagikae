@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -587,7 +588,7 @@ func TestQuotaWatchRequestClockRollbackBreaksOtherAccounts(t *testing.T) {
 }
 
 func TestQuotaWatchClockRollbackBeforeHistoryWrite(t *testing.T) {
-	app := testApp(t, nil)
+	app := testApp(t, map[string]string{constants.QuotaForecastTrendEnv: "1"})
 	start := app.Now().UTC()
 	clock := start
 	app.Now = func() time.Time { return clock }
@@ -624,15 +625,20 @@ func TestQuotaWatchClockRollbackBeforeHistoryWrite(t *testing.T) {
 	ticks := make(chan time.Time)
 	close(ticks)
 	code, raw := captureStdout(t, func() int {
-		return runQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks)
+		return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, ticks, quotaFlags{includeLocalUsage: true}, nil)
 	})
-	var report quotaSnapshot
-	if err := json.Unmarshal([]byte(raw), &report); code != constants.ExitOK || err != nil || len(report.Accounts) != 1 {
+	var baseline, report quotaSnapshot
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	if err := decoder.Decode(&baseline); err != nil || baseline.Phase != constants.QuotaPhaseBaseline {
+		t.Fatalf("watch baseline: %v %+v", err, baseline)
+	}
+	if err := decoder.Decode(&report); code != constants.ExitOK || err != nil || len(report.Accounts) != 1 {
 		t.Fatalf("watch did not emit a complete report: code=%d err=%v report=%+v", code, err, report)
 	}
 	row := report.Accounts[0]
 	if !report.ObservedAt.Equal(rollback) || row.State != constants.QuotaSampled || len(row.Forecasts) != 1 ||
-		row.Forecasts[0].State != constants.ForecastClockReversed || row.Forecasts[0].Basis != constants.UsageTimeBasisUnknown || row.Forecasts[0].SecondsToLimit != nil {
+		row.Forecasts[0].State != constants.ForecastClockReversed || row.Forecasts[0].Basis != constants.UsageTimeBasisUnknown ||
+		row.Forecasts[0].SecondsToLimit != nil || row.Forecasts[0].Trend != nil {
 		t.Fatalf("published response kept forecast evidence across rollback: observed=%v row=%+v", report.ObservedAt, row)
 	}
 	persisted, err := loadQuotaHistory(path)
@@ -937,6 +943,7 @@ func TestQuotaCollectorClaudeResetRange(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
 			collector := newQuotaCollector(app)
+			collector.reportForecastTrend = true
 			var report quotaSnapshot
 			for i, offset := range tc.offsets {
 				clock = start.Add(time.Duration(i) * 10 * time.Minute)
@@ -953,11 +960,19 @@ func TestQuotaCollectorClaudeResetRange(t *testing.T) {
 				}
 				if tc.restart && i == 0 {
 					collector = newQuotaCollectorWithHistory(app, samples)
+					collector.reportForecastTrend = true
 				}
 			}
 			got := report.Accounts[0].Forecasts[0]
 			if got.ID != tc.window || got.State != tc.state || (got.SecondsToLimit != nil) != (tc.state == constants.ForecastNumeric) {
 				t.Fatalf("forecast=%+v want state %s", got, tc.state)
+			}
+			wantPoints := 3
+			if tc.state == constants.ForecastResetContinuityUnknown {
+				wantPoints = 0
+			}
+			if len(got.Trend) != wantPoints {
+				t.Fatalf("trend=%+v, want %d points", got.Trend, wantPoints)
 			}
 			if tc.state == constants.ForecastResetContinuityUnknown {
 				series := collector.series[toolAccount{tool: constants.ToolClaude, account: "main"}]
@@ -974,8 +989,101 @@ func TestQuotaCollectorClaudeResetRange(t *testing.T) {
 				report, samples, err := collector.tick(t.Context())
 				row := report.Accounts[0]
 				if err != nil || len(samples) != 0 || hits != 3 || row.State != constants.QuotaCacheReplay ||
-					row.Forecasts[0].SecondsToLimit == nil || *row.Forecasts[0].SecondsToLimit != *got.SecondsToLimit-60 {
+					row.Forecasts[0].SecondsToLimit == nil || *row.Forecasts[0].SecondsToLimit != *got.SecondsToLimit-60 || row.Forecasts[0].Trend != nil {
 					t.Fatalf("matching cache did not age the estimate without sampling: hits=%d row=%+v err=%v", hits, row, err)
+				}
+			}
+		})
+	}
+}
+
+func TestQuotaWatchForecastTrendOptIn(t *testing.T) {
+	for _, tc := range []struct {
+		name, env                            string
+		include, drop, missingReset, agedOut bool
+		want                                 int
+	}{
+		{name: "latest twelve", env: "1", include: true, want: 12},
+		{name: "restored decrease restarts the trend", env: "1", include: true, drop: true, want: 2},
+		{name: "missing reset", env: "1", include: true, missingReset: true},
+		{name: "snapshot assembled after the response age limit", env: "1", include: true, agedOut: true},
+		{name: "native stream without opt-in", include: true},
+		{name: "ordinary JSON watch ignores opt-in", env: "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, map[string]string{constants.QuotaForecastTrendEnv: tc.env})
+			const tool, name = constants.ToolClaude, "main"
+			const priorPoints = 16
+			now := app.Now().Add(123 * time.Nanosecond)
+			app.Now = func() time.Time { return now }
+			quotaTestAccount(t, app, tool, name, "")
+			reset := now.Add(5 * time.Hour)
+			if tc.missingReset {
+				reset = time.Time{}
+			}
+			history := quotaHistory{SchemaVersion: constants.SchemaVersion}
+			for i := range priorPoints {
+				used := float64(10 + i)
+				if tc.drop && i+1 == priorPoints {
+					used = 4
+				}
+				history.Samples = append(history.Samples, quotaHistorySample{
+					Tool: tool, Account: name, AccountGeneration: accountGeneration(now),
+					Sample: usagelimit.Sample{At: now.Add(-time.Duration(priorPoints-i) * time.Minute), Window: usagelimit.Window{
+						ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: used, ResetsAt: reset,
+					}},
+				})
+			}
+			if err := writeQuotaHistory(app.quotaHistoryFile(), &history, now); err != nil {
+				t.Fatal(err)
+			}
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				if tc.agedOut {
+					reads := 0
+					app.Now = func() time.Time {
+						reads++
+						if reads > 1 {
+							return now.Add(15 * time.Minute)
+						}
+						return now
+					}
+				}
+				body := quotaResponse(tool, 26, reset, false)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			ticks := make(chan time.Time)
+			close(ticks)
+			code, raw := captureStdout(t, func() int {
+				return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, ticks, quotaFlags{includeLocalUsage: tc.include}, nil)
+			})
+			if code != constants.ExitOK {
+				t.Fatalf("watch exit=%d: %s", code, raw)
+			}
+			var report quotaSnapshot
+			complete := strings.TrimSpace(raw)
+			if tc.include {
+				baseline, line, found := strings.Cut(complete, "\n")
+				if !found || strings.Contains(baseline, `"trend":`) {
+					t.Fatalf("expected a baseline without trend followed by the complete snapshot: %s", raw)
+				}
+				complete = line
+			}
+			if err := json.Unmarshal([]byte(complete), &report); err != nil || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 1 {
+				t.Fatalf("invalid complete snapshot: %s (%v)", complete, err)
+			}
+			trend := report.Accounts[0].Forecasts[0].Trend
+			if len(trend) != tc.want || strings.Contains(complete, `"trend":`) != (tc.want > 0) {
+				t.Fatalf("expected %d trend points: %s", tc.want, complete)
+			}
+			for i, point := range trend {
+				index := priorPoints + 1 - tc.want + i
+				wantAt, wantUsed := now, float64(26)
+				if index < priorPoints {
+					sample := history.Samples[index]
+					wantAt, wantUsed = sample.At, sample.Window.UsedPercent
+				}
+				if !point.ObservedAt.Equal(wantAt) || point.UsedPercent != wantUsed || !strings.Contains(complete, wantAt.Format(time.RFC3339Nano)) {
+					t.Fatalf("point %d changed the original evidence: %+v, want %v %g", i, point, wantAt, wantUsed)
 				}
 			}
 		})
@@ -1728,7 +1836,7 @@ func TestQuotaCollectorRefreshRetainsOnlyLiveScheduledEvidence(t *testing.T) {
 	} {
 		t.Run(change, func(t *testing.T) {
 			chdirTemp(t)
-			app := testApp(t, nil)
+			app := testApp(t, map[string]string{constants.QuotaForecastTrendEnv: "1"})
 			const tool, name = constants.ToolClaude, "main"
 			start := app.Now().Add(123 * time.Nanosecond)
 			accountDir := app.Paths.AccountDir(tool, name)
@@ -1825,6 +1933,9 @@ func TestQuotaCollectorRefreshRetainsOnlyLiveScheduledEvidence(t *testing.T) {
 				t.Fatalf("initial baseline: %+v %+v", baseline, row)
 			}
 			sampledReport, sampled := snapshot()
+			if len(sampled.Forecasts) != 2 || sampled.Forecasts[0].Trend != nil || sampled.Forecasts[1].Trend != nil {
+				t.Fatalf("first response should not supply a trend: %+v", sampled.Forecasts)
+			}
 			for i := 1; i <= 2; i++ {
 				at := start.Add(time.Duration(i)*usageReadingTTL + time.Second)
 				clockChanges <- at
@@ -1837,6 +1948,12 @@ func TestQuotaCollectorRefreshRetainsOnlyLiveScheduledEvidence(t *testing.T) {
 			}
 			if sampled.Usage.Observation == nil || sampled.Usage.Observation.At == sampledReport.ObservedAt.Format(time.RFC3339Nano) {
 				t.Fatalf("fixture needs distinct remote and snapshot timestamps: %+v", sampled)
+			}
+			for i, f := range sampled.Forecasts {
+				if len(f.Trend) != 3 || f.Trend[2].ObservedAt.Format(time.RFC3339Nano) != sampled.Usage.Observation.At ||
+					f.Trend[2].UsedPercent != sampled.Usage.Windows[i].UsedPercent {
+					t.Fatalf("forecast did not include the latest response at its original timestamp: %+v", f)
+				}
 			}
 			cachePath, historyPath := app.Paths.UsageCacheFile(), app.quotaHistoryFile()
 			cacheBefore, historyBefore := readFile(t, cachePath), readFile(t, historyPath)
@@ -1984,7 +2101,7 @@ func TestQuotaCollectorRefreshRetainsOnlyLiveScheduledEvidence(t *testing.T) {
 				ticks <- nextTick
 				_, restarted := snapshot()
 				if restarted.State != constants.QuotaSampled || len(restarted.Forecasts) != 1 ||
-					restarted.Forecasts[0].State != constants.ForecastInsufficientHistory {
+					restarted.Forecasts[0].State != constants.ForecastInsufficientHistory || restarted.Forecasts[0].Trend != nil {
 					t.Fatalf("scheduled sampling bridged a scope change already observed on LF: %+v, forecasts=%+v", restarted, restarted.Forecasts)
 				}
 			}
@@ -2022,7 +2139,7 @@ func TestRetainedQuotaProjectionCrossingResetKeepsIndependentForecast(t *testing
 		var row quotaAccount
 		if !prior.project(&row, view, usageEntry{}, reset) || row.Usage == nil ||
 			len(row.Usage.Windows) != 1 || row.Usage.Windows[0] != weekly ||
-			len(row.Forecasts) != 1 || row.Forecasts[0] != weeklyForecast {
+			len(row.Forecasts) != 1 || !reflect.DeepEqual(row.Forecasts[0], weeklyForecast) {
 			t.Fatalf("refresh crossing a short reset lost the independent weekly forecast: %+v", row)
 		}
 	})

@@ -21,6 +21,7 @@ type limitEvent struct {
 	eta      time.Duration
 	key      string
 	recorded bool
+	trend    forecastTrend
 }
 
 const (
@@ -62,7 +63,11 @@ func (a *App) limitEvents(now time.Time) []limitEvent {
 			reached := currentUsage && w.Used == 100 && (response || !w.ResetsAt.IsZero())
 			if reached || eta > 0 {
 				account := row.key()
-				events = append(events, limitEvent{account: account, window: w, eta: eta, key: forecastEventKey(account, row.Usage, w), recorded: recorded})
+				event := limitEvent{account: account, window: w, eta: eta, key: forecastEventKey(account, row.Usage, w), recorded: recorded}
+				if eta > 0 {
+					event.trend = a.currentQuotaTrend(row, w, now)
+				}
+				events = append(events, event)
 			}
 		}
 	}
@@ -218,6 +223,12 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			} else {
 				hint = usage + " " + a.text("used") + " · " + hint
 			}
+			trendHint := a.quotaTrendHint(e.trend)
+			tooltip := hint
+			if trendHint != "" {
+				hint += " · " + trendHint
+				tooltip += "\n" + trendHint
+			}
 			key := e.key
 			open := func() {
 				a.forecastDetail = forecastDetailRoute{account: e.account, event: key, windowLabel: windowLabel}
@@ -229,13 +240,21 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 				button.Background(t.SurfaceHover)
 			}
 			button.Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+				content := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
+				if trendHint != "" {
+					content.Tooltip(tooltip)
+				}
+				content.Children(func() {
 					providerMark(c, tool, 16)
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 						ui.Text(c, name).FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted)
-						ui.Text(c, value).FillWidth().FontSize(t.Rem(.85)).Bold().TextColor(color).Tooltip(hint)
+						label := ui.Text(c, value).FillWidth().FontSize(t.Rem(.85)).Bold().TextColor(color)
+						if trendHint == "" {
+							label.Tooltip(tooltip)
+						}
 					})
 					if e.eta > 0 {
+						quotaSparkline(c, e.trend)
 						ui.Text(c, usage).Shrink(0).FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
 					}
 					ui.Icon(c, actionIcons["back"]).Size(14, 14).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)

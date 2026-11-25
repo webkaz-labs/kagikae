@@ -269,12 +269,12 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 			if untilReset := w.ResetsAt.Sub(now); untilReset > 0 {
 				delay = min(delay, untilReset)
 			}
-			if expectedAt := a.forecastExpectedAt(row, w, now); !expectedAt.IsZero() {
-				freshFor := forecastFreshness - now.Sub(row.Usage.Observation.At)
-				delay = min(delay, freshFor)
-				if expectedAt.After(now) {
-					delay = min(delay, expectedAt.Sub(now))
-				}
+			expectedAt := a.forecastExpectedAt(row, w, now)
+			if !expectedAt.IsZero() || len(a.currentQuotaTrend(row, w, now)) > 0 {
+				delay = min(delay, forecastFreshness-now.Sub(row.Usage.Observation.At))
+			}
+			if expectedAt.After(now) {
+				delay = min(delay, expectedAt.Sub(now))
 			}
 		}
 	}

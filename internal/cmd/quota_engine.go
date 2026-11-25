@@ -86,6 +86,7 @@ type quotaCollector struct {
 	readLiveQuota       func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
 	sharedCodexAccount  string
 	sharedFullInventory bool
+	reportForecastTrend bool
 	revokeHistorySeed   func(toolAccount, string) error
 	app                 *App
 	history             []quotaHistorySample
@@ -463,6 +464,18 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	if clockReversed || report.ObservedAt.Before(latestForecastAt) {
 		samples = c.discardQuotaClockEvidence(&report, samples)
 	}
+	if c.reportForecastTrend {
+		// Retained rows share these forecasts, so they cannot revive expired evidence.
+		for i := range report.Accounts {
+			for j := range report.Accounts[i].Forecasts {
+				f := &report.Accounts[i].Forecasts[j]
+				if len(f.Trend) > 0 && (!f.ResetsAt.After(report.ObservedAt) ||
+					report.ObservedAt.Sub(f.Trend[len(f.Trend)-1].ObservedAt) >= usagelimit.ForecastMaxAge) {
+					f.Trend = nil
+				}
+			}
+		}
+	}
 	for key, prior := range c.retained {
 		prior.snapshotAt = report.ObservedAt
 		c.retained[key] = prior
@@ -482,6 +495,7 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 		for j := range row.Forecasts {
 			f := &row.Forecasts[j]
 			f.State, f.Basis, f.SecondsToLimit = constants.ForecastClockReversed, constants.UsageTimeBasisUnknown, nil
+			f.Trend = nil
 		}
 	}
 	// A rollback detected here can disappear before the history write.
@@ -971,6 +985,8 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		f := usagelimit.EstimateWithResetRange(buffer, view.ResponseAt, series.resetTolerance(key, wk, buffer))
 		if state != "" {
 			f.State, f.SecondsToLimit = state, nil
+		} else if c.reportForecastTrend && !w.ResetsAt.IsZero() {
+			f.Trend = quotaForecastTrend(buffer)
 		}
 		forecasts = append(forecasts, f)
 		if state != constants.ForecastClockReversed {
@@ -989,6 +1005,25 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 	return forecasts, history
 }
 
+func quotaForecastTrend(buffer []usagelimit.Sample) []usagelimit.ForecastPoint {
+	start := max(0, len(buffer)-quotaForecastTrendMaxPoints)
+	// Restored history can contain a decrease from before the watch restarted.
+	for i := len(buffer) - 1; i > start; i-- {
+		if buffer[i].Window.UsedPercent < buffer[i-1].Window.UsedPercent {
+			start = i
+			break
+		}
+	}
+	if len(buffer)-start < 2 {
+		return nil
+	}
+	trend := make([]usagelimit.ForecastPoint, len(buffer)-start)
+	for i, point := range buffer[start:] {
+		trend[i] = usagelimit.ForecastPoint{ObservedAt: point.At.UTC(), UsedPercent: point.Window.UsedPercent}
+	}
+	return trend
+}
+
 func (s *quotaSeries) resetTolerance(key toolAccount, window quotaWindowKey, points []usagelimit.Sample) time.Duration {
 	// Restored points do not carry in-memory request-scope evidence.
 	if key.tool != constants.ToolClaude || len(points) == 0 ||
@@ -1003,7 +1038,10 @@ func (s *quotaSeries) resetTolerance(key toolAccount, window quotaWindowKey, poi
 	return 0
 }
 
-const quotaForecastMaxGap = 20 * time.Minute
+const (
+	quotaForecastMaxGap         = 20 * time.Minute
+	quotaForecastTrendMaxPoints = 12
+)
 
 func accountGeneration(capturedAt time.Time) string {
 	if capturedAt.IsZero() {

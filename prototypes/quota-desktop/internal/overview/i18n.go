@@ -3,6 +3,7 @@ package overview
 var messages = map[string][2]string{
 	"forecastSelected":        {"From outlook", "見通しで選択"},
 	"forecastSelectionLost":   {"Selected period has no current reading", "選んだ期間の現在の記録なし"},
+	"forecastObservedTrend":   {"Observed over %s · %s to %s", "直近 %s の実測 · %s → %s"},
 	"forecastOverview":        {"Quota outlook", "上限の見通し"},
 	"forecastNext":            {"Next estimate", "次の上限目安"},
 	"forecastAtCurrentPace":   {"If the current pace continues", "今のペースが続く場合"},

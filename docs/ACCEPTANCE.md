@@ -92,6 +92,12 @@ action. Back cleared the view and restored focus to the input. Both windows
 stayed inactive and unfocused and closed normally. The selected real
 Desktop-thread trial remains open.
 
+In a disposable Apple SQLite 3.54.0 fixture, the production Seatbelt profile
+denied the ordinary reader and an exclusive-locking variant when database
+sidecars were absent. An immutable connection returned the prior rollout
+path after another process committed a new one. The ordinary active read saw
+the new path. This leaves the pilot's sidecar checks in place.
+
 ### Herdr current-pane metadata
 
 With the kagikae checkout based on `8632295`, installed Herdr 0.9.5 reported
@@ -833,6 +839,15 @@ weekly points had reset times spanning about 600 ms on both sides of a
 whole-second boundary. An offline comparison using a maximum one-second range
 across the whole sequence retained all four points. Usage was flat throughout
 that comparison. The Codex weekly window stayed at its limit.
+
+On 2026-11-25, the first watch cycle reused cache and the next two cycles
+received new responses. A Claude registration's five-hour deadline shifted
+by 199 ms and then 79 ms over its latest three saved points. Its weekly
+deadline moved by the same intervals. Five-hour usage was unchanged and had a
+known deadline. Exact deadline comparison reported uncertain continuity.
+The replay of these deadline offsets covers continuing a flat series and
+estimating a rising fixture series, while still rejecting drift outside the
+tolerance. The live usage did not produce a numerical ETA.
 
 On 2026-11-25, the ordinary watch reported an unavailable Claude registration.
 A read-only check found an expired saved access token and a refresh deadline

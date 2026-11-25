@@ -2185,8 +2185,8 @@ window it omits or reports with a different reset or lower usage.
 Unaffected windows keep their series. The newer cache entry contributes no point.
 A missing reset, discontinuous deadline, percentage decrease or backward clock
 prevents a numeric forecast. Discontinuities discard the previous live series.
-Within one Claude weekly series, deadlines from this watch's own successful
-responses can span at most one second in total. Estimate against the earliest
+Within a Claude five-hour or weekly series, deadlines from this watch's own
+successful responses can span at most one second in total. Estimate against the earliest
 deadline in the retained points and publish the last response's original
 deadline in `resets_at`. Series containing restored points still require exact
 deadlines. Other windows require exact deadlines as well. This leaves moving

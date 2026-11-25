@@ -119,7 +119,7 @@ func TestDesktopLinkUsesOnlyIndexedRolloutAndMatchingHeader(t *testing.T) {
 	if !ok {
 		t.Fatal("fixture link rejected")
 	}
-	for _, scenario := range []string{"selected", "wrong header", "missing lookup"} {
+	for _, scenario := range []string{"selected", "wrong header", "missing lookup", "index advanced", "retargeted on retry", "header rewritten on retry", "index advanced twice", "cancelled on retry"} {
 		t.Run(scenario, func(t *testing.T) {
 			_, helper, _, _ := selectedIndexFixture(t)
 			home, err := filepath.EvalSymlinks(t.TempDir())
@@ -152,17 +152,66 @@ func TestDesktopLinkUsesOnlyIndexedRolloutAndMatchingHeader(t *testing.T) {
 			source := NewDesktopLinkSource(thread, home)
 			defer source.Close()
 			source.index.resolve = func() (string, error) { return helper, nil }
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			retry := scenario != "selected" && scenario != "wrong header" && scenario != "missing lookup"
+			protocol := &testIndexProtocol{next: func(n int) indexSample {
+				sample := indexSample{version: 2, path: selected}
+				if retry && n >= 2 {
+					sample.version++
+				}
+				if n == 4 && scenario == "index advanced twice" {
+					sample.version++
+				}
+				if n == 3 {
+					switch scenario {
+					case "retargeted on retry":
+						sample.path = decoy
+					case "cancelled on retry":
+						cancel()
+					case "header rewritten on retry":
+						body, err := os.ReadFile(selected)
+						if err != nil {
+							t.Fatal(err)
+						}
+						changed := strings.Replace(string(body), `"payload":{"id":`, `"payload":{"cwd":"/code/other","id":`, 1)
+						if err := os.WriteFile(selected, []byte(changed), 0o600); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				return sample
+			}}
+			launches := 0
 			source.index.start = func(_ context.Context, supplied Config, readHome, _ string) (indexProtocol, error) {
+				launches++
 				if supplied != (Config{SessionID: id, Store: store}) || readHome != home {
 					t.Fatal("link selected the wrong index identity or store")
 				}
 				if scenario == "missing lookup" {
 					return nil, errors.New("missing synthetic index row")
 				}
-				return &testIndexProtocol{next: func(int) indexSample { return indexSample{version: 2, path: selected} }}, nil
+				return protocol, nil
 			}
-			result := source.Read(context.Background())
-			if scenario == "selected" {
+			result := source.Read(ctx)
+			wantSamples := 2
+			switch scenario {
+			case "missing lookup":
+				wantSamples = 0
+			case "wrong header":
+				wantSamples = 1
+			case "retargeted on retry", "header rewritten on retry", "cancelled on retry":
+				wantSamples = 3
+			case "index advanced", "index advanced twice":
+				wantSamples = 4
+			}
+			if launches != 1 || protocol.count != wantSamples || (wantSamples != 0 && !protocol.closed) {
+				t.Fatalf("lookup opened %d helper(s), took %d samples, want %d samples on one helper: %s", launches, protocol.count, wantSamples, result.Reason)
+			}
+			if scenario == "cancelled on retry" && (result.Reason != "cancelled" || source.binding != nil || source.file != nil) {
+				t.Fatal("cancelled initial read retained a tentative binding", result.Reason)
+			}
+			if scenario == "selected" || scenario == "index advanced" {
 				if result.Batch.Availability != activity.Partial || len(result.Batch.Events) != 2 || result.Batch.Events[0].Label != "read" {
 					t.Fatalf("matching index did not select only its recorded operations: %s", result.Reason)
 				}
@@ -248,6 +297,9 @@ func TestBundledIndexSamplesAndBinding(t *testing.T) {
 					t.Fatal("wrong projection for supplied path", result.Reason)
 				}
 				return
+			}
+			if mode == "version-changed" && protocol.clean {
+				t.Fatal("strict indexed read accepted a changed generation")
 			}
 			if result.Reason != "source_changed" || result.Batch.Availability != activity.Unavailable || len(result.Batch.Events) != 0 ||
 				source.file != nil || source.binding != nil || source.index != nil {

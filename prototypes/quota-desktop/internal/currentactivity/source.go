@@ -44,15 +44,16 @@ type sourceFile interface {
 // Source has one serial owner. The owner drains Read before calling Close.
 // Bounds limit work and bytes, but cannot bound a blocked local filesystem call.
 type Source struct {
-	config       Config
-	index        *bundledIndex
-	file         sourceFile
-	binding      *binding
-	stopped      string
-	topicEnabled bool
-	lunaEnabled  bool
-	topicProject string
-	closed       bool
+	config            Config
+	index             *bundledIndex
+	file              sourceFile
+	binding           *binding
+	stopped           string
+	topicEnabled      bool
+	lunaEnabled       bool
+	topicProject      string
+	closed            bool
+	retryInitialIndex bool
 }
 
 func New(config Config) *Source { return &Source{config: config} }

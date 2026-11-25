@@ -28,11 +28,12 @@ type indexProtocol interface {
 }
 
 type indexAcquisition struct {
-	reader indexProtocol
-	index  *bundledIndex
-	config Config
-	helper bundlehelper.Verified
-	first  indexSample
+	reader       indexProtocol
+	index        *bundledIndex
+	config       Config
+	helper       bundlehelper.Verified
+	first        indexSample
+	retryAdvance bool
 }
 
 func newBundledIndex(home string) *bundledIndex {
@@ -135,6 +136,8 @@ func (s *Source) indexReason(ctx context.Context) string {
 	return "source_unavailable"
 }
 
+const indexAdvanced = "index_advanced"
+
 func (s *Source) readIndexed(ctx context.Context, now time.Time, descriptors *topicRecords) ([]activity.Event, string, string) {
 	hadBinding := s.binding != nil
 	acquisition, err := s.index.open(ctx, s.config)
@@ -144,7 +147,12 @@ func (s *Source) readIndexed(ctx context.Context, now time.Time, descriptors *to
 		}
 		return nil, "", s.indexReason(ctx)
 	}
+	acquisition.retryAdvance = s.retryInitialIndex && !hadBinding && descriptors == nil
 	events, location, reason := s.readRollout(ctx, now, acquisition, descriptors)
+	if reason == indexAdvanced && ctx.Err() == nil {
+		acquisition.retryAdvance = false
+		events, location, reason = s.readRollout(ctx, now, acquisition, nil)
+	}
 	closeErr := acquisition.reader.finish(reason == "" && ctx.Err() == nil)
 	if reason == "" && ctx.Err() == nil {
 		if closeErr != nil || acquisition.verify() != nil {
@@ -157,8 +165,8 @@ func (s *Source) readIndexed(ctx context.Context, now time.Time, descriptors *to
 		if !hadBinding {
 			if s.file != nil {
 				_ = s.file.Close()
-				s.file, s.binding = nil, nil
 			}
+			s.file, s.binding = nil, nil
 			s.index.bound = false
 		}
 		return nil, "", "cancelled"
@@ -190,6 +198,9 @@ func (s *Source) confirmIndexedRollout(ctx context.Context, acquisition *indexAc
 		return s.indexReason(ctx)
 	}
 	if second != acquisition.first {
+		if acquisition.retryAdvance && second.path == acquisition.first.path && second.version > acquisition.first.version {
+			return indexAdvanced
+		}
 		return "source_changed"
 	}
 	return ""

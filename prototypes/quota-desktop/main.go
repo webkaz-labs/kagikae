@@ -45,7 +45,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	summaryHelper := flags.String("summary-helper", "", tr("absolute Apple topic helper path; activity demo only", "Apple 作業名ヘルパーの絶対パス（タイムライン試作のみ）"))
 	lunaCodex := flags.String("luna-codex", "", tr("absolute Codex path with an existing file-backed ChatGPT login; fictional activity demo only", "ファイル型の ChatGPT ログインがある Codex の絶対パス（架空のタイムライン試作のみ）"))
 	activityCurrent := flags.Bool("activity-current", false, tr("open current Codex saved tool records in a separate window", "現在のCodexの保存されたツールの記録を別ウィンドウで表示"))
-	desktopLinkPilot := flags.Bool("codex-desktop-link-pilot", false, tr("try opening saved records from a pasted local Codex chat link in Management", "管理画面でローカルの Codex チャットのリンクを貼り付けて保存記録を表示"))
+	desktopLinkPilot := flags.Bool("codex-desktop-link-pilot", false, tr("compatibility option; require indexed interactive Codex Sessions", "互換オプション。同梱の索引ヘルパーと対話型の Codex セッション画面を要求"))
 	activityProject := flags.String("activity-current-project", "", tr("absolute project root for current Codex AI task labels", "現在の Codex の AI 作業名に使うプロジェクトの絶対パス"))
 	activityLunaCodex := flags.String("activity-current-luna-codex", "", tr("pinned guarded Codex executable for optional Luna summaries in the current-records window", "現在の記録で Luna を選択できるようにする、検証済みの Codex 実行ファイル"))
 	activityLunaCatalog := flags.String("activity-current-luna-catalog", "", tr("pinned Luna model catalog for the guarded Codex executable", "検証済みの Codex で使う Luna モデルカタログ"))
@@ -102,7 +102,8 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		fmt.Fprintln(os.Stderr, tr("guarded Luna requires macOS, activity-current, and absolute executable and catalog paths", "Luna の試用には macOS、activity-current、実行ファイルとカタログの絶対パスが必要です"))
 		return 2
 	}
-	if *desktopLinkPilot && (runtime.GOOS != "darwin" || !currentactivity.BundledIndexEnabled() ||
+	desktopLinksAvailable := runtime.GOOS == "darwin" && currentactivity.BundledIndexEnabled()
+	if *desktopLinkPilot && (!desktopLinksAvailable ||
 		*activityCurrent || activityDemoSet || *parentPilot || sessionListPilotSet || renderSet) {
 		fmt.Fprintln(os.Stderr, tr("The Codex desktop link pilot requires macOS, a bundled index helper, and interactive Management.", "Codex デスクトップのリンク試用には、macOS、同梱のインデックスヘルパー、管理画面が必要です。"))
 		return 2
@@ -286,7 +287,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	mygo.App.WhenReady(func() {
 		s := startDesktop(a, *normal, *activityProject, tr)
 		s.configureCallerActivity(a, callerActivity, *activityProject)
-		if *desktopLinkPilot {
+		if desktopLinksAvailable {
 			s.configureDesktopLinkActivity(a)
 		}
 		s.registerShortcut(a, *shortcut, tr)

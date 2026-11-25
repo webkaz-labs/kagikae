@@ -31,5 +31,7 @@ func NewDesktopLinkSource(thread DesktopThread, home string) *Source {
 	if thread.id != "" && filepath.IsAbs(home) && filepath.Clean(home) == home && home != string(filepath.Separator) {
 		config = Config{SessionID: thread.id, Store: filepath.Join(home, ".codex")}
 	}
-	return NewBundledIndex(config, home)
+	source := NewBundledIndex(config, home)
+	source.retryInitialIndex = true
+	return source
 }

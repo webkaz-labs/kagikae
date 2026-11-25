@@ -357,9 +357,11 @@ func (s *Source) readRollout(ctx context.Context, now time.Time, sample *indexAc
 	if !ok || !compatibleSample(before, after) {
 		return nil, "", "source_changed"
 	}
+	indexReason := ""
 	if sample != nil {
-		if reason := s.confirmIndexedRollout(ctx, sample); reason != "" {
-			return nil, "", reason
+		indexReason = s.confirmIndexedRollout(ctx, sample)
+		if indexReason != "" && indexReason != indexAdvanced {
+			return nil, "", indexReason
 		}
 	}
 	if reason := s.verifyBinding(ctx); reason != "" {
@@ -375,5 +377,8 @@ func (s *Source) readRollout(ctx context.Context, now time.Time, sample *indexAc
 	}
 	s.binding.header, s.binding.headerEnd, s.binding.size = header, headerEnd, final.Size
 	s.binding.file = final
+	if indexReason != "" {
+		return nil, "", indexReason
+	}
 	return events, workingDirectory, ""
 }

@@ -75,7 +75,7 @@ func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {
 		return 7, nil
 	})
 	run := func() int {
-		return app.runCodexSharedConfig(t.Context(), opts, runTarget{Tool: constants.ToolCodex, Account: "side"}, child)
+		return runRun(t.Context(), app, opts, runModeDefault, constants.ToolCodex, "side", child)
 	}
 	mustExit(t, 7, run(), "")
 	want = refresh

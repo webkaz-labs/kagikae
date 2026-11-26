@@ -360,8 +360,7 @@ kae run claude side           # changes only this Claude launch
 kae run -i claude side         # ⇒ runs `claude` in an isolated home
 kae run -s claude side         # temporarily switch the shared login, then restore it
 
-# run a specific command as another account (refreshed OAuth tokens are captured
-# back into the account snapshot):
+# run a specific command with the selected account's private login:
 kae run codex main -- codex exec "go test ./..."
 
 # every tool of a profile at once (a lone name is a profile, as in kae use):
@@ -387,7 +386,7 @@ local file and restore the shared link. Add `--dry-run` to preview the repair.
 
 For automation, `kae run --exec --no-prompt --json claude side` checks local
 login and workspace readiness and replaces the launcher with Claude.
-`kae run --shared-config codex side` shares saved sessions while using
+`kae run codex side` shares saved sessions while using
 the account's private ChatGPT file login. Open the same account with this
 command in two terminals to work in parallel. See [the run contract](docs/CLI.md#kae-run-semantics).
 

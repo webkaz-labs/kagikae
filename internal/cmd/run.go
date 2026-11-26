@@ -35,7 +35,7 @@ const (
 //	kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
 //	kae run [-s|-i|--env] <profile> -- <cmd...>
 //
-// A single Claude account defaults to --shared-config.
+// A single Claude or Codex account defaults to --shared-config.
 // -s runs against the real home (backup → apply → run → recapture →
 // restore, lock held the whole run); -i runs in the per-account global isolated
 // home shared with kae use -i (shared lifecycle lock, no live-store tool lock or
@@ -191,13 +191,13 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	if err != nil {
 		return finish(opts, err)
 	}
+	explicitAccount := profileName == "" && len(targets) == 1
 	if runMode == runModeDefault {
 		runMode = runModeShared
-		if profileName == "" && len(targets) == 1 && targets[0].Tool == constants.ToolClaude {
+		if explicitAccount && (targets[0].Tool == constants.ToolClaude || targets[0].Tool == constants.ToolCodex) {
 			runMode = runModeSharedConfig
 		}
 	}
-	explicitAccount := profileName == "" && len(targets) == 1
 	claudeSharedConfig := runMode == runModeSharedConfig && explicitAccount && targets[0].Tool == constants.ToolClaude
 	codexSharedConfig := runMode == runModeSharedConfig && explicitAccount && targets[0].Tool == constants.ToolCodex
 	if opts.RunNoPrompt && !claudeSharedConfig {

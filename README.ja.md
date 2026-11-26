@@ -258,7 +258,7 @@ Claude の終了後に `kae run --relink-shared-config claude side` を実行す
 
 自動化には `kae run --exec --no-prompt --json claude side` を使えます。
 ログインと作業先を起動前に確認し、同じ PID で Claude に置き換わります。
-`kae run --shared-config codex side` は、アカウント専用の ChatGPT ログインで
+`kae run codex side` は、アカウント専用の ChatGPT ログインで
 保存済みセッションを共有します。別々の端末で同じコマンドを実行すると、
 同じアカウントで対話を並行して進められます。
 

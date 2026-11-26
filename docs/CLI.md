@@ -620,7 +620,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   `login_expired` or `login_unverified`. An incomplete setup or untrusted
   workspace exits `10` (`unsafe_refused`) with `setup_required` or
   `workspace_untrusted`.
-- `--shared-config codex <account>` selects a captured ChatGPT file login.
+- `kae run codex <account> [-- <cmd...>]` defaults to `--shared-config` and
+  selects a captured ChatGPT file login. Use `-s` to switch the shared login
+  for the duration of the child.
   It keeps a private `auth.json` per account and shares saved sessions and
   supported settings with the normal Codex home. It retains refreshes in
   the private home and refuses incompatible authentication overrides.
@@ -633,7 +635,7 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   app-server with other terminals using the same account and launch
   environment. Kae starts the server on demand and shuts it down after the
   last terminal exits. Put an initial prompt after Codex's own `--`, for
-  example `kae run --shared-config codex side -- codex -- "Review this change"`.
+  example `kae run codex side -- codex -- "Review this change"`.
   The shared route accepts `--model`, `--approve-for-me`, `--add-dir` with
   auto review, `--no-alt-screen`, and the model-effort and display overrides
   above. Its auto-review workspace can write only to the worktree and the

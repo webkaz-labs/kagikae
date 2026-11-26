@@ -463,7 +463,7 @@ grep -c '"/w"' "$HOME/.copilot/config.json"             # assert: 1 — trustedF
 /tmp/kae doctor --json                          # opencode and copilot checks present
 
 # --- run: the auth transaction, per-command env, the global isolated home ---
-/tmp/kae run claude main -- /usr/bin/true       # auth transaction + restore
+/tmp/kae run -s claude main -- /usr/bin/true    # auth transaction + restore
 echo sk-test | /tmp/kae env set claude ci ANTHROPIC_API_KEY
 /tmp/kae env list --json
 /tmp/kae run --env claude ci -- /usr/bin/env | grep -c '^ANTHROPIC_API_KEY='   # assert: 1

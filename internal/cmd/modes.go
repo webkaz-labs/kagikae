@@ -315,6 +315,9 @@ func (app *App) kaeManagedHomeKind(dir string) string {
 	if !app.isKaeManagedHome(dir) {
 		return ""
 	}
+	if claudeSharedRunAccount(app.Paths, dir) != "" {
+		return ""
+	}
 	rel, err := filepath.Rel(app.Paths.IsolationDir(), filepath.Clean(dir))
 	if err != nil {
 		return ""

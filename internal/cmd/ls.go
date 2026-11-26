@@ -278,12 +278,10 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 			owners = &sharedUsageOwners{matchRecords: true}
 		}
 		usages, shared = app.projectQuotaLocalUsage(ctx, captured, st, app.Now(), &cache, owners, nil, claudeMode)
-	} else if claudeMode != claudeUsageLegacy {
+	} else {
 		ctx = secret.WithReadCache(ctx)
 		states = app.capturedCredentialStates(ctx, captured)
 		usages, shared = app.accountUsagesProjected(ctx, captured, st, claudeMode)
-	} else {
-		states, usages = app.accountReadings(ctx, captured, st)
 	}
 	return accountItems(st, captured, states, usages), st, shared, nil
 }

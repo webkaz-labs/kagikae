@@ -4,6 +4,7 @@ package cmd
 // migration of a pre-split home.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -85,6 +86,12 @@ func warnUnisolatableCredential(err error, tool, account string) bool {
 func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool, accountName, configDir string,
 	staleLabel bool,
 ) error {
+	return app.materializeDirCredential(ctx, be, tool, accountName, configDir, staleLabel, false)
+}
+
+func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend, tool, accountName, configDir string,
+	staleLabel, requireAttributed bool,
+) error {
 	artName := credentialArtifactName(tool)
 	if artName == "" {
 		return nil // the tool has no credential kae materializes per directory
@@ -96,6 +103,12 @@ func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool,
 	// directory, and making one anyway keeps the two drivers' layouts comparable.
 	dirs := bindDirs{Config: configDir, Cred: app.credStoreDir(tool, accountName)}
 	if dirs.Cred != "" {
+		storeLock, err := app.acquireNamedLock("credential-"+tool+"-"+accountName,
+			"another kae process is preparing the credential store for %s/%s; retry shortly", tool, accountName)
+		if err != nil {
+			return err
+		}
+		defer storeLock.Release()
 		if err := os.MkdirAll(dirs.Cred, 0o700); err != nil {
 			return l10n.Errorf("create per-account credential store: %w", err)
 		}
@@ -127,12 +140,28 @@ func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool,
 		return l10n.Errorf("%w: kae cannot give this directory its own %s credential store (%s)",
 			errGlobalCredentialStore, tool, isolationEnvVar(tool))
 	}
+	if requireAttributed && sp.Kind == constants.KindKeychain {
+		for _, dir := range []string{dirs.credDirOrConfig(), configDir} {
+			for _, name := range app.pinCredItems(tool) {
+				if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+					return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+				}
+			}
+		}
+	}
 	acc, data, storedKind, err := app.snapshotCredential(ctx, be, tool, accountName, artName)
 	if err != nil {
 		return err
 	}
 	if err := checkPayloadShape(tool, accountName, artName, storedKind, sp.Kind); err != nil {
 		return err
+	}
+	var before artifact.Value
+	if requireAttributed {
+		before, err = artifact.ReadLive(ctx, sp)
+		if err != nil {
+			return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+		}
 	}
 	// The copy already in this store can be *newer* than the snapshot, and for a
 	// tool whose refresh token rotates single-use that makes the overwrite below
@@ -183,6 +212,9 @@ func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool,
 	// account-agnostic must keep overwriting — there the store is one directory's to
 	// spend, and the bind is what the user asked for.
 	keepLiveCopy := keepsUnattributedCopy(refused, dirs)
+	if requireAttributed && !refused.Why.Empty() {
+		return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+	}
 	// The backstop, not the primary voice — for either wording. A bound directory's
 	// pin-level pass says this better, because it knows the account and the bound
 	// directory and so can name a login remedy, and it records what it said; this site
@@ -246,8 +278,24 @@ func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool,
 	// honest record of "kae wrote nothing here", and the next cache in this directory is the
 	// tool's own — independent evidence, which is what attribution is supposed to read.
 	if !keepLiveCopy {
-		if err := artifact.ApplyLive(ctx, sp, artifact.Value{Data: data, Present: true}); err != nil {
-			return l10n.Errorf("write %s credential for account %s: %w", tool, accountName, err)
+		same := false
+		if requireAttributed {
+			current, err := artifact.ReadLive(ctx, sp)
+			if err != nil || current.Present != before.Present || !bytes.Equal(current.Data, before.Data) {
+				return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+			}
+			same = current.Present && bytes.Equal(current.Data, data)
+			if current.Present && !same {
+				owner := app.sharedStoreAttribution(ctx, be, tool, dirs.Cred, acc, attributionSource{Dir: dirs.Config})
+				if !owner.Why.Empty() {
+					return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+				}
+			}
+		}
+		if !same {
+			if err := artifact.ApplyLive(ctx, sp, artifact.Value{Data: data, Present: true}); err != nil {
+				return l10n.Errorf("write %s credential for account %s: %w", tool, accountName, err)
+			}
 		}
 		if sp.Kind == constants.KindKeychain {
 			// The keychain item is what the tool reads (reads try it first and only fall

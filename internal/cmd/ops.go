@@ -212,6 +212,9 @@ func (app *App) activeAccounts() map[string]string {
 func (app *App) saveActive(updates map[string]string, explicitProfile string) error {
 	_, err := app.mutateState(func(st *state.State) {
 		maps.Copy(st.Active, updates)
+		if name, changed := updates[constants.ToolClaude]; changed {
+			app.recordClaudeSharedSelection(st, name)
+		}
 		st.ActiveProfile = explicitProfile
 		if explicitProfile == "" {
 			st.ActiveProfile = app.Config.MatchProfile(st.Active)

@@ -230,6 +230,7 @@ Herdr 内で動く現在の Codex は、`kae sessions codex --source herdr` で�
 ```bash
 kae run claude main
 kae run -i claude side
+kae run --shared-config claude side
 kae run main -- mise run test
 kae use -i main
 kae use -s -P main
@@ -238,6 +239,13 @@ kae use -s -P main
 `run -s` は子プロセスの実行中、同じツールへの kae の共有切替をロックします。
 終了後の復元には条件があり、途中で更新された認証を無条件に上書きしません。
 ロック競合なら、先に動いている処理が終わってから再試行します。
+
+`run claude side` は、通常の Claude 設定や保存済みセッションを
+共有しながら、起動した Claude で `side` の認証を使います。
+`kae statusline claude` がアカウントを照合できると、利用枠をそのアカウントに
+記録し、CLI と Native の同じアカウント行に表示します。
+`kae use -s claude side` の後に通常の `claude` を新しく起動した場合も、
+切替記録とログイン情報が一致すれば `side` に記録します。
 
 `use -i` はグローバルの mise 設定を通じて専用ホームを選びます。`run -i` のような
 子プロセス単位の指定とは異なり、mise が有効なターミナルに影響します。

@@ -332,6 +332,9 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 			} else {
 				delete(st.Active, tool)
 			}
+			if tool == constants.ToolClaude {
+				app.recordClaudeSharedSelection(st, st.Active[tool])
+			}
 		}
 		st.ActiveProfile = app.Config.MatchProfile(st.Active)
 	}); err != nil {

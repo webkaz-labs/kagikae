@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -166,7 +167,16 @@ var LaunchWithEnv = func(ctx context.Context, extraEnv []string, name string, ar
 // ambient environment.
 func setExtraEnv(cmd *exec.Cmd, extraEnv []string) {
 	if len(extraEnv) > 0 {
-		cmd.Env = append(os.Environ(), extraEnv...)
+		cmd.Env = os.Environ()
+		for _, entry := range extraEnv {
+			if strings.Contains(entry, "=") {
+				cmd.Env = append(cmd.Env, entry)
+			} else {
+				cmd.Env = slices.DeleteFunc(cmd.Env, func(value string) bool {
+					return strings.HasPrefix(value, entry+"=")
+				})
+			}
+		}
 	}
 }
 

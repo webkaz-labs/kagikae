@@ -40,11 +40,14 @@ Usage:
                                        tool's active global account
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
+  kae run --shared-config claude <account> [-- C]
                                        run C with an account applied (alias: kae r);
-                                       -s (default) uses the real home and restores
+                                       -s uses the real home and restores
                                        the previous login after; -i runs in the
                                        per-account isolated home (shared with use -i,
                                        no lock); --env injects env-profile vars only
+                                       Claude account targets default to --shared-config,
+                                       sharing settings and sessions via the selected login
   kae env set|unset|list ...           env-mode profiles (API keys)
   kae companion add|rm|list ...        bind git/gh/cloud CLI auth to a profile
                                        (per-directory; takes effect via kae pin)

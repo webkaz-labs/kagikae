@@ -2,21 +2,35 @@ package cmd
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 const statuslineInputByteLimit = 1 << 20
 
-func CmdStatusline(_ context.Context, args []string) int {
+type claudeLaunchTime struct {
+	earliest time.Time
+	latest   time.Time
+}
+
+func CmdStatusline(ctx context.Context, args []string) int {
 	if len(args) != 1 || args[0] != "claude" {
 		return usageLine("statusline claude")
 	}
@@ -31,8 +45,8 @@ func CmdStatusline(_ context.Context, args []string) int {
 	if err != nil {
 		return finish(commonOpts{}, l10n.Errorf("cannot find the home directory"))
 	}
-	configDir := (claudeadapter.Claude{}).UsageHome(adapter.Env{Home: home, Getenv: os.Getenv})
-	summary, err := captureClaudeStatusline(input, configDir, time.Now())
+	env := adapter.Env{Home: home, Getenv: os.Getenv}
+	summary, err := claudeStatusline(ctx, paths.Resolve(env.Getenv, home), env, input, time.Now())
 	if err != nil {
 		return finish(commonOpts{}, err)
 	}
@@ -42,8 +56,194 @@ func CmdStatusline(_ context.Context, args []string) int {
 	return constants.ExitOK
 }
 
-func captureClaudeStatusline(input []byte, configDir string, now time.Time) (string, error) {
-	windows, err := claudeadapter.CaptureStatuslineUsage(configDir, input)
+func claudeStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input []byte, now time.Time) (string, error) {
+	var held *lock.Lock
+	defer func() { held.Release() }()
+	return formatClaudeStatusline(input, now, func() (string, string) {
+		ad := claudeadapter.Claude{}
+		if len(ad.CredentialOverrideWarnings(env)) > 0 {
+			return "", ""
+		}
+		name := claudeScopedStatuslineAccount(p, env)
+		var dir, digest string
+		prepare := func(name string) {
+			dir, digest = claudeStatuslineAccount(ctx, p, name)
+		}
+		if name == "" && env.Getenv(credentialEnvVar(constants.ToolClaude)) == "" {
+			name, held = claudeDirectStatuslineAccount(ctx, p, env, os.Getppid(), now, claudeAncestorStartedAt, prepare)
+		} else {
+			prepare(name)
+		}
+		if name == "" || digest == "" || digest != claudeadapter.LiveOAuthIdentityDigest(env) {
+			return "", ""
+		}
+		return dir, digest
+	})
+}
+
+func claudeRunScope(account string, getenv func(string) string) string {
+	return fmt.Sprintf("%s:%x", account, sha256.Sum256([]byte(getenv(isolationEnvVar(constants.ToolClaude))+"\x00"+
+		getenv(credentialEnvVar(constants.ToolClaude)))))
+}
+
+func (app *App) claudeSnapshotIdentityDigest(ctx context.Context, acc account.Account) string {
+	if acc.ClaudeIdentityDigest != "" {
+		return acc.ClaudeIdentityDigest
+	}
+	art, ok := acc.Artifacts[claudeadapter.OAuthIdentityArtifact]
+	if !ok || !art.Present || art.SecretRef != account.SecretRef(constants.ToolClaude, acc.Name, claudeadapter.OAuthIdentityArtifact) {
+		return ""
+	}
+	be, err := app.secretBackend()
+	if err != nil {
+		return ""
+	}
+	bounded, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+	data, found, err := be.Get(bounded, art.SecretRef)
+	if err != nil || !found {
+		return ""
+	}
+	return claudeadapter.OAuthIdentityDigest(data)
+}
+
+func claudeScopedStatuslineAccount(p paths.Paths, env adapter.Env) string {
+	credDir := env.Getenv(credentialEnvVar(constants.ToolClaude))
+	scope := env.Getenv(constants.EnvKaeClaudeRunAccount)
+	name, _, _ := strings.Cut(scope, ":")
+	if !config.ValidName(name) || scope != claudeRunScope(name, env.Getenv) {
+		name = filepath.Base(credDir)
+		if p.CredStoreDir(constants.ToolClaude, name) != credDir {
+			return ""
+		}
+	}
+	return name
+}
+
+func claudeStatuslineAccount(ctx context.Context, p paths.Paths, name string) (string, string) {
+	if !config.ValidName(name) {
+		return "", ""
+	}
+	dir := p.AccountDir(constants.ToolClaude, name)
+	root, rootErr := filepath.EvalSymlinks(p.DataDir)
+	resolved, dirErr := filepath.EvalSymlinks(dir)
+	if rootErr != nil || dirErr != nil || resolved != (paths.Paths{DataDir: root}).AccountDir(constants.ToolClaude, name) {
+		return "", ""
+	}
+	acc, found, err := account.Load(dir)
+	if err != nil || !found || acc.Tool != constants.ToolClaude || acc.Name != name {
+		return "", ""
+	}
+	digest := acc.ClaudeIdentityDigest
+	if digest == "" && acc.Artifacts[claudeadapter.OAuthIdentityArtifact].Present {
+		digest = newApp("").claudeSnapshotIdentityDigest(ctx, acc)
+	}
+	if digest == "" {
+		return "", ""
+	}
+	return dir, digest
+}
+
+func (app *App) recordClaudeSharedSelection(st *state.State, name string) {
+	home := app.Env.Getenv(isolationEnvVar(constants.ToolClaude))
+	if name == "" || (home != "" && !filepath.IsAbs(home)) || app.isKaeManagedHome(home) ||
+		app.Env.Getenv(credentialEnvVar(constants.ToolClaude)) != "" {
+		st.ClaudeSharedSelection = nil
+		return
+	}
+	at, bootID := claudeSelectionClock(app.Now())
+	st.ClaudeSharedSelection = &state.ClaudeSharedSelection{Scope: claudeRunScope(name, app.Env.Getenv), At: at, BootID: bootID}
+}
+
+func (app *App) beginTemporaryClaudeSelection(before *state.State) (func(), error) {
+	name := before.Active[constants.ToolClaude]
+	if sel := before.ClaudeSharedSelection; sel == nil || sel.Scope != claudeRunScope(name, app.Env.Getenv) {
+		return nil, nil
+	}
+	mark := func(start bool) error {
+		_, err := app.mutateState(func(st *state.State) {
+			sel := st.ClaudeSharedSelection
+			if sel == nil || sel.Scope != before.ClaudeSharedSelection.Scope || st.Active[constants.ToolClaude] != name {
+				return
+			}
+			at, bootID := claudeSelectionClock(app.Now())
+			if at.IsZero() || bootID != sel.BootID {
+				st.ClaudeSharedSelection = nil
+				return
+			}
+			if start {
+				const limit = 16
+				if n := len(sel.Temporary); n == limit {
+					first := sel.Temporary[0]
+					if first.To.IsZero() {
+						st.ClaudeSharedSelection = nil
+						return
+					}
+					sel.At = first.To
+					sel.Temporary = sel.Temporary[1:]
+				}
+				sel.Temporary = append(sel.Temporary, state.ClaudeTemporaryRun{From: at})
+			} else if n := len(sel.Temporary); n > 0 {
+				sel.Temporary[n-1].To = at
+			}
+		})
+		return err
+	}
+	if err := mark(true); err != nil {
+		return nil, err
+	}
+	return func() {
+		// An unclosed interval vetoes future direct observations until the next selection.
+		_ = mark(false)
+	}, nil
+}
+
+func claudeDirectStatuslineAccount(ctx context.Context, p paths.Paths, env adapter.Env, parent int, now time.Time,
+	startedAt func(context.Context, int) claudeLaunchTime, prepare func(string),
+) (string, *lock.Lock) {
+	st, err := state.Load(p.StateFile())
+	if err != nil || st.ClaudeSharedSelection == nil {
+		return "", nil
+	}
+	name := st.Active[constants.ToolClaude]
+	selection := *st.ClaudeSharedSelection
+	if !config.ValidName(name) || selection.At.IsZero() || selection.Scope != claudeRunScope(name, env.Getenv) {
+		return "", nil
+	}
+	clock, bootID := claudeSelectionClock(now)
+	start := startedAt(ctx, parent)
+	if bootID != selection.BootID || !start.earliest.After(selection.At) || start.earliest.After(clock) ||
+		slices.ContainsFunc(selection.Temporary, func(run state.ClaudeTemporaryRun) bool {
+			return !start.latest.Before(run.From) && (run.To.IsZero() || !start.earliest.After(run.To))
+		}) {
+		return "", nil
+	}
+	if prepare != nil {
+		prepare(name)
+	}
+	f, err := os.Open(lock.Path(p.LocksDir(), constants.ToolClaude))
+	if err != nil {
+		return "", nil
+	}
+	held, err := lock.AcquireSharedFile(f)
+	if err != nil {
+		return "", nil
+	}
+	current, err := state.Load(p.StateFile())
+	if err == nil {
+		actual := current.ClaudeSharedSelection
+		if actual != nil && actual.At.Equal(selection.At) && actual.Scope == selection.Scope &&
+			actual.BootID == selection.BootID && slices.Equal(actual.Temporary, selection.Temporary) &&
+			current.Active[constants.ToolClaude] == name {
+			return name, held
+		}
+	}
+	held.Release()
+	return "", nil
+}
+
+func formatClaudeStatusline(input []byte, now time.Time, destination func() (dir, owner string)) (string, error) {
+	windows, err := claudeadapter.CaptureStatuslineUsage(input, destination)
 	if err != nil {
 		return "", l10n.Errorf("cannot write Claude statusline usage")
 	}

@@ -203,6 +203,10 @@ func (p Paths) GlobalIsolatedHomeDir(tool, account string) string {
 	return filepath.Join(p.GlobalIsolationDir(), tool, account)
 }
 
+func (p Paths) ClaudeSharedRunDir(account string) string {
+	return filepath.Join(p.GlobalIsolatedHomeDir("claude", account), ".shared-run")
+}
+
 // CredStoreDir returns the per-account credential store directory,
 // credstore/<tool>/<account>. It is what a bound directory points a tool's
 // *credential* variable at (claude's CLAUDE_SECURESTORAGE_CONFIG_DIR), so every

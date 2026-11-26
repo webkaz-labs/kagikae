@@ -353,8 +353,9 @@ returns before step 2 (no locks, no backup).
 
 ## Run Transaction (`run -s`, the real-home mode)
 
-`kae run -s` (the default) extends the switch transaction around a child
-process:
+`kae run -s` extends the switch transaction around a child process.
+`kae run claude <account>` defaults to the process-scoped launch described in
+[ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch.
 
 ```text
 lock (held for the entire child run) -> backup (reason "run") -> apply

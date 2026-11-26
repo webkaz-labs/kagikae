@@ -1,10 +1,14 @@
 package cmd
 
 import (
+	"context"
 	"os"
 	"syscall"
+	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -91,4 +95,49 @@ func projectSeparateClaudeUsage(reader claudeUsageReader, homes []usageHome, dis
 func newerClaudeUsage(reading, previous usagelimit.Reading) bool {
 	return previous.Path == "" || reading.ModTime.After(previous.ModTime) ||
 		reading.ModTime.Equal(previous.ModTime) && reading.Path < previous.Path
+}
+
+func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAccount]usageView, accounts []account.Account, now time.Time, cache *usageCache, mode claudeUsageMode) {
+	if mode == claudeUsageExcluded {
+		return
+	}
+	reader := claudeadapter.Claude{}
+	for _, acc := range accounts {
+		if acc.Tool != constants.ToolClaude {
+			continue
+		}
+		key := toolAccount{acc.Tool, acc.Name}
+		previous := views[key]
+		cached, _ := cache.byAccount(key.tool, key.account)
+		if previous.Delivery == constants.UsageDeliveryRemoteResponse ||
+			(previous.Source != constants.UsageSourceLocal && quotaRemoteCacheCurrent(cached, now)) {
+			continue
+		}
+		dir := app.Paths.AccountDir(acc.Tool, acc.Name)
+		info, err := os.Lstat(reader.UsageRecordPath(dir))
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
+			continue
+		}
+		stat, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || stat.Nlink != 1 || int(stat.Uid) != os.Geteuid() {
+			continue
+		}
+		digest := app.claudeSnapshotIdentityDigest(ctx, acc)
+		if digest == "" {
+			continue
+		}
+		reading, ok := reader.LocalStatuslineUsage(dir, digest)
+		if !ok || !os.SameFile(info, reading.LocalFile) || reading.ModTime.After(now) {
+			continue
+		}
+		if previous.Source == constants.UsageSourceLocal && !reading.ModTime.After(previous.ObservedAt) {
+			continue
+		}
+		if fresh := usagelimit.Fresh(reading.Windows, now); len(fresh) > 0 {
+			views[key] = usageView{
+				Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
+				ObservedAt: reading.ModTime.UTC(), Windows: fresh,
+			}
+		}
+	}
 }

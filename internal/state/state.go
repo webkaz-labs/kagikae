@@ -22,8 +22,21 @@ type State struct {
 	// fragment currently points the tool at (global isolated, kae use -i). It
 	// is omitted when no tool is globally isolated; kae regenerates the
 	// fragment from it. The real ~/.<tool> is never modified.
-	Synced    map[string]string `json:"synced,omitempty"`
-	UpdatedAt time.Time         `json:"updated_at"`
+	Synced                map[string]string      `json:"synced,omitempty"`
+	ClaudeSharedSelection *ClaudeSharedSelection `json:"claude_shared_selection,omitempty"`
+	UpdatedAt             time.Time              `json:"updated_at"`
+}
+
+type ClaudeSharedSelection struct {
+	Scope     string               `json:"scope"`
+	At        time.Time            `json:"at"`
+	BootID    string               `json:"boot_id,omitempty"`
+	Temporary []ClaudeTemporaryRun `json:"temporary_runs,omitempty"`
+}
+
+type ClaudeTemporaryRun struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to,omitempty"`
 }
 
 // New returns an empty state.

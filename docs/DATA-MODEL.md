@@ -408,6 +408,18 @@ diverge from that profile's mapping. Bare `kae use` (no positional, idempotent
 apply) decides its no-op by comparing the target profile against `active`
 (belief only — external drift is neither verified nor repaired).
 
+The optional `claude_shared_selection` records the time of the last Claude
+shared selection and a scope identifier derived from its account and environment.
+The statusline uses it for later direct launches. It also records recent
+temporary shared `run -s` intervals, during which unrelated launches cannot
+claim the shared account. Linux uses the boot-time clock and boot identifier
+for these comparisons. Account-owned statusline
+windows are stored at `accounts/claude/<account>/usage-exact.json` with an
+opaque owner tag tied to Claude's account and organization identity. A token
+refresh leaves that identity unchanged. New captures keep a digest of the
+identity with the account metadata, and older snapshots use the saved identity
+artifact.
+
 `usage-cache.json` sits in the same directory. It remembers subscription windows
 per tool and account: `origin` (`local` or `remote`), the source path and mtime
 of a local file, `observed_at`, the windows, and an optional `probed_at`: when a

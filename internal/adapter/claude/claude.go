@@ -24,10 +24,12 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 
+	"golang.org/x/sys/unix"
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -222,6 +224,13 @@ func (Claude) ID() string { return constants.ToolClaude }
 
 func (Claude) Binary() string { return "claude" }
 
+func (Claude) CredentialOverrideWarnings(env adapter.Env) []l10n.Msg {
+	warnings := adapter.EnvConflictWarnings(env, envConflicts)
+	return append(warnings, adapter.EnvConflictWarnings(env, []string{
+		"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+	})...)
+}
+
 // VerifiedVersion is the Claude Code release kae's behaviour assumptions were
 // last checked on (docs/VALIDATION.md "Upstream Behaviour Assumptions"). **It is
 // not evidence that every row there was re-run on it** — some rows carry an older
@@ -346,9 +355,13 @@ func driver(env adapter.Env) (string, error) {
 // records who is logged in without being part of what authenticates, so losing
 // it is safe (claude refetches the profile from the live token) and its presence
 // alone is not a login.
+const OAuthIdentityArtifact = "oauth_account"
+
+var oauthIdentityKeys = []string{"accountUuid", "emailAddress", "organizationUuid"}
+
 func oauthAccountSpec(env adapter.Env) artifact.Spec {
 	return artifact.Spec{
-		Name:         "oauth_account",
+		Name:         OAuthIdentityArtifact,
 		Kind:         constants.KindJSONPointer,
 		Target:       claudeJSONPath(env),
 		Pointer:      "/oauthAccount",
@@ -358,8 +371,53 @@ func oauthAccountSpec(env adapter.Env) artifact.Spec {
 		// applied?" may look at. The rest of the object (profileFetchedAt, plan and
 		// billing fields) is refreshed by claude on its own schedule and comparing
 		// it would flag a correct switch as drift.
-		IdentityKeys: []string{"accountUuid", "emailAddress", "organizationUuid"},
+		IdentityKeys: append([]string(nil), oauthIdentityKeys...),
 	}
+}
+
+func OAuthIdentityDigest(data []byte) string {
+	var object map[string]string
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil {
+		return ""
+	}
+	object = make(map[string]string, len(oauthIdentityKeys))
+	for _, key := range oauthIdentityKeys {
+		var value string
+		if raw := fields[key]; raw != nil && json.Unmarshal(raw, &value) != nil {
+			return ""
+		}
+		object[key] = value
+	}
+	if object["accountUuid"] == "" {
+		return ""
+	}
+	normalized, _ := json.Marshal(object)
+	return fmt.Sprintf("%x", sha256.Sum256(normalized))
+}
+
+func LiveOAuthIdentityDigest(env adapter.Env) string {
+	const limit = 8 << 20
+	spec := oauthAccountSpec(env)
+	fd, err := unix.Open(spec.Target, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return ""
+	}
+	f := os.NewFile(uintptr(fd), spec.Target)
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+		return ""
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || len(data) > limit {
+		return ""
+	}
+	value, found, err := patch.GetPointer(data, spec.Pointer)
+	if err != nil || !found {
+		return ""
+	}
+	return OAuthIdentityDigest(value)
 }
 
 // Artifacts returns the credential first, then the identity cache. Detect reads

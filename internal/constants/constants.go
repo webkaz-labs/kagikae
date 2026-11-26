@@ -94,6 +94,8 @@ const EnvKaeLsGlobalSelection = "KAE_LS_GLOBAL_SELECTION"
 // real login. See docs/ADAPTERS.md and docs/VALIDATION.md.
 const EnvKaeClaudeDriver = "KAE_CLAUDE_DRIVER"
 
+const EnvKaeClaudeRunAccount = "KAE_CLAUDE_RUN_ACCOUNT"
+
 // DriverValueFile is the only accepted value for EnvKaeClaudeDriver (and the
 // [tools.claude] driver config option): force the file-patch driver.
 const DriverValueFile = "file"

@@ -233,6 +233,7 @@ kae pin side
 ```bash
 kae run claude main
 kae run -i claude side
+kae run --shared-config claude side
 kae run codex main -- codex exec "go test ./..."
 
 # プロファイルの全ツールをまとめて適用する（`kae use` と同じく、名前 1 つはプロファイル）
@@ -246,6 +247,9 @@ kae run --env claude ci -- claude -p "review this"
 共有モードの `run` は子プロセスの実行中、そのツールの共有ストアをロックします。
 同じツールを別アカウントで同時利用する場合は、対応している `run -i` や
 ディレクトリ固定を選びます。
+Claude の設定や保存済みセッションを共有し、起動した Claude だけの認証を
+切り替えるには `kae run claude side` を使います。共有ログインを一時的に
+切り替える場合は `kae run -s claude side` と明示します。
 
 自動切替には既定プロファイルか明示的な `-P` 指定が必要です。
 
@@ -324,8 +328,8 @@ Claude 設定ファイルで `statusLine.command` を `kae statusline claude` �
 この設定は任意で、kae が設定や hook を編集することはありません。独自の statusline
 をすでに使っている場合は、既存表示を保つよう自分で組み合わせてください。入力の
 セッション情報や transcript の場所は保存せず、アカウントの特定にも使いません。
-`KAE_CLAUDE_SHARED_QUOTA=1` を設定すると、Claude アカウントを保存する前でも
-共有ホームの利用枠をアカウントの一覧とは別に表示できます。
+起動時のアカウントとローカルのログイン情報が一致すると、利用枠をアカウント別に記録します。
+`KAE_CLAUDE_SHARED_QUOTA=1` を設定すると、共有ホームに残っている利用枠の記録を別に表示できます。
 設定例と共有ホームでの帰属ルールは[CLI仕様](docs/CLI.md#claude-statusline-input)を参照してください。
 
 「このペースで上限まで約…」は、同じ取得範囲とリセット期間で、

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"sort"
+	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/config"
@@ -572,6 +573,11 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 			return
 		}
 		st.Active[tool] = newName
+		if sel := st.ClaudeSharedSelection; tool == constants.ToolClaude && sel != nil {
+			if suffix, found := strings.CutPrefix(sel.Scope, oldName+":"); found {
+				sel.Scope = newName + ":" + suffix
+			}
+		}
 		st.ActiveProfile = matchConfig.MatchProfile(st.Active)
 	}); err != nil {
 		return nil, err

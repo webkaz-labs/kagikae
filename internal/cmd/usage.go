@@ -125,7 +125,8 @@ type usageEntry struct {
 // usage veto reuses the payloads the freshness column read.
 func (app *App) accountReadings(ctx context.Context, captured []account.Account, st *state.State) (map[toolAccount]credentialState, map[toolAccount]usageView) {
 	ctx = secret.WithReadCache(ctx)
-	return app.capturedCredentialStates(ctx, captured), app.accountUsages(ctx, captured, st)
+	views, _ := app.accountUsagesProjected(ctx, captured, st, configuredClaudeUsageMode(""))
+	return app.capturedCredentialStates(ctx, captured), views
 }
 
 // accountUsages resolves a compact subscription-window reading for every
@@ -162,7 +163,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 	now := app.Now()
 	cache, writable := loadUsageCache(app.Paths.UsageCacheFile())
 	var legacyClaude []usageEntry
-	if claudeMode == claudeUsageSeparate {
+	if claudeMode.separatesClaude() {
 		for _, entry := range cache.Entries {
 			if entry.Tool == constants.ToolClaude && entry.Origin == constants.UsageOriginLocal {
 				legacyClaude = append(legacyClaude, entry)
@@ -170,6 +171,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 		}
 	}
 	views, shared := app.projectLocalReadings(ctx, captured, st, now, &cache, nil, nil, claudeMode)
+	app.addClaudeStatuslineUsage(ctx, views, captured, now, &cache, claudeMode)
 	var probe []account.Account
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
@@ -191,7 +193,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 		switch {
 		case len(fresh) > 0 && (current || backedOff):
 			views[key] = cached
-		case app.usageClient != nil && !backedOff && (claudeMode == claudeUsageLegacy || acc.Tool != constants.ToolClaude):
+		case app.usageClient != nil && !backedOff && (claudeMode != claudeUsageSeparate || acc.Tool != constants.ToolClaude):
 			probe = append(probe, acc)
 		case len(fresh) > 0:
 			views[key] = cached
@@ -255,7 +257,9 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 // caller owns the loaded cache; this path neither probes nor persists it.
 func (app *App) cachedAccountUsages(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners) map[toolAccount]usageView {
 	views := app.localAccountUsages(ctx, captured, st, now, cache, owners)
-	return replayCachedUsage(views, captured, now, cache)
+	replayCachedUsage(views, captured, now, cache)
+	app.addClaudeStatuslineUsage(ctx, views, captured, now, cache, claudeUsageLegacy)
+	return views
 }
 
 func replayCachedUsage(views map[toolAccount]usageView, captured []account.Account, now time.Time, cache *usageCache) map[toolAccount]usageView {
@@ -367,12 +371,14 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 func (app *App) projectLocalReadings(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners, saved *localUsageProjection, claudeMode claudeUsageMode) (map[toolAccount]usageView, *usageJSON) {
 	display := newLocalUsageProjection(cache, owners)
 	display.claudeMode = claudeMode
-	if claudeMode == claudeUsageSeparate {
+	if claudeMode.separatesClaude() {
 		// Legacy local records may have been assigned solely by shared selection.
 		cache.Entries = slices.DeleteFunc(cache.Entries, func(e usageEntry) bool {
 			return e.Tool == constants.ToolClaude && e.Origin == constants.UsageOriginLocal
 		})
-		display.separateSharedClaudeAt = now
+		if claudeMode == claudeUsageSeparate {
+			display.separateSharedClaudeAt = now
+		}
 	}
 	app.resolveLocalUsage(ctx, captured, st, &display, saved)
 	if saved != nil {
@@ -390,9 +396,14 @@ type claudeUsageMode uint8
 
 const (
 	claudeUsageLegacy claudeUsageMode = iota
+	claudeUsageOwned
 	claudeUsageSeparate
 	claudeUsageExcluded
 )
+
+func (m claudeUsageMode) separatesClaude() bool {
+	return m == claudeUsageOwned || m == claudeUsageSeparate
+}
 
 type localUsageProjection struct {
 	claudeMode             claudeUsageMode
@@ -468,7 +479,16 @@ func (p *localUsageProjection) assign(ctx context.Context, keys *credentialKeys,
 
 // resolveLocalUsage gives both projections the same bounded file observation.
 func (app *App) resolveLocalUsage(ctx context.Context, captured []account.Account, st *state.State, display, saved *localUsageProjection) {
-	homes := app.usageHomes(captured, st, display.claudeMode == claudeUsageSeparate)
+	if display.claudeMode == claudeUsageExcluded {
+		captured = slices.DeleteFunc(slices.Clone(captured), func(acc account.Account) bool {
+			return acc.Tool == constants.ToolClaude
+		})
+	}
+	includeSharedClaude := display.claudeMode == claudeUsageSeparate ||
+		(display.claudeMode == claudeUsageOwned && slices.ContainsFunc(captured, func(acc account.Account) bool {
+			return acc.Tool == constants.ToolClaude
+		}))
+	homes := app.usageHomes(captured, st, includeSharedClaude)
 	keys := &credentialKeys{app: app, captured: captured}
 	for tool, candidates := range homes {
 		if tool == constants.ToolClaude && display.claudeMode == claudeUsageExcluded {
@@ -478,7 +498,7 @@ func (app *App) resolveLocalUsage(ctx context.Context, captured []account.Accoun
 		if !ok {
 			continue
 		}
-		if tool == constants.ToolClaude && display.claudeMode == claudeUsageSeparate {
+		if tool == constants.ToolClaude && display.claudeMode.separatesClaude() {
 			if statusline, ok := reader.(claudeUsageReader); ok {
 				projectSeparateClaudeUsage(statusline, candidates, display, saved)
 			}
@@ -750,7 +770,9 @@ func (app *App) usageHomes(captured []account.Account, st *state.State, includeS
 				pathOwned = modeStoreIsPerAccount(pinMode)
 			}
 		}
-		add(tool, usageHome{path: live, account: owner, pathOwned: pathOwned})
+		if tool != constants.ToolClaude || claudeSharedRunAccount(app.Paths, live) == "" {
+			add(tool, usageHome{path: live, account: owner, pathOwned: pathOwned})
+		}
 		if tool == constants.ToolClaude && includeSharedClaude {
 			add(tool, usageHome{path: app.realToolHome(tool)})
 		}

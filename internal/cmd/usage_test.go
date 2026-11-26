@@ -99,7 +99,7 @@ func seedActiveClaudeMain(t *testing.T) (*App, context.Context) {
 func TestLsAndStatusShowLocalUsage(t *testing.T) {
 	app, ctx := seedActiveClaudeMain(t)
 	opts := commonOpts{Format: formatText, NoColor: true}
-	writeFile(t, filepath.Join(app.Env.Home, ".claude", "usage-exact.json"),
+	writeFile(t, filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), "usage-exact.json"),
 		`{"schemaVersion":2,"fiveHour":{"usedPercent":16,"resetsAt":1800000000},"sevenDay":{"usedPercent":95,"resetsAt":1800003600}}`)
 	_, text := captureStdout(t, func() int { return runLs(ctx, app, opts) })
 	for _, want := range []string{"Subscription usage:", "5h", "7d", "16%", "95%"} {
@@ -137,9 +137,7 @@ func TestListingsShowTheRememberedReadingAge(t *testing.T) {
     {
       "tool": "claude",
       "account": "main",
-      "origin": "local",
-      "source_path": "`+filepath.Join(app.Env.Home, ".claude", "usage-exact.json")+`",
-      "mod_time_unix": 1781061015123456789,
+      "origin": "remote",
       "observed_at": "2026-06-10T03:10:15.123456789Z",
       "windows": [
         {"id": "five_hour", "used_percent": 90, "resets_at": "2026-06-10T05:00:00Z", "minutes": 300},
@@ -321,7 +319,7 @@ func TestUsageProbeDoesNotLeakTheTokenAndUsesTheCache(t *testing.T) {
 
 func TestUsageObservationLocalAndCacheStayUnknown(t *testing.T) {
 	app, ctx := seedActiveClaudeMain(t)
-	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), "usage-exact.json")
 	writeFile(t, path, `{"fiveHour":{"usedPercent":16,"resetsAt":1800000000},"timestamp":"PRIVATE-TIMESTAMP-CANARY","identity":"PRIVATE-IDENTITY-CANARY"}`)
 	for _, tc := range []struct {
 		name, delivery string
@@ -338,6 +336,14 @@ func TestUsageObservationLocalAndCacheStayUnknown(t *testing.T) {
 				if err := os.Remove(path); err != nil {
 					t.Fatal(err)
 				}
+				cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+				entry, ok := cache.byAccount(constants.ToolClaude, "main")
+				if !ok {
+					t.Fatal("fixture did not save the prior reading")
+				}
+				entry.Origin = constants.UsageOriginRemote
+				cache.upsert(entry)
+				saveUsageCache(app.Paths.UsageCacheFile(), cache)
 			} else if err := os.Chtimes(path, observed, observed); err != nil {
 				t.Fatal(err)
 			}

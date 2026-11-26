@@ -1508,8 +1508,26 @@ surfaces the global-isolated homes.
 mutation — concurrent shared `kae use` in other terminals is never blocked and
 never seen by the isolated process. It holds a shared path-lifecycle lock so
 another `run -i` may overlap while account rename cannot retire the home.
-`kae run -s` (default) uses the real home, holds the per-tool
+`kae run -s` uses the real home, holds the per-tool
 lock for the full child run, and restores the previous login.
+
+### Claude shared-config launch
+
+`kae run claude <account>` defaults to `--shared-config` and uses the account's existing credential
+store and a separate config directory under
+`isolation/global/claude/<account>/.shared-run/`. Claude's identity cache stays
+private to that directory. The launcher links existing `settings.json`,
+`settings.local.json`, `CLAUDE.md`, `keybindings.json`, `projects`, `sessions`,
+`commands`, `agents`, `skills`, `plugins`, and `rules` from the normal
+Claude home, subject to `shared_denylist_extra`. A regular local override
+takes precedence. If Claude replaces a file link with a local file, subsequent
+runs keep that override. Kae prepares `projects/` when it is absent so
+new saved sessions use the shared directory. The launcher is for subscription
+login and checks the environment and local settings for known authentication
+overrides. Managed settings still follow Claude Code's own precedence. Concurrent
+shared-config runs use different accounts, with one launch at a time per account.
+The account's statusline record is tracked separately
+as described in [CLI.md](CLI.md) § Claude statusline input.
 
 ## Login Commands
 

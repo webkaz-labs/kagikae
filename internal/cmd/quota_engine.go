@@ -172,12 +172,8 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	fallback := map[toolAccount]usageView{}
 	if includeLocalUsage {
 		report.Phase = constants.QuotaPhaseComplete
-		if c.sharedCodexAccount == "" && c.owners == nil && len(c.app.quotaHandoff) == 0 && configuredClaudeUsageMode("") == claudeUsageLegacy {
-			fallback = c.app.cachedAccountUsages(ctx, captured, st, now, &cache, nil)
-		} else {
-			displayCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
-			fallback, report.SharedClaudeUsage = c.projectLocalUsage(ctx, inventory, st, now, &displayCache, &cache)
-		}
+		displayCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
+		fallback, report.SharedClaudeUsage = c.projectLocalUsage(ctx, inventory, st, now, &displayCache, &cache)
 		for _, entry := range remoteCache.Entries {
 			if quotaRemoteCacheCurrent(entry, now) {
 				// A current remote record must survive a local display projection,
@@ -545,13 +541,13 @@ func (app *App) localQuotaSnapshot(ctx context.Context, owners *sharedUsageOwner
 }
 
 func configuredClaudeUsageMode(tool string) claudeUsageMode {
-	if os.Getenv(constants.ClaudeSharedQuotaEnv) != "1" {
-		return claudeUsageLegacy
+	if tool != "" && tool != constants.ToolClaude {
+		return claudeUsageExcluded
 	}
-	if tool == "" || tool == constants.ToolClaude {
+	if os.Getenv(constants.ClaudeSharedQuotaEnv) == "1" {
 		return claudeUsageSeparate
 	}
-	return claudeUsageExcluded
+	return claudeUsageOwned
 }
 
 func (c *quotaCollector) projectLocalUsage(ctx context.Context, captured []account.Account, st *state.State, now time.Time, displayCache, savedCache *usageCache) (map[toolAccount]usageView, *usageJSON) {
@@ -575,7 +571,9 @@ func (c *quotaCollector) projectLocalUsage(ctx context.Context, captured []accou
 
 func (app *App) projectQuotaLocalUsage(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners, saved *localUsageProjection, claudeMode claudeUsageMode) (map[toolAccount]usageView, *usageJSON) {
 	views, shared := app.projectLocalReadings(ctx, captured, st, now, cache, owners, saved, claudeMode)
-	return replayCachedUsage(views, captured, now, cache), shared
+	replayCachedUsage(views, captured, now, cache)
+	app.addClaudeStatuslineUsage(ctx, views, captured, now, cache, claudeMode)
+	return views, shared
 }
 
 func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwners, collector *quotaCollector) (quotaSnapshot, error) {

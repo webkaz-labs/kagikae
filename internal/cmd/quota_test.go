@@ -2033,7 +2033,7 @@ func TestQuotaCollectorRefreshRetainsOnlyLiveScheduledEvidence(t *testing.T) {
 				if err := state.Save(app.Paths.StateFile(), st); err != nil {
 					t.Fatal(err)
 				}
-				path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+				path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, name), "usage-exact.json")
 				localReset := weeklyReset
 				if change == "elapsed local reset" {
 					localReset = at.Add(-time.Second)

@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -79,6 +81,70 @@ func TestRunAuthTransaction(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 	if live := readFile(t, credsPath); !strings.Contains(live, refreshedToken) {
 		t.Fatalf("refreshed token not recaptured: %s", live)
+	}
+}
+
+func TestRunClaudeSharedConfig(t *testing.T) {
+	app := testApp(t, nil)
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	seedClaude(t, app, sideToken, "side")
+	mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "side"), "")
+	seedClaude(t, app, mainToken, "main")
+	realHome := filepath.Join(app.Env.Home, ".claude")
+	canonicalHome, err := filepath.EvalSymlinks(realHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sharedSession := filepath.Join(realHome, "projects", "example", "session.jsonl")
+	writeFile(t, sharedSession, "{}")
+	writeFile(t, filepath.Join(realHome, "usage-exact.json"), "{}")
+	home := app.Paths.ClaudeSharedRunDir("side")
+	cred := app.Paths.CredStoreDir("claude", "side")
+	withInteractive(t, func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
+		env := map[string]string{}
+		for _, value := range extraEnv {
+			key, val, _ := strings.Cut(value, "=")
+			env[key] = val
+		}
+		if name != "claude" || len(args) != 0 || env["CLAUDE_CONFIG_DIR"] != home || env["CLAUDE_SECURESTORAGE_CONFIG_DIR"] != cred {
+			t.Fatalf("unexpected child: %s %v %v", name, args, extraEnv)
+		}
+		if !strings.Contains(readFile(t, filepath.Join(cred, ".credentials.json")), sideToken) ||
+			!strings.Contains(readFile(t, filepath.Join(realHome, ".credentials.json")), mainToken) {
+			t.Fatal("Claude did not get separate credentials")
+		}
+		for _, name := range []string{"settings.json", "projects"} {
+			if got, err := os.Readlink(filepath.Join(home, name)); err != nil || got != filepath.Join(canonicalHome, name) {
+				t.Fatalf("shared %s link = %q, %v", name, got, err)
+			}
+		}
+		if _, err := os.Lstat(filepath.Join(home, "usage-exact.json")); !os.IsNotExist(err) {
+			t.Fatalf("shared-run home unexpectedly has a quota alias: %v", err)
+		}
+		got, err := claudeStatusline(ctx, app.Paths, adapter.Env{Home: app.Env.Home, Getenv: func(key string) string {
+			return env[key]
+		}}, []byte(`{"rate_limits":{"five_hour":{"used_percentage":27,"resets_at":1800000000}}}`), time.Unix(1799990000, 0))
+		if err != nil || got != "5h 27% (2h46m)" {
+			t.Fatalf("statusline = %q, %v", got, err)
+		}
+		return 7, nil
+	})
+	mustExit(t, 7, runRun(ctx, app, opts, runModeDefault, "claude", "side", nil), "")
+	if got := readFile(t, filepath.Join(realHome, "usage-exact.json")); got != "{}" {
+		t.Fatalf("shared home quota changed: %s", got)
+	}
+	acc, _, err := account.Load(app.Paths.AccountDir("claude", "side"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := usageCache{}
+	views, _ := app.projectQuotaLocalUsage(ctx, []account.Account{acc}, nil, time.Unix(1799990000, 0), &cache, nil, nil, claudeUsageSeparate)
+	if got := views[toolAccount{"claude", "side"}]; len(got.Windows) != 1 || got.Windows[0].UsedPercent != 27 || got.Delivery != constants.UsageDeliveryLocalFile {
+		t.Fatalf("account's display view = %+v", got)
+	}
+	if len(cache.Entries) != 0 {
+		t.Fatalf("display-only reading entered the cache: %+v", cache.Entries)
 	}
 }
 

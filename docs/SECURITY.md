@@ -293,14 +293,21 @@ on this path.
 
 `kae statusline claude` is an explicit local bridge for Claude Code's documented
 statusline stdin. It accepts at most 1 MiB, extracts only the 5-hour and 7-day
-`rate_limits` windows, and atomically writes the existing `usage-exact.json`
-record with mode `0600`. It ignores session IDs, transcript paths, credentials,
-and all other input fields; it makes no provider request and does not read the
-credential store. Missing or malformed windows leave the previous record intact.
+`rate_limits` windows, and atomically writes the account's `usage-exact.json`
+record with mode `0600` when the launch scope and identity agree. It ignores
+session IDs, transcript paths, credentials, and all other input fields. It makes
+no provider request and reads only identity metadata from older snapshots
+that lack an identity digest. Missing or malformed windows leave the previous
+record intact.
 The command never edits Claude settings or hooks. The user opts in by configuring
 their statusline and must compose an existing custom statusline themselves. The
-payload does not prove account identity; existing shared-home mtime attribution
-continues to apply.
+payload carries no account identity. For direct launches, the bridge takes a
+shared lock on the Claude store and checks the calling process's local ancestry
+and start time against the latest Claude selection for that scope. Process
+metadata is discarded after the check. When launch scope cannot establish an
+account, the bridge displays the windows without updating an account file.
+Existing statusline files in Claude config directories retain their legacy
+read rules. The new files are local display data.
 
 `kae quota watch` is an explicit, foreground subscription-usage collector
 ([CLI.md](CLI.md) § kae quota Semantics). It reads captured credentials to build

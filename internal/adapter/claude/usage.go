@@ -32,15 +32,24 @@ const (
 // Other statusline fields, including session and transcript identifiers, are
 // deliberately ignored.
 func UsageFromStatusline(data []byte) ([]byte, []usagelimit.Window, bool) {
+	record, windows, ok := usageFromStatusline(data)
+	if !ok {
+		return nil, nil, false
+	}
+	encoded, err := json.Marshal(record)
+	return encoded, windows, err == nil
+}
+
+func usageFromStatusline(data []byte) (usageExactSnapshot, []usagelimit.Window, bool) {
 	var input struct {
 		RateLimits json.RawMessage `json:"rate_limits"`
 	}
 	if err := json.Unmarshal(data, &input); err != nil || len(input.RateLimits) == 0 || string(input.RateLimits) == "null" {
-		return nil, nil, false
+		return usageExactSnapshot{}, nil, false
 	}
 	var limits map[string]json.RawMessage
 	if err := json.Unmarshal(input.RateLimits, &limits); err != nil || limits == nil {
-		return nil, nil, false
+		return usageExactSnapshot{}, nil, false
 	}
 
 	record := usageExactSnapshot{SchemaVersion: 2}
@@ -53,18 +62,12 @@ func UsageFromStatusline(data []byte) ([]byte, []usagelimit.Window, bool) {
 		record.SevenDay = exact
 		windows = append(windows, window)
 	}
-	if len(windows) == 0 {
-		return nil, nil, false
-	}
-	encoded, err := json.Marshal(record)
-	if err != nil {
-		return nil, nil, false
-	}
-	return encoded, usagelimit.Normalize(windows), true
+	return record, usagelimit.Normalize(windows), len(windows) > 0
 }
 
 type usageExactSnapshot struct {
 	SchemaVersion int               `json:"schemaVersion"`
+	Owner         string            `json:"owner,omitempty"`
 	FiveHour      *usageExactWindow `json:"fiveHour,omitempty"`
 	SevenDay      *usageExactWindow `json:"sevenDay,omitempty"`
 }
@@ -112,6 +115,10 @@ func (Claude) UsageHome(env adapter.Env) string { return configDir(env) }
 func (Claude) UsageRecordPath(home string) string { return filepath.Join(home, usageExactFile) }
 
 func (c Claude) LocalUsage(home string) (usagelimit.Reading, bool) {
+	return c.LocalStatuslineUsage(home, "")
+}
+
+func (c Claude) LocalStatuslineUsage(home, owner string) (usagelimit.Reading, bool) {
 	path := c.UsageRecordPath(home)
 	// A misconfigured statusline path must not wait for a pipe writer.
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
@@ -120,10 +127,10 @@ func (c Claude) LocalUsage(home string) (usagelimit.Reading, bool) {
 	}
 	f := os.NewFile(uintptr(fd), path)
 	defer f.Close()
-	return readUsageExact(f)
+	return readUsageExact(f, owner)
 }
 
-func readUsageExact(f *os.File) (usagelimit.Reading, bool) {
+func readUsageExact(f *os.File, owner string) (usagelimit.Reading, bool) {
 	before, err := f.Stat()
 	if err != nil || !before.Mode().IsRegular() || before.Size() > usageExactByteLimit {
 		return usagelimit.Reading{}, false
@@ -133,7 +140,7 @@ func readUsageExact(f *os.File) (usagelimit.Reading, bool) {
 	if err != nil || int64(len(data)) != before.Size() {
 		return usagelimit.Reading{}, false
 	}
-	windows, ok := parseUsageExact(data)
+	windows, ok := parseUsageExact(data, owner)
 	if !ok {
 		return usagelimit.Reading{}, false
 	}
@@ -144,12 +151,13 @@ func readUsageExact(f *os.File) (usagelimit.Reading, bool) {
 	return usagelimit.Reading{Path: path, ModTime: before.ModTime(), LocalFile: before, Windows: windows}, true
 }
 
-func parseUsageExact(data []byte) ([]usagelimit.Window, bool) {
+func parseUsageExact(data []byte, owner string) ([]usagelimit.Window, bool) {
 	var doc struct {
+		Owner    string             `json:"owner"`
 		FiveHour *storedUsageWindow `json:"fiveHour"`
 		SevenDay *storedUsageWindow `json:"sevenDay"`
 	}
-	if err := json.Unmarshal(data, &doc); err != nil {
+	if err := json.Unmarshal(data, &doc); err != nil || doc.Owner != owner {
 		return nil, false
 	}
 	var windows []usagelimit.Window

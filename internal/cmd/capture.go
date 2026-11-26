@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
@@ -169,6 +170,9 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 		if values[i].Present {
 			if err := be.Set(ctx, ref, values[i].Data); err != nil {
 				return l10n.Errorf("store captured payload: %w", err)
+			}
+			if plan.Tool == constants.ToolClaude && sp.Name == claudeadapter.OAuthIdentityArtifact {
+				acc.ClaudeIdentityDigest = claudeadapter.OAuthIdentityDigest(values[i].Data)
 			}
 		} else if err := be.Delete(ctx, ref); err != nil {
 			return l10n.Errorf("clear stale payload: %w", err)

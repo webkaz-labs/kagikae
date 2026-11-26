@@ -134,7 +134,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 |------|----------|---------|
 | `--json` | structured commands | shorthand for `--format json` |
 | `--format text\|json` | structured commands | output format |
-| `--shared` / `-s` | `use`, `pin`, `run` | share the real home (default); credential private. On `kae ls` it names the tool's user level in the real home (`kae ls -s <tool>`, near `--home`); as a command, `kae s` is `status` |
+| `--shared` / `-s` | `use`, `pin`, `run` | use shared settings; `run -s` temporarily changes the real login. On `kae ls` it names the tool's user level in the real home (`kae ls -s <tool>`, near `--home`); as a command, `kae s` is `status` |
 | `--isolated` / `-i` | `use`, `pin`, `run` | private home via a kae-owned mise fragment (global: `~/.config/mise/conf.d/kagikae.toml`; per-dir: `./.config/mise/conf.d/kagikae.toml`) |
 | `--tree` / `-t` | `pin` | one private store for the bound directory's tree, kept across account switches; claude only |
 | `--env` | `run` | inject env-profile vars only (no home redirect, no lock) |
@@ -488,7 +488,8 @@ the failure cause, with `kae rollback` guidance). `-P <profile>` is sugar for
 `kae run all <profile> -- <cmd...>`. So a lone tool name (`kae run claude`) is an
 undefined profile: it exits `7` (`not_found`), as `kae use claude` does, and names
 `kae run <tool> <account>` (§ Did-you-mean hints). Otherwise exactly one tool/account
-pair is required. At most one of `-s`, `-i`, `--env` may be set.
+pair is required. At most one of `-s`, `-i`, `--env`, and
+`--shared-config` may be set.
 
 **Default child**: with no `-- <cmd>`, a single-tool target runs that tool's
 upstream binary (`kae run claude main` ⇒ runs `claude`; cursor ⇒ `cursor-agent`;
@@ -497,7 +498,7 @@ redundant trailing `-- <tool>`. An explicit `-- <cmd>` still wins. A profile
 (`-P` / `all`) target or a tool with no launchable binary has no single default
 and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
 
-- `-s` (default): per-tool locks are held for the entire child run; the live
+- `-s` (the default for profiles and other tools): per-tool locks are held for the entire child run; the live
   state is backed up (`reason: "run"`), the target accounts applied, and after
   the child exits kae **re-resolves each tool's credential store**, then
   **recaptures refreshed credentials into the account snapshots** and restores the
@@ -576,6 +577,14 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   former `home` mode, reusing the global-isolated store.)
 - `--env`: injects the tool/account env profile (`kae env set`) into the child
   only; no home redirect, no lock. (This is the former `--mode env`.)
+- `--shared-config` is the default for `kae run claude <account> [-- <cmd...>]`.
+  It runs Claude with
+  the selected account's credential store and links existing settings and
+  saved projects from the normal Claude home. The shared login stays in place.
+  Different accounts can run concurrently. A second shared-config run of the
+  same account can be retried after the first exits.
+  See [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch for the linked
+  items and local overrides.
 
 The former `--mode` flag and its values (`auth|env|home|overlay|bond|pin`) are
 **removed** in v0.8.0. A command using `--mode` exits `64` with a usage error.
@@ -2898,19 +2907,33 @@ the settings file for the intended config directory. For example:
 }
 ```
 
-This command reads Claude Code's JSON from stdin and writes only valid 5-hour and
-7-day rate-limit windows to `<config dir>/usage-exact.json`, using an atomic
-private file write. Input with no valid windows preserves the previous record.
+This command reads Claude Code's JSON from stdin and prints valid 5-hour and
+7-day rate-limit windows. When the process carries a managed per-account
+credential path or a `kae run -s` account and its local login identity agrees,
+the command writes those windows atomically to
+`accounts/claude/<account>/usage-exact.json` under the kagikae data directory.
+This includes Claude launched in a current shared pin, an isolated home, or
+`kae run --shared-config`. A temporary `run -s` selection applies only to the
+config and credential scope it launched with, including when started inside a
+pin. For ordinary `claude` launches, kae uses the last recorded Claude
+selection for that scope if the calling Claude process started after the
+selection and the live login identity agrees. A pre-existing or unrecognised
+process still displays its windows in Claude. Input with no valid windows
+preserves the previous record.
+An unrelated Claude process launched during a temporary shared `run -s`
+keeps its windows local to the terminal.
 Input with one valid window records that window only. When the latest private
 record is safe to read and its bytes match the normalized input, the command
 keeps the file and its modification time.
 It prints a compact summary for the status line. No settings or hooks
 are installed or edited by kae. If a custom statusline command already exists,
 compose it with this reader yourself so its current display is preserved. The
-input's session metadata is ignored and does not prove which account produced
-the windows. Shared-home ownership continues to use the file's modification
-time. Identical windows from a new account can leave the prior assignment in
-place. Callback timing does not establish when the quota was measured.
+input's session metadata is ignored. Callback timing does not establish when
+the quota was measured. Existing records in Claude config directories retain
+their account-owned read rules. An unowned legacy record can be shown
+separately with the option below. The new per-account records are local display data for
+`kae ls`, `kae quota watch` with local usage included, and the Native overview.
+They do not enter the quota history or seed predictions.
 
 Set `KAE_CLAUDE_SHARED_QUOTA=1` on `kae ls`, `kae ls account`,
 `kae ls claude`, or `kae quota watch` with `--local-only` or
@@ -2924,25 +2947,25 @@ The shared Claude config directory is eligible even before a Claude account
 has been captured. The reading appears only while the selected record has a
 window that has yet to reset.
 
-In this mode, account rows use current account-owned local stores and saved
+Account rows use current account-owned local stores and saved
 provider readings. When a file is reachable through a shared home or through
 homes for different accounts in the same projection, the record is shared.
 The projection checks open-file identity and rechecks candidate paths after
 reading. This covers hard links and symbolic aliases. The underlying shared
 Claude home also participates when a managed config directory is active. The account
 projection omits legacy local Claude cache entries, whose stored timestamps
-cannot establish ownership. Listing does not request Claude quota in this mode.
-Scheduled provider watch requests
-keep their existing behavior. Shared readings do not feed account
-forecasts or quota history. The CLI's default output is unchanged.
+cannot establish ownership. The flag also disables Claude provider requests
+from listings.
+Scheduled provider watch requests keep their existing behavior. Shared
+readings do not feed account forecasts or quota history.
 
 
 Where the number comes from, in order:
 
-1. **The tool's own file.** kae reads `<config dir>/usage-exact.json`
-   (`fiveHour` / `sevenDay`) when something writes it. Claude Code itself does
-   not: a user's statusline command can pass its JSON input to `kae statusline
-   claude`, which writes only `rate_limits.five_hour` and `rate_limits.seven_day`.
+1. **Local records.** Claude account records from `kae statusline claude`
+   display in the corresponding account row. A current provider cache can take
+   precedence. Older integrations that write `<config dir>/usage-exact.json`
+   (`fiveHour` / `sevenDay`) can still be read.
    Codex appends `rate_limits` to the newest session rollout under
    `<CODEX_HOME>/sessions`. A shared home does not
    name an account. kae keeps that file attributed to the account that owned it

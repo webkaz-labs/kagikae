@@ -21,9 +21,11 @@ import (
 
 // Run environments selected by kae run's -s / -i / --env flags.
 const (
-	runModeShared   = "shared"   // real home (default; the former auth mode)
-	runModeIsolated = "isolated" // the global isolated home, shared with kae use -i
-	runModeEnv      = "env"      // inject env-profile vars only
+	runModeDefault      = ""
+	runModeShared       = "shared"   // temporary login in the real home
+	runModeIsolated     = "isolated" // the global isolated home, shared with kae use -i
+	runModeEnv          = "env"      // inject env-profile vars only
+	runModeSharedConfig = "shared-config"
 )
 
 // CmdRun executes a child command with a temporarily applied account:
@@ -31,7 +33,8 @@ const (
 //	kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
 //	kae run [-s|-i|--env] <profile> -- <cmd...>
 //
-// -s (default) runs against the real home (backup → apply → run → recapture →
+// A single Claude account defaults to --shared-config.
+// -s runs against the real home (backup → apply → run → recapture →
 // restore, lock held the whole run); -i runs in the per-account global isolated
 // home shared with kae use -i (shared lifecycle lock, no live-store tool lock or
 // mutation — it can still write the account snapshot when materializing that home harvests a newer
@@ -52,21 +55,21 @@ func CmdRun(ctx context.Context, args []string) int {
 		}
 	}
 	flags, positionals := splitArgs(kaeArgs, "--profile", "P")
-	var shared, isolated, envMode bool
+	var shared, isolated, envMode, sharedConfig bool
 	var profileFlag string
 	opts, ok := parseCommon("run", flags, false, func(fs *flag.FlagSet) {
-		registerRunFlags(fs, &shared, &isolated, &envMode, &profileFlag)
+		registerRunFlags(fs, &shared, &isolated, &envMode, &sharedConfig, &profileFlag)
 	})
 	if !ok {
 		return constants.ExitUsage
 	}
-	runMode, ok := resolveRunMode(shared, isolated, envMode)
+	runMode, ok := resolveRunMode(shared, isolated, envMode, sharedConfig)
 	if !ok {
 		return constants.ExitUsage
 	}
 	target, name, ok := runTargetArgs(profileFlag, positionals)
 	if !ok {
-		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...>")
+		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run --shared-config claude <account> [-- <cmd...>]")
 	}
 	app := newApp(opts.ConfigPath)
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
@@ -74,25 +77,29 @@ func CmdRun(ctx context.Context, args []string) int {
 
 // resolveRunMode validates the mutually-exclusive run-environment flags and
 // reports the selected mode. ok is false (and a usage error already emitted)
-// when more than one is set; shared is the default.
-func resolveRunMode(shared, isolated, envMode bool) (string, bool) {
+// when more than one is set. An omitted mode is resolved once the target is known.
+func resolveRunMode(shared, isolated, envMode, sharedConfig bool) (string, bool) {
 	set := 0
-	for _, v := range []bool{shared, isolated, envMode} {
+	for _, v := range []bool{shared, isolated, envMode, sharedConfig} {
 		if v {
 			set++
 		}
 	}
 	if set > 1 {
-		usageError("at most one of -s/--shared, -i/--isolated, --env may be set")
+		usageError("at most one of -s/--shared, -i/--isolated, --env, --shared-config may be set")
 		return "", false
 	}
 	switch {
+	case shared:
+		return runModeShared, true
+	case sharedConfig:
+		return runModeSharedConfig, true
 	case isolated:
 		return runModeIsolated, true
 	case envMode:
 		return runModeEnv, true
 	default:
-		return runModeShared, true
+		return runModeDefault, true
 	}
 }
 
@@ -158,6 +165,15 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	if err != nil {
 		return finish(opts, err)
 	}
+	if runMode == runModeDefault {
+		runMode = runModeShared
+		if profileName == "" && len(targets) == 1 && targets[0].Tool == constants.ToolClaude {
+			runMode = runModeSharedConfig
+		}
+	}
+	if runMode == runModeSharedConfig && (profileName != "" || len(targets) != 1 || targets[0].Tool != constants.ToolClaude) {
+		return finish(opts, errf(constants.ExitUnsupported, "run --shared-config requires an explicit Claude account; run: kae run --shared-config claude <account>"))
+	}
 	if len(childCmd) == 0 {
 		childCmd, err = defaultChildCmd(targets, profileName)
 		if err != nil {
@@ -173,6 +189,8 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 		return code
 	case runModeIsolated:
 		return app.runIsolatedChild(ctx, opts, targets, profileName != "", childCmd)
+	case runModeSharedConfig:
+		return app.runClaudeSharedConfig(ctx, opts, targets[0], childCmd)
 	default: // runModeEnv
 		return app.runEnvChild(ctx, opts, targets, childCmd)
 	}
@@ -403,6 +421,8 @@ func runModeFlag(runMode string) string {
 		return "-i"
 	case runModeEnv:
 		return "--env"
+	case runModeSharedConfig:
+		return "--shared-config"
 	}
 	return ""
 }
@@ -530,6 +550,37 @@ func (app *App) envModeEnv(ctx context.Context, be secret.Backend, tool, account
 // lock-backup-apply-restore skeleton with buildSwitch (docs/ARCHITECTURE.md
 // "Run Transaction") but diverges after apply, so the two stay separate.
 func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, childCmd []string) (int, error) {
+	var childEnv []string
+	var claudeTarget string
+	for _, target := range targets {
+		if target.Tool != constants.ToolClaude {
+			continue
+		}
+		claudeTarget = target.Account
+		original, global := app.Env, app.realHomeEnv()
+		defer func() { app.Env = original }()
+		app.Env = original
+		app.Env.Getenv = func(key string) string {
+			if key == isolationEnvVar(constants.ToolClaude) || key == credentialEnvVar(constants.ToolClaude) {
+				return global.Getenv(key)
+			}
+			return original.Getenv(key)
+		}
+		app.Env.LookupEnv = func(key string) (string, bool) {
+			if key == isolationEnvVar(constants.ToolClaude) || key == credentialEnvVar(constants.ToolClaude) {
+				return global.LookupEnv(key)
+			}
+			value := original.Getenv(key)
+			return value, original.IsSet(key)
+		}
+		for _, key := range []string{isolationEnvVar(constants.ToolClaude), credentialEnvVar(constants.ToolClaude)} {
+			if original.IsSet(key) && !global.IsSet(key) {
+				childEnv = append(childEnv, key)
+			}
+		}
+		childEnv = append(childEnv, constants.EnvKaeClaudeRunAccount+"="+claudeRunScope(target.Account, app.Env.Getenv))
+		break
+	}
 	plans, err := app.loadPlansWithSnapshots(ctx, targets)
 	if err != nil {
 		return 0, err
@@ -560,6 +611,13 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		return 0, err
 	}
 
+	var endTemporary func()
+	if claudeTarget != "" {
+		endTemporary, err = app.beginTemporaryClaudeSelection(st)
+		if err != nil {
+			return 0, err
+		}
+	}
 	appliedTools := map[string]bool{}
 	for _, plan := range plans {
 		if err := applySnapshot(ctx, be, plan); err != nil {
@@ -567,12 +625,15 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 			if restoreErr := app.applyBackup(ctx, be, meta, appliedTools, false); restoreErr != nil {
 				return 0, doubleFailure(msgf("apply %s", plan.Tool), err, restoreErr, meta.ID)
 			}
+			if endTemporary != nil {
+				endTemporary()
+			}
 			return 0, errf(exitOf(err), "apply %s"+restoredFromBackup, plan.Tool, meta.ID, err)
 		}
 		appliedTools[plan.Tool] = true
 	}
 
-	childCode, runErr := runner.RunInteractive(ctx, nil, childCmd[0], childCmd[1:]...)
+	childCode, runErr := runner.RunInteractive(ctx, childEnv, childCmd[0], childCmd[1:]...)
 
 	// Coalesce the live reads that follow — the recapture, the restore decision and its
 	// attribution all read the same credential and identity, which on darwin is a
@@ -743,6 +804,9 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		return 0, errf(exitOf(err),
 			"child finished but restoring the previous auth state failed: %v; run: kae rollback --to %s",
 			err, meta.ID)
+	}
+	if endTemporary != nil {
+		endTemporary()
 	}
 	app.pruneBackups(ctx, be)
 	if len(restore) > 0 {

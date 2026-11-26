@@ -165,7 +165,7 @@ func TestLocalUsageDiscardsReplacedFile(t *testing.T) {
 	if err := os.Rename(replacement, path); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := readUsageExact(f); ok {
+	if got, ok := readUsageExact(f, ""); ok {
 		t.Fatalf("combined retired bytes with the current path: %+v", got)
 	}
 	reading, ok := (Claude{}).LocalUsage(home)
@@ -176,7 +176,7 @@ func TestLocalUsageDiscardsReplacedFile(t *testing.T) {
 
 func TestLocalUsageRequiresAnExplicitPercentage(t *testing.T) {
 	for _, fields := range []string{`"resetsAt":1800000000`, `"usedPercent":null`, `"usedPercent":-1`, `"usedPercent":101`, `"usedPercent":1e309`, `"usedPercent":"0"`} {
-		windows, ok := parseUsageExact([]byte(`{"fiveHour":{` + fields + `},"sevenDay":{"usedPercent":0}}`))
+		windows, ok := parseUsageExact([]byte(`{"fiveHour":{`+fields+`},"sevenDay":{"usedPercent":0}}`), "")
 		if !ok || len(windows) != 1 || windows[0].ID != constants.UsageWindowSevenDay || windows[0].UsedPercent != 0 {
 			t.Errorf("local percentage %s: windows=%+v ok=%t", fields, windows, ok)
 		}

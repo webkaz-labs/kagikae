@@ -51,9 +51,10 @@ type Account struct {
 	// failure — best-effort, never required. Every tool now
 	// exposes an identity (agy via google_accounts.json since v0.8.7), so a blank
 	// value means a pre-identity snapshot or a detection failure, not "no source".
-	Identity   string              `toml:"identity,omitempty"`
-	CapturedAt time.Time           `toml:"captured_at"`
-	Artifacts  map[string]Artifact `toml:"artifacts"`
+	Identity             string              `toml:"identity,omitempty"`
+	ClaudeIdentityDigest string              `toml:"claude_identity_digest,omitempty"`
+	CapturedAt           time.Time           `toml:"captured_at"`
+	Artifacts            map[string]Artifact `toml:"artifacts"`
 }
 
 // SecretRef builds the secret-backend key for one account artifact. This is the

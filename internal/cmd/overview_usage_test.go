@@ -29,7 +29,7 @@ func TestQuotaLocalBaselineBeforeBlockedProvider(t *testing.T) {
 	if err := state.Save(app.Paths.StateFile(), st); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), "usage-exact.json")
 	writeFile(t, path, `{"fiveHour":{"usedPercent":10,"resetsAt":1800000000},"sevenDay":{"usedPercent":20,"resetsAt":1800003600}}`)
 	observed := app.Now().Add(-time.Hour)
 	if err := os.Chtimes(path, observed, observed); err != nil {
@@ -116,16 +116,16 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	if err := state.Save(app.Paths.StateFile(), st); err != nil {
 		t.Fatal(err)
 	}
-	local := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
-	writeUsage := func(percent int, at time.Time) {
+	local := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), "usage-exact.json")
+	writeUsage := func(path string, percent int, at time.Time) {
 		t.Helper()
-		writeFile(t, local, fmt.Sprintf(`{"fiveHour":{"usedPercent":%d,"resetsAt":1800000000},"sevenDay":{"resetsAt":1800003600}}`, percent))
-		if err := os.Chtimes(local, at, at); err != nil {
+		writeFile(t, path, fmt.Sprintf(`{"fiveHour":{"usedPercent":%d,"resetsAt":1800000000},"sevenDay":{"resetsAt":1800003600}}`, percent))
+		if err := os.Chtimes(path, at, at); err != nil {
 			t.Fatal(err)
 		}
 	}
 	first := app.Now().UTC().Add(-2 * time.Minute)
-	writeUsage(10, first)
+	writeUsage(local, 10, first)
 	const oldCache = `{"schema_version":1,"entries":[{"tool":"claude","account":"side","origin":"remote","observed_at":"2026-01-01T00:00:00Z","windows":[{"id":"five_hour","used_percent":30,"minutes":300,"resets_at":"2027-01-01T00:00:00Z"}]}]}`
 	const oldHistory = "invalid history that the local watcher must never read"
 	writeFile(t, app.Paths.UsageCacheFile(), oldCache)
@@ -206,6 +206,10 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 					row.Usage.ObservedAt != at.Format(time.RFC3339) || len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != percent {
 					t.Fatalf("unexpected local account %s: %s", owner, raw)
 				}
+			case "main":
+				if row.Usage == nil || len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != 0 {
+					t.Fatalf("the isolated main record was lost: %+v", row)
+				}
 			case "side":
 				if row.State != constants.QuotaCacheReplay || row.Usage == nil || row.Usage.Observation == nil ||
 					row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay || row.Usage.ObservedAt != "2026-01-01T00:00:00Z" {
@@ -220,7 +224,7 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	}
 	check("main", "main", 10, first)
 	second := first.Add(time.Minute)
-	writeUsage(0, second)
+	writeUsage(local, 0, second)
 	ticks <- second
 	check("main", "main", 0, second)
 	st.Active[constants.ToolClaude] = "side"
@@ -231,7 +235,7 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 	requestRefresh()
 	check("side", "main", 0, second)
 	fourth := third.Add(15 * time.Second)
-	writeUsage(55, fourth)
+	writeUsage(filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "side"), filepath.Base(local)), 55, fourth)
 	requestRefresh()
 	check("side", "side", 55, fourth)
 	// Another process can cache the same file version under another account.
@@ -264,8 +268,8 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
-	if strings.Count(out, "  claude/main: local usage reading\n") != 1 || strings.Count(out, "  claude/side: quota unavailable\n") != 1 {
-		t.Fatalf("snapshot did not distinguish its local reading and missing usage: %q", out)
+	if strings.Count(out, "  claude/main: local usage reading\n") != 1 || strings.Count(out, "  claude/side: local usage reading\n") != 1 {
+		t.Fatalf("snapshot did not show both local account records: %q", out)
 	}
 }
 
@@ -450,7 +454,7 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 			if err := state.Save(app.Paths.StateFile(), st); err != nil {
 				t.Fatal(err)
 			}
-			path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+			path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), "usage-exact.json")
 			writeFile(t, path, `{"fiveHour":{"usedPercent":10,"resetsAt":1800000000},"sevenDay":{"usedPercent":20,"resetsAt":1800003600}}`)
 			mod := start.Add(-time.Hour)
 			if err := os.Chtimes(path, mod, mod); err != nil {
@@ -538,7 +542,7 @@ func TestLsCachedOnlyThroughRoot(t *testing.T) {
 			// No reset means this test is independent of the process clock used by Root.
 			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote, ObservedAt: app.Now().Add(-time.Hour), Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 37}}}}})
 			if local {
-				writeFile(t, filepath.Join(app.Env.Home, ".claude", "usage-exact.json"), `{"fiveHour":{"usedPercent":16}}`)
+				writeFile(t, filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), "usage-exact.json"), `{"fiveHour":{"usedPercent":16}}`)
 			}
 			before := readFile(t, app.Paths.UsageCacheFile())
 			info, err := os.Stat(app.Paths.UsageCacheFile())
@@ -709,7 +713,7 @@ func TestQuotaLocalFallbackCacheWriteFailureDoesNotRetry(t *testing.T) {
 	if err := state.Save(app.Paths.StateFile(), st); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), "usage-exact.json")
 	writeFile(t, path, `{"fiveHour":{"usedPercent":16,"resetsAt":1800000000}}`)
 	now := app.Now()
 	app.Now = func() time.Time { return now }
@@ -747,7 +751,7 @@ func TestQuotaDefaultDoesNotOpenLocalUsage(t *testing.T) {
 	if err := state.Save(app.Paths.StateFile(), st); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), "usage-exact.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -811,7 +815,7 @@ func TestQuotaNewerAllResetLocalProjectionIsAuthoritative(t *testing.T) {
 		}
 	}
 	clock = start.Add(21 * time.Minute)
-	path := filepath.Join(app.Env.Home, ".claude", "usage-exact.json")
+	path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), "usage-exact.json")
 	mod := clock.Add(-time.Second)
 	writeFile(t, path, fmt.Sprintf(`{"fiveHour":{"usedPercent":95,"resetsAt":%d}}`, mod.Unix()))
 	if err := os.Chtimes(path, mod, mod); err != nil {

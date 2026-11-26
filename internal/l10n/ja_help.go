@@ -63,11 +63,14 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        tool's active global account
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
+  kae run --shared-config claude <account> [-- C]
                                        run C with an account applied (alias: kae r);
-                                       -s (default) uses the real home and restores
+                                       -s uses the real home and restores
                                        the previous login after; -i runs in the
                                        per-account isolated home (shared with use -i,
                                        no lock); --env injects env-profile vars only
+                                       Claude account targets default to --shared-config,
+                                       sharing settings and sessions via the selected login
   kae env set|unset|list ...           env-mode profiles (API keys)
   kae companion add|rm|list ...        bind git/gh/cloud CLI auth to a profile
                                        (per-directory; takes effect via kae pin)
@@ -165,11 +168,14 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        ツールのグローバルで有効なアカウント
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
+  kae run --shared-config claude <account> [-- C]
                                        アカウントを適用して C を実行（別名: kae r）。
-                                       -s（既定）は実ホームを使い、終了後に元の
+                                       -s は実ホームを使い、終了後に元の
                                        ログインを復元。-i はアカウントごとの独立した
                                        ホームで実行（use -i と共有、ロックなし）。
                                        --env は環境変数プロファイルの変数だけを注入
+                                       Claude の単一アカウント指定では --shared-config が既定。
+                                       設定とセッションを共有し、指定の認証で起動
   kae env set|unset|list ...           環境変数プロファイル（API キー）
   kae companion add|rm|list ...        git/gh/クラウド CLI の認証をプロファイルに
                                        結び付け（ディレクトリごと。kae pin で有効）

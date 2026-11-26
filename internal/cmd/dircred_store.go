@@ -400,6 +400,11 @@ func (app *App) removeDirCredential(ctx context.Context, be secret.Backend, stor
 		if !purging {
 			return false, nil
 		}
+		lifecycle, err := app.acquireIsolationLifecycleWriters([]string{tool})
+		if err != nil {
+			return false, err
+		}
+		defer releaseLocks(lifecycle)
 		switch refs, known := app.credStoreRefs(store.CredDir); {
 		case !known:
 			warnf("kae could not tell whether another binding still uses the %s credential for "+
@@ -633,6 +638,17 @@ func (app *App) credStoreReaders(credDir, tool string) (readers []credStoreReade
 		// account's home.
 		if home := app.Paths.GlobalIsolatedHomeDir(tool, entry.Name()); app.credStoreDir(tool, entry.Name()) == credDir {
 			readers = append(readers, credStoreReader{Config: home, Dir: home})
+			if tool == constants.ToolClaude {
+				shared := app.Paths.ClaudeSharedRunDir(entry.Name())
+				info, err := os.Lstat(shared)
+				switch {
+				case os.IsNotExist(err):
+				case err != nil || !info.IsDir():
+					return nil, false
+				default:
+					readers = append(readers, credStoreReader{Config: shared, Dir: shared})
+				}
+			}
 		}
 	}
 	return readers, true

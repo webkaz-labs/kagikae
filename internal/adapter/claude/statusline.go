@@ -2,6 +2,7 @@ package claude
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,10 +15,19 @@ import (
 
 // CaptureStatuslineUsage stores the normalized windows, preserving an identical
 // private record so a repeated callback cannot make that record appear newer.
-func CaptureStatuslineUsage(configDir string, input []byte) ([]usagelimit.Window, error) {
-	record, windows, ok := UsageFromStatusline(input)
+func CaptureStatuslineUsage(input []byte, destination func() (dir, owner string)) ([]usagelimit.Window, error) {
+	snapshot, windows, ok := usageFromStatusline(input)
 	if !ok {
 		return nil, nil
+	}
+	configDir, owner := destination()
+	if configDir == "" {
+		return windows, nil
+	}
+	snapshot.Owner = owner
+	record, err := json.Marshal(snapshot)
+	if err != nil {
+		return nil, err
 	}
 	path := filepath.Join(configDir, usageExactFile)
 	if !samePrivateStatuslineRecord(path, record) {

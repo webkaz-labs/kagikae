@@ -355,10 +355,10 @@ Re-run `kae pin` when `kae doctor` reports a legacy per-directory copy.
 ## Beyond Switching
 
 ```bash
-# open a session under another account (no -- needed: the child defaults to the
-# tool's binary), then restore the previous login when it exits:
-kae run claude main            # ⇒ runs `claude` as main
+# open Claude with another login while keeping your usual settings and sessions:
+kae run claude side           # changes only this Claude launch
 kae run -i claude side         # ⇒ runs `claude` in an isolated home
+kae run -s claude side         # temporarily switch the shared login, then restore it
 
 # run a specific command as another account (refreshed OAuth tokens are captured
 # back into the account snapshot):
@@ -375,8 +375,9 @@ kae run --env claude ci -- claude -p "review this"
 kae use --auto --quiet
 ```
 
-For concurrent sessions, use `kae run -i` or bind each directory with `kae pin`.
-The default `kae run -s` holds the tool's shared-store lock for the child lifetime,
+For concurrent sessions under different accounts, use `kae run -i`,
+`kae run claude <account>`, or bind each directory with `kae pin`.
+`kae run -s` holds the tool's shared-store lock for the child lifetime,
 so another shared switch of that tool exits lock-busy; retry after the child exits.
 
 Automatic hooks need a profile: set `kae profile default main`, or use
@@ -629,10 +630,9 @@ To use Claude Code's documented statusline input as a local usage source, set
 `statusLine.command` to `kae statusline claude` in the intended Claude settings
 file. This is opt in; kae never edits settings or hooks. If you already have a
 custom statusline, compose it yourself so its existing display remains. The
-command ignores session and transcript metadata and does not identify the
-account. By default, shared-home attribution uses the file's modification time.
-Set `KAE_CLAUDE_SHARED_QUOTA=1` to display the shared reading separately,
-including before capturing a Claude account. See
+command ignores session and transcript metadata and records usage when it can
+match the launch to an account. Set `KAE_CLAUDE_SHARED_QUOTA=1` to display
+existing shared-home records separately. See
 [the CLI contract](docs/CLI.md#claude-statusline-input).
 
 History keeps consumed percentages, client response times and reset information

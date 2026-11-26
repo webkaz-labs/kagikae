@@ -128,9 +128,10 @@ func registerPinReviewFlag(fs *flag.FlagSet, digest *string) {
 	fs.StringVar(digest, "expect-plan", "", "apply one directory re-bind using a review digest from its preview")
 }
 
-func registerRunFlags(fs *flag.FlagSet, shared, isolated, envMode *bool, profile *string) {
+func registerRunFlags(fs *flag.FlagSet, shared, isolated, envMode, sharedConfig *bool, profile *string) {
 	registerScopeFlags(fs, shared, isolated)
 	fs.BoolVar(envMode, "env", false, "inject the env-profile vars only (no home redirect, no lock)")
+	fs.BoolVar(sharedConfig, "shared-config", false, "share Claude settings and sessions with a private account login")
 	registerProfileFlag(fs, profile)
 }
 
@@ -198,7 +199,7 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 		registerPinReviewFlag(fs, new(string))
 	}},
 	"unpin": {extra: func(fs *flag.FlagSet) { registerUnpinFlags(fs, new(bool)) }},
-	"run":   {extra: func(fs *flag.FlagSet) { registerRunFlags(fs, new(bool), new(bool), new(bool), new(string)) }},
+	"run":   {extra: func(fs *flag.FlagSet) { registerRunFlags(fs, new(bool), new(bool), new(bool), new(bool), new(string)) }},
 	"mise": {extra: func(fs *flag.FlagSet) {
 		registerMiseInitFlags(fs, new(string), new(string), new(bool), new(bool))
 	}},

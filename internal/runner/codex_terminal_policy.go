@@ -3,25 +3,35 @@ package runner
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"strings"
 	"sync"
+
+	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
 type codexTerminalPolicy struct {
 	config        CodexTerminalConfig
 	environment   []map[string]string
 	mu            sync.Mutex
-	pendingStarts map[string]struct{}
-	threads       map[string]struct{}
+	requests      map[string]struct{}
+	pendingStarts map[string]codexTerminalStart
+	threads       map[string]*lock.Lock
+}
+
+type codexTerminalStart struct {
+	thread string
+	lease  *lock.Lock
 }
 
 func newCodexTerminalPolicy(config CodexTerminalConfig, id string) *codexTerminalPolicy {
 	return &codexTerminalPolicy{
 		config:        config,
 		environment:   []map[string]string{{"environmentId": id, "cwd": config.Directory}},
-		pendingStarts: make(map[string]struct{}),
-		threads:       make(map[string]struct{}),
+		requests:      make(map[string]struct{}),
+		pendingStarts: make(map[string]codexTerminalStart),
+		threads:       make(map[string]*lock.Lock),
 	}
 }
 
@@ -38,11 +48,47 @@ func (p *codexTerminalPolicy) request(wire []byte) ([]byte, []byte, error) {
 	if err := decoder.Decode(&message); err != nil {
 		return nil, nil, err
 	}
+	if message.Method != "" && len(message.ID) != 0 {
+		key := string(message.ID)
+		p.mu.Lock()
+		_, duplicate := p.requests[key]
+		full := len(p.requests) >= 256
+		if !duplicate && !full {
+			p.requests[key] = struct{}{}
+		}
+		p.mu.Unlock()
+		if duplicate || full {
+			return nil, nil, fs.ErrInvalid
+		}
+		request, response, err := p.filter(message, wire)
+		if request == nil {
+			p.mu.Lock()
+			delete(p.requests, key)
+			p.mu.Unlock()
+		}
+		return request, response, err
+	}
+	return p.filter(message, wire)
+}
+
+func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) ([]byte, []byte, error) {
+	if message.Method == "" {
+		if view, _ := p.threadAccess(p.config.ResumeID); view {
+			return nil, nil, nil
+		}
+	}
 	if message.Params == nil {
 		message.Params = make(map[string]any)
 	}
-	if tid, _ := message.Params["threadId"].(string); tid != "" && !p.owns(tid) {
+	tid, _ := message.Params["threadId"].(string)
+	view, owns := p.threadAccess(tid)
+	setupRead := message.Method == "thread/read" && tid == p.config.ResumeID &&
+		(message.Params["includeTurns"] == nil || message.Params["includeTurns"] == false)
+	if tid != "" && !owns && message.Method != "thread/resume" && !setupRead {
 		return denyCodexTerminal(message.ID)
+	}
+	if view && !codexTerminalReadOnly(message.Method) {
+		return rejectCodexTerminal(message.ID, "This thread is open for viewing. Reopen it after the controlling terminal closes to send input.")
 	}
 	switch message.Method {
 	case "initialize":
@@ -53,16 +99,44 @@ func (p *codexTerminalPolicy) request(wire []byte) ([]byte, []byte, error) {
 		caps["experimentalApi"] = true
 		message.Params["capabilities"] = caps
 	case "thread/start":
-		if !p.starting(message.ID) {
+		if p.config.ResumeID != "" {
+			if _, resumed := p.threadAccess(p.config.ResumeID); !resumed {
+				return denyCodexTerminal(message.ID)
+			}
+		}
+		if !p.starting(message.ID, codexTerminalStart{}) {
 			return denyCodexTerminal(message.ID)
 		}
 		p.applyStart(message.Params)
+	case "thread/resume":
+		if tid == "" || tid != p.config.ResumeID || owns {
+			return denyCodexTerminal(message.ID)
+		}
+		lease, err := p.acquireThread(tid)
+		if err != nil && !errors.Is(err, lock.ErrBusy) {
+			return nil, nil, err
+		}
+		if !p.starting(message.ID, codexTerminalStart{thread: tid, lease: lease}) {
+			lease.Release()
+			return denyCodexTerminal(message.ID)
+		}
+		params := map[string]any{"threadId": tid}
+		for _, key := range []string{"excludeTurns", "initialTurnsPage"} {
+			if value, ok := message.Params[key]; ok {
+				params[key] = value
+			}
+		}
+		if lease != nil {
+			p.applyStart(params)
+			delete(params, "environments")
+		}
+		message.Params = params
 	case "turn/start":
 		if tid, _ := message.Params["threadId"].(string); tid == "" {
 			return denyCodexTerminal(message.ID)
 		}
 		p.applyTurn(message.Params)
-	case "thread/resume", "thread/fork", "thread/shellCommand", "thread/settings/update",
+	case "thread/fork", "thread/shellCommand", "thread/settings/update",
 		"thread/list", "thread/loaded/list", "thread/search", "thread/archived/list",
 		"turn/settings/update", "account/logout",
 		"config/value/write", "config/batchWrite":
@@ -80,7 +154,7 @@ func (p *codexTerminalPolicy) request(wire []byte) ([]byte, []byte, error) {
 }
 
 func (p *codexTerminalPolicy) applyStart(params map[string]any) {
-	cfg := map[string]any{}
+	cfg := map[string]any{"thread_unload_delay_secs": 0}
 	if p.config.Effort != "" {
 		cfg["model_reasoning_effort"] = p.config.Effort
 	}
@@ -119,17 +193,21 @@ func (p *codexTerminalPolicy) applyTurn(params map[string]any) {
 }
 
 func denyCodexTerminal(id json.RawMessage) ([]byte, []byte, error) {
+	return rejectCodexTerminal(id, "This request is outside the terminal's Codex session scope")
+}
+
+func rejectCodexTerminal(id json.RawMessage, reason string) ([]byte, []byte, error) {
 	if len(id) == 0 {
 		return nil, nil, nil
 	}
 	response, err := json.Marshal(map[string]any{
 		"id":    id,
-		"error": map[string]any{"code": -32602, "message": "This request is outside the terminal's Codex session scope"},
+		"error": map[string]any{"code": -32602, "message": reason},
 	})
 	return nil, response, err
 }
 
-func (p *codexTerminalPolicy) starting(id json.RawMessage) bool {
+func (p *codexTerminalPolicy) starting(id json.RawMessage, start codexTerminalStart) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	key := string(id)
@@ -139,15 +217,45 @@ func (p *codexTerminalPolicy) starting(id json.RawMessage) bool {
 	if _, pending := p.pendingStarts[key]; pending {
 		return false
 	}
-	p.pendingStarts[key] = struct{}{}
+	for _, pending := range p.pendingStarts {
+		if start.thread != "" && start.thread == pending.thread {
+			return false
+		}
+	}
+	p.pendingStarts[key] = start
 	return true
 }
 
-func (p *codexTerminalPolicy) owns(id string) bool {
+func (p *codexTerminalPolicy) acquireThread(id string) (*lock.Lock, error) {
+	if !ValidCodexThreadID(id) {
+		return nil, fs.ErrInvalid
+	}
+	return lock.Acquire(p.config.LockDir, "codex-terminal-thread-"+strings.ToLower(id))
+}
+
+func (p *codexTerminalPolicy) threadAccess(id string) (view, owns bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	_, found := p.threads[id]
-	return found
+	lease, found := p.threads[id]
+	return found && lease == nil, found
+}
+
+func (p *codexTerminalPolicy) release() {
+	for _, lease := range p.threads {
+		lease.Release()
+	}
+	for _, pending := range p.pendingStarts {
+		pending.lease.Release()
+	}
+}
+
+func codexTerminalReadOnly(method string) bool {
+	switch method {
+	case "thread/read", "thread/turns/list", "thread/items/list", "thread/items/read", "thread/unsubscribe":
+		return true
+	default:
+		return false
+	}
 }
 
 func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
@@ -166,10 +274,12 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 		return false, fs.ErrInvalid
 	}
 	if response.Params.ThreadID != "" {
-		return p.owns(response.Params.ThreadID), nil
+		view, owns := p.threadAccess(response.Params.ThreadID)
+		return owns && (!view || len(response.ID) == 0), nil
 	}
 	if response.Params.Thread.ID != "" {
-		return p.owns(response.Params.Thread.ID), nil
+		view, owns := p.threadAccess(response.Params.Thread.ID)
+		return owns && (!view || len(response.ID) == 0), nil
 	}
 	if response.Method != "" || len(response.ID) == 0 {
 		return true, nil
@@ -177,20 +287,41 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	key := string(response.ID)
-	if _, pending := p.pendingStarts[key]; pending {
+	delete(p.requests, key)
+	if start, pending := p.pendingStarts[key]; pending {
 		delete(p.pendingStarts, key)
 		var started struct {
 			Thread struct {
-				ID string `json:"id"`
+				ID     string `json:"id"`
+				Status struct {
+					Type string `json:"type"`
+				} `json:"status"`
 			} `json:"thread"`
 		}
 		if len(response.Result) != 0 {
 			if err := json.Unmarshal(response.Result, &started); err != nil {
+				start.lease.Release()
 				return false, fs.ErrInvalid
 			}
-			if started.Thread.ID != "" {
-				p.threads[started.Thread.ID] = struct{}{}
+			id := started.Thread.ID
+			if start.thread != "" && id != start.thread {
+				start.lease.Release()
+				return false, fs.ErrInvalid
 			}
+			if start.thread == "" {
+				var err error
+				start.lease, err = p.acquireThread(id)
+				if err != nil {
+					return false, err
+				}
+			}
+			if started.Thread.Status.Type == "active" {
+				start.lease.Release()
+				start.lease = nil
+			}
+			p.threads[id] = start.lease
+		} else {
+			start.lease.Release()
 		}
 	}
 	return true, nil

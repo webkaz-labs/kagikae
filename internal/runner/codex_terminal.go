@@ -36,6 +36,8 @@ type CodexTerminalConfig struct {
 	Effort        string
 	AutoReview    bool
 	WritableRoots []string
+	ResumeID      string
+	LockDir       string
 }
 
 // StartCodexTerminal starts a terminal-local executor and app-server relay.
@@ -125,6 +127,9 @@ func CodexTerminalGuard(args []string) (int, bool) {
 }
 
 func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTerminalConfig) error {
+	id := "terminal-" + strings.ToLower(rand.Text())
+	control := newCodexTerminalPolicy(config, id)
+	defer control.release()
 	token := rand.Text()
 	digest := sha256.Sum256([]byte(token))
 	workerCtx, stopWorker := context.WithCancel(ctx)
@@ -153,7 +158,6 @@ func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTermi
 	}
 	interrupt()
 	go func() { _, _ = io.Copy(io.Discard, stdout) }()
-	id := "terminal-" + strings.ToLower(rand.Text())
 	if err := registerCodexExecutor(boot, config.Socket, id, endpoint, token); err != nil {
 		return err
 	}
@@ -180,8 +184,26 @@ func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTermi
 		return err
 	}
 	_ = listener.Close()
-	control := newCodexTerminalPolicy(config, id)
 	return wsrpc.Relay(ctx, peer, config.Socket, 16<<20, control.request, control.observe)
+}
+
+func ValidCodexThreadID(id string) bool {
+	if len(id) != 36 {
+		return false
+	}
+	for i, c := range id {
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if !strings.ContainsRune("0123456789abcdefABCDEF", c) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func codexExecutorEndpoint(source io.Reader) (string, error) {

@@ -8,9 +8,10 @@ import (
 
 func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T) {
 	config := CodexTerminalConfig{
-		Directory: "/work", AutoReview: true, WritableRoots: []string{"/reports/main"}, Effort: "high",
+		LockDir: t.TempDir(), Directory: "/work", AutoReview: true, WritableRoots: []string{"/reports/main"}, Effort: "high",
 	}
 	p := newCodexTerminalPolicy(config, "terminal-main")
+	t.Cleanup(p.release)
 	start, denied, err := p.request([]byte(`{"id":1,"method":"thread/start","params":{"cwd":"/elsewhere","permissions":"unrestricted"}}`))
 	if err != nil || denied != nil {
 		t.Fatalf("start rejected: %s %v", denied, err)
@@ -33,7 +34,7 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 		starting.Params.Config.Effort != "high" || !starting.Params.Config.Write.ExcludeTmp {
 		t.Fatalf("incorrect thread options: %s %v", start, err)
 	}
-	if _, err := p.observe([]byte(`{"id":1,"result":{"thread":{"id":"own-thread"}}}`)); err != nil {
+	if _, err := p.observe([]byte(`{"id":1,"result":{"thread":{"id":"12345678-1234-1234-1234-123456789abc"}}}`)); err != nil {
 		t.Fatal(err)
 	}
 	for _, vector := range []struct {
@@ -42,7 +43,7 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 	}{
 		{`{"method":"thread/started","params":{"thread":{"id":"other-thread"}}}`, false},
 		{`{"method":"turn/completed","params":{"threadId":"other-thread"}}`, false},
-		{`{"method":"turn/completed","params":{"threadId":"own-thread"}}`, true},
+		{`{"method":"turn/completed","params":{"threadId":"12345678-1234-1234-1234-123456789abc"}}`, true},
 	} {
 		if got, err := p.observe([]byte(vector.wire)); err != nil || got != vector.want {
 			t.Errorf("forward %s = %t, %v; want %t", vector.wire, got, err, vector.want)
@@ -50,7 +51,7 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 	}
 	for _, vector := range []string{
 		`{"id":2,"method":"turn/start","params":{"threadId":"other-thread"}}`,
-		`{"id":3,"method":"thread/settings/update","params":{"threadId":"own-thread"}}`,
+		`{"id":3,"method":"thread/settings/update","params":{"threadId":"12345678-1234-1234-1234-123456789abc"}}`,
 		`{"id":4,"method":"command/exec","params":{"command":["pwd"]}}`,
 		`{"id":6,"method":"fs/readFile","params":{"path":"/outside/auth.json"}}`,
 		`{"id":7,"method":"thread/list","params":{}}`,
@@ -59,7 +60,7 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 			t.Fatalf("outside terminal scope: forward=%s denied=%s err=%v", forward, denied, err)
 		}
 	}
-	turn, denied, err := p.request([]byte(`{"id":5,"method":"turn/start","params":{"threadId":"own-thread","cwd":"/elsewhere","permissions":"unrestricted","environments":[]}}`))
+	turn, denied, err := p.request([]byte(`{"id":5,"method":"turn/start","params":{"threadId":"12345678-1234-1234-1234-123456789abc","cwd":"/elsewhere","permissions":"unrestricted","environments":[]}}`))
 	if err != nil || denied != nil {
 		t.Fatalf("owned turn rejected: %s %v", denied, err)
 	}
@@ -81,5 +82,68 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 		running.Params.Environments[0].ID != "terminal-main" || !running.Params.Sandbox.ExcludeTmp ||
 		!slices.Equal(running.Params.Sandbox.WritableRoots, config.WritableRoots) {
 		t.Fatalf("incorrect turn options: %s %v", turn, err)
+	}
+}
+
+func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testing.T) {
+	const id = "12345678-1234-1234-1234-123456789abc"
+	const resume = `{"id":1,"method":"thread/resume","params":{"threadId":"` + id + `","path":"/unexpected","history":[]}}`
+	const result = `{"id":1,"result":{"thread":{"id":"` + id + `","status":{"type":"idle"}}}}`
+	const turn = `{"id":2,"method":"turn/start","params":{"threadId":"` + id + `"}}`
+	config := CodexTerminalConfig{LockDir: t.TempDir(), ResumeID: id, Directory: "/work", AutoReview: true}
+
+	open := func(p *codexTerminalPolicy) map[string]any {
+		t.Helper()
+		wire, denied, err := p.request([]byte(resume))
+		if err != nil || denied != nil {
+			t.Fatalf("could not open thread: %s %v", denied, err)
+		}
+		var msg codexTerminalMessage
+		if err := json.Unmarshal(wire, &msg); err != nil {
+			t.Fatal(err)
+		}
+		if msg.Params["path"] != nil || msg.Params["history"] != nil {
+			t.Fatalf("unexpected resume input: %s", wire)
+		}
+		if forwarded, err := p.observe([]byte(result)); err != nil || !forwarded {
+			t.Fatalf("could not receive thread: %t %v", forwarded, err)
+		}
+		return msg.Params
+	}
+
+	controller := newCodexTerminalPolicy(config, "terminal-main")
+	t.Cleanup(controller.release)
+	if params := open(controller); params["cwd"] != config.Directory || params["environments"] != nil {
+		t.Fatalf("incorrect controlling resume parameters: %v", params)
+	}
+	viewer := newCodexTerminalPolicy(config, "terminal-side")
+	t.Cleanup(viewer.release)
+	if params := open(viewer); len(params) != 1 {
+		t.Fatalf("viewer changed running thread settings: %v", params)
+	}
+	if forward, denied, err := viewer.request([]byte(turn)); err != nil || forward != nil || denied == nil {
+		t.Fatalf("viewer could submit input: %s %s %v", forward, denied, err)
+	}
+	if visible, err := viewer.observe([]byte(`{"method":"turn/completed","params":{"threadId":"` + id + `"}}`)); err != nil || !visible {
+		t.Fatalf("viewer missed the controlling terminal's turn: %t %v", visible, err)
+	}
+	controller.release()
+
+	reopened := newCodexTerminalPolicy(config, "terminal-alt")
+	t.Cleanup(reopened.release)
+	open(reopened)
+	wire, denied, err := reopened.request([]byte(turn))
+	if err != nil || denied != nil {
+		t.Fatalf("reopened terminal cannot send input: %s %v", denied, err)
+	}
+	var msg codexTerminalMessage
+	if err := json.Unmarshal(wire, &msg); err != nil {
+		t.Fatal(err)
+	}
+	want := []map[string]string{{"environmentId": "terminal-alt", "cwd": config.Directory}}
+	selected, _ := json.Marshal(msg.Params["environments"])
+	expected, _ := json.Marshal(want)
+	if string(selected) != string(expected) {
+		t.Fatalf("reopened terminal selected %s, want %s", selected, expected)
 	}
 }

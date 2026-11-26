@@ -10,6 +10,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
 
@@ -24,6 +25,7 @@ type codexTUILaunch struct {
 	terminal   bool
 	autoReview bool
 	addDirs    []string
+	resumeID   string
 }
 
 func parseCodexTUILaunch(child []string, terminalLocal bool, getenv func(string) string) (codexTUILaunch, bool) {
@@ -51,6 +53,12 @@ func parseCodexTUILaunch(child []string, terminalLocal bool, getenv func(string)
 		}
 		opt, value, assigned := strings.Cut(arg, "=")
 		switch opt {
+		case "resume":
+			if !launch.terminal || assigned || launch.resumeID != "" || len(args) == 0 || !runner.ValidCodexThreadID(args[0]) {
+				return codexTUILaunch{}, false
+			}
+			launch.resumeID, args = strings.ToLower(args[0]), args[1:]
+			continue
 		case "--approve-for-me":
 			if !launch.terminal || assigned {
 				return codexTUILaunch{}, false
@@ -143,7 +151,7 @@ func (launch codexTUILaunch) attach(ctx context.Context, socket, cwd string) ([]
 		if err := codexTUICall(exchange, 2, "thread/start", params, &started, []byte(`{"method":"initialized"}`)); err != nil {
 			return err
 		}
-		if !validCodexTUIThreadID(started.Thread.ID) {
+		if !runner.ValidCodexThreadID(started.Thread.ID) {
 			return l10n.Errorf("Codex returned an invalid thread ID")
 		}
 		if started.Thread.Cwd != cwd {
@@ -181,23 +189,4 @@ func codexTUICall(exchange *wsrpc.Exchange, id int, method string, params, resul
 		return l10n.Errorf("Codex returned an invalid result for %s", method)
 	}
 	return nil
-}
-
-func validCodexTUIThreadID(id string) bool {
-	if len(id) != 36 {
-		return false
-	}
-	for i, c := range id {
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		default:
-			if !strings.ContainsRune("0123456789abcdefABCDEF", c) {
-				return false
-			}
-		}
-	}
-	return true
 }

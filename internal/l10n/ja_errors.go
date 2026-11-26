@@ -199,6 +199,7 @@ var jaErrors = map[string]string{
 	"run --terminal-local requires a Codex shared-config launch":                                                                              "run --terminal-local には Codex の共有設定モードが必要です",
 	"run --terminal-local requires a supported interactive Codex launch":                                                                      "run --terminal-local には対応する Codex の対話起動が必要です",
 	"the terminal-local connection requires Codex 0.172.0 or later":                                                                           "端末内の接続には Codex 0.172.0 以降が必要です",
+	"terminal-local Codex cannot use a private environments.toml override":                                                                    "端末内の Codex 接続では専用の environments.toml による上書きを利用できません",
 	"run --relink-shared-config requires an explicit Claude account and accepts no child command":                                             "run --relink-shared-config には Claude アカウントの指定が必要です。子コマンドは指定できません",
 	"run --shared-config requires an explicit Claude or Codex account":                                                                        "--shared-config には Claude または Codex のアカウント指定が必要です",
 	"run --no-prompt requires a Claude shared-config launch":                                                                                  "--no-prompt は Claude の共有設定での起動に指定できます",

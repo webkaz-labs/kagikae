@@ -35,6 +35,8 @@ func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 			env:  []string{"ORCH_CHILD"}, terminalLocal: true, want: true,
 		},
 		{args: []string{"codex", "--no-daemon"}, terminalLocal: true},
+		{args: []string{"codex", "resume", "12345678-1234-1234-1234-123456789abc"}, terminalLocal: true, want: true},
+		{args: []string{"codex", "resume", "--last"}, terminalLocal: true},
 		{args: []string{"codex", "--", "--no-daemon"}, want: true},
 		{args: []string{"codex", "exec", "--", "initial text"}},
 		{args: []string{"codex", "resume", "session-id"}},
@@ -52,8 +54,8 @@ func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%q should share the server: %t, got %t", tc.args, tc.want, got)
 		}
-		if got && tc.terminalLocal && !launch.terminal {
-			t.Errorf("%q should require a terminal-local executor", tc.args)
+		if got && launch.terminal != (tc.terminalLocal || slices.Contains(tc.env, "HC_TERMINAL_ID")) {
+			t.Errorf("%q selected incorrect terminal route", tc.args)
 		}
 	}
 }

@@ -637,18 +637,23 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   last terminal exits. Put an initial prompt after Codex's own `--`, for
   example `kae run codex side -- codex -- "Review this change"`.
   The shared route accepts `--model`, `--no-alt-screen`, and the
-  model-effort and display overrides above. With Codex 0.172.0 or
-  later, Herdr.app selects the terminal-local connection automatically.
-  Other interactive terminals can request the same connection with
+  model-effort and display overrides above. The terminal-local connection
+  requires Codex 0.172.0 or later. Herdr.app selects it automatically on
+  supported launches. Other interactive terminals can select it with
   `kae run --terminal-local codex side`. Fresh terminals
   also share the account's server while a separate Codex executor runs
   commands in each terminal. This route supports `--approve-for-me` and its
   `--add-dir` options. It reapplies the terminal's executor, workspace and
   writable directories on each turn. An orchestrator can pass the
   account selected by the parent and require that connection with the
-  same flag. Use `--no-daemon` for the exclusive
-  direct route, including when you need to resume a saved thread. Explicit
-  `exec` and other unsupported options also use the exclusive route.
+  same flag. Use `-- codex resume <thread-uuid>` to open a saved thread
+  through this connection. While the controlling terminal is open, another
+  terminal can view the thread. Reopen the thread after the controlling
+  terminal closes to send input. All terminals sharing this account server
+  must use the same connection mode.
+  Unsupported launches fail when `--terminal-local` is explicit. Without
+  that flag, `--no-daemon`, `exec` and resume forms outside the supported
+  terminal-local route use the exclusive direct connection.
 - `--exec` replaces kae with the shared-config child on macOS and Linux
   hosts that can establish a process-exit watcher. The child keeps the
   original PID and terminal. A detached guard holds the launch locks until

@@ -20,21 +20,24 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-const codexTUIReference = ".kae-app-server"
+const (
+	codexTUIReference   = ".kae-app-server"
+	codexExecutorURLEnv = "CODEX_EXEC_SERVER_URL"
+)
 
 func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarget, lifecycle []*lock.Lock, launch codexTUILaunch) int {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return finish(opts, err)
 	}
-	socket, env, client, err := app.connectCodexTUI(ctx, target, launch.binary)
+	socket, env, client, err := app.connectCodexTUI(ctx, target, launch.binary, launch.terminal)
 	if err != nil {
 		return finish(opts, err)
 	}
 	defer client.Release()
 
 	if launch.terminal {
-		argv, stop, err := launch.connectTerminal(ctx, socket, cwd, env)
+		argv, stop, err := launch.connectTerminal(ctx, socket, cwd, app.Paths.LocksDir(), env)
 		if err != nil {
 			return finish(opts, err)
 		}
@@ -51,7 +54,7 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, client), argv)
 }
 
-func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd string, env []string) ([]string, func(), error) {
+func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd, lockDir string, env []string) ([]string, func(), error) {
 	cwd, err := filepath.EvalSymlinks(cwd)
 	if err != nil {
 		return nil, nil, err
@@ -72,16 +75,20 @@ func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd st
 	config := runner.CodexTerminalConfig{
 		Socket: socket, Directory: cwd, Model: launch.model, Effort: launch.effort,
 		AutoReview: launch.autoReview, WritableRoots: roots,
+		ResumeID: launch.resumeID, LockDir: lockDir,
 	}
 	local, stop, err := runner.StartCodexTerminal(ctx, launch.binary, env, config)
 	if err != nil {
 		return nil, nil, errf(constants.ExitUnsupported, "could not start the terminal-local Codex connection")
 	}
 	argv := append([]string{launch.binary, "--remote", "unix://" + local}, launch.clientOpts...)
+	if launch.resumeID != "" {
+		argv = append(argv, "resume", launch.resumeID)
+	}
 	return append(argv, launch.prompt...), stop, nil
 }
 
-func (app *App) connectCodexTUI(ctx context.Context, target runTarget, binary string) (string, []string, *lock.Lock, error) {
+func (app *App) connectCodexTUI(ctx context.Context, target runTarget, binary string, terminal bool) (string, []string, *lock.Lock, error) {
 	if err := checkCodexProjectSettings(ctx); err != nil {
 		return "", nil, nil, err
 	}
@@ -98,7 +105,7 @@ func (app *App) connectCodexTUI(ctx context.Context, target runTarget, binary st
 	if err != nil {
 		return "", nil, nil, err
 	}
-	socket, env, err := app.openCodexTUI(ctx, target, binary, setup, clients)
+	socket, env, err := app.openCodexTUI(ctx, target, binary, setup, clients, terminal)
 	if err != nil {
 		client.Release()
 		return "", nil, nil, err
@@ -122,14 +129,14 @@ func waitCodexTUISetup(ctx context.Context, lockDir, name string) (*lock.Lock, e
 	}
 }
 
-func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setup, clients string) (string, []string, error) {
+func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setup, clients string, terminal bool) (string, []string, error) {
 	lease, err := lock.Acquire(app.Paths.LocksDir(), "codex-shared-run-"+target.Account)
 	if errors.Is(err, lock.ErrBusy) {
 		home, readErr := filepath.EvalSymlinks(app.codexSharedRunHome(target.Account))
 		if readErr == nil {
 			socket, socketErr := readCodexTUISocket(home)
 			if socketErr == nil && codexTUIReady(ctx, socket) {
-				if !codexTUIEnvMatches(home, socket, binary) {
+				if !codexTUIEnvMatches(home, socket, binary, terminal) {
 					return "", nil, errf(constants.ExitLockBusy, "the Codex shared app-server uses a different launch environment")
 				}
 				settings, resolveErr := filepath.EvalSymlinks(filepath.Join(home, codexSharedConfigFile))
@@ -161,6 +168,11 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setu
 		return "", nil, err
 	}
 	env := codexTUIEnv(home, target)
+	if terminal {
+		if _, err := os.Lstat(filepath.Join(home, "environments.toml")); !errors.Is(err, fs.ErrNotExist) {
+			return "", nil, errf(constants.ExitUnsupported, "terminal-local Codex cannot use a private environments.toml override")
+		}
+	}
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
 	if err != nil {
 		return "", nil, err
@@ -181,16 +193,21 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setu
 		_ = os.Remove(dir)
 		return "", nil, err
 	}
-	value := socket + "\n" + codexTUIEnvKey(socket, binary)
+	value := socket + "\n" + codexTUIEnvKey(socket, binary, terminal)
 	if err := os.WriteFile(ref, []byte(value), 0o600); err != nil {
 		_ = os.Remove(dir)
 		return "", nil, err
 	}
 	serverEnv := append(append([]string{}, env...), codexTUIToolEnv...)
 	serverEnv = append(serverEnv, "CODEX_THREAD_ID")
+	if terminal {
+		// Codex includes registered executors in its default selection, even
+		// after those executors exit. Relay turns select an executor explicitly.
+		serverEnv = append(serverEnv, codexExecutorURLEnv+"=none")
+	}
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if codexHCEnv(key) {
+		if codexTerminalEnv(key) {
 			serverEnv = append(serverEnv, key)
 		}
 	}
@@ -220,11 +237,14 @@ func codexTUIEnv(home string, target runTarget) []string {
 	return []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
 }
 
-func codexTUIEnvKey(socket, binary string) string {
+func codexTUIEnvKey(socket, binary string, terminal bool) string {
 	entries := os.Environ()
 	slices.Sort(entries)
 	h := sha256.New()
 	_, _ = h.Write([]byte(socket + "\x00" + binary + "\x00"))
+	if terminal {
+		_, _ = h.Write([]byte(codexExecutorURLEnv + "=none\x00"))
+	}
 	for _, entry := range entries {
 		key, _, _ := strings.Cut(entry, "=")
 		switch key {
@@ -232,21 +252,28 @@ func codexTUIEnvKey(socket, binary string) string {
 			"CODEX_HOME", "CODEX_THREAD_ID", constants.EnvKaeAccount:
 			continue
 		}
-		if !slices.Contains(codexTUIToolEnv, key) && !codexHCEnv(key) {
+		if !slices.Contains(codexTUIToolEnv, key) && !codexTerminalEnv(key) {
 			_, _ = h.Write([]byte(entry + "\x00"))
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-func codexHCEnv(key string) bool {
-	return strings.HasPrefix(key, "HC_") || strings.HasPrefix(key, "_HC_")
+func codexTerminalEnv(key string) bool {
+	switch key {
+	case "HERDR_BIN_PATH", "HERDR_ENV", "HERDR_PANE_ID", "HERDR_SOCKET_PATH",
+		"HERDR_TAB_ID", "HERDR_WORKSPACE_ID", "HERDR_SESSION",
+		"ORCA_ENVIRONMENT", "ORCA_TERMINAL_HANDLE":
+		return true
+	default:
+		return strings.HasPrefix(key, "HC_") || strings.HasPrefix(key, "_HC_")
+	}
 }
 
-func codexTUIEnvMatches(home, socket, binary string) bool {
+func codexTUIEnvMatches(home, socket, binary string, terminal bool) bool {
 	ref, err := os.ReadFile(filepath.Join(home, codexTUIReference))
 	_, key, ok := strings.Cut(string(ref), "\n")
-	return err == nil && ok && key == codexTUIEnvKey(socket, binary)
+	return err == nil && ok && key == codexTUIEnvKey(socket, binary, terminal)
 }
 
 func ensureCodexTUIStopped(home string) error {

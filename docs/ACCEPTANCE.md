@@ -1084,10 +1084,20 @@ with separate configuration and credential directories. With an immediate
 Keychain write rejection, one refresh supplied a replacement token to both
 processes and the shared credential path held the replacement pair. Even with
 a reader holding the original file open, Claude replaced the file at that path.
-With a Keychain write timeout, the fixture accepted one refresh, the file kept
-the original pair, and both processes exited successfully without quota data.
-The explicit macOS file driver therefore retains exclusive launches.
-Linux was outside this trial.
+With an injected Keychain write timeout, the fixture accepted one refresh,
+the file kept the original pair, and both processes exited successfully
+without quota data.
+
+In a repeat using the same loopback OAuth fixture, a trial broker forwarded
+only a disposable item to the real macOS login Keychain. The temporary HOME
+made default Keychain lookup fail, so the broker addressed the real Keychain
+explicitly. The Keychain saved the replacement pair, Claude removed the
+credential file, and only one of the overlapping processes returned quota
+data, although both exited successfully. The source fixture was unchanged and
+the disposable Keychain item was removed. This measures actual Keychain
+persistence, with fictional OAuth credentials and no live-provider renewal.
+The explicit macOS file driver retains exclusive launches. Linux was outside
+this trial.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)
 

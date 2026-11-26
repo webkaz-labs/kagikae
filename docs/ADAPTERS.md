@@ -1535,8 +1535,9 @@ Claude coordinates refreshes in the account's single credential directory.
 Relink requires all shared-config runs for that account to finish.
 The explicit macOS file driver holds the account lock exclusively for the
 whole run. This driver selects the store used by kae. On macOS, Claude controls
-where it saves refreshed credentials. A Keychain write timeout can leave the
-file with stale credentials even after the provider accepts a refresh. See
+where it saves refreshed credentials. A successful Keychain write can remove
+the credential file, while a write timeout can leave stale credentials in
+the file after the provider accepts a refresh. See
 [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch).
 An ordinary launch reports overrides for items with a shared source.
 `kae run --relink-shared-config claude <account>` backs them up to a private

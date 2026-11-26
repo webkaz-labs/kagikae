@@ -58,8 +58,9 @@ var jaFlags = map[string]string{
 	"also delete this directory's per-directory keychain credentials (sessions and settings are kept)":   "このディレクトリ専用のキーチェーンの認証情報も削除（セッションと設定は保持）",
 
 	// kae run.
-	"inject the env-profile vars only (no home redirect, no lock)":    "環境変数プロファイルの変数だけを注入（ホームの差し替えなし、ロックなし）",
-	"share Claude settings and sessions with a private account login": "Claude の設定とセッションを共有し、指定アカウントの認証で起動",
+	"inject the env-profile vars only (no home redirect, no lock)":     "環境変数プロファイルの変数だけを注入（ホームの差し替えなし、ロックなし）",
+	"share Claude settings and sessions with a private account login":  "Claude の設定とセッションを共有し、指定アカウントの認証で起動",
+	"back up Claude's local overrides, restore shared links, and exit": "Claude のローカル設定を退避し、共有リンクを復元して終了",
 
 	// kae mise init.
 	"rendered integration (auth only; bind directories with kae pin)": "生成する連携（auth のみ、ディレクトリの固定は kae pin で）",

@@ -250,6 +250,9 @@ kae run --env claude ci -- claude -p "review this"
 Claude の設定や保存済みセッションを共有し、起動した Claude だけの認証を
 切り替えるには `kae run claude side` を使います。共有ログインを一時的に
 切り替える場合は `kae run -s claude side` と明示します。
+Claude の終了後に `kae run --relink-shared-config claude side` を実行すると、
+ローカルの変更を退避して共有リンクに戻せます。
+`--dry-run` を付けると、退避対象を先に確認できます。
 
 自動切替には既定プロファイルか明示的な `-P` 指定が必要です。
 

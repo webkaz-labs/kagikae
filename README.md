@@ -379,6 +379,9 @@ For concurrent sessions under different accounts, use `kae run -i`,
 `kae run claude <account>`, or bind each directory with `kae pin`.
 `kae run -s` holds the tool's shared-store lock for the child lifetime,
 so another shared switch of that tool exits lock-busy; retry after the child exits.
+If Claude creates an account-local settings file, run
+`kae run --relink-shared-config claude side` after it exits to back up the
+local file and restore the shared link. Add `--dry-run` to preview the repair.
 
 Automatic hooks need a profile: set `kae profile default main`, or use
 `kae use --auto -P main --quiet`. Creating a profile with `profile set` alone

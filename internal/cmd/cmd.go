@@ -301,6 +301,8 @@ const helpUsage = `Usage:
                                        no lock); --env injects env-profile vars only
                                        Claude account targets default to --shared-config,
                                        sharing settings and sessions via the selected login
+  kae run --relink-shared-config [--dry-run] claude <account>
+                                       back up local overrides and restore shared links
   kae env set|unset|list ...           env-mode profiles (API keys)
   kae companion add|rm|list ...        bind git/gh/cloud CLI auth to a profile
                                        (per-directory; takes effect via kae pin)

@@ -246,6 +246,9 @@ kae use -s -P main
 記録し、CLI と Native の同じアカウント行に表示します。
 `kae use -s claude side` の後に通常の `claude` を新しく起動した場合も、
 切替記録とログイン情報が一致すれば `side` に記録します。
+Claude が共有リンクをローカルファイルに置き換えた場合、終了後に
+`kae run --relink-shared-config claude side` を実行すると、変更を退避して
+共有リンクを復元します。退避先はコマンド出力で確認できます。
 
 `use -i` はグローバルの mise 設定を通じて専用ホームを選びます。`run -i` のような
 子プロセス単位の指定とは異なり、mise が有効なターミナルに影響します。

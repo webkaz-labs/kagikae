@@ -19,8 +19,12 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, target runTarget, child []string) int {
-	if warnings := (claudeadapter.Claude{}).CredentialOverrideWarnings(app.Env); len(warnings) > 0 {
+func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, target runTarget, child []string, relink bool) int {
+	home := app.Paths.ClaudeSharedRunDir(target.Account)
+	if relink && opts.DryRun {
+		return app.runClaudeRelink(opts, target.Account, home)
+	}
+	if warnings := (claudeadapter.Claude{}).CredentialOverrideWarnings(app.Env); !relink && len(warnings) > 0 {
 		for _, warning := range warnings {
 			warnMessage(warning)
 		}
@@ -38,10 +42,17 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	}
 	defer runLock.Release()
 
-	home := app.Paths.ClaudeSharedRunDir(target.Account)
+	if relink {
+		return app.runClaudeRelink(opts, target.Account, home)
+	}
 	entry := app.isolationEntryFor(target, home)
-	if err := app.prepareClaudeSharedSettings(home, entry.CredDir); err != nil {
+	result, err := app.prepareClaudeSharedSettings(home, entry.CredDir, prepareClaudeLinks)
+	if err != nil {
 		return finish(opts, err)
+	}
+	if len(result.Items) > 0 && opts.Format != formatJSON {
+		notef("Claude account %s has local shared-settings overrides (%s); to back them up and relink, run: kae run --relink-shared-config claude %s",
+			target.Account, l10n.List(result.Items), target.Account)
 	}
 	if err := validateClaudeSharedSettings(ctx, home, app.Env.Home); err != nil {
 		return finish(opts, err)
@@ -58,6 +69,57 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		return finish(opts, l10n.Errorf("run %s: %w", child[0], err))
 	}
 	return code
+}
+
+type claudeLinkAction uint8
+
+const (
+	prepareClaudeLinks claudeLinkAction = iota
+	previewClaudeRelink
+	applyClaudeRelink
+)
+
+type claudeRelinkReport struct {
+	SchemaVersion int      `json:"schema_version"`
+	OK            bool     `json:"ok"`
+	DryRun        bool     `json:"dry_run"`
+	Account       string   `json:"account"`
+	Items         []string `json:"items"`
+	BackupDir     string   `json:"backup_dir,omitempty"`
+}
+
+func (app *App) runClaudeRelink(opts commonOpts, accountName, home string) int {
+	if !dirExists(home) {
+		return finish(opts, errf(constants.ExitNotFound, "no Claude shared-config directory for %s; run: kae run claude %s", accountName, accountName))
+	}
+	action := applyClaudeRelink
+	if opts.DryRun {
+		action = previewClaudeRelink
+	}
+	result, err := app.prepareClaudeSharedSettings(home, "", action)
+	if err != nil {
+		if result.BackupDir != "" {
+			err = l10n.Errorf("Claude shared-config backups at %s: %w", result.BackupDir, err)
+		}
+		return finish(opts, err)
+	}
+	if opts.Format == formatJSON {
+		result.SchemaVersion = constants.SchemaVersion
+		result.OK, result.DryRun, result.Account = true, opts.DryRun, accountName
+		return encodeJSON(result)
+	}
+	switch {
+	case len(result.Items) == 0:
+		reportf("Claude account %s has no local shared-settings overrides", accountName)
+	case opts.DryRun:
+		reportf("Would restore shared links for Claude account %s: %s", accountName, l10n.List(result.Items))
+	default:
+		reportf("Restored shared links for Claude account %s: %s", accountName, l10n.List(result.Items))
+		if result.BackupDir != "" {
+			reportf("Claude shared-config backups: %s", result.BackupDir)
+		}
+	}
+	return constants.ExitOK
 }
 
 func validateClaudeSharedSettings(ctx context.Context, home, userHome string) error {
@@ -121,35 +183,50 @@ func ownedClaudeSettingsRoot(root string) bool {
 	return true
 }
 
-func (app *App) prepareClaudeSharedSettings(home, credentialDir string) error {
-	if err := os.MkdirAll(app.Paths.DataDir, 0o700); err != nil {
-		return l10n.Errorf("create shared-config store: %w", err)
+func (app *App) prepareClaudeSharedSettings(home, credentialDir string, action claudeLinkAction) (claudeRelinkReport, error) {
+	if action == prepareClaudeLinks {
+		if err := os.MkdirAll(app.Paths.DataDir, 0o700); err != nil {
+			return claudeRelinkReport{}, l10n.Errorf("create shared-config store: %w", err)
+		}
 	}
+	realHome, err := filepath.Abs(app.realToolHome(constants.ToolClaude))
+	if err != nil {
+		return claudeRelinkReport{}, err
+	}
+	if resolved, err := filepath.EvalSymlinks(realHome); err == nil {
+		realHome = resolved
+	} else if !os.IsNotExist(err) {
+		return claudeRelinkReport{}, err
+	}
+	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil {
+		return claudeRelinkReport{}, err
+	}
+	if err := app.prepareClaudeSharedDirs(home, credentialDir, realHome, dataRoot, action == prepareClaudeLinks); err != nil {
+		return claudeRelinkReport{}, err
+	}
+	return app.syncClaudeSharedLinks(home, realHome, dataRoot, action)
+}
+
+func (app *App) prepareClaudeSharedDirs(home, credentialDir, realHome, dataRoot string, create bool) error {
 	root, err := os.OpenRoot(app.Paths.DataDir)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	realHome, err := filepath.Abs(app.realToolHome(constants.ToolClaude))
-	if err != nil {
-		return err
+	dirs := []string{home}
+	if credentialDir != "" {
+		dirs = append(dirs, credentialDir)
 	}
-	if resolved, err := filepath.EvalSymlinks(realHome); err == nil {
-		realHome = resolved
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
-	if err != nil {
-		return err
-	}
-	for _, dir := range []string{home, credentialDir} {
+	for _, dir := range dirs {
 		relative, err := filepath.Rel(app.Paths.DataDir, dir)
 		if err != nil {
 			return err
 		}
-		if err := root.MkdirAll(relative, 0o700); err != nil {
-			return l10n.Errorf("create shared-config store: %w", err)
+		if create {
+			if err := root.MkdirAll(relative, 0o700); err != nil {
+				return l10n.Errorf("create shared-config store: %w", err)
+			}
 		}
 		resolved, err := filepath.EvalSymlinks(dir)
 		if err != nil {
@@ -160,25 +237,31 @@ func (app *App) prepareClaudeSharedSettings(home, credentialDir string) error {
 			return errf(constants.ExitUnsafeRefused, "Claude's shared-config store overlaps the shared home or uses redirected paths")
 		}
 	}
-	for _, file := range []string{filepath.Join(home, ".claude.json"), filepath.Join(credentialDir, ".credentials.json")} {
-		if info, err := os.Lstat(file); err == nil && !info.Mode().IsRegular() {
-			return errf(constants.ExitUnsafeRefused, "Claude's private shared-config file is not a regular file: %s", file)
-		} else if err != nil && !os.IsNotExist(err) {
-			return err
+	if credentialDir != "" {
+		for _, file := range []string{filepath.Join(home, ".claude.json"), filepath.Join(credentialDir, ".credentials.json")} {
+			if info, err := os.Lstat(file); err == nil && !info.Mode().IsRegular() {
+				return errf(constants.ExitUnsafeRefused, "Claude's private shared-config file is not a regular file: %s", file)
+			} else if err != nil && !os.IsNotExist(err) {
+				return err
+			}
 		}
 	}
+	return nil
+}
 
+func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action claudeLinkAction) (claudeRelinkReport, error) {
 	denied := app.bondDenylistItems(constants.ToolClaude)
 	intended := map[string]bool{}
+	result := claudeRelinkReport{Items: []string{}}
 	for _, name := range []string{"settings.json", "settings.local.json", "CLAUDE.md", "keybindings.json", "projects", "sessions", "commands", "agents", "skills", "plugins", "rules"} {
 		if slices.Contains(denied, name) {
 			continue
 		}
 		source := filepath.Join(realHome, name)
 		resolved, err := filepath.EvalSymlinks(source)
-		if os.IsNotExist(err) && name == "projects" {
+		if os.IsNotExist(err) && name == "projects" && action == prepareClaudeLinks {
 			if err := os.MkdirAll(source, 0o700); err != nil {
-				return l10n.Errorf("create shared-config store: %w", err)
+				return result, l10n.Errorf("create shared-config store: %w", err)
 			}
 			resolved, err = filepath.EvalSymlinks(source)
 		}
@@ -186,21 +269,78 @@ func (app *App) prepareClaudeSharedSettings(home, credentialDir string) error {
 			continue
 		}
 		if err != nil {
-			return err
+			return result, err
 		}
 		if privateClaudeSharedTarget(resolved, dataRoot) {
 			continue
 		}
-		if err := linkSharedItem(source, filepath.Join(home, name)); err != nil {
-			return err
+		destination := filepath.Join(home, name)
+		exists, override, err := claudeSharedEntry(source, destination, action != prepareClaudeLinks)
+		if err != nil {
+			return result, err
+		}
+		if override || (!exists && action != prepareClaudeLinks) {
+			result.Items = append(result.Items, name)
+			if action == applyClaudeRelink {
+				if !exists {
+					if err := os.Symlink(source, destination); err != nil {
+						return result, l10n.Errorf("link item %s: %w", destination, err)
+					}
+					continue
+				}
+				if result.BackupDir == "" {
+					result.BackupDir, err = os.MkdirTemp(filepath.Dir(home), ".shared-run-backup-")
+					if err != nil {
+						return result, l10n.Errorf("create shared-config backup directory: %w", err)
+					}
+				}
+				if err := backupAndRelinkClaudeSetting(source, destination, filepath.Join(result.BackupDir, name)); err != nil {
+					return result, err
+				}
+			}
+		} else if action == prepareClaudeLinks {
+			if err := linkSharedItem(source, destination); err != nil {
+				return result, err
+			}
 		}
 		intended[name] = true
 	}
+	if action != prepareClaudeLinks {
+		return result, nil
+	}
 	stale, err := unintendedLinks(home, intended)
 	if err != nil {
-		return err
+		return result, err
 	}
-	return retractLinks(home, stale)
+	return result, retractLinks(home, stale)
+}
+
+func claudeSharedEntry(source, destination string, includeAlternateLinks bool) (exists, override bool, err error) {
+	info, err := os.Lstat(destination)
+	if os.IsNotExist(err) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, l10n.Errorf("stat link item %s: %w", destination, err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		return true, true, nil
+	}
+	if !includeAlternateLinks {
+		return true, false, nil
+	}
+	target, err := os.Readlink(destination)
+	return true, target != source, err
+}
+
+func backupAndRelinkClaudeSetting(source, destination, backup string) error {
+	if err := os.Rename(destination, backup); err != nil {
+		return l10n.Errorf("back up Claude shared-config override %s: %w", destination, err)
+	}
+	if err := os.Symlink(source, destination); err != nil {
+		return l10n.Errorf("link item %s: %w", destination, err)
+	}
+	return nil
 }
 
 func privateClaudeSharedTarget(resolved, dataRoot string) bool {

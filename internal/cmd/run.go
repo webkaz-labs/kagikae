@@ -26,6 +26,7 @@ const (
 	runModeIsolated     = "isolated" // the global isolated home, shared with kae use -i
 	runModeEnv          = "env"      // inject env-profile vars only
 	runModeSharedConfig = "shared-config"
+	runModeRelink       = "relink-shared-config"
 )
 
 // CmdRun executes a child command with a temporarily applied account:
@@ -55,21 +56,21 @@ func CmdRun(ctx context.Context, args []string) int {
 		}
 	}
 	flags, positionals := splitArgs(kaeArgs, "--profile", "P")
-	var shared, isolated, envMode, sharedConfig bool
+	var shared, isolated, envMode, sharedConfig, relink bool
 	var profileFlag string
-	opts, ok := parseCommon("run", flags, false, func(fs *flag.FlagSet) {
-		registerRunFlags(fs, &shared, &isolated, &envMode, &sharedConfig, &profileFlag)
+	opts, ok := parseCommon("run", flags, true, func(fs *flag.FlagSet) {
+		registerRunFlags(fs, &shared, &isolated, &envMode, &sharedConfig, &relink, &profileFlag)
 	})
 	if !ok {
 		return constants.ExitUsage
 	}
-	runMode, ok := resolveRunMode(shared, isolated, envMode, sharedConfig)
+	runMode, ok := resolveRunMode(shared, isolated, envMode, sharedConfig, relink)
 	if !ok {
 		return constants.ExitUsage
 	}
 	target, name, ok := runTargetArgs(profileFlag, positionals)
 	if !ok {
-		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run --shared-config claude <account> [-- <cmd...>]")
+		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run --shared-config claude <account> [-- <cmd...>] | run --relink-shared-config [--dry-run] claude <account>")
 	}
 	app := newApp(opts.ConfigPath)
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
@@ -78,18 +79,20 @@ func CmdRun(ctx context.Context, args []string) int {
 // resolveRunMode validates the mutually-exclusive run-environment flags and
 // reports the selected mode. ok is false (and a usage error already emitted)
 // when more than one is set. An omitted mode is resolved once the target is known.
-func resolveRunMode(shared, isolated, envMode, sharedConfig bool) (string, bool) {
+func resolveRunMode(shared, isolated, envMode, sharedConfig, relink bool) (string, bool) {
 	set := 0
-	for _, v := range []bool{shared, isolated, envMode, sharedConfig} {
+	for _, v := range []bool{shared, isolated, envMode, sharedConfig, relink} {
 		if v {
 			set++
 		}
 	}
 	if set > 1 {
-		usageError("at most one of -s/--shared, -i/--isolated, --env, --shared-config may be set")
+		usageError("at most one of -s/--shared, -i/--isolated, --env, --shared-config, --relink-shared-config may be set")
 		return "", false
 	}
 	switch {
+	case relink:
+		return runModeRelink, true
 	case shared:
 		return runModeShared, true
 	case sharedConfig:
@@ -158,6 +161,9 @@ func splitAtDashDash(args []string) (kaeArgs, childCmd []string) {
 }
 
 func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, name string, childCmd []string) int {
+	if opts.DryRun && runMode != runModeRelink {
+		return finish(opts, errf(constants.ExitUsage, "run --dry-run requires --relink-shared-config"))
+	}
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
@@ -173,6 +179,12 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	}
 	if runMode == runModeSharedConfig && (profileName != "" || len(targets) != 1 || targets[0].Tool != constants.ToolClaude) {
 		return finish(opts, errf(constants.ExitUnsupported, "run --shared-config requires an explicit Claude account; run: kae run --shared-config claude <account>"))
+	}
+	if runMode == runModeRelink {
+		if profileName != "" || len(targets) != 1 || targets[0].Tool != constants.ToolClaude || len(childCmd) != 0 {
+			return finish(opts, errf(constants.ExitUsage, "run --relink-shared-config requires an explicit Claude account and accepts no child command"))
+		}
+		return app.runClaudeSharedConfig(ctx, opts, targets[0], nil, true)
 	}
 	if len(childCmd) == 0 {
 		childCmd, err = defaultChildCmd(targets, profileName)
@@ -190,7 +202,7 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	case runModeIsolated:
 		return app.runIsolatedChild(ctx, opts, targets, profileName != "", childCmd)
 	case runModeSharedConfig:
-		return app.runClaudeSharedConfig(ctx, opts, targets[0], childCmd)
+		return app.runClaudeSharedConfig(ctx, opts, targets[0], childCmd, false)
 	default: // runModeEnv
 		return app.runEnvChild(ctx, opts, targets, childCmd)
 	}
@@ -423,6 +435,8 @@ func runModeFlag(runMode string) string {
 		return "--env"
 	case runModeSharedConfig:
 		return "--shared-config"
+	case runModeRelink:
+		return "--relink-shared-config"
 	}
 	return ""
 }

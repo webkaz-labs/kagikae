@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -145,6 +147,74 @@ func TestRunClaudeSharedConfig(t *testing.T) {
 	}
 	if len(cache.Entries) != 0 {
 		t.Fatalf("display-only reading entered the cache: %+v", cache.Entries)
+	}
+}
+
+func TestRelinkClaudeSharedConfigKeepsLocalEdits(t *testing.T) {
+	app := testApp(t, nil)
+	ctx := t.Context()
+	opts := commonOpts{Format: formatText}
+	home := app.Paths.ClaudeSharedRunDir("side")
+	shared := filepath.Join(app.Env.Home, ".claude", "settings.json")
+	local := filepath.Join(home, "settings.json")
+	writeFile(t, shared, `{"theme":"dark"}`)
+	writeFile(t, local, `{"theme":"light"}`)
+	private := filepath.Join(home, ".claude.json")
+	writeFile(t, private, "{}")
+	unavailable := filepath.Join(home, "CLAUDE.md")
+	writeFile(t, unavailable, "local instructions")
+	prepared, err := app.prepareClaudeSharedSettings(home, "", prepareClaudeLinks)
+	if err != nil || len(prepared.Items) != 1 || prepared.Items[0] != "settings.json" || readFile(t, local) != `{"theme":"light"}` {
+		t.Fatalf("normal startup changed a local override: %v, %v", prepared.Items, err)
+	}
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", "agents", "example.md"), "shared agent")
+	unknownLink := filepath.Join(home, "local-only-link")
+	missingSourceLink := filepath.Join(home, "keybindings.json")
+	for _, link := range []string{unknownLink, missingSourceLink} {
+		if err := os.Symlink("local-nonshared", link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		t.Fatal("relink started a child")
+		return 0, nil
+	})
+	dryRun := commonOpts{Format: formatJSON, DryRun: true}
+	code, out, stderr := captureBoth(t, func() int {
+		return runRun(ctx, app, dryRun, runModeRelink, "claude", "side", []string{"claude"})
+	})
+	if code != constants.ExitUsage || !json.Valid([]byte(out)) || stderr != "" {
+		t.Fatalf("expected a structured usage error: exit %d, stdout %q, stderr %q", code, out, stderr)
+	}
+	code, out = captureStdout(t, func() int { return runRun(ctx, app, dryRun, runModeRelink, "claude", "side", nil) })
+	mustExit(t, constants.ExitOK, code, out)
+	var preview claudeRelinkReport
+	if err := json.Unmarshal([]byte(out), &preview); err != nil ||
+		!preview.DryRun || !slices.Equal(preview.Items, []string{"settings.json", "agents"}) || preview.BackupDir != "" {
+		t.Fatalf("unexpected relink preview: %s, %v", out, err)
+	}
+	if readFile(t, local) != `{"theme":"light"}` {
+		t.Fatal("dry-run modified the local override")
+	}
+	mustExit(t, constants.ExitOK, runRun(ctx, app, opts, runModeRelink, "claude", "side", nil), "")
+	backups, err := filepath.Glob(filepath.Join(filepath.Dir(home), ".shared-run-backup-*", "settings.json"))
+	if err != nil || len(backups) != 1 || readFile(t, backups[0]) != `{"theme":"light"}` {
+		t.Fatalf("local override was not backed up: %v, %v", backups, err)
+	}
+	if info, err := os.Lstat(local); err != nil || info.Mode()&os.ModeSymlink == 0 ||
+		readFile(t, local) != `{"theme":"dark"}` || readFile(t, shared) != `{"theme":"dark"}` {
+		t.Fatalf("shared settings were not relinked: %v", err)
+	}
+	if readFile(t, private) != "{}" || readFile(t, unavailable) != "local instructions" {
+		t.Fatal("relink altered private settings or an entry without a shared source")
+	}
+	if readFile(t, filepath.Join(home, "agents", "example.md")) != "shared agent" {
+		t.Fatal("relink did not recover a missing link")
+	}
+	for _, link := range []string{unknownLink, missingSourceLink} {
+		if target, err := os.Readlink(link); err != nil || target != "local-nonshared" {
+			t.Fatalf("relink changed an unrelated link: %s, %v", target, err)
+		}
 	}
 }
 

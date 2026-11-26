@@ -139,7 +139,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 | `--tree` / `-t` | `pin` | one private store for the bound directory's tree, kept across account switches; claude only |
 | `--env` | `run` | inject env-profile vars only (no home redirect, no lock) |
 | `--no-link` | `pin` | leave no `./.config/<tool>` links to this directory's stores, and remove the ones kae made here |
-| `--dry-run` | `add --no-login`, `use`, `pin <tool> <account>`, `rollback`, `uninstall`, `account`, `profile`, `preservation`, `quota clear` | print planned actions, write nothing |
+| `--dry-run` | `add --no-login`, `use`, `pin <tool> <account>`, `run --relink-shared-config`, `rollback`, `uninstall`, `account`, `profile`, `preservation`, `quota clear` | print planned actions, write nothing |
 | `--yes` | all | answer a command's confirmation yes without asking; what that consents to is per command — for example, `doctor` runs the networked `companion_token_drift` probe and `resident_drift`'s connection to codex's managed daemon, `preservation rm` and `uninstall` proceed past their confirmation, and `use`, `add` and `rollback` **quit and relaunch the ChatGPT desktop app** when the command changed codex's account (§ kae use Semantics) — so a script that already passes `--yes` to `kae use` quits a running app — unless `--no-restart`, `--dry-run` or the hook shape (`--auto`) is also given, each of which wins over `--yes` |
 | `--no-restart` | `use`, `add`, `rollback` | do not restart codex's managed daemon when it is not using the account the command leaves live, or quit the ChatGPT app when the command changed codex's account; warn instead (§ kae use Semantics) |
 | `--no-color` | all | disable color in human text output |
@@ -488,8 +488,8 @@ the failure cause, with `kae rollback` guidance). `-P <profile>` is sugar for
 `kae run all <profile> -- <cmd...>`. So a lone tool name (`kae run claude`) is an
 undefined profile: it exits `7` (`not_found`), as `kae use claude` does, and names
 `kae run <tool> <account>` (§ Did-you-mean hints). Otherwise exactly one tool/account
-pair is required. At most one of `-s`, `-i`, `--env`, and
-`--shared-config` may be set.
+pair is required. At most one of `-s`, `-i`, `--env`, `--shared-config`, and
+`--relink-shared-config` may be set.
 
 **Default child**: with no `-- <cmd>`, a single-tool target runs that tool's
 upstream binary (`kae run claude main` ⇒ runs `claude`; cursor ⇒ `cursor-agent`;
@@ -585,6 +585,14 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   same account can be retried after the first exits.
   See [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch for the linked
   items and local overrides.
+- `kae run --relink-shared-config [--dry-run] claude <account>` restores an existing account's
+  links without launching Claude. It moves each overridden item with an
+  available shared source to a private backup directory and prints the backup
+  location. It also recreates missing links to available sources. Stop the
+  corresponding `kae run` first. `--dry-run` lists the candidates without
+  modifying files. Items whose shared source is unavailable
+  stay in the account directory. With `--json`, `items` lists the item names and
+  `backup_dir` is present when a backup was made.
 
 The former `--mode` flag and its values (`auth|env|home|overlay|bond|pin`) are
 **removed** in v0.8.0. A command using `--mode` exits `64` with a usage error.

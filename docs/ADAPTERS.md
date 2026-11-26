@@ -1526,6 +1526,9 @@ new saved sessions use the shared directory. The launcher is for subscription
 login and checks the environment and local settings for known authentication
 overrides. Managed settings still follow Claude Code's own precedence. Concurrent
 shared-config runs use different accounts, with one launch at a time per account.
+An ordinary launch reports overrides for items with a shared source.
+`kae run --relink-shared-config claude <account>` backs them up to a private
+`.shared-run-backup-*` sibling directory before restoring the links.
 The account's statusline record is tracked separately
 as described in [CLI.md](CLI.md) § Claude statusline input.
 

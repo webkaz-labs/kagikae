@@ -1111,6 +1111,24 @@ accepted both refresh requests and returned the same replacement pair.
 With both lookups sent to one app-server process, one refresh sufficed and
 both returned rate-limit data. No live provider was contacted.
 
+### Interactive Codex clients on a shared app-server
+
+On macOS with Codex CLI 0.172.0 and a temporary home, two stock terminal
+clients reached the idle prompt on distinct threads of one app-server over a
+private Unix socket. The prep connection used `thread/start` with each
+child's working directory, approval reviewer and report directory, then
+`thread/name/set` to make the empty thread resumable before opening each
+terminal. The prepared sandbox roots and approval policy survived attachment.
+
+In separate trials using a fictional model, a resumed thread wrote to its own
+report directory and could not write to its sibling's. A sandboxed command
+could not connect to a test Unix socket that the parent could reach. Tool
+subprocesses on two threads received their own four `ORCH_*` values through
+`shell_environment_policy.set`. The launch and shell trials used temporary
+homes and did not submit any user data to the live provider. Account-scoped
+server startup and shutdown, the Herdr launch path, and recovery from a
+server restart are still acceptance work.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

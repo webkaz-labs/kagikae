@@ -605,10 +605,13 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
 - To supply session-specific Claude permissions, pass `--settings` after
   `-- claude`, for example
   `kae run --exec claude side -- claude --settings '{"permissions":{"deny":["Write(//repo/.git/**)"]}}'`.
-  Pass one JSON object inline or as a file. Its only top-level key must be
-  `permissions`. Kae reads a file once and passes the checked JSON to Claude
-  without changing shared settings. `--setting-sources` is unsupported in
-  this mode.
+  Pass a JSON object inline or as a regular file, up to 64 KiB. The only
+  top-level key is `permissions`, which accepts `allow`, `ask`, and `deny`
+  rule arrays and the `denyInsteadOfPrompting` boolean. Prefix relative paths
+  that resemble inline JSON or an option with `./`. Kae reads a file once and
+  passes the checked JSON to Claude without changing shared settings.
+  Keep long Claude options and the `--` separator separate from short options.
+  `--setting-sources` is unsupported in this mode.
 - Add `--no-prompt` to a Claude shared-config launch for automation.
   Kae checks the effective saved login, onboarding and accepted workspace trust
   before starting the child. It uses local login data, including the refresh

@@ -167,28 +167,52 @@ func TestRunClaudeSharedConfigSettings(t *testing.T) {
 	}{
 		{"orch inline", []string{"--settings", policy}, 7},
 		{"file", []string{"--settings=" + file}, 7},
+		{"literal prompt without policy", nil, 7},
+		{"literal prompt when continuing", []string{"--continue"}, 7},
+		{"policy when continuing", []string{"--continue", "--settings", policy}, 7},
+		{"policy after boolean option", []string{"--disable-slash-commands", "--settings", policy}, 7},
+		{"policy after combined short options", []string{"-pc", "--settings", policy}, 7},
+		{"literal prompt after attached short value", []string{"-nworker"}, 7},
+		{"policy after attached short value", []string{"-pnworker", "--settings", policy}, 7},
+		{"separator after grouped short value", []string{"-pn", "--"}, 7},
+		{"separator after flag value", []string{"--system-prompt", "--"}, 7},
 		{"authentication override", []string{"--settings", unsafe}, constants.ExitUnsafeRefused},
 		{"invalid permissions", []string{"--settings", `{"permissions":null}`}, constants.ExitUnsafeRefused},
+		{"invalid deny list", []string{"--settings", `{"permissions":{"deny":"Write(//repo/.git/**)"}}`}, constants.ExitUnsafeRefused},
+		{"unclosed deny rule", []string{"--settings", `{"permissions":{"deny":["Write(//repo/.git/**"]}}`}, constants.ExitUnsafeRefused},
+		{"control character in tool name", []string{"--settings", `{"permissions":{"deny":["Write\u0000"]}}`}, constants.ExitUnsafeRefused},
+		{"NUL in selector", []string{"--settings", `{"permissions":{"deny":["Write(//repo/.git/**\u0000)"]}}`}, constants.ExitUnsafeRefused},
+		{"oversized inline", []string{"--settings", strings.Repeat(" ", 64<<10) + policy}, constants.ExitUnsafeRefused},
+		{"non-JSON whitespace", []string{"--settings", "\u00a0" + policy}, constants.ExitUnsafeRefused},
+		{"duplicate permissions", []string{"--settings", `{"permissions":{"deny":["Write(//repo/.git/**)"]},"permissions":{"deny":[]}}`}, constants.ExitUnsafeRefused},
+		{"duplicate deny list", []string{"--settings", `{"permissions":{"deny":["Write(//repo/.git/**)"],"deny":[]}}`}, constants.ExitUnsafeRefused},
 		{"missing argument", []string{"--settings"}, constants.ExitUsage},
 		{"duplicate flags", []string{"--settings", policy, "--settings=" + policy}, constants.ExitUsage},
 		{"setting sources still unsupported", []string{"--settings", policy, "--setting-sources", ""}, constants.ExitUnsupported},
-		{"option may consume separator", []string{"--system-prompt", "--", "--settings", unsafe}, constants.ExitUsage},
+		{"option may consume settings flag", []string{"--system-prompt", "--settings", policy}, constants.ExitUsage},
+		{"option consumes separator before unsafe settings", []string{"--system-prompt", "--", "--settings", unsafe}, constants.ExitUnsafeRefused},
+		{"settings bundled into short options", []string{"-pc-settings=" + unsafe}, constants.ExitUsage},
+		{"settings sources bundled into short options", []string{"-p-setting-sources=local"}, constants.ExitUsage},
+		{"separator bundled into short options", []string{"-p-", "--settings", policy}, constants.ExitUsage},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
 			seedClaude(t, app, sideToken, "side")
 			mustExit(t, constants.ExitOK, runCapture(ctx, app, commonOpts{Format: formatText}, "claude", "side"), "")
+			child := append([]string{"claude", "-p"}, tc.args...)
+			child = append(child, "--", "--settings")
+			want := slices.Clone(child[1:])
+			if tc.name == "file" {
+				want = []string{"-p", "--settings", policy, "--", "--settings"}
+			}
 			launched := false
 			withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
 				launched = true
-				want := []string{"-p", "--settings", policy, "--", "--setting-sources"}
 				if name != "claude" || !slices.Equal(args, want) || !slices.Contains(env, "KAE_ACCOUNT=claude/side") {
 					t.Fatalf("child = %s %q %q", name, args, env)
 				}
 				return 7, nil
 			})
-			child := append([]string{"claude", "-p"}, tc.args...)
-			child = append(child, "--", "--setting-sources")
 			code, out := captureStdout(t, func() int {
 				return runRun(ctx, app, opts, runModeSharedConfig, "claude", "side", child)
 			})

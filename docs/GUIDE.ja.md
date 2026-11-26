@@ -255,7 +255,8 @@ MCP 設定も引き継ぎます。アカウント側で設定した値が優先�
 起動前に終了します。`--json` の `reason` で、再ログインと初期設定のどちらが
 必要かを区別できます。`--exec` では同じ PID で Claude に置き換わります。
 起動した Claude だけに権限設定を渡すには、`-- claude --settings <JSON またはファイル>`
-を使います。JSON の最上位に指定できる項目は `permissions` だけです。
+を使います。JSON の最上位に `permissions` を置き、その中に
+`allow`、`ask`、`deny`、`denyInsteadOfPrompting` を指定できます。
 共有設定は書き換えず、そのセッションに拒否ルールなどを適用します。
 子が受け取る `KAE_ACCOUNT=claude/side` は選択したアカウントを記録するために使えます。
 同じアカウントでも複数起動できます。後から起動する Claude は準備済みの設定と認証を

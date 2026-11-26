@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
@@ -112,14 +113,16 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 
 func claudeSharedRunArgs(child []string) ([]string, error) {
 	var settingsSeen bool
+	var precedingOptionMayTakeValue bool
 	for i := 1; i < len(child); i++ {
+		if claudeShortBundleContainsLongOption(child[i]) {
+			return nil, errf(constants.ExitUsage, "Claude long options and the prompt separator must be separate arguments")
+		}
 		if child[i] == "--" {
 			// A preceding option may consume the delimiter as its value.
-			previous := child[i-1]
-			if i > 1 && strings.HasPrefix(previous, "-") && !strings.Contains(previous, "=") {
+			if precedingOptionMayTakeValue {
 				for _, arg := range child[i+1:] {
-					flag, _, _ := strings.Cut(arg, "=")
-					if flag == "--settings" || flag == "--setting-sources" {
+					if claudeSettingsFlag(arg) || claudeShortBundleContainsLongOption(arg) {
 						return nil, errf(constants.ExitUsage, "Claude settings flags must precede the prompt separator")
 					}
 				}
@@ -133,6 +136,9 @@ func claudeSharedRunArgs(child []string) ([]string, error) {
 		case "--settings":
 			if settingsSeen {
 				return nil, errf(constants.ExitUsage, "Claude --settings may be specified only once with --shared-config")
+			}
+			if precedingOptionMayTakeValue {
+				return nil, errf(constants.ExitUsage, "Claude --settings must follow a complete argument")
 			}
 			end := i + 1
 			if !inline && end < len(child) && !strings.HasPrefix(child[end], "-") {
@@ -150,15 +156,83 @@ func claudeSharedRunArgs(child []string) ([]string, error) {
 			child = slices.Replace(slices.Clone(child), i, end, flag, settings)
 			settingsSeen = true
 			i++
+		default:
+			mayTakeValue, requiresValue := claudeOptionArity(flag)
+			precedingOptionMayTakeValue = !inline && mayTakeValue
+			if !inline && requiresValue && i+1 < len(child) {
+				if claudeSettingsFlag(child[i+1]) {
+					return nil, errf(constants.ExitUsage, "Claude --settings must follow a complete argument")
+				}
+				i++
+				precedingOptionMayTakeValue = false
+			}
 		}
 	}
 	return child, nil
 }
 
+func claudeOptionArity(arg string) (mayConsumeOption, requiresValue bool) {
+	// Boolean and optional-value options cannot consume the next option token.
+	switch arg {
+	case "--allow-dangerously-skip-permissions", "--ax-screen-reader", "--background", "--bare", "--bg",
+		"--brief", "--chrome", "--cloud", "--continue", "--dangerously-skip-permissions", "--debug", "--desktop",
+		"--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--fork-session",
+		"--forward-subagent-text", "--from-pr", "--help", "--ide", "--include-hook-events", "--include-partial-messages",
+		"--no-chrome", "--no-session-persistence", "--print", "--prompt-suggestions", "--remote-control",
+		"--replay-user-messages", "--restricted", "--resume", "--safe-mode", "--strict-mcp-config",
+		"--teleport", "--tmux", "--verbose", "--version", "--worktree":
+		return false, false
+	case "--add-dir", "--agent", "--agents", "--allowedTools", "--allowed-tools", "--append-system-prompt",
+		"--append-system-prompt-file", "--autocompact", "--betas", "--debug-file", "--disallowedTools",
+		"--disallowed-tools", "--effort", "--environment", "--fallback-model", "--file", "--input-format",
+		"--json-schema", "--max-budget-usd", "--mcp-config", "--model", "--name", "--output-format",
+		"--permission-mode", "--permission-prompts", "--plugin-dir", "--plugin-url",
+		"--remote-control-session-name-prefix", "--session-id", "--system-prompt", "--system-prompt-file",
+		"--system-prompt-snapshot", "--tools":
+		return true, true
+	}
+	short, option := strings.CutPrefix(arg, "-")
+	if !option {
+		return false, false
+	}
+	for i, r := range short {
+		switch r {
+		case 'c', 'h', 'p', 'v':
+			continue
+		case 'd', 'r', 'w':
+			return false, false
+		case 'n':
+			separate := i == len(short)-1
+			return separate, separate
+		default:
+			return true, false
+		}
+	}
+	return false, false
+}
+
+func claudeSettingsFlag(arg string) bool {
+	flag, _, _ := strings.Cut(arg, "=")
+	return flag == "--settings" || flag == "--setting-sources"
+}
+
+func claudeShortBundleContainsLongOption(arg string) bool {
+	short, ok := strings.CutPrefix(arg, "-")
+	if !ok || strings.HasPrefix(short, "-") {
+		return false
+	}
+	// Claude can parse the suffix after boolean short switches as a long option.
+	return strings.HasPrefix(strings.TrimLeft(short, "chpv"), "-")
+}
+
 const claudeRunPermissionSettingsLimit = 64 << 10
 
 func claudeRunPermissionSettings(value string) (string, error) {
-	data := []byte(strings.TrimSpace(value))
+	refusal := errf(constants.ExitUnsafeRefused, "Claude --settings with --shared-config requires valid permission rules")
+	if len(value) > claudeRunPermissionSettingsLimit {
+		return "", refusal
+	}
+	data := []byte(strings.Trim(value, " \t\r\n"))
 	if len(data) == 0 || data[0] != '{' {
 		var err error
 		data, err = readClaudeRunPermissionSettings(value)
@@ -166,18 +240,56 @@ func claudeRunPermissionSettings(value string) (string, error) {
 			return "", errf(constants.ExitUnsafeRefused, "cannot read Claude --settings file")
 		}
 	}
+	if len(data) > claudeRunPermissionSettingsLimit || !utf8.Valid(data) {
+		return "", refusal
+	}
+	if _, err := patch.ParseJSONPointerDocument(data); err != nil {
+		return "", refusal
+	}
 	var settings map[string]json.RawMessage
-	if len(data) <= claudeRunPermissionSettingsLimit && utf8.Valid(data) &&
-		json.Unmarshal(data, &settings) == nil && len(settings) == 1 {
-		permissions := settings["permissions"]
-		if len(permissions) > 0 && permissions[0] == '{' {
-			var compact bytes.Buffer
-			if err := json.Compact(&compact, data); err == nil {
-				return compact.String(), nil
+	if json.Unmarshal(data, &settings) != nil || len(settings) != 1 || !validClaudeRunPermissions(settings["permissions"]) {
+		return "", refusal
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, data); err != nil {
+		return "", refusal
+	}
+	return compact.String(), nil
+}
+
+func validClaudeRunPermissions(data json.RawMessage) bool {
+	var permissions map[string]json.RawMessage
+	if json.Unmarshal(data, &permissions) != nil || permissions == nil {
+		return false
+	}
+	for name, value := range permissions {
+		switch name {
+		case "allow", "ask", "deny":
+			var rules []string
+			if json.Unmarshal(value, &rules) != nil || rules == nil || slices.ContainsFunc(rules, func(rule string) bool {
+				return !validClaudePermissionRule(rule)
+			}) {
+				return false
 			}
+		case "denyInsteadOfPrompting":
+			if string(value) != "true" && string(value) != "false" {
+				return false
+			}
+		default:
+			return false
 		}
 	}
-	return "", errf(constants.ExitUnsafeRefused, "Claude --settings with --shared-config must contain only a permissions object")
+	return true
+}
+
+func validClaudePermissionRule(rule string) bool {
+	name, selector, hasSelector := strings.Cut(strings.TrimSpace(rule), "(")
+	if name == "" || strings.ContainsFunc(name, func(r rune) bool {
+		return r == ')' || unicode.IsSpace(r) || unicode.IsControl(r)
+	}) {
+		return false
+	}
+	return !hasSelector || (strings.HasSuffix(selector, ")") && !strings.ContainsRune(selector, 0))
 }
 
 func readClaudeRunPermissionSettings(path string) ([]byte, error) {

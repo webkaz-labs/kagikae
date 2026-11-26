@@ -651,6 +651,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   terminal can view the thread. Reopen the thread after the controlling
   terminal closes to send input. A turn still active after reopening can
   finish or be interrupted before the reopened terminal starts another one.
+  If Codex cannot confirm that the previous turn ended, close the account's
+  shared terminals and reopen the thread after the server stops.
   All terminals sharing this account server must use the same connection mode.
   Unsupported launches fail when `--terminal-local` is explicit. Without
   that flag, `--no-daemon`, `exec` and resume forms outside the supported

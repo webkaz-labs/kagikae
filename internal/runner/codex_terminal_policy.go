@@ -28,6 +28,12 @@ type codexTerminalStart struct {
 type codexTerminalThread struct {
 	lease   *lock.Lock
 	waiting bool
+	turnID  string
+}
+
+type codexTerminalTurn struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
 }
 
 func newCodexTerminalPolicy(config CodexTerminalConfig, id string) *codexTerminalPolicy {
@@ -88,7 +94,7 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 		return denyCodexTerminal(message.ID)
 	}
 	turnID, _ := message.Params["turnId"].(string)
-	recovering := message.Method == "turn/interrupt" && turnID != "" && tid == p.config.ResumeID && p.waitingForTurn(tid)
+	recovering := message.Method == "turn/interrupt" && tid == p.config.ResumeID && p.canInterruptPreviousTurn(tid, turnID)
 	if p.readOnly() && !recovering && !codexTerminalReadOnly(message.Method) {
 		if p.waitingForTurn(p.config.ResumeID) {
 			return rejectCodexTerminal(message.ID, "The previous terminal's turn is still active. Wait for it to finish or interrupt it before sending input.")
@@ -265,11 +271,20 @@ func (p *codexTerminalPolicy) waitingForTurn(id string) bool {
 	return p.threads[id].waiting
 }
 
-func (p *codexTerminalPolicy) markIdle(id string) {
+func (p *codexTerminalPolicy) canInterruptPreviousTurn(id, turnID string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if thread, ok := p.threads[id]; ok && thread.waiting {
+	thread := p.threads[id]
+	return thread.waiting && turnID != "" && (thread.turnID == "" || thread.turnID == turnID)
+}
+
+func (p *codexTerminalPolicy) markIdle(id, completedTurn string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if thread, ok := p.threads[id]; ok && thread.waiting &&
+		(completedTurn == "" || completedTurn == thread.turnID) {
 		thread.waiting = false
+		thread.turnID = ""
 		p.threads[id] = thread
 	}
 }
@@ -310,6 +325,7 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 		Params struct {
 			ThreadID string          `json:"threadId"`
 			Status   json.RawMessage `json:"status"`
+			Turn     json.RawMessage `json:"turn"`
 			Thread   struct {
 				ID string `json:"id"`
 			} `json:"thread"`
@@ -324,13 +340,16 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 	if response.Params.ThreadID != "" {
 		switch response.Method {
 		case "turn/completed":
-			p.markIdle(response.Params.ThreadID)
+			var turn codexTerminalTurn
+			if json.Unmarshal(response.Params.Turn, &turn) == nil && turn.ID != "" {
+				p.markIdle(response.Params.ThreadID, turn.ID)
+			}
 		case "thread/status/changed":
 			var status struct {
 				Type string `json:"type"`
 			}
 			if json.Unmarshal(response.Params.Status, &status) == nil && status.Type == "idle" {
-				p.markIdle(response.Params.ThreadID)
+				p.markIdle(response.Params.ThreadID, "")
 			}
 		}
 		view, owns := p.threadAccess(response.Params.ThreadID)
@@ -351,11 +370,15 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 		delete(p.pendingStarts, key)
 		var started struct {
 			Thread struct {
-				ID     string `json:"id"`
+				ID     string              `json:"id"`
+				Turns  []codexTerminalTurn `json:"turns"`
 				Status struct {
 					Type string `json:"type"`
 				} `json:"status"`
 			} `json:"thread"`
+			InitialTurnsPage struct {
+				Data []codexTerminalTurn `json:"data"`
+			} `json:"initialTurnsPage"`
 		}
 		if len(response.Result) != 0 {
 			if err := json.Unmarshal(response.Result, &started); err != nil {
@@ -374,12 +397,31 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 					return false, err
 				}
 			}
-			p.threads[id] = codexTerminalThread{
-				lease: start.lease, waiting: start.lease != nil && started.Thread.Status.Type == "active",
+			thread := codexTerminalThread{lease: start.lease}
+			if start.lease != nil && (started.Thread.Status.Type == "active" || started.Thread.Status.Type == "systemError") {
+				thread.waiting = true
+				thread.turnID = codexPreviousTurnID(started.Thread.Turns, started.InitialTurnsPage.Data)
 			}
+			p.threads[id] = thread
 		} else {
 			start.lease.Release()
 		}
 	}
 	return true, nil
+}
+
+func codexPreviousTurnID(history, page []codexTerminalTurn) string {
+	var id string
+	for _, turns := range [][]codexTerminalTurn{history, page} {
+		for _, turn := range turns {
+			if turn.Status != "inProgress" || turn.ID == "" {
+				continue
+			}
+			if id != "" && id != turn.ID {
+				return ""
+			}
+			id = turn.ID
+		}
+	}
+	return id
 }

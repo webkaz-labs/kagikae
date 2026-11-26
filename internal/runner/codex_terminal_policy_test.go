@@ -121,7 +121,8 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 		if msg.Params["path"] != nil || msg.Params["history"] != nil {
 			t.Fatalf("unexpected resume input: %s", wire)
 		}
-		result := `{"id":1,"result":{"thread":{"id":"` + id + `","status":{"type":"` + status + `"}}}}`
+		result := `{"id":1,"result":{"thread":{"id":"` + id + `","status":{"type":"` + status +
+			`"}},"initialTurnsPage":{"data":[{"id":"previous-turn","status":"inProgress"}]}}}`
 		if forwarded, err := p.observe([]byte(result)); err != nil || !forwarded {
 			t.Fatalf("could not receive thread: %t %v", forwarded, err)
 		}
@@ -155,7 +156,7 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 
 	reopened := newCodexTerminalPolicy(config, "terminal-alt")
 	t.Cleanup(reopened.release)
-	open(reopened, "active")
+	open(reopened, "systemError")
 	if forward, denied, err := reopened.request([]byte(turn)); err != nil || forward != nil || denied == nil {
 		t.Fatalf("reopened terminal could steer previous turn: %s %s %v", forward, denied, err)
 	}
@@ -165,7 +166,7 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 	if forward, denied, err := reopened.request([]byte(untargetedInterrupt)); err != nil || forward != nil || denied == nil {
 		t.Fatalf("reopened terminal could interrupt an unspecified turn: %s %s %v", forward, denied, err)
 	}
-	if _, err := reopened.observe([]byte(`{"method":"thread/status/changed","params":{"threadId":"` + id + `","status":{"type":"systemError"}}}`)); err != nil {
+	if _, err := reopened.observe([]byte(`{"method":"turn/completed","params":{"threadId":"` + id + `","turn":{"id":"older-turn","status":"completed"}}}`)); err != nil {
 		t.Fatal(err)
 	}
 	if forward, denied, err := reopened.request([]byte(turn)); err != nil || forward != nil || denied == nil {

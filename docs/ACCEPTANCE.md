@@ -1165,6 +1165,18 @@ The exclusive route passed a turn in an isolated `hc` terminal. Kae
 added `--no-daemon`, and the tool command received that terminal's
 `HC_TERMINAL_ID` and the fixture child's `ORCH_CHILD`.
 
+A stock Codex 0.172.0 PTY trial held a turn open with a fictional provider.
+A terminal in a different directory viewed the same thread. Its input was
+refused, and the controlling terminal kept its original executor and
+working directory after the viewer closed. A separate trial observed the
+first executor exit, reopened the saved thread and completed a turn in
+the new terminal while a sibling shared the same account server. The
+account socket was removed after the last terminal exited.
+
+A named Herdr TUI 0.9.5 fixture detected Codex started through the same
+`--terminal-local` entry point. `herdr agent prompt` completed two turns.
+Closing the identified pane left the fixture's workspace root pane intact.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

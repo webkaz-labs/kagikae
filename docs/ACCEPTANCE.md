@@ -1099,6 +1099,18 @@ persistence, with fictional OAuth credentials and no live-provider renewal.
 The explicit macOS file driver retains exclusive launches. Linux was outside
 this trial.
 
+### Concurrent Codex file-login refresh
+
+Codex CLI 0.172.0 ran in a temporary home with fictional OAuth credentials
+and a loopback provider. The test held the first refresh response until a
+second rate-limit lookup could request a refresh. Two separate app-server
+processes sharing one `auth.json` submitted overlapping refresh requests.
+One stored the new credentials and returned rate-limit data. The other
+did not return rate-limit data, including in the trial where the provider
+accepted both refresh requests and returned the same replacement pair.
+With both lookups sent to one app-server process, one refresh sufficed and
+both returned rate-limit data. No live provider was contacted.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

@@ -96,6 +96,18 @@ const EnvKaeClaudeDriver = "KAE_CLAUDE_DRIVER"
 
 const EnvKaeClaudeRunAccount = "KAE_CLAUDE_RUN_ACCOUNT"
 
+// EnvKaeAccount labels an explicit kae run target for the child process.
+// It is informational and must not be used to authorize or attribute a read.
+const EnvKaeAccount = "KAE_ACCOUNT"
+
+const (
+	RunAuthMissing        = "login_missing"
+	RunAuthExpired        = "login_expired"
+	RunAuthUnverified     = "login_unverified"
+	RunSetupRequired      = "setup_required"
+	RunWorkspaceUntrusted = "workspace_untrusted"
+)
+
 // DriverValueFile is the only accepted value for EnvKaeClaudeDriver (and the
 // [tools.claude] driver config option): force the file-patch driver.
 const DriverValueFile = "file"

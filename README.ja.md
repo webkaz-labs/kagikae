@@ -254,6 +254,11 @@ Claude の終了後に `kae run --relink-shared-config claude side` を実行す
 ローカルの変更を退避して共有リンクに戻せます。
 `--dry-run` を付けると、退避対象を先に確認できます。
 
+自動化には `kae run --exec --no-prompt --json claude side` を使えます。
+ログインと作業先を起動前に確認し、同じ PID で Claude に置き換わります。
+`kae run --shared-config codex side` は、アカウント専用の ChatGPT ログインで
+保存済みセッションを共有します。
+
 自動切替には既定プロファイルか明示的な `-P` 指定が必要です。
 
 ```bash
@@ -309,6 +314,11 @@ Herdr の状態は Codex server の活動や認証とは区別し、既定の取
 Codex が自身の認証を更新します。この結果は予測用の履歴には入りません。
 `kae quota claude` では、Claude Code の標準ログインの利用枠を1回取得できます。
 認証は Claude Code が扱い、取得した利用枠は登録済みアカウントや予測履歴に紐づけません。
+
+`kae quota list --tool claude --json` は登録済みアカウントの保存済みと端末内の利用枠を表示し、
+`kae quota pick --tool claude --json` は新しい記録からアカウントを提案します。
+どちらも `--tool codex` に対応し、端末内の記録だけを使います。
+詳しくは[利用枠の仕様](docs/CLI.md#kae-quota-semantics)を参照してください。
 
 ```bash
 kae quota watch

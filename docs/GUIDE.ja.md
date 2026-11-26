@@ -59,6 +59,11 @@ Codex の端末内の利用枠では、ログに有効な記録時刻があれ�
 `--json` は `--full` で変わりません。端末内の記録の `observed_at` はファイル更新時刻です。
 各枠のリセット時刻は `resets_at` にあります。
 
+アカウントごとの利用枠を JSON で一度確認するには `kae quota list --tool claude --json` を使います。
+`kae quota pick --tool claude --json` は、5 時間枠と 7 日枠の両方に残量のあるアカウントを
+新しい記録から提案します。どちらも `--tool codex` に対応し、通信やアカウントの切替は行いません。
+候補が無い場合の出力は[利用枠の仕様](CLI.md#kae-quota-semantics)を参照してください。
+
 継続取得と条件付きの予測には `kae quota watch` を使います。10分ごとに取得を
 試み、20分以上にわたる3点以上の利用可能な応答がそろい、取得範囲と
 リセットが連続していることなどが、数値予測の条件です。キャッシュやファイル時刻の更新だけを
@@ -231,6 +236,8 @@ Herdr 内で動く現在の Codex は、`kae sessions codex --source herdr` で�
 kae run claude main
 kae run -i claude side
 kae run --shared-config claude side
+kae run --exec --no-prompt --json claude side
+kae run --shared-config codex side
 kae run main -- mise run test
 kae use -i main
 kae use -s -P main
@@ -242,6 +249,14 @@ kae use -s -P main
 
 `run claude side` は、通常の Claude 設定や保存済みセッションを
 共有しながら、起動した Claude で `side` の認証を使います。
+通常の Claude で済ませた初期設定、テーマ、この作業先の信頼、ユーザー単位の
+MCP 設定も引き継ぎます。アカウント側で設定した値が優先されます。
+`--no-prompt` を付けると、保存済みログインや作業先の信頼を確認できない場合は
+起動前に終了します。`--json` の `reason` で、再ログインと初期設定のどちらが
+必要かを区別できます。`--exec` では同じ PID で Claude に置き換わります。
+子が受け取る `KAE_ACCOUNT=claude/side` は選択したアカウントを記録するために使えます。
+Codex では `--shared-config` を明示すると、ファイルに保存した ChatGPT ログインを
+アカウント専用の領域に置いて、設定とセッションを共有できます。
 `kae statusline claude` がアカウントを照合できると、利用枠をそのアカウントに
 記録し、CLI と Native の同じアカウント行に表示します。
 `kae use -s claude side` の後に通常の `claude` を新しく起動した場合も、

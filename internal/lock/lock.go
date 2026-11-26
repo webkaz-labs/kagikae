@@ -22,6 +22,10 @@ type Lock struct {
 	file *os.File
 }
 
+// GuardFile is the held file to pass to a lock guard as an inherited
+// descriptor. The caller must keep the Lock until it replaces its process.
+func (l *Lock) GuardFile() *os.File { return l.file }
+
 // Acquire takes the lock named name under dir, creating dir if needed.
 // It returns ErrBusy without blocking when the lock is already held.
 func Acquire(dir, name string) (*Lock, error) {

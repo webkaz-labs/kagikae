@@ -86,6 +86,8 @@ kae quota watch --local-only [--json] # watch local and cached subscription read
 kae quota codex [--json]             # read the signed-in Codex quota once
 kae quota claude [--json]            # read the default Claude Code login's quota once
 kae statusline claude               # accept Claude's statusline JSON on stdin, save local quota windows
+kae quota list --tool <claude|codex> --json # list account quota from saved and local readings
+kae quota pick --tool <claude|codex> --json # recommend one account from available quota
 kae quota history [--json]           # read seven days of usage samples
 kae quota clear [--dry-run] [--yes] [--json] # preview deletion, or delete with --yes after stopping
 kae preservation list [--json]       # list preserved credential records
@@ -491,6 +493,16 @@ undefined profile: it exits `7` (`not_found`), as `kae use claude` does, and nam
 pair is required. At most one of `-s`, `-i`, `--env`, `--shared-config`, and
 `--relink-shared-config` may be set.
 
+The child receives `KAE_ACCOUNT=<tool>/<account>` when exactly one
+account is selected. Multi-account launches clear the inherited variable.
+This label records the selection for a later resume. It does not prove
+which credential the upstream process actually uses.
+
+Shared-config changes the home variables of the newly launched process and its
+descendants. It leaves the calling shell's login selection in place. To change
+an existing Claude session's account, close that process and launch the session
+from the desired account with Claude's `--resume` option.
+
 **Default child**: with no `-- <cmd>`, a single-tool target runs that tool's
 upstream binary (`kae run claude main` ⇒ runs `claude`; cursor ⇒ `cursor-agent`;
 agy ⇒ `agy`), so opening a session under another account no longer needs the
@@ -585,6 +597,23 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   same account can be retried after the first exits.
   See [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch for the linked
   items and local overrides.
+- Add `--no-prompt` to a Claude shared-config launch for automation.
+  Kae checks the effective saved login, onboarding and accepted workspace trust
+  before starting the child. It uses local login data, including the refresh
+  deadline if known. Upstream rejection of a locally valid login can still occur.
+  Exit `3` (`auth_missing`) reports `reason` as `login_missing`,
+  `login_expired` or `login_unverified`. An incomplete setup or untrusted
+  workspace exits `10` (`unsafe_refused`) with `setup_required` or
+  `workspace_untrusted`.
+- `--shared-config codex <account>` selects a captured ChatGPT file login.
+  It keeps a private `auth.json` per account and shares saved sessions and
+  supported settings with the normal Codex home. It retains refreshes in
+  the private home and refuses incompatible authentication overrides.
+- `--exec` replaces kae with the shared-config child on macOS and Linux
+  hosts that can establish a process-exit watcher. The child keeps the
+  original PID and terminal. A detached guard holds the launch locks until
+  the child exits. For example, run
+  `kae run --exec --no-prompt --json claude side -- claude --resume <session>`.
 - `kae run --relink-shared-config [--dry-run] claude <account>` restores an existing account's
   links without launching Claude. It moves each overridden item with an
   available shared source to a private backup directory and prints the backup
@@ -1949,6 +1978,50 @@ forecast history. JSON contains `schema_version`, `tool`, the client
 `received_at` and normalized `windows`. A report without supported subscription
 windows is unavailable. [Claude Code's report schema](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
 
+`kae quota list --tool <claude|codex> --json` emits one schema-version-1 JSON
+object with `tool`, `evaluated_at` and `accounts` in account-name order. It uses
+the existing read-only account attribution and local/cache projection. An
+unattributed shared Claude reading stays outside the account list. Each row
+includes `account`, `status`, saved `credential` status and `windows`. Each
+window contains its ID, duration in minutes when known, `used_percent`,
+`remaining_percent` (100 minus the used percentage), and `resets_at` when known.
+Elapsed windows are omitted. Missing readings have an empty array.
+
+`source` identifies the evidence as `remote`, `claude_statusline` (the
+account-owned bridge record), `codex_rollout`, or `unknown` (including legacy
+local records without specific provenance). `delivery`, when present, is
+`cache_replay` or `local_file`. `observed_at` carries the cached client time for the start of
+a remote read. The time does not identify when the response arrived. `recorded_at` is the Codex rollout event time when known,
+or the update time of the attributed Claude bridge record. `file_updated_at`,
+when known, is local file metadata. These fields describe the stored evidence
+and provide no upstream measurement timestamp. Unavailable timestamps are omitted.
+
+| Account status | Meaning |
+|---|---|
+| `available` | A projected window has dated evidence from the current capture, less than ten minutes old. |
+| `stale` | The evidence predates the capture or is at least ten minutes old. |
+| `unknown` | Windows exist and the time of the observation or record cannot establish freshness. |
+| `unavailable` | No usable window remains. |
+| `blocked` | The saved credential is known stale. This takes precedence over the reading status. |
+
+`credential: "unknown"` means the local credential check could not establish
+freshness. Codex, for example, can store a refresh token with no stated expiry.
+
+`kae quota pick --tool <claude|codex> --json` emits one schema-version-1 JSON
+object with `tool`, `evaluated_at`, `status` and `selected`. It considers only
+`available` rows that have exactly one 5-hour and one 7-day window, each with
+a future reset and positive remaining percentage. It ranks by the higher of
+the accounts' minimum remaining percentages across those two windows, breaking
+ties by ascending account name. On success, `status: "selected"` includes the
+account row in `selected` and its `min_remaining_percent`. If there is no eligible
+account, the command exits 0 with `status: "no_eligible_account"` and
+`selected: null`. The result is a recommendation from recorded data and makes
+no account selection change. With Codex rollout evidence, the session creator
+can differ from the account that generated an event after a cross-account
+resume. See the Codex attribution limits in § Claude statusline input and
+[Quota collection](SECURITY.md#quota-collection)
+for the read boundary.
+
 `kae quota watch [--json]` is an explicit, foreground collector for captured
 accounts. It takes an initial tick and schedules the next one ten minutes
 after that tick's last request begins. If no request runs, it uses the tick's
@@ -2940,7 +3013,8 @@ input's session metadata is ignored. Callback timing does not establish when
 the quota was measured. Existing records in Claude config directories retain
 their account-owned read rules. An unowned legacy record can be shown
 separately with the option below. The new per-account records are local display data for
-`kae ls`, `kae quota watch` with local usage included, and the Native overview.
+`kae ls`, `kae quota list`, `kae quota pick`, `kae quota watch` with local usage
+included, and the Native overview.
 They do not enter the quota history or seed predictions.
 
 Set `KAE_CLAUDE_SHARED_QUOTA=1` on `kae ls`, `kae ls account`,

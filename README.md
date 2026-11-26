@@ -383,6 +383,11 @@ If Claude creates an account-local settings file, run
 `kae run --relink-shared-config claude side` after it exits to back up the
 local file and restore the shared link. Add `--dry-run` to preview the repair.
 
+For automation, `kae run --exec --no-prompt --json claude side` checks local
+login and workspace readiness and replaces the launcher with Claude.
+`kae run --shared-config codex side` shares saved sessions while using
+the account's private ChatGPT file login. See [the run contract](docs/CLI.md#kae-run-semantics).
+
 Automatic hooks need a profile: set `kae profile default main`, or use
 `kae use --auto -P main --quiet`. Creating a profile with `profile set` alone
 sets no default. `--auto` preserves a manually selected global isolated account;
@@ -600,6 +605,11 @@ its own login, and the result stays out of forecast history.
 Use `kae quota claude` to check the default Claude Code login once. Claude Code
 manages its login, and its readings stay separate from registered accounts and
 forecast history.
+
+Use `kae quota list --tool claude --json` to read saved and local quota for
+registered accounts, and `kae quota pick --tool claude --json` to recommend an
+account from fresh readings. Both also accept `--tool codex` and run locally.
+See [quota semantics](docs/CLI.md#kae-quota-semantics).
 
 ```bash
 kae quota watch

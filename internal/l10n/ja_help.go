@@ -63,7 +63,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        tool's active global account
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
-  kae run --shared-config claude <account> [-- C]
+  kae run [--exec] [--no-prompt] --shared-config claude <account> [-- C]
+  kae run [--exec] --shared-config codex <account> [-- C]
                                        run C with an account applied (alias: kae r);
                                        -s uses the real home and restores
                                        the previous login after; -i runs in the
@@ -120,6 +121,10 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae quota watch --local-only [--json]
   kae quota codex [--json]             read the signed-in Codex account quota once
   kae quota claude [--json]            read quota for the default Claude Code login once
+  kae quota list --tool <claude|codex> --json
+                                      list saved and local account quota
+  kae quota pick --tool <claude|codex> --json
+                                      recommend an account from available quota
   kae quota history [--json]           show seven days of quota samples
   kae quota clear [--dry-run] [--yes] [--json]
                                       preview deletion; stop watch and use --yes to delete
@@ -170,7 +175,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        ツールのグローバルで有効なアカウント
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
-  kae run --shared-config claude <account> [-- C]
+  kae run [--exec] [--no-prompt] --shared-config claude <account> [-- C]
+  kae run [--exec] --shared-config codex <account> [-- C]
                                        アカウントを適用して C を実行（別名: kae r）。
                                        -s は実ホームを使い、終了後に元の
                                        ログインを復元。-i はアカウントごとの独立した
@@ -227,6 +233,10 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae quota watch --local-only [--json]
   kae quota codex [--json]             ログイン中の Codex の利用枠を1回取得
   kae quota claude [--json]            Claude Code の既定のログインの利用枠を1回取得
+  kae quota list --tool <claude|codex> --json
+                                      保存済みと端末内のアカウント別利用枠を表示
+  kae quota pick --tool <claude|codex> --json
+                                      利用枠の残量をもとにアカウントを提案
   kae quota history [--json]           7日分の利用枠の記録を表示
   kae quota clear [--dry-run] [--yes] [--json]
                                       削除予定を確認。削除には取得を止めて --yes を指定

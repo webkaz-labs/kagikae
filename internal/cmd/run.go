@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/envprofile"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
@@ -56,10 +57,10 @@ func CmdRun(ctx context.Context, args []string) int {
 		}
 	}
 	flags, positionals := splitArgs(kaeArgs, "--profile", "P")
-	var shared, isolated, envMode, sharedConfig, relink bool
+	var shared, isolated, envMode, sharedConfig, relink, noPrompt, replace bool
 	var profileFlag string
 	opts, ok := parseCommon("run", flags, true, func(fs *flag.FlagSet) {
-		registerRunFlags(fs, &shared, &isolated, &envMode, &sharedConfig, &relink, &profileFlag)
+		registerRunFlags(fs, &shared, &isolated, &envMode, &sharedConfig, &relink, &noPrompt, &replace, &profileFlag)
 	})
 	if !ok {
 		return constants.ExitUsage
@@ -70,9 +71,10 @@ func CmdRun(ctx context.Context, args []string) int {
 	}
 	target, name, ok := runTargetArgs(profileFlag, positionals)
 	if !ok {
-		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run --shared-config claude <account> [-- <cmd...>] | run --relink-shared-config [--dry-run] claude <account>")
+		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run [--exec] --shared-config <claude|codex> <account> [-- <cmd...>] | run --relink-shared-config [--dry-run] claude <account>")
 	}
 	app := newApp(opts.ConfigPath)
+	opts.RunNoPrompt, opts.RunExec = noPrompt, replace
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
 }
 
@@ -160,6 +162,24 @@ func splitAtDashDash(args []string) (kaeArgs, childCmd []string) {
 	return args, nil
 }
 
+func runAccountEnv(targets []runTarget) string {
+	if len(targets) != 1 {
+		return constants.EnvKaeAccount
+	}
+	return constants.EnvKaeAccount + "=" + targets[0].Tool + "/" + targets[0].Account
+}
+
+func launchSharedConfigChild(ctx context.Context, opts commonOpts, env []string, locks []*lock.Lock, child []string) int {
+	if opts.RunExec {
+		return finish(opts, runner.ExecInteractive(ctx, env, locks, child[0], child[1:]...))
+	}
+	code, err := runner.RunInteractive(ctx, env, child[0], child[1:]...)
+	if err != nil {
+		return finish(opts, l10n.Errorf("run %s: %w", child[0], err))
+	}
+	return code
+}
+
 func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, name string, childCmd []string) int {
 	if opts.DryRun && runMode != runModeRelink {
 		return finish(opts, errf(constants.ExitUsage, "run --dry-run requires --relink-shared-config"))
@@ -177,8 +197,17 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 			runMode = runModeSharedConfig
 		}
 	}
-	if runMode == runModeSharedConfig && (profileName != "" || len(targets) != 1 || targets[0].Tool != constants.ToolClaude) {
-		return finish(opts, errf(constants.ExitUnsupported, "run --shared-config requires an explicit Claude account; run: kae run --shared-config claude <account>"))
+	explicitAccount := profileName == "" && len(targets) == 1
+	claudeSharedConfig := runMode == runModeSharedConfig && explicitAccount && targets[0].Tool == constants.ToolClaude
+	codexSharedConfig := runMode == runModeSharedConfig && explicitAccount && targets[0].Tool == constants.ToolCodex
+	if opts.RunNoPrompt && !claudeSharedConfig {
+		return finish(opts, errf(constants.ExitUsage, "run --no-prompt requires a Claude shared-config launch"))
+	}
+	if opts.RunExec && runMode != runModeSharedConfig {
+		return finish(opts, errf(constants.ExitUsage, "run --exec requires a shared-config launch"))
+	}
+	if runMode == runModeSharedConfig && !claudeSharedConfig && !codexSharedConfig {
+		return finish(opts, errf(constants.ExitUnsupported, "run --shared-config requires an explicit Claude or Codex account"))
 	}
 	if runMode == runModeRelink {
 		if profileName != "" || len(targets) != 1 || targets[0].Tool != constants.ToolClaude || len(childCmd) != 0 {
@@ -202,6 +231,9 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	case runModeIsolated:
 		return app.runIsolatedChild(ctx, opts, targets, profileName != "", childCmd)
 	case runModeSharedConfig:
+		if codexSharedConfig {
+			return app.runCodexSharedConfig(ctx, opts, targets[0], childCmd)
+		}
 		return app.runClaudeSharedConfig(ctx, opts, targets[0], childCmd, false)
 	default: // runModeEnv
 		return app.runEnvChild(ctx, opts, targets, childCmd)
@@ -223,6 +255,7 @@ func (app *App) runEnvChild(ctx context.Context, opts commonOpts, targets []runT
 		}
 		extraEnv = append(extraEnv, entries...)
 	}
+	extraEnv = append(extraEnv, runAccountEnv(targets))
 	code, err := runner.RunInteractive(ctx, extraEnv, childCmd[0], childCmd[1:]...)
 	if err != nil {
 		return finish(opts, l10n.Errorf("run %s: %w", childCmd[0], err))
@@ -251,7 +284,7 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 	if err != nil {
 		return finish(opts, err)
 	}
-	var extraEnv []string
+	extraEnv := []string{runAccountEnv(targets)}
 	type homeRow struct{ tool, account, home string }
 	var rows []homeRow
 	for _, tgt := range supported {
@@ -564,7 +597,7 @@ func (app *App) envModeEnv(ctx context.Context, be secret.Backend, tool, account
 // lock-backup-apply-restore skeleton with buildSwitch (docs/ARCHITECTURE.md
 // "Run Transaction") but diverges after apply, so the two stay separate.
 func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, childCmd []string) (int, error) {
-	var childEnv []string
+	childEnv := []string{runAccountEnv(targets)}
 	var claudeTarget string
 	for _, target := range targets {
 		if target.Tool != constants.ToolClaude {

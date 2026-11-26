@@ -331,6 +331,13 @@ attribution checks, but no credential is refreshed, no history is saved and no
 running agent is contacted. It is suitable for foreground overview revalidation
 without competing with the watch's provider probes or cache writer.
 
+`kae quota list` and `kae quota pick` project saved and local quota once. They
+use the same attribution checks as above and the read-only saved credential
+freshness check. They make no provider requests, refresh no credentials, and
+leave accounts, cache and history unchanged. Reports omit credential values,
+provider identifiers, source paths and raw records. Picking reports a
+recommendation without switching accounts or launching a process.
+
 `kae quota watch --local-only` repeats the local/cache projection without the
 provider request pipeline. It neither accesses quota history nor takes the
 history lock, and it leaves the cache and history unchanged. The projection may

@@ -1,0 +1,386 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"golang.org/x/sys/unix"
+	"golang.org/x/text/unicode/norm"
+
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+const (
+	claudeRunConfigName      = ".claude.json"
+	claudeRunInheritanceName = ".kae-inherited-settings.json"
+)
+
+func (app *App) inheritClaudeRunSettings(ctx context.Context, home string) error {
+	specs, err := (claudeadapter.Claude{}).Artifacts(ctx, app.realHomeEnv())
+	if err != nil {
+		return err
+	}
+	sourceSpec, ok := specByName(specs, claudeadapter.OAuthIdentityArtifact)
+	if !ok {
+		return errf(constants.ExitUnsafeRefused, "cannot locate the shared Claude configuration")
+	}
+	target := filepath.Join(home, claudeRunConfigName)
+	source, err := app.readClaudeRunSource(sourceSpec.Target, target)
+	if err != nil {
+		return errf(constants.ExitUnsafeRefused, "cannot read unambiguous shared Claude configuration")
+	}
+	local, err := readClaudeRunConfig(target)
+	if err != nil {
+		return errf(constants.ExitUnsafeRefused, "cannot read the private Claude configuration")
+	}
+	journalPath := filepath.Join(home, claudeRunInheritanceName)
+	journal, err := readClaudeRunInheritance(journalPath)
+	if err != nil {
+		return errf(constants.ExitUnsafeRefused, "cannot read Claude shared-settings inheritance records")
+	}
+	desired := claudeRunSettings(source, claudeRunWorkspaces(ctx))
+	updated, pending, final, err := mergeClaudeRunSettings(local, desired, journal)
+	if err != nil {
+		return errf(constants.ExitUnsafeRefused, "cannot inherit settings into the private Claude configuration")
+	}
+	if !bytes.Equal(updated, local) {
+		if err := writeClaudeRunInheritance(journalPath, journal, pending); err != nil {
+			return err
+		}
+		if err := patch.WriteFileAtomic(target, updated, patch.CredentialFileMode); err != nil {
+			return err
+		}
+		journal = pending
+	}
+	return writeClaudeRunInheritance(journalPath, journal, final)
+}
+
+func verifyClaudeRunTrust(ctx context.Context, home string) error {
+	doc, err := readClaudeRunConfig(filepath.Join(home, claudeRunConfigName))
+	if err != nil {
+		return errf(constants.ExitUnsafeRefused, "cannot read the private Claude configuration")
+	}
+	onboarded, _, err := patch.GetPointer(doc, "/hasCompletedOnboarding")
+	if err != nil || string(onboarded) != "true" {
+		refusal := errf(constants.ExitUnsafeRefused, "Claude onboarding has not been completed; run Claude interactively first")
+		refusal.reason = constants.RunSetupRequired
+		return refusal
+	}
+	for _, workspace := range claudeRunWorkspaces(ctx) {
+		accepted, _, err := patch.GetPointer(doc, claudeRunTrustPointer(workspace))
+		if err == nil && string(accepted) == "true" {
+			return nil
+		}
+	}
+	refusal := errf(constants.ExitUnsafeRefused, "the current workspace has no accepted Claude trust record; run Claude interactively here first")
+	refusal.reason = constants.RunWorkspaceUntrusted
+	return refusal
+}
+
+func (app *App) readClaudeRunSource(path, target string) ([]byte, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return readClaudeRunConfig(path)
+	}
+	if err != nil {
+		return nil, err
+	}
+	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	if samePath(resolved, target) || (dataRoot != "" && pathWithin(resolved, dataRoot)) {
+		return nil, l10n.Errorf("shared configuration resolves to private storage")
+	}
+	return readClaudeRunConfig(resolved)
+}
+
+func readClaudeRunConfig(path string) ([]byte, error) {
+	const flags = unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC | unix.O_NOFOLLOW
+	fd, err := unix.Open(path, flags, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return []byte("{}"), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	file := os.NewFile(uintptr(fd), path)
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	const limit = 32 << 20
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, l10n.Errorf("invalid config file")
+	}
+	doc, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	trimmed := bytes.TrimSpace(doc)
+	if len(doc) > limit || len(trimmed) == 0 || trimmed[0] != '{' {
+		return nil, l10n.Errorf("invalid config object")
+	}
+	if _, err := patch.ParseJSONPointerDocument(doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
+var claudeRunPointerEscape = strings.NewReplacer("~", "~0", "/", "~1")
+
+func claudeRunTrustPointer(workspace string) string {
+	return "/projects/" + claudeRunPointerEscape.Replace(workspace) + "/hasTrustDialogAccepted"
+}
+
+func claudeRunSettings(source []byte, workspaces []string) map[string]json.RawMessage {
+	settings := make(map[string]json.RawMessage)
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal(source, &fields)
+	if string(fields["hasCompletedOnboarding"]) == "true" {
+		settings["/hasCompletedOnboarding"] = fields["hasCompletedOnboarding"]
+	}
+	var version string
+	if json.Unmarshal(fields["lastOnboardingVersion"], &version) == nil && version != "" {
+		settings["/lastOnboardingVersion"] = fields["lastOnboardingVersion"]
+	}
+	var theme string
+	if json.Unmarshal(fields["theme"], &theme) == nil {
+		switch theme {
+		case "auto", "dark", "light", "light-daltonized", "dark-daltonized", "light-ansi", "dark-ansi":
+			settings["/theme"] = fields["theme"]
+		}
+	}
+	var projects map[string]json.RawMessage
+	_ = json.Unmarshal(fields["projects"], &projects)
+	disabledServers := make(map[string]bool)
+	for _, workspace := range workspaces {
+		var project map[string]json.RawMessage
+		if json.Unmarshal(projects[workspace], &project) != nil {
+			continue
+		}
+		if string(project["hasTrustDialogAccepted"]) == "true" {
+			settings[claudeRunTrustPointer(workspace)] = project["hasTrustDialogAccepted"]
+		}
+		var disabled []string
+		_ = json.Unmarshal(project["disabledMcpServers"], &disabled)
+		for _, name := range disabled {
+			disabledServers[name] = true
+		}
+	}
+	var servers map[string]json.RawMessage
+	_ = json.Unmarshal(fields["mcpServers"], &servers)
+	for name, server := range servers {
+		if name != "" && !disabledServers[name] && server[0] == '{' {
+			settings["/mcpServers/"+claudeRunPointerEscape.Replace(name)] = server
+		}
+	}
+	return settings
+}
+
+// The pending record retains the old and proposed digests until the atomic
+// configuration write succeeds. An interrupted write can then be retried on
+// either version without mistaking an inherited value for a local override.
+type claudeRunInheritance map[string][]string
+
+const claudeRunAbsent = "-"
+
+func readClaudeRunInheritance(path string) (claudeRunInheritance, error) {
+	doc, err := readClaudeRunConfig(path)
+	if err != nil {
+		return nil, err
+	}
+	var journal claudeRunInheritance
+	if err := json.Unmarshal(doc, &journal); err != nil {
+		return nil, err
+	}
+	for pointer, digests := range journal {
+		if !isClaudeRunInheritancePointer(pointer) || len(digests) == 0 || len(digests) > 2 {
+			return nil, l10n.Errorf("invalid inheritance record")
+		}
+		for _, digest := range digests {
+			if digest == claudeRunAbsent {
+				continue
+			}
+			decoded, err := hex.DecodeString(digest)
+			if err != nil || len(decoded) != sha256.Size {
+				return nil, l10n.Errorf("invalid inheritance digest")
+			}
+		}
+	}
+	return journal, nil
+}
+
+func isClaudeRunInheritancePointer(pointer string) bool {
+	switch pointer {
+	case "/theme", "/hasCompletedOnboarding", "/lastOnboardingVersion":
+		return true
+	}
+	parts := strings.Split(pointer, "/")
+	return strings.HasPrefix(pointer, "/") &&
+		((len(parts) == 3 && parts[1] == "mcpServers" && parts[2] != "") ||
+			(len(parts) == 4 && parts[1] == "projects" &&
+				strings.HasPrefix(parts[2], "~1") && parts[3] == "hasTrustDialogAccepted"))
+}
+
+func writeClaudeRunInheritance(path string, previous, next claudeRunInheritance) error {
+	if maps.EqualFunc(previous, next, slices.Equal[[]string]) {
+		return nil
+	}
+	doc, err := patch.EncodeJSON(next)
+	if err != nil {
+		return err
+	}
+	return patch.WriteFileAtomic(path, doc, patch.CredentialFileMode)
+}
+
+func mergeClaudeRunSettings(local []byte, desired map[string]json.RawMessage, journal claudeRunInheritance) ([]byte, claudeRunInheritance, claudeRunInheritance, error) {
+	editor, err := patch.ParseJSONPointerDocument(local)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	pointerSet := make(map[string]struct{}, len(desired)+len(journal))
+	for pointer := range desired {
+		pointerSet[pointer] = struct{}{}
+	}
+	for pointer := range journal {
+		pointerSet[pointer] = struct{}{}
+	}
+	pending := make(claudeRunInheritance)
+	final := make(claudeRunInheritance)
+	for _, pointer := range slices.Sorted(maps.Keys(pointerSet)) {
+		previous := journal[pointer]
+		original, exists, err := editor.Get(pointer)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if exists {
+			digest := claudeRunValueDigest(original)
+			if !slices.Contains(previous, digest) {
+				continue
+			}
+			pending[pointer] = []string{digest}
+		}
+		value, inherit := desired[pointer]
+		if !exists && len(previous) != 0 && (len(previous) == 1 || !slices.Contains(previous, claudeRunAbsent)) {
+			// A missing value after a completed inheritance is a local deletion.
+			final[pointer] = []string{claudeRunAbsent}
+			pending[pointer] = final[pointer]
+			continue
+		}
+		if !inherit {
+			if exists {
+				if err := editor.Edit(pointer, nil); err != nil {
+					return nil, nil, nil, err
+				}
+				pending[pointer] = append(pending[pointer], claudeRunAbsent)
+			}
+			continue
+		}
+		if !bytes.Equal(original, value) {
+			if err := editor.Edit(pointer, value); err != nil {
+				return nil, nil, nil, err
+			}
+			value, _, err = editor.Get(pointer)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+		}
+		digest := claudeRunValueDigest(value)
+		final[pointer] = []string{digest}
+		if !exists {
+			pending[pointer] = []string{claudeRunAbsent}
+		}
+		if !slices.Contains(pending[pointer], digest) {
+			pending[pointer] = append(pending[pointer], digest)
+		}
+	}
+	updated, err := editor.Bytes()
+	return updated, pending, final, err
+}
+
+func claudeRunValueDigest(value json.RawMessage) string {
+	digest := sha256.Sum256(value)
+	return hex.EncodeToString(digest[:])
+}
+
+func claudeRunWorkspaces(ctx context.Context) []string {
+	cwd, err := cwdAbs()
+	if err != nil {
+		return nil
+	}
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return nil
+	}
+	root := claudeRunWorkspaceRoot(cwd)
+	if root == "" {
+		return nil
+	}
+	paths := []string{norm.NFC.String(root)}
+	if primary := claudeRunPrimaryWorktree(ctx, root); primary != "" {
+		paths = append(paths, norm.NFC.String(primary))
+	}
+	return paths
+}
+
+// Claude treats a filesystem Git marker as the workspace boundary even when
+// Git cannot open the checkout. Never fall back to a broader Git root.
+func claudeRunWorkspaceRoot(cwd string) string {
+	for dir := cwd; ; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(filepath.Join(dir, ".git"))
+		switch {
+		case err == nil && (info.IsDir() || info.Mode().IsRegular()):
+			return dir
+		case err == nil || !errors.Is(err, os.ErrNotExist):
+			return ""
+		case filepath.Dir(dir) == dir:
+			return cwd
+		}
+	}
+}
+
+func claudeRunPrimaryWorktree(ctx context.Context, root string) string {
+	if info, err := os.Lstat(filepath.Join(root, ".git")); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	common, gitDir, _, _, ok := gitRevParsePair(ctx, "--path-format=absolute", "--git-common-dir", "--absolute-git-dir")
+	if !ok || !filepath.IsAbs(common) || !filepath.IsAbs(gitDir) ||
+		!samePath(filepath.Dir(gitDir), filepath.Join(common, "worktrees")) {
+		return ""
+	}
+	out, _, code := runner.Run(ctx, "git", "worktree", "list", "--porcelain", "-z")
+	first, _, _ := strings.Cut(out, "\x00")
+	primary, found := strings.CutPrefix(first, "worktree ")
+	if code != 0 || !found || !filepath.IsAbs(primary) || !dirExists(primary) ||
+		!samePath(common, filepath.Join(primary, ".git")) {
+		return ""
+	}
+	fields := strings.Split(out, "\x00\x00")
+	for _, field := range fields[1:] {
+		first, _, _ := strings.Cut(field, "\x00")
+		worktree, ok := strings.CutPrefix(first, "worktree ")
+		if ok && filepath.IsAbs(worktree) && samePath(worktree, root) {
+			resolved, err := filepath.EvalSymlinks(primary)
+			if err == nil {
+				return resolved
+			}
+		}
+	}
+	return ""
+}

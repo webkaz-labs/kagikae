@@ -551,6 +551,7 @@ func (Claude) Freshness(payload []byte) freshness.Info {
 	return freshness.Info{
 		Known:            true,
 		ExpiresAt:        freshness.EpochToTime(freshness.NumberFrom(obj["expiresAt"])),
+		MissingAccess:    !hasAccess,
 		HasRefresh:       hasRefresh,
 		RefreshExpiresAt: freshness.EpochToTime(freshness.NumberFrom(obj["refreshTokenExpiresAt"])),
 		// Both tokens blank in a payload that still carries expiresAt: nothing is

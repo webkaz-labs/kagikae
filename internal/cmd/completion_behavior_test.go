@@ -16,7 +16,7 @@ import (
 )
 
 func TestValuedFlagBackend(t *testing.T) {
-	for _, command := range []string{"add", "run", "u", "mise", "env", "rollback", "sessions"} {
+	for _, command := range []string{"add", "run", "u", "mise", "env", "rollback", "sessions", "quota"} {
 		got := valuedFlagCompletions(command)
 		if !slices.Contains(got, "--config") || !slices.Contains(got, "-config") {
 			t.Fatalf("%s: missing config spellings: %v", command, got)
@@ -31,7 +31,7 @@ func TestValuedFlagBackend(t *testing.T) {
 			t.Fatalf("backend %s: %d %q", command, code, out)
 		}
 	}
-	for command, flag := range map[string]string{"add": "--identity", "run": "-P", "u": "--profile", "mise": "--mode", "rollback": "--to", "sessions": "--source"} {
+	for command, flag := range map[string]string{"add": "--identity", "run": "-P", "u": "--profile", "mise": "--mode", "rollback": "--to", "sessions": "--source", "quota": "--tool"} {
 		if !slices.Contains(valuedFlagCompletions(command), flag) {
 			t.Fatalf("%s missing %s", command, flag)
 		}
@@ -67,11 +67,13 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		{"no-positionals", []string{"env", "--config", "/p", "list", ""}, nil},
 		{"bare-dash-parser-policy", []string{"env", "--", "--config", "/p", "set", ""}, []string{"claude", "codex"}},
 		{"preservation-verbs", []string{"preservation", ""}, []string{"list", "restore", "rm"}},
-		{"quota-local-flag", []string{"quota", "--include-local-usage", ""}, []string{"watch", "codex", "claude", "history", "clear"}},
+		{"quota-local-flag", []string{"quota", "--include-local-usage", ""}, []string{"watch", "codex", "claude", "list", "pick", "history", "clear"}},
 		{"quota-local-finished", []string{"quota", "watch", "--include-local-usage", ""}, nil},
 		{"ls-cached-only-account", []string{"ls", "account", "--cached-only", ""}, nil},
-		{"quota-verbs", []string{"quota", ""}, []string{"watch", "codex", "claude", "history", "clear"}},
+		{"quota-verbs", []string{"quota", ""}, []string{"watch", "codex", "claude", "list", "pick", "history", "clear"}},
 		{"statusline-verbs", []string{"statusline", ""}, []string{"claude"}},
+		{"quota-tool-value", []string{"quota", "pick", "--tool", ""}, []string{"claude", "codex"}},
+		{"quota-tool-before", []string{"quota", "--tool", "claude", ""}, []string{"watch", "codex", "claude", "list", "pick", "history", "clear"}},
 		{"quota-finished", []string{"quota", "history", ""}, nil},
 		{"preservation-restore", []string{"preservation", "restore", ""}, []string{"0123456789abcdef0123456789abcdef"}},
 		{"preservation-rm", []string{"preservation", "rm", ""}, []string{"0123456789abcdef0123456789abcdef"}},

@@ -1,0 +1,420 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	json "encoding/json/v2"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/patch"
+)
+
+const (
+	codexSharedConfigFile = "config.toml"
+	codexSharedAuthFile   = "auth.json"
+	codexSharedSeededFile = ".kae-auth-seeded"
+)
+
+var codexSharedItems = []struct {
+	name string
+	dir  bool
+}{
+	{codexSharedConfigFile, false},
+	{"AGENTS.md", false},
+	{"AGENTS.override.md", false},
+	{"sessions", true},
+	{"archived_sessions", true},
+	{"skills", true},
+	{"rules", true},
+	{"prompts", true},
+}
+
+func (app *App) codexSharedRunHome(account string) string {
+	return filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, account), ".shared-run")
+}
+
+func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, target runTarget, child []string) int {
+	if !config.ValidFileName(target.Account) {
+		return finish(opts, errf(constants.ExitUsage, "invalid account name"))
+	}
+	if err := app.checkCodexSharedLaunch(child); err != nil {
+		return finish(opts, err)
+	}
+	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer releaseLocks(lifecycle)
+
+	runLock, err := app.acquireNamedLock("codex-shared-run-"+target.Account,
+		"another Codex shared-config run is using %s; retry after it exits", target.Account)
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer runLock.Release()
+
+	home, err := app.prepareCodexSharedRun(ctx, target.Account)
+	if err != nil {
+		return finish(opts, err)
+	}
+	env := []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
+	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, runLock), child)
+}
+
+func (app *App) checkCodexSharedLaunch(child []string) error {
+	if len(child) == 0 {
+		return errf(constants.ExitUsage, "missing child command")
+	}
+	env := app.Env
+	if app.shellEnv != nil {
+		env = *app.shellEnv
+	}
+	for _, name := range []string{"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL"} {
+		if env.IsSet(name) {
+			return errf(constants.ExitUnsafeRefused, "remove the Codex authentication override in %s before using --shared-config", name)
+		}
+	}
+	if filepath.Base(child[0]) != "codex" {
+		return nil
+	}
+	for _, arg := range child[1:] {
+		if arg == "--" {
+			break
+		}
+		name, _, _ := strings.Cut(arg, "=")
+		if slices.Contains([]string{"--config", "--enable", "--disable", "--profile", "--cd", "--remote", "--remote-auth-token-env"}, name) ||
+			(strings.HasPrefix(name, "-") && !strings.HasPrefix(name, "--") && strings.ContainsAny(name, "cpC")) {
+			return errf(constants.ExitUnsupported, "Codex configuration overrides are unsupported with --shared-config")
+		}
+	}
+	return nil
+}
+
+func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string) (string, error) {
+	shared, err := filepath.EvalSymlinks(app.realToolHome(constants.ToolCodex))
+	if err != nil {
+		return "", l10n.Errorf("resolve the shared Codex home: %w", err)
+	}
+	shared, err = filepath.Abs(shared)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(app.Paths.DataDir, 0o700); err != nil {
+		return "", err
+	}
+	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil {
+		return "", err
+	}
+	relative, err := filepath.Rel(app.Paths.DataDir, app.codexSharedRunHome(accountName))
+	if err != nil {
+		return "", err
+	}
+	home := filepath.Join(dataRoot, relative)
+	if pathWithin(shared, dataRoot) || pathWithin(home, shared) {
+		return "", errf(constants.ExitUnsafeRefused, "Codex's shared-config store overlaps the shared home or uses redirected paths")
+	}
+	for _, dir := range []string{dataRoot, shared} {
+		if _, err := codexSharedEntry(dir, true, false); err != nil {
+			return "", err
+		}
+	}
+	if err := prepareCodexPrivateHome(dataRoot, relative); err != nil {
+		return "", err
+	}
+	if err := checkCodexProjectSettings(ctx); err != nil {
+		return "", err
+	}
+	if err := app.linkCodexSharedItems(ctx, home, shared); err != nil {
+		return "", err
+	}
+	if err := app.seedCodexSharedAuth(ctx, accountName, home); err != nil {
+		return "", err
+	}
+	return home, nil
+}
+
+func prepareCodexPrivateHome(root, relative string) error {
+	for part := range strings.SplitSeq(relative, string(filepath.Separator)) {
+		root = filepath.Join(root, part)
+		if err := os.Mkdir(root, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		if _, err := codexSharedEntry(root, true, false); err != nil {
+			return err
+		}
+	}
+	info, err := os.Lstat(root)
+	if err != nil {
+		return err
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		return errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", root)
+	}
+	return nil
+}
+
+func codexSharedEntry(path string, dir, private bool) (fs.FileInfo, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	mode := info.Mode()
+	if !ok || int(stat.Uid) != os.Geteuid() || mode.Perm()&0o022 != 0 ||
+		(dir && !info.IsDir()) || (!dir && (!mode.IsRegular() || stat.Nlink != 1)) ||
+		(private && mode.Perm() != patch.CredentialFileMode) {
+		return nil, errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", path)
+	}
+	return info, nil
+}
+
+func checkCodexProjectSettings(ctx context.Context) error {
+	cwd, err := filepath.Abs(".")
+	if err != nil {
+		return err
+	}
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return err
+	}
+	if err := checkCodexSharedSettings(ctx, filepath.Join(cwd, codexSharedConfigFile)); err != nil {
+		return err
+	}
+	for dir := cwd; ; dir = filepath.Dir(dir) {
+		if err := checkCodexSharedSettings(ctx, filepath.Join(dir, ".codex", codexSharedConfigFile)); err != nil {
+			return err
+		}
+		if filepath.Dir(dir) == dir {
+			return nil
+		}
+	}
+}
+
+func checkCodexSharedSettings(ctx context.Context, path string) error {
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	var file quotaSourceFile
+	content, err := file.read(ctx, path, false)
+	if err != nil {
+		return errf(constants.ExitUnsafeRefused, "cannot check Codex authentication overrides in %s", path)
+	}
+
+	env := adapter.Env{Getenv: func(name string) string {
+		if name == isolationEnvVar(constants.ToolCodex) {
+			return filepath.Dir(path)
+		}
+		return ""
+	}}
+	_, err = (codex.Codex{}).LocalFileCredentialSpec(env, func(string) ([]byte, error) { return content, nil })
+	if err != nil || !codexSharedSettingsAllowed(content) {
+		return errf(constants.ExitUnsupported, "unsupported Codex authentication configuration in %s", path)
+	}
+	return nil
+}
+
+func codexSharedSettingsAllowed(content []byte) bool {
+	var values map[string]any
+	meta, err := toml.Decode(string(content), &values)
+	if err != nil {
+		return false
+	}
+	for _, key := range meta.Keys() {
+		profile := len(key) >= 3 && strings.EqualFold(key[0], "profiles")
+		if profile {
+			key = key[2:]
+		}
+		switch strings.ToLower(strings.Join(key, ".")) {
+		case "cli_auth_credentials_store", "features.secret_auth_storage":
+			if profile {
+				return false
+			}
+		case "forced_login_method", "forced_chatgpt_workspace_id", "chatgpt_base_url", "openai_base_url", "model_provider", "model_providers", "profile":
+			return false
+		}
+	}
+	return true
+}
+
+func (app *App) linkCodexSharedItems(ctx context.Context, home, shared string) error {
+	denied := app.bondDenylistItems(constants.ToolCodex)
+	intended := map[string]bool{}
+	for _, item := range codexSharedItems {
+		source := filepath.Join(shared, item.name)
+		destination := filepath.Join(home, item.name)
+
+		dest, destErr := os.Lstat(destination)
+		if destErr != nil && !errors.Is(destErr, fs.ErrNotExist) {
+			return destErr
+		}
+		if destErr == nil && dest.Mode()&os.ModeSymlink != 0 {
+			link, err := os.Readlink(destination)
+			if err != nil {
+				return err
+			}
+			if link != source {
+				return errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", destination)
+			}
+			if slices.Contains(denied, item.name) {
+				if err := os.Remove(destination); err != nil {
+					return err
+				}
+				continue
+			}
+		} else if destErr == nil {
+			if _, err := codexSharedEntry(destination, item.dir, false); err != nil {
+				return err
+			}
+			if item.name == codexSharedConfigFile {
+				if err := checkCodexSharedSettings(ctx, destination); err != nil {
+					return err
+				}
+			}
+			continue
+		} else if slices.Contains(denied, item.name) {
+			continue
+		}
+
+		_, err := codexSharedEntry(source, item.dir, false)
+		if errors.Is(err, fs.ErrNotExist) && (item.name == "sessions" || item.name == "archived_sessions") {
+			if err := os.Mkdir(source, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+				return err
+			}
+			_, err = codexSharedEntry(source, item.dir, false)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			if destErr == nil {
+				if err := os.Remove(destination); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if item.name == codexSharedConfigFile {
+			if err := checkCodexSharedSettings(ctx, source); err != nil {
+				return err
+			}
+		}
+		intended[item.name] = true
+		if err := linkSharedItem(source, destination); err != nil {
+			return err
+		}
+	}
+
+	entries, err := os.ReadDir(home)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink != 0 && !intended[entry.Name()] {
+			return errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", filepath.Join(home, entry.Name()))
+		}
+	}
+	return nil
+}
+
+func (app *App) seedCodexSharedAuth(ctx context.Context, accountName, home string) error {
+	auth := filepath.Join(home, codexSharedAuthFile)
+	marker := filepath.Join(home, codexSharedSeededFile)
+	if _, err := codexSharedEntry(filepath.Join(home, "auth.lock"), false, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	_, seedErr := codexSharedEntry(marker, false, true)
+	if seedErr != nil && !errors.Is(seedErr, fs.ErrNotExist) {
+		return seedErr
+	}
+	_, authErr := codexSharedEntry(auth, false, true)
+	var private []byte
+	switch {
+	case authErr == nil:
+		var file quotaSourceFile
+		var err error
+		private, err = file.read(ctx, auth, true)
+		if err != nil || !codexSharedAuthAllowed(private) {
+			return errf(constants.ExitUnsafeRefused, "unsupported Codex authentication file in %s", home)
+		}
+	case !errors.Is(authErr, fs.ErrNotExist):
+		return authErr
+	case seedErr == nil:
+		return errf(constants.ExitAuthMissing, "Codex's private auth.json is missing in %s; log in there before retrying --shared-config", home)
+	}
+
+	be, err := app.secretBackend()
+	if err != nil {
+		return err
+	}
+	ctx = context.WithValue(ctx, rebindCaptureCheckKey{}, true)
+	_, saved, kind, err := app.snapshotCredential(ctx, be, constants.ToolCodex, accountName, credentialArtifactName(constants.ToolCodex))
+	if err != nil {
+		return err
+	}
+	if (kind != "" && kind != constants.KindFile) || !codexSharedAuthAllowed(saved) {
+		return errf(constants.ExitUnsupported, "Codex --shared-config requires a captured ChatGPT file login")
+	}
+
+	ad := codex.Codex{}
+	credential := saved
+	if private != nil {
+		if !bytes.Equal(private, saved) && ad.CompareOwner(saved, private) != adapter.OwnerSame {
+			return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", constants.ToolCodex, accountName)
+		}
+		credential = private
+	}
+	freshness := ad.Freshness(credential)
+	if !freshness.ExpiresAt.IsZero() && !app.Now().Before(freshness.ExpiresAt) && !freshness.HasRefresh {
+		return errf(constants.ExitAuthMissing, "Codex shared-config authentication for %s has expired and has no refresh token", accountName)
+	}
+	if private == nil {
+		if err := bootstrapCodexSharedAuth(auth, saved); err != nil {
+			return err
+		}
+	}
+	if seedErr != nil {
+		return patch.WriteFileAtomic(marker, nil, patch.CredentialFileMode)
+	}
+	return nil
+}
+
+func bootstrapCodexSharedAuth(path string, payload []byte) error {
+	if err := patch.WriteFileAtomicNew(path, payload, patch.CredentialFileMode); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return errf(constants.ExitUnsafeRefused, "Codex authentication appeared while preparing %s; retry --shared-config", path)
+		}
+		return err
+	}
+	return nil
+}
+
+func codexSharedAuthAllowed(payload []byte) bool {
+	var doc struct {
+		Mode   string `json:"auth_mode"`
+		APIKey string `json:"OPENAI_API_KEY"`
+		Tokens struct {
+			AccessToken string `json:"access_token"`
+			AccountID   string `json:"account_id"`
+		} `json:"tokens"`
+	}
+	return len(payload) <= quotaSourceFileLimit && json.Unmarshal(payload, &doc) == nil &&
+		(doc.Mode == "" || doc.Mode == "chatgpt") && doc.APIKey == "" &&
+		doc.Tokens.AccessToken != "" && doc.Tokens.AccountID != "" &&
+		(codex.Codex{}).CredentialConflict(payload) != adapter.ConflictDetected
+}

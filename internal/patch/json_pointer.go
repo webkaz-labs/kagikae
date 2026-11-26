@@ -224,6 +224,75 @@ func encodeRaw(v any) (json.RawMessage, error) {
 	return json.RawMessage(bytes.TrimRight(buf.Bytes(), "\n")), nil
 }
 
+// JSONPointerDocument batches strict JSON object reads and edits, preserving
+// the original formatting outside edited members.
+type JSONPointerDocument struct {
+	original   []byte
+	root       any
+	operations []pointerOperation
+}
+
+func ParseJSONPointerDocument(doc []byte) (*JSONPointerDocument, error) {
+	root, err := decodeDoc(doc)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := root.(map[string]any); !ok {
+		return nil, l10n.Errorf("document root is not a json object")
+	}
+	return &JSONPointerDocument{original: doc, root: root}, nil
+}
+
+func (d *JSONPointerDocument) Get(pointer string) (json.RawMessage, bool, error) {
+	tokens, err := splitPointer(pointer)
+	if err != nil {
+		return nil, false, err
+	}
+	return getDecodedPointer(d.root, tokens)
+}
+
+// Edit replaces a member or removes it when value is nil.
+func (d *JSONPointerDocument) Edit(pointer string, value json.RawMessage) error {
+	tokens, err := splitPointer(pointer)
+	if err != nil {
+		return err
+	}
+	var decoded any
+	if value != nil {
+		decoded, err = decodeDoc(value)
+		if err != nil {
+			return l10n.Errorf("pointer value: %w", err)
+		}
+	}
+	ops, changed, err := planPointerRewrite(d.root, tokens, pointer, value, value == nil, true)
+	if err != nil || !changed {
+		return err
+	}
+	d.operations = append(d.operations, ops...)
+	obj := d.root.(map[string]any)
+	for _, token := range tokens[:len(tokens)-1] {
+		obj = obj[token].(map[string]any)
+	}
+	leaf := tokens[len(tokens)-1]
+	if value == nil {
+		delete(obj, leaf)
+	} else {
+		obj[leaf] = decoded
+	}
+	return nil
+}
+
+func (d *JSONPointerDocument) Bytes() ([]byte, error) {
+	if len(d.operations) == 0 {
+		return d.original, nil
+	}
+	parsed, err := hujson.Parse(d.original)
+	if err != nil {
+		return nil, l10n.Errorf("parse json: %w", RedactParseError(err))
+	}
+	return patchAndPack(&parsed, d.operations, d.operations[0].Path)
+}
+
 // SetPointer returns the document with the value at pointer replaced (or
 // created). All bytes outside the patched member are preserved; missing object
 // paths are created. Array index creation is not supported.

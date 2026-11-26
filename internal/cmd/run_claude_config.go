@@ -8,9 +8,11 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
@@ -29,6 +31,17 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 			warnMessage(warning)
 		}
 		return finish(opts, errf(constants.ExitUnsafeRefused, "remove the Claude authentication overrides before using --shared-config"))
+	}
+	if !relink && filepath.Base(child[0]) == "claude" {
+		for _, arg := range child[1:] {
+			if arg == "--" {
+				break
+			}
+			flag, _, _ := strings.Cut(arg, "=")
+			if flag == "--settings" || flag == "--setting-sources" {
+				return finish(opts, errf(constants.ExitUnsupported, "Claude settings overrides are unsupported with --shared-config"))
+			}
+		}
 	}
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
 	if err != nil {
@@ -62,13 +75,76 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		return finish(opts, err)
 	}
 	if err := app.materializeDirCredential(ctx, be, constants.ToolClaude, target.Account, home, false, true); err != nil {
+		if exitOf(err) == constants.ExitAuthMissing {
+			return finish(opts, claudeRunLoginError(constants.RunAuthMissing))
+		}
 		return finish(opts, err)
 	}
-	code, err := runner.RunInteractive(ctx, []string{entry.EnvVar + "=" + home, entry.CredEnvVar + "=" + entry.CredDir}, child[0], child[1:]...)
-	if err != nil {
-		return finish(opts, l10n.Errorf("run %s: %w", child[0], err))
+	if err := app.checkClaudeRunLogin(ctx, home, entry.CredDir, opts.RunNoPrompt); err != nil {
+		return finish(opts, err)
 	}
-	return code
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+		return finish(opts, err)
+	}
+	if opts.RunNoPrompt {
+		if err := verifyClaudeRunTrust(ctx, home); err != nil {
+			return finish(opts, err)
+		}
+	}
+	env := []string{entry.EnvVar + "=" + home, entry.CredEnvVar + "=" + entry.CredDir, runAccountEnv([]runTarget{target})}
+	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, runLock), child)
+}
+
+func (app *App) checkClaudeRunLogin(ctx context.Context, home, credentialDir string, strict bool) error {
+	specs, err := app.dirSpecs(ctx, constants.ToolClaude, bindDirs{Config: home, Cred: credentialDir})
+	if err != nil {
+		return err
+	}
+	spec, ok := specByName(specs, credentialArtifactName(constants.ToolClaude))
+	if !ok {
+		return claudeRunLoginError(constants.RunAuthUnverified)
+	}
+	value, err := artifact.ReadLive(ctx, spec)
+	if err != nil {
+		return claudeRunLoginError(constants.RunAuthUnverified)
+	}
+	if !value.Present {
+		return claudeRunLoginError(constants.RunAuthMissing)
+	}
+	info := (claudeadapter.Claude{}).Freshness(value.Data)
+	now := app.Now()
+	if info.Revoked {
+		return claudeRunLoginError(constants.RunAuthMissing)
+	}
+	if info.MissingAccess {
+		info.ExpiresAt = time.Time{}
+		if info.HasRefresh && !info.RefreshExpiresAt.IsZero() && !info.RefreshExpiresAt.After(now) {
+			return claudeRunLoginError(constants.RunAuthExpired)
+		}
+	}
+	if needsRelogin(info, now) {
+		return claudeRunLoginError(constants.RunAuthExpired)
+	}
+	accessUsable := info.ExpiresAt.After(now)
+	refreshUsable := info.HasRefresh && info.RefreshExpiresAt.After(now)
+	if strict && !accessUsable && !refreshUsable {
+		return claudeRunLoginError(constants.RunAuthUnverified)
+	}
+	return nil
+}
+
+func claudeRunLoginError(reason string) *cmdError {
+	var err *cmdError
+	switch reason {
+	case constants.RunAuthMissing:
+		err = errf(constants.ExitAuthMissing, "Claude has no usable saved login; the command was not started")
+	case constants.RunAuthExpired:
+		err = errf(constants.ExitAuthMissing, "the saved Claude login has expired; the command was not started")
+	default:
+		err = errf(constants.ExitAuthMissing, "kae cannot verify the saved Claude login; the command was not started")
+	}
+	err.reason = reason
+	return err
 }
 
 type claudeLinkAction uint8

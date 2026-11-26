@@ -255,7 +255,12 @@ _kae() {
       *) pos+=("$word") ;;
     esac
   done
-  if [ "$pending" -eq 1 ]; then return; fi
+  if [ "$pending" -eq 1 ]; then
+    case "$cmd:$word" in
+      quota:--tool|quota:-tool) COMPREPLY=( $(compgen -W "claude codex" -- "$cur") ) ;;
+    esac
+    return
+  fi
   # An attached value is not a flag-name completion request.
   case "$cur" in -*=*) return ;; esac
   if [[ "$cur" == -* ]]; then
@@ -355,7 +360,7 @@ _kae() {
       ;;
     quota)
       if [ "$np" -eq 0 ]; then
-        COMPREPLY=( $(compgen -W "watch codex claude history clear" -- "$cur") )
+        COMPREPLY=( $(compgen -W "watch codex claude list pick history clear" -- "$cur") )
       fi
       ;;
     statusline)
@@ -411,7 +416,12 @@ _kae() {
       *) pos+=("$word") ;;
     esac
   done
-  if (( pending )); then return; fi
+  if (( pending )); then
+    case "$cmd:$word" in
+      quota:--tool|quota:-tool) compadd -- claude codex ;;
+    esac
+    return
+  fi
   case "${words[CURRENT]}" in -*=*) return ;; esac
   if [[ "${words[CURRENT]}" == -* ]]; then
     compadd -- ${(f)"$(kae __complete flags $cmd)"}
@@ -510,7 +520,7 @@ _kae() {
       ;;
     quota)
       if (( np == 0 )); then
-        compadd -- watch codex claude history clear
+        compadd -- watch codex claude list pick history clear
       fi
       ;;
     statusline)
@@ -568,6 +578,9 @@ function __kae_complete
         end
     end
     if test $pending -eq 1
+        if test "$cmd" = quota; and contains -- $tokens[$n] --tool -tool
+            printf '%s\n' claude codex
+        end
         return
     end
     if string match -q -- '-*=*' (commandline -ct)
@@ -668,7 +681,7 @@ function __kae_complete
             end
         case quota
             if test $np -eq 0
-                printf '%s\n' watch codex claude history clear
+                printf '%s\n' watch codex claude list pick history clear
             end
         case statusline
             if test $np -eq 0

@@ -1,0 +1,206 @@
+package cmd
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+)
+
+func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {
+	t.Chdir(t.TempDir())
+	env := map[string]string{}
+	app := testApp(t, env)
+	shared := filepath.Join(app.Env.Home, ".codex")
+	liveAuth := filepath.Join(shared, "auth.json")
+	owner := workspaceToken(residentSide)
+	captured := codexChatGPTLogin("chatgpt", owner, jwtWithExp(app.Now().Add(-time.Hour)), "fixture-saved", residentSide)
+	refresh := codexChatGPTLogin("chatgpt", owner, jwtWithExp(app.Now().Add(time.Hour)), "fixture-refreshed", residentSide)
+	live := codexChatGPTAuth(residentMain, "fixture-live")
+	writeFile(t, liveAuth, captured)
+	opts := commonOpts{Format: formatText}
+	mustExit(t, constants.ExitOK, runCapture(t.Context(), app, opts, constants.ToolCodex, "side"), "")
+	writeFile(t, liveAuth, live)
+	// An inherited official isolation home must not become the shared source.
+	env["CODEX_HOME"] = app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "main")
+	writeFile(t, filepath.Join(env["CODEX_HOME"], "config.toml"), "cli_auth_credentials_store = \"keyring\"\n")
+	writeFile(t, filepath.Join(shared, "config.toml"), "cli_auth_credentials_store = \"file\"\nmodel = \"fixture-model\"\n")
+	writeFile(t, filepath.Join(shared, "history.jsonl"), "{}")
+	writeFile(t, filepath.Join(shared, "skills", "fixture", "SKILL.md"), "# Fixture")
+	home := app.codexSharedRunHome("side")
+	canonicalParent, err := filepath.EvalSymlinks(app.Env.Home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonicalShared := filepath.Join(canonicalParent, ".codex")
+	canonicalHome := filepath.Join(canonicalParent, strings.TrimPrefix(home, app.Env.Home+string(filepath.Separator)))
+	auth := filepath.Join(home, "auth.json")
+	want := captured
+	runs := 0
+	child := []string{"codex", "resume", "example"}
+	withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
+		runs++
+		if name != child[0] || !slices.Equal(args, child[1:]) || !slices.Equal(env, []string{"CODEX_HOME=" + canonicalHome, "KAE_ACCOUNT=codex/side"}) {
+			t.Fatalf("child = %q %v env %v", name, args, env)
+		}
+		if got := readFile(t, auth); got != want {
+			t.Fatal("child saw the wrong private credential generation")
+		}
+		info, err := os.Lstat(auth)
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
+			t.Fatalf("private credential is not a regular mode-0600 file: %v %v", info, err)
+		}
+		for _, name := range []string{"config.toml", "sessions", "archived_sessions", "skills"} {
+			link, err := os.Readlink(filepath.Join(home, name))
+			if err != nil || link != filepath.Join(canonicalShared, name) {
+				t.Fatalf("%s link = %q, %v", name, link, err)
+			}
+		}
+		if _, err := os.Lstat(filepath.Join(home, "history.jsonl")); !os.IsNotExist(err) {
+			t.Fatalf("non-allowlisted history was shared: %v", err)
+		}
+		writeFile(t, filepath.Join(home, "sessions", "example.jsonl"), "{}")
+		writeFile(t, auth, refresh)
+		return 7, nil
+	})
+	run := func() int {
+		return app.runCodexSharedConfig(t.Context(), opts, runTarget{Tool: constants.ToolCodex, Account: "side"}, child)
+	}
+	mustExit(t, 7, run(), "")
+	want = refresh
+	mustExit(t, 7, run(), "")
+	if got := readFile(t, liveAuth); got != live {
+		t.Fatal("shared live credential changed")
+	}
+	if got := readFile(t, filepath.Join(shared, "sessions", "example.jsonl")); got != "{}" {
+		t.Fatal("the new session was not shared")
+	}
+	_, data, _, err := app.snapshotCredential(t.Context(), testBackend(t, app), constants.ToolCodex, "side", "auth")
+	if err != nil || string(data) != captured {
+		t.Fatalf("snapshot changed: %v", err)
+	}
+	if err := os.Remove(auth); err != nil {
+		t.Fatal(err)
+	}
+	code, stderr := captureStderr(t, run)
+	mustExit(t, constants.ExitAuthMissing, code, stderr)
+	if runs != 2 {
+		t.Fatal("a child started after the private credential was removed")
+	}
+	if _, err := os.Lstat(auth); !os.IsNotExist(err) {
+		t.Fatalf("credential was re-seeded after removal: %v", err)
+	}
+}
+
+func TestRunCodexSharedConfigRefusals(t *testing.T) {
+	const confidential = "fixture-config-canary"
+	tests := []struct {
+		name   string
+		env    map[string]string
+		config string
+		mutate func(t *testing.T, app *App, shared string)
+		child  []string
+		exit   int
+	}{
+		{name: "inherited access token", env: map[string]string{"CODEX_ACCESS_TOKEN": confidential}, exit: constants.ExitUnsafeRefused},
+		{name: "configured auto store", config: "cli_auth_credentials_store = \"auto\"\n", exit: constants.ExitUnsupported},
+		{name: "configured keyring", config: "cli_auth_credentials_store = \"keyring\"\n", exit: constants.ExitUnsupported},
+		{name: "configured ephemeral store", config: "cli_auth_credentials_store = \"ephemeral\"\n", exit: constants.ExitUnsupported},
+		{name: "configured feature", config: "[features]\nsecret_auth_storage = true\n", exit: constants.ExitUnsupported},
+		{name: "profile auth override", config: "[profiles.example]\ncli_auth_credentials_store = \"keyring\"\n", exit: constants.ExitUnsupported},
+		{name: "alternate provider", config: "chatgpt_base_url = \"" + confidential + "\"\n", exit: constants.ExitUnsupported},
+		{name: "runtime auth override", child: []string{"codex", "-ccli_auth_credentials_store='keyring'"}, exit: constants.ExitUnsupported},
+		{name: "project auth override", mutate: func(t *testing.T, _ *App, _ string) {
+			writeFile(t, filepath.Join(".codex", "config.toml"), "cli_auth_credentials_store = \"keyring\"\n")
+		}, exit: constants.ExitUnsupported},
+		{name: "aliased private auth", mutate: func(t *testing.T, app *App, shared string) {
+			home := app.codexSharedRunHome("side")
+			if err := os.MkdirAll(home, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join(shared, "auth.json"), filepath.Join(home, "auth.json")); err != nil {
+				t.Fatal(err)
+			}
+		}, exit: constants.ExitUnsafeRefused},
+		{name: "private auth with another link", mutate: func(t *testing.T, app *App, shared string) {
+			home := app.codexSharedRunHome("side")
+			if err := os.MkdirAll(home, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Link(filepath.Join(shared, "auth.json"), filepath.Join(home, "auth.json")); err != nil {
+				t.Fatal(err)
+			}
+		}, exit: constants.ExitUnsafeRefused},
+		{name: "misdirected shared config", mutate: func(t *testing.T, _ *App, shared string) {
+			if err := os.Symlink(filepath.Join(shared, "auth.json"), filepath.Join(shared, "config.toml")); err != nil {
+				t.Fatal(err)
+			}
+		}, exit: constants.ExitUnsafeRefused},
+		{name: "different private owner", mutate: func(t *testing.T, app *App, _ string) {
+			writeSnapshotPayload(t, app, constants.ToolCodex, "side",
+				codexChatGPTLogin("chatgpt", ownerToken(residentSide, "user-side", ""), "fixture", "fixture-refresh", residentSide))
+			writeFile(t, filepath.Join(app.codexSharedRunHome("side"), "auth.json"),
+				codexChatGPTLogin("chatgpt", ownerToken(residentSide, "user-main", ""), "fixture", "fixture-refresh", residentSide))
+		}, exit: constants.ExitUnsafeRefused},
+		{name: "expired without refresh", mutate: func(t *testing.T, app *App, _ string) {
+			expired := codexChatGPTLogin("chatgpt", workspaceToken(residentSide), jwtWithExp(app.Now().Add(-time.Hour)), "", residentSide)
+			writeSnapshotPayload(t, app, constants.ToolCodex, "side", expired)
+		}, exit: constants.ExitAuthMissing},
+		{name: "API-key capture", mutate: func(t *testing.T, app *App, _ string) {
+			writeSnapshotPayload(t, app, constants.ToolCodex, "side", `{"auth_mode":"apikey","OPENAI_API_KEY":"`+confidential+`"}`)
+		}, exit: constants.ExitUnsupported},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			app := testApp(t, tt.env)
+			shared := filepath.Join(app.Env.Home, ".codex")
+			live := codexChatGPTAuth(residentSide, "fixture-captured")
+			writeFile(t, filepath.Join(shared, "auth.json"), live)
+			opts := commonOpts{Format: formatText}
+			mustExit(t, constants.ExitOK, runCapture(t.Context(), app, opts, constants.ToolCodex, "side"), "")
+			if tt.config != "" {
+				writeFile(t, filepath.Join(shared, "config.toml"), tt.config)
+			}
+			if tt.mutate != nil {
+				tt.mutate(t, app, shared)
+			}
+			child := tt.child
+			if child == nil {
+				child = []string{"codex"}
+			}
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				t.Fatal("child started despite refused credentials or settings")
+				return constants.ExitOK, nil
+			})
+			code, stderr := captureStderr(t, func() int {
+				return app.runCodexSharedConfig(t.Context(), opts, runTarget{Tool: constants.ToolCodex, Account: "side"}, child)
+			})
+			mustExit(t, tt.exit, code, stderr)
+			if strings.Contains(stderr, confidential) {
+				t.Fatal("error exposed a configured value")
+			}
+			if got := readFile(t, filepath.Join(shared, "auth.json")); got != live {
+				t.Fatal("refusal changed the live credential")
+			}
+		})
+	}
+}
+
+func TestBootstrapCodexSharedAuthDoesNotReplaceExistingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "auth.json")
+	const current = "fixture-current"
+	writeFile(t, path, current)
+	err := bootstrapCodexSharedAuth(path, []byte("fixture-older"))
+	if exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("unexpected bootstrap error: %v", err)
+	}
+	if got := readFile(t, path); got != current {
+		t.Fatal("bootstrap replaced the existing credential")
+	}
+}

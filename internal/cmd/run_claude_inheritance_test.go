@@ -1,0 +1,295 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+func TestClaudeRunInheritanceKeepsPrivateOverridesAndRetractsRevokedValues(t *testing.T) {
+	ctx := context.Background()
+	shared := t.TempDir()
+	app := testApp(t, map[string]string{"CLAUDE_CONFIG_DIR": shared})
+	home := t.TempDir()
+	cwd := chdirTo(t, filepath.Join(t.TempDir(), "workspace~name"))
+	cwd, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(shared, ".claude.json")
+	target := filepath.Join(home, ".claude.json")
+	const initialLocal = `{
+  "oauthAccount": { "accountUuid": "side" },
+  "localCache": { "keep": true },
+  "theme": "light",
+  "mcpServers": {"local": {"command":"local-override"}}
+}
+`
+	writeFile(t, target, initialLocal)
+	sharedConfig := `{
+  "oauthAccount": {"accountUuid":"main"},
+  "hasCompletedOnboarding":true,
+  "lastOnboardingVersion":"2.1.329",
+  "hasAcceptedEula":true,
+  "theme":"dark",
+  "projects": {` + mustClaudeRunJSON(t, cwd) + `: {
+    "hasTrustDialogAccepted":true,
+    "allowedTools":["never"],
+    "disabledMcpServers":["blocked"],
+    "mcpServers":{"project-only":{"command":"never"}}
+  }, "/unrelated":{"hasTrustDialogAccepted":true}},
+  "mcpServers":{"local":{"command":"shared"},"user~server":{"command":"fixture"},"blocked":{"command":"never"}}
+}
+`
+	writeFile(t, source, sharedConfig)
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+		t.Fatal(err)
+	}
+	got := readFile(t, target)
+	for _, preserved := range []string{
+		`"oauthAccount": { "accountUuid": "side" }`,
+		`"localCache": { "keep": true }`,
+	} {
+		if !strings.Contains(got, preserved) {
+			t.Errorf("private value changed: %s", preserved)
+		}
+	}
+	trustPath := "/projects/" + claudeRunPointerEscape.Replace(cwd) + "/hasTrustDialogAccepted"
+	assertClaudeRunFields(t, got, map[string]string{
+		trustPath:                 "true",
+		"/hasCompletedOnboarding": "true", "/lastOnboardingVersion": `"2.1.329"`,
+		"/theme": `"light"`, "/mcpServers/local/command": `"local-override"`,
+		"/mcpServers/user~0server/command": `"fixture"`,
+		"/projects/~1unrelated":            "", "/hasAcceptedEula": "", "/mcpServers/project-only": "",
+	})
+	for _, forbidden := range []string{"allowedTools", "never", "main"} {
+		if strings.Contains(got, forbidden) {
+			t.Errorf("copied unrelated shared data: %s", forbidden)
+		}
+	}
+	if err := verifyClaudeRunTrust(ctx, home); err != nil {
+		t.Fatalf("verify prior acceptance: %v", err)
+	}
+	if got := readFile(t, source); got != sharedConfig {
+		t.Fatal("shared configuration changed")
+	}
+	for _, name := range []string{".claude.json", ".kae-inherited-settings.json"} {
+		info, err := os.Stat(filepath.Join(home, name))
+		if err != nil || info.Mode().Perm() != 0o600 {
+			t.Fatalf("private file %s has unexpected permissions: %v, %v", name, info, err)
+		}
+	}
+	if journal := readFile(t, filepath.Join(home, ".kae-inherited-settings.json")); strings.Contains(journal, "fixture") {
+		t.Fatal("inheritance metadata contains an MCP definition")
+	}
+
+	writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+mustClaudeRunJSON(t, cwd)+
+		`:{"disabledMcpServers":["user~server"]}},"mcpServers":{"user~server":{"command":"fixture"}}}`)
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+		t.Fatal(err)
+	}
+	assertClaudeRunFields(t, readFile(t, target), map[string]string{
+		trustPath: "", "/mcpServers/user~0server": "", "/mcpServers/local/command": `"local-override"`,
+	})
+	assertClaudeRunRefusal(t, verifyClaudeRunTrust(ctx, home), constants.RunWorkspaceUntrusted)
+}
+
+func TestClaudeRunInheritanceRecognizesOnlyAffirmativeWorkspaceRecords(t *testing.T) {
+	ctx := context.Background()
+	app := testApp(t, nil)
+	chdirTo(t, t.TempDir())
+	workspace := claudeRunWorkspaces(ctx)[0]
+	for _, tc := range []struct {
+		name  string
+		value string
+	}{
+		{name: "false", value: "false"},
+		{name: "truthy string", value: `"true"`},
+		{name: "truthy number", value: "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			source := filepath.Join(app.Env.Home, ".claude.json")
+			writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+
+				mustClaudeRunJSON(t, workspace)+`:{"hasTrustDialogAccepted":`+tc.value+`}}}`)
+			if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+				t.Fatal(err)
+			}
+			if err := verifyClaudeRunTrust(ctx, home); err == nil {
+				t.Fatal("accepted non-affirmative trust")
+			}
+		})
+	}
+}
+
+func TestClaudeRunInheritanceRefusesLinksAndRedactsMalformedSource(t *testing.T) {
+	ctx := context.Background()
+	app := testApp(t, nil)
+	source := filepath.Join(app.Env.Home, ".claude.json")
+	home := t.TempDir()
+	target := filepath.Join(home, ".claude.json")
+	writeFile(t, source, `{"mcpServers": SENSITIVE}`)
+	if err := app.inheritClaudeRunSettings(ctx, home); err == nil || strings.Contains(err.Error(), "SENSITIVE") {
+		t.Fatalf("malformed source error: %v", err)
+	}
+	if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("malformed source created destination: %v", err)
+	}
+	const valid = `{"theme":"auto"}`
+	writeFile(t, source, valid)
+	if err := os.Symlink(source, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.inheritClaudeRunSettings(ctx, home); err == nil {
+		t.Fatal("accepted symlink destination")
+	}
+	if got := readFile(t, source); got != valid {
+		t.Fatal("shared configuration changed")
+	}
+}
+
+func TestClaudeRunWorkspacesIncludesVerifiedPrimaryCheckout(t *testing.T) {
+	ctx := context.Background()
+	fixture := t.TempDir()
+	root := chdirTo(t, filepath.Join(fixture, "primary"))
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	linked := filepath.Join(fixture, "linked")
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"-c", "user.name=fixture", "-c", "user.email=you@example.com", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "fixture"},
+		{"worktree", "add", "--detach", "-q", linked},
+	} {
+		out, stderr, code := runner.Run(ctx, "git", args...)
+		if code != 0 {
+			t.Fatalf("git %v failed (%d): %s %s", args, code, out, stderr)
+		}
+	}
+	chdirTo(t, filepath.Join(linked, "subdirectory"))
+	app := testApp(t, nil)
+	source := filepath.Join(app.Env.Home, ".claude.json")
+	home := t.TempDir()
+	writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+
+		mustClaudeRunJSON(t, root)+`:{"hasTrustDialogAccepted":true}}}`)
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+		t.Fatal(err)
+	}
+	assertClaudeRunFields(t, readFile(t, filepath.Join(home, ".claude.json")), map[string]string{
+		"/projects/" + claudeRunPointerEscape.Replace(root) + "/hasTrustDialogAccepted": "true",
+		"/projects/" + claudeRunPointerEscape.Replace(linked):                           "",
+	})
+	if err := verifyClaudeRunTrust(ctx, home); err != nil {
+		t.Fatalf("verified primary record was not recognized: %v", err)
+	}
+}
+
+func TestClaudeRunInheritanceRetriesInterruptedUpdates(t *testing.T) {
+	ctx := context.Background()
+	app := testApp(t, nil)
+	source := filepath.Join(app.Env.Home, ".claude.json")
+	home := t.TempDir()
+	target := filepath.Join(home, ".claude.json")
+	writeFile(t, source, `{"theme":"light"}`)
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		failSync int
+		theme    string
+		before   string
+	}{
+		{failSync: 2, theme: "dark", before: "light"},
+		{failSync: 3, theme: "auto", before: "auto"},
+	} {
+		writeFile(t, source, `{"theme":"`+tc.theme+`"}`)
+		originalSync := patch.SyncFile
+		calls := 0
+		patch.SyncFile = func(f *os.File) error {
+			calls++
+			if calls == tc.failSync {
+				return errors.New("simulated interruption")
+			}
+			return originalSync(f)
+		}
+		err := app.inheritClaudeRunSettings(ctx, home)
+		patch.SyncFile = originalSync
+		if err == nil || !strings.Contains(err.Error(), "simulated interruption") {
+			t.Fatalf("staging retry fixture: %v", err)
+		}
+		assertClaudeRunFields(t, readFile(t, target), map[string]string{"/theme": mustClaudeRunJSON(t, tc.before)})
+		if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+			t.Fatal(err)
+		}
+		assertClaudeRunFields(t, readFile(t, target), map[string]string{"/theme": mustClaudeRunJSON(t, tc.theme)})
+	}
+}
+
+func TestClaudeRunWorkspaceDoesNotUseTrustAboveNestedGitMarker(t *testing.T) {
+	ctx := context.Background()
+	app := testApp(t, nil)
+	outer := chdirTo(t, t.TempDir())
+	outer, err := filepath.EvalSymlinks(outer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mkdirs(t, filepath.Join(outer, ".git"), filepath.Join(outer, "nested", ".git"))
+	chdirTo(t, filepath.Join(outer, "nested", "sub"))
+	home := t.TempDir()
+	source := filepath.Join(app.Env.Home, ".claude.json")
+	writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+
+		mustClaudeRunJSON(t, outer)+`:{"hasTrustDialogAccepted":true}}}`)
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyClaudeRunTrust(ctx, home); err == nil {
+		t.Fatal("accepted trust above the current workspace boundary")
+	}
+}
+
+func TestClaudeRunTrustRequiresCompletedOnboarding(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	assertClaudeRunRefusal(t, verifyClaudeRunTrust(ctx, home), constants.RunSetupRequired)
+}
+
+func assertClaudeRunRefusal(t *testing.T, err error, want string) {
+	t.Helper()
+	var refusal *cmdError
+	if !errors.As(err, &refusal) || refusal.reason != want || refusal.exit != constants.ExitUnsafeRefused {
+		t.Fatalf("Claude preflight = %v, want unsafe refusal with reason %s", err, want)
+	}
+}
+
+func assertClaudeRunFields(t *testing.T, doc string, fields map[string]string) {
+	t.Helper()
+	for pointer, want := range fields {
+		got, exists, err := patch.GetPointer([]byte(doc), pointer)
+		if err != nil || exists != (want != "") || string(got) != want {
+			t.Errorf("%s = %s (exists=%v, err=%v), want %s", pointer, got, exists, err, want)
+		}
+	}
+}
+
+func mustClaudeRunJSON(t *testing.T, value string) string {
+	t.Helper()
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(encoded)
+}

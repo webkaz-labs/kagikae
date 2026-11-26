@@ -4,6 +4,7 @@ package l10n
 // one noun phrase without a closing 「。」 and without backquotes, which the
 // flag package would take as the value's name (docs/L10N-JA.md § 訳さないもの).
 var jaFlags = map[string]string{
+	"subscription tool for quota list or pick (claude or codex)":                               "quota list または quota pick の対象ツール（claude または codex）",
 	"try the selected managed Codex file store for an expired capture (watch only)":            "保存済みの認証情報が期限切れの場合に、選択中の Codex の管理対象ファイル認証ストアを試す（watch のみ）",
 	"try the active shared Codex file for the named account's expired capture (watch only)":    "指定したアカウントの保存済み認証情報が期限切れの場合に、使用中の共有 Codex の認証ファイルを試す（watch のみ）",
 	"include all account rows in a shared Codex local projection":                              "共有 Codex の端末内の記録と、すべてのアカウントの行を表示",
@@ -58,9 +59,11 @@ var jaFlags = map[string]string{
 	"also delete this directory's per-directory keychain credentials (sessions and settings are kept)":   "このディレクトリ専用のキーチェーンの認証情報も削除（セッションと設定は保持）",
 
 	// kae run.
-	"inject the env-profile vars only (no home redirect, no lock)":     "環境変数プロファイルの変数だけを注入（ホームの差し替えなし、ロックなし）",
-	"share Claude settings and sessions with a private account login":  "Claude の設定とセッションを共有し、指定アカウントの認証で起動",
-	"back up Claude's local overrides, restore shared links, and exit": "Claude のローカル設定を退避し、共有リンクを復元して終了",
+	"inject the env-profile vars only (no home redirect, no lock)":      "環境変数プロファイルの変数だけを注入（ホームの差し替えなし、ロックなし）",
+	"share settings and sessions with a private account login":          "設定とセッションを共有し、指定アカウントの認証で起動",
+	"require verifiable Claude login and workspace setup before launch": "Claude のログイン、初期設定、作業先の信頼を起動前に確認",
+	"replace kae with the shared-config command":                        "kae のプロセスを共有設定で起動するコマンドに置き換える",
+	"back up Claude's local overrides, restore shared links, and exit":  "Claude のローカル設定を退避し、共有リンクを復元して終了",
 
 	// kae mise init.
 	"rendered integration (auth only; bind directories with kae pin)": "生成する連携（auth のみ、ディレクトリの固定は kae pin で）",

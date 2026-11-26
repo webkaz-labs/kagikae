@@ -73,7 +73,7 @@ outside login as another account under [ADAPTERS.md](ADAPTERS.md) § Recapture a
 what stays open around them is **A codex process left on the previous account, when
 both accounts share one workspace** in § Hardening backlog — daily-use robustness.
 
-§ Agent orchestration and remote authentication — deferred exploration still requires investigation and an explicit implementation decision.
+§ Agent orchestration and remote authentication — deferred exploration tracks the remaining launch acceptance and remote design work.
 The upstream detector remains conditional on reviewed artifact pairs under
 § Upstream-drift automation — what is left.
 
@@ -1027,16 +1027,16 @@ is implemented for claude, with its codex slice still gated below.
 
 ## Agent orchestration and remote authentication — deferred exploration
 
-The near-term demand behind this section, per the operator on 2026-09-29, is
-letting a specific Claude Code agent use kae; the other ideas remain possible later.
-The uninstall/Packslip release prerequisite is recorded in [RELEASE.md](RELEASE.md).
-The operator requested preserving these ideas for later investigation;
-no new command, integration or credential-transfer mechanism is selected yet.
+The local launch and quota commands in [CLI.md](CLI.md) provide the inputs
+an orchestrator needs to start a selected account and distinguish local setup
+and login failures. The uninstall/Packslip release prerequisite is recorded
+in [RELEASE.md](RELEASE.md).
 
 | Idea | Scenario and potential benefit to investigate |
 |---|---|
-| Account-aware Herdr launch | Start an agent with the requested account and isolation mode for its working directory. Evaluate composition of existing `run -i` and directory bindings before adding a launch interface; test compatibility with Herdr's agent recognition and process lifecycle. |
-| Machine-readable preflight | Let an orchestrator distinguish missing setup, unsupported isolation, observable conflicts and required human action before launching work. Separate local configuration readiness from verified upstream authentication; inspect existing JSON reports before defining another contract. |
+| Account-aware Herdr launch | Use `run --exec` to replace the foreground process. Confirm that a signed-in Claude launched in a Herdr pane appears as an agent across startup, idle, and working states. |
+| Concurrent Claude launch for one account | Confirm two Claude processes sharing the same private credential directory can both continue after upstream token refresh without an invalid-grant tombstone or state loss. Keep the account launch lock exclusive until that trial passes. |
+| Codex shared-config default | Check account isolation, login refresh, and explicit session resume with the stock, signed-in file-store client before changing the default launch mode. |
 | Session-to-account visibility | Show the intended account and credential-store scope associated with an agent, with evidence and freshness limits. Investigate whether this helps operators assess the impact of relogin or configuration changes without implying that a running process changed accounts. |
 | Execution where authentication resides | Explore local-to-remote and remote-to-local job dispatch using credentials already held at the execution destination. Compare this with moving credentials, including reconnect, interruption and authorization behavior. |
 | Container and remote credential access | Assess Git/SSH helper or forwarding mechanisms separately from AI-tool OAuth stores. Consider both directions of access; investigate storage compatibility, token refresh ownership and concurrent use before proposing copying or synchronization. |

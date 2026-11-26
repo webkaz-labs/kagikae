@@ -136,7 +136,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		if fresh := usagelimit.Fresh(reading.Windows, now); len(fresh) > 0 {
 			views[key] = usageView{
 				Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
-				ObservedAt: reading.ModTime.UTC(), Windows: fresh,
+				ObservedAt: reading.ModTime.UTC(), Windows: fresh, statusline: true,
 			}
 		}
 	}

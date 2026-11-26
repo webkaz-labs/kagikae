@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -109,7 +110,7 @@ func TestRunClaudeSharedConfig(t *testing.T) {
 			key, val, _ := strings.Cut(value, "=")
 			env[key] = val
 		}
-		if name != "claude" || len(args) != 0 || env["CLAUDE_CONFIG_DIR"] != home || env["CLAUDE_SECURESTORAGE_CONFIG_DIR"] != cred {
+		if name != "claude" || len(args) != 0 || env["CLAUDE_CONFIG_DIR"] != home || env["CLAUDE_SECURESTORAGE_CONFIG_DIR"] != cred || env["KAE_ACCOUNT"] != "claude/side" {
 			t.Fatalf("unexpected child: %s %v %v", name, args, extraEnv)
 		}
 		if !strings.Contains(readFile(t, filepath.Join(cred, ".credentials.json")), sideToken) ||
@@ -147,6 +148,46 @@ func TestRunClaudeSharedConfig(t *testing.T) {
 	}
 	if len(cache.Entries) != 0 {
 		t.Fatalf("display-only reading entered the cache: %+v", cache.Entries)
+	}
+}
+
+func TestRunClaudeSavedLoginPreflight(t *testing.T) {
+	ctx := context.Background()
+	now := time.Unix(1_800_000_000, 0)
+	for _, tc := range []struct {
+		name, oauth, reason string
+	}{
+		{"login expired", fmt.Sprintf(`{"accessToken":"fixture","refreshToken":"fixture","expiresAt":%d,"refreshTokenExpiresAt":%d}`, now.Unix()-60, now.Unix()), constants.RunAuthExpired},
+		{"access missing and refresh expired", fmt.Sprintf(`{"accessToken":"","refreshToken":"fixture","expiresAt":%d,"refreshTokenExpiresAt":%d}`, now.Unix()+60, now.Unix()), constants.RunAuthExpired},
+		{"access expired but login valid", fmt.Sprintf(`{"accessToken":"fixture","refreshToken":"fixture","expiresAt":%d,"refreshTokenExpiresAt":%d}`, now.Unix()-60, now.Unix()+60), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			app.Now = func() time.Time { return now }
+			seedClaude(t, app, mainToken, "main")
+			seedClaudeOAuth(t, app, tc.oauth)
+			opts := commonOpts{Format: formatJSON}
+			code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
+			mustExit(t, constants.ExitOK, code, out)
+			launched := false
+			withInteractive(t, func(_ context.Context, _ []string, _ string, _ ...string) (int, error) {
+				launched = true
+				return constants.ExitOK, nil
+			})
+			code, out = captureStdout(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "main", nil) })
+			if tc.reason == "" {
+				mustExit(t, constants.ExitOK, code, out)
+				if !launched {
+					t.Fatal("renewable saved login should start the child")
+				}
+				return
+			}
+			mustExit(t, constants.ExitAuthMissing, code, out)
+			var got errorReport
+			if err := json.Unmarshal([]byte(out), &got); err != nil || got.Reason != tc.reason || launched || strings.Contains(out, "fixture") {
+				t.Fatalf("pre-launch response = %q, launched = %t", out, launched)
+			}
+		})
 	}
 }
 
@@ -302,7 +343,7 @@ func TestRunEnvMode(t *testing.T) {
 		return runRun(ctx, app, opts, runModeEnv, "claude", "ci", []string{"claude", "-p", "x"})
 	})
 	mustExit(t, constants.ExitOK, code, out)
-	if len(gotEnv) != 1 || gotEnv[0] != "ANTHROPIC_API_KEY=sk-test-123" {
+	if !slices.Equal(gotEnv, []string{"ANTHROPIC_API_KEY=sk-test-123", "KAE_ACCOUNT=claude/ci"}) {
 		t.Fatalf("env not injected: %v", gotEnv)
 	}
 
@@ -392,8 +433,8 @@ func TestRunIsolated(t *testing.T) {
 	wantCred := app.Paths.CredStoreDir("claude", "main")
 	// Both variables, or the child finds no credential where it looks: the home
 	// carries the sessions and the credential is the account's one shared copy.
-	want := []string{"CLAUDE_CONFIG_DIR=" + wantHome, "CLAUDE_SECURESTORAGE_CONFIG_DIR=" + wantCred}
-	if len(gotEnv) != len(want) || gotEnv[0] != want[0] || gotEnv[1] != want[1] {
+	want := []string{"KAE_ACCOUNT=claude/main", "CLAUDE_CONFIG_DIR=" + wantHome, "CLAUDE_SECURESTORAGE_CONFIG_DIR=" + wantCred}
+	if !slices.Equal(gotEnv, want) {
 		t.Fatalf("isolated env: %v, want %v", gotEnv, want)
 	}
 	if got := readFile(t, filepath.Join(wantCred, ".credentials.json")); !strings.Contains(got, mainToken) {

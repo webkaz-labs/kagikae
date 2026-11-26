@@ -22,6 +22,15 @@ var SyncFile = func(f *os.File) error { return f.Sync() }
 // looser permissions (credential files must end up 0600). Parent directories
 // are not created implicitly.
 func WriteFileAtomic(path string, data []byte, mode fs.FileMode) error {
+	return writeFileAtomic(path, data, mode, os.Rename)
+}
+
+// WriteFileAtomicNew publishes a complete file without replacing an existing one.
+func WriteFileAtomicNew(path string, data []byte, mode fs.FileMode) error {
+	return writeFileAtomic(path, data, mode, renameFileNew)
+}
+
+func writeFileAtomic(path string, data []byte, mode fs.FileMode, publish func(string, string) error) error {
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
@@ -44,7 +53,7 @@ func WriteFileAtomic(path string, data []byte, mode fs.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return l10n.Errorf("close temp file: %w", err)
 	}
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := publish(tmpName, path); err != nil {
 		return l10n.Errorf("rename temp file: %w", err)
 	}
 	return nil

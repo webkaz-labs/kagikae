@@ -1,0 +1,184 @@
+package cmd
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+type quotaAccountList struct {
+	SchemaVersion int                `json:"schema_version"`
+	Tool          string             `json:"tool"`
+	EvaluatedAt   time.Time          `json:"evaluated_at"`
+	Accounts      []quotaAccountView `json:"accounts"`
+}
+
+type quotaAccountView struct {
+	Account       string               `json:"account"`
+	Status        string               `json:"status"`
+	Credential    string               `json:"credential"`
+	Source        string               `json:"source"`
+	Delivery      string               `json:"delivery,omitempty"`
+	ObservedAt    time.Time            `json:"observed_at,omitzero"`
+	RecordedAt    time.Time            `json:"recorded_at,omitzero"`
+	FileUpdatedAt time.Time            `json:"file_updated_at,omitzero"`
+	Windows       []quotaAccountWindow `json:"windows"`
+}
+
+type quotaAccountWindow struct {
+	ID               string    `json:"id"`
+	Minutes          int       `json:"minutes,omitempty"`
+	UsedPercent      float64   `json:"used_percent"`
+	RemainingPercent float64   `json:"remaining_percent"`
+	ResetsAt         time.Time `json:"resets_at,omitzero"`
+}
+
+type quotaAccountPick struct {
+	SchemaVersion       int               `json:"schema_version"`
+	Tool                string            `json:"tool"`
+	EvaluatedAt         time.Time         `json:"evaluated_at"`
+	Status              string            `json:"status"`
+	Selected            *quotaAccountView `json:"selected"`
+	MinRemainingPercent *float64          `json:"min_remaining_percent,omitempty"`
+}
+
+func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool string, pick bool) int {
+	if tool == constants.ToolCodex {
+		app.loadQuotaHandoff()
+	}
+	report, err := app.listQuotaAccounts(ctx, tool)
+	if err != nil {
+		return finish(opts, err)
+	}
+	if pick {
+		return encodeJSON(report.pick())
+	}
+	return encodeJSON(report)
+}
+
+func (app *App) listQuotaAccounts(ctx context.Context, tool string) (quotaAccountList, error) {
+	report := quotaAccountList{
+		SchemaVersion: constants.SchemaVersion, Tool: tool, Accounts: []quotaAccountView{},
+	}
+	captured, err := account.ListForTool(app.Paths.AccountsDir(), tool)
+	if err != nil {
+		return report, l10n.Errorf("cannot read quota accounts")
+	}
+	captured = slices.DeleteFunc(captured, func(acc account.Account) bool {
+		return acc.Tool != tool || !config.ValidFileName(acc.Name)
+	})
+	st, _ := app.loadState()
+	ctx = secret.WithReadCache(ctx)
+	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+	owners := &sharedUsageOwners{matchRecords: true}
+	views, _ := app.projectQuotaLocalUsage(ctx, captured, st, app.Now().UTC(), &cache, owners, nil, configuredClaudeUsageMode(tool))
+	credentials := app.capturedCredentialStates(ctx, captured)
+	report.EvaluatedAt = app.Now().UTC()
+	for _, acc := range captured {
+		key := toolAccount{acc.Tool, acc.Name}
+		entry, _ := cache.byAccount(key.tool, key.account)
+		report.Accounts = append(report.Accounts, newQuotaAccountView(acc, views[key], credentials[key], entry.Origin, report.EvaluatedAt))
+	}
+	return report, ctx.Err()
+}
+
+func newQuotaAccountView(acc account.Account, view usageView, credential credentialState, cachedOrigin string, now time.Time) quotaAccountView {
+	row := quotaAccountView{
+		Account: acc.Name, Status: constants.QuotaUnavailable, Source: constants.QuotaUnknown,
+		Credential: credential.State, Windows: []quotaAccountWindow{},
+	}
+	if row.Credential == "" {
+		row.Credential = constants.QuotaUnknown
+	}
+	for _, window := range usagelimit.Fresh(view.Windows, now) {
+		row.Windows = append(row.Windows, quotaAccountWindow{
+			ID: window.ID, Minutes: window.Minutes, UsedPercent: window.UsedPercent,
+			RemainingPercent: 100 - window.UsedPercent, ResetsAt: window.ResetsAt.UTC(),
+		})
+	}
+	if len(row.Windows) > 0 {
+		row.Delivery = view.Delivery
+		switch {
+		case view.Delivery == constants.UsageDeliveryCacheReplay && cachedOrigin == constants.UsageOriginRemote:
+			row.Source, row.ObservedAt = constants.UsageOriginRemote, view.ObservedAt.UTC()
+		case view.Delivery == constants.UsageDeliveryLocalFile:
+			row.FileUpdatedAt = view.ObservedAt.UTC()
+			switch {
+			case view.statusline:
+				row.Source, row.RecordedAt = constants.QuotaSourceClaudeStatusline, row.FileUpdatedAt
+			case acc.Tool == constants.ToolCodex:
+				row.Source, row.RecordedAt = constants.QuotaSourceCodexRollout, view.RecordedAt.UTC()
+			}
+		case view.Delivery == constants.UsageDeliveryCacheReplay && cachedOrigin == constants.UsageOriginLocal:
+			row.FileUpdatedAt = view.ObservedAt.UTC()
+		}
+		at := row.ObservedAt
+		if at.IsZero() {
+			at = row.RecordedAt
+		}
+		switch {
+		case at.IsZero() || at.After(now):
+			row.Status = constants.QuotaUnknown
+		case at.Before(acc.CapturedAt) || usageOld(at, now):
+			row.Status = constants.QuotaStale
+		default:
+			row.Status = constants.QuotaAvailable
+		}
+	}
+	if credential.State == constants.CredentialStale {
+		row.Status = constants.QuotaBlocked
+	}
+	return row
+}
+
+func (report quotaAccountList) pick() quotaAccountPick {
+	pick := quotaAccountPick{
+		SchemaVersion: report.SchemaVersion, Tool: report.Tool, EvaluatedAt: report.EvaluatedAt,
+		Status: constants.QuotaPickNoEligibleAccount,
+	}
+	for i, row := range report.Accounts {
+		remaining := row.pickHeadroom()
+		if remaining == 0 {
+			continue
+		}
+		if pick.Selected == nil || remaining > *pick.MinRemainingPercent ||
+			remaining == *pick.MinRemainingPercent && row.Account < pick.Selected.Account {
+			pick.Selected = &report.Accounts[i]
+			pick.MinRemainingPercent = &remaining
+			pick.Status = constants.QuotaPickSelected
+		}
+	}
+	return pick
+}
+
+func (row quotaAccountView) pickHeadroom() float64 {
+	if row.Status != constants.QuotaAvailable {
+		return 0
+	}
+	var fiveHour, sevenDay *quotaAccountWindow
+	for i, window := range row.Windows {
+		switch window.ID {
+		case constants.UsageWindowFiveHour:
+			if fiveHour != nil || window.Minutes != 0 && window.Minutes != 300 {
+				return 0
+			}
+			fiveHour = &row.Windows[i]
+		case constants.UsageWindowSevenDay:
+			if sevenDay != nil || window.Minutes != 0 && window.Minutes != 10080 {
+				return 0
+			}
+			sevenDay = &row.Windows[i]
+		}
+	}
+	if fiveHour == nil || sevenDay == nil || fiveHour.ResetsAt.IsZero() || sevenDay.ResetsAt.IsZero() {
+		return 0
+	}
+	return min(fiveHour.RemainingPercent, sevenDay.RemainingPercent)
+}

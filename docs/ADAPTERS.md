@@ -1532,6 +1532,25 @@ An ordinary launch reports overrides for items with a shared source.
 The account's statusline record is tracked separately
 as described in [CLI.md](CLI.md) § Claude statusline input.
 
+Claude's shared global configuration can supply completed onboarding, theme,
+accepted trust for the current workspace, and user-scope MCP definitions.
+Kae copies those fields into the private configuration while preserving local
+values. Per-workspace disabled MCP servers are omitted. When a shared value is
+withdrawn, kae retracts its unchanged inherited copy on the next launch.
+The credential and identity data stay in their existing stores.
+
+### Codex shared-config launch
+
+`kae run --shared-config codex <account>` uses a separate, private
+`.shared-run` under the account's global isolated directory. It bootstraps
+`auth.json` from a captured ChatGPT file login and checks that later copies
+still match the account. A refresh written there is retained, and deleting
+the private login does not reapply the capture on the next run. The launcher
+links `config.toml`, `AGENTS.md`, `AGENTS.override.md`, `sessions`,
+`archived_sessions`, `skills`, `rules`, and `prompts` when supported by the
+effective configuration and the shared denylist. The local Codex home and
+the private home each maintain their own session indexes.
+
 ## Login Commands
 
 `kae add` launches the official flow and captures the result, and `kae relogin`

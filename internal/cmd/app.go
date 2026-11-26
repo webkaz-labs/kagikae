@@ -558,8 +558,9 @@ func (app *App) editConfig(mutate func(*config.Editor)) error {
 // cmdError carries a deterministic exit code with its message, an l10n.Error:
 // rendered English by Error() and localized only by a human sink (finish).
 type cmdError struct {
-	exit int
-	msg  *l10n.Error
+	exit   int
+	msg    *l10n.Error
+	reason string
 }
 
 func (e *cmdError) Error() string { return e.msg.Error() }
@@ -610,6 +611,7 @@ type errorReport struct {
 	OK            bool   `json:"ok"`
 	ErrorCode     string `json:"error_code"`
 	Message       string `json:"message"`
+	Reason        string `json:"reason,omitempty"`
 }
 
 // finish reports err in the requested format and returns the exit code.
@@ -619,11 +621,17 @@ func finish(opts commonOpts, err error) int {
 	}
 	exit := exitOf(err)
 	if opts.Format == formatJSON {
+		var classified *cmdError
+		var reason string
+		if errors.As(err, &classified) {
+			reason = classified.reason
+		}
 		encodeJSON(errorReport{
 			SchemaVersion: constants.SchemaVersion,
 			OK:            false,
 			ErrorCode:     constants.ErrorCode(exit),
 			Message:       err.Error(),
+			Reason:        reason,
 		})
 		return exit
 	}
@@ -652,6 +660,8 @@ type commonOpts struct {
 	// (codex)**). Both are false for every other command.
 	NoRestart    bool
 	ResidentHook bool
+	RunNoPrompt  bool
+	RunExec      bool
 }
 
 // parseCommon parses the flag portion of a command line (positionals are

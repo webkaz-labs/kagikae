@@ -46,6 +46,7 @@ type usageView struct {
 	Delivery   string
 	ResponseAt time.Time
 	RecordedAt time.Time
+	statusline bool
 }
 
 func (v usageView) empty() bool { return len(v.Windows) == 0 }

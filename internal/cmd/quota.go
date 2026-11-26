@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | claude [--json] | history [--json] | clear [--yes|--dry-run] [--json]"
+	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | claude [--json] | list --tool TOOL --json | pick --tool TOOL --json | history [--json] | clear [--yes|--dry-run] [--json]"
 	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
 )
 
@@ -32,7 +32,7 @@ func (e quotaHistoryRevocationError) Unwrap() error { return e.error }
 func CmdQuota(ctx context.Context, args []string) int {
 	for i := 0; i+1 < len(args); i++ {
 		switch args[i] {
-		case "--config", "-config", "--format", "-format":
+		case "--config", "-config", "--format", "-format", "--tool", "-tool":
 			i++
 		case "--codex-shared-file", "-codex-shared-file":
 			if strings.HasPrefix(args[i+1], "-") {
@@ -41,7 +41,7 @@ func CmdQuota(ctx context.Context, args []string) int {
 			i++
 		}
 	}
-	flags, positional := splitArgs(args, "--codex-shared-file")
+	flags, positional := splitArgs(args, "--codex-shared-file", "--tool")
 	clear := len(positional) == 1 && positional[0] == "clear"
 	var mode quotaFlags
 	var extraFlags *flag.FlagSet
@@ -52,10 +52,10 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if !ok {
 		return constants.ExitUsage
 	}
-	if len(positional) != 1 || !slices.Contains([]string{"watch", "codex", "claude", "history", "clear"}, positional[0]) {
+	if len(positional) != 1 || !slices.Contains([]string{"watch", "codex", "claude", "list", "pick", "history", "clear"}, positional[0]) {
 		return usageLine(quotaSynopsis)
 	}
-	var includeGiven, localGiven, refreshGiven, liveGiven, sharedGiven, fullInventoryGiven bool
+	var includeGiven, localGiven, refreshGiven, liveGiven, sharedGiven, fullInventoryGiven, toolGiven bool
 	extraFlags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "codex-live-file":
@@ -70,6 +70,8 @@ func CmdQuota(ctx context.Context, args []string) int {
 			localGiven = true
 		case "refresh-stdin":
 			refreshGiven = true
+		case "tool":
+			toolGiven = true
 		}
 	})
 	if includeGiven && positional[0] != "watch" {
@@ -107,7 +109,22 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if clear && !opts.Yes && !opts.DryRun {
 		return usageLine(quotaSynopsis)
 	}
+	view := positional[0] == "list" || positional[0] == "pick"
+	if toolGiven && !view {
+		return usageError("--tool is only valid for quota list and quota pick")
+	}
+	if view {
+		if mode.tool != constants.ToolClaude && mode.tool != constants.ToolCodex {
+			return usageError("quota list and quota pick require --tool claude or --tool codex")
+		}
+		if opts.Format != formatJSON {
+			return usageError("quota list and quota pick require --json")
+		}
+	}
 	app := newApp(opts.ConfigPath)
+	if view {
+		return runQuotaAccountView(ctx, app, opts, mode.tool, positional[0] == "pick")
+	}
 	if positional[0] == "codex" || positional[0] == "claude" {
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()

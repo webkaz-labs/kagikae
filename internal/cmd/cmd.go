@@ -293,7 +293,8 @@ const helpUsage = `Usage:
                                        tool's active global account
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
-  kae run --shared-config claude <account> [-- C]
+  kae run [--exec] [--no-prompt] --shared-config claude <account> [-- C]
+  kae run [--exec] --shared-config codex <account> [-- C]
                                        run C with an account applied (alias: kae r);
                                        -s uses the real home and restores
                                        the previous login after; -i runs in the
@@ -350,6 +351,10 @@ const helpUsage = `Usage:
   kae quota watch --local-only [--json]
   kae quota codex [--json]             read the signed-in Codex account quota once
   kae quota claude [--json]            read quota for the default Claude Code login once
+  kae quota list --tool <claude|codex> --json
+                                      list saved and local account quota
+  kae quota pick --tool <claude|codex> --json
+                                      recommend an account from available quota
   kae quota history [--json]           show seven days of quota samples
   kae quota clear [--dry-run] [--yes] [--json]
                                       preview deletion; stop watch and use --yes to delete

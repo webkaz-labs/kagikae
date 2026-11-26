@@ -33,6 +33,9 @@ type Info struct {
 	// ExpiresAt is the access token's expiry. Zero when the format is known but
 	// carries no expiry (e.g. a codex auth.json holding only an API key).
 	ExpiresAt time.Time
+	// MissingAccess distinguishes an explicitly missing access token from an
+	// undisclosed value. The Claude adapter can read that distinction.
+	MissingAccess bool
 	// HasRefresh is true when a non-empty refresh token is present. Presence is
 	// not usability: a refresh token has its own lifetime (see RefreshExpiresAt),
 	// so a caller deciding "can this recover without a re-login?" must consult

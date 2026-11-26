@@ -85,7 +85,7 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 		return denyCodexTerminal(message.ID)
 	}
 	if p.readOnly() && !codexTerminalReadOnly(message.Method) {
-		return rejectCodexTerminal(message.ID, "This thread is open for viewing. Reopen it after the other terminals on this thread close to send input.")
+		return rejectCodexTerminal(message.ID, "This thread is open for viewing. Reopen it after closing every terminal on this thread to send input.")
 	}
 	switch message.Method {
 	case "initialize":

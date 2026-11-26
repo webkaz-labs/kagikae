@@ -6,6 +6,24 @@ import (
 	"testing"
 )
 
+func TestCodexThreadMustBeUnloadedAndMatchSelectedID(t *testing.T) {
+	const id = "12345678-1234-1234-1234-123456789abc"
+	for _, tc := range []struct {
+		raw  string
+		want bool
+	}{
+		{`{"thread":{"id":"` + id + `","status":{"type":"notLoaded"}}}`, true},
+		{`{"thread":{"id":"` + id + `","status":{"type":"idle"}}}`, false},
+		{`{"thread":{"id":"12345678-1234-1234-1234-123456789abd","status":{"type":"notLoaded"}}}`, false},
+		{`{"thread":{"id":"` + id + `","status":"notLoaded"}}`, false},
+		{`{"thread":{"id":"` + id + `"}}`, false},
+	} {
+		if got := codexThreadIsUnloaded(json.RawMessage(tc.raw), id); got != tc.want {
+			t.Errorf("unloaded classification of %s = %t, want %t", tc.raw, got, tc.want)
+		}
+	}
+}
+
 func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T) {
 	config := CodexTerminalConfig{
 		LockDir: t.TempDir(), Directory: "/work", AutoReview: true, WritableRoots: []string{"/reports/main"}, Model: "fixture", Effort: "high",

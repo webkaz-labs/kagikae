@@ -242,19 +242,23 @@ func codexThreadNotLoaded(ctx context.Context, socket, threadID string) bool {
 		if err != nil {
 			return err
 		}
-		var read struct {
-			Thread struct {
-				ID     string `json:"id"`
-				Status struct {
-					Type string `json:"type"`
-				} `json:"status"`
-			} `json:"thread"`
-		}
-		if json.Unmarshal(result, &read) != nil || read.Thread.ID != threadID || read.Thread.Status.Type != "notLoaded" {
+		if !codexThreadIsUnloaded(result, threadID) {
 			return fs.ErrInvalid
 		}
 		return nil
 	}) == nil
+}
+
+func codexThreadIsUnloaded(result json.RawMessage, threadID string) bool {
+	var read struct {
+		Thread struct {
+			ID     string `json:"id"`
+			Status struct {
+				Type string `json:"type"`
+			} `json:"status"`
+		} `json:"thread"`
+	}
+	return json.Unmarshal(result, &read) == nil && read.Thread.ID == threadID && read.Thread.Status.Type == "notLoaded"
 }
 
 func withCodexTerminalRPC(ctx context.Context, socket string, run func(*wsrpc.Exchange) error) error {

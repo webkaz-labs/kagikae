@@ -648,11 +648,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   account selected by the parent and require that connection with the
   same flag. Use `-- codex resume <thread-uuid>` to open a saved thread
   through this connection. While the controlling terminal is open, another
-  terminal can view the thread. Reopen the thread after the controlling
-  terminal closes to send input. A turn still active after reopening can
-  finish or be interrupted before the reopened terminal starts another one.
-  If Codex cannot confirm that the previous turn ended, close the account's
-  shared terminals and reopen the thread after the server stops.
+  terminal can view the thread. To send input from a different terminal,
+  close the other terminals on that thread and reopen it once the server
+  has unloaded the thread. Other conversations can stay open.
   All terminals sharing this account server must use the same connection mode.
   Unsupported launches fail when `--terminal-local` is explicit. Without
   that flag, `--no-daemon`, `exec` and resume forms outside the supported

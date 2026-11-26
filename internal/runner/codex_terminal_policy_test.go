@@ -10,7 +10,7 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 	config := CodexTerminalConfig{
 		LockDir: t.TempDir(), Directory: "/work", AutoReview: true, WritableRoots: []string{"/reports/main"}, Model: "fixture", Effort: "high",
 	}
-	p := newCodexTerminalPolicy(config, "terminal-main")
+	p := newCodexTerminalPolicy(config, "terminal-main", nil)
 	t.Cleanup(p.release)
 	start, denied, err := p.request([]byte(`{"id":1,"method":"thread/start","params":{"cwd":"/elsewhere","permissions":"unrestricted"}}`))
 	if err != nil || denied != nil {
@@ -105,7 +105,6 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 	const turn = `{"id":2,"method":"turn/start","params":{"threadId":"` + id + `"}}`
 	const globalWrite = `{"id":3,"method":"skills/config/write","params":{"path":"/work/SKILL.md","enabled":false}}`
 	const interrupt = `{"id":4,"method":"turn/interrupt","params":{"threadId":"` + id + `","turnId":"previous-turn"}}`
-	const untargetedInterrupt = `{"id":5,"method":"turn/interrupt","params":{"threadId":"` + id + `","turnId":""}}`
 	config := CodexTerminalConfig{LockDir: t.TempDir(), ResumeID: id, Directory: "/work", AutoReview: true}
 
 	open := func(p *codexTerminalPolicy, status string) map[string]any {
@@ -121,20 +120,20 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 		if msg.Params["path"] != nil || msg.Params["history"] != nil {
 			t.Fatalf("unexpected resume input: %s", wire)
 		}
-		result := `{"id":1,"result":{"thread":{"id":"` + id + `","status":{"type":"` + status +
-			`"}},"initialTurnsPage":{"data":[{"id":"previous-turn","status":"inProgress"}]}}}`
+		result := `{"id":1,"result":{"thread":{"id":"` + id + `","status":{"type":"` + status + `"}}}}`
 		if forwarded, err := p.observe([]byte(result)); err != nil || !forwarded {
 			t.Fatalf("could not receive thread: %t %v", forwarded, err)
 		}
 		return msg.Params
 	}
 
-	controller := newCodexTerminalPolicy(config, "terminal-main")
+	notLoaded := func(threadID string) bool { return threadID == id }
+	controller := newCodexTerminalPolicy(config, "terminal-main", notLoaded)
 	t.Cleanup(controller.release)
 	if params := open(controller, "idle"); params["cwd"] != config.Directory || params["environments"] != nil {
 		t.Fatalf("incorrect controlling resume parameters: %v", params)
 	}
-	viewer := newCodexTerminalPolicy(config, "terminal-side")
+	viewer := newCodexTerminalPolicy(config, "terminal-side", nil)
 	t.Cleanup(viewer.release)
 	requireDenied := func(message string) {
 		t.Helper()
@@ -154,27 +153,18 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 	}
 	controller.release()
 
-	reopened := newCodexTerminalPolicy(config, "terminal-alt")
+	warm := newCodexTerminalPolicy(config, "terminal-warm", func(string) bool { return false })
+	t.Cleanup(warm.release)
+	if params := open(warm, "idle"); len(params) != 1 {
+		t.Fatalf("loaded idle thread granted write access: %v", params)
+	}
+	if forward, denied, err := warm.request([]byte(turn)); err != nil || forward != nil || denied == nil {
+		t.Fatalf("warm terminal could steer a turn: %s %s %v", forward, denied, err)
+	}
+
+	reopened := newCodexTerminalPolicy(config, "terminal-alt", notLoaded)
 	t.Cleanup(reopened.release)
-	open(reopened, "systemError")
-	if forward, denied, err := reopened.request([]byte(turn)); err != nil || forward != nil || denied == nil {
-		t.Fatalf("reopened terminal could steer previous turn: %s %s %v", forward, denied, err)
-	}
-	if forward, denied, err := reopened.request([]byte(interrupt)); err != nil || forward == nil || denied != nil {
-		t.Fatalf("reopened terminal cannot interrupt previous turn: %s %s %v", forward, denied, err)
-	}
-	if forward, denied, err := reopened.request([]byte(untargetedInterrupt)); err != nil || forward != nil || denied == nil {
-		t.Fatalf("reopened terminal could interrupt an unspecified turn: %s %s %v", forward, denied, err)
-	}
-	if _, err := reopened.observe([]byte(`{"method":"turn/completed","params":{"threadId":"` + id + `","turn":{"id":"older-turn","status":"completed"}}}`)); err != nil {
-		t.Fatal(err)
-	}
-	if forward, denied, err := reopened.request([]byte(turn)); err != nil || forward != nil || denied == nil {
-		t.Fatalf("reopened terminal accepted a turn before the old one ended: %s %s %v", forward, denied, err)
-	}
-	if visible, err := reopened.observe([]byte(`{"method":"turn/completed","params":{"threadId":"` + id + `","turn":{"id":"previous-turn","status":"failed"}}}`)); err != nil || !visible {
-		t.Fatalf("reopened terminal did not see the previous turn end: %t %v", visible, err)
-	}
+	open(reopened, "idle")
 	wire, denied, err := reopened.request([]byte(turn))
 	if err != nil || denied != nil {
 		t.Fatalf("reopened terminal cannot send input: %s %v", denied, err)

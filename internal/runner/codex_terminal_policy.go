@@ -14,10 +14,11 @@ import (
 type codexTerminalPolicy struct {
 	config        CodexTerminalConfig
 	environment   []map[string]string
+	notLoaded     func(string) bool
 	mu            sync.Mutex
 	requests      map[string]struct{}
 	pendingStarts map[string]codexTerminalStart
-	threads       map[string]codexTerminalThread
+	threads       map[string]*lock.Lock
 }
 
 type codexTerminalStart struct {
@@ -25,24 +26,14 @@ type codexTerminalStart struct {
 	lease  *lock.Lock
 }
 
-type codexTerminalThread struct {
-	lease   *lock.Lock
-	waiting bool
-	turnID  string
-}
-
-type codexTerminalTurn struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
-}
-
-func newCodexTerminalPolicy(config CodexTerminalConfig, id string) *codexTerminalPolicy {
+func newCodexTerminalPolicy(config CodexTerminalConfig, id string, notLoaded func(string) bool) *codexTerminalPolicy {
 	return &codexTerminalPolicy{
 		config:        config,
 		environment:   []map[string]string{{"environmentId": id, "cwd": config.Directory}},
+		notLoaded:     notLoaded,
 		requests:      make(map[string]struct{}),
 		pendingStarts: make(map[string]codexTerminalStart),
-		threads:       make(map[string]codexTerminalThread),
+		threads:       make(map[string]*lock.Lock),
 	}
 }
 
@@ -93,13 +84,8 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 	if tid != "" && !owns && message.Method != "thread/resume" && !setupRead {
 		return denyCodexTerminal(message.ID)
 	}
-	turnID, _ := message.Params["turnId"].(string)
-	recovering := message.Method == "turn/interrupt" && tid == p.config.ResumeID && p.canInterruptPreviousTurn(tid, turnID)
-	if p.readOnly() && !recovering && !codexTerminalReadOnly(message.Method) {
-		if p.waitingForTurn(p.config.ResumeID) {
-			return rejectCodexTerminal(message.ID, "The previous terminal's turn is still active. Wait for it to finish or interrupt it before sending input.")
-		}
-		return rejectCodexTerminal(message.ID, "This thread is open for viewing. Reopen it after the controlling terminal closes to send input.")
+	if p.readOnly() && !codexTerminalReadOnly(message.Method) {
+		return rejectCodexTerminal(message.ID, "This thread is open for viewing. Reopen it after the other terminals on this thread close to send input.")
 	}
 	switch message.Method {
 	case "initialize":
@@ -126,6 +112,12 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 		lease, err := p.acquireThread(tid)
 		if err != nil && !errors.Is(err, lock.ErrBusy) {
 			return nil, nil, err
+		}
+		// A warm resume can report idle before a queued turn announces itself.
+		// Only an unloaded thread can move to a different executor.
+		if lease != nil && !p.notLoaded(tid) {
+			lease.Release()
+			lease = nil
 		}
 		if !p.starting(message.ID, codexTerminalStart{thread: tid, lease: lease}) {
 			lease.Release()
@@ -261,32 +253,8 @@ func (p *codexTerminalPolicy) acquireThread(id string) (*lock.Lock, error) {
 func (p *codexTerminalPolicy) threadAccess(id string) (view, owns bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	thread, found := p.threads[id]
-	return found && (thread.lease == nil || thread.waiting), found
-}
-
-func (p *codexTerminalPolicy) waitingForTurn(id string) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.threads[id].waiting
-}
-
-func (p *codexTerminalPolicy) canInterruptPreviousTurn(id, turnID string) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	thread := p.threads[id]
-	return thread.waiting && turnID != "" && (thread.turnID == "" || thread.turnID == turnID)
-}
-
-func (p *codexTerminalPolicy) markIdle(id, completedTurn string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if thread, ok := p.threads[id]; ok && thread.waiting &&
-		(completedTurn == "" || completedTurn == thread.turnID) {
-		thread.waiting = false
-		thread.turnID = ""
-		p.threads[id] = thread
-	}
+	lease, found := p.threads[id]
+	return found && lease == nil, found
 }
 
 func (p *codexTerminalPolicy) readOnly() bool {
@@ -298,8 +266,8 @@ func (p *codexTerminalPolicy) readOnly() bool {
 }
 
 func (p *codexTerminalPolicy) release() {
-	for _, thread := range p.threads {
-		thread.lease.Release()
+	for _, lease := range p.threads {
+		lease.Release()
 	}
 	for _, pending := range p.pendingStarts {
 		pending.lease.Release()
@@ -323,9 +291,7 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 		Method string          `json:"method"`
 		Result json.RawMessage `json:"result"`
 		Params struct {
-			ThreadID string          `json:"threadId"`
-			Status   json.RawMessage `json:"status"`
-			Turn     json.RawMessage `json:"turn"`
+			ThreadID string `json:"threadId"`
 			Thread   struct {
 				ID string `json:"id"`
 			} `json:"thread"`
@@ -338,20 +304,6 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 		return false, nil
 	}
 	if response.Params.ThreadID != "" {
-		switch response.Method {
-		case "turn/completed":
-			var turn codexTerminalTurn
-			if json.Unmarshal(response.Params.Turn, &turn) == nil && turn.ID != "" {
-				p.markIdle(response.Params.ThreadID, turn.ID)
-			}
-		case "thread/status/changed":
-			var status struct {
-				Type string `json:"type"`
-			}
-			if json.Unmarshal(response.Params.Status, &status) == nil && status.Type == "idle" {
-				p.markIdle(response.Params.ThreadID, "")
-			}
-		}
 		view, owns := p.threadAccess(response.Params.ThreadID)
 		return owns && (!view || len(response.ID) == 0), nil
 	}
@@ -370,15 +322,11 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 		delete(p.pendingStarts, key)
 		var started struct {
 			Thread struct {
-				ID     string              `json:"id"`
-				Turns  []codexTerminalTurn `json:"turns"`
+				ID     string `json:"id"`
 				Status struct {
 					Type string `json:"type"`
 				} `json:"status"`
 			} `json:"thread"`
-			InitialTurnsPage struct {
-				Data []codexTerminalTurn `json:"data"`
-			} `json:"initialTurnsPage"`
 		}
 		if len(response.Result) != 0 {
 			if err := json.Unmarshal(response.Result, &started); err != nil {
@@ -397,31 +345,14 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 					return false, err
 				}
 			}
-			thread := codexTerminalThread{lease: start.lease}
-			if start.lease != nil && (started.Thread.Status.Type == "active" || started.Thread.Status.Type == "systemError") {
-				thread.waiting = true
-				thread.turnID = codexPreviousTurnID(started.Thread.Turns, started.InitialTurnsPage.Data)
+			if start.thread != "" && started.Thread.Status.Type != "idle" {
+				start.lease.Release()
+				start.lease = nil
 			}
-			p.threads[id] = thread
+			p.threads[id] = start.lease
 		} else {
 			start.lease.Release()
 		}
 	}
 	return true, nil
-}
-
-func codexPreviousTurnID(history, page []codexTerminalTurn) string {
-	var id string
-	for _, turns := range [][]codexTerminalTurn{history, page} {
-		for _, turn := range turns {
-			if turn.Status != "inProgress" || turn.ID == "" {
-				continue
-			}
-			if id != "" && id != turn.ID {
-				return ""
-			}
-			id = turn.ID
-		}
-	}
-	return id
 }

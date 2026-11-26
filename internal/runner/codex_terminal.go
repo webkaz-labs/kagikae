@@ -128,7 +128,9 @@ func CodexTerminalGuard(args []string) (int, bool) {
 
 func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTerminalConfig) error {
 	id := "terminal-" + strings.ToLower(rand.Text())
-	control := newCodexTerminalPolicy(config, id)
+	control := newCodexTerminalPolicy(config, id, func(threadID string) bool {
+		return codexThreadNotLoaded(ctx, config.Socket, threadID)
+	})
 	defer control.release()
 	token := rand.Text()
 	digest := sha256.Sum256([]byte(token))
@@ -222,33 +224,65 @@ func codexExecutorEndpoint(source io.Reader) (string, error) {
 }
 
 func registerCodexExecutor(ctx context.Context, socket, id, endpoint, token string) error {
+	return withCodexTerminalRPC(ctx, socket, func(rpc *wsrpc.Exchange) error {
+		_, err := codexTerminalRPC(rpc, 2, "environment/add", map[string]any{
+			"environmentId": id, "execServerUrl": endpoint, "authBearerToken": token, "connectTimeoutMs": 5000,
+		}, []byte(`{"method":"initialized"}`))
+		return err
+	})
+}
+
+func codexThreadNotLoaded(ctx context.Context, socket, threadID string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return withCodexTerminalRPC(ctx, socket, func(rpc *wsrpc.Exchange) error {
+		result, err := codexTerminalRPC(rpc, 2, "thread/read", map[string]any{
+			"threadId": threadID, "includeTurns": false,
+		}, []byte(`{"method":"initialized"}`))
+		if err != nil {
+			return err
+		}
+		var read struct {
+			Thread struct {
+				ID     string `json:"id"`
+				Status struct {
+					Type string `json:"type"`
+				} `json:"status"`
+			} `json:"thread"`
+		}
+		if json.Unmarshal(result, &read) != nil || read.Thread.ID != threadID || read.Thread.Status.Type != "notLoaded" {
+			return fs.ErrInvalid
+		}
+		return nil
+	}) == nil
+}
+
+func withCodexTerminalRPC(ctx context.Context, socket string, run func(*wsrpc.Exchange) error) error {
 	return wsrpc.Sequential(ctx, (&net.Dialer{}).DialContext, socket, 1<<20, 4<<20, func(rpc *wsrpc.Exchange) error {
-		if err := codexTerminalRPC(rpc, 1, "initialize", map[string]any{
+		if _, err := codexTerminalRPC(rpc, 1, "initialize", map[string]any{
 			"clientInfo":   map[string]string{"name": "kagikae-terminal", "version": "1"},
 			"capabilities": map[string]bool{"experimentalApi": true},
 		}); err != nil {
 			return err
 		}
-		return codexTerminalRPC(rpc, 2, "environment/add", map[string]any{
-			"environmentId": id, "execServerUrl": endpoint, "authBearerToken": token, "connectTimeoutMs": 5000,
-		}, []byte(`{"method":"initialized"}`))
+		return run(rpc)
 	})
 }
 
-func codexTerminalRPC(rpc *wsrpc.Exchange, id int, method string, params any, preceding ...[]byte) error {
+func codexTerminalRPC(rpc *wsrpc.Exchange, id int, method string, params any, preceding ...[]byte) (json.RawMessage, error) {
 	request, err := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	response, err := rpc.Call(append(preceding, request), id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var envelope struct {
 		Result json.RawMessage `json:"result"`
 	}
 	if err := json.Unmarshal(response, &envelope); err != nil || len(envelope.Result) == 0 || bytes.Equal(envelope.Result, []byte("null")) {
-		return fs.ErrInvalid
+		return nil, fs.ErrInvalid
 	}
-	return nil
+	return envelope.Result, nil
 }

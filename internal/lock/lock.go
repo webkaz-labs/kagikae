@@ -26,6 +26,15 @@ type Lock struct {
 // descriptor. The caller must keep the Lock until it replaces its process.
 func (l *Lock) GuardFile() *os.File { return l.file }
 
+// Close drops this descriptor without unlocking copies inherited by a child.
+// When no copy remains, the kernel releases the lock.
+func (l *Lock) Close() {
+	if l != nil && l.file != nil {
+		_ = l.file.Close()
+		l.file = nil
+	}
+}
+
 // Downgrade changes an exclusive lock to a shared lock. If a competing
 // writer takes the lock during conversion, the caller must abort its work.
 func (l *Lock) Downgrade() error {

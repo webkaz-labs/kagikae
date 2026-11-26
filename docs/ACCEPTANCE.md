@@ -1125,9 +1125,16 @@ report directory and could not write to its sibling's. A sandboxed command
 could not connect to a test Unix socket that the parent could reach. Tool
 subprocesses on two threads received their own four `ORCH_*` values through
 `shell_environment_policy.set`. The launch and shell trials used temporary
-homes and did not submit any user data to the live provider. Account-scoped
-server startup and shutdown, the Herdr launch path, and recovery from a
-server restart are still acceptance work.
+homes and did not submit any user data to the live provider.
+
+A temporary build of `kae` started two Codex terminals under the same
+fixture account. Both reached the idle prompt, one shared app-server
+started, an exclusive launch was refused while it was active, and the
+socket directory was removed after both clients exited. Killing the guard
+left the engine fenced while it was running. After killing the engine,
+the next launch retired the stale socket directory and Codex reached its
+idle prompt again. Herdr.app command placement and a live subscription
+remain separate acceptance work.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)
 

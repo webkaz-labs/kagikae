@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/BurntSushi/toml"
+	"golang.org/x/term"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
@@ -60,6 +61,12 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	}
 	defer releaseLocks(lifecycle)
 
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		if launch, ok := parseCodexTUILaunch(child, os.Getenv); ok {
+			return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
+		}
+	}
+
 	runLock, err := app.acquireNamedLock("codex-shared-run-"+target.Account,
 		"another Codex shared-config run is using %s; retry after it exits", target.Account)
 	if err != nil {
@@ -67,6 +74,9 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	}
 	defer runLock.Release()
 
+	if err := ensureCodexTUIStopped(app.codexSharedRunHome(target.Account)); err != nil {
+		return finish(opts, err)
+	}
 	home, err := app.prepareCodexSharedRun(ctx, target.Account)
 	if err != nil {
 		return finish(opts, err)
@@ -185,7 +195,7 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string) (
 	if err := app.linkCodexSharedItems(ctx, home, shared); err != nil {
 		return "", err
 	}
-	if err := app.seedCodexSharedAuth(ctx, accountName, home); err != nil {
+	if err := app.checkCodexSharedAuth(ctx, accountName, home, true); err != nil {
 		return "", err
 	}
 	return home, nil
@@ -376,7 +386,7 @@ func (app *App) linkCodexSharedItems(ctx context.Context, home, shared string) e
 	return nil
 }
 
-func (app *App) seedCodexSharedAuth(ctx context.Context, accountName, home string) error {
+func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home string, bootstrap bool) error {
 	auth := filepath.Join(home, codexSharedAuthFile)
 	marker := filepath.Join(home, codexSharedSeededFile)
 	if _, err := codexSharedEntry(filepath.Join(home, "auth.lock"), false, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -398,7 +408,7 @@ func (app *App) seedCodexSharedAuth(ctx context.Context, accountName, home strin
 		}
 	case !errors.Is(authErr, fs.ErrNotExist):
 		return authErr
-	case seedErr == nil:
+	case seedErr == nil || !bootstrap:
 		return errf(constants.ExitAuthMissing, "Codex's private auth.json is missing in %s; log in there before retrying --shared-config", home)
 	}
 
@@ -426,6 +436,9 @@ func (app *App) seedCodexSharedAuth(ctx context.Context, accountName, home strin
 	freshness := ad.Freshness(credential)
 	if !freshness.ExpiresAt.IsZero() && !app.Now().Before(freshness.ExpiresAt) && !freshness.HasRefresh {
 		return errf(constants.ExitAuthMissing, "Codex shared-config authentication for %s has expired and has no refresh token", accountName)
+	}
+	if !bootstrap {
+		return nil
 	}
 	if private == nil {
 		if err := bootstrapCodexSharedAuth(auth, saved); err != nil {

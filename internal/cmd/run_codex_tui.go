@@ -1,0 +1,301 @@
+package cmd
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io/fs"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+const codexTUIReference = ".kae-app-server"
+
+func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarget, lifecycle []*lock.Lock, launch codexTUILaunch) int {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return finish(opts, err)
+	}
+	socket, env, client, err := app.connectCodexTUI(ctx, target, launch.binary)
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer client.Release()
+
+	attachCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	argv, err := launch.attach(attachCtx, socket, cwd)
+	cancel()
+	if err != nil {
+		return finish(opts, err)
+	}
+	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, client), argv)
+}
+
+func (app *App) connectCodexTUI(ctx context.Context, target runTarget, binary string) (string, []string, *lock.Lock, error) {
+	if err := checkCodexProjectSettings(ctx); err != nil {
+		return "", nil, nil, err
+	}
+	setup := "codex-tui-setup-" + target.Account
+	clients := "codex-tui-clients-" + target.Account
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	gate, err := waitCodexTUISetup(ctx, app.Paths.LocksDir(), setup)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	defer gate.Release()
+	client, err := lock.AcquireShared(app.Paths.LocksDir(), clients)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	socket, env, err := app.openCodexTUI(ctx, target, binary, setup, clients)
+	if err != nil {
+		client.Release()
+		return "", nil, nil, err
+	}
+	return socket, env, client, nil
+}
+
+func waitCodexTUISetup(ctx context.Context, lockDir, name string) (*lock.Lock, error) {
+	ticker := time.NewTicker(40 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		gate, err := lock.Acquire(lockDir, name)
+		if !errors.Is(err, lock.ErrBusy) {
+			return gate, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, errf(constants.ExitLockBusy, "the Codex shared app-server is still starting or stopping; retry shortly")
+		case <-ticker.C:
+		}
+	}
+}
+
+func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setup, clients string) (string, []string, error) {
+	lease, err := lock.Acquire(app.Paths.LocksDir(), "codex-shared-run-"+target.Account)
+	if errors.Is(err, lock.ErrBusy) {
+		home, readErr := filepath.EvalSymlinks(app.codexSharedRunHome(target.Account))
+		if readErr == nil {
+			socket, socketErr := readCodexTUISocket(home)
+			if socketErr == nil && codexTUIReady(ctx, socket) {
+				if !codexTUIEnvMatches(home, socket, binary) {
+					return "", nil, errf(constants.ExitLockBusy, "the Codex shared app-server uses a different launch environment")
+				}
+				settings, resolveErr := filepath.EvalSymlinks(filepath.Join(home, codexSharedConfigFile))
+				if resolveErr == nil {
+					if err := checkCodexSharedSettings(ctx, settings); err != nil {
+						return "", nil, err
+					}
+				} else if !errors.Is(resolveErr, fs.ErrNotExist) {
+					return "", nil, resolveErr
+				}
+				if err := app.checkCodexSharedAuth(ctx, target.Account, home, false); err != nil {
+					return "", nil, err
+				}
+				return socket, codexTUIEnv(home, target), nil
+			}
+		}
+		return "", nil, errf(constants.ExitLockBusy, "another Codex shared-config run is using %s; retry after it exits", target.Account)
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	defer lease.Close()
+
+	if err := ensureCodexTUIStopped(app.codexSharedRunHome(target.Account)); err != nil {
+		return "", nil, err
+	}
+	home, err := app.prepareCodexSharedRun(ctx, target.Account)
+	if err != nil {
+		return "", nil, err
+	}
+	env := codexTUIEnv(home, target)
+	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() {
+		for _, held := range lifecycle {
+			held.Close()
+		}
+	}()
+
+	dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
+	if err != nil {
+		return "", nil, err
+	}
+	socket := filepath.Join(dir, "app.sock")
+	ref := filepath.Join(home, codexTUIReference)
+	if err := os.Remove(ref); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		_ = os.Remove(dir)
+		return "", nil, err
+	}
+	value := socket + "\n" + codexTUIEnvKey(socket, binary)
+	if err := os.WriteFile(ref, []byte(value), 0o600); err != nil {
+		_ = os.Remove(dir)
+		return "", nil, err
+	}
+	serverEnv := append(append([]string{}, env...), codexTUIToolEnv...)
+	serverEnv = append(serverEnv, "CODEX_THREAD_ID")
+	done, err := runner.StartCodexTUIGuard(ctx, serverEnv, append([]*lock.Lock{lease}, lifecycle...), binary, socket, app.Paths.LocksDir(), setup, clients)
+	if err != nil {
+		_ = os.Remove(ref)
+		_ = os.Remove(dir)
+		return "", nil, err
+	}
+	ticker := time.NewTicker(40 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if codexTUIReady(ctx, socket) {
+			return socket, env, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", nil, errf(constants.ExitUnsupported, "the Codex shared app-server did not become ready")
+		case <-done:
+			return "", nil, errf(constants.ExitUnsupported, "the Codex shared app-server could not start")
+		case <-ticker.C:
+		}
+	}
+}
+
+func codexTUIEnv(home string, target runTarget) []string {
+	return []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
+}
+
+func codexTUIEnvKey(socket, binary string) string {
+	entries := os.Environ()
+	slices.Sort(entries)
+	h := sha256.New()
+	_, _ = h.Write([]byte(socket + "\x00" + binary + "\x00"))
+	for _, entry := range entries {
+		key, _, _ := strings.Cut(entry, "=")
+		switch key {
+		case "PWD", "OLDPWD", "SHLVL", "_", "TERM", "TERM_PROGRAM", "COLORTERM",
+			"CODEX_HOME", "CODEX_THREAD_ID", constants.EnvKaeAccount:
+			continue
+		}
+		if !slices.Contains(codexTUIToolEnv, key) {
+			_, _ = h.Write([]byte(entry + "\x00"))
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func codexTUIEnvMatches(home, socket, binary string) bool {
+	ref, err := os.ReadFile(filepath.Join(home, codexTUIReference))
+	_, key, ok := strings.Cut(string(ref), "\n")
+	return err == nil && ok && key == codexTUIEnvKey(socket, binary)
+}
+
+func ensureCodexTUIStopped(home string) error {
+	socket, err := readCodexTUIDir(home)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil && recoverCodexTUIDir(socket) {
+		return nil
+	}
+	return errf(constants.ExitLockBusy, "the previous Codex shared app-server has not finished cleanup")
+}
+
+// A dead guard can leave its credential writer running. Only retire its socket
+// directory when the recorded writer is gone. An unknown PID stays fenced.
+func recoverCodexTUIDir(socket string) bool {
+	dir := filepath.Dir(socket)
+	pidPath := filepath.Join(dir, runner.CodexTUIProcessFile)
+	info, err := codexSharedEntry(pidPath, false, true)
+	if err != nil || info.Size() > 11 {
+		return false
+	}
+	raw, err := os.ReadFile(pidPath)
+	pid, parseErr := strconv.Atoi(string(raw))
+	if err != nil || parseErr != nil || pid <= 1 || !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		return false
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
+		return entry.Name() != runner.CodexTUIProcessFile && entry.Name() != filepath.Base(socket)
+	}) {
+		return false
+	}
+	if err := os.Remove(socket); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	return os.Remove(pidPath) == nil && os.Remove(dir) == nil
+}
+
+func readCodexTUIDir(home string) (string, error) {
+	ref := filepath.Join(home, codexTUIReference)
+	info, err := codexSharedEntry(ref, false, true)
+	if err != nil {
+		return "", err
+	}
+	if info.Size() > 104+1+2*sha256.Size {
+		return "", fs.ErrInvalid
+	}
+	raw, err := os.ReadFile(ref)
+	if err != nil {
+		return "", err
+	}
+	socket, _, _ := strings.Cut(string(raw), "\n")
+	dir := filepath.Dir(socket)
+	if filepath.Dir(dir) != "/tmp" || !strings.HasPrefix(filepath.Base(dir), "kae-codex-tui-") || filepath.Base(socket) != "app.sock" {
+		return "", fs.ErrInvalid
+	}
+	dirInfo, err := codexSharedEntry(dir, true, false)
+	if err != nil {
+		return "", err
+	}
+	if dirInfo.Mode().Perm() != 0o700 {
+		return "", fs.ErrPermission
+	}
+	return socket, nil
+}
+
+func readCodexTUISocket(home string) (string, error) {
+	socket, err := readCodexTUIDir(home)
+	if err != nil {
+		return "", err
+	}
+	// Codex publishes a symlink to the protected, short Unix socket path.
+	peer, err := filepath.EvalSymlinks(socket)
+	if err != nil {
+		return "", err
+	}
+	peerDir, err := codexSharedEntry(filepath.Dir(peer), true, false)
+	if err != nil {
+		return "", err
+	}
+	socketInfo, err := os.Lstat(peer)
+	if err != nil {
+		return "", err
+	}
+	owner, ok := socketInfo.Sys().(*syscall.Stat_t)
+	if !ok || int(owner.Uid) != os.Geteuid() || socketInfo.Mode()&os.ModeSocket == 0 || peerDir.Mode().Perm() != 0o700 {
+		return "", fs.ErrPermission
+	}
+	return socket, nil
+}
+
+func codexTUIReady(ctx context.Context, socket string) bool {
+	dialer := net.Dialer{Timeout: 200 * time.Millisecond}
+	conn, err := dialer.DialContext(ctx, "unix", socket)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}

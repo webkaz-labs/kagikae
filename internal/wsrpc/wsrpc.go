@@ -164,10 +164,11 @@ type client struct {
 	// br is the only reader of conn after the handshake: the 101 response and
 	// the first frames can arrive in one read, and whatever bufio buffered past
 	// the response headers belongs to the frame stream.
-	br         *bufio.Reader
-	serverSide bool
-	mask       [4]byte
-	writeMu    sync.Mutex
+	br           *bufio.Reader
+	serverSide   bool
+	mask         [4]byte
+	writeMu      sync.Mutex
+	writeTimeout time.Duration
 }
 
 // Sequential opens one connection for dependent JSON-RPC calls. maxTotal bounds
@@ -351,6 +352,11 @@ func (c *client) writeFrame(op byte, payload []byte) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 
+	if c.writeTimeout > 0 {
+		if err := c.conn.SetWriteDeadline(time.Now().Add(c.writeTimeout)); err != nil {
+			return err
+		}
+	}
 	n := len(payload)
 	hdr := make([]byte, 0, 14)
 	hdr = append(hdr, 0x80|op)
@@ -408,6 +414,9 @@ func (c *client) readMessage(maxMsg int) ([]byte, error) {
 				}
 			case opPong:
 			case opClose:
+				if len(payload) == 1 {
+					return nil, fmt.Errorf("%w: incomplete close code", ErrProtocol)
+				}
 				code := 1005 // no status code present
 				if len(payload) >= 2 {
 					code = int(binary.BigEndian.Uint16(payload))
@@ -474,12 +483,18 @@ func (c *client) readHeader() (fin bool, op byte, n uint64, err error) {
 			return false, 0, 0, readErr(err)
 		}
 		n = uint64(binary.BigEndian.Uint16(ext[:]))
+		if n < 126 {
+			return false, 0, 0, fmt.Errorf("%w: nonminimal frame length", ErrProtocol)
+		}
 	case 127:
 		var ext [8]byte
 		if _, err := io.ReadFull(c.br, ext[:]); err != nil {
 			return false, 0, 0, readErr(err)
 		}
 		n = binary.BigEndian.Uint64(ext[:])
+		if n <= math.MaxUint16 {
+			return false, 0, 0, fmt.Errorf("%w: nonminimal frame length", ErrProtocol)
+		}
 		if n > math.MaxInt64 {
 			return false, 0, 0, fmt.Errorf("%w: frame length has the most significant bit set", ErrProtocol)
 		}

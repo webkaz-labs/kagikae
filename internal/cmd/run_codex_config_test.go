@@ -49,6 +49,7 @@ func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {
 	}
 	wantArgs := slices.Clone(child[1:])
 	wantArgs[5] = "--config=notice.hide_rate_limit_model_nudge=true"
+	wantArgs = append([]string{"--no-daemon"}, wantArgs...)
 	withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
 		runs++
 		if name != child[0] || !slices.Equal(args, wantArgs) || !slices.Equal(env, []string{"CODEX_HOME=" + canonicalHome, "KAE_ACCOUNT=codex/side"}) {

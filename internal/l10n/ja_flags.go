@@ -63,6 +63,7 @@ var jaFlags = map[string]string{
 	"share settings and sessions with a private account login":          "設定とセッションを共有し、指定アカウントの認証で起動",
 	"require verifiable Claude login and workspace setup before launch": "Claude のログイン、初期設定、作業先の信頼を起動前に確認",
 	"replace kae with the shared-config command":                        "kae のプロセスを共有設定で起動するコマンドに置き換える",
+	"require the terminal-local Codex connection":                       "端末内の Codex 接続を必須にする",
 	"back up Claude's local overrides, restore shared links, and exit":  "Claude のローカル設定を退避し、共有リンクを復元して終了",
 
 	// kae mise init.

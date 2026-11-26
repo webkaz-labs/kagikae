@@ -57,10 +57,10 @@ func CmdRun(ctx context.Context, args []string) int {
 		}
 	}
 	flags, positionals := splitArgs(kaeArgs, "--profile", "P")
-	var shared, isolated, envMode, sharedConfig, relink, noPrompt, replace bool
+	var shared, isolated, envMode, sharedConfig, relink, noPrompt, replace, terminalLocal bool
 	var profileFlag string
 	opts, ok := parseCommon("run", flags, true, func(fs *flag.FlagSet) {
-		registerRunFlags(fs, &shared, &isolated, &envMode, &sharedConfig, &relink, &noPrompt, &replace, &profileFlag)
+		registerRunFlags(fs, &shared, &isolated, &envMode, &sharedConfig, &relink, &noPrompt, &replace, &terminalLocal, &profileFlag)
 	})
 	if !ok {
 		return constants.ExitUsage
@@ -74,7 +74,7 @@ func CmdRun(ctx context.Context, args []string) int {
 		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run [--exec] --shared-config <claude|codex> <account> [-- <cmd...>] | run --relink-shared-config [--dry-run] claude <account>")
 	}
 	app := newApp(opts.ConfigPath)
-	opts.RunNoPrompt, opts.RunExec = noPrompt, replace
+	opts.RunNoPrompt, opts.RunExec, opts.RunTerminalLocal = noPrompt, replace, terminalLocal
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
 }
 
@@ -196,10 +196,19 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 		runMode = runModeShared
 		if explicitAccount && (targets[0].Tool == constants.ToolClaude || targets[0].Tool == constants.ToolCodex) {
 			runMode = runModeSharedConfig
+			if targets[0].Tool == constants.ToolCodex && !opts.RunTerminalLocal {
+				_, art, err := app.snapshotCredentialMetadata(constants.ToolCodex, targets[0].Account, credentialArtifactName(constants.ToolCodex))
+				if err == nil && art.Kind == constants.KindKeychain {
+					runMode = runModeIsolated
+				}
+			}
 		}
 	}
 	claudeSharedConfig := runMode == runModeSharedConfig && explicitAccount && targets[0].Tool == constants.ToolClaude
 	codexSharedConfig := runMode == runModeSharedConfig && explicitAccount && targets[0].Tool == constants.ToolCodex
+	if opts.RunTerminalLocal && !codexSharedConfig {
+		return finish(opts, errf(constants.ExitUsage, "run --terminal-local requires a Codex shared-config launch"))
+	}
 	if opts.RunNoPrompt && !claudeSharedConfig {
 		return finish(opts, errf(constants.ExitUsage, "run --no-prompt requires a Claude shared-config launch"))
 	}

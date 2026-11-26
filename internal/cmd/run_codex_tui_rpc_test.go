@@ -27,7 +27,6 @@ func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 		{
 			args: []string{"codex", "--no-daemon", "--approve-for-me", "--add-dir=/reports/main", "--", "initial text"},
 			env:  []string{"HC_TERMINAL_ID", "ORCH_PARENT", "ORCH_CHILD"},
-			want: true,
 		},
 		{args: []string{"codex"}, env: []string{"ORCH_CHILD"}},
 		{args: []string{"codex", "--", "--no-daemon"}, want: true},

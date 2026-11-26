@@ -130,13 +130,14 @@ func registerPinReviewFlag(fs *flag.FlagSet, digest *string) {
 	fs.StringVar(digest, "expect-plan", "", "apply one directory re-bind using a review digest from its preview")
 }
 
-func registerRunFlags(fs *flag.FlagSet, shared, isolated, envMode, sharedConfig, relink, noPrompt, replace *bool, profile *string) {
+func registerRunFlags(fs *flag.FlagSet, shared, isolated, envMode, sharedConfig, relink, noPrompt, replace, terminalLocal *bool, profile *string) {
 	registerScopeFlags(fs, shared, isolated)
 	fs.BoolVar(envMode, "env", false, "inject the env-profile vars only (no home redirect, no lock)")
 	fs.BoolVar(sharedConfig, "shared-config", false, "share settings and sessions with a private account login")
 	fs.BoolVar(relink, "relink-shared-config", false, "back up Claude's local overrides, restore shared links, and exit")
 	fs.BoolVar(noPrompt, "no-prompt", false, "require verifiable Claude login and workspace setup before launch")
 	fs.BoolVar(replace, "exec", false, "replace kae with the shared-config command")
+	fs.BoolVar(terminalLocal, "terminal-local", false, "require the terminal-local Codex connection")
 	registerProfileFlag(fs, profile)
 }
 
@@ -205,7 +206,7 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 	}},
 	"unpin": {extra: func(fs *flag.FlagSet) { registerUnpinFlags(fs, new(bool)) }},
 	"run": {dryRun: true, extra: func(fs *flag.FlagSet) {
-		registerRunFlags(fs, new(bool), new(bool), new(bool), new(bool), new(bool), new(bool), new(bool), new(string))
+		registerRunFlags(fs, new(bool), new(bool), new(bool), new(bool), new(bool), new(bool), new(bool), new(bool), new(string))
 	}},
 	"mise": {extra: func(fs *flag.FlagSet) {
 		registerMiseInitFlags(fs, new(string), new(string), new(bool), new(bool))

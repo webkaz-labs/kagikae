@@ -620,9 +620,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   `login_expired` or `login_unverified`. An incomplete setup or untrusted
   workspace exits `10` (`unsafe_refused`) with `setup_required` or
   `workspace_untrusted`.
-- `kae run codex <account> [-- <cmd...>]` defaults to `--shared-config` and
-  selects a captured ChatGPT file login. Use `-s` to switch the shared login
-  for the duration of the child.
+- `kae run codex <account> [-- <cmd...>]` selects the captured account.
+  File logins use `--shared-config`. Keychain captures use `-i`.
+  Use `-s` to switch the shared login for the duration of the child.
   It keeps a private `auth.json` per account and shares saved sessions and
   supported settings with the normal Codex home. It retains refreshes in
   the private home and refuses incompatible authentication overrides.
@@ -637,12 +637,14 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   last terminal exits. Put an initial prompt after Codex's own `--`, for
   example `kae run codex side -- codex -- "Review this change"`.
   The shared route accepts `--model`, `--no-alt-screen`, and the
-  model-effort and display overrides above. In Herdr.app, fresh terminals
+  model-effort and display overrides above. In Herdr.app, Codex 0.172.0
+  or later can use the shared terminal connection. Fresh terminals
   also share the account's server while a separate Codex executor runs
   commands in each terminal. This route supports `--approve-for-me` and its
   `--add-dir` options. It reapplies the terminal's executor, workspace and
   writable directories on each turn. A compatible orch child can inherit
-  the account selected by its parent. Use `--no-daemon` for the exclusive
+  the account selected by its parent and use `kae run --terminal-local`
+  to require that connection. Use `--no-daemon` for the exclusive
   direct route, including when you need to resume a saved thread. Explicit
   `exec` and other unsupported options also use the exclusive route.
 - `--exec` replaces kae with the shared-config child on macOS and Linux

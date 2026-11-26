@@ -33,13 +33,27 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 		starting.Params.Config.Effort != "high" || !starting.Params.Config.Write.ExcludeTmp {
 		t.Fatalf("incorrect thread options: %s %v", start, err)
 	}
-	if err := p.observe([]byte(`{"id":1,"result":{"thread":{"id":"own-thread"}}}`)); err != nil {
+	if _, err := p.observe([]byte(`{"id":1,"result":{"thread":{"id":"own-thread"}}}`)); err != nil {
 		t.Fatal(err)
+	}
+	for _, vector := range []struct {
+		wire string
+		want bool
+	}{
+		{`{"method":"thread/started","params":{"thread":{"id":"other-thread"}}}`, false},
+		{`{"method":"turn/completed","params":{"threadId":"other-thread"}}`, false},
+		{`{"method":"turn/completed","params":{"threadId":"own-thread"}}`, true},
+	} {
+		if got, err := p.observe([]byte(vector.wire)); err != nil || got != vector.want {
+			t.Errorf("forward %s = %t, %v; want %t", vector.wire, got, err, vector.want)
+		}
 	}
 	for _, vector := range []string{
 		`{"id":2,"method":"turn/start","params":{"threadId":"other-thread"}}`,
 		`{"id":3,"method":"thread/settings/update","params":{"threadId":"own-thread"}}`,
 		`{"id":4,"method":"command/exec","params":{"command":["pwd"]}}`,
+		`{"id":6,"method":"fs/readFile","params":{"path":"/outside/auth.json"}}`,
+		`{"id":7,"method":"thread/list","params":{}}`,
 	} {
 		if forward, denied, err := p.request([]byte(vector)); err != nil || forward != nil || denied == nil {
 			t.Fatalf("outside terminal scope: forward=%s denied=%s err=%v", forward, denied, err)

@@ -63,12 +63,15 @@ func (p *codexTerminalPolicy) request(wire []byte) ([]byte, []byte, error) {
 		}
 		p.applyTurn(message.Params)
 	case "thread/resume", "thread/fork", "thread/shellCommand", "thread/settings/update",
-		"turn/settings/update", "command/exec", "process/spawn", "account/logout",
+		"thread/list", "thread/loaded/list", "thread/search", "thread/archived/list",
+		"turn/settings/update", "account/logout",
 		"config/value/write", "config/batchWrite":
 		return denyCodexTerminal(message.ID)
 	default:
-		if strings.HasPrefix(message.Method, "environment/") || strings.HasPrefix(message.Method, "account/login/") {
-			return denyCodexTerminal(message.ID)
+		for _, prefix := range []string{"fs/", "command/", "process/", "environment/", "account/login/"} {
+			if strings.HasPrefix(message.Method, prefix) {
+				return denyCodexTerminal(message.ID)
+			}
 		}
 		return wire, nil, nil
 	}
@@ -147,17 +150,29 @@ func (p *codexTerminalPolicy) owns(id string) bool {
 	return found
 }
 
-func (p *codexTerminalPolicy) observe(wire []byte) error {
+func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 	var response struct {
 		ID     json.RawMessage `json:"id"`
 		Method string          `json:"method"`
 		Result json.RawMessage `json:"result"`
+		Params struct {
+			ThreadID string `json:"threadId"`
+			Thread   struct {
+				ID string `json:"id"`
+			} `json:"thread"`
+		} `json:"params"`
 	}
 	if err := json.Unmarshal(wire, &response); err != nil {
-		return fs.ErrInvalid
+		return false, fs.ErrInvalid
+	}
+	if response.Params.ThreadID != "" {
+		return p.owns(response.Params.ThreadID), nil
+	}
+	if response.Params.Thread.ID != "" {
+		return p.owns(response.Params.Thread.ID), nil
 	}
 	if response.Method != "" || len(response.ID) == 0 {
-		return nil
+		return true, nil
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -171,12 +186,12 @@ func (p *codexTerminalPolicy) observe(wire []byte) error {
 		}
 		if len(response.Result) != 0 {
 			if err := json.Unmarshal(response.Result, &started); err != nil {
-				return fs.ErrInvalid
+				return false, fs.ErrInvalid
 			}
 			if started.Thread.ID != "" {
 				p.threads[started.Thread.ID] = struct{}{}
 			}
 		}
 	}
-	return nil
+	return true, nil
 }

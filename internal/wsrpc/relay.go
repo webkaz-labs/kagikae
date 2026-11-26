@@ -14,7 +14,7 @@ import (
 
 // Relay serves one local WebSocket connection backed by the named Unix socket.
 // edit returns either an upstream request or a response for the local client.
-func Relay(ctx context.Context, downstream net.Conn, upstreamSocket string, maxMessage int, edit func([]byte) (request, response []byte, err error), observe func([]byte) error) error {
+func Relay(ctx context.Context, downstream net.Conn, upstreamSocket string, maxMessage int, edit func([]byte) (request, response []byte, err error), observe func([]byte) (bool, error)) error {
 	defer downstream.Close()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -45,16 +45,18 @@ func Relay(ctx context.Context, downstream net.Conn, upstreamSocket string, maxM
 	for _, peer := range []*client{local, engine} {
 		peer.lim.n = math.MaxInt64
 		_ = peer.conn.SetDeadline(time.Time{})
+		peer.writeTimeout = 10 * time.Second
 	}
 
 	result := make(chan error, 2)
 	go func() {
 		for {
 			message, err := engine.readMessage(maxMessage)
+			var forward bool
 			if err == nil {
-				err = observe(message)
+				forward, err = observe(message)
 			}
-			if err == nil {
+			if err == nil && forward {
 				err = local.writeFrame(opText, message)
 			}
 			if err != nil {

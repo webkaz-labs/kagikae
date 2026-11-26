@@ -1158,6 +1158,8 @@ app-server, and their tool commands could not write to the fixture path
 outside their worktrees and report directories. After
 `orch session stop` closed one child, `orch session reply --wait`
 completed another turn and returned a report from the remaining child.
+The rerun used the explicit `--terminal-local` handshake and the relay's
+filesystem and thread-list RPC restrictions.
 
 The exclusive route passed a turn in an isolated `hc` terminal. Kae
 added `--no-daemon`, and the tool command received that terminal's

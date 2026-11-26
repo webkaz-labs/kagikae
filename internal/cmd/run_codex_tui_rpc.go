@@ -31,7 +31,6 @@ func parseCodexTUILaunch(child []string, getenv func(string) string) (codexTUILa
 		return codexTUILaunch{}, false
 	}
 	launch := codexTUILaunch{binary: child[0], terminal: getenv("HC_TERMINAL_ID") != ""}
-	orchChild := launch.terminal && getenv("ORCH_PARENT") != "" && getenv("ORCH_CHILD") != ""
 	if !launch.terminal {
 		for _, key := range codexTUIToolEnv {
 			if getenv(key) != "" {
@@ -52,11 +51,6 @@ func parseCodexTUILaunch(child []string, getenv func(string) string) (codexTUILa
 		}
 		opt, value, assigned := strings.Cut(arg, "=")
 		switch opt {
-		case "--no-daemon":
-			if !orchChild || assigned {
-				return codexTUILaunch{}, false
-			}
-			continue
 		case "--approve-for-me":
 			if !launch.terminal || assigned {
 				return codexTUILaunch{}, false

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/BurntSushi/toml"
 	"golang.org/x/term"
@@ -21,6 +22,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 const (
@@ -63,8 +65,20 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 
 	if term.IsTerminal(int(os.Stdin.Fd())) {
 		if launch, ok := parseCodexTUILaunch(child, os.Getenv); ok {
-			return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
+			if launch.terminal {
+				if supportsCodexTerminal(ctx, launch.binary) {
+					return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
+				}
+				if opts.RunTerminalLocal {
+					return finish(opts, errf(constants.ExitUnsupported, "the terminal-local connection requires Codex 0.172.0 or later"))
+				}
+			} else if !opts.RunTerminalLocal {
+				return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
+			}
 		}
+	}
+	if opts.RunTerminalLocal {
+		return finish(opts, errf(constants.ExitUsage, "run --terminal-local requires a supported interactive Codex launch in Herdr.app"))
 	}
 
 	runLock, err := app.acquireNamedLock("codex-shared-run-"+target.Account,
@@ -82,10 +96,20 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 		return finish(opts, err)
 	}
 	env := []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
-	if os.Getenv("HC_TERMINAL_ID") != "" {
-		child = codexChildWithoutDaemon(child)
-	}
+	child = codexChildWithoutDaemon(child)
 	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, runLock), child)
+}
+
+func supportsCodexTerminal(ctx context.Context, binary string) bool {
+	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	out, _, code := runner.Run(probe, binary, "--version")
+	v, ok := strings.CutPrefix(strings.TrimSpace(out), "codex-cli ")
+	if code != 0 || !ok {
+		return false
+	}
+	_, version, ok := parseUpstreamVersion(v)
+	return ok && (version.major > 0 || version.minor >= 172)
 }
 
 func codexChildWithoutDaemon(child []string) []string {

@@ -1556,7 +1556,8 @@ The credential and identity data stay in their existing stores.
 
 ### Codex shared-config launch
 
-`kae run codex <account>` defaults to `--shared-config` and uses a separate, private
+`kae run codex <account>` defaults to `--shared-config` for a captured file
+login and uses a separate, private
 `.shared-run` under the account's global isolated directory. It bootstraps
 `auth.json` from a captured ChatGPT file login and checks that later copies
 still match the account. A refresh written there is retained, and deleting

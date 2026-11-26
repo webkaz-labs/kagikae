@@ -15,9 +15,10 @@ import (
 
 func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 	for _, tc := range []struct {
-		args []string
-		env  []string
-		want bool
+		args          []string
+		env           []string
+		terminalLocal bool
+		want          bool
 	}{
 		{args: []string{"codex"}, want: true},
 		{args: []string{"codex", "--approve-for-me", "--add-dir=/reports/main", "-c", `model_reasoning_effort="high"`, "--", "initial text"}},
@@ -29,6 +30,11 @@ func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 			env:  []string{"HC_TERMINAL_ID", "ORCH_PARENT", "ORCH_CHILD"},
 		},
 		{args: []string{"codex"}, env: []string{"ORCH_CHILD"}},
+		{
+			args: []string{"codex", "--approve-for-me", "--add-dir=/reports/main", "--", "initial text"},
+			env:  []string{"ORCH_CHILD"}, terminalLocal: true, want: true,
+		},
+		{args: []string{"codex", "--no-daemon"}, terminalLocal: true},
 		{args: []string{"codex", "--", "--no-daemon"}, want: true},
 		{args: []string{"codex", "exec", "--", "initial text"}},
 		{args: []string{"codex", "resume", "session-id"}},
@@ -37,7 +43,7 @@ func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 		{args: []string{"codex", "-c", "approval_policy=never"}},
 		{args: []string{"codex", "--model"}},
 	} {
-		_, got := parseCodexTUILaunch(tc.args, func(key string) string {
+		launch, got := parseCodexTUILaunch(tc.args, tc.terminalLocal, func(key string) string {
 			if slices.Contains(tc.env, key) {
 				return "fixture"
 			}
@@ -45,6 +51,9 @@ func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 		})
 		if got != tc.want {
 			t.Errorf("%q should share the server: %t, got %t", tc.args, tc.want, got)
+		}
+		if got && tc.terminalLocal && !launch.terminal {
+			t.Errorf("%q should require a terminal-local executor", tc.args)
 		}
 	}
 }
@@ -61,7 +70,7 @@ func TestCodexTUIAttachChecksWorkingDirectoryBeforeNaming(t *testing.T) {
 			env := map[string]string{"OPENAI_API_KEY": "fictional-secret"}
 			launch, ok := parseCodexTUILaunch([]string{
 				"codex", "--no-alt-screen", "-m", "fixture", "-c", "model_reasoning_effort=high", "--", prompt,
-			},
+			}, false,
 				func(key string) string { return env[key] })
 			if !ok {
 				t.Fatal("interactive launch not selected")

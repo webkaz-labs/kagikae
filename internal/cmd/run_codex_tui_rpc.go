@@ -26,11 +26,11 @@ type codexTUILaunch struct {
 	addDirs    []string
 }
 
-func parseCodexTUILaunch(child []string, getenv func(string) string) (codexTUILaunch, bool) {
+func parseCodexTUILaunch(child []string, terminalLocal bool, getenv func(string) string) (codexTUILaunch, bool) {
 	if len(child) == 0 || filepath.Base(child[0]) != "codex" {
 		return codexTUILaunch{}, false
 	}
-	launch := codexTUILaunch{binary: child[0], terminal: getenv("HC_TERMINAL_ID") != ""}
+	launch := codexTUILaunch{binary: child[0], terminal: terminalLocal || getenv("HC_TERMINAL_ID") != ""}
 	if !launch.terminal {
 		for _, key := range codexTUIToolEnv {
 			if getenv(key) != "" {

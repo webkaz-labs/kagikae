@@ -271,8 +271,10 @@ Codex のファイル認証は既定で `--shared-config` を使い、キーチ�
 別々の端末で `kae run codex side` を実行すると、同じ
 アカウントの対話を並行して進められます。最後の対話を終了すると共有サーバーも終了します。
 最初のプロンプトを渡すときは、`-- codex -- "差分を確認して"` のように指定します。
-Herdr.app でも新規の対話を並行できます。認証は同じサーバーで扱い、コマンドは
-それぞれの端末内で実行します。対応する orch は親が `kae run` で選んだ Codex
+Herdr.app は端末内の接続を自動で選びます。ほかの対話端末では
+`kae run --terminal-local codex side` で同じ接続を指定できます。
+認証は同じサーバーで扱い、コマンドはそれぞれの端末内で実行します。
+対応する orch は親が `kae run` で選んだ Codex
 アカウントを子に引き継ぎます。`resume`、`exec`、`--no-daemon` はアカウントを
 占有して直接起動します。
 `-- codex -c check_for_update_on_startup=false` など、起動時の更新確認や

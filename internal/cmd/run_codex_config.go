@@ -64,7 +64,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	defer releaseLocks(lifecycle)
 
 	if term.IsTerminal(int(os.Stdin.Fd())) {
-		if launch, ok := parseCodexTUILaunch(child, os.Getenv); ok {
+		if launch, ok := parseCodexTUILaunch(child, opts.RunTerminalLocal, os.Getenv); ok {
 			if launch.terminal {
 				if supportsCodexTerminal(ctx, launch.binary) {
 					return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
@@ -72,13 +72,13 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 				if opts.RunTerminalLocal {
 					return finish(opts, errf(constants.ExitUnsupported, "the terminal-local connection requires Codex 0.172.0 or later"))
 				}
-			} else if !opts.RunTerminalLocal {
+			} else {
 				return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
 			}
 		}
 	}
 	if opts.RunTerminalLocal {
-		return finish(opts, errf(constants.ExitUsage, "run --terminal-local requires a supported interactive Codex launch in Herdr.app"))
+		return finish(opts, errf(constants.ExitUsage, "run --terminal-local requires a supported interactive Codex launch"))
 	}
 
 	runLock, err := app.acquireNamedLock("codex-shared-run-"+target.Account,

@@ -1144,8 +1144,20 @@ stock terminal client after `resume` lost the executor and report
 environment. With trusted fixture projects it also restored temporary
 directory access, allowing writes to a sibling's fixture report directory.
 Keeping the preparation connection open did not retain these settings.
-Test the first actual terminal turn and sibling-write refusal before enabling
-the shared route for Herdr.app or explicitly scoped permissions.
+
+The terminal-local relay lets Codex start its own fresh thread and reapplies
+its terminal's executor, working directory and writable roots on each
+`turn/start`. In an isolated real `hc` core, two terminals used one
+app-server with fictional login data. Each command received its own
+`HC_TERMINAL_ID` and `ORCH_CHILD`, wrote its own report fixture, and
+could not write to the other terminal's report directory.
+With the orch account handoff in place, a fixture parent used
+`orch session spawn` to start both Codex children, and
+`orch session wait --all` returned both reports. The children used one
+app-server, and their tool commands could not write to the fixture path
+outside their worktrees and report directories. After
+`orch session stop` closed one child, `orch session reply --wait`
+completed another turn and returned a report from the remaining child.
 
 The exclusive route passed a turn in an isolated `hc` terminal. Kae
 added `--no-daemon`, and the tool command received that terminal's

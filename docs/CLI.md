@@ -637,10 +637,14 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   last terminal exits. Put an initial prompt after Codex's own `--`, for
   example `kae run codex side -- codex -- "Review this change"`.
   The shared route accepts `--model`, `--no-alt-screen`, and the
-  model-effort and display overrides above. Launches that specify approval
-  or writable directories use the exclusive route, as do `resume`, `exec`,
-  `--no-daemon`, Herdr.app, and orch children. Kae supplies `--no-daemon`
-  for Codex in Herdr.app so commands execute in their terminal.
+  model-effort and display overrides above. In Herdr.app, fresh terminals
+  also share the account's server while a separate Codex executor runs
+  commands in each terminal. This route supports `--approve-for-me` and its
+  `--add-dir` options. It reapplies the terminal's executor, workspace and
+  writable directories on each turn. A compatible orch child can inherit
+  the account selected by its parent. Use `--no-daemon` for the exclusive
+  direct route, including when you need to resume a saved thread. Explicit
+  `exec` and other unsupported options also use the exclusive route.
 - `--exec` replaces kae with the shared-config child on macOS and Linux
   hosts that can establish a process-exit watcher. The child keeps the
   original PID and terminal. A detached guard holds the launch locks until

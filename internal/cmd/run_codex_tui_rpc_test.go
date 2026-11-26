@@ -16,13 +16,20 @@ import (
 func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
-		env  string
+		env  []string
 		want bool
 	}{
 		{args: []string{"codex"}, want: true},
 		{args: []string{"codex", "--approve-for-me", "--add-dir=/reports/main", "-c", `model_reasoning_effort="high"`, "--", "initial text"}},
-		{args: []string{"codex"}, env: "HC_TERMINAL_ID"},
-		{args: []string{"codex"}, env: "ORCH_CHILD"},
+		{args: []string{"codex"}, env: []string{"HC_TERMINAL_ID"}, want: true},
+		{args: []string{"codex", "--approve-for-me", "--add-dir=/reports/main", "--", "initial text"}, env: []string{"HC_TERMINAL_ID"}, want: true},
+		{args: []string{"codex", "--no-daemon"}, env: []string{"HC_TERMINAL_ID"}},
+		{
+			args: []string{"codex", "--no-daemon", "--approve-for-me", "--add-dir=/reports/main", "--", "initial text"},
+			env:  []string{"HC_TERMINAL_ID", "ORCH_PARENT", "ORCH_CHILD"},
+			want: true,
+		},
+		{args: []string{"codex"}, env: []string{"ORCH_CHILD"}},
 		{args: []string{"codex", "--", "--no-daemon"}, want: true},
 		{args: []string{"codex", "exec", "--", "initial text"}},
 		{args: []string{"codex", "resume", "session-id"}},
@@ -32,7 +39,7 @@ func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 		{args: []string{"codex", "--model"}},
 	} {
 		_, got := parseCodexTUILaunch(tc.args, func(key string) string {
-			if key == tc.env {
+			if slices.Contains(tc.env, key) {
 				return "fixture"
 			}
 			return ""

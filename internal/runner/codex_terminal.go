@@ -1,0 +1,232 @@
+package runner
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"io/fs"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/wsrpc"
+)
+
+const (
+	codexTerminalArg    = "__codex-terminal"
+	codexTerminalPrefix = "kae-codex-terminal-"
+)
+
+type CodexTerminalConfig struct {
+	Socket        string
+	Directory     string
+	Model         string
+	Effort        string
+	AutoReview    bool
+	WritableRoots []string
+}
+
+// StartCodexTerminal starts a terminal-local executor and app-server relay.
+// The guard stays in the terminal's session and follows the caller across exec.
+func StartCodexTerminal(ctx context.Context, binary string, env []string, config CodexTerminalConfig) (string, func(), error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", nil, err
+	}
+	binary, err = exec.LookPath(binary)
+	if err != nil {
+		return "", nil, err
+	}
+	binary, err = filepath.Abs(binary)
+	if err != nil {
+		return "", nil, err
+	}
+	settings, err := json.Marshal(config)
+	if err != nil {
+		return "", nil, err
+	}
+	guard := exec.Command(self, codexTerminalArg, strconv.Itoa(os.Getpid()), binary)
+	guard.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	guard.Stdin = bytes.NewReader(settings)
+	setExtraEnv(guard, env)
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return "", nil, err
+	}
+	defer reader.Close()
+	defer writer.Close()
+	guard.Stdout = writer
+	if err := guard.Start(); err != nil {
+		return "", nil, err
+	}
+	_ = writer.Close()
+	stop := func() {
+		_ = guard.Process.Signal(syscall.SIGTERM)
+		_ = guard.Wait()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	_ = reader.SetReadDeadline(deadline)
+	interrupt := context.AfterFunc(ctx, func() { _ = reader.Close() })
+	defer interrupt()
+	line, err := bufio.NewReader(io.LimitReader(reader, 128)).ReadString('\n')
+	path := strings.TrimSpace(line)
+	if err != nil || filepath.Dir(filepath.Dir(path)) != "/tmp" ||
+		!strings.HasPrefix(filepath.Base(filepath.Dir(path)), codexTerminalPrefix) ||
+		filepath.Base(path) != "client.sock" {
+		stop()
+		return "", nil, fs.ErrInvalid
+	}
+	return path, stop, nil
+}
+
+func CodexTerminalGuard(args []string) (int, bool) {
+	if len(args) == 0 || args[0] != codexTerminalArg {
+		return 0, false
+	}
+	if len(args) != 3 {
+		return 1, true
+	}
+	pid, err := strconv.Atoi(args[1])
+	if err != nil || pid <= 1 || pid != os.Getppid() {
+		return 1, true
+	}
+	wait, err := watchProcessExit(pid)
+	if err != nil {
+		return 1, true
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	defer stop()
+	go func() {
+		wait()
+		stop()
+	}()
+	var config CodexTerminalConfig
+	if err := json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&config); err != nil {
+		return 1, true
+	}
+	if runCodexTerminalGuard(ctx, args[2], config) != nil && ctx.Err() == nil {
+		return 1, true
+	}
+	return 0, true
+}
+
+func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTerminalConfig) error {
+	token := rand.Text()
+	digest := sha256.Sum256([]byte(token))
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	worker := exec.CommandContext(workerCtx, binary, "exec-server", "--listen", "ws://127.0.0.1:0",
+		"--ws-auth", "capability-token", "--ws-token-sha256", hex.EncodeToString(digest[:]))
+	worker.Dir = config.Directory
+	stdout, err := worker.StdoutPipe()
+	if err != nil {
+		stopWorker()
+		return err
+	}
+	if err := worker.Start(); err != nil {
+		stopWorker()
+		return err
+	}
+	defer func() {
+		stopWorker()
+		_ = worker.Wait()
+	}()
+	boot, cancelBoot := context.WithTimeout(ctx, 10*time.Second)
+	defer cancelBoot()
+	interrupt := context.AfterFunc(boot, func() { _ = stdout.Close() })
+	endpoint, err := codexExecutorEndpoint(stdout)
+	if err != nil {
+		return err
+	}
+	interrupt()
+	go func() { _, _ = io.Copy(io.Discard, stdout) }()
+	id := "terminal-" + strings.ToLower(rand.Text())
+	if err := registerCodexExecutor(boot, config.Socket, id, endpoint, token); err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp("/tmp", codexTerminalPrefix)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(dir)
+	path := filepath.Join(dir, "client.sock")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	cancelAccept := context.AfterFunc(ctx, func() { _ = listener.Close() })
+	defer cancelAccept()
+	if _, err := io.WriteString(os.Stdout, path+"\n"); err != nil {
+		return err
+	}
+	_ = os.Stdout.Close()
+	_ = listener.SetDeadline(time.Now().Add(15 * time.Second))
+	peer, err := listener.AcceptUnix()
+	if err != nil {
+		return err
+	}
+	_ = listener.Close()
+	control := newCodexTerminalPolicy(config, id)
+	return wsrpc.Relay(ctx, peer, config.Socket, 16<<20, control.request, control.observe)
+}
+
+func codexExecutorEndpoint(source io.Reader) (string, error) {
+	line, err := bufio.NewReader(io.LimitReader(source, 256)).ReadString('\n')
+	endpoint, parseErr := url.Parse(strings.TrimSpace(line))
+	if err != nil || parseErr != nil || endpoint.Scheme != "ws" || endpoint.Hostname() != "127.0.0.1" ||
+		endpoint.Path != "" || endpoint.RawQuery != "" || endpoint.User != nil || endpoint.Fragment != "" {
+		return "", fs.ErrInvalid
+	}
+	_, port, err := net.SplitHostPort(endpoint.Host)
+	number, portErr := strconv.Atoi(port)
+	if err != nil || portErr != nil || number <= 0 || number > 65535 {
+		return "", fs.ErrInvalid
+	}
+	return endpoint.String(), nil
+}
+
+func registerCodexExecutor(ctx context.Context, socket, id, endpoint, token string) error {
+	return wsrpc.Sequential(ctx, (&net.Dialer{}).DialContext, socket, 1<<20, 4<<20, func(rpc *wsrpc.Exchange) error {
+		if err := codexTerminalRPC(rpc, 1, "initialize", map[string]any{
+			"clientInfo":   map[string]string{"name": "kagikae-terminal", "version": "1"},
+			"capabilities": map[string]bool{"experimentalApi": true},
+		}); err != nil {
+			return err
+		}
+		return codexTerminalRPC(rpc, 2, "environment/add", map[string]any{
+			"environmentId": id, "execServerUrl": endpoint, "authBearerToken": token, "connectTimeoutMs": 5000,
+		}, []byte(`{"method":"initialized"}`))
+	})
+}
+
+func codexTerminalRPC(rpc *wsrpc.Exchange, id int, method string, params any, preceding ...[]byte) error {
+	request, err := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
+	if err != nil {
+		return err
+	}
+	response, err := rpc.Call(append(preceding, request), id)
+	if err != nil {
+		return err
+	}
+	var envelope struct {
+		Result json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal(response, &envelope); err != nil || len(envelope.Result) == 0 || bytes.Equal(envelope.Result, []byte("null")) {
+		return fs.ErrInvalid
+	}
+	return nil
+}

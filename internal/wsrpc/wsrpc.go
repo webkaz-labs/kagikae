@@ -31,6 +31,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -163,7 +164,10 @@ type client struct {
 	// br is the only reader of conn after the handshake: the 101 response and
 	// the first frames can arrive in one read, and whatever bufio buffered past
 	// the response headers belongs to the frame stream.
-	br *bufio.Reader
+	br         *bufio.Reader
+	serverSide bool
+	mask       [4]byte
+	writeMu    sync.Mutex
 }
 
 // Sequential opens one connection for dependent JSON-RPC calls. maxTotal bounds
@@ -342,25 +346,33 @@ func headerHasToken(h http.Header, name, token string) bool {
 	return false
 }
 
-// writeFrame sends one final, masked frame (RFC 6455 §5.3: every client frame
-// is masked with a fresh random key).
+// writeFrame sends one final frame. Client frames use a fresh random mask.
 func (c *client) writeFrame(op byte, payload []byte) error {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+
 	n := len(payload)
 	hdr := make([]byte, 0, 14)
 	hdr = append(hdr, 0x80|op)
+	var maskBit byte
+	if !c.serverSide {
+		maskBit = 0x80
+	}
 	switch {
 	case n <= 125:
-		hdr = append(hdr, 0x80|byte(n))
+		hdr = append(hdr, maskBit|byte(n))
 	case n <= math.MaxUint16:
-		hdr = append(hdr, 0x80|126)
+		hdr = append(hdr, maskBit|126)
 		hdr = binary.BigEndian.AppendUint16(hdr, uint16(n))
 	default:
-		hdr = append(hdr, 0x80|127)
+		hdr = append(hdr, maskBit|127)
 		hdr = binary.BigEndian.AppendUint64(hdr, uint64(n))
 	}
 	var mask [4]byte
-	_, _ = rand.Read(mask[:])
-	hdr = append(hdr, mask[:]...)
+	if !c.serverSide {
+		_, _ = rand.Read(mask[:])
+		hdr = append(hdr, mask[:]...)
+	}
 
 	buf := make([]byte, len(hdr)+n)
 	copy(buf, hdr)
@@ -440,8 +452,7 @@ func (c *client) readMessage(maxMsg int) ([]byte, error) {
 	}
 }
 
-// readHeader reads a frame header. Server frames must not be masked and must
-// not set reserved bits (no extension was negotiated).
+// readHeader checks masking in both directions and rejects unnegotiated bits.
 func (c *client) readHeader() (fin bool, op byte, n uint64, err error) {
 	var h [2]byte
 	if _, err := io.ReadFull(c.br, h[:]); err != nil {
@@ -452,8 +463,8 @@ func (c *client) readHeader() (fin bool, op byte, n uint64, err error) {
 		return false, 0, 0, fmt.Errorf("%w: reserved bits set", ErrProtocol)
 	}
 	op = h[0] & 0x0F
-	if h[1]&0x80 != 0 {
-		return false, 0, 0, fmt.Errorf("%w: masked server frame", ErrProtocol)
+	if (h[1]&0x80 != 0) != c.serverSide {
+		return false, 0, 0, fmt.Errorf("%w: invalid frame mask", ErrProtocol)
 	}
 	n = uint64(h[1] & 0x7F)
 	switch n {
@@ -473,6 +484,11 @@ func (c *client) readHeader() (fin bool, op byte, n uint64, err error) {
 			return false, 0, 0, fmt.Errorf("%w: frame length has the most significant bit set", ErrProtocol)
 		}
 	}
+	if c.serverSide {
+		if _, err := io.ReadFull(c.br, c.mask[:]); err != nil {
+			return false, 0, 0, readErr(err)
+		}
+	}
 	return fin, op, n, nil
 }
 
@@ -481,6 +497,11 @@ func (c *client) readPayload(n uint64) ([]byte, error) {
 	buf := make([]byte, n)
 	if _, err := io.ReadFull(c.br, buf); err != nil {
 		return nil, readErr(err)
+	}
+	if c.serverSide {
+		for i := range buf {
+			buf[i] ^= c.mask[i%len(c.mask)]
+		}
 	}
 	return buf, nil
 }

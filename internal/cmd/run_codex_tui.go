@@ -33,6 +33,15 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 	}
 	defer client.Release()
 
+	if launch.terminal {
+		argv, stop, err := launch.connectTerminal(ctx, socket, cwd, env)
+		if err != nil {
+			return finish(opts, err)
+		}
+		defer stop()
+		return launchSharedConfigChild(ctx, opts, env, append(lifecycle, client), argv)
+	}
+
 	attachCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	argv, err := launch.attach(attachCtx, socket, cwd)
 	cancel()
@@ -40,6 +49,36 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 		return finish(opts, err)
 	}
 	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, client), argv)
+}
+
+func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd string, env []string) ([]string, func(), error) {
+	cwd, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return nil, nil, err
+	}
+	roots := make([]string, 0, len(launch.addDirs))
+	for _, dir := range launch.addDirs {
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(cwd, dir)
+		}
+		resolved, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return nil, nil, errf(constants.ExitUsage, "could not resolve a Codex additional writable directory")
+		}
+		if !slices.Contains(roots, resolved) {
+			roots = append(roots, resolved)
+		}
+	}
+	config := runner.CodexTerminalConfig{
+		Socket: socket, Directory: cwd, Model: launch.model, Effort: launch.effort,
+		AutoReview: launch.autoReview, WritableRoots: roots,
+	}
+	local, stop, err := runner.StartCodexTerminal(ctx, launch.binary, env, config)
+	if err != nil {
+		return nil, nil, errf(constants.ExitUnsupported, "could not start the terminal-local Codex connection")
+	}
+	argv := append([]string{launch.binary, "--remote", "unix://" + local}, launch.clientOpts...)
+	return append(argv, launch.prompt...), stop, nil
 }
 
 func (app *App) connectCodexTUI(ctx context.Context, target runTarget, binary string) (string, []string, *lock.Lock, error) {

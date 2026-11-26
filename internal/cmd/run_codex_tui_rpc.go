@@ -21,18 +21,24 @@ type codexTUILaunch struct {
 	effort     string
 	clientOpts []string
 	prompt     []string
+	terminal   bool
+	autoReview bool
+	addDirs    []string
 }
 
 func parseCodexTUILaunch(child []string, getenv func(string) string) (codexTUILaunch, bool) {
-	if len(child) == 0 || filepath.Base(child[0]) != "codex" || getenv("HC_TERMINAL_ID") != "" {
+	if len(child) == 0 || filepath.Base(child[0]) != "codex" {
 		return codexTUILaunch{}, false
 	}
-	for _, key := range codexTUIToolEnv {
-		if getenv(key) != "" {
-			return codexTUILaunch{}, false
+	launch := codexTUILaunch{binary: child[0], terminal: getenv("HC_TERMINAL_ID") != ""}
+	orchChild := launch.terminal && getenv("ORCH_PARENT") != "" && getenv("ORCH_CHILD") != ""
+	if !launch.terminal {
+		for _, key := range codexTUIToolEnv {
+			if getenv(key) != "" {
+				return codexTUILaunch{}, false
+			}
 		}
 	}
-	launch := codexTUILaunch{binary: child[0]}
 	args := child[1:]
 	for len(args) > 0 {
 		arg := args[0]
@@ -46,13 +52,24 @@ func parseCodexTUILaunch(child []string, getenv func(string) string) (codexTUILa
 		}
 		opt, value, assigned := strings.Cut(arg, "=")
 		switch opt {
+		case "--no-daemon":
+			if !orchChild || assigned {
+				return codexTUILaunch{}, false
+			}
+			continue
+		case "--approve-for-me":
+			if !launch.terminal || assigned {
+				return codexTUILaunch{}, false
+			}
+			launch.autoReview = true
+			continue
 		case "--no-alt-screen":
 			if assigned {
 				return codexTUILaunch{}, false
 			}
 			launch.clientOpts = append(launch.clientOpts, arg)
 			continue
-		case "--model", "-m", "-c", "--config":
+		case "--model", "-m", "-c", "--config", "--add-dir":
 			if !assigned {
 				if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 					return codexTUILaunch{}, false
@@ -66,6 +83,11 @@ func parseCodexTUILaunch(child []string, getenv func(string) string) (codexTUILa
 			return codexTUILaunch{}, false
 		}
 		switch opt {
+		case "--add-dir":
+			if !launch.terminal {
+				return codexTUILaunch{}, false
+			}
+			launch.addDirs = append(launch.addDirs, value)
 		case "--model", "-m":
 			if launch.model != "" {
 				return codexTUILaunch{}, false
@@ -91,6 +113,9 @@ func parseCodexTUILaunch(child []string, getenv func(string) string) (codexTUILa
 				return codexTUILaunch{}, false
 			}
 		}
+	}
+	if len(launch.addDirs) > 0 && !launch.autoReview {
+		return codexTUILaunch{}, false
 	}
 	return launch, true
 }

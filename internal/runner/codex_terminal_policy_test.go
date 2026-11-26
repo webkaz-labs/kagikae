@@ -61,16 +61,23 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 			t.Fatalf("outside terminal scope: forward=%s denied=%s err=%v", forward, denied, err)
 		}
 	}
-	turn, denied, err := p.request([]byte(`{"id":5,"method":"turn/start","params":{"threadId":"12345678-1234-1234-1234-123456789abc","cwd":"/elsewhere","permissions":"unrestricted","environments":[]}}`))
+	turn, denied, err := p.request([]byte(`{"id":5,"method":"turn/start","params":{"threadId":"12345678-1234-1234-1234-123456789abc","cwd":"/elsewhere","permissions":"unrestricted","environments":[],"collaborationMode":{"mode":"plan","settings":{"model":"previous","reasoning_effort":"low"}}}}`))
 	if err != nil || denied != nil {
 		t.Fatalf("owned turn rejected: %s %v", denied, err)
 	}
 	var running struct {
 		Params struct {
-			Cwd          string `json:"cwd"`
-			Model        string `json:"model"`
-			Effort       string `json:"effort"`
-			Permissions  string `json:"permissions"`
+			Cwd               string `json:"cwd"`
+			Model             string `json:"model"`
+			Effort            string `json:"effort"`
+			Permissions       string `json:"permissions"`
+			CollaborationMode struct {
+				Mode     string `json:"mode"`
+				Settings struct {
+					Model  string `json:"model"`
+					Effort string `json:"reasoning_effort"`
+				} `json:"settings"`
+			} `json:"collaborationMode"`
 			Environments []struct {
 				ID string `json:"environmentId"`
 			} `json:"environments"`
@@ -82,6 +89,9 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 	}
 	if err := json.Unmarshal(turn, &running); err != nil || running.Params.Cwd != config.Directory ||
 		running.Params.Model != config.Model || running.Params.Effort != config.Effort ||
+		running.Params.CollaborationMode.Mode != "plan" ||
+		running.Params.CollaborationMode.Settings.Model != config.Model ||
+		running.Params.CollaborationMode.Settings.Effort != config.Effort ||
 		running.Params.Permissions != "" || len(running.Params.Environments) != 1 ||
 		running.Params.Environments[0].ID != "terminal-main" || !running.Params.Sandbox.ExcludeTmp ||
 		!slices.Equal(running.Params.Sandbox.WritableRoots, config.WritableRoots) {
@@ -95,6 +105,7 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 	const turn = `{"id":2,"method":"turn/start","params":{"threadId":"` + id + `"}}`
 	const globalWrite = `{"id":3,"method":"skills/config/write","params":{"path":"/work/SKILL.md","enabled":false}}`
 	const interrupt = `{"id":4,"method":"turn/interrupt","params":{"threadId":"` + id + `","turnId":"previous-turn"}}`
+	const untargetedInterrupt = `{"id":5,"method":"turn/interrupt","params":{"threadId":"` + id + `","turnId":""}}`
 	config := CodexTerminalConfig{LockDir: t.TempDir(), ResumeID: id, Directory: "/work", AutoReview: true}
 
 	open := func(p *codexTerminalPolicy, status string) map[string]any {
@@ -151,8 +162,17 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 	if forward, denied, err := reopened.request([]byte(interrupt)); err != nil || forward == nil || denied != nil {
 		t.Fatalf("reopened terminal cannot interrupt previous turn: %s %s %v", forward, denied, err)
 	}
-	if visible, err := reopened.observe([]byte(`{"method":"thread/status/changed","params":{"threadId":"` + id + `","status":{"type":"idle"}}}`)); err != nil || !visible {
-		t.Fatalf("reopened terminal did not see idle status: %t %v", visible, err)
+	if forward, denied, err := reopened.request([]byte(untargetedInterrupt)); err != nil || forward != nil || denied == nil {
+		t.Fatalf("reopened terminal could interrupt an unspecified turn: %s %s %v", forward, denied, err)
+	}
+	if _, err := reopened.observe([]byte(`{"method":"thread/status/changed","params":{"threadId":"` + id + `","status":{"type":"systemError"}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if forward, denied, err := reopened.request([]byte(turn)); err != nil || forward != nil || denied == nil {
+		t.Fatalf("reopened terminal accepted a turn before the old one ended: %s %s %v", forward, denied, err)
+	}
+	if visible, err := reopened.observe([]byte(`{"method":"turn/completed","params":{"threadId":"` + id + `","turn":{"id":"previous-turn","status":"failed"}}}`)); err != nil || !visible {
+		t.Fatalf("reopened terminal did not see the previous turn end: %t %v", visible, err)
 	}
 	wire, denied, err := reopened.request([]byte(turn))
 	if err != nil || denied != nil {

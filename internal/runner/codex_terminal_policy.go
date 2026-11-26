@@ -87,7 +87,8 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 	if tid != "" && !owns && message.Method != "thread/resume" && !setupRead {
 		return denyCodexTerminal(message.ID)
 	}
-	recovering := message.Method == "turn/interrupt" && tid == p.config.ResumeID && p.waitingForTurn(tid)
+	turnID, _ := message.Params["turnId"].(string)
+	recovering := message.Method == "turn/interrupt" && turnID != "" && tid == p.config.ResumeID && p.waitingForTurn(tid)
 	if p.readOnly() && !recovering && !codexTerminalReadOnly(message.Method) {
 		if p.waitingForTurn(p.config.ResumeID) {
 			return rejectCodexTerminal(message.ID, "The previous terminal's turn is still active. Wait for it to finish or interrupt it before sending input.")
@@ -185,11 +186,19 @@ func (p *codexTerminalPolicy) applyTurn(params map[string]any) {
 	delete(params, "runtimeWorkspaceRoots")
 	params["cwd"] = p.config.Directory
 	params["environments"] = p.environment
+	mode, _ := params["collaborationMode"].(map[string]any)
+	settings, _ := mode["settings"].(map[string]any)
 	if p.config.Model != "" {
 		params["model"] = p.config.Model
+		if settings != nil {
+			settings["model"] = p.config.Model
+		}
 	}
 	if p.config.Effort != "" {
 		params["effort"] = p.config.Effort
+		if settings != nil {
+			settings["reasoning_effort"] = p.config.Effort
+		}
 	}
 	if p.config.AutoReview {
 		params["approvalPolicy"] = "on-request"
@@ -313,7 +322,10 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 		return false, nil
 	}
 	if response.Params.ThreadID != "" {
-		if response.Method == "thread/status/changed" {
+		switch response.Method {
+		case "turn/completed":
+			p.markIdle(response.Params.ThreadID)
+		case "thread/status/changed":
 			var status struct {
 				Type string `json:"type"`
 			}

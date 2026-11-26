@@ -243,7 +243,7 @@ func codexTUIEnvKey(socket, binary string, terminal bool) string {
 	h := sha256.New()
 	_, _ = h.Write([]byte(socket + "\x00" + binary + "\x00"))
 	if terminal {
-		_, _ = h.Write([]byte(codexExecutorURLEnv + "=none\x00"))
+		_, _ = h.Write([]byte("terminal-local\x00"))
 	}
 	for _, entry := range entries {
 		key, _, _ := strings.Cut(entry, "=")

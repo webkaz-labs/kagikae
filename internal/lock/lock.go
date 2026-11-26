@@ -26,6 +26,18 @@ type Lock struct {
 // descriptor. The caller must keep the Lock until it replaces its process.
 func (l *Lock) GuardFile() *os.File { return l.file }
 
+// Downgrade changes an exclusive lock to a shared lock. If a competing
+// writer takes the lock during conversion, the caller must abort its work.
+func (l *Lock) Downgrade() error {
+	if err := syscall.Flock(int(l.file.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return ErrBusy
+		}
+		return l10n.Errorf("flock: %w", err)
+	}
+	return nil
+}
+
 // Acquire takes the lock named name under dir, creating dir if needed.
 // It returns ErrBusy without blocking when the lock is already held.
 func Acquire(dir, name string) (*Lock, error) {

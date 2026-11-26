@@ -50,7 +50,7 @@ func TestClaudeRunInheritanceKeepsPrivateOverridesAndRetractsRevokedValues(t *te
 }
 `
 	writeFile(t, source, sharedConfig)
-	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, target)
@@ -93,7 +93,7 @@ func TestClaudeRunInheritanceKeepsPrivateOverridesAndRetractsRevokedValues(t *te
 
 	writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+mustClaudeRunJSON(t, cwd)+
 		`:{"disabledMcpServers":["user~server"]}},"mcpServers":{"user~server":{"command":"fixture"}}}`)
-	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
 		t.Fatal(err)
 	}
 	assertClaudeRunFields(t, readFile(t, target), map[string]string{
@@ -120,7 +120,7 @@ func TestClaudeRunInheritanceRecognizesOnlyAffirmativeWorkspaceRecords(t *testin
 			source := filepath.Join(app.Env.Home, ".claude.json")
 			writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+
 				mustClaudeRunJSON(t, workspace)+`:{"hasTrustDialogAccepted":`+tc.value+`}}}`)
-			if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+			if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
 				t.Fatal(err)
 			}
 			if err := verifyClaudeRunTrust(ctx, home); err == nil {
@@ -130,6 +130,47 @@ func TestClaudeRunInheritanceRecognizesOnlyAffirmativeWorkspaceRecords(t *testin
 	}
 }
 
+func TestClaudeRunKeepsPreviouslyInheritedWorkspaceTrust(t *testing.T) {
+	ctx := t.Context()
+	app := testApp(t, nil)
+	first := chdirTo(t, t.TempDir())
+	second := chdirTo(t, t.TempDir())
+	first, err := filepath.EvalSymlinks(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err = filepath.EvalSymlinks(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	source := filepath.Join(app.Env.Home, ".claude.json")
+	accepted := func(dir string) string {
+		return mustClaudeRunJSON(t, dir) + `:{"hasTrustDialogAccepted":true}`
+	}
+	writeFile(t, source, `{"projects":{`+accepted(first)+","+accepted(second)+`}}`)
+	for _, dir := range []string{first, second} {
+		chdirTo(t, dir)
+		if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chdirTo(t, first)
+	if err := app.inheritClaudeRunSettings(ctx, home, false); err != nil {
+		t.Fatalf("both previously prepared workspaces should be reusable: %v", err)
+	}
+	writeFile(t, source, `{"projects":{`+accepted(first)+`}}`)
+	if err := app.inheritClaudeRunSettings(ctx, home, false); exitOf(err) != constants.ExitLockBusy {
+		t.Fatalf("revoked trust should require exclusive preparation, got %v", err)
+	}
+	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+		t.Fatal(err)
+	}
+	assertClaudeRunFields(t, readFile(t, filepath.Join(home, ".claude.json")), map[string]string{
+		claudeRunTrustPointer(first): "true", claudeRunTrustPointer(second): "",
+	})
+}
+
 func TestClaudeRunInheritanceRefusesLinksAndRedactsMalformedSource(t *testing.T) {
 	ctx := context.Background()
 	app := testApp(t, nil)
@@ -137,7 +178,7 @@ func TestClaudeRunInheritanceRefusesLinksAndRedactsMalformedSource(t *testing.T)
 	home := t.TempDir()
 	target := filepath.Join(home, ".claude.json")
 	writeFile(t, source, `{"mcpServers": SENSITIVE}`)
-	if err := app.inheritClaudeRunSettings(ctx, home); err == nil || strings.Contains(err.Error(), "SENSITIVE") {
+	if err := app.inheritClaudeRunSettings(ctx, home, true); err == nil || strings.Contains(err.Error(), "SENSITIVE") {
 		t.Fatalf("malformed source error: %v", err)
 	}
 	if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
@@ -148,7 +189,7 @@ func TestClaudeRunInheritanceRefusesLinksAndRedactsMalformedSource(t *testing.T)
 	if err := os.Symlink(source, target); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.inheritClaudeRunSettings(ctx, home); err == nil {
+	if err := app.inheritClaudeRunSettings(ctx, home, true); err == nil {
 		t.Fatal("accepted symlink destination")
 	}
 	if got := readFile(t, source); got != valid {
@@ -186,7 +227,7 @@ func TestClaudeRunWorkspacesIncludesVerifiedPrimaryCheckout(t *testing.T) {
 	home := t.TempDir()
 	writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+
 		mustClaudeRunJSON(t, root)+`:{"hasTrustDialogAccepted":true}}}`)
-	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
 		t.Fatal(err)
 	}
 	assertClaudeRunFields(t, readFile(t, filepath.Join(home, ".claude.json")), map[string]string{
@@ -205,7 +246,7 @@ func TestClaudeRunInheritanceRetriesInterruptedUpdates(t *testing.T) {
 	home := t.TempDir()
 	target := filepath.Join(home, ".claude.json")
 	writeFile(t, source, `{"theme":"light"}`)
-	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -226,13 +267,13 @@ func TestClaudeRunInheritanceRetriesInterruptedUpdates(t *testing.T) {
 			}
 			return originalSync(f)
 		}
-		err := app.inheritClaudeRunSettings(ctx, home)
+		err := app.inheritClaudeRunSettings(ctx, home, true)
 		patch.SyncFile = originalSync
 		if err == nil || !strings.Contains(err.Error(), "simulated interruption") {
 			t.Fatalf("staging retry fixture: %v", err)
 		}
 		assertClaudeRunFields(t, readFile(t, target), map[string]string{"/theme": mustClaudeRunJSON(t, tc.before)})
-		if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+		if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
 			t.Fatal(err)
 		}
 		assertClaudeRunFields(t, readFile(t, target), map[string]string{"/theme": mustClaudeRunJSON(t, tc.theme)})
@@ -253,7 +294,7 @@ func TestClaudeRunWorkspaceDoesNotUseTrustAboveNestedGitMarker(t *testing.T) {
 	source := filepath.Join(app.Env.Home, ".claude.json")
 	writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+
 		mustClaudeRunJSON(t, outer)+`:{"hasTrustDialogAccepted":true}}}`)
-	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := verifyClaudeRunTrust(ctx, home); err == nil {

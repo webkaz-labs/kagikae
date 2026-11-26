@@ -1524,8 +1524,15 @@ takes precedence. If Claude replaces a file link with a local file, subsequent
 runs keep that override. Kae prepares `projects/` when it is absent so
 new saved sessions use the shared directory. The launcher is for subscription
 login and checks the environment and local settings for known authentication
-overrides. Managed settings still follow Claude Code's own precedence. Concurrent
-shared-config runs use different accounts, with one launch at a time per account.
+overrides. Managed settings still follow Claude Code's own precedence.
+An exclusive account lock protects link and credential preparation. The
+launcher then holds the shared side while Claude runs, so more launches of the
+same account can verify and reuse the prepared stores without rewriting them.
+Claude coordinates refreshes in the account's single credential directory.
+Relink requires all shared-config runs for that account to finish.
+The explicit macOS file driver holds the account lock exclusively for the
+whole run because parallel refresh with split directories failed in the
+confined plaintext-fallback trial.
 An ordinary launch reports overrides for items with a shared source.
 `kae run --relink-shared-config claude <account>` backs them up to a private
 `.shared-run-backup-*` sibling directory before restoring the links.
@@ -1535,8 +1542,10 @@ as described in [CLI.md](CLI.md) § Claude statusline input.
 Claude's shared global configuration can supply completed onboarding, theme,
 accepted trust for the current workspace, and user-scope MCP definitions.
 Kae copies those fields into the private configuration while preserving local
-values. Per-workspace disabled MCP servers are omitted. When a shared value is
-withdrawn, kae retracts its unchanged inherited copy on the next launch.
+values. Previously inherited workspace trust is kept while the shared source
+still confirms it. Per-workspace disabled MCP servers are omitted. If a shared
+value is withdrawn while an account is active, a new launch returns
+`lock_busy` until it can apply the change exclusively.
 The credential and identity data stay in their existing stores.
 
 ### Codex shared-config launch

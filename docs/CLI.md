@@ -593,8 +593,13 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   It runs Claude with
   the selected account's credential store and links existing settings and
   saved projects from the normal Claude home. The shared login stays in place.
-  Different accounts can run concurrently. A second shared-config run of the
-  same account can be retried after the first exits.
+  Runs can overlap for the same account. Kae waits briefly for initial
+  preparation. While other runs are active, a new run checks the prepared
+  settings and login without rewriting them. A workspace that still needs
+  trust inheritance or another settings update returns `lock_busy` until
+  the account's other shared-config runs exit. On macOS, the explicit
+  file driver still allows one run per account. Use the default Keychain
+  driver for concurrent launches.
   See [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch for the linked
   items and local overrides.
 - Add `--no-prompt` to a Claude shared-config launch for automation.

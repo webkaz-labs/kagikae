@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,9 +18,11 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
 func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, target runTarget, child []string, relink bool) int {
@@ -48,8 +52,10 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		return finish(opts, err)
 	}
 	defer releaseLocks(lifecycle)
-	runLock, err := app.acquireNamedLock("claude-shared-run-"+target.Account,
-		"another Claude shared-config run is using %s; retry after it exits", target.Account)
+	// Claude 2.1.329 failed the paired refresh trial when using macOS's
+	// plaintext fallback with separate config and credential directories.
+	parallel := app.Env.GOOS != "darwin" || app.Env.Getenv(constants.EnvKaeClaudeDriver) != constants.DriverValueFile
+	runLock, prepare, err := app.acquireClaudeSharedRun(ctx, target.Account, relink || !parallel)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -59,7 +65,26 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		return app.runClaudeRelink(opts, target.Account, home)
 	}
 	entry := app.isolationEntryFor(target, home)
-	result, err := app.prepareClaudeSharedSettings(home, entry.CredDir, prepareClaudeLinks)
+	be, err := app.secretBackend()
+	if err != nil {
+		return finish(opts, err)
+	}
+	if prepare {
+		if err := app.prepareClaudeSharedRun(ctx, be, entry, opts.RunNoPrompt); err != nil {
+			return finish(opts, err)
+		}
+	}
+	if prepare && parallel {
+		if err := runLock.Downgrade(); err != nil {
+			if errors.Is(err, lock.ErrBusy) {
+				return finish(opts, errf(constants.ExitLockBusy, claudePreparationBusy, target.Account))
+			}
+			return finish(opts, err)
+		}
+	}
+	// Conversion can momentarily release the flock. Validate under the shared
+	// lock we will keep, including if another writer finished during conversion.
+	result, err := app.prepareClaudeSharedSettings(home, entry.CredDir, checkClaudeLinks)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -70,20 +95,10 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	if err := validateClaudeSharedSettings(ctx, home, app.Env.Home); err != nil {
 		return finish(opts, err)
 	}
-	be, err := app.secretBackend()
-	if err != nil {
+	if err := app.checkClaudeRunLogin(ctx, be, entry, opts.RunNoPrompt, true); err != nil {
 		return finish(opts, err)
 	}
-	if err := app.materializeDirCredential(ctx, be, constants.ToolClaude, target.Account, home, false, true); err != nil {
-		if exitOf(err) == constants.ExitAuthMissing {
-			return finish(opts, claudeRunLoginError(constants.RunAuthMissing))
-		}
-		return finish(opts, err)
-	}
-	if err := app.checkClaudeRunLogin(ctx, home, entry.CredDir, opts.RunNoPrompt); err != nil {
-		return finish(opts, err)
-	}
-	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home, false); err != nil {
 		return finish(opts, err)
 	}
 	if opts.RunNoPrompt {
@@ -95,8 +110,63 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, runLock), child)
 }
 
-func (app *App) checkClaudeRunLogin(ctx context.Context, home, credentialDir string, strict bool) error {
-	specs, err := app.dirSpecs(ctx, constants.ToolClaude, bindDirs{Config: home, Cred: credentialDir})
+func (app *App) prepareClaudeSharedRun(ctx context.Context, be secret.Backend, entry isolationEntry, strict bool) error {
+	if _, err := app.prepareClaudeSharedSettings(entry.Dir, entry.CredDir, prepareClaudeLinks); err != nil {
+		return err
+	}
+	if err := validateClaudeSharedSettings(ctx, entry.Dir, app.Env.Home); err != nil {
+		return err
+	}
+	if err := app.materializeDirCredential(ctx, be, constants.ToolClaude, entry.Account, entry.Dir, false, true); err != nil {
+		if exitOf(err) == constants.ExitAuthMissing {
+			return claudeRunLoginError(constants.RunAuthMissing)
+		}
+		return err
+	}
+	if err := app.checkClaudeRunLogin(ctx, be, entry, strict, false); err != nil {
+		return err
+	}
+	return app.inheritClaudeRunSettings(ctx, entry.Dir, true)
+}
+
+const (
+	claudePreparationBusy = "Claude shared-config preparation is busy for %s; retry shortly"
+	claudeSettingsBusy    = "Claude shared settings need an update; retry after the other runs exit"
+)
+
+// A writer prepares the home only while there are no active readers. Once
+// prepared, the first run downgrades so later launches can reuse both stores.
+func (app *App) acquireClaudeSharedRun(ctx context.Context, account string, exclusive bool) (*lock.Lock, bool, error) {
+	const relinkBusy = "another Claude shared-config run is using %s; retry after it exits"
+	name := "claude-shared-run-" + account
+	if exclusive {
+		held, err := app.acquireNamedLock(name, relinkBusy, account)
+		return held, err == nil, err
+	}
+	wait, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		held, err := lock.Acquire(app.Paths.LocksDir(), name)
+		if !errors.Is(err, lock.ErrBusy) {
+			return held, err == nil, err
+		}
+		held, err = lock.AcquireShared(app.Paths.LocksDir(), name)
+		if !errors.Is(err, lock.ErrBusy) {
+			return held, false, err
+		}
+		if wait.Err() != nil {
+			return nil, false, errf(constants.ExitLockBusy, claudePreparationBusy, account)
+		}
+		app.sleep(wait, 25*time.Millisecond)
+	}
+}
+
+func (app *App) checkClaudeRunLogin(ctx context.Context, be secret.Backend, entry isolationEntry, strict, verifyOwner bool) error {
+	dirs := bindDirs{Config: entry.Dir, Cred: entry.CredDir}
+	specs, err := app.dirSpecs(ctx, constants.ToolClaude, dirs)
 	if err != nil {
 		return err
 	}
@@ -110,6 +180,11 @@ func (app *App) checkClaudeRunLogin(ctx context.Context, home, credentialDir str
 	}
 	if !value.Present {
 		return claudeRunLoginError(constants.RunAuthMissing)
+	}
+	if verifyOwner {
+		if err := app.verifyRunningClaudeLogin(ctx, be, entry.Account, dirs, specs, spec, value.Data); err != nil {
+			return err
+		}
 	}
 	info := (claudeadapter.Claude{}).Freshness(value.Data)
 	now := app.Now()
@@ -133,6 +208,28 @@ func (app *App) checkClaudeRunLogin(ctx context.Context, home, credentialDir str
 	return nil
 }
 
+func (app *App) verifyRunningClaudeLogin(ctx context.Context, be secret.Backend, name string, dirs bindDirs, specs []artifact.Spec, spec artifact.Spec, live []byte) error {
+	const tool = constants.ToolClaude
+	if err := app.checkAttributedDirLayout(spec, tool, name, dirs); err != nil {
+		return err
+	}
+	acc, captured, kind, err := app.snapshotCredential(ctx, be, tool, name, spec.Name)
+	if err != nil {
+		if exitOf(err) == constants.ExitAuthMissing {
+			return claudeRunLoginError(constants.RunAuthMissing)
+		}
+		return err
+	}
+	if err := checkPayloadShape(tool, name, spec.Name, kind, spec.Kind); err != nil {
+		return err
+	}
+	if dirIdentityConfirms(ctx, be, specs, acc, dirs.Config).Conflicting ||
+		(!bytes.Equal(live, captured) && !app.sharedStoreAttribution(ctx, be, tool, dirs.Cred, acc, attributionSource{Dir: dirs.Config}).Why.Empty()) {
+		return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, name)
+	}
+	return nil
+}
+
 func claudeRunLoginError(reason string) *cmdError {
 	var err *cmdError
 	switch reason {
@@ -151,6 +248,7 @@ type claudeLinkAction uint8
 
 const (
 	prepareClaudeLinks claudeLinkAction = iota
+	checkClaudeLinks
 	previewClaudeRelink
 	applyClaudeRelink
 )
@@ -341,6 +439,9 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 			}
 			resolved, err = filepath.EvalSymlinks(source)
 		}
+		if os.IsNotExist(err) && name == "projects" && action == checkClaudeLinks {
+			return result, errf(constants.ExitLockBusy, claudeSettingsBusy)
+		}
 		if os.IsNotExist(err) {
 			continue
 		}
@@ -351,11 +452,14 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 			continue
 		}
 		destination := filepath.Join(home, name)
-		exists, override, err := claudeSharedEntry(source, destination, action != prepareClaudeLinks)
+		exists, override, staleLink, err := claudeSharedEntry(source, destination)
 		if err != nil {
 			return result, err
 		}
-		if override || (!exists && action != prepareClaudeLinks) {
+		if action == checkClaudeLinks && (!exists || staleLink) {
+			return result, errf(constants.ExitLockBusy, claudeSettingsBusy)
+		}
+		if override || (action != prepareClaudeLinks && (!exists || staleLink)) {
 			result.Items = append(result.Items, name)
 			if action == applyClaudeRelink {
 				if !exists {
@@ -381,32 +485,35 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 		}
 		intended[name] = true
 	}
-	if action != prepareClaudeLinks {
+	if action == previewClaudeRelink || action == applyClaudeRelink {
 		return result, nil
 	}
 	stale, err := unintendedLinks(home, intended)
 	if err != nil {
 		return result, err
 	}
+	if action == checkClaudeLinks {
+		if len(stale) != 0 {
+			return result, errf(constants.ExitLockBusy, claudeSettingsBusy)
+		}
+		return result, nil
+	}
 	return result, retractLinks(home, stale)
 }
 
-func claudeSharedEntry(source, destination string, includeAlternateLinks bool) (exists, override bool, err error) {
+func claudeSharedEntry(source, destination string) (exists, override, staleLink bool, err error) {
 	info, err := os.Lstat(destination)
 	if os.IsNotExist(err) {
-		return false, false, nil
+		return false, false, false, nil
 	}
 	if err != nil {
-		return false, false, l10n.Errorf("stat link item %s: %w", destination, err)
+		return false, false, false, l10n.Errorf("stat link item %s: %w", destination, err)
 	}
 	if info.Mode()&os.ModeSymlink == 0 {
-		return true, true, nil
-	}
-	if !includeAlternateLinks {
-		return true, false, nil
+		return true, true, false, nil
 	}
 	target, err := os.Readlink(destination)
-	return true, target != source, err
+	return true, false, target != source, err
 }
 
 func backupAndRelinkClaudeSetting(source, destination, backup string) error {

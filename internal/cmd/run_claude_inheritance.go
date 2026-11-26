@@ -29,7 +29,7 @@ const (
 	claudeRunInheritanceName = ".kae-inherited-settings.json"
 )
 
-func (app *App) inheritClaudeRunSettings(ctx context.Context, home string) error {
+func (app *App) inheritClaudeRunSettings(ctx context.Context, home string, write bool) error {
 	specs, err := (claudeadapter.Claude{}).Artifacts(ctx, app.realHomeEnv())
 	if err != nil {
 		return err
@@ -52,10 +52,16 @@ func (app *App) inheritClaudeRunSettings(ctx context.Context, home string) error
 	if err != nil {
 		return errf(constants.ExitUnsafeRefused, "cannot read Claude shared-settings inheritance records")
 	}
-	desired := claudeRunSettings(source, claudeRunWorkspaces(ctx))
+	desired := claudeRunSettings(source, claudeRunWorkspaces(ctx), journal)
 	updated, pending, final, err := mergeClaudeRunSettings(local, desired, journal)
 	if err != nil {
 		return errf(constants.ExitUnsafeRefused, "cannot inherit settings into the private Claude configuration")
+	}
+	if !write {
+		if !bytes.Equal(updated, local) {
+			return errf(constants.ExitLockBusy, claudeSettingsBusy)
+		}
+		return nil
 	}
 	if !bytes.Equal(updated, local) {
 		if err := writeClaudeRunInheritance(journalPath, journal, pending); err != nil {
@@ -148,7 +154,7 @@ func claudeRunTrustPointer(workspace string) string {
 	return "/projects/" + claudeRunPointerEscape.Replace(workspace) + "/hasTrustDialogAccepted"
 }
 
-func claudeRunSettings(source []byte, workspaces []string) map[string]json.RawMessage {
+func claudeRunSettings(source []byte, workspaces []string, inherited claudeRunInheritance) map[string]json.RawMessage {
 	settings := make(map[string]json.RawMessage)
 	var fields map[string]json.RawMessage
 	_ = json.Unmarshal(source, &fields)
@@ -169,13 +175,21 @@ func claudeRunSettings(source []byte, workspaces []string) map[string]json.RawMe
 	var projects map[string]json.RawMessage
 	_ = json.Unmarshal(fields["projects"], &projects)
 	disabledServers := make(map[string]bool)
-	for _, workspace := range workspaces {
+	for workspace, raw := range projects {
+		pointer := claudeRunTrustPointer(workspace)
+		current := slices.Contains(workspaces, workspace)
+		if !current && inherited[pointer] == nil {
+			continue
+		}
 		var project map[string]json.RawMessage
-		if json.Unmarshal(projects[workspace], &project) != nil {
+		if json.Unmarshal(raw, &project) != nil {
 			continue
 		}
 		if string(project["hasTrustDialogAccepted"]) == "true" {
-			settings[claudeRunTrustPointer(workspace)] = project["hasTrustDialogAccepted"]
+			settings[pointer] = project["hasTrustDialogAccepted"]
+		}
+		if !current {
+			continue
 		}
 		var disabled []string
 		_ = json.Unmarshal(project["disabledMcpServers"], &disabled)

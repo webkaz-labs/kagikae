@@ -1047,6 +1047,38 @@ resident was upgraded to this revision with a CLI built from the same
 commit. It stayed inactive with the panel closed and one owned local-only
 watch.
 
+### Concurrent Claude shared-config launch
+
+On macOS with Claude Code 2.1.329, two stock Claude processes used the same
+isolated file credential store and a confined loopback OAuth fixture with
+an expired fictional access token. The first refresh stayed in flight until
+both processes were active. The fixture received one refresh grant and both
+usage requests carried the replacement token. Both commands exited 0, the
+replacement token pair persisted, and the refresh locks were removed.
+The isolation controls allowed the fixture and blocked another local port
+and a file outside the sandbox. This trial used no real credentials and
+does not establish login renewal against the live provider or OS Keychain.
+
+A separate subprocess check ran the same kagikae account in both normal and
+`--exec` mode. Both children saw the same credential generation after a
+simulated refresh. A subsequent run reused that generation without rewriting
+the live files. Relink and account rename remained blocked until the last
+child exited.
+
+In the same confinement, two stock Claude processes launched by
+`kae run --exec` used one emulated macOS Keychain item and split directories
+for configuration and credentials. The fixture accepted one refresh grant.
+Both processes obtained usage data using the replacement token, and the
+original mock login stayed byte-identical without a plaintext fallback file.
+The OS Keychain itself was inaccessible to the trial.
+
+With the macOS plaintext fallback and split directories, one Claude process
+persisted the replacement credentials. Two processes attempted three refresh
+requests, the fixture accepted one, and neither process used the replacement
+token for its usage request. Both exited 0 without quota data. The outcome
+also reproduced with direct Claude launches, so the explicit macOS file
+driver retains exclusive launches. Linux was outside this trial.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

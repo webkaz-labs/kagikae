@@ -140,13 +140,9 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 		return l10n.Errorf("%w: kae cannot give this directory its own %s credential store (%s)",
 			errGlobalCredentialStore, tool, isolationEnvVar(tool))
 	}
-	if requireAttributed && sp.Kind == constants.KindKeychain {
-		for _, dir := range []string{dirs.credDirOrConfig(), configDir} {
-			for _, name := range app.pinCredItems(tool) {
-				if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
-					return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
-				}
-			}
+	if requireAttributed {
+		if err := app.checkAttributedDirLayout(sp, tool, accountName, dirs); err != nil {
+			return err
 		}
 	}
 	acc, data, storedKind, err := app.snapshotCredential(ctx, be, tool, accountName, artName)
@@ -397,6 +393,20 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 		warnf("could not apply %s's identity cache for account %s in this directory (%v); "+
 			"%s may display another account until you log in inside it",
 			tool, accountName, err, tool)
+	}
+	return nil
+}
+
+func (app *App) checkAttributedDirLayout(spec artifact.Spec, tool, accountName string, dirs bindDirs) error {
+	if spec.Kind != constants.KindKeychain {
+		return nil
+	}
+	for _, dir := range []string{dirs.credDirOrConfig(), dirs.Config} {
+		for _, name := range app.pinCredItems(tool) {
+			if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+				return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+			}
+		}
 	}
 	return nil
 }

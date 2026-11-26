@@ -311,8 +311,8 @@ func (app *App) acquireNamedLock(name, busyFormat string, args ...any) (*lock.Lo
 }
 
 // acquireNamedSharedLock is the shared-holder counterpart to acquireNamedLock.
-// It is used only for isolation lifecycle readers: several isolated children may
-// use their account-keyed homes at once, while a rename takes the exclusive side.
+// Several isolated children can share a prepared store, while setup or rename
+// takes the exclusive side.
 func (app *App) acquireNamedSharedLock(name, busyFormat string, args ...any) (*lock.Lock, error) {
 	return app.acquireNamed(lock.AcquireShared, name, busyFormat, args...)
 }

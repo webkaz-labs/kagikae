@@ -4,9 +4,11 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
-	"Claude settings overrides are unsupported with --shared-config":                                    "--shared-config では Claude の設定を上書きする起動オプションを使えません",
-	"could not establish the run lock guard":                                                            "起動ロックを維持する処理を開始できませんでした",
-	"shared configuration resolves to private storage":                                                  "共有元の設定がアカウント専用の保存先を指しています",
+	"Claude shared-config preparation is busy for %s; retry shortly":         "Claude アカウント %s の共有設定を準備中です。少し待ってから再試行してください",
+	"Claude shared settings need an update; retry after the other runs exit": "Claude の共有設定に更新が必要です。ほかの起動が終了してから再試行してください",
+	"Claude settings overrides are unsupported with --shared-config":         "--shared-config では Claude の設定を上書きする起動オプションを使えません",
+	"could not establish the run lock guard":                                 "起動ロックを維持する処理を開始できませんでした",
+	"shared configuration resolves to private storage":                       "共有元の設定がアカウント専用の保存先を指しています",
 	"invalid config file":                                                                               "設定ファイルを読み取れません",
 	"invalid config object":                                                                             "設定ファイルが JSON オブジェクトではありません",
 	"invalid inheritance record":                                                                        "共有設定の引き継ぎ記録が不正です",

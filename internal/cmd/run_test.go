@@ -191,6 +191,83 @@ func TestRunClaudeSavedLoginPreflight(t *testing.T) {
 	}
 }
 
+func TestRunClaudeSharesPreparedLoginWithoutOverwritingRefresh(t *testing.T) {
+	app := testApp(t, nil)
+	ctx := t.Context()
+	opts := commonOpts{Format: formatJSON}
+	seedClaude(t, app, mainToken, "main")
+	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
+	mustExit(t, constants.ExitOK, code, out)
+
+	starts := 0
+	credentialFile := filepath.Join(app.Paths.CredStoreDir("claude", "main"), ".credentials.json")
+	run := func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "main", nil) }
+	withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
+		starts++
+		switch starts {
+		case 1:
+			fresh := strings.Replace(readFile(t, credentialFile), mainToken, refreshedToken, 1)
+			writeFile(t, credentialFile, fresh)
+			mustExit(t, constants.ExitOK, run(), "")
+			if got := readFile(t, credentialFile); got != fresh {
+				t.Fatal("overlapping launch overwrote the rotated credential")
+			}
+			private := filepath.Join(app.Paths.ClaudeSharedRunDir("main"), ".claude.json")
+			identity := readFile(t, private)
+			writeFile(t, private, strings.Replace(identity, `"main"`, `"side"`, 1))
+			code, report := captureStdout(t, run)
+			mustExit(t, constants.ExitUnsafeRefused, code, report)
+			writeFile(t, private, identity)
+			writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"theme":"dark"}`)
+			code, report = captureStdout(t, run)
+			mustExit(t, constants.ExitLockBusy, code, report)
+			if !strings.Contains(report, "shared settings need an update") {
+				t.Fatalf("expected read-only settings refusal, got %s", report)
+			}
+			code, report = captureStdout(t, func() int {
+				return runRun(ctx, app, opts, runModeRelink, "claude", "main", nil)
+			})
+			mustExit(t, constants.ExitLockBusy, code, report)
+		case 2:
+			if !strings.Contains(readFile(t, credentialFile), refreshedToken) {
+				t.Fatal("second launch did not see the running account's rotated credential")
+			}
+		default:
+			t.Fatal("a launch requiring preparation unexpectedly started")
+		}
+		return constants.ExitOK, nil
+	})
+	mustExit(t, constants.ExitOK, run(), "")
+	if starts != 2 {
+		t.Fatalf("started %d children, want 2", starts)
+	}
+}
+
+func TestRunClaudeKeepsMacOSFileDriverExclusive(t *testing.T) {
+	app := testApp(t, map[string]string{constants.EnvKaeClaudeDriver: constants.DriverValueFile})
+	app.Env.GOOS = "darwin"
+	ctx := t.Context()
+	opts := commonOpts{Format: formatJSON}
+	seedClaude(t, app, mainToken, "main")
+	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
+	mustExit(t, constants.ExitOK, code, out)
+	run := func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "main", nil) }
+	starts := 0
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		starts++
+		if starts > 1 {
+			t.Fatal("macOS file-backed parallel launch unexpectedly started")
+		}
+		code, report := captureStdout(t, run)
+		mustExit(t, constants.ExitLockBusy, code, report)
+		return constants.ExitOK, nil
+	})
+	mustExit(t, constants.ExitOK, run(), "")
+	if starts != 1 {
+		t.Fatalf("started %d children, want 1", starts)
+	}
+}
+
 func TestRelinkClaudeSharedConfigKeepsLocalEdits(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := t.Context()

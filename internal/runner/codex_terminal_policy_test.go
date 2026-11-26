@@ -8,7 +8,7 @@ import (
 
 func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T) {
 	config := CodexTerminalConfig{
-		LockDir: t.TempDir(), Directory: "/work", AutoReview: true, WritableRoots: []string{"/reports/main"}, Effort: "high",
+		LockDir: t.TempDir(), Directory: "/work", AutoReview: true, WritableRoots: []string{"/reports/main"}, Model: "fixture", Effort: "high",
 	}
 	p := newCodexTerminalPolicy(config, "terminal-main")
 	t.Cleanup(p.release)
@@ -41,6 +41,7 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 		wire string
 		want bool
 	}{
+		{`{"method":"remoteControl/status/changed","params":{"status":"disabled"}}`, true},
 		{`{"method":"thread/started","params":{"thread":{"id":"other-thread"}}}`, false},
 		{`{"method":"turn/completed","params":{"threadId":"other-thread"}}`, false},
 		{`{"method":"turn/completed","params":{"threadId":"12345678-1234-1234-1234-123456789abc"}}`, true},
@@ -67,6 +68,8 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 	var running struct {
 		Params struct {
 			Cwd          string `json:"cwd"`
+			Model        string `json:"model"`
+			Effort       string `json:"effort"`
 			Permissions  string `json:"permissions"`
 			Environments []struct {
 				ID string `json:"environmentId"`
@@ -78,6 +81,7 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 		} `json:"params"`
 	}
 	if err := json.Unmarshal(turn, &running); err != nil || running.Params.Cwd != config.Directory ||
+		running.Params.Model != config.Model || running.Params.Effort != config.Effort ||
 		running.Params.Permissions != "" || len(running.Params.Environments) != 1 ||
 		running.Params.Environments[0].ID != "terminal-main" || !running.Params.Sandbox.ExcludeTmp ||
 		!slices.Equal(running.Params.Sandbox.WritableRoots, config.WritableRoots) {
@@ -88,11 +92,12 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testing.T) {
 	const id = "12345678-1234-1234-1234-123456789abc"
 	const resume = `{"id":1,"method":"thread/resume","params":{"threadId":"` + id + `","path":"/unexpected","history":[]}}`
-	const result = `{"id":1,"result":{"thread":{"id":"` + id + `","status":{"type":"idle"}}}}`
 	const turn = `{"id":2,"method":"turn/start","params":{"threadId":"` + id + `"}}`
+	const globalWrite = `{"id":3,"method":"skills/config/write","params":{"path":"/work/SKILL.md","enabled":false}}`
+	const interrupt = `{"id":4,"method":"turn/interrupt","params":{"threadId":"` + id + `","turnId":"previous-turn"}}`
 	config := CodexTerminalConfig{LockDir: t.TempDir(), ResumeID: id, Directory: "/work", AutoReview: true}
 
-	open := func(p *codexTerminalPolicy) map[string]any {
+	open := func(p *codexTerminalPolicy, status string) map[string]any {
 		t.Helper()
 		wire, denied, err := p.request([]byte(resume))
 		if err != nil || denied != nil {
@@ -105,6 +110,7 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 		if msg.Params["path"] != nil || msg.Params["history"] != nil {
 			t.Fatalf("unexpected resume input: %s", wire)
 		}
+		result := `{"id":1,"result":{"thread":{"id":"` + id + `","status":{"type":"` + status + `"}}}}`
 		if forwarded, err := p.observe([]byte(result)); err != nil || !forwarded {
 			t.Fatalf("could not receive thread: %t %v", forwarded, err)
 		}
@@ -113,17 +119,24 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 
 	controller := newCodexTerminalPolicy(config, "terminal-main")
 	t.Cleanup(controller.release)
-	if params := open(controller); params["cwd"] != config.Directory || params["environments"] != nil {
+	if params := open(controller, "idle"); params["cwd"] != config.Directory || params["environments"] != nil {
 		t.Fatalf("incorrect controlling resume parameters: %v", params)
 	}
 	viewer := newCodexTerminalPolicy(config, "terminal-side")
 	t.Cleanup(viewer.release)
-	if params := open(viewer); len(params) != 1 {
+	requireDenied := func(message string) {
+		t.Helper()
+		if forward, denied, err := viewer.request([]byte(message)); err != nil || forward != nil || denied == nil {
+			t.Fatalf("viewer could mutate state: %s %s %v", forward, denied, err)
+		}
+	}
+	requireDenied(globalWrite)
+	if params := open(viewer, "active"); len(params) != 1 {
 		t.Fatalf("viewer changed running thread settings: %v", params)
 	}
-	if forward, denied, err := viewer.request([]byte(turn)); err != nil || forward != nil || denied == nil {
-		t.Fatalf("viewer could submit input: %s %s %v", forward, denied, err)
-	}
+	requireDenied(turn)
+	requireDenied(globalWrite)
+	requireDenied(interrupt)
 	if visible, err := viewer.observe([]byte(`{"method":"turn/completed","params":{"threadId":"` + id + `"}}`)); err != nil || !visible {
 		t.Fatalf("viewer missed the controlling terminal's turn: %t %v", visible, err)
 	}
@@ -131,7 +144,16 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 
 	reopened := newCodexTerminalPolicy(config, "terminal-alt")
 	t.Cleanup(reopened.release)
-	open(reopened)
+	open(reopened, "active")
+	if forward, denied, err := reopened.request([]byte(turn)); err != nil || forward != nil || denied == nil {
+		t.Fatalf("reopened terminal could steer previous turn: %s %s %v", forward, denied, err)
+	}
+	if forward, denied, err := reopened.request([]byte(interrupt)); err != nil || forward == nil || denied != nil {
+		t.Fatalf("reopened terminal cannot interrupt previous turn: %s %s %v", forward, denied, err)
+	}
+	if visible, err := reopened.observe([]byte(`{"method":"thread/status/changed","params":{"threadId":"` + id + `","status":{"type":"idle"}}}`)); err != nil || !visible {
+		t.Fatalf("reopened terminal did not see idle status: %t %v", visible, err)
+	}
 	wire, denied, err := reopened.request([]byte(turn))
 	if err != nil || denied != nil {
 		t.Fatalf("reopened terminal cannot send input: %s %v", denied, err)

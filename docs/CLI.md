@@ -649,8 +649,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   same flag. Use `-- codex resume <thread-uuid>` to open a saved thread
   through this connection. While the controlling terminal is open, another
   terminal can view the thread. Reopen the thread after the controlling
-  terminal closes to send input. All terminals sharing this account server
-  must use the same connection mode.
+  terminal closes to send input. A turn still active after reopening can
+  finish or be interrupted before the reopened terminal starts another one.
+  All terminals sharing this account server must use the same connection mode.
   Unsupported launches fail when `--terminal-local` is explicit. Without
   that flag, `--no-daemon`, `exec` and resume forms outside the supported
   terminal-local route use the exclusive direct connection.

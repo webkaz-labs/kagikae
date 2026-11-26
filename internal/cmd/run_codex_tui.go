@@ -207,7 +207,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setu
 	}
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if codexTerminalEnv(key) {
+		if codexTerminalEnv(key, terminal) && key != codexExecutorURLEnv {
 			serverEnv = append(serverEnv, key)
 		}
 	}
@@ -252,19 +252,19 @@ func codexTUIEnvKey(socket, binary string, terminal bool) string {
 			"CODEX_HOME", "CODEX_THREAD_ID", constants.EnvKaeAccount:
 			continue
 		}
-		if !slices.Contains(codexTUIToolEnv, key) && !codexTerminalEnv(key) {
+		if !slices.Contains(codexTUIToolEnv, key) && !codexTerminalEnv(key, terminal) {
 			_, _ = h.Write([]byte(entry + "\x00"))
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-func codexTerminalEnv(key string) bool {
+func codexTerminalEnv(key string, terminal bool) bool {
 	switch key {
 	case "HERDR_BIN_PATH", "HERDR_ENV", "HERDR_PANE_ID", "HERDR_SOCKET_PATH",
 		"HERDR_TAB_ID", "HERDR_WORKSPACE_ID", "HERDR_SESSION",
-		"ORCA_ENVIRONMENT", "ORCA_TERMINAL_HANDLE":
-		return true
+		"ORCA_ENVIRONMENT", "ORCA_TERMINAL_HANDLE", codexExecutorURLEnv:
+		return terminal
 	default:
 		return strings.HasPrefix(key, "HC_") || strings.HasPrefix(key, "_HC_")
 	}

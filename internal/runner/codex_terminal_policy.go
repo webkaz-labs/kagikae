@@ -17,12 +17,17 @@ type codexTerminalPolicy struct {
 	mu            sync.Mutex
 	requests      map[string]struct{}
 	pendingStarts map[string]codexTerminalStart
-	threads       map[string]*lock.Lock
+	threads       map[string]codexTerminalThread
 }
 
 type codexTerminalStart struct {
 	thread string
 	lease  *lock.Lock
+}
+
+type codexTerminalThread struct {
+	lease   *lock.Lock
+	waiting bool
 }
 
 func newCodexTerminalPolicy(config CodexTerminalConfig, id string) *codexTerminalPolicy {
@@ -31,7 +36,7 @@ func newCodexTerminalPolicy(config CodexTerminalConfig, id string) *codexTermina
 		environment:   []map[string]string{{"environmentId": id, "cwd": config.Directory}},
 		requests:      make(map[string]struct{}),
 		pendingStarts: make(map[string]codexTerminalStart),
-		threads:       make(map[string]*lock.Lock),
+		threads:       make(map[string]codexTerminalThread),
 	}
 }
 
@@ -72,22 +77,21 @@ func (p *codexTerminalPolicy) request(wire []byte) ([]byte, []byte, error) {
 }
 
 func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) ([]byte, []byte, error) {
-	if message.Method == "" {
-		if view, _ := p.threadAccess(p.config.ResumeID); view {
-			return nil, nil, nil
-		}
-	}
 	if message.Params == nil {
 		message.Params = make(map[string]any)
 	}
 	tid, _ := message.Params["threadId"].(string)
-	view, owns := p.threadAccess(tid)
+	_, owns := p.threadAccess(tid)
 	setupRead := message.Method == "thread/read" && tid == p.config.ResumeID &&
 		(message.Params["includeTurns"] == nil || message.Params["includeTurns"] == false)
 	if tid != "" && !owns && message.Method != "thread/resume" && !setupRead {
 		return denyCodexTerminal(message.ID)
 	}
-	if view && !codexTerminalReadOnly(message.Method) {
+	recovering := message.Method == "turn/interrupt" && tid == p.config.ResumeID && p.waitingForTurn(tid)
+	if p.readOnly() && !recovering && !codexTerminalReadOnly(message.Method) {
+		if p.waitingForTurn(p.config.ResumeID) {
+			return rejectCodexTerminal(message.ID, "The previous terminal's turn is still active. Wait for it to finish or interrupt it before sending input.")
+		}
 		return rejectCodexTerminal(message.ID, "This thread is open for viewing. Reopen it after the controlling terminal closes to send input.")
 	}
 	switch message.Method {
@@ -181,6 +185,12 @@ func (p *codexTerminalPolicy) applyTurn(params map[string]any) {
 	delete(params, "runtimeWorkspaceRoots")
 	params["cwd"] = p.config.Directory
 	params["environments"] = p.environment
+	if p.config.Model != "" {
+		params["model"] = p.config.Model
+	}
+	if p.config.Effort != "" {
+		params["effort"] = p.config.Effort
+	}
 	if p.config.AutoReview {
 		params["approvalPolicy"] = "on-request"
 		params["approvalsReviewer"] = "auto_review"
@@ -236,13 +246,36 @@ func (p *codexTerminalPolicy) acquireThread(id string) (*lock.Lock, error) {
 func (p *codexTerminalPolicy) threadAccess(id string) (view, owns bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	lease, found := p.threads[id]
-	return found && lease == nil, found
+	thread, found := p.threads[id]
+	return found && (thread.lease == nil || thread.waiting), found
+}
+
+func (p *codexTerminalPolicy) waitingForTurn(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.threads[id].waiting
+}
+
+func (p *codexTerminalPolicy) markIdle(id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if thread, ok := p.threads[id]; ok && thread.waiting {
+		thread.waiting = false
+		p.threads[id] = thread
+	}
+}
+
+func (p *codexTerminalPolicy) readOnly() bool {
+	if p.config.ResumeID == "" {
+		return false
+	}
+	view, owns := p.threadAccess(p.config.ResumeID)
+	return !owns || view
 }
 
 func (p *codexTerminalPolicy) release() {
-	for _, lease := range p.threads {
-		lease.Release()
+	for _, thread := range p.threads {
+		thread.lease.Release()
 	}
 	for _, pending := range p.pendingStarts {
 		pending.lease.Release()
@@ -251,7 +284,9 @@ func (p *codexTerminalPolicy) release() {
 
 func codexTerminalReadOnly(method string) bool {
 	switch method {
-	case "thread/read", "thread/turns/list", "thread/items/list", "thread/items/read", "thread/unsubscribe":
+	case "initialize", "initialized", "account/read", "account/rateLimits/read", "account/bedrock/checkGovCloudRequirements",
+		"collaborationMode/list", "config/read", "configRequirements/read", "hooks/list", "model/list", "plugin/installed",
+		"skills/list", "thread/resume", "thread/read", "thread/turns/list", "thread/items/list", "thread/items/read", "thread/unsubscribe":
 		return true
 	default:
 		return false
@@ -264,7 +299,8 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 		Method string          `json:"method"`
 		Result json.RawMessage `json:"result"`
 		Params struct {
-			ThreadID string `json:"threadId"`
+			ThreadID string          `json:"threadId"`
+			Status   json.RawMessage `json:"status"`
 			Thread   struct {
 				ID string `json:"id"`
 			} `json:"thread"`
@@ -273,7 +309,18 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 	if err := json.Unmarshal(wire, &response); err != nil {
 		return false, fs.ErrInvalid
 	}
+	if response.Method != "" && len(response.ID) != 0 && p.readOnly() {
+		return false, nil
+	}
 	if response.Params.ThreadID != "" {
+		if response.Method == "thread/status/changed" {
+			var status struct {
+				Type string `json:"type"`
+			}
+			if json.Unmarshal(response.Params.Status, &status) == nil && status.Type == "idle" {
+				p.markIdle(response.Params.ThreadID)
+			}
+		}
 		view, owns := p.threadAccess(response.Params.ThreadID)
 		return owns && (!view || len(response.ID) == 0), nil
 	}
@@ -315,11 +362,9 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 					return false, err
 				}
 			}
-			if started.Thread.Status.Type == "active" {
-				start.lease.Release()
-				start.lease = nil
+			p.threads[id] = codexTerminalThread{
+				lease: start.lease, waiting: start.lease != nil && started.Thread.Status.Type == "active",
 			}
-			p.threads[id] = start.lease
 		} else {
 			start.lease.Release()
 		}

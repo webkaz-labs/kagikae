@@ -60,6 +60,29 @@ func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 	}
 }
 
+func TestCodexTUIOnlyTerminalLocalModeIgnoresSeparateExecutorEnvironment(t *testing.T) {
+	const socket = "/tmp/fixture/app.sock"
+	const binary = "codex"
+	keys := []string{"HERDR_PANE_ID", "ORCA_TERMINAL_HANDLE", codexExecutorURLEnv}
+	for _, key := range keys {
+		t.Setenv(key, "first")
+	}
+	ordinary := codexTUIEnvKey(socket, binary, false)
+	terminal := codexTUIEnvKey(socket, binary, true)
+	if ordinary == terminal {
+		t.Fatal("different launch modes reused the same account server key")
+	}
+	for _, key := range keys {
+		t.Setenv(key, "other")
+	}
+	if codexTUIEnvKey(socket, binary, false) == ordinary {
+		t.Fatal("ordinary mode ignored a changed app-server environment")
+	}
+	if codexTUIEnvKey(socket, binary, true) != terminal {
+		t.Fatal("terminal-local mode included the separate executor environment")
+	}
+}
+
 func TestCodexTUIAttachChecksWorkingDirectoryBeforeNaming(t *testing.T) {
 	const thread = "12345678-1234-1234-1234-123456789abc"
 	const prompt = "explicit initial prompt"

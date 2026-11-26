@@ -50,7 +50,8 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if !config.ValidFileName(target.Account) {
 		return finish(opts, errf(constants.ExitUsage, "invalid account name"))
 	}
-	if err := app.checkCodexSharedLaunch(child); err != nil {
+	child, err := app.checkCodexSharedLaunch(child)
+	if err != nil {
 		return finish(opts, err)
 	}
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
@@ -74,9 +75,9 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, runLock), child)
 }
 
-func (app *App) checkCodexSharedLaunch(child []string) error {
+func (app *App) checkCodexSharedLaunch(child []string) ([]string, error) {
 	if len(child) == 0 {
-		return errf(constants.ExitUsage, "missing child command")
+		return nil, errf(constants.ExitUsage, "missing child command")
 	}
 	env := app.Env
 	if app.shellEnv != nil {
@@ -84,23 +85,66 @@ func (app *App) checkCodexSharedLaunch(child []string) error {
 	}
 	for _, name := range []string{"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL"} {
 		if env.IsSet(name) {
-			return errf(constants.ExitUnsafeRefused, "remove the Codex authentication override in %s before using --shared-config", name)
+			return nil, errf(constants.ExitUnsafeRefused, "remove the Codex authentication override in %s before using --shared-config", name)
 		}
 	}
 	if filepath.Base(child[0]) != "codex" {
-		return nil
+		return child, nil
 	}
-	for _, arg := range child[1:] {
+	var copied bool
+	for i := 1; i < len(child); i++ {
+		arg := child[i]
 		if arg == "--" {
 			break
 		}
-		name, _, _ := strings.Cut(arg, "=")
-		if slices.Contains([]string{"--config", "--enable", "--disable", "--profile", "--cd", "--remote", "--remote-auth-token-env"}, name) ||
+		name, value, inline := strings.Cut(arg, "=")
+		prefix := name + "="
+		if strings.HasPrefix(arg, "-c") && arg != "-c" && name != "-c" {
+			name, prefix, value, inline = "-c", "-c", arg[2:], true
+		}
+		if name == "-c" || name == "--config" {
+			if !inline {
+				i++
+				if i == len(child) || strings.HasPrefix(child[i], "-") {
+					return nil, errf(constants.ExitUsage, "Codex --config requires a key=value override")
+				}
+				value, prefix = child[i], ""
+			}
+			replacement, err := codexSharedConfigOverride(value)
+			if err != nil {
+				return nil, err
+			}
+			if replacement != value {
+				if !copied {
+					child = slices.Clone(child)
+					copied = true
+				}
+				child[i] = prefix + replacement
+			}
+			continue
+		}
+		if slices.Contains([]string{"--enable", "--disable", "--profile", "--cd", "--remote", "--remote-auth-token-env", "--oss", "--local-provider"}, name) ||
 			(strings.HasPrefix(name, "-") && !strings.HasPrefix(name, "--") && strings.ContainsAny(name, "cpC")) {
-			return errf(constants.ExitUnsupported, "Codex configuration overrides are unsupported with --shared-config")
+			return nil, errf(constants.ExitUnsupported, "Codex configuration overrides are unsupported with --shared-config")
 		}
 	}
-	return nil
+	return child, nil
+}
+
+func codexSharedConfigOverride(override string) (string, error) {
+	key, value, found := strings.Cut(override, "=")
+	if !found || strings.TrimSpace(key) == "" || strings.TrimSpace(value) == "" {
+		return "", errf(constants.ExitUsage, "Codex --config requires a key=value override")
+	}
+	switch strings.TrimSpace(key) {
+	case "check_for_update_on_startup", "notice.hide_rate_limit_model_nudge", "model_reasoning_effort",
+		"approval_policy", "approvals_reviewer", "sandbox_mode", "sandbox_workspace_write.writable_roots":
+		return override, nil
+	case "hide_rate_limit_model_nudge":
+		return "notice.hide_rate_limit_model_nudge=" + value, nil
+	default:
+		return "", errf(constants.ExitUnsupported, "Codex configuration overrides are unsupported with --shared-config")
+	}
 }
 
 func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string) (string, error) {

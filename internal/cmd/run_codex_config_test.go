@@ -42,10 +42,16 @@ func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {
 	auth := filepath.Join(home, "auth.json")
 	want := captured
 	runs := 0
-	child := []string{"codex", "resume", "example"}
+	child := []string{
+		"codex", "-c", "check_for_update_on_startup=false", "exec", "resume", "example",
+		"--config=hide_rate_limit_model_nudge=true", `-capproval_policy="on-request"`,
+		"-c", `sandbox_workspace_write.writable_roots=["/tmp/report"]`, "--", "-c cli_auth_credentials_store=keyring",
+	}
+	wantArgs := slices.Clone(child[1:])
+	wantArgs[5] = "--config=notice.hide_rate_limit_model_nudge=true"
 	withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
 		runs++
-		if name != child[0] || !slices.Equal(args, child[1:]) || !slices.Equal(env, []string{"CODEX_HOME=" + canonicalHome, "KAE_ACCOUNT=codex/side"}) {
+		if name != child[0] || !slices.Equal(args, wantArgs) || !slices.Equal(env, []string{"CODEX_HOME=" + canonicalHome, "KAE_ACCOUNT=codex/side"}) {
 			t.Fatalf("child = %q %v env %v", name, args, env)
 		}
 		if got := readFile(t, auth); got != want {
@@ -115,6 +121,11 @@ func TestRunCodexSharedConfigRefusals(t *testing.T) {
 		{name: "profile auth override", config: "[profiles.example]\ncli_auth_credentials_store = \"keyring\"\n", exit: constants.ExitUnsupported},
 		{name: "alternate provider", config: "chatgpt_base_url = \"" + confidential + "\"\n", exit: constants.ExitUnsupported},
 		{name: "runtime auth override", child: []string{"codex", "-ccli_auth_credentials_store='keyring'"}, exit: constants.ExitUnsupported},
+		{name: "runtime dotted auth override", child: []string{"codex", "exec", "--config", "features.secret_auth_storage=true"}, exit: constants.ExitUnsupported},
+		{name: "unknown runtime key", child: []string{"codex", "--config=auth_fixture=" + confidential}, exit: constants.ExitUnsupported},
+		{name: "runtime option with no value", child: []string{"codex", "-c", "--"}, exit: constants.ExitUsage},
+		{name: "runtime override with no value", child: []string{"codex", "-c", "check_for_update_on_startup="}, exit: constants.ExitUsage},
+		{name: "alternate runtime provider", child: []string{"codex", "--oss"}, exit: constants.ExitUnsupported},
 		{name: "project auth override", mutate: func(t *testing.T, _ *App, _ string) {
 			writeFile(t, filepath.Join(".codex", "config.toml"), "cli_auth_credentials_store = \"keyring\"\n")
 		}, exit: constants.ExitUnsupported},

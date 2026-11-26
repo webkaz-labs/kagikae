@@ -222,6 +222,7 @@ var jaErrors = map[string]string{
 	"missing child command": "実行する子プロセスのコマンドが指定されていません",
 	"remove the Codex authentication override in %s before using --shared-config":              "--shared-config を使う前に %s にある Codex 認証を上書きする設定を解除してください",
 	"Codex configuration overrides are unsupported with --shared-config":                       "--shared-config では Codex の設定を上書きする起動オプションを使えません",
+	"Codex --config requires a key=value override":                                             "Codex の --config には key=value 形式の設定が必要です",
 	"resolve the shared Codex home: %w":                                                        "共有する codex ホームを特定できません: %w",
 	"Codex's shared-config store overlaps the shared home or uses redirected paths":            "Codex の共有設定用ストアが共有元と重なっているか、別の場所にリンクされています",
 	"unsafe Codex shared-config path: %s":                                                      "Codex の共有設定に安全に使えないパスです: %s",

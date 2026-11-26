@@ -1565,6 +1565,9 @@ links `config.toml`, `AGENTS.md`, `AGENTS.override.md`, `sessions`,
 `archived_sessions`, `skills`, `rules`, and `prompts` when supported by the
 effective configuration and the shared denylist. The local Codex home and
 the private home each maintain their own session indexes.
+The launcher passes the session options listed in [CLI.md](CLI.md)
+§ kae run Semantics. Other runtime configuration overrides are refused at
+this entry point to preserve the selected account and file credential store.
 
 ## Login Commands
 

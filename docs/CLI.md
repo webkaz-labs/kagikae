@@ -624,6 +624,11 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   It keeps a private `auth.json` per account and shares saved sessions and
   supported settings with the normal Codex home. It retains refreshes in
   the private home and refuses incompatible authentication overrides.
+  Pass Codex `-c` or `--config` after `-- codex` for
+  `check_for_update_on_startup`, `notice.hide_rate_limit_model_nudge`,
+  `model_reasoning_effort`, `approval_policy`, `approvals_reviewer`,
+  `sandbox_mode`, or `sandbox_workspace_write.writable_roots`.
+  Kae maps `hide_rate_limit_model_nudge` to the key under `notice`.
 - `--exec` replaces kae with the shared-config child on macOS and Linux
   hosts that can establish a process-exit watcher. The child keeps the
   original PID and terminal. A detached guard holds the launch locks until

@@ -1072,12 +1072,15 @@ Both processes obtained usage data using the replacement token, and the
 original mock login stayed byte-identical without a plaintext fallback file.
 The OS Keychain itself was inaccessible to the trial.
 
-With the macOS plaintext fallback and split directories, one Claude process
-persisted the replacement credentials. Two processes attempted three refresh
-requests, the fixture accepted one, and neither process used the replacement
-token for its usage request. Both exited 0 without quota data. The outcome
-also reproduced with direct Claude launches, so the explicit macOS file
-driver retains exclusive launches. Linux was outside this trial.
+A trial build enabled parallel file-driver launches through `kae run --exec`
+with separate configuration and credential directories. With an immediate
+Keychain write rejection, one refresh supplied a replacement token to both
+processes and the shared credential path held the replacement pair. Even with
+a reader holding the original file open, Claude replaced the file at that path.
+With a Keychain write timeout, the fixture accepted one refresh, the file kept
+the original pair, and both processes exited successfully without quota data.
+The explicit macOS file driver therefore retains exclusive launches.
+Linux was outside this trial.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)
 

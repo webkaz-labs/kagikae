@@ -1034,7 +1034,7 @@ in [RELEASE.md](RELEASE.md).
 
 | Idea | Scenario and potential benefit to investigate |
 |---|---|
-| Account-aware Herdr launch | Use `run --exec` to replace the foreground process. Confirm that a signed-in Claude launched in a Herdr pane appears as an agent across startup, idle, and working states. |
+| Account-aware Herdr launch | Isolated Herdr verified that same-account `run --exec --no-prompt` launches reach idle, work concurrently, and return to idle as Claude foreground processes. Confirm the same flow with a live subscription login. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
 | Concurrent Claude launch for one account | Parallel launch and a shared refresh passed with Claude Code 2.1.329, fictional OAuth and an emulated macOS Keychain. Successful renewal with the live provider and OS Keychain remains unverified. Reopen explicit macOS file-driver concurrency when a supported Claude configuration lets two clients using split directories persist a shared rotation even if a Keychain write would time out. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
 | Codex shared-config default | Check account isolation, login refresh, and explicit session resume with the stock, signed-in file-store client before changing the default launch mode. |
 | Session-to-account visibility | Show the intended account and credential-store scope associated with an agent, with evidence and freshness limits. Investigate whether this helps operators assess the impact of relogin or configuration changes without implying that a running process changed accounts. |

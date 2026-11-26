@@ -1072,6 +1072,13 @@ Both processes obtained usage data using the replacement token, and the
 original mock login stayed byte-identical without a plaintext fallback file.
 The OS Keychain itself was inaccessible to the trial.
 
+In a private Herdr session, two panes launched the same fixture account with
+`kae run --exec --no-prompt`. With onboarding and project trust inherited,
+both reached the prompt without an interactive setup step. Herdr identified
+Claude as the foreground process in each pane and reported both as working
+while their responses were held by the local fixture. Both returned to idle
+after the responses completed.
+
 A trial build enabled parallel file-driver launches through `kae run --exec`
 with separate configuration and credential directories. With an immediate
 Keychain write rejection, one refresh supplied a replacement token to both

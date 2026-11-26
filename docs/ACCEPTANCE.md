@@ -1118,7 +1118,8 @@ clients reached the idle prompt on distinct threads of one app-server over a
 private Unix socket. The prep connection used `thread/start` with each
 child's working directory, approval reviewer and report directory, then
 `thread/name/set` to make the empty thread resumable before opening each
-terminal. The prepared sandbox roots and approval policy survived attachment.
+terminal. The initial resume response reported the prepared sandbox roots
+and approval policy.
 
 In separate trials using a fictional model, a resumed thread wrote to its own
 report directory and could not write to its sibling's. A sandboxed command
@@ -1133,8 +1134,22 @@ started, an exclusive launch was refused while it was active, and the
 socket directory was removed after both clients exited. Killing the guard
 left the engine fenced while it was running. After killing the engine,
 the next launch retired the stale socket directory and Codex reached its
-idle prompt again. Herdr.app command placement and a live subscription
-remain separate acceptance work.
+idle prompt again.
+
+Codex 0.172.0 also accepted an authenticated loopback executor selected via
+`environment/add` and `thread/start.environments`. A turn submitted
+directly through the app-server used the selected executor and confined
+writes to the specified report directory. A turn submitted through the
+stock terminal client after `resume` lost the executor and report
+environment. With trusted fixture projects it also restored temporary
+directory access, allowing writes to a sibling's fixture report directory.
+Keeping the preparation connection open did not retain these settings.
+Test the first actual terminal turn and sibling-write refusal before enabling
+the shared route for Herdr.app or explicitly scoped permissions.
+
+The exclusive route passed a turn in an isolated `hc` terminal. Kae
+added `--no-daemon`, and the tool command received that terminal's
+`HC_TERMINAL_ID` and the fixture child's `ORCH_CHILD`.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)
 

@@ -270,7 +270,9 @@ Codex も既定で `--shared-config` を使います。ファイルに保存し�
 別々の端末で `kae run codex side` を実行すると、同じ
 アカウントの対話を並行して進められます。最後の対話を終了すると共有サーバーも終了します。
 最初のプロンプトを渡すときは、`-- codex -- "差分を確認して"` のように指定します。
-明示的な `resume`、`exec`、`--no-daemon` は、アカウントを占有して直接起動します。
+承認や書き込み先を指定した起動、`resume`、`exec`、`--no-daemon`、
+Herdr.app と orch の子は、アカウントを占有して直接起動します。
+Herdr.app では、コマンドがその端末内で実行されるように kae が `--no-daemon` を指定します。
 `-- codex -c check_for_update_on_startup=false` など、起動時の更新確認や
 モデル切り替え通知、承認とサンドボックスの一部の設定も起動ごとに指定できます。
 `kae statusline claude` がアカウントを照合できると、利用枠をそのアカウントに

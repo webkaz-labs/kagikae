@@ -149,6 +149,12 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setu
 	}
 	serverEnv := append(append([]string{}, env...), codexTUIToolEnv...)
 	serverEnv = append(serverEnv, "CODEX_THREAD_ID")
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if codexHCEnv(key) {
+			serverEnv = append(serverEnv, key)
+		}
+	}
 	done, err := runner.StartCodexTUIGuard(ctx, serverEnv, append([]*lock.Lock{lease}, lifecycle...), binary, socket, app.Paths.LocksDir(), setup, clients)
 	if err != nil {
 		_ = os.Remove(ref)
@@ -187,11 +193,15 @@ func codexTUIEnvKey(socket, binary string) string {
 			"CODEX_HOME", "CODEX_THREAD_ID", constants.EnvKaeAccount:
 			continue
 		}
-		if !slices.Contains(codexTUIToolEnv, key) {
+		if !slices.Contains(codexTUIToolEnv, key) && !codexHCEnv(key) {
 			_, _ = h.Write([]byte(entry + "\x00"))
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+func codexHCEnv(key string) bool {
+	return strings.HasPrefix(key, "HC_") || strings.HasPrefix(key, "_HC_")
 }
 
 func codexTUIEnvMatches(home, socket, binary string) bool {

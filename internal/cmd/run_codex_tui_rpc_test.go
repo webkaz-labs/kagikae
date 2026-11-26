@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -17,10 +16,13 @@ import (
 func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
+		env  string
 		want bool
 	}{
 		{args: []string{"codex"}, want: true},
-		{args: []string{"codex", "--approve-for-me", "--add-dir=/reports/main", "-c", `model_reasoning_effort="high"`, "--", "initial text"}, want: true},
+		{args: []string{"codex", "--approve-for-me", "--add-dir=/reports/main", "-c", `model_reasoning_effort="high"`, "--", "initial text"}},
+		{args: []string{"codex"}, env: "HC_TERMINAL_ID"},
+		{args: []string{"codex"}, env: "ORCH_CHILD"},
 		{args: []string{"codex", "--", "--no-daemon"}, want: true},
 		{args: []string{"codex", "exec", "--", "initial text"}},
 		{args: []string{"codex", "resume", "session-id"}},
@@ -29,14 +31,19 @@ func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 		{args: []string{"codex", "-c", "approval_policy=never"}},
 		{args: []string{"codex", "--model"}},
 	} {
-		_, got := parseCodexTUILaunch(tc.args, func(string) string { return "" })
+		_, got := parseCodexTUILaunch(tc.args, func(key string) string {
+			if key == tc.env {
+				return "fixture"
+			}
+			return ""
+		})
 		if got != tc.want {
 			t.Errorf("%q should share the server: %t, got %t", tc.args, tc.want, got)
 		}
 	}
 }
 
-func TestCodexTUIAttachChecksPolicyBeforeNaming(t *testing.T) {
+func TestCodexTUIAttachChecksWorkingDirectoryBeforeNaming(t *testing.T) {
 	const thread = "12345678-1234-1234-1234-123456789abc"
 	const prompt = "explicit initial prompt"
 	for _, allowed := range []bool{true, false} {
@@ -45,10 +52,9 @@ func TestCodexTUIAttachChecksPolicyBeforeNaming(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			env := map[string]string{"ORCH_CHILD": "main", "OPENAI_API_KEY": "fictional-secret"}
+			env := map[string]string{"OPENAI_API_KEY": "fictional-secret"}
 			launch, ok := parseCodexTUILaunch([]string{
-				"codex", "--no-alt-screen", "--approve-for-me",
-				"--add-dir", root, "-m", "fixture", "-c", "model_reasoning_effort=high", "--", prompt,
+				"codex", "--no-alt-screen", "-m", "fixture", "-c", "model_reasoning_effort=high", "--", prompt,
 			},
 				func(key string) string { return env[key] })
 			if !ok {
@@ -87,22 +93,17 @@ func TestCodexTUIAttachChecksPolicyBeforeNaming(t *testing.T) {
 							Model  string `json:"model"`
 							Config struct {
 								Effort string `json:"model_reasoning_effort"`
-								Shell  struct {
-									Set map[string]string `json:"set"`
-								} `json:"shell_environment_policy"`
 							} `json:"config"`
 						}
 						if err := json.Unmarshal(req.Params, &params); err != nil || params.Model != "fixture" ||
-							params.Config.Effort != "high" || !reflect.DeepEqual(params.Config.Shell.Set, map[string]string{"ORCH_CHILD": "main"}) {
+							params.Config.Effort != "high" {
 							return fmt.Errorf("unexpected thread options: %s", req.Params)
 						}
-						result["thread"] = map[string]string{"id": thread, "cwd": root}
-						result["approvalPolicy"] = "on-request"
-						result["approvalsReviewer"] = "auto_review"
-						result["sandbox"] = map[string]any{
-							"type": "workspaceWrite", "writableRoots": []string{root},
-							"excludeTmpdirEnvVar": allowed, "excludeSlashTmp": true,
+						cwd := root
+						if !allowed {
+							cwd = filepath.Dir(root)
 						}
+						result["thread"] = map[string]string{"id": thread, "cwd": cwd}
 					}
 					reply, err := json.Marshal(map[string]any{"id": req.ID, "result": result})
 					if err != nil {
@@ -115,7 +116,7 @@ func TestCodexTUIAttachChecksPolicyBeforeNaming(t *testing.T) {
 				if !allowed {
 					_, err := peer.ReadFrame()
 					if err == nil {
-						return fmt.Errorf("an invalid sandbox should stop before naming the thread")
+						return fmt.Errorf("an invalid working directory should stop before naming the thread")
 					}
 				}
 				return nil
@@ -128,12 +129,28 @@ func TestCodexTUIAttachChecksPolicyBeforeNaming(t *testing.T) {
 				if err != nil || !slices.Equal(args, want) {
 					t.Errorf("attach = %v, %v", args, err)
 				}
-			} else if err == nil || !strings.Contains(err.Error(), "workspace sandbox") {
-				t.Errorf("expected a workspace sandbox refusal, got %v", err)
+			} else if err == nil || !strings.Contains(err.Error(), "working directory") {
+				t.Errorf("expected a working directory refusal, got %v", err)
 			}
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestHerdrCodexChildDisablesDaemonBeforePrompt(t *testing.T) {
+	for _, tc := range []struct {
+		child []string
+		want  []string
+	}{
+		{[]string{"codex"}, []string{"codex", "--no-daemon"}},
+		{[]string{"codex", "--", "--no-daemon"}, []string{"codex", "--no-daemon", "--", "--no-daemon"}},
+		{[]string{"codex", "--no-daemon", "--approve-for-me"}, []string{"codex", "--no-daemon", "--approve-for-me"}},
+		{[]string{"env", "codex"}, []string{"env", "codex"}},
+	} {
+		if got := codexChildWithoutDaemon(tc.child); !slices.Equal(got, tc.want) {
+			t.Errorf("terminal argv %q = %q, want %q", tc.child, got, tc.want)
+		}
 	}
 }

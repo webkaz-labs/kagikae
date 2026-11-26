@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -20,16 +19,18 @@ type codexTUILaunch struct {
 	binary     string
 	model      string
 	effort     string
-	autoReview bool
-	addDirs    []string
 	clientOpts []string
 	prompt     []string
-	toolEnv    map[string]string
 }
 
 func parseCodexTUILaunch(child []string, getenv func(string) string) (codexTUILaunch, bool) {
-	if len(child) == 0 || filepath.Base(child[0]) != "codex" {
+	if len(child) == 0 || filepath.Base(child[0]) != "codex" || getenv("HC_TERMINAL_ID") != "" {
 		return codexTUILaunch{}, false
+	}
+	for _, key := range codexTUIToolEnv {
+		if getenv(key) != "" {
+			return codexTUILaunch{}, false
+		}
 	}
 	launch := codexTUILaunch{binary: child[0]}
 	args := child[1:]
@@ -45,19 +46,13 @@ func parseCodexTUILaunch(child []string, getenv func(string) string) (codexTUILa
 		}
 		opt, value, assigned := strings.Cut(arg, "=")
 		switch opt {
-		case "--approve-for-me":
-			if assigned || launch.autoReview {
-				return codexTUILaunch{}, false
-			}
-			launch.autoReview = true
-			continue
 		case "--no-alt-screen":
 			if assigned {
 				return codexTUILaunch{}, false
 			}
 			launch.clientOpts = append(launch.clientOpts, arg)
 			continue
-		case "--model", "-m", "--add-dir", "-c", "--config":
+		case "--model", "-m", "-c", "--config":
 			if !assigned {
 				if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 					return codexTUILaunch{}, false
@@ -76,8 +71,6 @@ func parseCodexTUILaunch(child []string, getenv func(string) string) (codexTUILa
 				return codexTUILaunch{}, false
 			}
 			launch.model = value
-		case "--add-dir":
-			launch.addDirs = append(launch.addDirs, value)
 		case "-c", "--config":
 			key, setting, _ := strings.Cut(value, "=")
 			switch strings.TrimSpace(key) {
@@ -99,15 +92,6 @@ func parseCodexTUILaunch(child []string, getenv func(string) string) (codexTUILa
 			}
 		}
 	}
-	if len(launch.addDirs) > 0 && !launch.autoReview {
-		return codexTUILaunch{}, false
-	}
-	launch.toolEnv = make(map[string]string)
-	for _, key := range codexTUIToolEnv {
-		if value := getenv(key); value != "" {
-			launch.toolEnv[key] = value
-		}
-	}
 	return launch, true
 }
 
@@ -116,15 +100,6 @@ type codexTUIStartResult struct {
 		ID  string `json:"id"`
 		Cwd string `json:"cwd"`
 	} `json:"thread"`
-	ApprovalPolicy    string `json:"approvalPolicy"`
-	ApprovalsReviewer string `json:"approvalsReviewer"`
-	Sandbox           struct {
-		Type                string   `json:"type"`
-		WritableRoots       []string `json:"writableRoots"`
-		ExcludeTmpdirEnvVar bool     `json:"excludeTmpdirEnvVar"`
-		ExcludeSlashTmp     bool     `json:"excludeSlashTmp"`
-		NetworkAccess       bool     `json:"networkAccess"`
-	} `json:"sandbox"`
 }
 
 func (launch codexTUILaunch) attach(ctx context.Context, socket, cwd string) ([]string, error) {
@@ -132,44 +107,12 @@ func (launch codexTUILaunch) attach(ctx context.Context, socket, cwd string) ([]
 	if err != nil {
 		return nil, err
 	}
-	roots := make([]string, 0, len(launch.addDirs))
-	for _, dir := range launch.addDirs {
-		if !filepath.IsAbs(dir) {
-			dir = filepath.Join(cwd, dir)
-		}
-		root, err := filepath.EvalSymlinks(dir)
-		if err != nil {
-			return nil, l10n.Errorf("could not resolve a Codex additional writable directory")
-		}
-		roots = append(roots, root)
-	}
-
 	params := map[string]any{"cwd": cwd}
 	if launch.model != "" {
 		params["model"] = launch.model
 	}
-	if launch.autoReview {
-		params["approvalPolicy"] = "on-request"
-		params["approvalsReviewer"] = "auto_review"
-	}
-	config := make(map[string]any)
 	if launch.effort != "" {
-		config["model_reasoning_effort"] = launch.effort
-	}
-	if len(roots) > 0 {
-		params["sandbox"] = "workspace-write"
-		config["sandbox_workspace_write"] = map[string]any{
-			"writable_roots":         roots,
-			"exclude_tmpdir_env_var": true,
-			"exclude_slash_tmp":      true,
-			"network_access":         false,
-		}
-	}
-	if len(launch.toolEnv) > 0 {
-		config["shell_environment_policy"] = map[string]any{"set": launch.toolEnv}
-	}
-	if len(config) > 0 {
-		params["config"] = config
+		params["config"] = map[string]string{"model_reasoning_effort": launch.effort}
 	}
 
 	var started codexTUIStartResult
@@ -186,21 +129,6 @@ func (launch codexTUILaunch) attach(ctx context.Context, socket, cwd string) ([]
 		}
 		if started.Thread.Cwd != cwd {
 			return l10n.Errorf("Codex did not apply the requested working directory")
-		}
-		if launch.autoReview && (started.ApprovalPolicy != "on-request" || started.ApprovalsReviewer != "auto_review") {
-			return l10n.Errorf("Codex did not apply the requested approval policy")
-		}
-		if len(roots) > 0 {
-			if started.Sandbox.Type != "workspaceWrite" || started.Sandbox.NetworkAccess ||
-				!started.Sandbox.ExcludeTmpdirEnvVar || !started.Sandbox.ExcludeSlashTmp ||
-				len(started.Sandbox.WritableRoots) != len(roots) {
-				return l10n.Errorf("Codex did not apply the requested workspace sandbox")
-			}
-			for _, root := range roots {
-				if !slices.Contains(started.Sandbox.WritableRoots, root) {
-					return l10n.Errorf("Codex did not apply a requested writable directory")
-				}
-			}
 		}
 		// Naming the thread materializes its session before the TUI resumes it.
 		return codexTUICall(exchange, 3, "thread/name/set", map[string]string{"threadId": started.Thread.ID, "name": filepath.Base(cwd)}, nil)

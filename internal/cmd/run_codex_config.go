@@ -82,7 +82,21 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 		return finish(opts, err)
 	}
 	env := []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
+	if os.Getenv("HC_TERMINAL_ID") != "" {
+		child = codexChildWithoutDaemon(child)
+	}
 	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, runLock), child)
+}
+
+func codexChildWithoutDaemon(child []string) []string {
+	if filepath.Base(child[0]) != "codex" {
+		return child
+	}
+	args, _ := splitAtDashDash(child[1:])
+	if slices.Contains(args, "--no-daemon") {
+		return child
+	}
+	return slices.Insert(slices.Clone(child), 1, "--no-daemon")
 }
 
 func (app *App) checkCodexSharedLaunch(child []string) ([]string, error) {

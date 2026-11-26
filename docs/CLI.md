@@ -636,11 +636,11 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   environment. Kae starts the server on demand and shuts it down after the
   last terminal exits. Put an initial prompt after Codex's own `--`, for
   example `kae run codex side -- codex -- "Review this change"`.
-  The shared route accepts `--model`, `--approve-for-me`, `--add-dir` with
-  auto review, `--no-alt-screen`, and the model-effort and display overrides
-  above. Its auto-review workspace can write only to the worktree and the
-  extra directories named for that launch. Explicit `resume`, `exec`,
-  `--no-daemon` and other options use the exclusive launch route.
+  The shared route accepts `--model`, `--no-alt-screen`, and the
+  model-effort and display overrides above. Launches that specify approval
+  or writable directories use the exclusive route, as do `resume`, `exec`,
+  `--no-daemon`, Herdr.app, and orch children. Kae supplies `--no-daemon`
+  for Codex in Herdr.app so commands execute in their terminal.
 - `--exec` replaces kae with the shared-config child on macOS and Linux
   hosts that can establish a process-exit watcher. The child keeps the
   original PID and terminal. A detached guard holds the launch locks until

@@ -1571,8 +1571,9 @@ this entry point to preserve the selected account and file credential store.
 Supported fresh terminal launches share an app-server under the same
 exclusive account lease that a direct launch needs. Each terminal holds a
 separate client lease. The server uses a private local Unix socket and
-prepares a fresh thread with that terminal's working directory, selected
-policy and report variables before the stock Codex UI attaches. A join from
+prepares a fresh thread with that terminal's working directory before the
+stock Codex UI attaches. Launches with explicit execution permissions and
+launches under Herdr.app or orch run directly. A join from
 a different server environment is refused. A failed or unconfirmed startup
 never falls back to a second engine.
 

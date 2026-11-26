@@ -151,6 +151,55 @@ func TestRunClaudeSharedConfig(t *testing.T) {
 	}
 }
 
+func TestRunClaudeSharedConfigSettings(t *testing.T) {
+	ctx := context.Background()
+	opts := commonOpts{Format: formatJSON}
+
+	const policy = `{"permissions":{"denyInsteadOfPrompting":true,"allow":["Bash(/bin/orch report:*)"],"deny":["Edit(//repo/.git/**)","Write(//repo/.git/**)","Edit(//state/p/c/**)","Write(//state/p/c/**)"]}}`
+	file := filepath.Join(t.TempDir(), "settings with spaces.json")
+	writeFile(t, file, policy)
+	unsafe := filepath.Join(t.TempDir(), "unsafe.json")
+	writeFile(t, unsafe, `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"private-fixture-value"},"permissions":{"deny":[]}}`)
+	for _, tc := range []struct {
+		name string
+		args []string
+		exit int
+	}{
+		{"orch inline", []string{"--settings", policy}, 7},
+		{"file", []string{"--settings=" + file}, 7},
+		{"authentication override", []string{"--settings", unsafe}, constants.ExitUnsafeRefused},
+		{"invalid permissions", []string{"--settings", `{"permissions":null}`}, constants.ExitUnsafeRefused},
+		{"missing argument", []string{"--settings"}, constants.ExitUsage},
+		{"duplicate flags", []string{"--settings", policy, "--settings=" + policy}, constants.ExitUsage},
+		{"setting sources still unsupported", []string{"--settings", policy, "--setting-sources", ""}, constants.ExitUnsupported},
+		{"option may consume separator", []string{"--system-prompt", "--", "--settings", unsafe}, constants.ExitUsage},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			seedClaude(t, app, sideToken, "side")
+			mustExit(t, constants.ExitOK, runCapture(ctx, app, commonOpts{Format: formatText}, "claude", "side"), "")
+			launched := false
+			withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
+				launched = true
+				want := []string{"-p", "--settings", policy, "--", "--setting-sources"}
+				if name != "claude" || !slices.Equal(args, want) || !slices.Contains(env, "KAE_ACCOUNT=claude/side") {
+					t.Fatalf("child = %s %q %q", name, args, env)
+				}
+				return 7, nil
+			})
+			child := append([]string{"claude", "-p"}, tc.args...)
+			child = append(child, "--", "--setting-sources")
+			code, out := captureStdout(t, func() int {
+				return runRun(ctx, app, opts, runModeSharedConfig, "claude", "side", child)
+			})
+			mustExit(t, tc.exit, code, out)
+			if launched != (tc.exit == 7) || strings.Contains(out, "private-fixture-value") || strings.Contains(out, unsafe) {
+				t.Fatalf("launched=%v, stdout=%q", launched, out)
+			}
+		})
+	}
+}
+
 func TestRunClaudeSavedLoginPreflight(t *testing.T) {
 	ctx := context.Background()
 	now := time.Unix(1_800_000_000, 0)

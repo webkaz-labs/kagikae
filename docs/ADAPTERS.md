@@ -1525,6 +1525,9 @@ runs keep that override. Kae prepares `projects/` when it is absent so
 new saved sessions use the shared directory. The launcher is for subscription
 login and checks the environment and local settings for known authentication
 overrides. Managed settings still follow Claude Code's own precedence.
+Claude launch arguments may supply a session-local `--settings` object
+containing only `permissions`. Kae passes the checked JSON inline so Claude
+uses the same policy even if the source file changes.
 An exclusive account lock protects link and credential preparation. The
 launcher then holds the shared side while Claude runs, so more launches of the
 same account can verify and reuse the prepared stores without rewriting them.

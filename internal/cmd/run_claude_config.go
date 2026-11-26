@@ -5,12 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
@@ -37,14 +41,10 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		return finish(opts, errf(constants.ExitUnsafeRefused, "remove the Claude authentication overrides before using --shared-config"))
 	}
 	if !relink && filepath.Base(child[0]) == "claude" {
-		for _, arg := range child[1:] {
-			if arg == "--" {
-				break
-			}
-			flag, _, _ := strings.Cut(arg, "=")
-			if flag == "--settings" || flag == "--setting-sources" {
-				return finish(opts, errf(constants.ExitUnsupported, "Claude settings overrides are unsupported with --shared-config"))
-			}
+		var err error
+		child, err = claudeSharedRunArgs(child)
+		if err != nil {
+			return finish(opts, err)
 		}
 	}
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
@@ -108,6 +108,89 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	}
 	env := []string{entry.EnvVar + "=" + home, entry.CredEnvVar + "=" + entry.CredDir, runAccountEnv([]runTarget{target})}
 	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, runLock), child)
+}
+
+func claudeSharedRunArgs(child []string) ([]string, error) {
+	var settingsSeen bool
+	for i := 1; i < len(child); i++ {
+		if child[i] == "--" {
+			// A preceding option may consume the delimiter as its value.
+			previous := child[i-1]
+			if i > 1 && strings.HasPrefix(previous, "-") && !strings.Contains(previous, "=") {
+				for _, arg := range child[i+1:] {
+					flag, _, _ := strings.Cut(arg, "=")
+					if flag == "--settings" || flag == "--setting-sources" {
+						return nil, errf(constants.ExitUsage, "Claude settings flags must precede the prompt separator")
+					}
+				}
+			}
+			break
+		}
+		flag, value, inline := strings.Cut(child[i], "=")
+		switch flag {
+		case "--setting-sources":
+			return nil, errf(constants.ExitUnsupported, "Claude --setting-sources is unsupported with --shared-config")
+		case "--settings":
+			if settingsSeen {
+				return nil, errf(constants.ExitUsage, "Claude --settings may be specified only once with --shared-config")
+			}
+			end := i + 1
+			if !inline && end < len(child) && !strings.HasPrefix(child[end], "-") {
+				value = child[end]
+				end++
+			}
+			if strings.TrimSpace(value) == "" {
+				return nil, errf(constants.ExitUsage, "Claude --settings requires JSON or a settings file")
+			}
+			settings, err := claudeRunPermissionSettings(value)
+			if err != nil {
+				return nil, err
+			}
+			// Claude receives the bytes we checked even when the caller supplied a path.
+			child = slices.Replace(slices.Clone(child), i, end, flag, settings)
+			settingsSeen = true
+			i++
+		}
+	}
+	return child, nil
+}
+
+const claudeRunPermissionSettingsLimit = 64 << 10
+
+func claudeRunPermissionSettings(value string) (string, error) {
+	data := []byte(strings.TrimSpace(value))
+	if len(data) == 0 || data[0] != '{' {
+		var err error
+		data, err = readClaudeRunPermissionSettings(value)
+		if err != nil {
+			return "", errf(constants.ExitUnsafeRefused, "cannot read Claude --settings file")
+		}
+	}
+	var settings map[string]json.RawMessage
+	if len(data) <= claudeRunPermissionSettingsLimit && utf8.Valid(data) &&
+		json.Unmarshal(data, &settings) == nil && len(settings) == 1 {
+		permissions := settings["permissions"]
+		if len(permissions) > 0 && permissions[0] == '{' {
+			var compact bytes.Buffer
+			if err := json.Compact(&compact, data); err == nil {
+				return compact.String(), nil
+			}
+		}
+	}
+	return "", errf(constants.ExitUnsafeRefused, "Claude --settings with --shared-config must contain only a permissions object")
+}
+
+func readClaudeRunPermissionSettings(path string) ([]byte, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > claudeRunPermissionSettingsLimit {
+		return nil, l10n.Errorf("invalid config file")
+	}
+	return io.ReadAll(io.LimitReader(file, claudeRunPermissionSettingsLimit+1))
 }
 
 func (app *App) prepareClaudeSharedRun(ctx context.Context, be secret.Backend, entry isolationEntry, strict bool) error {

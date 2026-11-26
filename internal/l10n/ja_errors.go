@@ -4,11 +4,16 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
-	"Claude shared-config preparation is busy for %s; retry shortly":         "Claude アカウント %s の共有設定を準備中です。少し待ってから再試行してください",
-	"Claude shared settings need an update; retry after the other runs exit": "Claude の共有設定に更新が必要です。ほかの起動が終了してから再試行してください",
-	"Claude settings overrides are unsupported with --shared-config":         "--shared-config では Claude の設定を上書きする起動オプションを使えません",
-	"could not establish the run lock guard":                                 "起動ロックを維持する処理を開始できませんでした",
-	"shared configuration resolves to private storage":                       "共有元の設定がアカウント専用の保存先を指しています",
+	"Claude shared-config preparation is busy for %s; retry shortly":                "Claude アカウント %s の共有設定を準備中です。少し待ってから再試行してください",
+	"Claude shared settings need an update; retry after the other runs exit":        "Claude の共有設定に更新が必要です。ほかの起動が終了してから再試行してください",
+	"Claude --setting-sources is unsupported with --shared-config":                  "--shared-config では Claude の --setting-sources を使えません",
+	"Claude --settings may be specified only once with --shared-config":             "--shared-config では Claude の --settings を1回だけ指定できます",
+	"Claude --settings requires JSON or a settings file":                            "Claude の --settings には JSON または設定ファイルが必要です",
+	"Claude settings flags must precede the prompt separator":                       "Claude の設定オプションはプロンプトを区切る -- より前に指定してください",
+	"cannot read Claude --settings file":                                            "Claude の --settings ファイルを読み取れません",
+	"Claude --settings with --shared-config must contain only a permissions object": "--shared-config で渡す Claude の --settings には permissions オブジェクトだけを指定してください",
+	"could not establish the run lock guard":                                        "起動ロックを維持する処理を開始できませんでした",
+	"shared configuration resolves to private storage":                              "共有元の設定がアカウント専用の保存先を指しています",
 	"invalid config file":                                                                               "設定ファイルを読み取れません",
 	"invalid config object":                                                                             "設定ファイルが JSON オブジェクトではありません",
 	"invalid inheritance record":                                                                        "共有設定の引き継ぎ記録が不正です",

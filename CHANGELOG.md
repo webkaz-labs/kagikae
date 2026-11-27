@@ -42,7 +42,8 @@
   integrations can detect support for the Codex launch and connection contract.
 - Added machine-readable `reason` values for terminal-local launch refusals.
   Existing exit-code classes and the process-replacement meaning of `--exec`
-  are preserved. See [Codex connection status](docs/CLI.md#codex-connection-status).
+  are preserved. Codex shared-config launches report `lock_busy` as the reason
+  for other lock-busy refusals. See [Codex connection status](docs/CLI.md#codex-connection-status).
 - A named-account `kae relogin --dry-run --json` report can include optional
   `chrome_profile` metadata for a configured account. See
   [Targeted preview](docs/CLI.md#targeted-preview).

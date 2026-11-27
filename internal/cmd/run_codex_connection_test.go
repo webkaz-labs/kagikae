@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
 func TestCodexTerminalVersionReason(t *testing.T) {
@@ -60,13 +61,53 @@ func TestCodexSharedConnectionReasons(t *testing.T) {
 	}
 }
 
+func TestRunCodexSharedConfigLockBusyReason(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		lock string
+	}{
+		{"account", codexSharedRunLockName("side")},
+		{"lifecycle", isolationLifecycleLockName(constants.ToolCodex)},
+		{"previous server cleanup", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			app := testApp(t, nil)
+			if tc.lock != "" {
+				held, err := lock.Acquire(app.Paths.LocksDir(), tc.lock)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(held.Release)
+			} else {
+				writeFile(t, filepath.Join(app.codexSharedRunHome("side"), codexTUIReference), "invalid reference")
+			}
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				t.Fatal("child started despite a busy lock")
+				return constants.ExitOK, nil
+			})
+			code, raw := captureStdout(t, func() int {
+				return app.runCodexSharedConfig(t.Context(), commonOpts{Format: formatJSON},
+					runTarget{Tool: constants.ToolCodex, Account: "side"}, []string{"sh", "-c", "codex"})
+			})
+			mustExit(t, constants.ExitLockBusy, code, raw)
+			var report errorReport
+			if err := json.Unmarshal([]byte(raw), &report); err != nil || report.SchemaVersion != 1 ||
+				report.ErrorCode != "lock_busy" || report.Reason != "lock_busy" {
+				t.Fatalf("schema-version-1 lock_busy error and reason: %s (%v)", raw, err)
+			}
+		})
+	}
+}
+
 func requireCodexConnectionReason(t *testing.T, err error, exit int, reason string) {
 	t.Helper()
 	var classified *cmdError
 	if !errors.As(err, &classified) || classified.exit != exit {
 		t.Fatalf("classified exit %d: %v", exit, err)
 	}
-	_, raw := captureStdout(t, func() int { return finish(commonOpts{Format: formatJSON}, err) })
+	opts := commonOpts{Format: formatJSON, lockBusyReason: constants.RunReasonLockBusy}
+	_, raw := captureStdout(t, func() int { return finish(opts, err) })
 	var report errorReport
 	if err := json.Unmarshal([]byte(raw), &report); err != nil || report.SchemaVersion != 1 || report.Reason != reason {
 		t.Fatalf("schema-version-1 reason %q: %s (%v)", reason, raw, err)

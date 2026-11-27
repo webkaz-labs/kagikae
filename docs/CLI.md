@@ -744,6 +744,7 @@ a `reason` token. The existing exit code retains its class.
 | `terminal_required` | Standard input is not a terminal. |
 | `connection_mode_mismatch` | The same account already has a verified launch using another connection mode. |
 | `launch_environment_mismatch` | The active app-server and requested launch have different effective environments. |
+| `lock_busy` | A Codex shared-config launch exits `4` (`lock_busy`) without a more specific reason, such as when an account, setup, or lifecycle lock is busy or a previous server's cleanup is pending. |
 
 ## kae uninstall Semantics
 

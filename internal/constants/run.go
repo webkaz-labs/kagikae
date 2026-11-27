@@ -18,4 +18,5 @@ const (
 	RunReasonTerminalRequired          = "terminal_required"
 	RunReasonConnectionModeMismatch    = "connection_mode_mismatch"
 	RunReasonLaunchEnvironmentMismatch = "launch_environment_mismatch"
+	RunReasonLockBusy                  = CodeLockBusy
 )

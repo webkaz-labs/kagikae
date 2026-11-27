@@ -56,6 +56,7 @@ func (app *App) codexSharedRunHome(account string) string {
 }
 
 func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, target runTarget, child []string) int {
+	opts.lockBusyReason = constants.RunReasonLockBusy
 	if !config.ValidFileName(target.Account) {
 		return finish(opts, errf(constants.ExitUsage, "invalid account name"))
 	}

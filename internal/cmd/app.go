@@ -631,6 +631,9 @@ func finish(opts commonOpts, err error) int {
 		if errors.As(err, &classified) {
 			reason = classified.reason
 		}
+		if reason == "" && exit == constants.ExitLockBusy {
+			reason = opts.lockBusyReason
+		}
 		encodeJSON(errorReport{
 			SchemaVersion: constants.SchemaVersion,
 			OK:            false,
@@ -669,6 +672,7 @@ type commonOpts struct {
 	RunExec          bool
 	RunTerminalLocal bool
 	RunPassEnv       []string
+	lockBusyReason   string
 }
 
 // parseCommon parses the flag portion of a command line (positionals are

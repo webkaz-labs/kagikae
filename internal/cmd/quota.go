@@ -381,8 +381,10 @@ func printQuotaSnapshot(report quotaSnapshot) {
 	printSharedClaudeUsage(report.SharedClaudeUsage, report.ObservedAt)
 	for _, row := range report.Accounts {
 		state := quotaStateText(row.State)
+		rejected := row.RequestAuthentication == constants.QuotaRequestAuthRejected
+		requestFailed := row.State == constants.QuotaRequestFailed || rejected
 		var retainedReading string
-		if (row.State == constants.QuotaUnavailable || row.State == constants.QuotaRequestFailed) && row.Usage != nil && len(row.Usage.Windows) > 0 {
+		if (row.State == constants.QuotaUnavailable || requestFailed) && row.Usage != nil && len(row.Usage.Windows) > 0 {
 			switch row.Usage.Source {
 			case constants.UsageSourceLocal:
 				retainedReading = l10n.Sprintf("local usage reading")
@@ -402,7 +404,7 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		if !row.liveFileSampledAt.IsZero() {
 			state += "; " + l10n.Sprintf("fetched with current Codex login")
 		}
-		if row.RequestAuthentication == constants.QuotaRequestAuthRejected {
+		if rejected {
 			rejection := l10n.Sprintf("authentication rejected during fetch (401)")
 			if row.State == constants.QuotaRequestFailed {
 				state = rejection
@@ -410,7 +412,7 @@ func printQuotaSnapshot(report quotaSnapshot) {
 				state += "; " + rejection
 			}
 		}
-		if row.State == constants.QuotaRequestFailed && retainedReading != "" {
+		if requestFailed && row.State != constants.QuotaUnavailable && retainedReading != "" {
 			state += "; " + retainedReading
 		}
 		var auth string

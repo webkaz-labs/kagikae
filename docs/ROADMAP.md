@@ -148,9 +148,10 @@ API billing.
   For Claude, the [opener trial](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
   observed `BROWSER` on 2.1.330. The documented manual handoff remains
   available. The operator observed one approval click in a Claude flow
-  using a profile signed into the intended account. Verify Claude account
-  approval and ownership in a selected profile before adopting an automated
-  path.
+  using a profile signed into the intended account. The isolated automatic
+  handoff reached Chrome but did not complete login. Verify the documented
+  manual code handoff and temporary file-store result before choosing
+  a default Claude path.
   Test Claude cancellation, missing profiles and a browser signed into a different
   account. Keep provider confirmation in the browser and preserve the system
   browser preference.
@@ -179,8 +180,11 @@ before replacing the managed credential. The
 [preservation contract](CLI.md#kae-preservation-semantics) governs recovery.
 Verify the write, cancellation and wrong-account refusal in the real browser
 workflow. Global and pinned defaults need equivalent writer exclusion before
-using this path. Follow the [credential rules](CREDENTIAL-RULES.md) when adding
-a target.
+using this path. A direct Codex CLI, IDE or desktop launch can use the store
+without holding a kae lock. The [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+reports activity for its own endpoint. Keep the current official login for
+these scopes until a store-level launch gate is available. Follow the
+[credential rules](CREDENTIAL-RULES.md) when adding a target.
 
 Extend the existing watch and native overview as the single-account flow is
 built. Show saved-login freshness, verified live account status, and request

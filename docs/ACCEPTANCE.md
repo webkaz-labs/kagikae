@@ -132,6 +132,15 @@ and writes outside the temporary directory still denied. The confined
 unauthenticated HTTPS request to the public Claude site completed with
 HTTP 403. The preflight did not attempt provider approval or token exchange.
 
+On 2026-11-28, an isolated Claude Code 2.1.330 login delegated an official
+HTTPS URL with a loopback callback to an existing Chrome profile. The
+operator continued in Chrome. The confined login exited unsuccessfully
+and the temporary store was removed. This run does not identify which
+step failed. A separate unauthenticated HEAD to the official token
+endpoint in the confined environment received HTTP 405. That establishes
+HTTPS reachability. The documented manual URL and code handoff still
+needs live approval and an isolated file-store check.
+
 ## Codex session observation — bounded local acceptance (2026-11-17)
 
 The CLI was built from candidate `fe4fd6f` on macOS and invoked once with

@@ -103,7 +103,7 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 		}
 	}
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-		summary := ui.Text(c, heading+": "+status).FontSize(t.Rem(.8)).TextColor(color).Description(a.text("authSessionState"))
+		summary := ui.Text(c, heading+": "+status).FontSize(t.Rem(.8)).TextColor(color)
 		if showingCheck {
 			summary.Role(ui.RoleStatus)
 		}
@@ -118,4 +118,12 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 	if checked != "" {
 		ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
+	if row.RequestAuthentication == quotaRequestAuthRejected {
+		rejection := ui.Text(c, a.text("quotaRowAuthRejected")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.Warning)
+		if !row.QuotaObservedAt.IsZero() {
+			stamp := a.text("quotaAuthSnapshotTime") + " · " + row.QuotaObservedAt.Local().Format("2006-01-02 15:04:05 -07:00")
+			rejection.Description(stamp).Tooltip(stamp)
+		}
+	}
+	ui.Text(c, a.text("authSessionState")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 }

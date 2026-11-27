@@ -101,6 +101,8 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 				if reason == "" {
 					if w.Used >= 100 && reachedObservation {
 						reason = a.text("forecast_reached")
+					} else if row.RequestAuthentication == quotaRequestAuthRejected {
+						reason = a.text("forecast_read_failed")
 					} else {
 						reason = a.forecastUnavailableReason(row, w, now)
 					}

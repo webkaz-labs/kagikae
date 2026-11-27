@@ -180,23 +180,41 @@ func TestQuotaCredentialChangeExplainsForecastRestart(t *testing.T) {
 }
 
 func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
-	raw := `{"schema_version":1,"event":"snapshot","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"main","state":"credential_changed","request_authentication":"rejected","credential":"stale","relogin_by":"2026-11-16T00:00:00Z","forecasts":[]}]}`
+	raw := `{"schema_version":1,"event":"snapshot","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"main","state":"credential_changed","request_authentication":"rejected","credential":"stale","relogin_by":"2026-11-16T00:00:00Z","forecasts":[],"usage":{"source":"cache","observed_at":"2026-11-16T23:50:00Z","windows":[{"id":"five_hour","minutes":300,"used_percent":23,"resets_at":"2026-11-17T01:00:00Z"}],"observation":{"delivery":"cache_replay","time_basis":"unknown"}}}]}`
 	snapshot, err := decodeQuota([]byte(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
 	a := testApp()
+	a.Now = func() time.Time { return snapshot.ObservedAt }
 	a.applyQuota(snapshot)
+	a.collectionState = "collecting"
 	row := a.Accounts[0]
-	if row.QuotaState != "credential_changed" || row.RequestAuthentication != "rejected" || row.Credential != "stale" || row.ReloginBy.Format(time.RFC3339) != "2026-11-16T00:00:00Z" || row.Usage != nil {
+	if row.QuotaState != "credential_changed" || row.RequestAuthentication != "rejected" || row.Credential != "stale" || row.ReloginBy.Format(time.RFC3339) != "2026-11-16T00:00:00Z" || row.Usage == nil {
 		t.Fatalf("saved credential or rejection lost: %+v", row)
 	}
-	for i, want := range []string{"Authentication rejected (401)", "取得時に認証を拒否（401）"} {
+	for i, want := range []string{"Quota request rejected (401)", "利用枠の取得時に認証を拒否（401）"} {
 		a.Japanese = i == 1
 		view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
 		if !view.HasText(want) || view.HasText(a.text("quotaRowCredentialChanged")) {
 			t.Fatalf("missing account update %q", want)
 		}
+		if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
+			t.Fatal(err)
+		}
+		view.Frame()
+		if !view.HasText(a.text("authSnapshot")+": "+a.text("authStale")) ||
+			!view.HasText(a.reloginDeadlineLabel(row)) || !view.HasText(a.text("authSessionState")) {
+			t.Fatal("expanded rejection hid the saved login evidence or running-session status", view.Texts())
+		}
+		if strings.Count(strings.Join(view.Texts(), "\n"), want) != 1 {
+			t.Fatal("expanded account repeats or omits the rejection", view.Texts())
+		}
+		if rejection, ok := view.Access(want); !ok ||
+			!strings.Contains(rejection.Description, snapshot.ObservedAt.Local().Format("2006-01-02 15:04:05 -07:00")) {
+			t.Fatalf("expanded rejection lacks the snapshot time: %+v", rejection)
+		}
+		a.detailOpen = false
 	}
 	next, err := decodeQuota(quotaFixture(t))
 	if err != nil {
@@ -281,8 +299,8 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 		state, label, forecastLabel string
 		japanese                    bool
 	}{
-		{"sampled", "Fetched with current Codex login", "Not enough observations", false},
-		{"credential_changed", "現在の Codex 認証で取得", "観測がまだ不足しています", true},
+		{"sampled", "Quota fetched with verified Codex file login", "Not enough observations", false},
+		{"credential_changed", "確認済みの Codex ファイル認証で利用枠を取得", "観測がまだ不足しています", true},
 	} {
 		t.Run(tc.state, func(t *testing.T) {
 			raw := strings.Replace(sampled, `"state":"sampled"`, `"state":"`+tc.state+`"`, 1)
@@ -309,7 +327,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 				t.Fatalf("trial provenance replaced sample state or time: %+v", row)
 			}
 			responseLabel := a.Accounts[0].Usage.Observation.At.Local().Format("01/02 15:04")
-			for _, want := range []string{tc.label, tc.forecastLabel, a.text("quotaObservationDetails"), responseLabel} {
+			for _, want := range []string{tc.label, tc.forecastLabel, a.text("quotaObservationDetails"), responseLabel, a.text("authSessionState")} {
 				if !view.HasText(want) {
 					t.Fatalf("missing detail text %q", want)
 				}

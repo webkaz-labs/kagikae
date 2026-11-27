@@ -188,7 +188,9 @@ Acceptance checks:
   Each watch snapshot replaces the saved-authentication
   projection using its optional fields, independently of usage success. Missing
   fields replace prior values with unknown; late snapshots from a stopped or
-  superseded collector are rejected. Live-store checks are outside this projection.
+  superseded collector are rejected. Account details show the running session’s
+  sign-in as unknown. A verified file login or a matching official Codex
+  response describes that quota request’s account and time.
   In local-only mode, the expanded account detail offers an explicit expiry check
   using the cached-only listing. It reads saved accounts and presents the selected
   account's result in the credential section with its own check time. The result
@@ -352,6 +354,10 @@ response evidence. Client-response provenance does not prove a new internal
 provider measurement or a running session's authentication.
 When an account has `request_authentication: "rejected"`, show a compact
 rejection indicator beside its independent saved-credential freshness status.
+In expanded details, place the rejection with the authentication evidence.
+Its help and accessibility description give the quota snapshot time. Mark
+the source of a file-login response as a quota read using the verified Codex
+file login.
 The field's contract and collection side effects are defined by
 [the watch stream contract](../../docs/CLI.md#watch-stream).
 

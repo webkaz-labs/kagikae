@@ -522,13 +522,16 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	}
 	expanded := a.detailOpen && rowKey == a.selected
 	sourceHint := ""
-	if row.LiveFileStatus == quotaLiveFileSampled && !expanded {
-		sourceHint = a.text("quotaLiveFileSampled")
-		details = append(details, sourceHint)
-		if update != "" {
-			update += " · "
+	if row.LiveFileStatus == quotaLiveFileSampled && !row.quotaResponseAt(now).IsZero() {
+		fileSource := a.text("quotaLiveFileSampled")
+		details = append(details, fileSource)
+		if !expanded {
+			sourceHint = fileSource
+			if update != "" {
+				update += " · "
+			}
+			update += a.text("quotaLiveFileCompact")
 		}
-		update += a.text("quotaLiveFileCompact")
 	}
 	container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
 	if rowKey == a.selected {
@@ -563,7 +566,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 				})
 				ui.Column(c).Grow(1).Children(func() {
 					a.accountMeters(c, row, now)
-					if update != "" {
+					if update != "" && !(expanded && row.RequestAuthentication == quotaRequestAuthRejected) {
 						status := ui.Text(c, update).FillWidth().FontSize(t.Rem(.7)).TextColor(t.TextMuted)
 						if sourceHint != "" {
 							status.Tooltip(sourceHint)

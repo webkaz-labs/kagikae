@@ -17,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/picker"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
@@ -137,9 +138,9 @@ func runRelogin(ctx context.Context, app *App, opts commonOpts, explicitTool str
 		return finish(opts, err)
 	}
 	if !exists {
-		return runGlobalRelogin(ctx, app, opts, explicitTool)
+		return runGlobalRelogin(ctx, app, opts, absDir, explicitTool)
 	}
-	tool, err := reloginTool(app, paths.PinID(absDir), fragment, explicitTool)
+	tool, err := reloginTool(app, paths.PinID(absDir), fragment, explicitTool, app.reloginPicker(ctx, opts, fragment.Accounts))
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -418,11 +419,8 @@ func storeCredential(ctx context.Context, sp artifact.Spec, haveSpec bool) ([]by
 // for; a bound tool with no login command in the table is not one, because kae
 // would have nothing to run.
 //
-// With several candidates and no argument this refuses rather than picking. Two
-// interactive logins from one word is not a thing to do by default, and the
-// alternative — taking the first — would silently log in the tool the user did
-// not mean.
-func reloginTool(app *App, pinID string, fragment fragmentInfo, explicitTool string) (string, error) {
+// With multiple candidates, choose can select one on an interactive terminal.
+func reloginTool(app *App, pinID string, fragment fragmentInfo, explicitTool string, choose reloginPicker) (string, error) {
 	candidates := []string{}
 	for _, tool := range constants.Tools {
 		if _, bound := app.boundStoreDir(pinID, tool, fragment); !bound {
@@ -464,6 +462,11 @@ func reloginTool(app *App, pinID string, fragment fragmentInfo, explicitTool str
 	case 1:
 		return candidates[0], nil
 	default:
+		if choose != nil {
+			if tool, handled, err := choose(candidates); handled {
+				return tool, err
+			}
+		}
 		return "", errf(constants.ExitUsage, "this directory binds %s; name the one to log in; run: kae relogin <tool>",
 			l10n.List(candidates))
 	}
@@ -673,4 +676,40 @@ func (app *App) unpreservableCredential(sp artifact.Spec) error {
 	return errf(constants.ExitUnsafeRefused,
 		"cannot preserve the existing credential at %s because kae cannot read it; "+
 			"kae left it unchanged and did not start the login flow", app.displayPath(sp.Target))
+}
+
+type reloginPicker func([]string) (tool string, handled bool, err error)
+
+func (app *App) reloginPicker(ctx context.Context, opts commonOpts, accounts map[string]string) reloginPicker {
+	if opts.Format == formatJSON || opts.Yes {
+		return nil
+	}
+	return func(candidates []string) (string, bool, error) {
+		tty, interactive := app.terminal()
+		if !interactive {
+			return "", false, nil
+		}
+		defer tty.Close()
+		items := make([]picker.Item, 0, len(candidates)+1)
+		items = append(items, picker.Item{Kind: picker.Heading, Label: l10n.Sprintf("Choose an account to log in again"), Parent: -1})
+		for _, tool := range candidates {
+			account := accounts[tool]
+			if !config.ValidFileName(account) {
+				return "", true, errf(constants.ExitUnsafeRefused, "could not verify a relogin candidate")
+			}
+			label := tool + "/" + account
+			items = append(items, picker.Item{Label: label, Value: tool, Filter: label, Parent: 0})
+		}
+		tool, cancelled, err := app.choose(ctx, tty, items, picker.Options{NoColor: noColorRequested(opts.NoColor)})
+		if err != nil {
+			return "", true, errf(constants.ExitError, "%v", l10n.Of(err))
+		}
+		if cancelled {
+			return "", true, errf(constants.ExitCancelled, "relogin cancelled")
+		}
+		if !slices.Contains(candidates, tool) {
+			return "", true, errf(constants.ExitUnsafeRefused, "could not verify the selected relogin account")
+		}
+		return tool, true, nil
+	}
 }

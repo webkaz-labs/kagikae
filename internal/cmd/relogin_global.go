@@ -19,14 +19,24 @@ import (
 //
 // The login flow refuses a shell carrying kae's isolation with this form's own
 // remedy (errKaeIsolatedShell).
-func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, explicitTool string) int {
+func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, explicitTool string) int {
 	st, err := app.loadState()
 	if err != nil {
 		return finish(opts, err)
 	}
-	tool, err := globalReloginTool(st.Active, explicitTool)
+	tool, err := globalReloginTool(st.Active, explicitTool, app.reloginPicker(ctx, opts, st.Active))
 	if err != nil {
 		return finish(opts, err)
+	}
+	pinLock, err := app.acquirePinLock(absDir)
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer pinLock.Release()
+	if _, exists, err := readFragmentAt(absDir); err != nil {
+		return finish(opts, err)
+	} else if exists {
+		return finish(opts, errf(constants.ExitUnsafeRefused, "the binding changed before login; the login flow was not started"))
 	}
 	active := st.Active[tool]
 	if _, found, err := account.Load(app.Paths.AccountDir(tool, active)); err != nil {
@@ -41,9 +51,9 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, explicitTo
 }
 
 // globalReloginTool picks the tool whose active account to log in: the one named,
-// or the single tool that has an active account and a login command. Several is a
-// usage error for the reason reloginTool gives for a bound directory.
-func globalReloginTool(active map[string]string, explicitTool string) (string, error) {
+// or the single tool that has an active account and a login command. The
+// interactive picker can resolve multiple candidates.
+func globalReloginTool(active map[string]string, explicitTool string, choose reloginPicker) (string, error) {
 	if explicitTool != "" {
 		if loginCommand(explicitTool) == nil {
 			return "", errf(constants.ExitUnsupported,
@@ -69,6 +79,11 @@ func globalReloginTool(active map[string]string, explicitTool string) (string, e
 	case 1:
 		return candidates[0], nil
 	default:
+		if choose != nil {
+			if tool, handled, err := choose(candidates); handled {
+				return tool, err
+			}
+		}
 		return "", errf(constants.ExitUsage,
 			"%s each have an active global account; name the one to log in again; run: kae relogin <tool>",
 			l10n.List(candidates))

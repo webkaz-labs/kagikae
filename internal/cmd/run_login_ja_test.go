@@ -83,7 +83,7 @@ func failureCases() []failureCase {
 			name: "relogin names what the directory binds in the enumeration of the language",
 			err: func(t *testing.T) error {
 				_, err := reloginTool(testApp(t, nil), "pin-id",
-					fragmentInfo{Accounts: map[string]string{"codex": "main", "agy": "side"}}, "claude")
+					fragmentInfo{Accounts: map[string]string{"codex": "main", "agy": "side"}}, "claude", nil)
 				return err
 			},
 			en:   "this directory does not bind claude; it binds codex, agy; to log in the active global claude account again, run kae relogin claude outside a bound directory",
@@ -93,7 +93,7 @@ func failureCases() []failureCase {
 		{
 			name: "relogin in a directory that binds nothing kae knows",
 			err: func(t *testing.T) error {
-				_, err := reloginTool(testApp(t, nil), "pin-id", fragmentInfo{Accounts: map[string]string{}}, "")
+				_, err := reloginTool(testApp(t, nil), "pin-id", fragmentInfo{Accounts: map[string]string{}}, "", nil)
 				return err
 			},
 			en:   "this directory binds no tool kae can drive a login for (it binds no tools)",

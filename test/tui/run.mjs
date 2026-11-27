@@ -2,7 +2,7 @@
 // says how to run them and what they do not cover; harness.mjs owns the terminal.
 //
 //   node run.mjs            every scenario
-//   node run.mjs --tag fast the scenarios tagged fast (one of the full suite)
+//   node run.mjs --tag fast the scenarios tagged fast
 //
 // The fixture is a git repository with `.claude/` at its root and a `sub`
 // directory, and the shell starts in `sub`. `kae cd` with no target lists the
@@ -41,6 +41,26 @@ async function chooseRepositoryRoot(s, marker) {
 }
 
 const scenarios = [
+  {
+    name: "kae relogin lists the bound accounts and cancels before login (80x24)",
+    tags: ["fast"],
+    run: () =>
+      withShell({ name: "relogin", cols: 80, rows: 24 }, async (s) => {
+        await s.run(
+          'mkdir -p .config/mise/conf.d && printf "%s\\n" "# kae:mode=isolated" "# kae:account:claude=main" "# kae:account:codex=side" >.config/mise/conf.d/kagikae.toml; echo "relogin-setup:$?"',
+        );
+        await s.expectText("relogin-setup:0");
+        await s.run(
+          `sh -c 'before=$(stty -g) || exit; kae relogin; echo "relogin-rc:$?"; after=$(stty -g) && [ "$before" = "$after" ]; echo "relogin-tty:$?"'`,
+        );
+        await s.expectText("claude/main");
+        await s.expectText("codex/side");
+        await s.key("Escape");
+        await s.expectText("relogin-rc:130");
+        await s.expectText("relogin-tty:0");
+        await s.expectNoText(FOOTER);
+      }),
+  },
   {
     name: "1 kae cd chooses the repository root (80x24)",
     tags: ["fast"],

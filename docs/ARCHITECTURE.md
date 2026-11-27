@@ -476,14 +476,12 @@ A fourth, `pin-<pin-id>`, serializes the commands that bind one directory
 the companion files and the fragment as separate steps, so two at once in the
 same directory could interleave into a fragment pointing at a store the other
 re-keyed. It is per directory, so binding two directories at once is unaffected.
-`kae relogin` takes the same lock, and holds it across the interactive login it
-drives: what must not happen underneath that flow is a re-bind of this directory
-overwriting the store the login is writing into. It is the tool's own lock that it
-deliberately does **not** take — the store it touches is this directory's, and
-blocking every `kae use <tool>` for the length of a human login would be the cost
-of covering only the snapshot write its harvest ends with (the same window the
-next paragraph describes). Outside a bound directory `kae relogin` is `kae add`'s
-login flow for the active account and takes the tool lock as `kae add` does.
+A bound `kae relogin` holds the pin lock across login so a rebind cannot
+replace the chosen store. This flow omits the tool lock so the human wait
+does not block tool-wide switching. The global flow takes the pin lock
+after target selection, checks that the directory is still unbound, then
+holds it while running `kae add`'s active-account login flow. That path
+orders pin → tool → state. No tool-lock holder acquires a pin lock.
 Ordinary binding writes rely on harvest rather than preservation records; what
 makes that safe is the **harvest**: the copy in the store can be newer than the
 snapshot (the tool refreshes it in place), so before overwriting or deleting one kae
@@ -502,10 +500,10 @@ pin-level pass widens the window rather than narrowing it: one snapshot write pe
 store per pin, in any bound directory.
 It is still recorded rather than locked, for two reasons that are about cost, not
 about the loss being small: the state self-heals the next time the directory holding
-the live copy is bound (the harvest picks the larger `expiresAt` again), and taking a
-tool lock under the pin lock would invert the ordering every other command uses
-(tool → config → state), which needs the deadlock analysis that inversion implies
-(docs/ROADMAP.md).
+the live copy is bound (the harvest picks the larger `expiresAt` again), and
+bound relogin leaves unrelated tool operations available during browser approval.
+Any change to the harvest's locks must preserve the documented
+acquisition order (docs/ROADMAP.md).
 
 What is **not** left to that argument is the shape of the write. The harvest stores
 the payload, then re-reads `account.toml` before stamping `captured_at`, rather than

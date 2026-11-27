@@ -295,9 +295,8 @@ kae pin --dry-run claude main  # preview a one-tool re-bind in this directory
 kae pin claude main            # re-bind one tool in this dir (sessions/settings kept)
 kae pin side --no-link         # no ./.config/<tool> store links here (removes kae's)
 kae unpin                      # remove the binding (deletes the kae-owned fragment)
-kae relogin                    # log this directory's account in again, into its own
-                               # store, and capture the result back (outside a bound
-                               # directory: the active global account)
+kae relogin                    # log in again to the bound or active global account
+                               # if several qualify, choose one in the terminal
 kae use -i main                # global isolated: point every mise-activated
                                # terminal at a per-account private home;
                                # `kae use -s main` tears it down

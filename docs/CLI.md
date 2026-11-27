@@ -1882,10 +1882,11 @@ Contract:
 
 - In the login form, the account comes from the current binding or the active
   global selection. An explicit account is available in the targeted preview.
-- Without `<tool>`, the directory's single candidate is used — a tool it binds and
-  kae has a login command for. Several candidates is a usage error (exit `64`)
-  naming them: two interactive login flows from one word is not a default, and
-  taking the first would log in the tool you did not mean.
+- Without `<tool>`, kae uses the single bound candidate with a login command.
+  If several qualify, an interactive terminal shows the tool and account for
+  each choice. Without a terminal, or with `--json` or `--yes`, specify the
+  tool when several qualify (exit `64`). Esc cancels before login (exit `130`)
+  when the filter is empty.
 - Not pinned → the global form below. A tool this directory does not bind → exit
   `7`, naming `kae relogin <tool>` outside a bound directory for the tool's active
   global account. An unpinned directory whose store tree survives (`kae unpin` keeps
@@ -1990,8 +1991,10 @@ reconcile. The new login stays live and the active account does not change.
 - `<tool>` named with no active account → exit `7`, naming `kae add <tool> <account>`.
   An active account with no snapshot → exit `7`, naming `kae add <tool> <account>`
   for that account. A tool with no login command → exit `5`.
-- `<tool>` omitted: the single tool with an active account and a login command. None
-  → exit `7`; several → exit `64` naming them.
+- `<tool>` omitted: kae uses the single tool with an active account and a
+  login command. No candidate exits `7`. Several candidates use the same
+  terminal selection and non-interactive rules as a bound directory. If a binding
+  appears during selection, kae refuses before starting global login.
 - Refused where the shell carries kae's isolation (exit `64`, before the backup and the
   flow), as § kae add Semantics states for the global login. Here that is typically a
   directory below a bound one with mise active: it is not bound itself, its parent's
@@ -2894,7 +2897,7 @@ Two other usage mistakes get the command that works, with the same exit codes.
 | `10` | `unsafe_refused` | a write was refused as unsafe: a structure guard failed, a capture found a codex login that mixes two accounts, another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, or an account remove/rename would hit the active account (no `--force`) or overwrite an existing one |
 | `11` | `auth_unchanged` | login flow exited without changing auth; nothing captured |
 | `64` | `usage` | usage / flag error |
-| `130` | `cancelled` | the picker of `kae open` and `kae cd` was cancelled; nothing was printed |
+| `130` | `cancelled` | the `kae open`, `kae cd` or `kae relogin` picker was cancelled. `kae relogin` reports cancellation on stderr. `kae open` and `kae cd` stay silent |
 
 These codes diverge intentionally from the minimal shared standard (`0/1/2/64`)
 because agents need to branch on switch failures; the token column appears as

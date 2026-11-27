@@ -280,11 +280,10 @@ inside `node_modules` records which).
   overrides, `1` runs them one by one); each has its own shell, HOME and temp
   directory, so they share only the built binary, and the report keeps declaration
   order; the run ends with one line per scenario and exits non-zero when any failed.
-  `mise run tui-e2e-fast` runs the scenario tagged `fast` (the 80x24 journey),
-  selected from the same list rather than written apart; it is a dependency of
-  `mise run check`. Its key presses only change the test shell's directory. CI runs
-  the full suite; `mise run check` runs the fast journey, so rerun the full suite
-  locally after a picker or `kae cd` change and before a release.
+  `mise run tui-e2e-fast` runs the 80x24 scenarios tagged `fast` and is a
+  dependency of `mise run check`. The `relogin` fixture uses synthetic
+  bindings and cancels before starting a login. CI runs the full suite.
+  Rerun the full suite locally after a picker change and before a release.
 - **Limits.** Only text is asserted, so color and `NO_COLOR` are covered by Go tests
   and not here. Only zsh (a non-zsh `sh -c` for the terminal-modes check), one
   emulator and one platform per run: a picker drawing bug specific to another

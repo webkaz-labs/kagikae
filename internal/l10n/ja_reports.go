@@ -282,6 +282,7 @@ var jaReports = map[string]string{
 	"Refreshed the Codex shared-config login for codex/%s.":                       "codex/%s の shared-config ログインを更新しました。",
 	"Restore the previous shared-config login with: kae preservation restore %s":  "以前の shared-config ログインへ戻すには kae preservation restore %s を実行してください。",
 	"Verified the browser login for codex/%s. The temporary login was discarded.": "codex/%s のブラウザーログインを確認しました。一時認証は破棄しました。",
+	"Choose an account to log in again":                                           "再ログインするアカウントの選択",
 	"Approve the Codex login in the selected Chrome profile.":                     "選択した Chrome プロファイルで Codex のログインを承認してください。",
 	"Relogin preview for %s/%s — %s store in use":                                 "%s/%s の再ログインプレビュー。%s ストアは使用中です",
 	"Relogin preview for %s/%s — use of the %s store is unknown":                  "%s/%s の再ログインプレビュー。%s ストアの使用状況は不明です",

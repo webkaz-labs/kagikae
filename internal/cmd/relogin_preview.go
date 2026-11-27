@@ -23,13 +23,14 @@ var reloginScopes = []string{
 }
 
 type reloginPreview struct {
-	SchemaVersion int    `json:"schema_version"`
-	Tool          string `json:"tool"`
-	Account       string `json:"account"`
-	Scope         string `json:"scope"`
-	Occupancy     string `json:"occupancy"`
-	Evidence      string `json:"evidence,omitempty"`
-	IsolationBusy bool   `json:"isolation_busy,omitempty"`
+	SchemaVersion int                   `json:"schema_version"`
+	Tool          string                `json:"tool"`
+	Account       string                `json:"account"`
+	Scope         string                `json:"scope"`
+	Occupancy     string                `json:"occupancy"`
+	Evidence      string                `json:"evidence,omitempty"`
+	IsolationBusy bool                  `json:"isolation_busy,omitempty"`
+	ChromeProfile *reloginChromeProfile `json:"chrome_profile,omitempty"`
 }
 
 type reloginTarget struct {
@@ -59,7 +60,8 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 	}
 	report := reloginPreview{
 		SchemaVersion: constants.SchemaVersion, Tool: tool, Account: name,
-		Scope: target.scope, Occupancy: constants.ReloginOccupancyUnknown,
+		ChromeProfile: app.reloginChromeProfile(tool, name),
+		Scope:         target.scope, Occupancy: constants.ReloginOccupancyUnknown,
 		Evidence: app.reloginOccupancyEvidence(ctx, tool, name, target),
 		IsolationBusy: target.scope == constants.ReloginScopeIsolated &&
 			lock.ExistingBusy(app.Paths.LocksDir(), isolationLifecycleLockName(tool)),
@@ -77,6 +79,9 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 	}
 	if report.IsolationBusy {
 		reportf("The %s isolation lock is held for the tool", tool)
+	}
+	if profile := report.ChromeProfile; profile != nil {
+		profile.print()
 	}
 	return constants.ExitOK
 }

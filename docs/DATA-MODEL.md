@@ -167,6 +167,32 @@ against it. It is not user-settable. Companion ids and knob names are validated;
 a value may not contain a newline or NUL. The switched/preserved contract per
 companion is [ADAPTERS-COMPANION.md](ADAPTERS-COMPANION.md).
 
+### Chrome profiles for relogin preview
+
+Optionally add the following to `config.toml` to select an existing Chrome
+profile for an account. Each alias can be shared across tool accounts.
+
+```toml
+[browser.profiles.work]
+directory = "Profile 2"
+
+[browser.accounts.claude]
+main = "work"
+
+[browser.accounts.codex]
+side = "work"
+```
+
+Open `chrome://version` in the selected Chrome profile and use the final
+component of its profile path for `directory`. Use `Default` or `Profile N`,
+where `N` is a positive number of up to ten decimal digits without leading
+zeros. Aliases and registered account names use the normal account-name
+character set and exclude `.` and `..`. Browser
+account tables accept `claude` and `codex`. Each mapping must reference a
+defined alias. Unknown keys under `[browser]` and invalid selections cause
+a config error. Update these mappings by hand when renaming or removing an
+account. See [targeted preview](CLI.md#targeted-preview) for what kae checks.
+
 ## Account Snapshot Metadata
 
 `accounts/<tool>/<account>/account.toml` holds metadata only — never secret

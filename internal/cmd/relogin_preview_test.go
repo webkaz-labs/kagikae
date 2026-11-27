@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -220,9 +221,92 @@ func TestReloginPreviewCommandParsing(t *testing.T) {
 	} {
 		code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), tc.args) })
 		mustExit(t, tc.exit, code, out+stderr)
-		if tc.exit == constants.ExitOK && !strings.Contains(out, `"scope": "global"`) {
-			t.Fatalf("wrong scope from CLI: %s", out)
+		if tc.exit == constants.ExitOK && (!strings.Contains(out, `"scope": "global"`) || strings.Contains(out, "chrome_profile")) {
+			t.Fatalf("wrong preview from unconfigured CLI: %s", out)
 		}
+	}
+	const browserConfig = `
+[browser.profiles.work]
+directory = "Profile 2"
+
+[browser.accounts.codex]
+main = "work"
+`
+	const canary = "/private/chrome-profile-canary"
+	args := []string{"codex", "main", "--dry-run", "--scope", "global", "--json"}
+
+	root := filepath.Join(app.Env.Home, "Library", "Application Support", "Google", "Chrome")
+	if err := os.MkdirAll(filepath.Join(root, "Profile 2"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "Profile 2", "Preferences"), canary)
+	writeConfigFile(t, app, applyFixtureConfig+browserConfig)
+	code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	var preview reloginPreview
+	wantStatus := "unsupported"
+	if runtime.GOOS == "darwin" {
+		wantStatus = "directory_present"
+	}
+	want := reloginChromeProfile{Alias: "work", Directory: "Profile 2", DirectoryStatus: wantStatus}
+	if stderr != "" || json.Unmarshal([]byte(out), &preview) != nil || preview.ChromeProfile == nil || *preview.ChromeProfile != want ||
+		strings.Contains(out+stderr, canary) || strings.Contains(out+stderr, app.Env.Home) {
+		t.Fatalf("expected Chrome preview %+v without file paths or content, got stdout %s and stderr %s", want, out, stderr)
+	}
+	if got := readFile(t, filepath.Join(root, "Profile 2", "Preferences")); got != canary {
+		t.Fatal("preview changed Chrome profile data")
+	}
+
+	writeFile(t, app.ConfigPath, applyFixtureConfig+strings.Replace(browserConfig, "Profile 2", canary, 1))
+	code, out, stderr = captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+	mustExit(t, constants.ExitInvalidConfig, code, out+stderr)
+	if strings.Contains(out+stderr, canary) {
+		t.Fatalf("invalid config echoed a private selector: %s%s", out, stderr)
+	}
+}
+
+func TestChromeDirectoryStatusDoesNotFollowLinks(t *testing.T) {
+	const selector = "Profile 2"
+	makeDir := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		root func(t *testing.T, chrome string)
+		want string
+	}{
+		{name: "missing root", root: func(_ *testing.T, _ string) {}, want: "directory_missing"},
+		{name: "missing selector", root: func(t *testing.T, chrome string) {
+			makeDir(t, filepath.Join(chrome, "Default"))
+		}, want: "directory_missing"},
+		{name: "linked profile", root: func(t *testing.T, chrome string) {
+			makeDir(t, chrome)
+			if err := os.Symlink(t.TempDir(), filepath.Join(chrome, selector)); err != nil {
+				t.Fatal(err)
+			}
+		}, want: "unverified"},
+		{name: "linked parent", root: func(t *testing.T, chrome string) {
+			makeDir(t, filepath.Dir(chrome))
+			target := t.TempDir()
+			makeDir(t, filepath.Join(target, selector))
+			if err := os.Symlink(target, chrome); err != nil {
+				t.Fatal(err)
+			}
+		}, want: "unverified"},
+		{name: "regular file", root: func(t *testing.T, chrome string) {
+			writeFile(t, filepath.Join(chrome, selector), "unrelated")
+		}, want: "unverified"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			tc.root(t, filepath.Join(home, "Library", "Application Support", "Google", "Chrome"))
+			if got := chromeDirectoryStatus(home, selector); got != tc.want {
+				t.Fatalf("profile directory status = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

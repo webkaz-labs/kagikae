@@ -2028,6 +2028,19 @@ account's occupancy is reported independently. A successful preview exits
 managed usage at the time of the preview. They cannot establish a store is idle,
 verify its credential's owner, or authorize a later login.
 
+With a [Chrome profile configured](DATA-MODEL.md#chrome-profiles-for-relogin-preview)
+for the named account, the preview also reports the selected alias and directory.
+On macOS it checks directory metadata in
+`~/Library/Application Support/Google/Chrome`, refusing symlinks in the Chrome
+path under the home directory. JSON includes an optional `chrome_profile`
+object with `alias`, `directory` and `directory_status`. The status is
+`directory_present` for an observed directory, `directory_missing` for an
+absent entry, `unverified` when the path cannot be verified, or `unsupported`
+outside macOS. A directory observation leaves Chrome availability and the
+browser's signed-in account unverified. The preview opens no browser, reads
+no browser file contents, and leaves browser preferences, browser data and
+relogin behavior untouched.
+
 ## kae preservation Semantics
 
 Preservation records keep a credential's bytes without adopting them as an account

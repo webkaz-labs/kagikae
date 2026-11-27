@@ -12,6 +12,11 @@ const (
 	ReloginEvidenceLock       = "kae_lock"
 	ReloginEvidenceConnection = "codex_connection"
 
+	ReloginChromeDirectoryPresent = "directory_present"
+	ReloginChromeDirectoryMissing = "directory_missing"
+	ReloginChromeUnverified       = "unverified"
+	ReloginChromeUnsupported      = "unsupported"
+
 	ReloginReasonAmbiguous   = "ambiguous_scope"
 	ReloginReasonUnavailable = "scope_unavailable"
 )

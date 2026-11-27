@@ -66,6 +66,18 @@ codex = "main"
 [profiles.side]
 [profiles.side.accounts]
 claude = "side"
+
+[browser.profiles.work]
+directory = "Profile 2"
+
+[browser.profiles.personal]
+directory = "Default"
+
+[browser.accounts.claude]
+main = "work"
+
+[browser.accounts.codex]
+side = "personal"
 `)
 	cfg, warnings, err := Load(path)
 	if err != nil {
@@ -86,6 +98,10 @@ claude = "side"
 	if got := cfg.ProfileNames(); len(got) != 2 || got[0] != "main" || got[1] != "side" {
 		t.Fatalf("unexpected profile names: %v", got)
 	}
+	if cfg.Browser.Accounts["claude"]["main"] != "work" || cfg.Browser.Profiles["work"].Directory != "Profile 2" ||
+		cfg.Browser.Accounts["codex"]["side"] != "personal" || cfg.Browser.Profiles["personal"].Directory != "Default" {
+		t.Fatalf("Chrome profile mappings lost: %+v", cfg.Browser)
+	}
 }
 
 func TestLoadUnknownKeyWarns(t *testing.T) {
@@ -101,16 +117,26 @@ func TestLoadUnknownKeyWarns(t *testing.T) {
 
 func TestLoadErrors(t *testing.T) {
 	cases := map[string]string{
-		"newer version":      "version = 2\n",
-		"bad backup_keep":    "[security]\nbackup_keep = 0\n",
-		"unknown tool":       "[tools.vscode]\nenabled = true\n",
-		"bad profile name":   "[profiles.\"a b\"]\nlabel = \"x\"\n",
-		"unknown tool map":   "[profiles.p.accounts]\nvscode = \"x\"\n",
-		"bad account name":   "[profiles.p.accounts]\nclaude = \"a b\"\n",
-		"bad default":        "default_profile = \"nope\"\n",
-		"invalid toml":       "version = [\n",
-		"driver wrong value": "[tools.claude]\ndriver = \"keychain\"\n",
-		"driver wrong tool":  "[tools.codex]\ndriver = \"file\"\n",
+		"newer version":                "version = 2\n",
+		"bad backup_keep":              "[security]\nbackup_keep = 0\n",
+		"unknown tool":                 "[tools.vscode]\nenabled = true\n",
+		"bad profile name":             "[profiles.\"a b\"]\nlabel = \"x\"\n",
+		"unknown tool map":             "[profiles.p.accounts]\nvscode = \"x\"\n",
+		"bad account name":             "[profiles.p.accounts]\nclaude = \"a b\"\n",
+		"bad default":                  "default_profile = \"nope\"\n",
+		"invalid toml":                 "version = [\n",
+		"driver wrong value":           "[tools.claude]\ndriver = \"keychain\"\n",
+		"browser absolute path":        "[browser.profiles.work]\ndirectory = \"/private/chrome-canary\"\n",
+		"browser parent selector":      "[browser.profiles.work]\ndirectory = \"../Profile 2\"\n",
+		"browser noncanonical number":  "[browser.profiles.work]\ndirectory = \"Profile 02\"\n",
+		"browser unknown key":          "[browser.profiles.work]\ndirectory = \"Default\"\nlabel = \"Work\"\n",
+		"browser misspelled table":     "[browser.account.codex]\nmain = \"work\"\n",
+		"browser empty unknown table":  "[browser.account.codex]\n",
+		"browser unsupported tool":     "[browser.accounts.agy]\nmain = \"work\"\n",
+		"browser invalid alias":        "[browser.profiles.\"..\"]\ndirectory = \"Default\"\n",
+		"browser invalid account name": "[browser.accounts.codex]\n\"../main\" = \"work\"\n",
+		"browser undefined alias":      "[browser.accounts.codex]\nmain = \"work\"\n",
+		"driver wrong tool":            "[tools.codex]\ndriver = \"file\"\n",
 	}
 	for name, content := range cases {
 		if _, _, err := Load(writeConfig(t, content)); err == nil {

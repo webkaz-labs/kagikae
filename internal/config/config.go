@@ -52,6 +52,7 @@ type Config struct {
 	Security       Security           `toml:"security"`
 	Tools          map[string]Tool    `toml:"tools"`
 	Profiles       map[string]Profile `toml:"profiles"`
+	Browser        *Browser           `toml:"browser,omitempty"`
 }
 
 // Security holds the secret backend and retention policy.
@@ -125,6 +126,9 @@ func Load(path string) (*Config, []l10n.Msg, error) {
 	}
 	var warnings []l10n.Msg
 	for _, key := range meta.Undecoded() {
+		if len(key) > 0 && strings.EqualFold(key[0], "browser") {
+			return nil, warnings, l10n.Errorf("unknown key in [browser]; check profiles, directory and accounts")
+		}
 		if len(key) > 0 {
 			if repl, removed := renamedToolKeys[key[len(key)-1]]; removed {
 				if repl != "" {
@@ -235,7 +239,7 @@ func (c *Config) validate() error {
 			return l10n.Errorf("default_profile %q is not defined under [profiles]", c.DefaultProfile)
 		}
 	}
-	return nil
+	return c.Browser.validate()
 }
 
 // privateBindKindMessage carries a constants.PrivateBindKind as a message, so a

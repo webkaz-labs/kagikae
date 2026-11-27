@@ -533,6 +533,13 @@ var jaErrors = map[string]string{
 	"uninstall was not confirmed":                                                                "アンインストールは確認されませんでした",
 	"directory must be a nonempty single-line path":                                              "ディレクトリには空でない 1 行のパスを指定してください",
 
+	"unknown key in [browser]; check profiles, directory and accounts":                       "[browser] に不明なキーがあります。profiles、directory、accounts を確認してください",
+	"invalid Chrome profile alias in [browser.profiles]":                                     "[browser.profiles] の Chrome プロファイルの別名が不正です",
+	"browser.profiles.%s.directory must be Default or Profile followed by a positive number": "browser.profiles.%s.directory には Default または Profile に正の整数を続けたディレクトリ名を指定してください",
+	"[browser.accounts] supports only claude and codex":                                      "[browser.accounts] には claude と codex だけを指定できます",
+	"invalid account name in [browser.accounts.%s]":                                          "[browser.accounts.%s] のアカウント名が不正です",
+	"browser.accounts.%s.%s must reference an alias in [browser.profiles]":                   "browser.accounts.%s.%s には [browser.profiles] で定義した別名を指定してください",
+
 	// Loading and validating the config (internal/config/config.go, writer.go).
 	"read config: %w":  "設定ファイルを読み取れません: %w",
 	"parse config: %w": "設定ファイルを解析できません: %w",

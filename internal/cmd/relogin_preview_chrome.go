@@ -1,0 +1,81 @@
+package cmd
+
+import (
+	"errors"
+	"io/fs"
+	"path/filepath"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+)
+
+type reloginChromeProfile struct {
+	Alias           string `json:"alias"`
+	Directory       string `json:"directory"`
+	DirectoryStatus string `json:"directory_status"`
+}
+
+func (app *App) reloginChromeProfile(tool, account string) *reloginChromeProfile {
+	browser := app.Config.Browser
+	if browser == nil {
+		return nil
+	}
+	alias, ok := browser.Accounts[tool][account]
+	if !ok {
+		return nil
+	}
+	profile := &reloginChromeProfile{
+		Alias: alias, Directory: browser.Profiles[alias].Directory,
+		DirectoryStatus: constants.ReloginChromeUnsupported,
+	}
+	if app.Env.GOOS == "darwin" {
+		profile.DirectoryStatus = chromeDirectoryStatus(app.Env.Home, profile.Directory)
+	}
+	return profile
+}
+
+func chromeDirectoryStatus(home, directory string) string {
+	if !filepath.IsAbs(home) {
+		return constants.ReloginChromeUnverified
+	}
+	const flags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	fd, err := unix.Open(home, flags, 0)
+	if err != nil {
+		return constants.ReloginChromeUnverified
+	}
+	for _, part := range [...]string{"Library", "Application Support", "Google", "Chrome"} {
+		next, err := unix.Openat(fd, part, flags, 0)
+		unix.Close(fd)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return constants.ReloginChromeDirectoryMissing
+			}
+			return constants.ReloginChromeUnverified
+		}
+		fd = next
+	}
+	defer unix.Close(fd)
+	var st unix.Stat_t
+	err = unix.Fstatat(fd, directory, &st, unix.AT_SYMLINK_NOFOLLOW)
+	if errors.Is(err, fs.ErrNotExist) {
+		return constants.ReloginChromeDirectoryMissing
+	}
+	if err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
+		return constants.ReloginChromeUnverified
+	}
+	return constants.ReloginChromeDirectoryPresent
+}
+
+func (p reloginChromeProfile) print() {
+	switch p.DirectoryStatus {
+	case constants.ReloginChromeDirectoryPresent:
+		reportf("Chrome profile %s (%s) has a directory. Browser sign-in is unverified.", p.Alias, p.Directory)
+	case constants.ReloginChromeDirectoryMissing:
+		reportf("Chrome profile %s (%s) has no directory in the default Chrome data root.", p.Alias, p.Directory)
+	case constants.ReloginChromeUnsupported:
+		reportf("Chrome profile %s (%s) can be checked on macOS only.", p.Alias, p.Directory)
+	default:
+		reportf("Could not verify the directory for Chrome profile %s (%s).", p.Alias, p.Directory)
+	}
+}

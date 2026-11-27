@@ -1111,6 +1111,15 @@ accepted both refresh requests and returned the same replacement pair.
 With both lookups sent to one app-server process, one refresh sufficed and
 both returned rate-limit data. No live provider was contacted.
 
+On 2026-11-27, kae candidate `f4dea3aa` and stock Codex CLI 0.172.0 ran
+two terminal-local clients for one subscription login in an isolated
+configuration. Both completed a turn before one explicit
+`account/read` request with `refreshToken: true`. The private login's
+`last_refresh` advanced from 06:59:41 to 07:04:46 UTC. Both clients completed
+another turn on their original threads, with the same account server and
+controller PIDs. The two terminals exited normally and the connection list
+emptied. The test exercised an explicit renewal between turns.
+
 ### Interactive Codex clients on a shared app-server
 
 The earlier trials in this section used stock Codex and temporary kae builds.

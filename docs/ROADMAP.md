@@ -1037,7 +1037,7 @@ in [RELEASE.md](RELEASE.md).
 | Account-aware Herdr launch | Isolated Herdr verified that same-account `run --exec --no-prompt` launches reach idle, work concurrently, and return to idle as Claude foreground processes. Confirm the same flow with a live subscription login. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
 | Concurrent Claude launch for one account | Parallel launch and a shared refresh passed with fictional OAuth and an emulated macOS Keychain. In the forced-file repeat with the real Keychain, Claude saved there and removed the file. Live-provider renewal remains unverified. Reopen explicit macOS file-driver concurrency when a supported Claude configuration lets two overlapping clients persist and use the shared rotation in the file. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
 | Codex shared-config default | Explicit Codex accounts keep credentials private. File captures use shared-config and Keychain captures use isolation. Live-subscription refresh and explicit resume remain release acceptance work. |
-| Concurrent Codex launch for one account | Fresh terminal launches share an account-scoped app-server. In Herdr.app each terminal supplies its own executor and turn sandbox. Live-subscription renewal during parallel terminal turns remains to be checked. See [Concurrent Codex file-login refresh](ACCEPTANCE.md#concurrent-codex-file-login-refresh) and [Interactive Codex clients on a shared app-server](ACCEPTANCE.md#interactive-codex-clients-on-a-shared-app-server). |
+| Concurrent Codex launch for one account | Fresh terminal launches share an account-scoped app-server. In Herdr.app each terminal supplies its own executor and turn sandbox. An explicit live-provider renewal preserved both terminal sessions. Check natural expiry and renewal during overlapping turns separately. See [Concurrent Codex file-login refresh](ACCEPTANCE.md#concurrent-codex-file-login-refresh) and [Interactive Codex clients on a shared app-server](ACCEPTANCE.md#interactive-codex-clients-on-a-shared-app-server). |
 | Codex resume and terminal integrations | The [interactive shared-server checks](ACCEPTANCE.md#interactive-codex-clients-on-a-shared-app-server) cover concurrent viewing, active-turn isolation, and saved-thread resume after the executor exits. External launchers use the [connection status](CLI.md#codex-connection-status) report to inspect the selected account and thread. |
 | Session-to-account visibility | Show the intended account and credential-store scope associated with an agent, with evidence and freshness limits. Investigate whether this helps operators assess the impact of relogin or configuration changes without implying that a running process changed accounts. |
 | Execution where authentication resides | Explore local-to-remote and remote-to-local job dispatch using credentials already held at the execution destination. Compare this with moving credentials, including reconnect, interruption and authorization behavior. |
@@ -1103,6 +1103,14 @@ already accepted in [SECURITY.md](SECURITY.md), and kae uses stdin wherever an
 alternative exists (`secret-tool`).
 
 ## Hardening backlog — daily-use robustness
+
+- **Browser profiles for account relogin.** Explore an opt-in, local browser
+  profile choice per registered tool account. When an upstream login opens a
+  browser, use the saved profile for its official login page. Measure which
+  browser and upstream launch paths support selecting a profile, whether the
+  existing browser session reduces repeated sign-in, and how to recover from a
+  removed profile or a different signed-in account. The login provider handles
+  identity verification and user confirmation. See [CLI.md](CLI.md) § kae relogin Semantics.
 
 - **A test that forgets to install a runner must fail before it reaches a credential
   program** (recorded 2026-08-09, closed for `internal/cmd` in v0.18.1).

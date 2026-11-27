@@ -183,13 +183,14 @@ func splitArgs(args []string, valueFlags ...string) (flags, positionals []string
 }
 
 type versionReport struct {
-	SchemaVersion int    `json:"schema_version"`
-	Tool          string `json:"tool"`
-	Version       string `json:"version"`
-	Major         int    `json:"major"`
-	Minor         int    `json:"minor"`
-	Patch         int    `json:"patch"`
-	Contract      string `json:"contract"`
+	SchemaVersion int      `json:"schema_version"`
+	Tool          string   `json:"tool"`
+	Version       string   `json:"version"`
+	Major         int      `json:"major"`
+	Minor         int      `json:"minor"`
+	Patch         int      `json:"patch"`
+	Contract      string   `json:"contract"`
+	Capabilities  []string `json:"capabilities"`
 }
 
 func CmdVersion(args []string) int {
@@ -223,6 +224,7 @@ func buildVersionReport() versionReport {
 		Minor:         minor,
 		Patch:         patch,
 		Contract:      contract,
+		Capabilities:  []string{constants.CapabilityCodexTerminalLocalV1},
 	}
 }
 

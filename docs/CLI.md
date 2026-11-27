@@ -4208,7 +4208,20 @@ Variable values never appear in any output.
 ### `kae version --format json`
 
 Template-standard shape: `schema_version`, `tool`, `version`, `major`,
-`minor`, `patch`, `contract` (`pre_stable` for v0.x).
+`minor`, `patch`, `contract` (`pre_stable` for v0.x). The report also includes
+`capabilities`, an array of stable string tokens for contracts supported by
+this kae binary. `kae version --json` returns the same report.
+
+- `codex-terminal-local-v1` advertises the `kae run codex <account>` launch
+  contract with `--exec`, `--shared-config`, `--terminal-local` and repeatable
+  `--pass-env NAME`. It also covers `--connection-status` with
+  optional `--pid` and `--thread` filters and the JSON status and launch refusal
+  contracts in [Codex connection status](#codex-connection-status).
+
+Check for the token before using the contract. Treat a missing field or token
+as no advertised support and ignore unrecognized tokens. Development builds
+with the same `version` can advertise different capabilities. Launch readiness
+still depends on the host, terminal, installed Codex, configuration and account.
 
 ## Human Text
 

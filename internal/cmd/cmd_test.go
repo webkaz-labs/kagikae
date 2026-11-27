@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"encoding/json/v2"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,6 +27,24 @@ func TestRootVersionAliases(t *testing.T) {
 		}
 		if output != toolName+" "+toolVersion+"\n" {
 			t.Fatalf("%v: unexpected output: %q", alias, output)
+		}
+	}
+}
+
+func TestRootVersionJSONAdvertisesCodexTerminalLocal(t *testing.T) {
+	for _, args := range [][]string{{"version", "--json"}, {"version", "--format", "json"}} {
+		exit, output := captureStdout(t, func() int { return Root(args) })
+		if exit != constants.ExitOK {
+			t.Fatalf("%v: expected ok exit, got %d", args, exit)
+		}
+		var report struct {
+			Capabilities []string `json:"capabilities"`
+		}
+		if err := json.Unmarshal([]byte(output), &report); err != nil {
+			t.Fatalf("%v: decode version report: %v", args, err)
+		}
+		if !slices.Contains(report.Capabilities, "codex-terminal-local-v1") {
+			t.Fatalf("%v: capabilities = %v, want codex-terminal-local-v1", args, report.Capabilities)
 		}
 	}
 }

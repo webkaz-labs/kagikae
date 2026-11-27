@@ -151,13 +151,15 @@ API billing.
 
 ### Integrate the single-account workflow
 
-Develop the recovery preview and watch presentation alongside the trials.
-Make the first recovery flow single-account. Start with
-`kae relogin <tool> <account> --dry-run` to show the resolved store scope and
-whether it is in use, preserving the existing directory and global defaults.
-Use the existing scope resolution and locking appropriate to that store.
-Ask for an explicit scope when more than one store qualifies. Defer relogin
-while the target store is in use. After the browser-profile trial passes, run
+The read-only [relogin preview](CLI.md#kae-relogin-semantics) reports the
+resolved store and available usage evidence for `kae relogin <tool> <account>
+--dry-run`. It requires an explicit scope when multiple stores qualify. The
+existing directory and global relogin defaults still apply when no account is
+named. Develop the watch presentation alongside the trials.
+
+Make the first credential update flow single-account. Use the existing scope
+resolution and the locks for that store. Defer relogin while the target store
+is in use. After the browser-profile trial passes, run
 provider login in a temporary isolated store and verify the registered account
 and workspace where applicable. Before applying the result, re-resolve the
 binding and store address under the target lock and recheck both occupancy

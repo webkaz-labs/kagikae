@@ -52,8 +52,8 @@ user-data directory containing spaces in its path. Separate launches
 selected `Default` and `Profile 2` and rendered the same local test page.
 Chrome recorded the requested profile as last used on each launch and
 wrote its Preferences in that profile's own directory. The fixture used
-disposable browser data and a mock Keychain. Handoff to an already running
-regular Chrome window remains to be tested.
+disposable browser data and a mock Keychain. The warm-launch trials below
+use two invocations against a running disposable instance.
 
 A separate sandboxed Codex 0.172.0 App Server with a new file-backed home
 returned an HTTPS authorization URL at the official OpenAI authentication
@@ -76,8 +76,16 @@ both launches. The original process retained its first local test page.
 The second launcher failed at ProcessSingleton and the second local test
 URL did not appear in the running process. Chrome's Local State listed
 the requested `Profile 2` as last used. That value alone cannot establish
-URL delivery to the selected profile. A running regular Chrome session
-still requires interactive acceptance.
+URL delivery to the selected profile.
+
+In a separate background GUI trial with the same Chrome version,
+`open -gnj` started Chrome in the disposable `Default` profile and then
+delivered a second loopback URL using `--profile-directory=Profile 2`.
+The original Chrome process stayed running through both launches. After a graceful exit,
+each disposable profile's history contained only its assigned test URL
+of the two. This confirms warm URL delivery for this Chrome version and
+launch form. An authorization flow in a profile already signed into the
+provider and account verification after login still require acceptance.
 
 ## Codex session observation — bounded local acceptance (2026-11-17)
 

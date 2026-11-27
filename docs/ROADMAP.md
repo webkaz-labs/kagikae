@@ -27,10 +27,15 @@ stage 3 of the docs scan, filed below.
 
 ## Current work order
 
-Prioritize bounded daily-use improvements while investigating authentication
-questions in parallel. Research findings may change later scope; they do not
-by themselves authorize credential policy changes. This ordering promises no
-release dates or later version numbers.
+Prioritize [authentication maintenance](#authentication-maintenance). Start
+Codex quota routing and the browser-profile trial in parallel. Collect the
+outstanding live renewal evidence alongside both when the right sessions are
+available. Continue the [native management sequence](#native-management-sequence)
+and [session source integration checks](#session-source-integration-checks)
+independently within their existing acceptance scope. Keep staged privacy
+checks and other reviewed fixes eligible for publication on their own.
+Existing launch integrations can validate the published Codex connection
+contract while authentication maintenance is in progress.
 
 Daily recovery guidance is documented in [CLI.md](CLI.md) § Recovery guidance.
 Global mise tasks are excluded from priority work; direct `kae` commands and
@@ -83,8 +88,8 @@ reproducible upgrade inputs and the existing-check workflow before adding anothe
 detector. Continue to maintain the current release if no bounded improvement
 qualifies; this ordering does not relax the research gates below.
 
-The remaining lanes follow in this order. Each named entry retains its own
-prerequisites; entries not named here retain their recorded gate.
+After the current priorities, the remaining lanes follow in this order.
+Each entry retains its own prerequisites.
 
 1. **Research only** — do not schedule implementation for **A moved bound directory does
    not count as a reader, and its absence does not make the reader set incomplete**,
@@ -102,6 +107,80 @@ prerequisites; entries not named here retain their recorded gate.
    **TUI**, **Remote share-list definitions (ship)**, **cursor off macOS is unblocked but
    unimplemented**, and § Tier-2 tools — described, not queued only when their own demand
    or evidence gate opens. Tier 2 is not a parity backlog.
+
+## Authentication maintenance
+
+Maintain Claude and Codex subscription logins through each tool's official
+login and renewal. Reuse the existing account stores, Codex's account-scoped
+App Server and the local quota watch. Keep observation separate from operations
+that renew or replace a login. A failed login or quota read must never switch to
+API billing.
+
+### Start in parallel
+
+- **Codex quota routing.** Update the explicit `kae quota codex` path to prefer
+  a verified, managed App Server that uses the target credential store.
+  Reuse the current user, workspace and official-origin checks around the quota
+  request. The existing [loopback result](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
+  shows that a quota read can trigger renewal attempts. If a server may own
+  the same store and its identity or connection cannot be verified, report
+  why the read is unavailable. Permit the one-shot subprocess only when
+  exclusivity is established. Verify that active terminals remain on their original
+  threads and a second credential writer is never started for their store.
+- **Saved browser profile.** Start with an opt-in Chrome profile selected per
+  registered account. Prototype with an isolated store and the official
+  provider login. Codex's
+  [browser login RPC](https://learn.chatgpt.com/docs/app-server#3-log-in-with-chatgpt-browser-flow)
+  supplies the login URL and completion event. Verify which supported Claude
+  CLI launch path allows browser selection. The operator observed one approval
+  click in a Claude flow using a profile signed into the intended account.
+  Test cancellation, missing profiles and a browser signed into a different
+  account. Keep provider confirmation in the browser and leave the system
+  browser preference and browser data alone.
+- **Live renewal acceptance.** Observe a natural Claude renewal with
+  concurrent same-account clients. For Codex, check natural renewal and
+  renewal during overlapping turns as separate cases. Verify subsequent turns
+  on the original sessions without restarting a client. The prior
+  [Claude](ACCEPTANCE.md#concurrent-claude-shared-config-launch) and
+  [Codex](ACCEPTANCE.md#concurrent-codex-file-login-refresh) checks establish
+  the starting baseline. Schedule observations independently of the shipping
+  work and avoid competing exercises against the same live store.
+
+### Integrate the single-account workflow
+
+Develop the recovery preview and watch presentation alongside the trials.
+Make the first recovery flow single-account. Start with
+`kae relogin <tool> <account> --dry-run` to show the resolved store scope and
+whether it is in use, preserving the existing directory and global defaults.
+Use the existing scope resolution and locking appropriate to that store.
+Ask for an explicit scope when more than one store qualifies. Defer relogin
+while the target store is in use. After the browser-profile trial passes, run
+provider login in a temporary isolated store and verify the registered account
+and workspace where applicable. Before applying the result, re-resolve the
+binding and store address under the target lock and recheck both occupancy
+and credential changes. Keep the target untouched on cancellation, failed
+verification or a conflict, including a client starting during browser login.
+Preserve the original store where required by the
+[existing preservation contract](CLI.md#kae-preservation-semantics). Verify
+these cases and follow the [credential rules](CREDENTIAL-RULES.md) before
+enabling the write path.
+
+Extend the existing watch and native overview as the single-account flow is
+built. Show saved-login freshness, verified live account status, and request
+rejection distinctly. Treat an unverified live status as unknown. Check
+whether the supported version of Claude
+[`auth status`](https://code.claude.com/docs/en/cli-reference#cli-commands)
+reports a login expiry estimate for the resolved store. Its cached account
+label cannot establish identity for a credential write. Keep
+`quota watch --local-only` free of provider calls, credential refresh and
+login side effects. Reuse the same CLI preview and result for the native
+relogin action after the CLI mutation path passes acceptance.
+
+Defer `relogin --due`, Herdr.app and soba relogin actions, remote browser
+authentication and long-lived tokens until the single-account workflow is
+stable. If batch relogin proceeds, complete and verify one account before
+opening the next browser flow. This plan adds no new daemon or OAuth client
+and does not expand the scope of real-account trials.
 
 ## Quota comparison and native prototype
 
@@ -1035,9 +1114,9 @@ in [RELEASE.md](RELEASE.md).
 | Idea | Scenario and potential benefit to investigate |
 |---|---|
 | Account-aware Herdr launch | Isolated Herdr verified that same-account `run --exec --no-prompt` launches reach idle, work concurrently, and return to idle as Claude foreground processes. The live subscription check covered two prepared interactive launches and both replies. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
-| Concurrent Claude launch for one account | Parallel launch and a shared refresh passed with fictional OAuth and an emulated macOS Keychain. In the forced-file repeat with the real Keychain, Claude saved there and removed the file. Live-provider renewal remains unverified. Reopen explicit macOS file-driver concurrency when a supported Claude configuration lets two overlapping clients persist and use the shared rotation in the file. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
-| Codex shared-config default | Explicit Codex accounts keep credentials private. File captures use shared-config and Keychain captures use isolation. Live-subscription refresh and explicit resume remain release acceptance work. |
-| Concurrent Codex launch for one account | Fresh terminal launches share an account-scoped app-server. In Herdr.app each terminal supplies its own executor and turn sandbox. An explicit live-provider renewal preserved both terminal sessions. Check natural expiry and renewal during overlapping turns separately. See [Concurrent Codex file-login refresh](ACCEPTANCE.md#concurrent-codex-file-login-refresh) and [Interactive Codex clients on a shared app-server](ACCEPTANCE.md#interactive-codex-clients-on-a-shared-app-server). |
+| Concurrent Claude launch for one account | Parallel launch and a shared refresh passed with fictional OAuth and an emulated macOS Keychain. In the forced-file repeat with the real Keychain, Claude saved there and removed the file. Live-provider renewal is tracked in [Authentication maintenance](#authentication-maintenance). Reopen explicit macOS file-driver concurrency when a supported Claude configuration lets two overlapping clients persist and use the shared rotation in the file. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
+| Codex shared-config default | Explicit Codex accounts keep credentials private. File captures use shared-config and Keychain captures use isolation. Live renewal checks in [Authentication maintenance](#authentication-maintenance) and the separate explicit-resume check remain release acceptance for the shared-config default. |
+| Concurrent Codex launch for one account | Fresh terminal launches share an account-scoped app-server. In Herdr.app each terminal supplies its own executor and turn sandbox. An explicit live-provider renewal preserved both terminal sessions. See the remaining renewal checks in [Authentication maintenance](#authentication-maintenance) and the [Concurrent Codex file-login refresh](ACCEPTANCE.md#concurrent-codex-file-login-refresh) and [Interactive Codex clients on a shared app-server](ACCEPTANCE.md#interactive-codex-clients-on-a-shared-app-server). |
 | Codex resume and terminal integrations | The [interactive shared-server checks](ACCEPTANCE.md#interactive-codex-clients-on-a-shared-app-server) cover concurrent viewing, active-turn isolation, and saved-thread resume after the executor exits. External launchers use the [connection status](CLI.md#codex-connection-status) report to inspect the selected account and thread. |
 | Session-to-account visibility | Show the intended account and credential-store scope associated with an agent, with evidence and freshness limits. Investigate whether this helps operators assess the impact of relogin or configuration changes without implying that a running process changed accounts. |
 | Execution where authentication resides | Explore local-to-remote and remote-to-local job dispatch using credentials already held at the execution destination. Compare this with moving credentials, including reconnect, interruption and authorization behavior. |
@@ -1103,16 +1182,6 @@ already accepted in [SECURITY.md](SECURITY.md), and kae uses stdin wherever an
 alternative exists (`secret-tool`).
 
 ## Hardening backlog — daily-use robustness
-
-- **Browser profiles for account relogin.** Explore an opt-in, local browser
-  profile choice per registered tool account. When an upstream login opens a
-  browser, use the saved profile for its official login page. Measure which
-  browser and upstream launch paths support selecting a profile, whether the
-  existing browser session reduces repeated sign-in, and how to recover from a
-  removed profile or a different signed-in account. In one Claude sign-in, the
-  operator reported one confirmation click in a profile already logged in to
-  the intended account. The login provider handles
-  identity verification and user confirmation. See [CLI.md](CLI.md) § kae relogin Semantics.
 
 - **A test that forgets to install a runner must fail before it reaches a credential
   program** (recorded 2026-08-09, closed for `internal/cmd` in v0.18.1).

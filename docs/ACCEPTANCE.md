@@ -87,6 +87,27 @@ of the two. This confirms warm URL delivery for this Chrome version and
 launch form. An authorization flow in a profile already signed into the
 provider and account verification after login still require acceptance.
 
+A warm official-URL trial passed the URL from Codex 0.172.0 to the same
+background Chrome launch form. The exact server-issued authorization URL
+appeared only in the disposable `Profile 2` history, and the original
+Chrome process remained active through the handoff. The tab used the
+official authorization host. The trial did not identify the content as
+a challenge or sign-in form. The App Server canceled the pending login,
+still reported no account, and left no `auth.json`.
+
+### Claude browser opener in an isolated terminal
+
+On macOS, a network- and GUI-confined Claude Code 2.1.330
+`claude auth login --claudeai` ran in a disposable PTY. It invoked
+the executable in `BROWSER` with one HTTPS argument and displayed
+its manual paste prompt. The probe recorded only the argument shape.
+It stopped the process before approval and observed no credential file
+or stored OAuth account in the temporary config. Anthropic documents the
+[manual browser handoff](https://code.claude.com/docs/en/troubleshoot-install#oauth-login-fails-in-wsl2-ssh-or-containers).
+The [CLI reference](https://code.claude.com/docs/en/cli-reference#cli-commands)
+and [environment reference](https://code.claude.com/docs/en/env-vars)
+do not document `BROWSER` or account-login profile selection.
+
 ## Codex session observation — bounded local acceptance (2026-11-17)
 
 The CLI was built from candidate `fe4fd6f` on macOS and invoked once with
@@ -1216,6 +1237,22 @@ configuration. Both completed a turn before one explicit
 another turn on their original threads, with the same account server and
 controller PIDs. The two terminals exited normally and the connection list
 emptied. The test exercised an explicit renewal between turns.
+
+### Managed Codex quota with two terminal-local clients
+
+On 2026-11-27, the built `93fd03f2` kae CLI started two
+`kae run --exec --terminal-local` clients in separate PTYs against a
+disposable Unix-socket App Server fixture. With the same private store
+selected, `kae quota codex --json` returned the fixture's quota window
+through a separate short-lived connection on the same server. It performed
+initialize, account read, rate-limit read, and account recheck, and issued
+no thread requests. Both terminals completed a fixture turn before and
+after the quota read. They kept their original thread IDs, executor IDs
+and controller PIDs. Both exited cleanly, the socket and connection rows
+were reclaimed, and the fixture credential remained unchanged. This verifies
+kae's routing and connection lifecycle against an emulated Codex peer.
+The corresponding trial with the installed Codex server and a provider
+account remains open.
 
 ### Interactive Codex clients on a shared app-server
 

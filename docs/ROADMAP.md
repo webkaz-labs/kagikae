@@ -126,7 +126,9 @@ API billing.
   [loopback result](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
   shows that a quota read can trigger renewal attempts. Verify that real
   active terminals stay on their original threads through the shared quota
-  request. Unrelated homes retain the one-shot path when no conflicting
+  request. A [two-terminal fixture](ACCEPTANCE.md#managed-codex-quota-with-two-terminal-local-clients)
+  verifies kae's route and connection lifecycle. Unrelated homes retain the
+  one-shot path when no conflicting
   writer is known. Establish exclusivity for unmanaged stores before
   extending this protection to them. See [Quota collection](SECURITY.md#quota-collection).
 - **Saved browser profile.** The [targeted preview](CLI.md#targeted-preview)
@@ -136,10 +138,14 @@ API billing.
   [browser login RPC](https://learn.chatgpt.com/docs/app-server#3-log-in-with-chatgpt-browser-flow)
   supplies the login URL and completion event. The
   [offline trial](ACCEPTANCE.md#saved-browser-profile-for-relogin--offline-trial-2026-11-27)
-  covers fixture handoff and ownership refusal. Claude documents a manual
-  browser handoff. Verify whether a supported Claude CLI path can select a
-  profile automatically. The operator observed one approval
-  click in a Claude flow using a profile signed into the intended account.
+  covers fixture handoff and ownership refusal. The
+  [installed-binary trials](ACCEPTANCE.md#installed-chrome-profile-selection-and-codex-browser-login-setup)
+  verify Codex URL delivery to a disposable Chrome profile and cancellation.
+  For Claude, the [opener trial](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
+  observed `BROWSER` on 2.1.330. The documented manual handoff remains
+  available. The operator observed one approval click in a Claude flow
+  using a profile signed into the intended account. Verify account approval
+  and ownership in a selected profile before adopting an automated path.
   Test cancellation, missing profiles and a browser signed into a different
   account. Keep provider confirmation in the browser and leave the system
   browser preference and browser data alone.

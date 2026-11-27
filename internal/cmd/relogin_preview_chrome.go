@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -42,7 +43,12 @@ func chromeDirectoryStatus(home, directory string) string {
 	if !filepath.IsAbs(home) {
 		return constants.ReloginChromeUnverified
 	}
-	const flags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	flags := unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	if runtime.GOOS == "darwin" {
+		// Darwin fcntl.h O_SEARCH. The pinned x/sys version does not expose it.
+		const darwinSearch = 0x40100000
+		flags |= darwinSearch
+	}
 	fd, err := unix.Open(home, flags, 0)
 	if err != nil {
 		return constants.ReloginChromeUnverified

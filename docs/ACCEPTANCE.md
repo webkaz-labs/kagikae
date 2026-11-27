@@ -67,9 +67,8 @@ A second probe passed the server-issued URL to installed headless Chrome
 with a disposable `Profile 2`. Chrome selected that profile and rendered
 provider challenge markers. The App Server remained limited to its local
 callback listener. Chrome could reach the authorization host. The App
-Server canceled the login and the
-fixture still had no account or credential file. Interactive approval with
-an existing profile and verified credential adoption remain open.
+Server canceled the login. The fixture still had no account or credential
+file.
 
 A warm headless trial reused one disposable Chrome user-data directory for
 both launches. The original process retained its first local test page.
@@ -81,11 +80,10 @@ URL delivery to the selected profile.
 In a separate background GUI trial with the same Chrome version,
 `open -gnj` started Chrome in the disposable `Default` profile and then
 delivered a second loopback URL using `--profile-directory=Profile 2`.
-The original Chrome process stayed running through both launches. After a graceful exit,
-each disposable profile's history contained only its assigned test URL
-of the two. This confirms warm URL delivery for this Chrome version and
-launch form. An authorization flow in a profile already signed into the
-provider and account verification after login still require acceptance.
+The original Chrome process stayed running through both launches. After a
+graceful exit, each disposable profile's history contained only its
+assigned test URL of the two. This confirms warm URL delivery for this
+Chrome version and launch form.
 
 A warm official-URL trial passed the URL from Codex 0.172.0 to the same
 background Chrome launch form. The exact server-issued authorization URL
@@ -94,6 +92,15 @@ Chrome process remained active through the handoff. The tab used the
 official authorization host. The trial did not identify the content as
 a challenge or sign-in form. The App Server canceled the pending login,
 still reported no account, and left no `auth.json`.
+
+On 2026-11-27, a separate Codex 0.172.0 App Server used a fresh file-backed
+home for browser login. The operator approved the official flow in their
+selected Chrome profile. The App Server reported a completed ChatGPT login.
+The returned email matched the registered account metadata and the
+response included a workspace ID. The trial did not compare the user and
+workspace IDs against the captured credential. The temporary credential was
+discarded with its store after verification. No credential was applied to the
+registered account or its active clients.
 
 ### Claude browser opener in an isolated terminal
 

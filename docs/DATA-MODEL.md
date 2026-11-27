@@ -148,9 +148,10 @@ The surviving per-tool keys are: `enabled`, `shared_denylist_extra`,
 `isolated_shared_items`, `driver` (claude only).
 
 Precedence: defaults, then config file, then environment overrides
-(secrets/CI only), then CLI flags. Unknown keys produce a warning (not an
-error) while the schema is pre-1.0. `version` greater than the supported
-schema is an error (`invalid_config`).
+(secrets/CI only), then CLI flags. Unknown keys usually produce a warning.
+Unknown keys under `[browser]` and the removed or renamed keys above cause
+a config error. A `version` greater than the supported schema also causes
+an error (`invalid_config`).
 
 A profile may omit tools; `switch all <profile>` switches only the tools the
 profile maps and reports the others as `skipped`.

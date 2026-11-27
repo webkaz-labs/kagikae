@@ -2037,9 +2037,8 @@ object with `alias`, `directory` and `directory_status`. The status is
 `directory_present` for an observed directory, `directory_missing` for an
 absent entry, `unverified` when the path cannot be verified, or `unsupported`
 outside macOS. A directory observation leaves Chrome availability and the
-browser's signed-in account unverified. The preview opens no browser, reads
-no browser file contents, and leaves browser preferences, browser data and
-relogin behavior untouched.
+browser's signed-in account unverified. The preview checks directory metadata
+only. Starting a login is a separate operation.
 
 ## kae preservation Semantics
 

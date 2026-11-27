@@ -1,5 +1,4 @@
 // Package config parses and validates kagikae's TOML configuration.
-// Unknown keys warn (pre-1.0 schema); a newer schema version is an error.
 package config
 
 import (

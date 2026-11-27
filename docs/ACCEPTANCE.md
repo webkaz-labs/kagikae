@@ -71,6 +71,14 @@ Server canceled the login and the
 fixture still had no account or credential file. Interactive approval with
 an existing profile and verified credential adoption remain open.
 
+A warm headless trial reused one disposable Chrome user-data directory for
+both launches. The original process retained its first local test page.
+The second launcher failed at ProcessSingleton and the second local test
+URL did not appear in the running process. Chrome's Local State listed
+the requested `Profile 2` as last used. That value alone cannot establish
+URL delivery to the selected profile. A running regular Chrome session
+still requires interactive acceptance.
+
 ## Codex session observation — bounded local acceptance (2026-11-17)
 
 The CLI was built from candidate `fe4fd6f` on macOS and invoked once with

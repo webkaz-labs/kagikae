@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Codex terminal-local selection defaults to terminal and Codex support checks.
+  Set `[tools.codex].terminal_local` to `auto`, `always` or `never`.
+- Added `[tools.codex].terminal_local_env` for additional executor-only environment names.
+
 - Added versioned Codex connection status with PID, account, route, thread load
   and terminal-local control ownership. Use `kae run --connection-status --json codex <account>`.
 - Added repeatable `kae run --pass-env NAME` for caller context in terminal-local

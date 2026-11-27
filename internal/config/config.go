@@ -12,6 +12,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/envprofile"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -73,7 +74,9 @@ type Tool struct {
 	// opt-in counterpart to the KAE_CLAUDE_DRIVER env var (claude only). It
 	// forces the file-patch driver even on darwin. The env var takes
 	// precedence; see App env plumbing and docs/ADAPTERS.md.
-	Driver string `toml:"driver"`
+	Driver           string   `toml:"driver"`
+	TerminalLocal    string   `toml:"terminal_local"`
+	TerminalLocalEnv []string `toml:"terminal_local_env"`
 }
 
 // Profile bundles per-tool accounts under one name.
@@ -183,6 +186,21 @@ func (c *Config) validate() error {
 			}
 			if settings.Driver != constants.DriverValueFile {
 				return l10n.Errorf("tools.claude.driver %q is invalid (only %q is supported)", settings.Driver, constants.DriverValueFile)
+			}
+		}
+		if settings.TerminalLocal != "" || len(settings.TerminalLocalEnv) != 0 {
+			if tool != constants.ToolCodex {
+				return l10n.Errorf("tools.%s terminal-local settings are only valid for codex", tool)
+			}
+			switch settings.TerminalLocal {
+			case "", constants.CodexTerminalAuto, constants.CodexTerminalAlways, constants.CodexTerminalNever:
+			default:
+				return l10n.Errorf("tools.codex.terminal_local must be auto, always or never")
+			}
+			for _, name := range settings.TerminalLocalEnv {
+				if !envprofile.ValidCodexTerminalEnvName(name) {
+					return l10n.Errorf("tools.codex.terminal_local_env must contain permitted environment variable names")
+				}
 			}
 		}
 	}

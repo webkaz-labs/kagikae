@@ -9,7 +9,6 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/webkaz-labs/kagikae/internal/envprofile"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/wsrpc"
@@ -28,11 +27,11 @@ type codexTUILaunch struct {
 	resumeID   string
 }
 
-func parseCodexTUILaunch(child []string, terminalLocal bool, getenv func(string) string) (codexTUILaunch, bool) {
+func parseCodexTUILaunch(child []string, terminalLocal bool) (codexTUILaunch, bool) {
 	if len(child) == 0 || filepath.Base(child[0]) != "codex" {
 		return codexTUILaunch{}, false
 	}
-	launch := codexTUILaunch{binary: child[0], terminal: terminalLocal || getenv("HC_TERMINAL_ID") != ""}
+	launch := codexTUILaunch{binary: child[0], terminal: terminalLocal}
 	args := child[1:]
 	for len(args) > 0 {
 		arg := args[0]
@@ -113,31 +112,6 @@ func parseCodexTUILaunch(child []string, terminalLocal bool, getenv func(string)
 		return codexTUILaunch{}, false
 	}
 	return launch, true
-}
-
-func validCodexPassEnv(name string) bool {
-	if !envprofile.ValidVarName(name) || codexTerminalEnv(name, true) {
-		return false
-	}
-	switch name {
-	case "PATH", "HOME", "SHELL", "USER", "LOGNAME", "PWD", "OLDPWD", "SHLVL", "_",
-		"TERM", "TERM_PROGRAM", "COLORTERM", "TMPDIR", "TMP", "TEMP", "ENV", "BASH_ENV",
-		"CDPATH", "IFS", "SHELLOPTS", "BASHOPTS", "ZDOTDIR", "FPATH", "PYTHONPATH", "PYTHONHOME",
-		"NODE_OPTIONS", "NODE_PATH", "RUBYOPT", "PERL5OPT":
-		return false
-	}
-	for _, prefix := range []string{"CODEX_", "KAE_", "OPENAI_", "ANTHROPIC_", "LD_", "DYLD_", "XDG_", "GIT_CONFIG", "GIT_SSH"} {
-		if strings.HasPrefix(name, prefix) {
-			return false
-		}
-	}
-	for part := range strings.SplitSeq(name, "_") {
-		switch part {
-		case "AUTH", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "CREDENTIALS", "KEY", "KEYS":
-			return false
-		}
-	}
-	return true
 }
 
 type codexTUIStartResult struct {

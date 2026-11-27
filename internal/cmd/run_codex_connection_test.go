@@ -18,6 +18,9 @@ func TestCodexTerminalVersionReason(t *testing.T) {
 	}{
 		{"codex-cli 0.171.9\n", "codex_version_too_old"},
 		{"codex-cli 0.172.0\n", ""},
+		{"codex-cli 0.172.0-alpha.1\n", "codex_version_too_old"},
+		{"codex-cli 0.172.0+build\n", ""},
+		{"codex-cli unexpected 0.172.0\n", "codex_version_unknown"},
 		{"different output\n", "codex_version_unknown"},
 	} {
 		t.Run(tc.version, func(t *testing.T) {

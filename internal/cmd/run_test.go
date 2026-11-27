@@ -38,7 +38,6 @@ func TestSplitAtDashDash(t *testing.T) {
 }
 
 func TestRunPassEnvFlags(t *testing.T) {
-	t.Setenv("HC_TERMINAL_ID", "")
 	for _, tc := range []struct {
 		name string
 		args []string
@@ -52,7 +51,9 @@ func TestRunPassEnvFlags(t *testing.T) {
 		{"other mode", []string{"--isolated", "codex", "side", "--pass-env", "TASK_CONTEXT"}, "unsupported_option"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			args := append([]string{"--json", "--config", filepath.Join(t.TempDir(), "config.toml")}, tc.args...)
+			path := filepath.Join(t.TempDir(), "config.toml")
+			writeFile(t, path, "[tools.codex]\nterminal_local = \"never\"\n")
+			args := append([]string{"--json", "--config", path}, tc.args...)
 			code, out := captureStdout(t, func() int { return CmdRun(context.Background(), args) })
 			if code != constants.ExitUsage || !strings.Contains(out, tc.want) || strings.Contains(out, "fixture-secret") {
 				t.Fatalf("unexpected exit %d and output %s", code, out)

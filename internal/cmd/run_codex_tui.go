@@ -16,14 +16,12 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/envprofile"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-const (
-	codexTUIReference   = ".kae-app-server"
-	codexExecutorURLEnv = "CODEX_EXEC_SERVER_URL"
-)
+const codexTUIReference = ".kae-app-server"
 
 func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarget, lifecycle []*lock.Lock, launch codexTUILaunch) int {
 	cwd, err := os.Getwd()
@@ -179,8 +177,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setu
 	env := codexTUIEnv(home, target)
 	if terminal {
 		if _, err := os.Lstat(filepath.Join(home, "environments.toml")); !errors.Is(err, fs.ErrNotExist) {
-			return "", nil, errf(constants.ExitUnsupported, "terminal-local Codex cannot use a private environments.toml override").
-				withReason(constants.RunReasonUnsupportedOption)
+			return "", nil, codexEnvironmentsError()
 		}
 	}
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
@@ -257,13 +254,13 @@ func codexTUIServerEnv(env []string, terminal bool, passEnv []string) []string {
 	if terminal {
 		// Codex includes registered executors in its default selection, even
 		// after those executors exit. Relay turns select an executor explicitly.
-		serverEnv = append(serverEnv, codexExecutorURLEnv+"=none")
+		serverEnv = append(serverEnv, constants.CodexExecutorURLEnv+"=none")
 	}
 	return serverEnv
 }
 
 func codexTUIServerUnset(key string, terminal bool, passEnv []string) bool {
-	return key == "CODEX_THREAD_ID" || codexTerminalEnv(key, terminal) || (terminal && slices.Contains(passEnv, key))
+	return key == "CODEX_THREAD_ID" || envprofile.CodexTerminalDefaultEnv(key, terminal) || (terminal && slices.Contains(passEnv, key))
 }
 
 func codexTUIEnvKey(socket, binary string, terminal bool, passEnv []string) string {
@@ -286,17 +283,6 @@ func codexTUIEnvKey(socket, binary string, terminal bool, passEnv []string) stri
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
-}
-
-func codexTerminalEnv(key string, terminal bool) bool {
-	switch key {
-	case "HERDR_BIN_PATH", "HERDR_ENV", "HERDR_PANE_ID", "HERDR_SOCKET_PATH",
-		"HERDR_TAB_ID", "HERDR_WORKSPACE_ID", "HERDR_SESSION",
-		"ORCA_ENVIRONMENT", "ORCA_TERMINAL_HANDLE", codexExecutorURLEnv:
-		return terminal
-	default:
-		return strings.HasPrefix(key, "HC_") || strings.HasPrefix(key, "_HC_")
-	}
 }
 
 func codexTUIRoute(terminal bool) string {

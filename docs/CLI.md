@@ -639,19 +639,27 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   example `kae run codex side -- codex -- "Review this change"`.
   The shared route accepts `--model`, `--no-alt-screen`, and the
   model-effort and display overrides above. The terminal-local connection
-  requires Codex 0.172.0 or later. Herdr.app selects it automatically on
-  supported launches. Other interactive terminals can select it with
-  `kae run --terminal-local codex side`. Fresh terminals
+  requires Codex 0.172.0 or later. For supported interactive launches,
+  `[tools.codex].terminal_local` defaults to `"auto"` and selects the connection
+  when standard input is a terminal and Codex supports it. It uses the compatible
+  shared or direct route when the version cannot be verified, is too old, or the
+  account already has a private `environments.toml` override. Set `"always"` to
+  require it for supported interactive launches, or `"never"` to use the
+  existing shared or direct connection. `kae run --terminal-local codex side`
+  explicitly requires it and takes precedence over the setting. Fresh terminals
   also share the account's server while a separate Codex executor runs
   commands in each terminal. This route supports `--approve-for-me` and its
   `--add-dir` options. It reapplies the terminal's executor, workspace and
   writable directories on each turn. Repeat `--pass-env NAME` before the first
   `--` to pass a caller environment variable to this terminal's executor only.
-  Names use uppercase environment-variable syntax. Kae refuses reserved runtime,
-  authentication and credential-like names. Unset variables stay unset. Use it
-  with `--terminal-local` or in a terminal that selects that connection automatically. Specify
-  non-secret task context, such as `TASK_CONTEXT`. The shared server's environment
-  excludes the selected names. Terminals can reuse the server when their remaining
+  Add recurring names with `[tools.codex].terminal_local_env` in the
+  configuration. Names use uppercase environment-variable syntax. Kae refuses reserved runtime,
+  authentication and credential-like names. Unset variables stay unset.
+  `--pass-env` requires the terminal-local connection. With `terminal_local = "never"`,
+  also specify `--terminal-local`. Configured names alone leave non-interactive launches
+  on their existing routes. Specify
+  non-secret task context, such as `TASK_CONTEXT`. For terminal-local launches,
+  the shared server's environment excludes the selected names. Terminals can reuse the server when their remaining
   launch environments and connection modes match. An orchestrator can pass the
   account selected by the parent and require that connection with the
   same flag. Use `-- codex resume <thread-uuid>` to open a saved thread

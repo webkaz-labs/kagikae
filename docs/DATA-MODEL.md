@@ -75,6 +75,8 @@ enabled = true
 
 [tools.codex]
 enabled = true
+# terminal_local = "auto"  # auto | always | never
+# terminal_local_env = ["APP_TAB_ID"]  # additional names scoped to the terminal executor
 
 [tools.agy]
 enabled = true

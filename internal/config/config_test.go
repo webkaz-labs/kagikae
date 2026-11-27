@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -191,6 +192,32 @@ func TestSharedDenylistExtraValidation(t *testing.T) {
 	badContent := "[tools.claude]\nshared_denylist_extra = [\"a/b\"]\n"
 	if _, _, err := Load(writeConfig(t, badContent)); err == nil {
 		t.Fatal("expected error for non-bare file name")
+	}
+}
+
+func TestCodexTerminalSettings(t *testing.T) {
+	for _, mode := range []string{"auto", "always", "never"} {
+		path := writeConfig(t, "[tools.codex]\nterminal_local = \""+mode+"\"\nterminal_local_env = [\"APP_TAB_ID\", \"TASK_CONTEXT\"]\n")
+		cfg, warnings, err := Load(path)
+		if err != nil || len(warnings) > 0 {
+			t.Fatalf("load Codex terminal settings: %v, %v", err, warnings)
+		}
+		settings := cfg.Tools["codex"]
+		if settings.TerminalLocal != mode || !slices.Equal(settings.TerminalLocalEnv, []string{"APP_TAB_ID", "TASK_CONTEXT"}) {
+			t.Fatalf("unexpected terminal settings: %+v", settings)
+		}
+	}
+	for _, input := range []string{
+		"[tools.claude]\nterminal_local = \"always\"\n",
+		"[tools.codex]\nterminal_local = \"invalid\"\n",
+		"[tools.codex]\nterminal_local_env = [\"PATH\"]\n",
+		"[tools.codex]\nterminal_local_env = [\"OPENAI_API_KEY\"]\n",
+		"[tools.codex]\nterminal_local_env = [\"TASK_CONTEXT=fixture-secret\"]\n",
+	} {
+		_, _, err := Load(writeConfig(t, input))
+		if err == nil || strings.Contains(err.Error(), "fixture-secret") {
+			t.Fatalf("invalid terminal settings: %v", err)
+		}
 	}
 }
 

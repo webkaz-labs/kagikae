@@ -1573,7 +1573,7 @@ Supported fresh terminal launches share an app-server under the same
 exclusive account lease that a direct launch needs. Each terminal holds a
 separate client lease. The server uses a private local Unix socket and
 prepares a fresh thread with that terminal's working directory before the
-stock Codex UI attaches. Herdr.app and explicit `--terminal-local` launches
+stock Codex UI attaches. Terminal-local launches
 use a private relay to route each turn to an authenticated executor in that terminal. The account
 server holds the credential lease and the executor inherits the terminal's
 environment. A join from

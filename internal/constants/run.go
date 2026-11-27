@@ -1,6 +1,11 @@
 package constants
 
 const (
+	CodexTerminalAuto   = "auto"
+	CodexTerminalAlways = "always"
+	CodexTerminalNever  = "never"
+	CodexExecutorURLEnv = "CODEX_EXEC_SERVER_URL"
+
 	RunConnectionTerminalLocal = "terminal-local"
 	RunConnectionShared        = "shared"
 	RunConnectionDirect        = "direct"

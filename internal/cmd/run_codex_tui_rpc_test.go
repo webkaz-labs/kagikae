@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,31 +12,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
 
 func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 	for _, tc := range []struct {
 		args          []string
-		env           []string
 		terminalLocal bool
 		want          bool
 	}{
 		{args: []string{"codex"}, want: true},
 		{args: []string{"codex", "--approve-for-me", "--add-dir=/reports/main", "-c", `model_reasoning_effort="high"`, "--", "initial text"}},
-		{args: []string{"codex"}, env: []string{"HC_TERMINAL_ID"}, want: true},
-		{args: []string{"codex", "--approve-for-me", "--add-dir=/reports/main", "--", "initial text"}, env: []string{"HC_TERMINAL_ID"}, want: true},
-		{args: []string{"codex", "--no-daemon"}, env: []string{"HC_TERMINAL_ID"}},
-		{
-			args: []string{"codex", "--no-daemon", "--approve-for-me", "--add-dir=/reports/main", "--", "initial text"},
-			env:  []string{"HC_TERMINAL_ID", "TASK_PARENT", "TASK_CONTEXT"},
-		},
-		{args: []string{"codex"}, env: []string{"TASK_CONTEXT"}, want: true},
-		{
-			args: []string{"codex", "--approve-for-me", "--add-dir=/reports/main", "--", "initial text"},
-			env:  []string{"TASK_CONTEXT"}, terminalLocal: true, want: true,
-		},
+		{args: []string{"codex", "--approve-for-me", "--add-dir=/reports/main", "--", "initial text"}, terminalLocal: true, want: true},
 		{args: []string{"codex", "--no-daemon"}, terminalLocal: true},
+		{
+			args:          []string{"codex", "--no-daemon", "--approve-for-me", "--add-dir=/reports/main", "--", "initial text"},
+			terminalLocal: true,
+		},
 		{args: []string{"codex", "resume", "12345678-1234-1234-1234-123456789abc"}, terminalLocal: true, want: true},
 		{args: []string{"codex", "resume", "--last"}, terminalLocal: true},
 		{args: []string{"codex", "--", "--no-daemon"}, want: true},
@@ -46,25 +41,92 @@ func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 		{args: []string{"codex", "-c", "approval_policy=never"}},
 		{args: []string{"codex", "--model"}},
 	} {
-		launch, got := parseCodexTUILaunch(tc.args, tc.terminalLocal, func(key string) string {
-			if slices.Contains(tc.env, key) {
-				return "fixture"
-			}
-			return ""
-		})
+		launch, got := parseCodexTUILaunch(tc.args, tc.terminalLocal)
 		if got != tc.want {
 			t.Errorf("%q should share the server: %t, got %t", tc.args, tc.want, got)
 		}
-		if got && launch.terminal != (tc.terminalLocal || slices.Contains(tc.env, "HC_TERMINAL_ID")) {
+		if got && launch.terminal != tc.terminalLocal {
 			t.Errorf("%q selected incorrect terminal route", tc.args)
 		}
+	}
+}
+
+func TestCodexTerminalPolicySelection(t *testing.T) {
+	const supported = "0.172.0"
+	const old = "0.171.0"
+	for _, tc := range []struct {
+		name, mode, version, app, arg   string
+		hasTTY, explicit, override      bool
+		passEnv, configEnv, expectedEnv []string
+		want, reason                    string
+	}{
+		{name: "default auto without app", version: supported, hasTTY: true, want: "terminal-local"},
+		{name: "auto without TTY in an app", mode: "auto", app: "fixture", want: "direct"},
+		{name: "auto with old Codex", mode: "auto", version: old, hasTTY: true, want: "shared"},
+		{name: "auto with private executor override", hasTTY: true, override: true, want: "shared"},
+		{name: "auto with headless subcommand", mode: "auto", arg: "exec", hasTTY: true, want: "direct"},
+		{name: "always with supported Codex", mode: "always", version: supported, hasTTY: true, want: "terminal-local"},
+		{name: "always with old Codex", mode: "always", version: old, hasTTY: true, reason: "codex_version_too_old"},
+		{name: "always with private executor override", mode: "always", hasTTY: true, override: true, reason: "unsupported_option"},
+		{name: "always preserves pipe", mode: "always", want: "direct"},
+		{name: "always preserves explicit direct argument", mode: "always", arg: "--no-daemon", hasTTY: true, want: "direct"},
+		{name: "never despite app", mode: "never", app: "fixture", hasTTY: true, want: "shared"},
+		{name: "explicit overrides never", mode: "never", version: supported, hasTTY: true, explicit: true, want: "terminal-local"},
+		{name: "pass env conflicts with never", mode: "never", hasTTY: true, passEnv: []string{"TASK_CONTEXT"}, reason: "unsupported_option"},
+		{name: "pass env requires TTY", mode: "auto", passEnv: []string{"TASK_CONTEXT"}, reason: "terminal_required"},
+		{name: "configured context preserves pipe", mode: "auto", configEnv: []string{"APP_TAB_ID"}, want: "direct"},
+		{name: "configured context alone reaches executor", mode: "auto", version: supported, hasTTY: true,
+			configEnv: []string{"APP_TAB_ID"}, expectedEnv: []string{"APP_TAB_ID"}, want: "terminal-local"},
+		{
+			name: "configured and explicit context combine", mode: "auto", version: supported, hasTTY: true,
+			passEnv: []string{"TASK_CONTEXT", "APP_TAB_ID"}, configEnv: []string{"APP_TAB_ID", "TASK_PARENT"},
+			expectedEnv: []string{"APP_TAB_ID", "TASK_CONTEXT", "TASK_PARENT"}, want: "terminal-local",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HC_TERMINAL_ID", tc.app)
+			child := []string{"codex"}
+			if tc.arg != "" {
+				child = append(child, tc.arg)
+			}
+			opts := commonOpts{RunTerminalLocal: tc.explicit, RunPassEnv: tc.passEnv}
+			settings := config.Tool{TerminalLocal: tc.mode, TerminalLocalEnv: tc.configEnv}
+			expectedEnv := tc.expectedEnv
+			probed := false
+			withRunWithEnv(t, func(_ context.Context, env []string, binary string, args ...string) (string, string, int) {
+				probed = true
+				if tc.version == "" || binary != "codex" || !slices.Equal(args, []string{"--version"}) || !slices.Equal(env, expectedEnv) {
+					t.Fatalf("unexpected version probe: %s %q, env %q", binary, args, env)
+				}
+				return "codex-cli " + tc.version, "", 0
+			}, func() {
+				launch, shared, err := selectCodexTUILaunch(t.Context(), child, tc.hasTTY, tc.override, settings, opts)
+				if tc.reason != "" {
+					var cmdErr *cmdError
+					if !errors.As(err, &cmdErr) || cmdErr.reason != tc.reason {
+						t.Fatalf("reason = %v, want %q", err, tc.reason)
+					}
+					return
+				}
+				route := "direct"
+				if shared {
+					route = codexTUIRoute(launch.terminal)
+				}
+				if err != nil || route != tc.want || !slices.Equal(launch.passEnv, expectedEnv) {
+					t.Fatalf("route %q, pass env %q, error %v", route, launch.passEnv, err)
+				}
+			})
+			if probed != (tc.version != "") {
+				t.Fatalf("version probed = %t, want %t", probed, tc.version != "")
+			}
+		})
 	}
 }
 
 func TestCodexTUIOnlyTerminalLocalModeIgnoresSeparateExecutorEnvironment(t *testing.T) {
 	const socket = "/tmp/fixture/app.sock"
 	const binary = "codex"
-	keys := []string{"HERDR_PANE_ID", "ORCA_TERMINAL_HANDLE", codexExecutorURLEnv}
+	keys := []string{"HERDR_PANE_ID", "ORCA_TERMINAL_HANDLE", constants.CodexExecutorURLEnv}
 	for _, key := range keys {
 		t.Setenv(key, "first")
 	}
@@ -98,7 +160,7 @@ func TestCodexTUIPassEnvStaysInItsOwnExecutor(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(inherited, "normal ambient value")
-	t.Setenv(codexExecutorURLEnv, "ambient")
+	t.Setenv(constants.CodexExecutorURLEnv, "ambient")
 
 	first := codexTUIEnvKey(socket, "codex", true, passEnv)
 	firstClient, firstExecutor := codexTUITerminalEnvs(nil, passEnv)
@@ -113,7 +175,7 @@ func TestCodexTUIPassEnvStaysInItsOwnExecutor(t *testing.T) {
 			t.Fatal("shared server environment leaked a selected value or removed an unrelated variable")
 		}
 	}
-	if !slices.Contains(server, codexExecutorURLEnv+"=none") || !slices.Contains(firstExecutor, empty+"=") || !slices.Contains(firstExecutor, unset) || slices.Contains(firstExecutor, unset+"=") {
+	if !slices.Contains(server, constants.CodexExecutorURLEnv+"=none") || !slices.Contains(firstExecutor, empty+"=") || !slices.Contains(firstExecutor, unset) || slices.Contains(firstExecutor, unset+"=") {
 		t.Fatal("executor selection, empty value, or absent value changed")
 	}
 
@@ -145,8 +207,7 @@ func TestCodexTUIAttachChecksWorkingDirectoryBeforeNaming(t *testing.T) {
 			env := map[string]string{"OPENAI_API_KEY": "fictional-secret"}
 			launch, ok := parseCodexTUILaunch([]string{
 				"codex", "--no-alt-screen", "-m", "fixture", "-c", "model_reasoning_effort=high", "--", prompt,
-			}, false,
-				func(key string) string { return env[key] })
+			}, false)
 			if !ok {
 				t.Fatal("interactive launch not selected")
 			}

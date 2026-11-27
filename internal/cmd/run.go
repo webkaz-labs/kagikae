@@ -77,7 +77,7 @@ func CmdRun(ctx context.Context, args []string) int {
 		return finish(opts, errf(constants.ExitUsage, "run --pid and --thread require --connection-status"))
 	}
 	for _, name := range v.passEnv {
-		if !validCodexPassEnv(name) {
+		if !envprofile.ValidCodexTerminalEnvName(name) {
 			return finish(opts, errf(constants.ExitUsage, "run --pass-env requires a permitted environment variable name").withReason(constants.RunReasonUnsupportedOption))
 		}
 		if !slices.Contains(opts.RunPassEnv, name) {
@@ -223,13 +223,8 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	if opts.DryRun && runMode != runModeRelink {
 		return finish(opts, errf(constants.ExitUsage, "run --dry-run requires --relink-shared-config"))
 	}
-	if len(opts.RunPassEnv) > 0 {
-		if target != constants.ToolCodex || (runMode != runModeDefault && runMode != runModeSharedConfig) {
-			return finish(opts, errf(constants.ExitUsage, "run --pass-env requires a Codex shared-config launch").withReason(constants.RunReasonUnsupportedOption))
-		}
-		if !opts.RunTerminalLocal && os.Getenv("HC_TERMINAL_ID") == "" {
-			return finish(opts, errf(constants.ExitUsage, "run --pass-env requires the terminal-local Codex connection").withReason(constants.RunReasonUnsupportedOption))
-		}
+	if len(opts.RunPassEnv) > 0 && (target != constants.ToolCodex || (runMode != runModeDefault && runMode != runModeSharedConfig)) {
+		return finish(opts, errf(constants.ExitUsage, "run --pass-env requires a Codex shared-config launch").withReason(constants.RunReasonUnsupportedOption))
 	}
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)

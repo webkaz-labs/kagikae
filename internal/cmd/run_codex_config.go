@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -62,35 +63,19 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 		}
 		return finish(opts, err)
 	}
+	settings := app.Config.Tools[constants.ToolCodex]
+	_, overrideErr := os.Lstat(filepath.Join(app.codexSharedRunHome(target.Account), "environments.toml"))
+	launch, shared, err := selectCodexTUILaunch(ctx, child, term.IsTerminal(int(os.Stdin.Fd())), overrideErr == nil, settings, opts)
+	if err != nil {
+		return finish(opts, err)
+	}
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
 	if err != nil {
 		return finish(opts, err)
 	}
 	defer releaseLocks(lifecycle)
-
-	requireTerminal := opts.RunTerminalLocal || len(opts.RunPassEnv) > 0
-	if term.IsTerminal(int(os.Stdin.Fd())) {
-		if launch, ok := parseCodexTUILaunch(child, opts.RunTerminalLocal, os.Getenv); ok {
-			if launch.terminal {
-				launch.passEnv = opts.RunPassEnv
-				versionErr := codexTerminalVersionError(ctx, launch.binary, launch.passEnv)
-				if versionErr == nil {
-					return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
-				}
-				if requireTerminal {
-					return finish(opts, versionErr)
-				}
-			} else if !requireTerminal {
-				return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
-			}
-		}
-	} else if requireTerminal {
-		return finish(opts, errf(constants.ExitUsage,
-			"the terminal-local Codex connection requires a terminal on standard input").withReason(constants.RunReasonTerminalRequired))
-	}
-	if requireTerminal {
-		return finish(opts, errf(constants.ExitUsage,
-			"run --terminal-local requires a supported interactive Codex launch").withReason(constants.RunReasonUnsupportedOption))
+	if shared {
+		return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
 	}
 
 	runLock, err := app.acquireNamedLock("codex-shared-run-"+target.Account,
@@ -125,17 +110,67 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	return launchSharedConfigChild(ctx, opts, env, locks, child)
 }
 
+func selectCodexTUILaunch(ctx context.Context, child []string, hasTTY, hasExecutorOverride bool, settings config.Tool, opts commonOpts) (codexTUILaunch, bool, error) {
+	explicit := opts.RunTerminalLocal || len(opts.RunPassEnv) > 0
+	if settings.TerminalLocal == constants.CodexTerminalNever && !opts.RunTerminalLocal && explicit {
+		return codexTUILaunch{}, false, errf(constants.ExitUsage,
+			"run --pass-env requires --terminal-local when tools.codex.terminal_local is never").
+			withReason(constants.RunReasonUnsupportedOption)
+	}
+	if !hasTTY {
+		if explicit {
+			return codexTUILaunch{}, false, errf(constants.ExitUsage,
+				"the terminal-local Codex connection requires a terminal on standard input").withReason(constants.RunReasonTerminalRequired)
+		}
+		return codexTUILaunch{}, false, nil
+	}
+	if settings.TerminalLocal != constants.CodexTerminalNever || opts.RunTerminalLocal {
+		if launch, ok := parseCodexTUILaunch(child, true); ok {
+			required := explicit || settings.TerminalLocal == constants.CodexTerminalAlways
+			if hasExecutorOverride {
+				if required {
+					return codexTUILaunch{}, false, codexEnvironmentsError()
+				}
+			} else {
+				env := slices.Concat(settings.TerminalLocalEnv, opts.RunPassEnv)
+				slices.Sort(env)
+				launch.passEnv = slices.Compact(env)
+				versionErr := codexTerminalVersionError(ctx, launch.binary, launch.passEnv)
+				if versionErr == nil {
+					return launch, true, nil
+				}
+				if required {
+					return codexTUILaunch{}, false, versionErr
+				}
+			}
+		} else if explicit {
+			return codexTUILaunch{}, false, errf(constants.ExitUsage,
+				"run --terminal-local requires a supported interactive Codex launch").withReason(constants.RunReasonUnsupportedOption)
+		}
+	}
+	launch, ok := parseCodexTUILaunch(child, false)
+	return launch, ok, nil
+}
+
+func codexEnvironmentsError() *cmdError {
+	return errf(constants.ExitUnsupported, "terminal-local Codex cannot use a private environments.toml override").
+		withReason(constants.RunReasonUnsupportedOption)
+}
+
+var codexVersionRe = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
+
 func codexTerminalVersionError(ctx context.Context, binary string, passEnv []string) error {
 	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	out, _, code := runner.RunWithEnv(probe, passEnv, binary, "--version")
 	v, ok := strings.CutPrefix(strings.TrimSpace(out), "codex-cli ")
-	_, version, parsed := parseUpstreamVersion(v)
-	if code != 0 || !ok || !parsed {
+	raw, version, parsed := parseUpstreamVersion(v)
+	if code != 0 || !ok || !parsed || !codexVersionRe.MatchString(v) {
 		return errf(constants.ExitUnsupported,
 			"could not verify the Codex version for the terminal-local connection").withReason(constants.RunReasonCodexVersionUnknown)
 	}
-	if version.major == 0 && version.minor < 172 {
+	if version.major == 0 && (version.minor < 172 ||
+		version.minor == 172 && version.patch == 0 && strings.HasPrefix(v[len(raw):], "-")) {
 		return errf(constants.ExitUnsupported,
 			"the terminal-local connection requires Codex 0.172.0 or later").withReason(constants.RunReasonCodexVersionTooOld)
 	}

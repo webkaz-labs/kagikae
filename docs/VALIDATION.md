@@ -1231,7 +1231,8 @@ like every other section**, and a correct run exits `0` with every line exiting 
 the four explicitly tagged positive consumers in A3, B3, B2 and E to fail; this keeps
 their adjacent negative `grep -c` assertions from passing on an empty reader.
 
-Read the transcript anyway when something fails. This section has the worst history of
+When investigating a failure, set `SMOKE_KEEP_TRANSCRIPT=1` for the run and
+inspect the reported file. This section has the worst history of
 green runs that proved nothing — fixtures written to a directory kae had stopped
 reading, a `grep` defeated by base64, token names that prefixed one another — and a
 per-line verdict tells you *which* line, not whether the fixture reached the code it

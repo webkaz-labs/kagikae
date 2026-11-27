@@ -4,6 +4,9 @@
 #
 #   bash scripts/smoke-run.sh '## Smoke Checks'
 #
+# Set SMOKE_KEEP_TRANSCRIPT=1 to retain the full transcript in TMPDIR.
+# It records command output and is yours to remove after inspection.
+#
 # **No section in docs/VALIDATION.md needs SMOKE_WHOLE_FILE=1 today**, so this header
 # names no example for it — the last one it named had been converted while the naming
 # stayed, leaving two files contradicting each other about one section.
@@ -121,6 +124,10 @@ if [ ! -f "$doc" ] || [ ! -f go.mod ]; then
   exit 2
 fi
 
+block=
+log=
+safe=
+consumed=
 # Go's module cache is written read-only, so a plain `rm -rf` on the sandbox
 # fails noisily and leaves it behind.
 cleanup() {
@@ -256,13 +263,15 @@ excl="$gitdir/info/exclude"
 status_before=$(git status --porcelain 2>/dev/null)
 excl_before=$([ -f "$excl" ] && cat "$excl" || echo missing)
 
-# Explicit templates respect TMPDIR on darwin and GNU mktemp; a caller owning
-# that parent also owns retained transcripts and allocations after interruption.
+# Explicit templates respect TMPDIR on darwin and GNU mktemp.
 # --- run, pre-isolated ------------------------------------------------------
 safe=$(mktemp -d "$temp_parent/kae-smoke-run.XXXXXXXX") || exit 2
 log=$(mktemp "$temp_parent/kae-smoke-run.XXXXXXXX") || exit 2
-transcript=$(mktemp "$temp_parent/kae-smoke-run.XXXXXXXX") || exit 2
 consumed=$(mktemp "$temp_parent/kae-smoke-run.XXXXXXXX") || exit 2
+transcript=/dev/null
+if [ "${SMOKE_KEEP_TRANSCRIPT:-0}" = 1 ]; then
+  transcript=$(mktemp "$temp_parent/kae-smoke-run.XXXXXXXX") || exit 2
+fi
 
 # Line by line, joining backslash continuations, because the exit status has to
 # mean something. Sourcing the whole file reports only its *last* command: a
@@ -320,7 +329,9 @@ env -u CODEX_HOME -u CLAUDE_CONFIG_DIR -u COPILOT_HOME \
     fi
     case $acc in *\\) acc=${acc%\\}; continue ;; esac
     eval "$acc" >"$out" 2>&1; rc=$?
-    printf "\$ %s\n" "$acc" >>"$tr"; cat "$out" >>"$tr"
+    if [ "$tr" != /dev/null ]; then
+      printf "\$ %s\n" "$acc" >>"$tr"; cat "$out" >>"$tr"
+    fi
     if [ "$rc" -ne 0 ]; then
       failed=$((failed + 1))
       printf "  line %-4s rc=%-3s %s\n" "$start" "$rc" "$acc" >>"$log"
@@ -357,6 +368,9 @@ if [ "${SMOKE_WHOLE_FILE:-0}" = 1 ]; then
   # "every line exited 0" here (which an earlier version did, unconditionally)
   # reproduces the defect the per-line loop was written to fix.
   printf 'smoke-run: whole-file mode — block exit status %s, NO per-line verdict\n' "$rc"
+  if [ "$transcript" = /dev/null ] && [ "$rc" -ne 0 ]; then
+    printf 'smoke-run: set SMOKE_KEEP_TRANSCRIPT=1 to capture block output\n'
+  fi
 else
   # Completeness and per-line failures are INDEPENDENT questions, and an earlier
   # version made the second outrank the first with an `elif`: a block that failed a
@@ -392,7 +406,9 @@ else
     printf 'smoke-run: every line exited 0\n'
   fi
 fi
-printf 'smoke-run: full transcript in %s\n' "$transcript"
+if [ "$transcript" != /dev/null ]; then
+  printf 'smoke-run: full transcript in %s\n' "$transcript"
+fi
 
 # --- did anything escape? ---------------------------------------------------
 leak=0

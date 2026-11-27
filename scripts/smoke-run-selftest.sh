@@ -13,9 +13,11 @@
 
 set -u
 
+temp_parent=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P) || exit 2
 cd "$(dirname "$0")/.." || exit 2
 runner=scripts/smoke-run.sh
-tmp=$(mktemp -d)
+tmp=$(mktemp -d "${temp_parent%/}/kae-smoke-selftest.XXXXXXXX") || exit 2
+export TMPDIR=$tmp
 trap 'rm -rf "$tmp"' EXIT
 fails=0
 ok=0
@@ -160,7 +162,7 @@ probe() { # probe <heading> <var...> -> fills $tmp/out, echoes the transcript pa
   # The heading is sanitised into the fixture filename; two headings differing
   # only in punctuation or digits would collide. Two callers today.
   local f; f=$(doc "${h//[^A-Za-z]/}" "## $h" "${lines[@]}")
-  env "${envs[@]}" SMOKE_DOC="$f" bash "$runner" "## $h" > "$tmp/out" 2>&1
+  env "${envs[@]}" SMOKE_KEEP_TRANSCRIPT=1 SMOKE_DOC="$f" bash "$runner" "## $h" > "$tmp/out" 2>&1
   transcript
 }
 
@@ -250,7 +252,7 @@ for ending in true false; do
   f=$(doc "nested-$ending" '## NestedHome' '. scripts/smoke-env.sh' \
     'printf "NESTED_HOME=%s\n" "$HOME"' ': > "$HOME/fixture-credential"' \
     'HOME="$SMOKE_OUTSIDE_KEEP"' "$ending")
-  TMPDIR="$tmp/runner-parent/" SMOKE_OUTSIDE_KEEP="$tmp/outside-keep" SMOKE_UNOWNED_PARENT="$tmp/unowned" run "$f" '## NestedHome'; rc=$?
+  SMOKE_KEEP_TRANSCRIPT=1 TMPDIR="$tmp/runner-parent/" SMOKE_OUTSIDE_KEEP="$tmp/outside-keep" SMOKE_UNOWNED_PARENT="$tmp/unowned" run "$f" '## NestedHome'; rc=$?
   want=0; if [ "$ending" = false ]; then want=1; fi
   tr=$(transcript)
   nested=$(sed -n 's/^NESTED_HOME=//p' "$tr")
@@ -262,6 +264,27 @@ for ending in true false; do
 done
 check 'sourced HOME is reclaimed on success and failure without deleting outside files' 0 "$cleanup_failed"
 check 'trailing TMPDIR separators are normalized in sourced HOME' 0 "$normalization_failed"
+
+# Exercise the default with an owned temp parent and a real success and failure.
+mkdir "$tmp/default-parent"
+transcript_leaked=0
+for ending in true false; do
+  f=$(doc "transcript-$ending" '## DefaultTranscript' "$ending")
+  (unset SMOKE_KEEP_TRANSCRIPT; TMPDIR="$tmp/default-parent" run "$f" '## DefaultTranscript'); rc=$?
+  want=0; if [ "$ending" = false ]; then want=1; fi
+  if [ "$rc" -ne "$want" ] ||
+    ! leftover=$(find "$tmp/default-parent" -mindepth 1 -print) || [ -n "$leftover" ]; then
+    transcript_leaked=1
+  fi
+done
+check 'default runs reclaim their temporary state on success and failure' 0 "$transcript_leaked"
+
+# A refusal before sandbox allocation must leave inherited paths untouched.
+printf 'keep\n' > "$tmp/inherited-path"
+f=$(doc cleanup-refusal '## Refusal' true)
+safe="$tmp/inherited-path" run "$f" '## Missing'; rc=$?
+if [ "$(cat "$tmp/inherited-path" 2>/dev/null)" != keep ]; then rc=1; fi
+check 'early refusal leaves inherited cleanup paths untouched' 2 "$rc"
 
 # Allocation failure is a source failure, not permission to export empty roots.
 # The failing allocator performs no IO, so even a broken preamble stays isolated.
@@ -320,7 +343,7 @@ fi
 #     Deleting that one line switched the driver to claude-keychain-patch with
 #     this file still reporting 11/11.
 f=$(doc driver '## Driver' 'printf "KAE_CLAUDE_DRIVER=%s\n" "${KAE_CLAUDE_DRIVER-unset}"')
-run "$f" '## Driver'
+SMOKE_KEEP_TRANSCRIPT=1 run "$f" '## Driver'
 check 'claude is forced onto the file driver' 0 $? \
   'KAE_CLAUDE_DRIVER=file' "$(transcript)"
 
@@ -383,13 +406,13 @@ run "$f" '## Join'; check 'a backslash continuation is joined, not split' 0 $?
 
 # 12. NO_COLOR: ANSI escapes in the transcript break a block's own greps.
 f=$(doc nocolor '## NoColor' 'printf "NO_COLOR=%s\n" "${NO_COLOR-unset}"')
-run "$f" '## NoColor'; check 'colour is disabled for the block' 0 $? 'NO_COLOR=1' "$(transcript)"
+SMOKE_KEEP_TRANSCRIPT=1 run "$f" '## NoColor'; check 'colour is disabled for the block' 0 $? 'NO_COLOR=1' "$(transcript)"
 
 # 12b. KAE_LANG=en: the blocks assert kae's English text, and a Japanese locale or
 #      KAE_LANG inherited from the caller would otherwise select Japanese. The
 #      caller here sets both, so a runner that only passed them on would fail.
 f=$(doc lang '## Lang' 'printf "KAE_LANG=%s\n" "${KAE_LANG-unset}"')
-(export KAE_LANG=ja LC_ALL=ja_JP.UTF-8; run "$f" '## Lang')
+(export KAE_LANG=ja LC_ALL=ja_JP.UTF-8; SMOKE_KEEP_TRANSCRIPT=1 run "$f" '## Lang')
 check 'English is pinned for the block' 0 $? 'KAE_LANG=en' "$(transcript)"
 
 # 13. mise must not be able to reach a config outside the sandbox. It is the one
@@ -663,7 +686,7 @@ printf '\n'
 #   * the GOMODCACHE/GOCACHE handling in the runner has no guard. Its four edge
 #     cases (either value empty, both empty, `go env` failing) were verified by
 #     hand against a `go` shim on 2026-08-09 and none exports an empty value.
-EXPECTED_GUARDS=40
+EXPECTED_GUARDS=42
 ran=$((ok + fails))
 if [ "$ran" -ne "$EXPECTED_GUARDS" ]; then
   printf 'smoke-run-selftest: %s guards ran, expected %s — a guard was added or removed\n' \

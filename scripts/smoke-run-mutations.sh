@@ -12,8 +12,10 @@ set -u
 mode=${1:-full}
 case $mode in fast|full) ;; *) printf 'usage: %s [fast|full]\n' "$0" >&2; exit 2 ;; esac
 
+temp_parent=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P) || exit 2
 root=$(cd "$(dirname "$0")/.." && pwd -P)
-work=$(mktemp -d)
+work=$(mktemp -d "${temp_parent%/}/kae-smoke-mutations.XXXXXXXX") || exit 2
+export TMPDIR=$work
 trap 'rm -rf "$work"' EXIT
 printf '[env]\nSMOKE_OUTSIDE = "1"\n' > "$work/mise.toml"
 failed=0
@@ -52,6 +54,8 @@ mutate() {
     unowned-preamble) subst_once "$preamble" '"${TMPDIR:-/tmp}/kae-smoke.XXXXXXXX"' '"${SMOKE_UNOWNED_PARENT:-${TMPDIR:-/tmp}}/kae-smoke.XXXXXXXX"' ;;
     trailing-temp) subst_once "$runner" 'while [ "${temp_parent%/}" != "$temp_parent" ]; do temp_parent=${temp_parent%/}; done' ':' ;;
     runner-allocation) subst_once "$runner" 'safe=$(mktemp -d "$temp_parent/kae-smoke-run.XXXXXXXX") || exit 2' 'safe=$(mktemp -d "$temp_parent/kae-smoke-run.XXXXXXXX")' ;;
+    keep-transcript) subst_once "$runner" '${SMOKE_KEEP_TRANSCRIPT:-0}' '${SMOKE_KEEP_TRANSCRIPT:-1}' ;;
+    inherited-cleanup) subst_once "$runner" 'safe=' ':' ;;
     failed-allocation) subst_once "$preamble" ' || { unset kae_smoke_home; return 1; }' '' ;;
     checkout-leak) subst_once "$runner" 'if [ "$status_before" != "$status_after" ]; then' 'if [ "$status_before" = "$status_after" ]; then' ;;
     exclude-leak) subst_once "$runner" 'if [ "$excl_before" != "$excl_after" ]; then' 'if [ "$excl_before" = "$excl_after" ]; then' ;;
@@ -147,6 +151,8 @@ full|restore-missing|restore_excl removes a file that did not exist before
 full|trailing-temp|trailing TMPDIR separators are normalized in sourced HOME
 full|unowned-preamble|sourced HOME is reclaimed on success and failure without deleting outside files
 full|runner-allocation|allocation failures stop before executing the block
+full|keep-transcript|default runs reclaim their temporary state on success and failure
+full|inherited-cleanup|early refusal leaves inherited cleanup paths untouched
 full|failed-allocation|failed preamble allocation preserves the caller environment
 full|drop-cleared|only 7 of 8 tool variables cleared|all 8 inherited tool variables are cleared
 full|driver|claude is forced onto the file driver

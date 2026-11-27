@@ -141,9 +141,10 @@ API billing.
   [installed-binary trials](ACCEPTANCE.md#installed-chrome-profile-selection-and-codex-browser-login-setup)
   verify Codex URL delivery and cancellation in a disposable profile, and
   interactive approval from an existing profile into a temporary store.
-  Run [Codex browser login verification](CLI.md#codex-browser-login-verification)
-  against a saved credential for live user and workspace acceptance. Verify
-  cancellation and refusal with a profile signed into a different account.
+  [Codex browser login verification](CLI.md#codex-browser-login-verification)
+  has verified a live user and workspace against the saved credential.
+  Verify cancellation and refusal with a profile signed into a different
+  account in the real browser flow.
   For Claude, the [opener trial](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
   observed `BROWSER` on 2.1.330. The documented manual handoff remains
   available. The operator observed one approval click in a Claude flow

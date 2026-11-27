@@ -102,6 +102,17 @@ workspace IDs against the captured credential. The temporary credential was
 discarded with its store after verification. No credential was applied to the
 registered account or its active clients.
 
+On 2026-11-27, the built `kae relogin codex <account> --verify-browser
+--json` command returned `status: verified` after the operator approved
+the login in the configured Chrome profile. The owned Codex 0.172.0 App
+Server verified the effective temporary file store before starting.
+The new login's user and workspace matched the registered capture, which
+was read again before success. The command discarded the temporary store
+without applying the login. A separate built-binary fixture sent SIGTERM
+after the mock App Server wrote a temporary credential. The command
+refused the verification, removed that store, and preserved the saved
+credential.
+
 ### Claude browser opener in an isolated terminal
 
 On macOS, a network- and GUI-confined Claude Code 2.1.330

@@ -55,6 +55,7 @@ printf '%s\n' '{"id":4,"result":{"type":"chatgpt","loginId":"fixture-login","aut
 case "$KAE_FIXTURE_MODE" in
     wrong-id)
         printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"other-login","success":true,"error":null}}'
+        printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"fixture-login","success":false,"error":"PRIVATE"}}'
         if IFS= read -r request; then
             : > unexpected
         fi
@@ -104,11 +105,7 @@ func TestVerifyBrowserLogin(t *testing.T) {
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			workdir := t.TempDir()
-			timeout := 3 * time.Second
-			if tc.mode == "wrong-id" {
-				timeout = 100 * time.Millisecond
-			}
-			ctx, cancel := context.WithTimeout(t.Context(), timeout)
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 			env := []string{"HOME=" + workdir, "CODEX_HOME=" + workdir, "KAE_FIXTURE_MODE=" + tc.mode}
 			originalProbe := browserLoginCallbackAvailable

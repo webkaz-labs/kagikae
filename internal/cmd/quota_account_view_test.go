@@ -26,6 +26,26 @@ func TestQuotaAccountViewThroughRoot(t *testing.T) {
 
 	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
 	quotaTestAccount(t, app, constants.ToolClaude, "side", "")
+	accessExpiry := now.Add(time.Hour)
+	refreshExpiry := now.Add(72 * time.Hour)
+	wantReloginBy := refreshExpiry.Format(time.RFC3339)
+	be, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fixture := range []struct {
+		name    string
+		payload string
+	}{
+		{"main", fmt.Sprintf(`{"claudeAiOauth":{"accessToken":%q,"expiresAt":%d,"refreshToken":%q}}`,
+			quotaTokenCanary, accessExpiry.UnixMilli(), quotaTokenCanary)},
+		{"side", fmt.Sprintf(`{"claudeAiOauth":{"accessToken":%q,"expiresAt":%d,"refreshToken":%q,"refreshTokenExpiresAt":%d}}`,
+			quotaTokenCanary, accessExpiry.UnixMilli(), quotaTokenCanary, refreshExpiry.UnixMilli())},
+	} {
+		if err := be.Set(t.Context(), account.SecretRef(constants.ToolClaude, fixture.name, "auth"), []byte(fixture.payload)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	remoteAt := now.Add(-time.Minute)
 	reset := now.Add(time.Hour)
 	windows := []usagelimit.Window{
@@ -85,13 +105,19 @@ func TestQuotaAccountViewThroughRoot(t *testing.T) {
 					len(side.Windows) != 2 || side.Windows[0].UsedPercent != 37.5 || side.Windows[0].RemainingPercent != 62.5 || !side.Windows[0].ResetsAt.Equal(reset) {
 					t.Fatalf("remote cache evidence was misrepresented: %s", out)
 				}
+				if side.Credential != constants.CredentialExpiring || side.ReloginBy != wantReloginBy {
+					t.Fatalf("saved credential deadline was misrepresented: %s", out)
+				}
+				if main.Credential != constants.QuotaUnknown || main.ReloginBy != "" || strings.Count(out, `"relogin_by"`) != 1 {
+					t.Fatalf("unknown saved deadline was misrepresented: %s", out)
+				}
 			case "pick":
 				var report quotaAccountPick
 				if err := json.Unmarshal([]byte(out), &report); err != nil {
 					t.Fatal(err)
 				}
 				if report.Status != constants.QuotaPickSelected || report.Selected == nil || report.Selected.Account != "side" ||
-					report.MinRemainingPercent == nil || *report.MinRemainingPercent != 62.5 {
+					report.Selected.ReloginBy != wantReloginBy || report.MinRemainingPercent == nil || *report.MinRemainingPercent != 62.5 {
 					t.Fatalf("invalid recommendation: %s", out)
 				}
 			case "empty tool":

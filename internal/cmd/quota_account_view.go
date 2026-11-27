@@ -24,6 +24,7 @@ type quotaAccountView struct {
 	Account       string               `json:"account"`
 	Status        string               `json:"status"`
 	Credential    string               `json:"credential"`
+	ReloginBy     string               `json:"relogin_by,omitempty"`
 	Source        string               `json:"source"`
 	Delivery      string               `json:"delivery,omitempty"`
 	ObservedAt    time.Time            `json:"observed_at,omitzero"`
@@ -92,7 +93,8 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string) (quotaAccoun
 func newQuotaAccountView(acc account.Account, view usageView, credential credentialState, cachedOrigin string, now time.Time) quotaAccountView {
 	row := quotaAccountView{
 		Account: acc.Name, Status: constants.QuotaUnavailable, Source: constants.QuotaUnknown,
-		Credential: credential.State, Windows: []quotaAccountWindow{},
+		Credential: credential.State, ReloginBy: stampOrEmpty(credential.ReloginBy),
+		Windows: []quotaAccountWindow{},
 	}
 	if row.Credential == "" {
 		row.Credential = constants.QuotaUnknown

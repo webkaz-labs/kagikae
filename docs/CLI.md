@@ -2144,6 +2144,11 @@ window contains its ID, duration in minutes when known, `used_percent`,
 `remaining_percent` (100 minus the used percentage), and `resets_at` when known.
 Elapsed windows are omitted. Missing readings have an empty array.
 
+The optional `relogin_by` is the captured credential's deadline in UTC
+(RFC3339), as defined in [Credential freshness in listings](#credential-freshness-in-listings).
+Kae omits it when the snapshot yields no deadline. The field describes the
+saved login independently of live authentication and quota evidence.
+
 Consumers that also read Codex rollout `rate_limits` can match windows by
 duration (300 or 10080 minutes) or by the named IDs `five_hour` and
 `seven_day`. Both formats express `used_percent` on the 0–100 scale.

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+git show refs/heads/main:scripts/check-staged-privacy.sh | bash

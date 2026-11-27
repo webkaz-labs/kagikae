@@ -226,6 +226,24 @@ platform.
   the same shim first on `PATH` passed with no `security` invocation; the temporary
   `HOME` received only Go's own telemetry files.
 
+## Staged privacy check
+
+Run `scripts/check-staged-privacy.sh` before committing. It rejects staged
+Python cache files and added text lines containing a literal macOS user home
+path. It reports the file without repeating the matched content. Use a
+relative path, a shell home shortcut, or a placeholder in examples.
+
+To run it with `git commit`, install it as the repository's executable
+`pre-commit` hook. With Git's default hook directory and no existing hook, run:
+
+```bash
+cp .githooks/pre-commit "$(git rev-parse --git-path hooks/pre-commit)"
+```
+
+The hook loads the checker from local `main`. Updating `main` updates the
+check for all local worktrees. If you already use a pre-commit hook, add a
+call to this check in that hook.
+
 ## Picker PTY suite
 
 `mise run tui-e2e` drives the built `kae` through a pseudo-terminal, which no Go test

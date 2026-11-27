@@ -5,3 +5,5 @@ kae
 .DS_Store
 /docrefs
 /test/tui/node_modules/
+__pycache__/
+*.pyc

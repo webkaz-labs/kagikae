@@ -84,6 +84,11 @@ func runGuardedRebind(ctx context.Context, load func() *App, tool, accountName, 
 		reviewed.Report.Directory != plan.Directory || lockedApp.Paths.LocksDir() != app.Paths.LocksDir() {
 		return refuseRebind(reply, constants.ExitUnsafeRefused, "directory re-bind plan changed; preview again")
 	}
+	preparation, err := lockedApp.acquireClaudeStorePreparation(ctx, runTarget{Tool: plan.Tool, Account: plan.Account})
+	if err != nil {
+		return refuseRebind(reply, exitOf(err), "could not prepare the reviewed account's credential store")
+	}
+	defer preparation.Release()
 	// From here, even an error can follow a persistent write.
 	if err := lockedApp.recordPinnedDir(paths.PinID(plan.Directory), plan.Directory); err != nil {
 		return uncertainRebind(reply, exitOf(err))

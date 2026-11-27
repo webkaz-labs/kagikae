@@ -331,6 +331,18 @@ const (
 
 // A writer prepares the home only while there are no active readers. Once
 // prepared, the first run downgrades so later launches can reuse both stores.
+// acquireClaudeStorePreparation excludes active shared-config runs before a
+// command changes the selected account's credential store or its bindings.
+func (app *App) acquireClaudeStorePreparation(ctx context.Context, targets ...runTarget) (*lock.Lock, error) {
+	for _, target := range targets {
+		if target.Tool == constants.ToolClaude && app.credStoreDir(target.Tool, target.Account) != "" {
+			held, _, err := app.acquireClaudeSharedRun(ctx, target.Account, true)
+			return held, err
+		}
+	}
+	return nil, nil
+}
+
 func (app *App) acquireClaudeSharedRun(ctx context.Context, account string, exclusive bool) (*lock.Lock, bool, error) {
 	const relinkBusy = "another Claude shared-config run is using %s; retry after it exits"
 	name := "claude-shared-run-" + account

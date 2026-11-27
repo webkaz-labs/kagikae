@@ -38,23 +38,6 @@ func (app *App) acquirePinLock(absDir string) (*lock.Lock, error) {
 		"another kae process is binding this directory; retry shortly")
 }
 
-// beginBind is what a command that *binds* a directory calls instead of
-// acquirePinLock: it takes the same lock and records the breadcrumb in one step.
-// One seam, so a future binding command cannot take the lock and forget the
-// record — which is the failure this whole file exists to prevent. `kae unpin`
-// uses the bare lock: it is removing a binding, not making one.
-func (app *App) beginBind(absDir string) (*lock.Lock, error) {
-	l, err := app.acquirePinLock(absDir)
-	if err != nil {
-		return nil, err
-	}
-	if err := app.recordPinnedDir(paths.PinID(absDir), absDir); err != nil {
-		l.Release()
-		return nil, err
-	}
-	return l, nil
-}
-
 // pinnedDir is one bound directory kae has materialized a per-directory store
 // for.
 type pinnedDir struct {

@@ -342,6 +342,11 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		return finish(opts, err)
 	}
 	defer releaseLocks(lifecycleLocks)
+	preparation, err := app.acquireClaudeStorePreparation(ctx, supported...)
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer preparation.Release()
 	be, err := app.secretBackend()
 	if err != nil {
 		return finish(opts, err)
@@ -367,6 +372,7 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		}
 		rows = append(rows, homeRow{tgt.Tool, tgt.Account, home})
 	}
+	preparation.Release()
 	// Confusion guard: name the shared home so it is never invisible that
 	// run -i and kae use -i share one store per account.
 	for _, r := range rows {

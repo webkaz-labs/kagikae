@@ -86,15 +86,6 @@ func warnUnisolatableCredential(err error, tool, account string) bool {
 func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool, accountName, configDir string,
 	staleLabel bool,
 ) error {
-	if tool == constants.ToolClaude && app.credStoreDir(tool, accountName) != "" {
-		// The shared-config launcher holds this lease itself during preparation
-		// and keeps a reader lease while its child can refresh the same store.
-		held, _, err := app.acquireClaudeSharedRun(ctx, accountName, true)
-		if err != nil {
-			return err
-		}
-		defer held.Release()
-	}
 	return app.materializeDirCredential(ctx, be, tool, accountName, configDir, staleLabel, false)
 }
 

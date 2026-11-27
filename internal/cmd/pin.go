@@ -152,9 +152,7 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 		return finish(opts, err)
 	}
 	pinID := paths.PinID(absDir)
-	// Takes the pin lock and records which directory this store belongs to; a
-	// store nothing can name is what pinindex.go exists to prevent.
-	pinLock, err := app.beginBind(absDir)
+	pinLock, err := app.acquirePinLock(absDir)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -201,6 +199,14 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 	}
 	companionEntries, redactions, prepareCompanions, err := app.companionPlan(profileName)
 	if err != nil {
+		return finish(opts, err)
+	}
+	preparation, err := app.acquireClaudeStorePreparation(ctx, targets...)
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer preparation.Release()
+	if err := app.recordPinnedDir(pinID, absDir); err != nil {
 		return finish(opts, err)
 	}
 	// Warnings before the writes they are about (docs/CLI.md § Output Rules), and after

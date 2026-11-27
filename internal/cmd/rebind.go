@@ -37,17 +37,23 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 	if err != nil {
 		return finish(opts, err)
 	}
-	// A directory bound by a kae older than the breadcrumb has none, and a
-	// re-bind is the other moment kae knows both halves, so beginBind backfills.
-	pinLock, err := app.beginBind(absDir)
+	pinLock, err := app.acquirePinLock(absDir)
 	if err != nil {
 		return finish(opts, err)
 	}
 	defer pinLock.Release()
+	preparation, err := app.acquireClaudeStorePreparation(ctx, runTarget{Tool: tool, Account: accountName})
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer preparation.Release()
+	if err := app.recordPinnedDir(paths.PinID(absDir), absDir); err != nil {
+		return finish(opts, err)
+	}
 	return finish(opts, app.applyRebind(ctx, tool, accountName, absDir, info, noLink, nil))
 }
 
-// applyRebind requires the caller to hold the directory's exclusive pin lock.
+// applyRebind requires the directory's pin lock and the target's Claude preparation lock, when applicable.
 func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir string, info fragmentInfo,
 	noLink bool, reviewed *rebindPlan,
 ) error {

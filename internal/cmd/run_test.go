@@ -340,10 +340,20 @@ func TestRunClaudeSharesPreparedLoginWithoutOverwritingRefresh(t *testing.T) {
 			fresh := strings.Replace(readFile(t, credentialFile), mainToken, refreshedToken, 1)
 			writeFile(t, credentialFile, fresh)
 			mustExit(t, constants.ExitOK, run(), "")
+			legacyHome := app.Paths.GlobalIsolatedHomeDir("claude", "main")
+			legacyPath := filepath.Join(legacyHome, ".credentials.json")
+			legacyPayload := claudeOAuthPayload("fixture-legacy-refresh", app.Now().Add(12*time.Hour))
+			writeFile(t, legacyPath, legacyPayload)
+			writeFile(t, filepath.Join(legacyHome, ".claude.json"), claudeIdentityFile("main"))
+			be := testBackend(t, app)
+			saved := snapshotPayload(t, app, be, "claude", "main")
 			code, report := captureStdout(t, func() int {
 				return runRun(ctx, app, opts, runModeIsolated, "claude", "main", nil)
 			})
 			mustExit(t, constants.ExitLockBusy, code, report)
+			if legacy, err := os.ReadFile(legacyPath); err != nil || string(legacy) != legacyPayload || snapshotPayload(t, app, be, "claude", "main") != saved {
+				t.Fatalf("refused launch migrated its existing credential: %v", err)
+			}
 			if got := readFile(t, credentialFile); got != fresh {
 				t.Fatal("overlapping launch overwrote the rotated credential")
 			}

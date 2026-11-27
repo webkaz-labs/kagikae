@@ -9,6 +9,8 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/paths"
 )
 
 func overlayTestApp(t *testing.T) *App {
@@ -26,6 +28,61 @@ func overlayTestApp(t *testing.T) *App {
 		t.Fatal(err)
 	}
 	return app
+}
+
+func TestPinBusyClaudePreservesLinksAndBinding(t *testing.T) {
+	app := overlayTestApp(t)
+	app.Config.Profiles["side"] = config.Profile{Accounts: map[string]string{"claude": "side"}}
+	captureClaude(t, app, "main", mainToken)
+	captureClaude(t, app, "side", sideToken)
+	chdirTemp(t)
+	ctx := t.Context()
+	opts := commonOpts{Format: formatJSON}
+	code, out := captureStdout(t, func() int { return runPin(ctx, app, opts, "side", modeShared, true) })
+	mustExit(t, constants.ExitOK, code, out)
+	dir, err := cwdAbs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fragment := readFile(t, fragmentRelPath)
+	link := filepath.Join(app.Paths.SharedDir(paths.PinID(dir), "claude"), "settings.json")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	const oldTarget = "old-settings.json"
+	if err := os.Symlink(oldTarget, link); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := app.planRebind("claude", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := lock.AcquireShared(app.Paths.LocksDir(), "claude-shared-run-main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+	for _, tc := range []struct {
+		name string
+		run  func() int
+	}{
+		{"profile", func() int { return runPin(ctx, app, opts, "main", modeShared, true) }},
+		{"rebind", func() int { return runRebind(ctx, app, opts, "claude", "main", true) }},
+		{"guarded", func() int {
+			return runGuardedRebind(ctx, func() *App { return app }, "claude", "main", plan.Report.ReviewDigest)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, out := captureStdout(t, tc.run)
+			mustExit(t, constants.ExitLockBusy, code, out)
+			if target, err := os.Readlink(link); err != nil || target != oldTarget || readFile(t, fragmentRelPath) != fragment {
+				t.Fatalf("refused pin changed its existing binding or link: %q, %v", target, err)
+			}
+			if tc.name == "guarded" && !strings.Contains(out, `"outcome": "refused"`) {
+				t.Fatalf("guarded pin did not report a pre-mutation refusal: %s", out)
+			}
+		})
+	}
 }
 
 func TestRemoveLegacyMiseBlockKeepsTheRest(t *testing.T) {

@@ -102,8 +102,9 @@ no-op conditions and output behavior.
 
 | Flag | Environment | Behavior |
 |------|-------------|----------|
-| `-s` (default) | real home | backup → apply → run → recapture refreshed creds → restore. Both of the last two are conditional and per tool: the recapture is declined where kae cannot say whose the live copy is or cannot order it against the snapshot (and then the copy it declines is backed up rather than lost), and the restore is skipped where it would put back a credential the child has superseded ([CLI.md](CLI.md) § kae run Semantics is normative for all of it); per-tool lock held for the child run |
+| `-s` | real home | Temporarily applies the account, then reconciles refreshes and restores the previous login where safe. Holds a per-tool lock for the child run. Default for profiles and tools other than Claude and Codex. |
 | `-i` | global isolated home | reuses `isolation/global/<tool>/<account>/` shared with `kae use -i`; no live-store lock or live mutation. A shared path-lifecycle lock permits concurrent `run -i` children while excluding rename — the right choice for concurrent interactive sessions |
+| `--shared-config` | account-scoped launch | Uses the selected account's own login and shares supported configuration and saved sessions. Default for explicit Claude accounts and Codex file captures. Codex Keychain captures use `-i` by default. |
 | `--env` | env vars only | injects the profile's env vars; no home redirect, no lock |
 
 `run -i` prints the exact isolated home path and that it is shared with
@@ -112,8 +113,9 @@ scopes are global (`use -i` / `run -i` share one home per account), per-director
 shared (`pin -s`), per-directory isolated (`pin -i`) and per-directory tree
 (`pin -t`).
 
-What each cell does internally is
-[ARCHITECTURE.md](ARCHITECTURE.md) § Switch Mechanisms.
+[CLI.md](CLI.md) § kae run Semantics defines route selection, concurrency and
+restore conditions. [ARCHITECTURE.md](ARCHITECTURE.md) § Switch Mechanisms
+describes the transaction.
 
 Automatic profile application (`kae use --auto`) preserves each tool's manually
 selected global isolated mode and account. Manual shared use clears the selected

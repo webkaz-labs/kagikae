@@ -305,8 +305,8 @@ statusline stdin. It accepts at most 1 MiB, extracts only the 5-hour and 7-day
 record with mode `0600` when the launch scope and identity agree. It ignores
 session IDs, transcript paths, credentials, and all other input fields. It makes
 no provider request and reads only identity metadata from older snapshots
-that lack an identity digest. Missing or malformed windows leave the previous
-record intact.
+that lack an identity digest. Input with no valid windows keeps the previous
+record. Input with one valid window stores just that window.
 The command never edits Claude settings or hooks. The user opts in by configuring
 their statusline and must compose an existing custom statusline themselves. The
 payload carries no account identity. For direct launches, the bridge takes a
@@ -344,7 +344,8 @@ use the same attribution checks as above and the read-only saved credential
 freshness check. They make no provider requests, refresh no credentials, and
 leave accounts, cache and history unchanged. Reports omit credential values,
 provider identifiers, source paths and raw records. Picking reports a
-recommendation without switching accounts or launching a process.
+recommendation without switching accounts or launching an agent. The saved
+credential check can invoke the configured Keychain or libsecret helper.
 
 `kae quota watch --local-only` repeats the local/cache projection without the
 provider request pipeline. It neither accesses quota history nor takes the

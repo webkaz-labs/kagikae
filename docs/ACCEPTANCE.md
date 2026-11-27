@@ -1113,6 +1113,10 @@ both returned rate-limit data. No live provider was contacted.
 
 ### Interactive Codex clients on a shared app-server
 
+The earlier trials in this section used stock Codex and temporary kae builds.
+Exact kae build revisions were not retained for those runs. The results describe
+the fixture behavior and leave candidate-specific and live-provider acceptance open.
+
 On macOS with Codex CLI 0.172.0 and a temporary home, two stock terminal
 clients reached the idle prompt on distinct threads of one app-server over a
 private Unix socket. The prep connection used `thread/start` with each

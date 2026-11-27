@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- `kae run claude <account>` and file-backed `kae run codex <account>` now default
+  to a process-scoped login with shared configuration and sessions. Codex
+  Keychain captures default to isolation. Pass `-s` to temporarily switch the
+  normal-home login as before. See [Run semantics](docs/CLI.md#kae-run-semantics).
+- Shared-config launches support `--exec`. Claude also supports `--no-prompt`
+  with structured login and setup refusals, permission-only `--settings`, and
+  `--relink-shared-config` with a dry-run preview and a backup of local overrides.
+- Added quota watch and history, one-shot native-client quota reads, and versioned
+  `quota list` and `quota pick` reports with per-window reset times. Listings keep
+  the five-hour and weekly windows together in human output. See
+  [Quota semantics](docs/CLI.md#kae-quota-semantics).
+- Added local Claude statusline input, explicit Codex session observation and
+  guarded single-tool Pin preview and Apply. See [Claude statusline input](docs/CLI.md#claude-statusline-input),
+  [Session observation](docs/CLI.md#kae-sessions-semantics) and
+  [Pin preview](docs/CLI.md#kae-pin---dry-run---json-tool-account).
+
 - Codex terminal-local selection defaults to terminal and Codex support checks.
   Set `[tools.codex].terminal_local` to `auto`, `always` or `never`.
 - Added `[tools.codex].terminal_local_env` for additional executor-only environment names.

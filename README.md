@@ -386,9 +386,10 @@ local file and restore the shared link. Add `--dry-run` to preview the repair.
 
 For automation, `kae run --exec --no-prompt --json claude side` checks local
 login and workspace readiness and replaces the launcher with Claude.
-`kae run codex side` shares saved sessions while using
-the account's private ChatGPT file login. Open the same account with this
-command in two terminals to work in parallel. Run
+With a captured ChatGPT file login, `kae run codex side` uses that account's
+private login and shares saved sessions. Compatible interactive launches in
+two terminals can run in parallel when their launch environments and connection
+modes match. Run
 `kae run --connection-status codex side` to inspect active connections.
 See [the run contract](docs/CLI.md#kae-run-semantics).
 

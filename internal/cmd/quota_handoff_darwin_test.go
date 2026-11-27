@@ -67,34 +67,37 @@ func listenQuotaHandoffTest(t *testing.T) *net.UnixListener {
 
 func TestQuotaHandoffRejectsUnrelatedListener(t *testing.T) {
 	listener := listenQuotaHandoffTest(t)
-	if err := listener.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+	home := t.TempDir()
+	deadline := time.Now().Add(5 * time.Second)
+	if err := listener.SetDeadline(deadline); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithDeadline(t.Context(), deadline)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestQuotaHandoffProcess$")
 	cmd.Env = []string{
-		"HOME=" + t.TempDir(), "PATH=/usr/bin:/bin", "GORACE=atexit_sleep_ms=0",
+		"HOME=" + home, "PATH=/usr/bin:/bin", "GORACE=atexit_sleep_ms=0",
 		"KAE_TEST_QUOTA_HANDOFF_ACTION=delegate-parent-check", quotaHandoffEnv + "=" + listener.Addr().String(),
 	}
-	var combined strings.Builder
-	cmd.Stdout, cmd.Stderr = &combined, &combined
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if cmd.ProcessState == nil {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
+	var output []byte
+	helperDone := make(chan error, 1)
+	go func() {
+		var err error
+		output, err = cmd.CombinedOutput()
+		if err != nil {
+			_ = listener.Close()
 		}
+		helperDone <- err
 	}()
-	conn, err := listener.AcceptUnix()
-	if err != nil {
-		t.Fatal(err)
+	conn, acceptErr := listener.AcceptUnix()
+	if conn != nil {
+		defer conn.Close()
 	}
-	defer conn.Close()
-	if err := cmd.Wait(); err != nil {
-		t.Fatalf("unrelated listener: %v\n%s", err, combined.String())
+	if err := <-helperDone; err != nil {
+		t.Fatalf("unrelated listener helper: %v\n%s", err, output)
+	}
+	if acceptErr != nil {
+		t.Fatalf("unrelated listener helper exited without connecting: %v\n%s", acceptErr, output)
 	}
 }
 

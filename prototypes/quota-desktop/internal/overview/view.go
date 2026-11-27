@@ -18,6 +18,18 @@ func (a *App) View(c *ui.Context) {
 	if !slices.Contains(providers, a.filter) {
 		a.chooseFilter("")
 	}
+	returningFromGuide := a.reloginGuideReturnPending
+	a.reloginGuideReturnPending = false
+	if key, wasGuide := strings.CutPrefix(a.focusTarget, reloginGuidePrefix); wasGuide {
+		fallback := a.reloginGuideFocus(key)
+		if !returningFromGuide && fallback != a.focusTarget {
+			// A key event may have moved focus before the binding updates.
+			if focused := ui.FocusedValue(c, &a.focusTarget); focused != "" && focused != a.focusTarget {
+				fallback = focused
+			}
+		}
+		a.focusTarget = fallback
+	}
 	wantedTool, wantsFilter := strings.CutPrefix(a.focusTarget, overviewFilterKey)
 	if wantsFilter || a.focusTarget == "" {
 		focused := ui.FocusedValue(c, &a.focusTarget)

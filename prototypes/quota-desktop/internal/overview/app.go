@@ -96,6 +96,7 @@ type App struct {
 	pinReadFocusRing                 bool
 	managementOrigin                 string
 	managementReloginGuide           bool
+	reloginGuideReturnPending        bool
 	projectAccountReturn             *projectAccountReturn
 	managementScroll                 ui.ScrollState
 	revealSessionKey                 string

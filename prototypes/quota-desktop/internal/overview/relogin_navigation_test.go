@@ -235,8 +235,12 @@ func TestReloginGuideLiveRefresh(t *testing.T) {
 				t.Fatal("the live refresh did not publish the stale credential")
 			}
 			if tc.returnEarly {
-				if a.managementReloginGuide {
-					t.Fatal("the completed refresh reopened the dismissed guide")
+				overview.Frame()
+				if a.managementReloginGuide || overview.HasText(a.text("reloginGuide")+" · codex / side") {
+					t.Fatal("the completed refresh restored the removed guide")
+				}
+				if !overview.Focused(accountDisclosure(t, overview, "codex / side").Name) {
+					t.Fatal("focus did not move to the account whose shortcut disappeared")
 				}
 				return
 			}
@@ -254,5 +258,73 @@ func TestReloginGuideLiveRefresh(t *testing.T) {
 				t.Fatal("Back did not focus the refreshed guide's account")
 			}
 		})
+	}
+}
+
+func TestReloginGuideTabDuringRefresh(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Fatal("unexpected switch call")
+		return runner.ReadResult{}, nil
+	})
+	a.Manage = func() {}
+	a.Accounts = []Account{
+		{Tool: "codex", Name: "main", Credential: "ok"},
+		{Tool: "codex", Name: "side", Credential: "expiring"},
+		{Tool: "codex", Name: "zeta", Credential: "ok"},
+	}
+	a.managementOrigin = reloginGuidePrefix + "codex/side"
+	a.RestoreManagementFocus()
+	overview := ui.NewTester(a.View, 450, 600)
+	if !overview.Focused(a.text("reloginGuide") + " · codex / side") {
+		t.Fatal("the shortcut did not acquire focus")
+	}
+
+	a.Accounts[1].Credential = "stale"
+	overview.Key(0, ui.KeyTab)
+	if !overview.Focused(accountDisclosure(t, overview, "codex / zeta").Name) {
+		t.Fatal("refresh took focus away from the Tab destination")
+	}
+}
+
+func TestReloginGuideBackOverridesOldFocus(t *testing.T) {
+	for _, update := range []bool{false, true} {
+		a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+			t.Fatal("unexpected switch call")
+			return runner.ReadResult{}, nil
+		})
+		a.Manage = func() {}
+		a.ReturnOverview = a.RestoreManagementFocus
+		a.Accounts = []Account{
+			{Tool: "codex", Name: "main", Credential: "ok"},
+			{Tool: "codex", Name: "side", Credential: "expiring"},
+			{Tool: "codex", Name: "zeta", Credential: "ok"},
+		}
+		overview := ui.NewTester(a.View, 450, 600)
+		shortcut := a.text("reloginGuide") + " · codex / side"
+		if err := overview.Click(shortcut); err != nil {
+			t.Fatal(err)
+		}
+		management := ui.NewTester(a.ManagementView, 450, 600)
+		if !overview.Focused(shortcut) {
+			t.Fatalf("shortcut did not acquire focus, target %q", a.focusTarget)
+		}
+		overview.Key(0, ui.KeyTab)
+		if !overview.Focused(accountDisclosure(t, overview, "codex / zeta").Name) {
+			t.Fatalf("Tab did not establish another prior focus: %q", a.focusTarget)
+		}
+		if err := management.Click(a.text("managementOverview")); err != nil {
+			t.Fatal(err)
+		}
+		if update {
+			a.Accounts[1].Credential = "stale"
+		}
+		overview.Frame()
+		expected := shortcut
+		if update {
+			expected = accountDisclosure(t, overview, "codex / side").Name
+		}
+		if !overview.Focused(expected) {
+			t.Errorf("refresh=%t: Back did not restore focus to %q, target %q", update, expected, a.focusTarget)
+		}
 	}
 }

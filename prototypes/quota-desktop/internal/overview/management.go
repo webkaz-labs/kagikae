@@ -268,19 +268,25 @@ func (a *App) RestoreManagementFocus() {
 		(!a.canOpenSessionWaitRow() || !a.sessionWaitRowVisible(threadID)) {
 		a.focusTarget = "sessions-open"
 	}
-	if key, fromGuide := strings.CutPrefix(a.managementOrigin, reloginGuidePrefix); fromGuide {
-		a.focusTarget = "manage"
-		for _, row := range a.visibleAccounts() {
-			if row.key() == key {
-				a.focusTarget = "account:" + key
-				if a.canOpenReloginGuide(row) {
-					a.focusTarget = a.managementOrigin
-				}
-				break
-			}
-		}
+	key, fromGuide := strings.CutPrefix(a.managementOrigin, reloginGuidePrefix)
+	a.reloginGuideReturnPending = fromGuide
+	if fromGuide {
+		a.focusTarget = a.reloginGuideFocus(key)
 	}
 	a.managementOrigin = ""
+}
+
+func (a *App) reloginGuideFocus(key string) string {
+	for _, row := range a.visibleAccounts() {
+		if row.key() != key {
+			continue
+		}
+		if a.canOpenReloginGuide(row) {
+			return reloginGuidePrefix + key
+		}
+		return "account:" + key
+	}
+	return "manage"
 }
 
 func (a *App) ShowManagementOperation() {

@@ -159,6 +159,21 @@ workspace comparison. The trial removed the temporary Keychain item and
 verified its absence. Neither successful trial applied a credential to a
 registered account.
 
+A repeat macOS 2.1.330 trial used the official CLI's browser delegate with
+the same temporary store settings and the selected Chrome profile.
+After approval, the new login matched the captured email and the scoped
+Keychain item was confirmed removed. An independent non-PTY probe
+invoked the browser delegate with piped standard input and no browser
+launch. The probe stopped before provider approval.
+
+A later macOS 2.1.330 approval used a disposable home and a private
+`security` command that returns an ordinary failure for writes. After
+automatic Chrome handoff, the official CLI completed the login and a
+separate status check confirmed first-party subscription authentication.
+There was one private credential file with mode `0600`. The registered
+email matched and the temporary Keychain item was absent at inspection.
+The trial discarded the directory after verification.
+
 ## Codex session observation — bounded local acceptance (2026-11-17)
 
 The CLI was built from candidate `fe4fd6f` on macOS and invoked once with

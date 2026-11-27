@@ -149,13 +149,15 @@ API billing.
   observed `BROWSER` on 2.1.330. The documented manual handoff remains
   available. The operator observed one approval click in a Claude flow
   using a profile signed into the intended account. The manual handoff
-  verified a disposable credential store on Linux and macOS. macOS needs
-  the normal `HOME` to resolve the login Keychain, with Claude settings
-  and credentials scoped to temporary directories. Verify the automatic
-  handoff with that environment, then connect it to account-targeted
-  relogin with store locking and identity verification before applying
-  credentials. Test cancellation, missing profiles and a browser signed
-  into a different account. Keep provider confirmation in the browser
+  verified a disposable credential store on Linux and macOS. The macOS
+  automatic browser flow also saved to a private file using Claude's
+  fallback. The test confirmed the temporary Keychain item was absent.
+  The Claude verification command distinguishes captured email matches
+  from user and workspace matches. Before adding an apply path, cover all
+  users of the target credential with store locking. Direct Claude launches
+  from a pin or an exported global isolation binding use the same credential
+  without a kae launch lease. Test cancellation, missing profiles and a
+  browser signed into a different account. Keep provider confirmation in the browser
   and preserve the system browser preference.
 - **Live renewal acceptance.** Observe a natural Claude renewal with
   concurrent same-account clients. For Codex, check natural renewal and

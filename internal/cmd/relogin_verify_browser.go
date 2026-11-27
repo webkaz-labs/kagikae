@@ -78,16 +78,8 @@ func (app *App) codexBrowserRelogin(ctx context.Context, name string, run codexB
 	}
 	defer lease.Release()
 	principal, credential, err := runIsolatedCodexBrowserVerification(ctx, binary, app.Env.Getenv("PATH"), run, stage, func(ctx context.Context, url string) error {
-		if chromeDirectoryStatus(app.Env.Home, profile.Directory) != constants.ReloginChromeDirectoryPresent {
-			return os.ErrNotExist
-		}
-		openCtx, stop := context.WithTimeout(ctx, 10*time.Second)
-		defer stop()
-		_, code := runner.QueryBounded(openCtx, "/usr/bin/open", "-gn", "-a", "/Applications/Google Chrome.app",
-			"--args", "--user-data-dir="+filepath.Join(app.Env.Home, reloginChromeDataRoot),
-			"--profile-directory="+profile.Directory, url)
-		if code != 0 {
-			return os.ErrInvalid
+		if err := app.openReloginChrome(ctx, profile, url); err != nil {
+			return err
 		}
 		infof("Approve the Codex login in the selected Chrome profile.")
 		return nil
@@ -179,4 +171,19 @@ func runIsolatedCodexBrowserVerification(ctx context.Context, binary, path strin
 	var source quotaSourceFile
 	credential, err = source.readInParent(ctx, filepath.Join(store, "auth.json"), true, &created)
 	return principal, credential, err
+}
+
+func (app *App) openReloginChrome(ctx context.Context, profile *reloginChromeProfile, url string) error {
+	if chromeDirectoryStatus(app.Env.Home, profile.Directory) != constants.ReloginChromeDirectoryPresent {
+		return os.ErrNotExist
+	}
+	openCtx, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	_, code := runner.QueryBounded(openCtx, "/usr/bin/open", "-gn", "-a", "/Applications/Google Chrome.app",
+		"--args", "--user-data-dir="+filepath.Join(app.Env.Home, reloginChromeDataRoot),
+		"--profile-directory="+profile.Directory, url)
+	if code != 0 {
+		return os.ErrInvalid
+	}
+	return nil
 }

@@ -1,0 +1,221 @@
+package claude
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+)
+
+const fixtureBrowserAuthorize = "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A43123%2Fcallback"
+
+func TestClaudeBrowserLoginURL(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		url  string
+		want bool
+	}{
+		{"provider", fixtureBrowserAuthorize, true},
+		{"loopback-v6", "https://platform.claude.com/cai/oauth/authorize?redirect_uri=" + url.QueryEscape("http://[::1]:43123/callback"), true},
+		{"non-provider", "https://example.com/oauth/authorize?redirect_uri=" + url.QueryEscape("http://localhost:43123/callback"), false},
+		{"explicit-port", "https://claude.ai:443/oauth/authorize?redirect_uri=" + url.QueryEscape("http://localhost:43123/callback"), false},
+		{"wrong-path", "https://claude.ai/login?redirect_uri=" + url.QueryEscape("http://localhost:43123/callback"), false},
+		{"external-callback", "https://claude.ai/oauth/authorize?redirect_uri=" + url.QueryEscape("http://example.com:43123/callback"), false},
+		{"missing-port", "https://claude.ai/oauth/authorize?redirect_uri=" + url.QueryEscape("http://localhost/callback"), false},
+		{"duplicate-callback", fixtureBrowserAuthorize + "&redirect_uri=" + url.QueryEscape("http://localhost:43123/callback"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := validClaudeBrowserLoginURL(tc.url); got != tc.want {
+				t.Errorf("authorize URL accepted = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestClaudeBrowserLoginHandoff(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		child     string
+		openError error
+		wantCalls int
+		wantErr   bool
+	}{
+		{"approval", "[[ $# -eq 3 ]] || exit 2\nif read -r -t 0; then exit 3; fi\n\"$BROWSER\" '" + fixtureBrowserAuthorize + "'\n", nil, 1, false},
+		{"no delegate", "exit 0\n", nil, 0, true},
+		{"rejected URL", "\"$BROWSER\" https://example.com/\n", nil, 0, true},
+		{"opener failure", "\"$BROWSER\" '" + fixtureBrowserAuthorize + "'\n", errors.New("sensitive opener error"), 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			binary := filepath.Join(dir, "claude")
+			if err := os.WriteFile(binary, []byte("#!/bin/bash\n"+tc.child), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			calls := 0
+			err := runClaudeBrowserLogin(ctx, binary, dir, []string{"PATH=/usr/bin:/bin"}, func(_ context.Context, got string) error {
+				calls++
+				if got != fixtureBrowserAuthorize {
+					t.Error("opener received an unexpected URL")
+				}
+				return tc.openError
+			})
+			if calls != tc.wantCalls || (err != nil) != tc.wantErr || ctx.Err() != nil {
+				t.Errorf("opens = %d, error = %v, context = %v; want opens = %d, error = %v and completion before deadline",
+					calls, err, ctx.Err(), tc.wantCalls, tc.wantErr)
+			}
+			if tc.wantErr && !errors.Is(err, errBrowserLogin) {
+				t.Error("failure did not use the generic browser login error")
+			}
+		})
+	}
+}
+
+func TestVerifyClaudeBrowserLoginRemovesFileStore(t *testing.T) {
+	const fixtureIdentity = `{"oauthAccount":{"emailAddress":"you@example.com","accountUuid":"fixture-account","organizationUuid":"fixture-org"}}`
+	for _, tc := range []struct {
+		name, version, mode string
+		cancel              bool
+		missingLogin        bool
+		wantErr             error
+	}{
+		{name: "success", version: browserLoginVersion, mode: "600"},
+		{name: "cancellation", version: browserLoginVersion, mode: "600", cancel: true, wantErr: errBrowserLogin},
+		{name: "missing subscription", version: browserLoginVersion, mode: "600", missingLogin: true, wantErr: errBrowserLogin},
+		{name: "unprotected store", version: browserLoginVersion, mode: "644", wantErr: errBrowserLogin},
+		{name: "unsupported version", version: "2.1.999 (Claude Code)", wantErr: ErrBrowserLoginVersion},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			storeMarker := filepath.Join(dir, "store")
+			binary := filepath.Join(dir, "claude")
+			loggedIn := "true"
+			if tc.missingLogin {
+				loggedIn = "false"
+			}
+			script := `#!/bin/sh
+printf '%s' "$PWD" > '` + storeMarker + `'
+case "$*" in
+    --version) printf '%s\n' '` + tc.version + `' ;;
+    "auth login --claudeai")
+        security find-generic-password >/dev/null 2>&1
+        [ "$?" = 44 ] || exit 2
+        security -i </dev/null >/dev/null 2>&1
+        [ "$?" = 1 ] || exit 3
+        printf '%s' '{"claudeAiOauth":{"accessToken":"fixture"}}' > "$CLAUDE_SECURESTORAGE_CONFIG_DIR/.credentials.json"
+        chmod ` + tc.mode + ` "$CLAUDE_SECURESTORAGE_CONFIG_DIR/.credentials.json"
+        printf '%s' '` + fixtureIdentity + `' > "$CLAUDE_CONFIG_DIR/.claude.json"
+        "$BROWSER" '` + fixtureBrowserAuthorize + `'
+        ;;
+    "auth status --json")
+        printf '%s\n' '{"loggedIn":` + loggedIn + `,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"fixture"}'
+        ;;
+    *) exit 2 ;;
+esac
+`
+			if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+			defer stop()
+			opened := false
+			got, err := VerifyBrowserLogin(ctx, binary, adapter.Env{GOOS: "darwin"}, func(_ context.Context, url string) error {
+				opened = true
+				if url != fixtureBrowserAuthorize {
+					t.Error("unexpected browser URL")
+				}
+				if tc.cancel {
+					stop()
+					return context.Canceled
+				}
+				return nil
+			})
+			if !errors.Is(err, tc.wantErr) || opened == errors.Is(tc.wantErr, ErrBrowserLoginVersion) {
+				t.Fatalf("opened = %t, error = %v; want %v", opened, err, tc.wantErr)
+			}
+			if tc.wantErr == nil && (got.Email != "you@example.com" || got.WorkspaceDigest == "") {
+				t.Fatal("identity evidence was not returned")
+			}
+			if tc.wantErr != nil && got != (BrowserLoginIdentity{}) {
+				t.Fatal("failed verification returned identity")
+			}
+			store, readErr := os.ReadFile(storeMarker)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if _, statErr := os.Stat(string(store)); !errors.Is(statErr, os.ErrNotExist) {
+				t.Fatalf("temporary store survived: %v", statErr)
+			}
+		})
+	}
+}
+
+func TestClaudeBrowserLoginStopsWriterBeforeReturningOnCancellation(t *testing.T) {
+	dir := t.TempDir()
+	if err := unix.Mkfifo(filepath.Join(dir, "release"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(dir, "claude")
+	script := `#!/bin/sh
+( read -r line < release; printf '%s' "$line" > late-credential ) </dev/null >/dev/null 2>&1 &
+printf '%s' "$!" > writer-pid
+"$BROWSER" '` + fixtureBrowserAuthorize + `'
+read -r line
+`
+	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var writerPID int
+	err := runClaudeBrowserLogin(ctx, binary, dir, []string{"PATH=/usr/bin:/bin"}, func(context.Context, string) error {
+		pid, readErr := os.ReadFile(filepath.Join(dir, "writer-pid"))
+		if readErr != nil {
+			t.Error(readErr)
+		}
+		writerPID, _ = strconv.Atoi(string(pid))
+		cancel()
+		return context.Canceled
+	})
+	if writerPID <= 1 || !errors.Is(err, errBrowserLogin) {
+		t.Fatalf("writer-started = %t, cancellation result = %v", writerPID > 1, err)
+	}
+	if err := unix.Kill(writerPID, 0); err != unix.ESRCH {
+		_ = unix.Kill(writerPID, unix.SIGKILL)
+		t.Fatalf("writer can outlive cancellation: %v", err)
+	}
+}
+
+func TestReadClaudeBrowserIdentityOnlyProvesCompleteWorkspace(t *testing.T) {
+	for _, tc := range []struct {
+		name, identity string
+		withWorkspace  bool
+	}{
+		{"complete", `{"emailAddress":"you@example.com","accountUuid":"fixture-account","organizationUuid":"fixture-org"}`, true},
+		{"missing organization", `{"emailAddress":"you@example.com","accountUuid":"fixture-account"}`, false},
+		{"missing account", `{"emailAddress":"you@example.com","organizationUuid":"fixture-org"}`, false},
+		{"unrecognized organization", `{"emailAddress":"you@example.com","accountUuid":"fixture-account","organizationUuid":42}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := t.TempDir()
+			err := os.WriteFile(filepath.Join(config, ".claude.json"), []byte(`{"oauthAccount":`+tc.identity+`}`), 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := readClaudeBrowserIdentity(config)
+			if err != nil || got.Email != "you@example.com" || (got.WorkspaceDigest != "") != tc.withWorkspace {
+				t.Fatalf("email match %t, workspace evidence %t, error %v", got.Email == "you@example.com", got.WorkspaceDigest != "", err)
+			}
+		})
+	}
+}

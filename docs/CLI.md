@@ -42,7 +42,7 @@ kae relogin [<tool>]                 # log in again: in a bound directory, into 
                                      # tool's active global account
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
-kae relogin codex <account> --verify-browser [--json]   # verify the configured Chrome profile
+kae relogin <claude|codex> <account> --verify-browser [--json]   # verify the configured Chrome profile
 kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
 kae run [-s|-i|--env] <profile> -- <cmd...>
@@ -2088,6 +2088,28 @@ On success, `--json` writes a schema version `1` report.
 
 ```json
 {"schema_version":1,"tool":"codex","account":"side","status":"verified"}
+```
+
+### Claude browser login verification
+
+On macOS, `kae relogin claude <account> --verify-browser` opens the
+official Claude authorization page in the account's
+[configured Chrome profile](DATA-MODEL.md#chrome-profiles-for-relogin-preview).
+Review the account and approve in Chrome. Claude Code uses a temporary
+file-backed store. kae checks first-party subscription sign-in, compares
+the email with the registered capture, and removes the store before returning. A matching captured identity
+digest with a user and organization in the fresh login reports `verified`.
+A matching email alone reports `email_matched`. Applying a credential to an
+active store is a separate operation.
+
+The command requires Claude Code 2.1.330 and a captured email. A different
+installed version emits reason `browser_version_unsupported` in JSON. Kae
+resolves a mise shim to the installed executable before isolating the login.
+`--verify-browser` cannot be combined with `--dry-run` or `--scope`.
+The result omits the email, authorization URL and credential contents.
+
+```json
+{"schema_version":1,"tool":"claude","account":"side","status":"email_matched"}
 ```
 
 ## kae preservation Semantics

@@ -49,8 +49,8 @@ func CmdRelogin(ctx context.Context, args []string) int {
 		return constants.ExitUsage
 	}
 	if verifyBrowser {
-		if opts.DryRun || scope != nil || len(positionals) != 2 || positionals[0] != constants.ToolCodex {
-			return finish(opts, errf(constants.ExitUsage, "run: kae relogin codex <account> --verify-browser without --dry-run or --scope"))
+		if opts.DryRun || scope != nil || len(positionals) != 2 || (positionals[0] != constants.ToolClaude && positionals[0] != constants.ToolCodex) {
+			return finish(opts, errf(constants.ExitUsage, "run: kae relogin <claude|codex> <account> --verify-browser without --dry-run or --scope"))
 		}
 		name := positionals[1]
 		if !config.ValidFileName(name) {
@@ -58,7 +58,11 @@ func CmdRelogin(ctx context.Context, args []string) int {
 		}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return runReloginBrowserVerification(ctx, newApp(opts.ConfigPath), opts, name)
+		app := newApp(opts.ConfigPath)
+		if positionals[0] == constants.ToolClaude {
+			return runClaudeBrowserVerification(ctx, app, opts, name)
+		}
+		return runReloginBrowserVerification(ctx, app, opts, name)
 	}
 	if opts.DryRun {
 		if len(positionals) != 2 {

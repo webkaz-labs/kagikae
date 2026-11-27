@@ -295,7 +295,7 @@ const helpUsage = `Usage:
                                        preview the account's store and its use
   kae relogin codex <account> [--scope shared-config] [--json]
                                       log in again to a managed shared-config store
-  kae relogin codex <account> --verify-browser [--json]
+  kae relogin <claude|codex> <account> --verify-browser [--json]
                                        verify the configured Chrome login on macOS
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C

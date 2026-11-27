@@ -310,9 +310,11 @@ _kae() {
     relogin)
       if [ "$verify_browser" -eq 1 ]; then
         if [ "$np" -eq 0 ]; then
-          COMPREPLY=( $(compgen -W "codex" -- "$cur") )
-        elif [ "$np" -eq 1 ] && [ "${pos[0]}" = codex ]; then
-          COMPREPLY=( $(compgen -W "$(kae __complete accounts codex)" -- "$cur") )
+          COMPREPLY=( $(compgen -W "claude codex" -- "$cur") )
+        elif [ "$np" -eq 1 ]; then
+          case "${pos[0]}" in
+            claude|codex) COMPREPLY=( $(compgen -W "$(kae __complete accounts "${pos[0]}")" -- "$cur") ) ;;
+          esac
         fi
       elif [ "$np" -eq 0 ] && [ "$dry_run" -eq 1 ]; then
         COMPREPLY=( $(compgen -W "claude codex" -- "$cur") )
@@ -504,9 +506,9 @@ _kae() {
     relogin)
       if (( verify_browser )); then
         if (( np == 0 )); then
-          compadd -- codex
-        elif (( np == 1 )) && [[ "${pos[1]}" == codex ]]; then
-          compadd -- ${(f)"$(kae __complete accounts codex)"}
+          compadd -- claude codex
+        elif (( np == 1 )) && [[ "${pos[1]}" == (claude|codex) ]]; then
+          compadd -- ${(f)"$(kae __complete accounts ${pos[1]})"}
         fi
       elif (( np == 0 && dry_run )); then
         compadd -- claude codex
@@ -705,9 +707,9 @@ function __kae_complete
         case relogin
             if test $verify_browser -eq 1
                 if test $np -eq 0
-                    printf '%s\n' codex
-                else if test $np -eq 1; and test "$pos[1]" = codex
-                    kae __complete accounts codex
+                    printf '%s\n' claude codex
+                else if test $np -eq 1; and contains -- $pos[1] claude codex
+                    kae __complete accounts $pos[1]
                 end
             else if test $np -eq 0; and test $dry_run -eq 1
                 printf '%s\n' claude codex

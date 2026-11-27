@@ -246,7 +246,8 @@ For expired authentication, first confirm which account and store need attention
 For Claude and Codex, `kae relogin <tool> <account> --dry-run` previews the
 store scope and observed use. If several stores qualify, select one with
 `--scope`. On macOS, [verify a Codex browser login](docs/CLI.md#codex-browser-login-verification)
-with `kae relogin codex <account> --verify-browser`.
+with `kae relogin codex <account> --verify-browser`, or [check a Claude browser login](docs/CLI.md#claude-browser-login-verification)
+with `kae relogin claude <account> --verify-browser`.
 
 With a supported tool, `kae relogin <tool>` logs in again as the bound account
 inside a bound directory and as the tool's active global account elsewhere. For a global

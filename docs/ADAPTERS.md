@@ -23,6 +23,18 @@ its structured `/usage` output. The adapter passes only the supported usage
 windows to the caller. See [Quota collection](SECURITY.md#quota-collection)
 for subprocess and retention boundaries.
 
+[Claude browser login verification](CLI.md#claude-browser-login-verification)
+uses Claude Code 2.1.330's `BROWSER` delegate on macOS. The child has a
+disposable home and separate `CLAUDE_CONFIG_DIR` and
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` directories. A private `security`
+command reports the item absent on reads and refuses writes. This causes
+the verified CLI to save through its own file fallback. The adapter
+accepts an official HTTPS authorization URL with a loopback callback,
+checks subscription sign-in and owner-only file permissions, then
+removes the temporary store. It returns the email and, when the new
+login contains a user and an organization, a digest for comparison with
+the registered capture.
+
 ### Live auth locations
 
 | Platform | Credential storage |

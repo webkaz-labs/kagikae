@@ -1,0 +1,155 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+type claudeBrowserVerification func(context.Context, string, adapter.Env, func(context.Context, string) error) (claude.BrowserLoginIdentity, error)
+
+func runClaudeBrowserVerification(ctx context.Context, app *App, opts commonOpts, name string) int {
+	status, err := app.verifyClaudeBrowserRelogin(ctx, name, func(ctx context.Context, binary string, env adapter.Env, open func(context.Context, string) error) (claude.BrowserLoginIdentity, error) {
+		return claude.VerifyBrowserLogin(ctx, binary, env, func(ctx context.Context, url string) error {
+			if err := open(ctx, url); err != nil {
+				return err
+			}
+			if opts.Format != formatJSON {
+				infof("Approve the Claude login in the selected Chrome profile.")
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return finish(opts, err)
+	}
+	if opts.Format == formatJSON {
+		return encodeJSON(reloginVerificationReport{
+			SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude,
+			Account: name, Status: status,
+		})
+	}
+	if status == constants.ReloginStatusVerified {
+		reportf("The browser login matched the user and workspace for claude/%s. The temporary login was discarded.", name)
+		return constants.ExitOK
+	}
+	reportf("The browser login email matched claude/%s. The temporary login was discarded.", name)
+	return constants.ExitOK
+}
+
+func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run claudeBrowserVerification) (string, error) {
+	if err := app.requireConfig(); err != nil {
+		return "", err
+	}
+	if app.Env.GOOS != "darwin" {
+		return "", errf(constants.ExitUnsupported, "browser login verification requires macOS")
+	}
+	profile := app.reloginChromeProfile(constants.ToolClaude, name)
+	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
+		return "", errf(constants.ExitUnsafeRefused, "configure an existing Chrome profile for claude/%s", name).
+			withReason(constants.ReloginReasonBrowserProfileUnavailable)
+	}
+	readCapture := func() (account.Account, bool) {
+		capture, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, name))
+		local, domain, hasAt := strings.Cut(capture.Identity, "@")
+		validEmail := hasAt && local != "" && domain != "" && !strings.ContainsAny(capture.Identity, "\r\n \t")
+		return capture, err == nil && found && capture.Tool == constants.ToolClaude && capture.Name == name &&
+			!capture.CapturedAt.IsZero() && validEmail
+	}
+	unavailable := errf(constants.ExitUnsafeRefused, "could not verify the saved Claude account email").
+		withReason(constants.ReloginReasonOwnershipUnverified)
+	saved, valid := readCapture()
+	if !valid {
+		return "", unavailable
+	}
+	binary, err := app.claudeBrowserExecutable(ctx)
+	if err != nil || !filepath.IsAbs(binary) {
+		return "", errf(constants.ExitUnsupported, "could not find the Claude executable")
+	}
+	lease, err := app.acquireNamedLock("claude-browser-login", "another Claude browser verification is in progress")
+	if err != nil {
+		return "", err
+	}
+	defer lease.Release()
+
+	expected := app.claudeSnapshotIdentityDigest(ctx, saved)
+	identity, err := run(ctx, binary, app.Env, func(ctx context.Context, url string) error {
+		return app.openReloginChrome(ctx, profile, url)
+	})
+	if errors.Is(err, claude.ErrBrowserLoginVersion) {
+		return "", errf(constants.ExitUnsupported, "%v", l10n.Of(err)).
+			withReason(constants.ReloginReasonBrowserVersionUnsupported)
+	}
+	if errors.Is(err, claude.ErrBrowserLoginCleanup) {
+		return "", errf(constants.ExitUnsafeRefused, "could not remove the temporary Claude browser store").
+			withReason(constants.ReloginReasonBrowserCleanupFailed)
+	}
+	if err != nil || identity.Email == "" || ctx.Err() != nil {
+		return "", errf(constants.ExitUnsafeRefused, "could not complete the isolated Claude browser verification").
+			withReason(constants.ReloginReasonBrowserVerificationFailed)
+	}
+	if !strings.EqualFold(saved.Identity, identity.Email) {
+		return "", errf(constants.ExitUnsafeRefused, "the browser login email belongs to a different Claude account").
+			withReason(constants.ReloginReasonOwnershipMismatch)
+	}
+	current, valid := readCapture()
+	if !valid || !saved.CapturedAt.Equal(current.CapturedAt) || saved.Identity != current.Identity {
+		return "", unavailable
+	}
+	if identity.WorkspaceDigest != "" && expected == identity.WorkspaceDigest {
+		// A match with a fresh, nonempty organization also establishes that
+		// the captured digest included that organization.
+		if app.claudeSnapshotIdentityDigest(ctx, current) != expected || ctx.Err() != nil {
+			return "", unavailable
+		}
+		return constants.ReloginStatusVerified, nil
+	}
+	return constants.ReloginStatusEmailMatched, nil
+}
+
+func (app *App) claudeBrowserExecutable(ctx context.Context) (string, error) {
+	name := (claude.Claude{}).Binary()
+	binary, err := app.Env.LookPath(name)
+	if err != nil || !filepath.IsAbs(binary) {
+		return "", os.ErrNotExist
+	}
+	if filepath.Base(filepath.Dir(binary)) != "shims" {
+		return binary, nil
+	}
+	shim, err := os.Stat(binary)
+	if err != nil {
+		return "", err
+	}
+	mise, err := app.Env.LookPath("mise")
+	if err != nil || !filepath.IsAbs(mise) {
+		return binary, nil
+	}
+	miseInfo, err := os.Stat(mise)
+	if err != nil || !os.SameFile(shim, miseInfo) {
+		return binary, nil
+	}
+	// Resolve in the caller's environment before creating the disposable
+	// HOME, where a mise shim cannot find the installed tool.
+	lookupCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	output, code := runner.QueryBounded(lookupCtx, mise, "which", name)
+	resolved := strings.TrimSpace(output)
+	if code != 0 || !filepath.IsAbs(resolved) || strings.ContainsAny(resolved, "\r\n") {
+		return "", os.ErrNotExist
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 || os.SameFile(shim, info) {
+		return "", os.ErrNotExist
+	}
+	return resolved, nil
+}

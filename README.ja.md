@@ -134,7 +134,7 @@ kae profile set main codex main
 Claude と Codex では `kae relogin <tool> <account> --dry-run` で認証ストアの範囲と使用状況を確認できます。
 候補が複数ある場合は `--scope` で指定します。引数なしの `kae relogin` では、対象が複数あるときに端末で選べます。失効した認証の更新方法は
 [復旧ガイド](docs/GUIDE.ja.md#認証の復旧)を参照してください。macOS では
-`kae relogin codex <account> --verify-browser` で [Codex のブラウザーログインを確認](docs/CLI.md#codex-browser-login-verification)できます。
+`kae relogin <claude|codex> <account> --verify-browser` で、[Claude](docs/CLI.md#claude-browser-login-verification) または [Codex](docs/CLI.md#codex-browser-login-verification) のブラウザーログインを確認できます。
 
 codex の管理デーモンは、切替後も前の認証情報を使い続ける場合があります。`kae use`、
 `kae add`、`kae rollback` は、アカウントが食い違うデーモンとアカウントを持たないデーモンを実行の後に自動で再起動し、

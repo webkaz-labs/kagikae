@@ -570,6 +570,8 @@ macOS で管理対象の shared-config ストアに再ログインするには
 このストアを使用中の Codex は先に終了してください。再ログインはこのストアを
 使う以降の起動に反映されます。以前の認証は完了時に表示される ID で復元できます。
 
+macOS で Claude の認証先を確認するには `kae relogin claude <account> --verify-browser` を実行し、設定した Chrome プロファイルで承認します。一時ファイルに認証を保存し、登録メールアドレスとの一致を確認してからそのファイルを削除します。JSON の `email_matched` はメールアドレスの一致、`verified` はユーザーとワークスペースまで一致したことを表します。認証ストアへの反映は別の操作です。
+
 macOS の Codex では `kae relogin codex <account> --verify-browser` で、設定した
 Chrome プロファイルからログインしたユーザーとワークスペースが、保存済みの認証情報と
 一致するか確認できます。Chrome でアカウントを確認して承認してください。確認に使う

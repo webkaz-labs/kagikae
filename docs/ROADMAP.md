@@ -1034,7 +1034,7 @@ in [RELEASE.md](RELEASE.md).
 
 | Idea | Scenario and potential benefit to investigate |
 |---|---|
-| Account-aware Herdr launch | Isolated Herdr verified that same-account `run --exec --no-prompt` launches reach idle, work concurrently, and return to idle as Claude foreground processes. Confirm the same flow with a live subscription login. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
+| Account-aware Herdr launch | Isolated Herdr verified that same-account `run --exec --no-prompt` launches reach idle, work concurrently, and return to idle as Claude foreground processes. The live subscription check covered two prepared interactive launches and both replies. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
 | Concurrent Claude launch for one account | Parallel launch and a shared refresh passed with fictional OAuth and an emulated macOS Keychain. In the forced-file repeat with the real Keychain, Claude saved there and removed the file. Live-provider renewal remains unverified. Reopen explicit macOS file-driver concurrency when a supported Claude configuration lets two overlapping clients persist and use the shared rotation in the file. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
 | Codex shared-config default | Explicit Codex accounts keep credentials private. File captures use shared-config and Keychain captures use isolation. Live-subscription refresh and explicit resume remain release acceptance work. |
 | Concurrent Codex launch for one account | Fresh terminal launches share an account-scoped app-server. In Herdr.app each terminal supplies its own executor and turn sandbox. An explicit live-provider renewal preserved both terminal sessions. Check natural expiry and renewal during overlapping turns separately. See [Concurrent Codex file-login refresh](ACCEPTANCE.md#concurrent-codex-file-login-refresh) and [Interactive Codex clients on a shared app-server](ACCEPTANCE.md#interactive-codex-clients-on-a-shared-app-server). |
@@ -1109,7 +1109,9 @@ alternative exists (`secret-tool`).
   browser, use the saved profile for its official login page. Measure which
   browser and upstream launch paths support selecting a profile, whether the
   existing browser session reduces repeated sign-in, and how to recover from a
-  removed profile or a different signed-in account. The login provider handles
+  removed profile or a different signed-in account. In one Claude sign-in, the
+  operator reported one confirmation click in a profile already logged in to
+  the intended account. The login provider handles
   identity verification and user confirmation. See [CLI.md](CLI.md) § kae relogin Semantics.
 
 - **A test that forgets to install a runner must fail before it reaches a credential

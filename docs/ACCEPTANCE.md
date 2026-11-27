@@ -1099,6 +1099,15 @@ persistence, with fictional OAuth credentials and no live-provider renewal.
 The explicit macOS file driver retains exclusive launches. Linux was outside
 this trial.
 
+On 2026-11-27, kae candidate `f4dea3aa` and Claude Code 2.1.330
+ran two interactive `kae run --exec --no-prompt claude` launches against
+one real subscription login. Each isolated work directory was prepared
+before the paired launch. Both distinct sessions returned their expected
+replies while both processes were alive. The account used one namespaced
+macOS Keychain item, with explicit routing to that item for the trial.
+The account credential directory contained no plaintext fallback. The
+access credential was still valid, so live renewal remains open.
+
 ### Concurrent Codex file-login refresh
 
 Codex CLI 0.172.0 ran in a temporary home with fictional OAuth credentials

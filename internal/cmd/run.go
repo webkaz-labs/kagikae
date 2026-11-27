@@ -94,7 +94,11 @@ func CmdRun(ctx context.Context, args []string) int {
 }
 
 func runCodexStatusArgs(ctx context.Context, opts commonOpts, v runFlagValues, runMode string, positionals, childCmd []string) int {
-	validAccount := len(positionals) == 2 && positionals[0] == constants.ToolCodex && config.ValidFileName(positionals[1])
+	validAccount := false
+	if len(positionals) == 2 && config.ValidFileName(positionals[1]) {
+		tool, err := resolveToolArg(positionals[0])
+		validAccount = err == nil && tool == constants.ToolCodex
+	}
 	launchOptions := v.profile != "" || runMode != runModeDefault || v.noPrompt || v.replace || v.terminalLocal || len(v.passEnv) > 0 || opts.DryRun
 	if !validAccount || launchOptions || childCmd != nil {
 		return finish(opts, errf(constants.ExitUsage, "run --connection-status requires codex <account> and accepts no launch options or child command"))
@@ -223,8 +227,11 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	if opts.DryRun && runMode != runModeRelink {
 		return finish(opts, errf(constants.ExitUsage, "run --dry-run requires --relink-shared-config"))
 	}
-	if len(opts.RunPassEnv) > 0 && (target != constants.ToolCodex || (runMode != runModeDefault && runMode != runModeSharedConfig)) {
-		return finish(opts, errf(constants.ExitUsage, "run --pass-env requires a Codex shared-config launch").withReason(constants.RunReasonUnsupportedOption))
+	if len(opts.RunPassEnv) > 0 {
+		tool, err := resolveToolArg(target)
+		if err != nil || tool != constants.ToolCodex || (runMode != runModeDefault && runMode != runModeSharedConfig) {
+			return finish(opts, errf(constants.ExitUsage, "run --pass-env requires a Codex shared-config launch").withReason(constants.RunReasonUnsupportedOption))
+		}
 	}
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
@@ -517,6 +524,8 @@ func spell(words ...string) string {
 // runModeFlag is the flag a run mode is selected with ("" for the default).
 func runModeFlag(runMode string) string {
 	switch runMode {
+	case runModeShared:
+		return "-s"
 	case runModeIsolated:
 		return "-i"
 	case runModeEnv:

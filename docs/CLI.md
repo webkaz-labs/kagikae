@@ -601,6 +601,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   the account's other shared-config runs exit. On macOS, the explicit
   file driver still allows one run per account. Use the default Keychain
   driver for concurrent launches.
+  A same-account `run -i` or another kae operation that prepares credentials
+  for the store returns `lock_busy` while a shared-config child is active.
   See [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch for the linked
   items and local overrides.
 - To supply session-specific Claude permissions, pass `--settings` after

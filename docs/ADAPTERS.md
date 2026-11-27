@@ -1532,6 +1532,9 @@ An exclusive account lock protects link and credential preparation. The
 launcher then holds the shared side while Claude runs, so more launches of the
 same account can verify and reuse the prepared stores without rewriting them.
 Claude coordinates refreshes in the account's single credential directory.
+Other kae commands that prepare credentials for that store take the exclusive
+side of the same account lock before writing. They return `lock_busy` while
+a shared-config child can refresh the store.
 Relink requires all shared-config runs for that account to finish.
 The explicit macOS file driver holds the account lock exclusively for the
 whole run. This driver selects the store used by kae. On macOS, Claude controls

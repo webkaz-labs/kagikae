@@ -44,6 +44,7 @@ func TestRunPassEnvFlags(t *testing.T) {
 		want string
 	}{
 		{"repeatable", []string{"--pass-env", "TASK_CONTEXT", "codex", "side", "--pass-env=TASK_REPORT_ROOT"}, "unsupported_option"},
+		{"tool alias", []string{"--pass-env", "TASK_CONTEXT", "cod", "side"}, "terminal_local"},
 		{"assignment", []string{"codex", "side", "--pass-env", "TASK_CONTEXT", "--pass-env=TASK_REPORT_ROOT=fixture-secret"}, "permitted environment variable name"},
 		{"secret", []string{"codex", "side", "--pass-env", "OTHER_TOKEN"}, "permitted environment variable name"},
 		{"control", []string{"codex", "side", "--pass-env", "CODEX_EXEC_SERVER_URL"}, "permitted environment variable name"},
@@ -69,6 +70,7 @@ func TestRunConnectionStatusRejectsInvalidArguments(t *testing.T) {
 	}{
 		{[]string{"codex", "side", "--pid=1"}, "require --connection-status"},
 		{[]string{"--connection-status", "codex", "side", "--pid", "2147483648"}, "positive process ID"},
+		{[]string{"--connection-status", "cod", "side", "--pid", "2147483648"}, "positive process ID"},
 		{[]string{"--connection-status", "codex", "side", "--pid="}, "positive process ID"},
 		{[]string{"--connection-status", "codex", "side", "--thread", "bad-thread"}, "Codex thread UUID"},
 		{[]string{"--connection-status", "codex", "side", "--terminal-local"}, "accepts no launch options or child command"},
@@ -128,6 +130,18 @@ func TestRunAuthTransaction(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 	if live := readFile(t, credsPath); !strings.Contains(live, refreshedToken) {
 		t.Fatalf("refreshed token not recaptured: %s", live)
+	}
+}
+
+func TestRunExplicitSharedHint(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.toml")
+	writeFile(t, config, "version = 1\n")
+	code, out := captureStdout(t, func() int {
+		return CmdRun(t.Context(), []string{"--config", config, "--json", "-s", "claude"})
+	})
+	mustExit(t, constants.ExitNotFound, code, out)
+	if !strings.Contains(out, "kae run -s claude ") {
+		t.Fatalf("explicit shared mode was lost from the hint: %s", out)
 	}
 }
 
@@ -326,13 +340,17 @@ func TestRunClaudeSharesPreparedLoginWithoutOverwritingRefresh(t *testing.T) {
 			fresh := strings.Replace(readFile(t, credentialFile), mainToken, refreshedToken, 1)
 			writeFile(t, credentialFile, fresh)
 			mustExit(t, constants.ExitOK, run(), "")
+			code, report := captureStdout(t, func() int {
+				return runRun(ctx, app, opts, runModeIsolated, "claude", "main", nil)
+			})
+			mustExit(t, constants.ExitLockBusy, code, report)
 			if got := readFile(t, credentialFile); got != fresh {
 				t.Fatal("overlapping launch overwrote the rotated credential")
 			}
 			private := filepath.Join(app.Paths.ClaudeSharedRunDir("main"), ".claude.json")
 			identity := readFile(t, private)
 			writeFile(t, private, strings.Replace(identity, `"main"`, `"side"`, 1))
-			code, report := captureStdout(t, run)
+			code, report = captureStdout(t, run)
 			mustExit(t, constants.ExitUnsafeRefused, code, report)
 			writeFile(t, private, identity)
 			writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"theme":"dark"}`)

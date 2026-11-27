@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"path/filepath"
 	"strings"
 
@@ -121,10 +120,10 @@ type codexTUIStartResult struct {
 	} `json:"thread"`
 }
 
-func (launch codexTUILaunch) attach(ctx context.Context, socket, cwd string) ([]string, error) {
+func (launch codexTUILaunch) attach(ctx context.Context, socket, cwd string) ([]string, string, error) {
 	cwd, err := filepath.EvalSymlinks(cwd)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	params := map[string]any{"cwd": cwd}
 	if launch.model != "" {
@@ -135,7 +134,8 @@ func (launch codexTUILaunch) attach(ctx context.Context, socket, cwd string) ([]
 	}
 
 	var started codexTUIStartResult
-	err = wsrpc.Sequential(ctx, (&net.Dialer{}).DialContext, socket, 1<<20, 4<<20, func(exchange *wsrpc.Exchange) error {
+	var generation string
+	err = wsrpc.Sequential(ctx, runner.CaptureCodexAppServerPeer(&generation), socket, 1<<20, 4<<20, func(exchange *wsrpc.Exchange) error {
 		info := map[string]any{"clientInfo": map[string]string{"name": "kagikae", "version": "1"}}
 		if err := codexTUICall(exchange, 1, "initialize", info, nil); err != nil {
 			return err
@@ -153,12 +153,12 @@ func (launch codexTUILaunch) attach(ctx context.Context, socket, cwd string) ([]
 		return codexTUICall(exchange, 3, "thread/name/set", map[string]string{"threadId": started.Thread.ID, "name": filepath.Base(cwd)}, nil)
 	})
 	if err != nil {
-		return nil, l10n.Errorf("could not prepare the shared Codex thread: %w", err)
+		return nil, "", l10n.Errorf("could not prepare the shared Codex thread: %w", err)
 	}
 
 	argv := append([]string{launch.binary, "--remote", "unix://" + socket}, launch.clientOpts...)
 	argv = append(argv, "resume", started.Thread.ID)
-	return append(argv, launch.prompt...), nil
+	return append(argv, launch.prompt...), generation, nil
 }
 
 func codexTUICall(exchange *wsrpc.Exchange, id int, method string, params, result any, preceding ...[]byte) error {

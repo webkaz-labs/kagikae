@@ -25,6 +25,8 @@ var jaErrors = map[string]string{
 	"quota list and quota pick require --json":                                                          "quota list と quota pick には --json が必要です",
 	"could not read Claude quota (requires Claude Code %s and a subscription)":                          "Claude の利用枠を取得できませんでした。Claude Code %s と購読ログインが必要です",
 	"could not verify Codex quota for one registered account":                                           "Codex の利用枠を登録済みのアカウント1件に照合できませんでした",
+	"could not establish exclusive access to the selected Codex credential store":                       "選択中の Codex 認証ストアを排他的に使えることを確認できませんでした",
+	"could not verify the Codex app-server for the selected credential store":                           "選択中の認証ストアを使う Codex App Server を確認できませんでした",
 	"--codex-live-file is only valid for quota watch":                                                   "--codex-live-file は quota watch でのみ指定できます",
 	"--local-only cannot be combined with --codex-live-file":                                            "--local-only と --codex-live-file は同時に指定できません",
 	"--codex-shared-file is only valid for quota watch":                                                 "--codex-shared-file は quota watch でのみ指定できます",

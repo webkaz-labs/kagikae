@@ -24,7 +24,7 @@ func ReadCodexThreadLoad(ctx context.Context, socket, threadID string) CodexThre
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	load := CodexThreadUnknown
-	err := withCodexTerminalRPC(ctx, socket, func(rpc *wsrpc.Exchange) error {
+	err := withCodexTerminalRPC(ctx, socket, nil, func(rpc *wsrpc.Exchange) error {
 		const pageSize = 32
 		params := struct {
 			Limit  int    `json:"limit"`

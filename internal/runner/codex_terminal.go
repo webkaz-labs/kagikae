@@ -162,7 +162,8 @@ func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTermi
 	}
 	interrupt()
 	go func() { _, _ = io.Copy(io.Discard, stdout) }()
-	if err := registerCodexExecutor(boot, config.Socket, id, endpoint, token); err != nil {
+	generation, err := registerCodexExecutor(boot, config.Socket, id, endpoint, token)
+	if err != nil {
 		return err
 	}
 	dir, err := os.MkdirTemp("/tmp", codexTerminalPrefix)
@@ -191,8 +192,9 @@ func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTermi
 	if config.ConnectionScope.Account != "" {
 		if pid, err := codexConnectionPeerPID(peer); err == nil {
 			control.connection = registerCodexConnection(codexConnectionLaunch{
-				Scope: config.ConnectionScope,
-				Route: constants.RunConnectionTerminalLocal,
+				Scope:            config.ConnectionScope,
+				Route:            constants.RunConnectionTerminalLocal,
+				ServerGeneration: generation,
 			}, pid)
 			defer control.connection.close()
 		}
@@ -234,19 +236,24 @@ func codexExecutorEndpoint(source io.Reader) (string, error) {
 	return endpoint.String(), nil
 }
 
-func registerCodexExecutor(ctx context.Context, socket, id, endpoint, token string) error {
-	return withCodexTerminalRPC(ctx, socket, func(rpc *wsrpc.Exchange) error {
+func registerCodexExecutor(ctx context.Context, socket, id, endpoint, token string) (string, error) {
+	var generation string
+	err := withCodexTerminalRPC(ctx, socket, CaptureCodexAppServerPeer(&generation), func(rpc *wsrpc.Exchange) error {
 		_, err := codexTerminalRPC(rpc, 2, "environment/add", map[string]any{
 			"environmentId": id, "execServerUrl": endpoint, "authBearerToken": token, "connectTimeoutMs": 5000,
 		}, []byte(`{"method":"initialized"}`))
 		return err
 	})
+	if err != nil {
+		return "", err
+	}
+	return generation, nil
 }
 
 func codexThreadNotLoaded(ctx context.Context, socket, threadID string) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	return withCodexTerminalRPC(ctx, socket, func(rpc *wsrpc.Exchange) error {
+	return withCodexTerminalRPC(ctx, socket, nil, func(rpc *wsrpc.Exchange) error {
 		result, err := codexTerminalRPC(rpc, 2, "thread/read", map[string]any{
 			"threadId": threadID, "includeTurns": false,
 		}, []byte(`{"method":"initialized"}`))
@@ -272,8 +279,11 @@ func codexThreadIsUnloaded(result json.RawMessage, threadID string) bool {
 	return json.Unmarshal(result, &read) == nil && read.Thread.ID == threadID && read.Thread.Status.Type == "notLoaded"
 }
 
-func withCodexTerminalRPC(ctx context.Context, socket string, run func(*wsrpc.Exchange) error) error {
-	return wsrpc.Sequential(ctx, (&net.Dialer{}).DialContext, socket, 1<<20, 4<<20, func(rpc *wsrpc.Exchange) error {
+func withCodexTerminalRPC(ctx context.Context, socket string, dial wsrpc.Dialer, run func(*wsrpc.Exchange) error) error {
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	return wsrpc.Sequential(ctx, dial, socket, 1<<20, 4<<20, func(rpc *wsrpc.Exchange) error {
 		if _, err := codexTerminalRPC(rpc, 1, "initialize", map[string]any{
 			"clientInfo":   map[string]string{"name": "kagikae-terminal", "version": "1"},
 			"capabilities": map[string]bool{"experimentalApi": true},

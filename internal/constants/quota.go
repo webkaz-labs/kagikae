@@ -42,3 +42,9 @@ const (
 	ForecastUnstable               = "unstable"
 	ForecastClockReversed          = "clock_reversed"
 )
+
+const (
+	QuotaCodexExclusivityUnverified = "codex_store_exclusivity_unverified"
+	QuotaCodexServerUnverified      = "codex_app_server_unverified"
+	QuotaCodexReadingUnverified     = "codex_quota_unverified"
+)

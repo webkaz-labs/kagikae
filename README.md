@@ -610,7 +610,8 @@ The default source never falls back to Herdr. See [the caller-pane contract](doc
 ## Quota collection and forecasts
 
 Use `kae quota codex` to check the signed-in Codex account once. Codex may renew
-its own login, and the result stays out of forecast history.
+its own login, and the result stays out of forecast history. The private
+shared-config store needs a verified running App Server for that account.
 Use `kae quota claude` to check the default Claude Code login once. Claude Code
 manages its login, and its readings stay separate from registered accounts and
 forecast history.

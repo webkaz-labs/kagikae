@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -46,13 +47,13 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 	}
 
 	attachCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	argv, err := launch.attach(attachCtx, socket, cwd)
+	argv, generation, err := launch.attach(attachCtx, socket, cwd)
 	cancel()
 	if err != nil {
 		return finish(opts, err)
 	}
 	locks := append(lifecycle, client)
-	return launchSharedConfigChild(runner.WithCodexConnection(ctx, scope, constants.RunConnectionShared, "", locks...),
+	return launchSharedConfigChild(runner.WithInitializedCodexSharedConnection(ctx, scope, generation, locks...),
 		opts, env, locks, argv)
 }
 
@@ -305,11 +306,40 @@ func checkCodexTUIConnection(home, socket, binary string, terminal bool, passEnv
 	return nil
 }
 
+type codexTUIReferenceRecord struct {
+	socket, key, mode string
+}
+
+func readCodexTUIReference(ctx context.Context, home string) (codexTUIReferenceRecord, error) {
+	home, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		return codexTUIReferenceRecord{}, err
+	}
+	var source quotaSourceFile
+	file, err := source.open(ctx, filepath.Join(home, codexTUIReference), true, nil, false)
+	if err != nil {
+		return codexTUIReferenceRecord{}, err
+	}
+	defer file.Close()
+	const limit = int64(104 + 1 + 2*sha256.Size + 1 + len(constants.RunConnectionTerminalLocal))
+	if source.file.Size > limit {
+		return codexTUIReferenceRecord{}, fs.ErrInvalid
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil {
+		return codexTUIReferenceRecord{}, err
+	}
+	if int64(len(raw)) != source.file.Size || !source.current(ctx) || ctx.Err() != nil {
+		return codexTUIReferenceRecord{}, fs.ErrInvalid
+	}
+	socket, details, _ := strings.Cut(string(raw), "\n")
+	key, mode, _ := strings.Cut(details, "\n")
+	return codexTUIReferenceRecord{socket: socket, key: key, mode: mode}, nil
+}
+
 func readCodexTUIConnection(home string) (key, mode string, err error) {
-	ref, err := os.ReadFile(filepath.Join(home, codexTUIReference))
-	_, details, _ := strings.Cut(string(ref), "\n")
-	key, mode, _ = strings.Cut(details, "\n")
-	return key, mode, err
+	ref, err := readCodexTUIReference(context.Background(), home)
+	return ref.key, ref.mode, err
 }
 
 func ensureCodexTUIStopped(home string) error {
@@ -350,56 +380,64 @@ func recoverCodexTUIDir(socket string) bool {
 }
 
 func readCodexTUIDir(home string) (string, error) {
-	ref := filepath.Join(home, codexTUIReference)
-	info, err := codexSharedEntry(ref, false, true)
+	ref, err := readCodexTUIReference(context.Background(), home)
 	if err != nil {
 		return "", err
 	}
-	if info.Size() > int64(104+1+2*sha256.Size+1+len(constants.RunConnectionTerminalLocal)) {
-		return "", fs.ErrInvalid
-	}
-	raw, err := os.ReadFile(ref)
-	if err != nil {
+	if err := validateCodexTUIDir(ref.socket); err != nil {
 		return "", err
 	}
-	socket, _, _ := strings.Cut(string(raw), "\n")
+	return ref.socket, nil
+}
+
+func validateCodexTUIDir(socket string) error {
 	dir := filepath.Dir(socket)
 	if filepath.Dir(dir) != "/tmp" || !strings.HasPrefix(filepath.Base(dir), "kae-codex-tui-") || filepath.Base(socket) != "app.sock" {
-		return "", fs.ErrInvalid
+		return fs.ErrInvalid
 	}
 	dirInfo, err := codexSharedEntry(dir, true, false)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if dirInfo.Mode().Perm() != 0o700 {
-		return "", fs.ErrPermission
+		return fs.ErrPermission
 	}
-	return socket, nil
+	return nil
 }
 
 func readCodexTUISocket(home string) (string, error) {
-	socket, err := readCodexTUIDir(home)
+	ref, err := readCodexTUIReference(context.Background(), home)
 	if err != nil {
 		return "", err
+	}
+	if err := validateCodexTUISocket(ref.socket); err != nil {
+		return "", err
+	}
+	return ref.socket, nil
+}
+
+func validateCodexTUISocket(socket string) error {
+	if err := validateCodexTUIDir(socket); err != nil {
+		return err
 	}
 	// Codex publishes a symlink to the protected, short Unix socket path.
 	peer, err := filepath.EvalSymlinks(socket)
 	if err != nil {
-		return "", err
+		return err
 	}
 	peerDir, err := codexSharedEntry(filepath.Dir(peer), true, false)
 	if err != nil {
-		return "", err
+		return err
 	}
 	socketInfo, err := os.Lstat(peer)
 	if err != nil {
-		return "", err
+		return err
 	}
 	owner, ok := socketInfo.Sys().(*syscall.Stat_t)
 	if !ok || int(owner.Uid) != os.Geteuid() || socketInfo.Mode()&os.ModeSocket == 0 || peerDir.Mode().Perm() != 0o700 {
-		return "", fs.ErrPermission
+		return fs.ErrPermission
 	}
-	return socket, nil
+	return nil
 }
 
 func codexTUIReady(ctx context.Context, socket string) bool {

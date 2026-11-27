@@ -11,10 +11,9 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-// OfficialQuotaEnv keeps Codex's selected login home and omits inherited
+// OfficialQuotaEnv binds the approved canonical login home and omits inherited
 // API keys, proxy overrides and other request configuration.
-func (Codex) OfficialQuotaEnv(env adapter.Env) ([]string, bool) {
-	home := codexHome(env)
+func (Codex) OfficialQuotaEnv(env adapter.Env, home string) ([]string, bool) {
 	if !filepath.IsAbs(home) || !filepath.IsAbs(env.Home) {
 		return nil, false
 	}

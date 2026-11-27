@@ -14,6 +14,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
 
@@ -276,13 +277,16 @@ func TestCodexTUIAttachChecksWorkingDirectoryBeforeNaming(t *testing.T) {
 			})
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			args, err := launch.attach(ctx, socket, root)
+			args, generation, err := launch.attach(ctx, socket, root)
 			if allowed {
 				want := []string{"codex", "--remote", "unix://" + socket, "--no-alt-screen", "resume", thread, "--", prompt}
 				if err != nil || !slices.Equal(args, want) {
 					t.Errorf("attach = %v, %v", args, err)
 				}
-			} else if err == nil || !strings.Contains(err.Error(), "working directory") {
+				if want := runner.CodexAppServerGeneration(socket, os.Getpid()); generation == "" || generation != want {
+					t.Error("shared launch did not capture the initialized peer")
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "working directory") || generation != "" {
 				t.Errorf("expected a working directory refusal, got %v", err)
 			}
 			if err := <-done; err != nil {

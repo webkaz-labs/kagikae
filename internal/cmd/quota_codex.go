@@ -11,7 +11,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -38,15 +37,10 @@ func runOfficialCodexQuota(ctx context.Context, app *App, opts commonOpts) int {
 }
 
 func (app *App) readOfficialCodexQuota(ctx context.Context) (officialCodexQuotaReport, error) {
-	unavailable := l10n.Errorf("could not verify Codex quota for one registered account")
+	unavailable := errf(constants.ExitError, "could not verify Codex quota for one registered account").
+		withReason(constants.QuotaCodexReadingUnverified)
 	if app.ConfigErr != nil {
 		return officialCodexQuotaReport{}, app.ConfigErr
-	}
-	ad := codex.Codex{}
-	binary, err := app.Env.LookPath(ad.Binary())
-	env, validEnv := ad.OfficialQuotaEnv(app.Env)
-	if err != nil || !filepath.IsAbs(binary) || !validEnv {
-		return officialCodexQuotaReport{}, unavailable
 	}
 
 	locks, err := app.acquireLocks([]string{constants.ToolCodex})
@@ -54,6 +48,14 @@ func (app *App) readOfficialCodexQuota(ctx context.Context) (officialCodexQuotaR
 		return officialCodexQuotaReport{}, err
 	}
 	defer releaseLocks(locks)
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	ad := codex.Codex{}
+	route, err := app.managedCodexQuotaRoute(ctx, ad)
+	if err != nil {
+		return officialCodexQuotaReport{}, err
+	}
+	defer route.client.Release()
 	captured, err := account.ListForTool(app.Paths.AccountsDir(), constants.ToolCodex)
 	if err != nil || len(captured) == 0 {
 		return officialCodexQuotaReport{}, unavailable
@@ -62,19 +64,42 @@ func (app *App) readOfficialCodexQuota(ctx context.Context) (officialCodexQuotaR
 	if err != nil {
 		return officialCodexQuotaReport{}, unavailable
 	}
-	work, err := os.MkdirTemp("", "kae-codex-quota-")
-	if err != nil {
-		return officialCodexQuotaReport{}, unavailable
-	}
-	defer os.RemoveAll(work)
 
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
 	var label string
-	windows, err := codex.ReadOfficialCodexQuota(ctx, binary, work, env, func(principal codex.OfficialQuotaPrincipal) bool {
-		label = matchOfficialCodexCapture(ctx, backend, captured, ad, principal)
+	authorize := func(before codex.OfficialQuotaPrincipal) bool {
+		label = matchOfficialCodexCapture(ctx, backend, captured, ad, before)
 		return label != ""
-	})
+	}
+	var windows []usagelimit.Window
+	if route.account != "" {
+		var principal codex.OfficialQuotaPrincipal
+		var connected bool
+		windows, connected, err = codex.ReadManagedCodexQuota(ctx, app.codexQuotaDialer(route.generation), route.socket, func(before codex.OfficialQuotaPrincipal) bool {
+			principal = before
+			return route.matches(ctx, ad, before) && authorize(before) && label == route.account
+		})
+		if !connected {
+			return officialCodexQuotaReport{}, codexQuotaServerUnverified()
+		}
+		if err == nil && !route.matches(ctx, ad, principal) {
+			return officialCodexQuotaReport{}, unavailable
+		}
+	} else {
+		binary, lookupErr := app.Env.LookPath(ad.Binary())
+		env, validEnv := ad.OfficialQuotaEnv(app.Env, route.selected)
+		if lookupErr != nil || !filepath.IsAbs(binary) || !validEnv {
+			return officialCodexQuotaReport{}, unavailable
+		}
+		work, workErr := os.MkdirTemp("", "kae-codex-quota-")
+		if workErr != nil {
+			return officialCodexQuotaReport{}, unavailable
+		}
+		defer os.RemoveAll(work)
+		if !route.standaloneCurrent(ad) {
+			return officialCodexQuotaReport{}, codexQuotaServerUnverified()
+		}
+		windows, err = codex.ReadOfficialCodexQuota(ctx, binary, work, env, authorize)
+	}
 	if err != nil || label == "" || ctx.Err() != nil {
 		return officialCodexQuotaReport{}, unavailable
 	}

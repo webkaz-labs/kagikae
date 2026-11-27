@@ -298,8 +298,9 @@ the tool unsupported because they do not move kae's stores.
 
 ## Codex CLI
 
-The explicit `kae quota codex` command uses Codex's managed login and requires
-the official routing origin in both account reads. See [the one-shot contract](CLI.md#kae-quota-semantics).
+The explicit `kae quota codex` command reuses the managed App Server for a
+selected private shared-config store and requires the official routing origin
+in both account reads. See [quota semantics](CLI.md#kae-quota-semantics).
 
 ### Live auth locations
 

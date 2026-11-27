@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,7 +22,44 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
+
+// CodexAppServerGeneration identifies the engine behind a unique, managed
+// socket reference without connecting. The guard supplies the engine PID.
+func CodexAppServerGeneration(socket string, pid int) string {
+	identity, err := readCodexProcessIdentity(pid)
+	if err != nil {
+		return ""
+	}
+	digest := sha256.Sum256(fmt.Appendf(nil, "%s\x00%d\x00%d\x00%d", socket, pid, identity.Birth.Seconds, identity.Birth.Fraction))
+	return hex.EncodeToString(digest[:])
+}
+
+// CodexAppServerPeerGeneration derives the identity from the actual Unix peer.
+func CodexAppServerPeerGeneration(socket string, conn net.Conn) string {
+	peer, ok := conn.(*net.UnixConn)
+	if !ok {
+		return ""
+	}
+	pid, err := codexConnectionPeerPID(peer)
+	if err != nil {
+		return ""
+	}
+	return CodexAppServerGeneration(socket, pid)
+}
+
+// CaptureCodexAppServerPeer records the peer of the existing launch exchange.
+// Callers publish the identity only after that exchange succeeds.
+func CaptureCodexAppServerPeer(generation *string) wsrpc.Dialer {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
+		if err == nil {
+			*generation = CodexAppServerPeerGeneration(address, conn)
+		}
+		return conn, err
+	}
+}
 
 type CodexConnectionScope struct {
 	LockDir string
@@ -36,10 +75,11 @@ type CodexConnection struct {
 }
 
 type codexConnectionLaunch struct {
-	Scope    CodexConnectionScope
-	Route    string
-	ThreadID string
-	locks    []*lock.Lock
+	Scope            CodexConnectionScope
+	Route            string
+	ThreadID         string
+	ServerGeneration string
+	locks            []*lock.Lock
 }
 
 type codexConnectionKey struct{}
@@ -47,6 +87,14 @@ type codexConnectionKey struct{}
 func WithCodexConnection(ctx context.Context, scope CodexConnectionScope, route, threadID string, locks ...*lock.Lock) context.Context {
 	return context.WithValue(ctx, codexConnectionKey{}, codexConnectionLaunch{
 		Scope: scope, Route: route, ThreadID: threadID, locks: locks,
+	})
+}
+
+// WithInitializedCodexSharedConnection records a successful shared launch
+// exchange in the same lease that tracks the terminal process.
+func WithInitializedCodexSharedConnection(ctx context.Context, scope CodexConnectionScope, generation string, locks ...*lock.Lock) context.Context {
+	return context.WithValue(ctx, codexConnectionKey{}, codexConnectionLaunch{
+		Scope: scope, Route: constants.RunConnectionShared, ServerGeneration: generation, locks: locks,
 	})
 }
 
@@ -61,8 +109,9 @@ type codexProcessIdentity struct {
 }
 
 type codexConnectionRecord struct {
-	Birth       codexProcessBirth
-	Connections []CodexConnection
+	Birth            codexProcessBirth
+	Connections      []CodexConnection
+	ServerGeneration string `json:",omitempty"`
 }
 
 type codexConnectionLease struct {
@@ -115,7 +164,7 @@ func registerCodexConnectionBirth(launch codexConnectionLaunch, pid int, birth c
 	lease := &codexConnectionLease{
 		path:   path,
 		held:   held,
-		record: codexConnectionRecord{Birth: birth, Connections: []CodexConnection{connection}},
+		record: codexConnectionRecord{Birth: birth, Connections: []CodexConnection{connection}, ServerGeneration: launch.ServerGeneration},
 	}
 	if lease.publish() != nil {
 		lease.close()
@@ -144,6 +193,22 @@ func (l *codexConnectionLease) close() {
 
 // ObserveCodexConnections snapshots live launches for one PID, or all PIDs when pid is zero.
 func ObserveCodexConnections(scope CodexConnectionScope, pid int) ([]CodexConnection, error) {
+	return observeCodexConnections(scope, pid, "")
+}
+
+// HasInitializedCodexAppServer requires a live receipt for this exact engine
+// from the selected launch mode. Older receipts still appear in status.
+func HasInitializedCodexAppServer(scope CodexConnectionScope, generation, route string) (bool, error) {
+	if generation == "" {
+		return false, nil
+	}
+	connections, err := observeCodexConnections(scope, 0, generation)
+	return slices.ContainsFunc(connections, func(connection CodexConnection) bool {
+		return connection.Route == route
+	}), err
+}
+
+func observeCodexConnections(scope CodexConnectionScope, pid int, generation string) ([]CodexConnection, error) {
 	empty := []CodexConnection{}
 	if pid < 0 {
 		return empty, fs.ErrInvalid
@@ -162,12 +227,12 @@ func ObserveCodexConnections(scope CodexConnectionScope, pid int) ([]CodexConnec
 		return empty, err
 	}
 	if pid == 0 {
-		return listCodexConnections(dir)
+		return listCodexConnections(dir, generation)
 	}
-	return observeCodexConnectionPID(dir, pid)
+	return observeCodexConnectionPID(dir, pid, generation)
 }
 
-func listCodexConnections(dir string) ([]CodexConnection, error) {
+func listCodexConnections(dir, generation string) ([]CodexConnection, error) {
 	out := []CodexConnection{}
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -190,7 +255,7 @@ func listCodexConnections(dir string) ([]CodexConnection, error) {
 	slices.Sort(pids)
 	var readErr error
 	for _, pid := range pids {
-		connections, err := observeCodexConnectionPID(dir, pid)
+		connections, err := observeCodexConnectionPID(dir, pid, generation)
 		out = append(out, connections...)
 		if readErr == nil {
 			readErr = err
@@ -199,7 +264,7 @@ func listCodexConnections(dir string) ([]CodexConnection, error) {
 	return out, readErr
 }
 
-func observeCodexConnectionPID(dir string, pid int) ([]CodexConnection, error) {
+func observeCodexConnectionPID(dir string, pid int, generation string) ([]CodexConnection, error) {
 	empty := []CodexConnection{}
 	path := lock.Path(dir, strconv.Itoa(pid))
 	file, err := openCodexConnectionFile(path, unix.O_RDONLY)
@@ -234,6 +299,9 @@ func observeCodexConnectionPID(dir string, pid int) ([]CodexConnection, error) {
 		if connection.PID != pid || !validCodexConnection(connection) {
 			return empty, fs.ErrInvalid
 		}
+	}
+	if generation != "" && record.ServerGeneration != generation {
+		return empty, nil
 	}
 	return append(empty, record.Connections...), nil
 }

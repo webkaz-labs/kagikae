@@ -85,6 +85,42 @@ func TestCodexConnectionScopeAndLiveness(t *testing.T) {
 	requireCodexConnections(t, scope, 0, nil)
 }
 
+func TestCodexConnectionReceiptMatchesOnlyInitializedServerGeneration(t *testing.T) {
+	scope := CodexConnectionScope{LockDir: t.TempDir(), Account: "main", Home: t.TempDir()}
+	pid := os.Getpid()
+	const route = constants.RunConnectionShared
+	old := CodexAppServerGeneration(filepath.Join(scope.Home, "previous.sock"), pid)
+	current := CodexAppServerGeneration(filepath.Join(scope.Home, "current.sock"), pid)
+	if current == "" || old == "" || current == old {
+		t.Fatal("the two socket generations must differ even with the same PID")
+	}
+	for _, tc := range []struct {
+		name, generation string
+		want             bool
+	}{
+		{"legacy receipt", "", false},
+		{"previous server still has a live client", old, false},
+		{"current initialized server", current, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lease := registerCodexConnection(codexConnectionLaunch{
+				Scope: scope, Route: route, ServerGeneration: tc.generation,
+			}, pid)
+			if lease == nil {
+				t.Fatal("shared connection registration failed")
+			}
+			t.Cleanup(lease.close)
+			requireCodexConnections(t, scope, 0, []CodexConnection{{PID: pid, Route: route}})
+			if got, err := HasInitializedCodexAppServer(scope, current, route); err != nil || got != tc.want {
+				t.Fatalf("initialized=%v err=%v, want %v", got, err, tc.want)
+			}
+			if got, err := HasInitializedCodexAppServer(scope, current, constants.RunConnectionTerminalLocal); err != nil || got {
+				t.Fatalf("receipt matched a different launch mode: initialized=%v err=%v", got, err)
+			}
+		})
+	}
+}
+
 func TestCodexConnectionSurvivesExec(t *testing.T) {
 	if root := os.Getenv(testCodexConnectionRoot); root != "" {
 		scope := CodexConnectionScope{LockDir: filepath.Join(root, "locks"), Account: "main", Home: root}
@@ -330,6 +366,14 @@ func checkCodexExecChild(t *testing.T, home, test string, env []string, want Cod
 	pid := cmd.Process.Pid
 	want.PID = pid
 	requireCodexConnections(t, scope, pid, []CodexConnection{want})
+	for _, value := range env {
+		if socket, ok := strings.CutPrefix(value, testCodexConnectionServer+"="); ok {
+			generation := CodexAppServerGeneration(socket, os.Getpid())
+			if got, err := HasInitializedCodexAppServer(scope, generation, want.Route); err != nil || !got {
+				t.Fatalf("relay did not publish the initialized server in the client receipt: %v", err)
+			}
+		}
+	}
 	if _, err := fmt.Fprintln(stdin, "release"); err != nil {
 		t.Fatal(err)
 	}

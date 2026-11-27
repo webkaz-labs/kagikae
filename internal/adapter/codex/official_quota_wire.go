@@ -12,6 +12,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
 
 const (
@@ -27,18 +28,12 @@ func (officialCodexQuotaError) Error() string { return "official Codex quota rea
 
 var errOfficialCodexQuota officialCodexQuotaError
 
-type officialQuotaReplies struct {
-	Quota, After []byte
-}
-
 // ReadOfficialCodexQuota starts the absolute executable in the caller's
-// private work directory with an explicit environment. It sends a quota
-// request only when authorize accepts the first account result.
+// private work directory with an explicit environment for the standalone route.
 func ReadOfficialCodexQuota(ctx context.Context, binary, workdir string, env []string, authorize func(OfficialQuotaPrincipal) bool) ([]usagelimit.Window, error) {
 	if authorize == nil {
 		return nil, errOfficialCodexQuota
 	}
-	ad := Codex{}
 	args := []string{"app-server", "--listen", "stdio://", "-c", officialQuotaBackend, "-c", "analytics.enabled=false"}
 	var windows []usagelimit.Window
 	err := runner.RunOwnedStdio(ctx, binary, workdir, env, args, func(input io.WriteCloser, output io.Reader) error {
@@ -46,31 +41,75 @@ func ReadOfficialCodexQuota(ctx context.Context, binary, workdir string, env []s
 		wire := officialQuotaWire{
 			input: input, output: bufio.NewReaderSize(budget, officialCodexQuotaFrameLimit+1), budget: budget,
 		}
-		var principal OfficialQuotaPrincipal
-		observed, err := wire.readQuota(ctx, func(before []byte) bool {
-			var ok bool
-			principal, ok = ad.ParseOfficialQuotaPrincipal(before)
-			return ok && authorize(principal)
-		})
+		var err error
+		windows, err = exchangeOfficialCodexQuota(ctx, wire.call, authorize)
 		if err != nil {
 			return err
 		}
 		_ = input.Close()
-		// The server must finish without another reply or an incomplete frame.
-		if _, err := wire.receive(""); err != nil {
-			return err
-		}
-		after, ok := ad.ParseOfficialQuotaPrincipal(observed.After)
-		if !ok || !principal.Same(after) {
-			return errOfficialCodexQuota
-		}
-		windows, ok = ad.ParseOfficialQuota(observed.Quota, principal.Workspace)
-		if !ok {
-			return errOfficialCodexQuota
-		}
-		return nil
+		// The owned child must finish without another reply or an incomplete frame.
+		_, err = wire.receive("")
+		return err
 	})
 	if err != nil {
+		return nil, errOfficialCodexQuota
+	}
+	return windows, nil
+}
+
+// ReadManagedCodexQuota uses one new connection to an existing server. The
+// caller's dialer must verify the identity of the connected peer. The
+// second result reports whether the WebSocket upgrade completed.
+func ReadManagedCodexQuota(ctx context.Context, dial wsrpc.Dialer, socket string, authorize func(OfficialQuotaPrincipal) bool) ([]usagelimit.Window, bool, error) {
+	var windows []usagelimit.Window
+	connected := false
+	err := wsrpc.Sequential(ctx, dial, socket, officialCodexQuotaFrameLimit, officialCodexQuotaTotalLimit, func(rpc *wsrpc.Exchange) error {
+		connected = true
+		call := func(id int, requests ...string) (jsontext.Value, error) {
+			frames := make([][]byte, 0, len(requests))
+			for _, request := range requests {
+				frames = append(frames, []byte(request))
+			}
+			reply, err := rpc.Call(frames, id)
+			if err != nil {
+				return nil, errOfficialCodexQuota
+			}
+			return officialQuotaResult(reply, strconv.Itoa(id))
+		}
+		var err error
+		windows, err = exchangeOfficialCodexQuota(ctx, call, authorize)
+		return err
+	})
+	if err != nil {
+		return nil, connected, errOfficialCodexQuota
+	}
+	return windows, connected, nil
+}
+
+func exchangeOfficialCodexQuota(ctx context.Context, call func(int, ...string) (jsontext.Value, error), authorize func(OfficialQuotaPrincipal) bool) ([]usagelimit.Window, error) {
+	if authorize == nil || ctx.Err() != nil {
+		return nil, errOfficialCodexQuota
+	}
+	if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_quota_probe","version":"0.1.0"}}}`); err != nil {
+		return nil, err
+	}
+	ad := Codex{}
+	before, err := call(2, `{"method":"initialized"}`, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
+	principal, ok := ad.ParseOfficialQuotaPrincipal(before)
+	if err != nil || !ok || ctx.Err() != nil || !authorize(principal) || ctx.Err() != nil {
+		return nil, errOfficialCodexQuota
+	}
+	quota, err := call(3, `{"id":3,"method":"account/rateLimits/read"}`)
+	if err != nil || ctx.Err() != nil {
+		return nil, errOfficialCodexQuota
+	}
+	after, err := call(4, `{"id":4,"method":"account/read","params":{"refreshToken":false}}`)
+	verified, ok := ad.ParseOfficialQuotaPrincipal(after)
+	if err != nil || !ok || !principal.Same(verified) {
+		return nil, errOfficialCodexQuota
+	}
+	windows, ok := ad.ParseOfficialQuota(quota, principal.Workspace)
+	if !ok {
 		return nil, errOfficialCodexQuota
 	}
 	return windows, nil
@@ -82,42 +121,13 @@ type officialQuotaWire struct {
 	budget *io.LimitedReader
 }
 
-func (wire *officialQuotaWire) readQuota(ctx context.Context, authorize func([]byte) bool) (officialQuotaReplies, error) {
-	send := func(request string) error {
-		if ctx.Err() != nil {
-			return errOfficialCodexQuota
-		}
+func (wire *officialQuotaWire) call(id int, requests ...string) (jsontext.Value, error) {
+	for _, request := range requests {
 		if _, err := io.WriteString(wire.input, request+"\n"); err != nil {
-			return errOfficialCodexQuota
+			return nil, errOfficialCodexQuota
 		}
-		return nil
 	}
-	call := func(id int, request string) (jsontext.Value, error) {
-		if err := send(request); err != nil {
-			return nil, err
-		}
-		return wire.receive(strconv.Itoa(id))
-	}
-
-	if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_quota_probe","version":"0.1.0"}}}`); err != nil {
-		return officialQuotaReplies{}, err
-	}
-	if err := send(`{"method":"initialized"}`); err != nil {
-		return officialQuotaReplies{}, err
-	}
-	before, err := call(2, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
-	if err != nil || ctx.Err() != nil || !authorize(before) {
-		return officialQuotaReplies{}, errOfficialCodexQuota
-	}
-	quota, err := call(3, `{"id":3,"method":"account/rateLimits/read"}`)
-	if err != nil {
-		return officialQuotaReplies{}, err
-	}
-	after, err := call(4, `{"id":4,"method":"account/read","params":{"refreshToken":false}}`)
-	if err != nil {
-		return officialQuotaReplies{}, err
-	}
-	return officialQuotaReplies{Quota: quota, After: after}, nil
+	return wire.receive(strconv.Itoa(id))
 }
 
 // An empty want means the peer must finish with EOF and no more replies.
@@ -133,36 +143,43 @@ func (wire *officialQuotaWire) receive(want string) (jsontext.Value, error) {
 		if err != nil {
 			return nil, errOfficialCodexQuota
 		}
-		var fields map[string]jsontext.Value
-		if err := json.Unmarshal(frame, &fields); err != nil {
-			return nil, errOfficialCodexQuota
+		result, err := officialQuotaResult(frame, want)
+		if err != nil || result != nil {
+			return result, err
 		}
-		method := fields["method"]
-		core := []string{"jsonrpc", "id", "method", "params", "result", "error"}
-		for key := range fields {
-			if slices.Contains(core, key) {
-				continue
-			}
-			if method == nil || slices.ContainsFunc(core, func(name string) bool { return strings.EqualFold(key, name) }) {
-				return nil, errOfficialCodexQuota
-			}
-		}
-		if version := fields["jsonrpc"]; version != nil && string(version) != `"2.0"` {
-			return nil, errOfficialCodexQuota
-		}
-		if method != nil {
-			var name string
-			if fields["id"] != nil || fields["result"] != nil || fields["error"] != nil ||
-				json.Unmarshal(method, &name) != nil || name == "" {
-				return nil, errOfficialCodexQuota
-			}
+	}
+}
+
+func officialQuotaResult(frame []byte, want string) (jsontext.Value, error) {
+	var fields map[string]jsontext.Value
+	if err := json.Unmarshal(frame, &fields); err != nil {
+		return nil, errOfficialCodexQuota
+	}
+	method := fields["method"]
+	core := []string{"jsonrpc", "id", "method", "params", "result", "error"}
+	for key := range fields {
+		if slices.Contains(core, key) {
 			continue
 		}
-		result := fields["result"]
-		if want == "" || string(fields["id"]) != want || fields["error"] != nil ||
-			fields["params"] != nil || result.Kind() != '{' {
+		if method == nil || slices.ContainsFunc(core, func(name string) bool { return strings.EqualFold(key, name) }) {
 			return nil, errOfficialCodexQuota
 		}
-		return result, nil
 	}
+	if version := fields["jsonrpc"]; version != nil && string(version) != `"2.0"` {
+		return nil, errOfficialCodexQuota
+	}
+	if method != nil {
+		var name string
+		if fields["id"] != nil || fields["result"] != nil || fields["error"] != nil ||
+			json.Unmarshal(method, &name) != nil || name == "" {
+			return nil, errOfficialCodexQuota
+		}
+		return nil, nil
+	}
+	result := fields["result"]
+	if want == "" || string(fields["id"]) != want || fields["error"] != nil ||
+		fields["params"] != nil || result.Kind() != '{' {
+		return nil, errOfficialCodexQuota
+	}
+	return result, nil
 }

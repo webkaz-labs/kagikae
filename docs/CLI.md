@@ -2097,13 +2097,23 @@ before relogin or restore; kae's locks do not stop an upstream refresh.
 
 ## kae quota Semantics
 
-`kae quota codex [--json]` reads the current signed-in Codex account's quota
-through one owned Codex app-server subprocess. It requires one matching
-registered account. Codex uses its configured login and may renew it during
-the request. The command displays the windows once, writes no quota cache or
-history, and starts no model turn. JSON includes `schema_version`, the tool and
-registered account label, `received_at` on the client clock and normalized
-`windows`. An unverified or changed account produces an error.
+`kae quota codex [--json]` reads the signed-in Codex account selected by
+`CODEX_HOME` or Codex's default home. For a private `--shared-config` store,
+it uses the account's verified running App Server when a terminal is already
+connected. If ownership or connection cannot be established, it returns an
+error without starting a subprocess for that store. The standalone
+subprocess requires an existing, unambiguous home and an absent App Server
+control path.
+
+Both routes require one matching registered account. Codex may renew its
+login during the request. The command displays the windows once, writes no
+quota cache or history, and starts no model turn. JSON includes
+`schema_version`, the tool and registered account label, `received_at` on
+the client clock and normalized `windows`. The JSON error `reason` can be
+`codex_app_server_unverified` when the selected home, possible writer or
+server connection cannot be verified, `codex_store_exclusivity_unverified` for a private store without
+a verified writer, or `codex_quota_unverified` when the reading or account
+could not be verified.
 
 `kae quota claude [--json]` runs installed Claude Code's `/usage` once for its
 default native subscription login. It uses the verified Claude Code 2.1.327

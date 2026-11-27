@@ -272,20 +272,36 @@ no prompts, credentials, environment values or socket paths.
 
 ## Quota collection
 
-`kae quota codex` is an explicit one-shot call to the installed Codex executable,
-separate from the watch. The child uses the selected Codex home and requests the
-official ChatGPT backend. It sends only initialization, an account read with
-`refreshToken: false`, a quota read after a unique capture match, and a second
-account read with `refreshToken: false`. Codex manages that login and can refresh
-it internally. A per-tool lock excludes concurrent kagikae account operations
-while the child runs. The reported user and workspace must agree before and
+`kae quota codex` is an explicit read, separate from the watch. For a selected
+private `--shared-config` credential store, kae verifies the running managed
+App Server using the account's lease, a bounded reference to an owned socket
+and the engine identity from a live terminal's connection record. The record ties the terminal's
+successful launch exchange to the socket, peer PID and process birth. Quota
+verifies the connected peer before it sends initialization. The setup lock
+protects route selection. A shared client lease prevents idle shutdown during
+the exchange and lets another terminal proceed with launch setup. A missing,
+stale, or unverified server makes the private-store read unavailable. Records
+from an earlier engine or without an engine identity leave the read
+unavailable. A declared upstream daemon control path indicates a possible
+writer and causes refusal. For a standalone read, kae resolves an existing
+directory, checks that it is distinct from a managed account store and passes
+that directory to the owned Codex subprocess. A dangling or ambiguous path makes the read
+unavailable. The per-tool lock excludes concurrent kagikae account
+operations. Standalone Codex, desktop clients without a declared control
+path and external logins can access a store outside that lock.
+
+The exchange sends initialization, an account read with `refreshToken: false`,
+a quota read after a unique capture match, and a second account read with
+`refreshToken: false`. The reported user and workspace must agree before and
 after the quota read, and the response must name that workspace. Both account
-reads must report the exact official backend origin. Codex can perform startup
+reads must report the exact official backend origin. For a private store,
+the account must also match its live file and registered label. Codex can
+refresh its own login internally. The managed connection opens and closes
+its own client without issuing thread requests. Initialization can update
+the server's user-agent suffix. A standalone child can perform startup
 discovery using its effective configuration before the first origin check.
-A change made
-by an external login process is outside the kagikae lock. The command records
-no credentials, provider identifiers, or response bodies, and adds no forecast
-sample.
+The command records no credentials, provider identifiers or response bodies,
+and adds no forecast sample.
 
 `kae quota claude` is an explicit one-shot request through installed Claude
 Code. The child starts in an empty temporary working directory with its native

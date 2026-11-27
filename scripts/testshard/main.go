@@ -39,6 +39,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/tools/devtools/commandrun"
@@ -60,7 +61,7 @@ var (
 func main() {
 	count1 := flag.Bool("count1", false, "pass -count=1 to every go test")
 	flag.Parse()
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	code, err := run(ctx, os.Stdout, os.Stderr, shardCount(os.Getenv(shardsEnv), runtime.NumCPU()), *count1)
 	if err != nil {

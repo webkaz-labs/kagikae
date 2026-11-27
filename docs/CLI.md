@@ -632,6 +632,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   It keeps a private `auth.json` per account and shares saved sessions and
   supported settings with the normal Codex home. It retains refreshes in
   the private home and refuses incompatible authentication overrides.
+  Items selected for sharing from the normal Codex home must be owned by the
+  current user and must have no group or other write permission. The launch
+  refuses a symlinked source item such as `AGENTS.md`.
   Pass Codex `-c` or `--config` after `-- codex` for
   `check_for_update_on_startup`, `notice.hide_rate_limit_model_nudge`,
   `model_reasoning_effort`, `approval_policy`, `approvals_reviewer`,

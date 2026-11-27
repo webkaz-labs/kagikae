@@ -1396,6 +1396,17 @@ A named Herdr TUI 0.9.5 fixture detected Codex started through the same
 `--terminal-local` entry point. `herdr agent prompt` completed two turns.
 Closing the identified pane left the fixture's workspace root pane intact.
 
+### Herdr TUI orchestration launch with a symlinked Codex source
+
+On 2026-11-28, a local build of `7570c6ba` tried to start a registered
+file-login account in a disposable Git repository. The launch used
+`kae run --exec --shared-config --terminal-local --json codex side`
+with two additional `--pass-env` options for test paths. Herdr
+TUI and its server were both 0.9.5. The launch returned `unsafe_refused`
+for the symlinked `AGENTS.md` in the normal Codex home. The account's
+connection status was empty before and after. The parent never reached
+the Codex UI, so this run did not reach child launch or provider renewal.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

@@ -60,9 +60,16 @@ returned an HTTPS authorization URL at the official OpenAI authentication
 host with a loopback callback. `account/login/cancel` accepted the same
 login ID. Account reads before and after returned no account and no
 `auth.json` was created. The sandbox allowed the local callback listener
-and blocked external network access. The probe did not open the returned
-authorization URL. Browser navigation to that URL, approval, and verified
-credential adoption remain real-flow acceptance work.
+and blocked external network access. The first probe ended before browser
+navigation.
+
+A second probe passed the server-issued URL to installed headless Chrome
+with a disposable `Profile 2`. Chrome selected that profile and rendered
+provider challenge markers. The App Server remained limited to its local
+callback listener. Chrome could reach the authorization host. The App
+Server canceled the login and the
+fixture still had no account or credential file. Interactive approval with
+an existing profile and verified credential adoption remain open.
 
 ## Codex session observation — bounded local acceptance (2026-11-17)
 

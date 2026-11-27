@@ -2,6 +2,9 @@ package config
 
 import (
 	"regexp"
+	"strings"
+
+	"github.com/BurntSushi/toml"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
@@ -16,6 +19,22 @@ type Browser struct {
 
 type BrowserProfile struct {
 	Directory string `toml:"directory"`
+}
+
+// TOML decoding matches struct fields case-insensitively. Require exact
+// spellings before accepting a profile chosen from the decoded struct.
+func validateBrowserKeySpelling(meta toml.MetaData) error {
+	for _, key := range meta.Keys() {
+		if len(key) == 0 || !strings.EqualFold(key[0], "browser") {
+			continue
+		}
+		if key[0] != "browser" ||
+			(len(key) >= 2 && key[1] != "profiles" && key[1] != "accounts") ||
+			(len(key) >= 4 && key[1] == "profiles" && key[3] != "directory") {
+			return l10n.Errorf("unknown key in [browser]; check profiles, directory and accounts")
+		}
+	}
+	return nil
 }
 
 func (b *Browser) validate() error {

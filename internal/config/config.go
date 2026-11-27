@@ -123,6 +123,9 @@ func Load(path string) (*Config, []l10n.Msg, error) {
 	if err != nil {
 		return nil, nil, l10n.Errorf("parse config: %w", patch.RedactTOMLError(err))
 	}
+	if err := validateBrowserKeySpelling(meta); err != nil {
+		return nil, nil, err
+	}
 	var warnings []l10n.Msg
 	for _, key := range meta.Undecoded() {
 		if len(key) > 0 && strings.EqualFold(key[0], "browser") {

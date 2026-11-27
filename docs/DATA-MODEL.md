@@ -190,8 +190,9 @@ where `N` is a positive number of up to ten decimal digits without leading
 zeros. Aliases and registered account names use the normal account-name
 character set and exclude `.` and `..`. Browser
 account tables accept `claude` and `codex`. Each mapping must reference a
-defined alias. Unknown keys under `[browser]` and invalid selections cause
-a config error. Update these mappings by hand when renaming or removing an
+defined alias. Use the exact spelling in the example for `browser`,
+`profiles`, `directory`, and `accounts`. Unknown keys under `[browser]`
+and invalid selections cause a config error. Update these mappings by hand when renaming or removing an
 account. See [targeted preview](CLI.md#targeted-preview) for what kae checks.
 
 ## Account Snapshot Metadata

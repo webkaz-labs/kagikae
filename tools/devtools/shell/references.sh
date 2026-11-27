@@ -20,10 +20,10 @@ portable=${portable:?caller directory-link policy required}
 # no message, which is indistinguishable from a clean run to anything reading only the
 # status.
 if [ "$portable" -eq 1 ]; then
-  refs=$(cd -- "$root" && GOWORK=off GOFLAGS='' GOCACHE=${GOCACHE:-${TMPDIR:-/tmp}/kae-gocache} go run ./tools/devtools/cmd/docrefs "$target") ||
+  refs=$(cd -- "$root" && GOWORK=off GOFLAGS='' go run ./tools/devtools/cmd/docrefs "$target") ||
     fail "the reference extractor exited non-zero, so the walk is incomplete"
 else
-  refs=$(GOCACHE=${GOCACHE:-${TMPDIR:-/tmp}/kae-gocache} go run ./tools/devtools/cmd/docrefs) ||
+  refs=$(go run ./tools/devtools/cmd/docrefs) ||
     fail "the reference extractor exited non-zero, so the walks below are truncated and their counts mean nothing"
 fi
 

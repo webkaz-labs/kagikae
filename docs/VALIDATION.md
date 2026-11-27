@@ -188,8 +188,9 @@ platform.
   module resolution. On one darwin/arm64 machine with 10 CPUs and a warm module cache
   (2026-10-05), build, vet and test took 8.3 s, 2.9 s and 27.7 s from an empty shared
   `GOCACHE`, against 7.7 s, 9.3 s and 36.2 s with an empty cache per step, and 0.3 s,
-  0.4 s and 5.3 s warm. This does not change `check.yml`'s cache or the deferral of
-  shared-cache work across workflows.
+  0.4 s and 5.3 s warm. The main check job uses its default Go build cache
+  for formatter, picker and docs builds as well. The docs checks run with an
+  empty module-cache location and network module resolution disabled.
 - **Runner cost: cold and warm runs measured.** The first run of `platforms.yml`
   is [run 37323992190](https://github.com/webkaz-labs/kagikae/actions/runs/37323992190)
   (a push of `4dc7f68` on 2026-10-05). On both platforms `setup-go` found no cache
@@ -257,8 +258,8 @@ was installed from a different `package-lock.json` (a stamp copy of the lockfile
 inside `node_modules` records which).
 
 - **Isolation.** The harness builds `kae` once per run into a temp directory, with
-  the Go cache the other mise tasks use (`GOCACHE`, else `$TMPDIR/kae-gocache`), and
-  starts `zsh -f` through `env -i` with a temp HOME, every XDG root, `TMPDIR`,
+  the same default Go caches as the other mise tasks. Temporary Go build work
+  stays inside the harness directory. The harness starts `zsh -f` through `env -i` with a temp HOME, every XDG root, `TMPDIR`,
   `LC_ALL=C` and `TZ=UTC` set, and `PATH` holding only that directory plus
   `/usr/bin:/bin`, because tui-test merges the parent's environment into any
   environment option. The fixture's `git init` gets the same empty git

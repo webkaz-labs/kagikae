@@ -102,12 +102,7 @@ export function setup() {
       cwd: REPO_ROOT,
       stdio: ["ignore", "inherit", "inherit"],
       timeout: BUILD_TIMEOUT_MS,
-      // The cache the sibling mise tasks use, so this build is warm after them and
-      // writes nothing under the real HOME.
-      env: {
-        ...process.env,
-        GOCACHE: process.env.GOCACHE || path.join(process.env.TMPDIR || "/tmp", "kae-gocache"),
-      },
+      env: { ...process.env, GOTMPDIR: base },
     });
     world = { base, binDir };
   } catch (err) {

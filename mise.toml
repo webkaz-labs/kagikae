@@ -6,17 +6,17 @@ shellcheck = "0.11.0"
 
 [tasks.test]
 description = "Run Go tests, internal/cmd sharded across processes, with cache and wall time"
-run = "GOCACHE=${GOCACHE:-${TMPDIR:-/tmp}/kae-gocache} /usr/bin/time -p go run ./scripts/testshard"
+run = "/usr/bin/time -p go run ./scripts/testshard"
 
 [tasks.test-fresh]
 hide = true
 description = "Run Go tests without cache and show wall time"
-run = "GOCACHE=${GOCACHE:-${TMPDIR:-/tmp}/kae-gocache} /usr/bin/time -p go run ./scripts/testshard -count1"
+run = "/usr/bin/time -p go run ./scripts/testshard -count1"
 
 [tasks.vet]
 hide = true
 description = "Run Go vet"
-run = "GOCACHE=${GOCACHE:-${TMPDIR:-/tmp}/kae-gocache} go vet ./..."
+run = "go vet ./..."
 
 [tasks.fmt-check]
 hide = true
@@ -28,9 +28,6 @@ hide = true
 description = "Run bug-class Staticcheck analyzers"
 run = """
 set -eu
-cache_name=kae-lint cache_override=${GOCLI_LINT_CACHE_DIR:-}
-. tools/devtools/shell/cache-root.sh
-export STATICCHECK_CACHE="$cache_root/staticcheck"
 go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 '-checks=SA*' ./...
 """
 
@@ -39,9 +36,6 @@ hide = true
 description = "Run curated golangci-lint checks"
 run = """
 set -eu
-cache_name=kae-lint cache_override=${GOCLI_LINT_CACHE_DIR:-}
-. tools/devtools/shell/cache-root.sh
-export GOLANGCI_LINT_CACHE="$cache_root/golangci-lint"
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...
 """
 
@@ -73,7 +67,7 @@ run = "go mod verify"
 
 [tasks.build]
 description = "Build packages"
-run = "GOCACHE=${GOCACHE:-${TMPDIR:-/tmp}/kae-gocache} go build ./..."
+run = "go build ./..."
 
 [tasks.tui-e2e-setup]
 hide = true
@@ -120,13 +114,13 @@ depends = ["smoke-selftest-mutations", "harvest-smoke-selftest"]
 [tasks.naming-agreement]
 description = "Compare production Claude credential write addressing with a reviewed upstream binary's shim reads"
 run = [
-  "GOCACHE=${GOCACHE:-${TMPDIR:-/tmp}/kae-gocache} go test -count=1 ./scripts/namingagreement",
-  "GOCACHE=${GOCACHE:-${TMPDIR:-/tmp}/kae-gocache} go run ./scripts/namingagreement verify",
+  "go test -count=1 ./scripts/namingagreement",
+  "go run ./scripts/namingagreement verify",
 ]
 
 [tasks.release-verify]
 description = "Verify an explicit published vX.Y.Z tag, provenance and isolated installer"
-run = "GOCACHE=${GOCACHE:-${TMPDIR:-/tmp}/kae-gocache} go run ./scripts/releaseverify"
+run = "go run ./scripts/releaseverify"
 
 [tasks.release-smoke]
 description = "Run saved completion and per-account store smoke checks serially"
@@ -159,8 +153,6 @@ hide = true
 description = "Run Go vulnerability audit"
 run = """
 set -eu
-cache_name=kae-audit cache_override=${GOCLI_AUDIT_CACHE_DIR:-}
-. tools/devtools/shell/cache-root.sh
 go run golang.org/x/vuln/cmd/govulncheck@v1.3.0 ./...
 """
 
@@ -181,7 +173,7 @@ run = "goreleaser check"
 
 [tasks.goreleaser-snapshot]
 description = "Build local GoReleaser snapshot archives without publishing"
-run = "GOCACHE=${GOCACHE:-${TMPDIR:-/tmp}/kae-gocache} goreleaser release --snapshot --clean --skip=publish"
+run = "goreleaser release --snapshot --clean --skip=publish"
 
 [tasks.install]
 description = "Build and install kae into ~/.local/bin for real-machine use"

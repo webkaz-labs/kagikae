@@ -1312,10 +1312,12 @@ alternative exists (`secret-tool`).
   Those decisions do not admit the remaining local checks. The arm64 jobs'
   cold and warm runner costs are recorded there. Within
   `platforms.yml`, build, vet and test share one job's `GOCACHE` by operator
-  direction (2026-10-05), backed by a local same-condition comparison. Shared
-  build-cache changes elsewhere — `check.yml`'s cache and any cache shared between
-  jobs or workflows — remain deferred until a same-condition measurement on runners
-  establishes duplicate compilation and its effect on total gate time.
+  direction (2026-10-05), backed by a local same-condition comparison.
+  `check.yml` also uses the job's default Go build cache, including its formatter,
+  picker and docs checks. The docs checks use a separate empty module-cache
+  location to verify that they need no external modules. Changes to cache sharing
+  between jobs or workflows remain deferred pending a same-condition runner
+  measurement.
   Descriptions of CI, including release procedures, must preserve the subset distinction.
 
 - ~~**One paragraph in `PRODUCT.md` is architecture**~~ (recorded 2026-08-11, **fixed

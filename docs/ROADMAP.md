@@ -131,8 +131,11 @@ API billing.
   registered account. Prototype with an isolated store and the official
   provider login. Codex's
   [browser login RPC](https://learn.chatgpt.com/docs/app-server#3-log-in-with-chatgpt-browser-flow)
-  supplies the login URL and completion event. Verify which supported Claude
-  CLI launch path allows browser selection. The operator observed one approval
+  supplies the login URL and completion event. The
+  [offline trial](ACCEPTANCE.md#saved-browser-profile-for-relogin--offline-trial-2026-11-27)
+  covers fixture handoff and ownership refusal. Claude documents a manual
+  browser handoff. Verify whether a supported Claude CLI path can select a
+  profile automatically. The operator observed one approval
   click in a Claude flow using a profile signed into the intended account.
   Test cancellation, missing profiles and a browser signed into a different
   account. Keep provider confirmation in the browser and leave the system
@@ -170,7 +173,9 @@ built. Show saved-login freshness, verified live account status, and request
 rejection distinctly. Treat an unverified live status as unknown. Check
 whether the supported version of Claude
 [`auth status`](https://code.claude.com/docs/en/cli-reference#cli-commands)
-reports a login expiry estimate for the resolved store. Its cached account
+reports a login expiry estimate for the resolved store. The
+[isolated file fixture](ACCEPTANCE.md#claude-cli-login-expiry-in-a-file-fixture-2026-11-27)
+observed both a stored deadline and an unknown deadline. Its cached account
 label cannot establish identity for a credential write. Keep
 `quota watch --local-only` free of provider calls, credential refresh and
 login side effects. Reuse the same CLI preview and result for the native

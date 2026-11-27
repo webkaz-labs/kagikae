@@ -11,6 +11,37 @@ commit gate and the smoke procedures beside the surfaces they check.
 candidate revision it was run against and the release tag when one exists.** This
 document owns the results; results recorded elsewhere are invisible to the next run.
 
+## Saved browser profile for relogin — offline trial (2026-11-27)
+
+An offline macOS trial beside checkout `3bd29136` used a fake Codex App
+Server, a fake browser launcher and a disposable provider store. The launcher
+received the Chrome user-data directory, `Profile 2` and the fixture login URL
+as separate arguments. A missing profile, a symlink and a traversal input
+stopped before either subprocess started. A rejected URL and a launcher
+failure requested cancellation for the login ID returned by the fake server.
+[Codex App Server browser flow](https://learn.chatgpt.com/docs/app-server#3-log-in-with-chatgpt-browser-flow)
+
+The fixture ignored a completion for another login ID. A cancellation
+injected before browser launch kept the saved account unchanged even when
+the fake callback succeeded before the cancel response. A different user, a different workspace and missing
+owner evidence each blocked adoption. Only a completion for the expected
+login ID with a matching user and workspace made the staged result eligible
+for adoption. The trial exercised no credential promotion.
+
+Claude Code 2.1.330's `claude auth login --help` lists subscription, Console,
+email and SSO options. Anthropic documents copying the URL from interactive
+login when automatic opening fails, then pasting it into the operator's
+chosen browser. Automatic browser-profile selection for the Claude CLI
+remains unverified.
+[Claude Code authentication](https://code.claude.com/docs/en/authentication#log-in-to-claude-code)
+
+This trial used empty fixture directories and synthetic login data. Live
+acceptance still needs the official flow in a disposable credential store,
+including proof of storage isolation for Claude, and Chrome handoff with
+the browser closed and already running. Include a profile signed into a
+different provider account and confirm the saved login is preserved. The
+operator completes any provider approval in the browser.
+
 ## Codex session observation — bounded local acceptance (2026-11-17)
 
 The CLI was built from candidate `fe4fd6f` on macOS and invoked once with
@@ -470,6 +501,18 @@ Mach lookups and Apple Events and confined file reads and writes. This verifies
 new-process local readback and shows why the status output cannot bind a
 credential to an account. Provider authentication and the macOS Keychain
 switch path remain separate checks.
+
+### Claude CLI login expiry in a file fixture (2026-11-27)
+
+Claude Code 2.1.330 ran `claude auth status --json` with a temporary home
+and fictional file credentials. With no login it exited 1, reported logged
+out and returned a null `loginExpiresAt`. With a login present it exited 0.
+A dated refresh credential returned the stored expiry, while an undated one
+returned null. The macOS sandbox policy blocked network access and Keychain
+service lookup. Startup and outside-file read and write denial controls
+passed. The check establishes the
+field behavior for the isolated file fixture. Keychain behavior and the
+identity of a live login require separate evidence.
 
 ### Global isolated switch read by a new Codex client (2026-11-22)
 

@@ -148,13 +148,15 @@ API billing.
   For Claude, the [opener trial](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
   observed `BROWSER` on 2.1.330. The documented manual handoff remains
   available. The operator observed one approval click in a Claude flow
-  using a profile signed into the intended account. The isolated automatic
-  handoff reached Chrome but did not complete login. Verify the documented
-  manual code handoff and temporary file-store result before choosing
-  a default Claude path.
-  Test Claude cancellation, missing profiles and a browser signed into a different
-  account. Keep provider confirmation in the browser and preserve the system
-  browser preference.
+  using a profile signed into the intended account. The manual handoff
+  verified a disposable credential store on Linux and macOS. macOS needs
+  the normal `HOME` to resolve the login Keychain, with Claude settings
+  and credentials scoped to temporary directories. Verify the automatic
+  handoff with that environment, then connect it to account-targeted
+  relogin with store locking and identity verification before applying
+  credentials. Test cancellation, missing profiles and a browser signed
+  into a different account. Keep provider confirmation in the browser
+  and preserve the system browser preference.
 - **Live renewal acceptance.** Observe a natural Claude renewal with
   concurrent same-account clients. For Codex, check natural renewal and
   renewal during overlapping turns as separate cases. Verify subsequent turns

@@ -138,8 +138,26 @@ operator continued in Chrome. The confined login exited unsuccessfully
 and the temporary store was removed. This run does not identify which
 step failed. A separate unauthenticated HEAD to the official token
 endpoint in the confined environment received HTTP 405. That establishes
-HTTPS reachability. The documented manual URL and code handoff still
-needs live approval and an isolated file-store check.
+HTTPS reachability.
+
+On 2026-11-28, the documented manual handoff completed a live Claude Code
+2.1.330 subscription login in a disposable Linux ARM64 container. A new
+CLI invocation reported first-party subscription auth and the isolated
+credential file had mode `0600`. The container discarded its temporary
+store on exit.
+
+On the same date, macOS manual login with a temporary `HOME` failed at
+credential save. A read-only `security default-keychain -d user` probe
+found the login Keychain with the normal home and found none with the
+temporary home. Keeping the normal `HOME` and using disposable
+`CLAUDE_CONFIG_DIR` and `CLAUDE_SECURESTORAGE_CONFIG_DIR` values let
+Claude Code 2.1.330 complete the login. The trial started with an empty
+store, verified the new item by its scoped service and account, and
+confirmed the subscription in a separate CLI invocation. The email matched
+the registered capture. The capture had no full identity digest for a
+workspace comparison. The trial removed the temporary Keychain item and
+verified its absence. Neither successful trial applied a credential to a
+registered account.
 
 ## Codex session observation — bounded local acceptance (2026-11-17)
 

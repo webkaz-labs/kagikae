@@ -28,9 +28,11 @@ import (
 )
 
 const (
-	codexSharedConfigFile = "config.toml"
-	codexSharedAuthFile   = "auth.json"
-	codexSharedSeededFile = ".kae-auth-seeded"
+	codexSharedConfigFile          = "config.toml"
+	codexSharedAuthFile            = "auth.json"
+	codexSharedSeededFile          = ".kae-auth-seeded"
+	codexSharedInstructionsFile    = "AGENTS.md"
+	codexSharedInstructionOverride = "AGENTS.override.md"
 )
 
 var codexSharedItems = []struct {
@@ -38,8 +40,8 @@ var codexSharedItems = []struct {
 	dir  bool
 }{
 	{codexSharedConfigFile, false},
-	{"AGENTS.md", false},
-	{"AGENTS.override.md", false},
+	{codexSharedInstructionsFile, false},
+	{codexSharedInstructionOverride, false},
 	{"sessions", true},
 	{"archived_sessions", true},
 	{"skills", true},
@@ -269,11 +271,7 @@ func codexSharedConfigOverride(override string) (string, error) {
 }
 
 func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string) (string, error) {
-	shared, err := filepath.EvalSymlinks(app.realToolHome(constants.ToolCodex))
-	if err != nil {
-		return "", l10n.Errorf("resolve the shared Codex home: %w", err)
-	}
-	shared, err = filepath.Abs(shared)
+	shared, err := app.codexSharedSourceHome()
 	if err != nil {
 		return "", err
 	}
@@ -312,6 +310,14 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string) (
 	return home, nil
 }
 
+func (app *App) codexSharedSourceHome() (string, error) {
+	shared, err := filepath.EvalSymlinks(app.realToolHome(constants.ToolCodex))
+	if err != nil {
+		return "", l10n.Errorf("resolve the shared Codex home: %w", err)
+	}
+	return filepath.Abs(shared)
+}
+
 func prepareCodexPrivateHome(root, relative string) error {
 	for part := range strings.SplitSeq(relative, string(filepath.Separator)) {
 		root = filepath.Join(root, part)
@@ -337,14 +343,24 @@ func codexSharedEntry(path string, dir, private bool) (fs.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := checkCodexSharedEntry(path, info, dir, private); err != nil {
+		return nil, err
+	}
+	return info, nil
+}
+
+func checkCodexSharedEntry(path string, info fs.FileInfo, dir, private bool) error {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	mode := info.Mode()
+	if mode&os.ModeSymlink != 0 {
+		return codexSharedSymlinkRefused(path)
+	}
 	if !ok || int(stat.Uid) != os.Geteuid() || mode.Perm()&0o022 != 0 ||
 		(dir && !info.IsDir()) || (!dir && (!mode.IsRegular() || stat.Nlink != 1)) ||
 		(private && mode.Perm() != patch.CredentialFileMode) {
-		return nil, errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", path)
+		return errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", path)
 	}
-	return info, nil
+	return nil
 }
 
 func checkCodexProjectSettings(ctx context.Context) error {
@@ -382,8 +398,12 @@ func codexSharedFileSpec(ctx context.Context, home, settings string) (artifact.S
 		return ""
 	}}
 	spec, err := (codex.Codex{}).LocalFileCredentialSpec(env, func(string) ([]byte, error) {
-		if _, err := os.Lstat(settings); err != nil {
+		info, err := os.Lstat(settings)
+		if err != nil {
 			return nil, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil, codexSharedSymlinkRefused(settings)
 		}
 		var file quotaSourceFile
 		content, err := file.read(ctx, settings, false)
@@ -441,7 +461,7 @@ func (app *App) linkCodexSharedItems(ctx context.Context, home, shared string) e
 				return err
 			}
 			if link != source {
-				return errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", destination)
+				return codexSharedSymlinkRefused(destination)
 			}
 			if slices.Contains(denied, item.name) {
 				if err := os.Remove(destination); err != nil {
@@ -463,7 +483,13 @@ func (app *App) linkCodexSharedItems(ctx context.Context, home, shared string) e
 			continue
 		}
 
-		_, err := codexSharedEntry(source, item.dir, false)
+		var err error
+		switch item.name {
+		case codexSharedInstructionsFile, codexSharedInstructionOverride:
+			err = app.checkCodexSharedInstructionSource(source)
+		default:
+			_, err = codexSharedEntry(source, item.dir, false)
+		}
 		if errors.Is(err, fs.ErrNotExist) && (item.name == "sessions" || item.name == "archived_sessions") {
 			if err := os.Mkdir(source, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 				return err
@@ -498,7 +524,7 @@ func (app *App) linkCodexSharedItems(ctx context.Context, home, shared string) e
 	}
 	for _, entry := range entries {
 		if entry.Type()&os.ModeSymlink != 0 && !intended[entry.Name()] {
-			return errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", filepath.Join(home, entry.Name()))
+			return codexSharedSymlinkRefused(filepath.Join(home, entry.Name()))
 		}
 	}
 	return nil

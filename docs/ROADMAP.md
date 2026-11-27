@@ -38,8 +38,8 @@ Existing launch integrations can validate the published Codex connection
 contract while authentication maintenance is in progress.
 The [Herdr TUI orchestration trial](ACCEPTANCE.md#herdr-tui-orchestration-launch-with-a-symlinked-codex-source)
 stopped at shared-source validation when the launch selected a
-symlinked `AGENTS.md` for sharing. Resolve that compatibility issue before
-repeating the live two-child trial on the same setup.
+symlinked `AGENTS.md` for sharing. Repeat the live two-child trial on the
+same setup with the [instruction symlink rules](CLI.md#kae-run-semantics).
 
 Daily recovery guidance is documented in [CLI.md](CLI.md) § Recovery guidance.
 Global mise tasks are excluded from priority work; direct `kae` commands and

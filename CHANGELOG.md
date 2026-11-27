@@ -13,6 +13,9 @@
   to a process-scoped login with shared configuration and sessions. Codex
   Keychain captures default to isolation. Pass `-s` to temporarily switch the
   normal-home login as before. See [Run semantics](docs/CLI.md#kae-run-semantics).
+- Codex shared-config can share symlinked `AGENTS.md` and
+  `AGENTS.override.md` from safe home-directory Markdown files. Refused
+  symlinks are identified in the error.
 - Shared-config launches support `--exec`. Claude also supports `--no-prompt`
   with structured login and setup refusals, permission-only `--settings`, and
   `--relink-shared-config` with a dry-run preview and a backup of local overrides.

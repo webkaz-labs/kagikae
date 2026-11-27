@@ -151,6 +151,9 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setu
 				} else if !errors.Is(resolveErr, fs.ErrNotExist) {
 					return "", nil, resolveErr
 				}
+				if err := app.checkLinkedCodexSharedInstructions(home); err != nil {
+					return "", nil, err
+				}
 				if err := app.checkCodexSharedAuth(ctx, target.Account, home, false); err != nil {
 					return "", nil, err
 				}

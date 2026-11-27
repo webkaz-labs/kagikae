@@ -269,6 +269,16 @@ var jaErrors = map[string]string{
 	"another Claude shared-config run is using %s; retry after it exits":                       "別の Claude shared-config の起動が %s を使用中です。終了後に再試行してください",
 	"another kae process is preparing the credential store for %s/%s; retry shortly":           "別の kae プロセスが %s/%s の認証ストアを準備中です。しばらくしてから再試行してください",
 	"create shared-config store: %w":                                                           "共有設定用のストアを作成できません: %w",
+
+	"unsafe Codex shared-config path is a symlink: %q":                                                                                                                                          "Codex の共有設定に安全に使えない symlink です: %q",
+	"cannot share Codex instruction symlink %q: the current user must own the link":                                                                                                             "Codex の指示ファイルの symlink %q を共有できません: 現在のユーザーが symlink を所有する必要があります",
+	"cannot share Codex instruction symlink %q: could not resolve the user home or kae data directory":                                                                                          "Codex の指示ファイルの symlink %q を共有できません: ユーザーのホームまたは kae のデータディレクトリを特定できません",
+	"cannot share Codex instruction symlink %q: cannot read the link":                                                                                                                           "Codex の指示ファイルの symlink %q を共有できません: symlink を読み取れません",
+	"cannot share Codex instruction symlink %q: use a direct link to a Markdown file inside the user home and outside the kae data directory":                                                   "Codex の指示ファイルの symlink %q を共有できません: ユーザーのホーム内で kae のデータディレクトリ外にある Markdown ファイルへの直接リンクを指定してください",
+	"cannot share Codex instruction symlink %q: use real parent directories in the user home outside the kae data directory, owned by the current user without group or other write permission": "Codex の指示ファイルの symlink %q を共有できません: リンク元とリンク先への経路には、ホーム内で kae のデータディレクトリ外にあり、現在のユーザーが所有し、グループやその他のユーザーが書き込めない実ディレクトリを使ってください",
+	"cannot share Codex instruction symlink %q: the target is missing":                                                                                                                          "Codex の指示ファイルの symlink %q を共有できません: リンク先がありません",
+	"cannot share Codex instruction symlink %q: the target must be a readable regular file owned by the current user without additional hard links or group or other write permission":          "Codex の指示ファイルの symlink %q を共有できません: 現在のユーザーが所有して読み取れる通常のファイルで、追加のハードリンクやグループとその他のユーザーへの書き込み権限が無いものを指定してください",
+
 	"Claude's shared-config store overlaps the shared home or uses redirected paths":           "Claude の共有設定用ストアが共有元と重なっているか、別の場所にリンクされています",
 	"Claude's private shared-config file is not a regular file: %s":                            "Claude の共有設定用ストアの専用ファイルが通常のファイルではありません: %s",
 	"kae cannot confirm the existing credential for %s/%s; the command was not started":        "%s/%s の既存の認証情報を確認できないため、コマンドを起動しませんでした",

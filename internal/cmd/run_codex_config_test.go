@@ -32,6 +32,18 @@ func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {
 	writeFile(t, filepath.Join(shared, "config.toml"), "cli_auth_credentials_store = \"file\"\nmodel = \"fixture-model\"\n")
 	writeFile(t, filepath.Join(shared, "history.jsonl"), "{}")
 	writeFile(t, filepath.Join(shared, "skills", "fixture", "SKILL.md"), "# Fixture")
+	generated := filepath.Join(app.Env.Home, ".dotfiles", "tools", "agent-rules", "generated", "codex.md")
+	writeFile(t, generated, "# Shared instructions")
+	generated, err := filepath.EvalSymlinks(generated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(generated, filepath.Join(shared, "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../.dotfiles/tools/agent-rules/generated/codex.md", filepath.Join(shared, "AGENTS.override.md")); err != nil {
+		t.Fatal(err)
+	}
 	home := app.codexSharedRunHome("side")
 	canonicalParent, err := filepath.EvalSymlinks(app.Env.Home)
 	if err != nil {
@@ -62,7 +74,7 @@ func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {
 		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
 			t.Fatalf("private credential is not a regular mode-0600 file: %v %v", info, err)
 		}
-		for _, name := range []string{"config.toml", "sessions", "archived_sessions", "skills"} {
+		for _, name := range []string{"config.toml", "sessions", "archived_sessions", "skills", "AGENTS.md", "AGENTS.override.md"} {
 			link, err := os.Readlink(filepath.Join(home, name))
 			if err != nil || link != filepath.Join(canonicalShared, name) {
 				t.Fatalf("%s link = %q, %v", name, link, err)
@@ -70,6 +82,11 @@ func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {
 		}
 		if _, err := os.Lstat(filepath.Join(home, "history.jsonl")); !os.IsNotExist(err) {
 			t.Fatalf("non-allowlisted history was shared: %v", err)
+		}
+		for _, name := range []string{"AGENTS.md", "AGENTS.override.md"} {
+			if got := readFile(t, filepath.Join(home, name)); got != "# Shared instructions" {
+				t.Fatalf("%s did not read the generated instructions", name)
+			}
 		}
 		writeFile(t, filepath.Join(home, "sessions", "example.jsonl"), "{}")
 		writeFile(t, auth, refresh)
@@ -107,12 +124,13 @@ func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {
 func TestRunCodexSharedConfigRefusals(t *testing.T) {
 	const confidential = "fixture-config-canary"
 	tests := []struct {
-		name   string
-		env    map[string]string
-		config string
-		mutate func(t *testing.T, app *App, shared string)
-		child  []string
-		exit   int
+		name     string
+		env      map[string]string
+		config   string
+		mutate   func(t *testing.T, app *App, shared string)
+		child    []string
+		exit     int
+		linkPath string
 	}{
 		{name: "inherited access token", env: map[string]string{"CODEX_ACCESS_TOKEN": confidential}, exit: constants.ExitUnsafeRefused},
 		{name: "configured auto store", config: "cli_auth_credentials_store = \"auto\"\n", exit: constants.ExitUnsupported},
@@ -130,6 +148,14 @@ func TestRunCodexSharedConfigRefusals(t *testing.T) {
 		{name: "project auth override", mutate: func(t *testing.T, _ *App, _ string) {
 			writeFile(t, filepath.Join(".codex", "config.toml"), "cli_auth_credentials_store = \"keyring\"\n")
 		}, exit: constants.ExitUnsupported},
+		{name: "project settings symlink", mutate: func(t *testing.T, _ *App, shared string) {
+			if err := os.Mkdir(".codex", 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join(shared, "auth.json"), filepath.Join(".codex", "config.toml")); err != nil {
+				t.Fatal(err)
+			}
+		}, exit: constants.ExitUnsafeRefused, linkPath: "config.toml"},
 		{name: "aliased private auth", mutate: func(t *testing.T, app *App, shared string) {
 			home := app.codexSharedRunHome("side")
 			if err := os.MkdirAll(home, 0o700); err != nil {
@@ -152,7 +178,54 @@ func TestRunCodexSharedConfigRefusals(t *testing.T) {
 			if err := os.Symlink(filepath.Join(shared, "auth.json"), filepath.Join(shared, "config.toml")); err != nil {
 				t.Fatal(err)
 			}
-		}, exit: constants.ExitUnsafeRefused},
+		}, exit: constants.ExitUnsafeRefused, linkPath: "config.toml"},
+		{name: "instructions outside HOME", mutate: func(t *testing.T, _ *App, shared string) {
+			target := filepath.Join(t.TempDir(), confidential+".md")
+			writeFile(t, target, "private")
+			makeCodexInstructionSymlink(t, shared, target)
+		}, exit: constants.ExitUnsafeRefused, linkPath: "AGENTS.md"},
+		{name: "instructions pointing at auth", mutate: func(t *testing.T, _ *App, shared string) {
+			makeCodexInstructionSymlink(t, shared, "auth.json")
+		}, exit: constants.ExitUnsafeRefused, linkPath: "AGENTS.md"},
+		{name: "root-like relative instructions", mutate: func(t *testing.T, _ *App, shared string) {
+			target := filepath.Join(shared, "instructions.md")
+			writeFile(t, target, "private")
+			makeCodexInstructionSymlink(t, shared, "./"+target)
+		}, exit: constants.ExitUnsafeRefused, linkPath: "AGENTS.md"},
+		{name: "instructions through a second symlink", mutate: func(t *testing.T, _ *App, shared string) {
+			writeFile(t, filepath.Join(shared, "instructions.md"), "private")
+			if err := os.Symlink("instructions.md", filepath.Join(shared, "alias.md")); err != nil {
+				t.Fatal(err)
+			}
+			makeCodexInstructionSymlink(t, shared, "alias.md")
+		}, exit: constants.ExitUnsafeRefused, linkPath: "AGENTS.md"},
+		{name: "instructions pointing at a directory", mutate: func(t *testing.T, _ *App, shared string) {
+			if err := os.Mkdir(filepath.Join(shared, "directory.md"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			makeCodexInstructionSymlink(t, shared, "directory.md")
+		}, exit: constants.ExitUnsafeRefused, linkPath: "AGENTS.md"},
+		{name: "dangling instructions", mutate: func(t *testing.T, _ *App, shared string) {
+			makeCodexInstructionSymlink(t, shared, "missing.md")
+		}, exit: constants.ExitUnsafeRefused, linkPath: "AGENTS.md"},
+		{name: "instructions in a group-writable directory", mutate: func(t *testing.T, _ *App, shared string) {
+			parent := filepath.Join(shared, "untrusted")
+			target := filepath.Join(parent, "instructions.md")
+			writeFile(t, target, "private")
+			if err := os.Chmod(parent, 0o770); err != nil {
+				t.Fatal(err)
+			}
+			makeCodexInstructionSymlink(t, shared, target)
+		}, exit: constants.ExitUnsafeRefused, linkPath: "AGENTS.md"},
+		{name: "instructions in kae data", mutate: func(t *testing.T, app *App, shared string) {
+			target := filepath.Join(app.Paths.DataDir, "instructions.md")
+			writeFile(t, target, "private")
+			target, err := filepath.EvalSymlinks(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			makeCodexInstructionSymlink(t, shared, target)
+		}, exit: constants.ExitUnsafeRefused, linkPath: "AGENTS.md"},
 		{name: "different private owner", mutate: func(t *testing.T, app *App, _ string) {
 			writeSnapshotPayload(t, app, constants.ToolCodex, "side",
 				codexChatGPTLogin("chatgpt", ownerToken(residentSide, "user-side", ""), "fixture", "fixture-refresh", residentSide))
@@ -174,6 +247,10 @@ func TestRunCodexSharedConfigRefusals(t *testing.T) {
 			shared := filepath.Join(app.Env.Home, ".codex")
 			live := codexChatGPTAuth(residentSide, "fixture-captured")
 			writeFile(t, filepath.Join(shared, "auth.json"), live)
+			shared, err := app.codexSharedSourceHome()
+			if err != nil {
+				t.Fatal(err)
+			}
 			opts := commonOpts{Format: formatText}
 			mustExit(t, constants.ExitOK, runCapture(t.Context(), app, opts, constants.ToolCodex, "side"), "")
 			if tt.config != "" {
@@ -194,6 +271,13 @@ func TestRunCodexSharedConfigRefusals(t *testing.T) {
 				return app.runCodexSharedConfig(t.Context(), opts, runTarget{Tool: constants.ToolCodex, Account: "side"}, child)
 			})
 			mustExit(t, tt.exit, code, stderr)
+			if tt.linkPath != "" {
+				identifiesSymlink := strings.HasPrefix(stderr, "kae: unsafe Codex shared-config path is a symlink: ") ||
+					strings.HasPrefix(stderr, "kae: cannot share Codex instruction symlink ")
+				if !identifiesSymlink || !strings.Contains(stderr, "/"+tt.linkPath+`"`) {
+					t.Fatalf("refusal did not identify the symlink %s: %s", tt.linkPath, stderr)
+				}
+			}
 			if strings.Contains(stderr, confidential) {
 				t.Fatal("error exposed a configured value")
 			}
@@ -201,6 +285,45 @@ func TestRunCodexSharedConfigRefusals(t *testing.T) {
 				t.Fatal("refusal changed the live credential")
 			}
 		})
+	}
+}
+
+func TestCodexSharedInstructionLinkRecheckedForRunningServer(t *testing.T) {
+	app := testApp(t, nil)
+	home := app.codexSharedRunHome("side")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", "instructions.md"), "# Fixture")
+	shared, err := app.codexSharedSourceHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	makeCodexInstructionSymlink(t, shared, "instructions.md")
+	if err := app.linkCodexSharedItems(t.Context(), home, shared); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.checkLinkedCodexSharedInstructions(home); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(shared, "AGENTS.md")
+	if err := os.Remove(source); err != nil {
+		t.Fatal(err)
+	}
+	makeCodexInstructionSymlink(t, shared, "missing.md")
+	err = app.checkLinkedCodexSharedInstructions(home)
+	if exitOf(err) != constants.ExitUnsafeRefused || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("joining a server did not refuse a retargeted symlink: %v", err)
+	}
+	if got, err := os.Readlink(filepath.Join(home, "AGENTS.md")); err != nil || got != source {
+		t.Fatalf("join changed a shared instruction link: %q %v", got, err)
+	}
+}
+
+func makeCodexInstructionSymlink(t *testing.T, shared, target string) {
+	t.Helper()
+	if err := os.Symlink(target, filepath.Join(shared, "AGENTS.md")); err != nil {
+		t.Fatal(err)
 	}
 }
 

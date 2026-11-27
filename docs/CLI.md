@@ -632,9 +632,16 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   It keeps a private `auth.json` per account and shares saved sessions and
   supported settings with the normal Codex home. It retains refreshes in
   the private home and refuses incompatible authentication overrides.
-  Items selected for sharing from the normal Codex home must be owned by the
-  current user and must have no group or other write permission. The launch
-  refuses a symlinked source item such as `AGENTS.md`.
+  Regular files and directories selected for sharing must be owned by the
+  current user and must have no group or other write permission. The only
+  shared source entries that can be symlinks are `AGENTS.md` and
+  `AGENTS.override.md`. Each link must be owned by the user and point directly
+  to a readable, regular `.md` file inside the user's home and outside kae's
+  data directory. An absolute link must name the resolved home path. Kae
+  checks the target and the ownership and permission bits of the source and
+  target parent directories inside the home. A dangling or
+  unsafe link reports `unsafe_refused` and identifies the symlink. Private
+  regular overrides still take precedence.
   Pass Codex `-c` or `--config` after `-- codex` for
   `check_for_update_on_startup`, `notice.hide_rate_limit_model_nudge`,
   `model_reasoning_effort`, `approval_policy`, `approvals_reviewer`,

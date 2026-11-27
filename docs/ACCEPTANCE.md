@@ -126,6 +126,12 @@ The [CLI reference](https://code.claude.com/docs/en/cli-reference#cli-commands)
 and [environment reference](https://code.claude.com/docs/en/env-vars)
 do not document `BROWSER` or account-login profile selection.
 
+A later preflight permitted network access with the real home, Keychain IPC
+and writes outside the temporary directory still denied. The confined
+`claude auth status --json` reported no login and exited 1. An
+unauthenticated HTTPS request to the public Claude site completed with
+HTTP 403. The preflight did not attempt provider approval or token exchange.
+
 ## Codex session observation — bounded local acceptance (2026-11-17)
 
 The CLI was built from candidate `fe4fd6f` on macOS and invoked once with

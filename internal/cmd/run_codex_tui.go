@@ -98,9 +98,9 @@ func (app *App) connectCodexTUI(ctx context.Context, target runTarget, binary st
 	}
 	setup := "codex-tui-setup-" + target.Account
 	clients := "codex-tui-clients-" + target.Account
-	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
-	defer cancel()
-	gate, err := waitCodexTUISetup(ctx, app.Paths.LocksDir(), setup)
+	setupCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	gate, err := waitCodexTUISetup(setupCtx, app.Paths.LocksDir(), setup)
+	cancel()
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -109,7 +109,7 @@ func (app *App) connectCodexTUI(ctx context.Context, target runTarget, binary st
 	if err != nil {
 		return "", nil, nil, err
 	}
-	socket, env, err := app.openCodexTUI(ctx, target, binary, setup, clients, terminal, passEnv)
+	socket, env, err := app.openCodexTUI(ctx, target, binary, setup, clients, terminal, passEnv, gate)
 	if err != nil {
 		client.Release()
 		return "", nil, nil, err
@@ -133,14 +133,18 @@ func waitCodexTUISetup(ctx context.Context, lockDir, name string) (*lock.Lock, e
 	}
 }
 
-func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setup, clients string, terminal bool, passEnv []string) (string, []string, error) {
+func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setup, clients string, terminal bool, passEnv []string, gate *lock.Lock) (string, []string, error) {
 	lease, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName(target.Account))
 	if errors.Is(err, lock.ErrBusy) {
 		home, readErr := filepath.EvalSymlinks(app.codexSharedRunHome(target.Account))
 		if readErr == nil {
-			socket, socketErr := readCodexTUISocket(home)
-			if socketErr == nil && codexTUIReady(ctx, socket) {
+			socket, socketErr := readCodexTUIDir(home)
+			if socketErr == nil && (validateCodexTUISocket(socket) == nil || codexTUIEngineRunning(socket)) {
 				if err := checkCodexTUIConnection(home, socket, binary, terminal, passEnv); err != nil {
+					return "", nil, err
+				}
+				gate.Release()
+				if err := waitCodexTUIReady(ctx, socket, nil); err != nil {
 					return "", nil, err
 				}
 				settings, resolveErr := filepath.EvalSymlinks(filepath.Join(home, codexSharedConfigFile))
@@ -216,17 +220,54 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setu
 		_ = os.Remove(dir)
 		return "", nil, err
 	}
+	lease.Close()
+	if err := waitCodexTUIEngine(ctx, socket, done); err != nil {
+		return "", nil, err
+	}
+	gate.Release()
+	if err := waitCodexTUIReady(ctx, socket, done); err != nil {
+		return "", nil, err
+	}
+	return socket, env, nil
+}
+
+// A detached guard can still start after the initiating terminal cancels. Keep
+// the setup lock until a compatible launch can identify the guarded engine.
+func waitCodexTUIEngine(ctx context.Context, socket string, done <-chan error) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(40 * time.Millisecond)
+	defer ticker.Stop()
+	for !codexTUIEngineRunning(socket) {
+		select {
+		case <-ctx.Done():
+			return errf(constants.ExitUnsupported, "the Codex shared app-server did not become ready")
+		case <-done:
+			return errf(constants.ExitUnsupported, "the Codex shared app-server could not start")
+		case <-ticker.C:
+		}
+	}
+	return nil
+}
+
+func waitCodexTUIReady(ctx context.Context, socket string, done <-chan error) error {
+	ctx, cancel := context.WithTimeout(ctx, runner.CodexTUIStartupTimeout)
+	defer cancel()
 	ticker := time.NewTicker(40 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		if codexTUIReady(ctx, socket) {
-			return socket, env, nil
+		err := validateCodexTUISocket(socket)
+		if err == nil && codexTUIReady(ctx, socket) {
+			return nil
+		}
+		if err != nil && (!errors.Is(err, fs.ErrNotExist) || validateCodexTUIDir(socket) != nil) {
+			return errf(constants.ExitUnsupported, "the Codex shared app-server could not start")
 		}
 		select {
 		case <-ctx.Done():
-			return "", nil, errf(constants.ExitUnsupported, "the Codex shared app-server did not become ready")
+			return errf(constants.ExitUnsupported, "the Codex shared app-server did not become ready")
 		case <-done:
-			return "", nil, errf(constants.ExitUnsupported, "the Codex shared app-server could not start")
+			return errf(constants.ExitUnsupported, "the Codex shared app-server could not start")
 		case <-ticker.C:
 		}
 	}
@@ -360,16 +401,11 @@ func ensureCodexTUIStopped(home string) error {
 // directory when the recorded writer is gone. An unknown PID stays fenced.
 func recoverCodexTUIDir(socket string) bool {
 	dir := filepath.Dir(socket)
+	pid, err := readCodexTUIEnginePID(socket)
+	if err != nil || !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		return false
+	}
 	pidPath := filepath.Join(dir, runner.CodexTUIProcessFile)
-	info, err := codexSharedEntry(pidPath, false, true)
-	if err != nil || info.Size() > 11 {
-		return false
-	}
-	raw, err := os.ReadFile(pidPath)
-	pid, parseErr := strconv.Atoi(string(raw))
-	if err != nil || parseErr != nil || pid <= 1 || !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
-		return false
-	}
 	entries, err := os.ReadDir(dir)
 	if err != nil || slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
 		return entry.Name() != runner.CodexTUIProcessFile && entry.Name() != filepath.Base(socket)
@@ -380,6 +416,31 @@ func recoverCodexTUIDir(socket string) bool {
 		return false
 	}
 	return os.Remove(pidPath) == nil && os.Remove(dir) == nil
+}
+
+func readCodexTUIEnginePID(socket string) (int, error) {
+	pidPath := filepath.Join(filepath.Dir(socket), runner.CodexTUIProcessFile)
+	info, err := codexSharedEntry(pidPath, false, true)
+	if err != nil {
+		return 0, err
+	}
+	if info.Size() > 11 {
+		return 0, fs.ErrInvalid
+	}
+	raw, err := os.ReadFile(pidPath)
+	if err != nil {
+		return 0, err
+	}
+	pid, err := strconv.Atoi(string(raw))
+	if err != nil || pid <= 1 {
+		return 0, fs.ErrInvalid
+	}
+	return pid, nil
+}
+
+func codexTUIEngineRunning(socket string) bool {
+	pid, err := readCodexTUIEnginePID(socket)
+	return err == nil && syscall.Kill(pid, 0) == nil
 }
 
 func readCodexTUIDir(home string) (string, error) {

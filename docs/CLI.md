@@ -649,8 +649,13 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   Kae maps `hide_rate_limit_model_nudge` to the key under `notice`.
   With a terminal on stdin, a fresh `codex` launch can share one local
   app-server with other terminals using the same account and launch
-  environment. Kae starts the server on demand and shuts it down after the
-  last terminal exits. Put an initial prompt after Codex's own `--`, for
+  environment. Kae starts the server on demand. Codex can index saved
+  sessions before publishing its listener. Each launch waits up to five
+  minutes for the listener, with a separate 12-second setup-lock wait.
+  Compatible launches can wait for the same starting server, including after
+  the first launch is canceled. If no clients remain, the server stops once
+  the listener is published or five minutes have elapsed since it started.
+  Put an initial prompt after Codex's own `--`, for
   example `kae run codex side -- codex -- "Review this change"`.
   The shared route accepts `--model`, `--no-alt-screen`, and the
   model-effort and display overrides above. The terminal-local connection

@@ -17,9 +17,12 @@ const codexTUIGuardArg = "__codex-tui-guard"
 
 const CodexTUIProcessFile = "engine.pid"
 
+// Codex can index existing rollout history before publishing its listener.
+const CodexTUIStartupTimeout = 5 * time.Minute
+
 // StartCodexTUIGuard detaches the account server from the launching terminal.
-// The caller holds the setup and client locks and closes its lease descriptors
-// after this returns. The guard keeps the credential and lifecycle leases.
+// The caller holds the setup lock until the engine PID is published. The guard
+// inherits only the credential and lifecycle leases.
 func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, binary, socket, lockDir, setup, clients string) (<-chan error, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -102,6 +105,8 @@ func CodexTUIGuard(args []string) (int, bool) {
 		_ = engine.Wait()
 		return 1, true
 	}
+	startupDeadline := time.Now().Add(CodexTUIStartupTimeout)
+	listenerPublished := false
 	done := make(chan error, 1)
 	go func() { done <- engine.Wait() }()
 	ticker := time.NewTicker(time.Second)
@@ -114,6 +119,10 @@ func CodexTUIGuard(args []string) (int, bool) {
 			}
 			return 0, true
 		case <-ticker.C:
+			listenerPublished = listenerPublished || codexTUIListenerPublished(socket)
+			if !listenerPublished && time.Now().Before(startupDeadline) {
+				continue
+			}
 			gate, err = lock.Acquire(lockDir, setup)
 			if err != nil {
 				continue
@@ -136,4 +145,9 @@ func CodexTUIGuard(args []string) (int, bool) {
 			return 0, true
 		}
 	}
+}
+
+func codexTUIListenerPublished(socket string) bool {
+	info, err := os.Stat(socket)
+	return err == nil && info.Mode()&os.ModeSocket != 0
 }

@@ -1407,6 +1407,21 @@ for the symlinked `AGENTS.md` in the normal Codex home. The account's
 connection status was empty before and after. The parent never reached
 the Codex UI, so this run did not reach child launch or provider renewal.
 
+A later Herdr.app run on `23757be9` passed instruction validation. The real
+account's shared app-server timed out before the Codex UI appeared. Its
+SQLite backfill state had changed to `running` during the attempt. Codex
+0.172.0 indexes rollout metadata before opening its Unix listener. See
+[server startup](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/src/lib.rs#L643-L824)
+and [state database initialization](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/rollout/src/state_db.rs#L87-L179).
+
+An isolated PTY comparison with Codex 0.172.0 used a private fixture home,
+fake credentials and blocked outbound IP traffic. Holding a synthetic
+SQLite backfill lease past the previous startup deadline reproduced exit 5
+on the installed build. With the fix, both compatible launches waited on
+the same starting process until it published its listener. Canceling the
+initiating launch and starting another also preserved that process.
+The Herdr.app trial with two children on the real account remains open.
+
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual

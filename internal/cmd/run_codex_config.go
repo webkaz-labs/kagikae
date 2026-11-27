@@ -55,6 +55,11 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	}
 	child, err := app.checkCodexSharedLaunch(child)
 	if err != nil {
+		var launchErr *cmdError
+		if (opts.RunTerminalLocal || len(opts.RunPassEnv) > 0) && errors.As(err, &launchErr) &&
+			(launchErr.exit == constants.ExitUsage || launchErr.exit == constants.ExitUnsupported) {
+			launchErr.reason = constants.RunReasonUnsupportedOption
+		}
 		return finish(opts, err)
 	}
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
@@ -63,27 +68,43 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	}
 	defer releaseLocks(lifecycle)
 
+	requireTerminal := opts.RunTerminalLocal || len(opts.RunPassEnv) > 0
 	if term.IsTerminal(int(os.Stdin.Fd())) {
 		if launch, ok := parseCodexTUILaunch(child, opts.RunTerminalLocal, os.Getenv); ok {
 			if launch.terminal {
-				if supportsCodexTerminal(ctx, launch.binary) {
+				launch.passEnv = opts.RunPassEnv
+				versionErr := codexTerminalVersionError(ctx, launch.binary, launch.passEnv)
+				if versionErr == nil {
 					return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
 				}
-				if opts.RunTerminalLocal {
-					return finish(opts, errf(constants.ExitUnsupported, "the terminal-local connection requires Codex 0.172.0 or later"))
+				if requireTerminal {
+					return finish(opts, versionErr)
 				}
-			} else {
+			} else if !requireTerminal {
 				return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
 			}
 		}
+	} else if requireTerminal {
+		return finish(opts, errf(constants.ExitUsage,
+			"the terminal-local Codex connection requires a terminal on standard input").withReason(constants.RunReasonTerminalRequired))
 	}
-	if opts.RunTerminalLocal {
-		return finish(opts, errf(constants.ExitUsage, "run --terminal-local requires a supported interactive Codex launch"))
+	if requireTerminal {
+		return finish(opts, errf(constants.ExitUsage,
+			"run --terminal-local requires a supported interactive Codex launch").withReason(constants.RunReasonUnsupportedOption))
 	}
 
 	runLock, err := app.acquireNamedLock("codex-shared-run-"+target.Account,
 		"another Codex shared-config run is using %s; retry after it exits", target.Account)
 	if err != nil {
+		if exitOf(err) == constants.ExitLockBusy {
+			home := app.codexSharedRunHome(target.Account)
+			if socket, socketErr := readCodexTUISocket(home); socketErr == nil && codexTUIReady(ctx, socket) {
+				_, mode, _ := readCodexTUIConnection(home)
+				if mode == constants.RunConnectionTerminalLocal || mode == constants.RunConnectionShared {
+					return finish(opts, codexConnectionModeError(mode))
+				}
+			}
+		}
 		return finish(opts, err)
 	}
 	defer runLock.Release()
@@ -97,19 +118,33 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	}
 	env := []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
 	child = codexChildWithoutDaemon(child)
-	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, runLock), child)
+	locks := append(lifecycle, runLock)
+	if filepath.Base(child[0]) == constants.ToolCodex {
+		ctx = runner.WithCodexConnection(ctx, app.codexConnectionScope(target.Account), constants.RunConnectionDirect, "", locks...)
+	}
+	return launchSharedConfigChild(ctx, opts, env, locks, child)
 }
 
-func supportsCodexTerminal(ctx context.Context, binary string) bool {
+func codexTerminalVersionError(ctx context.Context, binary string, passEnv []string) error {
 	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	out, _, code := runner.Run(probe, binary, "--version")
+	out, _, code := runner.RunWithEnv(probe, passEnv, binary, "--version")
 	v, ok := strings.CutPrefix(strings.TrimSpace(out), "codex-cli ")
-	if code != 0 || !ok {
-		return false
+	_, version, parsed := parseUpstreamVersion(v)
+	if code != 0 || !ok || !parsed {
+		return errf(constants.ExitUnsupported,
+			"could not verify the Codex version for the terminal-local connection").withReason(constants.RunReasonCodexVersionUnknown)
 	}
-	_, version, ok := parseUpstreamVersion(v)
-	return ok && (version.major > 0 || version.minor >= 172)
+	if version.major == 0 && version.minor < 172 {
+		return errf(constants.ExitUnsupported,
+			"the terminal-local connection requires Codex 0.172.0 or later").withReason(constants.RunReasonCodexVersionTooOld)
+	}
+	return nil
+}
+
+func codexConnectionModeError(mode string) *cmdError {
+	return errf(constants.ExitLockBusy, "the Codex account already uses connection mode %s; close those terminals before changing modes", mode).
+		withReason(constants.RunReasonConnectionModeMismatch)
 }
 
 func codexChildWithoutDaemon(child []string) []string {

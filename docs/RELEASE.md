@@ -139,7 +139,9 @@ process groups and cleanup after SIGKILL of the verifier itself are outside the
 cleanup guarantee. Do not broaden cleanup to unrelated processes or directories.
 
 GoReleaser auto-generates the changelog from commits; edit the release body
-afterward for curated highlights when useful. Windows is not built
+afterward for curated highlights when useful. Record changes to public JSON,
+exit codes and launch flags in [CHANGELOG.md](../CHANGELOG.md).
+Windows is not built
 ([ROADMAP.md](ROADMAP.md): `internal/lock` is Unix-only).
 
 **This file carries the current release pointer, next target and procedure, not the history.** What shipped

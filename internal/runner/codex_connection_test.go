@@ -1,0 +1,459 @@
+//go:build darwin || linux
+
+package runner
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
+	"github.com/webkaz-labs/kagikae/internal/wsrpc"
+)
+
+const (
+	testCodexConnectionRoot   = "KAE_TEST_CODEX_CONNECTION_ROOT"
+	testCodexConnectionServer = "KAE_TEST_CODEX_CONNECTION_SERVER"
+	testCodexConnectionRelay  = "KAE_TEST_CODEX_CONNECTION_RELAY"
+	testCodexConnectionThread = "12345678-1234-1234-1234-123456789abc"
+)
+
+func TestMain(m *testing.M) {
+	if code, handled := ExecLockGuard(os.Args[1:]); handled {
+		os.Exit(code)
+	}
+	if code, handled := CodexTerminalGuard(os.Args[1:]); handled {
+		os.Exit(code)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "exec-server" && os.Getenv(testCodexConnectionServer) != "" {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+		defer stop()
+		fmt.Println("ws://127.0.0.1:8123")
+		<-ctx.Done()
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func TestCodexConnectionScopeAndLiveness(t *testing.T) {
+	scope := CodexConnectionScope{LockDir: t.TempDir(), Account: "main", Home: t.TempDir()}
+	dir, err := scope.connectionDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireCodexConnections(t, scope, 0, nil)
+	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("read-only observation touched scope: %v", err)
+	}
+
+	pid := os.Getpid()
+	lease := registerCodexConnection(codexConnectionLaunch{Scope: scope, Route: constants.RunConnectionDirect}, pid)
+	if lease == nil {
+		t.Fatal("direct connection registration failed")
+	}
+	t.Cleanup(lease.close)
+	requireCodexConnections(t, scope, pid, []CodexConnection{{PID: pid, Route: constants.RunConnectionDirect}})
+	requireCodexConnections(t, scope, 0, []CodexConnection{{PID: pid, Route: constants.RunConnectionDirect}})
+	for _, other := range []CodexConnectionScope{
+		{LockDir: scope.LockDir, Home: scope.Home, Account: "side"},
+		{LockDir: scope.LockDir, Home: t.TempDir(), Account: scope.Account},
+	} {
+		requireCodexConnections(t, other, pid, nil)
+	}
+	lease.record.Birth.Fraction++
+	if err := lease.publish(); err != nil {
+		t.Fatal(err)
+	}
+	requireCodexConnections(t, scope, pid, nil)
+	lease.close()
+	requireCodexConnections(t, scope, 0, nil)
+}
+
+func TestCodexConnectionSurvivesExec(t *testing.T) {
+	if root := os.Getenv(testCodexConnectionRoot); root != "" {
+		scope := CodexConnectionScope{LockDir: filepath.Join(root, "locks"), Account: "main", Home: root}
+		ctx := WithCodexConnection(t.Context(), scope, constants.RunConnectionDirect, "")
+		err := ExecInteractive(ctx, nil, nil, "/bin/sh", "-c", "echo ready; read -r release")
+		t.Fatalf("exec returned: %v", err)
+	}
+	home := t.TempDir()
+	checkCodexExecChild(t, home, "TestCodexConnectionSurvivesExec", nil, CodexConnection{Route: constants.RunConnectionDirect})
+}
+
+func TestGuardedCodexConnectionSurvivesLauncherExit(t *testing.T) {
+	const lockName = "codex-connection-fixture"
+	if root := os.Getenv(testCodexConnectionRoot); root != "" {
+		scope := CodexConnectionScope{LockDir: filepath.Join(root, "locks"), Account: "main", Home: root}
+		held, err := lock.Acquire(scope.LockDir, lockName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer held.Release()
+		ctx := WithCodexConnection(t.Context(), scope, constants.RunConnectionDirect, "", held)
+		if _, err := RunInteractive(ctx, nil, root); !errors.Is(err, syscall.EACCES) {
+			t.Fatalf("target startup error: %v", err)
+		}
+		if code, err := RunInteractive(ctx, nil, "/bin/sh", "-c", `printf '%s\n' "$$"; read -r release`); code != 0 || err != nil {
+			t.Fatalf("run exit %d: %v", code, err)
+		}
+		return
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	home := t.TempDir()
+	scope := CodexConnectionScope{LockDir: filepath.Join(home, "locks"), Account: "main", Home: home}
+	input, send := codexFixturePipe(t)
+	output, receive := codexFixturePipe(t)
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestGuardedCodexConnectionSurvivesLauncherExit$")
+	cmd.Env = []string{"HOME=" + home, testCodexConnectionRoot + "=" + home}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, receive, os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = send.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	_ = input.Close()
+	_ = receive.Close()
+	deadline, _ := ctx.Deadline()
+	if err := output.SetReadDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(output).ReadString('\n')
+	pid, parseErr := strconv.Atoi(strings.TrimSpace(line))
+	if err != nil || parseErr != nil || pid <= 1 || pid == cmd.Process.Pid {
+		t.Fatalf("child PID %q: read=%v parse=%v", line, err, parseErr)
+	}
+	want := []CodexConnection{{PID: pid, Route: constants.RunConnectionDirect}}
+	requireCodexConnections(t, scope, pid, want)
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("launcher exited successfully after being killed")
+	}
+	requireCodexConnections(t, scope, pid, want)
+	if held, err := lock.Acquire(scope.LockDir, lockName); !errors.Is(err, lock.ErrBusy) {
+		held.Release()
+		t.Fatalf("live child released launch lock: %v", err)
+	}
+	if _, err := fmt.Fprintln(send, "release"); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(lock.Path(scope.LockDir, lockName), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	unlocked := make(chan error, 1)
+	go func() {
+		unlocked <- syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
+	}()
+	select {
+	case err := <-unlocked:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("Codex child exited without releasing the launch lock")
+	}
+	requireCodexConnections(t, scope, pid, nil)
+}
+
+func TestCodexConnectionWatcherUnavailableFallback(t *testing.T) {
+	saved := startRunLockGuard
+	t.Cleanup(func() { startRunLockGuard = saved })
+	var guardedPID int
+	startRunLockGuard = func(_ context.Context, pid int, _ []*lock.Lock, _ *codexConnectionLaunch) (*exec.Cmd, error) {
+		guardedPID = pid
+		return nil, errRunLockWatcherUnavailable
+	}
+	home := t.TempDir()
+	scope := CodexConnectionScope{LockDir: filepath.Join(home, "locks"), Account: "main", Home: home}
+	ctx := WithCodexConnection(t.Context(), scope, constants.RunConnectionDirect, "")
+	marker := filepath.Join(home, "processes")
+	env := []string{"HOME=" + home}
+	const target = `printf '%s\n' "$$" >> "$1"; exit 23`
+	if code, err := RunInteractive(ctx, env, "/bin/sh", "-c", target, "fixture", marker); code != 23 || err != nil {
+		t.Fatalf("fallback child exit %d: %v", code, err)
+	}
+	written, err := os.ReadFile(marker)
+	pid, parseErr := strconv.Atoi(strings.TrimSpace(string(written)))
+	if err != nil || parseErr != nil || pid <= 1 || pid == guardedPID {
+		t.Fatalf("fallback child PID %q, blocked shim PID %d: %v %v", written, guardedPID, err, parseErr)
+	}
+	if err := ExecInteractive(ctx, env, nil, "/bin/sh", "-c", target, "fixture", marker); !errors.Is(err, errRunLockWatcherUnavailable) {
+		t.Fatalf("--exec guard error: %v", err)
+	}
+
+	generic := errors.New("fixture guard failure")
+	startRunLockGuard = func(context.Context, int, []*lock.Lock, *codexConnectionLaunch) (*exec.Cmd, error) {
+		return nil, generic
+	}
+	if _, err := RunInteractive(ctx, env, "/bin/sh", "-c", target, "fixture", marker); !errors.Is(err, generic) {
+		t.Fatalf("ordinary guard error: %v", err)
+	}
+	final, err := os.ReadFile(marker)
+	if err != nil || string(final) != string(written) {
+		t.Fatalf("unexpected second child execution: %q (%v)", final, err)
+	}
+}
+
+func codexFixturePipe(t *testing.T) (*os.File, *os.File) {
+	t.Helper()
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = read.Close()
+		_ = write.Close()
+	})
+	return read, write
+}
+
+func TestCodexTerminalConnectionSurvivesExec(t *testing.T) {
+	if relay := os.Getenv(testCodexConnectionRelay); relay != "" {
+		err := wsrpc.Sequential(t.Context(), (&net.Dialer{}).DialContext, relay, 1<<20, 1<<20, func(rpc *wsrpc.Exchange) error {
+			if _, err := codexTerminalRPC(rpc, 1, "initialize", map[string]any{}); err != nil {
+				return err
+			}
+			if _, err := codexTerminalRPC(rpc, 2, "thread/start", map[string]any{}, []byte(`{"method":"initialized"}`)); err != nil {
+				return err
+			}
+			fmt.Println("ready")
+			_, err := bufio.NewReader(os.Stdin).ReadString('\n')
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if root := os.Getenv(testCodexConnectionRoot); root != "" {
+		scope := CodexConnectionScope{LockDir: filepath.Join(root, "locks"), Account: "main", Home: root}
+		relay, stop, err := StartCodexTerminal(t.Context(), os.Args[0], nil, CodexTerminalConfig{
+			Socket: os.Getenv(testCodexConnectionServer), Directory: root, LockDir: scope.LockDir, ConnectionScope: scope,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stop()
+		err = ExecInteractive(t.Context(), []string{testCodexConnectionRelay + "=" + relay}, nil, os.Args[0], "-test.run=^TestCodexTerminalConnectionSurvivesExec$")
+		t.Fatalf("exec returned: %v", err)
+	}
+	socket, _ := wsrpctest.ServeEach(t, serveCodexTerminalConnectionFixture)
+	checkCodexExecChild(t, t.TempDir(), "TestCodexTerminalConnectionSurvivesExec", []string{testCodexConnectionServer + "=" + socket},
+		CodexConnection{Route: constants.RunConnectionTerminalLocal, ThreadID: testCodexConnectionThread, Controller: true})
+}
+
+func serveCodexTerminalConnectionFixture(peer *wsrpctest.Peer) {
+	if peer.Upgrade() != nil {
+		return
+	}
+	for {
+		frame, err := peer.ReadFrame()
+		if err != nil {
+			return
+		}
+		var request struct {
+			ID     int
+			Method string
+		}
+		if json.Unmarshal(frame.Payload, &request) != nil {
+			return
+		}
+		result := `{}`
+		switch request.Method {
+		case "initialize", "environment/add":
+		case "initialized":
+			continue
+		case "thread/start":
+			result = `{"thread":{"id":"` + testCodexConnectionThread + `","status":{"type":"idle"}}}`
+		default:
+			return
+		}
+		if peer.Send(wsrpctest.Text(fmt.Sprintf(`{"id":%d,"result":%s}`, request.ID, result))) != nil {
+			return
+		}
+	}
+}
+
+func checkCodexExecChild(t *testing.T, home, test string, env []string, want CodexConnection) {
+	t.Helper()
+	scope := CodexConnectionScope{LockDir: filepath.Join(home, "locks"), Account: "main", Home: home}
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+test+"$")
+	cmd.Env = append([]string{"HOME=" + home, testCodexConnectionRoot + "=" + home}, env...)
+	cmd.Stderr = os.Stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	if err := stdout.(*os.File).SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := bufio.NewReader(stdout).ReadString('\n'); line != "ready\n" || err != nil {
+		t.Fatalf("exec child readiness: %q, %v", line, err)
+	}
+	pid := cmd.Process.Pid
+	want.PID = pid
+	requireCodexConnections(t, scope, pid, []CodexConnection{want})
+	if _, err := fmt.Fprintln(stdin, "release"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	requireCodexConnections(t, scope, pid, nil)
+}
+
+func requireCodexConnections(t *testing.T, scope CodexConnectionScope, pid int, want []CodexConnection) {
+	t.Helper()
+	got, err := ObserveCodexConnections(scope, pid)
+	if err != nil || got == nil || !slices.Equal(got, want) {
+		t.Fatalf("connections=%+v err=%v, want %+v", got, err, want)
+	}
+}
+
+func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
+	const id = "12345678-1234-1234-1234-123456789abc"
+	for _, tc := range []struct {
+		name   string
+		writer bool
+	}{
+		{"controller", true},
+		{"viewer", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scope := CodexConnectionScope{LockDir: t.TempDir(), Account: "main", Home: t.TempDir()}
+			policy := newCodexTerminalPolicy(CodexTerminalConfig{
+				LockDir: scope.LockDir, Directory: scope.Home, ResumeID: id,
+			}, "terminal-main", func(threadID string) bool { return threadID == id })
+			t.Cleanup(policy.release)
+			if !tc.writer {
+				lease, err := lock.Acquire(scope.LockDir, "codex-terminal-thread-"+id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(lease.Release)
+			}
+			pid := os.Getpid()
+			policy.connection = registerCodexConnection(codexConnectionLaunch{
+				Scope: scope, Route: constants.RunConnectionTerminalLocal,
+			}, pid)
+			if policy.connection == nil {
+				t.Fatal("terminal connection registration failed")
+			}
+			t.Cleanup(policy.connection.close)
+			base := CodexConnection{PID: pid, Route: constants.RunConnectionTerminalLocal}
+			requireCodexConnections(t, scope, 0, []CodexConnection{base})
+			if forward, _, err := policy.request([]byte(`{"id":1,"method":"thread/resume","params":{"threadId":"` + id + `"}}`)); err != nil || forward == nil {
+				t.Fatalf("resume rejected: %v", err)
+			}
+			requireCodexConnections(t, scope, 0, []CodexConnection{base})
+			if forward, err := policy.observe([]byte(`{"id":1,"result":{"thread":{"id":"` + id + `","status":{"type":"idle"}}}}`)); err != nil || !forward {
+				t.Fatalf("resume response rejected: %v", err)
+			}
+			base.ThreadID, base.Controller = id, tc.writer
+			requireCodexConnections(t, scope, 0, []CodexConnection{base})
+		})
+	}
+}
+
+func TestReadCodexThreadLoadUsesBoundedReadOnlyList(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	const other = "12345678-1234-1234-1234-123456789abd"
+	next := fmt.Sprintf(`{"data":[%q],"nextCursor":"page-two"}`, other)
+	for _, tc := range []struct {
+		name  string
+		pages []string
+		want  CodexThreadLoad
+	}{
+		{"found across pages", []string{next, fmt.Sprintf(`{"data":[%q],"nextCursor":null}`, thread)}, CodexThreadLoaded},
+		{"absent from complete list", []string{fmt.Sprintf(`{"data":[%q],"nextCursor":null}`, other)}, CodexThreadUnloaded},
+		{"repeated cursor", []string{next, next}, CodexThreadUnknown},
+		{"malformed list", []string{`{"data":null}`}, CodexThreadUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			socket, done := wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
+				if err := peer.Upgrade(); err != nil {
+					return err
+				}
+				for index, method := range append([]string{"initialize", "initialized"}, slices.Repeat([]string{"thread/loaded/list"}, len(tc.pages))...) {
+					frame, err := peer.ReadFrame()
+					if err != nil {
+						return err
+					}
+					var req struct {
+						ID     int
+						Method string
+						Params struct {
+							Limit  int
+							Cursor string
+						}
+					}
+					if err := json.Unmarshal(frame.Payload, &req); err != nil || req.Method != method {
+						return fmt.Errorf("invalid %s request: %s (%v)", method, frame.Payload, err)
+					}
+					switch method {
+					case "initialize":
+						if err := peer.Send(wsrpctest.Text(`{"id":1,"result":{}}`)); err != nil {
+							return err
+						}
+					case "thread/loaded/list":
+						cursor := ""
+						if index > 2 {
+							cursor = "page-two"
+						}
+						if req.ID != index || req.Params.Limit != 32 || req.Params.Cursor != cursor {
+							return fmt.Errorf("thread/loaded/list requested %s", frame.Payload)
+						}
+						if err := peer.Send(wsrpctest.Text(fmt.Sprintf(`{"id":%d,"result":%s}`, index, tc.pages[index-2]))); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			})
+			got := ReadCodexThreadLoad(t.Context(), socket, thread)
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Fatalf("thread load=%v, want %v", got, tc.want)
+			}
+		})
+	}
+}

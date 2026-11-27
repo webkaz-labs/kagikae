@@ -5,6 +5,8 @@ import (
 	"errors"
 	"flag"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -56,26 +58,63 @@ func CmdRun(ctx context.Context, args []string) int {
 			return usageError("kae run --mode was removed in v0.8.0; use -s (real home), -i (isolated home), or --env instead")
 		}
 	}
-	flags, positionals := splitArgs(kaeArgs, "--profile", "P")
-	var shared, isolated, envMode, sharedConfig, relink, noPrompt, replace, terminalLocal bool
-	var profileFlag string
+	flags, positionals := splitArgs(kaeArgs, "--profile", "P", "--pass-env", "--pid", "--thread")
+	var v runFlagValues
 	opts, ok := parseCommon("run", flags, true, func(fs *flag.FlagSet) {
-		registerRunFlags(fs, &shared, &isolated, &envMode, &sharedConfig, &relink, &noPrompt, &replace, &terminalLocal, &profileFlag)
+		registerRunFlags(fs, &v)
 	})
 	if !ok {
 		return constants.ExitUsage
 	}
-	runMode, ok := resolveRunMode(shared, isolated, envMode, sharedConfig, relink)
+	runMode, ok := resolveRunMode(v.shared, v.isolated, v.envMode, v.sharedConfig, v.relink)
 	if !ok {
 		return constants.ExitUsage
 	}
-	target, name, ok := runTargetArgs(profileFlag, positionals)
+	if v.status {
+		return runCodexStatusArgs(ctx, opts, v, runMode, positionals, childCmd)
+	}
+	if v.pid != nil || v.thread != nil {
+		return finish(opts, errf(constants.ExitUsage, "run --pid and --thread require --connection-status"))
+	}
+	for _, name := range v.passEnv {
+		if !validCodexPassEnv(name) {
+			return finish(opts, errf(constants.ExitUsage, "run --pass-env requires a permitted environment variable name").withReason(constants.RunReasonUnsupportedOption))
+		}
+		if !slices.Contains(opts.RunPassEnv, name) {
+			opts.RunPassEnv = append(opts.RunPassEnv, name)
+		}
+	}
+	target, name, ok := runTargetArgs(v.profile, positionals)
 	if !ok {
 		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run [--exec] --shared-config <claude|codex> <account> [-- <cmd...>] | run --relink-shared-config [--dry-run] claude <account>")
 	}
 	app := newApp(opts.ConfigPath)
-	opts.RunNoPrompt, opts.RunExec, opts.RunTerminalLocal = noPrompt, replace, terminalLocal
+	opts.RunNoPrompt, opts.RunExec, opts.RunTerminalLocal = v.noPrompt, v.replace, v.terminalLocal
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
+}
+
+func runCodexStatusArgs(ctx context.Context, opts commonOpts, v runFlagValues, runMode string, positionals, childCmd []string) int {
+	validAccount := len(positionals) == 2 && positionals[0] == constants.ToolCodex && config.ValidFileName(positionals[1])
+	launchOptions := v.profile != "" || runMode != runModeDefault || v.noPrompt || v.replace || v.terminalLocal || len(v.passEnv) > 0 || opts.DryRun
+	if !validAccount || launchOptions || childCmd != nil {
+		return finish(opts, errf(constants.ExitUsage, "run --connection-status requires codex <account> and accepts no launch options or child command"))
+	}
+	var pid uint64
+	if v.pid != nil {
+		var err error
+		pid, err = strconv.ParseUint(*v.pid, 10, 31)
+		if err != nil || pid == 0 {
+			return finish(opts, errf(constants.ExitUsage, "run --pid requires a positive process ID"))
+		}
+	}
+	var thread string
+	if v.thread != nil {
+		if !runner.ValidCodexThreadID(*v.thread) {
+			return finish(opts, errf(constants.ExitUsage, "run --thread requires a Codex thread UUID"))
+		}
+		thread = strings.ToLower(*v.thread)
+	}
+	return newApp(opts.ConfigPath).runCodexConnectionStatus(ctx, opts, positionals[1], int(pid), thread)
 }
 
 // resolveRunMode validates the mutually-exclusive run-environment flags and
@@ -184,6 +223,14 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	if opts.DryRun && runMode != runModeRelink {
 		return finish(opts, errf(constants.ExitUsage, "run --dry-run requires --relink-shared-config"))
 	}
+	if len(opts.RunPassEnv) > 0 {
+		if target != constants.ToolCodex || (runMode != runModeDefault && runMode != runModeSharedConfig) {
+			return finish(opts, errf(constants.ExitUsage, "run --pass-env requires a Codex shared-config launch").withReason(constants.RunReasonUnsupportedOption))
+		}
+		if !opts.RunTerminalLocal && os.Getenv("HC_TERMINAL_ID") == "" {
+			return finish(opts, errf(constants.ExitUsage, "run --pass-env requires the terminal-local Codex connection").withReason(constants.RunReasonUnsupportedOption))
+		}
+	}
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
@@ -196,7 +243,7 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 		runMode = runModeShared
 		if explicitAccount && (targets[0].Tool == constants.ToolClaude || targets[0].Tool == constants.ToolCodex) {
 			runMode = runModeSharedConfig
-			if targets[0].Tool == constants.ToolCodex && !opts.RunTerminalLocal {
+			if targets[0].Tool == constants.ToolCodex && !opts.RunTerminalLocal && len(opts.RunPassEnv) == 0 {
 				_, art, err := app.snapshotCredentialMetadata(constants.ToolCodex, targets[0].Account, credentialArtifactName(constants.ToolCodex))
 				if err == nil && art.Kind == constants.KindKeychain {
 					runMode = runModeIsolated
@@ -207,10 +254,14 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	claudeSharedConfig := runMode == runModeSharedConfig && explicitAccount && targets[0].Tool == constants.ToolClaude
 	codexSharedConfig := runMode == runModeSharedConfig && explicitAccount && targets[0].Tool == constants.ToolCodex
 	if opts.RunTerminalLocal && !codexSharedConfig {
-		return finish(opts, errf(constants.ExitUsage, "run --terminal-local requires a Codex shared-config launch"))
+		return finish(opts, errf(constants.ExitUsage, "run --terminal-local requires a Codex shared-config launch").withReason(constants.RunReasonUnsupportedOption))
 	}
 	if opts.RunNoPrompt && !claudeSharedConfig {
-		return finish(opts, errf(constants.ExitUsage, "run --no-prompt requires a Claude shared-config launch"))
+		err := errf(constants.ExitUsage, "run --no-prompt requires a Claude shared-config launch")
+		if opts.RunTerminalLocal || len(opts.RunPassEnv) > 0 {
+			err.withReason(constants.RunReasonUnsupportedOption)
+		}
+		return finish(opts, err)
 	}
 	if opts.RunExec && runMode != runModeSharedConfig {
 		return finish(opts, errf(constants.ExitUsage, "run --exec requires a shared-config launch"))

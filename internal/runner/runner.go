@@ -43,7 +43,12 @@ var RunInteractive = func(ctx context.Context, extraEnv []string, name string, a
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	setExtraEnv(cmd, extraEnv)
-	err := cmd.Run()
+	var err error
+	if launch, ok := ctx.Value(codexConnectionKey{}).(codexConnectionLaunch); ok {
+		err = runGuardedInteractive(ctx, cmd, launch)
+	} else {
+		err = cmd.Run()
+	}
 	if err == nil {
 		return 0, nil
 	}

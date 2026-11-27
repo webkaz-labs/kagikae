@@ -59,12 +59,16 @@ var jaFlags = map[string]string{
 	"also delete this directory's per-directory keychain credentials (sessions and settings are kept)":   "このディレクトリ専用のキーチェーンの認証情報も削除（セッションと設定は保持）",
 
 	// kae run.
-	"inject the env-profile vars only (no home redirect, no lock)":      "環境変数プロファイルの変数だけを注入（ホームの差し替えなし、ロックなし）",
-	"share settings and sessions with a private account login":          "設定とセッションを共有し、指定アカウントの認証で起動",
-	"require verifiable Claude login and workspace setup before launch": "Claude のログイン、初期設定、作業先の信頼を起動前に確認",
-	"replace kae with the shared-config command":                        "kae のプロセスを共有設定で起動するコマンドに置き換える",
-	"require the terminal-local Codex connection":                       "端末内の Codex 接続を必須にする",
-	"back up Claude's local overrides, restore shared links, and exit":  "Claude のローカル設定を退避し、共有リンクを復元して終了",
+	"inject the env-profile vars only (no home redirect, no lock)":                             "環境変数プロファイルの変数だけを注入（ホームの差し替えなし、ロックなし）",
+	"share settings and sessions with a private account login":                                 "設定とセッションを共有し、指定アカウントの認証で起動",
+	"require verifiable Claude login and workspace setup before launch":                        "Claude のログイン、初期設定、作業先の信頼を起動前に確認",
+	"replace kae with the shared-config command":                                               "kae のプロセスを共有設定で起動するコマンドに置き換える",
+	"require the terminal-local Codex connection":                                              "端末内の Codex 接続を必須にする",
+	"pass a named environment variable only to the terminal-local Codex executor (repeatable)": "指定した環境変数を端末内の Codex 実行プロセスだけに渡す（複数指定可）",
+	"report existing Codex connections without starting one":                                   "起動せずに既存の Codex 接続を表示",
+	"filter Codex connection status by terminal launch PID":                                    "起動時の PID で Codex 接続を絞り込む",
+	"filter Codex connection status by thread UUID":                                            "スレッド UUID で Codex 接続を絞り込む",
+	"back up Claude's local overrides, restore shared links, and exit":                         "Claude のローカル設定を退避し、共有リンクを復元して終了",
 
 	// kae mise init.
 	"rendered integration (auth only; bind directories with kae pin)": "生成する連携（auth のみ、ディレクトリの固定は kae pin で）",

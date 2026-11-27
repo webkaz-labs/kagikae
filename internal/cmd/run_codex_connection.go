@@ -1,0 +1,137 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+type codexConnectionReport struct {
+	SchemaVersion int                    `json:"schema_version"`
+	Account       string                 `json:"account"`
+	Connections   []codexConnectionRow   `json:"connections"`
+	Thread        *codexConnectionThread `json:"thread,omitempty"`
+}
+
+type codexConnectionRow struct {
+	PID        int     `json:"pid"`
+	Account    string  `json:"account"`
+	Route      string  `json:"route"`
+	Thread     *string `json:"thread"`
+	Controller bool    `json:"controller"`
+}
+
+type codexConnectionThread struct {
+	ID            string `json:"id"`
+	Loaded        *bool  `json:"loaded"`
+	ControllerPID *int   `json:"controller_pid"`
+}
+
+func (app *App) codexConnectionScope(name string) runner.CodexConnectionScope {
+	return runner.CodexConnectionScope{LockDir: app.Paths.LocksDir(), Account: name, Home: app.codexSharedRunHome(name)}
+}
+
+func (app *App) runCodexConnectionStatus(ctx context.Context, opts commonOpts, name string, pid int, threadID string) int {
+	if err := app.requireConfig(); err != nil {
+		return finish(opts, err)
+	}
+	acc, exists, err := account.Load(app.Paths.AccountDir(constants.ToolCodex, name))
+	if err != nil {
+		return finish(opts, l10n.Errorf("could not read the selected Codex account"))
+	}
+	if !exists || acc.Name != name || acc.Tool != constants.ToolCodex {
+		return finish(opts, errf(constants.ExitNotFound, "Codex account %q is not registered", name))
+	}
+
+	report := codexConnectionReport{
+		SchemaVersion: constants.SchemaVersion, Account: name, Connections: []codexConnectionRow{},
+	}
+	scope := app.codexConnectionScope(name)
+	if threadID != "" {
+		report.Thread = &codexConnectionThread{ID: threadID, Loaded: codexConnectionLoaded(ctx, scope.Home, threadID)}
+	}
+	queryPID := pid
+	if report.Thread != nil {
+		queryPID = 0
+	}
+	connections, err := runner.ObserveCodexConnections(scope, queryPID)
+	if err != nil {
+		return finish(opts, l10n.Errorf("could not read the running Codex connections"))
+	}
+	for _, connection := range connections {
+		if report.Thread != nil {
+			if connection.ThreadID != threadID {
+				continue
+			}
+			if connection.Controller {
+				report.Thread.ControllerPID = new(connection.PID)
+			}
+		}
+		if pid != 0 && connection.PID != pid {
+			continue
+		}
+		row := codexConnectionRow{PID: connection.PID, Account: name, Route: connection.Route, Controller: connection.Controller}
+		if connection.ThreadID != "" {
+			row.Thread = new(connection.ThreadID)
+		}
+		report.Connections = append(report.Connections, row)
+	}
+	if opts.Format == formatJSON {
+		return encodeJSON(report)
+	}
+	printCodexConnectionStatus(report)
+	return constants.ExitOK
+}
+
+func codexConnectionLoaded(ctx context.Context, home, id string) *bool {
+	_, err := readCodexTUIDir(home)
+	if errors.Is(err, fs.ErrNotExist) {
+		return new(false)
+	}
+	if err != nil {
+		return nil
+	}
+	socket, err := readCodexTUISocket(home)
+	if err != nil {
+		return nil
+	}
+	switch runner.ReadCodexThreadLoad(ctx, socket, id) {
+	case runner.CodexThreadLoaded:
+		return new(true)
+	case runner.CodexThreadUnloaded:
+		return new(false)
+	default:
+		return nil
+	}
+}
+
+func printCodexConnectionStatus(report codexConnectionReport) {
+	if len(report.Connections) == 0 {
+		reportf("no matching Codex connections for %s", report.Account)
+	}
+	for _, row := range report.Connections {
+		if row.Thread == nil {
+			reportf("Codex %s: PID %d, %s", row.Account, row.PID, row.Route)
+			continue
+		}
+		reportf("Codex %s: PID %d, %s, thread %s", row.Account, row.PID, row.Route, *row.Thread)
+	}
+	if report.Thread != nil {
+		state := l10n.Sprintf("unknown")
+		if report.Thread.Loaded != nil {
+			state = l10n.Sprintf("not loaded")
+			if *report.Thread.Loaded {
+				state = l10n.Sprintf("loaded")
+			}
+		}
+		reportf("Codex thread %s: %s", report.Thread.ID, state)
+		if report.Thread.ControllerPID != nil {
+			reportf("controlling terminal process: PID %d", *report.Thread.ControllerPID)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,12 +28,12 @@ func TestCodexTUISelectsOnlySupportedInteractiveLaunches(t *testing.T) {
 		{args: []string{"codex", "--no-daemon"}, env: []string{"HC_TERMINAL_ID"}},
 		{
 			args: []string{"codex", "--no-daemon", "--approve-for-me", "--add-dir=/reports/main", "--", "initial text"},
-			env:  []string{"HC_TERMINAL_ID", "ORCH_PARENT", "ORCH_CHILD"},
+			env:  []string{"HC_TERMINAL_ID", "TASK_PARENT", "TASK_CONTEXT"},
 		},
-		{args: []string{"codex"}, env: []string{"ORCH_CHILD"}},
+		{args: []string{"codex"}, env: []string{"TASK_CONTEXT"}, want: true},
 		{
 			args: []string{"codex", "--approve-for-me", "--add-dir=/reports/main", "--", "initial text"},
-			env:  []string{"ORCH_CHILD"}, terminalLocal: true, want: true,
+			env:  []string{"TASK_CONTEXT"}, terminalLocal: true, want: true,
 		},
 		{args: []string{"codex", "--no-daemon"}, terminalLocal: true},
 		{args: []string{"codex", "resume", "12345678-1234-1234-1234-123456789abc"}, terminalLocal: true, want: true},
@@ -67,19 +68,68 @@ func TestCodexTUIOnlyTerminalLocalModeIgnoresSeparateExecutorEnvironment(t *test
 	for _, key := range keys {
 		t.Setenv(key, "first")
 	}
-	ordinary := codexTUIEnvKey(socket, binary, false)
-	terminal := codexTUIEnvKey(socket, binary, true)
+	ordinary := codexTUIEnvKey(socket, binary, false, nil)
+	terminal := codexTUIEnvKey(socket, binary, true, nil)
 	if ordinary == terminal {
 		t.Fatal("different launch modes reused the same account server key")
 	}
 	for _, key := range keys {
 		t.Setenv(key, "other")
 	}
-	if codexTUIEnvKey(socket, binary, false) == ordinary {
+	if codexTUIEnvKey(socket, binary, false, nil) == ordinary {
 		t.Fatal("ordinary mode ignored a changed app-server environment")
 	}
-	if codexTUIEnvKey(socket, binary, true) != terminal {
+	if codexTUIEnvKey(socket, binary, true, nil) != terminal {
 		t.Fatal("terminal-local mode included the separate executor environment")
+	}
+}
+
+func TestCodexTUIPassEnvStaysInItsOwnExecutor(t *testing.T) {
+	const socket = "/tmp/fixture/app.sock"
+	const selected = "TASK_CONTEXT"
+	const empty = "TASK_REPORT_ROOT"
+	const unset = "TASK_STATE_ROOT"
+	const inherited = "KAE_FIXTURE_UNSELECTED"
+	passEnv := []string{selected, empty, unset}
+	t.Setenv(selected, "first-terminal")
+	t.Setenv(empty, "")
+	t.Setenv(unset, "")
+	if err := os.Unsetenv(unset); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(inherited, "normal ambient value")
+	t.Setenv(codexExecutorURLEnv, "ambient")
+
+	first := codexTUIEnvKey(socket, "codex", true, passEnv)
+	firstClient, firstExecutor := codexTUITerminalEnvs(nil, passEnv)
+	server := codexTUIServerEnv(nil, true, passEnv)
+	for _, name := range []string{selected, empty} {
+		if !slices.Contains(server, name) || !slices.Contains(firstClient, name) {
+			t.Fatalf("%s must be removed from the shared server and terminal client", name)
+		}
+	}
+	for _, entry := range server {
+		if strings.Contains(entry, "first-terminal") || entry == inherited {
+			t.Fatal("shared server environment leaked a selected value or removed an unrelated variable")
+		}
+	}
+	if !slices.Contains(server, codexExecutorURLEnv+"=none") || !slices.Contains(firstExecutor, empty+"=") || !slices.Contains(firstExecutor, unset) || slices.Contains(firstExecutor, unset+"=") {
+		t.Fatal("executor selection, empty value, or absent value changed")
+	}
+
+	t.Setenv(selected, "second-terminal")
+	_, secondExecutor := codexTUITerminalEnvs(nil, passEnv)
+	if !slices.Contains(firstExecutor, selected+"=first-terminal") || !slices.Contains(secondExecutor, selected+"=second-terminal") || slices.Contains(secondExecutor, selected+"=first-terminal") {
+		t.Fatal("terminal executors did not get independent values")
+	}
+	if codexTUIEnvKey(socket, "codex", true, passEnv) != first {
+		t.Fatal("selected executor values prevented safe app-server reuse")
+	}
+	if codexTUIEnvKey(socket, "codex", true, []string{selected, empty}) != first {
+		t.Fatal("a different list with equivalent app-server environment prevented reuse")
+	}
+	if codexTUIEnvKey(socket, "codex", true, []string{empty, unset}) == first {
+		t.Fatal("selected shell variable could have leaked from another app-server launch")
 	}
 }
 

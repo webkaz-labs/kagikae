@@ -388,7 +388,9 @@ For automation, `kae run --exec --no-prompt --json claude side` checks local
 login and workspace readiness and replaces the launcher with Claude.
 `kae run codex side` shares saved sessions while using
 the account's private ChatGPT file login. Open the same account with this
-command in two terminals to work in parallel. See [the run contract](docs/CLI.md#kae-run-semantics).
+command in two terminals to work in parallel. Run
+`kae run --connection-status codex side` to inspect active connections.
+See [the run contract](docs/CLI.md#kae-run-semantics).
 
 Automatic hooks need a profile: set `kae profile default main`, or use
 `kae use --auto -P main --quiet`. Creating a profile with `profile set` alone

@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
 
@@ -30,14 +31,15 @@ const (
 )
 
 type CodexTerminalConfig struct {
-	Socket        string
-	Directory     string
-	Model         string
-	Effort        string
-	AutoReview    bool
-	WritableRoots []string
-	ResumeID      string
-	LockDir       string
+	Socket          string
+	Directory       string
+	Model           string
+	Effort          string
+	AutoReview      bool
+	WritableRoots   []string
+	ResumeID        string
+	LockDir         string
+	ConnectionScope CodexConnectionScope
 }
 
 // StartCodexTerminal starts a terminal-local executor and app-server relay.
@@ -186,6 +188,15 @@ func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTermi
 		return err
 	}
 	_ = listener.Close()
+	if config.ConnectionScope.Account != "" {
+		if pid, err := codexConnectionPeerPID(peer); err == nil {
+			control.connection = registerCodexConnection(codexConnectionLaunch{
+				Scope: config.ConnectionScope,
+				Route: constants.RunConnectionTerminalLocal,
+			}, pid)
+			defer control.connection.close()
+		}
+	}
 	return wsrpc.Relay(ctx, peer, config.Socket, 16<<20, control.request, control.observe)
 }
 

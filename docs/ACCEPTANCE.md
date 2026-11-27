@@ -1124,7 +1124,7 @@ and approval policy.
 In separate trials using a fictional model, a resumed thread wrote to its own
 report directory and could not write to its sibling's. A sandboxed command
 could not connect to a test Unix socket that the parent could reach. Tool
-subprocesses on two threads received their own four `ORCH_*` values through
+subprocesses on two threads received their own task-context values through
 `shell_environment_policy.set`. The launch and shell trials used temporary
 homes and did not submit any user data to the live provider.
 
@@ -1149,21 +1149,20 @@ The terminal-local relay lets Codex start its own fresh thread and reapplies
 its terminal's executor, working directory and writable roots on each
 `turn/start`. In an isolated real `hc` core, two terminals used one
 app-server with fictional login data. Each command received its own
-`HC_TERMINAL_ID` and `ORCH_CHILD`, wrote its own report fixture, and
+`HC_TERMINAL_ID` and task context, wrote its own report fixture, and
 could not write to the other terminal's report directory.
-With the orch account handoff in place, a fixture parent used
-`orch session spawn` to start both Codex children, and
-`orch session wait --all` returned both reports. The children used one
+With the account handoff in place, a fixture parent started both Codex
+children and received both reports. The children used one
 app-server, and their tool commands could not write to the fixture path
 outside their worktrees and report directories. After
-`orch session stop` closed one child, `orch session reply --wait`
-completed another turn and returned a report from the remaining child.
+one child closed, another turn completed and returned a report from the
+remaining child.
 The rerun used the explicit `--terminal-local` handshake and the relay's
 filesystem and thread-list RPC restrictions.
 
 The exclusive route passed a turn in an isolated `hc` terminal. Kae
 added `--no-daemon`, and the tool command received that terminal's
-`HC_TERMINAL_ID` and the fixture child's `ORCH_CHILD`.
+`HC_TERMINAL_ID` and the fixture child's task context.
 
 A stock Codex 0.172.0 PTY trial held a turn open with a fictional provider.
 A terminal in a different directory viewed the same thread. Its input was
@@ -1172,6 +1171,13 @@ working directory after the viewer closed. A separate trial observed the
 first executor exit, reopened the saved thread and completed a turn in
 the new terminal while a sibling shared the same account server. The
 account socket was removed after the last terminal exited.
+
+An isolated stock Codex PTY trial ran two `--exec --terminal-local` launches
+with different `--pass-env` values. Each executor saw its own value, and the
+connection report returned both actual Codex PIDs and their own controller
+leases. The reported thread load agreed with the local server's loaded-thread
+list. Reopening one thread changed its controller PID while the other terminal
+stayed open, and the report was empty after both clients exited.
 
 A named Herdr TUI 0.9.5 fixture detected Codex started through the same
 `--terminal-local` entry point. `herdr agent prompt` completed two turns.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"slices"
 	"strings"
 	"sync"
 
@@ -19,6 +20,7 @@ type codexTerminalPolicy struct {
 	requests      map[string]struct{}
 	pendingStarts map[string]codexTerminalStart
 	threads       map[string]*lock.Lock
+	connection    *codexConnectionLease
 }
 
 type codexTerminalStart struct {
@@ -350,9 +352,27 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 				start.lease = nil
 			}
 			p.threads[id] = start.lease
+			p.publishConnections()
 		} else {
 			start.lease.Release()
 		}
 	}
 	return true, nil
+}
+
+func (p *codexTerminalPolicy) publishConnections() {
+	if p.connection == nil {
+		return
+	}
+	base := p.connection.record.Connections[0]
+	connections := make([]CodexConnection, 0, len(p.threads))
+	for id, lease := range p.threads {
+		connection := base
+		connection.ThreadID = id
+		connection.Controller = lease != nil
+		connections = append(connections, connection)
+	}
+	slices.SortFunc(connections, func(a, b CodexConnection) int { return strings.Compare(a.ThreadID, b.ThreadID) })
+	p.connection.record.Connections = connections
+	_ = p.connection.publish()
 }

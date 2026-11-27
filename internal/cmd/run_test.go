@@ -37,6 +37,49 @@ func TestSplitAtDashDash(t *testing.T) {
 	}
 }
 
+func TestRunPassEnvFlags(t *testing.T) {
+	t.Setenv("HC_TERMINAL_ID", "")
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"repeatable", []string{"--pass-env", "TASK_CONTEXT", "codex", "side", "--pass-env=TASK_REPORT_ROOT"}, "unsupported_option"},
+		{"assignment", []string{"codex", "side", "--pass-env", "TASK_CONTEXT", "--pass-env=TASK_REPORT_ROOT=fixture-secret"}, "permitted environment variable name"},
+		{"secret", []string{"codex", "side", "--pass-env", "OTHER_TOKEN"}, "permitted environment variable name"},
+		{"control", []string{"codex", "side", "--pass-env", "CODEX_EXEC_SERVER_URL"}, "permitted environment variable name"},
+		{"other tool", []string{"claude", "side", "--pass-env", "TASK_CONTEXT"}, "unsupported_option"},
+		{"other mode", []string{"--isolated", "codex", "side", "--pass-env", "TASK_CONTEXT"}, "unsupported_option"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"--json", "--config", filepath.Join(t.TempDir(), "config.toml")}, tc.args...)
+			code, out := captureStdout(t, func() int { return CmdRun(context.Background(), args) })
+			if code != constants.ExitUsage || !strings.Contains(out, tc.want) || strings.Contains(out, "fixture-secret") {
+				t.Fatalf("unexpected exit %d and output %s", code, out)
+			}
+		})
+	}
+}
+
+func TestRunConnectionStatusRejectsInvalidArguments(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"codex", "side", "--pid=1"}, "require --connection-status"},
+		{[]string{"--connection-status", "codex", "side", "--pid", "2147483648"}, "positive process ID"},
+		{[]string{"--connection-status", "codex", "side", "--pid="}, "positive process ID"},
+		{[]string{"--connection-status", "codex", "side", "--thread", "bad-thread"}, "Codex thread UUID"},
+		{[]string{"--connection-status", "codex", "side", "--terminal-local"}, "accepts no launch options or child command"},
+		{[]string{"--connection-status", "codex", "side", "--", "codex"}, "accepts no launch options or child command"},
+	} {
+		code, out := captureStdout(t, func() int { return CmdRun(context.Background(), append([]string{"--json"}, tc.args...)) })
+		if code != constants.ExitUsage || !strings.Contains(out, tc.want) {
+			t.Errorf("%q returned %d and %s", tc.args, code, out)
+		}
+	}
+}
+
 func TestRunAuthTransaction(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()

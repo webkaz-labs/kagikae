@@ -3,10 +3,16 @@ package l10n
 // jaReports renders the human reports on stdout: tables, headers and summaries.
 // Keys are grouped by source file.
 var jaReports = map[string]string{
-	"Default Claude Code login":     "Claude Code の既定のログイン",
-	"waiting for provider response": "プロバイダーの応答待ち",
-	"available":                     "確認済み",
-	"unknown":                       "不明",
+	"Default Claude Code login":            "Claude Code の既定のログイン",
+	"waiting for provider response":        "プロバイダーの応答待ち",
+	"available":                            "確認済み",
+	"unknown":                              "不明",
+	"loaded":                               "読み込み済み",
+	"no matching Codex connections for %s": "Codex %s に該当する接続はありません",
+	"Codex %s: PID %d, %s":                 "Codex %s: PID %d、%s",
+	"Codex %s: PID %d, %s, thread %s":      "Codex %s: PID %d、%s、スレッド %s",
+	"Codex thread %s: %s":                  "Codex スレッド %s: %s",
+	"controlling terminal process: PID %d": "操作できる端末のプロセス: PID %d",
 	"codex sessions (Herdr current caller pane), observed %s: %s; actual login: unknown": "codex セッション（Herdr の呼び出し元ペイン）、確認時刻 %s: %s。実際のログイン: 不明",
 	"session reference (%s): %s": "セッション参照（%s）: %s",
 	"Herdr-reported status: %s":  "Herdr が示す状態: %s",

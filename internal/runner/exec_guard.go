@@ -1,8 +1,12 @@
 package runner
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"strconv"
@@ -13,7 +17,15 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
-const execLockGuardArg = "__run-lock-guard"
+const (
+	execLockGuardArg = "__run-lock-guard"
+	execLockChildArg = "__run-lock-child"
+
+	runLockReady              byte = 1
+	runLockWatcherUnavailable byte = 2
+)
+
+var errRunLockWatcherUnavailable = l10n.Errorf("could not establish the run lock guard")
 
 // ExecInteractive replaces kae while a detached helper keeps the locks
 // alive. Only the helper receives the descriptors; the launched tool and its
@@ -23,13 +35,28 @@ var ExecInteractive = func(ctx context.Context, extraEnv []string, locks []*lock
 	if err != nil {
 		return err
 	}
-	self, err := os.Executable()
+	var observation *codexConnectionLaunch
+	if launch, ok := ctx.Value(codexConnectionKey{}).(codexConnectionLaunch); ok {
+		observation = &launch
+	}
+	guard, err := startRunLockGuard(ctx, os.Getpid(), locks, observation)
 	if err != nil {
 		return err
 	}
+	defer stopRunLockGuard(guard)
+	child := exec.Command(path, args...)
+	setExtraEnv(child, extraEnv)
+	return syscall.Exec(path, append([]string{name}, args...), child.Environ())
+}
+
+var startRunLockGuard = func(ctx context.Context, pid int, locks []*lock.Lock, launch *codexConnectionLaunch) (*exec.Cmd, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
 	ready, notify, err := os.Pipe()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer ready.Close()
 	defer notify.Close()
@@ -37,55 +64,137 @@ var ExecInteractive = func(ctx context.Context, extraEnv []string, locks []*lock
 	defer cancel()
 	deadline, _ := waitUntil.Deadline()
 	if err := ready.SetReadDeadline(deadline); err != nil {
-		return err
+		return nil, err
 	}
 	stop := context.AfterFunc(waitUntil, func() { _ = ready.Close() })
 	defer stop()
-	guard := exec.Command(self, execLockGuardArg, strconv.Itoa(os.Getpid()))
+	guard := exec.Command(self, execLockGuardArg, strconv.Itoa(pid))
 	guard.Env = []string{}
 	guard.Stdout = notify
 	guard.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if launch != nil {
+		data, err := json.Marshal(launch)
+		if err != nil {
+			return nil, err
+		}
+		guard.Args = append(guard.Args, "codex")
+		if pid != os.Getpid() {
+			guard.Args = append(guard.Args, strconv.Itoa(os.Getpid()))
+		}
+		guard.Stdin = bytes.NewReader(data)
+	}
 	for _, held := range locks {
 		guard.ExtraFiles = append(guard.ExtraFiles, held.GuardFile())
 	}
 	if err := guard.Start(); err != nil {
-		return err
+		return nil, err
 	}
-	defer func() {
-		_ = guard.Process.Kill()
-		_ = guard.Wait()
-	}()
 	_ = notify.Close()
-	var ack [1]byte
-	if _, err := io.ReadFull(ready, ack[:]); err != nil || ack[0] != 1 {
-		return l10n.Errorf("could not establish the run lock guard")
+	status, err := readRunLockStatus(ready)
+	if err != nil || status != runLockReady {
+		stopRunLockGuard(guard)
+		if err == nil && status == runLockWatcherUnavailable && waitUntil.Err() == nil {
+			return nil, errRunLockWatcherUnavailable
+		}
+		return nil, l10n.Errorf("could not establish the run lock guard")
 	}
 	if err := waitUntil.Err(); err != nil {
-		return err
+		stopRunLockGuard(guard)
+		return nil, err
 	}
-	child := exec.Command(path, args...)
-	setExtraEnv(child, extraEnv)
-	return syscall.Exec(path, append([]string{name}, args...), child.Environ())
+	return guard, nil
 }
 
-// ExecLockGuard handles the private entrypoint used by ExecInteractive. Its
-// inherited lock files are closed by the kernel when the helper exits.
+func stopRunLockGuard(guard *exec.Cmd) {
+	_ = guard.Process.Kill()
+	_ = guard.Wait()
+}
+
+func readRunLockStatus(source io.Reader) (byte, error) {
+	var ack [1]byte
+	_, err := io.ReadFull(source, ack[:])
+	return ack[0], err
+}
+
+func runLockCapabilityUnavailable(err error) bool {
+	return errors.Is(err, errors.ErrUnsupported) || errors.Is(err, syscall.ENOSYS) ||
+		errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM)
+}
+
+func reportRunLockIdentityUnavailable(pid int, err error) {
+	var pathErr *os.PathError
+	if runLockCapabilityUnavailable(err) ||
+		(errors.Is(err, fs.ErrNotExist) && errors.As(err, &pathErr) && syscall.Kill(pid, 0) == nil) {
+		_, _ = os.Stdout.Write([]byte{runLockWatcherUnavailable})
+	}
+}
+
+// ExecLockGuard handles the private run guard and foreground child entrypoints.
 func ExecLockGuard(args []string) (int, bool) {
-	if len(args) == 0 || args[0] != execLockGuardArg {
+	if len(args) == 0 {
 		return 0, false
 	}
-	if len(args) != 2 {
+	if args[0] == execLockChildArg {
+		return execGuardedChild(args), true
+	}
+	if args[0] != execLockGuardArg {
+		return 0, false
+	}
+	if len(args) < 2 || len(args) > 4 || (len(args) >= 3 && args[2] != "codex") {
 		return 1, true
 	}
 	pid, err := strconv.Atoi(args[1])
-	if err != nil || pid != os.Getppid() || pid <= 1 {
+	parent := os.Getppid()
+	if err != nil || pid <= 1 || parent <= 1 {
+		return 1, true
+	}
+	var identity codexProcessIdentity
+	var identityErr error
+	if len(args) >= 3 {
+		identity, identityErr = readCodexProcessIdentity(pid)
+	}
+	if len(args) == 4 {
+		issuer, err := strconv.Atoi(args[3])
+		if err != nil || issuer != parent {
+			return 1, true
+		}
+		if identityErr != nil {
+			reportRunLockIdentityUnavailable(pid, identityErr)
+			return 1, true
+		}
+		if identity.Parent != parent {
+			return 1, true
+		}
+	} else if pid != parent {
 		return 1, true
 	}
 	wait, err := watchProcessExit(pid)
-	if err != nil {
+	if os.Getppid() != parent {
 		return 1, true
 	}
-	if _, err := os.Stdout.Write([]byte{1}); err != nil {
+	if err != nil {
+		if runLockCapabilityUnavailable(err) {
+			_, _ = os.Stdout.Write([]byte{runLockWatcherUnavailable})
+		}
+		return 1, true
+	}
+	if len(args) == 4 {
+		watched, err := readCodexProcessIdentity(pid)
+		if err != nil {
+			reportRunLockIdentityUnavailable(pid, err)
+			return 1, true
+		}
+		if watched != identity {
+			return 1, true
+		}
+	}
+	if len(args) >= 3 {
+		var launch codexConnectionLaunch
+		if json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&launch) == nil && identityErr == nil {
+			defer registerCodexConnectionBirth(launch, pid, identity.Birth).close()
+		}
+	}
+	if _, err := os.Stdout.Write([]byte{runLockReady}); err != nil {
 		return 1, true
 	}
 	_ = os.Stdout.Close()

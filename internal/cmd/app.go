@@ -580,6 +580,11 @@ func errf(exit int, format string, args ...any) *cmdError {
 	return &cmdError{exit: exit, msg: l10n.Errorf(format, args...)}
 }
 
+func (e *cmdError) withReason(reason string) *cmdError {
+	e.reason = reason
+	return e
+}
+
 // exitOf maps an error to its deterministic exit code.
 func exitOf(err error) int {
 	var ce *cmdError
@@ -663,6 +668,7 @@ type commonOpts struct {
 	RunNoPrompt      bool
 	RunExec          bool
 	RunTerminalLocal bool
+	RunPassEnv       []string
 }
 
 // parseCommon parses the flag portion of a command line (positionals are

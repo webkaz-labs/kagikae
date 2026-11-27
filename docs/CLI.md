@@ -44,6 +44,7 @@ kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
 kae run [-s|-i|--env] <profile> -- <cmd...>
                                      # a lone <profile>, as in kae use <profile>
+kae run --connection-status [--pid <pid>] [--thread <uuid>] [--json] codex <account>
 kae env set <tool> <account> KEY=VALUE...          # store env-mode variables
 kae env set <tool> <account> KEY                   # value read from stdin
 kae env unset <tool> <account> [KEY...]            # remove variables / the profile
@@ -644,7 +645,14 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   also share the account's server while a separate Codex executor runs
   commands in each terminal. This route supports `--approve-for-me` and its
   `--add-dir` options. It reapplies the terminal's executor, workspace and
-  writable directories on each turn. An orchestrator can pass the
+  writable directories on each turn. Repeat `--pass-env NAME` before the first
+  `--` to pass a caller environment variable to this terminal's executor only.
+  Names use uppercase environment-variable syntax. Kae refuses reserved runtime,
+  authentication and credential-like names. Unset variables stay unset. Use it
+  with `--terminal-local` or in a terminal that selects that connection automatically. Specify
+  non-secret task context, such as `TASK_CONTEXT`. The shared server's environment
+  excludes the selected names. Terminals can reuse the server when their remaining
+  launch environments and connection modes match. An orchestrator can pass the
   account selected by the parent and require that connection with the
   same flag. Use `-- codex resume <thread-uuid>` to open a saved thread
   through this connection. While the controlling terminal is open, another
@@ -660,6 +668,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   original PID and terminal. A detached guard holds the launch locks until
   the child exits. For example, run
   `kae run --exec --no-prompt --json claude side -- claude --resume <session>`.
+  Ordinary direct and shared Codex launches also use a guard where the host
+  supports process-exit observation. The guard retains the account lease until
+  Codex exits. On other hosts, the launcher holds the lease while it waits.
 - `kae run --relink-shared-config [--dry-run] claude <account>` restores an existing account's
   links without launching Claude. It moves each overridden item with an
   available shared source to a private backup directory and prints the backup
@@ -673,6 +684,43 @@ The former `--mode` flag and its values (`auth|env|home|overlay|bond|pin`) are
 **removed** in v0.8.0. A command using `--mode` exits `64` with a usage error.
 `overlay` and per-directory `bond`/`pin` via `run` are retired; bind a
 directory with `kae pin -s|-i|-t` instead.
+
+### Codex connection status
+
+`kae run --connection-status codex <account>` reads the current local
+shared-config connections for a registered account. Connection rows are
+published by launches that support this report and can verify the process identity.
+The query starts no Codex process or model turn. Use `--pid <pid>` to select a
+launched Codex process, or
+`--thread <uuid>` to see a particular thread and its controller. Both can be used
+together. The terminal-local launch still enforces control ownership if the
+state changes after the query.
+
+With `--json`, schema version 1 contains `account` and `connections`.
+Each connection has `pid`, `account`, `route` (`terminal-local`, `shared`
+or `direct`), `thread` (UUID or `null`) and `controller` (boolean).
+`shared` is the app-server connection without a terminal-local executor.
+A connecting process can appear before it has a thread. Thread IDs and
+control leases are tracked for terminal-local connections. When `--thread`
+is supplied, the response also has `thread.id`, `thread.loaded` (`true`,
+`false`, or `null` when the existing managed server cannot confirm the
+state), and `thread.controller_pid` (PID or `null`). The server can unload an
+idle thread while its controlling terminal is still open. The thread entry
+refers to the account's managed server and control lease, independently
+of the PID filter.
+
+For a launch, `--json` leaves the child's terminal output on its normal
+streams. Kae's pre-launch error has `schema_version: 1` and, when classified,
+a `reason` token. The existing exit code retains its class.
+
+| Reason | Condition |
+|---|---|
+| `codex_version_too_old` | The installed Codex is below 0.172.0. |
+| `codex_version_unknown` | Kae could not verify the installed Codex version. |
+| `unsupported_option` | The supplied option or invocation cannot use the terminal-local connection. |
+| `terminal_required` | Standard input is not a terminal. |
+| `connection_mode_mismatch` | The same account already has a verified launch using another connection mode. |
+| `launch_environment_mismatch` | The active app-server and requested launch have different effective environments. |
 
 ## kae uninstall Semantics
 
@@ -2032,6 +2080,14 @@ includes `account`, `status`, saved `credential` status and `windows`. Each
 window contains its ID, duration in minutes when known, `used_percent`,
 `remaining_percent` (100 minus the used percentage), and `resets_at` when known.
 Elapsed windows are omitted. Missing readings have an empty array.
+
+Consumers that also read Codex rollout `rate_limits` can match windows by
+duration (300 or 10080 minutes) or by the named IDs `five_hour` and
+`seven_day`. Both formats express `used_percent` on the 0–100 scale.
+Kae's `minutes` corresponds to rollout `window_minutes`. Parse Kae's
+RFC 3339 `resets_at` and convert it to Unix seconds to compare with
+rollout `resets_at`. The same field units apply to `kae quota codex --json`.
+A missing duration or reset time is unknown.
 
 `source` identifies the evidence as `remote`, `claude_statusline` (the
 account-owned bridge record), `codex_rollout`, or `unknown` (including legacy

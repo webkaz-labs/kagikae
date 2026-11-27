@@ -139,6 +139,13 @@ child could rotate the live credential unseen — a cached value would be stale.
 
 ## Subprocesses
 
+Terminal-local Codex can accept explicit `kae run --pass-env NAME` task context.
+Kae keeps the selected names out of the shared server and foreground client,
+and passes their caller-local values to that terminal's executor. Keep credentials
+out of this interface. The read-only connection report exposes process IDs,
+account labels, route, thread IDs and control state. Its runtime records contain
+no prompts, credentials, environment values or socket paths.
+
 - `security`, `secret-tool`, and binary detection run through
   `internal/runner` with `exec.CommandContext` and argv arrays (no shell
   strings).

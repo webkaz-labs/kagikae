@@ -118,15 +118,17 @@ API billing.
 
 ### Start in parallel
 
-- **Codex quota routing.** Update the explicit `kae quota codex` path to prefer
-  a verified, managed App Server that uses the target credential store.
-  Reuse the current user, workspace and official-origin checks around the quota
-  request. The existing [loopback result](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
-  shows that a quota read can trigger renewal attempts. If a server may own
-  the same store and its identity or connection cannot be verified, report
-  why the read is unavailable. Permit the one-shot subprocess only when
-  exclusivity is established. Verify that active terminals remain on their original
-  threads and a second credential writer is never started for their store.
+- **Codex quota routing.** The explicit `kae quota codex` path reuses a
+  verified, initialized App Server for the selected kae-managed shared-run
+  store. It retains the user, workspace and official-origin checks around
+  the request and refuses a second process for that managed store when
+  the server cannot be verified. The existing
+  [loopback result](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
+  shows that a quota read can trigger renewal attempts. Verify that real
+  active terminals stay on their original threads through the shared quota
+  request. Unrelated homes retain the one-shot path when no conflicting
+  writer is known. Establish exclusivity for unmanaged stores before
+  extending this protection to them. See [Quota collection](SECURITY.md#quota-collection).
 - **Saved browser profile.** Start with an opt-in Chrome profile selected per
   registered account. Prototype with an isolated store and the official
   provider login. Codex's

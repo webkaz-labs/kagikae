@@ -52,6 +52,11 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		{"relogin-targeted-bool-value", []string{"relogin", "--dry-run=1", "claude", ""}, []string{"main", "side"}},
 		{"relogin-targeted-bool-false", []string{"relogin", "--dry-run", "--dry-run=0", "claude", ""}, nil},
 		{"relogin-legacy-tool-only", []string{"relogin", "claude", ""}, nil},
+		{"relogin-verify-tool", []string{"relogin", "--verify-browser", ""}, []string{"codex"}},
+		{"relogin-verify-account", []string{"relogin", "codex", "--verify-browser", ""}, []string{"side"}},
+		{"relogin-verify-account-true", []string{"relogin", "-verify-browser=1", "codex", ""}, []string{"side"}},
+		{"relogin-verify-account-false", []string{"relogin", "--verify-browser", "--verify-browser=false", "codex", ""}, nil},
+		{"relogin-verify-other-tool", []string{"relogin", "--verify-browser", "claude", ""}, nil},
 		{"relogin-scope", []string{"relogin", "claude", "main", "--dry-run", "--scope", ""}, []string{"directory", "global", "isolated", "shared-config"}},
 		{"relogin-scope-consumed", []string{"relogin", "claude", "--dry-run", "--scope", "global", ""}, []string{"main", "side"}},
 		{"sessions-source-before", []string{"sessions", "--source", "herdr", ""}, []string{"codex"}},
@@ -165,7 +170,11 @@ func runCompletionCase(t *testing.T, bin, shell string, words, want []string, so
  place-targets) printf '%s\n' pin repo kae claude codex ;;
  preservations) printf '%s\n' 0123456789abcdef0123456789abcdef ;;
  profiles) printf '%s\n' main ;;
- accounts) if [ "$3" = claude ]; then printf '%s\n' main side; fi ;;
+ accounts)
+   case "$3" in
+   claude) printf '%s\n' main side ;;
+   codex) printf '%s\n' side ;;
+   esac ;;
  companion-knobs) if [ "$3" = git ]; then printf '%s\n' email name; fi ;;
  flags) printf '%s\n' --no-login ;;
  esac
@@ -206,7 +215,12 @@ func runCompletionCase(t *testing.T, bin, shell string, words, want []string, so
  case profiles
  printf '%s\n' main
  case accounts
- if test "$argv[3]" = claude; printf '%s\n' main side; end
+ switch $argv[3]
+ case claude
+ printf '%s\n' main side
+ case codex
+ printf '%s\n' side
+ end
  case companion-knobs
  if test "$argv[3]" = git; printf '%s\n' email name; end
  case flags

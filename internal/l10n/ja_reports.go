@@ -276,11 +276,13 @@ var jaReports = map[string]string{
 	"This executable is mise-managed but no matching loaded request was identified. Inspect aliases, project requests and mise config ls --tracked-configs before removing the installation.":                                       "この実行ファイルは mise が管理していますが、一致する読み込み済みのツール指定を特定できませんでした。インストールを削除する前に、エイリアス、プロジェクトのツール指定、mise config ls --tracked-configs を確認してください。",
 	"Chrome profile %s (%s) has a directory. Browser sign-in is unverified.":                                                                                                                                                        "Chrome プロファイル %s (%s) のディレクトリがあります。ブラウザーでのログイン状況は未確認です。",
 	"Chrome profile %s (%s) has no directory in the default Chrome data root.":                                                                                                                                                      "Chrome プロファイル %s (%s) のディレクトリが Chrome の既定のデータ保存先にありません。",
-	"Chrome profile %s (%s) can be checked on macOS only.":       "Chrome プロファイル %s (%s) は macOS で確認できます。",
-	"Could not verify the directory for Chrome profile %s (%s).": "Chrome プロファイル %s (%s) のディレクトリを確認できませんでした。",
-	"The %s isolation lock is held for the tool":                 "%s 全体の独立環境のロックが保持されています",
-	"Relogin preview for %s/%s — %s store in use":                "%s/%s の再ログインプレビュー。%s ストアは使用中です",
-	"Relogin preview for %s/%s — use of the %s store is unknown": "%s/%s の再ログインプレビュー。%s ストアの使用状況は不明です",
+	"Chrome profile %s (%s) can be checked on macOS only.":                        "Chrome プロファイル %s (%s) は macOS で確認できます。",
+	"Could not verify the directory for Chrome profile %s (%s).":                  "Chrome プロファイル %s (%s) のディレクトリを確認できませんでした。",
+	"The %s isolation lock is held for the tool":                                  "%s 全体の独立環境のロックが保持されています",
+	"Verified the browser login for codex/%s. The temporary login was discarded.": "codex/%s のブラウザーログインを確認しました。一時認証は破棄しました。",
+	"Approve the Codex login in the selected Chrome profile.":                     "選択した Chrome プロファイルで Codex のログインを承認してください。",
+	"Relogin preview for %s/%s — %s store in use":                                 "%s/%s の再ログインプレビュー。%s ストアは使用中です",
+	"Relogin preview for %s/%s — use of the %s store is unknown":                  "%s/%s の再ログインプレビュー。%s ストアの使用状況は不明です",
 
 	// login.go and relogin.go.
 	"Captured %s/%s; it is the active account, so the new login stays live instead of restoring its previous copy (kept in backup %s)": "登録しました: %s/%s（有効なアカウントなので、以前のコピーを復元せずに新しいログインをそのまま使います。以前のコピーはバックアップ %s にあります）",

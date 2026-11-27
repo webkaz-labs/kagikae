@@ -5,6 +5,7 @@ package l10n
 // flag package would take as the value's name (docs/L10N-JA.md § 訳さないもの).
 var jaFlags = map[string]string{
 	"targeted preview store: directory, global, isolated, or shared-config":                    "プレビューするストア（directory、global、isolated、shared-config）",
+	"verify the Codex login from the configured Chrome profile on macOS":                       "macOS で設定済みの Chrome プロファイルから Codex のログイン先を確認",
 	"subscription tool for quota list or pick (claude or codex)":                               "quota list または quota pick の対象ツール（claude または codex）",
 	"try the selected managed Codex file store for an expired capture (watch only)":            "保存済みの認証情報が期限切れの場合に、選択中の Codex の管理対象ファイル認証ストアを試す（watch のみ）",
 	"try the active shared Codex file for the named account's expired capture (watch only)":    "指定したアカウントの保存済み認証情報が期限切れの場合に、使用中の共有 Codex の認証ファイルを試す（watch のみ）",

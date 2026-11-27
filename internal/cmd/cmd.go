@@ -293,6 +293,8 @@ const helpUsage = `Usage:
                                        tool's active global account
   kae relogin <tool> <account> --dry-run [--scope <scope>]
                                        preview the account's store and its use
+  kae relogin codex <account> --verify-browser [--json]
+                                       verify the configured Chrome login on macOS
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
   kae run [--exec] [--no-prompt] --shared-config claude <account> [-- C]

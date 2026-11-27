@@ -302,6 +302,13 @@ The explicit `kae quota codex` command reuses the managed App Server for a
 selected private shared-config store and requires the official routing origin
 in both account reads. See [quota semantics](CLI.md#kae-quota-semantics).
 
+[Browser login verification](CLI.md#codex-browser-login-verification) runs
+an owned stdio App Server with an empty temporary file-backed store. It
+checks the effective file store and backend configuration before starting
+login. After the matching browser completion event it also checks the
+official origin on the account read. Only a confirmed user and workspace can be
+compared to the registered capture.
+
 ### Live auth locations
 
 Codex keeps everything under `CODEX_HOME` (default `~/.codex`). Credentials

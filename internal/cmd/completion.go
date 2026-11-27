@@ -242,7 +242,7 @@ _kae() {
   # Consume registered flag values before routing positionals. Like splitArgs,
   # a bare -- is a flag token; it does not change the parsing mode.
   local valued=" $(kae __complete valued-flags "$cmd" | tr '\n' ' ') "
-  local pending=0 word dry_run=0
+  local pending=0 word dry_run=0 verify_browser=0
   local -a pos=()
   for (( i=2; i<cursor; i++ )); do
     word="${kae_words[i]}"
@@ -256,6 +256,13 @@ _kae() {
         case "${word#*=}" in
           1|t|T|TRUE|true|True) dry_run=1 ;;
           0|f|F|FALSE|false|False) dry_run=0 ;;
+        esac
+        ;;
+      --verify-browser|-verify-browser) verify_browser=1 ;;
+      --verify-browser=*|-verify-browser=*)
+        case "${word#*=}" in
+          1|t|T|TRUE|true|True) verify_browser=1 ;;
+          0|f|F|FALSE|false|False) verify_browser=0 ;;
         esac
         ;;
       -*=*) ;;
@@ -295,7 +302,13 @@ _kae() {
       fi
       ;;
     relogin)
-      if [ "$np" -eq 0 ] && [ "$dry_run" -eq 1 ]; then
+      if [ "$verify_browser" -eq 1 ]; then
+        if [ "$np" -eq 0 ]; then
+          COMPREPLY=( $(compgen -W "codex" -- "$cur") )
+        elif [ "$np" -eq 1 ] && [ "${pos[0]}" = codex ]; then
+          COMPREPLY=( $(compgen -W "$(kae __complete accounts codex)" -- "$cur") )
+        fi
+      elif [ "$np" -eq 0 ] && [ "$dry_run" -eq 1 ]; then
         COMPREPLY=( $(compgen -W "claude codex" -- "$cur") )
       elif [ "$np" -eq 0 ]; then
         COMPREPLY=( $(compgen -W "$(kae __complete tools)" -- "$cur") )
@@ -417,7 +430,7 @@ _kae() {
   cmd="${words[2]}"
   local -a valued
   valued=(${(f)"$(kae __complete valued-flags "$cmd")"})
-  local pending=0 word dry_run=0
+  local pending=0 word dry_run=0 verify_browser=0
   for (( i=3; i<CURRENT; i++ )); do
     word="${words[i]}"
     if (( pending )); then
@@ -430,6 +443,13 @@ _kae() {
         case "${word#*=}" in
           1|t|T|TRUE|true|True) dry_run=1 ;;
           0|f|F|FALSE|false|False) dry_run=0 ;;
+        esac
+        ;;
+      --verify-browser|-verify-browser) verify_browser=1 ;;
+      --verify-browser=*|-verify-browser=*)
+        case "${word#*=}" in
+          1|t|T|TRUE|true|True) verify_browser=1 ;;
+          0|f|F|FALSE|false|False) verify_browser=0 ;;
         esac
         ;;
       -*=*) ;;
@@ -468,7 +488,13 @@ _kae() {
       fi
       ;;
     relogin)
-      if (( np == 0 && dry_run )); then
+      if (( verify_browser )); then
+        if (( np == 0 )); then
+          compadd -- codex
+        elif (( np == 1 )) && [[ "${pos[1]}" == codex ]]; then
+          compadd -- ${(f)"$(kae __complete accounts codex)"}
+        fi
+      elif (( np == 0 && dry_run )); then
         compadd -- claude codex
       elif (( np == 0 )); then
         compadd -- ${(f)"$(kae __complete tools)"}
@@ -590,6 +616,7 @@ function __kae_complete
     set -l valued (kae __complete valued-flags $cmd)
     set -l pending 0
     set -l dry_run 0
+    set -l verify_browser 0
     set -l pos
     for i in (seq 3 $n)
         set -l word $tokens[$i]
@@ -605,6 +632,15 @@ function __kae_complete
                     set dry_run 1
                 case 0 f F FALSE false False
                     set dry_run 0
+            end
+        else if contains -- $word --verify-browser -verify-browser
+            set verify_browser 1
+        else if string match -rq -- '^--?verify-browser=' $word
+            switch (string replace -r -- '^--?verify-browser=' '' $word)
+                case 1 t T TRUE true True
+                    set verify_browser 1
+                case 0 f F FALSE false False
+                    set verify_browser 0
             end
         else if string match -q -- '-*=*' $word
             continue
@@ -647,7 +683,13 @@ function __kae_complete
                 kae __complete accounts $pos[1]
             end
         case relogin
-            if test $np -eq 0; and test $dry_run -eq 1
+            if test $verify_browser -eq 1
+                if test $np -eq 0
+                    printf '%s\n' codex
+                else if test $np -eq 1; and test "$pos[1]" = codex
+                    kae __complete accounts codex
+                end
+            else if test $np -eq 0; and test $dry_run -eq 1
                 printf '%s\n' claude codex
             else if test $np -eq 0
                 kae __complete tools

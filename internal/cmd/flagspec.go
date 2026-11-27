@@ -207,7 +207,8 @@ type commandFlagSpec struct {
 	extra  func(*flag.FlagSet) // the command's extra-flag registrar (throwaway targets)
 }
 
-func registerReloginFlags(fs *flag.FlagSet, scope **string) {
+func registerReloginFlags(fs *flag.FlagSet, scope **string, verifyBrowser *bool) {
+	fs.BoolVar(verifyBrowser, "verify-browser", false, "verify the Codex login from the configured Chrome profile on macOS")
 	fs.Func("scope", "targeted preview store: directory, global, isolated, or shared-config", func(value string) error {
 		*scope = &value
 		return nil
@@ -219,7 +220,7 @@ func registerReloginFlags(fs *flag.FlagSet, scope **string) {
 // common set). Subcommand-only flags are attached to the parent command so
 // `kae account --<TAB>` / `kae profile --<TAB>` still offer them.
 var commandFlagSpecs = map[string]commandFlagSpec{
-	"relogin":   {dryRun: true, extra: func(fs *flag.FlagSet) { registerReloginFlags(fs, new(*string)) }},
+	"relogin":   {dryRun: true, extra: func(fs *flag.FlagSet) { registerReloginFlags(fs, new(*string), new(bool)) }},
 	"sessions":  {extra: func(fs *flag.FlagSet) { registerSessionsFlags(fs, new(string)) }},
 	"uninstall": {dryRun: true, extra: func(fs *flag.FlagSet) { registerUninstallFlags(fs, new([]string)) }},
 	"add":       {dryRun: true, extra: func(fs *flag.FlagSet) { registerAddFlags(fs, new(bool), new(bool), new(bool), new(string)) }},

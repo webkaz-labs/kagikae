@@ -22,14 +22,21 @@ func (Codex) OfficialQuotaEnv(env adapter.Env, home string) ([]string, bool) {
 
 // OfficialQuotaCaptureMatches compares a trusted capture's coherent user and
 // workspace claims with the identity supplied by the caller.
-func (Codex) OfficialQuotaCaptureMatches(payload []byte, user, workspace adapter.ResidentAccount) (coherent, matches bool) {
+func (ad Codex) OfficialQuotaCaptureMatches(payload []byte, user, workspace adapter.ResidentAccount) (coherent, matches bool) {
+	captured, ok := ad.CapturedQuotaPrincipal(payload)
+	return ok, captured.Same(OfficialQuotaPrincipal{User: user, Workspace: workspace})
+}
+
+// CapturedQuotaPrincipal extracts the coherent user and workspace claims of a
+// trusted saved Codex credential.
+func (Codex) CapturedQuotaPrincipal(payload []byte) (OfficialQuotaPrincipal, bool) {
 	login, ok := parseQuotaLogin(payload)
 	if !ok {
-		return false, false
+		return OfficialQuotaPrincipal{}, false
 	}
-	capturedUser, _ := adapter.NewResidentAccount(login.owner.ChatGPTUserID)
-	capturedWorkspace, _ := adapter.NewResidentAccount(login.owner.AccountID)
-	return true, capturedUser.Same(user) && capturedWorkspace.Same(workspace)
+	user, userOK := adapter.NewResidentAccount(login.owner.ChatGPTUserID)
+	workspace, workspaceOK := adapter.NewResidentAccount(login.owner.AccountID)
+	return OfficialQuotaPrincipal{User: user, Workspace: workspace}, userOK && workspaceOK
 }
 
 // OfficialQuotaPrincipal reads the account/read identity that brackets an

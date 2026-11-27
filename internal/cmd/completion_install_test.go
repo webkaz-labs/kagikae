@@ -508,6 +508,7 @@ func TestFlagSpecWiring(t *testing.T) {
 		"completion": {"install", "refresh", "no-function"},
 		"open":       {"at", "pick", "project", "below", "home", "root", "shared", "isolated"},
 		"cd":         {"at", "pick", "project", "below", "home", "root", "shared", "isolated"},
+		"relogin":    {"dry-run", "scope", "verify-browser"},
 		"rollback":   {"to", "dry-run"},
 		"quota":      {"dry-run"},
 		"account":    {"force", "dry-run"},

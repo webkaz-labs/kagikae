@@ -337,8 +337,16 @@ var jaErrors = map[string]string{
 	"companion token %s/%s/%s is not stored; run: kae companion add %s %s %s": "周辺ツールのトークン %s/%s/%s が保存されていません。kae companion add %s %s %s を実行してください",
 
 	// Targeted relogin preview.
-	"targeted preview requires a tool and account; run: kae relogin <tool> <account> --dry-run": "プレビューにはツールとアカウントを指定してください。kae relogin <tool> <account> --dry-run を実行してください",
-	"relogin scope must be directory, global, isolated, or shared-config":                       "--scope には directory、global、isolated、shared-config のいずれかを指定してください",
+	"run: kae relogin codex <account> --verify-browser without --dry-run or --scope":             "kae relogin codex <account> --verify-browser を --dry-run や --scope なしで実行してください",
+	"could not find the Codex executable":                                                        "Codex の実行ファイルが見つかりませんでした",
+	"another Codex browser verification is in progress":                                          "別の Codex ブラウザーログイン確認を実行中です",
+	"browser login verification requires macOS":                                                  "ブラウザーでのログイン確認には macOS が必要です",
+	"configure an existing Chrome profile for codex/%s":                                          "codex/%s に既存の Chrome プロファイルを設定してください",
+	"could not verify the saved Codex credential":                                                "保存済みの Codex 認証を確認できませんでした",
+	"could not complete the isolated Codex browser verification":                                 "一時環境での Codex ブラウザーログイン確認を完了できませんでした",
+	"the browser login belongs to a different Codex user or workspace":                           "ブラウザーでログインした Codex ユーザーまたはワークスペースが保存済みの認証と一致しません",
+	"targeted preview requires a tool and account; run: kae relogin <tool> <account> --dry-run":  "プレビューにはツールとアカウントを指定してください。kae relogin <tool> <account> --dry-run を実行してください",
+	"relogin scope must be directory, global, isolated, or shared-config":                        "--scope には directory、global、isolated、shared-config のいずれかを指定してください",
 	"--scope requires --dry-run":                                                                 "--scope には --dry-run が必要です",
 	"targeted relogin preview supports Claude and Codex":                                         "再ログインのプレビューは Claude と Codex に対応しています",
 	"cannot verify the registered account":                                                       "登録済みアカウントを確認できません",

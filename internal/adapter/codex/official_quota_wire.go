@@ -36,25 +36,28 @@ func ReadOfficialCodexQuota(ctx context.Context, binary, workdir string, env []s
 	}
 	args := []string{"app-server", "--listen", "stdio://", "-c", officialQuotaBackend, "-c", "analytics.enabled=false"}
 	var windows []usagelimit.Window
-	err := runner.RunOwnedStdio(ctx, binary, workdir, env, args, func(input io.WriteCloser, output io.Reader) error {
-		budget := &io.LimitedReader{R: output, N: officialCodexQuotaTotalLimit + 1}
-		wire := officialQuotaWire{
-			input: input, output: bufio.NewReaderSize(budget, officialCodexQuotaFrameLimit+1), budget: budget,
-		}
+	err := withOwnedCodexWire(ctx, binary, workdir, env, args, func(wire *officialQuotaWire) error {
 		var err error
 		windows, err = exchangeOfficialCodexQuota(ctx, wire.call, authorize)
-		if err != nil {
-			return err
-		}
-		_ = input.Close()
-		// The owned child must finish without another reply or an incomplete frame.
-		_, err = wire.receive("")
 		return err
 	})
 	if err != nil {
 		return nil, errOfficialCodexQuota
 	}
 	return windows, nil
+}
+
+func withOwnedCodexWire(ctx context.Context, binary, workdir string, env, args []string, exchange func(*officialQuotaWire) error) error {
+	return runner.RunOwnedStdio(ctx, binary, workdir, env, args, func(input io.WriteCloser, output io.Reader) error {
+		budget := &io.LimitedReader{R: output, N: officialCodexQuotaTotalLimit + 1}
+		wire := officialQuotaWire{input: input, output: bufio.NewReaderSize(budget, officialCodexQuotaFrameLimit+1), budget: budget}
+		if err := exchange(&wire); err != nil {
+			return err
+		}
+		_ = input.Close()
+		_, err := wire.receive("")
+		return err
+	})
 }
 
 // ReadManagedCodexQuota uses one new connection to an existing server. The
@@ -123,21 +126,33 @@ type officialQuotaWire struct {
 
 func (wire *officialQuotaWire) call(id int, requests ...string) (jsontext.Value, error) {
 	for _, request := range requests {
-		if _, err := io.WriteString(wire.input, request+"\n"); err != nil {
-			return nil, errOfficialCodexQuota
+		if err := wire.send(request); err != nil {
+			return nil, err
 		}
 	}
 	return wire.receive(strconv.Itoa(id))
 }
 
+func (wire *officialQuotaWire) send(request string) error {
+	if _, err := io.WriteString(wire.input, request+"\n"); err != nil {
+		return errOfficialCodexQuota
+	}
+	return nil
+}
+
+func (wire *officialQuotaWire) nextFrame() ([]byte, error) {
+	frame, err := wire.output.ReadSlice('\n')
+	if wire.budget.N == 0 || (err != nil && (err != io.EOF || len(frame) != 0)) {
+		return nil, errOfficialCodexQuota
+	}
+	return frame, err
+}
+
 // An empty want means the peer must finish with EOF and no more replies.
 func (wire *officialQuotaWire) receive(want string) (jsontext.Value, error) {
 	for {
-		frame, err := wire.output.ReadSlice('\n')
-		if wire.budget.N == 0 {
-			return nil, errOfficialCodexQuota
-		}
-		if err == io.EOF && len(frame) == 0 && want == "" {
+		frame, err := wire.nextFrame()
+		if err == io.EOF && want == "" {
 			return nil, nil
 		}
 		if err != nil {
@@ -151,9 +166,22 @@ func (wire *officialQuotaWire) receive(want string) (jsontext.Value, error) {
 }
 
 func officialQuotaResult(frame []byte, want string) (jsontext.Value, error) {
+	fields, method, err := officialCodexFrame(frame)
+	if err != nil || method != "" {
+		return nil, err
+	}
+	result := fields["result"]
+	if want == "" || string(fields["id"]) != want || fields["error"] != nil ||
+		fields["params"] != nil || result.Kind() != '{' {
+		return nil, errOfficialCodexQuota
+	}
+	return result, nil
+}
+
+func officialCodexFrame(frame []byte) (map[string]jsontext.Value, string, error) {
 	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(frame, &fields); err != nil {
-		return nil, errOfficialCodexQuota
+		return nil, "", errOfficialCodexQuota
 	}
 	method := fields["method"]
 	core := []string{"jsonrpc", "id", "method", "params", "result", "error"}
@@ -162,24 +190,19 @@ func officialQuotaResult(frame []byte, want string) (jsontext.Value, error) {
 			continue
 		}
 		if method == nil || slices.ContainsFunc(core, func(name string) bool { return strings.EqualFold(key, name) }) {
-			return nil, errOfficialCodexQuota
+			return nil, "", errOfficialCodexQuota
 		}
 	}
 	if version := fields["jsonrpc"]; version != nil && string(version) != `"2.0"` {
-		return nil, errOfficialCodexQuota
+		return nil, "", errOfficialCodexQuota
 	}
 	if method != nil {
 		var name string
 		if fields["id"] != nil || fields["result"] != nil || fields["error"] != nil ||
 			json.Unmarshal(method, &name) != nil || name == "" {
-			return nil, errOfficialCodexQuota
+			return nil, "", errOfficialCodexQuota
 		}
-		return nil, nil
+		return fields, name, nil
 	}
-	result := fields["result"]
-	if want == "" || string(fields["id"]) != want || fields["error"] != nil ||
-		fields["params"] != nil || result.Kind() != '{' {
-		return nil, errOfficialCodexQuota
-	}
-	return result, nil
+	return fields, "", nil
 }

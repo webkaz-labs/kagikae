@@ -4,11 +4,14 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
+
+const reloginChromeDataRoot = "Library/Application Support/Google/Chrome"
 
 type reloginChromeProfile struct {
 	Alias           string `json:"alias"`
@@ -44,7 +47,7 @@ func chromeDirectoryStatus(home, directory string) string {
 	if err != nil {
 		return constants.ReloginChromeUnverified
 	}
-	for _, part := range [...]string{"Library", "Application Support", "Google", "Chrome"} {
+	for _, part := range strings.Split(reloginChromeDataRoot, "/") {
 		next, err := unix.Openat(fd, part, flags, 0)
 		unix.Close(fd)
 		if err != nil {

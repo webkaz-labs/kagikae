@@ -41,6 +41,7 @@ kae relogin [<tool>]                 # log in again: in a bound directory, into 
                                      # (captured back into the snapshot); elsewhere, the
                                      # tool's active global account
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
+kae relogin codex <account> --verify-browser [--json]   # verify the configured Chrome profile
 kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
 kae run [-s|-i|--env] <profile> -- <cmd...>
@@ -2039,6 +2040,31 @@ absent entry, `unverified` when the path cannot be verified, or `unsupported`
 outside macOS. A directory observation leaves Chrome availability and the
 browser's signed-in account unverified. The preview checks directory metadata
 only. Starting a login is a separate operation.
+
+### Codex browser login verification
+
+On macOS, `kae relogin codex <account> --verify-browser` opens the official
+ChatGPT authorization page in the registered account's
+[configured Chrome profile](DATA-MODEL.md#chrome-profiles-for-relogin-preview).
+Review the account and approve the login in Chrome. kae uses a temporary
+file-backed Codex store for the new login. It compares both the user and the
+workspace with the saved credential for the named account and removes the
+temporary store. The command leaves the saved credential and active login intact.
+
+The command requires a configured Chrome profile and a saved Codex login with
+verifiable user and workspace identifiers. `--verify-browser` cannot be combined
+with `--dry-run` or `--scope`. If you cancel, the selected account or workspace
+differs, or evidence is missing, the command fails with a structured error in
+JSON mode. The output omits credential contents and user and workspace identifiers.
+kae allows one browser verification at a time and refuses an occupied Codex
+callback port. Run it separately from interactive Codex logins started by
+other clients, which can claim the callback port after the check.
+
+On success, `--json` writes a schema version `1` report.
+
+```json
+{"schema_version":1,"tool":"codex","account":"side","status":"verified"}
+```
 
 ## kae preservation Semantics
 

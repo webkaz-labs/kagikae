@@ -193,7 +193,9 @@ account tables accept `claude` and `codex`. Each mapping must reference a
 defined alias. Use the exact spelling in the example for `browser`,
 `profiles`, `directory`, and `accounts`. Unknown keys under `[browser]`
 and invalid selections cause a config error. Update these mappings by hand when renaming or removing an
-account. See [targeted preview](CLI.md#targeted-preview) for what kae checks.
+account. See [Targeted preview](CLI.md#targeted-preview) for the directory check
+and [Codex browser login verification](CLI.md#codex-browser-login-verification)
+for how Codex uses this mapping to verify a login.
 
 ## Account Snapshot Metadata
 

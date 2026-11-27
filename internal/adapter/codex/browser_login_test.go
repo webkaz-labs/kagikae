@@ -1,0 +1,167 @@
+package codex
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+)
+
+const (
+	browserLoginFixtureURL = "https://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback&state=fixture"
+	browserLoginFixture    = `#!/bin/sh
+[ "$#" -eq 11 ] &&
+[ "$1" = app-server ] && [ "$2" = --listen ] && [ "$3" = stdio:// ] &&
+[ "$4" = -c ] && [ "$5" = 'chatgpt_base_url="https://chatgpt.com/backend-api/"' ] &&
+[ "$6" = -c ] && [ "$7" = analytics.enabled=false ] &&
+[ "$8" = -c ] && [ "$9" = 'cli_auth_credentials_store="file"' ] &&
+[ "${10}" = -c ] && [ "${11}" = features.secret_auth_storage=false ] &&
+[ . -ef "$HOME" ] && [ . -ef "$CODEX_HOME" ] &&
+[ "${KAE_MODERN_AMBIENT_TEST-absent}" = absent ] || exit 81
+expect() {
+    IFS= read -r request && [ "$request" = "$1" ] || exit 82
+}
+expect '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_browser_login","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}'
+printf '%s\n' '{"id":1,"result":{}}'
+expect '{"method":"initialized"}'
+expect '{"id":2,"method":"config/read","params":{"includeLayers":false}}'
+if [ "$KAE_FIXTURE_MODE" = managed-store ]; then
+    printf '%s\n' '{"id":2,"result":{"config":{"cli_auth_credentials_store":"keyring","chatgpt_base_url":"https://chatgpt.com/backend-api/"}}}'
+    if IFS= read -r request; then
+        : > unexpected
+    fi
+    exit 0
+fi
+printf '%s\n' '{"id":2,"result":{"config":{"cli_auth_credentials_store":"file","chatgpt_base_url":"https://chatgpt.com/backend-api/"}}}'
+expect '{"id":3,"method":"account/read","params":{"refreshToken":false}}'
+if [ "$KAE_FIXTURE_MODE" = occupied ]; then
+    printf '%s\n' '{"id":3,"result":{"account":{"type":"chatgpt"}}}'
+    if IFS= read -r request; then
+        : > unexpected
+    fi
+    exit 0
+fi
+printf '%s\n' '{"id":3,"result":{"account":null,"workspaceRouting":null}}'
+expect '{"id":4,"method":"account/login/start","params":{"type":"chatgpt"}}'
+if [ "$KAE_FIXTURE_MODE" = rejected-url ]; then
+    printf '%s\n' '{"id":4,"result":{"type":"chatgpt","loginId":"fixture-login","authUrl":"https://example.com/private"}}'
+    exit 0
+fi
+printf '%s\n' '{"id":4,"result":{"type":"chatgpt","loginId":"fixture-login","authUrl":"` + browserLoginFixtureURL + `"}}'
+case "$KAE_FIXTURE_MODE" in
+    wrong-id)
+        printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"other-login","success":true,"error":null}}'
+        if IFS= read -r request; then
+            : > unexpected
+        fi
+        exit 0
+        ;;
+    provider-failure)
+        printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"fixture-login","success":false,"error":"PRIVATE"}}'
+        exit 0
+        ;;
+esac
+printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"other-login","success":false,"error":"PRIVATE"}}'
+printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"fixture-login","success":true,"error":null}}'
+expect '{"id":5,"method":"account/read","params":{"refreshToken":false}}'
+if [ "$KAE_FIXTURE_MODE" = unknown-workspace ]; then
+    printf '%s\n' '{"id":5,"result":{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":null}}'
+else
+    printf '%s\n' '{"id":5,"result":{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}}'
+fi
+if IFS= read -r request; then
+    : > unexpected
+    exit 83
+fi
+`
+)
+
+func TestVerifyBrowserLogin(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(binary, []byte(browserLoginFixture), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KAE_MODERN_AMBIENT_TEST", "present")
+	for _, tc := range []struct {
+		mode      string
+		open      bool
+		succeeds  bool
+		cancelled bool
+	}{
+		{mode: "success", open: true, succeeds: true},
+		{mode: "occupied"},
+		{mode: "managed-store"},
+		{mode: "busy-callback"},
+		{mode: "rejected-url"},
+		{mode: "wrong-id", open: true},
+		{mode: "provider-failure", open: true},
+		{mode: "unknown-workspace", open: true},
+		{mode: "callback-races-cancellation", open: true, cancelled: true},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			workdir := t.TempDir()
+			timeout := 3 * time.Second
+			if tc.mode == "wrong-id" {
+				timeout = 100 * time.Millisecond
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), timeout)
+			defer cancel()
+			env := []string{"HOME=" + workdir, "CODEX_HOME=" + workdir, "KAE_FIXTURE_MODE=" + tc.mode}
+			originalProbe := browserLoginCallbackAvailable
+			t.Cleanup(func() { browserLoginCallbackAvailable = originalProbe })
+			browserLoginCallbackAvailable = func(context.Context) bool { return tc.mode != "busy-callback" }
+			openCount := 0
+			principal, err := VerifyBrowserLogin(ctx, binary, workdir, env, func(_ context.Context, address string) error {
+				openCount++
+				if address != browserLoginFixtureURL {
+					t.Error("the browser opener did not receive the original URL")
+				}
+				if tc.cancelled {
+					cancel()
+				}
+				return nil
+			})
+			if openCount > 1 || (openCount == 1) != tc.open {
+				t.Errorf("browser opened %d times", openCount)
+			}
+			if tc.succeeds {
+				user, _ := adapter.NewResidentAccount("fixture-user")
+				workspace, _ := adapter.NewResidentAccount("fixture-workspace")
+				if err != nil || !principal.User.Same(user) || !principal.Workspace.Same(workspace) {
+					t.Fatal("the complete owned login did not establish the principal")
+				}
+			} else if err != errBrowserLogin || principal != (OfficialQuotaPrincipal{}) {
+				t.Fatalf("failed browser login returned a principal or an unsafe error")
+			}
+			if _, err := os.Stat(filepath.Join(workdir, "unexpected")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("the App Server received a request after a refusal")
+			}
+		})
+	}
+}
+
+func TestBrowserLoginURL(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		url  string
+		want bool
+	}{
+		{"observed authorization host", browserLoginFixtureURL, true},
+		{"documented authorization host", "https://chatgpt.com/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback", true},
+		{"alternate scheme", "http://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback", false},
+		{"alternate host", "https://auth.openai.com.example/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback", false},
+		{"alternate path", "https://auth.openai.com/redirect?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback", false},
+		{"remote callback", "https://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2Fexample.com%3A1455%2Fauth%2Fcallback", false},
+		{"duplicate callback", browserLoginFixtureURL + "&redirect_uri=http%3A%2F%2Fexample.com%3A1455%2Fauth%2Fcallback", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := validBrowserLoginURL(tc.url); got != tc.want {
+				t.Errorf("approved = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

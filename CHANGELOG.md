@@ -34,3 +34,6 @@
 - A named-account `kae relogin --dry-run --json` report can include optional
   `chrome_profile` metadata for a configured account. See
   [Targeted preview](docs/CLI.md#targeted-preview).
+- On macOS, `kae relogin codex <account> --verify-browser` checks that a login
+  from the configured Chrome profile matches both the saved user and workspace.
+  See [Codex browser login verification](docs/CLI.md#codex-browser-login-verification).

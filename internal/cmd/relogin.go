@@ -5,8 +5,11 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"os"
+	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 
@@ -37,9 +40,24 @@ import (
 func CmdRelogin(ctx context.Context, args []string) int {
 	flags, positionals := splitArgs(args, "--scope")
 	var scope *string
-	opts, ok := parseCommon("relogin", flags, true, func(fs *flag.FlagSet) { registerReloginFlags(fs, &scope) })
+	var verifyBrowser bool
+	opts, ok := parseCommon("relogin", flags, true, func(fs *flag.FlagSet) {
+		registerReloginFlags(fs, &scope, &verifyBrowser)
+	})
 	if !ok {
 		return constants.ExitUsage
+	}
+	if verifyBrowser {
+		if opts.DryRun || scope != nil || len(positionals) != 2 || positionals[0] != constants.ToolCodex {
+			return finish(opts, errf(constants.ExitUsage, "run: kae relogin codex <account> --verify-browser without --dry-run or --scope"))
+		}
+		name := positionals[1]
+		if !config.ValidFileName(name) {
+			return finish(opts, errf(constants.ExitUsage, "invalid account name"))
+		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runReloginBrowserVerification(ctx, newApp(opts.ConfigPath), opts, name)
 	}
 	if opts.DryRun {
 		if len(positionals) != 2 {

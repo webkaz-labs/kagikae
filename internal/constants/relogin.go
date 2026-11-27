@@ -17,6 +17,13 @@ const (
 	ReloginChromeUnverified       = "unverified"
 	ReloginChromeUnsupported      = "unsupported"
 
+	ReloginStatusVerified = "verified"
+
+	ReloginReasonBrowserProfileUnavailable = "browser_profile_unavailable"
+	ReloginReasonBrowserVerificationFailed = "browser_verification_failed"
+	ReloginReasonOwnershipUnverified       = "ownership_unverified"
+	ReloginReasonOwnershipMismatch         = "ownership_mismatch"
+
 	ReloginReasonAmbiguous   = "ambiguous_scope"
 	ReloginReasonUnavailable = "scope_unavailable"
 )

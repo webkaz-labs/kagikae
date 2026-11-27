@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
+	"slices"
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 
 	"github.com/webkaz-labs/kagikae/internal/artifact"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -31,16 +34,39 @@ import (
 // login inside a bound directory is only captured back the next time a bind or a
 // sweep runs, so until then `kae use <tool> <account>` applies the older copy
 // globally; this captures it back at the moment it is newest.
-//
-// The account is never an argument: which account a bound directory holds is the
-// binding's answer, and a name typed here that disagreed with it would either be
-// ignored or file one account's login under another's. Outside a bound directory
-// the answer is the tool's active global account (runGlobalRelogin).
 func CmdRelogin(ctx context.Context, args []string) int {
-	flags, positionals := splitArgs(args)
-	opts, ok := parseCommon("relogin", flags, false, nil)
+	flags, positionals := splitArgs(args, "--scope")
+	var scope *string
+	opts, ok := parseCommon("relogin", flags, true, func(fs *flag.FlagSet) { registerReloginFlags(fs, &scope) })
 	if !ok {
 		return constants.ExitUsage
+	}
+	if opts.DryRun {
+		if len(positionals) != 2 {
+			return finish(opts, errf(constants.ExitUsage, "targeted preview requires a tool and account; run: kae relogin <tool> <account> --dry-run"))
+		}
+		requested := ""
+		if scope != nil {
+			requested = *scope
+			if !slices.Contains(reloginScopes, requested) {
+				return finish(opts, errf(constants.ExitUsage, "relogin scope must be directory, global, isolated, or shared-config"))
+			}
+		}
+		tool, err := resolveToolArg(positionals[0])
+		if err != nil {
+			return finish(opts, err)
+		}
+		if err := validateTool(tool); err != nil {
+			return finish(opts, err)
+		}
+		name := positionals[1]
+		if !config.ValidFileName(name) {
+			return finish(opts, errf(constants.ExitUsage, "invalid account name"))
+		}
+		return runReloginPreview(ctx, newApp(opts.ConfigPath), opts, tool, name, requested)
+	}
+	if scope != nil {
+		return finish(opts, errf(constants.ExitUsage, "--scope requires --dry-run"))
 	}
 	if len(positionals) > 1 {
 		return usageLine("relogin [<tool>]")

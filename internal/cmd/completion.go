@@ -173,6 +173,9 @@ end
 // the shells for completion) are inlined here since they are not part of the
 // `__complete` kind contract.
 
+const reloginScopeChoices = constants.ReloginScopeDirectory + " " + constants.ReloginScopeGlobal + " " +
+	constants.ReloginScopeIsolated + " " + constants.ReloginScopeSharedRun
+
 const bashCompletionScript = `# kae bash completion — eval "$(kae completion bash)"
 # Dynamic: candidates come from ` + "`kae __complete`" + `, so they track live state.
 # Reconstruct arguments without evaluation: COMP_WORDS loses whether '=' was
@@ -239,7 +242,7 @@ _kae() {
   # Consume registered flag values before routing positionals. Like splitArgs,
   # a bare -- is a flag token; it does not change the parsing mode.
   local valued=" $(kae __complete valued-flags "$cmd" | tr '\n' ' ') "
-  local pending=0 word
+  local pending=0 word dry_run=0
   local -a pos=()
   for (( i=2; i<cursor; i++ )); do
     word="${kae_words[i]}"
@@ -248,6 +251,13 @@ _kae() {
       continue
     fi
     case "$word" in
+      --dry-run|-dry-run) dry_run=1 ;;
+      --dry-run=*|-dry-run=*)
+        case "${word#*=}" in
+          1|t|T|TRUE|true|True) dry_run=1 ;;
+          0|f|F|FALSE|false|False) dry_run=0 ;;
+        esac
+        ;;
       -*=*) ;;
       -*)
         case "$valued" in *" $word "*) pending=1 ;; esac
@@ -257,6 +267,7 @@ _kae() {
   done
   if [ "$pending" -eq 1 ]; then
     case "$cmd:$word" in
+      relogin:--scope|relogin:-scope) COMPREPLY=( $(compgen -W "` + reloginScopeChoices + `" -- "$cur") ) ;;
       quota:--tool|quota:-tool) COMPREPLY=( $(compgen -W "claude codex" -- "$cur") ) ;;
     esac
     return
@@ -284,9 +295,14 @@ _kae() {
       fi
       ;;
     relogin)
-      # Only a tool: the account comes from the binding, never from a word here.
-      if [ "$np" -eq 0 ]; then
+      if [ "$np" -eq 0 ] && [ "$dry_run" -eq 1 ]; then
+        COMPREPLY=( $(compgen -W "claude codex" -- "$cur") )
+      elif [ "$np" -eq 0 ]; then
         COMPREPLY=( $(compgen -W "$(kae __complete tools)" -- "$cur") )
+      elif [ "$np" -eq 1 ] && [ "$dry_run" -eq 1 ]; then
+        case "${pos[0]}" in
+          claude|codex) COMPREPLY=( $(compgen -W "$(kae __complete accounts "${pos[0]}")" -- "$cur") ) ;;
+        esac
       fi
       ;;
     ls|open|cd)
@@ -401,7 +417,7 @@ _kae() {
   cmd="${words[2]}"
   local -a valued
   valued=(${(f)"$(kae __complete valued-flags "$cmd")"})
-  local pending=0 word
+  local pending=0 word dry_run=0
   for (( i=3; i<CURRENT; i++ )); do
     word="${words[i]}"
     if (( pending )); then
@@ -409,6 +425,13 @@ _kae() {
       continue
     fi
     case "$word" in
+      --dry-run|-dry-run) dry_run=1 ;;
+      --dry-run=*|-dry-run=*)
+        case "${word#*=}" in
+          1|t|T|TRUE|true|True) dry_run=1 ;;
+          0|f|F|FALSE|false|False) dry_run=0 ;;
+        esac
+        ;;
       -*=*) ;;
       -*)
         if (( ${valued[(Ie)$word]} )); then pending=1; fi
@@ -418,6 +441,7 @@ _kae() {
   done
   if (( pending )); then
     case "$cmd:$word" in
+      relogin:--scope|relogin:-scope) compadd -- ` + reloginScopeChoices + ` ;;
       quota:--tool|quota:-tool) compadd -- claude codex ;;
     esac
     return
@@ -444,9 +468,14 @@ _kae() {
       fi
       ;;
     relogin)
-      # Only a tool: the account comes from the binding, never from a word here.
-      if (( np == 0 )); then
+      if (( np == 0 && dry_run )); then
+        compadd -- claude codex
+      elif (( np == 0 )); then
         compadd -- ${(f)"$(kae __complete tools)"}
+      elif (( np == 1 && dry_run )); then
+        case "${pos[1]}" in
+          claude|codex) compadd -- ${(f)"$(kae __complete accounts ${pos[1]})"} ;;
+        esac
       fi
       ;;
     ls|open|cd)
@@ -560,6 +589,7 @@ function __kae_complete
     set -l cmd $tokens[2]
     set -l valued (kae __complete valued-flags $cmd)
     set -l pending 0
+    set -l dry_run 0
     set -l pos
     for i in (seq 3 $n)
         set -l word $tokens[$i]
@@ -567,7 +597,16 @@ function __kae_complete
             set pending 0
             continue
         end
-        if string match -q -- '-*=*' $word
+        if contains -- $word --dry-run -dry-run
+            set dry_run 1
+        else if string match -rq -- '^--?dry-run=' $word
+            switch (string replace -r -- '^--?dry-run=' '' $word)
+                case 1 t T TRUE true True
+                    set dry_run 1
+                case 0 f F FALSE false False
+                    set dry_run 0
+            end
+        else if string match -q -- '-*=*' $word
             continue
         else if string match -q -- '-*' $word
             if contains -- $word $valued
@@ -580,6 +619,8 @@ function __kae_complete
     if test $pending -eq 1
         if test "$cmd" = quota; and contains -- $tokens[$n] --tool -tool
             printf '%s\n' claude codex
+        else if test "$cmd" = relogin; and contains -- $tokens[$n] --scope -scope
+            printf '%s\n' ` + reloginScopeChoices + `
         end
         return
     end
@@ -606,9 +647,12 @@ function __kae_complete
                 kae __complete accounts $pos[1]
             end
         case relogin
-            # Only a tool: the account comes from the binding, never from a word here.
-            if test $np -eq 0
+            if test $np -eq 0; and test $dry_run -eq 1
+                printf '%s\n' claude codex
+            else if test $np -eq 0
                 kae __complete tools
+            else if test $np -eq 1; and test $dry_run -eq 1; and contains -- $pos[1] claude codex
+                kae __complete accounts $pos[1]
             end
         case ls open cd
             # <target>; after -s or -i only a tool, and an account only after -i.

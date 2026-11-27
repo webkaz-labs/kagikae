@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
 
@@ -66,6 +68,21 @@ func Path(dir, name string) string { return filepath.Join(dir, name+".lock") }
 // non-blocking shared lock. It closes the file on error.
 func AcquireSharedFile(file *os.File) (*Lock, error) {
 	return acquireFile(file, syscall.LOCK_SH)
+}
+
+// ExistingBusy reports contention observed on an existing private lock file.
+func ExistingBusy(dir, name string) bool {
+	fd, err := unix.Open(Path(dir, name), unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	defer unix.Close(fd)
+	var stat unix.Stat_t
+	if unix.Fstat(fd, &stat) != nil || stat.Mode&(unix.S_IFMT|0o777) != unix.S_IFREG|0o600 ||
+		stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 {
+		return false
+	}
+	return errors.Is(unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB), unix.EWOULDBLOCK)
 }
 
 func acquire(dir, name string, mode int) (*Lock, error) {

@@ -274,6 +274,10 @@ var jaReports = map[string]string{
 	"This executable is mise-managed. Inspect the installed mise help and owning configuration before removing its request; kae will not unlink a managed binary or shim.":                                                          "この実行ファイルは mise が管理しています。そのツール指定を削除する前に、インストール済みの mise のヘルプと、ツール指定を持つ設定ファイルを確認してください。kae は管理下のバイナリや shim を削除しません。",
 	"After integration cleanup, to remove this configured request, run: mise unuse --path %s %s. This also prunes versions unused by tracked configs; use --no-prune to retain installations. Other projects may still need them.":  "連携の後片付けのあと、設定済みのこのツール指定を削除するには mise unuse --path %s %s を実行してください。これは追跡中の設定ファイルが使っていないバージョンも削除します。インストールを残すには --no-prune を使ってください。ほかのプロジェクトがまだ必要としている場合があります。",
 	"This executable is mise-managed but no matching loaded request was identified. Inspect aliases, project requests and mise config ls --tracked-configs before removing the installation.":                                       "この実行ファイルは mise が管理していますが、一致する読み込み済みのツール指定を特定できませんでした。インストールを削除する前に、エイリアス、プロジェクトのツール指定、mise config ls --tracked-configs を確認してください。",
+	"The %s isolation lock is held for the tool":                 "%s 全体の独立環境のロックが保持されています",
+	"Relogin preview for %s/%s — %s store in use":                "%s/%s の再ログインを確認しました。%s ストアは使用中です",
+	"Relogin preview for %s/%s — use of the %s store is unknown": "%s/%s の再ログインを確認しました。%s ストアの使用状況は不明です",
+
 	// login.go and relogin.go.
 	"Captured %s/%s; it is the active account, so the new login stays live instead of restoring its previous copy (kept in backup %s)": "登録しました: %s/%s（有効なアカウントなので、以前のコピーを復元せずに新しいログインをそのまま使います。以前のコピーはバックアップ %s にあります）",
 	"Captured %s/%s and restored the previous login":                           "登録しました: %s/%s（以前のログインを復元しました）",

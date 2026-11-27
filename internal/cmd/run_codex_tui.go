@@ -133,7 +133,7 @@ func waitCodexTUISetup(ctx context.Context, lockDir, name string) (*lock.Lock, e
 }
 
 func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setup, clients string, terminal bool, passEnv []string) (string, []string, error) {
-	lease, err := lock.Acquire(app.Paths.LocksDir(), "codex-shared-run-"+target.Account)
+	lease, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName(target.Account))
 	if errors.Is(err, lock.ErrBusy) {
 		home, readErr := filepath.EvalSymlinks(app.codexSharedRunHome(target.Account))
 		if readErr == nil {

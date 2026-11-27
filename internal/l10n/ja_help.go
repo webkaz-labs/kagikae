@@ -61,6 +61,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        its store, capturing the result back into
                                        that account's snapshot; elsewhere, the
                                        tool's active global account
+  kae relogin <tool> <account> --dry-run [--scope <scope>]
+                                       preview the account's store and its use
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
   kae run [--exec] [--no-prompt] --shared-config claude <account> [-- C]
@@ -173,6 +175,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        そのストアにログインし、結果をそのアカウントの
                                        スナップショットに取り込み直し。それ以外では
                                        ツールのグローバルで有効なアカウント
+  kae relogin <tool> <account> --dry-run [--scope <scope>]
+                                       認証ストアの範囲と使用状況を確認
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
   kae run [--exec] [--no-prompt] --shared-config claude <account> [-- C]

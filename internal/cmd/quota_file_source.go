@@ -258,7 +258,10 @@ type quotaSourceFile struct {
 	file               unix.Stat_t
 	exists             bool
 	allowMissingParent bool
-	missingParent      bool
+	// allowUnownedAbsence permits ENOENT for discovery metadata in a shared cwd.
+	// Existing entries still require private ownership and no links.
+	allowUnownedAbsence bool
+	missingParent       bool
 }
 
 func (file *quotaSourceFile) read(ctx context.Context, path string, private bool) ([]byte, error) {
@@ -288,7 +291,7 @@ func (file *quotaSourceFile) readInParent(ctx context.Context, path string, priv
 
 func (file *quotaSourceFile) open(ctx context.Context, path string, private bool, expectedParent *unix.Stat_t, createLock bool) (*os.File, error) {
 	file.path = path
-	dir, parent, err := openQuotaSourceParent(ctx, path, file.allowMissingParent)
+	dir, parent, err := file.openParent(ctx, path)
 	if err != nil {
 		file.missingParent = errors.Is(err, fs.ErrNotExist)
 		file.dir = parent
@@ -353,7 +356,7 @@ func createQuotaStateLock(dir int, leaf string) error {
 }
 
 func (file quotaSourceFile) current(ctx context.Context) bool {
-	dir, parent, err := openQuotaSourceParent(ctx, file.path, file.allowMissingParent)
+	dir, parent, err := file.openParent(ctx, file.path)
 	sameParent := parent.Dev == file.dir.Dev && parent.Ino == file.dir.Ino
 	if err != nil {
 		return file.missingParent && errors.Is(err, fs.ErrNotExist) && sameParent
@@ -375,7 +378,7 @@ func sameQuotaSourceFile(a, b unix.Stat_t) bool {
 		a.Uid == b.Uid && a.Nlink == b.Nlink && a.Mtim == b.Mtim && a.Ctim == b.Ctim
 }
 
-func openQuotaSourceParent(ctx context.Context, path string, allowMissing bool) (int, unix.Stat_t, error) {
+func (file *quotaSourceFile) openParent(ctx context.Context, path string) (int, unix.Stat_t, error) {
 	var info unix.Stat_t
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return -1, info, quotaSourceUnsafe
@@ -393,7 +396,8 @@ func openQuotaSourceParent(ctx context.Context, path string, allowMissing bool) 
 			}
 			next, err := unix.Openat(fd, part, flags, 0)
 			if err != nil {
-				missing := allowMissing && errors.Is(err, fs.ErrNotExist) && quotaSourceParentOwned(fd, &info)
+				missing := file.allowMissingParent && errors.Is(err, fs.ErrNotExist) && unix.Fstat(fd, &info) == nil &&
+					(file.allowUnownedAbsence || quotaSourceParentOwned(info))
 				unix.Close(fd)
 				if missing {
 					return -1, info, fs.ErrNotExist
@@ -404,13 +408,22 @@ func openQuotaSourceParent(ctx context.Context, path string, allowMissing bool) 
 			fd = next
 		}
 	}
-	if !quotaSourceParentOwned(fd, &info) {
+	if unix.Fstat(fd, &info) != nil {
 		unix.Close(fd)
+		return -1, info, quotaSourceUnsafe
+	}
+	if !quotaSourceParentOwned(info) {
+		defer unix.Close(fd)
+		var leaf unix.Stat_t
+		if file.allowUnownedAbsence &&
+			errors.Is(unix.Fstatat(fd, filepath.Base(path), &leaf, unix.AT_SYMLINK_NOFOLLOW), fs.ErrNotExist) {
+			return -1, info, fs.ErrNotExist
+		}
 		return -1, info, quotaSourceUnsafe
 	}
 	return fd, info, nil
 }
 
-func quotaSourceParentOwned(fd int, info *unix.Stat_t) bool {
-	return unix.Fstat(fd, info) == nil && int(info.Uid) == os.Geteuid() && info.Mode&0o022 == 0
+func quotaSourceParentOwned(info unix.Stat_t) bool {
+	return int(info.Uid) == os.Geteuid() && info.Mode&0o022 == 0
 }

@@ -40,6 +40,7 @@ kae uninstall [--dry-run] [--yes] [--dir <path> ...] # remove owned integrations
 kae relogin [<tool>]                 # log in again: in a bound directory, into its store
                                      # (captured back into the snapshot); elsewhere, the
                                      # tool's active global account
+kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
 kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
 kae run [-s|-i|--env] <profile> -- <cmd...>
@@ -1877,9 +1878,8 @@ message cannot enforce.
 
 Contract:
 
-- The account is **never an argument**. Which account a directory holds is the
-  binding's answer; a name typed here could only be ignored or file one account's
-  login under another's.
+- In the login form, the account comes from the current binding or the active
+  global selection. An explicit account is available in the targeted preview.
 - Without `<tool>`, the directory's single candidate is used — a tool it binds and
   kae has a login command for. Several candidates is a usage error (exit `64`)
   naming them: two interactive login flows from one word is not a default, and
@@ -1996,6 +1996,37 @@ reconcile. The new login stays live and the active account does not change.
   fragment exports the variables.
 - The active account is read again under the tool lock; if it changed in between,
   exit `10` before the flow.
+
+### Targeted preview
+
+`kae relogin <tool> <account> --dry-run` inspects the recorded store selection
+for a registered Claude or Codex account. It reads metadata and observes local
+usage evidence without opening the credential backend, reading credential
+contents, launching the provider, or creating files.
+
+| `--scope` | Store that qualifies |
+|---|---|
+| `directory` | The current directory's verified binding names the account and its store exists. Run the preview in that directory. The fragment is read through its regular file and directories without following project symlinks. |
+| `global` | The account is the tool's recorded active global account. |
+| `isolated` | The account is the tool's recorded globally isolated selection, the mise fragment agrees, and the store exists. A private home created only by `run -i` does not establish this selection. |
+| `shared-config` | An existing account store from `kae run --shared-config` with a verified mapping. Codex requires its seed marker and a file-backed configuration. |
+
+If more than one distinct store qualifies, specify `--scope` (exit `64`,
+reason `ambiguous_scope`). Scopes with the same recorded Claude credential
+directory count once when auto-selecting. An unavailable requested scope or
+the absence of candidates exits `7`. A mapping that cannot be verified exits
+`10`. Both errors carry reason `scope_unavailable`.
+
+Add `--json` for `schema_version`, `tool`, `account`, `scope` and
+`occupancy`. A held kae lock for the target or observed Codex connection in
+the shared-config scope reports `in_use` with optional `evidence` set to
+`kae_lock` or `codex_connection`. Otherwise occupancy is `unknown`.
+For `isolated`, `isolation_busy: true` means a process held the tool-wide
+isolation lock. That lock can cover other accounts and launch modes, so the
+account's occupancy is reported independently. A successful preview exits
+`0` for either occupancy. The observations cover
+managed usage at the time of the preview. They cannot establish a store is idle,
+verify its credential's owner, or authorize a later login.
 
 ## kae preservation Semantics
 

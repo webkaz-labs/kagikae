@@ -34,9 +34,11 @@ import (
 // fail-fast: see docs/ARCHITECTURE.md § Locking. A half-done bind is re-runnable,
 // which is why nothing has to be rolled back.
 func (app *App) acquirePinLock(absDir string) (*lock.Lock, error) {
-	return app.acquireNamedLock("pin-"+paths.PinID(absDir),
+	return app.acquireNamedLock(pinLockName(absDir),
 		"another kae process is binding this directory; retry shortly")
 }
+
+func pinLockName(absDir string) string { return "pin-" + paths.PinID(absDir) }
 
 // pinnedDir is one bound directory kae has materialized a per-directory store
 // for.

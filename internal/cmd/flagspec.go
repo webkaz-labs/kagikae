@@ -207,11 +207,19 @@ type commandFlagSpec struct {
 	extra  func(*flag.FlagSet) // the command's extra-flag registrar (throwaway targets)
 }
 
+func registerReloginFlags(fs *flag.FlagSet, scope **string) {
+	fs.Func("scope", "targeted preview store: directory, global, isolated, or shared-config", func(value string) error {
+		*scope = &value
+		return nil
+	})
+}
+
 // commandFlagSpecs maps each public command (and its router aliases) to its flag
 // spec. A command with only the common flags is absent (the zero spec yields the
 // common set). Subcommand-only flags are attached to the parent command so
 // `kae account --<TAB>` / `kae profile --<TAB>` still offer them.
 var commandFlagSpecs = map[string]commandFlagSpec{
+	"relogin":   {dryRun: true, extra: func(fs *flag.FlagSet) { registerReloginFlags(fs, new(*string)) }},
 	"sessions":  {extra: func(fs *flag.FlagSet) { registerSessionsFlags(fs, new(string)) }},
 	"uninstall": {dryRun: true, extra: func(fs *flag.FlagSet) { registerUninstallFlags(fs, new([]string)) }},
 	"add":       {dryRun: true, extra: func(fs *flag.FlagSet) { registerAddFlags(fs, new(bool), new(bool), new(bool), new(string)) }},

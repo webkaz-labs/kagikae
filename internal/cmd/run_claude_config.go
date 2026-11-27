@@ -329,6 +329,8 @@ const (
 	claudeSettingsBusy    = "Claude shared settings need an update; retry after the other runs exit"
 )
 
+func claudeSharedRunLockName(account string) string { return "claude-shared-run-" + account }
+
 // A writer prepares the home only while there are no active readers. Once
 // prepared, the first run downgrades so later launches can reuse both stores.
 // acquireClaudeStorePreparation excludes active shared-config runs before a
@@ -345,7 +347,7 @@ func (app *App) acquireClaudeStorePreparation(ctx context.Context, targets ...ru
 
 func (app *App) acquireClaudeSharedRun(ctx context.Context, account string, exclusive bool) (*lock.Lock, bool, error) {
 	const relinkBusy = "another Claude shared-config run is using %s; retry after it exits"
-	name := "claude-shared-run-" + account
+	name := claudeSharedRunLockName(account)
 	if exclusive {
 		held, err := app.acquireNamedLock(name, relinkBusy, account)
 		return held, err == nil, err
@@ -570,16 +572,7 @@ func (app *App) prepareClaudeSharedSettings(home, credentialDir string, action c
 			return claudeRelinkReport{}, l10n.Errorf("create shared-config store: %w", err)
 		}
 	}
-	realHome, err := filepath.Abs(app.realToolHome(constants.ToolClaude))
-	if err != nil {
-		return claudeRelinkReport{}, err
-	}
-	if resolved, err := filepath.EvalSymlinks(realHome); err == nil {
-		realHome = resolved
-	} else if !os.IsNotExist(err) {
-		return claudeRelinkReport{}, err
-	}
-	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	realHome, dataRoot, err := app.claudeSharedRoots()
 	if err != nil {
 		return claudeRelinkReport{}, err
 	}
@@ -587,6 +580,23 @@ func (app *App) prepareClaudeSharedSettings(home, credentialDir string, action c
 		return claudeRelinkReport{}, err
 	}
 	return app.syncClaudeSharedLinks(home, realHome, dataRoot, action)
+}
+
+func (app *App) claudeSharedRoots() (string, string, error) {
+	realHome, err := filepath.Abs(app.realToolHome(constants.ToolClaude))
+	if err != nil {
+		return "", "", err
+	}
+	if resolved, err := filepath.EvalSymlinks(realHome); err == nil {
+		realHome = resolved
+	} else if !os.IsNotExist(err) {
+		return "", "", err
+	}
+	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil {
+		return "", "", err
+	}
+	return realHome, dataRoot, nil
 }
 
 func (app *App) prepareClaudeSharedDirs(home, credentialDir, realHome, dataRoot string, create bool) error {

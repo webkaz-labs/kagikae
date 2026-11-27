@@ -334,6 +334,18 @@ var jaErrors = map[string]string{
 	"render %s config: %w":         "%s の設定ファイルを生成できません: %w",
 	"companion token %s/%s/%s is not stored; run: kae companion add %s %s %s": "周辺ツールのトークン %s/%s/%s が保存されていません。kae companion add %s %s %s を実行してください",
 
+	// Targeted relogin preview.
+	"targeted preview requires a tool and account; run: kae relogin <tool> <account> --dry-run": "プレビューにはツールとアカウントを指定してください。kae relogin <tool> <account> --dry-run を実行してください",
+	"relogin scope must be directory, global, isolated, or shared-config":                       "--scope には directory、global、isolated、shared-config のいずれかを指定してください",
+	"--scope requires --dry-run":                                                                 "--scope には --dry-run が必要です",
+	"targeted relogin preview supports Claude and Codex":                                         "再ログインのプレビューは Claude と Codex に対応しています",
+	"cannot verify the registered account":                                                       "登録済みアカウントを確認できません",
+	"account %s/%s is not registered":                                                            "アカウント %s/%s は登録されていません",
+	"cannot verify the %s store for %s/%s; use --scope to inspect another store":                 "%[2]s/%[3]s の %[1]s ストアを確認できません。別のストアを調べるには --scope で指定してください",
+	"the %s store is unavailable for %s/%s":                                                      "%[2]s/%[3]s の %[1]s ストアを利用できません",
+	"no eligible store was found for %s/%s; for a bound store, run the preview in its directory": "%s/%s の対象ストアが見つかりません。固定先のストアを確認するには、そのディレクトリでプレビューを実行してください",
+	"more than one store matches %s/%s (%s); choose one with --scope":                            "%s/%s に該当するストアが複数あります（%s）。--scope で 1 つ指定してください",
+
 	// kae pin, kae unpin, kae relogin and kae mise init.
 	"--shared/--isolated/--tree do not apply to `kae pin <tool> <account>`; the directory's existing mode is left unchanged":    "--shared/--isolated/--tree は kae pin <tool> <account> には使えません。ディレクトリの既存のモードはそのまま残ります",
 	"--dry-run requires the single-tool form: kae pin --dry-run <tool> <account>":                                               "--dry-run にはツールとアカウントを指定してください: kae pin --dry-run <tool> <account>",

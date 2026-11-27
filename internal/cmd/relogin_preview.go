@@ -1,0 +1,325 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/state"
+)
+
+var reloginScopes = []string{
+	constants.ReloginScopeDirectory, constants.ReloginScopeGlobal,
+	constants.ReloginScopeIsolated, constants.ReloginScopeSharedRun,
+}
+
+type reloginPreview struct {
+	SchemaVersion int    `json:"schema_version"`
+	Tool          string `json:"tool"`
+	Account       string `json:"account"`
+	Scope         string `json:"scope"`
+	Occupancy     string `json:"occupancy"`
+	Evidence      string `json:"evidence,omitempty"`
+	IsolationBusy bool   `json:"isolation_busy,omitempty"`
+}
+
+type reloginTarget struct {
+	scope   string
+	credDir string // Explicitly mapped, separate Claude credential store.
+	lock    string
+}
+
+func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, name, scope string) int {
+	if err := app.requireConfig(); err != nil {
+		return finish(opts, err)
+	}
+	if tool != constants.ToolClaude && tool != constants.ToolCodex {
+		return finish(opts, errf(constants.ExitUnsupported, "targeted relogin preview supports Claude and Codex"))
+	}
+	capture, found, err := account.Load(app.Paths.AccountDir(tool, name))
+	if err != nil {
+		return finish(opts, errf(constants.ExitUnsafeRefused, "cannot verify the registered account"))
+	}
+	if !found || capture.Tool != tool || capture.Name != name {
+		return finish(opts, errf(constants.ExitNotFound, "account %s/%s is not registered", tool, name))
+	}
+
+	target, err := app.resolveReloginTarget(ctx, tool, name, scope)
+	if err != nil {
+		return finish(opts, err)
+	}
+	report := reloginPreview{
+		SchemaVersion: constants.SchemaVersion, Tool: tool, Account: name,
+		Scope: target.scope, Occupancy: constants.ReloginOccupancyUnknown,
+		Evidence: app.reloginOccupancyEvidence(ctx, tool, name, target),
+		IsolationBusy: target.scope == constants.ReloginScopeIsolated &&
+			lock.ExistingBusy(app.Paths.LocksDir(), isolationLifecycleLockName(tool)),
+	}
+	if report.Evidence != "" {
+		report.Occupancy = constants.ReloginOccupancyInUse
+	}
+	if opts.Format == formatJSON {
+		return encodeJSON(report)
+	}
+	if report.Occupancy == constants.ReloginOccupancyInUse {
+		reportf("Relogin preview for %s/%s — %s store in use", tool, name, target.scope)
+	} else {
+		reportf("Relogin preview for %s/%s — use of the %s store is unknown", tool, name, target.scope)
+	}
+	if report.IsolationBusy {
+		reportf("The %s isolation lock is held for the tool", tool)
+	}
+	return constants.ExitOK
+}
+
+func (app *App) reloginOccupancyEvidence(ctx context.Context, tool, name string, target reloginTarget) string {
+	lockDir := app.Paths.LocksDir()
+	if target.lock != "" && lock.ExistingBusy(lockDir, target.lock) {
+		return constants.ReloginEvidenceLock
+	}
+	if target.credDir != "" {
+		if lock.ExistingBusy(lockDir, claudeSharedRunLockName(name)) {
+			return constants.ReloginEvidenceLock
+		}
+		if target.scope != constants.ReloginScopeDirectory {
+			bound, err := app.reloginDirectoryTarget(ctx, tool, name)
+			if err == nil && bound.credDir == target.credDir && lock.ExistingBusy(lockDir, bound.lock) {
+				return constants.ReloginEvidenceLock
+			}
+		}
+	}
+	if tool == constants.ToolCodex && target.scope == constants.ReloginScopeSharedRun {
+		connections, _ := runner.ObserveCodexConnections(app.codexConnectionScope(name), 0)
+		if len(connections) > 0 {
+			return constants.ReloginEvidenceConnection
+		}
+	}
+	return ""
+}
+
+func (app *App) resolveReloginTarget(ctx context.Context, tool, name, requested string) (reloginTarget, error) {
+	scopes := reloginScopes
+	if requested != "" {
+		scopes = []string{requested}
+	}
+	var candidates []reloginTarget
+	var recorded *state.State
+	for _, scope := range scopes {
+		var err error
+		if recorded == nil && (scope == constants.ReloginScopeGlobal || scope == constants.ReloginScopeIsolated) {
+			recorded, err = app.loadState()
+		}
+		var target reloginTarget
+		if err == nil {
+			target, err = app.reloginStoreScope(ctx, tool, name, scope, recorded)
+		}
+		if err != nil {
+			return reloginTarget{}, errf(constants.ExitUnsafeRefused,
+				"cannot verify the %s store for %s/%s; use --scope to inspect another store", scope, tool, name).
+				withReason(constants.ReloginReasonUnavailable)
+		}
+		if target.scope == "" {
+			continue
+		}
+		if target.credDir != "" && slices.ContainsFunc(candidates, func(candidate reloginTarget) bool {
+			return candidate.credDir == target.credDir
+		}) {
+			continue
+		}
+		candidates = append(candidates, target)
+	}
+	switch len(candidates) {
+	case 0:
+		if requested != "" {
+			return reloginTarget{}, errf(constants.ExitNotFound, "the %s store is unavailable for %s/%s", requested, tool, name).
+				withReason(constants.ReloginReasonUnavailable)
+		}
+		return reloginTarget{}, errf(constants.ExitNotFound,
+			"no eligible store was found for %s/%s; for a bound store, run the preview in its directory", tool, name).
+			withReason(constants.ReloginReasonUnavailable)
+	case 1:
+		return candidates[0], nil
+	default:
+		matches := make([]string, 0, len(candidates))
+		for _, candidate := range candidates {
+			matches = append(matches, candidate.scope)
+		}
+		return reloginTarget{}, errf(constants.ExitUsage, "more than one store matches %s/%s (%s); choose one with --scope",
+			tool, name, l10n.List(matches)).withReason(constants.ReloginReasonAmbiguous)
+	}
+}
+
+func (app *App) reloginStoreScope(ctx context.Context, tool, name, scope string, recorded *state.State) (reloginTarget, error) {
+	switch scope {
+	case constants.ReloginScopeDirectory:
+		return app.reloginDirectoryTarget(ctx, tool, name)
+	case constants.ReloginScopeGlobal, constants.ReloginScopeIsolated:
+		return app.reloginGlobalTarget(tool, name, scope, recorded)
+	case constants.ReloginScopeSharedRun:
+		if tool == constants.ToolClaude {
+			return app.reloginClaudeSharedTarget(name)
+		}
+		return app.reloginCodexSharedTarget(ctx, name)
+	default:
+		return reloginTarget{}, fs.ErrInvalid
+	}
+}
+
+func (app *App) reloginDirectoryTarget(ctx context.Context, tool, name string) (reloginTarget, error) {
+	dir, err := cwdAbs()
+	if err != nil {
+		return reloginTarget{}, err
+	}
+	bound, err := readReloginBinding(ctx, dir)
+	if err != nil || bound.Accounts[tool] != name {
+		return reloginTarget{}, err
+	}
+	home, ok := app.boundStoreDir(paths.PinID(dir), tool, bound)
+	cred := bound.CredDirs[tool]
+	if !ok || bound.HomeDirs[tool] != home || !app.reloginManagedDir(home) ||
+		(cred != "" && (cred != app.credStoreDir(tool, name) || !app.reloginManagedDir(cred))) {
+		return reloginTarget{}, fs.ErrInvalid
+	}
+	return reloginTarget{scope: constants.ReloginScopeDirectory, credDir: cred, lock: pinLockName(dir)}, nil
+}
+
+func readReloginBinding(ctx context.Context, dir string) (fragmentInfo, error) {
+	// Resolve platform aliases such as /var on macOS only for the current
+	// directory. The bounded reader below rejects links in the project fragment path.
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return fragmentInfo{}, err
+	}
+	cwd, err := os.Stat(".")
+	if err != nil {
+		return fragmentInfo{}, err
+	}
+	info, err := os.Stat(root)
+	if err != nil || !os.SameFile(cwd, info) {
+		return fragmentInfo{}, fs.ErrInvalid
+	}
+	file := quotaSourceFile{allowMissingParent: true, allowUnownedAbsence: true}
+	content, err := file.read(ctx, filepath.Join(root, fragmentRelPath), false)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fragmentInfo{}, nil
+	}
+	if err != nil {
+		return fragmentInfo{}, err
+	}
+	return parseRebindPreviewBinding(string(content))
+}
+
+func (app *App) reloginGlobalTarget(tool, name, scope string, st *state.State) (reloginTarget, error) {
+	if scope == constants.ReloginScopeGlobal {
+		if st.Active[tool] != name {
+			return reloginTarget{}, nil
+		}
+		return reloginTarget{scope: scope, lock: tool}, nil
+	}
+	if st.Synced[tool] != name {
+		return reloginTarget{}, nil
+	}
+	consistent, err := app.globalFragmentConsistent(st.Synced)
+	if err != nil {
+		return reloginTarget{}, err
+	}
+	cred := app.credStoreDir(tool, name)
+	if !consistent || !app.reloginManagedDir(app.Paths.GlobalIsolatedHomeDir(tool, name)) ||
+		(cred != "" && !app.reloginManagedDir(cred)) {
+		return reloginTarget{}, fs.ErrInvalid
+	}
+	return reloginTarget{scope: scope, credDir: cred}, nil
+}
+
+func (app *App) reloginManagedDir(dir string) bool {
+	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil {
+		return false
+	}
+	return reloginManagedDirAt(dataRoot, app.Paths.DataDir, dir)
+}
+
+func reloginManagedDirAt(root, dataDir, dir string) bool {
+	relative, err := filepath.Rel(dataDir, dir)
+	if err != nil {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	return err == nil && resolved == filepath.Join(root, relative) && pathWithin(resolved, root) && dirExists(resolved)
+}
+
+func (app *App) reloginClaudeSharedTarget(name string) (reloginTarget, error) {
+	home := app.Paths.ClaudeSharedRunDir(name)
+	if _, err := os.Lstat(home); errors.Is(err, fs.ErrNotExist) {
+		return reloginTarget{}, nil
+	} else if err != nil {
+		return reloginTarget{}, err
+	}
+	cred := app.credStoreDir(constants.ToolClaude, name)
+	if !dirExists(home) || !dirExists(cred) {
+		return reloginTarget{}, fs.ErrInvalid
+	}
+	realHome, dataRoot, err := app.claudeSharedRoots()
+	if err != nil {
+		return reloginTarget{}, err
+	}
+	if err := app.prepareClaudeSharedDirs(home, cred, realHome, dataRoot, false); err != nil {
+		return reloginTarget{}, err
+	}
+	return reloginTarget{scope: constants.ReloginScopeSharedRun, credDir: cred}, nil
+}
+
+func (app *App) reloginCodexSharedTarget(ctx context.Context, name string) (reloginTarget, error) {
+	home := app.codexSharedRunHome(name)
+	if _, err := codexSharedEntry(home, true, false); errors.Is(err, fs.ErrNotExist) {
+		return reloginTarget{}, nil
+	} else if err != nil {
+		return reloginTarget{}, err
+	}
+	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil {
+		return reloginTarget{}, err
+	}
+	if !reloginManagedDirAt(dataRoot, app.Paths.DataDir, home) {
+		return reloginTarget{}, fs.ErrInvalid
+	}
+	if _, err := codexSharedEntry(filepath.Join(home, codexSharedSeededFile), false, true); err != nil {
+		return reloginTarget{}, err
+	}
+	if _, err := codexSharedEntry(filepath.Join(home, codexSharedAuthFile), false, true); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return reloginTarget{}, err
+	}
+	settings := filepath.Join(home, codexSharedConfigFile)
+	if info, err := os.Lstat(settings); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			realHome, err := filepath.EvalSymlinks(app.realToolHome(constants.ToolCodex))
+			if err != nil {
+				return reloginTarget{}, err
+			}
+			source := filepath.Join(realHome, codexSharedConfigFile)
+			if linked, err := os.Readlink(settings); err != nil || linked != source ||
+				pathWithin(realHome, dataRoot) || pathWithin(home, realHome) {
+				return reloginTarget{}, fs.ErrInvalid
+			}
+			settings = source
+		}
+		if _, err := codexSharedEntry(settings, false, false); err != nil {
+			return reloginTarget{}, err
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return reloginTarget{}, err
+	}
+	if err := checkCodexSharedSettings(ctx, settings); err != nil {
+		return reloginTarget{}, err
+	}
+	return reloginTarget{scope: constants.ReloginScopeSharedRun, lock: codexSharedRunLockName(name)}, nil
+}

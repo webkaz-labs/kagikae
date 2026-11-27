@@ -547,6 +547,11 @@ logged out or signed in to another account. Please sign in again.」と出た場
 `CODEX_HOME` を export しているシェルでは、上と同じく
 `CODEX_HOME='<実ホーム側の codex ホーム>'` を前に付けた形で表示されます。
 
+Claude と Codex の認証ストアの範囲と使用状況は、`kae relogin <tool> <account> --dry-run`
+で確認できます。候補が複数あるときは `--scope` に `directory`、`global`、`isolated`、
+`shared-config` のいずれかを指定します。使用状況が不明の場合は、接続中のセッションがないか
+確認してください。プレビューではログインを起動せず、認証情報の内容も読み取りません。
+
 `relogin` は固定先のストアを選択します。対応フローと拒否条件は
 [CLI.md](CLI.md#kae-relogin-semantics) を参照してください。手動で固定先にログインする
 場合は、mise の有効化・信頼・有効な環境変数を確認します。ディレクトリ移動だけでは

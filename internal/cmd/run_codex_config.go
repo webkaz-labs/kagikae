@@ -46,6 +46,8 @@ var codexSharedItems = []struct {
 	{"prompts", true},
 }
 
+func codexSharedRunLockName(account string) string { return "codex-shared-run-" + account }
+
 func (app *App) codexSharedRunHome(account string) string {
 	return filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, account), ".shared-run")
 }
@@ -78,7 +80,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 		return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
 	}
 
-	runLock, err := app.acquireNamedLock("codex-shared-run-"+target.Account,
+	runLock, err := app.acquireNamedLock(codexSharedRunLockName(target.Account),
 		"another Codex shared-config run is using %s; retry after it exits", target.Account)
 	if err != nil {
 		if exitOf(err) == constants.ExitLockBusy {

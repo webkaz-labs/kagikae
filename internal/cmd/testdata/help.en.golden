@@ -38,6 +38,8 @@ Usage:
                                        its store, capturing the result back into
                                        that account's snapshot; elsewhere, the
                                        tool's active global account
+  kae relogin <tool> <account> --dry-run [--scope <scope>]
+                                       preview the account's store and its use
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
   kae run [--exec] [--no-prompt] --shared-config claude <account> [-- C]

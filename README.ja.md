@@ -130,7 +130,9 @@ kae profile set main codex main
 ```
 
 `kae use --dry-run` で変更予定を確認できます。`kae rollback` は復元可能な
-グローバルバックアップから戻す操作です。失効した認証の更新方法は
+グローバルバックアップから戻す操作です。
+Claude と Codex では `kae relogin <tool> <account> --dry-run` で認証ストアの範囲と使用状況を確認できます。
+候補が複数ある場合は `--scope` で指定します。失効した認証の更新方法は
 [復旧ガイド](docs/GUIDE.ja.md#認証の復旧)を参照してください。
 
 codex の管理デーモンは、切替後も前の認証情報を使い続ける場合があります。`kae use`、

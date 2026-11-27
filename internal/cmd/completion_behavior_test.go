@@ -47,6 +47,13 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		words []string
 		want  []string
 	}{
+		{"relogin-targeted-tools", []string{"relogin", "--dry-run", ""}, []string{"claude", "codex"}},
+		{"relogin-targeted-account", []string{"relogin", "--dry-run", "claude", ""}, []string{"main", "side"}},
+		{"relogin-targeted-bool-value", []string{"relogin", "--dry-run=1", "claude", ""}, []string{"main", "side"}},
+		{"relogin-targeted-bool-false", []string{"relogin", "--dry-run", "--dry-run=0", "claude", ""}, nil},
+		{"relogin-legacy-tool-only", []string{"relogin", "claude", ""}, nil},
+		{"relogin-scope", []string{"relogin", "claude", "main", "--dry-run", "--scope", ""}, []string{"directory", "global", "isolated", "shared-config"}},
+		{"relogin-scope-consumed", []string{"relogin", "claude", "--dry-run", "--scope", "global", ""}, []string{"main", "side"}},
 		{"sessions-source-before", []string{"sessions", "--source", "herdr", ""}, []string{"codex"}},
 		{"sessions-source-after", []string{"sessions", "codex", "--source", "herdr", ""}, nil},
 		{"sessions-source-equals", []string{"sessions", "--source=herdr", ""}, []string{"codex"}},

@@ -364,7 +364,9 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 			}
 			if err == nil {
 				restoreProjectFocus := live && a.projectPinPlanActionFocused()
+				keepReloginGuide := live && a.managementReloginGuide && strings.HasPrefix(a.managementOrigin, reloginGuidePrefix)
 				a.CloseManagement()
+				a.managementReloginGuide = keepReloginGuide
 				a.discardManagementReadings()
 				a.accountPartial = partial
 				a.accountObservedAt = completedAt

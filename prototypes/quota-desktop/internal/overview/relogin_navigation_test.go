@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -169,6 +171,87 @@ func TestReloginGuideRefresh(t *testing.T) {
 			overview.Frame()
 			if !overview.Focused(accountDisclosure(t, overview, "codex / side").Name) {
 				t.Fatal("Back did not focus the guide's account")
+			}
+		})
+	}
+}
+
+func TestReloginGuideLiveRefresh(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		returnEarly bool
+	}{
+		{name: "guide stays open"},
+		{name: "Back before publication", returnEarly: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			t.Cleanup(a.Close)
+			a.live, a.managementCLI = true, true
+			a.selected, a.ManagementAccount = "codex/main", "codex/main"
+			expires := testNow.Add(30 * time.Minute)
+			a.Accounts = []Account{
+				{Tool: "codex", Name: "main", Credential: "ok"},
+				{Tool: "codex", Name: "side", Credential: "expiring", ReloginBy: expires},
+			}
+			a.Manage = func() {}
+			a.ReturnOverview = func() {
+				a.HideManagement()
+				a.RestoreManagementFocus()
+			}
+			updates := make(chan func(), 1)
+			a.Publish = func(fn func()) { updates <- fn }
+			raw := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","credential":"ok"},{"tool":"codex","account":"side","credential":"stale","relogin_by":%q}]}`, expires.Format(time.RFC3339))
+			reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				if !slices.Equal(request.Args, []string{"ls", "account", "--json"}) {
+					t.Errorf("unexpected CLI request: %v", request.Args)
+					return runner.ReadResult{}, errRead
+				}
+				return runner.ReadResult{Stdout: []byte(raw)}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.ConfigureOverview(reader)
+			overview := ui.NewTester(a.View, 450, 600)
+			if err := overview.Click(a.text("refreshLive")); err != nil {
+				t.Fatal(err)
+			}
+			if err := overview.Click(a.text("reloginGuide") + " · codex / side"); err != nil {
+				t.Fatal(err)
+			}
+			management := ui.NewTester(a.ManagementView, 450, 600)
+			deadline := a.reloginDeadlineLabel(a.Accounts[1])
+			if deadline == "" || !management.HasText(deadline) {
+				t.Fatal("the expiring account's deadline was missing", management.Texts())
+			}
+			if tc.returnEarly {
+				if err := management.Click(a.text("managementOverview")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			receiveUpdate(t, updates)()
+			if a.loading || a.failed || a.Accounts[1].Credential != "stale" {
+				t.Fatal("the live refresh did not publish the stale credential")
+			}
+			if tc.returnEarly {
+				if a.managementReloginGuide {
+					t.Fatal("the completed refresh reopened the dismissed guide")
+				}
+				return
+			}
+			management.Frame()
+			if !management.HasText("side") || !management.HasText(a.text("authStale")) ||
+				!management.HasText("kae relogin codex") || management.HasText(deadline) ||
+				!management.Focused(a.text("managementOverview")) || a.ManagementAccount != "codex/main" {
+				t.Fatal("refresh lost the guide's account, new verdict, or focus", management.Texts())
+			}
+			if err := management.Click(a.text("managementOverview")); err != nil {
+				t.Fatal(err)
+			}
+			overview.Frame()
+			if !overview.Focused(accountDisclosure(t, overview, "codex / side").Name) {
+				t.Fatal("Back did not focus the refreshed guide's account")
 			}
 		})
 	}

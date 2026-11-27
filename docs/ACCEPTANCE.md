@@ -42,6 +42,28 @@ the browser closed and already running. Include a profile signed into a
 different provider account and confirm the saved login is preserved. The
 operator completes any provider approval in the browser.
 
+### Installed Chrome profile selection and Codex browser login setup
+
+These installed-binary checks ran on 2026-11-27 independently of a kagikae
+candidate build.
+
+On macOS, Google Chrome 158.0.8127.37 started in headless mode with a new
+user-data directory containing spaces in its path. Separate launches
+selected `Default` and `Profile 2` and rendered the same local test page.
+Chrome recorded the requested profile as last used on each launch and
+wrote its Preferences in that profile's own directory. The fixture used
+disposable browser data and a mock Keychain. Handoff to an already running
+regular Chrome window remains to be tested.
+
+A separate sandboxed Codex 0.172.0 App Server with a new file-backed home
+returned an HTTPS authorization URL at the official OpenAI authentication
+host with a loopback callback. `account/login/cancel` accepted the same
+login ID. Account reads before and after returned no account and no
+`auth.json` was created. The sandbox allowed the local callback listener
+and blocked external network access. The probe did not open the returned
+authorization URL. Browser navigation to that URL, approval, and verified
+credential adoption remain real-flow acceptance work.
+
 ## Codex session observation — bounded local acceptance (2026-11-17)
 
 The CLI was built from candidate `fe4fd6f` on macOS and invoked once with

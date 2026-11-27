@@ -130,8 +130,8 @@ export async function teardown() {
   removeWorld();
 }
 
-// 128 plus the signal number, the shell convention: SIGINT 130, SIGTERM 143.
-for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+// Exit statuses use the shell convention of 128 plus the signal number.
+for (const [sig, code] of [["SIGHUP", 129], ["SIGINT", 130], ["SIGTERM", 143]]) {
   process.once(sig, () => {
     removeWorld();
     process.exit(code);

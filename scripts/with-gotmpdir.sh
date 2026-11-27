@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -e
+
+if [ "$#" -eq 0 ]; then
+  printf 'usage: with-gotmpdir.sh <command> [args...]\n' >&2
+  exit 2
+fi
+
+gotmp=
+task_group=
+
+cleanup() {
+  trap '' TERM INT HUP
+  if [ -n "$gotmp" ]; then
+    rm -rf -- "$gotmp"
+  fi
+}
+
+stop() {
+  trap '' TERM INT HUP
+  # $! is empty until the command starts.
+  local child=$!
+  if [ -n "$child" ]; then
+    local group=${task_group:-$child}
+    kill -s TERM -- "-$group" 2>/dev/null || kill -s TERM "$child" 2>/dev/null || true
+    kill -s CONT -- "-$group" 2>/dev/null || true
+    wait "$child" 2>/dev/null || true
+  fi
+  exit "$1"
+}
+
+trap cleanup EXIT
+trap 'stop 143' TERM
+trap 'stop 130' INT
+trap 'stop 129' HUP
+
+parent=$(CDPATH='' cd -P -- "${GOTMPDIR:-${TMPDIR:-/tmp}}" && pwd -P)
+gotmp=$(trap '' TERM INT HUP; mktemp -d "${parent%/}/kae-gotmp.XXXXXX")
+export GOTMPDIR="$gotmp"
+
+# Keep the group mise can kill on timeout. With a shared caller group, create a
+# private group so forwarding reaches only the task and its descendants.
+if kill -s 0 -- "-$$" 2>/dev/null; then
+  task_group=$$
+else
+  set -m
+fi
+
+# Bash defers traps during a foreground command and may redirect an async
+# command's stdin to /dev/null. Wait explicitly and pass stdin through.
+if ! { exec 3<&0; } 2>/dev/null; then
+  exec 3</dev/null
+fi
+"$@" <&3 3<&- &
+set +m
+status=0
+wait "$!" || status=$?
+exit "$status"

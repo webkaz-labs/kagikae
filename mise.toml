@@ -16,16 +16,19 @@ run = "/usr/bin/time -p go run ./scripts/testshard -count1"
 [tasks.vet]
 hide = true
 description = "Run Go vet"
+shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
 run = "go vet ./..."
 
 [tasks.fmt-check]
 hide = true
 description = "Check Go formatting and import grouping"
+shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
 run = "bash tools/devtools/shell/check-go-format.sh"
 
 [tasks.staticcheck]
 hide = true
 description = "Run bug-class Staticcheck analyzers"
+shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
 run = """
 set -eu
 go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 '-checks=SA*' ./...
@@ -34,6 +37,7 @@ go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 '-checks=SA*' ./...
 [tasks.golangci-lint]
 hide = true
 description = "Run curated golangci-lint checks"
+shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
 run = """
 set -eu
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...
@@ -67,6 +71,7 @@ run = "go mod verify"
 
 [tasks.build]
 description = "Build packages"
+shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
 run = "go build ./..."
 
 [tasks.tui-e2e-setup]
@@ -131,11 +136,13 @@ bash scripts/smoke-run.sh '## Switching a per-account credential store'
 
 [tasks.docs-check]
 description = "Reject a broken markdown link, a section citation naming a section its target declares nowhere, a docs/ file the Documentation Map omits, or a root document that is missing, empty or not a regular file"
+shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
 run = "bash scripts/check-docs.sh"
 
 [tasks.docs-check-selftest]
 hide = true
 description = "Check that scripts/check-docs.sh still detects what it exists to detect"
+shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
 run = "bash scripts/check-docs-selftest.sh"
 
 [tasks.check]

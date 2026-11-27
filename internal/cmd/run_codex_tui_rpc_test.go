@@ -75,8 +75,10 @@ func TestCodexTerminalPolicySelection(t *testing.T) {
 		{name: "pass env conflicts with never", mode: "never", hasTTY: true, passEnv: []string{"TASK_CONTEXT"}, reason: "unsupported_option"},
 		{name: "pass env requires TTY", mode: "auto", passEnv: []string{"TASK_CONTEXT"}, reason: "terminal_required"},
 		{name: "configured context preserves pipe", mode: "auto", configEnv: []string{"APP_TAB_ID"}, want: "direct"},
-		{name: "configured context alone reaches executor", mode: "auto", version: supported, hasTTY: true,
-			configEnv: []string{"APP_TAB_ID"}, expectedEnv: []string{"APP_TAB_ID"}, want: "terminal-local"},
+		{
+			name: "configured context alone reaches executor", mode: "auto", version: supported, hasTTY: true,
+			configEnv: []string{"APP_TAB_ID"}, expectedEnv: []string{"APP_TAB_ID"}, want: "terminal-local",
+		},
 		{
 			name: "configured and explicit context combine", mode: "auto", version: supported, hasTTY: true,
 			passEnv: []string{"TASK_CONTEXT", "APP_TAB_ID"}, configEnv: []string{"APP_TAB_ID", "TASK_PARENT"},

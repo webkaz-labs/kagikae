@@ -13,8 +13,8 @@ here are part of the command contract.
   `kae rollback`; original-store preservation uses `kae preservation restore`
   with the mapping and retention conditions in [CLI.md](CLI.md) § kae preservation Semantics.
 - Hold the applicable locks for the read-modify-write window: per-tool locks
-  for global transactions, and pin plus preservation locks for original-store
-  restore ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking). Restarting a resident
+  for global transactions and the origin lease plus the preservation lock for
+  original-store restore ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking). Restarting a resident
   process is not part of that window (§ Resident processes).
 - All file writes are atomic (temp file + rename, same directory) and set
   mode `0600` for credential files.
@@ -562,11 +562,15 @@ with shared `kae use` in other terminals — the real home is never touched. Its
 shared path-lifecycle lock permits another `run -i`, but excludes account rename
 until the child exits.
 
-Original-store preservation uses a pin lock plus the preservation inventory lock.
-The latter stays held during explicit restore but not during interactive login.
-These locks do not stop a sibling directory or upstream process from changing a shared
-credential store; stop sessions using that credential before relogin or restore.
-Preservation records are not a guarantee that a copied rotating token remains usable.
+Original-store preservation for a bound directory uses the pin and preservation
+inventory locks. The latter stays held during explicit restore and is released
+before interactive login. A sibling directory or upstream process can still
+change a bound credential store; stop sessions using that credential before
+relogin or restore. For a Codex `shared-config` store, the credential lease
+excludes managed client launches and the detached app-server. If the server's
+private socket directory still exists after its lease is lost, restore refuses
+without cleanup. A direct launch outside kae can bypass these protections.
+Preservation records recover bytes. A copied rotating token may no longer be usable.
 
 ## Resident processes
 

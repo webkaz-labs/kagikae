@@ -1,0 +1,121 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"errors"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+)
+
+type managedCodexReloginReport struct {
+	SchemaVersion  int    `json:"schema_version"`
+	Tool           string `json:"tool"`
+	Account        string `json:"account"`
+	Scope          string `json:"scope"`
+	PreservationID string `json:"preservation_id,omitempty"`
+}
+
+func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name, scope string) int {
+	report, err := app.reloginManagedCodex(ctx, name, scope, codex.VerifyBrowserLogin)
+	if err != nil {
+		return finish(opts, err)
+	}
+	if opts.Format == formatJSON {
+		return encodeJSON(report)
+	}
+	reportf("Refreshed the Codex shared-config login for codex/%s.", name)
+	if report.PreservationID != "" {
+		reportf("Restore the previous shared-config login with: kae preservation restore %s", report.PreservationID)
+	}
+	return constants.ExitOK
+}
+
+func (app *App) reloginManagedCodex(ctx context.Context, name, scope string, run codexBrowserVerification) (managedCodexReloginReport, error) {
+	var report managedCodexReloginReport
+	if err := app.requireConfig(); err != nil {
+		return report, err
+	}
+	if app.Env.GOOS != "darwin" {
+		return report, errf(constants.ExitUnsupported, "browser login verification requires macOS")
+	}
+	target, err := app.resolveReloginTarget(ctx, constants.ToolCodex, name, scope)
+	if err != nil {
+		return report, err
+	}
+	if target.scope != constants.ReloginScopeSharedRun {
+		return report, errf(constants.ExitUnsupported, "named Codex relogin supports an existing shared-config store; for the current global or bound login run: kae relogin codex").
+			withReason(constants.ReloginReasonUnavailable)
+	}
+
+	release, err := app.acquireCodexSharedCredentialLease(name)
+	if err != nil {
+		return report, err
+	}
+	defer release()
+	origin, spec, err := app.codexSharedPreservationOrigin(ctx, name)
+	if err != nil {
+		return report, err
+	}
+	observed, err := readPreservationObservation(ctx, origin, spec)
+	if err != nil {
+		return report, app.unpreservableCredential(spec)
+	}
+	registered := app.sharedCodexCapture(ctx, name)
+	ad := codex.Codex{}
+	expected, ok := ad.CapturedQuotaPrincipal(registered)
+	if !ok {
+		return report, errf(constants.ExitUnsafeRefused, "could not verify the saved Codex credential").
+			withReason(constants.ReloginReasonOwnershipUnverified)
+	}
+	if observed.live.Present {
+		previous, ok := ad.CapturedQuotaPrincipal(observed.live.Data)
+		if !ok || !expected.Same(previous) {
+			return report, errf(constants.ExitUnsafeRefused, "cannot confirm the existing shared-config credential belongs to the registered Codex account").
+				withReason(constants.ReloginReasonOwnershipUnverified)
+		}
+	}
+
+	staged, err := app.stageCodexBrowserRelogin(ctx, name, run)
+	if err != nil {
+		return report, err
+	}
+	locks, err := app.acquireLocks([]string{constants.ToolCodex})
+	if err != nil {
+		return report, err
+	}
+	defer releaseLocks(locks)
+	changed := errf(constants.ExitUnsafeRefused, "the Codex shared-config store or saved login changed during approval; no credential was applied").
+		withReason(constants.ReloginReasonUnavailable)
+	if ctx.Err() != nil || !ad.BrowserCredentialMatches(staged, expected, app.Now()) ||
+		!bytes.Equal(registered, app.sharedCodexCapture(ctx, name)) ||
+		app.recheckPreservationObservation(ctx, observed) != nil {
+		return report, changed
+	}
+	if observed.live.Present {
+		backend, err := app.secretBackend()
+		if err != nil {
+			return report, err
+		}
+		saved, err := app.preservationStore(backend).Save(ctx, observed.origin, observed.live.Data, "")
+		if err != nil {
+			return report, preservationError(err)
+		}
+		report.PreservationID = saved.Record.ID
+	}
+	if ctx.Err() != nil || app.recheckPreservationObservation(ctx, observed) != nil {
+		return report, changed
+	}
+	if err := app.writePreservationCredential(ctx, observed, staged); err != nil {
+		if errors.Is(err, errPreservationCredentialChanged) || errors.Is(err, errPreservationMappingChanged) {
+			return report, changed
+		}
+		return report, errf(constants.ExitSecretStore, "could not confirm the Codex shared-config credential update; preserved copies remain available")
+	}
+	report.SchemaVersion = constants.SchemaVersion
+	report.Tool = constants.ToolCodex
+	report.Account = name
+	report.Scope = constants.ReloginScopeSharedRun
+	return report, nil
+}

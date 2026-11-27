@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On macOS, `kae relogin codex <account>` can refresh an existing managed
+  shared-config login through its configured Chrome profile. A successful JSON
+  report identifies the store and the saved recovery record when present.
+
 - `kae run claude <account>` and file-backed `kae run codex <account>` now default
   to a process-scoped login with shared configuration and sessions. Codex
   Keychain captures default to isolation. Pass `-s` to temporarily switch the

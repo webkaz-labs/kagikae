@@ -213,7 +213,7 @@ func TestReloginPreviewCommandParsing(t *testing.T) {
 		exit int
 	}{
 		{[]string{"codex", "main", "--dry-run", "--scope", "global", "--json"}, constants.ExitOK},
-		{[]string{"codex", "main"}, constants.ExitUsage},
+		{[]string{"codex", "main"}, constants.ExitUnsupported},
 		{[]string{"codex", "--dry-run"}, constants.ExitUsage},
 		{[]string{"codex", "main", "--dry-run", "--scope="}, constants.ExitUsage},
 		{[]string{"codex", "--scope="}, constants.ExitUsage},

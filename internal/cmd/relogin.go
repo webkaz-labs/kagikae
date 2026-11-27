@@ -83,11 +83,27 @@ func CmdRelogin(ctx context.Context, args []string) int {
 		}
 		return runReloginPreview(ctx, newApp(opts.ConfigPath), opts, tool, name, requested)
 	}
+	if len(positionals) == 2 && positionals[0] == constants.ToolCodex {
+		name := positionals[1]
+		if !config.ValidFileName(name) {
+			return finish(opts, errf(constants.ExitUsage, "invalid account name"))
+		}
+		requested := ""
+		if scope != nil {
+			requested = *scope
+			if requested != constants.ReloginScopeSharedRun {
+				return finish(opts, errf(constants.ExitUsage, "named Codex relogin requires --scope shared-config when specifying a scope"))
+			}
+		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runManagedCodexRelogin(ctx, newApp(opts.ConfigPath), opts, name, requested)
+	}
 	if scope != nil {
-		return finish(opts, errf(constants.ExitUsage, "--scope requires --dry-run"))
+		return finish(opts, errf(constants.ExitUsage, "--scope requires --dry-run or a named Codex relogin"))
 	}
 	if len(positionals) > 1 {
-		return usageLine("relogin [<tool>]")
+		return usageLine("relogin [<tool>] or kae relogin codex <account>")
 	}
 	explicitTool := ""
 	if len(positionals) == 1 {

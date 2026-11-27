@@ -63,6 +63,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        tool's active global account
   kae relogin <tool> <account> --dry-run [--scope <scope>]
                                        preview the account's store and its use
+  kae relogin codex <account> [--scope shared-config] [--json]
+                                      log in again to a managed shared-config store
   kae relogin codex <account> --verify-browser [--json]
                                        verify the configured Chrome login on macOS
   kae run [-s|-i|--env] <t|all> <n> -- C
@@ -179,6 +181,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        ツールのグローバルで有効なアカウント
   kae relogin <tool> <account> --dry-run [--scope <scope>]
                                        認証ストアの範囲と使用状況を確認
+  kae relogin codex <account> [--scope shared-config] [--json]
+                                      管理対象の shared-config ストアに再ログイン
   kae relogin codex <account> --verify-browser [--json]
                                        macOS で設定済みの Chrome プロファイルのログイン先を確認
   kae run [-s|-i|--env] <t|all> <n> -- C

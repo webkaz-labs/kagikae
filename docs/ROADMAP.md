@@ -171,18 +171,16 @@ resolved store and available usage evidence for `kae relogin <tool> <account>
 existing directory and global relogin defaults still apply when no account is
 named. Develop the watch presentation alongside the trials.
 
-Make the first credential update flow single-account. Use the existing scope
-resolution and the locks for that store. Defer relogin while the target store
-is in use. After the browser-profile trial passes, run
-provider login in a temporary isolated store and verify the registered account
-and workspace where applicable. Before applying the result, re-resolve the
-binding and store address under the target lock and recheck both occupancy
-and credential changes. Keep the target untouched on cancellation, failed
-verification or a conflict, including a client starting during browser login.
-Preserve the original store where required by the
-[existing preservation contract](CLI.md#kae-preservation-semantics). Verify
-these cases and follow the [credential rules](CREDENTIAL-RULES.md) before
-enabling the write path.
+The first named update, [Codex shared-config relogin](CLI.md#codex-shared-config-relogin),
+uses the existing scope selection and holds the exclusive managed credential
+lease through approval. It checks the temporary file against both the provider
+identity and the saved login, then rechecks the current file and saved capture
+before replacing the managed credential. The
+[preservation contract](CLI.md#kae-preservation-semantics) governs recovery.
+Verify the write, cancellation and wrong-account refusal in the real browser
+workflow. Global and pinned defaults need equivalent writer exclusion before
+using this path. Follow the [credential rules](CREDENTIAL-RULES.md) when adding
+a target.
 
 Extend the existing watch and native overview as the single-account flow is
 built. Show saved-login freshness, verified live account status, and request

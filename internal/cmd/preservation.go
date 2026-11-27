@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,9 +32,21 @@ type preservationObservation struct {
 	origin preservation.Origin
 	spec   artifact.Spec
 	live   artifact.Value
+	source *quotaSourceFile
 }
 
 func readPreservationObservation(ctx context.Context, origin preservation.Origin, spec artifact.Spec) (preservationObservation, error) {
+	if origin.Mode == constants.ReloginScopeSharedRun {
+		var source quotaSourceFile
+		data, err := source.read(ctx, spec.Target, true)
+		if errors.Is(err, fs.ErrNotExist) {
+			return preservationObservation{origin: origin, spec: spec, source: &source}, nil
+		}
+		return preservationObservation{
+			origin: origin, spec: spec, source: &source,
+			live: artifact.Value{Present: err == nil, Data: data},
+		}, err
+	}
 	live, err := artifact.ReadLive(ctx, spec)
 	return preservationObservation{origin: origin, spec: spec, live: live}, err
 }
@@ -41,15 +54,25 @@ func readPreservationObservation(ctx context.Context, origin preservation.Origin
 // Recheck the resolved mapping and raw observation without inferring ownership or
 // freshness. Callers keep this immediately before their irreversible operation.
 func (app *App) recheckPreservationObservation(ctx context.Context, observed preservationObservation) error {
-	current, _, err := app.preservationOrigin(ctx, observed.origin.Directory, observed.origin.Tool)
+	current, _, err := app.resolvePreservationOrigin(ctx, observed.origin)
 	if err != nil || current != observed.origin {
 		return errPreservationMappingChanged
 	}
-	latest, err := artifact.ReadLive(ctx, observed.spec)
-	if err != nil || latest.Present != observed.live.Present || !bytes.Equal(latest.Data, observed.live.Data) {
+	latest, err := readPreservationObservation(ctx, current, observed.spec)
+	if err != nil || latest.live.Present != observed.live.Present || !bytes.Equal(latest.live.Data, observed.live.Data) ||
+		(observed.source != nil && !observed.source.current(ctx)) {
 		return errPreservationCredentialChanged
 	}
 	return nil
+}
+
+func (app *App) writePreservationCredential(ctx context.Context, observed preservationObservation, payload []byte) error {
+	if observed.origin.Mode == constants.ReloginScopeSharedRun {
+		return writeManagedCodexCredential(ctx, observed.source, payload, func() error {
+			return app.recheckPreservationObservation(ctx, observed)
+		})
+	}
+	return artifact.ApplyLive(ctx, observed.spec, artifact.Value{Present: true, Data: payload})
 }
 
 // CmdPreservation manages independently retained credential copies. Account
@@ -182,14 +205,14 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 		if err != nil {
 			return finish(opts, preservationError(err))
 		}
-		found := false
-		for _, r := range records {
-			if r.ID == id {
-				found = true
+		var selected *preservation.Record
+		for i := range records {
+			if records[i].ID == id {
+				selected = &records[i]
 				break
 			}
 		}
-		if !found {
+		if selected == nil {
 			return finish(opts, errPreservationIDNotFound())
 		}
 		if !opts.DryRun {
@@ -198,6 +221,13 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 			}
 			if opts.Yes {
 				warnf("this may be the only surviving credential copy; deleting the explicitly selected ID")
+			}
+			if selected.Origin.Mode == constants.ReloginScopeSharedRun {
+				release, err := app.acquirePreservationOriginLease(selected.Origin)
+				if err != nil {
+					return finish(opts, err)
+				}
+				defer release()
 			}
 			if err := store.Remove(ctx, id); err != nil {
 				return finish(opts, preservationError(err))
@@ -208,19 +238,29 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 		if err != nil {
 			return finish(opts, preservationError(err))
 		}
-		pinLock, err := app.acquirePinLock(record.Origin.Directory)
+		release, err := app.acquirePreservationOriginLease(record.Origin)
 		if err != nil {
 			return finish(opts, err)
 		}
-		defer pinLock.Release()
+		defer release()
+		if record.Origin.Mode == constants.ReloginScopeSharedRun {
+			locks, err := app.acquireLocks([]string{constants.ToolCodex})
+			if err != nil {
+				return finish(opts, err)
+			}
+			defer releaseLocks(locks)
+		}
 		err = store.WithRestore(ctx, id, func(session *preservation.RestoreSession) error {
-			current, sp, err := app.preservationOrigin(ctx, record.Origin.Directory, record.Origin.Tool)
+			current, sp, err := app.resolvePreservationOrigin(ctx, record.Origin)
 			if err != nil || current != record.Origin || session.Record.Origin != record.Origin {
 				return errf(constants.ExitUnsafeRefused, "the original binding or credential location changed or cannot be confirmed; no credential was restored")
 			}
 			observed, err := readPreservationObservation(ctx, current, sp)
 			if err != nil {
 				return errf(constants.ExitUnsafeRefused, "cannot read the destination credential; no credential was restored")
+			}
+			if current.Mode == constants.ReloginScopeSharedRun && !app.sharedCodexRestoreMatches(ctx, current.BoundAccount, session.Payload) {
+				return errf(constants.ExitUnsafeRefused, "the preserved login does not match the registered Codex user and workspace; no credential was restored")
 			}
 			if opts.DryRun {
 				if observed.live.Present {
@@ -233,16 +273,13 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 					return err
 				}
 			}
-			// Pin/global preservation locks exclude kae writers in those scopes, not an
-			// upstream refresh. Recheck observations immediately before the live write.
+			// Recheck immediately before the write. A bound upstream process can
+			// refresh without holding a kae lock.
 			if err := app.recheckPreservationObservation(ctx, observed); err != nil {
-				if errors.Is(err, errPreservationMappingChanged) {
-					return errf(constants.ExitUnsafeRefused, "the binding changed during restoration; no credential was restored")
-				}
-				return errf(constants.ExitUnsafeRefused, "the destination credential changed during restoration; no credential was restored")
+				return preservationRestoreWriteError(err)
 			}
-			if err := artifact.ApplyLive(ctx, sp, artifact.Value{Present: true, Data: session.Payload}); err != nil {
-				return errf(constants.ExitSecretStore, "credential restoration failed; preserved copies remain available")
+			if err := app.writePreservationCredential(ctx, observed, session.Payload); err != nil {
+				return preservationRestoreWriteError(err)
 			}
 			return nil
 		})
@@ -266,6 +303,17 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 		reportf("Completed preservation restore for %s", id)
 	}
 	return constants.ExitOK
+}
+
+func preservationRestoreWriteError(err error) error {
+	switch {
+	case errors.Is(err, errPreservationMappingChanged):
+		return errf(constants.ExitUnsafeRefused, "the binding changed during restoration; no credential was restored")
+	case errors.Is(err, errPreservationCredentialChanged):
+		return errf(constants.ExitUnsafeRefused, "the destination credential changed during restoration; no credential was restored")
+	default:
+		return errf(constants.ExitSecretStore, "credential restoration failed; preserved copies remain available")
+	}
 }
 
 func confirmPreservationRemoval(id string) bool {

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -38,6 +39,26 @@ func VerifyBrowserLogin(ctx context.Context, binary, workdir string, env []strin
 		return OfficialQuotaPrincipal{}, errBrowserLogin
 	}
 	return principal, nil
+}
+
+// BrowserCredentialMatches checks the private file written by an owned browser
+// login process against its verified RPC principal. It performs no provider IO.
+func (ad Codex) BrowserCredentialMatches(payload []byte, expected OfficialQuotaPrincipal, now time.Time) bool {
+	var document struct {
+		APIKey string `json:"OPENAI_API_KEY"`
+		Tokens struct {
+			RefreshToken string           `json:"refresh_token"`
+			Other        quotaJSONMembers `json:",embed"`
+		} `json:"tokens"`
+		Other quotaJSONMembers `json:",embed"`
+	}
+	if json.Unmarshal(payload, &document) != nil || document.APIKey != "" ||
+		document.Other.hasAlias("OPENAI_API_KEY", "tokens") || document.Tokens.Other.hasAlias("refresh_token") ||
+		document.Tokens.RefreshToken == "" || strings.ContainsFunc(document.Tokens.RefreshToken, invalidUsageHeaderRune) {
+		return false
+	}
+	principal, ok := ad.CapturedQuotaPrincipal(payload)
+	return ok && expected.Same(principal) && !ad.HasExpiredQuotaCapture(payload, now)
 }
 
 func exchangeBrowserLogin(ctx context.Context, wire *officialQuotaWire, openBrowser func(context.Context, string) error) (OfficialQuotaPrincipal, error) {

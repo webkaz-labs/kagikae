@@ -1592,6 +1592,11 @@ environment. A join from
 a different server environment is refused. A failed or unconfirmed startup
 never falls back to a second engine.
 
+For authentication maintenance in an existing managed Codex store, see
+[Codex shared-config relogin](CLI.md#codex-shared-config-relogin). The browser
+flow checks that the exact staged file contains a renewable login for the
+registered user and workspace before replacing the managed credential.
+
 ## Login Commands
 
 `kae add` launches the official flow and captures the result, and `kae relogin`

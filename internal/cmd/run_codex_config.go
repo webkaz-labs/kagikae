@@ -19,6 +19,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
@@ -369,28 +370,35 @@ func checkCodexProjectSettings(ctx context.Context) error {
 }
 
 func checkCodexSharedSettings(ctx context.Context, path string) error {
-	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	var file quotaSourceFile
-	content, err := file.read(ctx, path, false)
-	if err != nil {
-		return errf(constants.ExitUnsafeRefused, "cannot check Codex authentication overrides in %s", path)
-	}
+	_, err := codexSharedFileSpec(ctx, filepath.Dir(path), path)
+	return err
+}
 
+func codexSharedFileSpec(ctx context.Context, home, settings string) (artifact.Spec, error) {
 	env := adapter.Env{Getenv: func(name string) string {
 		if name == isolationEnvVar(constants.ToolCodex) {
-			return filepath.Dir(path)
+			return home
 		}
 		return ""
 	}}
-	_, err = (codex.Codex{}).LocalFileCredentialSpec(env, func(string) ([]byte, error) { return content, nil })
-	if err != nil || !codexSharedSettingsAllowed(content) {
-		return errf(constants.ExitUnsupported, "unsupported Codex authentication configuration in %s", path)
+	spec, err := (codex.Codex{}).LocalFileCredentialSpec(env, func(string) ([]byte, error) {
+		if _, err := os.Lstat(settings); err != nil {
+			return nil, err
+		}
+		var file quotaSourceFile
+		content, err := file.read(ctx, settings, false)
+		if err != nil {
+			return nil, errf(constants.ExitUnsafeRefused, "cannot check Codex authentication overrides in %s", settings)
+		}
+		if !codexSharedSettingsAllowed(content) {
+			return nil, adapter.ErrUnsupported
+		}
+		return content, nil
+	})
+	if errors.Is(err, adapter.ErrUnsupported) {
+		return artifact.Spec{}, errf(constants.ExitUnsupported, "unsupported Codex authentication configuration in %s", settings)
 	}
-	return nil
+	return spec, err
 }
 
 func codexSharedSettingsAllowed(content []byte) bool {
@@ -496,10 +504,18 @@ func (app *App) linkCodexSharedItems(ctx context.Context, home, shared string) e
 	return nil
 }
 
+func checkCodexSharedAuthLock(home string) error {
+	_, err := codexSharedEntry(filepath.Join(home, "auth.lock"), false, false)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home string, bootstrap bool) error {
 	auth := filepath.Join(home, codexSharedAuthFile)
 	marker := filepath.Join(home, codexSharedSeededFile)
-	if _, err := codexSharedEntry(filepath.Join(home, "auth.lock"), false, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := checkCodexSharedAuthLock(home); err != nil {
 		return err
 	}
 	_, seedErr := codexSharedEntry(marker, false, true)

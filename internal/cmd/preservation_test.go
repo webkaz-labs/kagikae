@@ -79,6 +79,131 @@ func TestPreservationRestoreKeepsDisplacedCopyWithoutSnapshotAdoption(t *testing
 	}
 }
 
+func TestPreservationRestoreCodexSharedConfig(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		exit int
+	}{
+		{"restores only the original account store", constants.ExitOK},
+		{"direct or guarded writer holds the credential lease", constants.ExitLockBusy},
+		{"server directory remains after guard lost its lease", constants.ExitLockBusy},
+		{"settings select a different driver", constants.ExitUnsafeRefused},
+		{"registered account is missing", constants.ExitUnsafeRefused},
+		{"account label now belongs to a different user", constants.ExitUnsafeRefused},
+		{"destination has been redirected", constants.ExitUnsafeRefused},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+			home := app.codexSharedRunHome("main")
+			if err := os.MkdirAll(home, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			ctx := t.Context()
+			store := app.preservationStore(testBackend(t, app))
+			target := filepath.Join(home, codexSharedAuthFile)
+			global := filepath.Join(app.Env.Home, ".codex", codexSharedAuthFile)
+			previous := string(app.codexBrowserCapture(ctx, "main"))
+			const current = `{"fixture":"current-auth-canary"}`
+			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+			writeFile(t, target, previous)
+			writeFile(t, global, current)
+			saved := saveCodexSharedPreservationFixture(t, app, store)
+			writeFile(t, target, current)
+			switch test.name {
+			case "direct or guarded writer holds the credential lease":
+				held, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName("main"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer held.Release()
+			case "server directory remains after guard lost its lease":
+				dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Remove(dir) })
+				writeFile(t, filepath.Join(home, codexTUIReference), filepath.Join(dir, "app.sock"))
+				t.Cleanup(func() {
+					if _, err := os.Stat(dir); err != nil {
+						t.Error("restore removed the shared app-server directory")
+					}
+				})
+			case "settings select a different driver":
+				writeFile(t, filepath.Join(home, codexSharedConfigFile), "cli_auth_credentials_store = \"keyring\"\n")
+			case "registered account is missing":
+				if err := os.Rename(app.Paths.AccountDir("codex", "main"), app.Paths.AccountDir("codex", "side")); err != nil {
+					t.Fatal(err)
+				}
+			case "account label now belongs to a different user":
+				captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureOtherUser)
+			case "destination has been redirected":
+				if err := os.Remove(target); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(global, target); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, stdout, stderr := captureBoth(t, func() int {
+				return runPreservation(ctx, app, commonOpts{Format: formatJSON}, "restore", saved.ID)
+			})
+			mustExit(t, test.exit, code, stdout+stderr)
+			if got := readFile(t, global); got != current {
+				t.Fatal("restore changed the global credential")
+			}
+			records, err := store.List(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.exit != constants.ExitOK {
+				if len(records) != 1 || readFile(t, target) != current {
+					t.Fatal("refused restore changed its credential or preservation history")
+				}
+				return
+			}
+			if len(records) != 2 || readFile(t, target) != previous {
+				t.Fatal("restore did not retain the current copy and restore the previous copy")
+			}
+			for _, record := range records {
+				if record.ID == saved.ID {
+					continue
+				}
+				_, payload, err := store.Load(ctx, record.ID)
+				if err != nil || string(payload) != current || record.Origin != saved.Origin {
+					t.Fatal("displaced credential was not kept with the original store")
+				}
+			}
+			if strings.Contains(stdout+stderr, "auth-canary") {
+				t.Fatal("restore output exposed credential bytes")
+			}
+		})
+	}
+}
+
+func saveCodexSharedPreservationFixture(t *testing.T, app *App, store preservation.Store) preservation.Record {
+	t.Helper()
+	ctx := t.Context()
+	release, err := app.acquireCodexSharedCredentialLease("main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	origin, spec, err := app.codexSharedPreservationOrigin(ctx, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed, err := readPreservationObservation(ctx, origin, spec)
+	if err != nil || !observed.live.Present {
+		t.Fatal("fixture credential was not observed")
+	}
+	saved, err := store.Save(ctx, origin, observed.live.Data, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return saved.Record
+}
+
 func TestPreservationRestoreRefusesMappingChanges(t *testing.T) {
 	for _, change := range []string{"account", "config", "credential", "dynamic", "missing", "driver", "irrelevant"} {
 		t.Run(change, func(t *testing.T) {
@@ -728,4 +853,26 @@ func TestPreservationRestoreRefusesMovedDirectoryUntilOriginalPathReturns(t *tes
 		return runPreservation(ctx, app, commonOpts{Format: formatJSON}, "restore", saved.ID)
 	})
 	mustExit(t, constants.ExitOK, code, out+stderr)
+}
+
+func TestManagedPreservationRemovalWaitsForTheCredentialLease(t *testing.T) {
+	app := testApp(t, nil)
+	captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+	home := app.codexSharedRunHome("main")
+	writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+	writeFile(t, filepath.Join(home, codexSharedAuthFile), string(app.codexBrowserCapture(t.Context(), "main")))
+	store := app.preservationStore(testBackend(t, app))
+	saved := saveCodexSharedPreservationFixture(t, app, store)
+	lease, err := app.acquireCodexSharedCredentialLease("main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease()
+	code, out, stderr := captureBoth(t, func() int {
+		return runPreservation(t.Context(), app, commonOpts{Format: formatJSON, Yes: true}, "rm", saved.ID)
+	})
+	mustExit(t, constants.ExitLockBusy, code, out+stderr)
+	if _, _, err := store.Load(t.Context(), saved.ID); err != nil {
+		t.Fatal("the recovery copy was removed while the shared-store lease was held")
+	}
 }

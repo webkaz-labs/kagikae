@@ -41,6 +41,7 @@ kae relogin [<tool>]                 # log in again: in a bound directory, into 
                                      # (captured back into the snapshot); elsewhere, the
                                      # tool's active global account
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
+kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
 kae relogin codex <account> --verify-browser [--json]   # verify the configured Chrome profile
 kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
@@ -2041,6 +2042,26 @@ outside macOS. A directory observation leaves Chrome availability and the
 browser's signed-in account unverified. The preview checks directory metadata
 only. Starting a login is a separate operation.
 
+### Codex shared-config relogin
+
+On macOS, `kae relogin codex <account>` refreshes an existing managed
+`shared-config` store using the account's configured Chrome profile. If
+multiple stores qualify, select the managed store with `--scope shared-config`.
+The command opens Chrome for approval and verifies both the user and the
+workspace in a temporary login before applying the credential. Close clients
+using this managed store before starting. Kae holds its exclusive credential
+lease through approval and refuses a changed store or capture. Run clients
+for this store through kae so they share the same lease.
+
+The update applies to the private shared-config login used by future launches
+through that store. The saved capture is used for ownership verification.
+Use `kae relogin codex` for the current global or bound login.
+
+On success, `--json` reports `schema_version`, `tool`, `account`, `scope`
+and, when the previous credential was present, `preservation_id`. Pass that ID
+to `kae preservation restore` to recover the previous credential in its
+original managed store. Raw authorization URLs and credential data are omitted.
+
 ### Codex browser login verification
 
 On macOS, `kae relogin codex <account> --verify-browser` opens the official
@@ -2107,14 +2128,23 @@ copy and requires confirmation; `--yes` explicitly acknowledges that warning.
 Non-interactive removal without that acknowledgment refuses. Dry-run does not
 write a credential, create a record, prune history or delete a record.
 
-Restore rechecks the original directory's current binding and adapter-resolved
-artifact address. A missing directory, changed mapping, changed driver/address,
-or a mapping kae cannot verify causes refusal. This compares the current mapping;
-it does not track an intervening change that was later undone. Restoration never
+Restore rechecks the original store and adapter-resolved artifact address.
+For a bound directory, it verifies the current binding and credential driver.
+For a Codex `shared-config` record, `directory` is the managed store itself.
+Restore requires the same managed home and file-backed credential address.
+The preserved user and workspace must match the current registered account. Close terminals using that account's shared store before
+restoring. kae holds the account's credential lease and refuses a remaining
+managed app-server without stopping it. Removal of a managed record uses the
+same lease so the recovery copy survives an in-progress relogin.
+
+A missing directory, changed mapping, changed driver/address, or a mapping
+kae cannot verify causes refusal. This compares the current mapping and does
+not track an intervening change that was later undone. Restoration never
 redirects to the global home, changes the active account, adopts a snapshot, or
 restores an identity cache. The destination's different current credential is
-preserved before writing the selected copy. If that preservation fails, restoration
-does not start. The selected source record is protected during the operation.
+preserved before writing the selected copy. If that preservation fails,
+restoration does not start. The selected source record is protected during
+the operation.
 
 Identical bytes with identical original-store and mapping evidence reuse a record.
 Distinct captures share a latest-three history when their credential locator and

@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -284,47 +285,76 @@ func (app *App) reloginClaudeSharedTarget(name string) (reloginTarget, error) {
 }
 
 func (app *App) reloginCodexSharedTarget(ctx context.Context, name string) (reloginTarget, error) {
+	spec, err := app.codexSharedCredentialSpec(ctx, name)
+	if err != nil || spec.Target == "" {
+		return reloginTarget{}, err
+	}
+	return reloginTarget{scope: constants.ReloginScopeSharedRun, lock: codexSharedRunLockName(name)}, nil
+}
+
+func (app *App) codexSharedCredentialSpec(ctx context.Context, name string) (artifact.Spec, error) {
 	home := app.codexSharedRunHome(name)
 	if _, err := codexSharedEntry(home, true, false); errors.Is(err, fs.ErrNotExist) {
-		return reloginTarget{}, nil
+		return artifact.Spec{}, nil
 	} else if err != nil {
-		return reloginTarget{}, err
+		return artifact.Spec{}, err
 	}
 	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
 	if err != nil {
-		return reloginTarget{}, err
+		return artifact.Spec{}, err
 	}
 	if !reloginManagedDirAt(dataRoot, app.Paths.DataDir, home) {
-		return reloginTarget{}, fs.ErrInvalid
+		return artifact.Spec{}, fs.ErrInvalid
+	}
+	relative, err := filepath.Rel(app.Paths.DataDir, home)
+	if err != nil {
+		return artifact.Spec{}, err
+	}
+	home = filepath.Join(dataRoot, relative)
+	realHome, err := preservationFileTarget(app.realToolHome(constants.ToolCodex))
+	if err != nil || pathWithin(realHome, dataRoot) || pathWithin(home, realHome) || pathWithin(realHome, home) ||
+		sharedCodexSameFile(realHome, home) {
+		return artifact.Spec{}, fs.ErrInvalid
+	}
+	if err := checkCodexSharedAuthLock(home); err != nil {
+		return artifact.Spec{}, err
 	}
 	if _, err := codexSharedEntry(filepath.Join(home, codexSharedSeededFile), false, true); err != nil {
-		return reloginTarget{}, err
+		return artifact.Spec{}, err
 	}
 	if _, err := codexSharedEntry(filepath.Join(home, codexSharedAuthFile), false, true); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return reloginTarget{}, err
+		return artifact.Spec{}, err
 	}
 	settings := filepath.Join(home, codexSharedConfigFile)
 	if info, err := os.Lstat(settings); err == nil {
 		if info.Mode()&os.ModeSymlink != 0 {
-			realHome, err := filepath.EvalSymlinks(app.realToolHome(constants.ToolCodex))
-			if err != nil {
-				return reloginTarget{}, err
-			}
 			source := filepath.Join(realHome, codexSharedConfigFile)
-			if linked, err := os.Readlink(settings); err != nil || linked != source ||
-				pathWithin(realHome, dataRoot) || pathWithin(home, realHome) {
-				return reloginTarget{}, fs.ErrInvalid
+			if linked, err := os.Readlink(settings); err != nil || linked != source {
+				return artifact.Spec{}, fs.ErrInvalid
 			}
 			settings = source
 		}
 		if _, err := codexSharedEntry(settings, false, false); err != nil {
-			return reloginTarget{}, err
+			return artifact.Spec{}, err
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return reloginTarget{}, err
+		return artifact.Spec{}, err
 	}
-	if err := checkCodexSharedSettings(ctx, settings); err != nil {
-		return reloginTarget{}, err
+	globalAuth := filepath.Join(realHome, codexSharedAuthFile)
+	if info, err := os.Lstat(globalAuth); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		resolved, err := filepath.EvalSymlinks(globalAuth)
+		managedAuth := filepath.Join(home, codexSharedAuthFile)
+		if err != nil || resolved == managedAuth || sharedCodexSameFile(resolved, managedAuth) {
+			return artifact.Spec{}, fs.ErrInvalid
+		}
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return artifact.Spec{}, err
 	}
-	return reloginTarget{scope: constants.ReloginScopeSharedRun, lock: codexSharedRunLockName(name)}, nil
+	return codexSharedFileSpec(ctx, home, settings)
+}
+
+func sharedCodexSameFile(a, b string) bool {
+	first, firstErr := os.Stat(a)
+	second, secondErr := os.Stat(b)
+	return firstErr == nil && secondErr == nil && os.SameFile(first, second)
 }

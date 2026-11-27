@@ -274,7 +274,13 @@ _kae() {
   done
   if [ "$pending" -eq 1 ]; then
     case "$cmd:$word" in
-      relogin:--scope|relogin:-scope) COMPREPLY=( $(compgen -W "` + reloginScopeChoices + `" -- "$cur") ) ;;
+      relogin:--scope|relogin:-scope)
+        if [ "$dry_run" -eq 1 ]; then
+          COMPREPLY=( $(compgen -W "` + reloginScopeChoices + `" -- "$cur") )
+        elif [ "$verify_browser" -eq 0 ]; then
+          COMPREPLY=( $(compgen -W "shared-config" -- "$cur") )
+        fi
+        ;;
       quota:--tool|quota:-tool) COMPREPLY=( $(compgen -W "claude codex" -- "$cur") ) ;;
     esac
     return
@@ -312,9 +318,11 @@ _kae() {
         COMPREPLY=( $(compgen -W "claude codex" -- "$cur") )
       elif [ "$np" -eq 0 ]; then
         COMPREPLY=( $(compgen -W "$(kae __complete tools)" -- "$cur") )
+      elif [ "$np" -eq 1 ] && [ "${pos[0]}" = codex ]; then
+        COMPREPLY=( $(compgen -W "$(kae __complete accounts codex)" -- "$cur") )
       elif [ "$np" -eq 1 ] && [ "$dry_run" -eq 1 ]; then
         case "${pos[0]}" in
-          claude|codex) COMPREPLY=( $(compgen -W "$(kae __complete accounts "${pos[0]}")" -- "$cur") ) ;;
+          claude) COMPREPLY=( $(compgen -W "$(kae __complete accounts "${pos[0]}")" -- "$cur") ) ;;
         esac
       fi
       ;;
@@ -461,7 +469,13 @@ _kae() {
   done
   if (( pending )); then
     case "$cmd:$word" in
-      relogin:--scope|relogin:-scope) compadd -- ` + reloginScopeChoices + ` ;;
+      relogin:--scope|relogin:-scope)
+        if (( dry_run )); then
+          compadd -- ` + reloginScopeChoices + `
+        elif (( !verify_browser )); then
+          compadd -- shared-config
+        fi
+        ;;
       quota:--tool|quota:-tool) compadd -- claude codex ;;
     esac
     return
@@ -498,9 +512,11 @@ _kae() {
         compadd -- claude codex
       elif (( np == 0 )); then
         compadd -- ${(f)"$(kae __complete tools)"}
+      elif (( np == 1 )) && [[ "${pos[1]}" == codex ]]; then
+        compadd -- ${(f)"$(kae __complete accounts codex)"}
       elif (( np == 1 && dry_run )); then
         case "${pos[1]}" in
-          claude|codex) compadd -- ${(f)"$(kae __complete accounts ${pos[1]})"} ;;
+          claude) compadd -- ${(f)"$(kae __complete accounts ${pos[1]})"} ;;
         esac
       fi
       ;;
@@ -656,7 +672,11 @@ function __kae_complete
         if test "$cmd" = quota; and contains -- $tokens[$n] --tool -tool
             printf '%s\n' claude codex
         else if test "$cmd" = relogin; and contains -- $tokens[$n] --scope -scope
-            printf '%s\n' ` + reloginScopeChoices + `
+            if test $dry_run -eq 1
+                printf '%s\n' ` + reloginScopeChoices + `
+            else if test $verify_browser -eq 0
+                printf '%s\n' shared-config
+            end
         end
         return
     end
@@ -693,8 +713,10 @@ function __kae_complete
                 printf '%s\n' claude codex
             else if test $np -eq 0
                 kae __complete tools
-            else if test $np -eq 1; and test $dry_run -eq 1; and contains -- $pos[1] claude codex
-                kae __complete accounts $pos[1]
+            else if test $np -eq 1; and test "$pos[1]" = codex
+                kae __complete accounts codex
+            else if test $np -eq 1; and test $dry_run -eq 1; and test "$pos[1]" = claude
+                kae __complete accounts claude
             end
         case ls open cd
             # <target>; after -s or -i only a tool, and an account only after -i.

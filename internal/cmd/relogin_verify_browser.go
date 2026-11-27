@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
@@ -36,35 +39,45 @@ func runReloginBrowserVerification(ctx context.Context, app *App, opts commonOpt
 }
 
 func (app *App) verifyCodexBrowserRelogin(ctx context.Context, name string, run codexBrowserVerification) error {
+	_, err := app.codexBrowserRelogin(ctx, name, run, false)
+	return err
+}
+
+func (app *App) stageCodexBrowserRelogin(ctx context.Context, name string, run codexBrowserVerification) ([]byte, error) {
+	return app.codexBrowserRelogin(ctx, name, run, true)
+}
+
+func (app *App) codexBrowserRelogin(ctx context.Context, name string, run codexBrowserVerification, stage bool) ([]byte, error) {
 	if err := app.requireConfig(); err != nil {
-		return err
+		return nil, err
 	}
 	if app.Env.GOOS != "darwin" {
-		return errf(constants.ExitUnsupported, "browser login verification requires macOS")
+		return nil, errf(constants.ExitUnsupported, "browser login verification requires macOS")
 	}
 	profile := app.reloginChromeProfile(constants.ToolCodex, name)
 	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
-		return errf(constants.ExitUnsafeRefused, "configure an existing Chrome profile for codex/%s", name).
+		return nil, errf(constants.ExitUnsafeRefused, "configure an existing Chrome profile for codex/%s", name).
 			withReason(constants.ReloginReasonBrowserProfileUnavailable)
 	}
 
 	unavailable := errf(constants.ExitUnsafeRefused, "could not verify the saved Codex credential").
 		withReason(constants.ReloginReasonOwnershipUnverified)
 	ad := codex.Codex{}
-	expected, ok := ad.CapturedQuotaPrincipal(app.codexBrowserCapture(ctx, name))
+	saved := app.codexBrowserCapture(ctx, name)
+	expected, ok := ad.CapturedQuotaPrincipal(saved)
 	if !ok {
-		return unavailable
+		return nil, unavailable
 	}
 	binary, err := app.Env.LookPath(ad.Binary())
 	if err != nil || !filepath.IsAbs(binary) {
-		return errf(constants.ExitUnsupported, "could not find the Codex executable")
+		return nil, errf(constants.ExitUnsupported, "could not find the Codex executable")
 	}
 	lease, err := app.acquireNamedLock("codex-browser-login", "another Codex browser verification is in progress")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer lease.Release()
-	principal, err := runIsolatedCodexBrowserVerification(ctx, binary, app.Env.Getenv("PATH"), run, func(ctx context.Context, url string) error {
+	principal, credential, err := runIsolatedCodexBrowserVerification(ctx, binary, app.Env.Getenv("PATH"), run, stage, func(ctx context.Context, url string) error {
 		if chromeDirectoryStatus(app.Env.Home, profile.Directory) != constants.ReloginChromeDirectoryPresent {
 			return os.ErrNotExist
 		}
@@ -80,18 +93,23 @@ func (app *App) verifyCodexBrowserRelogin(ctx context.Context, name string, run 
 		return nil
 	})
 	if err != nil || ctx.Err() != nil {
-		return errf(constants.ExitUnsafeRefused, "could not complete the isolated Codex browser verification").
+		return nil, errf(constants.ExitUnsafeRefused, "could not complete the isolated Codex browser verification").
 			withReason(constants.ReloginReasonBrowserVerificationFailed)
 	}
 	if !expected.Same(principal) {
-		return errf(constants.ExitUnsafeRefused, "the browser login belongs to a different Codex user or workspace").
+		return nil, errf(constants.ExitUnsafeRefused, "the browser login belongs to a different Codex user or workspace").
 			withReason(constants.ReloginReasonOwnershipMismatch)
 	}
-	current, ok := ad.CapturedQuotaPrincipal(app.codexBrowserCapture(ctx, name))
-	if !ok || !expected.Same(current) || ctx.Err() != nil {
-		return unavailable
+	currentSaved := app.codexBrowserCapture(ctx, name)
+	current, ok := ad.CapturedQuotaPrincipal(currentSaved)
+	if !ok || !expected.Same(current) || (stage && !bytes.Equal(saved, currentSaved)) || ctx.Err() != nil {
+		return nil, unavailable
 	}
-	return nil
+	if stage && !ad.BrowserCredentialMatches(credential, principal, app.Now()) {
+		return nil, errf(constants.ExitUnsafeRefused, "could not complete the isolated Codex browser verification").
+			withReason(constants.ReloginReasonBrowserVerificationFailed)
+	}
+	return credential, nil
 }
 
 func (app *App) codexBrowserCapture(ctx context.Context, name string) []byte {
@@ -114,22 +132,32 @@ func (app *App) codexBrowserCapture(ctx context.Context, name string) []byte {
 	return payload
 }
 
-func runIsolatedCodexBrowserVerification(ctx context.Context, binary, path string, run codexBrowserVerification, open func(context.Context, string) error) (principal codex.OfficialQuotaPrincipal, err error) {
+func runIsolatedCodexBrowserVerification(ctx context.Context, binary, path string, run codexBrowserVerification, stage bool, open func(context.Context, string) error) (principal codex.OfficialQuotaPrincipal, credential []byte, err error) {
 	root, err := os.MkdirTemp("", "kae-codex-browser-")
 	if err != nil {
-		return principal, err
+		return principal, nil, err
 	}
 	defer func() {
 		if removeErr := os.RemoveAll(root); removeErr != nil {
-			err = removeErr
+			credential, err = nil, removeErr
 		}
 	}()
+	// On macOS the temp path may begin with /var, which is a platform alias.
+	canonical, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return principal, nil, err
+	}
+	root = canonical
 	store := filepath.Join(root, "codex")
 	if err := os.Mkdir(store, 0o700); err != nil {
-		return principal, err
+		return principal, nil, err
+	}
+	var created unix.Stat_t
+	if err := unix.Lstat(store, &created); err != nil {
+		return principal, nil, err
 	}
 	if err := os.WriteFile(filepath.Join(store, "config.toml"), []byte("cli_auth_credentials_store = \"file\"\n"), 0o600); err != nil {
-		return principal, err
+		return principal, nil, err
 	}
 	env := []string{
 		"HOME=" + root, "CODEX_HOME=" + store, "PATH=" + path, "TMPDIR=" + root,
@@ -139,10 +167,16 @@ func runIsolatedCodexBrowserVerification(ctx context.Context, binary, path strin
 	}
 	for _, folder := range []string{"config", "data", "state", "cache", "runtime"} {
 		if err := os.Mkdir(filepath.Join(root, folder), 0o700); err != nil {
-			return principal, err
+			return principal, nil, err
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Minute)
 	defer cancel()
-	return run(ctx, binary, root, env, open)
+	principal, err = run(ctx, binary, root, env, open)
+	if err != nil || !stage {
+		return principal, nil, err
+	}
+	var source quotaSourceFile
+	credential, err = source.readInParent(ctx, filepath.Join(store, "auth.json"), true, &created)
+	return principal, credential, err
 }

@@ -279,6 +279,8 @@ var jaReports = map[string]string{
 	"Chrome profile %s (%s) can be checked on macOS only.":                        "Chrome プロファイル %s (%s) は macOS で確認できます。",
 	"Could not verify the directory for Chrome profile %s (%s).":                  "Chrome プロファイル %s (%s) のディレクトリを確認できませんでした。",
 	"The %s isolation lock is held for the tool":                                  "%s 全体の独立環境のロックが保持されています",
+	"Refreshed the Codex shared-config login for codex/%s.":                       "codex/%s の shared-config ログインを更新しました。",
+	"Restore the previous shared-config login with: kae preservation restore %s":  "以前の shared-config ログインへ戻すには kae preservation restore %s を実行してください。",
 	"Verified the browser login for codex/%s. The temporary login was discarded.": "codex/%s のブラウザーログインを確認しました。一時認証は破棄しました。",
 	"Approve the Codex login in the selected Chrome profile.":                     "選択した Chrome プロファイルで Codex のログインを承認してください。",
 	"Relogin preview for %s/%s — %s store in use":                                 "%s/%s の再ログインプレビュー。%s ストアは使用中です",

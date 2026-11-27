@@ -388,9 +388,11 @@ guidance to either install libsecret tools or opt in to the file backend with
 ## Preservation records
 
 Preservation is independent of global backup history. Each record describes the
-original bound-directory mapping and adapter-resolved credential locator, together
-with creation order, payload size, digest and persistence state. An account label
-is binding evidence, not a verified owner of the bytes. Secret references are derived
+original store mapping and adapter-resolved credential locator, together with
+creation order, payload size, digest and persistence state. For a bound-store
+record, the directory identifies the binding. For Codex `shared-config`, the
+directory identifies the managed account store. The account label records the
+mapping. It does not establish ownership of the bytes. Secret references are derived
 from the record ID; record metadata must not redirect reads or deletion to arbitrary
 backend keys. Payloads use the configured secret backend.
 

@@ -436,12 +436,12 @@ with `scripts/install.sh`. The
 installer while Go holds the lock and probes Go acquisition while the shell holds it.
 
 The `preservation` lock serializes inventory, payload admission, retention and
-explicit deletion. Bound operations take their pin lock before this lock. Restore
-holds it through selected-record load, current-copy preservation and the live write;
-relogin releases it before the interactive upstream process. It does not serialize
-other directories' binding writes or upstream refreshes. The command rechecks the
-relevant mapping and destination before mutation; the remaining concurrency boundary
-is in [SECURITY.md](SECURITY.md) § Concurrency.
+explicit deletion. Bound operations take their pin lock before this lock. Codex
+`shared-config` operations take the isolation lifecycle reader and the account's
+exclusive shared-run credential lease first. Restore holds the preservation lock
+through selected-record load, current-copy preservation and the live write.
+The command rechecks the relevant mapping and destination before mutation. See
+[SECURITY.md](SECURITY.md) § Concurrency for the upstream writer boundaries.
 
 Advisory `flock`-based locks per tool under the runtime dir. Lock acquisition
 is non-blocking; a busy lock fails with `lock_busy` (exit 4) instead of

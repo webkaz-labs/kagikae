@@ -472,6 +472,9 @@ kae pin main
 | グローバル切替前の内容を戻したい | `kae backup list` で対象を確認し、`kae rollback --to <backup-id>` |
 | 元のストアに保全した認証を戻したい | `kae preservation list` の記録を確認し、`kae preservation restore <id>` |
 
+Codex の `shared-config` で保全した認証を戻すときは、同じアカウントの共有ストアを
+使うセッションを閉じます。復元先は保全時のアカウントの共有ストアです。
+
 登録済みのアカウント名への `kae add` と `kae relogin` は、別のアカウントのログインや、保存済みより
 悪いログインを登録せず、ログインの前の状態に戻します。そのログインを別の名前で登録するには
 `kae add <tool> <account>` を、意図してその名前を使うには先に `kae account rename` か
@@ -556,6 +559,12 @@ Claude と Codex の認証ストアの範囲と使用状況は、`kae relogin <t
 すると、プレビューに別名とディレクトリ名も表示されます。macOS では Chrome の既定の
 データ保存先にそのディレクトリがあるかを確認します。ブラウザーの起動やログイン先の
 確認は行わず、ブラウザーの設定やデータはそのままです。
+
+macOS で管理対象の shared-config ストアに再ログインするには
+`kae relogin codex <account>` を実行し、設定した Chrome プロファイルで
+承認します。対象候補が複数ある場合は `--scope shared-config` を指定します。
+このストアを使用中の Codex は先に終了してください。再ログインはこのストアを
+使う以降の起動に反映されます。以前の認証は完了時に表示される ID で復元できます。
 
 macOS の Codex では `kae relogin codex <account> --verify-browser` で、設定した
 Chrome プロファイルからログインしたユーザーとワークスペースが、保存済みの認証情報と

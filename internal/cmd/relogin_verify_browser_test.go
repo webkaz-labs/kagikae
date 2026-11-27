@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -99,6 +101,109 @@ func TestCodexBrowserVerificationChecksSavedUserAndWorkspace(t *testing.T) {
 			after, found, err := backend.Get(t.Context(), ref)
 			if err != nil || !found || slices.Equal(before, after) == tc.captureChanged {
 				t.Fatal("saved credential changed")
+			}
+		})
+	}
+}
+
+func TestStageCodexBrowserReloginReturnsOnlyVerifiedCredential(t *testing.T) {
+	const failed = constants.ReloginReasonBrowserVerificationFailed
+	for _, tc := range []struct {
+		name, reason string
+	}{
+		{"verified", ""},
+		{"canceled after write", failed},
+		{"wrong workspace", failed},
+		{"no refresh token", failed},
+		{"ambiguous refresh token", failed},
+		{"expired", failed},
+		{"file symlink", failed},
+		{"replaced store", failed},
+		{"saved capture refreshed", constants.ReloginReasonOwnershipUnverified},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			configureBrowserVerificationFixture(t, app)
+			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+			saved := app.codexBrowserCapture(t.Context(), "main")
+			wantSaved := saved
+			workspace := officialQuotaFixtureWorkspace
+			if tc.name == "wrong workspace" {
+				workspace = "fixture-other-workspace"
+			}
+			expiry := app.Now().Add(time.Hour)
+			if tc.name == "expired" {
+				expiry = app.Now()
+			}
+			staged, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, workspace, expiry)
+			switch tc.name {
+			case "ambiguous refresh token":
+				staged = append(bytes.TrimSuffix(staged, []byte("}}")), []byte(`,"refresh_token":"fixture-refresh-token","REFRESH_TOKEN":"fixture-other-token"}}`)...)
+			case "no refresh token":
+			default:
+				staged = append(bytes.TrimSuffix(staged, []byte("}}")), []byte(`,"refresh_token":"fixture-refresh-token"}}`)...)
+			}
+			principal, ok := (codex.Codex{}).CapturedQuotaPrincipal(saved)
+			if !ok {
+				t.Fatal("the fixture capture lacks an owner")
+			}
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var root string
+			got, err := app.stageCodexBrowserRelogin(ctx, "main", func(_ context.Context, _ string, workdir string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+				root = workdir
+				store := filepath.Join(root, "codex")
+				path := filepath.Join(store, "auth.json")
+				if tc.name == "replaced store" {
+					if err := os.Rename(store, store+"-old"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(store, 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if tc.name == "file symlink" {
+					source := filepath.Join(t.TempDir(), "auth.json")
+					if err := os.WriteFile(source, staged, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(source, path); err != nil {
+						t.Fatal(err)
+					}
+				} else if err := os.WriteFile(path, staged, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if tc.name == "saved capture refreshed" {
+					wantSaved, _ = quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, workspace, expiry.Add(time.Hour))
+					ref := account.SecretRef(constants.ToolCodex, "main", "auth")
+					if err := testBackend(t, app).Set(t.Context(), ref, wantSaved); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if tc.name == "canceled after write" {
+					cancel()
+				}
+				return principal, nil
+			})
+			if root == "" {
+				t.Fatal("the staged login did not run")
+			}
+			if _, statErr := os.Lstat(root); !os.IsNotExist(statErr) {
+				t.Fatal("the staged store survived the command")
+			}
+			if tc.reason == "" {
+				if err != nil || !bytes.Equal(got, staged) {
+					t.Fatalf("did not return the exact verified credential: %v", err)
+				}
+			} else {
+				var refusal *cmdError
+				if got != nil || !errors.As(err, &refusal) || refusal.reason != tc.reason {
+					t.Fatalf("unexpected staged refusal: %v", err)
+				}
+			}
+			if after := app.codexBrowserCapture(t.Context(), "main"); !bytes.Equal(after, wantSaved) {
+				t.Fatal("the staging command changed the saved capture")
 			}
 		})
 	}

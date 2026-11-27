@@ -1,0 +1,169 @@
+package cmd
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/artifact"
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/preservation"
+)
+
+func (app *App) acquirePreservationOriginLease(origin preservation.Origin) (func(), error) {
+	if origin.Mode == constants.ReloginScopeSharedRun {
+		return app.acquireCodexSharedCredentialLease(origin.BoundAccount)
+	}
+	pinLock, err := app.acquirePinLock(origin.Directory)
+	if err != nil {
+		return nil, err
+	}
+	return func() { pinLock.Release() }, nil
+}
+
+func (app *App) acquireCodexSharedCredentialLease(name string) (func(), error) {
+	if !config.ValidFileName(name) {
+		return nil, errf(constants.ExitUsage, "invalid account name")
+	}
+	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
+	if err != nil {
+		return nil, err
+	}
+	lease, err := app.acquireNamedLock(codexSharedRunLockName(name),
+		"another Codex shared-config run is using %s; retry after it exits", name)
+	if err != nil {
+		releaseLocks(lifecycle)
+		return nil, err
+	}
+	release := func() {
+		lease.Release()
+		releaseLocks(lifecycle)
+	}
+	if err := checkCodexSharedCredentialIdle(app.codexSharedRunHome(name)); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
+}
+
+func checkCodexSharedCredentialIdle(home string) error {
+	// The socket directory can outlive its guard and credential lease. A
+	// relogin or restore leaves recovery of that server to the launch path.
+	if _, err := readCodexTUIDir(home); !errors.Is(err, fs.ErrNotExist) {
+		return errf(constants.ExitLockBusy, "the previous Codex shared app-server has not finished cleanup")
+	}
+	return nil
+}
+
+func (app *App) resolvePreservationOrigin(ctx context.Context, recorded preservation.Origin) (preservation.Origin, artifact.Spec, error) {
+	if recorded.Mode == constants.ReloginScopeSharedRun {
+		return app.codexSharedPreservationOrigin(ctx, recorded.BoundAccount)
+	}
+	return app.preservationOrigin(ctx, recorded.Directory, recorded.Tool)
+}
+
+// codexSharedPreservationOrigin resolves the registered account's store while
+// the caller holds the shared-run credential lease.
+func (app *App) codexSharedPreservationOrigin(ctx context.Context, name string) (preservation.Origin, artifact.Spec, error) {
+	fail := func() (preservation.Origin, artifact.Spec, error) {
+		return preservation.Origin{}, artifact.Spec{}, errf(constants.ExitUnsafeRefused,
+			"cannot verify the %s store for %s/%s; use --scope to inspect another store", constants.ReloginScopeSharedRun, constants.ToolCodex, name).
+			withReason(constants.ReloginReasonUnavailable)
+	}
+	if !config.ValidFileName(name) || ctx.Err() != nil {
+		return fail()
+	}
+	capture, found, err := account.Load(app.Paths.AccountDir(constants.ToolCodex, name))
+	if err != nil || !found || capture.Tool != constants.ToolCodex || capture.Name != name {
+		return fail()
+	}
+	spec, err := app.codexSharedCredentialSpec(ctx, name)
+	if err != nil || spec.Target == "" || spec.Kind != constants.KindFile {
+		return fail()
+	}
+	home := filepath.Dir(spec.Target)
+	info, err := codexSharedEntry(home, true, false)
+	if err != nil || info.Mode().Perm() != 0o700 {
+		return fail()
+	}
+	if err := checkCodexSharedCredentialIdle(home); err != nil {
+		return preservation.Origin{}, artifact.Spec{}, err
+	}
+	return preservation.Origin{
+		Directory: home, Tool: constants.ToolCodex, BoundAccount: name,
+		Mode: constants.ReloginScopeSharedRun, ConfigDir: home,
+		Locator: preservation.Locator{Name: spec.Name, Kind: spec.Kind, Target: spec.Target},
+	}, spec, nil
+}
+
+func (app *App) sharedCodexCapture(ctx context.Context, name string) []byte {
+	backend, err := app.secretBackend()
+	if err != nil {
+		return nil
+	}
+	ctx = context.WithValue(ctx, rebindCaptureCheckKey{}, true)
+	_, payload, kind, err := app.snapshotCredential(ctx, backend, constants.ToolCodex, name, credentialArtifactName(constants.ToolCodex))
+	if err != nil || (kind != "" && kind != constants.KindFile) || !codexSharedAuthAllowed(payload) {
+		return nil
+	}
+	return payload
+}
+
+func (app *App) sharedCodexRestoreMatches(ctx context.Context, name string, payload []byte) bool {
+	ad := codex.Codex{}
+	saved, savedOK := ad.CapturedQuotaPrincipal(app.sharedCodexCapture(ctx, name))
+	prior, priorOK := ad.CapturedQuotaPrincipal(payload)
+	return savedOK && priorOK && codexSharedAuthAllowed(payload) && saved.Same(prior)
+}
+
+func writeManagedCodexCredential(ctx context.Context, observed *quotaSourceFile, payload []byte, recheck func() error) error {
+	dir, parent, err := observed.openParent(ctx, observed.path)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(dir)
+	if parent.Dev != observed.dir.Dev || parent.Ino != observed.dir.Ino {
+		return errPreservationMappingChanged
+	}
+	tmp := ".kae-auth-" + rand.Text()
+	fd, err := unix.Openat(dir, tmp, unix.O_WRONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_CREAT|unix.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	defer unix.Unlinkat(dir, tmp, 0)
+	file := os.NewFile(uintptr(fd), tmp)
+	writeErr := file.Chmod(patch.CredentialFileMode)
+	if writeErr == nil {
+		_, writeErr = file.Write(payload)
+	}
+	if writeErr == nil {
+		writeErr = patch.SyncFile(file)
+	}
+	if closeErr := file.Close(); writeErr == nil {
+		writeErr = closeErr
+	}
+	if writeErr != nil {
+		return writeErr
+	}
+	if err := recheck(); err != nil {
+		return err
+	}
+	leaf := filepath.Base(observed.path)
+	if !observed.exists {
+		return unix.Linkat(dir, tmp, dir, leaf, 0)
+	}
+	var current unix.Stat_t
+	if unix.Fstatat(dir, leaf, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || !sameQuotaSourceFile(current, observed.file) {
+		return errPreservationCredentialChanged
+	}
+	return unix.Renameat(dir, tmp, dir, leaf)
+}

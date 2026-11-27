@@ -209,7 +209,7 @@ type commandFlagSpec struct {
 
 func registerReloginFlags(fs *flag.FlagSet, scope **string, verifyBrowser *bool) {
 	fs.BoolVar(verifyBrowser, "verify-browser", false, "verify the Codex login from the configured Chrome profile on macOS")
-	fs.Func("scope", "targeted preview store: directory, global, isolated, or shared-config", func(value string) error {
+	fs.Func("scope", "store to preview; for a named Codex update use shared-config", func(value string) error {
 		*scope = &value
 		return nil
 	})

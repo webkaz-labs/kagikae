@@ -1,0 +1,197 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/state"
+)
+
+func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T) {
+	for _, tc := range []struct {
+		mode string
+		code int
+	}{
+		{"apply", constants.ExitOK},
+		{"apply-missing-auth", constants.ExitOK},
+		{"lease-busy", constants.ExitLockBusy},
+		{"global-alias", constants.ExitUnsafeRefused},
+		{"global-auth-alias", constants.ExitUnsafeRefused},
+		{"keychain-capture", constants.ExitUnsafeRefused},
+		{"redirected-auth-lock", constants.ExitUnsafeRefused},
+		{"changed-live", constants.ExitUnsafeRefused},
+		{"changed-on-sync", constants.ExitUnsafeRefused},
+		{"driver-changed-on-sync", constants.ExitUnsafeRefused},
+		{"cancel", constants.ExitUnsafeRefused},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			app := testApp(t, nil)
+			configureBrowserVerificationFixture(t, app)
+			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+			captured := app.codexBrowserCapture(t.Context(), "main")
+			if tc.mode == "keychain-capture" {
+				dir := app.Paths.AccountDir(constants.ToolCodex, "main")
+				metadata, found, err := account.Load(dir)
+				if err != nil || !found {
+					t.Fatal("could not read fixture metadata")
+				}
+				entry := metadata.Artifacts["auth"]
+				entry.Kind = constants.KindKeychain
+				metadata.Artifacts["auth"] = entry
+				if err := account.Save(dir, metadata); err != nil {
+					t.Fatal(err)
+				}
+			}
+			home := app.codexSharedRunHome("main")
+			live := filepath.Join(home, codexSharedAuthFile)
+			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+			if tc.mode != "apply-missing-auth" {
+				writeFile(t, live, string(captured))
+			}
+			if tc.mode == "changed-on-sync" || tc.mode == "driver-changed-on-sync" {
+				syncBefore := patch.SyncFile
+				t.Cleanup(func() { patch.SyncFile = syncBefore })
+				patch.SyncFile = func(file *os.File) error {
+					if strings.HasPrefix(file.Name(), ".kae-auth-") {
+						if tc.mode == "driver-changed-on-sync" {
+							if err := os.WriteFile(filepath.Join(home, codexSharedConfigFile), []byte("cli_auth_credentials_store = \"keyring\"\n"), 0o600); err != nil {
+								return err
+							}
+						} else if err := os.WriteFile(live, []byte("external-change-canary"), 0o600); err != nil {
+							return err
+						}
+					}
+					return syncBefore(file)
+				}
+			}
+			global := filepath.Join(app.Env.Home, ".codex", "auth.json")
+			switch tc.mode {
+			case "global-alias":
+				if err := os.Symlink(home, filepath.Dir(global)); err != nil {
+					t.Fatal(err)
+				}
+			case "global-auth-alias":
+				if err := os.Mkdir(filepath.Dir(global), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(live, global); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				writeFile(t, global, "synthetic-global-canary")
+			}
+			if tc.mode == "redirected-auth-lock" {
+				if err := os.Symlink(global, filepath.Join(home, "auth.lock")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.mode == "lease-busy" {
+				busy, err := lock.AcquireShared(app.Paths.LocksDir(), codexSharedRunLockName("main"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(busy.Release)
+			}
+			next, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, app.Now().Add(time.Hour))
+			next = bytes.Replace(next, []byte(`"account_id":`), []byte(`"refresh_token":"fixture-renewed","account_id":`), 1)
+			report, err := app.reloginManagedCodex(t.Context(), "main", "",
+				func(ctx context.Context, binary, temp string, env []string, opener func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+					if tc.mode == "lease-busy" || tc.mode == "global-alias" || tc.mode == "global-auth-alias" || tc.mode == "keychain-capture" || tc.mode == "redirected-auth-lock" {
+						t.Fatal("ineligible store reached login")
+					}
+					if l, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName("main")); err == nil {
+						l.Release()
+						t.Fatal("another managed launch could start during approval")
+					}
+					if tc.mode == "cancel" {
+						return codex.OfficialQuotaPrincipal{}, context.Canceled
+					}
+					if tc.mode == "changed-live" {
+						if err := os.WriteFile(live, []byte("external-change-canary"), 0o600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if err := os.WriteFile(filepath.Join(temp, "codex", "auth.json"), next, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					user, _ := adapter.NewResidentAccount(officialQuotaFixtureUser)
+					workspace, _ := adapter.NewResidentAccount(officialQuotaFixtureWorkspace)
+					return codex.OfficialQuotaPrincipal{User: user, Workspace: workspace}, nil
+				})
+			if tc.code == constants.ExitOK && err != nil || tc.code != constants.ExitOK && (err == nil || exitOf(err) != tc.code) {
+				t.Fatalf("verification outcome = %v, want exit %d", err, tc.code)
+			}
+			want := captured
+			switch tc.mode {
+			case "apply":
+				want = next
+				if report.Scope != constants.ReloginScopeSharedRun || report.PreservationID == "" {
+					t.Fatal("missing scoped preservation receipt")
+				}
+				_, prior, err := app.preservationStore(testBackend(t, app)).Load(t.Context(), report.PreservationID)
+				if err != nil || !bytes.Equal(prior, captured) {
+					t.Fatal("original login was not preserved")
+				}
+			case "apply-missing-auth":
+				want = next
+				if report.PreservationID != "" {
+					t.Fatal("created a preservation record for an absent credential")
+				}
+			case "changed-live", "changed-on-sync":
+				want = []byte("external-change-canary")
+			}
+			if readFile(t, live) != string(want) || !bytes.Equal(app.codexBrowserCapture(t.Context(), "main"), captured) {
+				t.Fatal("incorrect credential change")
+			}
+			if tc.mode != "global-alias" && tc.mode != "global-auth-alias" && readFile(t, global) != "synthetic-global-canary" {
+				t.Fatal("global credential changed")
+			}
+		})
+	}
+}
+
+func TestNamedCodexReloginRequiresScopeOnlyWhenAmbiguous(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("browser relogin is supported on macOS")
+	}
+	app := testApp(t, nil)
+	t.Chdir(t.TempDir())
+	isolateProcessEnv(t, app)
+	writeConfigFile(t, app, applyFixtureConfig)
+	saveReloginPreviewFixture(t, app, constants.ToolCodex, &state.State{
+		SchemaVersion: constants.SchemaVersion, Active: map[string]string{constants.ToolCodex: "main"},
+	})
+	home := app.codexSharedRunHome("main")
+	writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+	held, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	for _, tc := range []struct {
+		args  []string
+		code  int
+		field string
+	}{
+		{[]string{"codex", "main", "--json"}, constants.ExitUsage, `"reason": "ambiguous_scope"`},
+		{[]string{"codex", "main", "--scope", "shared-config", "--json"}, constants.ExitLockBusy, `"error_code": "lock_busy"`},
+	} {
+		exit, output, _ := captureBoth(t, func() int { return CmdRelogin(t.Context(), tc.args) })
+		if exit != tc.code || !strings.Contains(output, tc.field) {
+			t.Fatalf("named relogin did not reach the scoped preflight: %d %s", exit, output)
+		}
+	}
+}

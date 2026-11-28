@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -17,15 +18,18 @@ import (
 )
 
 func TestClaudeBrowserVerificationMatchesCapturedEmail(t *testing.T) {
+	const workspace = "registered-workspace-digest"
 	for _, tc := range []struct {
-		name, email, reason string
-		change              bool
-		digest, wantStatus  string
+		name, email, reason            string
+		change, missingProfile, cancel bool
+		digest, wantStatus             string
 	}{
 		{name: "same email", email: "you@example.com", wantStatus: constants.ReloginStatusEmailMatched},
-		{name: "same workspace", email: "you@example.com", digest: "registered-workspace-digest", wantStatus: constants.ReloginStatusVerified},
+		{name: "same workspace", email: "you@example.com", digest: workspace, wantStatus: constants.ReloginStatusVerified},
 		{name: "workspace differs", email: "you@example.com", digest: "another-workspace-digest", wantStatus: constants.ReloginStatusEmailMatched},
 		{name: "other email", email: "side@example.com", reason: constants.ReloginReasonOwnershipMismatch},
+		{name: "missing Chrome profile directory", missingProfile: true, reason: constants.ReloginReasonBrowserProfileUnavailable},
+		{name: "canceled with matching identity", email: "you@example.com", digest: workspace, cancel: true, reason: constants.ReloginReasonBrowserVerificationFailed},
 		{name: "no isolated identity", reason: constants.ReloginReasonBrowserVerificationFailed},
 		{name: "capture changed during approval", email: "you@example.com", reason: constants.ReloginReasonOwnershipUnverified, change: true},
 	} {
@@ -33,13 +37,40 @@ func TestClaudeBrowserVerificationMatchesCapturedEmail(t *testing.T) {
 			app := testApp(t, nil)
 			configureBrowserVerificationFixture(t, app)
 			app.Config.Browser.Accounts[constants.ToolClaude] = app.Config.Browser.Accounts[constants.ToolCodex]
-			app.Env.LookPath = func(string) (string, error) { return "/fixture/bin/claude", nil }
+			if tc.missingProfile {
+				profile := app.Config.Browser.Profiles["work"]
+				if err := os.Remove(filepath.Join(app.Env.Home, reloginChromeDataRoot, profile.Directory)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			app.Env.LookPath = func(string) (string, error) {
+				if tc.missingProfile {
+					t.Fatal("missing Chrome profile should stop before resolving the Claude executable")
+				}
+				return "/fixture/bin/claude", nil
+			}
+			query := runner.QueryBounded
+			t.Cleanup(func() { runner.QueryBounded = query })
+			runner.QueryBounded = func(context.Context, string, ...string) (string, int) {
+				t.Fatal("verification fixture should not start a subprocess")
+				return "", 1
+			}
 			dir := app.Paths.AccountDir(constants.ToolClaude, "main")
-			capture := account.Account{Tool: constants.ToolClaude, Name: "main", Identity: "you@example.com", CapturedAt: app.Now(), ClaudeIdentityDigest: "registered-workspace-digest"}
+			capture := account.Account{Tool: constants.ToolClaude, Name: "main", Identity: "you@example.com", CapturedAt: app.Now(), ClaudeIdentityDigest: workspace}
 			if err := account.Save(dir, capture); err != nil {
 				t.Fatal(err)
 			}
-			status, err := app.verifyClaudeBrowserRelogin(t.Context(), "main", func(_ context.Context, binary string, _ adapter.Env, _ func(context.Context, string) error) (claude.BrowserLoginIdentity, error) {
+			metadata := filepath.Join(dir, "account.toml")
+			before, err := os.ReadFile(metadata)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			status, err := app.verifyClaudeBrowserRelogin(ctx, "main", func(_ context.Context, binary string, _ adapter.Env, _ func(context.Context, string) error) (claude.BrowserLoginIdentity, error) {
+				if tc.missingProfile {
+					t.Fatal("missing Chrome profile should stop before browser verification")
+				}
 				if binary != "/fixture/bin/claude" {
 					t.Fatal("unexpected browser verifier executable")
 				}
@@ -49,8 +80,20 @@ func TestClaudeBrowserVerificationMatchesCapturedEmail(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
+				if tc.cancel {
+					cancel()
+				}
 				return claude.BrowserLoginIdentity{Email: tc.email, WorkspaceDigest: tc.digest}, nil
 			})
+			if tc.cancel && ctx.Err() == nil {
+				t.Fatal("fixture did not reach the verifier before cancellation")
+			}
+			if !tc.change {
+				after, err := os.ReadFile(metadata)
+				if err != nil || !bytes.Equal(before, after) {
+					t.Fatalf("browser verification changed registered account metadata (read error: %v)", err)
+				}
+			}
 			if tc.reason == "" {
 				if err != nil || status != tc.wantStatus {
 					t.Fatalf("status %q (want %q), error %v", status, tc.wantStatus, err)
@@ -58,8 +101,9 @@ func TestClaudeBrowserVerificationMatchesCapturedEmail(t *testing.T) {
 				return
 			}
 			var failure *cmdError
-			if !errors.As(err, &failure) || failure.reason != tc.reason || strings.Contains(err.Error(), "@example.com") {
-				t.Fatalf("unexpected result %v", err)
+			if status != "" || !errors.As(err, &failure) || failure.exit != constants.ExitUnsafeRefused ||
+				failure.reason != tc.reason || strings.Contains(err.Error(), "@example.com") {
+				t.Fatalf("unexpected status %q, error %v", status, err)
 			}
 		})
 	}

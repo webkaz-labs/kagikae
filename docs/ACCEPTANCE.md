@@ -1428,7 +1428,18 @@ IP traffic reproduced the refusal with synthetic launcher differences.
 Under the terminal-local allowlist, a parent and both children registered
 on the same engine. Changing only `HTTPS_PROXY` returned the same reason
 and named the variable without showing the fixture value.
-The Herdr.app trial with two children on the real account remains open.
+### Herdr.app launches two Codex children on one shared account
+
+On 2026-11-28, the operator's Herdr.app trial passed with locally installed
+kae `3ea00f28` and a registered account. A parent started by
+`kae run --exec --shared-config codex side -- codex` spawned two Codex children
+in independent worktrees. The account's connection report showed the parent
+and both children on the `terminal-local` route while both children were
+working. Each child completed its own initial turn and returned its own
+report. Each executor received a different child identifier via `--pass-env`
+and the same parent identifier and `KAE_ACCOUNT`. After cleanup, the account
+reported no connections and the original terminal list was restored. This
+trial covers launch, report delivery and executor environment isolation.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)
 

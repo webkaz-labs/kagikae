@@ -141,8 +141,8 @@ API billing.
   interactive approval from an existing profile into a temporary store.
   [Codex browser login verification](CLI.md#codex-browser-login-verification)
   has verified a live user and workspace against the saved credential.
-  Verify cancellation and refusal with a profile signed into a different
-  account in the real browser flow.
+  The real-browser different-account check is part of the managed relogin
+  trial below.
   For Claude, the [opener trial](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
   observed `BROWSER` on 2.1.330. The documented manual handoff remains
   available. The operator observed one approval click in a Claude flow
@@ -187,8 +187,11 @@ before replacing the managed credential. The
 [preservation contract](CLI.md#kae-preservation-semantics) governs recovery.
 The [managed cancellation trial](ACCEPTANCE.md#managed-codex-browser-relogin-cancellation)
 covers the official browser handoff and interruption before approval.
-Verify the managed write and wrong-account refusal with real browser
-approval. Global and pinned defaults need equivalent writer exclusion before
+The [managed relogin and restore trial](ACCEPTANCE.md#managed-codex-browser-relogin-and-restore)
+covers a real matching-account approval, application and restore with an
+opener adjusted to use an existing Chrome profile. Verify different-account
+refusal with real browser approval and confirm the unmodified managed opener
+through approval. Global and pinned defaults need equivalent writer exclusion before
 using this path. A direct Codex CLI, IDE or desktop launch can use the store
 without holding a kae lock. The [Codex App Server](https://learn.chatgpt.com/docs/app-server)
 reports activity for its own endpoint. Keep the current official login for
@@ -207,8 +210,6 @@ label cannot establish identity for a credential write. Keep
 `quota watch --local-only` free of provider calls, credential refresh and
 login side effects. The macOS re-login guide uses the CLI preview for managed
 Codex updates and can start isolated browser verification for both tools.
-Keep the real-browser write and wrong-account trials open for the managed
-Codex path.
 
 Defer `relogin --due`, Herdr.app and soba relogin actions, remote browser
 authentication and long-lived tokens until the single-account workflow is

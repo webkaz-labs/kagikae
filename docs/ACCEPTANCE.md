@@ -125,6 +125,24 @@ store, isolated global store, account capture and preservation inventory
 were byte-identical, and the one-time staging root was removed. The probe
 did not complete a provider approval.
 
+### Managed Codex browser relogin and restore
+
+On 2026-11-28, Codex CLI 0.172.0 completed two official browser approvals on
+macOS with an existing signed-in Chrome profile. The first seeded a disposable
+file-backed Codex home. The second ran
+`kae relogin codex side --scope shared-config --json` against an isolated
+managed store. The build from `af23df84` overrode only the Chrome opener to
+use the existing browser profile while the Codex, kagikae and preservation
+stores stayed under the disposable home.
+
+The managed relogin returned a preservation ID and changed the managed
+credential. The isolated global credential and saved account capture were
+byte-identical. Restoring the reported preservation ID recovered the original
+managed bytes and left both other copies unchanged. The staging directory
+was removed after approval and the disposable home was removed at exit.
+This run covered matching-account approval and restore. It used a trial
+opener and did not exercise a different account or workspace.
+
 ### Claude browser opener in an isolated terminal
 
 On macOS, a network- and GUI-confined Claude Code 2.1.330

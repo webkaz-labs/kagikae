@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -58,6 +59,58 @@ func TestCodexSharedConnectionReasons(t *testing.T) {
 			err := checkCodexTUIConnection(home, "/fixture/app.sock", "codex", true, nil)
 			requireCodexConnectionReason(t, err, constants.ExitLockBusy, tc.reason)
 		})
+	}
+}
+
+func TestCodexSharedLaunchReportsOnlyChangedEnvironmentNames(t *testing.T) {
+	home := t.TempDir()
+	const (
+		socket      = "/fixture/app.sock"
+		proxyBefore = "http://fixture:old-secret@proxy.invalid"
+		proxyAfter  = "http://fixture:new-secret@proxy.invalid"
+	)
+	t.Setenv("HTTPS_PROXY", proxyBefore)
+	t.Setenv("CODEX_CA_CERTIFICATE", "/fixture/first.pem")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("STARSHIP_SESSION_KEY", "parent-value")
+	manifest := codexTUITerminalManifest(socket, "codex", nil)
+	writeFile(t, filepath.Join(home, codexTUIReference), socket+"\n"+codexTUIHash(manifest)+"\nterminal-local")
+	writeFile(t, filepath.Join(home, codexTUIEnvReference), manifest)
+	t.Setenv("STARSHIP_SESSION_KEY", "child-value")
+	if err := checkCodexTUIConnection(home, socket, "codex", true, nil); err != nil {
+		t.Fatalf("terminal context prevented app-server reuse: %v", err)
+	}
+	t.Setenv("HTTPS_PROXY", proxyAfter)
+	t.Setenv("CODEX_CA_CERTIFICATE", "/fixture/next.pem")
+	t.Setenv("XDG_CONFIG_HOME", "/fixture/config")
+	err := checkCodexTUIConnection(home, socket, "codex", true, nil)
+	requireCodexConnectionReason(t, err, constants.ExitLockBusy, "launch_environment_mismatch")
+	code, raw := captureStdout(t, func() int { return finish(commonOpts{Format: formatJSON}, err) })
+	mustExit(t, constants.ExitLockBusy, code, raw)
+	if !strings.Contains(raw, "CODEX_CA_CERTIFICATE, HTTPS_PROXY, XDG_CONFIG_HOME") {
+		t.Fatalf("missing changed environment variable names: %s", raw)
+	}
+	for _, private := range []string{proxyBefore, proxyAfter, "/fixture/config", "/fixture/first.pem", "/fixture/next.pem", "STARSHIP_SESSION_KEY", "parent-value", "child-value"} {
+		if strings.Contains(raw, private) || strings.Contains(manifest, private) {
+			t.Fatal("launch diagnostic or reference exposed environment data")
+		}
+	}
+
+	// Explicit executor-only settings remain supported. Both terminals must
+	// agree on the server's routing even though their executor values differ.
+	passed := []string{"HTTPS_PROXY", "LANG"}
+	manifest = codexTUITerminalManifest(socket, "codex", passed)
+	writeFile(t, filepath.Join(home, codexTUIReference), socket+"\n"+codexTUIHash(manifest)+"\nterminal-local")
+	writeFile(t, filepath.Join(home, codexTUIEnvReference), manifest)
+	t.Setenv("LANG", "fixture-locale")
+	t.Setenv("HTTPS_PROXY", proxyBefore)
+	if err := checkCodexTUIConnection(home, socket, "codex", true, passed); err != nil {
+		t.Fatalf("explicit executor settings prevented app-server reuse: %v", err)
+	}
+	err = checkCodexTUIConnection(home, socket, "codex", true, nil)
+	requireCodexConnectionReason(t, err, constants.ExitLockBusy, "launch_environment_mismatch")
+	if !strings.Contains(err.Error(), "HTTPS_PROXY, LANG") {
+		t.Fatalf("missing environment routing mismatch names: %v", err)
 	}
 }
 

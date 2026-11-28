@@ -37,9 +37,9 @@ checks and other reviewed fixes eligible for publication on their own.
 Existing launch integrations can validate the published Codex connection
 contract while authentication maintenance is in progress.
 The [Herdr orchestration trials](ACCEPTANCE.md#herdr-tui-orchestration-launch-with-a-symlinked-codex-source)
-cover instruction symlink validation and a cold shared app-server start.
-Repeat the live Herdr.app two-child trial after installing a build with the
-[shared-config startup behavior](CLI.md#kae-run-semantics).
+cover instruction symlinks, cold shared app-server startup and launch
+environment differences. Repeat the Herdr.app two-child trial with the
+[terminal-local environment comparison](CLI.md#kae-run-semantics).
 
 Daily recovery guidance is documented in [CLI.md](CLI.md) § Recovery guidance.
 Global mise tasks are excluded from priority work; direct `kae` commands and

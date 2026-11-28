@@ -37,7 +37,7 @@ func TestCodexSharedLaunchJoinsStartingEngine(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	socket := filepath.Join(dir, "app.sock")
 	writeFile(t, filepath.Join(dir, runner.CodexTUIProcessFile), strconv.Itoa(os.Getpid()))
-	writeFile(t, filepath.Join(home, codexTUIReference), socket+"\n"+codexTUIEnvKey(socket, "codex", true, nil)+"\nterminal-local")
+	writeFile(t, filepath.Join(home, codexTUIReference), socket+"\n"+codexTUIHash(codexTUITerminalManifest(socket, "codex", nil))+"\nterminal-local")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	type result struct {

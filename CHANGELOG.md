@@ -16,6 +16,9 @@
 - Codex shared-config can share symlinked `AGENTS.md` and
   `AGENTS.override.md` from safe home-directory Markdown files. Refused
   symlinks are identified in the error.
+- Allow Codex terminal-local joins across login shells and direct launches
+  with matching server settings. Mismatch diagnostics name the affected
+  environment variables without showing values.
 - Allow a separate startup window for Codex shared-config servers to index
   saved sessions. A compatible retry can join the same starting server.
 - Shared-config launches support `--exec`. Claude also supports `--no-prompt`

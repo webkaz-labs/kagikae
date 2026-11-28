@@ -19,6 +19,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/envprofile"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
@@ -208,7 +209,18 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setu
 		_ = os.Remove(dir)
 		return "", nil, err
 	}
-	value := socket + "\n" + codexTUIEnvKey(socket, binary, terminal, passEnv) + "\n" + codexTUIRoute(terminal)
+	var key string
+	if terminal {
+		manifest := codexTUITerminalManifest(socket, binary, passEnv)
+		key = codexTUIHash(manifest)
+		if err := patch.WriteFileAtomic(filepath.Join(home, codexTUIEnvReference), []byte(manifest), 0o600); err != nil {
+			_ = os.Remove(dir)
+			return "", nil, err
+		}
+	} else {
+		key = codexTUIEnvKey(socket, binary)
+	}
+	value := socket + "\n" + key + "\n" + codexTUIRoute(terminal)
 	if err := os.WriteFile(ref, []byte(value), 0o600); err != nil {
 		_ = os.Remove(dir)
 		return "", nil, err
@@ -292,7 +304,8 @@ func codexTUIServerEnv(env []string, terminal bool, passEnv []string) []string {
 	serverEnv := slices.Clone(env)
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if codexTUIServerUnset(key, terminal, passEnv) {
+		managed := key == "CODEX_HOME" || key == constants.EnvKaeAccount
+		if (terminal && !managed && !envprofile.CodexTerminalServerEnv(key)) || codexTUIServerUnset(key, terminal, passEnv) {
 			serverEnv = append(serverEnv, key)
 		}
 	}
@@ -308,14 +321,11 @@ func codexTUIServerUnset(key string, terminal bool, passEnv []string) bool {
 	return key == "CODEX_THREAD_ID" || envprofile.CodexTerminalDefaultEnv(key, terminal) || (terminal && slices.Contains(passEnv, key))
 }
 
-func codexTUIEnvKey(socket, binary string, terminal bool, passEnv []string) string {
+func codexTUIEnvKey(socket, binary string) string {
 	entries := os.Environ()
 	slices.Sort(entries)
 	h := sha256.New()
 	_, _ = h.Write([]byte(socket + "\x00" + binary + "\x00"))
-	if terminal {
-		_, _ = h.Write([]byte("terminal-local-v2\x00"))
-	}
 	for _, entry := range entries {
 		key, _, _ := strings.Cut(entry, "=")
 		switch key {
@@ -323,7 +333,7 @@ func codexTUIEnvKey(socket, binary string, terminal bool, passEnv []string) stri
 			"CODEX_HOME", "CODEX_THREAD_ID", constants.EnvKaeAccount:
 			continue
 		}
-		if !codexTUIServerUnset(key, terminal, passEnv) {
+		if !codexTUIServerUnset(key, false, nil) {
 			_, _ = h.Write([]byte(entry + "\x00"))
 		}
 	}
@@ -343,11 +353,20 @@ func checkCodexTUIConnection(home, socket, binary string, terminal bool, passEnv
 		mode != codexTUIRoute(terminal) {
 		return codexConnectionModeError(mode)
 	}
-	if err != nil || key != codexTUIEnvKey(socket, binary, terminal, passEnv) {
-		return errf(constants.ExitLockBusy, "the Codex shared app-server uses a different launch environment").
-			withReason(constants.RunReasonLaunchEnvironmentMismatch)
+	if terminal && err == nil {
+		manifest := codexTUITerminalManifest(socket, binary, passEnv)
+		if key == codexTUIHash(manifest) {
+			return nil
+		}
+		if names := codexTUIChangedEnv(home, key, manifest); len(names) > 0 {
+			return errf(constants.ExitLockBusy, "the Codex shared app-server uses a different launch environment (variables: %s)", strings.Join(names, ", ")).
+				withReason(constants.RunReasonLaunchEnvironmentMismatch)
+		}
+	} else if err == nil && key == codexTUIEnvKey(socket, binary) {
+		return nil
 	}
-	return nil
+	return errf(constants.ExitLockBusy, "the Codex shared app-server uses a different launch environment").
+		withReason(constants.RunReasonLaunchEnvironmentMismatch)
 }
 
 type codexTUIReferenceRecord struct {
@@ -355,30 +374,38 @@ type codexTUIReferenceRecord struct {
 }
 
 func readCodexTUIReference(ctx context.Context, home string) (codexTUIReferenceRecord, error) {
-	home, err := filepath.EvalSymlinks(home)
+	const limit = int64(104 + 1 + 2*sha256.Size + 1 + len(constants.RunConnectionTerminalLocal))
+	raw, err := readCodexTUIPrivateRecord(ctx, filepath.Join(home, codexTUIReference), limit)
 	if err != nil {
 		return codexTUIReferenceRecord{}, err
+	}
+	socket, details, _ := strings.Cut(raw, "\n")
+	key, mode, _ := strings.Cut(details, "\n")
+	return codexTUIReferenceRecord{socket: socket, key: key, mode: mode}, nil
+}
+
+func readCodexTUIPrivateRecord(ctx context.Context, path string, limit int64) (string, error) {
+	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return "", err
 	}
 	var source quotaSourceFile
-	file, err := source.open(ctx, filepath.Join(home, codexTUIReference), true, nil, false)
+	file, err := source.open(ctx, filepath.Join(parent, filepath.Base(path)), true, nil, false)
 	if err != nil {
-		return codexTUIReferenceRecord{}, err
+		return "", err
 	}
 	defer file.Close()
-	const limit = int64(104 + 1 + 2*sha256.Size + 1 + len(constants.RunConnectionTerminalLocal))
 	if source.file.Size > limit {
-		return codexTUIReferenceRecord{}, fs.ErrInvalid
+		return "", fs.ErrInvalid
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {
-		return codexTUIReferenceRecord{}, err
+		return "", err
 	}
 	if int64(len(raw)) != source.file.Size || !source.current(ctx) || ctx.Err() != nil {
-		return codexTUIReferenceRecord{}, fs.ErrInvalid
+		return "", fs.ErrInvalid
 	}
-	socket, details, _ := strings.Cut(string(raw), "\n")
-	key, mode, _ := strings.Cut(details, "\n")
-	return codexTUIReferenceRecord{socket: socket, key: key, mode: mode}, nil
+	return string(raw), nil
 }
 
 func readCodexTUIConnection(home string) (key, mode string, err error) {

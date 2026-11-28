@@ -678,9 +678,31 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   `--pass-env` requires the terminal-local connection. With `terminal_local = "never"`,
   also specify `--terminal-local`. Configured names alone leave non-interactive launches
   on their existing routes. Specify
-  non-secret task context, such as `TASK_CONTEXT`. For terminal-local launches,
-  the shared server's environment excludes the selected names. Terminals can reuse the server when their remaining
-  launch environments and connection modes match. An orchestrator can pass the
+  non-secret task context, such as `TASK_CONTEXT`. The terminal executor
+  inherits its caller's environment, including its own `PATH` and shell
+  settings. Explicit task context stays out of the foreground client.
+  The terminal-local shared server compares the resolved Codex executable and
+  these environment settings when a terminal joins:
+
+  - `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, and
+    `XDG_RUNTIME_DIR`
+  - `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, and `NO_PROXY`, in uppercase
+    and lowercase
+  - `CODEX_CA_CERTIFICATE`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, and `CURL_CA_BUNDLE`
+
+  The server also receives `PATH`, `SHELL`, `USER`, `LOGNAME`, `LANG`,
+  `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TMP`, `TEMP`, and `XDG_CACHE_HOME`
+  from the first launcher for its own subprocesses. Reuse depends on the
+  compared settings above. Kae
+  supplies the account home and disables the implicit server executor.
+  Other ambient variables, including shell session metadata, stay in their
+  own terminal. Server-level integrations that need additional variables
+  must set them explicitly in their own configuration. Where a name is
+  eligible for `--pass-env`, selecting it removes it from the effective
+  shared environment. Joining terminals must agree on any such exclusion
+  of the shared locale variables `LANG`, `LC_ALL`, and `LC_CTYPE`.
+  Close the terminals on an older running server and start a new one to use
+  the new comparison. An orchestrator can pass the
   account selected by the parent and require that connection with the
   same flag. Use `-- codex resume <thread-uuid>` to open a saved thread
   through this connection. While the controlling terminal is open, another
@@ -748,7 +770,7 @@ a `reason` token. The existing exit code retains its class.
 | `unsupported_option` | The supplied option or invocation cannot use the terminal-local connection. |
 | `terminal_required` | Standard input is not a terminal. |
 | `connection_mode_mismatch` | The same account already has a verified launch using another connection mode. |
-| `launch_environment_mismatch` | The active app-server and requested launch have different effective environments. |
+| `launch_environment_mismatch` | The active app-server and requested launch have different effective environments. For terminal-local launches, the message lists the changed variable names when the comparison can establish them. |
 | `lock_busy` | A Codex shared-config launch exits `4` (`lock_busy`) without a more specific reason, such as when an account, setup, or lifecycle lock is busy or a previous server's cleanup is pending. |
 
 ## kae uninstall Semantics

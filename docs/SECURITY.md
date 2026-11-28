@@ -143,7 +143,11 @@ For a terminal-local Codex launch, `kae run --pass-env NAME` and
 `[tools.codex].terminal_local_env` select task context.
 Kae keeps those names out of the shared server and foreground client,
 and passes their caller-local values to that terminal's executor. Keep credentials
-out of this interface. The read-only connection report exposes process IDs,
+out of this interface. The terminal-local server inherits only the server
+settings listed in [CLI.md](CLI.md) § kae run Semantics. The private
+comparison record contains socket-scoped digests of the compared settings.
+Launch diagnostics show known variable names without their values.
+The read-only connection report exposes process IDs,
 account labels, route, thread IDs and control state. Its runtime records contain
 no prompts, credentials, environment values or socket paths.
 

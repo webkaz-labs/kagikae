@@ -1602,9 +1602,10 @@ prepares a fresh thread with that terminal's working directory before the
 stock Codex UI attaches. Terminal-local launches
 use a private relay to route each turn to an authenticated executor in that terminal. The account
 server holds the credential lease and the executor inherits the terminal's
-environment. A join from
-a different server environment is refused. A failed or unconfirmed startup
-never falls back to a second engine.
+environment. The terminal-local server applies the environment allowlist and
+reuse rules in [CLI.md](CLI.md) § kae run Semantics. The ordinary shared
+route continues to compare its inherited environment. A failed or
+unconfirmed startup never falls back to a second engine.
 
 For authentication maintenance in an existing managed Codex store, see
 [Codex shared-config relogin](CLI.md#codex-shared-config-relogin). The browser

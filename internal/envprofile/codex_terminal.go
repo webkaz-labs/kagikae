@@ -1,6 +1,7 @@
 package envprofile
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -15,6 +16,31 @@ func CodexTerminalDefaultEnv(key string, terminal bool) bool {
 		return terminal
 	default:
 		return strings.HasPrefix(key, "HC_") || strings.HasPrefix(key, "_HC_")
+	}
+}
+
+var codexTerminalComparedEnv = []string{
+	"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR",
+	"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+	"http_proxy", "https_proxy", "all_proxy", "no_proxy",
+	"CODEX_CA_CERTIFICATE", "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE",
+}
+
+var codexTerminalLocaleEnv = []string{"LANG", "LC_ALL", "LC_CTYPE"}
+
+// CodexTerminalLocaleEnv returns the server locale settings eligible for explicit isolation.
+func CodexTerminalLocaleEnv() []string { return slices.Clone(codexTerminalLocaleEnv) }
+
+// CodexTerminalComparedEnv returns the server settings that must match for reuse.
+func CodexTerminalComparedEnv() []string { return slices.Clone(codexTerminalComparedEnv) }
+
+// CodexTerminalServerEnv identifies ambient settings available to the shared server.
+func CodexTerminalServerEnv(name string) bool {
+	switch name {
+	case "PATH", "SHELL", "USER", "LOGNAME", "TMPDIR", "TMP", "TEMP", "XDG_CACHE_HOME":
+		return true
+	default:
+		return slices.Contains(codexTerminalComparedEnv, name) || slices.Contains(codexTerminalLocaleEnv, name)
 	}
 }
 

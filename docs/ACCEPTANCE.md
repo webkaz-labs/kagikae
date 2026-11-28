@@ -1420,6 +1420,14 @@ SQLite backfill lease past the previous startup deadline reproduced exit 5
 on the installed build. With the fix, both compatible launches waited on
 the same starting process until it published its listener. Canceling the
 initiating launch and starting another also preserved that process.
+In a later Herdr.app run, the parent reached the terminal-local connection
+and a child launched without the login shell returned
+`launch_environment_mismatch`. The child environment was not captured.
+An isolated PTY test with Codex 0.172.0, fake credentials and blocked outbound
+IP traffic reproduced the refusal with synthetic launcher differences.
+Under the terminal-local allowlist, a parent and both children registered
+on the same engine. Changing only `HTTPS_PROXY` returned the same reason
+and named the variable without showing the fixture value.
 The Herdr.app trial with two children on the real account remains open.
 
 ### Project Pin preview with synthetic bindings (2026-11-21)

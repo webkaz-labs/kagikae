@@ -244,6 +244,7 @@ var jaErrors = map[string]string{
 	"could not start the terminal-local Codex connection":                                      "端末内で Codex の実行用接続を開始できませんでした",
 	"could not resolve a Codex additional writable directory":                                  "Codex の追加の書き込み先を解決できませんでした",
 	"the previous Codex shared app-server has not finished cleanup":                            "前回の共有 Codex app-server の後処理が完了していません",
+	"the Codex shared app-server uses a different launch environment (variables: %s)":          "共有 Codex app-server と異なる環境変数: %s",
 	"the Codex shared app-server uses a different launch environment":                          "共有 Codex app-server は異なる起動環境を使用中です",
 	"Codex returned an invalid thread ID":                                                      "Codex が無効なスレッド ID を返しました",
 	"Codex did not apply the requested working directory":                                      "Codex が指定された作業ディレクトリを適用しませんでした",

@@ -1942,6 +1942,10 @@ Contract:
   a store nothing reads. `kae pin` always materializes the store, so its absence is
   the signal the two have diverged. This refusal comes before the secret backend is
   opened and before the pin lock is taken.
+- When the binding uses Claude's account-keyed credential store, an active
+  kae launch holding that account's lease stops relogin before preservation
+  or login (`lock_busy`, exit `4`). Close other sessions using the same
+  credential before retrying.
 - The flow leaving the store's credential byte-identical → exit `11`
   (`auth_unchanged`), the same code `kae add` uses. An aborted or failed login must
   not be reported as a login, because the reason to run this is that the directory
@@ -2198,6 +2202,9 @@ write a credential, create a record, prune history or delete a record.
 
 Restore rechecks the original store and adapter-resolved artifact address.
 For a bound directory, it verifies the current binding and credential driver.
+Restore to a bound Claude account-keyed credential store requires the same
+exclusive account lease as relogin, including with `--dry-run`. An active
+kae launcher holding the lease causes `lock_busy` (exit `4`).
 For a Codex `shared-config` record, `directory` is the managed store itself.
 Restore requires the same managed home and file-backed credential address.
 The preserved user and workspace must match the current registered account. Close terminals using that account's shared store before

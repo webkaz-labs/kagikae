@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 )
 
@@ -71,7 +73,15 @@ func TestReloginLogsIntoTheBoundStoreAndCapturesItBack(t *testing.T) {
 
 	const refreshed = "sk-ant-oat01-RELOGGED-aaaa"
 	seen := []string{}
-	withInteractive(t, loginInto(t, constants.ToolClaude, refreshed, "main-uuid", now.Add(8*time.Hour), &seen))
+	login := loginInto(t, constants.ToolClaude, refreshed, "main-uuid", now.Add(8*time.Hour), &seen)
+	withInteractive(t, func(ctx context.Context, env []string, name string, args ...string) (int, error) {
+		lease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName("main"))
+		lease.Release()
+		if !errors.Is(err, lock.ErrBusy) {
+			t.Fatalf("expected relogin to hold the exclusive account lease during login, got %v", err)
+		}
+		return login(ctx, env, name, args...)
+	})
 
 	code, out, stderr := captureBoth(t, func() int {
 		return runRelogin(ctx, app, commonOpts{Format: formatText}, "")

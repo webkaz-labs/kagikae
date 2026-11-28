@@ -204,6 +204,11 @@ func runRelogin(ctx context.Context, app *App, opts commonOpts, explicitTool str
 		if origin.BoundAccount != accountName || origin.Mode != fragment.Mode || origin.ConfigDir != dirs.Config || origin.CredDir != dirs.Cred {
 			return finish(opts, errf(constants.ExitUnsafeRefused, "the binding changed before login; retry after confirming the bound account"))
 		}
+		claudeLease, err := app.acquireBoundClaudeCredentialLease(ctx, origin)
+		if err != nil {
+			return finish(opts, err)
+		}
+		defer claudeLease.Release()
 		observed, err := readPreservationObservation(ctx, origin, preservedSpec)
 		if err != nil {
 			return finish(opts, app.unpreservableCredential(preservedSpec))

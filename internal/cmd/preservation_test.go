@@ -79,6 +79,40 @@ func TestPreservationRestoreKeepsDisplacedCopyWithoutSnapshotAdoption(t *testing
 	}
 }
 
+func TestBoundClaudeCredentialWritesRefuseActiveAccountLease(t *testing.T) {
+	app, store, saved, credFile := preservationFixture(t)
+	ctx := context.Background()
+	displaced := claudeOAuthPayload("sk-ant-oat01-preservation-side", app.Now().Add(9*time.Hour))
+	writeFile(t, credFile, displaced)
+	lease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+
+	t.Chdir(saved.Origin.Directory)
+	loginLaunched := false
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		loginLaunched = true
+		return 1, nil
+	})
+	opts := commonOpts{Format: formatJSON}
+	code, out := captureStdout(t, func() int { return runRelogin(ctx, app, opts, constants.ToolClaude) })
+	mustExit(t, constants.ExitLockBusy, code, out)
+	if loginLaunched {
+		t.Fatal("relogin started with an active Claude launch")
+	}
+	code, out = captureStdout(t, func() int { return runPreservation(ctx, app, opts, "restore", saved.ID) })
+	mustExit(t, constants.ExitLockBusy, code, out)
+	if readFile(t, credFile) != displaced {
+		t.Fatal("active credential changed")
+	}
+	records, err := store.List(ctx)
+	if err != nil || len(records) != 1 || records[0].ID != saved.ID {
+		t.Fatalf("preservation inventory changed: %d records, %v", len(records), err)
+	}
+}
+
 func TestPreservationRestoreCodexSharedConfig(t *testing.T) {
 	for _, test := range []struct {
 		name string

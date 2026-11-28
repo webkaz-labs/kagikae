@@ -436,7 +436,9 @@ with `scripts/install.sh`. The
 installer while Go holds the lock and probes Go acquisition while the shell holds it.
 
 The `preservation` lock serializes inventory, payload admission, retention and
-explicit deletion. Bound operations take their pin lock before this lock. Codex
+explicit deletion. Bound operations take their pin lock before this lock.
+Bound Claude relogin and restore for an account-keyed credential store take
+the exclusive Claude account lease between the pin and preservation locks. Codex
 `shared-config` operations take the isolation lifecycle reader and the account's
 exclusive shared-run credential lease first. Restore holds the preservation lock
 through selected-record load, current-copy preservation and the live write.

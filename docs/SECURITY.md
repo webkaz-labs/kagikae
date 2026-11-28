@@ -565,11 +565,12 @@ Shared `kae use -s` can still switch the real home in another terminal.
 The launcher holds a path-lifecycle reader while it supervises the child so
 account rename cannot retire the home. For Claude it also holds the account
 credential lease shared with `--shared-config`. This excludes writers that
-take its exclusive side, including `kae pin` for that account. If the launcher
+take its exclusive side, including `kae pin`, bound relogin and preservation
+restore for that account's shared credential store. If the launcher
 is killed, an orphaned child can outlive these locks.
 
 Original-store preservation for a bound directory uses the pin and preservation
-inventory locks. The latter stays held during explicit restore and is released
+inventory locks. The inventory lock stays held during explicit restore and is released
 before interactive login. A sibling directory or upstream process can still
 change a bound credential store; stop sessions using that credential before
 relogin or restore. For a Codex `shared-config` store, the credential lease

@@ -15,6 +15,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/webkaz-labs/kagikae/internal/artifact"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -243,6 +244,11 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 			return finish(opts, err)
 		}
 		defer release()
+		claudeLease, err := app.acquireBoundClaudeCredentialLease(ctx, record.Origin)
+		if err != nil {
+			return finish(opts, err)
+		}
+		defer claudeLease.Release()
 		if record.Origin.Mode == constants.ReloginScopeSharedRun {
 			locks, err := app.acquireLocks([]string{constants.ToolCodex})
 			if err != nil {
@@ -320,6 +326,14 @@ func confirmPreservationRemoval(id string) bool {
 	promptf("Preserved copy %s may be the only surviving credential copy. Permanently delete it? Type its ID to confirm: ", id)
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	return err == nil && strings.TrimSpace(line) == id
+}
+
+func (app *App) acquireBoundClaudeCredentialLease(ctx context.Context, origin preservation.Origin) (*lock.Lock, error) {
+	if origin.Tool != constants.ToolClaude || !config.ValidFileName(origin.BoundAccount) ||
+		origin.CredDir != app.credStoreDir(origin.Tool, origin.BoundAccount) {
+		return nil, nil
+	}
+	return app.acquireClaudeStorePreparation(ctx, runTarget{Tool: origin.Tool, Account: origin.BoundAccount})
 }
 
 // preservationOrigin confirms the relevant literal env mapping, rather than

@@ -57,6 +57,8 @@ var messages = map[string][2]string{
 	"quotaRowFailed":                     {"Last request failed", "前回の取得に失敗"},
 	"quotaRowCredentialChanged":          {"Credentials changed · forecast restarted", "認証変更・予測を再計測"},
 	"quotaRowAuthRejected":               {"Quota request rejected (401)", "利用枠の取得時に認証を拒否（401）"},
+	"quotaRetainedCache":                 {"Saved reading", "保存済みの記録"},
+	"quotaRetainedLocal":                 {"Local tool reading", "ツールの記録"},
 	"quotaAuthSnapshotTime":              {"Quota snapshot time", "利用枠のスナップショット時刻"},
 	"quotaRowUnavailable":                {"Automatic update unavailable", "自動取得できず"},
 	"quotaLiveFileNotSelected":           {"Outside the Codex isolated selection", "Codexの独立環境の選択対象外"},

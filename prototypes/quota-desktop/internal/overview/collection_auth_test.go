@@ -199,6 +199,18 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 		if !view.HasText(want) || view.HasText(a.text("quotaRowCredentialChanged")) {
 			t.Fatalf("missing account update %q", want)
 		}
+		cached := []string{"Saved reading", "保存済みの記録"}[i]
+		update := want + " · " + cached
+		description := accountDisclosure(t, view, "claude / main").Description
+		readingTime := a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)")
+		if got := a.quotaRowUpdate(row, snapshot.ObservedAt); got != update ||
+			!view.HasText(update) || !strings.Contains(description, update) ||
+			!strings.Contains(description, readingTime) {
+			t.Fatalf("collapsed account lacks the saved reading or its original time: %q", description)
+		}
+		if view.HasText(readingTime) {
+			t.Fatal("the collapsed reading time should be available on demand")
+		}
 		if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +227,25 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 			t.Fatalf("expanded rejection lacks the snapshot time: %+v", rejection)
 		}
 		a.detailOpen = false
+		local := *row.Usage
+		local.Source = "local"
+		rowWithLocal := row
+		rowWithLocal.Usage = &local
+		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt); got != want+" · "+a.text("quotaRetainedLocal") {
+			t.Fatalf("local reading lost its source: %q", got)
+		}
+		rowWithLocal.Usage = nil
+		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt); got != want {
+			t.Fatalf("rejection without retained reading: %q", got)
+		}
 	}
+	a.Now = func() time.Time { return row.Usage.Windows[0].ResetsAt.Add(time.Minute) }
+	view := ui.NewTester(a.View, 360, 520)
+	description := accountDisclosure(t, view, "claude / main").Description
+	if stamp := a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)"); strings.Count(description, stamp) != 1 {
+		t.Fatalf("previous-period timestamp should be read once: %q", description)
+	}
+
 	next, err := decodeQuota(quotaFixture(t))
 	if err != nil {
 		t.Fatal(err)

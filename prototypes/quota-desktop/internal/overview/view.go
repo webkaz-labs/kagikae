@@ -525,15 +525,24 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	if hasForecast {
 		details = append(details, a.text("conditionalPace"))
 	}
-	if previous := a.previousDescription(row, now, len(windows) > 0); previous != "" {
+	const readingTimeLayout = "2006-01-02 15:04 MST (UTC-07:00)"
+	previous := a.previousDescription(row, now, len(windows) > 0)
+	if previous != "" {
 		details = append(details, previous)
 	} else if len(windows) == 0 {
 		details = append(details, a.text("unknown"))
 	} else if a.live && !row.Usage.ObservedAt.IsZero() && update == "" {
-		details = append(details, a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)"))
+		details = append(details, a.quotaEvidenceTime(row.Usage, readingTimeLayout))
 	}
 	expanded := a.detailOpen && rowKey == a.selected
 	sourceHint := ""
+	if a.live && row.RequestAuthentication == quotaRequestAuthRejected && row.Usage != nil &&
+		len(row.Usage.Windows) > 0 && !row.Usage.ObservedAt.IsZero() {
+		sourceHint = a.quotaEvidenceTime(row.Usage, readingTimeLayout)
+		if previous == "" {
+			details = append(details, sourceHint)
+		}
+	}
 	if row.LiveFileStatus == quotaLiveFileSampled && !row.quotaResponseAt(now).IsZero() {
 		fileSource := a.text("quotaLiveFileSampled")
 		details = append(details, fileSource)

@@ -87,6 +87,15 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) string {
 	switch providerLabel := a.providerQuotaStateLabel(row); {
 	case row.RequestAuthentication == quotaRequestAuthRejected:
 		state = a.text("quotaRowAuthRejected")
+		if hasReading {
+			switch row.Usage.Source {
+			case "local":
+				state += " · " + a.text("quotaRetainedLocal")
+			case "cache":
+				state += " · " + a.text("quotaRetainedCache")
+			}
+		}
+		return state
 	case row.QuotaState == "pending" && !a.failed && !a.loading && (a.collectionState == "starting" || a.collectionState == "collecting"):
 		state = a.text("quotaRowPending")
 	case row.QuotaState == "request_failed":

@@ -453,7 +453,9 @@ launches.
 Show supported per-account provider outcomes alongside retained readings in the
 default mode. A credential change explains why the account's forecast is
 starting over. Distinguish a replay from a new response and keep request
-authentication rejection as the primary status when both are reported.
+authentication rejection as the primary status when both are reported. The
+collapsed rejection shows the retained reading’s source and makes its timestamp
+available in the tooltip and accessibility description.
 Keep the credential-change label compact in the overview. Reading times
 remain in account details.
 The native CLI children opt in to optional Codex quota recording

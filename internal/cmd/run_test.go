@@ -708,6 +708,74 @@ func TestRunIsolatedHoldsTheSharedLifecycleLockForTheChild(t *testing.T) {
 	}
 }
 
+func TestRunClaudeIsolatedLeaseProtectsTheCredentialAndBinding(t *testing.T) {
+	app := applyTestApp(t, nil)
+	chdirTemp(t)
+	ctx := t.Context()
+	opts := commonOpts{Format: formatJSON}
+	code, out := captureStdout(t, func() int { return runPin(ctx, app, opts, "side", modeShared, true) })
+	mustExit(t, constants.ExitOK, code, out)
+
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		return constants.ExitOK, nil
+	})
+	runShared := func() int { return runRun(ctx, app, opts, runModeSharedConfig, "claude", "main", nil) }
+	code, out = captureStdout(t, runShared)
+	mustExit(t, constants.ExitOK, code, out)
+
+	binding := readFile(t, fragmentRelPath)
+	home := app.Paths.GlobalIsolatedHomeDir("claude", "main")
+	identity := filepath.Join(home, ".claude.json")
+	credential := filepath.Join(app.Paths.CredStoreDir("claude", "main"), ".credentials.json")
+	be := testBackend(t, app)
+	snapshot := snapshotPayload(t, app, be, "claude", "main")
+	fresh := claudeOAuthPayload(refreshedToken, app.Now().Add(12*time.Hour))
+	runIsolated := func() int { return runRun(ctx, app, opts, runModeIsolated, "claude", "main", nil) }
+	starts := 0
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		starts++
+		if starts > 1 {
+			if got := readFile(t, credential); got != fresh {
+				t.Fatal("overlapping launch replaced the running account's credential")
+			}
+			return constants.ExitOK, nil
+		}
+		writeFile(t, credential, fresh)
+		beforeIdentity := readFile(t, identity)
+		code, out := captureStdout(t, func() int { return runRebind(ctx, app, opts, "claude", "main", true) })
+		mustExit(t, constants.ExitLockBusy, code, out)
+		code, out = captureStdout(t, runIsolated)
+		mustExit(t, constants.ExitOK, code, out)
+		if readFile(t, fragmentRelPath) != binding || readFile(t, identity) != beforeIdentity {
+			t.Fatal("an operation changed the binding or isolated identity during the child")
+		}
+		if readFile(t, credential) != fresh || snapshotPayload(t, app, be, "claude", "main") != snapshot {
+			t.Fatal("an operation rewrote or harvested the running credential")
+		}
+		newerCapture := claudeOAuthPayload("newer-fixture-login", app.Now().Add(24*time.Hour))
+		writeSnapshotPayload(t, app, "claude", "main", newerCapture)
+		code, out = captureStdout(t, runIsolated)
+		mustExit(t, constants.ExitLockBusy, code, out)
+		code, out = captureStdout(t, runShared)
+		mustExit(t, constants.ExitLockBusy, code, out)
+		if readFile(t, credential) != fresh || snapshotPayload(t, app, be, "claude", "main") != newerCapture {
+			t.Fatal("the launch with a newer snapshot changed either copy")
+		}
+		return constants.ExitOK, nil
+	})
+	code, out = captureStdout(t, runIsolated)
+	mustExit(t, constants.ExitOK, code, out)
+	if starts != 2 {
+		t.Fatalf("started %d children, want 2", starts)
+	}
+
+	code, out = captureStdout(t, func() int { return runRebind(ctx, app, opts, "claude", "main", true) })
+	mustExit(t, constants.ExitOK, code, out)
+	if readFile(t, fragmentRelPath) == binding {
+		t.Fatal("the exited child still prevented the binding update")
+	}
+}
+
 func TestLoginCapturesAndRestores(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()

@@ -173,13 +173,13 @@ func TestRunLoginLinesRenderInBothLanguages(t *testing.T) {
 		{
 			name: "run -i names the shared home on two lines",
 			run: func() {
-				infof("run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use` in other shells is not blocked)",
+				infof("run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use -s` in other shells is not blocked)",
 					"claude", "~/.local/share/kagikae/isolation/global/claude/main", "main")
 			},
 			en: "kae: run -i: claude runs in ~/.local/share/kagikae/isolation/global/claude/main\n" +
-				"  (shared with `kae use -i main`; concurrent `kae use` in other shells is not blocked)\n",
+				"  (shared with `kae use -i main`; concurrent `kae use -s` in other shells is not blocked)\n",
 			ja: "kae: run -i: claude は ~/.local/share/kagikae/isolation/global/claude/main で実行します。\n" +
-				"  （kae use -i main と共有します。ほかのシェルで同時に実行する kae use はブロックされません）\n",
+				"  （kae use -i main と共有します。ほかのシェルで同時に実行する kae use -s はブロックされません）\n",
 		},
 		{
 			name: "previous auth state restored",

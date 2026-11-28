@@ -250,7 +250,7 @@ kae run --env claude ci -- claude -p "review this"
 共有モードの `run` は子プロセスの実行中、そのツールの共有ストアをロックします。
 同じツールを別アカウントで同時利用する場合は、対応している `run -i` や
 ディレクトリ固定を選びます。
-`kae run claude <account>` は同じアカウントでも複数起動できます。
+Claude の `kae run claude <account>` と `kae run -i` は、使うホームの準備ができていれば同じアカウントでも並行起動できます。
 macOS での並行起動には既定のキーチェーンドライバーを使います。
 Claude の設定や保存済みセッションを共有し、起動した Claude だけの認証を
 切り替えるには `kae run claude side` を使います。共有ログインを一時的に

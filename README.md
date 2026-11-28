@@ -381,8 +381,8 @@ kae use --auto --quiet
 
 For concurrent sessions under different accounts, use `kae run -i`,
 `kae run claude <account>`, or bind each directory with `kae pin`.
-Claude shared-config runs can also overlap on the same account. On macOS,
-use the default Keychain driver.
+Claude shared-config runs and `kae run -i` can overlap on the same account
+when their homes are ready. On macOS, use the default Keychain driver.
 `kae run -s` holds the tool's shared-store lock for the child lifetime,
 so another shared switch of that tool exits lock-busy; retry after the child exits.
 If Claude creates an account-local settings file, run

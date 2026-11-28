@@ -583,10 +583,14 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   no live-store tool lock and makes no mutation of the *live* store, so a concurrent
   shared `kae use` in another terminal is never blocked and never sees the isolated
   process. It holds the shared side of the per-tool isolation-lifecycle lock for the
-  child lifetime: another `run -i` may overlap, but account rename and `use -i`
-  fail with `lock_busy` until the child exits. (It can write the account
-  snapshot, when materializing that home harvests a newer credential out of it —
-  § kae pin.) `run -i` prints the exact
+  time that kae waits for the child. Account rename and `use -i` fail with
+  `lock_busy` while kae holds the lock. For Claude the launcher also holds
+  the account's credential lease. Same-account launches can overlap when they
+  can reuse prepared homes with a verified login that matches or supersedes
+  the saved snapshot. If preparation is needed during another
+  same-account run, retry after it exits. On macOS the explicit file driver
+  allows one run per account. Preparing the isolated home can write the account
+  snapshot by harvesting a newer credential (§ kae pin). `run -i` prints the exact
   home and that it is shared with `kae use -i`, so the shared state is never
   invisible. claude and codex only; a profile including an unsupported tool
   skips it with a warning, an explicit unsupported tool exits `5`. (This is the
@@ -604,8 +608,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   the account's other shared-config runs exit. On macOS, the explicit
   file driver still allows one run per account. Use the default Keychain
   driver for concurrent launches.
-  A same-account `run -i` or another kae operation that prepares credentials
-  for the store returns `lock_busy` while a shared-config child is active.
+  A same-account run requiring preparation, or another kae operation that
+  takes this store's exclusive credential lease, returns `lock_busy` while the
+  launcher holds the lease.
   See [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch for the linked
   items and local overrides.
 - To supply session-specific Claude permissions, pass `--settings` after

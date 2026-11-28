@@ -1524,12 +1524,19 @@ other, so the shared location is never invisible: `kae run -i` prints the exact
 home and that it is shared with `kae use -i <account>`, and `kae status`
 surfaces the global-isolated homes.
 
-`kae run -i` runs the child in this home with no live-store tool lock and no live
-mutation — concurrent shared `kae use` in other terminals is never blocked and
-never seen by the isolated process. It holds a shared path-lifecycle lock so
-another `run -i` may overlap while account rename cannot retire the home.
-`kae run -s` uses the real home, holds the per-tool
-lock for the full child run, and restores the previous login.
+`kae run -i` holds a shared path-lifecycle lock while it supervises the child.
+Concurrent shared `kae use -s` in other terminals can still switch the real home.
+
+For Claude, `run -i` also holds the per-account credential lease used by
+`--shared-config` while it supervises the child. A concurrent launch can reuse the
+isolated home when it has a private identity file, the verified login matches
+or supersedes the saved snapshot, and no pre-split credential needs migration. It leaves the account snapshot,
+credential, and identity file untouched during reuse. Preparation is exclusive.
+The macOS explicit file path keeps the lease exclusive while supervised. Covered
+binding operations such as `kae pin` return `lock_busy` while kae holds the lease.
+
+`kae run -s` uses the real home, holds the per-tool lock for the full child run,
+and restores the previous login.
 
 ### Claude shared-config launch
 
@@ -1551,12 +1558,13 @@ uses the same policy even if the source file changes.
 An exclusive account lock protects link and credential preparation. The
 launcher then holds the shared side while Claude runs, so more launches of the
 same account can verify and reuse the prepared stores without rewriting them.
+A newer saved snapshot requires exclusive preparation.
 Claude coordinates refreshes in the account's single credential directory.
 Other kae commands that prepare credentials for that store take the exclusive
 side of the same account lock, or a tool-wide isolation writer lock, before
 migrating credentials or changing a binding. They return `lock_busy` while a
-shared-config child can refresh the store.
-Relink requires all shared-config runs for that account to finish.
+kae launcher holds the Claude account lease for `--shared-config` or `run -i`.
+Relink takes the exclusive account lease.
 The explicit macOS file driver holds the account lock exclusively for the
 whole run. This driver selects the store used by kae. On macOS, Claude controls
 where it saves refreshed credentials. A successful Keychain write can remove

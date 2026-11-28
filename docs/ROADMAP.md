@@ -154,8 +154,9 @@ API billing.
   from user and workspace matches. Before adding an apply path, cover all
   users of the target credential with store locking. Direct Claude launches
   from a pin or an exported global isolation binding use the same credential
-  without a kae launch lease. First cover the full lifetime of kae-launched
-  clients and the existing write and restore paths. Before Apply, establish a
+  without a kae launch lease. Claude `--shared-config` and `run -i` hold the
+  account lease while kae supervises the child. Cover orphaned clients after
+  launcher loss and the existing write and restore paths. Before Apply, establish a
   store boundary that also excludes unmanaged clients and ensure the next
   launch cannot restore a superseded snapshot. Verify cancellation and a
   different account in the real browser. Keep provider confirmation in the browser

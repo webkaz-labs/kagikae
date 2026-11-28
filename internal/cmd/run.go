@@ -325,13 +325,9 @@ func (app *App) runEnvChild(ctx context.Context, opts commonOpts, targets []runT
 	return code
 }
 
-// runIsolatedChild runs the child with each target pointed at its global
-// isolated home (isolation/global/<tool>/<account>/, shared with kae use -i):
-// no lock and no mutation of the live store, so a concurrent kae use in another
-// shell is never blocked and never seen by the isolated process (the harvest inside
-// writeDirCredential does write the account snapshot, which is not the live store). A tool with no
-// home-isolation env var is skipped with a warning when it came from a profile
-// (claude/codex stay isolated), or exits 5 for a single explicit tool.
+// runIsolatedChild points each supported target at the global isolated home
+// shared with kae use -i. It holds the lifecycle readers and any Claude account
+// lease until the child returns.
 func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets []runTarget, fromProfile bool, childCmd []string) int {
 	supported, err := isolatableTargets(targets, fromProfile, msgf("run -i (isolated home)"), "run -i")
 	if err != nil {
@@ -342,22 +338,37 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		return finish(opts, err)
 	}
 	defer releaseLocks(lifecycleLocks)
-	preparation, err := app.acquireClaudeStorePreparation(ctx, supported...)
-	if err != nil {
-		return finish(opts, err)
-	}
-	defer preparation.Release()
 	be, err := app.secretBackend()
 	if err != nil {
 		return finish(opts, err)
 	}
+	// Resolve Claude contention before another target's preparation writes.
+	claudeIndex := slices.IndexFunc(supported, func(target runTarget) bool { return target.Tool == constants.ToolClaude })
+	var claudeHome string
+	if claudeIndex >= 0 {
+		target := supported[claudeIndex]
+		parallel := app.claudeRunAllowsParallel()
+		lease, prepare, err := app.acquireClaudeSharedRun(ctx, target.Account, !parallel)
+		if err != nil {
+			return finish(opts, err)
+		}
+		defer lease.Release()
+		claudeHome, err = app.prepareClaudeIsolatedRun(ctx, be, target, lease, prepare, parallel, fromProfile)
+		if err != nil {
+			return finish(opts, err)
+		}
+	}
 	extraEnv := []string{runAccountEnv(targets)}
 	type homeRow struct{ tool, account, home string }
 	var rows []homeRow
-	for _, tgt := range supported {
-		home, err := app.prepareGlobalIsolatedHome(ctx, be, tgt.Tool, tgt.Account, fromProfile)
-		if err != nil {
-			return finish(opts, l10n.Errorf("prepare isolated home for %s/%s: %w", tgt.Tool, tgt.Account, err))
+	for i, tgt := range supported {
+		home := claudeHome
+		if i != claudeIndex {
+			var err error
+			home, err = app.prepareGlobalIsolatedHome(ctx, be, tgt.Tool, tgt.Account, fromProfile)
+			if err != nil {
+				return finish(opts, l10n.Errorf("prepare isolated home for %s/%s: %w", tgt.Tool, tgt.Account, err))
+			}
 		}
 		extraEnv = append(extraEnv, isolationEnvVar(tgt.Tool)+"="+home)
 		// The credential variable too, and pointed at the account's own store rather
@@ -372,11 +383,10 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		}
 		rows = append(rows, homeRow{tgt.Tool, tgt.Account, home})
 	}
-	preparation.Release()
 	// Confusion guard: name the shared home so it is never invisible that
 	// run -i and kae use -i share one store per account.
 	for _, r := range rows {
-		infof("run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use` in other shells is not blocked)",
+		infof("run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use -s` in other shells is not blocked)",
 			r.tool, r.home, r.account)
 	}
 	code, err := runner.RunInteractive(ctx, extraEnv, childCmd[0], childCmd[1:]...)

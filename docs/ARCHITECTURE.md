@@ -465,6 +465,12 @@ guard and never skips this lock. The global acquisition order is isolation
 lifecycle → tool → config → state; commands that do not need an outer lock skip
 it without reversing the order.
 
+Claude `run -i` and `--shared-config` take the same per-account credential
+lease after the lifecycle reader. Preparation requires the exclusive side.
+A launcher can hold the shared side while it waits for the child after read-only
+validation under that lock. See [ADAPTERS.md](ADAPTERS.md) § Global isolated home
+(`kae use -i` / `kae run -i`) for the isolated reuse conditions.
+
 Automatic use holds lifecycle readers for its profile targets while inspecting
 state/fragment consistency under the state lock and applying the shared subset.
 It uses the existing switch transaction for that subset; retained tools never

@@ -53,9 +53,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		return finish(opts, err)
 	}
 	defer releaseLocks(lifecycle)
-	// Claude 2.1.329 failed the paired refresh trial when using macOS's
-	// plaintext fallback with separate config and credential directories.
-	parallel := app.Env.GOOS != "darwin" || app.Env.Getenv(constants.EnvKaeClaudeDriver) != constants.DriverValueFile
+	parallel := app.claudeRunAllowsParallel()
 	runLock, prepare, err := app.acquireClaudeSharedRun(ctx, target.Account, relink || !parallel)
 	if err != nil {
 		return finish(opts, err)
@@ -96,7 +94,11 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	if err := validateClaudeSharedSettings(ctx, home, app.Env.Home); err != nil {
 		return finish(opts, err)
 	}
-	if err := app.checkClaudeRunLogin(ctx, be, entry, opts.RunNoPrompt, true); err != nil {
+	ownerCheck := claudeVerifyOwner
+	if parallel {
+		ownerCheck = claudeVerifyCurrent
+	}
+	if err := app.checkClaudeRunLogin(ctx, be, entry, opts.RunNoPrompt, ownerCheck); err != nil {
 		return finish(opts, err)
 	}
 	if err := app.inheritClaudeRunSettings(ctx, home, false); err != nil {
@@ -318,23 +320,28 @@ func (app *App) prepareClaudeSharedRun(ctx context.Context, be secret.Backend, e
 		}
 		return err
 	}
-	if err := app.checkClaudeRunLogin(ctx, be, entry, strict, false); err != nil {
+	if err := app.checkClaudeRunLogin(ctx, be, entry, strict, claudeSkipOwner); err != nil {
 		return err
 	}
 	return app.inheritClaudeRunSettings(ctx, entry.Dir, true)
 }
 
 const (
-	claudePreparationBusy = "Claude shared-config preparation is busy for %s; retry shortly"
+	claudePreparationBusy = "Claude credential store preparation is busy for %s; retry shortly"
 	claudeSettingsBusy    = "Claude shared settings need an update; retry after the other runs exit"
+	claudeStoreNeedsPrep  = "Claude's credential store or home for %s needs preparation; retry after the other runs exit"
 )
 
 func claudeSharedRunLockName(account string) string { return "claude-shared-run-" + account }
 
-// A writer prepares the home only while there are no active readers. Once
-// prepared, the first run downgrades so later launches can reuse both stores.
-// acquireClaudeStorePreparation excludes active shared-config runs before a
-// command changes the selected account's credential store or its bindings.
+func (app *App) claudeRunAllowsParallel() bool {
+	// Explicit macOS file mode cannot reliably refresh with separate config
+	// and credential directories. See ADAPTERS.md § Claude shared-config launch.
+	return app.Env.GOOS != "darwin" || app.Env.Getenv(constants.EnvKaeClaudeDriver) != constants.DriverValueFile
+}
+
+// acquireClaudeStorePreparation excludes active Claude launches before changing
+// the selected account's credential store or its bindings.
 func (app *App) acquireClaudeStorePreparation(ctx context.Context, targets ...runTarget) (*lock.Lock, error) {
 	for _, target := range targets {
 		if target.Tool == constants.ToolClaude && app.credStoreDir(target.Tool, target.Account) != "" {
@@ -345,11 +352,13 @@ func (app *App) acquireClaudeStorePreparation(ctx context.Context, targets ...ru
 	return nil, nil
 }
 
+// acquireClaudeSharedRun prefers the writer for preparation and falls back to a
+// reader for launches that can use an already prepared home.
 func (app *App) acquireClaudeSharedRun(ctx context.Context, account string, exclusive bool) (*lock.Lock, bool, error) {
-	const relinkBusy = "another Claude shared-config run is using %s; retry after it exits"
+	const storeBusy = "another Claude run is using the credential store for %s; retry after it exits"
 	name := claudeSharedRunLockName(account)
 	if exclusive {
-		held, err := app.acquireNamedLock(name, relinkBusy, account)
+		held, err := app.acquireNamedLock(name, storeBusy, account)
 		return held, err == nil, err
 	}
 	wait, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -373,7 +382,67 @@ func (app *App) acquireClaudeSharedRun(ctx context.Context, account string, excl
 	}
 }
 
-func (app *App) checkClaudeRunLogin(ctx context.Context, be secret.Backend, entry isolationEntry, strict, verifyOwner bool) error {
+func (app *App) prepareClaudeIsolatedRun(ctx context.Context, be secret.Backend, target runTarget,
+	lease *lock.Lock, prepare, parallel, fromProfile bool,
+) (string, error) {
+	entry := app.isolationEntryFor(target, app.Paths.GlobalIsolatedHomeDir(target.Tool, target.Account))
+	if prepare {
+		if _, err := app.prepareGlobalIsolatedHome(ctx, be, target.Tool, target.Account, fromProfile); err != nil {
+			return "", l10n.Errorf("prepare isolated home for %s/%s: %w", target.Tool, target.Account, err)
+		}
+		if !parallel || !app.claudeIsolatedHomeReady(ctx, be, entry) {
+			return entry.Dir, nil
+		}
+		if err := lease.Downgrade(); err != nil {
+			if errors.Is(err, lock.ErrBusy) {
+				return "", errf(constants.ExitLockBusy, claudePreparationBusy, target.Account)
+			}
+			return "", err
+		}
+	}
+	// Flock conversion can release the writer before acquiring the reader.
+	// Check the layout and login under the lease that will protect the child.
+	if !app.claudeIsolatedHomeReady(ctx, be, entry) {
+		return "", errf(constants.ExitLockBusy, claudeStoreNeedsPrep, target.Account)
+	}
+	return entry.Dir, nil
+}
+
+func (app *App) claudeIsolatedHomeReady(ctx context.Context, be secret.Backend, entry isolationEntry) bool {
+	realHome, dataRoot, err := app.claudeSharedRoots()
+	if err != nil || app.prepareClaudeSharedDirs(entry.Dir, entry.CredDir, realHome, dataRoot, false) != nil {
+		return false
+	}
+	// Merely creating a shared-config home also creates the isolated parent.
+	// Require its own identity file before skipping isolated preparation.
+	if _, err := os.Lstat(filepath.Join(entry.Dir, ".claude.json")); err != nil {
+		return false
+	}
+	// An older home can still hold a newer copy that needs migration.
+	legacy, found, err := app.dirCredentialSpec(ctx, entry.Tool, credentialArtifactName(entry.Tool), bindDirs{Config: entry.Dir})
+	if err != nil || !found {
+		return false
+	}
+	if legacy.Kind == constants.KindKeychain {
+		if exists, err := dirItemExists(ctx, legacy); err != nil || exists {
+			return false
+		}
+	} else if _, err := os.Lstat(legacy.Target); !os.IsNotExist(err) {
+		return false
+	}
+	return app.checkClaudeRunLogin(ctx, be, entry, false, claudeVerifyPrepared) == nil
+}
+
+type claudeRunOwnerCheck uint8
+
+const (
+	claudeSkipOwner claudeRunOwnerCheck = iota
+	claudeVerifyOwner
+	claudeVerifyCurrent
+	claudeVerifyPrepared
+)
+
+func (app *App) checkClaudeRunLogin(ctx context.Context, be secret.Backend, entry isolationEntry, strict bool, ownerCheck claudeRunOwnerCheck) error {
 	dirs := bindDirs{Config: entry.Dir, Cred: entry.CredDir}
 	specs, err := app.dirSpecs(ctx, constants.ToolClaude, dirs)
 	if err != nil {
@@ -390,8 +459,8 @@ func (app *App) checkClaudeRunLogin(ctx context.Context, be secret.Backend, entr
 	if !value.Present {
 		return claudeRunLoginError(constants.RunAuthMissing)
 	}
-	if verifyOwner {
-		if err := app.verifyRunningClaudeLogin(ctx, be, entry.Account, dirs, specs, spec, value.Data); err != nil {
+	if ownerCheck != claudeSkipOwner {
+		if err := app.verifyRunningClaudeLogin(ctx, be, entry.Account, dirs, specs, spec, value.Data, ownerCheck); err != nil {
 			return err
 		}
 	}
@@ -417,7 +486,7 @@ func (app *App) checkClaudeRunLogin(ctx context.Context, be secret.Backend, entr
 	return nil
 }
 
-func (app *App) verifyRunningClaudeLogin(ctx context.Context, be secret.Backend, name string, dirs bindDirs, specs []artifact.Spec, spec artifact.Spec, live []byte) error {
+func (app *App) verifyRunningClaudeLogin(ctx context.Context, be secret.Backend, name string, dirs bindDirs, specs []artifact.Spec, spec artifact.Spec, live []byte, ownerCheck claudeRunOwnerCheck) error {
 	const tool = constants.ToolClaude
 	if err := app.checkAttributedDirLayout(spec, tool, name, dirs); err != nil {
 		return err
@@ -432,9 +501,17 @@ func (app *App) verifyRunningClaudeLogin(ctx context.Context, be secret.Backend,
 	if err := checkPayloadShape(tool, name, spec.Name, kind, spec.Kind); err != nil {
 		return err
 	}
+	sameCopy := bytes.Equal(live, captured)
 	if dirIdentityConfirms(ctx, be, specs, acc, dirs.Config).Conflicting ||
-		(!bytes.Equal(live, captured) && !app.sharedStoreAttribution(ctx, be, tool, dirs.Cred, acc, attributionSource{Dir: dirs.Config}).Why.Empty()) {
+		(!sameCopy && !app.sharedStoreAttribution(ctx, be, tool, dirs.Cred, acc, attributionSource{Dir: dirs.Config}).Why.Empty()) {
 		return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, name)
+	}
+	if !sameCopy && (ownerCheck == claudeVerifyCurrent || ownerCheck == claudeVerifyPrepared) {
+		liveInfo, capturedInfo := freshnessOf(tool, live), freshnessOf(tool, captured)
+		if (ownerCheck == claudeVerifyCurrent && supersedes(capturedInfo, liveInfo)) ||
+			(ownerCheck == claudeVerifyPrepared && !supersedes(liveInfo, capturedInfo)) {
+			return errf(constants.ExitLockBusy, claudeStoreNeedsPrep, name)
+		}
 	}
 	return nil
 }

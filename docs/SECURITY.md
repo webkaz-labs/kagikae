@@ -560,11 +560,13 @@ from refreshing tokens concurrently. Therefore:
   ([ADAPTERS.md](ADAPTERS.md) § Resident processes) and a login that names another
   owner ([ADAPTERS.md](ADAPTERS.md) § Recapture attribution).
 
-`kae run -i` operates in the global isolated home (`isolation/global/<tool>/<account>/`)
-with no live-store tool lock and no live mutation. It is safe to run concurrently
-with shared `kae use` in other terminals — the real home is never touched. Its
-shared path-lifecycle lock permits another `run -i`, but excludes account rename
-until the child exits.
+`kae run -i` operates in the global isolated home (`isolation/global/<tool>/<account>/`).
+Shared `kae use -s` can still switch the real home in another terminal.
+The launcher holds a path-lifecycle reader while it supervises the child so
+account rename cannot retire the home. For Claude it also holds the account
+credential lease shared with `--shared-config`. This excludes writers that
+take its exclusive side, including `kae pin` for that account. If the launcher
+is killed, an orphaned child can outlive these locks.
 
 Original-store preservation for a bound directory uses the pin and preservation
 inventory locks. The latter stays held during explicit restore and is released

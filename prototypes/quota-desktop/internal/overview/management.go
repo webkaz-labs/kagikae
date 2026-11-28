@@ -90,6 +90,7 @@ func (a *App) setManagementSection(section managementSection) {
 	a.DismissProjectPinPreview()
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
+	a.discardBrowserReloginReview()
 	a.projectAccountReturn = nil
 	a.DismissClaudeParent()
 	a.closeClaudeTimeline()
@@ -184,7 +185,7 @@ const switchBindingsKey = "quick-switch-bindings"
 const reloginGuidePrefix = "auth-guide:"
 
 func (a *App) canOpenReloginGuide(row Account) bool {
-	return !a.closed && !a.switchApplying && a.live && a.Reader != nil && a.Manage != nil && row.Credential == "expiring" &&
+	return !a.closed && !a.switchApplying && a.live && a.Reader != nil && a.Manage != nil && (row.Credential == "expiring" || (row.Credential == "stale" && a.canBrowserRelogin(row))) &&
 		(row.Tool == "claude" || row.Tool == "codex")
 }
 
@@ -592,6 +593,7 @@ func (a *App) ManagementView(c *ui.Context) {
 						ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).Role(ui.RoleStatus)
 						return
 					}
+					a.browserReloginHeader(c)
 					switch a.managementSection {
 					case managementAccount:
 						a.managementAccountView(c)

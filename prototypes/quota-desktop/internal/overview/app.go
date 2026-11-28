@@ -97,6 +97,7 @@ type App struct {
 	managementOrigin                 string
 	managementReloginGuide           bool
 	reloginGuideReturnPending        bool
+	browserRelogin                   *browserRelogin
 	projectAccountReturn             *projectAccountReturn
 	managementScroll                 ui.ScrollState
 	revealSessionKey                 string
@@ -192,6 +193,10 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 
 func (a *App) Close() {
 	a.closed = true
+	if action := a.browserRelogin; action != nil && action.cancel != nil {
+		action.cancel()
+		<-action.done
+	}
 	a.projectAccountReturn = nil
 	a.DismissClaudeSessionSnapshot()
 	a.CloseOverview()
@@ -424,6 +429,7 @@ func (a *App) closeManagement(keepWaitObservation bool) {
 	a.confirmClearHistory = false
 	a.claudeSessionFilter = ""
 	a.managementReloginGuide = false
+	a.discardBrowserReloginReview()
 	a.managementSwitchMode = switchShared
 	a.DismissClaudeParent()
 	a.closeClaudeTimeline()

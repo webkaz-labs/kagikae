@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -33,6 +34,7 @@ type (
 		Binary, Dir         string
 		Args                []string
 		CaptureQuotaHandoff bool
+		BrowserRelogin      bool
 	}
 )
 
@@ -147,6 +149,10 @@ func (h *QuotaHandoff) SwitchCommand(ctx context.Context, request ReadRequest) (
 	cmd.Dir = request.Dir
 	cmd.Env = withoutQuotaHandoff(cmd.Environ())
 	cmd.WaitDelay = 100 * time.Millisecond
+	if request.BrowserRelogin {
+		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+		cmd.WaitDelay = 15 * time.Second
+	}
 	var out boundedOutput
 	var warning diagnosticPresence
 	cmd.Stdout, cmd.Stderr = &out, &warning
@@ -166,7 +172,9 @@ func (h *QuotaHandoff) SwitchCommand(ctx context.Context, request ReadRequest) (
 		}
 	}
 	var exit *exec.ExitError
-	if out.exceeded || (err != nil && !errors.As(err, &exit)) || ctx.Err() != nil {
+	reloginCompleted := request.BrowserRelogin && ctx.Err() != nil && errors.Is(err, ctx.Err()) &&
+		cmd.ProcessState != nil && cmd.ProcessState.Success()
+	if out.exceeded || (err != nil && !errors.As(err, &exit) && !reloginCompleted) || (ctx.Err() != nil && !request.BrowserRelogin) {
 		result.Stdout = nil
 		return result, ErrSwitch
 	}

@@ -430,8 +430,12 @@ check time. Leaving the detail or losing window visibility clears the result.
 For Claude and Codex, the key icon beside an expiring account opens its recorded
 deadline and recovery steps for shared and directory-bound stores. A refresh
 updates the verdict in place, removing the steps when the verdict is current or
-unavailable. The steps run
-in a terminal only if you choose to follow them. Back returns to the same account.
+unavailable. On macOS, **Browser sign-in** in Management → Account
+also opens the guide for the selected account. For a managed Codex
+shared-config login, review the destination before opening Chrome and
+approve the login there. Claude and Codex both offer temporary verification.
+Use Cancel in Management to interrupt browser approval. Back returns to
+the same account.
 Live-store authentication is not
 checked by this account projection. No account dump is
 saved; upstream stderr and parse diagnostics are replaced with fixed errors.
@@ -820,7 +824,9 @@ native版を先に更新するか、CLIと同時に更新してください。
 再ログイン案内を開いたまま新しい判定を受け取ると、そのアカウントの判定を更新します。
 認証が有効、または判定が未取得になった場合は、案内から再ログイン手順を取り下げます。
 ClaudeとCodexでは、期限間近のアカウントの鍵アイコンから、記録された期限と共有先・固定先それぞれの復旧手順を確認できます。
-手順のコマンドは必要に応じて端末で実行します。戻る操作で元のアカウントへ戻ります。
+macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
+Codexの共有実行用認証は、保存先を確認してからChromeで承認します。ClaudeとCodexは一時ログインの確認もできます。
+管理画面で処理を中止できます。戻る操作で元のアカウントへ戻ります。
 管理画面には「アカウント」「ツール」「作業先」「アプリ」のタブがあります。タブにフォーカスがあるときは、矢印・Home・End キーで切り替えられます。「アカウント」は認証と切替、
 「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。
 「作業先」に全ツール共通の固定一覧と再取得操作をまとめます。「アプリ」には外観、自動計測、

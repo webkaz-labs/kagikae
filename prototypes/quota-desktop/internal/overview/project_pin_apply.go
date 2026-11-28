@@ -15,7 +15,7 @@ type projectPinOperation struct {
 }
 
 func (a *App) mutationRunning() bool {
-	return a.switchApplying || a.pinOperation != nil
+	return a.switchApplying || a.pinOperation != nil || (a.browserRelogin != nil && a.browserRelogin.cancel != nil)
 }
 
 func (a *App) currentProjectPinOperation() *projectPinOperation {

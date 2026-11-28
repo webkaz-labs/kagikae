@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -74,6 +77,19 @@ func TestRunnerProcess(t *testing.T) {
 	case "failure-json":
 		fmt.Fprint(os.Stdout, `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","message":"private diagnostic"}`)
 		fmt.Fprint(os.Stderr, "private diagnostic")
+		os.Exit(10)
+	case "browser-cancel", "browser-complete":
+		stop := make(chan os.Signal, 1)
+		signal.Notify(stop, os.Interrupt)
+		if err := os.WriteFile("ready", nil, 0o600); err != nil {
+			os.Exit(2)
+		}
+		<-stop
+		if args[len(args)-1] == "browser-complete" {
+			fmt.Fprint(os.Stdout, `{"schema_version":1,"scope":"shared-config"}`)
+			os.Exit(0)
+		}
+		fmt.Fprint(os.Stdout, `{"schema_version":1,"reason":"browser_verification_failed"}`)
 		os.Exit(10)
 	case "failure":
 		fmt.Fprint(os.Stderr, "secret diagnostic")
@@ -178,6 +194,59 @@ func TestOnlyManagedJSONReadOptsIntoSessionParentMetadata(t *testing.T) {
 			result, err := ReadCommand(ctx, ReadRequest{Binary: binary, Args: args})
 			if err != nil || strings.TrimSpace(string(result.Stdout)) != "fixture" {
 				t.Fatalf("session read did not keep argv and source-specific opt-in: %+v, %v", result, err)
+			}
+		})
+	}
+}
+
+func TestBrowserReloginCancellationLetsCLIFinish(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("browser relogin is available on macOS")
+	}
+	for _, tc := range []struct {
+		name  string
+		exit  int
+		field string
+	}{
+		{"browser-cancel", 10, "browser_verification_failed"},
+		{"browser-complete", 0, "shared-config"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			exe, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			done := make(chan bool, 1)
+			go func() {
+				result, err := SwitchCommand(ctx, ReadRequest{
+					Binary: exe, Dir: dir, BrowserRelogin: true,
+					Args: []string{"-test.run=^TestRunnerProcess$", "--", "quota-runner", tc.name},
+				})
+				done <- err == nil && result.ExitCode == tc.exit && strings.Contains(string(result.Stdout), tc.field)
+			}()
+			tick := time.NewTicker(10 * time.Millisecond)
+			defer tick.Stop()
+			for {
+				if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {
+					break
+				}
+				select {
+				case <-ctx.Done():
+					t.Fatal("CLI fixture did not start")
+				case <-tick.C:
+				}
+			}
+			cancel()
+			select {
+			case ok := <-done:
+				if !ok {
+					t.Fatal("cancel lost the CLI cleanup result")
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("CLI fixture did not handle the interrupt")
 			}
 		})
 	}

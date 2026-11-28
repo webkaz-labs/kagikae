@@ -155,6 +155,13 @@ func (a *App) managementAccountView(c *ui.Context) {
 			ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 	}
+	if a.canBrowserRelogin(selected) {
+		actionButton(c, "key", a.text("reloginBrowserOpenGuide"), true).OnClick(func() {
+			a.managementOrigin = reloginGuidePrefix + selected.key()
+			a.managementReloginGuide = true
+			a.managementFocusTarget = "management-overview"
+		})
+	}
 	if !a.switchApplying && a.switchResult == nil {
 		a.switchView(c)
 	}
@@ -186,6 +193,9 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		}
 		ui.Text(c, a.text("reloginScope")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	})
+	if a.canBrowserRelogin(row) {
+		a.browserReloginView(c, row)
+	}
 	if !needsRecovery {
 		return
 	}

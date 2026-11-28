@@ -154,8 +154,11 @@ API billing.
   from user and workspace matches. Before adding an apply path, cover all
   users of the target credential with store locking. Direct Claude launches
   from a pin or an exported global isolation binding use the same credential
-  without a kae launch lease. Test cancellation, missing profiles and a
-  browser signed into a different account. Keep provider confirmation in the browser
+  without a kae launch lease. First cover the full lifetime of kae-launched
+  clients and the existing write and restore paths. Before Apply, establish a
+  store boundary that also excludes unmanaged clients and ensure the next
+  launch cannot restore a superseded snapshot. Verify cancellation and a
+  different account in the real browser. Keep provider confirmation in the browser
   and preserve the system browser preference.
 - **Live renewal acceptance.** Observe a natural Claude renewal with
   concurrent same-account clients. For Codex, check natural renewal and
@@ -198,8 +201,10 @@ reports a login expiry estimate for the resolved store. The
 observed both a stored deadline and an unknown deadline. Its cached account
 label cannot establish identity for a credential write. Keep
 `quota watch --local-only` free of provider calls, credential refresh and
-login side effects. Reuse the same CLI preview and result for the native
-relogin action after the CLI mutation path passes acceptance.
+login side effects. The macOS re-login guide uses the CLI preview for managed
+Codex updates and can start isolated browser verification for both tools.
+Keep the real-browser write, cancellation and wrong-account trials open
+for the managed Codex path.
 
 Defer `relogin --due`, Herdr.app and soba relogin actions, remote browser
 authentication and long-lived tokens until the single-account workflow is

@@ -1,0 +1,133 @@
+package overview
+
+import (
+	"context"
+	"runtime"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	for _, tool := range []string{"codex", "claude"} {
+		t.Run(tool, func(t *testing.T) {
+			published := make(chan func(), 4)
+			calls := make(chan runner.ReadRequest, 3)
+			a := switchApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				calls <- req
+				if slices.Contains(req.Args, "--dry-run") {
+					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","occupancy":"unknown","chrome_profile":{"alias":"work","directory_status":"directory_present"}}`)}, nil
+				}
+				if slices.Contains(req.Args, "--verify-browser") {
+					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"claude","account":"side","status":"email_matched"}`)}, nil
+				}
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","preservation_id":"0123456789abcdef0123456789abcdef"}`)}, nil
+			})
+			a.Publish = func(f func()) { published <- f }
+			a.cliIntent = false
+			a.managementSection = managementAccount
+			a.ManagementAccount = tool + "/side"
+			a.ManagementTool = tool
+			view := ui.NewTester(a.ManagementView, 450, 700)
+			click := func(key string) {
+				t.Helper()
+				if err := view.Click(a.text(key)); err != nil {
+					t.Fatal(err, view.Texts())
+				}
+				view.Frame()
+			}
+			finish := func(args []string, graceful bool) {
+				t.Helper()
+				select {
+				case req := <-calls:
+					if !slices.Equal(req.Args, args) || req.BrowserRelogin != graceful {
+						t.Fatalf("unexpected browser CLI request: %+v", req)
+					}
+				case <-time.After(2 * time.Second):
+					t.Fatal("missing CLI request")
+				}
+				select {
+				case complete := <-published:
+					complete()
+					view.Frame()
+				case <-time.After(2 * time.Second):
+					t.Fatal("missing browser result")
+				}
+			}
+			click("reloginBrowserOpenGuide")
+			if len(calls) != 0 {
+				t.Fatal("opening the guide started a subprocess")
+			}
+			if tool == "codex" {
+				click("reloginBrowserReview")
+				finish([]string{"relogin", "codex", "side", "--json", "--scope", "shared-config", "--dry-run"}, false)
+				if !view.HasText("Chrome profile at review: work") {
+					t.Fatal("the guide omitted the reviewed profile")
+				}
+				click("reloginBrowserStart")
+				finish([]string{"relogin", "codex", "side", "--json", "--scope", "shared-config"}, true)
+				if !view.HasText(a.text("reloginBrowserApplied")) || !view.HasText("kae preservation restore 0123456789abcdef0123456789abcdef") {
+					t.Fatal("the guide omitted the updated store or recovery")
+				}
+			} else {
+				click("reloginBrowserVerify")
+				finish([]string{"relogin", "claude", "side", "--json", "--verify-browser"}, true)
+				if !view.HasText(a.text("reloginBrowserEmail")) || view.HasText(a.text("reloginBrowserApplied")) {
+					t.Fatal("email-only verification was not kept distinct from Apply")
+				}
+			}
+		})
+	}
+}
+
+func TestBrowserReloginDoesNotAcceptDifferentTarget(t *testing.T) {
+	row := Account{Tool: "codex", Name: "side"}
+	raw := runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"main","scope":"shared-config"}`)}
+	if got := decodeBrowserRelogin(row, "apply", raw, nil); got.status != "reloginBrowserFailed" {
+		t.Fatalf("accepted a different account: %+v", got)
+	}
+}
+
+func TestBrowserReloginCancelSurvivesLeavingGuide(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	published := make(chan func(), 1)
+	a := switchApp(t, func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+		<-ctx.Done()
+		return runner.ReadResult{}, ctx.Err()
+	})
+	a.Publish = func(f func()) { published <- f }
+	a.managementSection = managementAccount
+	a.ManagementTool = "claude"
+	a.ManagementAccount = "claude/side"
+	a.managementReloginGuide = true
+	a.managementOrigin = reloginGuidePrefix + "claude/side"
+	a.startBrowserRelogin(Account{Tool: "claude", Name: "side"}, "verify")
+	if a.CanQuit() {
+		t.Fatal("application can quit before re-login finishes")
+	}
+	a.HideManagement()
+	a.ShowManagementOperation()
+	view := ui.NewTester(a.ManagementView, 450, 700)
+	if err := view.Click(a.text("reloginBrowserCancel")); err != nil {
+		t.Fatal(err, view.Texts())
+	}
+	select {
+	case complete := <-published:
+		complete()
+		view.Frame()
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancel did not reach the CLI")
+	}
+	if !a.CanQuit() || !view.HasText(a.text("reloginBrowserStopped")) {
+		t.Fatal("result was lost after leaving the guide", view.Texts())
+	}
+}

@@ -196,6 +196,16 @@ Acceptance checks:
   account's result in the credential section with its own check time. The result
   stays separate from the overview rows, active selection and re-login guidance.
   Leaving the detail or losing window visibility discards the read and its result.
+- On macOS, the account re-login guide can start the CLI's official browser
+  flow. Managed Codex updates require reviewing the selected account and
+  shared-config scope before opening Chrome. The guide shows the profile
+  observed during the preview and the CLI reads the current browser setting
+  when opening Chrome. Close clients using that shared store before starting.
+  Claude can verify a temporary login, with email-only matching shown
+  separately. Codex can also verify a temporary login. The app keeps a
+  browser operation tied to the displayed account when Chrome takes focus.
+  Cancel signals the CLI and waits for its result. The CLI rechecks the
+  target, controls preservation and owns the credential write.
 - Connected management views automatically read the local CLI metadata they
   display. The Project and App tabs can load shared inventories without a
   selected project. Account details reuse the loaded account overview. Explicit
@@ -262,9 +272,10 @@ Holding Escape after returning does not dismiss or change the overview.
 
 Account owns credential evidence and switch status. The key shortcut for an
 expiring Claude or Codex credential opens that account's saved verdict and
-read-only recovery guide. Its instructions distinguish shared and bound stores;
-the app runs no recovery command. During refresh, keep the guide on that
-account and show the new verdict. Show recovery steps while that saved credential
+re-login guide. Its instructions distinguish shared and bound stores. Keep
+browser progress and Cancel visible in management regardless of its current
+section, and keep the confirmed result tied to the account. During refresh,
+keep the guide on that account and show the new verdict. Show recovery steps while that saved credential
 is expiring or stale, and the deadline only while expiring. Back restores the
 originating shortcut or its account row when the classification changes. The
 Account tab returns to the regular account controls, and a retained switch

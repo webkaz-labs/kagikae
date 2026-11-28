@@ -185,6 +185,7 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
 func (a *App) browserReloginView(c *ui.Context, row Account) {
 	t := c.Theme()
 	action := a.browserRelogin
+	reviewReady := false
 	if action != nil && action.key == row.key() {
 		if action.cancel != nil {
 			if action.mode == "preview" {
@@ -196,8 +197,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 		if action.status == "reloginBrowserReady" {
 			ui.Text(c, fmt.Sprintf(a.text("reloginBrowserProfileReviewed"), action.profile)).FillWidth()
 			ui.Text(c, a.text("reloginBrowserBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			actionButton(c, "key", a.text("reloginBrowserStart"), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, "apply") })
-			return
+			reviewReady = true
 		}
 		if action.preservation != "" {
 			ui.Text(c, "kae preservation restore "+action.preservation).FillWidth().FontSize(t.Rem(.8))
@@ -205,7 +205,11 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 	}
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
 		if row.Tool == "codex" {
-			actionButton(c, "key", a.text("reloginBrowserReview"), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, "preview") })
+			label, mode := "reloginBrowserReview", "preview"
+			if reviewReady {
+				label, mode = "reloginBrowserStart", "apply"
+			}
+			actionButton(c, "key", a.text(label), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, mode) })
 		}
 		actionButton(c, "check", a.text("reloginBrowserVerify"), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, "verify") })
 	})

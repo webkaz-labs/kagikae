@@ -16,8 +16,14 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("the CLI browser login requires macOS")
 	}
-	for _, tool := range []string{"codex", "claude"} {
-		t.Run(tool, func(t *testing.T) {
+	for _, tc := range []struct {
+		tool, action, status string
+	}{
+		{"codex", "apply", "reloginBrowserApplied"},
+		{"codex", "verify", "reloginBrowserVerified"},
+		{"claude", "verify", "reloginBrowserEmail"},
+	} {
+		t.Run(tc.tool+"/"+tc.action, func(t *testing.T) {
 			published := make(chan func(), 4)
 			calls := make(chan runner.ReadRequest, 3)
 			a := switchApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
@@ -26,15 +32,18 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","occupancy":"unknown","chrome_profile":{"alias":"work","directory_status":"directory_present"}}`)}, nil
 				}
 				if slices.Contains(req.Args, "--verify-browser") {
-					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"claude","account":"side","status":"email_matched"}`)}, nil
+					if tc.tool == "claude" {
+						return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"claude","account":"side","status":"email_matched"}`)}, nil
+					}
+					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","status":"verified"}`)}, nil
 				}
 				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","preservation_id":"0123456789abcdef0123456789abcdef"}`)}, nil
 			})
 			a.Publish = func(f func()) { published <- f }
 			a.cliIntent = false
 			a.managementSection = managementAccount
-			a.ManagementAccount = tool + "/side"
-			a.ManagementTool = tool
+			a.ManagementAccount = tc.tool + "/side"
+			a.ManagementTool = tc.tool
 			view := ui.NewTester(a.ManagementView, 450, 700)
 			click := func(key string) {
 				t.Helper()
@@ -65,22 +74,24 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			if len(calls) != 0 {
 				t.Fatal("opening the guide started a subprocess")
 			}
-			if tool == "codex" {
+			if tc.tool == "codex" {
 				click("reloginBrowserReview")
 				finish([]string{"relogin", "codex", "side", "--json", "--scope", "shared-config", "--dry-run"}, false)
 				if !view.HasText("Chrome profile at review: work") {
 					t.Fatal("the guide omitted the reviewed profile")
 				}
+			}
+			if tc.action == "apply" {
 				click("reloginBrowserStart")
 				finish([]string{"relogin", "codex", "side", "--json", "--scope", "shared-config"}, true)
-				if !view.HasText(a.text("reloginBrowserApplied")) || !view.HasText("kae preservation restore 0123456789abcdef0123456789abcdef") {
+				if !view.HasText(a.text(tc.status)) || !view.HasText("kae preservation restore 0123456789abcdef0123456789abcdef") {
 					t.Fatal("the guide omitted the updated store or recovery")
 				}
 			} else {
 				click("reloginBrowserVerify")
-				finish([]string{"relogin", "claude", "side", "--json", "--verify-browser"}, true)
-				if !view.HasText(a.text("reloginBrowserEmail")) || view.HasText(a.text("reloginBrowserApplied")) {
-					t.Fatal("email-only verification was not kept distinct from Apply")
+				finish([]string{"relogin", tc.tool, "side", "--json", "--verify-browser"}, true)
+				if !view.HasText(a.text(tc.status)) || view.HasText(a.text("reloginBrowserApplied")) {
+					t.Fatal("temporary verification was not kept distinct from Apply")
 				}
 			}
 		})

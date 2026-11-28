@@ -269,6 +269,8 @@ var jaErrors = map[string]string{
 	"Codex shared-config authentication for %s has expired and has no refresh token":           "%s の Codex 共有設定用の認証情報は期限切れで、リフレッシュトークンがありません",
 	"Codex authentication appeared while preparing %s; retry --shared-config":                  "%s の準備中に Codex の認証情報が作成されました。--shared-config を再試行してください",
 	"another Claude run is using the credential store for %s; retry after it exits":            "別の Claude の起動がアカウント %s の認証ストアを使用中です。終了後に再試行してください",
+	"Claude's credential store for %s is in use":                                               "アカウント %s の Claude 認証ストアは使用中です",
+	"could not match the recorded Claude credential store to an account":                       "記録された Claude 認証ストアに対応するアカウントを特定できません",
 	"another kae process is preparing the credential store for %s/%s; retry shortly":           "別の kae プロセスが %s/%s の認証ストアを準備中です。しばらくしてから再試行してください",
 	"create shared-config store: %w":                                                           "共有設定用のストアを作成できません: %w",
 

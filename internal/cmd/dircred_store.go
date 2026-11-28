@@ -11,6 +11,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
@@ -414,6 +415,17 @@ func (app *App) removeDirCredential(ctx context.Context, be secret.Backend, stor
 			notef("%d other binding(s) still use the %s credential for %s, so it is left in place instead of deleted",
 				refs, tool, accountName)
 			return false, nil
+		}
+		if tool == constants.ToolClaude {
+			if !config.ValidFileName(accountName) || store.CredDir != app.credStoreDir(tool, accountName) {
+				return false, l10n.Errorf("could not match the recorded Claude credential store to an account")
+			}
+			lease, err := app.acquireNamedLock(claudeSharedRunLockName(accountName),
+				"Claude's credential store for %s is in use", accountName)
+			if err != nil {
+				return false, err
+			}
+			defer lease.Release()
 		}
 	}
 	// Probe before deleting, attributes only, so the caller can report what it

@@ -445,6 +445,9 @@ through selected-record load, current-copy preservation and the live write.
 The command rechecks the relevant mapping and destination before mutation. See
 [SECURITY.md](SECURITY.md) § Concurrency for the upstream writer boundaries.
 
+Claude account-store purge takes the pin lock, the isolation lifecycle writer,
+then the exclusive account lease before reading or removing the credential.
+
 Advisory `flock`-based locks per tool under the runtime dir. Lock acquisition
 is non-blocking; a busy lock fails with `lock_busy` (exit 4) instead of
 queueing, because a queued switch could interleave with the other process's

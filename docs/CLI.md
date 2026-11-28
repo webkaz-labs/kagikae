@@ -1713,6 +1713,8 @@ whose breadcrumb cannot be read (one bound by a kae older than that record). The
 does not clear itself, so a single legacy store leaves `--purge` permanently unable
 to remove a per-account credential; `kae doctor`'s `pin_stale` is what names it. When
 kae keeps a credential because bindings still use it, it prints how many.
+For Claude, purge also needs the exclusive account lease. If the store is
+busy, kae removes the binding and keeps the credential, with a warning.
 
 `kae pin` defaults to **shared** (`-s`); pass `-i` for isolated or `-t` for tree.
 The three are mutually exclusive (passing two is a usage error, `64`), and `-t`

@@ -156,9 +156,8 @@ API billing.
   from a pin or an exported global isolation binding use the same credential
   without a kae launch lease. Claude `--shared-config` and `run -i` retain the
   account lease after launcher loss where process-exit watching is available.
-  Cover the remaining write paths, including purge. Bound relogin
-  and preservation restore take the same lease for the account-keyed store.
-  Before Apply, establish a
+  Bound relogin, preservation restore and purge take the exclusive lease for
+  the account-keyed store. Before Apply, establish a
   store boundary that also excludes unmanaged clients and ensure the next
   launch cannot restore a superseded snapshot. Verify cancellation and a
   different account in the real browser. Keep provider confirmation in the browser

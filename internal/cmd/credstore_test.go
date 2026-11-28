@@ -11,6 +11,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
@@ -331,27 +332,59 @@ func TestUnpinPurgeRemovesAFileCredentialFromTheAccountStore(t *testing.T) {
 // honest reader: it read that credential until `runUnpin` removed its fragment moments
 // earlier. Found by review, 2026-08-08.
 func TestUnpinPurgeHarvestsANewerCopyBeforeRemovingIt(t *testing.T) {
-	app := overlayTestApp(t) // linux: the file driver
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-	now := app.Now()
-	captureClaudeAt(t, app, "main", mainToken, now.Add(time.Hour))
-	_, storeDir := bindClaudeHere(t, app, "main")
-	// The tool refreshed the account's copy in place since the bind.
-	const refreshed = "sk-ant-oat01-MAIN-REFRESHED-cccc"
-	credFile := dirCredFile(app, constants.ToolClaude, "main", storeDir)
-	writeFile(t, credFile, claudeOAuthPayload(refreshed, now.Add(8*time.Hour)))
+	for _, test := range []struct {
+		name          string
+		activeAccount string
+		wantPreserved bool
+	}{
+		{name: "no active account"},
+		{name: "unrelated active account", activeAccount: "side"},
+		{name: "active credential owner", activeAccount: "main", wantPreserved: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			app := overlayTestApp(t) // linux: the file driver
+			ctx := t.Context()
+			opts := commonOpts{Format: formatText}
+			now := app.Now()
+			captureClaudeAt(t, app, "main", mainToken, now.Add(time.Hour))
+			dir, storeDir := bindClaudeHere(t, app, "main")
+			const refreshed = "sk-ant-oat01-MAIN-REFRESHED-cccc"
+			credFile := dirCredFile(app, constants.ToolClaude, "main", storeDir)
+			refreshedPayload := claudeOAuthPayload(refreshed, now.Add(8*time.Hour))
+			writeFile(t, credFile, refreshedPayload)
+			be := testBackend(t, app)
+			originalSnapshot := snapshotPayload(t, app, be, constants.ToolClaude, "main")
+			if test.activeAccount != "" {
+				held, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName(test.activeAccount))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer held.Release()
+			}
 
-	if code, out := captureStdout(t, func() int { return runUnpin(ctx, app, opts, true) }); code != constants.ExitOK {
-		t.Fatalf("unpin --purge exit %d: %s", code, out)
-	}
-
-	be := testBackend(t, app)
-	if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); !strings.Contains(got, refreshed) {
-		t.Fatalf("the last binding's purge must harvest before it deletes: %s", got)
-	}
-	if got := readFile(t, credFile); strings.Contains(got, refreshed) {
-		t.Fatalf("and then remove it: %s", got)
+			code, stdout, stderr := captureBoth(t, func() int { return runUnpin(ctx, app, opts, true) })
+			mustExit(t, constants.ExitOK, code, stdout+stderr)
+			if _, err := os.Stat(filepath.Join(dir, fragmentRelPath)); !os.IsNotExist(err) {
+				t.Fatalf("unpin must remove the binding: %v", err)
+			}
+			snapshot := snapshotPayload(t, app, be, constants.ToolClaude, "main")
+			live := readFile(t, credFile)
+			if test.wantPreserved {
+				if snapshot != originalSnapshot || live != refreshedPayload {
+					t.Error("purge changed the snapshot or live bytes under an active Claude account lease")
+				}
+				if !strings.Contains(stderr, "Claude's credential store for main is in use") {
+					t.Errorf("purge must warn that the credential store is in use: %q", stderr)
+				}
+				return
+			}
+			if !strings.Contains(snapshot, refreshed) {
+				t.Fatal("the last binding's purge must harvest before it deletes")
+			}
+			if strings.Contains(live, refreshed) {
+				t.Fatal("purge must remove the harvested credential")
+			}
+		})
 	}
 }
 

@@ -1309,7 +1309,10 @@ What follows from that, and what a change here must keep:
   can name and re-use. Only `kae unpin --purge` may take it, and only once nothing
   points at it — every bound directory's fragment plus `state.synced`. A source kae
   could not read means it keeps the credential: "kae found no reference" and "kae
-  could not look" are the same answer only if logging a sibling out is acceptable;
+  could not look" are the same answer only if logging a sibling out is acceptable.
+  Purge then takes the exclusive account lease before reading, harvesting or
+  deleting the credential. If the lease is busy, the directory is unpinned and
+  the credential is kept;
 - **where a store's credential lives is read from the binding, never derived from
   the account.** A directory bound before v0.17.0 keeps its credential inside its
   store, and the store walk returns stores of older bindings forever — so a leftover

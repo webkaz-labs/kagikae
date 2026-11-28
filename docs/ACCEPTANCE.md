@@ -151,6 +151,19 @@ credential, saved account capture, and preservation inventory matched
 their pre-approval state. The staging directory and disposable home were
 removed.
 
+On 2026-11-28, the unmodified `2d83415d` build ran the same managed relogin
+command on macOS with Codex CLI 0.172.0. The seed login used an existing
+Chrome profile and the managed flow used a disposable Chrome profile. The
+operator signed into ChatGPT in the disposable profile before kae opened the
+official approval page with its configured Chrome opener. The browser
+fixture used Chrome's mock Keychain switch.
+
+The command returned a preservation ID and changed the managed credential.
+Restoring that ID recovered the original managed bytes. The isolated global
+credential and saved capture matched their initial bytes after both steps.
+The staging directory and disposable home were removed. This run covers
+approval in an already signed-in browser profile.
+
 ### Claude browser opener in an isolated terminal
 
 On macOS, a network- and GUI-confined Claude Code 2.1.330

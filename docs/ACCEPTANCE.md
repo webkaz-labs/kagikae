@@ -1334,6 +1334,21 @@ macOS Keychain item, with explicit routing to that item for the trial.
 The account credential directory contained no plaintext fallback. The
 access credential was still valid, so live renewal remains open.
 
+### Claude credential selection on relaunch
+
+On 2026-11-28, a test-only overlay against kae `7db7d790` called the handlers
+for `kae run -i` and `kae run --shared-config` with fictional same-account
+OAuth credentials in temporary homes. It modeled the Linux file driver and
+read the selected credential from the file in a stubbed Claude runner. With an
+attributed, dated live credential and an older snapshot or a snapshot with
+a malformed expiry, both routes launched with the live credential and
+captured it. With a strictly newer snapshot, both used the snapshot.
+
+When the live credential and snapshot had the same expiry but contained
+different OAuth values, both routes launched with the snapshot and replaced
+the live credential. The test does not establish which of the equal-expiry
+copies the provider would accept.
+
 ### Concurrent Codex file-login refresh
 
 Codex CLI 0.172.0 ran in a temporary home with fictional OAuth credentials

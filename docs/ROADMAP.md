@@ -159,7 +159,9 @@ API billing.
   Bound relogin, preservation restore and purge take the exclusive lease for
   the account-keyed store. Before Apply, establish a
   store boundary that also excludes unmanaged clients and ensure the next
-  launch cannot restore a superseded snapshot. Verify cancellation and a
+  launch cannot restore a superseded snapshot. Include the equal-expiry,
+  different-credential case from [Claude credential selection on relaunch](ACCEPTANCE.md#claude-credential-selection-on-relaunch).
+  Verify cancellation and a
   different account in the real browser. Keep provider confirmation in the browser
   and preserve the system browser preference.
 - **Live renewal acceptance.** Observe a natural Claude renewal with

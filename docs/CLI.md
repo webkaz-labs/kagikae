@@ -612,6 +612,10 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   A same-account run requiring preparation, or another kae operation that
   takes this store's exclusive credential lease, returns `lock_busy` while the
   lease is held.
+  If Claude launch preparation for `run -i` or `run --shared-config` finds
+  different credentials with the same known expiry in the live and saved
+  stores, it preserves both copies and refuses to start (`unsafe_refused`,
+  exit `10`). A read error for the live store also stops preparation.
   See [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch for the linked
   items and local overrides.
 - To supply session-specific Claude permissions, pass `--settings` after

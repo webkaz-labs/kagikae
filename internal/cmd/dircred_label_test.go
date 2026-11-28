@@ -1053,7 +1053,7 @@ func TestRunIsolatedHomeIsAReaderWithoutStateSynced(t *testing.T) {
 
 	// The one call `kae run -i` makes per target (run.go); nothing else about that path
 	// touches the credential.
-	if _, err := app.prepareGlobalIsolatedHome(ctx, be, constants.ToolClaude, "main", false); err != nil {
+	if _, err := app.prepareGlobalIsolatedHome(ctx, be, constants.ToolClaude, "main", false, dirCredentialClaudeIsolatedRun); err != nil {
 		t.Fatalf("prepare isolated home: %v", err)
 	}
 	home := app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main")
@@ -1075,7 +1075,7 @@ func TestRunIsolatedHomeIsAReaderWithoutStateSynced(t *testing.T) {
 	const refreshed = "sk-ant-oat01-MAIN-REFRESHED-cccc"
 	writeFile(t, dirCredFile(app, constants.ToolClaude, "main", home),
 		claudeOAuthPayload(refreshed, now.Add(8*time.Hour)))
-	if _, err := app.prepareGlobalIsolatedHome(ctx, be, constants.ToolClaude, "main", false); err != nil {
+	if _, err := app.prepareGlobalIsolatedHome(ctx, be, constants.ToolClaude, "main", false, dirCredentialClaudeIsolatedRun); err != nil {
 		t.Fatalf("prepare isolated home again: %v", err)
 	}
 	if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); !strings.Contains(got, refreshed) {

@@ -16,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // withInteractive replaces runner.RunInteractive for one test.
@@ -24,6 +25,117 @@ func withInteractive(t *testing.T, fn func(ctx context.Context, extraEnv []strin
 	saved := runner.RunInteractive
 	runner.RunInteractive = fn
 	t.Cleanup(func() { runner.RunInteractive = saved })
+}
+
+func TestClaudeRelaunchPreservesDistinctCredentialsAtEqualExpiry(t *testing.T) {
+	for _, mode := range []string{runModeIsolated, runModeSharedConfig} {
+		for _, tc := range []struct {
+			name     string
+			token    string
+			wantExit int
+			legacy   bool
+		}{
+			{name: "distinct", token: refreshedToken, wantExit: constants.ExitUnsafeRefused},
+			{name: "same", token: mainToken, wantExit: constants.ExitOK},
+			{name: "distinct_after_legacy_migration", token: refreshedToken, wantExit: constants.ExitUnsafeRefused, legacy: true},
+		} {
+			if tc.legacy && mode != runModeIsolated {
+				continue
+			}
+			t.Run(mode+"/"+tc.name, func(t *testing.T) {
+				const tool, name = constants.ToolClaude, "main"
+				app := testApp(t, nil)
+				deadline := expiryIn(app, 4*time.Hour)
+				capturedExpiry := deadline
+				if tc.legacy {
+					capturedExpiry = deadline.Add(-time.Hour)
+				}
+				captureClaudeAt(t, app, name, mainToken, capturedExpiry)
+				path := filepath.Join(app.Paths.CredStoreDir(tool, name), ".credentials.json")
+				starts := 0
+				withInteractive(t, func(_ context.Context, _ []string, _ string, _ ...string) (int, error) {
+					starts++
+					return constants.ExitOK, nil
+				})
+				run := func() int {
+					return runRun(t.Context(), app, commonOpts{Format: formatJSON}, mode, tool, name, nil)
+				}
+				code, out := captureStdout(t, run)
+				mustExit(t, constants.ExitOK, code, out)
+				if starts != 1 {
+					t.Fatal("initial launch did not establish a prepared home")
+				}
+
+				be := testBackend(t, app)
+				snapshot := snapshotPayload(t, app, be, tool, name)
+				live := claudeOAuthPayload(tc.token, deadline) + "\n"
+				writeFile(t, path, live)
+				legacyPath := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, name), ".credentials.json")
+				legacy := claudeOAuthPayload(rolledBackToken, deadline)
+				if tc.legacy {
+					writeFile(t, legacyPath, legacy)
+				}
+				app = testAppAtHome(app.Env.Home, nil)
+				code, out = captureStdout(t, run)
+				if code != tc.wantExit {
+					t.Errorf("relaunch exit = %d, want %d", code, tc.wantExit)
+				}
+				wantStarts := 1
+				if tc.wantExit == constants.ExitOK {
+					wantStarts++
+				} else if !strings.Contains(out, "cannot order the existing Claude credential") ||
+					strings.Contains(out, mainToken) || strings.Contains(out, refreshedToken) ||
+					strings.Contains(out, rolledBackToken) {
+					t.Error("expected a redacted refusal explaining that the credentials cannot be ordered")
+				}
+				if starts != wantStarts {
+					t.Errorf("total child starts = %d, want %d", starts, wantStarts)
+				}
+				if tc.wantExit == constants.ExitUnsafeRefused && readFile(t, path) != live {
+					t.Error("relaunch changed the live credential")
+				}
+				if snapshotPayload(t, app, be, tool, name) != snapshot {
+					t.Error("relaunch changed the captured credential")
+				}
+				if tc.legacy {
+					contents, err := os.ReadFile(legacyPath)
+					if err != nil || string(contents) != legacy {
+						t.Error("relaunch changed or removed the pre-split credential")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestClaudeIsolatedLaunchPreservesKeychainFallback(t *testing.T) {
+	const tool, name = constants.ToolClaude, "main"
+	app := testApp(t, nil)
+	app.Env.GOOS = "darwin"
+	expiry := expiryIn(app, 4*time.Hour)
+	captured := claudeOAuthPayload(mainToken, expiry)
+	runner.With(&runnertest.Fake{Stdout: captured}, func() {
+		captureClaude(t, app, name, mainToken)
+	})
+	fallback := claudeOAuthPayload(refreshedToken, expiry)
+	path := filepath.Join(app.Paths.CredStoreDir(tool, name), ".credentials.json")
+	writeFile(t, path, fallback)
+	be := testBackend(t, app)
+	before := snapshotPayload(t, app, be, tool, name)
+	home := app.Paths.GlobalIsolatedHomeDir(tool, name)
+	missing := &runnertest.Fake{Stderr: "security: could not be found", Code: 44}
+	runner.With(missing, func() {
+		err := app.materializeDirCredential(t.Context(), be, tool, name, home, false, dirCredentialClaudeIsolatedRun)
+		if code := exitOf(err); code != constants.ExitUnsafeRefused {
+			t.Fatalf("prepare exited %d, want %d", code, constants.ExitUnsafeRefused)
+		}
+	})
+	if missing.Name != "security" || !slices.Contains(missing.Args, "find-generic-password") {
+		t.Fatal("the missing Keychain item must be checked without writing credentials")
+	}
+	if readFile(t, path) != fallback || snapshotPayload(t, app, be, tool, name) != before {
+		t.Fatal("preparation changed the live fallback or the saved credential")
+	}
 }
 
 func TestSplitAtDashDash(t *testing.T) {

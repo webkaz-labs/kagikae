@@ -367,7 +367,7 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		home := claudeHome
 		if i != claudeIndex {
 			var err error
-			home, err = app.prepareGlobalIsolatedHome(ctx, be, tgt.Tool, tgt.Account, fromProfile)
+			home, err = app.prepareGlobalIsolatedHome(ctx, be, tgt.Tool, tgt.Account, fromProfile, dirCredentialBind)
 			if err != nil {
 				return finish(opts, l10n.Errorf("prepare isolated home for %s/%s: %w", tgt.Tool, tgt.Account, err))
 			}
@@ -451,7 +451,7 @@ func isolatableTargets(targets []runTarget, fromProfile bool, modeDesc message, 
 // whole request and the error stands. The home is returned in the tolerated case
 // too — it exists by then, and returning "" would set the isolation env var to
 // the empty string.
-func (app *App) prepareGlobalIsolatedHome(ctx context.Context, be secret.Backend, tool, account string, fromProfile bool) (string, error) {
+func (app *App) prepareGlobalIsolatedHome(ctx context.Context, be secret.Backend, tool, account string, fromProfile bool, use dirCredentialUse) (string, error) {
 	home := app.Paths.GlobalIsolatedHomeDir(tool, account)
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return "", l10n.Errorf("create global isolated home: %w", err)
@@ -459,11 +459,13 @@ func (app *App) prepareGlobalIsolatedHome(ctx context.Context, be secret.Backend
 	// Before the write, like the pin-level pass: a home bound before the credential
 	// split still holds its own copy, and writing the snapshot over the account's
 	// store without harvesting that one first is a logout.
-	app.migratePreSplitHome(ctx, be, tool, account, home)
+	if use == dirCredentialBind {
+		app.migratePreSplitHome(ctx, be, tool, account, home)
+	}
 	// Never a stale label: this home is keyed by the account, so anything in it was written
 	// while bound to that account and a disagreement is a live login (modeLabelStale states
 	// the same rule for the isolated bind mode).
-	err := app.writeDirCredential(ctx, be, tool, account, home, false)
+	err := app.materializeDirCredential(ctx, be, tool, account, home, false, use)
 	if err != nil && fromProfile && warnUnisolatableCredential(err, tool, account) {
 		err = nil
 	}

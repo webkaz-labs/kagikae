@@ -1537,6 +1537,9 @@ A concurrent launch can reuse the
 isolated home when it has a private identity file, the verified login matches
 or supersedes the saved snapshot, and no pre-split credential needs migration. It leaves the account snapshot,
 credential, and identity file untouched during reuse. Preparation is exclusive.
+Exclusive launch preparation for either mode refuses to replace a live
+credential when the saved copy has the same known expiry and different
+credential contents.
 The macOS explicit file path keeps the lease exclusive. Covered binding
 operations such as `kae pin` return `lock_busy` while the lease is held.
 

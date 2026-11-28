@@ -9,6 +9,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/freshness"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
@@ -615,6 +616,13 @@ type attributionSource struct {
 func (app *App) harvestDirCredential(ctx context.Context, be secret.Backend, specs []artifact.Spec,
 	tool, accountName string, acc account.Account, dirs bindDirs, snapshot []byte, src attributionSource,
 ) (newest []byte, preserved bool, refused harvestRefusal) {
+	return app.harvestDirCredentialWithRead(ctx, be, specs, tool, accountName, acc, dirs, snapshot, src, readLiveCredential)
+}
+
+func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Backend, specs []artifact.Spec,
+	tool, accountName string, acc account.Account, dirs bindDirs, snapshot []byte, src attributionSource,
+	read func(context.Context, string, artifact.Spec) ([]byte, freshness.Info, liveCredentialState),
+) (newest []byte, preserved bool, refused harvestRefusal) {
 	// The two halves of dirs are not interchangeable here, and swapping them is
 	// silent. Attribution reads the identity cache, which lives in the **config**
 	// dir whatever the credential does; handing it the credential store instead
@@ -643,7 +651,7 @@ func (app *App) harvestDirCredential(ctx context.Context, be secret.Backend, spe
 	if checkPayloadShape(tool, accountName, artName, acc.Artifacts[artName].Kind, sp.Kind) != nil {
 		return snapshot, true, harvestRefusal{}
 	}
-	liveData, liveInfo, state := readLiveCredential(ctx, tool, sp)
+	liveData, liveInfo, state := read(ctx, tool, sp)
 	switch state {
 	case liveNothing:
 		return snapshot, true, harvestRefusal{}

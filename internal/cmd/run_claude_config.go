@@ -318,7 +318,7 @@ func (app *App) prepareClaudeSharedRun(ctx context.Context, be secret.Backend, e
 	if err := validateClaudeSharedSettings(ctx, entry.Dir, app.Env.Home); err != nil {
 		return err
 	}
-	if err := app.materializeDirCredential(ctx, be, constants.ToolClaude, entry.Account, entry.Dir, false, true); err != nil {
+	if err := app.materializeDirCredential(ctx, be, constants.ToolClaude, entry.Account, entry.Dir, false, dirCredentialClaudeSharedRun); err != nil {
 		if exitOf(err) == constants.ExitAuthMissing {
 			return claudeRunLoginError(constants.RunAuthMissing)
 		}
@@ -391,7 +391,7 @@ func (app *App) prepareClaudeIsolatedRun(ctx context.Context, be secret.Backend,
 ) (string, error) {
 	entry := app.isolationEntryFor(target, app.Paths.GlobalIsolatedHomeDir(target.Tool, target.Account))
 	if prepare {
-		if _, err := app.prepareGlobalIsolatedHome(ctx, be, target.Tool, target.Account, fromProfile); err != nil {
+		if _, err := app.prepareGlobalIsolatedHome(ctx, be, target.Tool, target.Account, fromProfile, dirCredentialClaudeIsolatedRun); err != nil {
 			return "", l10n.Errorf("prepare isolated home for %s/%s: %w", target.Tool, target.Account, err)
 		}
 		if !parallel || !app.claudeIsolatedHomeReady(ctx, be, entry) {
@@ -492,7 +492,7 @@ func (app *App) checkClaudeRunLogin(ctx context.Context, be secret.Backend, entr
 
 func (app *App) verifyRunningClaudeLogin(ctx context.Context, be secret.Backend, name string, dirs bindDirs, specs []artifact.Spec, spec artifact.Spec, live []byte, ownerCheck claudeRunOwnerCheck) error {
 	const tool = constants.ToolClaude
-	if err := app.checkAttributedDirLayout(spec, tool, name, dirs); err != nil {
+	if err := app.checkAttributedDirLayout(spec, tool, name, dirs.credDirOrConfig(), dirs.Config); err != nil {
 		return err
 	}
 	acc, captured, kind, err := app.snapshotCredential(ctx, be, tool, name, spec.Name)

@@ -12,7 +12,9 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/freshness"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
@@ -86,12 +88,21 @@ func warnUnisolatableCredential(err error, tool, account string) bool {
 func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool, accountName, configDir string,
 	staleLabel bool,
 ) error {
-	return app.materializeDirCredential(ctx, be, tool, accountName, configDir, staleLabel, false)
+	return app.materializeDirCredential(ctx, be, tool, accountName, configDir, staleLabel, dirCredentialBind)
 }
 
+type dirCredentialUse uint8
+
+const (
+	dirCredentialBind dirCredentialUse = iota
+	dirCredentialClaudeIsolatedRun
+	dirCredentialClaudeSharedRun
+)
+
 func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend, tool, accountName, configDir string,
-	staleLabel, requireAttributed bool,
+	staleLabel bool, use dirCredentialUse,
 ) error {
+	requireAttributed := use == dirCredentialClaudeSharedRun
 	artName := credentialArtifactName(tool)
 	if artName == "" {
 		return nil // the tool has no credential kae materializes per directory
@@ -141,7 +152,7 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 			errGlobalCredentialStore, tool, isolationEnvVar(tool))
 	}
 	if requireAttributed {
-		if err := app.checkAttributedDirLayout(sp, tool, accountName, dirs); err != nil {
+		if err := app.checkAttributedDirLayout(sp, tool, accountName, dirs.credDirOrConfig(), dirs.Config); err != nil {
 			return err
 		}
 	}
@@ -152,11 +163,50 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 	if err := checkPayloadShape(tool, accountName, artName, storedKind, sp.Kind); err != nil {
 		return err
 	}
+	read := readLiveCredential
 	var before artifact.Value
-	if requireAttributed {
-		before, err = artifact.ReadLive(ctx, sp)
+	var guard *claudeLaunchHarvestBackend
+	harvestBackend := be
+	if use != dirCredentialBind {
+		readSplit := func(ctx context.Context) (artifact.Value, error) {
+			value, err := artifact.ReadLive(ctx, sp)
+			if err == nil && (requireAttributed || !value.Present) {
+				err = app.checkAttributedDirLayout(sp, tool, accountName, dirs.credDirOrConfig())
+			}
+			return value, err
+		}
+		guard = &claudeLaunchHarvestBackend{Backend: be, account: accountName, spec: sp, readSplit: readSplit}
+		before, err = readSplit(ctx)
 		if err != nil {
 			return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+		}
+		if err := checkClaudeLaunchCredentialTie(accountName, sp, before, data); err != nil {
+			return err
+		}
+		harvestBackend = guard
+		if use == dirCredentialClaudeIsolatedRun {
+			app.migratePreSplitHome(ctx, guard, tool, accountName, configDir)
+			if guard.refusal != nil {
+				return guard.refusal
+			}
+			// A successful harvest can change the snapshot even if legacy cleanup fails.
+			acc, data, storedKind, err = app.snapshotCredential(ctx, be, tool, accountName, artName)
+			if err != nil {
+				return err
+			}
+			if err := checkPayloadShape(tool, accountName, artName, storedKind, sp.Kind); err != nil {
+				return err
+			}
+			before, err = readSplit(ctx)
+			if err != nil {
+				return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+			}
+			if err := checkClaudeLaunchCredentialTie(accountName, sp, before, data); err != nil {
+				return err
+			}
+		}
+		read = func(context.Context, string, artifact.Spec) ([]byte, freshness.Info, liveCredentialState) {
+			return classifyLiveCredential(tool, before, nil)
 		}
 	}
 	// The copy already in this store can be *newer* than the snapshot, and for a
@@ -171,7 +221,11 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 	// sessions only: both modes name that account's credential store.) That is the pin-level pass
 	// (harvestSupersededDirCredentials), and both are needed: this one is the only
 	// harvest on the paths that have no pin at all (`kae use -i`, `kae run -i`).
-	data, _, refused := app.harvestDirCredential(ctx, be, specs, tool, accountName, acc, dirs, data, attributionSource{Dir: dirs.Config})
+	snapshotBeforeHarvest := data
+	data, _, refused := app.harvestDirCredentialWithRead(ctx, harvestBackend, specs, tool, accountName, acc, dirs, data, attributionSource{Dir: dirs.Config}, read)
+	if guard != nil && guard.refusal != nil {
+		return guard.refusal
+	}
 	// **A refusal that cannot preserve is a deletion, and here the store is not this
 	// directory's to spend.** When the credential is the *account's* (dirs.Cred is set,
 	// so the store is `credstore/<tool>/<account>` and its path names the account), every
@@ -275,16 +329,23 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 	// tool's own — independent evidence, which is what attribution is supposed to read.
 	if !keepLiveCopy {
 		same := false
-		if requireAttributed {
-			current, err := artifact.ReadLive(ctx, sp)
-			if err != nil || current.Present != before.Present || !bytes.Equal(current.Data, before.Data) {
+		if guard != nil {
+			current, err := guard.readSplit(ctx)
+			if err != nil ||
+				current.Present != before.Present || !bytes.Equal(current.Data, before.Data) {
 				return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
 			}
-			same = current.Present && bytes.Equal(current.Data, data)
-			if current.Present && !same {
-				owner := app.sharedStoreAttribution(ctx, be, tool, dirs.Cred, acc, attributionSource{Dir: dirs.Config})
-				if !owner.Why.Empty() {
-					return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+			_, saved, _, err := app.snapshotCredential(ctx, be, tool, accountName, artName)
+			if err != nil || (!bytes.Equal(saved, snapshotBeforeHarvest) && !bytes.Equal(saved, data)) {
+				return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+			}
+			if requireAttributed {
+				same = current.Present && bytes.Equal(current.Data, data)
+				if current.Present && !same {
+					owner := app.sharedStoreAttribution(ctx, be, tool, dirs.Cred, acc, attributionSource{Dir: dirs.Config})
+					if !owner.Why.Empty() {
+						return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+					}
 				}
 			}
 		}
@@ -397,11 +458,66 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 	return nil
 }
 
-func (app *App) checkAttributedDirLayout(spec artifact.Spec, tool, accountName string, dirs bindDirs) error {
+// claudeLaunchHarvestBackend rechecks both stores before a launch can
+// replace a snapshot. A failed legacy harvest also keeps the original copy.
+type claudeLaunchHarvestBackend struct {
+	secret.Backend
+	account   string
+	spec      artifact.Spec
+	readSplit func(context.Context) (artifact.Value, error)
+	refusal   error
+}
+
+func (be *claudeLaunchHarvestBackend) Set(ctx context.Context, key string, candidate []byte) error {
+	if err := be.check(ctx, key, candidate); err != nil {
+		be.refusal = err
+		return err
+	}
+	return be.Backend.Set(ctx, key, candidate)
+}
+
+func (be *claudeLaunchHarvestBackend) check(ctx context.Context, key string, candidate []byte) error {
+	const tool = constants.ToolClaude
+	current, liveErr := be.readSplit(ctx)
+	saved, found, savedErr := be.Get(ctx, key)
+	if liveErr != nil || savedErr != nil || !found {
+		return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, be.account)
+	}
+	if err := checkClaudeLaunchCredentialTie(be.account, be.spec, current, saved); err != nil {
+		return err
+	}
+	if err := checkClaudeLaunchCredentialTie(be.account, be.spec, current, candidate); err != nil {
+		return err
+	}
+	if !bytes.Equal(saved, candidate) && !supersedes(freshnessOf(tool, candidate), freshnessOf(tool, saved)) {
+		return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, be.account)
+	}
+	return nil
+}
+
+func checkClaudeLaunchCredentialTie(accountName string, spec artifact.Spec, live artifact.Value, snapshot []byte) error {
+	if !live.Present || bytes.Equal(live.Data, snapshot) {
+		return nil
+	}
+	liveInfo, savedInfo := freshnessOf(constants.ToolClaude, live.Data), freshnessOf(constants.ToolClaude, snapshot)
+	if !orderable(liveInfo) || !orderable(savedInfo) || supersedes(liveInfo, savedInfo) || supersedes(savedInfo, liveInfo) {
+		return nil
+	}
+	if spec.Kind == constants.KindKeychain {
+		liveOAuth, liveOK, liveErr := patch.GetPointer(live.Data, spec.Pointer)
+		savedOAuth, savedOK, savedErr := patch.GetPointer(snapshot, spec.Pointer)
+		if liveErr == nil && savedErr == nil && liveOK && savedOK && bytes.Equal(liveOAuth, savedOAuth) {
+			return nil
+		}
+	}
+	return errf(constants.ExitUnsafeRefused, "kae cannot order the existing Claude credential and snapshot for %s because their contents differ and their expiry is the same; both copies were kept", accountName)
+}
+
+func (app *App) checkAttributedDirLayout(spec artifact.Spec, tool, accountName string, dirs ...string) error {
 	if spec.Kind != constants.KindKeychain {
 		return nil
 	}
-	for _, dir := range []string{dirs.credDirOrConfig(), dirs.Config} {
+	for _, dir := range dirs {
 		for _, name := range app.pinCredItems(tool) {
 			if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
 				return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)

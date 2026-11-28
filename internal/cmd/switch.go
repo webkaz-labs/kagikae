@@ -481,7 +481,7 @@ func runUseIsolated(ctx context.Context, app *App, opts commonOpts, target, name
 			return err
 		}
 		for _, r := range report.Results {
-			if _, err := app.prepareGlobalIsolatedHome(ctx, be, r.Tool, r.Account, profileName != ""); err != nil {
+			if _, err := app.prepareGlobalIsolatedHome(ctx, be, r.Tool, r.Account, profileName != "", dirCredentialBind); err != nil {
 				return l10n.Errorf("materialize credential for %s/%s: %w", r.Tool, r.Account, err)
 			}
 		}

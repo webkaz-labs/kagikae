@@ -46,6 +46,10 @@ const (
 // `orderable`; this is the one place that also needs to know why.
 func readLiveCredential(ctx context.Context, tool string, sp artifact.Spec) ([]byte, freshness.Info, liveCredentialState) {
 	live, err := artifact.ReadLive(ctx, sp)
+	return classifyLiveCredential(tool, live, err)
+}
+
+func classifyLiveCredential(tool string, live artifact.Value, err error) ([]byte, freshness.Info, liveCredentialState) {
 	switch {
 	case err != nil:
 		return nil, freshness.Info{}, liveUnreadable

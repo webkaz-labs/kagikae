@@ -142,7 +142,9 @@ func TestGuardedCodexConnectionSurvivesLauncherExit(t *testing.T) {
 		}
 		defer held.Release()
 		ctx := WithCodexConnection(t.Context(), scope, constants.RunConnectionDirect, "", held)
-		if _, err := RunInteractive(ctx, nil, root); !errors.Is(err, syscall.EACCES) {
+		_, err = RunInteractive(ctx, nil, root)
+		var pathErr *os.PathError
+		if !errors.Is(err, syscall.EACCES) || !errors.As(err, &pathErr) || pathErr.Op != "fork/exec" || pathErr.Path != root {
 			t.Fatalf("target startup error: %v", err)
 		}
 		if code, err := RunInteractive(ctx, nil, "/bin/sh", "-c", `printf '%s\n' "$$"; read -r release`); code != 0 || err != nil {
@@ -215,6 +217,15 @@ func TestGuardedCodexConnectionSurvivesLauncherExit(t *testing.T) {
 }
 
 func TestCodexConnectionWatcherUnavailableFallback(t *testing.T) {
+	testInteractiveWatcherUnavailableFallback(t, true)
+}
+
+func TestInteractiveRunLocksWatcherUnavailableFallback(t *testing.T) {
+	testInteractiveWatcherUnavailableFallback(t, false)
+}
+
+func testInteractiveWatcherUnavailableFallback(t *testing.T, observeCodex bool) {
+	t.Helper()
 	saved := startRunLockGuard
 	t.Cleanup(func() { startRunLockGuard = saved })
 	var guardedPID int
@@ -224,7 +235,15 @@ func TestCodexConnectionWatcherUnavailableFallback(t *testing.T) {
 	}
 	home := t.TempDir()
 	scope := CodexConnectionScope{LockDir: filepath.Join(home, "locks"), Account: "main", Home: home}
-	ctx := WithCodexConnection(t.Context(), scope, constants.RunConnectionDirect, "")
+	held, err := lock.Acquire(scope.LockDir, "lifecycle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	ctx := WithRunLocks(t.Context(), held)
+	if observeCodex {
+		ctx = WithCodexConnection(t.Context(), scope, constants.RunConnectionDirect, "", held)
+	}
 	marker := filepath.Join(home, "processes")
 	env := []string{"HOME=" + home}
 	const target = `printf '%s\n' "$$" >> "$1"; exit 23`

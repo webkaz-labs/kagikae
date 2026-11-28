@@ -154,9 +154,9 @@ API billing.
   from user and workspace matches. Before adding an apply path, cover all
   users of the target credential with store locking. Direct Claude launches
   from a pin or an exported global isolation binding use the same credential
-  without a kae launch lease. Claude `--shared-config` and `run -i` hold the
-  account lease while kae supervises the child. Cover orphaned clients after
-  launcher loss and the remaining write paths, including purge. Bound relogin
+  without a kae launch lease. Claude `--shared-config` and `run -i` retain the
+  account lease after launcher loss where process-exit watching is available.
+  Cover the remaining write paths, including purge. Bound relogin
   and preservation restore take the same lease for the account-keyed store.
   Before Apply, establish a
   store boundary that also excludes unmanaged clients and ensure the next

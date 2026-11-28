@@ -469,8 +469,10 @@ it without reversing the order.
 
 Claude `run -i` and `--shared-config` take the same per-account credential
 lease after the lifecycle reader. Preparation requires the exclusive side.
-A launcher can hold the shared side while it waits for the child after read-only
-validation under that lock. See [ADAPTERS.md](ADAPTERS.md) § Global isolated home
+A launcher can hold the shared side after read-only validation under that lock.
+The detached process-exit guard retains the lifecycle and credential locks until
+the child exits. If the host cannot watch process exit, ordinary launches retain
+the locks while the launcher waits. See [ADAPTERS.md](ADAPTERS.md) § Global isolated home
 (`kae use -i` / `kae run -i`) for the isolated reuse conditions.
 
 Automatic use holds lifecycle readers for its profile targets while inspecting

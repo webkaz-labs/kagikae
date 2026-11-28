@@ -30,7 +30,10 @@ const (
 // a linux Claude driver, and a fixed clock.
 func testApp(t *testing.T, envVars map[string]string) *App {
 	t.Helper()
-	home := t.TempDir()
+	return testAppAtHome(t.TempDir(), envVars)
+}
+
+func testAppAtHome(home string, envVars map[string]string) *App {
 	getenv := func(key string) string { return envVars[key] }
 	p := paths.Resolve(getenv, home)
 	cfg := config.Default()

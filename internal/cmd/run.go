@@ -345,6 +345,7 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 	// Resolve Claude contention before another target's preparation writes.
 	claudeIndex := slices.IndexFunc(supported, func(target runTarget) bool { return target.Tool == constants.ToolClaude })
 	var claudeHome string
+	var launchLocks []*lock.Lock
 	if claudeIndex >= 0 {
 		target := supported[claudeIndex]
 		parallel := app.claudeRunAllowsParallel()
@@ -357,6 +358,7 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		if err != nil {
 			return finish(opts, err)
 		}
+		launchLocks = append(lifecycleLocks, lease)
 	}
 	extraEnv := []string{runAccountEnv(targets)}
 	type homeRow struct{ tool, account, home string }
@@ -388,6 +390,9 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 	for _, r := range rows {
 		infof("run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use -s` in other shells is not blocked)",
 			r.tool, r.home, r.account)
+	}
+	if len(launchLocks) > 0 {
+		ctx = runner.WithRunLocks(ctx, launchLocks...)
 	}
 	code, err := runner.RunInteractive(ctx, extraEnv, childCmd[0], childCmd[1:]...)
 	if err != nil {

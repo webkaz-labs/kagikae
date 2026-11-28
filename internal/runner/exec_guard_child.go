@@ -10,10 +10,11 @@ import (
 	"syscall"
 
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
 // The foreground shim waits for its guard before it execs the target.
-func runGuardedInteractive(ctx context.Context, cmd *exec.Cmd, launch codexConnectionLaunch) error {
+func runGuardedInteractive(ctx context.Context, cmd *exec.Cmd, locks []*lock.Lock, launch *codexConnectionLaunch) error {
 	if cmd.Err != nil {
 		return cmd.Err
 	}
@@ -44,7 +45,7 @@ func runGuardedInteractive(ctx context.Context, cmd *exec.Cmd, launch codexConne
 	_ = permission.Close()
 	_ = report.Close()
 
-	guard, err := startRunLockGuard(ctx, shim.Process.Pid, launch.locks, &launch)
+	guard, err := startRunLockGuard(ctx, shim.Process.Pid, locks, launch)
 	if err != nil {
 		_ = allow.Close()
 		_ = shim.Wait()
@@ -52,13 +53,15 @@ func runGuardedInteractive(ctx context.Context, cmd *exec.Cmd, launch codexConne
 			if err := cmd.Start(); err != nil {
 				return err
 			}
-			defer registerCodexConnection(launch, cmd.Process.Pid).close()
+			if launch != nil {
+				defer registerCodexConnection(*launch, cmd.Process.Pid).close()
+			}
 			return cmd.Wait()
 		}
 		return err
 	}
 	defer guard.Wait()
-	startupErr := startGuardedChild(allow, result)
+	startupErr := startGuardedChild(allow, result, cmd.Path)
 	waitErr := shim.Wait()
 	if startupErr != nil {
 		return startupErr
@@ -66,7 +69,7 @@ func runGuardedInteractive(ctx context.Context, cmd *exec.Cmd, launch codexConne
 	return waitErr
 }
 
-func startGuardedChild(allow *os.File, result io.Reader) error {
+func startGuardedChild(allow *os.File, result io.Reader, target string) error {
 	_, err := allow.Write([]byte{runLockReady})
 	_ = allow.Close()
 	if err != nil {
@@ -77,7 +80,7 @@ func startGuardedChild(allow *os.File, result io.Reader) error {
 		return err
 	}
 	if errno, err := strconv.ParseUint(string(data), 10, 32); err == nil && errno != 0 {
-		return syscall.Errno(errno)
+		return &os.PathError{Op: "fork/exec", Path: target, Err: syscall.Errno(errno)}
 	}
 	return l10n.Errorf("could not establish the run lock guard")
 }

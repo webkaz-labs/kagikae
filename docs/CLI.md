@@ -583,9 +583,10 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   no live-store tool lock and makes no mutation of the *live* store, so a concurrent
   shared `kae use` in another terminal is never blocked and never sees the isolated
   process. It holds the shared side of the per-tool isolation-lifecycle lock for the
-  time that kae waits for the child. Account rename and `use -i` fail with
-  `lock_busy` while kae holds the lock. For Claude the launcher also holds
-  the account's credential lease. Same-account launches can overlap when they
+  duration of a supervised child run. Account rename and `use -i` fail with
+  `lock_busy` while this lock is held. Claude runs also hold the account's
+  credential lease and can hand both locks to a process-exit guard.
+  Same-account launches can overlap when they
   can reuse prepared homes with a verified login that matches or supersedes
   the saved snapshot. If preparation is needed during another
   same-account run, retry after it exits. On macOS the explicit file driver
@@ -610,7 +611,7 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   driver for concurrent launches.
   A same-account run requiring preparation, or another kae operation that
   takes this store's exclusive credential lease, returns `lock_busy` while the
-  launcher holds the lease.
+  lease is held.
   See [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch for the linked
   items and local overrides.
 - To supply session-specific Claude permissions, pass `--settings` after
@@ -723,9 +724,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   original PID and terminal. A detached guard holds the launch locks until
   the child exits. For example, run
   `kae run --exec --no-prompt --json claude side -- claude --resume <session>`.
-  Ordinary direct and shared Codex launches also use a guard where the host
-  supports process-exit observation. The guard retains the account lease until
-  Codex exits. On other hosts, the launcher holds the lease while it waits.
+  Ordinary Codex direct and shared-config launches and Claude shared-config
+  and `run -i` launches also use a guard where the host supports process-exit
+  observation. On other hosts, the launcher holds the locks while it waits.
 - `kae run --relink-shared-config [--dry-run] claude <account>` restores an existing account's
   links without launching Claude. It moves each overridden item with an
   available shared source to a private backup directory and prints the backup

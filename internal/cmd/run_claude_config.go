@@ -110,7 +110,11 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		}
 	}
 	env := []string{entry.EnvVar + "=" + home, entry.CredEnvVar + "=" + entry.CredDir, runAccountEnv([]runTarget{target})}
-	return launchSharedConfigChild(ctx, opts, env, append(lifecycle, runLock), child)
+	locks := append(lifecycle, runLock)
+	if !opts.RunExec {
+		ctx = runner.WithRunLocks(ctx, locks...)
+	}
+	return launchSharedConfigChild(ctx, opts, env, locks, child)
 }
 
 func claudeSharedRunArgs(child []string) ([]string, error) {

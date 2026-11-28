@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
 type Runner interface {
@@ -45,7 +47,9 @@ var RunInteractive = func(ctx context.Context, extraEnv []string, name string, a
 	setExtraEnv(cmd, extraEnv)
 	var err error
 	if launch, ok := ctx.Value(codexConnectionKey{}).(codexConnectionLaunch); ok {
-		err = runGuardedInteractive(ctx, cmd, launch)
+		err = runGuardedInteractive(ctx, cmd, launch.locks, &launch)
+	} else if locks, _ := ctx.Value(runLocksKey{}).([]*lock.Lock); len(locks) > 0 {
+		err = runGuardedInteractive(ctx, cmd, locks, nil)
 	} else {
 		err = cmd.Run()
 	}

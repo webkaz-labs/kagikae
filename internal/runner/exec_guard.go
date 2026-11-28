@@ -20,12 +20,23 @@ import (
 const (
 	execLockGuardArg = "__run-lock-guard"
 	execLockChildArg = "__run-lock-child"
+	runLockModeCodex = "codex"
+	runLockModeChild = "child"
 
 	runLockReady              byte = 1
 	runLockWatcherUnavailable byte = 2
 )
 
 var errRunLockWatcherUnavailable = l10n.Errorf("could not establish the run lock guard")
+
+type runLocksKey struct{}
+
+// WithRunLocks lets RunInteractive pass caller-held locks to the process guard.
+// The caller retains its locks until RunInteractive returns, including on hosts
+// where process-exit observation is unavailable.
+func WithRunLocks(ctx context.Context, locks ...*lock.Lock) context.Context {
+	return context.WithValue(ctx, runLocksKey{}, locks)
+}
 
 // ExecInteractive replaces kae while a detached helper keeps the locks
 // alive. Only the helper receives the descriptors; the launched tool and its
@@ -77,11 +88,13 @@ var startRunLockGuard = func(ctx context.Context, pid int, locks []*lock.Lock, l
 		if err != nil {
 			return nil, err
 		}
-		guard.Args = append(guard.Args, "codex")
-		if pid != os.Getpid() {
-			guard.Args = append(guard.Args, strconv.Itoa(os.Getpid()))
-		}
+		guard.Args = append(guard.Args, runLockModeCodex)
 		guard.Stdin = bytes.NewReader(data)
+	} else if pid != os.Getpid() {
+		guard.Args = append(guard.Args, runLockModeChild)
+	}
+	if pid != os.Getpid() {
+		guard.Args = append(guard.Args, strconv.Itoa(os.Getpid()))
 	}
 	for _, held := range locks {
 		guard.ExtraFiles = append(guard.ExtraFiles, held.GuardFile())
@@ -140,7 +153,12 @@ func ExecLockGuard(args []string) (int, bool) {
 	if args[0] != execLockGuardArg {
 		return 0, false
 	}
-	if len(args) < 2 || len(args) > 4 || (len(args) >= 3 && args[2] != "codex") {
+	if len(args) < 2 || len(args) > 4 {
+		return 1, true
+	}
+	sibling := len(args) == 4
+	observeCodex := len(args) >= 3 && args[2] == runLockModeCodex
+	if len(args) >= 3 && !observeCodex && (!sibling || args[2] != runLockModeChild) {
 		return 1, true
 	}
 	pid, err := strconv.Atoi(args[1])
@@ -150,10 +168,10 @@ func ExecLockGuard(args []string) (int, bool) {
 	}
 	var identity codexProcessIdentity
 	var identityErr error
-	if len(args) >= 3 {
+	if sibling || observeCodex {
 		identity, identityErr = readCodexProcessIdentity(pid)
 	}
-	if len(args) == 4 {
+	if sibling {
 		issuer, err := strconv.Atoi(args[3])
 		if err != nil || issuer != parent {
 			return 1, true
@@ -178,7 +196,7 @@ func ExecLockGuard(args []string) (int, bool) {
 		}
 		return 1, true
 	}
-	if len(args) == 4 {
+	if sibling {
 		watched, err := readCodexProcessIdentity(pid)
 		if err != nil {
 			reportRunLockIdentityUnavailable(pid, err)
@@ -188,7 +206,7 @@ func ExecLockGuard(args []string) (int, bool) {
 			return 1, true
 		}
 	}
-	if len(args) >= 3 {
+	if observeCodex {
 		var launch codexConnectionLaunch
 		if json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&launch) == nil && identityErr == nil {
 			defer registerCodexConnectionBirth(launch, pid, identity.Birth).close()

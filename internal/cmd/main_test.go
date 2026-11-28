@@ -31,7 +31,12 @@ const (
 // TestRestartThatCannotStart).
 var osLaunchWithEnv = runner.LaunchWithEnv
 
+var osRunInteractive = runner.RunInteractive
+
 func TestMain(m *testing.M) {
+	if code, handled := runner.ExecLockGuard(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	// These variables select a repository independently of the process cwd. Clear
 	// them for the process, not only for the probe below: ensureGitExcluded uses
 	// real git during tests and would otherwise mutate the caller-selected repo.

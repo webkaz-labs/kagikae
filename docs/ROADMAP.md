@@ -27,10 +27,10 @@ stage 3 of the docs scan, filed below.
 
 ## Current work order
 
-Prioritize [authentication maintenance](#authentication-maintenance). Start
-Codex quota routing and the browser-profile trial in parallel. Collect the
-outstanding live renewal evidence alongside both when the right sessions are
-available. Continue the [native management sequence](#native-management-sequence)
+Prioritize [authentication maintenance](#authentication-maintenance).
+Continue the browser-profile trials and collect live renewal evidence when
+the right sessions are available.
+Continue the [native management sequence](#native-management-sequence)
 and [session source integration checks](#session-source-integration-checks)
 independently within their existing acceptance scope. Keep staged privacy
 checks and other reviewed fixes eligible for publication on their own.
@@ -122,10 +122,10 @@ API billing.
   the request and refuses a second process for that managed store when
   the server cannot be verified. The existing
   [loopback result](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
-  shows that a quota read can trigger renewal attempts. Verify that real
-  active terminals stay on their original threads through the shared quota
-  request. A [two-terminal fixture](ACCEPTANCE.md#managed-codex-quota-with-two-terminal-local-clients)
-  verifies kae's route and connection lifecycle. Unrelated homes retain the
+  shows that a quota read can trigger renewal attempts. The
+  [two-terminal trials](ACCEPTANCE.md#managed-codex-quota-with-two-terminal-local-clients)
+  cover routing with a fixture and continuity of the original threads
+  through a live quota read. Unrelated homes retain the
   one-shot path when no conflicting
   writer is known. Establish exclusivity for unmanaged stores before
   extending this protection to them. See [Quota collection](SECURITY.md#quota-collection).

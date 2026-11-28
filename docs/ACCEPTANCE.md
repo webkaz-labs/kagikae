@@ -1368,8 +1368,16 @@ after the quota read. They kept their original thread IDs, executor IDs
 and controller PIDs. Both exited cleanly, the socket and connection rows
 were reclaimed, and the fixture credential remained unchanged. This verifies
 kae's routing and connection lifecycle against an emulated Codex peer.
-The corresponding trial with the installed Codex server and a provider
-account remains open.
+
+On 2026-11-28, unmodified kae build `0032d493` and Codex CLI 0.172.0
+ran two terminal-local clients in separate macOS PTYs with one real
+subscription login in a disposable home. Both threads completed a live
+turn before `kae quota codex --json` queried the selected shared-run
+store. The command returned a live quota window on the existing App
+Server. Both threads completed another turn with their original thread
+IDs, controller PIDs and server PID. The managed credential was
+byte-identical across the quota read. The disposable home was removed
+after the test. This run did not verify token renewal.
 
 ### Interactive Codex clients on a shared app-server
 

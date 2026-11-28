@@ -113,6 +113,18 @@ after the mock App Server wrote a temporary credential. The command
 refused the verification, removed that store, and preserved the saved
 credential.
 
+### Managed Codex browser relogin cancellation
+
+On 2026-11-28, the installed Chrome opener accepted the official login URL
+from stock Codex for the managed `kae relogin codex side --scope shared-config
+--json` path on candidate `a8849a1a`. The account capture and managed store
+used a fictional login under a disposable home, with a separate Chrome profile.
+After the CLI announced the handoff, the probe sent SIGINT before provider
+approval. The CLI exited 10 with `browser_verification_failed`. The managed
+store, isolated global store, account capture and preservation inventory
+were byte-identical, and the one-time staging root was removed. The probe
+did not complete a provider approval.
+
 ### Claude browser opener in an isolated terminal
 
 On macOS, a network- and GUI-confined Claude Code 2.1.330

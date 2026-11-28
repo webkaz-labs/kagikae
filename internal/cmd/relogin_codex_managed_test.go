@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/preservation"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -35,6 +37,7 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 		{"changed-on-sync", constants.ExitUnsafeRefused},
 		{"driver-changed-on-sync", constants.ExitUnsafeRefused},
 		{"cancel", constants.ExitUnsafeRefused},
+		{"wrong-account", constants.ExitUnsafeRefused},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -105,10 +108,16 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 				}
 				t.Cleanup(busy.Release)
 			}
-			next, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, app.Now().Add(time.Hour))
+			browserUser := officialQuotaFixtureUser
+			if tc.mode == "wrong-account" {
+				browserUser = officialQuotaFixtureOtherUser
+			}
+			next, _ := quotaLiveLogin(browserUser, browserUser, officialQuotaFixtureWorkspace, app.Now().Add(time.Hour))
 			next = bytes.Replace(next, []byte(`"account_id":`), []byte(`"refresh_token":"fixture-renewed","account_id":`), 1)
+			var stagedRoot string
 			report, err := app.reloginManagedCodex(t.Context(), "main", "",
 				func(ctx context.Context, binary, temp string, env []string, opener func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+					stagedRoot = temp
 					if tc.mode == "lease-busy" || tc.mode == "global-alias" || tc.mode == "global-auth-alias" || tc.mode == "keychain-capture" || tc.mode == "redirected-auth-lock" {
 						t.Fatal("ineligible store reached login")
 					}
@@ -127,7 +136,7 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 					if err := os.WriteFile(filepath.Join(temp, "codex", "auth.json"), next, 0o600); err != nil {
 						t.Fatal(err)
 					}
-					user, _ := adapter.NewResidentAccount(officialQuotaFixtureUser)
+					user, _ := adapter.NewResidentAccount(browserUser)
 					workspace, _ := adapter.NewResidentAccount(officialQuotaFixtureWorkspace)
 					return codex.OfficialQuotaPrincipal{User: user, Workspace: workspace}, nil
 				})
@@ -152,6 +161,18 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 				}
 			case "changed-live", "changed-on-sync":
 				want = []byte("external-change-canary")
+			case "wrong-account":
+				var refusal *cmdError
+				if !errors.As(err, &refusal) || refusal.reason != constants.ReloginReasonOwnershipMismatch {
+					t.Fatalf("expected ownership mismatch, got %v", err)
+				}
+				records, err := preservation.ListRecords(app.Paths.PreservationsDir())
+				if err != nil || len(records) != 0 || report.PreservationID != "" {
+					t.Fatalf("expected no preservation record or receipt, got %d records, receipt present: %t, error: %v", len(records), report.PreservationID != "", err)
+				}
+				if _, err := os.Lstat(stagedRoot); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("the temporary browser store was not removed")
+				}
 			}
 			if readFile(t, live) != string(want) || !bytes.Equal(app.codexBrowserCapture(t.Context(), "main"), captured) {
 				t.Fatal("incorrect credential change")

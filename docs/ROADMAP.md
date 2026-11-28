@@ -188,11 +188,11 @@ before replacing the managed credential. The
 The [managed cancellation trial](ACCEPTANCE.md#managed-codex-browser-relogin-cancellation)
 covers the official browser handoff and interruption before approval.
 The [managed relogin and restore trial](ACCEPTANCE.md#managed-codex-browser-relogin-and-restore)
-covers a real matching-account approval, application and restore with an
-opener adjusted to use an existing Chrome profile. Verify different-account
-refusal with real browser approval and confirm the unmodified managed opener
-through approval. Global and pinned defaults need equivalent writer exclusion before
-using this path. A direct Codex CLI, IDE or desktop launch can use the store
+covers matching-account approval, application and restore, plus a separate
+real-browser refusal of a different account, with the trial opener. Confirm
+the unmodified managed opener through approval. Global and pinned defaults
+need equivalent writer exclusion before using this path.
+A direct Codex CLI, IDE or desktop launch can use the store
 without holding a kae lock. The [Codex App Server](https://learn.chatgpt.com/docs/app-server)
 reports activity for its own endpoint. Keep the current official login for
 these scopes until a store-level launch gate is available. Follow the

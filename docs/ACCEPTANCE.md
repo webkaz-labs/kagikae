@@ -140,8 +140,16 @@ credential. The isolated global credential and saved account capture were
 byte-identical. Restoring the reported preservation ID recovered the original
 managed bytes and left both other copies unchanged. The staging directory
 was removed after approval and the disposable home was removed at exit.
-This run covered matching-account approval and restore. It used a trial
-opener and did not exercise a different account or workspace.
+This run covered matching-account approval and restore with a trial opener.
+
+A separate run on the same date used the same command and store isolation.
+It seeded the capture from one signed-in Chrome profile and the operator
+approved the managed relogin as a different account in a second profile.
+The trial build from `863a0b9c` changed only the Chrome opener. The command exited
+10 with `ownership_mismatch`. The managed credential, isolated global
+credential, saved account capture, and preservation inventory matched
+their pre-approval state. The staging directory and disposable home were
+removed.
 
 ### Claude browser opener in an isolated terminal
 

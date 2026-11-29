@@ -120,20 +120,28 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 		reason := strings.Join(short, " · ")
 		fullReason := strings.Join(full, " · ")
 		description := fullReason
-		if row.CWD != nil {
-			description += " · " + *row.CWD
+		var title, shortID string
+		tooltip, label := row.ThreadID, row.ThreadID
+		if row.CWD == nil || count > 1 {
+			shortID = report.threadIDLabel(row.ThreadID)
+		}
+		if row.CWD == nil {
+			title = shortID
+		} else {
+			title, tooltip = filepath.Base(*row.CWD), *row.CWD
+			label = title + " · " + fullReason
+			if shortID != "" {
+				label += " · " + shortID
+			}
+			description = row.ThreadID + " · " + *row.CWD
 		}
 		ui.ButtonBase(c.Key(fmt.Sprintf("%s@%d", key, generation))).Role(ui.RoleButton).
-			Label(row.ThreadID).Description(description).FillWidth().Gap(t.Space(1)).
+			Label(label).Description(description).FillWidth().Gap(t.Space(1)).
 			Padding(t.Space(.5), t.Space(2)).Radius(t.Radius).FocusBind(&a.focusTarget, key).
 			Disabled(!a.canOpenSessionWaitRow()).OnClick(func() { a.openSessionWaitRow(row.ThreadID, report, generation) }).Children(func() {
-			shortID := report.threadIDLabel(row.ThreadID)
-			ui.Text(c, shortID).Shrink(0).MaxWidthPercent(sessionIDMaxWidthPercent).SingleLine().FontSize(t.Rem(.75)).Tooltip(row.ThreadID).AccessHidden(true)
-			if row.CWD != nil {
-				ui.Text(c, filepath.Base(*row.CWD)).Grow(1).MinWidth(0).SingleLine().
-					FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(*row.CWD).AccessHidden(true)
-			} else {
-				ui.Box(c).Grow(1)
+			ui.Text(c, title).Grow(1).MinWidth(0).SingleLine().Bold().FontSize(t.Rem(.8)).Tooltip(tooltip).AccessHidden(true)
+			if row.CWD != nil && shortID != "" {
+				ui.Text(c, shortID).Shrink(0).MaxWidthPercent(sessionIDMaxWidthPercent).SingleLine().FontSize(t.Rem(.75)).Tooltip(row.ThreadID).AccessHidden(true)
 			}
 			background := t.Warning.Alpha(.12)
 			if c.Preferences().HighContrast {
@@ -434,7 +442,7 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 	if shortIDOnly {
 		label, title, titleTooltip = suffix, suffix, identifier
 	}
-	description := a.sessionStatusLabel(row) + " · " + identifier
+	description := a.sessionStatusDescription(row) + " · " + identifier
 	if row.cwd != nil {
 		description += " · " + *row.cwd
 	}
@@ -443,10 +451,6 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 	}
 	if row.stale {
 		description += " · " + a.text("sessionsStale")
-	} else {
-		for _, flag := range row.flags {
-			description += " · " + a.text("sessionFlag:"+flag)
-		}
 	}
 	button := ui.ButtonBase(c.Key(key)).Label(label).Description(description).FillWidth().Padding(t.Space(3)).Background(t.Surface).Radius(t.Radius).
 		HandleInput(ignoreRepeatedActivation).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.openSessionDetail(row.id) })
@@ -477,6 +481,16 @@ func (a *App) sessionStatusLabel(row observedSession) string {
 	return a.text("sessionStatus:" + row.status)
 }
 
+func (a *App) sessionStatusDescription(row observedSession) string {
+	var parts []string
+	if !row.stale && !a.sessionLoading {
+		for _, flag := range row.flags {
+			parts = append(parts, a.text("sessionFlag:"+flag))
+		}
+	}
+	return strings.Join(append(parts, a.sessionStatusLabel(row)), " · ")
+}
+
 func (a *App) sessionStatusView(c *ui.Context, row observedSession, relationship string) {
 	t := c.Theme()
 	color := t.TextMuted
@@ -488,6 +502,11 @@ func (a *App) sessionStatusView(c *ui.Context, row observedSession, relationship
 			color = t.Danger
 		}
 	}
+	if !row.stale && !a.sessionLoading {
+		for _, flag := range row.flags {
+			ui.Text(c, a.text("sessionFlag:"+flag)).FillWidth().Bold().TextColor(t.Warning)
+		}
+	}
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 		ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			ui.Box(c).Size(7, 7).Radius(4).Background(color).AccessHidden(true)
@@ -497,11 +516,6 @@ func (a *App) sessionStatusView(c *ui.Context, row observedSession, relationship
 			ui.Text(c, relationship).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 		}
 	})
-	if !row.stale {
-		for _, flag := range row.flags {
-			ui.Text(c, a.text("sessionFlag:"+flag)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
-		}
-	}
 }
 
 func (a *App) sessionObservedView(c *ui.Context, observedAt time.Time, stale bool) {

@@ -99,7 +99,7 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 		observation := managedSession(child, report.ObservedAt, row.stale)
 		key := sessionChildKey(child.ThreadID)
 		label := fmt.Sprintf(a.text("sessionChild"), child.ThreadID)
-		description := a.sessionStatusLabel(observation) + " · " + a.sessionObservationLabel(observation.observed, time.RFC3339Nano)
+		description := a.sessionStatusDescription(observation) + " · " + a.sessionObservationLabel(observation.observed, time.RFC3339Nano)
 		shortID := report.threadIDLabel(child.ThreadID)
 		title, tooltip := shortID, child.ThreadID
 		if observation.cwd != nil {
@@ -109,10 +109,6 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 		}
 		if observation.stale {
 			description += " · " + a.text("sessionsStale")
-		} else if !a.sessionLoading {
-			for _, flag := range observation.flags {
-				description += " · " + a.text("sessionFlag:"+flag)
-			}
 		}
 		ui.ButtonBase(c.Key(key)).FillWidth().Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Label(label).
 			Description(description).

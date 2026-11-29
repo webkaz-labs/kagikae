@@ -294,7 +294,7 @@ func TestHerdrSessionViews(t *testing.T) {
 				a.Japanese = japanese
 				a.herdrCallerPresent = true
 				a.setSessionSource(sessionSourceHerdr)
-				cwd := "/code/side-project/a-long-directory-name/a-second-long-directory-name"
+				cwd := "/code/side-project/a-long-directory-name/a-second-long-directory-name-with-a-long-project-suffix"
 				a.herdrSessions = &herdrSessionReport{ObservedAt: testNow, State: "available", Sessions: []herdrSessionRow{{SessionRef: herdrSessionReference{Source: "herdr:codex", Agent: "codex", Kind: "id", Value: strings.Repeat("session-", 16)}, HerdrStatus: "blocked", CWD: &cwd}}}
 				a.sessionState = "available"
 				a.setManagementSection(managementTool)
@@ -335,7 +335,19 @@ func TestHerdrSessionViews(t *testing.T) {
 						t.Fatal("Herdr metadata became managed server activity or approval", key)
 					}
 				}
-				if err := tt.Click("a-second-long-directory-name / ion-session-"); err != nil {
+				if err := tt.Click("a-second-long-directory-name-with-a-long-project-suffix / ion-session-"); err != nil {
+					t.Fatal(err)
+				}
+				heading, ok := tt.AccessByRole(ui.RoleHeading, "a-second-long-directory-name-with-a-long-project-suffix")
+				if !ok || heading.Bounds.X+heading.Bounds.W > float32(width)+1 || (width == 360 && heading.Bounds.H < 35) {
+					t.Fatalf("project heading did not wrap at %d: %+v", width, heading)
+				}
+				label := a.text("sessionIdentifiers")
+				disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, label)
+				if !ok || !disclosure.Focusable || disclosure.Expanded || tt.HasText(a.text("sessionCWD")+": "+cwd) {
+					t.Fatal("session identifiers should be collapsed and keyboard reachable", disclosure)
+				}
+				if err := tt.Click(label); err != nil {
 					t.Fatal(err)
 				}
 				for _, text := range []string{a.text("herdrSessionRef") + ": herdr:codex / codex / id / " + a.herdrSessions.Sessions[0].SessionRef.Value, a.text("sessionCWD") + ": " + cwd} {

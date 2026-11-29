@@ -335,7 +335,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 		t.Fatal("waiting row triggered a read, changed observation scope or missed the session section")
 	}
 	management := ui.NewTester(a.ManagementView, 450, 900)
-	if !management.Focused(a.text("sessionDetailBack")) || !management.HasText(a.text("threadID")+": thread-side") || management.HasText(a.text("sessionsRead")) {
+	if !management.Focused(a.text("sessionDetailBack")) || a.sessionDetail.threadID != "thread-side" || management.HasText(a.text("sessionsRead")) {
 		t.Fatal("waiting row did not open that session's detail")
 	}
 	management.Key(0, ui.KeyEscape)
@@ -377,7 +377,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	management.Frame()
-	if !management.HasText(a.text("threadID") + ": thread-main") {
+	if a.sessionDetail.threadID != "thread-main" {
 		t.Fatal("pointer activation missed the first waiting row")
 	}
 	now = observedAt.Add(time.Minute)
@@ -747,6 +747,9 @@ func TestSessionManagementViews(t *testing.T) {
 				if err := tt.Click("a-second-long-directory-name / read-thread-"); err != nil {
 					t.Fatal(err)
 				}
+				if err := tt.Click(a.text("sessionIdentifiers")); err != nil {
+					t.Fatal(err)
+				}
 				if !tt.HasText(a.text("sessionTreeID") + ": session-side") {
 					t.Fatal("missing session-tree ID")
 				}
@@ -848,9 +851,9 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	section := "Subagents (1)"
 	waitingSection := section + " · Waiting (1)"
 	child := "Open subagent thread-alt"
-	childRole := a.text("sessionSubagentRole") + " · thread-alt"
+	childRole := a.text("sessionSubagentRole")
 	disclosure, shown := view.AccessByRole(ui.RoleDisclosure, waitingSection)
-	if !shown || !disclosure.Focusable || disclosure.Expanded || view.HasText(child) || view.HasText(childRole) {
+	if !shown || !disclosure.Focusable || disclosure.Expanded || view.HasText(child) {
 		t.Fatalf("subagents not collapsed: %+v", disclosure)
 	}
 	if err := view.Click(waitingSection); err != nil {
@@ -859,18 +862,32 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	observationLabel := a.text("observed") + " " + observed.Local().Format("01/02 15:04")
 	childNode, found := view.AccessByRole(ui.RoleButton, child)
 	expectedChildDescription := "Waiting for user input · Active · Observed " + observed.Local().Format(time.RFC3339Nano) + " · /fixture/side-project/imports"
-	if !view.HasText(a.text("threadID")+": thread-main") || !view.HasText(a.text("sessionFlag:waiting_on_user_input")) ||
+	if a.sessionDetail.threadID != "thread-main" || !view.HasText(a.text("sessionFlag:waiting_on_user_input")) ||
 		!view.HasText(observationLabel) || !view.HasText("imports") || !found || childNode.Description != expectedChildDescription || view.HasText("thread-unrelated") {
 		t.Fatal("child metadata did not retain parent, status, time and exact membership")
 	}
 	if err := view.Click(child); err != nil {
 		t.Fatal(err)
 	}
-	if !view.HasText(a.text("threadID")+": thread-alt") || view.HasText(a.text("sessionActivityOpen")) {
+	if a.sessionDetail.threadID != "thread-alt" || view.HasText(a.text("sessionActivityOpen")) {
 		t.Fatal("child did not open ordinary metadata details")
 	}
 	if _, ok := view.AccessByRole(ui.RoleText, childRole); !ok {
 		t.Fatal("child detail did not identify the verified subagent beside its project")
+	}
+	childThread := a.text("threadID") + ": thread-alt"
+	if view.HasText(childThread) || view.HasText(childRole+" · thread-alt") {
+		t.Fatal("child exposed its full identifier before opening Session identifiers")
+	}
+	if err := view.Click(a.text("sessionIdentifiers")); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	if _, ok := view.AccessByRole(ui.RoleText, childThread); !ok {
+		t.Fatal("the expanded identifiers did not expose the child's full thread ID")
+	}
+	if err := view.Click(a.text("sessionIdentifiers")); err != nil {
+		t.Fatal(err)
 	}
 	if login, ok := view.AccessByRole(ui.RoleText, a.text("sessionLoginUnknown")); !ok || login.Description != a.text("sessionsAuth") {
 		t.Fatalf("login guidance must appear once: %+v", login)
@@ -894,7 +911,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 		if err := view.Click(a.text("sessionParent")); err != nil {
 			t.Fatal(err)
 		}
-		if !view.HasText(a.text("threadID") + ": " + edge.parent) {
+		if a.sessionDetail.threadID != edge.parent {
 			t.Fatal("parent was not reachable from the selected child")
 		}
 		if !view.Focused("Open subagent " + edge.child) {
@@ -991,7 +1008,7 @@ func TestManagedSubagentsWithoutDirectoryKeepDistinctVisibleIDs(t *testing.T) {
 		t.Fatal("the shortened list label was outside the keyboard path")
 	}
 	view.Key(0, ui.KeyEnter)
-	if !view.HasText(a.text("threadID") + ": " + second) {
+	if a.sessionDetail.threadID != second {
 		t.Fatal("the shortened list label opened the wrong child")
 	}
 	view.Key(0, ui.KeyEscape)
@@ -1018,7 +1035,7 @@ func TestManagedSubagentsWithoutDirectoryKeepDistinctVisibleIDs(t *testing.T) {
 	view.KeyDown(ui.KeyEnter)
 	view.KeyRepeat(0, ui.KeyEnter)
 	view.KeyUp(ui.KeyEnter)
-	if !view.HasText(a.text("threadID") + ": " + second) {
+	if a.sessionDetail.threadID != second {
 		t.Fatal("holding Enter on the child did not keep the exact child open")
 	}
 	parent := a.text("sessionParent")
@@ -1035,7 +1052,7 @@ func TestManagedSubagentsWithoutDirectoryKeepDistinctVisibleIDs(t *testing.T) {
 	view.KeyDown(ui.KeySpace)
 	view.KeyRepeat(0, ui.KeySpace)
 	view.KeyUp(ui.KeySpace)
-	if !view.HasText(a.text("threadID")+": thread-main") || !view.Focused(child) {
+	if a.sessionDetail.threadID != "thread-main" || !view.Focused(child) {
 		t.Fatal("holding Space on the parent action did not keep the parent open and restore the child action")
 	}
 }

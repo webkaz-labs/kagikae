@@ -27,7 +27,7 @@ func TestDirectWaitingDetailReturnsToVisibleSession(t *testing.T) {
 	}
 	a.openSessionWaitRow("thread-alt", a.sessions, a.sessionGeneration)
 	tt := ui.NewTesterWith(a.ManagementView, 560, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
-	if !tt.HasText(a.text("threadID") + ": thread-alt") {
+	if a.sessionDetail.threadID != "thread-alt" || !tt.Focused(a.text("sessionDetailBack")) {
 		t.Fatal("did not open the exact detail")
 	}
 	tt.Key(0, ui.KeyEscape)

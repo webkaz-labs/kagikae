@@ -86,6 +86,7 @@ func (a *App) showSessionDetail(id sessionIdentity, keepListOrigin bool) {
 	}
 	a.sessionDetailScroll = ui.ScrollState{}
 	a.sessionChildrenOpen = false
+	a.sessionIdentifiersOpen = false
 	a.managementFocusTarget = sessionDetailBackKey
 }
 
@@ -99,6 +100,7 @@ func (a *App) closeSessionDetail() {
 	a.revealSessionKey = ""
 	a.sessionDetailScroll = ui.ScrollState{}
 	a.sessionChildrenOpen = false
+	a.sessionIdentifiersOpen = false
 	a.managementFocusTarget = "managementTool"
 }
 
@@ -145,15 +147,13 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 						providerMark(c, "codex", 19)
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(.5)).Children(func() {
-						ui.Text(c, location).FillWidth().SingleLine().Tooltip(location).Bold().FontSize(t.Rem(1.3)).Role(ui.RoleHeading).Level(2)
+						ui.Text(c, location).FillWidth().Tooltip(location).Bold().FontSize(t.Rem(1.3)).Role(ui.RoleHeading).Level(2)
 						if row.parentThreadID != "" {
-							role := a.text("sessionSubagentRole")
-							full := role + " · " + row.id.threadID
-							ui.Text(c, role+" · "+a.sessions.threadIDLabel(row.id.threadID)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).
-								Label(full).Tooltip(full)
+							ui.Text(c, a.text("sessionSubagentRole")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 						}
 					})
 				})
+				ui.Text(c, a.text("sessionThemeUnavailable")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 				a.sessionObservationView(c, row)
 				if openActivity != nil {
 					actionButton(c.Key(sessionActivityOpenKey), "activity", a.text("sessionActivityOpen"), true).
@@ -169,6 +169,15 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 				}
 			})
 			if row.id.threadID != "" {
+				a.sessionRelationshipsView(c, row)
+			}
+			ui.Text(c, a.text("sessionLoginUnknown")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).
+				Tooltip(a.text("sessionsAuth"))
+			a.sessionDisclosure(c, "session-identifiers", a.text("sessionIdentifiers"), &a.sessionIdentifiersOpen)
+			if !a.sessionIdentifiersOpen {
+				return
+			}
+			if row.id.threadID != "" {
 				ui.Text(c, a.text("threadID")+": "+row.id.threadID).FillWidth().FontSize(t.Rem(.85))
 				if row.treeID != nil {
 					ui.Text(c, a.text("sessionTreeID")+": "+*row.treeID).FillWidth().FontSize(t.Rem(.85))
@@ -177,15 +186,7 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 				ref := row.id.herdrRef
 				ui.Text(c, a.text("herdrSessionRef")+": "+ref.Source+" / "+ref.Agent+" / "+ref.Kind+" / "+ref.Value).FillWidth().FontSize(t.Rem(.85))
 			}
-			if row.id.threadID != "" {
-				a.sessionRelationshipsView(c, row)
-			}
 			a.sessionWorkingDirectoryView(c, row.cwd)
-			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-				ui.Text(c, a.text("sessionLoginUnknown")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).
-					Tooltip(a.text("sessionsAuth"))
-				ui.Text(c, a.text("sessionThemeUnavailable")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			})
 		})
 	})
 }

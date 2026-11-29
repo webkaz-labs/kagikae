@@ -49,17 +49,25 @@ func TestManagedSessionDetailUsesThreadAndRestoresRow(t *testing.T) {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
-		for _, label := range []string{"Thread ID: " + tc.thread, "Session-tree ID: shared-tree", "side-project", "Real-home managed server", tc.status, "Observed " + testNow.Local().Format("01/02 15:04"), "Saved activity unavailable", "Work theme unavailable"} {
+		for _, label := range []string{"side-project", "Real-home managed server", tc.status, "Observed " + testNow.Local().Format("01/02 15:04"), "Saved activity unavailable", "Work theme unavailable"} {
 			if !tt.HasText(label) {
 				t.Error("missing detail evidence", label)
 			}
 		}
-		if tt.HasText("Thread ID: "+tc.other) || !tt.Focused("Back to sessions") {
+		if tt.HasText("Thread ID: "+tc.thread) || tt.HasText("Session-tree ID: shared-tree") || !tt.Focused("Back to sessions") {
 			t.Fatal("opened the wrong thread or lost Back focus")
+		}
+		if err := tt.Click("Session identifiers"); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.HasText("Thread ID: "+tc.thread) || tt.HasText("Thread ID: "+tc.other) || !tt.HasText("Session-tree ID: shared-tree") {
+			t.Fatal("expanded identifiers do not match the selected thread")
 		}
 		if tc.escape {
 			tt.Key(0, ui.KeyEscape)
 		} else {
+			a.managementFocusTarget = sessionDetailBackKey
+			tt.Frame()
 			tt.KeyDown(ui.KeyEnter)
 			tt.KeyRepeat(0, ui.KeyEnter)
 			tt.KeyUp(ui.KeyEnter)

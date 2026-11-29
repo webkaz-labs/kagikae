@@ -93,7 +93,7 @@ func TestManagedSessionFilter(t *testing.T) {
 	if err := tt.Click(mainLabel); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText(a.text("threadID") + ": " + mainID) {
+	if a.sessionDetail.threadID != mainID || !tt.Focused(a.text("sessionDetailBack")) {
 		t.Fatal("opened the wrong thread with the shared suffix")
 	}
 	tt.Key(0, ui.KeyEscape)

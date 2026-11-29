@@ -273,6 +273,7 @@ var messages = map[string][2]string{
 	"sessionActivityOpen":                {"Open saved activity", "保存された作業記録を開く"},
 	"sessionActivityOpenFromList":        {"Open this session’s saved activity", "このセッションの保存された作業記録を開く"},
 	"sessionActivityUnavailable":         {"Saved activity unavailable", "保存された作業記録は利用できません。"},
+	"sessionIdentifiers":                 {"Session identifiers", "識別情報"},
 	"sessionThemeUnavailable":            {"Work theme unavailable", "作業テーマ不明"},
 	"sessionLoginUnknown":                {"Session login unknown", "セッションのログイン先は不明"},
 	"collection_switchPaused":            {"Collection paused for switch", "切替のため計測を一時停止中"},

@@ -1154,7 +1154,8 @@ For a fresh observation, its heading counts direct children waiting for
 approval or input. Each child keeps its observed reason, status and time.
 Opening a child leads to its
 metadata detail. Under a linked child's project heading, show its subagent
-role and abbreviated thread ID. Expose the full ID in the accessible label.
+role. Session identifiers opens the full thread or session reference and the
+working directory. The heading wraps to show long project names.
 Returning to the parent opens its subagent section and restores focus to the
 child action. Distinguish opening the parent from returning to the list.
 The parent action exposes the destination's working-location name when

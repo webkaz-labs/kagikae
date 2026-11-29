@@ -107,6 +107,7 @@ type App struct {
 	sessionDetailOrigin              sessionIdentity
 	sessionDetailScroll              ui.ScrollState
 	sessionChildrenOpen              bool
+	sessionIdentifiersOpen           bool
 	callerActivityID                 string
 	callerActivityManagedHome        bool
 	openCallerActivity               func(*ActivityPreview) (func(context.Context) currentactivity.Result, func())

@@ -98,7 +98,11 @@ func TestOfficialQuotaShowsOnlyExplicitMatchingReading(t *testing.T) {
 					t.Fatal("reset did not age only its own window")
 				}
 				view.Advance(readingFreshness - 30*time.Second)
-				if !slices.Contains(view.Texts(), "7d · 71%"+stale) || len(calls) != 0 {
+				receipt := a.text("officialQuotaResult") + " · " + a.localResetTime(testNow, true)
+				if !slices.Contains(view.Texts(), receipt+stale) ||
+					!slices.Contains(view.Texts(), "5h · 87%") || !slices.Contains(view.Texts(), "7d · 71%") ||
+					!view.HasText(a.recordedResetLabel(testNow.Add(30*time.Second))) ||
+					!view.HasText(a.recordedResetLabel(testNow.Add(time.Hour))) || len(calls) != 0 {
 					t.Fatal("reading expiry kept official quota current or started another request")
 				}
 			} else if strings.Contains(text, "87%") || !view.HasText(a.text("officialQuotaMismatch")) {

@@ -601,6 +601,15 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					}
 					var recorded []string
 					if test.old {
+						count := 0
+						for _, label := range tt.Texts() {
+							if label == a.text("staleCompact") {
+								count++
+							}
+						}
+						if count != 1 {
+							t.Fatalf("got %d visible stale labels for one account", count)
+						}
 						day := "Mon"
 						if japanese {
 							day = "月"

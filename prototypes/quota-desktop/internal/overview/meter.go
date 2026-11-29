@@ -269,7 +269,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 							label.Tooltip(reason)
 						}
 					}
-					if old && w.Used < 100 {
+					if old && len(windows) == 1 && w.Used < 100 {
 						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).Shrink(0).TextColor(t.TextMuted).Description(a.text("stale"))
 					}
 					if !percentByMeter {

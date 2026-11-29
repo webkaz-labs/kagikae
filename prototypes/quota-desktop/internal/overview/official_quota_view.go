@@ -197,12 +197,28 @@ func (a *App) officialQuotaResult(c *ui.Context, key string, check *officialQuot
 	t := c.Theme()
 	result := check.result
 	freshUntil := result.ReceivedAt.Add(readingFreshness)
+	expiresAt := func(window Window) time.Time {
+		if !window.ResetsAt.IsZero() && window.ResetsAt.Before(freshUntil) {
+			return window.ResetsAt
+		}
+		return freshUntil
+	}
+	groupStale := len(result.Windows) > 1
+	for _, window := range result.Windows {
+		if expiresAt(window).After(now) {
+			groupStale = false
+			break
+		}
+	}
 	ui.Column(c.Key("official-quota-result")).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1.5)).
 		Background(t.Background).Radius(t.Radius).Children(func() {
 		received := a.localResetTime(result.ReceivedAt, true)
 		label := a.text("officialQuotaResult") + " · " + received
 		if key == officialClaudeQuotaKey {
 			label = a.text("officialClaudeQuotaResult")
+		}
+		if groupStale {
+			label += " · " + a.text("staleCompact")
 		}
 		caption := ui.Text(c, label).
 			Role(ui.RoleStatus).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
@@ -212,15 +228,12 @@ func (a *App) officialQuotaResult(c *ui.Context, key string, check *officialQuot
 		}
 		for _, window := range result.Windows {
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-				expires := freshUntil
-				if !window.ResetsAt.IsZero() && window.ResetsAt.Before(expires) {
-					expires = window.ResetsAt
-				}
+				expires := expiresAt(window)
 				label := windowName(window) + " · " + usagePercent(window.Used)
 				old := !expires.After(now)
-				if old {
+				if old && !groupStale {
 					label += " · " + a.text("staleCompact")
-				} else if !c.WindowHidden() {
+				} else if !old && !c.WindowHidden() {
 					c.After(expires.Sub(now))
 				}
 				ui.Text(c, label).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, window, old))

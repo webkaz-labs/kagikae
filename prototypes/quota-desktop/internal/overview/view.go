@@ -215,6 +215,9 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time) 
 					description = a.quotaEvidenceTime(reading, "01/02 15:04") + " · " + description
 				}
 				heading.Description(description).Tooltip(description)
+				if len(currentWindows(row, now)) > 1 && a.readingStale(row, now) {
+					ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
+				}
 			}
 			if canCheck {
 				a.officialQuotaButton(c, officialClaudeQuotaKey, check)
@@ -575,6 +578,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 						}
 						ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
 					})
+					if old && len(windows) > 1 {
+						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
+					}
 					if badge != "" {
 						ui.Text(c, badge).FillWidth().FontSize(t.Rem(.65)).TextColor(t.Warning).Tooltip(authDescription)
 					}

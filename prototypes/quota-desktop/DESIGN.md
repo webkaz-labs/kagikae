@@ -927,8 +927,11 @@ conversation still match. Preserve saved detail while its evidence is unchanged.
 If the same launch reports a new conversation, discard prior activity and
 return focus to its new row. Mark any retained older pane observation in the
 collapsed list. Process observations require their own originating launch.
-Keep the observed location and the saved-activity action together above the
-detailed identifiers. Within the embedded history, Back and Escape go from a
+The Codex detail wraps the project heading and shows the work theme and
+observed status near the top. Keep the saved-activity action above the collapsed
+Session identifiers disclosure. It reveals the full thread or session reference,
+the session-tree ID when supplied and the reported working directory.
+Within the embedded history, Back and Escape go from a
 record's details to its activity row, then from the activity list to the session
 details. Returning to sessions restores the list scroll and row focus. Returning
 from a direct waiting-session entry reveals the focused row in the list.
@@ -1152,10 +1155,8 @@ In the managed Codex session detail, show a collapsed subagent section when
 the same observation contains an eligible direct child of the displayed thread.
 For a fresh observation, its heading counts direct children waiting for
 approval or input. Each child keeps its observed reason, status and time.
-Opening a child leads to its
-metadata detail. Under a linked child's project heading, show its subagent
-role. Session identifiers opens the full thread or session reference and the
-working directory. The heading wraps to show long project names.
+Opening a child leads to its metadata detail. Show the subagent role under
+the linked child's project heading.
 Returning to the parent opens its subagent section and restores focus to the
 child action. Distinguish opening the parent from returning to the list.
 The parent action exposes the destination's working-location name when

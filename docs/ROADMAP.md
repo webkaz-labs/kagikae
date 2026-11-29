@@ -302,12 +302,10 @@ clock/HTTP checks.
 ### Native usability follow-up
 
 [Native re-login and wait visibility](ACCEPTANCE.md#native-re-login-and-wait-visibility-2026-11-29)
-covers the overview shortcut, explicit update review and Codex wait hierarchy.
+covers the overview shortcut, explicit update review, Codex wait hierarchy and
+session detail.
 
 - Localize Herdr state without treating it as a Codex approval or input wait.
-- In session detail, keep the full project name readable at narrow widths,
-  put work theme and status near the title, and disclose technical identifiers
-  and paths on demand. Preserve the unknown state when evidence is missing.
 - Put the recorded global tool selection above the session list. Keep binding
   and stale-scope warnings attached to their results. Group stale usage labels
   by account where both windows share the same state, while retaining each reset.

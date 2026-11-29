@@ -1848,8 +1848,12 @@ reviewing the shared store, alongside the separate temporary-login check.
 Returning focused the same overview button. A fixture session displayed its
 input wait before activity in the list and detail. The overview wait preview
 showed the project and wait reason. Narrow headless tests covered competing
-project names and retained short IDs. Neither trial opened provider sign-in
-or updated credentials.
+project names and retained short IDs. The Japanese session detail showed the
+full project name and put the unknown work theme and input wait before activity.
+The Session identifiers disclosure revealed the full reference and working
+directory. Headless tests covered Japanese and English at 360 and 450 px,
+and kept the subagent identifier inside the disclosure. These trials used
+fictional data.
 
 ### Native Herdr row to Codex saved activity (2026-11-18)
 

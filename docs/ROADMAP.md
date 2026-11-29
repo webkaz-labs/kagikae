@@ -305,7 +305,6 @@ clock/HTTP checks.
 covers the overview shortcut, explicit update review, Codex wait hierarchy and
 session detail. The same checks cover collection and demo guidance.
 
-- Localize Herdr state without treating it as a Codex approval or input wait.
 - Group stale usage labels by account where both windows share the same state,
   while retaining each reset.
 

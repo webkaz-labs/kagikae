@@ -306,9 +306,8 @@ covers the overview shortcut, explicit update review, Codex wait hierarchy and
 session detail. The same checks cover collection and demo guidance.
 
 - Localize Herdr state without treating it as a Codex approval or input wait.
-- Put the recorded global tool selection above the session list. Keep binding
-  and stale-scope warnings attached to their results. Group stale usage labels
-  by account where both windows share the same state, while retaining each reset.
+- Group stale usage labels by account where both windows share the same state,
+  while retaining each reset.
 
 Compare Japanese and English at 360 and 450 px, with keyboard and focus checks
 for the changed paths. Use fictional data for desktop verification.

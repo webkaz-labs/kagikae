@@ -1861,6 +1861,11 @@ action stayed above the hint about changing the Codex source. After stopping,
 the hint cleared. The demo Storage paths disclosure exposed the recorded
 fixture paths and their status.
 
+The Tool list placed the recorded selection before sessions in CLI-connected
+and demo views at 360 and 450 px in English and Japanese. The direct Sessions
+entry retained its read action within the initial viewport at 360 px with
+1.5× text scaling.
+
 ### Native Herdr row to Codex saved activity (2026-11-18)
 
 The Japanese normal-window build used an inert CLI and a fixture-only Codex

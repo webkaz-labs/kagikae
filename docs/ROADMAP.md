@@ -303,14 +303,12 @@ clock/HTTP checks.
 
 [Native re-login and wait visibility](ACCEPTANCE.md#native-re-login-and-wait-visibility-2026-11-29)
 covers the overview shortcut, explicit update review, Codex wait hierarchy and
-session detail.
+session detail. The same checks cover collection and demo guidance.
 
 - Localize Herdr state without treating it as a Codex approval or input wait.
 - Put the recorded global tool selection above the session list. Keep binding
   and stale-scope warnings attached to their results. Group stale usage labels
   by account where both windows share the same state, while retaining each reset.
-- Explain how to unlock disabled collection settings where the stop action is
-  available. Align the demo project disclosure label with the content it opens.
 
 Compare Japanese and English at 360 and 450 px, with keyboard and focus checks
 for the changed paths. Use fictional data for desktop verification.

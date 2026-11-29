@@ -1855,6 +1855,12 @@ directory. Headless tests covered Japanese and English at 360 and 450 px,
 and kept the subagent identifier inside the disclosure. These trials used
 fictional data.
 
+Headless tests of the collection controls and demo Project display covered
+Japanese and English at 360 and 450 px. During collection the focused Stop
+action stayed above the hint about changing the Codex source. After stopping,
+the hint cleared. The demo Storage paths disclosure exposed the recorded
+fixture paths and their status.
+
 ### Native Herdr row to Codex saved activity (2026-11-18)
 
 The Japanese normal-window build used an inert CLI and a fixture-only Codex

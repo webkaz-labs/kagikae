@@ -305,6 +305,26 @@ clock/HTTP checks.
 covers the overview re-login shortcut, session navigation and status, collection
 settings, demo storage paths and quota freshness.
 
+### Account attribution and switch clarity
+
+Use the current [Claude statusline input](CLI.md#claude-statusline-input)
+with existing custom status lines. Consume the same input with the visible
+status line and the account-record bridge. Only a verified launch and login
+may label the reading; keep legacy shared readings separate from account rows.
+In the native overview prioritize account rows and make the shared reading
+available with its attribution explanation. Keep deliberate provider checks
+available independently.
+
+In parallel, make the overview switch action identify the global scope. The
+quick review and readback should distinguish the recorded selection from the
+impact on new and already running sessions. Preserve the existing preview,
+restart choice, and Apply boundaries. Check narrow layouts and keyboard return
+with fictitious accounts.
+
+After these lanes, show why `kae quota pick` selects or skips a registered
+account. Reuse its eligibility checks; unknown windows do not count as spare
+capacity. Use verified launch attribution for later Herdr account labels.
+
 ### Required — automatic quota credential acquisition
 
 > これって自動でできないと現実的ではないのでは？

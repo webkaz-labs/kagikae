@@ -440,6 +440,10 @@ func (a *App) DismissClaudeTimeline() bool {
 	return true
 }
 
+func (a *App) managementSessionsEntry() bool {
+	return a.managementOrigin == "sessions-open" || a.managementOrigin == sessionWaitSummaryKey || strings.HasPrefix(a.managementOrigin, sessionWaitRowPrefix)
+}
+
 func (a *App) managementHeading() string {
 	switch a.managementSection {
 	case managementAccount:
@@ -451,7 +455,7 @@ func (a *App) managementHeading() string {
 			return a.text("managementAppSettings")
 		}
 	case managementTool:
-		if a.managementOrigin == "sessions-open" || a.managementOrigin == sessionWaitSummaryKey || strings.HasPrefix(a.managementOrigin, sessionWaitRowPrefix) {
+		if a.managementSessionsEntry() {
 			return a.text("sessionsAction")
 		}
 	case managementProject:

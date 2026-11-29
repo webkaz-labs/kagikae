@@ -194,6 +194,9 @@ func (a *App) sessionsView(c *ui.Context) {
 			})
 		}
 	})
+	if a.managementSessionsEntry() {
+		a.managementGlobalView(c)
+	}
 	if herdr {
 		a.herdrSessionsView(c)
 	} else {

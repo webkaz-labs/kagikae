@@ -246,6 +246,12 @@ func (a *App) managementToolView(c *ui.Context) {
 		if tool != "" {
 			toolIdentity(c, tool)
 		}
+		global := a.fixture.global[tool]
+		if global == "" {
+			global = a.text("globalUnknown")
+		}
+		ui.Text(c, a.text("globalRecorded")+": "+global).Bold()
+		a.managementScopeHelp(c)
 		switch tool {
 		case "claude":
 			report := a.claudeFixtureObservation
@@ -263,12 +269,6 @@ func (a *App) managementToolView(c *ui.Context) {
 			ui.Text(c, a.text(notice)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
 			a.desktopLinkControl(c)
 		}
-		global := a.fixture.global[tool]
-		if global == "" {
-			global = a.text("globalUnknown")
-		}
-		ui.Text(c, a.text("globalRecorded")+": "+global).Bold()
-		a.managementScopeHelp(c)
 		ui.Divider(c)
 		if tool == "claude" {
 			a.sessionDisclosure(c, "tool-demo-directories", a.text("directories"), &a.managementFixtureDirectoriesOpen)
@@ -289,11 +289,18 @@ func (a *App) managementToolView(c *ui.Context) {
 		return
 	}
 	a.managementToolPicker(c)
-	switch a.managementTool() {
+	tool := a.managementTool()
+	if !a.managementSessionsEntry() || (tool != "claude" && tool != "codex") {
+		a.managementGlobalView(c)
+	}
+	switch tool {
 	case "claude":
 		hasParent := a.connectedClaudeParent()
 		if hasParent {
 			a.claudeParentControl(c)
+		}
+		if a.managementSessionsEntry() {
+			a.managementGlobalView(c)
 		}
 		if a.claudeSessionSnapshot.supplied {
 			a.claudeSessionsView(c, a.claudeSessionSnapshot)
@@ -304,19 +311,6 @@ func (a *App) managementToolView(c *ui.Context) {
 		a.sessionsView(c)
 	}
 	a.readVisibleManagement(c, false)
-	mode, global, isolated := a.managementGlobal()
-	label := a.text("globalRecorded")
-	if mode != "" {
-		label = a.text("sharedRecorded")
-	}
-	ui.Text(c, label+": "+global).Bold()
-	if mode == "isolated" {
-		ui.Text(c, a.text("isolatedGlobal")+": "+isolated).Bold()
-	}
-	if mode == "unknown" {
-		ui.Text(c, a.text("selectionUnknown"))
-	}
-	a.managementScopeHelp(c)
 	if result := a.management; result != nil {
 		stale := result.Scope != a.managementScope()
 		if stale {
@@ -351,6 +345,22 @@ func (a *App) managementToolView(c *ui.Context) {
 	if absolutePath(a.Project) && (a.managementTool() == "claude" || a.managementTool() == "codex") {
 		a.managementRefreshControl(c.Key("tool-refresh"))
 	}
+}
+
+func (a *App) managementGlobalView(c *ui.Context) {
+	mode, global, isolated := a.managementGlobal()
+	label := a.text("globalRecorded")
+	if mode != "" {
+		label = a.text("sharedRecorded")
+	}
+	ui.Text(c, label+": "+global).Bold()
+	if mode == "isolated" {
+		ui.Text(c, a.text("isolatedGlobal")+": "+isolated).Bold()
+	}
+	if mode == "unknown" {
+		ui.Text(c, a.text("selectionUnknown"))
+	}
+	a.managementScopeHelp(c)
 }
 
 const projectReadFocus = "read"

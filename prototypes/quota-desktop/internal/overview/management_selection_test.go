@@ -266,6 +266,25 @@ func managementNavigationFixture(t *testing.T) (*App, *atomic.Int32) {
 	return a, &calls
 }
 
+func TestToolSelectionPrecedesSessions(t *testing.T) {
+	for _, connected := range []bool{false, true} {
+		t.Run(fmt.Sprintf("connected=%v", connected), func(t *testing.T) {
+			a := testApp()
+			if connected {
+				a, _ = managementNavigationFixture(t)
+			}
+			a.setManagementTool("codex")
+			a.setManagementSection(managementTool)
+			tt := ui.NewTester(a.ManagementView, 820, 650)
+			global, found := tt.Find(a.text("globalRecorded") + ": main")
+			sessions, ok := tt.Find(a.text("sessionsTitle"))
+			if !found || !ok || global.Y+global.H > sessions.Y {
+				t.Fatal("recorded selection must precede sessions", global, sessions)
+			}
+		})
+	}
+}
+
 func TestManagementNavigationViews(t *testing.T) {
 	for _, ja := range []bool{false, true} {
 		for _, dark := range []bool{false, true} {

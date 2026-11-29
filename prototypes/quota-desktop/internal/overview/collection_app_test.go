@@ -126,6 +126,9 @@ func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 		tt.Frame()
 	}
 	for _, trial := range []bool{true, false} {
+		if tt.HasText(a.text("collectionCodexLiveFileStopFirst")) {
+			t.Fatal("stop guidance is visible while the source is editable")
+		}
 		if node, ok := tt.AccessByRole(ui.RoleCheckBox, label); !ok || node.Disabled || node.Checked == trial {
 			t.Fatal("unexpected stopped control state", node)
 		}
@@ -144,6 +147,9 @@ func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 		}
 		tt.Key(0, ui.KeyEnter)
 		waitForSettings()
+		if !tt.HasText(a.text("collectionCodexLiveFileStopFirst")) {
+			t.Fatal("disabled source has no visible stop guidance")
+		}
 		if !tt.Focused(a.text("collectionStop")) {
 			t.Fatal("resume lost keyboard focus after changing to Stop")
 		}

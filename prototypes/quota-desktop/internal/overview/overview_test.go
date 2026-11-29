@@ -712,7 +712,7 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 			} {
 				openManagementTab(t, mt, a, section.label)
 				if section.label == "managementProject" {
-					if err := mt.Click(fmt.Sprintf(a.text("projectBindingsCount"), len(a.fixture.pins))); err != nil {
+					if err := mt.Click(a.text("bindingStorePaths")); err != nil {
 						t.Fatal(err)
 					}
 				}

@@ -191,11 +191,19 @@ func (a *App) quickSwitchReadState(c *ui.Context) {
 		Disabled(a.loading || a.quickSwitchReadCancel != nil || a.mutationRunning() || a.collectionBusy).OnClick(a.readQuickSwitchResult)
 	if a.quickSwitchReadStatus != "" {
 		status := a.text(a.quickSwitchReadStatus)
+		impact := ""
 		if a.quickSwitchReadStatus == "quickSwitchSelectionMatches" || a.quickSwitchReadStatus == "quickSwitchSelectionDiffers" {
 			observed := a.quickSwitchObservedSelection
+			impact = "quickSwitchSessionImpact"
+			if observed.Mode == switchIsolated {
+				impact = "switchIsolatedSessionImpact"
+			}
 			status = fmt.Sprintf(status, observed.Tool+" / "+observed.Account, a.switchScope(observed))
 		}
 		ui.Text(c, status).FillWidth().Role(ui.RoleStatus)
+		if impact != "" {
+			ui.Text(c, a.text(impact)).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
+		}
 	}
 }
 

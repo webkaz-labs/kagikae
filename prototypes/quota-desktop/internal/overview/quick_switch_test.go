@@ -337,6 +337,27 @@ func TestQuickSwitchReadbackSeparatesApplyFromRecordedSelection(t *testing.T) {
 			if _, ok := view.AccessByRole(ui.RoleStatus, tc.want); !ok || !view.HasText(a.text(outcome)) {
 				t.Fatal("the explicit read must report selection separately from Apply", view.Texts())
 			}
+			known := !tc.partial && tc.anotherActive == "false"
+			if view.HasText(a.text("quickSwitchSessionImpact")) != (known && tc.globalIsolated == "[]") ||
+				view.HasText(a.text("switchIsolatedSessionImpact")) != (known && tc.globalIsolated != "[]") {
+				t.Fatal("session guidance must follow the observed mode", view.Texts())
+			}
+			if known {
+				impact := "quickSwitchSessionImpact"
+				if tc.globalIsolated != "[]" {
+					impact = "switchIsolatedSessionImpact"
+				}
+				for _, japanese := range []bool{false, true} {
+					a.Japanese = japanese
+					for _, width := range []int{360, 450} {
+						scaled := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+						node, ok := scaled.Access(a.text(impact))
+						if !ok || node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > float32(width)+1 {
+							t.Fatalf("readback guidance exceeded width %d (Japanese=%t): %+v", width, japanese, node)
+						}
+					}
+				}
+			}
 		})
 	}
 }

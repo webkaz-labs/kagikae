@@ -447,7 +447,7 @@ func (a *App) providerRow(c *ui.Context, tool string, switchable bool) {
 	ui.Row(c).FillWidth().Gap(t.Space(1)).Children(func() {
 		ui.Column(c).Grow(1).Children(func() { toolIdentity(c, tool) })
 		if switchable {
-			ui.Box(c).Width(38).Center().Children(func() { ui.Text(c, a.text("quickSwitchAction")).FontSize(t.Rem(.65)).TextColor(t.TextMuted) })
+			ui.Text(c, a.text("quickSwitchAction")).Shrink(0).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
 		}
 	})
 }

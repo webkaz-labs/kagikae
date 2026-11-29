@@ -609,7 +609,7 @@ and the watch continues to own the overview. An older CLI without the selection 
 mode unknown. Its shared selection uses a neutral label.
 
 The row's switch action uses a quiet circular opposed-arrow mark, visible without
-hover, with a localized Switch caption in the provider heading. Its accessible
+hover, with a localized Global switch caption in the provider heading. Its accessible
 name and tooltip retain the full tool, account and global/shared scope. The
 recorded active-account indicator remains separate from this action. Reclaimed
 width serves account names and quota labels. The review reuses provider artwork
@@ -734,8 +734,9 @@ an account listing with the selection field can confirm the recorded global
 selection and mode. In the compact result, an explicit read compares an
 unambiguous recorded account and mode with the operation's target. Report a
 match, a different recorded selection with its account and mode, or an
-unverified selection. Keep this feedback separate from the CLI's Apply and
-resident reports. Scheduled watch snapshots do not complete the explicit read.
+unverified selection. For an unambiguous reading, explain the observed mode’s
+effect on new and running sessions. Keep this feedback separate from the CLI's
+Apply and resident reports. Scheduled watch snapshots do not complete the explicit read.
 A default watch snapshot and account listing can
 provide the CLI's saved-credential classification when available. In-memory tests
 and renders use fixtures. Real-account switching and restarts have separate

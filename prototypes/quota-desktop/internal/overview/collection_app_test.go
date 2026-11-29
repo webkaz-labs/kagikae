@@ -873,6 +873,12 @@ func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
 		}
 		a.forecastOpen = false
 		tt.Frame()
+		if !a.sharedClaudeOpen {
+			if err := tt.Click(heading); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+		}
 		if !tt.HasText(heading) || !tt.HasText(a.text("previous")+"100%") {
 			t.Fatalf("%s watch did not retain a stale shared record in overview", state)
 		}
@@ -902,6 +908,38 @@ func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
 		tt.Frame()
 		if !tt.HasText(a.text("forecastLocalEmpty")) || tt.HasText(heading) || tt.HasText(a.text("forecastLocalNoCurrent")) {
 			t.Fatal("Outlook confused a current shared reading below the limit with missing records")
+		}
+	}
+}
+
+func TestSharedClaudeQuotaFollowsAccountsAndOpensOnDemand(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		for _, width := range []int{360, 450} {
+			a := testApp()
+			a.Japanese = japanese
+			a.live = true
+			a.Accounts = []Account{{Tool: "claude", Name: "main"}}
+			a.sharedClaudeUsage = &Reading{
+				Source: "local", ObservedAt: testNow,
+				Windows: []Window{{ID: "seven_day", Minutes: 10080, Used: 62, ResetsAt: testNow.Add(time.Hour)}},
+			}
+			view := ui.NewTester(a.View, width, 500)
+			label := a.text("sharedClaudeQuota")
+			row := accountDisclosure(t, view, "claude / main")
+			disclosure, ok := view.AccessByRole(ui.RoleDisclosure, label)
+			if !ok || disclosure.Expanded || disclosure.Bounds.Y < row.Bounds.Y+row.Bounds.H || view.HasText("62%") {
+				t.Fatal("shared quota displaced the account row or showed its usage before opening", view.Texts())
+			}
+			name := fmt.Sprintf("shared-quota-ja%t-%d", japanese, width)
+			writeTestPNG(t, os.Getenv("KAE_SHARED_QUOTA_RENDER_DIR"), name+"-closed", view.Image())
+			if err := view.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			view.Frame()
+			if !view.HasText("62%") || accountDisclosure(t, view, "claude / main").Name != row.Name {
+				t.Fatal("revealing the shared reading changed the account's attribution", view.Texts())
+			}
+			writeTestPNG(t, os.Getenv("KAE_SHARED_QUOTA_RENDER_DIR"), name+"-open", view.Image())
 		}
 	}
 }
@@ -1013,9 +1051,27 @@ func TestSharedClaudeQuotaRedrawsAtResetAndFreshnessBoundaries(t *testing.T) {
 			if !tt.HasText(heading) {
 				t.Fatal("shared limit disappeared before the boundary", tt.Texts())
 			}
+			if !tc.outlook {
+				if err := tt.Click(heading); err != nil {
+					t.Fatal(err)
+				}
+				if !tt.Focused(heading) {
+					t.Fatal("disclosure did not take focus")
+				}
+			}
 			tt.Advance(time.Second)
 			if tt.HasText(heading) {
 				t.Fatal("shared limit remained after the boundary", tt.Texts())
+			}
+			if !tc.outlook {
+				if a.focusTarget != overviewFilterKey || !tt.Focused(a.text("allCompact")) {
+					t.Fatal("expired disclosure did not return focus to the filter")
+				}
+				a.sharedClaudeUsage.Windows[0].ResetsAt = testNow.Add(time.Hour)
+				tt.Frame()
+				if !tt.HasText(heading) || tt.Focused(heading) || !tt.Focused(a.text("allCompact")) {
+					t.Fatal("returning record reclaimed focus", tt.Texts())
+				}
 			}
 		})
 	}

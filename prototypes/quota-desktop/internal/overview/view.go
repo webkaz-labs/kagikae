@@ -8,7 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const overviewFilterKey = "filter:"
+const (
+	overviewFilterKey         = "filter:"
+	sharedClaudeDisclosureKey = "shared-claude-record"
+)
 
 func (a *App) View(c *ui.Context) {
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
@@ -17,6 +20,15 @@ func (a *App) View(c *ui.Context) {
 	providers := a.overviewProviders(now)
 	if !slices.Contains(providers, a.filter) {
 		a.chooseFilter("")
+	}
+	shared := a.visibleSharedClaudeQuota(now)
+	if a.focusTarget == sharedClaudeDisclosureKey && (shared == nil ||
+		!slices.ContainsFunc(a.visibleAccounts(), func(row Account) bool { return row.Tool == "claude" })) {
+		focused := ui.FocusedValue(c, &a.focusTarget)
+		if focused == "" || focused == sharedClaudeDisclosureKey {
+			focused = overviewFilterKey + a.filter
+		}
+		a.focusTarget = focused
 	}
 	returningFromGuide := a.reloginGuideReturnPending
 	a.reloginGuideReturnPending = false
@@ -172,9 +184,7 @@ func (a *App) View(c *ui.Context) {
 		} else if a.forecastOpen {
 			a.forecastPanel(c, now, forecastEvents)
 		} else {
-			shared := a.visibleSharedClaudeQuota(now)
-			a.sharedClaudeQuota(c, shared, now)
-			a.virtualAccounts(c, now, shared != nil)
+			a.virtualAccounts(c, now, shared)
 		}
 	})
 }
@@ -193,7 +203,7 @@ func (a *App) currentSharedClaudeQuota(now time.Time) *Reading {
 	return a.sharedClaudeUsage
 }
 
-func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time) {
+func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, collapsible bool) {
 	canCheck := a.officialQuotaAvailable(officialClaudeQuotaKey)
 	if reading == nil && !canCheck {
 		return
@@ -203,28 +213,48 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time) 
 	ui.Column(c.Key("shared-claude-quota")).FillWidth().Padding(0, t.Space(2)).Gap(t.Space(.5)).Children(func() {
 		check := a.officialQuotaFor(officialClaudeQuotaKey)
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
-			providerMark(c, row.Tool, 14)
+			if reading == nil || !collapsible {
+				providerMark(c, row.Tool, 14)
+			}
 			label := a.text("claudeQuota")
 			if reading != nil {
 				label = a.text("sharedClaudeQuota")
 			}
-			heading := ui.Text(c, label).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2)
 			if reading != nil {
 				description := a.text("ageUnknown")
 				if !reading.ObservedAt.IsZero() {
 					description = a.quotaEvidenceTime(reading, "01/02 15:04") + " · " + description
 				}
-				heading.Description(description).Tooltip(description)
-				if len(currentWindows(row, now)) > 1 && a.readingStale(row, now) {
+				if collapsible {
+					ui.ButtonBase(c.Key(sharedClaudeDisclosureKey)).Role(ui.RoleDisclosure).Label(label).
+						Expanded(a.sharedClaudeOpen).Padding(t.Space(.5), t.Space(1)).Radius(t.Radius).
+						Description(description).Tooltip(description).FocusBind(&a.focusTarget, sharedClaudeDisclosureKey).
+						HandleInput(ignoreRepeatedActivation).OnClick(func() { a.sharedClaudeOpen = !a.sharedClaudeOpen }).Children(func() {
+						ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+							angle := float32(180)
+							if a.sharedClaudeOpen {
+								angle = -90
+							}
+							ui.Icon(c, actionIcons["back"]).Size(10, 10).Rotate(angle).AccessHidden(true)
+							ui.Text(c, label).FontSize(t.Rem(.78))
+						})
+					})
+				} else {
+					ui.Text(c, label).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2).
+						Description(description).Tooltip(description)
+				}
+				if (!collapsible || a.sharedClaudeOpen) && len(currentWindows(row, now)) > 1 && a.readingStale(row, now) {
 					ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
 				}
+			} else {
+				ui.Text(c, label).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2)
 			}
 			if canCheck {
 				a.officialQuotaButton(c, officialClaudeQuotaKey, check)
 				a.officialQuotaStatus(c, check)
 			}
 		})
-		if reading != nil {
+		if reading != nil && (!collapsible || a.sharedClaudeOpen) {
 			a.accountMeters(c, row, now)
 		}
 		if canCheck {
@@ -386,18 +416,24 @@ func (a *App) closeAccountSearch() {
 
 type overviewRowRef struct{ kind, key string }
 
-func (a *App) virtualAccounts(c *ui.Context, now time.Time, hasSharedQuota bool) {
+func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 	t := c.Theme()
 	rows := a.visibleAccounts()
 	refs := make([]overviewRowRef, 0, len(rows)+8)
 	switchable := make(map[string]bool)
 	last := ""
+	showShared := shared != nil || a.officialQuotaAvailable(officialClaudeQuotaKey)
+	sharedInClaudeGroup := false
 	for _, row := range rows {
 		key := row.key()
 		if _, ok := a.switchTargetForAccount(row, false); ok {
 			switchable[row.Tool] = true
 		}
 		if row.Tool != last {
+			if last == "claude" && showShared {
+				refs = append(refs, overviewRowRef{"shared-claude", ""})
+				sharedInClaudeGroup = true
+			}
 			refs = append(refs, overviewRowRef{"provider", row.Tool})
 			last = row.Tool
 		}
@@ -406,9 +442,13 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, hasSharedQuota bool)
 		}
 		refs = append(refs, overviewRowRef{"account", key})
 	}
+	if showShared && !sharedInClaudeGroup {
+		refs = append(refs, overviewRowRef{"shared-claude", ""})
+		sharedInClaudeGroup = last == "claude"
+	}
 	a.revealAccountKey = ""
 	showSearchEmpty := a.accountQuery != "" && len(a.Accounts) != 0
-	if len(rows) == 0 && (!hasSharedQuota || showSearchEmpty) && !a.overviewPending && !a.failed && !a.loading {
+	if len(rows) == 0 && (shared == nil || showSearchEmpty) && !a.overviewPending && !a.failed && !a.loading {
 		refs = append(refs, overviewRowRef{"empty", ""})
 	}
 	if a.previousOverview != nil {
@@ -429,6 +469,8 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, hasSharedQuota bool)
 						break
 					}
 				}
+			case "shared-claude":
+				a.sharedClaudeQuota(c, shared, now, sharedInClaudeGroup)
 			case "empty":
 				key := "empty"
 				if showSearchEmpty {

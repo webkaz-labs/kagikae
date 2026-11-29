@@ -32,6 +32,7 @@ type App struct {
 	collectionBusy       bool
 	collectionState      string
 	sharedClaudeUsage    *Reading
+	sharedClaudeOpen     bool
 	isolatedSelections   map[string]string
 	collectionWarning    bool
 	collectionCancel     context.CancelFunc

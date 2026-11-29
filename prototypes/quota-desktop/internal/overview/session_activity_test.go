@@ -104,7 +104,8 @@ func TestManagedFailureOpensOnlyCurrentCallerRecords(t *testing.T) {
 	}
 }
 
-func TestManagedDetailOpensActivityOnlyForTheBoundThread(t *testing.T) {
+func managedActivityApp(t *testing.T) (*App, chan func()) {
+	t.Helper()
 	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		t.Error("activity navigation requested a session report")
 		return runner.ReadResult{}, errRead
@@ -117,8 +118,14 @@ func TestManagedDetailOpensActivityOnlyForTheBoundThread(t *testing.T) {
 	truncated := false
 	a.sessions = &sessionReport{Scope: "real_home_managed", State: "available", ObservedAt: a.Now(), Truncated: &truncated, Sessions: []sessionRow{
 		{ThreadID: "main", SessionID: &tree, CWD: &cwd, Status: "active", ActiveFlags: []string{"waiting_on_approval"}},
-		{ThreadID: "side", ParentThreadID: "main", SessionID: &tree, CWD: &cwd, Status: "idle"},
+		{ThreadID: "side", SessionID: &tree, CWD: &cwd, Status: "idle"},
 	}}
+	return a, updates
+}
+
+func TestManagedDetailOpensActivityOnlyForTheBoundThread(t *testing.T) {
+	a, updates := managedActivityApp(t)
+	a.sessions.Sessions[1].ParentThreadID = "main"
 	opens, closes := 0, 0
 	open := func(preview *ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 		opens++

@@ -299,6 +299,29 @@ timing and unavailable continuity distinct from new client responses. Native
 connection and live-provider validation remain separate from the CLI's fake
 clock/HTTP checks.
 
+### Native usability follow-up
+
+- Make re-login discoverable directly on overview rows that have a saved
+  authentication warning. Keep the selected account through the guide and
+  return focus to the originating row action. Label a temporary login check
+  separately from a managed credential update. Keep the existing account,
+  scope, and approval checks on the update path.
+- Put fresh wait reasons before process activity in Codex session previews,
+  lists, and detail. Use project names before short IDs across those surfaces,
+  and keep stale observations distinct from current waits. Localize Herdr
+  state without treating it as a Codex approval or input wait.
+- In session detail, keep the full project name readable at narrow widths,
+  put work theme and status near the title, and disclose technical identifiers
+  and paths on demand. Preserve the unknown state when evidence is missing.
+- Put the recorded global tool selection above the session list. Keep binding
+  and stale-scope warnings attached to their results. Group stale usage labels
+  by account where both windows share the same state, while retaining each reset.
+- Explain how to unlock disabled collection settings where the stop action is
+  available. Align the demo project disclosure label with the content it opens.
+
+Compare Japanese and English at 360 and 450 px, with keyboard and focus checks
+for the changed paths. Use fictional data for desktop verification.
+
 ### Required — automatic quota credential acquisition
 
 > これって自動でできないと現実的ではないのでは？

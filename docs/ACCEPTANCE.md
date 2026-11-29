@@ -225,6 +225,13 @@ There was one private credential file with mode `0600`. The registered
 email matched and the temporary Keychain item was absent at inspection.
 The trial discarded the directory after verification.
 
+On 2026-11-29, `kae relogin claude <account> --verify-browser` opened
+Claude Code 2.1.330's official login in a Chrome profile for a different
+registered user. After browser approval, the command reported an email
+mismatch and exited 10. The temporary login directory was removed, and
+both registered account metadata files were unchanged. The trial used a
+copy of the target's identity metadata in isolated XDG directories.
+
 ## Codex session observation — bounded local acceptance (2026-11-17)
 
 The CLI was built from candidate `fe4fd6f` on macOS and invoked once with

@@ -161,8 +161,9 @@ API billing.
   store boundary that also excludes unmanaged clients and ensure the next
   launch cannot restore a superseded snapshot. Include the equal-expiry,
   different-credential case from [Claude credential selection on relaunch](ACCEPTANCE.md#claude-credential-selection-on-relaunch).
-  Verify cancellation and a
-  different account in the real browser. Keep provider confirmation in the browser
+  The [isolated browser trial](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
+  confirms refusal of a different account after real browser approval. Verify
+  cancellation in the real browser. Keep provider confirmation in the browser
   and preserve the system browser preference.
 - **Live renewal acceptance.** Observe a natural Claude renewal with
   concurrent same-account clients. For Codex, check natural renewal and

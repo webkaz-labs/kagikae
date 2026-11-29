@@ -537,6 +537,7 @@ var messages = map[string][2]string{
 	"managementDemoAccounts": {"Account data is fictional.", "アカウントのデータは架空です。"},
 	"managementUnconnected":  {"Management information is not connected.", "管理情報は未接続です。"},
 	"globalRecorded":         {"Global selection (recorded)", "グローバルの選択（記録上）"},
+	"scopeHelp":              {"About account selection", "アカウント選択について"},
 	"scopeExplanation":       {"Project bindings are separate from global selection. Running sessions may use another account.", "作業先の固定は全体の選択と独立です。実行中のセッションのログイン先は異なる場合があります。"},
 	"globalUnknown":          {"Unknown", "不明"},
 	"projectBindings":        {"Project bindings", "作業先の固定"},

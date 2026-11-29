@@ -353,8 +353,22 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 		t.Fatal("inspected account is missing")
 	}
 	openManagementTab(t, tt, a, "managementTool")
-	if a.managementLoading || !tt.HasText(a.text("globalRecorded")+": main") || !tt.HasText(a.text("scopeExplanation")) {
+	if a.managementLoading || !tt.HasText(a.text("globalRecorded")+": main") || tt.HasText(a.text("scopeExplanation")) {
 		t.Fatal("inspection lost the independent global selection, context or fetched CLI")
+	}
+	help := a.text("scopeHelp")
+	if node, ok := tt.AccessByRole(ui.RoleDisclosure, help); !ok || !node.Focusable || node.Expanded {
+		t.Fatal("account selection help must start collapsed and focusable", node)
+	}
+	if err := tt.Click(help); err != nil {
+		t.Fatal(err)
+	}
+	if node, ok := tt.AccessByRole(ui.RoleDisclosure, help); !ok || !node.Expanded || !tt.HasText(a.text("scopeExplanation")) {
+		t.Fatal("account selection help did not expose its explanation", node)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if tt.HasText(a.text("scopeExplanation")) {
+		t.Fatal("keyboard activation did not collapse account selection help")
 	}
 	a.setManagementTool("codex")
 	tt.Frame()

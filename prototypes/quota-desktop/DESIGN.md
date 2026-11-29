@@ -347,7 +347,8 @@ Keyboard Apply hands focus to that project's read control. Once the control is
 available again, a fresh key press can reload the project. If the user moves
 focus during Apply, the new position stays in place.
 The Tool tab keeps the current global selection, directory results and their
-availability visible. Reading details opens the original scope and timestamp.
+availability visible. About account selection expands to explain how project
+bindings and running sessions relate to the global selection. Reading details opens the original scope and timestamp.
 If selection changes, keep the scope warning and original scope visible with
 the results. Fictional Claude paths open from the Tool directories disclosure.
 

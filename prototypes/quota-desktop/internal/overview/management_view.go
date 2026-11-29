@@ -80,6 +80,14 @@ func (a *App) managementTabs(c *ui.Context) (current ui.Element, currentLabel st
 	return current, currentLabel
 }
 
+func (a *App) managementScopeHelp(c *ui.Context) {
+	a.sessionDisclosure(c, "tool-scope-help", a.text("scopeHelp"), &a.managementScopeHelpOpen)
+	if a.managementScopeHelpOpen {
+		t := c.Theme()
+		ui.Text(c, a.text("scopeExplanation")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	}
+}
+
 func (a *App) managementToolPicker(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
@@ -260,7 +268,7 @@ func (a *App) managementToolView(c *ui.Context) {
 			global = a.text("globalUnknown")
 		}
 		ui.Text(c, a.text("globalRecorded")+": "+global).Bold()
-		ui.Text(c, a.text("scopeExplanation")).TextColor(t.TextMuted).FontSize(t.Rem(.85))
+		a.managementScopeHelp(c)
 		ui.Divider(c)
 		if tool == "claude" {
 			a.sessionDisclosure(c, "tool-demo-directories", a.text("directories"), &a.managementFixtureDirectoriesOpen)
@@ -308,7 +316,7 @@ func (a *App) managementToolView(c *ui.Context) {
 	if mode == "unknown" {
 		ui.Text(c, a.text("selectionUnknown"))
 	}
-	ui.Text(c, a.text("scopeExplanation")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	a.managementScopeHelp(c)
 	if result := a.management; result != nil {
 		stale := result.Scope != a.managementScope()
 		if stale {

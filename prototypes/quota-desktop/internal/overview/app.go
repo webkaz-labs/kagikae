@@ -89,6 +89,7 @@ type App struct {
 	managementSection                managementSection
 	managementBindingsOpen           bool
 	managementFixtureDirectoriesOpen bool
+	managementScopeHelpOpen          bool
 	managementToolDetailsOpen        bool
 	switchBindingsOpen               bool
 	managementFocusTarget            string

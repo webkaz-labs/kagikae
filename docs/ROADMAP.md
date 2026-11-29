@@ -314,9 +314,10 @@ may label the reading; keep legacy shared readings separate from account rows.
 See the [native acceptance](ACCEPTANCE.md#native-account-attribution-and-switch-clarity)
 for shared-record presentation and global switch feedback.
 
-Show why `kae quota pick` selects or skips a registered
-account. Reuse its eligibility checks; unknown windows do not count as spare
-capacity. Use verified launch attribution for later Herdr account labels.
+Use the [quota recommendation explanation](CLI.md#kae-quota-semantics)
+when reviewing an account choice. Keep unknown windows out of available
+capacity. A read-only launch diagnostic should explain the scope, confirmed
+account or missing evidence before enabling Herdr account labels.
 
 ### Required — automatic quota credential acquisition
 

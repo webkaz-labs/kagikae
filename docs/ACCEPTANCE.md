@@ -232,6 +232,12 @@ mismatch and exited 10. The temporary login directory was removed, and
 both registered account metadata files were unchanged. The trial used a
 copy of the target's identity metadata in isolated XDG directories.
 
+In a separate trial on 2026-11-29, the same command opened the official
+approval page in the registered user's Chrome profile. After the handoff
+and before browser approval, the operator harness sent `SIGTERM`.
+The command refused verification with exit 10, removed the temporary
+login directory, and left the registered account metadata unchanged.
+
 ## Codex session observation — bounded local acceptance (2026-11-17)
 
 The CLI was built from candidate `fe4fd6f` on macOS and invoked once with

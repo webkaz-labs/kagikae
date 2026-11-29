@@ -273,14 +273,14 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if node, ok := panel.Access(shortTime); !ok || node.Description != exactTime {
 		t.Fatalf("compact wait summary omitted observation time: %v %+v, want %q", ok, node, exactTime)
 	}
-	firstID, firstVisible := panel.Find("thread-main")
+	_, firstVisible := panel.AccessByRole(ui.RoleButton, longProject+" · Waiting for approval · thread-main")
 	secondID, secondVisible := panel.Find("thread-side")
 	project, projectVisible := panel.Find(longProject)
 	approval, approvalVisible := panel.Find("Approval")
 	input, inputVisible := panel.Find("Input")
 	_, overflowVisible := panel.AccessByRole(ui.RoleButton, "thread-overflow")
 	if !firstVisible || !secondVisible || !projectVisible || panel.HasText("thread-alt") || overflowVisible ||
-		firstID.W == 0 || secondID.W == 0 || project.X <= firstID.X || secondID.Y <= firstID.Y {
+		secondID.W == 0 || project.W == 0 || secondID.Y <= project.Y {
 		t.Fatal("compact wait summary did not identify the affected session")
 	}
 	if !approvalVisible || !inputVisible || approval.X < project.X+project.W || input.Y <= approval.Y {
@@ -295,6 +295,22 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 		}
 		writeTestPNG(t, os.Getenv("KAE_WAIT_RENDER_DIR"), fmt.Sprintf("wait-ja-%d", width), ja.Image())
 	}
+	otherDir := "/other/" + longProject + "feature-two"
+	a.sessions.Sessions[2].CWD = &otherDir
+	panel.Frame()
+	id, hasID := panel.Find("thread-main")
+	if !hasID || id.X <= project.X || id.W == 0 {
+		t.Fatal("projects with a common clipped prefix need an ID after the project")
+	}
+	a.sessions.Sessions[2].CWD = nil
+	a.sessions.Sessions[3].CWD = &otherDir
+	ja := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
+	for _, text := range []string{filepath.Base(otherDir), "abcdef123456", "承認待ち · 入力待ち"} {
+		if bounds, visible := ja.Find(text); !visible || bounds.W <= 0 {
+			t.Fatalf("360px named wait row does not show %q", text)
+		}
+	}
+	a.sessions.Sessions[3].CWD = nil
 	a.Japanese = false
 	a.listScroll.Y = a.listScroll.MaxY
 	panel.Frame()
@@ -357,7 +373,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if !panel.Focused(label) || a.freshSessionWaitCount(now) != 4 {
 		t.Fatal("return lost the settled wait or its focus before expiry")
 	}
-	if err := panel.Click("thread-main"); err != nil {
+	if err := panel.Click(longProject + " · Waiting for approval · thread-main"); err != nil {
 		t.Fatal(err)
 	}
 	management.Frame()
@@ -842,7 +858,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	}
 	observationLabel := a.text("observed") + " " + observed.Local().Format("01/02 15:04")
 	childNode, found := view.AccessByRole(ui.RoleButton, child)
-	expectedChildDescription := "Active · Observed " + observed.Local().Format(time.RFC3339Nano) + " · /fixture/side-project/imports · Waiting for user input"
+	expectedChildDescription := "Waiting for user input · Active · Observed " + observed.Local().Format(time.RFC3339Nano) + " · /fixture/side-project/imports"
 	if !view.HasText(a.text("threadID")+": thread-main") || !view.HasText(a.text("sessionFlag:waiting_on_user_input")) ||
 		!view.HasText(observationLabel) || !view.HasText("imports") || !found || childNode.Description != expectedChildDescription || view.HasText("thread-unrelated") {
 		t.Fatal("child metadata did not retain parent, status, time and exact membership")

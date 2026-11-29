@@ -20,7 +20,7 @@ type officialClaudeQuotaReport struct {
 }
 
 func runOfficialClaudeQuota(ctx context.Context, app *App, opts commonOpts) int {
-	unavailable := l10n.Errorf("could not read Claude quota (requires Claude Code %s and a subscription)", claude.OfficialQuotaVersion)
+	unavailable := l10n.Errorf("could not read Claude quota (requires a supported Claude Code version (%s) and a subscription)", claude.OfficialQuotaVersionList())
 	work, err := os.MkdirTemp("", "kae-claude-quota-")
 	if err != nil {
 		return finish(opts, unavailable)

@@ -7,6 +7,7 @@ import (
 	json "encoding/json/v2"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,8 +17,11 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-// OfficialQuotaVersion is the Claude Code release verified for structured /usage.
-const OfficialQuotaVersion = "2.1.327"
+var officialQuotaVersions = [...]string{"2.1.327", "2.1.330"}
+
+func OfficialQuotaVersionList() l10n.Msg {
+	return l10n.List(officialQuotaVersions[:])
+}
 
 const officialQuotaOutputLimit = 1 << 20
 
@@ -54,7 +58,8 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env, work str
 	preflight, cancelPreflight := context.WithTimeout(ctx, 6*time.Second)
 	err = run(preflight, []string{"--version"}, func(out io.Reader) error {
 		version, err := io.ReadAll(io.LimitReader(out, 256))
-		if err != nil || len(version) == 256 || strings.TrimSpace(string(version)) != OfficialQuotaVersion+" (Claude Code)" {
+		release, isClaude := strings.CutSuffix(strings.TrimSpace(string(version)), " (Claude Code)")
+		if err != nil || len(version) == 256 || !isClaude || !slices.Contains(officialQuotaVersions[:], release) {
 			return errOfficialQuota
 		}
 		return nil

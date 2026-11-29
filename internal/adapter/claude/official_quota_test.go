@@ -28,6 +28,7 @@ func TestOfficialClaudeQuotaProjection(t *testing.T) {
 	}
 
 	for name, stream := range map[string]string{
+		"missing server meters":   `{"type":"assistant","usage_report":{"rate_limits":{"limits":null}}}`,
 		"ambiguous quota window":  report(session + "," + session),
 		"duplicate report":        report(session) + report(weekly),
 		"duplicate field":         report(strings.Replace(session, `"percent":0`, `"percent":0,"percent":20`, 1)),

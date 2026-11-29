@@ -35,7 +35,9 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 
 	var invocations int
 	var work string
-	var unsupported, gateway, fail bool
+	var version string
+	var authMethod, provider string
+	var fail bool
 	original := runner.RunOwnedStdio
 	t.Cleanup(func() { runner.RunOwnedStdio = original })
 	runner.RunOwnedStdio = func(ctx context.Context, executable, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
@@ -65,19 +67,13 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 			if !slices.Equal(args, []string{"--version"}) {
 				t.Fatalf("wrong version argv: %v", args)
 			}
-			wire = "2.1.327 (Claude Code)\n"
-			if unsupported {
-				wire = "2.1.326 (Claude Code)\n"
-			}
+			wire = version + " (Claude Code)\n"
 		case 2:
 			if !slices.Equal(args, []string{"auth", "status", "--json"}) {
 				t.Fatalf("wrong auth argv: %v", args)
 			}
-			if gateway {
-				wire = `{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"bedrock","subscriptionType":"pro","mail":"private-mail"}`
-			} else {
-				wire = `{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"pro","mail":"private-mail"}`
-			}
+			wire = `{"loggedIn":true,"authMethod":"` + authMethod +
+				`","apiProvider":"` + provider + `","subscriptionType":"pro","mail":"private-mail"}`
 		case 3:
 			want := []string{
 				"--print", "--verbose", "--output-format", "stream-json", "--no-session-persistence",
@@ -98,21 +94,23 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name                       string
-		unsupported, gateway, fail bool
-		invocations                int
+		name, version, authMethod, provider string
+		fail                                bool
+		invocations                         int
 	}{
-		{"current login", false, false, false, 3},
-		{"unsupported client", true, false, false, 1},
-		{"gateway", false, true, false, 2},
-		{"child failure", false, false, true, 3},
+		{"previous verified release", "2.1.327", "claude.ai", "firstParty", false, 3},
+		{"current verified release", "2.1.330", "claude.ai", "firstParty", false, 3},
+		{"unverified newer release", "2.1.331", "", "", false, 1},
+		{"gateway", "2.1.330", "claude.ai", "bedrock", false, 2},
+		{"API key", "2.1.330", "api_key", "firstParty", false, 2},
+		{"child failure", "2.1.330", "claude.ai", "firstParty", true, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			unsupported, gateway, fail, invocations = tc.unsupported, tc.gateway, tc.fail, 0
+			version, authMethod, provider, fail, invocations = tc.version, tc.authMethod, tc.provider, tc.fail, 0
 			code, stdout, stderr := captureBoth(t, func() int {
 				return CmdQuota(context.Background(), []string{"claude", "--json"})
 			})
-			if invocations != tc.invocations || (code == 0) != (!tc.unsupported && !tc.gateway && !tc.fail) {
+			if invocations != tc.invocations || (code == 0) != (tc.invocations == 3 && !tc.fail) {
 				t.Fatalf("exit=%d calls=%d want %d calls", code, invocations, tc.invocations)
 			}
 			if strings.Contains(stdout+stderr, "private-") {

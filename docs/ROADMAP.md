@@ -400,6 +400,8 @@ observation time still need independent evidence.
 The official [Agent SDK `usage_report`](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
 is an on-demand candidate. Installed Claude Code 2.1.327 returned the
 subscription windows in a [confined `/usage` trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22).
+A follow-up on 2.1.330 obtained them when the mock response supplied
+structured meters. A legacy response without those meters yielded no windows.
 The route can replace stored credentials after expiry or rejection.
 Repeated reports can reuse the same response. A scheduled collector needs a
 separate way to establish account binding, identify a fresh response and avoid
@@ -415,8 +417,11 @@ received both quota windows with the same bearer. Keep that as feasibility
 evidence. Use output from the official Claude Code client for the replacement
 collector, in view of [Anthropic's authentication rules for third-party tools](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).
 The replacement must work for registered accounts without requiring additional
-Claude configuration homes. The official one-shot CLI currently checks the
-default login; it does not supply fresh readings for other registered accounts.
+Claude configuration homes. The official one-shot CLI checks the default login.
+For a targeted read, reuse an existing account store only when its owner and
+exclusive access can be confirmed. The confined 2.1.330 trial confirms healthy
+credential selection from a separate store. Keychain behavior and renewal
+while another process may use the same login still require acceptance.
 The official status-line `prompt_id` correlates a user prompt with multiple
 request events. The quota windows carry no response identifier, and callbacks
 also run for timer and UI changes. Leave these records out of forecast history

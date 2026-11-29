@@ -981,6 +981,21 @@ five-hour and weekly meters. No model call was observed. The report did not
 contain an account identity or measurement time. Setting a custom model base
 URL in a separate loopback trial returned a report with no rate limits.
 
+On 2026-11-30, Claude Code 2.1.330 returned the same structured report in
+a confined trial with a fictional subscription. With the two supported
+meters in the mock response's `limits` array, the report returned both
+percentages and reset times. With only the legacy `five_hour` and `seven_day`
+fields, the report returned `limits: null`. The two invocations used fresh
+temporary homes. Each made one usage request. Neither sent a model request,
+attempted credential renewal or wrote a transcript. The credential fixtures
+were unchanged. This trial verified the installed client against a local
+fixture, with no measurement of current production response coverage.
+A separate healthy-login invocation selected a private credential directory
+with a different fictional credential present in the config directory. The
+proxy saw the selected credential on the usage request and both credential
+files stayed unchanged. This did not test macOS Keychain access, concurrent
+processes or renewal for the selected store.
+
 With an hour of credential lifetime, the proxy observed no renewal. With
 30 seconds remaining or an expired credential, it observed two refresh-token
 requests per invocation. It also observed one after a quota response of 401.

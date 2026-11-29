@@ -285,6 +285,10 @@ func TestHerdrSourceLifetimeAndRetention(t *testing.T) {
 
 func TestHerdrSessionViews(t *testing.T) {
 	for _, japanese := range []bool{false, true} {
+		wantStatus := "Herdr-reported status: blocked"
+		if japanese {
+			wantStatus = "Herdr が示す状態: 進行停止"
+		}
 		for _, dark := range []bool{false, true} {
 			for _, width := range []int{360, 450} {
 				a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
@@ -305,7 +309,7 @@ func TestHerdrSessionViews(t *testing.T) {
 					})
 				}
 				tt := ui.NewTesterWith(view, width, 2400, ui.TesterOptions{Dark: dark})
-				for _, text := range []string{a.text("sessionsSource:herdr"), a.text("herdrSessionsScopeShort"), a.text("herdrStatus") + ": blocked", a.text("observed") + " " + testNow.Local().Format("01/02 15:04")} {
+				for _, text := range []string{a.text("sessionsSource:herdr"), a.text("herdrSessionsScopeShort"), wantStatus, a.text("observed") + " " + testNow.Local().Format("01/02 15:04")} {
 					if !tt.HasText(text) {
 						t.Fatal("missing source-specific Herdr label", text)
 					}
@@ -330,7 +334,7 @@ func TestHerdrSessionViews(t *testing.T) {
 						t.Fatal("expanded source details missing", key)
 					}
 				}
-				for _, key := range []string{"sessionsScope", "sessionsConnection", "sessionsConnectionWarning", "sessionFlag:waiting_on_approval"} {
+				for _, key := range []string{"sessionsScope", "sessionsConnection", "sessionsConnectionWarning", "sessionFlag:waiting_on_approval", "sessionFlag:waiting_on_user_input"} {
 					if slices.Contains(tt.Texts(), a.text(key)) {
 						t.Fatal("Herdr metadata became managed server activity or approval", key)
 					}

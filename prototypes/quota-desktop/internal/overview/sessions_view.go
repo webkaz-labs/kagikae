@@ -479,7 +479,7 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 
 func (a *App) sessionStatusLabel(row observedSession) string {
 	if row.id.threadID == "" {
-		return a.text("herdrStatus") + ": " + row.status
+		return a.text("herdrStatus") + ": " + a.text("herdrStatus:"+row.status)
 	}
 	return a.text("sessionStatus:" + row.status)
 }

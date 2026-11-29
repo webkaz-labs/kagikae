@@ -261,7 +261,7 @@ The overview labels updates by their current data source. Settings opens the App
 tab, the labelled Project toolbar action opens Project, and account details opens the
 Account tab for the selected row. Connected views with missing management metadata load it as they open.
 The toolbar Project entry focuses the directory field in connected mode or the
-bindings disclosure in the demo. Tab from the directory field reaches the
+storage paths disclosure in the demo. Tab from the directory field reaches the
 explicit read action when it is available.
 Use a compact header with the destination title for the Settings, Sessions and
 switch-result binding entry points. Focus the settings control on direct

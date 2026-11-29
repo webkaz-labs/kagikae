@@ -134,7 +134,10 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	}
 	sharedSupported, sharedTarget := a.Collector.codexSharedFileChoice()
 	sharedActive := a.activeSharedCodexAccount()
-	if supported, selected := a.Collector.codexLiveFileChoice(); supported && (selected || sharedActive == "" && sharedTarget == "") {
+	liveSupported, selected := a.Collector.codexLiveFileChoice()
+	showLive := liveSupported && (selected || sharedActive == "" && sharedTarget == "")
+	showShared := sharedSupported && (sharedActive != "" || sharedTarget != "")
+	if showLive {
 		hint := a.text("collectionCodexLiveFileHelp")
 		if enabled {
 			hint += " " + a.text("collectionCodexLiveFileStopFirst")
@@ -157,7 +160,7 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 			ui.Text(c, status).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 	}
-	if sharedSupported && (sharedActive != "" || sharedTarget != "") {
+	if showShared {
 		target := sharedTarget
 		if target == "" {
 			target = sharedActive
@@ -189,6 +192,9 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 			actionButton(c.Key("settings-clear"), "close", a.text("collectionClear"), true).Disabled(busy).OnClick(func() { a.confirmClearHistory = true })
 		}
 	})
+	if enabled && (showLive || showShared) {
+		ui.Text(c, a.text("collectionCodexLiveFileStopFirst")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	}
 	ui.Text(c, a.text(policy)).FillWidth().FontSize(t.Rem(.85))
 	if localOnly {
 		return

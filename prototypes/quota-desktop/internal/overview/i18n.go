@@ -42,7 +42,7 @@ var messages = map[string][2]string{
 
 	"collectionCodexLiveFile":               {"Use current Codex login (trial)", "現在の Codex 認証を使う（試行）"},
 	"collectionCodexLiveFileHelp":           {"For this launch. After the saved token expires, scheduled collection can use the selected isolated Codex login if its user and workspace match the saved login.", "今回の起動中のみ有効です。保存済みトークンの期限切れ後、選択中の Codex 独立環境のユーザーとワークスペースが保存済みの認証と一致すれば定期取得に使います。"},
-	"collectionCodexLiveFileStopFirst":      {"Stop collection to change this option.", "変更するには計測を停止してください。"},
+	"collectionCodexLiveFileStopFirst":      {"Stop automatic collection to change the Codex source.", "Codex の取得元を変更するには、自動計測を停止してください。"},
 	"collectionCodexSelectionNone":          {"No global isolated Codex account selected", "Codex のグローバル独立環境は未選択"},
 	"collectionCodexSelectionRecorded":      {"Recorded isolated selection · %s", "独立環境の選択記録 / %s"},
 	"collectionCodexSharedFile":             {"Use shared Codex login · %s", "Codex の共有ログインを使う / %s"},
@@ -528,6 +528,7 @@ var messages = map[string][2]string{
 	"sessionsAction":         {"Sessions", "セッション"},
 	"managementOverview":     {"Return to overview", "概要に戻る"},
 	"management":             {"Management", "管理"},
+	"bindingStorePaths":      {"Storage paths", "保存先のパス"},
 	"projectBindingsCount":   {"Project bindings (%d)", "作業先の固定（%d 件）"},
 	"selectedBinding":        {"Selected binding", "固定の内容"},
 	"projectBindingAbsent":   {"This reading has no exact binding for the selected directory.", "この取得結果に、選択したパスと完全一致する固定はありません。"},

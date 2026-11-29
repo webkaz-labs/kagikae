@@ -1883,6 +1883,27 @@ a later record left focus there. The independent official-check control retained
 its behavior. The switch review and readback distinguished shared and isolated
 session effects at both widths with 1.5× text. The trials used fictional accounts.
 
+### Claude statusline composition and forecast comparison
+
+On macOS the existing Claude status line forwarded its callback to `kae` as
+well as rendering its terminal status. A previously cache-only registered
+account acquired an account-owned local reading on a normal callback. Other
+registered account rows and the legacy shared reading retained their previous
+sources. The verification used the cached-only account listing; it issued no
+provider request. Isolated Bash fixtures retained identical terminal output
+and legacy cache contents with both windows, one valid weekly window, an
+unrelated display parsing error, no quota and a stalled optional helper.
+
+The offline estimator comparison replayed fixed sequences with the Go estimator
+and the clauth Rust rate fit. With observations ten minutes apart, steady usage
+produced the same estimate in both fits when both received the raw observations.
+Adding clauth's single-window history bridge shortened its predicted time in that
+fixture. After a known stop, its raw fit still predicted exhaustion at the next
+read. Kagikae marked the series unstable. It also withheld numbers after a
+changed reset boundary without a corroborating drop. These results cover the rate
+fit and the bridge input, separate from clauth's UI and collection gates. They do
+not establish real-provider accuracy.
+
 ### Native Herdr row to Codex saved activity (2026-11-18)
 
 The Japanese normal-window build used an inert CLI and a fixture-only Codex

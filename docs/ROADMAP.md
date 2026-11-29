@@ -313,6 +313,9 @@ status line and the account-record bridge. Only a verified launch and login
 may label the reading; keep legacy shared readings separate from account rows.
 See the [native acceptance](ACCEPTANCE.md#native-account-attribution-and-switch-clarity)
 for shared-record presentation and global switch feedback.
+The [statusline composition check](ACCEPTANCE.md#claude-statusline-composition-and-forecast-comparison)
+verifies account-owned display and the synthetic forecast comparison. Change
+forecast thresholds only after comparison against observed usage and a known stop.
 
 Use the [quota recommendation explanation](CLI.md#kae-quota-semantics)
 when reviewing an account choice. Keep unknown windows out of available

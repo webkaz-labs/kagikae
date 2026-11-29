@@ -367,6 +367,8 @@ const helpUsage = `Usage:
   kae quota clear [--dry-run] [--yes] [--json]
                                       preview deletion; stop watch and use --yes to delete
   kae statusline claude               read Claude statusline JSON, save quota windows and print them
+  kae statusline claude --diagnose [--json]
+                                      explain local Claude account attribution
   kae rollback [--to <backup-id>]      restore a backup
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the

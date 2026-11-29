@@ -72,6 +72,10 @@ type quotaFlags struct {
 	explain           bool
 }
 
+func registerStatuslineFlags(fs *flag.FlagSet, diagnose *bool) {
+	fs.BoolVar(diagnose, "diagnose", false, "explain local Claude launch attribution without recording usage")
+}
+
 func registerQuotaFlags(fs *flag.FlagSet, f *quotaFlags) {
 	fs.BoolVar(&f.codexLiveFile, "codex-live-file", false, "try the selected managed Codex file store for an expired capture (watch only)")
 	fs.StringVar(&f.codexSharedFile, "codex-shared-file", "", "try the active shared Codex file for the named account's expired capture (watch only)")
@@ -222,16 +226,17 @@ func registerReloginFlags(fs *flag.FlagSet, scope **string, verifyBrowser *bool)
 // common set). Subcommand-only flags are attached to the parent command so
 // `kae account --<TAB>` / `kae profile --<TAB>` still offer them.
 var commandFlagSpecs = map[string]commandFlagSpec{
-	"relogin":   {dryRun: true, extra: func(fs *flag.FlagSet) { registerReloginFlags(fs, new(*string), new(bool)) }},
-	"sessions":  {extra: func(fs *flag.FlagSet) { registerSessionsFlags(fs, new(string)) }},
-	"uninstall": {dryRun: true, extra: func(fs *flag.FlagSet) { registerUninstallFlags(fs, new([]string)) }},
-	"add":       {dryRun: true, extra: func(fs *flag.FlagSet) { registerAddFlags(fs, new(bool), new(bool), new(bool), new(string)) }},
-	"use":       {dryRun: true, extra: func(fs *flag.FlagSet) { registerUseFlags(fs, new(useFlagValues)) }},
-	"status":    {extra: func(fs *flag.FlagSet) { registerFullFlag(fs, new(bool)) }},
-	"accounts":  {extra: func(fs *flag.FlagSet) { registerFullFlag(fs, new(bool)) }},
-	"ls":        {extra: func(fs *flag.FlagSet) { registerLsFlags(fs, new(lsFlags)) }},
-	"open":      {extra: func(fs *flag.FlagSet) { registerNavigateFlags(fs, new(lsFlags)) }},
-	"cd":        {extra: func(fs *flag.FlagSet) { registerNavigateFlags(fs, new(lsFlags)) }},
+	"relogin":    {dryRun: true, extra: func(fs *flag.FlagSet) { registerReloginFlags(fs, new(*string), new(bool)) }},
+	"sessions":   {extra: func(fs *flag.FlagSet) { registerSessionsFlags(fs, new(string)) }},
+	"uninstall":  {dryRun: true, extra: func(fs *flag.FlagSet) { registerUninstallFlags(fs, new([]string)) }},
+	"add":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerAddFlags(fs, new(bool), new(bool), new(bool), new(string)) }},
+	"use":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerUseFlags(fs, new(useFlagValues)) }},
+	"status":     {extra: func(fs *flag.FlagSet) { registerFullFlag(fs, new(bool)) }},
+	"statusline": {extra: func(fs *flag.FlagSet) { registerStatuslineFlags(fs, new(bool)) }},
+	"accounts":   {extra: func(fs *flag.FlagSet) { registerFullFlag(fs, new(bool)) }},
+	"ls":         {extra: func(fs *flag.FlagSet) { registerLsFlags(fs, new(lsFlags)) }},
+	"open":       {extra: func(fs *flag.FlagSet) { registerNavigateFlags(fs, new(lsFlags)) }},
+	"cd":         {extra: func(fs *flag.FlagSet) { registerNavigateFlags(fs, new(lsFlags)) }},
 	"pin": {dryRun: true, extra: func(fs *flag.FlagSet) {
 		registerPinFlags(fs, new(bool), new(bool), new(bool), new(bool))
 		registerPinReviewFlag(fs, new(string))

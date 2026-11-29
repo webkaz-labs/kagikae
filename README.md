@@ -575,6 +575,7 @@ shows the percentage used and time until reset.
 | `kae sessions codex [--source herdr] [--json]` | Observe the existing managed server by default, or explicitly read inherited Herdr caller metadata; login stays unknown. |
 | `kae quota watch / history / clear --yes` | Collect conditional quota forecasts, read retained statistics, or delete them after stopping the collector. Watch `--json` is an NDJSON stream. |
 | `kae statusline claude` | Opt in to Claude's local statusline usage input; reads JSON from stdin and writes only the 5-hour / 7-day windows. |
+| `kae statusline claude --diagnose [--json]` | Explain local launch attribution without recording usage. |
 | `kae open [<target>]` | Open a place in the file manager (`open` on macOS, `xdg-open` on Linux; without one, print the path): the current place, `--at N`, or `--pick` (the picker), with `kae ls`'s targets and selectors. |
 | `kae cd [<target>]` | Move the shell to a place, chosen as `kae open` chooses (including `--pick`); needs the kae shell function that sourcing `kae completion <shell>` defines. |
 | `kae account rm\|rename` | Delete or rename a captured account. Both refuse while the account is selected by global isolation and print the safe teardown-and-retry sequence; `--force` on removal permits only the active-account case. |
@@ -656,8 +657,9 @@ To use Claude Code's documented statusline input as a local usage source, set
 file. This is opt in; kae never edits settings or hooks. If you already have a
 custom statusline, compose it yourself so its existing display remains. The
 command ignores session and transcript metadata and records usage when it can
-match the launch to an account. Set `KAE_CLAUDE_SHARED_QUOTA=1` to display
-existing shared-home records separately. See
+match the launch to an account. Use `kae statusline claude --diagnose` from
+the same launch scope to inspect the match or find the missing evidence. Set
+`KAE_CLAUDE_SHARED_QUOTA=1` to display existing shared-home records separately. See
 [the CLI contract](docs/CLI.md#claude-statusline-input).
 
 History keeps consumed percentages, client response times and reset information

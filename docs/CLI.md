@@ -90,6 +90,7 @@ kae quota watch --local-only [--json] # watch local and cached subscription read
 kae quota codex [--json]             # read the signed-in Codex quota once
 kae quota claude [--json]            # read the default Claude Code login's quota once
 kae statusline claude               # accept Claude's statusline JSON on stdin, save local quota windows
+kae statusline claude --diagnose [--json]  # explain local Claude launch attribution
 kae quota list --tool <claude|codex> --json # list account quota from saved and local readings
 kae quota pick --tool <claude|codex> --json [--explain] # recommend one account from available quota
 kae quota history [--json]           # read seven days of usage samples
@@ -3342,6 +3343,38 @@ separately with the option below. The new per-account records are local display 
 `kae ls`, `kae quota list`, `kae quota pick`, `kae quota watch` with local usage
 included, and the Native overview.
 They do not enter the quota history or seed predictions.
+
+Run `kae statusline claude --diagnose` from the same Claude callback or launch
+scope to see the local attribution decision without reading stdin, requesting
+quota, or saving a record. An ordinary terminal without a Claude ancestor
+cannot verify a direct shared launch. A managed account store or temporary
+shared launch uses the inherited scope. A match checks the saved account
+against the local login record. The report applies only to the caller's scope.
+Provider identity and the login of another running process require their own
+evidence.
+
+`--json` (or `--format json`) always emits `schema_version`, `ok`, `status`,
+`scope` and `reason`. It includes `account` on a match. A completed diagnostic
+exits 0 with `ok: true` even when the evidence is unavailable.
+
+| `scope` | Evidence checked |
+|---|---|
+| `account_store` | Inherited managed per-account credential directory |
+| `temporary_shared` | Inherited `kae run -s` account bound to this scope |
+| `direct_shared` | Recorded shared selection for this scope and the calling Claude process's start time |
+| `unmanaged_store` | Credential directory outside the managed per-account layout |
+| `unknown` | An environment authentication override vetoes account attribution |
+
+| `status` | `reason` | Meaning |
+|---|---|---|
+| `matched` | `identity_matches` | The local login record agrees with the saved account |
+| `unavailable` | `authentication_override` | A known authentication override is set |
+| `unavailable` | `unmanaged_credential_store` | The inherited credential directory cannot name a managed account |
+| `unavailable` | `shared_selection_unavailable` | The selection for the shared scope is missing, changed, or cannot be read under its existing lock |
+| `unavailable` | `launch_start_unverified` | The calling Claude process cannot be shown to have started under that selection |
+| `unavailable` | `saved_identity_unavailable` | The account or its saved identity cannot be read |
+| `unavailable` | `local_identity_unavailable` | The local login record cannot be read |
+| `unavailable` | `identity_mismatch` | The local and saved login records disagree |
 
 Set `KAE_CLAUDE_SHARED_QUOTA=1` on `kae ls`, `kae ls account`,
 `kae ls claude`, or `kae quota watch` with `--local-only` or

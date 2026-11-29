@@ -319,8 +319,9 @@ forecast thresholds only after comparison against observed usage and a known sto
 
 Use the [quota recommendation explanation](CLI.md#kae-quota-semantics)
 when reviewing an account choice. Keep unknown windows out of available
-capacity. A read-only launch diagnostic should explain the scope, confirmed
-account or missing evidence before enabling Herdr account labels.
+capacity. Use the [read-only launch diagnostic](CLI.md#claude-statusline-input)
+to inspect the local account match or missing evidence. Herdr account labels
+still require evidence that binds a login to the selected running session.
 
 ### Required — automatic quota credential acquisition
 

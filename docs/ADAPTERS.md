@@ -146,6 +146,8 @@ one for truthiness — so the refusal is on a non-empty value only. kae refuses
 instead of computing the suffix because its other two values (`-local-oauth`,
 `-staging-oauth`) come from the build channel, which a released binary hard-codes
 and which no environment variable exposes ([ROADMAP.md](ROADMAP.md)).
+The Claude statusline bridge and launch diagnostic leave the account
+unattributed for either unsupported namespace.
 
 ### Drivers
 

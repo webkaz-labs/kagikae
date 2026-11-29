@@ -316,6 +316,9 @@ Codex 0.172.0 以降では、端末からの対応する対話起動で端末内
 記録し、CLI と Native の同じアカウント行に表示します。
 `kae use -s claude side` の後に通常の `claude` を新しく起動した場合も、
 切替記録とログイン情報が一致すれば `side` に記録します。
+同じ起動環境で `kae statusline claude --diagnose` を実行すると、利用枠を記録せずに
+アカウントの照合結果や確認できなかった理由を表示します。
+通常起動した Claude の確認は、Claude が呼び出す statusline スクリプトの中で実行します。
 Claude が共有リンクをローカルファイルに置き換えた場合、終了後に
 `kae run --relink-shared-config claude side` を実行すると、変更を退避して
 共有リンクを復元します。退避先はコマンド出力で確認できます。

@@ -337,6 +337,16 @@ account, the bridge displays the windows without updating an account file.
 Existing statusline files in Claude config directories retain their legacy
 read rules. The new files are local display data.
 
+`kae statusline claude --diagnose` uses the same local attribution checks
+without reading stdin, writing state or usage records, launching Claude, or
+contacting a provider. For direct shared launches it opens and acquires the
+shared side of the existing tool lock without creating it. Attribution requires
+a supported Claude credential namespace. Reports expose a
+registered account name only on a match, and omit paths, identity fields and
+digests, credential bytes, and process identifiers. A match describes scope
+and login record agreement. The identity cache can change independently of
+the credential Claude uses.
+
 `kae quota watch` is an explicit, foreground subscription-usage collector
 ([CLI.md](CLI.md) § kae quota Semantics). It reads captured credentials to build
 the existing usage GET requests at ten-minute ticks, even when a local file

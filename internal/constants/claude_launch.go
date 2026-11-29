@@ -1,0 +1,21 @@
+package constants
+
+const (
+	ClaudeLaunchStatusMatched     = "matched"
+	ClaudeLaunchStatusUnavailable = "unavailable"
+
+	ClaudeLaunchScopeAccountStore    = "account_store"
+	ClaudeLaunchScopeTemporaryShared = "temporary_shared"
+	ClaudeLaunchScopeDirectShared    = "direct_shared"
+	ClaudeLaunchScopeUnmanaged       = "unmanaged_store"
+	ClaudeLaunchScopeUnknown         = "unknown"
+
+	ClaudeLaunchReasonOverride             = "authentication_override"
+	ClaudeLaunchReasonUnmanagedStore       = "unmanaged_credential_store"
+	ClaudeLaunchReasonSelectionUnavailable = "shared_selection_unavailable"
+	ClaudeLaunchReasonStartUnverified      = "launch_start_unverified"
+	ClaudeLaunchReasonSnapshotMissing      = "saved_identity_unavailable"
+	ClaudeLaunchReasonLiveIdentityMissing  = "local_identity_unavailable"
+	ClaudeLaunchReasonIdentityMismatch     = "identity_mismatch"
+	ClaudeLaunchReasonIdentityMatches      = "identity_matches"
+)

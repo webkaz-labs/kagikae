@@ -2,9 +2,11 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -36,22 +38,28 @@ func TestClaudeStatuslineAccountRouting(t *testing.T) {
 	pinHome := p.SharedDir("0000000000000000", "claude")
 	isolated := p.GlobalIsolatedHomeDir("claude", "side")
 	for _, tc := range []struct {
-		name, configDir, credDir, runAccount, identity, wantAccount string
+		name, configDir, credDir, runAccount, identity, wantAccount, wantScope, wantReason string
 	}{
-		{"run -s", "", "", "main", "main", "main"},
-		{"run -s inside a pin", pinHome, p.CredStoreDir("claude", "side"), "main", "main", "main"},
-		{"pin -s", pinHome, p.CredStoreDir("claude", "side"), "", "side", "side"},
-		{"run -i", isolated, p.CredStoreDir("claude", "side"), "", "side", "side"},
-		{"old pin child after rebind", pinHome, p.CredStoreDir("claude", "side"), "", "main", ""},
-		{"ordinary shared home without launch ownership", "", "", "", "main", ""},
-		{"unmanaged credential location", isolated, filepath.Join(home, "side"), "", "side", ""},
+		{"run -s", "", "", "main", "main", "main", "temporary_shared", "identity_matches"},
+		{"run -s inside a pin", pinHome, p.CredStoreDir("claude", "side"), "main", "main", "main", "temporary_shared", "identity_matches"},
+		{"pin -s", pinHome, p.CredStoreDir("claude", "side"), "", "side", "side", "account_store", "identity_matches"},
+		{"run -i", isolated, p.CredStoreDir("claude", "side"), "", "side", "side", "account_store", "identity_matches"},
+		{"old pin child after rebind", pinHome, p.CredStoreDir("claude", "side"), "", "main", "", "account_store", "identity_mismatch"},
+		{"ordinary shared home without launch ownership", "", "", "", "main", "", "direct_shared", "shared_selection_unavailable"},
+		{"unmanaged credential location", isolated, filepath.Join(home, "side"), "", "side", "", "unmanaged_store", "unmanaged_credential_store"},
+		{"missing local identity", isolated, p.CredStoreDir("claude", "side"), "", "", "", "account_store", "local_identity_unavailable"},
+		{"missing saved identity", isolated, p.CredStoreDir("claude", "beta"), "", "side", "", "account_store", "saved_identity_unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			identityDir := tc.configDir
 			if identityDir == "" {
 				identityDir = home
 			}
-			writeFile(t, filepath.Join(identityDir, ".claude.json"), fmt.Sprintf(`{"oauthAccount":%s}`, accounts[tc.identity]))
+			identity := accounts[tc.identity]
+			if identity == "" {
+				identity = "null"
+			}
+			writeFile(t, filepath.Join(identityDir, ".claude.json"), fmt.Sprintf(`{"oauthAccount":%s}`, identity))
 			values := map[string]string{
 				"CLAUDE_CONFIG_DIR": tc.configDir, "CLAUDE_SECURESTORAGE_CONFIG_DIR": tc.credDir,
 			}
@@ -59,18 +67,94 @@ func TestClaudeStatuslineAccountRouting(t *testing.T) {
 			if tc.runAccount != "" {
 				values[constants.EnvKaeClaudeRunAccount] = claudeRunScope(tc.runAccount, env.Getenv)
 			}
-			want := ""
+			var wantDir string
+			wantStatus := "unavailable"
 			if tc.wantAccount != "" {
-				want = p.AccountDir("claude", tc.wantAccount)
+				wantDir = p.AccountDir("claude", tc.wantAccount)
+				wantStatus = "matched"
 			}
-			got, digest := claudeStatuslineAccount(t.Context(), p, claudeScopedStatuslineAccount(p, env))
-			if digest != claudeadapter.LiveOAuthIdentityDigest(env) {
-				got = ""
-			}
-			if got != want {
-				t.Fatalf("write destination = %q, want %q", got, want)
+			report, held := claudeLaunchAttribution(t.Context(), p, env, "", 0, time.Now(), nil)
+			defer held.Release()
+			if report.Account != tc.wantAccount || report.Scope != tc.wantScope || report.Reason != tc.wantReason ||
+				report.Status != wantStatus || report.dir != wantDir {
+				t.Fatalf("account = %q, scope = %q, status = %q, reason = %q, destination = %q", report.Account, report.Scope, report.Status, report.Reason, report.dir)
 			}
 		})
+	}
+}
+
+func TestClaudeLaunchDiagnosticThroughRoot(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	isolateProcessEnv(t, app)
+	t.Setenv("KAE_LANG", "en")
+	const tool = constants.ToolClaude
+	dir := app.Paths.AccountDir(tool, "main")
+	identity := claudeOAuthAccount("IDENTITY-CANARY", "you@example.com")
+	digest := claudeadapter.OAuthIdentityDigest([]byte(identity))
+	if err := account.Save(dir, account.Account{Tool: tool, Name: "main", ClaudeIdentityDigest: digest}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), fmt.Sprintf(`{"oauthAccount":%s}`, identity))
+	t.Setenv("CLAUDE_SECURESTORAGE_CONFIG_DIR", app.Paths.CredStoreDir(tool, "main"))
+	t.Setenv(constants.EnvKaeClaudeRunAccount, "")
+	t.Setenv(claudeadapter.EnvCustomOAuthURL, "")
+	for _, name := range []string{
+		"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
+		"ANTHROPIC_UNIX_SOCKET", "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "CLAUDE_CODE_HOST_CREDS_FILE", "CLAUDE_CODE_HOST_AUTH_ENV_VAR",
+		"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+	} {
+		t.Setenv(name, "")
+	}
+	stdin := os.Stdin
+	os.Stdin = nil
+	t.Cleanup(func() { os.Stdin = stdin })
+	for _, tc := range []struct {
+		name, envKey, envValue, status, scope, reason, account string
+	}{
+		{"matched", "", "", "matched", "account_store", "identity_matches", "main"},
+		{"authentication override", "ANTHROPIC_API_KEY", "CREDENTIAL-CANARY", "unavailable", "unknown", "authentication_override", ""},
+		{"custom OAuth namespace", claudeadapter.EnvCustomOAuthURL, "https://example.invalid", "unavailable", "unknown", "authentication_override", ""},
+		{"collapsed credential namespace", claudeadapter.EnvSecureStorageDir, "", "unavailable", "unknown", "authentication_override", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.envKey != "" {
+				t.Setenv(tc.envKey, tc.envValue)
+			}
+			if tc.envKey == claudeadapter.EnvSecureStorageDir {
+				t.Setenv(constants.EnvKaeClaudeRunAccount, claudeRunScope("main", os.Getenv))
+			}
+			code, stdout := captureStdout(t, func() int {
+				return Root([]string{"statusline", tool, "--diagnose", "--json"})
+			})
+			var report claudeLaunchReport
+			if err := json.Unmarshal([]byte(stdout), &report); err != nil || code != 0 || !report.OK || report.SchemaVersion != 1 ||
+				report.Account != tc.account || report.Status != tc.status || report.Scope != tc.scope || report.Reason != tc.reason {
+				t.Fatalf("diagnostic = %q, exit = %d, decode error = %v", stdout, code, err)
+			}
+			for _, canary := range []string{"IDENTITY-CANARY", "CREDENTIAL-CANARY", "you@example.com", "https://example.invalid", digest, app.Env.Home} {
+				if strings.Contains(stdout, canary) {
+					t.Fatalf("diagnostic leaked %q", canary)
+				}
+			}
+			if tc.account == "" && strings.Contains(stdout, `"account"`) {
+				t.Fatal("diagnostic named an account without a match")
+			}
+		})
+	}
+	_, stdout := captureStdout(t, func() int {
+		return Root([]string{"statusline", tool, "--diagnose"})
+	})
+	if !strings.Contains(stdout, "main matches the local login record") {
+		t.Fatalf("human diagnostic = %q", stdout)
+	}
+	for _, path := range []string{app.Paths.StateFile(), app.Paths.LocksDir(), filepath.Join(dir, "usage-exact.json")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("diagnostic created %q or could not check it: %v", path, err)
+		}
+	}
+	if !slices.Contains(flagCompletions("statusline"), "--diagnose") {
+		t.Fatal("statusline completion omits --diagnose")
 	}
 }
 
@@ -94,7 +178,7 @@ func TestClaudeDirectStatuslineChecksLastSwitchAndProcessStart(t *testing.T) {
 	now := app.Now().Add(time.Second)
 	var precision time.Duration
 	lookup := func(start time.Time, env adapter.Env) string {
-		name, reader := claudeDirectStatuslineAccount(t.Context(), app.Paths, env, 42, now, func(_ context.Context, pid int) claudeLaunchTime {
+		name, reader, _ := claudeDirectStatuslineAccount(t.Context(), app.Paths, env, 42, now, func(_ context.Context, pid int) claudeLaunchTime {
 			if pid != 42 {
 				t.Fatalf("lookup parent = %d", pid)
 			}

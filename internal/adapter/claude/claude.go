@@ -290,7 +290,12 @@ func credentialsPath(env adapter.Env) string {
 	return filepath.Join(dir, ".credentials.json")
 }
 
-func driver(env adapter.Env) (string, error) {
+// CanAttributeLocalLogin checks that the environment uses a known Claude login namespace.
+func (c Claude) CanAttributeLocalLogin(env adapter.Env) bool {
+	return unsupportedCredentialNamespace(env) == nil && len(c.CredentialOverrideWarnings(env)) == 0
+}
+
+func unsupportedCredentialNamespace(env adapter.Env) error {
 	// CLAUDE_SECURESTORAGE_CONFIG_DIR moves *both* credential stores at once — the
 	// keychain service name's hash input and the directory holding
 	// .credentials.json — displacing CLAUDE_CONFIG_DIR for both while sessions and
@@ -308,7 +313,7 @@ func driver(env adapter.Env) (string, error) {
 	// hand-set one from being read as isolation. Checked before the driver override
 	// because it invalidates the file location too, not just the keychain one.
 	if env.IsSet(EnvSecureStorageDir) && env.Getenv(EnvSecureStorageDir) == "" {
-		return "", l10n.Errorf(
+		return l10n.Errorf(
 			"%w: %s is set to an empty value, which collapses every config dir onto claude's one"+
 				" global credential item (unset it to let kae manage claude)",
 			adapter.ErrUnsupported, EnvSecureStorageDir,
@@ -319,12 +324,20 @@ func driver(env adapter.Env) (string, error) {
 	// override only redirects the credential to a file, while the suffix also moves
 	// the identity file the oauth_account artifact patches.
 	if env.Getenv(EnvCustomOAuthURL) != "" {
-		return "", l10n.Errorf(
+		return l10n.Errorf(
 			"%w: %s is set, which renames claude's keychain item and identity file"+
 				" (unset it to let kae manage claude)",
 			adapter.ErrUnsupported, EnvCustomOAuthURL,
 		)
 	}
+	return nil
+}
+
+func driver(env adapter.Env) (string, error) {
+	if err := unsupportedCredentialNamespace(env); err != nil {
+		return "", err
+	}
+
 	// KAE_CLAUDE_DRIVER=file forces the file-patch driver even on darwin so
 	// smoke/container checks close the round-trip on .credentials.json and
 	// never touch the real login keychain. Read here, the override applies to

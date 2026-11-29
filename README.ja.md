@@ -352,6 +352,9 @@ Claude 設定ファイルで `statusLine.command` を `kae statusline claude` �
 をすでに使っている場合は、既存表示を保つよう自分で組み合わせてください。入力の
 セッション情報や transcript の場所は保存せず、アカウントの特定にも使いません。
 起動時のアカウントとローカルのログイン情報が一致すると、利用枠をアカウント別に記録します。
+`kae statusline claude --diagnose` を同じ起動環境で実行すると、利用枠を記録せずに
+アカウントの照合結果や確認できなかった理由を表示します。
+通常起動した Claude の確認は、Claude が呼び出す statusline スクリプトの中で実行します。
 `KAE_CLAUDE_SHARED_QUOTA=1` を設定すると、共有ホームに残っている利用枠の記録を別に表示できます。
 設定例と共有ホームでの帰属ルールは[CLI仕様](docs/CLI.md#claude-statusline-input)を参照してください。
 

@@ -76,6 +76,8 @@ func TestQuotaAccountViewThroughRoot(t *testing.T) {
 	}{
 		{"list", []string{"list", "--tool", "claude", "--json"}},
 		{"pick", []string{"--tool=claude", "pick", "--json"}},
+		{"pick explained", []string{"--explain", "pick", "--tool", "claude", "--json"}},
+		{"empty explanation", []string{"pick", "--tool", "codex", "--json", "--explain"}},
 		{"empty tool", []string{"list", "--tool", "codex", "--json"}},
 		{"no recommendation", []string{"pick", "--tool", "codex", "--json"}},
 	} {
@@ -111,7 +113,7 @@ func TestQuotaAccountViewThroughRoot(t *testing.T) {
 				if main.Credential != constants.QuotaUnknown || main.ReloginBy != "" || strings.Count(out, `"relogin_by"`) != 1 {
 					t.Fatalf("unknown saved deadline was misrepresented: %s", out)
 				}
-			case "pick":
+			case "pick", "pick explained":
 				var report quotaAccountPick
 				if err := json.Unmarshal([]byte(out), &report); err != nil {
 					t.Fatal(err)
@@ -119,6 +121,25 @@ func TestQuotaAccountViewThroughRoot(t *testing.T) {
 				if report.Status != constants.QuotaPickSelected || report.Selected == nil || report.Selected.Account != "side" ||
 					report.Selected.ReloginBy != wantReloginBy || report.MinRemainingPercent == nil || *report.MinRemainingPercent != 62.5 {
 					t.Fatalf("invalid recommendation: %s", out)
+				}
+				if tc.name == "pick" {
+					if strings.Contains(out, `"explanations"`) {
+						t.Fatalf("default report includes explanations: %s", out)
+					}
+					break
+				}
+				if len(report.Explanations) != 2 {
+					t.Fatalf("invalid explanation: %s", out)
+				}
+				main, side := report.Explanations[0], report.Explanations[1]
+				if main.Account != "main" || main.Reason != "unavailable" || main.MinRemainingPercent != 0 ||
+					side.Account != "side" || side.Reason != "selected" || side.MinRemainingPercent != 62.5 ||
+					!side.ObservedAt.Equal(remoteAt) || len(side.Windows) != 2 || !side.Windows[0].ResetsAt.Equal(reset) {
+					t.Fatalf("invalid explanation: %s", out)
+				}
+			case "empty explanation":
+				if !strings.Contains(out, `"explanations": []`) {
+					t.Fatalf("empty explanation: %s", out)
 				}
 			case "empty tool":
 				if !strings.Contains(out, `"accounts": []`) {
@@ -146,6 +167,8 @@ func TestQuotaAccountViewRequiresToolAndJSON(t *testing.T) {
 		{"list", "--tool", "claude"},
 		{"pick", "--tool", "../claude", "--json"},
 		{"pick", "--tool", "--json"},
+		{"pick", "--tool", "claude", "--explain"},
+		{"list", "--tool", "claude", "--json", "--explain"},
 		{"claude", "--tool", "claude", "--json"},
 		{"list", "--tool", "codex", "--local-only", "--json"},
 	} {
@@ -194,7 +217,7 @@ func TestQuotaAccountViewUsesAttributedStatuslineRecordTime(t *testing.T) {
 		side.Status != constants.QuotaUnavailable {
 		t.Fatalf("incorrect statusline attribution: %+v", report)
 	}
-	pick := report.pick()
+	pick := report.pick(false)
 	if pick.Selected == nil || pick.Selected.Account != "main" || *pick.MinRemainingPercent != 45 {
 		t.Fatalf("incorrect statusline recommendation: %+v", pick)
 	}
@@ -221,7 +244,7 @@ func TestQuotaAccountViewUsesCodexRolloutEventTime(t *testing.T) {
 	if row.Source != constants.QuotaSourceCodexRollout || row.Status != constants.QuotaStale ||
 		len(row.Windows) != 2 || row.Windows[0].RemainingPercent != 58 ||
 		!row.RecordedAt.Equal(recordedAt) || !row.FileUpdatedAt.Equal(fileUpdatedAt) || !row.ObservedAt.IsZero() ||
-		report.pick().Selected != nil {
+		report.pick(false).Selected != nil {
 		t.Fatalf("fresh file modification hid stale Codex evidence: %+v", report)
 	}
 }
@@ -230,38 +253,48 @@ func TestQuotaAccountViewPickPolicy(t *testing.T) {
 	now := time.Date(2026, time.November, 26, 12, 0, 0, 0, time.UTC)
 	reset := now.Add(time.Hour)
 	report := quotaAccountList{}
-	for _, tc := range []struct {
+	cases := []struct {
 		name         string
 		used5, used7 float64
 		at, reset7   time.Time
 		credential   string
+		minutes7     int
 		wantStatus   string
 		wantHeadroom float64
+		wantReason   string
 	}{
-		{"alt", 0, 90, now, reset, "", constants.QuotaAvailable, 10},
-		{"side", 30, 20, now, reset, "", constants.QuotaAvailable, 70},
-		{"main", 20, 30, now, reset, "", constants.QuotaAvailable, 70},
-		{"stale", 0, 0, now.Add(-usageReadingTTL), reset, "", constants.QuotaStale, 0},
-		{"blocked", 0, 0, now, reset, constants.CredentialStale, constants.QuotaBlocked, 0},
-		{"unknown", 0, 0, time.Time{}, reset, "", constants.QuotaUnknown, 0},
-		{"future", 0, 0, now.Add(time.Second), reset, "", constants.QuotaUnknown, 0},
-		{"elapsed", 0, 0, now, now, "", constants.QuotaAvailable, 0},
-		{"no-reset", 0, 0, now, time.Time{}, "", constants.QuotaAvailable, 0},
-		{"exhausted", 100, 0, now, reset, "", constants.QuotaAvailable, 0},
-	} {
+		{"alt", 0, 90, now, reset, "", 0, constants.QuotaAvailable, 10, "lower_headroom"},
+		{"side", 30, 20, now, reset, "", 0, constants.QuotaAvailable, 70, "account_name_tiebreak"},
+		{"main", 20, 30, now, reset, "", 0, constants.QuotaAvailable, 70, "selected"},
+		{"stale", 0, 0, now.Add(-usageReadingTTL), reset, "", 0, constants.QuotaStale, 0, "stale"},
+		{"blocked", 0, 0, now, reset, constants.CredentialStale, 0, constants.QuotaBlocked, 0, "blocked"},
+		{"unknown", 0, 0, time.Time{}, reset, "", 0, constants.QuotaUnknown, 0, "unknown"},
+		{"future", 0, 0, now.Add(time.Second), reset, "", 0, constants.QuotaUnknown, 0, "unknown"},
+		{"elapsed", 0, 0, now, now, "", 0, constants.QuotaAvailable, 0, "missing_required_window"},
+		{"no-reset", 0, 0, now, time.Time{}, "", 0, constants.QuotaAvailable, 0, "missing_reset"},
+		{"wrong-duration", 0, 0, now, reset, "", 300, constants.QuotaAvailable, 0, "invalid_required_window"},
+		{"exhausted", 100, 0, now, reset, "", 0, constants.QuotaAvailable, 0, "exhausted"},
+	}
+	for _, tc := range cases {
 		windows := []usagelimit.Window{
 			{ID: constants.UsageWindowFiveHour, UsedPercent: tc.used5, ResetsAt: reset},
-			{ID: constants.UsageWindowSevenDay, UsedPercent: tc.used7, ResetsAt: tc.reset7},
+			{ID: constants.UsageWindowSevenDay, UsedPercent: tc.used7, ResetsAt: tc.reset7, Minutes: tc.minutes7},
 		}
 		view := usageView{ObservedAt: tc.at, Windows: windows, Delivery: constants.UsageDeliveryCacheReplay}
 		acc := account.Account{Name: tc.name, CapturedAt: now.Add(-time.Hour)}
 		row := newQuotaAccountView(acc, view, credentialState{State: tc.credential}, constants.UsageOriginRemote, now)
-		if row.Status != tc.wantStatus || row.pickHeadroom() != tc.wantHeadroom {
-			t.Errorf("%s: status=%s headroom=%g", tc.name, row.Status, row.pickHeadroom())
-		}
 		report.Accounts = append(report.Accounts, row)
 	}
-	pick := report.pick()
+	pick := report.pick(true)
+	if len(pick.Explanations) != len(cases) {
+		t.Fatalf("want one explanation per row: %+v", pick)
+	}
+	for i, row := range pick.Explanations {
+		tc := cases[i]
+		if row.Account != tc.name || row.Status != tc.wantStatus || row.MinRemainingPercent != tc.wantHeadroom || row.Reason != tc.wantReason {
+			t.Errorf("%s: account=%s status=%s headroom=%g reason=%s", tc.name, row.Account, row.Status, row.MinRemainingPercent, row.Reason)
+		}
+	}
 	if pick.Selected == nil || pick.Selected.Account != "main" || *pick.MinRemainingPercent != 70 {
 		t.Fatalf("want lexicographically first account with best headroom: %+v", pick)
 	}

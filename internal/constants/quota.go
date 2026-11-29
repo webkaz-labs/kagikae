@@ -44,6 +44,15 @@ const (
 )
 
 const (
+	QuotaPickInvalidRequiredWindow = "invalid_required_window"
+	QuotaPickMissingRequiredWindow = "missing_required_window"
+	QuotaPickMissingReset          = "missing_reset"
+	QuotaPickExhausted             = "exhausted"
+	QuotaPickAccountNameTiebreak   = "account_name_tiebreak"
+	QuotaPickLowerHeadroom         = "lower_headroom"
+)
+
+const (
 	QuotaCodexExclusivityUnverified = "codex_store_exclusivity_unverified"
 	QuotaCodexServerUnverified      = "codex_app_server_unverified"
 	QuotaCodexReadingUnverified     = "codex_quota_unverified"

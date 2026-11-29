@@ -42,15 +42,22 @@ type quotaAccountWindow struct {
 }
 
 type quotaAccountPick struct {
-	SchemaVersion       int               `json:"schema_version"`
-	Tool                string            `json:"tool"`
-	EvaluatedAt         time.Time         `json:"evaluated_at"`
-	Status              string            `json:"status"`
-	Selected            *quotaAccountView `json:"selected"`
-	MinRemainingPercent *float64          `json:"min_remaining_percent,omitempty"`
+	SchemaVersion       int                    `json:"schema_version"`
+	Tool                string                 `json:"tool"`
+	EvaluatedAt         time.Time              `json:"evaluated_at"`
+	Status              string                 `json:"status"`
+	Selected            *quotaAccountView      `json:"selected"`
+	MinRemainingPercent *float64               `json:"min_remaining_percent,omitempty"`
+	Explanations        []quotaPickExplanation `json:"explanations,omitzero"`
 }
 
-func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool string, pick bool) int {
+type quotaPickExplanation struct {
+	quotaAccountView
+	Reason              string  `json:"reason"`
+	MinRemainingPercent float64 `json:"min_remaining_percent,omitempty"`
+}
+
+func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool string, pick, explain bool) int {
 	if tool == constants.ToolCodex {
 		app.loadQuotaHandoff()
 	}
@@ -59,7 +66,7 @@ func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool st
 		return finish(opts, err)
 	}
 	if pick {
-		return encodeJSON(report.pick())
+		return encodeJSON(report.pick(explain))
 	}
 	return encodeJSON(report)
 }
@@ -140,47 +147,78 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 	return row
 }
 
-func (report quotaAccountList) pick() quotaAccountPick {
+func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 	pick := quotaAccountPick{
 		SchemaVersion: report.SchemaVersion, Tool: report.Tool, EvaluatedAt: report.EvaluatedAt,
 		Status: constants.QuotaPickNoEligibleAccount,
 	}
+	if explain {
+		pick.Explanations = make([]quotaPickExplanation, 0, len(report.Accounts))
+	}
+	selected := -1
 	for i, row := range report.Accounts {
-		remaining := row.pickHeadroom()
+		remaining, reason := row.pickHeadroom()
+		if explain {
+			pick.Explanations = append(pick.Explanations, quotaPickExplanation{
+				quotaAccountView: row, Reason: reason, MinRemainingPercent: remaining,
+			})
+		}
 		if remaining == 0 {
 			continue
 		}
 		if pick.Selected == nil || remaining > *pick.MinRemainingPercent ||
 			remaining == *pick.MinRemainingPercent && row.Account < pick.Selected.Account {
+			selected = i
 			pick.Selected = &report.Accounts[i]
 			pick.MinRemainingPercent = &remaining
 			pick.Status = constants.QuotaPickSelected
 		}
 	}
+	for i := range pick.Explanations {
+		row := &pick.Explanations[i]
+		if row.MinRemainingPercent == 0 {
+			continue
+		}
+		switch {
+		case i == selected:
+			row.Reason = constants.QuotaPickSelected
+		case row.MinRemainingPercent == *pick.MinRemainingPercent:
+			row.Reason = constants.QuotaPickAccountNameTiebreak
+		default:
+			row.Reason = constants.QuotaPickLowerHeadroom
+		}
+	}
 	return pick
 }
 
-func (row quotaAccountView) pickHeadroom() float64 {
+func (row quotaAccountView) pickHeadroom() (float64, string) {
 	if row.Status != constants.QuotaAvailable {
-		return 0
+		return 0, row.Status
 	}
 	var fiveHour, sevenDay *quotaAccountWindow
 	for i, window := range row.Windows {
 		switch window.ID {
 		case constants.UsageWindowFiveHour:
 			if fiveHour != nil || window.Minutes != 0 && window.Minutes != 300 {
-				return 0
+				return 0, constants.QuotaPickInvalidRequiredWindow
 			}
 			fiveHour = &row.Windows[i]
 		case constants.UsageWindowSevenDay:
 			if sevenDay != nil || window.Minutes != 0 && window.Minutes != 10080 {
-				return 0
+				return 0, constants.QuotaPickInvalidRequiredWindow
 			}
 			sevenDay = &row.Windows[i]
 		}
 	}
-	if fiveHour == nil || sevenDay == nil || fiveHour.ResetsAt.IsZero() || sevenDay.ResetsAt.IsZero() {
-		return 0
+	if fiveHour == nil || sevenDay == nil {
+		return 0, constants.QuotaPickMissingRequiredWindow
 	}
-	return min(fiveHour.RemainingPercent, sevenDay.RemainingPercent)
+	if fiveHour.ResetsAt.IsZero() || sevenDay.ResetsAt.IsZero() {
+		return 0, constants.QuotaPickMissingReset
+	}
+	remaining := min(fiveHour.RemainingPercent, sevenDay.RemainingPercent)
+	if remaining == 0 {
+		return 0, constants.QuotaPickExhausted
+	}
+	return remaining, ""
 }

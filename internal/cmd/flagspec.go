@@ -69,11 +69,13 @@ type quotaFlags struct {
 	codexSharedFile   string
 	fullInventory     bool
 	tool              string
+	explain           bool
 }
 
 func registerQuotaFlags(fs *flag.FlagSet, f *quotaFlags) {
 	fs.BoolVar(&f.codexLiveFile, "codex-live-file", false, "try the selected managed Codex file store for an expired capture (watch only)")
 	fs.StringVar(&f.codexSharedFile, "codex-shared-file", "", "try the active shared Codex file for the named account's expired capture (watch only)")
+	fs.BoolVar(&f.explain, "explain", false, "include the reason for each account (pick only)")
 	fs.BoolVar(&f.fullInventory, "full-inventory", false, "include all account rows in a shared Codex local projection")
 	fs.BoolVar(&f.includeLocalUsage, "include-local-usage", false, "include validated local or cached readings without adding provider requests (watch only)")
 	fs.BoolVar(&f.localOnly, "local-only", false, "watch local or cached readings without provider requests or persistence")

@@ -510,7 +510,7 @@ func TestFlagSpecWiring(t *testing.T) {
 		"cd":         {"at", "pick", "project", "below", "home", "root", "shared", "isolated"},
 		"relogin":    {"dry-run", "scope", "verify-browser"},
 		"rollback":   {"to", "dry-run"},
-		"quota":      {"dry-run"},
+		"quota":      {"dry-run", "explain"},
 		"account":    {"force", "dry-run"},
 		"profile":    {"force", "clear", "dry-run"},
 	}

@@ -88,6 +88,7 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		{"quota-verbs", []string{"quota", ""}, []string{"watch", "codex", "claude", "list", "pick", "history", "clear"}},
 		{"statusline-verbs", []string{"statusline", ""}, []string{"claude"}},
 		{"quota-tool-value", []string{"quota", "pick", "--tool", ""}, []string{"claude", "codex"}},
+		{"quota-explain-before-tool", []string{"quota", "pick", "--explain", "--tool", ""}, []string{"claude", "codex"}},
 		{"quota-tool-before", []string{"quota", "--tool", "claude", ""}, []string{"watch", "codex", "claude", "list", "pick", "history", "clear"}},
 		{"quota-finished", []string{"quota", "history", ""}, nil},
 		{"preservation-restore", []string{"preservation", "restore", ""}, []string{"0123456789abcdef0123456789abcdef"}},

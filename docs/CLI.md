@@ -91,7 +91,7 @@ kae quota codex [--json]             # read the signed-in Codex quota once
 kae quota claude [--json]            # read the default Claude Code login's quota once
 kae statusline claude               # accept Claude's statusline JSON on stdin, save local quota windows
 kae quota list --tool <claude|codex> --json # list account quota from saved and local readings
-kae quota pick --tool <claude|codex> --json # recommend one account from available quota
+kae quota pick --tool <claude|codex> --json [--explain] # recommend one account from available quota
 kae quota history [--json]           # read seven days of usage samples
 kae quota clear [--dry-run] [--yes] [--json] # preview deletion, or delete with --yes after stopping
 kae preservation list [--json]       # list preserved credential records
@@ -2329,6 +2329,22 @@ can differ from the account that generated an event after a cross-account
 resume. See the Codex attribution limits in § Claude statusline input and
 [Quota collection](SECURITY.md#quota-collection)
 for the read boundary.
+
+Add `--explain` to include `explanations`, an array of account rows in
+`quota list` order with the same observation and reset evidence. Each row
+adds a `reason` and, for eligible accounts, `min_remaining_percent`. An empty
+inventory produces `"explanations": []`. The field is omitted by default.
+
+| Reason | Meaning |
+|---|---|
+| `selected` | Won the headroom ranking and any account-name tie. |
+| `lower_headroom` | Eligible, with a lower minimum remaining percentage than the selected account. |
+| `account_name_tiebreak` | Eligible, with the same minimum remaining percentage and a later account name. |
+| `blocked`, `stale`, `unknown`, `unavailable` | The account status above rules out the row. |
+| `invalid_required_window` | A required window appears more than once or has an incompatible duration. |
+| `missing_required_window` | A required window is absent from the projected row, which excludes elapsed windows. |
+| `missing_reset` | A required window has no known reset time. |
+| `exhausted` | A required window has zero remaining quota. |
 
 `kae quota watch [--json]` is an explicit, foreground collector for captured
 accounts. It takes an initial tick and schedules the next one ten minutes

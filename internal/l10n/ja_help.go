@@ -129,7 +129,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae quota claude [--json]            read quota for the default Claude Code login once
   kae quota list --tool <claude|codex> --json
                                       list saved and local account quota
-  kae quota pick --tool <claude|codex> --json
+  kae quota pick --tool <claude|codex> --json [--explain]
                                       recommend an account from available quota
   kae quota history [--json]           show seven days of quota samples
   kae quota clear [--dry-run] [--yes] [--json]
@@ -247,7 +247,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae quota claude [--json]            Claude Code の既定のログインの利用枠を1回取得
   kae quota list --tool <claude|codex> --json
                                       保存済みと端末内のアカウント別利用枠を表示
-  kae quota pick --tool <claude|codex> --json
+  kae quota pick --tool <claude|codex> --json [--explain]
                                       利用枠の残量をもとにアカウントを提案
   kae quota history [--json]           7日分の利用枠の記録を表示
   kae quota clear [--dry-run] [--yes] [--json]

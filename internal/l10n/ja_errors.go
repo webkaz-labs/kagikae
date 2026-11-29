@@ -21,6 +21,7 @@ var jaErrors = map[string]string{
 	"invalid config object":                                                                             "設定ファイルが JSON オブジェクトではありません",
 	"invalid inheritance record":                                                                        "共有設定の引き継ぎ記録が不正です",
 	"invalid inheritance digest":                                                                        "共有設定の引き継ぎ記録の照合値が不正です",
+	"--explain is only valid for quota pick":                                                            "quota pick でのみ --explain を指定できます",
 	"--tool is only valid for quota list and quota pick":                                                "--tool は quota list と quota pick でのみ指定できます",
 	"quota list and quota pick require --tool claude or --tool codex":                                   "quota list と quota pick には --tool claude または --tool codex が必要です",
 	"quota list and quota pick require --json":                                                          "quota list と quota pick には --json が必要です",

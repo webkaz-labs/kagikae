@@ -619,7 +619,8 @@ forecast history.
 
 Use `kae quota list --tool claude --json` to read saved and local quota for
 registered accounts, and `kae quota pick --tool claude --json` to recommend an
-account from fresh readings. Both also accept `--tool codex` and run locally.
+account from fresh readings. Add `--explain` to the pick command to see why each
+account was selected or skipped. Both commands also accept `--tool codex` and run locally.
 See [quota semantics](docs/CLI.md#kae-quota-semantics).
 
 ```bash

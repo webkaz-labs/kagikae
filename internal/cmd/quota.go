@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | claude [--json] | list --tool TOOL --json | pick --tool TOOL --json | history [--json] | clear [--yes|--dry-run] [--json]"
+	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | claude [--json] | list --tool TOOL --json | pick --tool TOOL --json [--explain] | history [--json] | clear [--yes|--dry-run] [--json]"
 	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
 )
 
@@ -55,13 +55,15 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if len(positional) != 1 || !slices.Contains([]string{"watch", "codex", "claude", "list", "pick", "history", "clear"}, positional[0]) {
 		return usageLine(quotaSynopsis)
 	}
-	var includeGiven, localGiven, refreshGiven, liveGiven, sharedGiven, fullInventoryGiven, toolGiven bool
+	var includeGiven, localGiven, refreshGiven, liveGiven, sharedGiven, fullInventoryGiven, toolGiven, explainGiven bool
 	extraFlags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "codex-live-file":
 			liveGiven = true
 		case "codex-shared-file":
 			sharedGiven = true
+		case "explain":
+			explainGiven = true
 		case "full-inventory":
 			fullInventoryGiven = true
 		case "include-local-usage":
@@ -109,7 +111,11 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if clear && !opts.Yes && !opts.DryRun {
 		return usageLine(quotaSynopsis)
 	}
-	view := positional[0] == "list" || positional[0] == "pick"
+	pick := positional[0] == "pick"
+	if explainGiven && !pick {
+		return usageError("--explain is only valid for quota pick")
+	}
+	view := positional[0] == "list" || pick
 	if toolGiven && !view {
 		return usageError("--tool is only valid for quota list and quota pick")
 	}
@@ -123,7 +129,7 @@ func CmdQuota(ctx context.Context, args []string) int {
 	}
 	app := newApp(opts.ConfigPath)
 	if view {
-		return runQuotaAccountView(ctx, app, opts, mode.tool, positional[0] == "pick")
+		return runQuotaAccountView(ctx, app, opts, mode.tool, pick, mode.explain)
 	}
 	if positional[0] == "codex" || positional[0] == "claude" {
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)

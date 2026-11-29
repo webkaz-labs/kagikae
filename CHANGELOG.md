@@ -30,6 +30,8 @@
   [Quota semantics](docs/CLI.md#kae-quota-semantics).
 - `kae quota list` and `kae quota pick` JSON account rows include
   `relogin_by` when the saved login's deadline is known.
+- `kae quota pick --json --explain` includes each account's selection or skip
+  reason with its recorded windows and timestamps.
 - Added local Claude statusline input, explicit Codex session observation and
   guarded single-tool Pin preview and Apply. See [Claude statusline input](docs/CLI.md#claude-statusline-input),
   [Session observation](docs/CLI.md#kae-sessions-semantics) and

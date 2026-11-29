@@ -311,17 +311,10 @@ Use the current [Claude statusline input](CLI.md#claude-statusline-input)
 with existing custom status lines. Consume the same input with the visible
 status line and the account-record bridge. Only a verified launch and login
 may label the reading; keep legacy shared readings separate from account rows.
-In the native overview prioritize account rows and make the shared reading
-available with its attribution explanation. Keep deliberate provider checks
-available independently.
+See the [native acceptance](ACCEPTANCE.md#native-account-attribution-and-switch-clarity)
+for shared-record presentation and global switch feedback.
 
-In parallel, make the overview switch action identify the global scope. The
-quick review and readback should distinguish the recorded selection from the
-impact on new and already running sessions. Preserve the existing preview,
-restart choice, and Apply boundaries. Check narrow layouts and keyboard return
-with fictitious accounts.
-
-After these lanes, show why `kae quota pick` selects or skips a registered
+Show why `kae quota pick` selects or skips a registered
 account. Reuse its eligibility checks; unknown windows do not count as spare
 capacity. Use verified launch attribution for later Herdr account labels.
 

@@ -1874,6 +1874,15 @@ kept the percentage and recorded reset for each. The English and Japanese
 aged one window before the other and kept the per-window marker until both
 were stale. Ageing the result issued no further CLI request.
 
+### Native account attribution and switch clarity
+
+Japanese and English fixture renders at 360 and 450 px put the unverified
+Claude quota below the account rows. Opening it revealed its usage without
+changing the account row. Expiry transferred focus to the selected filter;
+a later record left focus there. The independent official-check control retained
+its behavior. The switch review and readback distinguished shared and isolated
+session effects at both widths with 1.5× text. The trials used fictional accounts.
+
 ### Native Herdr row to Codex saved activity (2026-11-18)
 
 The Japanese normal-window build used an inert CLI and a fixture-only Codex

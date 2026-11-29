@@ -301,15 +301,9 @@ clock/HTTP checks.
 
 ### Native usability follow-up
 
-[Native re-login and wait visibility](ACCEPTANCE.md#native-re-login-and-wait-visibility-2026-11-29)
-covers the overview shortcut, explicit update review, Codex wait hierarchy and
-session detail. The same checks cover collection and demo guidance.
-
-- Group stale usage labels by account where both windows share the same state,
-  while retaining each reset.
-
-Compare Japanese and English at 360 and 450 px, with keyboard and focus checks
-for the changed paths. Use fictional data for desktop verification.
+[Native usability acceptance](ACCEPTANCE.md#native-re-login-and-wait-visibility-2026-11-29)
+covers the overview re-login shortcut, session navigation and status, collection
+settings, demo storage paths and quota freshness.
 
 ### Required — automatic quota credential acquisition
 

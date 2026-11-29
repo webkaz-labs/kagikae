@@ -1868,6 +1868,12 @@ entry retained its read action within the initial viewport at 360 px with
 state in both languages without displaying managed Codex approval or input
 waits.
 
+The overview used one visible stale label for two retained quota windows and
+kept the percentage and recorded reset for each. The English and Japanese
+360 and 450 px fixtures exercised the grouped label. The official quota test
+aged one window before the other and kept the per-window marker until both
+were stale. Ageing the result issued no further CLI request.
+
 ### Native Herdr row to Codex saved activity (2026-11-18)
 
 The Japanese normal-window build used an inert CLI and a fixture-only Codex

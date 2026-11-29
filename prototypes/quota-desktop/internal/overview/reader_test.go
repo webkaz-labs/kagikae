@@ -425,8 +425,8 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	openManagementTab(t, tt, a, "managementApp")
-	if !tt.HasText(filepath.Join(root, "config-directory")) || !tt.HasText(a.text("readOnlyLimits")) {
-		t.Fatal("app omitted its configuration directory or feature limits")
+	if !tt.HasText(filepath.Join(root, "config-directory")) {
+		t.Fatal("app omitted its configuration directory")
 	}
 	openManagementTab(t, tt, a, "managementTool")
 	a.SetManagementAccount("claude/main")

@@ -159,6 +159,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 		actionButton(c, "key", a.text("reloginBrowserOpenGuide"), true).OnClick(func() {
 			a.managementOrigin = reloginGuidePrefix + selected.key()
 			a.managementReloginGuide = true
+			a.managementReloginHelpOpen = false
 			a.managementFocusTarget = "management-overview"
 		})
 	}
@@ -197,6 +198,10 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		a.browserReloginView(c, row)
 	}
 	if !needsRecovery {
+		return
+	}
+	a.sessionDisclosure(c, "management-relogin-cli-help", a.text("reloginCLIHelp"), &a.managementReloginHelpOpen)
+	if !a.managementReloginHelpOpen {
 		return
 	}
 	const commandFont = "Menlo, Monaco, Consolas, monospace"
@@ -566,7 +571,6 @@ func (a *App) managementAppView(c *ui.Context) {
 	if len(result.Kae) == 0 && (result.KaeState == "available" || result.KaeState == "partial") {
 		ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
 	}
-	ui.Text(c, a.text("readOnlyLimits")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	if a.Reader != nil {
 		a.managementRefreshControl(c.Key("settings-management-refresh"))
 	}

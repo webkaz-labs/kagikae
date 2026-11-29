@@ -195,6 +195,7 @@ func (a *App) openReloginGuide(key string) {
 			a.setManagementSection(managementAccount)
 			a.managementOrigin = reloginGuidePrefix + key
 			a.managementReloginGuide = true
+			a.managementReloginHelpOpen = false
 			a.managementFocusTarget = "management-overview"
 			a.Manage()
 			return

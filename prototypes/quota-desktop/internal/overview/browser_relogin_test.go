@@ -106,6 +106,15 @@ func TestBrowserReloginDoesNotAcceptDifferentTarget(t *testing.T) {
 	}
 }
 
+func TestBrowserReloginDistinguishesUnknownOwnership(t *testing.T) {
+	row := Account{Tool: "claude", Name: "side"}
+	raw := runner.ReadResult{ExitCode: 10, Stdout: []byte(`{"schema_version":1,"reason":"ownership_unverified","message":"private diagnostic"}`)}
+	got := decodeBrowserRelogin(row, "verify", raw, nil)
+	if got.status != "reloginBrowserOwnerUnknown" || got.key != row.key() || got.profile != "" || got.preservation != "" {
+		t.Fatalf("unexpected unverified ownership result: %+v", got)
+	}
+}
+
 func TestBrowserReloginCancelSurvivesLeavingGuide(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("the CLI browser login requires macOS")

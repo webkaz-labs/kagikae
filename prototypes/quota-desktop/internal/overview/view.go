@@ -113,7 +113,7 @@ func (a *App) View(c *ui.Context) {
 				}
 				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
 				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), true).FocusBind(&a.focusTarget, "sessions-open").Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
-				manage := actionButton(c.Key("manage"), "manage", a.text("manageAction"), false).FocusBind(&a.focusTarget, "manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementProject) })
+				manage := actionButton(c.Key("manage"), "manage", a.text("managementProject"), true).FocusBind(&a.focusTarget, "manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementProject) })
 				if !a.managementEnabled() {
 					manage.Description(a.text("managementUnconnected"))
 				}

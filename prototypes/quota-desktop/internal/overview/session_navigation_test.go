@@ -68,6 +68,7 @@ func TestOverviewSessionsNavigationPreservesContext(t *testing.T) {
 		}
 
 		a.chooseFilter("codex")
+		overview.Frame()
 		if err := overview.Click(a.text("sessionsAction")); err != nil {
 			t.Fatal(err)
 		}

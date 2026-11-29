@@ -65,7 +65,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if !opened || a.managementSection != managementAccount || a.managementOrigin != reloginGuidePrefix+target.key() || !management.Focused(a.text("managementOverview")) {
 				t.Fatal("did not open exact account with return focus")
 			}
-			for _, text := range []string{a.text("reloginGuide"), "side", a.text("authExpiring"), a.reloginDeadlineLabel(*target), checked, a.text("reloginScope"), a.text("reloginChecks"), "kae status\nkae ls --pins", "kae relogin " + tc.tool, "kae add --restore " + tc.tool + " <account>"} {
+			for _, text := range []string{a.text("reloginGuide"), "side", a.text("authExpiring"), a.reloginDeadlineLabel(*target), checked, a.text("reloginScope")} {
 				if !management.HasText(text) {
 					t.Fatal("guidance missing", text, management.Texts())
 				}
@@ -76,6 +76,25 @@ func TestReloginGuideNavigation(t *testing.T) {
 			namePrefix := fmt.Sprintf("%s-%d-ja", tc.tool, tc.width)
 			writeTestPNG(t, os.Getenv("KAE_RELOGIN_GUIDE_RENDER_DIR"), namePrefix+"-overview", overview.Image())
 			writeTestPNG(t, os.Getenv("KAE_RELOGIN_GUIDE_RENDER_DIR"), namePrefix+"-guide", management.Image())
+			helpLabel := a.text("reloginCLIHelp")
+			help, exists := management.AccessByRole(ui.RoleDisclosure, helpLabel)
+			if !exists || help.Expanded || management.HasText(a.text("reloginChecks")) || management.HasText("kae relogin "+tc.tool) {
+				t.Fatal("terminal recovery guidance must start collapsed", management.Texts())
+			}
+			if err := management.Click(helpLabel); err != nil {
+				t.Fatal(err)
+			}
+			management.Frame()
+			help, exists = management.AccessByRole(ui.RoleDisclosure, helpLabel)
+			if !exists || !help.Expanded {
+				t.Fatal("terminal recovery disclosure did not expand")
+			}
+			for _, text := range []string{a.text("reloginChecks"), "kae status\nkae ls --pins", "kae relogin " + tc.tool, "kae add --restore " + tc.tool + " <account>"} {
+				if !management.HasText(text) {
+					t.Fatal("expanded terminal guidance missing", text, management.Texts())
+				}
+			}
+			writeTestPNG(t, os.Getenv("KAE_RELOGIN_GUIDE_RENDER_DIR"), namePrefix+"-expanded", management.Image())
 			if err := management.Click(a.text("managementAccount")); err != nil {
 				t.Fatal(err)
 			}
@@ -93,6 +112,9 @@ func TestReloginGuideNavigation(t *testing.T) {
 				t.Fatal(err)
 			}
 			management.Frame()
+			if management.HasText("kae relogin " + tc.tool) {
+				t.Fatal("reopening the guide did not collapse terminal help")
+			}
 			if err := management.Click(a.text("managementTool")); err != nil {
 				t.Fatal(err)
 			}
@@ -145,6 +167,10 @@ func TestReloginGuideRefresh(t *testing.T) {
 			management := ui.NewTester(a.ManagementView, 360, 600)
 			command := "kae relogin codex"
 			deadline := a.reloginDeadlineLabel(a.Accounts[1])
+			if err := management.Click(a.text("reloginCLIHelp")); err != nil {
+				t.Fatal(err)
+			}
+			management.Frame()
 			if !management.HasText(command) || deadline == "" || !management.HasText(deadline) {
 				t.Fatal("expiring credential lacks its recovery guide or deadline")
 			}
@@ -246,7 +272,7 @@ func TestReloginGuideLiveRefresh(t *testing.T) {
 			}
 			management.Frame()
 			if !management.HasText("side") || !management.HasText(a.text("authStale")) ||
-				!management.HasText("kae relogin codex") || management.HasText(deadline) ||
+				!management.HasText(a.text("reloginCLIHelp")) || management.HasText("kae relogin codex") || management.HasText(deadline) ||
 				!management.Focused(a.text("managementOverview")) || a.ManagementAccount != "codex/main" {
 				t.Fatal("refresh lost the guide's account, new verdict, or focus", management.Texts())
 			}

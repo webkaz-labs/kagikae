@@ -205,7 +205,8 @@ Acceptance checks:
   separately. Codex can also verify a temporary login. The app keeps a
   browser operation tied to the displayed account when Chrome takes focus.
   Cancel signals the CLI and waits for its result. The CLI rechecks the
-  target, controls preservation and owns the credential write.
+  target, controls preservation and owns the credential write. The terminal
+  recovery commands are under a collapsed disclosure.
 - Connected management views automatically read the local CLI metadata they
   display. The Project and App tabs can load shared inventories without a
   selected project. Account details reuse the loaded account overview. Explicit
@@ -257,7 +258,7 @@ preference storage and operational limits. The next slices follow
 ## Operation navigation and feedback
 
 The overview labels updates by their current data source. Settings opens the App
-tab, the toolbar management action opens Project, and account details opens the
+tab, the labelled Project toolbar action opens Project, and account details opens the
 Account tab for the selected row. Connected views with missing management metadata load it as they open.
 The toolbar Project entry focuses the directory field in connected mode or the
 bindings disclosure in the demo. Tab from the directory field reaches the

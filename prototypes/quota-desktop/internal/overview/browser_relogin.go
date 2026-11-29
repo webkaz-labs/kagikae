@@ -116,6 +116,8 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 			result.status = "reloginBrowserBusy"
 		case reply.Reason == "ownership_mismatch":
 			result.status = "reloginBrowserWrongAccount"
+		case reply.Reason == "ownership_unverified":
+			result.status = "reloginBrowserOwnerUnknown"
 		case reply.Reason == "browser_profile_unavailable":
 			result.status = "reloginBrowserProfileMissing"
 		case reply.Reason == "scope_unavailable":

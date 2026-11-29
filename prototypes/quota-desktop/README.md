@@ -87,10 +87,10 @@ reset by window. [CLI connection and collection](#cli-connection-and-collection)
 describes the update and estimate information available in each mode.
 As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
-Eligible live rows also have a separate
-Switch action: review and Apply stay in the compact panel. **Bindings & locations...** opens a separate scrollable
-window for global recorded selection, directory bindings, tool places and kae
-locations. Local management metadata loads in the relevant views. Session
+Eligible live rows have a separate **Switch** action. Review and Apply stay in
+the compact panel. **Project** opens the
+management window on the directory bindings tab. The window also shows recorded
+global selection, tool places and kae locations. Local management metadata loads in the relevant views. Session
 connections have explicit controls. Demo authentication and management
 examples stay labelled synthetic.
 
@@ -428,7 +428,8 @@ In local-only mode, **Check expiry** in account details reads the saved
 accounts listing and displays the selected account's verdict, deadline and
 check time. Leaving the detail or losing window visibility clears the result.
 For Claude and Codex, the key icon beside an expiring account opens its recorded
-deadline and recovery steps for shared and directory-bound stores. A refresh
+deadline. **Recover from the terminal** expands the instructions for shared and
+directory-bound stores. A refresh
 updates the verdict in place, removing the steps when the verdict is current or
 unavailable. On macOS, **Browser sign-in** in Management → Account
 also opens the guide for the selected account. For a managed Codex
@@ -449,7 +450,7 @@ The management window has Account, Tool, Project and App tabs. With a tab in
 focus, use the arrow keys, Home or End to change sections. Account shows
 authentication and switch details. Tool shows the recorded global selection,
 tool locations and Codex sessions. Project holds the shared binding inventory
-and a refresh control. App holds appearance, collection and source controls and
+and a refresh control. The overview Project button opens that tab. App holds appearance, collection and source controls and
 kae locations. The overview Settings button opens App settings and focuses its
 settings control. Connected Project and App views load their shared inventories
 automatically. Tool places load after you select an absolute project directory.
@@ -634,7 +635,7 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
 残る場合は、その行を目印にスクロール位置を保ちます。
 実データの対象行には別の「切替」操作があり、同じパネル内で計画確認と実行ができます。
-「固定の内容・場所...」は別のウィンドウで、グローバルの選択の記録・作業先の固定・
+概要の「作業先」は管理ウィンドウの作業先タブを開きます。このウィンドウには、グローバルの選択の記録・作業先の固定・
 ツールの場所・kae の保存先を表示します。管理情報は必要な画面で自動取得し、セッション接続は専用の操作から始めます。
 概要を開くときの記録の再確認は後述します。
 デモの認証状態や管理情報は、架空データと明示します。
@@ -823,7 +824,7 @@ native版を先に更新するか、CLIと同時に更新してください。
 選んだアカウントの判定・期限・確認時刻を表示します。詳細を閉じるか、ウィンドウが見えなくなると結果を破棄します。
 再ログイン案内を開いたまま新しい判定を受け取ると、そのアカウントの判定を更新します。
 認証が有効、または判定が未取得になった場合は、案内から再ログイン手順を取り下げます。
-ClaudeとCodexでは、期限間近のアカウントの鍵アイコンから、記録された期限と共有先・固定先それぞれの復旧手順を確認できます。
+ClaudeとCodexでは、期限間近のアカウントの鍵アイコンから記録された期限を確認できます。共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
 Codexの共有実行用認証は、保存先を確認してからChromeで承認します。ClaudeとCodexは一時ログインの確認もできます。
 管理画面で処理を中止できます。戻る操作で元のアカウントへ戻ります。

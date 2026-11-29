@@ -731,7 +731,7 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 				openManagementTab(t, mt, a, "managementProject")
 				managed = ""
 				a.requestManagement(managementProject)
-				control, ok := tt.Access(a.text("manageAction"))
+				control, ok := tt.Access(a.text("managementProject"))
 				if !ok || control.Disabled != state.live {
 					t.Fatal("management availability does not match retained source", state, control)
 				}

@@ -672,8 +672,8 @@ func TestProjectPathContextualHelp(t *testing.T) {
 			read, _ := tt.Access(a.text("readManagement"))
 			hint := a.text("projectHint")
 			t.Logf("read button y=%.0f; hint visible=%v", read.Bounds.Y, tt.HasText(hint))
-			if tt.HasText(hint) || tt.HasText(a.text("readOnlyLimits")) {
-				t.Fatal("Project displays contextual instructions or unrelated feature limits before interaction")
+			if tt.HasText(hint) {
+				t.Fatal("Project displays contextual instructions before interaction")
 			}
 			field, found := tt.AccessByRole(ui.RoleTextField, a.text("project"))
 			if !found || field.Description != hint {

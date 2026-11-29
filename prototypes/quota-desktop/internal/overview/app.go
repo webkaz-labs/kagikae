@@ -96,6 +96,7 @@ type App struct {
 	pinReadFocusRing                 bool
 	managementOrigin                 string
 	managementReloginGuide           bool
+	managementReloginHelpOpen        bool
 	reloginGuideReturnPending        bool
 	browserRelogin                   *browserRelogin
 	projectAccountReturn             *projectAccountReturn

@@ -1047,7 +1047,7 @@ func TestQuickSwitchBindingNavigation(t *testing.T) {
 				if opened || a.filter != "codex" || a.selected != "codex/main" || a.listScroll.Y != scroll || !overview.Focused(destination) || a.managementScope() != scope || a.switchResult != result {
 					t.Fatal("return lost overview or changed the original operation or read scope")
 				}
-				if err := overview.Click(a.text("manageAction")); err != nil {
+				if err := overview.Click(a.text("managementProject")); err != nil {
 					t.Fatal(err)
 				}
 				management.Frame()

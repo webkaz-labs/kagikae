@@ -271,9 +271,9 @@ overview when no dialog is open and no focused control handles it. Returning
 restores the opening control's focus. Embedded activity keeps its own Back route.
 Holding Escape after returning does not dismiss or change the overview.
 
-Account owns credential evidence and switch status. The key shortcut for an
-expiring Claude or Codex credential opens that account's saved verdict and
-re-login guide. Its instructions distinguish shared and bound stores. Keep
+Account owns credential evidence and switch status. A visible **Re-login** button on a collapsed or expanded Claude or Codex row opens
+that account's saved verdict and guide when its credential is expiring, or stale
+with browser sign-in available. Its instructions distinguish shared and bound stores. Keep
 browser progress and Cancel visible in management regardless of its current
 section, and keep the confirmed result tied to the account. During refresh,
 keep the guide on that account and show the new verdict. Show recovery steps while that saved credential

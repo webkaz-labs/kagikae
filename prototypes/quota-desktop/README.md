@@ -427,8 +427,9 @@ retained credential snapshot.
 In local-only mode, **Check expiry** in account details reads the saved
 accounts listing and displays the selected account's verdict, deadline and
 check time. Leaving the detail or losing window visibility clears the result.
-For Claude and Codex, the key icon beside an expiring account opens its recorded
-deadline. **Recover from the terminal** expands the instructions for shared and
+For Claude and Codex, **Re-login** beside an expiring account opens its guide
+without expanding the row. On macOS the same action appears for stale credentials
+when browser sign-in is available. **Recover from the terminal** expands the instructions for shared and
 directory-bound stores. A refresh
 updates the verdict in place, removing the steps when the verdict is current or
 unavailable. On macOS, **Browser sign-in** in Management → Account
@@ -824,7 +825,7 @@ native版を先に更新するか、CLIと同時に更新してください。
 選んだアカウントの判定・期限・確認時刻を表示します。詳細を閉じるか、ウィンドウが見えなくなると結果を破棄します。
 再ログイン案内を開いたまま新しい判定を受け取ると、そのアカウントの判定を更新します。
 認証が有効、または判定が未取得になった場合は、案内から再ログイン手順を取り下げます。
-ClaudeとCodexでは、期限間近のアカウントの鍵アイコンから記録された期限を確認できます。共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
+ClaudeとCodexでは、概要の「再ログイン」で期限間近のアカウントの案内を直接開けます。macOSでブラウザログインを利用できる場合は、再ログインが必要な行にも表示します。共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
 Codexの共有実行用認証は、保存先を確認してからChromeで承認します。ClaudeとCodexは一時ログインの確認もできます。
 管理画面で処理を中止できます。戻る操作で元のアカウントへ戻ります。

@@ -54,6 +54,9 @@ func TestReloginGuideNavigation(t *testing.T) {
 			overview := ui.NewTester(a.View, tc.width, 600)
 			name := tc.tool + " / side"
 			label := a.text("reloginGuide") + " · " + name
+			if !overview.HasText(a.text("reloginAction")) {
+				t.Fatal("collapsed warning row has no visible re-login action")
+			}
 			access, ok := overview.AccessByRole(ui.RoleButton, label)
 			if !ok || !strings.Contains(access.Description, a.reloginDeadlineLabel(*target)) || !strings.Contains(access.Description, checked) {
 				t.Fatal("guidance button lacks its full deadline or check time", access)

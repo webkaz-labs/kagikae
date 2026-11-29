@@ -604,7 +604,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 				if authEligible {
 					key := reloginGuidePrefix + rowKey
 					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
-					actionButton(c.Key(key), "key", label, false).Size(34, 30).Center().Radius(15).
+					ui.Button(c.Key(key), a.text("reloginAction")).Label(label).Tooltip(label).Height(30).
+						FontSize(t.Rem(.75)).Padding(0, t.Space(1)).Radius(t.Radius).
 						Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).OnClick(func() { a.openReloginGuide(rowKey) })
 				}
 			})

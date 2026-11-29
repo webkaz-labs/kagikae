@@ -74,6 +74,10 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			if len(calls) != 0 {
 				t.Fatal("opening the guide started a subprocess")
 			}
+			if !view.HasText(a.text("reloginBrowserVerify")) || view.HasText(a.text("reloginBrowserStart")) ||
+				view.HasText(a.text("reloginBrowserReview")) != (tc.tool == "codex") {
+				t.Fatal("initial guide actions do not distinguish temporary verification from a reviewed shared login update", view.Texts())
+			}
 			if tc.tool == "codex" {
 				click("reloginBrowserReview")
 				finish([]string{"relogin", "codex", "side", "--json", "--scope", "shared-config", "--dry-run"}, false)

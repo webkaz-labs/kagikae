@@ -1840,6 +1840,17 @@ wait remained visible on return and disappeared at expiry. This exercised the
 native window and focus with synthetic metadata. The menu-bar panel and real
 providers were outside this check.
 
+### Native re-login and wait visibility (2026-11-29)
+
+In a Japanese normal-window trial with an inert CLI, the overview re-login
+button opened the selected account. The update button appeared only after
+reviewing the shared store, alongside the separate temporary-login check.
+Returning focused the same overview button. A fixture session displayed its
+input wait before activity in the list and detail. The overview wait preview
+showed the project and wait reason. Narrow headless tests covered competing
+project names and retained short IDs. Neither trial opened provider sign-in
+or updated credentials.
+
 ### Native Herdr row to Codex saved activity (2026-11-18)
 
 The Japanese normal-window build used an inert CLI and a fixture-only Codex

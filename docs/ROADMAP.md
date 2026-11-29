@@ -301,15 +301,10 @@ clock/HTTP checks.
 
 ### Native usability follow-up
 
-- Make re-login discoverable directly on overview rows that have a saved
-  authentication warning. Keep the selected account through the guide and
-  return focus to the originating row action. Label a temporary login check
-  separately from a managed credential update. Keep the existing account,
-  scope, and approval checks on the update path.
-- Put fresh wait reasons before process activity in Codex session previews,
-  lists, and detail. Use project names before short IDs across those surfaces,
-  and keep stale observations distinct from current waits. Localize Herdr
-  state without treating it as a Codex approval or input wait.
+[Native re-login and wait visibility](ACCEPTANCE.md#native-re-login-and-wait-visibility-2026-11-29)
+covers the overview shortcut, explicit update review and Codex wait hierarchy.
+
+- Localize Herdr state without treating it as a Codex approval or input wait.
 - In session detail, keep the full project name readable at narrow widths,
   put work theme and status near the title, and disclose technical identifiers
   and paths on demand. Preserve the unknown state when evidence is missing.

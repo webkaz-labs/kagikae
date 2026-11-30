@@ -275,6 +275,9 @@ var jaErrors = map[string]string{
 	"another kae process is preparing the credential store for %s/%s; retry shortly":           "別の kae プロセスが %s/%s の認証ストアを準備中です。しばらくしてから再試行してください",
 	"create shared-config store: %w":                                                           "共有設定用のストアを作成できません: %w",
 
+	"Codex shared-config login for %s has expired and the global store has a newer login. The refresh token may have rotated. Close its clients and run kae relogin codex %s --scope shared-config": "%s の Codex 共有設定用の認証情報は期限切れで、グローバルの認証ストアには新しいログインがあります。リフレッシュトークンが更新済みの可能性があります。このストアのクライアントを終了してから、kae relogin codex %s --scope shared-config を実行してください",
+	"Codex shared-config login for %s has expired and the global store has a newer login. The refresh token may have rotated. Close its clients and run codex login with CODEX_HOME set to %s":      "%s の Codex 共有設定用の認証情報は期限切れで、グローバルの認証ストアには新しいログインがあります。リフレッシュトークンが更新済みの可能性があります。このストアのクライアントを終了してから、CODEX_HOME に %s を設定して codex login を実行してください",
+
 	"unsafe Codex shared-config path is a symlink: %q":                                                                                                                                          "Codex の共有設定に安全に使えない symlink です: %q",
 	"cannot share Codex instruction symlink %q: the current user must own the link":                                                                                                             "Codex の指示ファイルの symlink %q を共有できません: 現在のユーザーが symlink を所有する必要があります",
 	"cannot share Codex instruction symlink %q: could not resolve the user home or kae data directory":                                                                                          "Codex の指示ファイルの symlink %q を共有できません: ユーザーのホームまたは kae のデータディレクトリを特定できません",

@@ -350,7 +350,7 @@ func (app *App) codexSharedCredentialSpec(ctx context.Context, name string) (art
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return artifact.Spec{}, err
 	}
-	return codexSharedFileSpec(ctx, home, settings)
+	return codexSharedFileSpec(ctx, home, settings, nil)
 }
 
 func sharedCodexSameFile(a, b string) bool {

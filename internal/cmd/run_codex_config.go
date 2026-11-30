@@ -22,6 +22,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/freshness"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -387,11 +388,11 @@ func checkCodexProjectSettings(ctx context.Context) error {
 }
 
 func checkCodexSharedSettings(ctx context.Context, path string) error {
-	_, err := codexSharedFileSpec(ctx, filepath.Dir(path), path)
+	_, err := codexSharedFileSpec(ctx, filepath.Dir(path), path, nil)
 	return err
 }
 
-func codexSharedFileSpec(ctx context.Context, home, settings string) (artifact.Spec, error) {
+func codexSharedFileSpec(ctx context.Context, home, settings string, file *quotaSourceFile) (artifact.Spec, error) {
 	env := adapter.Env{Getenv: func(name string) string {
 		if name == isolationEnvVar(constants.ToolCodex) {
 			return home
@@ -400,14 +401,20 @@ func codexSharedFileSpec(ctx context.Context, home, settings string) (artifact.S
 	}}
 	spec, err := (codex.Codex{}).LocalFileCredentialSpec(env, func(string) ([]byte, error) {
 		info, err := os.Lstat(settings)
-		if err != nil {
-			return nil, err
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
+		if err == nil && info.Mode()&os.ModeSymlink != 0 {
 			return nil, codexSharedSymlinkRefused(settings)
 		}
-		var file quotaSourceFile
-		content, err := file.read(ctx, settings, false)
+		if err != nil && (file == nil || !errors.Is(err, fs.ErrNotExist)) {
+			return nil, err
+		}
+		reader := file
+		if reader == nil {
+			reader = &quotaSourceFile{}
+		}
+		content, err := reader.read(ctx, settings, false)
+		if file != nil && errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
 		if err != nil {
 			return nil, errf(constants.ExitUnsafeRefused, "cannot check Codex authentication overrides in %s", settings)
 		}
@@ -551,11 +558,11 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 	}
 	_, authErr := codexSharedEntry(auth, false, true)
 	var private []byte
+	var privateFile quotaSourceFile
 	switch {
 	case authErr == nil:
-		var file quotaSourceFile
 		var err error
-		private, err = file.read(ctx, auth, true)
+		private, err = privateFile.read(ctx, auth, true)
 		if err != nil || !codexSharedAuthAllowed(private) {
 			return errf(constants.ExitUnsafeRefused, "unsupported Codex authentication file in %s", home)
 		}
@@ -586,9 +593,30 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 		}
 		credential = private
 	}
-	freshness := ad.Freshness(credential)
-	if !freshness.ExpiresAt.IsZero() && !app.Now().Before(freshness.ExpiresAt) && !freshness.HasRefresh {
+	loginFreshness := ad.Freshness(credential)
+	if !loginFreshness.ExpiresAt.IsZero() && !app.Now().Before(loginFreshness.ExpiresAt) && !loginFreshness.HasRefresh {
 		return errf(constants.ExitAuthMissing, "Codex shared-config authentication for %s has expired and has no refresh token", accountName)
+	}
+	refreshConflict := loginFreshness.HasRefresh && orderable(loginFreshness) && !app.Now().Before(loginFreshness.ExpiresAt) &&
+		app.newerCodexSharedSourceLogin(ctx, ad, credential, saved, loginFreshness)
+	if refreshConflict && private == nil {
+		_, err := os.Lstat(auth)
+		refreshConflict = errors.Is(err, fs.ErrNotExist)
+	}
+	if refreshConflict && (private == nil || privateFile.current(ctx)) {
+		if bootstrap && seedErr != nil {
+			if err := patch.WriteFileAtomic(marker, nil, patch.CredentialFileMode); err != nil {
+				return err
+			}
+		}
+		if app.Env.GOOS == "darwin" {
+			return errf(constants.ExitAuthMissing,
+				"Codex shared-config login for %s has expired and the global store has a newer login. The refresh token may have rotated. Close its clients and run kae relogin codex %s --scope shared-config", accountName, accountName).
+				withReason(constants.RunReasonCodexSharedRefreshConflict)
+		}
+		return errf(constants.ExitAuthMissing,
+			"Codex shared-config login for %s has expired and the global store has a newer login. The refresh token may have rotated. Close its clients and run codex login with CODEX_HOME set to %s", accountName, home).
+			withReason(constants.RunReasonCodexSharedRefreshConflict)
 	}
 	if !bootstrap {
 		return nil
@@ -602,6 +630,36 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 		return patch.WriteFileAtomic(marker, nil, patch.CredentialFileMode)
 	}
 	return nil
+}
+
+func (app *App) newerCodexSharedSourceLogin(ctx context.Context, ad codex.Codex, credential, saved []byte, prior freshness.Info) bool {
+	owner, coherent := ad.CapturedQuotaPrincipal(credential)
+	capturedOwner, captured := ad.CapturedQuotaPrincipal(saved)
+	sameCapture, _ := ad.MatchRefreshTokens(credential, saved)
+	if !coherent || !captured || !owner.Same(capturedOwner) || !sameCapture {
+		return false
+	}
+	home, err := app.codexSharedSourceHome()
+	if err != nil {
+		return false
+	}
+	var settings quotaSourceFile
+	spec, err := codexSharedFileSpec(ctx, home, filepath.Join(home, codexSharedConfigFile), &settings)
+	if err != nil {
+		return false
+	}
+	var file quotaSourceFile
+	live, err := file.readInParent(ctx, spec.Target, true, &settings.dir)
+	if err != nil || !codexSharedAuthAllowed(live) {
+		return false
+	}
+	liveOwner, verified := ad.CapturedQuotaPrincipal(live)
+	sameLive, comparable := ad.MatchRefreshTokens(credential, live)
+	if !verified || !owner.Same(liveOwner) || !supersedes(ad.Freshness(live), prior) || !comparable || sameLive {
+		return false
+	}
+	currentHome, err := app.codexSharedSourceHome()
+	return err == nil && currentHome == home && settings.current(ctx) && file.current(ctx)
 }
 
 func bootstrapCodexSharedAuth(path string, payload []byte) error {

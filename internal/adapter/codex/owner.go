@@ -2,6 +2,7 @@ package codex
 
 import (
 	"cmp"
+	json "encoding/json/v2"
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -46,6 +47,24 @@ func (Codex) CompareOwner(recorded, live []byte) adapter.OwnerVerdict {
 		return adapter.OwnerDifferent
 	}
 	return adapter.OwnerUnknown
+}
+
+// MatchRefreshTokens compares nonempty refresh tokens from verified login files.
+func (Codex) MatchRefreshTokens(left, right []byte) (same, comparable bool) {
+	token := func(payload []byte) string {
+		var doc struct {
+			Tokens struct {
+				Refresh string           `json:"refresh_token"`
+				Other   quotaJSONMembers `json:",embed"`
+			} `json:"tokens"`
+		}
+		if json.Unmarshal(payload, &doc) != nil || doc.Tokens.Other.hasAlias("refresh_token") {
+			return ""
+		}
+		return doc.Tokens.Refresh
+	}
+	a, b := token(left), token(right)
+	return a == b && a != "", a != "" && b != ""
 }
 
 // ownerOf reads a ChatGPT login's owner. ok is false for a payload that is not

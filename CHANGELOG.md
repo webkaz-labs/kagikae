@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Codex shared-config launch reports `codex_shared_refresh_conflict` with
+  recovery guidance when an expired captured refresh token differs from a
+  newer, matching global file login.
+
 - `kae relogin` shows an account picker in interactive terminals when several
   current targets qualify. Automation can specify the tool to choose a target.
 

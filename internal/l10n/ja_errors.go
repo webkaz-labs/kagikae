@@ -4,6 +4,8 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"Codex is committing a login update. Retry after the update completes.": "Codex が認証の更新を保存中です。完了後に再試行してください。",
+
 	"cannot verify the shared-config store for codex/%s":                                                "codex/%s の共有実行用ストアを確認できません",
 	"no shared-config store for codex/%s. For the current global or bound login, run kae relogin codex": "codex/%s の共有実行用ストアがありません。現在のグローバルまたは固定先に再ログインするには kae relogin codex を実行してください",
 

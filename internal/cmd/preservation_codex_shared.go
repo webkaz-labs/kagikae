@@ -154,8 +154,42 @@ func writeManagedCodexCredential(ctx context.Context, observed *quotaSourceFile,
 	if writeErr != nil {
 		return writeErr
 	}
+	// Codex 0.172 coordinates file commits through auth.lock. The managed
+	// credential lease still controls which App Server may use this store.
+	const lockName = "auth.lock"
+	const lockFlags = unix.O_RDWR | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK
+	lockFD, err := unix.Openat(dir, lockName, lockFlags|unix.O_CREAT|unix.O_EXCL, 0o600)
+	created := err == nil
+	if errors.Is(err, unix.EEXIST) {
+		lockFD, err = unix.Openat(dir, lockName, lockFlags, 0)
+	}
+	if err != nil {
+		return errPreservationMappingChanged
+	}
+	authLock := os.NewFile(uintptr(lockFD), lockName)
+	defer authLock.Close()
+	if created {
+		if err := authLock.Chmod(patch.CredentialFileMode); err != nil {
+			return err
+		}
+	}
+	info, err := authLock.Stat()
+	if err != nil || checkCodexSharedEntry(lockName, info, false, false) != nil {
+		return errPreservationMappingChanged
+	}
+	if err := unix.Flock(lockFD, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		if errors.Is(err, unix.EWOULDBLOCK) {
+			return errf(constants.ExitLockBusy, "Codex is committing a login update. Retry after the update completes.")
+		}
+		return err
+	}
 	if err := recheck(); err != nil {
 		return err
+	}
+	lockPath := filepath.Join(filepath.Dir(observed.path), lockName)
+	currentLock, err := os.Lstat(lockPath)
+	if err != nil || !os.SameFile(info, currentLock) || checkCodexSharedEntry(lockName, currentLock, false, false) != nil {
+		return errPreservationMappingChanged
 	}
 	leaf := filepath.Base(observed.path)
 	if !observed.exists {

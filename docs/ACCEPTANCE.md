@@ -1429,6 +1429,21 @@ and both idle thread IDs remained available. A separate trial held
 The fixture replaced the file under the lock and released a delayed
 refresh response. The replacement survived. These trials covered idle
 threads and a refresh racing a file replacement in 0.172.0.
+In a control run with the same stock binary, the fixture sent a successful
+refresh response while an exclusive `auth.lock` was held. The RPC and
+file update completed after the fixture released the lock.
+
+Another stock 0.172.0 trial held a synthetic Responses stream open while
+the server adopted a fresh login for the same user and workspace.
+The active turn failed. The server and both original thread IDs survived,
+and the next turn on each thread completed with the new fixture credential.
+The idle and active adoption trials emitted no `account/updated`
+notification during the observed requests. A separate idle trial kept the
+email, user, and workspace unchanged. The experimental
+`accountSession/list` reported the original `activeSessionId` after the disk
+replacement and the new ID after the explicit refresh. Both IDs matched
+the corresponding fixture's `login_owner_id`. Both threads remained available.
+All responses came from the loopback fixture and no live credential was used.
 
 ### Managed Codex quota with two terminal-local clients
 

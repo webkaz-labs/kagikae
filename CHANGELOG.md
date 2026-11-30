@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Managed Codex relogin and preservation restore coordinate the final file
+  write with Codex's native authentication commit lock.
+
 - On macOS, interactive `kae run codex <account>` can open the configured
   Chrome profile to renew the managed login before starting its shared server.
   The launch report adds the `codex_shared_login_required` reason.

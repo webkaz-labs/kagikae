@@ -2156,6 +2156,9 @@ workspace in a temporary login before applying the credential. Close clients
 using this managed store before starting. Kae holds its exclusive credential
 lease through approval and refuses a changed store or capture. Run clients
 for this store through kae so they share the same lease.
+The final file write also participates in Codex's `auth.lock` commit
+protocol. If Codex holds that lock, the update exits `4` and the existing
+login stays in place.
 
 The update applies to the private shared-config login used by future launches
 through that store. The saved capture is used for ownership verification.
@@ -2283,6 +2286,9 @@ The preserved user and workspace must match the current registered account. Clos
 restoring. kae holds the account's credential lease and refuses a remaining
 managed app-server without stopping it. Removal of a managed record uses the
 same lease so the recovery copy survives an in-progress relogin.
+If Codex holds the native `auth.lock` at commit time, restore exits `4`
+and leaves the credential in place. A preservation record created before
+the contention remains available.
 
 A missing directory, changed mapping, changed driver/address, or a mapping
 kae cannot verify causes refusal. This compares the current mapping and does

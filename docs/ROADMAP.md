@@ -200,9 +200,11 @@ the official browser verification step and have distinct apply conditions:
 
 - **Running managed server.** The [file adoption fixture](ACCEPTANCE.md#concurrent-codex-file-login-refresh)
   confirms an explicit refresh can adopt a new login for the same user and
-  workspace with idle threads still present. Verify adoption and continuity
-  around active turns, and establish how to pause new turns through the
-  replacement and server acknowledgement.
+  workspace with idle threads still present. Adopting it during an active turn
+  caused that turn to fail. Drain admitted turns and block new turns through
+  replacement and acknowledgement. The experimental `accountSession/list`
+  exposed the adopted login ID in the fixture. Verify that signal across
+  supported versions before using it as an acknowledgement.
 - **Global store.** Establish exclusion across the effective credential store,
   including direct CLI, IDE, and desktop writers. In the
   [0.172.0 file-store fixture](ACCEPTANCE.md#concurrent-codex-file-login-refresh),

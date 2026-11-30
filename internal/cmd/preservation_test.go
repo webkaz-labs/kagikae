@@ -120,6 +120,7 @@ func TestPreservationRestoreCodexSharedConfig(t *testing.T) {
 	}{
 		{"restores only the original account store", constants.ExitOK},
 		{"direct or guarded writer holds the credential lease", constants.ExitLockBusy},
+		{"upstream file commit holds auth.lock", constants.ExitLockBusy},
 		{"server directory remains after guard lost its lease", constants.ExitLockBusy},
 		{"settings select a different driver", constants.ExitUnsafeRefused},
 		{"registered account is missing", constants.ExitUnsafeRefused},
@@ -145,6 +146,12 @@ func TestPreservationRestoreCodexSharedConfig(t *testing.T) {
 			saved := saveCodexSharedPreservationFixture(t, app, store)
 			writeFile(t, target, current)
 			switch test.name {
+			case "upstream file commit holds auth.lock":
+				native, err := lock.Acquire(home, "auth")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer native.Release()
 			case "direct or guarded writer holds the credential lease":
 				held, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName("main"))
 				if err != nil {
@@ -191,7 +198,11 @@ func TestPreservationRestoreCodexSharedConfig(t *testing.T) {
 				t.Fatal(err)
 			}
 			if test.exit != constants.ExitOK {
-				if len(records) != 1 || readFile(t, target) != current {
+				expectedRecords := 1
+				if test.name == "upstream file commit holds auth.lock" {
+					expectedRecords = 2
+				}
+				if len(records) != expectedRecords || readFile(t, target) != current {
 					t.Fatal("refused restore changed its credential or preservation history")
 				}
 				return

@@ -313,6 +313,8 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 
 func preservationRestoreWriteError(err error) error {
 	switch {
+	case exitOf(err) == constants.ExitLockBusy:
+		return err
 	case errors.Is(err, errPreservationMappingChanged):
 		return errf(constants.ExitUnsafeRefused, "the binding changed during restoration; no credential was restored")
 	case errors.Is(err, errPreservationCredentialChanged):

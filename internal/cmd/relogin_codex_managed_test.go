@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
@@ -29,6 +31,7 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 		{"apply", constants.ExitOK},
 		{"apply-missing-auth", constants.ExitOK},
 		{"lease-busy", constants.ExitLockBusy},
+		{"upstream-commit-busy", constants.ExitLockBusy},
 		{"global-alias", constants.ExitUnsafeRefused},
 		{"global-auth-alias", constants.ExitUnsafeRefused},
 		{"keychain-capture", constants.ExitUnsafeRefused},
@@ -101,6 +104,16 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 					t.Fatal(err)
 				}
 			}
+			if tc.mode == "upstream-commit-busy" {
+				native, err := os.OpenFile(filepath.Join(home, "auth.lock"), os.O_RDWR|os.O_CREATE, 0o644)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = native.Close() })
+				if err := unix.Flock(int(native.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.mode == "lease-busy" {
 				busy, err := lock.AcquireShared(app.Paths.LocksDir(), codexSharedRunLockName("main"))
 				if err != nil {
@@ -142,6 +155,9 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 				})
 			if tc.code == constants.ExitOK && err != nil || tc.code != constants.ExitOK && (err == nil || exitOf(err) != tc.code) {
 				t.Fatalf("verification outcome = %v, want exit %d", err, tc.code)
+			}
+			if tc.mode == "upstream-commit-busy" && stagedRoot == "" {
+				t.Fatal("expected to reach the final write with the upstream lock held")
 			}
 			want := captured
 			switch tc.mode {

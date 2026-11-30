@@ -118,6 +118,9 @@ func (app *App) reloginManagedCodexUnderLease(ctx context.Context, name, binary 
 		return report, changed
 	}
 	if err := app.writePreservationCredential(ctx, observed, staged); err != nil {
+		if exitOf(err) == constants.ExitLockBusy {
+			return report, err
+		}
 		if errors.Is(err, errPreservationCredentialChanged) || errors.Is(err, errPreservationMappingChanged) {
 			return report, changed
 		}

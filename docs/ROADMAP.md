@@ -195,15 +195,23 @@ covers matching-account approval, application and restore with the stock
 opener and a signed-in Chrome profile. A separate trial with a substituted
 opener covers real-browser refusal of a different account.
 Interactive shared-config startup uses the same scoped renewal before launching
-the server when the local login check requires it. In-session browser renewal
-needs an upstream entry point and verified credential adoption while the
-server remains active.
-Global and pinned defaults need equivalent writer exclusion before using this path.
-A direct Codex CLI, IDE or desktop launch can use the store
-without holding a kae lock. The [Codex App Server](https://learn.chatgpt.com/docs/app-server)
-reports activity for its own endpoint. Keep the current official login for
-these scopes until a store-level launch gate is available. Follow the
-[credential rules](CREDENTIAL-RULES.md) when adding a target.
+the server when the local login check requires it. The remaining targets share
+the official browser verification step and have distinct apply conditions:
+
+- **Running managed server.** The [file adoption fixture](ACCEPTANCE.md#concurrent-codex-file-login-refresh)
+  confirms an explicit refresh can adopt a new login for the same user and
+  workspace with idle threads still present. Verify adoption and continuity
+  around active turns, and establish how to pause new turns through the
+  replacement and server acknowledgement.
+- **Global store.** Establish exclusion across the effective credential store,
+  including direct CLI, IDE, and desktop writers. In the
+  [0.172.0 file-store fixture](ACCEPTANCE.md#concurrent-codex-file-login-refresh),
+  a refresh reached the loopback provider while the storage commit lock
+  was held. An App Server's activity report covers its own endpoint.
+  [Codex App Server](https://learn.chatgpt.com/docs/app-server).
+- **Directory binding.** Establish the same exclusion for the resolved
+  credential store and recheck the directory binding before applying the
+  verified login. Follow the [credential rules](CREDENTIAL-RULES.md).
 
 Extend the existing watch and native overview as the single-account flow is
 built. Show saved-login freshness, verified live account status, and request

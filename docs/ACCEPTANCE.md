@@ -164,6 +164,12 @@ credential and saved capture matched their initial bytes after both steps.
 The staging directory and disposable home were removed. This run covers
 approval in an already signed-in browser profile.
 
+On 2026-12-01, the locally installed `05d72461` build and Codex CLI 0.172.0
+completed `kae relogin codex <account> --json` on macOS using the registered
+Chrome profile. The managed update returned a preservation ID. A separate
+`kae run --json codex <account> -- codex login status` reported a ChatGPT login.
+This exercised the explicit relogin command against the existing managed store.
+
 ### Claude browser opener in an isolated terminal
 
 On macOS, a network- and GUI-confined Claude Code 2.1.330
@@ -243,6 +249,15 @@ approval page in the registered user's Chrome profile. After the handoff
 and before browser approval, the operator harness sent `SIGTERM`.
 The command refused verification with exit 10, removed the temporary
 login directory, and left the registered account metadata unchanged.
+
+### Installed Claude browser relogin
+
+On 2026-12-01, the locally installed `05d72461` build started Claude Code
+2.1.330 with `kae run claude <account>` on macOS and a registered Chrome
+profile. The operator approved `/login` from the running session. Claude
+reported success and returned to the prompt. A separate launch for the
+same account ran `claude auth status --json` and reported an active
+Claude subscription login.
 
 ## Codex session observation — bounded local acceptance (2026-11-17)
 
@@ -1403,6 +1418,17 @@ configuration. Both completed a turn before one explicit
 another turn on their original threads, with the same account server and
 controller PIDs. The two terminals exited normally and the connection list
 emptied. The test exercised an explicit renewal between turns.
+
+On 2026-12-01, stock Codex CLI 0.172.0 ran with synthetic credentials in a
+temporary home, with workspace discovery served only by a loopback fixture.
+The fixture replaced the file with a new `login_owner_id` for the same user
+and workspace. A plain `account/read` still reported the original fixture login.
+With `refreshToken: true`, the server adopted the replacement. The process
+and both idle thread IDs remained available. A separate trial held
+`auth.lock` and observed a refresh request reach the loopback provider.
+The fixture replaced the file under the lock and released a delayed
+refresh response. The replacement survived. These trials covered idle
+threads and a refresh racing a file replacement in 0.172.0.
 
 ### Managed Codex quota with two terminal-local clients
 

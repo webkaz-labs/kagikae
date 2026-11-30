@@ -214,10 +214,12 @@ label cannot establish identity for a credential write. Keep
 login side effects. The macOS re-login guide uses the CLI preview for managed
 Codex updates and can start isolated browser verification for both tools.
 
-Defer `relogin --due`, Herdr.app and soba relogin actions, remote browser
-authentication and long-lived tokens until the single-account workflow is
-stable. If batch relogin proceeds, complete and verify one account before
-opening the next browser flow. This plan adds no new daemon or OAuth client
+[Due-account preview](CLI.md#due-account-preview) lists snapshot freshness
+and store information without starting a login. Defer batch execution,
+Herdr.app and soba relogin actions, remote browser authentication and
+long-lived tokens until the single-account workflow is stable. When adding
+batch execution, complete and verify one account before opening the next
+browser flow. This plan adds no new daemon or OAuth client
 and does not expand the scope of real-account trials.
 
 ## Quota comparison and native prototype

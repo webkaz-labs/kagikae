@@ -41,12 +41,23 @@ import (
 func CmdRelogin(ctx context.Context, args []string) int {
 	flags, positionals := splitArgs(args, "--scope")
 	var scope *string
-	var verifyBrowser bool
+	var verifyBrowser, due bool
+	var parsed *flag.FlagSet
 	opts, ok := parseCommon("relogin", flags, true, func(fs *flag.FlagSet) {
-		registerReloginFlags(fs, &scope, &verifyBrowser)
+		parsed = fs
+		registerReloginFlags(fs, &scope, &verifyBrowser, &due)
 	})
 	if !ok {
 		return constants.ExitUsage
+	}
+	if parsed.NArg() != 0 {
+		return finish(opts, errf(constants.ExitUsage, "unexpected relogin arguments after --"))
+	}
+	if due {
+		if !opts.DryRun || verifyBrowser || scope != nil || len(positionals) != 0 {
+			return finish(opts, errf(constants.ExitUsage, "run: kae relogin --due --dry-run without a tool, account, --scope, or --verify-browser"))
+		}
+		return runReloginDue(ctx, newApp(opts.ConfigPath), opts)
 	}
 	if verifyBrowser {
 		if opts.DryRun || scope != nil || len(positionals) != 2 || (positionals[0] != constants.ToolClaude && positionals[0] != constants.ToolCodex) {

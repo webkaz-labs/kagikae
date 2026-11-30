@@ -431,17 +431,33 @@ For Codex, the overview shows the checked shared-config login state when a
 kae-managed server is already running. Details show the saved relogin deadline
 separately. Local-only mode leaves the live login unverified.
 
-The key icon in each Codex row opens its relogin guide. For Claude, **Re-login**
-appears for an expiring saved login. On macOS it also appears for stale
-credentials when browser sign-in is available. **Recover from the terminal**
-expands the instructions for shared and directory-bound stores. On macOS, **Browser sign-in** in Management → Account
+The overview's **Re-login** summary shows stale and expiring saved logins
+for Claude and Codex. Open it to select an account regardless of the current
+tool filter. If no saved login is stale or expiring, the key beside Refresh
+opens the registered Claude and Codex accounts, including unknown verdicts.
+Returning from a guide restores focus and preserves the filter. Both entries
+use the account list already loaded in the app.
+With no CLI connected, **Try batch re-login** in Management → Account
+lets you select fictional accounts and review approval, failure, and skip
+results one account at a time. The demo stays within the window.
+
+For Claude and Codex, **Re-login** beside an expiring account opens its guide
+without expanding the row. On macOS the same action appears when browser
+sign-in is available and the saved credentials are stale or a usage request
+was rejected. Other Codex rows open the guide with a key icon.
+**Recover from the terminal** expands the instructions for shared and
+directory-bound stores. A refresh updates the verdict in place. Terminal
+recovery is available for Codex, from the overview account picker, or when an
+account has an expiry warning, stale credentials, or a rejected usage request.
+On macOS, **Browser sign-in** in Management → Account
 also opens the guide for the selected account. For a managed Codex
 shared-config login, review the destination before opening Chrome and
-approve the login there. Claude and Codex both offer temporary verification.
+approve the login there. The Claude guide can review an existing shared-config
+target. It shows the configured Chrome profile when its directory can be
+verified. Claude and Codex both offer temporary verification.
 Use Cancel in Management to interrupt browser approval. Back returns to
 the same account.
-Live-store authentication is not
-checked by this account projection. No account dump is
+Other running sessions have their own authentication. No account dump is
 saved; upstream stderr and parse diagnostics are replaced with fixed errors.
 Failures retain the previous readings and mark them stale. These reads do not
 switch accounts. No notifications are provided. Display
@@ -830,11 +846,21 @@ Codexの概要には、kagikaeで管理している稼働中の共有設定サ�
 保存済みの再ログイン期限は詳細に表示します。端末内の記録だけを表示するモードでは、
 稼働中のログイン状態は未確認です。
 
-Codexは、概要の各行の鍵アイコンから再ログイン案内を開けます。
-Claudeは、保存済み認証が期限間近の行に「再ログイン」を表示します。macOSでブラウザログインを利用できる場合は、
-期限切れの行にも表示します。共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
+Codexの案内や、概要でアカウントを選んで開いた案内では、復旧手順を確認できます。
+期限間近・再ログインが必要・利用枠取得で認証を拒否された場合も、案内から復旧手順を開けます。
+概要の「再ログイン」集計には、Claude と Codex の保存済み認証が失効・期限間近の件数が出ます。
+絞り込みにかかわらず候補を選び、対象アカウントの案内を開けます。
+失効や期限間近が0件でも、再取得の隣の鍵アイコンから Claude と Codex の登録済みアカウントの案内を開けます。
+案内から戻ると元の項目にフォーカスが戻り、絞り込みも保たれます。
+CLI に未接続のときは「管理」→「アカウント」の「一括再ログインを試す」で、
+架空アカウントを選び、1件ずつ承認して成功・失敗・スキップを確認できます。
+
+ClaudeとCodexでは、概要の「再ログイン」で期限間近のアカウントの案内を直接開けます。
+macOSでブラウザログインを利用できる場合は、再ログインが必要な行や利用枠取得で認証を拒否された行にも表示します。
+それ以外のCodexの行では鍵アイコンから案内を開けます。
+共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
-Codexの共有実行用認証は、保存先を確認してからChromeで承認します。ClaudeとCodexは一時ログインの確認もできます。
+Codexの共有実行用認証は、保存先を確認してからChromeで承認します。Claudeも共有実行用の保存先があれば確認できます。Chromeプロファイルは、そのフォルダを確認できた場合に表示します。ClaudeとCodexは一時ログインの確認もできます。
 管理画面で処理を中止できます。戻る操作で元のアカウントへ戻ります。
 管理画面には「アカウント」「ツール」「作業先」「アプリ」のタブがあります。タブにフォーカスがあるときは、矢印・Home・End キーで切り替えられます。「アカウント」は認証と切替、
 「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。

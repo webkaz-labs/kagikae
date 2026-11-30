@@ -98,8 +98,12 @@ type App struct {
 	pinReadFocusRing                 bool
 	managementOrigin                 string
 	managementReloginGuide           bool
+	managementBatchRelogin           *batchReloginDemo
 	managementReloginHelpOpen        bool
 	reloginGuideReturnPending        bool
+	reloginGuideFromSummary          bool
+	reloginOverviewOpen              bool
+	reloginOverviewAll               bool
 	browserRelogin                   *browserRelogin
 	projectAccountReturn             *projectAccountReturn
 	managementScroll                 ui.ScrollState
@@ -433,6 +437,7 @@ func (a *App) closeManagement(keepWaitObservation bool) {
 	a.confirmClearHistory = false
 	a.claudeSessionFilter = ""
 	a.managementReloginGuide = false
+	a.managementBatchRelogin = nil
 	a.discardBrowserReloginReview()
 	a.managementSwitchMode = switchShared
 	a.DismissClaudeParent()

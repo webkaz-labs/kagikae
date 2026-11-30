@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,41 @@ import (
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
+
+func TestOverviewRejectedRequestOffersReloginWithFreshCapture(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the overview offers this browser flow on macOS")
+	}
+	for _, tool := range []string{"claude", "codex"} {
+		t.Run(tool, func(t *testing.T) {
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("opening guidance invoked the runner")
+				return runner.ReadResult{}, nil
+			})
+			row := Account{Tool: tool, Name: "side", Credential: "ok", RequestAuthentication: quotaRequestAuthRejected}
+			if tool == "codex" {
+				row.ManagedLogin = codexLoginSignedIn
+			}
+			a.Accounts = []Account{row}
+			a.Manage = func() {}
+			a.Publish = func(func()) { t.Error("navigation published a CLI result") }
+			overview := ui.NewTester(a.View, 360, 600)
+			if !overview.HasText(a.text("reloginAction")) {
+				t.Fatal("a rejected request did not show its re-login action")
+			}
+			if err := overview.Click(a.text("reloginGuide") + " · " + tool + " / side"); err != nil {
+				t.Fatal(err)
+			}
+			management := ui.NewTester(a.ManagementView, 360, 600)
+			if !management.HasText(a.text("reloginRequestRejected")) || !management.HasText(a.text("reloginBrowserVerify")) {
+				t.Fatal("rejected request did not lead to the account's browser guide", management.Texts())
+			}
+			if tool == "codex" && (!management.HasText(a.loginStatusDescription(row)) || !management.HasText(a.text("authOK"))) {
+				t.Fatal("the rejected request obscured Codex login or saved status", management.Texts())
+			}
+		})
+	}
+}
 
 func TestReloginGuideNavigation(t *testing.T) {
 	for _, tc := range []struct {
@@ -54,7 +90,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			overview := ui.NewTester(a.View, tc.width, 600)
 			name := tc.tool + " / side"
 			label := a.text("reloginGuide") + " · " + name
-			if tc.tool == "claude" && !overview.HasText(a.text("reloginAction")) {
+			if !overview.HasText(a.text("reloginAction")) {
 				t.Fatal("collapsed warning row has no visible re-login action")
 			}
 			access, ok := overview.AccessByRole(ui.RoleButton, label)

@@ -1823,6 +1823,22 @@ H asserted only the live store, which let it pass over a *snapshot* the same com
 had filed another account's credential into. A block asserts what it names, and the
 thing it does not name is where the defect sits.
 
+## Due-account relogin preview
+
+Run the built CLI with a registered account and no readable deadline. The
+isolated file backend keeps the check off the system secret store.
+
+```bash
+go build -o /tmp/kae .
+. scripts/smoke-env.sh
+mkdir -p "$XDG_CONFIG_HOME/kagikae" "$XDG_DATA_HOME/kagikae/accounts/codex/main"
+printf 'version = 1\n[security]\nsecret_backend = "file"\n' > "$XDG_CONFIG_HOME/kagikae/config.toml"
+printf 'version = 1\ntool = "codex"\naccount = "main"\n' > "$XDG_DATA_HOME/kagikae/accounts/codex/main/account.toml"
+chmod 600 "$XDG_DATA_HOME/kagikae/accounts/codex/main/account.toml"
+/tmp/kae relogin --due --dry-run --json | jq -e '.schema_version == 1 and .accounts == [{"tool":"codex","account":"main","snapshot_credential":"unknown","scope_state":"absent"}]'
+/tmp/kae relogin --due --dry-run | rg 'codex/main'
+```
+
 ## `kae relogin` and `credential_superseded`
 
 The other half of the same fact: when two copies of one account's credential exist

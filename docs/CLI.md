@@ -43,6 +43,7 @@ kae relogin [<tool>]                 # log in again: in a bound directory, into 
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
 kae relogin <claude|codex> <account> --verify-browser [--json]   # verify the configured Chrome profile
+kae relogin --due --dry-run [--json]
 kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
 kae run [-s|-i|--env] <profile> -- <cmd...>
@@ -2057,6 +2058,34 @@ reconcile. The new login stays live and the active account does not change.
   fragment exports the variables.
 - The active account is read again under the tool lock; if it changed in between,
   exit `10` before the flow.
+
+### Due-account preview
+
+`kae relogin --due --dry-run` lists registered Claude and Codex accounts
+whose saved snapshot is stale, is within the existing seven-day relogin
+window, or has unknown freshness. Fresh snapshots are omitted. Rows are
+ordered by stale, expiring, then unknown, with tool and account order
+within each group.
+
+This report reads saved credentials from the configured local secret store
+to classify snapshot freshness. It opens no browser, launches no provider,
+changes no login, and makes no provider request. Snapshot freshness does
+not describe the credential in a live store. Unknown freshness needs review
+and is not a deadline. Review the current directory's binding from that
+directory.
+
+Add `--json` for `schema_version` and an `accounts` array. Rows include
+`tool`, `account`, `snapshot_credential` (`stale`, `expiring`, `unknown`),
+and `snapshot_relogin_by` when the deadline is known. `scope_state` is
+`resolved`, `ambiguous`, `absent`, or `unverified`. Only a resolved target
+includes `scope` and `occupancy`, with the [targeted preview](#targeted-preview)
+meanings. A configured `chrome_profile` carries the same fields as that
+preview. Account emails, absolute paths, and credential contents are not in
+the report. An empty review exits 0 with an empty array.
+
+`--due` requires `--dry-run` and accepts no tool or account, `--scope`,
+or `--verify-browser` (exit 64). Use an existing single-account command
+to perform a relogin.
 
 ### Targeted preview
 

@@ -29,4 +29,10 @@ const (
 
 	ReloginReasonAmbiguous   = "ambiguous_scope"
 	ReloginReasonUnavailable = "scope_unavailable"
+
+	ReloginDueScopeResolved   = "resolved"
+	ReloginDueScopeAmbiguous  = "ambiguous"
+	ReloginDueScopeAbsent     = "absent"
+	ReloginDueScopeUnverified = "unverified"
+	ReloginDueUnknown         = "unknown"
 )

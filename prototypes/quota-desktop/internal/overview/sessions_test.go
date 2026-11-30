@@ -318,7 +318,10 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if scroll == 0 {
 		t.Fatal("expected a scrollable account list")
 	}
-	for i := 0; i < 12 && !panel.Focused(label); i++ {
+	if _, ok := panel.AccessByRole(ui.RoleDisclosure, a.text("reloginAction")); !ok {
+		t.Fatal("expected a manual re-login key before the wait summary")
+	}
+	for i := 0; i < 13 && !panel.Focused(label); i++ {
 		panel.Key(0, ui.KeyTab)
 	}
 	if !panel.Focused(label) {

@@ -12,6 +12,10 @@
 - `kae relogin` shows an account picker in interactive terminals when several
   current targets qualify. Automation can specify the tool to choose a target.
 
+- `kae relogin --due --dry-run` reviews stale, expiring, and unknown Claude
+  and Codex snapshots with store resolution and configured browser profiles.
+  Add `--json` for a versioned report.
+
 - On macOS, `kae relogin codex <account>` can refresh an existing managed
   shared-config login through its configured Chrome profile. A successful JSON
   report identifies the store and the saved recovery record when present.

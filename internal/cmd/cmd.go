@@ -299,6 +299,8 @@ const helpUsage = `Usage:
                                       log in again to a managed shared-config store
   kae relogin <claude|codex> <account> --verify-browser [--json]
                                        verify the configured Chrome login on macOS
+  kae relogin --due --dry-run [--json]
+                                       list saved logins to review
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
   kae run [--exec] [--no-prompt] --shared-config claude <account> [-- C]

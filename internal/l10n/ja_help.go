@@ -67,6 +67,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                       log in again to a managed shared-config store
   kae relogin <claude|codex> <account> --verify-browser [--json]
                                        verify the configured Chrome login on macOS
+  kae relogin --due --dry-run [--json]
+                                       list saved logins to review
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
   kae run [--exec] [--no-prompt] --shared-config claude <account> [-- C]
@@ -187,6 +189,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                       管理対象の shared-config ストアに再ログイン
   kae relogin <claude|codex> <account> --verify-browser [--json]
                                        macOS で設定済みの Chrome プロファイルのログイン先を確認
+  kae relogin --due --dry-run [--json]
+                                       保存済み認証を確認する候補を一覧表示
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
   kae run [--exec] [--no-prompt] --shared-config claude <account> [-- C]

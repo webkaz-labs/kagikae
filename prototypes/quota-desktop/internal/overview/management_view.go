@@ -117,6 +117,24 @@ func (a *App) managementAccountView(c *ui.Context) {
 		a.switchView(c)
 	}
 	if !a.managementIsCLI() {
+		if a.canDemoBatchRelogin() {
+			if demo := a.managementBatchRelogin; demo != nil {
+				ui.Row(c).Children(func() {
+					actionButton(c.Key("batch-relogin-back"), "back", a.text("managementAccount"), true).
+						FocusBind(&a.managementFocusTarget, "batch-relogin-back").OnClick(a.closeBatchReloginDemo)
+				})
+				demo.Japanese = a.Japanese
+				demo.View(c)
+				return
+			}
+			actionButton(c.Key(batchReloginEntryKey), "key", a.text("batchReloginDemo"), true).
+				FocusBind(&a.managementFocusTarget, batchReloginEntryKey).OnClick(func() {
+				if a.canDemoBatchRelogin() {
+					a.managementBatchRelogin = &batchReloginDemo{}
+					a.managementFocusTarget = "batch-relogin-back"
+				}
+			})
+		}
 		if selected.Tool == "" {
 			ui.Text(c, a.text("accountNotRead")).TextColor(t.TextMuted)
 			return
@@ -173,6 +191,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 		actionButton(c, "key", a.text("reloginBrowserOpenGuide"), true).OnClick(func() {
 			a.managementOrigin = reloginGuidePrefix + selected.key()
 			a.managementReloginGuide = true
+			a.reloginGuideFromSummary = false
 			a.managementReloginHelpOpen = false
 			a.managementFocusTarget = "management-overview"
 		})
@@ -185,7 +204,8 @@ func (a *App) managementAccountView(c *ui.Context) {
 func (a *App) managementReloginView(c *ui.Context, row Account) {
 	t := c.Theme()
 	expiring := row.Credential == "expiring"
-	needsRecovery := row.Tool == "codex" || expiring || row.Credential == "stale"
+	needsRecovery := row.Tool == "codex" || expiring || row.Credential == "stale" ||
+		row.RequestAuthentication == quotaRequestAuthRejected || a.reloginGuideFromSummary
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			toolIdentity(c, row.Tool)
@@ -198,6 +218,9 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 			verdict = a.text("reloginVerdictMissing")
 		}
 		ui.Text(c, verdict).FontSize(t.Rem(.9))
+		if row.RequestAuthentication == quotaRequestAuthRejected {
+			ui.Text(c, a.text("reloginRequestRejected")).FontSize(t.Rem(.85)).TextColor(t.Warning).FillWidth()
+		}
 		if expiring {
 			deadline := a.reloginDeadlineLabel(row)
 			if deadline == "" {

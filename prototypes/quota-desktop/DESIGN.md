@@ -183,8 +183,7 @@ Acceptance checks:
   it. Missing or ambiguous observations show an unverified state. Details
   identify the scope and report the saved relogin deadline separately. The
   state applies to the observed server. Other sessions and stores have their
-  own authentication. The account key icon opens the relogin guide in all three
-  states. A foreground or manual refresh uses stored data. It clears the
+  own authentication. The relogin control opens the guide in all three states. A foreground or manual refresh uses stored data. It clears the
   displayed observation until a scheduled check reports it again. Stopping the
   watch also clears the observation.
 - Saved-authentication views consume the CLI's snapshot `credential`/`relogin_by`
@@ -283,13 +282,28 @@ overview when no dialog is open and no focused control handles it. Returning
 restores the opening control's focus. Embedded activity keeps its own Back route.
 Holding Escape after returning does not dismiss or change the overview.
 
-Account owns credential evidence and switch status. A visible **Re-login** button on a collapsed or expanded Claude or Codex row opens
-that account's saved verdict and guide when its credential is expiring, or stale
-with browser sign-in available. Its instructions distinguish shared and bound stores. Keep
-browser progress and Cancel visible in management regardless of its current
-section, and keep the confirmed result tied to the account. During refresh,
-keep the guide on that account and show the new verdict. Show recovery steps while that saved credential
-is expiring or stale, and the deadline only while expiring. Back restores the
+Use the overview summary for stale and expiring saved logins across tools.
+Open candidates in the overview without changing the current filter or requesting
+another read. Selecting a candidate opens its existing account guide.
+When the candidate clears, return focus to the summary or the filter.
+With no warning, keep the key beside Refresh and allow account selection
+without interpreting an unknown verdict as a warning.
+Keep the sequential re-login demo in disconnected Account management.
+Its fictional selection, simulated confirmation and results stay in memory
+and use no CLI runner. Real batch execution is tracked in
+[the authentication maintenance roadmap](../../docs/ROADMAP.md#authentication-maintenance).
+
+Account owns credential evidence and switch status. A visible **Re-login**
+button on a collapsed or expanded Claude or Codex row opens the account guide
+when its saved credential is expiring. When browser sign-in is available, the
+button also appears for stale credentials or a rejected usage request. A Codex
+row without these conditions uses a neutral key icon. Guide instructions
+distinguish shared and bound stores. Keep browser progress and Cancel visible
+in management regardless of its current section, and keep the confirmed result
+tied to the account. During refresh, keep the guide on that account and show
+the new verdict. Offer recovery steps for Codex, the overview account picker,
+an expiring or stale saved credential, or a rejected usage request. Show the
+guide deadline while the saved credential is expiring. Back restores the
 originating shortcut or its account row when the classification changes. The
 Account tab returns to the regular account controls, and a retained switch
 result stays reachable.

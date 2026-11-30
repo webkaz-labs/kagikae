@@ -51,6 +51,12 @@ func (a *App) View(c *ui.Context) {
 			a.focusTarget = focused
 		}
 	}
+	reloginAccounts, reloginCandidates := a.reloginOverviewAccounts()
+	if len(reloginCandidates) != 0 {
+		a.reloginOverviewAll = false
+	}
+	reloginRows := a.reloginOverviewRows(reloginAccounts, reloginCandidates)
+	a.reconcileReloginOverview(c, reloginRows, reloginAccounts, reloginCandidates)
 	var forecastAccount *Account
 	if a.forecastDetail.event != "" {
 		if a.live {
@@ -84,7 +90,7 @@ func (a *App) View(c *ui.Context) {
 		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
 	}
 	c.OnShortcut(ui.Cmd, ui.KeyR, func() { a.refresh(a.cliIntent || a.live) })
-	if !a.quickSwitchOpen {
+	if !a.quickSwitchOpen && !a.reloginOverviewOpen {
 		c.OnShortcut(ui.Cmd, ui.KeyF, a.openAccountSearch)
 	}
 	c.OnShortcut(0, ui.KeyEscape, func() {
@@ -96,6 +102,8 @@ func (a *App) View(c *ui.Context) {
 			a.focusTarget = quickSwitchPreviewKey
 		} else if a.quickSwitchOpen {
 			a.backFromQuickSwitch()
+		} else if a.reloginOverviewOpen {
+			a.closeReloginOverview()
 		} else if a.accountSearchOpen && a.focusTarget == "account-query" {
 			a.closeAccountSearch()
 		} else if a.forecastOpen {
@@ -116,12 +124,16 @@ func (a *App) View(c *ui.Context) {
 			ui.Icon(c, actionIcons["mark"]).Size(18, 18).TextColor(t.Accent).AccessHidden(true)
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
 			ui.Toolbar(c, func() {
-				if forecastAccount != nil || (a.detailOpen && !a.forecastOpen) {
+				if a.reloginOverviewOpen || forecastAccount != nil || (a.detailOpen && !a.forecastOpen) {
 					back, short, label := a.back, a.text("backAccountsShort"), a.text("backToAccounts")
-					if forecastAccount != nil {
+					key := "back"
+					if a.reloginOverviewOpen {
+						back = a.closeReloginOverview
+						key = reloginSummaryBackKey
+					} else if forecastAccount != nil {
 						back, short, label = a.returnToForecast, a.text("forecastBackShort"), a.text("forecastBack")
 					}
-					actionButton(c.Key("back"), "back", short, true).Label(label).FocusBind(&a.focusTarget, "back").OnClick(back)
+					actionButton(c.Key(key), "back", short, true).Label(label).FocusBind(&a.focusTarget, key).OnClick(back)
 				}
 				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
 				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), true).FocusBind(&a.focusTarget, "sessions-open").Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
@@ -152,6 +164,9 @@ func (a *App) View(c *ui.Context) {
 					source.Tooltip(a.text("cacheCompact"))
 				}
 			}
+			if !a.forecastOpen && forecastAccount == nil && len(reloginAccounts) != 0 && len(reloginCandidates) == 0 {
+				a.reloginOverviewToggle(c, nil)
+			}
 			a.overviewRefreshAction(c.Key("refresh"), a.text(refreshName), cliRefresh)
 			if !a.cliIntent && !a.live && (a.LiveSource != nil || a.Reader != nil) {
 				a.overviewRefreshAction(c.Key("live"), a.text("readCompact"), true)
@@ -178,6 +193,17 @@ func (a *App) View(c *ui.Context) {
 		}
 		a.quickSwitchStatus(c)
 		a.sessionWaitSummary(c, now)
+		if !a.forecastOpen && forecastAccount == nil {
+			if len(reloginCandidates) != 0 {
+				ui.Row(c).FillWidth().Padding(0, t.Space(2), t.Space(1)).Children(func() {
+					a.reloginOverviewToggle(c, reloginCandidates)
+				})
+			}
+			if a.reloginOverviewOpen {
+				a.reloginOverviewList(c, reloginRows)
+				return
+			}
+		}
 		a.filters(c, providers, now, forecastEvents)
 		if forecastAccount != nil {
 			ui.Scroll(c.Key("forecast-account-detail")).FillWidth().Grow(1).Children(func() { a.detail(c, forecastAccount, now) })
@@ -659,7 +685,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 				if authEligible {
 					key := reloginGuidePrefix + rowKey
 					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
-					if row.Tool == "codex" {
+					if row.Tool == "codex" && !a.reloginRowWarns(row) {
 						actionButtonBase(c.Key(key), "key", label, false).Tooltip(label).
 							Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).OnClick(func() { a.openReloginGuide(rowKey) })
 						return

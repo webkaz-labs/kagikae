@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"fmt"
 	"runtime"
 	"slices"
 	"testing"
@@ -17,11 +18,14 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 		t.Skip("the CLI browser login requires macOS")
 	}
 	for _, tc := range []struct {
-		tool, action, status string
+		tool, action, status, occupancy, previewStatus string
+		previewExit                                    int
 	}{
-		{"codex", "apply", "reloginBrowserApplied"},
-		{"codex", "verify", "reloginBrowserVerified"},
-		{"claude", "verify", "reloginBrowserEmail"},
+		{"codex", "apply", "reloginBrowserApplied", "unknown", "reloginBrowserReady", 0},
+		{"codex", "verify", "reloginBrowserVerified", "unknown", "reloginBrowserReady", 0},
+		{"claude", "verify", "reloginBrowserEmail", "in_use", "reloginBrowserClaudeInUse", 0},
+		{"claude", "absent", "reloginBrowserEmail", "", "reloginBrowserStoreMissing", 7},
+		{"claude", "unverified", "reloginBrowserEmail", "", "reloginBrowserStoreMissing", 10},
 	} {
 		t.Run(tc.tool+"/"+tc.action, func(t *testing.T) {
 			published := make(chan func(), 4)
@@ -29,7 +33,10 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			a := switchApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 				calls <- req
 				if slices.Contains(req.Args, "--dry-run") {
-					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","occupancy":"unknown","chrome_profile":{"alias":"work","directory_status":"directory_present"}}`)}, nil
+					if tc.previewExit != 0 {
+						return runner.ReadResult{ExitCode: tc.previewExit, Stdout: []byte(`{"schema_version":1,"reason":"scope_unavailable"}`)}, nil
+					}
+					return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"tool":%q,"account":"side","scope":"shared-config","occupancy":%q,"chrome_profile":{"alias":"work","directory_status":"directory_present"}}`, tc.tool, tc.occupancy)}, nil
 				}
 				if slices.Contains(req.Args, "--verify-browser") {
 					if tc.tool == "claude" {
@@ -75,15 +82,16 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 				t.Fatal("opening the guide started a subprocess")
 			}
 			if !view.HasText(a.text("reloginBrowserVerify")) || view.HasText(a.text("reloginBrowserStart")) ||
-				view.HasText(a.text("reloginBrowserReview")) != (tc.tool == "codex") {
+				!view.HasText(a.text("reloginBrowserReview")) {
 				t.Fatal("initial guide actions do not distinguish temporary verification from a reviewed shared login update", view.Texts())
 			}
-			if tc.tool == "codex" {
-				click("reloginBrowserReview")
-				finish([]string{"relogin", "codex", "side", "--json", "--scope", "shared-config", "--dry-run"}, false)
-				if !view.HasText("Chrome profile at review: work") {
-					t.Fatal("the guide omitted the reviewed profile")
-				}
+			click("reloginBrowserReview")
+			finish([]string{"relogin", tc.tool, "side", "--json", "--scope", "shared-config", "--dry-run"}, false)
+			if view.HasText("Chrome profile at review: work") != (tc.previewExit == 0) || !view.HasText(a.text(tc.previewStatus)) {
+				t.Fatal("the guide omitted the reviewed profile")
+			}
+			if tc.tool == "claude" && view.HasText(a.text("reloginBrowserStart")) {
+				t.Fatal("Claude preview exposed a saved-login update or omitted its scope", view.Texts())
 			}
 			if tc.action == "apply" {
 				click("reloginBrowserStart")

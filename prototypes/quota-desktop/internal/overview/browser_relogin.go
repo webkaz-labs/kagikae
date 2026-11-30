@@ -45,9 +45,6 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 	args := []string{"relogin", row.Tool, row.Name, "--json"}
 	switch mode {
 	case "preview":
-		if row.Tool != "codex" {
-			return
-		}
 		args = append(args, "--scope", browserSharedScope, "--dry-run")
 	case "apply":
 		preview := a.browserRelogin
@@ -89,6 +86,9 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 
 func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err error) browserRelogin {
 	result := browserRelogin{key: row.key(), mode: mode, status: "reloginBrowserFailed"}
+	if mode == "preview" {
+		result.status = "reloginBrowserPreviewFailed"
+	}
 	if err != nil || len(raw.Stdout) > 16<<10 {
 		return result
 	}
@@ -135,12 +135,23 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 	}
 	switch mode {
 	case "preview":
-		result.status = "reloginBrowserProfileMissing"
-		if reply.Busy == "in_use" {
-			result.status = "reloginBrowserBusy"
-		} else if reply.Busy == "unknown" && reply.Profile != nil && reply.Profile.Status == "directory_present" &&
+		if reply.Busy != "in_use" && reply.Busy != "unknown" {
+			return result
+		}
+		if reply.Profile != nil && reply.Profile.Status == "directory_present" &&
 			len(reply.Profile.Name) <= 64 && safeName.MatchString(reply.Profile.Name) {
 			result.profile = reply.Profile.Name
+		}
+		switch {
+		case row.Tool == "claude" && reply.Busy == "in_use":
+			result.status = "reloginBrowserClaudeInUse"
+		case row.Tool == "claude":
+			result.status = "reloginBrowserClaudeReady"
+		case reply.Busy == "in_use":
+			result.status = "reloginBrowserBusy"
+		case result.profile == "":
+			result.status = "reloginBrowserProfileMissing"
+		default:
 			result.status = "reloginBrowserReady"
 		}
 	case "apply":
@@ -196,8 +207,15 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 			return
 		}
 		ui.Text(c, a.text(action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
+		switch action.status {
+		case "reloginBrowserReady", "reloginBrowserClaudeReady", "reloginBrowserClaudeInUse":
+			if action.profile != "" {
+				ui.Text(c, fmt.Sprintf(a.text("reloginBrowserProfileReviewed"), action.profile)).FillWidth()
+			} else {
+				ui.Text(c, a.text("reloginBrowserProfileMissing")).FillWidth().TextColor(t.TextMuted)
+			}
+		}
 		if action.status == "reloginBrowserReady" {
-			ui.Text(c, fmt.Sprintf(a.text("reloginBrowserProfileReviewed"), action.profile)).FillWidth()
 			ui.Text(c, a.text("reloginBrowserBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			reviewReady = true
 		}
@@ -214,5 +232,8 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 			actionButton(c, "key", a.text(label), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, mode) })
 		}
 		actionButton(c, "check", a.text("reloginBrowserVerify"), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, "verify") })
+		if row.Tool == "claude" {
+			actionButton(c, "info", a.text("reloginBrowserReview"), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, "preview") })
+		}
 	})
 }

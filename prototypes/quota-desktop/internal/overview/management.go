@@ -90,6 +90,7 @@ func (a *App) setManagementSection(section managementSection) {
 	a.DismissProjectPinPreview()
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
+	a.managementBatchRelogin = nil
 	a.discardBrowserReloginReview()
 	a.projectAccountReturn = nil
 	a.DismissClaudeParent()
@@ -184,26 +185,37 @@ const switchBindingsKey = "quick-switch-bindings"
 
 const reloginGuidePrefix = "auth-guide:"
 
+func (a *App) reloginGuideAvailable(row Account) bool {
+	return !a.closed && !a.switchApplying && a.live && a.Reader != nil && a.Manage != nil &&
+		(row.Tool == "claude" || row.Tool == "codex")
+}
+
 func (a *App) canOpenReloginGuide(row Account) bool {
-	if a.closed || a.switchApplying || !a.live || a.Reader == nil || a.Manage == nil {
-		return false
-	}
-	return row.Tool == "codex" || row.Tool == "claude" &&
-		(row.Credential == "expiring" || row.Credential == "stale" && a.canBrowserRelogin(row))
+	return a.reloginGuideAvailable(row) && (row.Tool == "codex" || a.reloginRowWarns(row))
+}
+
+func (a *App) reloginRowWarns(row Account) bool {
+	return row.Credential == "expiring" || a.canBrowserRelogin(row) &&
+		(row.Credential == "stale" || row.RequestAuthentication == quotaRequestAuthRejected)
 }
 
 func (a *App) openReloginGuide(key string) {
 	for _, row := range a.visibleAccounts() {
 		if row.key() == key && a.canOpenReloginGuide(row) {
-			a.setManagementSection(managementAccount)
-			a.managementOrigin = reloginGuidePrefix + key
-			a.managementReloginGuide = true
-			a.managementReloginHelpOpen = false
-			a.managementFocusTarget = "management-overview"
-			a.Manage()
+			a.showReloginGuide(key, false)
 			return
 		}
 	}
+}
+
+func (a *App) showReloginGuide(key string, fromSummary bool) {
+	a.setManagementSection(managementAccount)
+	a.managementOrigin = reloginGuidePrefix + key
+	a.managementReloginGuide = true
+	a.reloginGuideFromSummary = fromSummary
+	a.managementReloginHelpOpen = false
+	a.managementFocusTarget = "management-overview"
+	a.Manage()
 }
 
 func (a *App) requestSwitchBindings() {
@@ -276,8 +288,13 @@ func (a *App) RestoreManagementFocus() {
 	key, fromGuide := strings.CutPrefix(a.managementOrigin, reloginGuidePrefix)
 	a.reloginGuideReturnPending = fromGuide
 	if fromGuide {
-		a.focusTarget = a.reloginGuideFocus(key)
+		if a.reloginGuideFromSummary {
+			a.focusTarget = a.reloginSummaryReturnFocus(key)
+		} else {
+			a.focusTarget = a.reloginGuideFocus(key)
+		}
 	}
+	a.reloginGuideFromSummary = false
 	a.managementOrigin = ""
 }
 
@@ -545,7 +562,8 @@ func (a *App) ManagementView(c *ui.Context) {
 					FocusBind(&a.managementFocusTarget, "management-overview").OnClick(a.ReturnOverview)
 			}
 		})
-		if !a.managementIsCLI() && !a.standaloneClaudeParent() && (a.sessionActivity == nil || !a.sessionActivity.fromDesktopLink) {
+		if !a.managementIsCLI() && !a.standaloneClaudeParent() && a.managementBatchRelogin == nil &&
+			(a.sessionActivity == nil || !a.sessionActivity.fromDesktopLink) {
 			status := "managementDemo"
 			if a.switchApplying || a.switchResult != nil {
 				status = "managementOperation"
@@ -618,9 +636,15 @@ func (a *App) ManagementView(c *ui.Context) {
 	})
 	// Embedded activity views own their own return route, even when focus is
 	// on a management header outside their shortcut scope.
-	if a.ReturnOverview != nil && a.claudeParentRead == nil && a.claudeTimelineSelection == nil && a.sessionActivity == nil {
+	if a.claudeParentRead == nil && a.claudeTimelineSelection == nil && a.sessionActivity == nil &&
+		(a.ReturnOverview != nil || a.managementBatchRelogin != nil) {
 		c.OnShortcut(0, ui.KeyEscape, func() {
-			if !c.ShortcutRepeated() {
+			if c.ShortcutRepeated() {
+				return
+			}
+			if a.managementBatchRelogin != nil {
+				a.closeBatchReloginDemo()
+			} else if a.ReturnOverview != nil {
 				a.ReturnOverview()
 			}
 		})

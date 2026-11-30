@@ -4,6 +4,10 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"unexpected relogin arguments after --":                                                       "relogin の -- の後に指定できない引数があります",
+	"run: kae relogin --due --dry-run without a tool, account, --scope, or --verify-browser":      "ツール、アカウント、--scope、--verify-browser を指定せず、kae relogin --due --dry-run を実行してください",
+	"cannot read accounts for relogin review":                                                     "再ログインの確認に必要なアカウント情報を読み取れません",
+	"cannot verify the account inventory for relogin review":                                      "再ログイン候補のアカウント情報を確認できません",
 	"Claude credential store preparation is busy for %s; retry shortly":                           "Claude アカウント %s の認証ストアを準備中です。少し待ってから再試行してください",
 	"Claude's credential store or home for %s needs preparation; retry after the other runs exit": "Claude アカウント %s の認証ストアまたはホームを準備する必要があります。ほかの起動が終了してから再試行してください",
 	"Claude shared settings need an update; retry after the other runs exit":                      "Claude の共有設定に更新が必要です。ほかの起動が終了してから再試行してください",

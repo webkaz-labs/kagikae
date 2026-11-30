@@ -1608,7 +1608,13 @@ The credential and identity data stay in their existing stores.
 login and uses a separate, private
 `.shared-run` under the account's global isolated directory. It bootstraps
 `auth.json` from a captured ChatGPT file login and checks that later copies
-still match the account. A refresh written there is retained, and deleting
+still match the account. Before launching or copying an expired capture, the
+launcher checks for the same captured refresh token and a newer file login
+for the same user and workspace in the shared source home. A different
+refresh token there is evidence of possible rotation. The launcher returns
+the recovery reason in [CLI.md](CLI.md#codex-connection-status) without
+starting Codex or copying the obsolete capture. A refresh written there is
+retained, and deleting
 the private login does not reapply the capture on the next run. The launcher
 links `config.toml`, `AGENTS.md`, `AGENTS.override.md`, `sessions`,
 `archived_sessions`, `skills`, `rules`, and `prompts` when supported by the

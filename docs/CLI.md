@@ -782,6 +782,7 @@ a `reason` token. The existing exit code retains its class.
 | `terminal_required` | Standard input is not a terminal. |
 | `connection_mode_mismatch` | The same account already has a verified launch using another connection mode. |
 | `launch_environment_mismatch` | The active app-server and requested launch have different effective environments. For terminal-local launches, the message lists the changed variable names when the comparison can establish them. |
+| `codex_shared_refresh_conflict` | Exit `3`. The expired shared-config login has the captured refresh token, and the global file has a newer login for the same user and workspace with a different refresh token. Renew the shared-config login. |
 | `lock_busy` | A Codex shared-config launch exits `4` (`lock_busy`) without a more specific reason, such as when an account, setup, or lifecycle lock is busy or a previous server's cleanup is pending. |
 
 ## kae uninstall Semantics
@@ -2114,6 +2115,14 @@ for this store through kae so they share the same lease.
 The update applies to the private shared-config login used by future launches
 through that store. The saved capture is used for ownership verification.
 Use `kae relogin codex` for the current global or bound login.
+
+Global status and doctor check the active global or bound Codex login. The
+shared-config launch checks its private store separately. A launch with
+`codex_shared_refresh_conflict` found local evidence of possible token
+rotation. This check cannot establish provider revocation. Close the store's
+clients and use the scoped login above. Outside macOS, use `codex login` with
+`CODEX_HOME` set to the managed store reported by the launch. Keep the global
+login in its own store.
 
 On success, `--json` reports `schema_version`, `tool`, `account`, `scope`
 and, when the previous credential was present, `preservation_id`. Pass that ID

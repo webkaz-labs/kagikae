@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -337,5 +338,140 @@ func TestBootstrapCodexSharedAuthDoesNotReplaceExistingFile(t *testing.T) {
 	}
 	if got := readFile(t, path); got != current {
 		t.Fatal("bootstrap replaced the existing credential")
+	}
+}
+
+func TestRunCodexSharedConfigDetectsSupersededCapturedRefresh(t *testing.T) {
+	for _, tc := range []struct {
+		name                                                   string
+		private, newer, otherWorkspace, otherUser, sameRefresh bool
+		linux, mixedClaims, independent, accessFresh           bool
+		wantConflict                                           bool
+	}{
+		{name: "existing copy of captured login", private: true, newer: true, wantConflict: true},
+		{name: "first launch with obsolete capture", newer: true, wantConflict: true},
+		{name: "linux recovery guidance", private: true, newer: true, linux: true, wantConflict: true},
+		{name: "independent private refresh", private: true, newer: true, independent: true},
+		{name: "global token users disagree", private: true, newer: true, mixedClaims: true},
+		{name: "global login belongs to another workspace", private: true, newer: true, otherWorkspace: true},
+		{name: "another user in the same workspace", private: true, newer: true, otherUser: true},
+		{name: "shared access token is current", private: true, newer: true, accessFresh: true},
+		{name: "global login does not show newer expiry", private: true},
+		{name: "global refresh is unchanged", private: true, newer: true, sameRefresh: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			app := testApp(t, nil)
+			app.Env.GOOS = "darwin"
+			if tc.linux {
+				app.Env.GOOS = "linux"
+			}
+			shared := filepath.Join(app.Env.Home, ".codex")
+			global := filepath.Join(shared, "auth.json")
+			home := app.codexSharedRunHome("side")
+			auth := filepath.Join(home, "auth.json")
+			writeFile(t, filepath.Join(shared, "config.toml"), "cli_auth_credentials_store = \"file\"\n")
+			expired := app.Now().Add(-time.Hour)
+			credential := func(owner, workspace, refresh string, expiry time.Time) string {
+				bearer := owner
+				if tc.mixedClaims && refresh == "fixture-renewed-refresh" {
+					bearer = conflictUser(residentMain)
+				}
+				payload, _ := quotaLiveLogin(owner, bearer, workspace, expiry)
+				return strings.TrimSuffix(string(payload), "}}") + `,"refresh_token":"` + refresh + `"}}`
+			}
+			captureExpiry := expired
+			if tc.accessFresh {
+				captureExpiry = app.Now().Add(time.Minute)
+			}
+			sideUser := conflictUser(residentSide)
+			captured := credential(sideUser, residentSide, "fixture-captured-refresh", captureExpiry)
+			writeFile(t, global, captured)
+			opts := commonOpts{Format: formatJSON}
+			mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, constants.ToolCodex, "side"), "")
+			owner, workspace, globalRefresh, globalExpiry := sideUser, residentSide, "fixture-renewed-refresh", expired
+			if tc.newer {
+				globalExpiry = app.Now().Add(time.Hour)
+			}
+			if tc.otherWorkspace {
+				workspace = residentMain
+			}
+			if tc.otherUser {
+				owner = conflictUser(residentMain)
+			}
+			if tc.sameRefresh {
+				globalRefresh = "fixture-captured-refresh"
+			}
+			live := credential(owner, workspace, globalRefresh, globalExpiry)
+			writeFile(t, global, live)
+			private := captured + "\n"
+			if tc.private {
+				if tc.independent {
+					private = credential(sideUser, residentSide, "fixture-private-refresh", expired)
+				}
+				if err := os.MkdirAll(home, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, auth, private)
+			}
+			var ran bool
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				ran = true
+				return constants.ExitOK, nil
+			})
+			code, out := captureStdout(t, func() int {
+				return runRun(t.Context(), app, opts, runModeDefault, constants.ToolCodex, "side", []string{"codex", "exec", "fixture"})
+			})
+			if !tc.wantConflict {
+				if code != constants.ExitOK || !ran {
+					t.Fatalf("usable or inconclusive login was blocked: exit %d, %s", code, out)
+				}
+				return
+			}
+			recovery := "kae relogin codex side --scope shared-config"
+			if tc.linux {
+				recovery = "codex login with CODEX_HOME"
+			}
+			if code != constants.ExitAuthMissing || ran || !strings.Contains(out, constants.RunReasonCodexSharedRefreshConflict) || !strings.Contains(out, recovery) {
+				t.Fatalf("obsolete captured login was not handled before launch: exit %d, %s", code, out)
+			}
+			assertNoConflictPII(t, out)
+			if strings.Contains(out, "fixture-captured-refresh") || strings.Contains(out, "fixture-renewed-refresh") {
+				t.Fatal("diagnostic exposed a refresh token")
+			}
+			if tc.private {
+				if got := readFile(t, auth); got != private {
+					t.Fatal("refusal rewrote the managed credential")
+				}
+			} else if _, err := os.Lstat(auth); !os.IsNotExist(err) {
+				t.Fatalf("refusal wrote an obsolete captured credential: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(home, codexSharedSeededFile)); err != nil {
+				t.Fatalf("refusal did not leave the managed scope ready for relogin: %v", err)
+			}
+			if got := readFile(t, global); got != live {
+				t.Fatal("refusal rewrote the global credential")
+			}
+			if !tc.private && !tc.linux {
+				configureBrowserVerificationFixture(t, app)
+				app.Config.Browser.Accounts[constants.ToolCodex]["side"] = "work"
+				next := []byte(credential(sideUser, residentSide, "fixture-independent-login", app.Now().Add(2*time.Hour)))
+				report, err := app.reloginManagedCodex(t.Context(), "side", constants.ReloginScopeSharedRun,
+					func(_ context.Context, _, temp string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+						data := filepath.Join(temp, "codex", "auth.json")
+						if err := os.WriteFile(data, next, 0o600); err != nil {
+							return codex.OfficialQuotaPrincipal{}, err
+						}
+						principal, _ := (codex.Codex{}).CapturedQuotaPrincipal(next)
+						return principal, nil
+					})
+				if err != nil || report.PreservationID != "" || readFile(t, auth) != string(next) {
+					t.Fatalf("scoped login did not initialize the missing managed credential: %v", err)
+				}
+				if got := readFile(t, global); got != live {
+					t.Fatal("scoped login rewrote the global credential")
+				}
+			}
+		})
 	}
 }

@@ -1452,6 +1452,21 @@ time advanced. The active turn completed with the original fixture token.
 Both original threads then completed a turn with the refreshed token on the
 same server process. This trial covered renewal of the existing grant.
 
+#### Browser approval on a running Codex App Server
+
+On 2026-12-01, stock Codex 0.172.0 ran in a temporary home with a
+loopback OAuth and Responses fixture. The test opened the official
+`account/login/start` flow while a synthetic turn was streaming. It returned
+a valid local callback and the fixture completed it. The credential file
+already held the replacement before the success redirect was followed and
+before `account/login/completed` was available. The streaming turn failed.
+Both original thread IDs and the same server process remained available.
+
+A second run returned a different synthetic user in the same workspace.
+The official callback saved that login and the `account/login/completed`
+notification reported success. The active turn failed again. These runs used fictional credentials
+and no live browser profile or provider.
+
 ### Managed Codex quota with two terminal-local clients
 
 On 2026-11-27, the built `93fd03f2` kae CLI started two

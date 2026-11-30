@@ -200,19 +200,22 @@ running managed terminal-local server can renew a verified, independent grant us
 App Server. The remaining browser login targets share the official verification
 step and have distinct apply conditions:
 
-- **Running managed server.** The [file adoption fixture](ACCEPTANCE.md#concurrent-codex-file-login-refresh)
-  confirms an explicit refresh can adopt a new login for the same user and
-  workspace with idle threads still present. Adopting it during an active turn
-  caused that turn to fail. Drain admitted turns and block new turns through
-  replacement and acknowledgement. The experimental `accountSession/list`
-  exposed the adopted login ID in the fixture. Verify that signal across
+- **Running managed server.** The [browser callback trial](ACCEPTANCE.md#browser-approval-on-a-running-codex-app-server)
+  reproduced an active-turn failure for the same user and workspace.
+  Draining admitted turns and blocking new ones through replacement and
+  acknowledgement requires control of all paths that can start a turn on
+  that server. The existing
+  [browser RPC](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/src/request_processors/account_processor.rs#L673-L709)
+  starts without that pause. The experimental `accountSession/list` exposed
+  the adopted login ID after idle file adoption. Verify that signal across
   supported versions before using it as an acknowledgement.
-- **Global store.** Establish exclusion across the effective credential store,
-  including direct CLI, IDE, and desktop writers. In the
-  [0.172.0 file-store fixture](ACCEPTANCE.md#concurrent-codex-file-login-refresh),
-  a refresh reached the loopback provider while the storage commit lock
-  was held. An App Server's activity report covers its own endpoint.
-  [Codex App Server](https://learn.chatgpt.com/docs/app-server).
+- **Global store.** Require a pre-save check for the expected user and
+  workspace, plus exclusion across the effective credential store, including
+  direct CLI, IDE, and desktop writers. The
+  [browser callback trial](ACCEPTANCE.md#browser-approval-on-a-running-codex-app-server)
+  accepted another user in the same workspace and saved it before notifying
+  the client. In the [file-store fixture](ACCEPTANCE.md#concurrent-codex-file-login-refresh),
+  a refresh reached the provider while the storage commit lock was held.
 - **Directory binding.** Establish the same exclusion for the resolved
   credential store and recheck the directory binding before applying the
   verified login. Follow the [credential rules](CREDENTIAL-RULES.md).

@@ -75,6 +75,7 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 		`{"id":4,"method":"command/exec","params":{"command":["pwd"]}}`,
 		`{"id":6,"method":"fs/readFile","params":{"path":"/outside/auth.json"}}`,
 		`{"id":7,"method":"thread/list","params":{}}`,
+		`{"id":9,"method":"accountSession/switch","params":{"sessionId":"fixture-login","accountId":"fixture-workspace"}}`,
 	} {
 		if forward, denied, err := p.request([]byte(vector)); err != nil || forward != nil || denied == nil {
 			t.Fatalf("outside terminal scope: forward=%s denied=%s err=%v", forward, denied, err)

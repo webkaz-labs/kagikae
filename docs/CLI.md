@@ -722,6 +722,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   close the other terminals on that thread and reopen it once the server
   has unloaded the thread. Other conversations can stay open.
   All terminals sharing this account server must use the same connection mode.
+  The selected workspace is shared. Terminal-local clients cannot switch it
+  because a switch unloads threads on the shared server.
   Unsupported launches fail when `--terminal-local` is explicit. Without
   that flag, `--no-daemon`, `exec` and resume forms outside the supported
   terminal-local route use the exclusive direct connection.

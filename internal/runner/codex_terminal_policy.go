@@ -145,7 +145,7 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 		return rejectCodexTerminal(message.ID, "This Codex login is shared. Close the terminals using it and run kae relogin codex <account>.")
 	case "thread/fork", "thread/shellCommand", "thread/settings/update",
 		"thread/list", "thread/loaded/list", "thread/search", "thread/archived/list",
-		"turn/settings/update", "account/logout",
+		"turn/settings/update", "account/logout", "accountSession/switch",
 		"config/value/write", "config/batchWrite":
 		return denyCodexTerminal(message.ID)
 	default:

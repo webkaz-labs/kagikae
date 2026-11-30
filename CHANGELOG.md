@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Codex terminal-local clients cannot switch the shared server’s workspace.
+
 - Managed Codex relogin and preservation restore coordinate the final file
   write with Codex's native authentication commit lock.
 

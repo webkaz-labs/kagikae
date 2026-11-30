@@ -17,8 +17,8 @@ type managedCodexReloginReport struct {
 	PreservationID string `json:"preservation_id,omitempty"`
 }
 
-func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name, scope string) int {
-	report, err := app.reloginManagedCodex(ctx, name, scope, codex.VerifyBrowserLogin)
+func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name string) int {
+	report, err := app.reloginManagedCodex(ctx, name, codex.VerifyBrowserLogin)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -32,7 +32,7 @@ func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name
 	return constants.ExitOK
 }
 
-func (app *App) reloginManagedCodex(ctx context.Context, name, scope string, run codexBrowserVerification) (managedCodexReloginReport, error) {
+func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexBrowserVerification) (managedCodexReloginReport, error) {
 	var report managedCodexReloginReport
 	if err := app.requireConfig(); err != nil {
 		return report, err
@@ -40,12 +40,13 @@ func (app *App) reloginManagedCodex(ctx context.Context, name, scope string, run
 	if app.Env.GOOS != "darwin" {
 		return report, errf(constants.ExitUnsupported, "browser login verification requires macOS")
 	}
-	target, err := app.resolveReloginTarget(ctx, constants.ToolCodex, name, scope)
+	target, err := app.reloginCodexSharedTarget(ctx, name)
 	if err != nil {
-		return report, err
+		return report, errf(constants.ExitUnsafeRefused, "cannot verify the shared-config store for codex/%s", name).
+			withReason(constants.ReloginReasonUnavailable)
 	}
-	if target.scope != constants.ReloginScopeSharedRun {
-		return report, errf(constants.ExitUnsupported, "named Codex relogin supports an existing shared-config store; for the current global or bound login run: kae relogin codex").
+	if target.scope == "" {
+		return report, errf(constants.ExitNotFound, "no shared-config store for codex/%s. For the current global or bound login, run kae relogin codex", name).
 			withReason(constants.ReloginReasonUnavailable)
 	}
 

@@ -606,7 +606,9 @@ macOS で Claude アカウントに Chrome プロファイルを設定すると�
 
 macOS で管理対象の shared-config ストアに再ログインするには
 `kae relogin codex <account>` を実行し、設定した Chrome プロファイルで
-承認します。対象候補が複数ある場合は `--scope shared-config` を指定します。
+承認します。同じアカウントをグローバルや固定先でも使っている場合も、
+アカウント名を指定すれば共有実行用のストアが対象になります。
+そのストアをプレビューするには `--dry-run --scope shared-config` を付けます。
 このストアを使用中の Codex は先に終了してください。再ログインはこのストアを
 使う以降の起動に反映されます。以前の認証は完了時に表示される ID で復元できます。
 起動時に `codex_shared_refresh_conflict` が出た場合も、このストアを対象に再ログインします。

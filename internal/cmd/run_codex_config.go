@@ -611,7 +611,7 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 		}
 		if app.Env.GOOS == "darwin" {
 			return errf(constants.ExitAuthMissing,
-				"Codex shared-config login for %s has expired and the global store has a newer login. The refresh token may have rotated. Close its clients and run kae relogin codex %s --scope shared-config", accountName, accountName).
+				"Codex shared-config login for %s has expired and the global store has a newer login. The refresh token may have rotated. Close its clients and run kae relogin codex %s", accountName, accountName).
 				withReason(constants.RunReasonCodexSharedRefreshConflict)
 		}
 		return errf(constants.ExitAuthMissing,

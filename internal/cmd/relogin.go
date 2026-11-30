@@ -104,16 +104,12 @@ func CmdRelogin(ctx context.Context, args []string) int {
 		if !config.ValidFileName(name) {
 			return finish(opts, errf(constants.ExitUsage, "invalid account name"))
 		}
-		requested := ""
-		if scope != nil {
-			requested = *scope
-			if requested != constants.ReloginScopeSharedRun {
-				return finish(opts, errf(constants.ExitUsage, "named Codex relogin requires --scope shared-config when specifying a scope"))
-			}
+		if scope != nil && *scope != constants.ReloginScopeSharedRun {
+			return finish(opts, errf(constants.ExitUsage, "named Codex relogin requires --scope shared-config when specifying a scope"))
 		}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return runManagedCodexRelogin(ctx, newApp(opts.ConfigPath), opts, name, requested)
+		return runManagedCodexRelogin(ctx, newApp(opts.ConfigPath), opts, name)
 	}
 	if scope != nil {
 		return finish(opts, errf(constants.ExitUsage, "--scope requires --dry-run or a named Codex relogin"))

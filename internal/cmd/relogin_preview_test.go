@@ -208,12 +208,16 @@ func TestReloginPreviewCommandParsing(t *testing.T) {
 	saveReloginPreviewFixture(t, app, "codex", &state.State{
 		SchemaVersion: constants.SchemaVersion, Active: map[string]string{"codex": "main"},
 	})
+	namedWithoutStore := constants.ExitNotFound
+	if runtime.GOOS != "darwin" {
+		namedWithoutStore = constants.ExitUnsupported
+	}
 	for _, tc := range []struct {
 		args []string
 		exit int
 	}{
 		{[]string{"codex", "main", "--dry-run", "--scope", "global", "--json"}, constants.ExitOK},
-		{[]string{"codex", "main"}, constants.ExitUnsupported},
+		{[]string{"codex", "main"}, namedWithoutStore},
 		{[]string{"codex", "--dry-run"}, constants.ExitUsage},
 		{[]string{"codex", "main", "--dry-run", "--scope="}, constants.ExitUsage},
 		{[]string{"codex", "--scope="}, constants.ExitUsage},

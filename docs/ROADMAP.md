@@ -182,9 +182,9 @@ resolved store and available usage evidence for `kae relogin <tool> <account>
 existing directory and global relogin defaults still apply when no account is
 named. Develop the watch presentation alongside the trials.
 
-The first named update, [Codex shared-config relogin](CLI.md#codex-shared-config-relogin),
-uses the existing scope selection and holds the exclusive managed credential
-lease through approval. It checks the temporary file against both the provider
+The named [Codex shared-config relogin](CLI.md#codex-shared-config-relogin)
+targets the managed store and holds the exclusive managed credential lease
+through approval. It checks the temporary file against both the provider
 identity and the saved login, then rechecks the current file and saved capture
 before replacing the managed credential. The
 [preservation contract](CLI.md#kae-preservation-semantics) governs recovery.

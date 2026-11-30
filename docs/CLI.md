@@ -2145,9 +2145,11 @@ official flow still supplies a sign-in URL that you can open manually.
 
 ### Codex shared-config relogin
 
-On macOS, `kae relogin codex <account>` refreshes an existing managed
-`shared-config` store using the account's configured Chrome profile. If
-multiple stores qualify, select the managed store with `--scope shared-config`.
+On macOS, `kae relogin codex <account>` refreshes the existing managed
+`shared-config` store using the account's configured Chrome profile.
+The account name selects that store even if the account is also used
+globally or in a bound directory. `--scope shared-config` is optional.
+To preview this specific store, use `--dry-run --scope shared-config`.
 The command opens Chrome for approval and verifies both the user and the
 workspace in a temporary login before applying the credential. Close clients
 using this managed store before starting. Kae holds its exclusive credential
@@ -2162,7 +2164,7 @@ Global status and doctor check the active global or bound Codex login. The
 shared-config launch checks its private store separately. A launch with
 `codex_shared_refresh_conflict` found local evidence of possible token
 rotation. This check cannot establish provider revocation. Close the store's
-clients and use the scoped login above. Outside macOS, use `codex login` with
+clients and run `kae relogin codex <account>`. Outside macOS, use `codex login` with
 `CODEX_HOME` set to the managed store reported by the launch. Keep the global
 login in its own store.
 

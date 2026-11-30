@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `kae relogin codex <account>` targets the managed shared-config login even
+  when there is also a global or bound login for the account.
+  `--scope shared-config` remains supported. If the managed store is missing,
+  the command exits 7 with `scope_unavailable` on macOS.
+
 - On macOS, Claude relogin and `/login` in Claude Code launched by `kae run`
   open the account's configured Chrome profile.
 

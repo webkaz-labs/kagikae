@@ -56,7 +56,7 @@ func (app *App) codexBrowserRelogin(ctx context.Context, name string, run codexB
 	}
 	profile := app.reloginChromeProfile(constants.ToolCodex, name)
 	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
-		return nil, errf(constants.ExitUnsafeRefused, "configure an existing Chrome profile for codex/%s", name).
+		return nil, errf(constants.ExitUnsafeRefused, "use kae edit to set an existing Chrome profile for codex/%s", name).
 			withReason(constants.ReloginReasonBrowserProfileUnavailable)
 	}
 

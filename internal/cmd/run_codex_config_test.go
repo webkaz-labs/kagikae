@@ -428,7 +428,7 @@ func TestRunCodexSharedConfigDetectsSupersededCapturedRefresh(t *testing.T) {
 				}
 				return
 			}
-			recovery := "kae relogin codex side --scope shared-config"
+			recovery := "kae relogin codex side"
 			if tc.linux {
 				recovery = "codex login with CODEX_HOME"
 			}
@@ -456,7 +456,7 @@ func TestRunCodexSharedConfigDetectsSupersededCapturedRefresh(t *testing.T) {
 				configureBrowserVerificationFixture(t, app)
 				app.Config.Browser.Accounts[constants.ToolCodex]["side"] = "work"
 				next := []byte(credential(sideUser, residentSide, "fixture-independent-login", app.Now().Add(2*time.Hour)))
-				report, err := app.reloginManagedCodex(t.Context(), "side", constants.ReloginScopeSharedRun,
+				report, err := app.reloginManagedCodex(t.Context(), "side",
 					func(_ context.Context, _, temp string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
 						data := filepath.Join(temp, "codex", "auth.json")
 						if err := os.WriteFile(data, next, 0o600); err != nil {

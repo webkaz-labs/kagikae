@@ -115,7 +115,7 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 			next, _ := quotaLiveLogin(browserUser, browserUser, officialQuotaFixtureWorkspace, app.Now().Add(time.Hour))
 			next = bytes.Replace(next, []byte(`"account_id":`), []byte(`"refresh_token":"fixture-renewed","account_id":`), 1)
 			var stagedRoot string
-			report, err := app.reloginManagedCodex(t.Context(), "main", "",
+			report, err := app.reloginManagedCodex(t.Context(), "main",
 				func(ctx context.Context, binary, temp string, env []string, opener func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
 					stagedRoot = temp
 					if tc.mode == "lease-busy" || tc.mode == "global-alias" || tc.mode == "global-auth-alias" || tc.mode == "keychain-capture" || tc.mode == "redirected-auth-lock" {
@@ -184,7 +184,7 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 	}
 }
 
-func TestNamedCodexReloginRequiresScopeOnlyWhenAmbiguous(t *testing.T) {
+func TestNamedCodexReloginTargetsSharedConfigWithGlobalAccount(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("browser relogin is supported on macOS")
 	}
@@ -195,6 +195,13 @@ func TestNamedCodexReloginRequiresScopeOnlyWhenAmbiguous(t *testing.T) {
 	saveReloginPreviewFixture(t, app, constants.ToolCodex, &state.State{
 		SchemaVersion: constants.SchemaVersion, Active: map[string]string{constants.ToolCodex: "main"},
 	})
+	exit, output, _ := captureBoth(t, func() int {
+		return CmdRelogin(t.Context(), []string{"codex", "main", "--json"})
+	})
+	if exit != constants.ExitNotFound || !strings.Contains(output, `"reason": "scope_unavailable"`) ||
+		!strings.Contains(output, "run kae relogin codex") {
+		t.Fatalf("global-only account did not receive alternate login instructions: %d %s", exit, output)
+	}
 	home := app.codexSharedRunHome("main")
 	writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
 	held, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName("main"))
@@ -207,8 +214,10 @@ func TestNamedCodexReloginRequiresScopeOnlyWhenAmbiguous(t *testing.T) {
 		code  int
 		field string
 	}{
-		{[]string{"codex", "main", "--json"}, constants.ExitUsage, `"reason": "ambiguous_scope"`},
+		{[]string{"codex", "main", "--json"}, constants.ExitLockBusy, `"error_code": "lock_busy"`},
 		{[]string{"codex", "main", "--scope", "shared-config", "--json"}, constants.ExitLockBusy, `"error_code": "lock_busy"`},
+		{[]string{"codex", "main", "--scope", "global", "--json"}, constants.ExitUsage, `"error_code": "usage"`},
+		{[]string{"codex", "main", "--dry-run", "--json"}, constants.ExitUsage, `"reason": "ambiguous_scope"`},
 	} {
 		exit, output, _ := captureBoth(t, func() int { return CmdRelogin(t.Context(), tc.args) })
 		if exit != tc.code || !strings.Contains(output, tc.field) {

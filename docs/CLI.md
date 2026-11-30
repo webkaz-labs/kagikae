@@ -784,6 +784,7 @@ a `reason` token. The existing exit code retains its class.
 | `connection_mode_mismatch` | The same account already has a verified launch using another connection mode. |
 | `launch_environment_mismatch` | The active app-server and requested launch have different effective environments. For terminal-local launches, the message lists the changed variable names when the comparison can establish them. |
 | `codex_shared_refresh_conflict` | Exit `3`. The expired shared-config login has the captured refresh token, and the global file has a newer login for the same user and workspace with a different refresh token. Renew the shared-config login. |
+| `codex_shared_login_required` | Exit `3`. A managed login is missing or expired without a refresh token. |
 | `lock_busy` | A Codex shared-config launch exits `4` (`lock_busy`) without a more specific reason, such as when an account, setup, or lifecycle lock is busy or a previous server's cleanup is pending. |
 
 ## kae uninstall Semantics
@@ -2159,6 +2160,16 @@ for this store through kae so they share the same lease.
 The update applies to the private shared-config login used by future launches
 through that store. The saved capture is used for ownership verification.
 Use `kae relogin codex` for the current global or bound login.
+
+When `kae run codex <account>` starts a new shared App Server from an
+interactive macOS terminal, it can open the same registered Chrome profile
+before launching Codex. It does so if the managed login is missing, expired
+without a refresh token, or has the local evidence of refresh rotation
+described below. After approval and account verification, startup continues
+with the original launch arguments. Cancelling the login stops startup.
+Joining a running server, direct launches, `--json`, and `--yes` do not
+start browser approval. To renew an account already in use, close its clients
+and run `kae relogin codex <account>`.
 
 Global status and doctor check the active global or bound Codex login. The
 shared-config launch checks its private store separately. A launch with

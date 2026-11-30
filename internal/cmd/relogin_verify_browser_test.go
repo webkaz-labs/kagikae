@@ -151,7 +151,7 @@ func TestStageCodexBrowserReloginReturnsOnlyVerifiedCredential(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var root string
-			got, err := app.stageCodexBrowserRelogin(ctx, "main", func(_ context.Context, _ string, workdir string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+			got, err := app.stageCodexBrowserRelogin(ctx, "main", constants.ToolCodex, func(_ context.Context, _ string, workdir string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
 				root = workdir
 				store := filepath.Join(root, "codex")
 				path := filepath.Join(store, "auth.json")

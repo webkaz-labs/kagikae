@@ -25,11 +25,15 @@ func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
-	reportf("Refreshed the Codex shared-config login for codex/%s.", name)
+	printManagedCodexRelogin(report)
+	return constants.ExitOK
+}
+
+func printManagedCodexRelogin(report managedCodexReloginReport) {
+	reportf("Refreshed the Codex shared-config login for codex/%s.", report.Account)
 	if report.PreservationID != "" {
 		reportf("Restore the previous shared-config login with: kae preservation restore %s", report.PreservationID)
 	}
-	return constants.ExitOK
 }
 
 func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexBrowserVerification) (managedCodexReloginReport, error) {
@@ -55,6 +59,11 @@ func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexB
 		return report, err
 	}
 	defer release()
+	return app.reloginManagedCodexUnderLease(ctx, name, constants.ToolCodex, run)
+}
+
+func (app *App) reloginManagedCodexUnderLease(ctx context.Context, name, binary string, run codexBrowserVerification) (managedCodexReloginReport, error) {
+	var report managedCodexReloginReport
 	origin, spec, err := app.codexSharedPreservationOrigin(ctx, name)
 	if err != nil {
 		return report, err
@@ -78,7 +87,7 @@ func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexB
 		}
 	}
 
-	staged, err := app.stageCodexBrowserRelogin(ctx, name, run)
+	staged, err := app.stageCodexBrowserRelogin(ctx, name, binary, run)
 	if err != nil {
 		return report, err
 	}

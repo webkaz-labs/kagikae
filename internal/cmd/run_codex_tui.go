@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -30,7 +31,25 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 	if err != nil {
 		return finish(opts, err)
 	}
-	socket, env, client, err := app.connectCodexTUI(ctx, target, launch.binary, launch.terminal, launch.passEnv)
+	var roots []string
+	if launch.terminal {
+		cwd, roots, err = launch.terminalPaths(cwd)
+		if err != nil {
+			return finish(opts, err)
+		}
+	}
+	startup := ctx
+	stopStartup := func() {}
+	if launch.browserLogin != nil {
+		startup, stopStartup = codexStartupSignalContext(ctx)
+	}
+	socket, env, client, err := app.connectCodexTUI(startup, target, launch)
+	stopStartup()
+	var interruption *cmdError
+	if errors.As(context.Cause(startup), &interruption) {
+		client.Release()
+		return finish(opts, interruption)
+	}
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -39,7 +58,7 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 	scope := app.codexConnectionScope(target.Account)
 	if launch.terminal {
 		clientEnv, executorEnv := codexTUITerminalEnvs(env, launch.passEnv)
-		argv, stop, err := launch.connectTerminal(ctx, socket, cwd, scope, executorEnv)
+		argv, stop, err := launch.connectTerminal(ctx, socket, cwd, roots, scope, executorEnv)
 		if err != nil {
 			return finish(opts, err)
 		}
@@ -58,10 +77,30 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 		opts, env, locks, argv)
 }
 
-func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd string, scope runner.CodexConnectionScope, env []string) ([]string, func(), error) {
+func codexStartupSignalContext(parent context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancelCause(parent)
+	received := make(chan os.Signal, 1)
+	done := make(chan struct{})
+	signal.Notify(received, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		defer close(done)
+		if sig, ok := <-received; ok {
+			signal.Stop(received)
+			cancel(errf(128+int(sig.(syscall.Signal)), "relogin cancelled"))
+		}
+	}()
+	return ctx, func() {
+		signal.Stop(received)
+		close(received)
+		<-done
+		cancel(nil)
+	}
+}
+
+func (launch codexTUILaunch) terminalPaths(cwd string) (string, []string, error) {
 	cwd, err := filepath.EvalSymlinks(cwd)
 	if err != nil {
-		return nil, nil, err
+		return "", nil, err
 	}
 	roots := make([]string, 0, len(launch.addDirs))
 	for _, dir := range launch.addDirs {
@@ -70,13 +109,17 @@ func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd st
 		}
 		resolved, err := filepath.EvalSymlinks(dir)
 		if err != nil {
-			return nil, nil, errf(constants.ExitUsage, "could not resolve a Codex additional writable directory").
+			return "", nil, errf(constants.ExitUsage, "could not resolve a Codex additional writable directory").
 				withReason(constants.RunReasonUnsupportedOption)
 		}
 		if !slices.Contains(roots, resolved) {
 			roots = append(roots, resolved)
 		}
 	}
+	return cwd, roots, nil
+}
+
+func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd string, roots []string, scope runner.CodexConnectionScope, env []string) ([]string, func(), error) {
 	config := runner.CodexTerminalConfig{
 		Socket: socket, Directory: cwd, Model: launch.model, Effort: launch.effort,
 		AutoReview: launch.autoReview, WritableRoots: roots,
@@ -93,7 +136,7 @@ func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd st
 	return append(argv, launch.prompt...), stop, nil
 }
 
-func (app *App) connectCodexTUI(ctx context.Context, target runTarget, binary string, terminal bool, passEnv []string) (string, []string, *lock.Lock, error) {
+func (app *App) connectCodexTUI(ctx context.Context, target runTarget, launch codexTUILaunch) (string, []string, *lock.Lock, error) {
 	if err := checkCodexProjectSettings(ctx); err != nil {
 		return "", nil, nil, err
 	}
@@ -110,7 +153,7 @@ func (app *App) connectCodexTUI(ctx context.Context, target runTarget, binary st
 	if err != nil {
 		return "", nil, nil, err
 	}
-	socket, env, err := app.openCodexTUI(ctx, target, binary, setup, clients, terminal, passEnv, gate)
+	socket, env, err := app.openCodexTUI(ctx, target, setup, clients, launch, gate)
 	if err != nil {
 		client.Release()
 		return "", nil, nil, err
@@ -134,7 +177,8 @@ func waitCodexTUISetup(ctx context.Context, lockDir, name string) (*lock.Lock, e
 	}
 }
 
-func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setup, clients string, terminal bool, passEnv []string, gate *lock.Lock) (string, []string, error) {
+func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clients string, launch codexTUILaunch, gate *lock.Lock) (string, []string, error) {
+	binary, terminal, passEnv := launch.binary, launch.terminal, launch.passEnv
 	lease, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName(target.Account))
 	if errors.Is(err, lock.ErrBusy) {
 		home, readErr := filepath.EvalSymlinks(app.codexSharedRunHome(target.Account))
@@ -179,7 +223,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, binary, setu
 	if err := ensureCodexTUIStopped(app.codexSharedRunHome(target.Account)); err != nil {
 		return "", nil, err
 	}
-	home, err := app.prepareCodexSharedRun(ctx, target.Account)
+	home, err := app.prepareCodexSharedRun(ctx, target.Account, launch)
 	if err != nil {
 		return "", nil, err
 	}

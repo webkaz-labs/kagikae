@@ -72,9 +72,14 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	}
 	settings := app.Config.Tools[constants.ToolCodex]
 	_, overrideErr := os.Lstat(filepath.Join(app.codexSharedRunHome(target.Account), "environments.toml"))
-	launch, shared, err := selectCodexTUILaunch(ctx, child, term.IsTerminal(int(os.Stdin.Fd())), overrideErr == nil, settings, opts)
+	hasTTY := term.IsTerminal(int(os.Stdin.Fd()))
+	launch, shared, err := selectCodexTUILaunch(ctx, child, hasTTY, overrideErr == nil, settings, opts)
 	if err != nil {
 		return finish(opts, err)
+	}
+	if shared && hasTTY && term.IsTerminal(int(os.Stderr.Fd())) && opts.Format != formatJSON &&
+		!opts.Yes && app.Env.GOOS == "darwin" {
+		launch.browserLogin = codex.VerifyBrowserLogin
 	}
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
 	if err != nil {
@@ -104,7 +109,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if err := ensureCodexTUIStopped(app.codexSharedRunHome(target.Account)); err != nil {
 		return finish(opts, err)
 	}
-	home, err := app.prepareCodexSharedRun(ctx, target.Account)
+	home, err := app.prepareCodexSharedRun(ctx, target.Account, codexTUILaunch{})
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -272,7 +277,7 @@ func codexSharedConfigOverride(override string) (string, error) {
 	}
 }
 
-func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string) (string, error) {
+func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, launch codexTUILaunch) (string, error) {
 	shared, err := app.codexSharedSourceHome()
 	if err != nil {
 		return "", err
@@ -307,9 +312,33 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string) (
 		return "", err
 	}
 	if err := app.checkCodexSharedAuth(ctx, accountName, home, true); err != nil {
-		return "", err
+		if err := app.recoverCodexSharedLaunchLogin(ctx, accountName, err, launch); err != nil {
+			return "", err
+		}
 	}
 	return home, nil
+}
+
+func (app *App) recoverCodexSharedLaunchLogin(ctx context.Context, accountName string, startupErr error, launch codexTUILaunch) error {
+	var failure *cmdError
+	if launch.browserLogin == nil || !errors.As(startupErr, &failure) || failure.exit != constants.ExitAuthMissing ||
+		(failure.reason != constants.RunReasonCodexSharedRefreshConflict && failure.reason != constants.RunReasonCodexSharedLoginRequired) {
+		return startupErr
+	}
+	profile := app.reloginChromeProfile(constants.ToolCodex, accountName)
+	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
+		return startupErr
+	}
+	infof("The Codex login for %s needs renewal. Approve in Chrome to continue launching Codex.", accountName)
+	report, err := app.reloginManagedCodexUnderLease(ctx, accountName, launch.binary, launch.browserLogin)
+	if err != nil {
+		return err
+	}
+	printManagedCodexRelogin(report)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return checkCodexProjectSettings(ctx)
 }
 
 func (app *App) codexSharedSourceHome() (string, error) {
@@ -569,7 +598,8 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 	case !errors.Is(authErr, fs.ErrNotExist):
 		return authErr
 	case seedErr == nil || !bootstrap:
-		return errf(constants.ExitAuthMissing, "Codex's private auth.json is missing in %s; log in there before retrying --shared-config", home)
+		return errf(constants.ExitAuthMissing, "Codex's private auth.json is missing in %s; log in there before retrying --shared-config", home).
+			withReason(constants.RunReasonCodexSharedLoginRequired)
 	}
 
 	be, err := app.secretBackend()
@@ -595,7 +625,13 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 	}
 	loginFreshness := ad.Freshness(credential)
 	if !loginFreshness.ExpiresAt.IsZero() && !app.Now().Before(loginFreshness.ExpiresAt) && !loginFreshness.HasRefresh {
-		return errf(constants.ExitAuthMissing, "Codex shared-config authentication for %s has expired and has no refresh token", accountName)
+		if bootstrap && seedErr != nil {
+			if err := patch.WriteFileAtomic(marker, nil, patch.CredentialFileMode); err != nil {
+				return err
+			}
+		}
+		return errf(constants.ExitAuthMissing, "Codex shared-config authentication for %s has expired and has no refresh token", accountName).
+			withReason(constants.RunReasonCodexSharedLoginRequired)
 	}
 	refreshConflict := loginFreshness.HasRefresh && orderable(loginFreshness) && !app.Now().Before(loginFreshness.ExpiresAt) &&
 		app.newerCodexSharedSourceLogin(ctx, ad, credential, saved, loginFreshness)

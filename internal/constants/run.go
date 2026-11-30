@@ -19,5 +19,6 @@ const (
 	RunReasonConnectionModeMismatch     = "connection_mode_mismatch"
 	RunReasonLaunchEnvironmentMismatch  = "launch_environment_mismatch"
 	RunReasonCodexSharedRefreshConflict = "codex_shared_refresh_conflict"
+	RunReasonCodexSharedLoginRequired   = "codex_shared_login_required"
 	RunReasonLockBusy                   = CodeLockBusy
 )

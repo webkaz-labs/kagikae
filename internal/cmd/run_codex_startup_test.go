@@ -6,13 +6,82 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
+
+func TestCodexStartupCanRenewAnExpiredCaptureBeforeStartingTheServer(t *testing.T) {
+	for _, cancel := range []bool{false, true} {
+		name := "approved"
+		if cancel {
+			name = "cancelled"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			app := testApp(t, nil)
+			configureBrowserVerificationFixture(t, app)
+			const selectedCodex = "/fixture/custom/codex"
+			ctx := t.Context()
+			const user, workspace = officialQuotaFixtureUser, officialQuotaFixtureWorkspace
+			expired, _ := quotaLiveLogin(user, user, workspace, app.Now().Add(-time.Hour))
+			source := filepath.Join(app.Env.Home, ".codex", codexSharedAuthFile)
+			writeFile(t, source, string(expired))
+			mustExit(t, constants.ExitOK, runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolCodex, "main"), "")
+			app.Env.LookPath = func(binary string) (string, error) {
+				if binary != selectedCodex {
+					t.Fatalf("browser login looked up the wrong Codex executable: %q", binary)
+				}
+				return binary, nil
+			}
+			held, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName("main"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer held.Release()
+			renewed, _ := quotaLiveLogin(user, user, workspace, app.Now().Add(time.Hour))
+			next := strings.TrimSuffix(string(renewed), "}}") + `,"refresh_token":"fixture-renewed"}}`
+			seen := false
+			home, err := app.prepareCodexSharedRun(ctx, "main", codexTUILaunch{
+				binary: selectedCodex,
+				browserLogin: func(_ context.Context, binary, temp string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+					if binary != selectedCodex {
+						t.Fatalf("wrong executable for staged auth: %q", binary)
+					}
+					seen = true
+					if lease, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName("main")); err == nil {
+						lease.Release()
+						t.Fatal("the account lease was not held during sign-in")
+					}
+					if cancel {
+						return codex.OfficialQuotaPrincipal{}, context.Canceled
+					}
+					writeFile(t, filepath.Join(temp, "codex", codexSharedAuthFile), next)
+					principal, _ := (codex.Codex{}).CapturedQuotaPrincipal(renewed)
+					return principal, nil
+				},
+			})
+			if !seen || readFile(t, source) != string(expired) {
+				t.Fatal("expected a scoped relogin with the global credential unchanged")
+			}
+			if cancel {
+				if err == nil || home != "" {
+					t.Fatalf("cancelled browser flow continued launch: %q, %v", home, err)
+				}
+				if _, err := os.Stat(filepath.Join(app.codexSharedRunHome("main"), codexSharedAuthFile)); !os.IsNotExist(err) {
+					t.Fatalf("cancelled browser flow wrote a credential: %v", err)
+				}
+			} else if err != nil || readFile(t, filepath.Join(home, codexSharedAuthFile)) != next {
+				t.Fatalf("preflight did not apply the verified login: %v", err)
+			}
+		})
+	}
+}
 
 func TestCodexSharedLaunchJoinsStartingEngine(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -20,7 +89,7 @@ func TestCodexSharedLaunchJoinsStartingEngine(t *testing.T) {
 	target := runTarget{Tool: constants.ToolCodex, Account: "side"}
 	writeFile(t, filepath.Join(app.Env.Home, ".codex", "auth.json"), codexChatGPTAuth(residentSide, "fixture-token"))
 	mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, target.Tool, target.Account), "")
-	home, err := app.prepareCodexSharedRun(t.Context(), target.Account)
+	home, err := app.prepareCodexSharedRun(t.Context(), target.Account, codexTUILaunch{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +115,13 @@ func TestCodexSharedLaunchJoinsStartingEngine(t *testing.T) {
 	}
 	completed := make(chan result, 1)
 	go func() {
-		got, _, client, err := app.connectCodexTUI(ctx, target, "codex", true, nil)
+		got, _, client, err := app.connectCodexTUI(ctx, target, codexTUILaunch{
+			binary: "codex", terminal: true,
+			browserLogin: func(context.Context, string, string, []string, func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+				t.Error("joining an existing server must not start browser sign-in")
+				return codex.OfficialQuotaPrincipal{}, context.Canceled
+			},
+		})
 		client.Release()
 		completed <- result{got, err}
 	}()

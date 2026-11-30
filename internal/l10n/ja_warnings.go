@@ -4,6 +4,9 @@ package l10n
 // line that continues a warning, with the message values those lines embed (a
 // refusal reason, a remedy, a consequence). Keys are grouped by source file.
 var jaWarnings = map[string]string{
+	// run_codex_config.go.
+	"The Codex login for %s needs renewal. Approve in Chrome to continue launching Codex.": "%s の Codex 認証を更新します。Chrome で承認すると起動を続けます。",
+
 	// claude_login_browser.go.
 	"could not set the Chrome browser for %s/%s":                  "%s/%s のログインに使うブラウザーを設定できませんでした。",
 	"Chrome profile %s (%s) is unavailable for %s/%s":             "%[3]s/%[4]s の Chrome プロファイル %[1]s（%[2]s）を利用できません。",

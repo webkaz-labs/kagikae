@@ -194,6 +194,10 @@ The [managed relogin and restore trial](ACCEPTANCE.md#managed-codex-browser-relo
 covers matching-account approval, application and restore with the stock
 opener and a signed-in Chrome profile. A separate trial with a substituted
 opener covers real-browser refusal of a different account.
+Interactive shared-config startup uses the same scoped renewal before launching
+the server when the local login check requires it. In-session browser renewal
+needs an upstream entry point and verified credential adoption while the
+server remains active.
 Global and pinned defaults need equivalent writer exclusion before using this path.
 A direct Codex CLI, IDE or desktop launch can use the store
 without holding a kae lock. The [Codex App Server](https://learn.chatgpt.com/docs/app-server)

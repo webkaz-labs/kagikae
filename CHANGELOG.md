@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On macOS, interactive `kae run codex <account>` can open the configured
+  Chrome profile to renew the managed login before starting its shared server.
+  The launch report adds the `codex_shared_login_required` reason.
+
 - `kae relogin codex <account>` targets the managed shared-config login even
   when there is also a global or bound login for the account.
   `--scope shared-config` remains supported. If the managed store is missing,

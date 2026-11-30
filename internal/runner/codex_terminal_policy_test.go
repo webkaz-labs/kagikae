@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 	"testing"
@@ -78,6 +79,10 @@ func TestCodexTerminalPolicyKeepsExecutorAndPermissionsOnEveryTurn(t *testing.T)
 		if forward, denied, err := p.request([]byte(vector)); err != nil || forward != nil || denied == nil {
 			t.Fatalf("outside terminal scope: forward=%s denied=%s err=%v", forward, denied, err)
 		}
+	}
+	if forward, denied, err := p.request([]byte(`{"id":8,"method":"account/login/start","params":{"type":"chatgpt"}}`)); err != nil || forward != nil ||
+		!bytes.Contains(denied, []byte("kae relogin codex")) {
+		t.Fatalf("managed login request did not receive recovery instructions: %s, %s, %v", forward, denied, err)
 	}
 	turn, denied, err := p.request([]byte(`{"id":5,"method":"turn/start","params":{"threadId":"12345678-1234-1234-1234-123456789abc","cwd":"/elsewhere","permissions":"unrestricted","environments":[],"collaborationMode":{"mode":"plan","settings":{"model":"previous","reasoning_effort":"low"}}}}`))
 	if err != nil || denied != nil {

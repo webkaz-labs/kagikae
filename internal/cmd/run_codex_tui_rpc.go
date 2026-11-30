@@ -14,16 +14,17 @@ import (
 )
 
 type codexTUILaunch struct {
-	binary     string
-	model      string
-	effort     string
-	clientOpts []string
-	prompt     []string
-	terminal   bool
-	passEnv    []string
-	autoReview bool
-	addDirs    []string
-	resumeID   string
+	binary       string
+	model        string
+	effort       string
+	clientOpts   []string
+	prompt       []string
+	terminal     bool
+	passEnv      []string
+	autoReview   bool
+	addDirs      []string
+	resumeID     string
+	browserLogin codexBrowserVerification
 }
 
 func parseCodexTUILaunch(child []string, terminalLocal bool) (codexTUILaunch, bool) {

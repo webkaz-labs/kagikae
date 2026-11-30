@@ -39,15 +39,15 @@ func runReloginBrowserVerification(ctx context.Context, app *App, opts commonOpt
 }
 
 func (app *App) verifyCodexBrowserRelogin(ctx context.Context, name string, run codexBrowserVerification) error {
-	_, err := app.codexBrowserRelogin(ctx, name, run, false)
+	_, err := app.codexBrowserRelogin(ctx, name, constants.ToolCodex, run, false)
 	return err
 }
 
-func (app *App) stageCodexBrowserRelogin(ctx context.Context, name string, run codexBrowserVerification) ([]byte, error) {
-	return app.codexBrowserRelogin(ctx, name, run, true)
+func (app *App) stageCodexBrowserRelogin(ctx context.Context, name, binary string, run codexBrowserVerification) ([]byte, error) {
+	return app.codexBrowserRelogin(ctx, name, binary, run, true)
 }
 
-func (app *App) codexBrowserRelogin(ctx context.Context, name string, run codexBrowserVerification, stage bool) ([]byte, error) {
+func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, run codexBrowserVerification, stage bool) ([]byte, error) {
 	if err := app.requireConfig(); err != nil {
 		return nil, err
 	}
@@ -68,8 +68,12 @@ func (app *App) codexBrowserRelogin(ctx context.Context, name string, run codexB
 	if !ok {
 		return nil, unavailable
 	}
-	binary, err := app.Env.LookPath(ad.Binary())
-	if err != nil || !filepath.IsAbs(binary) {
+	resolved, err := app.Env.LookPath(binary)
+	if err != nil || (binary == constants.ToolCodex && !filepath.IsAbs(resolved)) {
+		return nil, errf(constants.ExitUnsupported, "could not find the Codex executable")
+	}
+	binary, err = filepath.Abs(resolved)
+	if err != nil {
 		return nil, errf(constants.ExitUnsupported, "could not find the Codex executable")
 	}
 	lease, err := app.acquireNamedLock("codex-browser-login", "another Codex browser verification is in progress")

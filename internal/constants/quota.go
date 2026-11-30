@@ -3,6 +3,9 @@ package constants
 const (
 	ClaudeSharedQuotaEnv           = "KAE_CLAUDE_SHARED_QUOTA"
 	UsageRecordedAtEnv             = "KAE_LOCAL_USAGE_RECORDED_AT"
+	QuotaManagedLoginEnv           = "KAE_QUOTA_MANAGED_LOGIN"
+	QuotaManagedLoginSignedIn      = "signed_in"
+	QuotaManagedLoginRequired      = "login_required"
 	QuotaLiveFileStatusEnv         = "KAE_QUOTA_LIVE_FILE_STATUS"
 	QuotaLiveFileUsedEnv           = "KAE_QUOTA_LIVE_FILE_USED"
 	QuotaForecastTrendEnv          = "KAE_QUOTA_FORECAST_TREND"

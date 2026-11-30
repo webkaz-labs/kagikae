@@ -357,7 +357,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 				t.Fatalf("trial provenance replaced sample state or time: %+v", row)
 			}
 			responseLabel := a.Accounts[0].Usage.Observation.At.Local().Format("01/02 15:04")
-			for _, want := range []string{tc.label, tc.forecastLabel, a.text("quotaObservationDetails"), responseLabel, a.text("authSessionState")} {
+			for _, want := range []string{tc.label, tc.forecastLabel, a.text("quotaObservationDetails"), responseLabel, a.loginStatusDescription(a.Accounts[0])} {
 				if !view.HasText(want) {
 					t.Fatalf("missing detail text %q", want)
 				}
@@ -541,5 +541,33 @@ func TestQuotaLiveFileRefreshRetainsOriginalForecastTime(t *testing.T) {
 	if !got.QuotaObservedAt.Equal(originalResponseAt.Add(time.Second)) || !got.Usage.Observation.At.Equal(originalResponseAt) ||
 		a.remainingForecast(got, got.Usage.Windows[0], refreshAt) != 59*time.Minute {
 		t.Fatalf("refresh lost or redated the original forecast: %+v", got)
+	}
+}
+
+func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
+	const snapshot = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"codex","account":"main","state":"unavailable","forecasts":[]`
+	a := testApp()
+	a.Japanese = true
+	for _, tc := range []struct{ fields, label string }{
+		{`,"managed_login":"signed_in"`, "ログイン済み"},
+		{`,"managed_login":"login_required"`, "再ログインが必要"},
+		{"", "状態未確認"},
+	} {
+		s, err := decodeQuota([]byte(snapshot + tc.fields + `}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.applyQuota(s)
+		label, description := a.quotaAuthLabel(a.Accounts[0])
+		if label != tc.label || !strings.Contains(description, tc.label) ||
+			!strings.Contains(description, "再ログイン期限は不明") {
+			t.Fatalf("overview=%q, description=%q; want %q with separate saved deadline", label, description, tc.label)
+		}
+		if tc.fields != "" && s.validLocalOnly() {
+			t.Fatal("local-only protocol accepted a managed server observation")
+		}
+	}
+	if _, err := decodeQuota([]byte(snapshot + `,"managed_login":"unknown"}]}`)); err == nil {
+		t.Fatal("unknown managed login token was accepted")
 	}
 }

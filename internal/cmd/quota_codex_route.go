@@ -33,11 +33,14 @@ func codexQuotaServerUnverified() *cmdError {
 		withReason(constants.QuotaCodexServerUnverified)
 }
 
-func (app *App) managedCodexQuotaRoute(ctx context.Context, ad codex.Codex) (route codexQuotaRoute, err error) {
+func (app *App) managedCodexQuotaRoute(ctx context.Context, ad codex.Codex) (codexQuotaRoute, error) {
+	return app.codexQuotaRouteForHome(ctx, ad, ad.UsageHome(app.Env), "")
+}
+
+func (app *App) codexQuotaRouteForHome(ctx context.Context, ad codex.Codex, selected, managedAccount string) (route codexQuotaRoute, err error) {
 	exclusiveUnknown := errf(constants.ExitUnsupported, "could not establish exclusive access to the selected Codex credential store").
 		withReason(constants.QuotaCodexExclusivityUnverified)
 	serverUnknown := codexQuotaServerUnverified()
-	selected := ad.UsageHome(app.Env)
 	if !filepath.IsAbs(selected) || !filepath.IsAbs(app.Env.Home) {
 		return route, exclusiveUnknown
 	}
@@ -58,7 +61,7 @@ func (app *App) managedCodexQuotaRoute(ctx context.Context, ad codex.Codex) (rou
 	if root != "" {
 		route.account = app.codexQuotaManagedAccount(root, home)
 	}
-	if lexicalAccount != "" && route.account != lexicalAccount {
+	if lexicalAccount != "" && route.account != lexicalAccount || managedAccount != "" && route.account != managedAccount {
 		return route, serverUnknown
 	}
 	if codexQuotaResidentWriter(ad, home) {
@@ -139,7 +142,15 @@ func (app *App) managedCodexQuotaRoute(ctx context.Context, ad codex.Codex) (rou
 		return route, serverUnknown
 	}
 
-	spec, err := ad.LocalFileCredentialSpec(app.Env, func(path string) ([]byte, error) {
+	env := app.Env
+	getenv := env.Getenv
+	env.Getenv = func(name string) string {
+		if name == isolationEnvVar(constants.ToolCodex) {
+			return selected
+		}
+		return getenv(name)
+	}
+	spec, err := ad.LocalFileCredentialSpec(env, func(path string) ([]byte, error) {
 		if _, err := os.Lstat(path); err != nil {
 			return nil, err
 		}
@@ -201,20 +212,24 @@ func (route codexQuotaRoute) standaloneCurrent(ad codex.Codex) bool {
 }
 
 func (route codexQuotaRoute) matches(ctx context.Context, ad codex.Codex, principal codex.OfficialQuotaPrincipal) bool {
+	stored, ok := route.storedPrincipal(ctx, ad)
+	return ok && stored.Same(principal)
+}
+
+func (route codexQuotaRoute) storedPrincipal(ctx context.Context, ad codex.Codex) (codex.OfficialQuotaPrincipal, bool) {
 	home, err := filepath.EvalSymlinks(route.selected)
 	if err != nil || home != filepath.Dir(route.credential) {
-		return false
+		return codex.OfficialQuotaPrincipal{}, false
 	}
 	if codexQuotaResidentWriter(ad, home) {
-		return false
+		return codex.OfficialQuotaPrincipal{}, false
 	}
 	var file quotaSourceFile
 	payload, err := file.read(ctx, route.credential, true)
 	if err != nil {
-		return false
+		return codex.OfficialQuotaPrincipal{}, false
 	}
-	_, matches := ad.OfficialQuotaCaptureMatches(payload, principal.User, principal.Workspace)
-	return matches
+	return ad.CapturedQuotaPrincipal(payload)
 }
 
 func (app *App) codexQuotaDialer(generation string) wsrpc.Dialer {

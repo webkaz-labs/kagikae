@@ -19,6 +19,7 @@ const (
 	quotaLiveFileStatusEnv = "KAE_QUOTA_LIVE_FILE_STATUS"
 	quotaLiveFileUsedEnv   = "KAE_QUOTA_LIVE_FILE_USED"
 	quotaProjectionEnv     = "KAE_QUOTA_REFRESH_PROJECTION"
+	quotaManagedLoginEnv   = "KAE_QUOTA_MANAGED_LOGIN"
 	quotaForecastTrendEnv  = "KAE_QUOTA_FORECAST_TREND"
 )
 
@@ -87,14 +88,14 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 	env := slices.DeleteFunc(withoutQuotaHandoff(cmd.Environ()), func(value string) bool {
 		name, _, _ := strings.Cut(value, "=")
 		return strings.EqualFold(name, quotaLiveFileStatusEnv) || strings.EqualFold(name, quotaLiveFileUsedEnv) ||
-			strings.EqualFold(name, quotaProjectionEnv) || strings.EqualFold(name, quotaForecastTrendEnv)
+			strings.EqualFold(name, quotaProjectionEnv) || strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaManagedLoginEnv)
 	})
 	cmd.Env = append(env, localUsageRecordedAtEnv)
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, separateSharedClaudeEnv)
 	}
 	if slices.Contains(args, "--include-local-usage") {
-		cmd.Env = append(cmd.Env, quotaForecastTrendEnv+"=1")
+		cmd.Env = append(cmd.Env, quotaForecastTrendEnv+"=1", quotaManagedLoginEnv+"=1")
 	}
 	shared := slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--codex-shared-file=") })
 	if shared || slices.Contains(args, "--codex-live-file") {

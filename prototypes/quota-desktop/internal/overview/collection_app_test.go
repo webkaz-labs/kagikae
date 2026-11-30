@@ -1214,8 +1214,8 @@ func TestForecastSyntheticViews(t *testing.T) {
 				if !tt.HasText(compactDeadline) || !strings.Contains(account.Description, a.text("savedAuthExpiring")) {
 					t.Fatal("compact deadline or recorded expiry classification missing")
 				}
-				if !tt.HasText(a.text("savedAuthStale")) || !strings.Contains(limit.Description, a.text("savedAuthStale")) || tt.HasText(a.text("authUnknown")) {
-					t.Fatal("saved credential warnings should highlight recorded expiry")
+				if !tt.HasText(a.text("codexLoginUnverified")) || !strings.Contains(limit.Description, a.text("authStale")) || tt.HasText(a.text("authUnknown")) {
+					t.Fatal("Codex login status and saved expiry should stay separate")
 				}
 				writeTestPNG(t, os.Getenv("KAE_FORECAST_SYNTHETIC_RENDERS"), name, tt.Image())
 				if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {

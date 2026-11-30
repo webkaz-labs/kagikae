@@ -155,7 +155,13 @@ func (a *App) managementAccountView(c *ui.Context) {
 	if !a.live || selected.Tool == "" || selected.Tool != a.managementTool() {
 		ui.Text(c, a.text("accountNotRead")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	} else {
-		ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(selected)).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Description(a.text("authSessionState"))
+		if selected.Tool == "codex" {
+			ui.Text(c, a.loginStatusDescription(selected)).FontSize(t.Rem(.85))
+		}
+		saved := ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(selected)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		if selected.Tool != "codex" {
+			saved.Description(a.text("authSessionState"))
+		}
 		if deadline := a.reloginDeadlineLabel(selected); deadline != "" {
 			ui.Text(c, deadline).FontSize(t.Rem(.85))
 		}
@@ -179,17 +185,19 @@ func (a *App) managementAccountView(c *ui.Context) {
 func (a *App) managementReloginView(c *ui.Context, row Account) {
 	t := c.Theme()
 	expiring := row.Credential == "expiring"
-	needsRecovery := expiring || row.Credential == "stale"
+	needsRecovery := row.Tool == "codex" || expiring || row.Credential == "stale"
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			toolIdentity(c, row.Tool)
 			ui.Text(c, row.Name).Bold().FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(2)
 		})
 		verdict := a.credentialSummary(row)
-		if row.Credential == "" {
+		if row.Tool == "codex" {
+			ui.Text(c, a.loginStatusDescription(row)).Bold().FontSize(t.Rem(.9))
+		} else if row.Credential == "" {
 			verdict = a.text("reloginVerdictMissing")
 		}
-		ui.Text(c, verdict).Bold().FontSize(t.Rem(.9))
+		ui.Text(c, verdict).FontSize(t.Rem(.9))
 		if expiring {
 			deadline := a.reloginDeadlineLabel(row)
 			if deadline == "" {

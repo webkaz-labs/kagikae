@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The native overview separates Codex managed shared-config login state from
+  the saved relogin deadline. The opt-in watch stream adds `managed_login`.
+
 - `kae relogin` shows an account picker in interactive terminals when several
   current targets qualify. Automation can specify the tool to choose a target.
 

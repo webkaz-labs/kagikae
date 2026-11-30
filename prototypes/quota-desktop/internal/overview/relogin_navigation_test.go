@@ -54,7 +54,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			overview := ui.NewTester(a.View, tc.width, 600)
 			name := tc.tool + " / side"
 			label := a.text("reloginGuide") + " · " + name
-			if !overview.HasText(a.text("reloginAction")) {
+			if tc.tool == "claude" && !overview.HasText(a.text("reloginAction")) {
 				t.Fatal("collapsed warning row has no visible re-login action")
 			}
 			access, ok := overview.AccessByRole(ui.RoleButton, label)
@@ -128,13 +128,20 @@ func TestReloginGuideNavigation(t *testing.T) {
 				t.Fatal("returning from Tool reopened the re-login guide")
 			}
 			target.Credential = "ok"
+			if tc.tool == "codex" {
+				target.Credential, target.ReloginBy = "", time.Time{}
+			}
 			management.Frame()
 			if err := management.Click(a.text("managementOverview")); err != nil {
 				t.Fatal(err)
 			}
 			overview.Frame()
-			if opened || !overview.Focused(accountDisclosure(t, overview, name).Name) {
-				t.Fatal("return failed to focus the row after its guidance action disappeared")
+			returnFocus := label
+			if tc.tool == "claude" {
+				returnFocus = accountDisclosure(t, overview, name).Name
+			}
+			if opened || !overview.Focused(returnFocus) {
+				t.Fatal("return did not preserve focus after the saved credential status changed")
 			}
 		})
 	}
@@ -157,18 +164,18 @@ func TestReloginGuideRefresh(t *testing.T) {
 			a.Japanese = true
 			a.Manage = func() {}
 			a.ReturnOverview = a.RestoreManagementFocus
-			a.ManagementAccount = "codex/main"
+			a.ManagementAccount = "claude/main"
 			expires := a.Now().Add(30 * time.Minute)
 			snapshot := quotaSnapshot{ObservedAt: a.Now(), Accounts: []quotaAccount{
-				{Tool: "codex", Name: "main"}, {Tool: "codex", Name: "side", Credential: "expiring", ReloginBy: expires},
+				{Tool: "claude", Name: "main"}, {Tool: "claude", Name: "side", Credential: "expiring", ReloginBy: expires},
 			}}
 			a.applyQuota(snapshot)
 			overview := ui.NewTester(a.View, 360, 600)
-			if err := overview.Click(a.text("reloginGuide") + " · codex / side"); err != nil {
+			if err := overview.Click(a.text("reloginGuide") + " · claude / side"); err != nil {
 				t.Fatal(err)
 			}
 			management := ui.NewTester(a.ManagementView, 360, 600)
-			command := "kae relogin codex"
+			command := "kae relogin claude"
 			deadline := a.reloginDeadlineLabel(a.Accounts[1])
 			if err := management.Click(a.text("reloginCLIHelp")); err != nil {
 				t.Fatal(err)
@@ -185,20 +192,20 @@ func TestReloginGuideRefresh(t *testing.T) {
 			a.applyQuota(snapshot)
 			management.Frame()
 			writeTestPNG(t, os.Getenv("KAE_RELOGIN_GUIDE_RENDER_DIR"), "refreshed-"+tc.name, management.Image())
-			if management.HasText(command) != tc.wantRecovery || management.HasText("kae add --restore codex <account>") != tc.wantRecovery {
+			if management.HasText(command) != tc.wantRecovery || management.HasText("kae add --restore claude <account>") != tc.wantRecovery {
 				t.Fatal("recovery instructions disagree with the new saved verdict")
 			}
 			if !management.HasText(a.text("reloginScope")) || management.HasText(deadline) {
 				t.Fatal("refreshed guide lost its scope or retained an expiring-only deadline")
 			}
-			if !management.HasText("side") || !management.HasText(tc.verdict) || a.ManagementAccount != "codex/main" {
+			if !management.HasText("side") || !management.HasText(tc.verdict) || a.ManagementAccount != "claude/main" {
 				t.Fatal("refresh lost the guide's account or new verdict", management.Texts())
 			}
 			if err := management.Click(a.text("managementOverview")); err != nil {
 				t.Fatal(err)
 			}
 			overview.Frame()
-			if !overview.Focused(accountDisclosure(t, overview, "codex / side").Name) {
+			if !overview.Focused(accountDisclosure(t, overview, "claude / side").Name) {
 				t.Fatal("Back did not focus the guide's account")
 			}
 		})
@@ -217,11 +224,11 @@ func TestReloginGuideLiveRefresh(t *testing.T) {
 			a := testApp()
 			t.Cleanup(a.Close)
 			a.live, a.managementCLI = true, true
-			a.selected, a.ManagementAccount = "codex/main", "codex/main"
+			a.selected, a.ManagementAccount = "claude/main", "claude/main"
 			expires := testNow.Add(30 * time.Minute)
 			a.Accounts = []Account{
-				{Tool: "codex", Name: "main", Credential: "ok"},
-				{Tool: "codex", Name: "side", Credential: "expiring", ReloginBy: expires},
+				{Tool: "claude", Name: "main", Credential: "ok"},
+				{Tool: "claude", Name: "side", Credential: "expiring", ReloginBy: expires},
 			}
 			a.Manage = func() {}
 			a.ReturnOverview = func() {
@@ -230,7 +237,7 @@ func TestReloginGuideLiveRefresh(t *testing.T) {
 			}
 			updates := make(chan func(), 1)
 			a.Publish = func(fn func()) { updates <- fn }
-			raw := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","credential":"ok"},{"tool":"codex","account":"side","credential":"stale","relogin_by":%q}]}`, expires.Format(time.RFC3339))
+			raw := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","credential":"ok"},{"tool":"claude","account":"side","credential":"stale","relogin_by":%q}]}`, expires.Format(time.RFC3339))
 			reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 				if !slices.Equal(request.Args, []string{"ls", "account", "--json"}) {
 					t.Errorf("unexpected CLI request: %v", request.Args)
@@ -246,7 +253,7 @@ func TestReloginGuideLiveRefresh(t *testing.T) {
 			if err := overview.Click(a.text("refreshLive")); err != nil {
 				t.Fatal(err)
 			}
-			if err := overview.Click(a.text("reloginGuide") + " · codex / side"); err != nil {
+			if err := overview.Click(a.text("reloginGuide") + " · claude / side"); err != nil {
 				t.Fatal(err)
 			}
 			management := ui.NewTester(a.ManagementView, 450, 600)
@@ -265,25 +272,25 @@ func TestReloginGuideLiveRefresh(t *testing.T) {
 			}
 			if tc.returnEarly {
 				overview.Frame()
-				if a.managementReloginGuide || overview.HasText(a.text("reloginGuide")+" · codex / side") {
+				if a.managementReloginGuide || overview.HasText(a.text("reloginGuide")+" · claude / side") {
 					t.Fatal("the completed refresh restored the removed guide")
 				}
-				if !overview.Focused(accountDisclosure(t, overview, "codex / side").Name) {
+				if !overview.Focused(accountDisclosure(t, overview, "claude / side").Name) {
 					t.Fatal("focus did not move to the account whose shortcut disappeared")
 				}
 				return
 			}
 			management.Frame()
 			if !management.HasText("side") || !management.HasText(a.text("authStale")) ||
-				!management.HasText(a.text("reloginCLIHelp")) || management.HasText("kae relogin codex") || management.HasText(deadline) ||
-				!management.Focused(a.text("managementOverview")) || a.ManagementAccount != "codex/main" {
+				!management.HasText(a.text("reloginCLIHelp")) || management.HasText("kae relogin claude") || management.HasText(deadline) ||
+				!management.Focused(a.text("managementOverview")) || a.ManagementAccount != "claude/main" {
 				t.Fatal("refresh lost the guide's account, new verdict, or focus", management.Texts())
 			}
 			if err := management.Click(a.text("managementOverview")); err != nil {
 				t.Fatal(err)
 			}
 			overview.Frame()
-			if !overview.Focused(accountDisclosure(t, overview, "codex / side").Name) {
+			if !overview.Focused(accountDisclosure(t, overview, "claude / side").Name) {
 				t.Fatal("Back did not focus the refreshed guide's account")
 			}
 		})
@@ -324,12 +331,12 @@ func TestReloginGuideBackOverridesOldFocus(t *testing.T) {
 		a.Manage = func() {}
 		a.ReturnOverview = a.RestoreManagementFocus
 		a.Accounts = []Account{
-			{Tool: "codex", Name: "main", Credential: "ok"},
-			{Tool: "codex", Name: "side", Credential: "expiring"},
-			{Tool: "codex", Name: "zeta", Credential: "ok"},
+			{Tool: "claude", Name: "main", Credential: "ok"},
+			{Tool: "claude", Name: "side", Credential: "expiring"},
+			{Tool: "claude", Name: "zeta", Credential: "ok"},
 		}
 		overview := ui.NewTester(a.View, 450, 600)
-		shortcut := a.text("reloginGuide") + " · codex / side"
+		shortcut := a.text("reloginGuide") + " · claude / side"
 		if err := overview.Click(shortcut); err != nil {
 			t.Fatal(err)
 		}
@@ -338,7 +345,7 @@ func TestReloginGuideBackOverridesOldFocus(t *testing.T) {
 			t.Fatalf("shortcut did not acquire focus, target %q", a.focusTarget)
 		}
 		overview.Key(0, ui.KeyTab)
-		if !overview.Focused(accountDisclosure(t, overview, "codex / zeta").Name) {
+		if !overview.Focused(accountDisclosure(t, overview, "claude / zeta").Name) {
 			t.Fatalf("Tab did not establish another prior focus: %q", a.focusTarget)
 		}
 		if err := management.Click(a.text("managementOverview")); err != nil {
@@ -350,7 +357,7 @@ func TestReloginGuideBackOverridesOldFocus(t *testing.T) {
 		overview.Frame()
 		expected := shortcut
 		if update {
-			expected = accountDisclosure(t, overview, "codex / side").Name
+			expected = accountDisclosure(t, overview, "claude / side").Name
 		}
 		if !overview.Focused(expected) {
 			t.Errorf("refresh=%t: Back did not restore focus to %q, target %q", update, expected, a.focusTarget)

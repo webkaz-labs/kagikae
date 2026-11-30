@@ -495,6 +495,9 @@ func (a *App) providerRow(c *ui.Context, tool string, switchable bool) {
 }
 
 func (a *App) quotaAuthLabel(row Account) (label, description string) {
+	if a.live && row.Tool == "codex" {
+		return a.codexLoginLabel(row), a.credentialDescription(row)
+	}
 	state, deadline := row.Credential, row.ReloginBy
 	if !a.live {
 		fixture := a.fixture.auth[row.key()]
@@ -624,7 +627,11 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
 					}
 					if badge != "" {
-						ui.Text(c, badge).FillWidth().FontSize(t.Rem(.65)).TextColor(t.Warning).Tooltip(authDescription)
+						color := t.Warning
+						if a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired {
+							color = t.TextMuted
+						}
+						ui.Text(c, badge).FillWidth().FontSize(t.Rem(.65)).TextColor(color).Tooltip(authDescription)
 					}
 					if marked {
 						label := ui.Text(c, selectionLabel).FillWidth().FontSize(t.Rem(.7))
@@ -652,6 +659,11 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 				if authEligible {
 					key := reloginGuidePrefix + rowKey
 					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
+					if row.Tool == "codex" {
+						actionButtonBase(c.Key(key), "key", label, false).Tooltip(label).
+							Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).OnClick(func() { a.openReloginGuide(rowKey) })
+						return
+					}
 					ui.Button(c.Key(key), a.text("reloginAction")).Label(label).Tooltip(label).Height(30).
 						FontSize(t.Rem(.75)).Padding(0, t.Space(1)).Radius(t.Radius).
 						Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).OnClick(func() { a.openReloginGuide(rowKey) })

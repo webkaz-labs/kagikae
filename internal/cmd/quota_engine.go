@@ -39,6 +39,7 @@ type quotaAccount struct {
 	ReloginBy             string                `json:"relogin_by,omitempty"`
 	State                 string                `json:"state"`
 	RequestAuthentication string                `json:"request_authentication,omitempty"`
+	ManagedLogin          string                `json:"managed_login,omitempty"`
 	LiveFileStatus        string                `json:"live_file_status,omitempty"`
 	SampledSnapshotAt     string                `json:"sampled_snapshot_at,omitempty"`
 	Usage                 *usageJSON            `json:"usage,omitempty"`

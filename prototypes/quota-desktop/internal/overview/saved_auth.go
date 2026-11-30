@@ -88,7 +88,7 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 	if showingCheck {
 		check := a.savedAuth
 		heading = a.text("savedAuthResult")
-		checkedRow := Account{Credential: check.credential, ReloginBy: check.reloginBy}
+		checkedRow := Account{Tool: row.Tool, Credential: check.credential, ReloginBy: check.reloginBy}
 		status = a.credentialSummary(checkedRow)
 		if check.status != "" {
 			status = a.text(check.status)
@@ -125,5 +125,5 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 			rejection.Description(stamp).Tooltip(stamp)
 		}
 	}
-	ui.Text(c, a.text("authSessionState")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	ui.Text(c, a.loginStatusDescription(row)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 }

@@ -307,6 +307,19 @@ discovery using its effective configuration before the first origin check.
 The command records no credentials, provider identifiers or response bodies,
 and adds no forecast sample.
 
+Opted-in scheduled native watch reports can query already-initialized kae-managed
+shared-config Codex App Servers. This path reuses the private-store route
+checks and leases above. It identifies an account from the managed file and
+unique registered capture, rechecks the file after the exchange, and connects
+only to the verified engine. It performs initialization and one `account/read`
+with `refreshToken: false`, with a shared two-second budget across the report.
+It sends no usage, session or login requests. It does not create a server or
+connect to the real-home upstream daemon. Codex retains control of its own
+discovery and automatic renewal. The only exported evidence is the
+account-scoped state described in [CLI.md](CLI.md) § kae quota Semantics.
+A failed observation supplies no state. Local-only mode and stdin projections
+do not use this path.
+
 `kae quota claude` is an explicit one-shot request through installed Claude
 Code. The child starts in an empty temporary working directory with its native
 login environment and omits token and provider override environment variables.

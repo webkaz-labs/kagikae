@@ -65,10 +65,38 @@ func withOwnedCodexWire(ctx context.Context, binary, workdir string, env, args [
 // second result reports whether the WebSocket upgrade completed.
 func ReadManagedCodexQuota(ctx context.Context, dial wsrpc.Dialer, socket string, authorize func(OfficialQuotaPrincipal) bool) ([]usagelimit.Window, bool, error) {
 	var windows []usagelimit.Window
+	connected, err := withManagedCodexWire(ctx, dial, socket, func(call func(int, ...string) (jsontext.Value, error)) error {
+		var err error
+		windows, err = exchangeOfficialCodexQuota(ctx, call, authorize)
+		return err
+	})
+	if err != nil {
+		return nil, connected, err
+	}
+	return windows, connected, nil
+}
+
+// ReadManagedCodexLogin reads the current account from a caller-verified
+// server without requesting a refresh or a usage reading.
+func ReadManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket string) (principal OfficialQuotaPrincipal, loginRequired bool, err error) {
+	_, err = withManagedCodexWire(ctx, dial, socket, func(call func(int, ...string) (jsontext.Value, error)) error {
+		result, err := readOfficialCodexAccount(call)
+		if err != nil {
+			return err
+		}
+		ad := Codex{}
+		principal, _ = ad.ParseOfficialQuotaPrincipal(result)
+		loginRequired = ad.managedLoginRequired(result)
+		return nil
+	})
+	return principal, loginRequired, err
+}
+
+func withManagedCodexWire(ctx context.Context, dial wsrpc.Dialer, socket string, exchange func(func(int, ...string) (jsontext.Value, error)) error) (bool, error) {
 	connected := false
 	err := wsrpc.Sequential(ctx, dial, socket, officialCodexQuotaFrameLimit, officialCodexQuotaTotalLimit, func(rpc *wsrpc.Exchange) error {
 		connected = true
-		call := func(id int, requests ...string) (jsontext.Value, error) {
+		return exchange(func(id int, requests ...string) (jsontext.Value, error) {
 			frames := make([][]byte, 0, len(requests))
 			for _, request := range requests {
 				frames = append(frames, []byte(request))
@@ -78,26 +106,27 @@ func ReadManagedCodexQuota(ctx context.Context, dial wsrpc.Dialer, socket string
 				return nil, errOfficialCodexQuota
 			}
 			return officialQuotaResult(reply, strconv.Itoa(id))
-		}
-		var err error
-		windows, err = exchangeOfficialCodexQuota(ctx, call, authorize)
-		return err
+		})
 	})
 	if err != nil {
-		return nil, connected, errOfficialCodexQuota
+		return connected, errOfficialCodexQuota
 	}
-	return windows, connected, nil
+	return connected, nil
+}
+
+func readOfficialCodexAccount(call func(int, ...string) (jsontext.Value, error)) (jsontext.Value, error) {
+	if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_quota_probe","version":"0.1.0"}}}`); err != nil {
+		return nil, err
+	}
+	return call(2, `{"method":"initialized"}`, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
 }
 
 func exchangeOfficialCodexQuota(ctx context.Context, call func(int, ...string) (jsontext.Value, error), authorize func(OfficialQuotaPrincipal) bool) ([]usagelimit.Window, error) {
 	if authorize == nil || ctx.Err() != nil {
 		return nil, errOfficialCodexQuota
 	}
-	if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_quota_probe","version":"0.1.0"}}}`); err != nil {
-		return nil, err
-	}
 	ad := Codex{}
-	before, err := call(2, `{"method":"initialized"}`, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
+	before, err := readOfficialCodexAccount(call)
 	principal, ok := ad.ParseOfficialQuotaPrincipal(before)
 	if err != nil || !ok || ctx.Err() != nil || !authorize(principal) || ctx.Err() != nil {
 		return nil, errOfficialCodexQuota

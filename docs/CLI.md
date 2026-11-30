@@ -2583,6 +2583,15 @@ update CLI and native together. A consumer that ignores unknown fields may omit
 `request_authentication` and its rejection detail; a strict older consumer may
 reject the snapshot.
 
+`KAE_QUOTA_MANAGED_LOGIN=1` opts `quota watch --include-local-usage --json`
+into the optional Codex-only `managed_login` field on completed scheduled reports.
+`signed_in` identifies a matching login in the account's initialized
+kae-managed shared-config App Server. `login_required` requires an explicit
+signed-out response from that verified route. Omission means unverified.
+This field is independent of saved expiry and quota request rejection. It is
+never persisted or reported by `--local-only`. See [SECURITY.md](SECURITY.md)
+§ Quota collection.
+
 ### Conditional forecasts
 
 `KAE_QUOTA_FORECAST_TREND=1` opts a `quota watch --include-local-usage --json`

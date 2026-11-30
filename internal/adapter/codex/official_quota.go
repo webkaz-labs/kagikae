@@ -144,3 +144,17 @@ func decodeOfficialQuotaWindow(value jsontext.Value) (window *rateWindow, unambi
 		ResetsAt:      float64(reset),
 	}, true
 }
+
+// managedLoginRequired recognizes an explicit logged-out reply from an
+// account/read request to a verified managed server.
+func (Codex) managedLoginRequired(result []byte) bool {
+	var doc struct {
+		Account            jsontext.Value   `json:"account"`
+		RequiresOpenAIAuth jsontext.Value   `json:"requiresOpenaiAuth"`
+		WorkspaceRouting   jsontext.Value   `json:"workspaceRouting"`
+		Other              quotaJSONMembers `json:",embed"`
+	}
+	return json.Unmarshal(result, &doc) == nil && string(doc.Account) == "null" &&
+		noAccount([]byte(doc.WorkspaceRouting), []byte(doc.RequiresOpenAIAuth)) &&
+		!doc.Other.hasAlias("account", "requiresOpenaiAuth", "requires_openai_auth", "workspaceRouting", "workspace_routing")
+}

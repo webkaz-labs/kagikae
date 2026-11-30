@@ -418,8 +418,8 @@ the CLI usage cache or make a request under its cache policy.
 The account projection retains tool/account/active/usage and the CLI's snapshot
 credential classification/re-login deadline. Missing classification means unknown; an absent deadline supplies no countdown.
 Neither absence is a healthy-login assertion.
-For an expiring saved credential with a supplied deadline, the existing warning
-shows a compact local month/day. Hover or open details for the classification,
+For an expiring saved credential outside the Codex overview, the warning shows
+a compact local month/day when the deadline is available. Hover or open details for the classification,
 full local deadline and check time recorded with the CLI result. When the
 classification is missing, details and screen-reader output show it as unknown.
 The clock does not reclassify a
@@ -427,12 +427,14 @@ retained credential snapshot.
 In local-only mode, **Check expiry** in account details reads the saved
 accounts listing and displays the selected account's verdict, deadline and
 check time. Leaving the detail or losing window visibility clears the result.
-For Claude and Codex, **Re-login** beside an expiring account opens its guide
-without expanding the row. On macOS the same action appears for stale credentials
-when browser sign-in is available. **Recover from the terminal** expands the instructions for shared and
-directory-bound stores. A refresh
-updates the verdict in place, removing the steps when the verdict is current or
-unavailable. On macOS, **Browser sign-in** in Management → Account
+For Codex, the overview shows the checked shared-config login state when a
+kae-managed server is already running. Details show the saved relogin deadline
+separately. Local-only mode leaves the live login unverified.
+
+The key icon in each Codex row opens its relogin guide. For Claude, **Re-login**
+appears for an expiring saved login. On macOS it also appears for stale
+credentials when browser sign-in is available. **Recover from the terminal**
+expands the instructions for shared and directory-bound stores. On macOS, **Browser sign-in** in Management → Account
 also opens the guide for the selected account. For a managed Codex
 shared-config login, review the destination before opening Chrome and
 approve the login there. Claude and Codex both offer temporary verification.
@@ -811,21 +813,26 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 標準の並び順は上限到達済みの枠、予測が早い枠の順です。
 
 自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。
-実行中のセッションの認証は確かめません。通常モードの自動計測では CLI が返す保存済み認証の分類と
+通常モードの自動計測では CLI が返す保存済み認証の分類と
 再ログイン期限を利用量の取得成否とは別に表示し、項目がなければ前回の値を不明へ置き換えます。
 これらの項目がない古いCLIの結果も読み取れます。古いnative版は未知の項目を拒否するため、
 native版を先に更新するか、CLIと同時に更新してください。
 手動取得も同じ保存済み認証の分類と再ログイン期限を使います。不明な場合は
 不明と表示し、実際に使われている認証が正常であるとはみなしません。
-期限間近の保存済み認証に期限日時がある場合、警告欄に端末内の月日を短く表示します。
+Codex以外の概要では、期限間近の保存済み認証に期限日時があれば端末内の月日を表示します。
 ツールチップや詳細では、記録時の分類と再ログイン期限、保存済み認証の確認時刻を確認できます。
 日時は端末の時刻に合わせ、年・時差も表示します。分類がなければ、詳細と読み上げで不明と分かります。
 時計が進んでも、保持した記録の認証分類を再判定しません。
 端末内の記録のみを表示するモードでは、アカウント詳細の「期限を確認」で保存済みの一覧を読み、
 選んだアカウントの判定・期限・確認時刻を表示します。詳細を閉じるか、ウィンドウが見えなくなると結果を破棄します。
 再ログイン案内を開いたまま新しい判定を受け取ると、そのアカウントの判定を更新します。
-認証が有効、または判定が未取得になった場合は、案内から再ログイン手順を取り下げます。
-ClaudeとCodexでは、概要の「再ログイン」で期限間近のアカウントの案内を直接開けます。macOSでブラウザログインを利用できる場合は、再ログインが必要な行にも表示します。共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
+Codexの概要には、kagikaeで管理している稼働中の共有設定サーバーのログイン状態を表示します。
+保存済みの再ログイン期限は詳細に表示します。端末内の記録だけを表示するモードでは、
+稼働中のログイン状態は未確認です。
+
+Codexは、概要の各行の鍵アイコンから再ログイン案内を開けます。
+Claudeは、保存済み認証が期限間近の行に「再ログイン」を表示します。macOSでブラウザログインを利用できる場合は、
+期限切れの行にも表示します。共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
 Codexの共有実行用認証は、保存先を確認してからChromeで承認します。ClaudeとCodexは一時ログインの確認もできます。
 管理画面で処理を中止できます。戻る操作で元のアカウントへ戻ります。

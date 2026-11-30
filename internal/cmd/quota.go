@@ -191,6 +191,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		collector.readLiveQuota = app.readQuotaSharedCodexFile
 	}
 	liveFileJSON := (mode.codexLiveFile || mode.codexSharedFile != "") && opts.Format == formatJSON
+	reportManagedLogin := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaManagedLoginEnv) == "1"
 	reportLiveFileStatus := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
 	reportLiveFileUsed := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileUsedEnv) == "1"
 	collector.revokeHistorySeed = func(key toolAccount, generation string) error {
@@ -223,6 +224,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		report, samples, err := collector.tickWithUsage(ctx, mode.includeLocalUsage, publish)
 		if err != nil || ctx.Err() != nil {
 			return report, err
+		}
+		if reportManagedLogin {
+			app.reportManagedCodexLogins(ctx, &report)
 		}
 		historyAt := app.Now().UTC()
 		if historyAt.Before(report.ObservedAt) {

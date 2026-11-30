@@ -178,11 +178,20 @@ Acceptance checks:
   the selected account, global recorded selection, directory bindings, tool
   places and kae locations.
   Recorded global selection and a directory's binding stay distinct.
-- Authentication badges consume the CLI's snapshot `credential`/`relogin_by`
+- Codex overview rows show the login state of the account's verified
+  kae-managed shared-config App Server when a completed watch report supplies
+  it. Missing or ambiguous observations show an unverified state. Details
+  identify the scope and report the saved relogin deadline separately. The
+  state applies to the observed server. Other sessions and stores have their
+  own authentication. The account key icon opens the relogin guide in all three
+  states. A foreground or manual refresh uses stored data. It clears the
+  displayed observation until a scheduled check reports it again. Stopping the
+  watch also clears the observation.
+- Saved-authentication views consume the CLI's snapshot `credential`/`relogin_by`
   classification. Missing classification means unknown; it does not establish
   healthy authentication. Usage reset, access-token renewal and re-login deadline
-  are separate facts. Expiring snapshots with a supplied deadline use the existing
-  warning space for a short local month/day. Tooltip, accessibility and details
+  are separate facts. Outside the Codex overview, an expiring snapshot badge with
+  a supplied deadline uses a short local month/day. Tooltip, accessibility and details
   show the recorded classification, full local deadline and the time of the CLI
   report that supplied the classification. The check time is the watch report's
   observation time or the completion time of a manual list read. A missing
@@ -191,9 +200,9 @@ Acceptance checks:
   Each watch snapshot replaces the saved-authentication
   projection using its optional fields, independently of usage success. Missing
   fields replace prior values with unknown; late snapshots from a stopped or
-  superseded collector are rejected. Account details show the running session’s
-  sign-in as unknown. A verified file login or a matching official Codex
-  response describes that quota request’s account and time.
+  superseded collector are rejected. Account details label the managed Codex scope
+  explicitly. A verified file login or a matching official Codex quota response
+  describes that quota request’s account and time.
   In local-only mode, the expanded account detail offers an explicit expiry check
   using the cached-only listing. It reads saved accounts and presents the selected
   account's result in the credential section with its own check time. The result

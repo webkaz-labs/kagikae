@@ -11,6 +11,7 @@ import (
 func (a *App) ConfigureCollection(c *Collector, prefs CollectionPreferences) error {
 	a.connectOverview()
 	if a.Collector != c {
+		a.clearManagedLogins()
 		a.cancelAccountDetailChecks()
 	}
 	a.Collector = c
@@ -57,6 +58,7 @@ func (a *App) StartCollection() {
 				refreshPending := a.loading && (a.localQuotaOnly() || a.watchOwnsRefresh())
 				a.overviewPending = false
 				a.collectionState = "unavailable"
+				a.clearManagedLogins()
 				if !a.live {
 					a.failed = true
 					a.readForeground(true)
@@ -97,6 +99,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			Usage: source.Usage, Forecasts: source.Forecasts,
 			QuotaState: source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
 			LiveFileStatus:         source.LiveFileStatus,
+			ManagedLogin:           source.ManagedLogin,
 			quotaRefreshProjection: snapshot.RefreshProjection && isSharedTarget,
 		}
 		if !source.SampledSnapshotAt.IsZero() {
@@ -167,6 +170,12 @@ func (a *App) SetCollectionEnabled(enabled bool) {
 	}()
 }
 
+func (a *App) clearManagedLogins() {
+	for i := range a.Accounts {
+		a.Accounts[i].ManagedLogin = ""
+	}
+}
+
 func (a *App) suspendCollection(state string) {
 	if a.Collector == nil {
 		return
@@ -175,6 +184,7 @@ func (a *App) suspendCollection(state string) {
 	a.overviewPending = false
 	a.collectionGeneration = a.Collector.SetEnabled(false)
 	a.collectionState = state
+	a.clearManagedLogins()
 }
 
 func (a *App) ClearCollection() {

@@ -185,8 +185,11 @@ const switchBindingsKey = "quick-switch-bindings"
 const reloginGuidePrefix = "auth-guide:"
 
 func (a *App) canOpenReloginGuide(row Account) bool {
-	return !a.closed && !a.switchApplying && a.live && a.Reader != nil && a.Manage != nil && (row.Credential == "expiring" || (row.Credential == "stale" && a.canBrowserRelogin(row))) &&
-		(row.Tool == "claude" || row.Tool == "codex")
+	if a.closed || a.switchApplying || !a.live || a.Reader == nil || a.Manage == nil {
+		return false
+	}
+	return row.Tool == "codex" || row.Tool == "claude" &&
+		(row.Credential == "expiring" || row.Credential == "stale" && a.canBrowserRelogin(row))
 }
 
 func (a *App) openReloginGuide(key string) {
@@ -664,6 +667,9 @@ func (a *App) fixtureBindings(c *ui.Context) {
 func (a *App) managementEnabled() bool { return !a.live || a.Reader != nil }
 
 func (a *App) credentialSummary(row Account) string {
+	if a.live && row.Tool == "codex" && row.Credential == "" {
+		return a.text("codexDeadlineUnknown")
+	}
 	if a.live && row.Credential == "ok" {
 		return a.text("authOK")
 	}
@@ -688,6 +694,24 @@ func (a *App) savedCredentialCheckedLabel(at time.Time) string {
 	return a.text("authCheckedAt") + ": " + at.Local().Format("2006-01-02 15:04:05 -07:00")
 }
 
+func (a *App) codexLoginLabel(row Account) string {
+	switch row.ManagedLogin {
+	case codexLoginSignedIn:
+		return a.text("codexLoginSignedIn")
+	case codexLoginRequired:
+		return a.text("codexLoginRequired")
+	default:
+		return a.text("codexLoginUnverified")
+	}
+}
+
+func (a *App) loginStatusDescription(row Account) string {
+	if a.live && row.Tool == "codex" {
+		return a.text("codexManagedLogin") + " · " + a.codexLoginLabel(row)
+	}
+	return a.text("authSessionState")
+}
+
 func (a *App) credentialDescription(row Account) string {
 	fields := []string{a.text("authSnapshot") + ": " + a.credentialSummary(row)}
 	if deadline := a.reloginDeadlineLabel(row); deadline != "" {
@@ -696,5 +720,5 @@ func (a *App) credentialDescription(row Account) string {
 	if checked := a.credentialCheckedLabel(row); checked != "" {
 		fields = append(fields, checked)
 	}
-	return strings.Join(append(fields, a.text("authSessionState")), " · ")
+	return strings.Join(append(fields, a.loginStatusDescription(row)), " · ")
 }

@@ -608,6 +608,12 @@ processes — local acceptance (2026-10-06) on). No re-executor reaches these
 observations yet, so they are not in [VALIDATION.md](VALIDATION.md) § Upstream
 Behaviour Assumptions.
 
+The scheduled managed-login projection uses the shared-config quota transport
+for a bounded `account/read` with `refreshToken: false`. It compares both
+user and workspace for a signed-in result and uses the same explicit no-account
+shape for a login-required result. Store and client checks are described in
+[SECURITY.md](SECURITY.md) § Quota collection.
+
 ### Recapture attribution
 
 codex has no identity-only artifact: the login names its owner inside the credential.

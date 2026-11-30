@@ -27,6 +27,7 @@ type Account struct {
 	Forecasts             []Forecast `json:"-"`
 	QuotaState            string     `json:"-"`
 	RequestAuthentication string     `json:"-"`
+	ManagedLogin          string     `json:"-"`
 	LiveFileStatus        string     `json:"-"`
 	QuotaObservedAt       time.Time  `json:"-"`
 	IsolatedAccount       string     `json:"-"`

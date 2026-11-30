@@ -409,6 +409,12 @@ var messages = map[string][2]string{
 	"reloginBy":        {"Re-login deadline", "再ログイン期限"},
 	"authCheckedAt":    {"Saved credential checked", "保存済み認証の確認時刻"},
 
+	"codexLoginSignedIn":   {"Signed in", "ログイン済み"},
+	"codexLoginRequired":   {"Sign in again", "再ログインが必要"},
+	"codexLoginUnverified": {"Login unverified", "状態未確認"},
+	"codexManagedLogin":    {"Codex shared-config login", "Codex 共有設定でのログイン"},
+	"codexDeadlineUnknown": {"Relogin deadline unknown", "再ログイン期限は不明"},
+
 	"savedAuthStale":           {"Saved auth stale", "古い保存認証"},
 	"savedAuthExpiring":        {"Saved auth expiring", "保存認証の期限間近"},
 	"savedAuthDeadline":        {"Saved auth deadline", "保存認証の期限"},

@@ -110,6 +110,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		}
 	}
 	env := []string{entry.EnvVar + "=" + home, entry.CredEnvVar + "=" + entry.CredDir, runAccountEnv([]runTarget{target})}
+	env = append(env, app.claudeLoginBrowserEnv(target.Tool, target.Account)...)
 	locks := append(lifecycle, runLock)
 	if !opts.RunExec {
 		ctx = runner.WithRunLocks(ctx, locks...)

@@ -266,6 +266,7 @@ func runRelogin(ctx context.Context, app *App, opts commonOpts, explicitTool str
 	infof("complete the %s login flow; kae is running it against this directory's own store (%s), "+
 		"so it refreshes %s/%s and not the real home",
 		tool, strings.Join(shown, " "), tool, accountName)
+	loginEnv = append(loginEnv, app.claudeLoginBrowserEnv(tool, accountName)...)
 	code, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
 	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err))

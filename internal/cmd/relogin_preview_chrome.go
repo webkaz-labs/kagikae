@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -40,7 +41,7 @@ func (app *App) reloginChromeProfile(tool, account string) *reloginChromeProfile
 }
 
 func chromeDirectoryStatus(home, directory string) string {
-	if !filepath.IsAbs(home) {
+	if !filepath.IsAbs(home) || !config.ValidChromeDirectory(directory) {
 		return constants.ReloginChromeUnverified
 	}
 	flags := unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC

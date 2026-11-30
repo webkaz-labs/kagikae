@@ -1658,6 +1658,11 @@ a tool with no entry here is one `kae relogin` declines to drive.
 | cursor | `cursor-agent login` |
 | copilot | `copilot login` |
 
+On macOS, kae sets `BROWSER` for the official Claude flow when the target
+account has a configured Chrome profile. The same environment applies to the
+process tree when `kae run` selects a Claude login. See
+[Claude Chrome profile](CLI.md#claude-chrome-profile).
+
 The opencode flow is a provider picker; picking a provider other than the
 OpenAI subscription leaves `/openai` unchanged, so `kae add` correctly
 refuses with `auth_unchanged` (exit 11) — kae switches only the

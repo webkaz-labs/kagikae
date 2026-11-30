@@ -12,6 +12,10 @@ import (
 
 var chromeDirectoryRE = regexp.MustCompile(`^Profile [1-9][0-9]{0,9}$`)
 
+func ValidChromeDirectory(directory string) bool {
+	return directory == "Default" || chromeDirectoryRE.MatchString(directory)
+}
+
 type Browser struct {
 	Profiles map[string]BrowserProfile    `toml:"profiles"`
 	Accounts map[string]map[string]string `toml:"accounts"`
@@ -45,7 +49,7 @@ func (b *Browser) validate() error {
 		if !ValidFileName(alias) {
 			return l10n.Errorf("invalid Chrome profile alias in [browser.profiles]")
 		}
-		if profile.Directory != "Default" && !chromeDirectoryRE.MatchString(profile.Directory) {
+		if !ValidChromeDirectory(profile.Directory) {
 			return l10n.Errorf("browser.profiles.%s.directory must be Default or Profile followed by a positive number", alias)
 		}
 	}

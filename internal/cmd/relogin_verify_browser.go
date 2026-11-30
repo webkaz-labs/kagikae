@@ -174,14 +174,18 @@ func runIsolatedCodexBrowserVerification(ctx context.Context, binary, path strin
 }
 
 func (app *App) openReloginChrome(ctx context.Context, profile *reloginChromeProfile, url string) error {
-	if chromeDirectoryStatus(app.Env.Home, profile.Directory) != constants.ReloginChromeDirectoryPresent {
+	return openChromeProfile(ctx, app.Env.Home, profile.Directory, url)
+}
+
+func openChromeProfile(ctx context.Context, home, directory, url string) error {
+	if chromeDirectoryStatus(home, directory) != constants.ReloginChromeDirectoryPresent {
 		return os.ErrNotExist
 	}
 	openCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
 	_, code := runner.QueryBounded(openCtx, "/usr/bin/open", "-gn", "-a", "/Applications/Google Chrome.app",
-		"--args", "--user-data-dir="+filepath.Join(app.Env.Home, reloginChromeDataRoot),
-		"--profile-directory="+profile.Directory, url)
+		"--args", "--user-data-dir="+filepath.Join(home, reloginChromeDataRoot),
+		"--profile-directory="+directory, url)
 	if code != 0 {
 		return os.ErrInvalid
 	}

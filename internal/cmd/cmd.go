@@ -38,6 +38,9 @@ const (
 func Root(args []string) int {
 	selectLanguage(args)
 	ctx := context.Background()
+	if code, ok := claudeBrowserRequest(ctx, args); ok {
+		return code
+	}
 	if len(args) == 0 {
 		return CmdStatus(ctx, nil)
 	}

@@ -177,6 +177,12 @@ The [CLI reference](https://code.claude.com/docs/en/cli-reference#cli-commands)
 and [environment reference](https://code.claude.com/docs/en/env-vars)
 do not document `BROWSER` or account-login profile selection.
 
+On 2026-12-01, Claude Code 2.1.330 passed a single HTTPS authorization URL to
+an executable in `BROWSER` both when launched as `claude /login` and when
+`/login` was entered in the terminal UI. The executable path with a space
+also worked. The disposable probe recorded only the URL scheme, host, path
+and argument count. It opened no browser and submitted no approval.
+
 A later preflight permitted network access with the real home, Keychain IPC
 and writes outside the temporary directory still denied. The confined
 `claude auth status --json` reported no login and exited 1. An

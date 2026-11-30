@@ -2118,7 +2118,7 @@ account's occupancy is reported independently. A successful preview exits
 managed usage at the time of the preview. They cannot establish a store is idle,
 verify its credential's owner, or authorize a later login.
 
-With a [Chrome profile configured](DATA-MODEL.md#chrome-profiles-for-relogin-preview)
+With a [Chrome profile configured](DATA-MODEL.md#chrome-profiles-for-account-login)
 for the named account, the preview also reports the selected alias and directory.
 On macOS it checks directory metadata in
 `~/Library/Application Support/Google/Chrome`, refusing symlinks in the Chrome
@@ -2129,6 +2129,19 @@ absent entry, `unverified` when the path cannot be verified, or `unsupported`
 outside macOS. A directory observation leaves Chrome availability and the
 browser's signed-in account unverified. The preview checks directory metadata
 only. Starting a login is a separate operation.
+
+### Claude Chrome profile
+
+On macOS, `kae relogin` uses the selected Claude account's
+[configured Chrome profile](DATA-MODEL.md#chrome-profiles-for-account-login)
+for the official Claude login, whether the account is global or pinned.
+When `kae run claude <account>` selects a login, Claude Code in the launched
+process tree uses the same profile for `/login`, including after `kae run --exec`.
+`kae run --env` uses its environment profile as configured.
+Kae sets `BROWSER` for the launched process only. Other web links opened by
+that hook use the system browser. Accounts without a profile use Claude's
+normal browser selection. If a configured profile is unavailable, the
+official flow still supplies a sign-in URL that you can open manually.
 
 ### Codex shared-config relogin
 
@@ -2162,7 +2175,7 @@ original managed store. Raw authorization URLs and credential data are omitted.
 
 On macOS, `kae relogin codex <account> --verify-browser` opens the official
 ChatGPT authorization page in the registered account's
-[configured Chrome profile](DATA-MODEL.md#chrome-profiles-for-relogin-preview).
+[configured Chrome profile](DATA-MODEL.md#chrome-profiles-for-account-login).
 Review the account and approve the login in Chrome. kae uses a temporary
 file-backed Codex store for the new login. It compares both the user and the
 workspace with the saved credential for the named account and removes the
@@ -2187,7 +2200,7 @@ On success, `--json` writes a schema version `1` report.
 
 On macOS, `kae relogin claude <account> --verify-browser` opens the
 official Claude authorization page in the account's
-[configured Chrome profile](DATA-MODEL.md#chrome-profiles-for-relogin-preview).
+[configured Chrome profile](DATA-MODEL.md#chrome-profiles-for-account-login).
 Review the account and approve in Chrome. Claude Code uses a temporary
 file-backed store. kae checks first-party subscription sign-in, compares
 the email with the registered capture, and removes the store before returning. A matching captured identity

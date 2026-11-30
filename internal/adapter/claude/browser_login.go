@@ -240,17 +240,7 @@ func validClaudeBrowserLoginURL(raw string) bool {
 		return false
 	}
 	auth, err := url.Parse(raw)
-	if err != nil || auth.Scheme != "https" || auth.User != nil || strings.Contains(raw, "#") {
-		return false
-	}
-	switch auth.Host {
-	case "claude.ai", "claude.com", "platform.claude.com", "console.anthropic.com":
-	default:
-		return false
-	}
-	switch auth.EscapedPath() {
-	case "/oauth/authorize", "/cai/oauth/authorize":
-	default:
+	if err != nil || !IsBrowserLoginURL(auth) || auth.User != nil || strings.Contains(raw, "#") {
 		return false
 	}
 	query, err := url.ParseQuery(auth.RawQuery)
@@ -268,6 +258,19 @@ func validClaudeBrowserLoginURL(raw string) bool {
 	}
 	n, err := strconv.ParseUint(port, 10, 16)
 	return err == nil && n > 0 && (host == "localhost" || host == "127.0.0.1" || host == "::1")
+}
+
+// IsBrowserLoginURL identifies official Claude authorization endpoints.
+func IsBrowserLoginURL(link *url.URL) bool {
+	if link.Scheme != "https" {
+		return false
+	}
+	switch link.Host {
+	case "claude.ai", "claude.com", "platform.claude.com", "console.anthropic.com":
+		return link.EscapedPath() == "/cai/oauth/authorize" || link.EscapedPath() == "/oauth/authorize"
+	default:
+		return false
+	}
 }
 
 func invalidBrowserLoginRune(r rune) bool {

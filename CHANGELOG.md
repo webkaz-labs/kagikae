@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On macOS, Claude relogin and `/login` in Claude Code launched by `kae run`
+  open the account's configured Chrome profile.
+
 - The native overview separates Codex managed shared-config login state from
   the saved relogin deadline. The opt-in watch stream adds `managed_login`.
 

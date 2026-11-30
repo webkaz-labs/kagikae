@@ -214,7 +214,13 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		infof("complete the %s login flow; the result is captured as the detected account when it exits (previous state backed up as %s)",
 			tool, meta.ID)
 	}
-	if code, err := runner.RunInteractive(ctx, nil, command[0], command[1:]...); err != nil {
+	var loginEnv []string
+	if req.activeOnly {
+		loginEnv = app.claudeLoginBrowserEnv(tool, explicitName)
+	} else {
+		loginEnv = app.clearClaudeLoginBrowserEnv(tool)
+	}
+	if code, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...); err != nil {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
 	} else if code != 0 {
 		infof("%s exited with %d; capturing whatever auth state is live now", command[0], code)

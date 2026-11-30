@@ -594,10 +594,15 @@ Claude と Codex の認証ストアの範囲と使用状況は、`kae relogin <t
 `shared-config` のいずれかを指定します。使用状況が不明の場合は、接続中のセッションがないか
 確認してください。プレビューではログインを起動せず、認証情報の内容も読み取りません。
 
-アカウントに [Chrome プロファイルを設定](DATA-MODEL.md#chrome-profiles-for-relogin-preview)
+アカウントに [Chrome プロファイルを設定](DATA-MODEL.md#chrome-profiles-for-account-login)
 すると、プレビューに別名とディレクトリ名も表示されます。macOS では Chrome の既定の
 データ保存先にそのディレクトリがあるかを確認します。ブラウザーの起動やログイン先の
 確認は行わず、ブラウザーの設定やデータはそのままです。
+
+macOS で Claude アカウントに Chrome プロファイルを設定すると、
+`kae relogin` と `kae run claude <account>` で起動した Claude Code 内の
+`/login` は、公式の承認ページをそのプロファイルで開きます。
+プロファイルが使えない場合は、Claude Code が表示する URL を手動で開けます。
 
 macOS で管理対象の shared-config ストアに再ログインするには
 `kae relogin codex <account>` を実行し、設定した Chrome プロファイルで

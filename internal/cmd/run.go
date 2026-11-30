@@ -315,6 +315,7 @@ func (app *App) runEnvChild(ctx context.Context, opts commonOpts, targets []runT
 		if err != nil {
 			return finish(opts, l10n.Errorf("%s: %w", tgt.Tool, err))
 		}
+		extraEnv = append(extraEnv, app.clearClaudeLoginBrowserEnv(tgt.Tool)...)
 		extraEnv = append(extraEnv, entries...)
 	}
 	extraEnv = append(extraEnv, runAccountEnv(targets))
@@ -373,6 +374,7 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 			}
 		}
 		extraEnv = append(extraEnv, isolationEnvVar(tgt.Tool)+"="+home)
+		extraEnv = append(extraEnv, app.claudeLoginBrowserEnv(tgt.Tool, tgt.Account)...)
 		// The credential variable too, and pointed at the account's own store rather
 		// than at this home: the home is already per-account, but the *credential* has
 		// to be the same copy every other binding of that account reads, or the child's
@@ -713,6 +715,7 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 			}
 		}
 		childEnv = append(childEnv, constants.EnvKaeClaudeRunAccount+"="+claudeRunScope(target.Account, app.Env.Getenv))
+		childEnv = append(childEnv, app.claudeLoginBrowserEnv(target.Tool, target.Account)...)
 		break
 	}
 	plans, err := app.loadPlansWithSnapshots(ctx, targets)

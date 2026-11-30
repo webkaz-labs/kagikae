@@ -4,6 +4,11 @@ package l10n
 // line that continues a warning, with the message values those lines embed (a
 // refusal reason, a remedy, a consequence). Keys are grouped by source file.
 var jaWarnings = map[string]string{
+	// claude_login_browser.go.
+	"could not set the Chrome browser for %s/%s":                  "%s/%s のログインに使うブラウザーを設定できませんでした。",
+	"Chrome profile %s (%s) is unavailable for %s/%s":             "%[3]s/%[4]s の Chrome プロファイル %[1]s（%[2]s）を利用できません。",
+	"could not open the selected Chrome profile for Claude login": "Claude のログインに使う Chrome プロファイルを開けませんでした。",
+
 	// backup.go.
 	"could not resolve current %s artifacts (%v); the pre-rollback backup covers only what this backup recorded, and a stale %s identity cache is left unchanged — fix that, then %s": "現在の %s の認証要素を解決できませんでした（%v）。ロールバック前のバックアップはこのバックアップが記録した範囲しか対象にならず、古い %s のログイン中アカウントの記録はそのまま残ります。原因を解消してから、%s。",
 

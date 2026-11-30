@@ -168,7 +168,7 @@ against it. It is not user-settable. Companion ids and knob names are validated;
 a value may not contain a newline or NUL. The switched/preserved contract per
 companion is [ADAPTERS-COMPANION.md](ADAPTERS-COMPANION.md).
 
-### Chrome profiles for relogin preview
+### Chrome profiles for account login
 
 Optionally add the following to `config.toml` to select an existing Chrome
 profile for an account. Each alias can be shared across tool accounts.
@@ -194,8 +194,9 @@ defined alias. Use the exact spelling in the example for `browser`,
 `profiles`, `directory`, and `accounts`. Unknown keys under `[browser]`
 and invalid selections cause a config error. Update these mappings by hand when renaming or removing an
 account. See [Targeted preview](CLI.md#targeted-preview) for the directory check
-and [Codex browser login verification](CLI.md#codex-browser-login-verification)
-for how Codex uses this mapping to verify a login.
+and [Claude Chrome profile](CLI.md#claude-chrome-profile) or
+[Codex shared-config relogin](CLI.md#codex-shared-config-relogin)
+for when a login uses the mapping.
 
 ## Account Snapshot Metadata
 

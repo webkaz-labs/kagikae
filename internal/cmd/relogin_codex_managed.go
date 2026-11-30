@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -15,6 +17,7 @@ type managedCodexReloginReport struct {
 	Account        string `json:"account"`
 	Scope          string `json:"scope"`
 	PreservationID string `json:"preservation_id,omitempty"`
+	Method         string `json:"method,omitempty"`
 }
 
 func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name string) int {
@@ -41,9 +44,6 @@ func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexB
 	if err := app.requireConfig(); err != nil {
 		return report, err
 	}
-	if app.Env.GOOS != "darwin" {
-		return report, errf(constants.ExitUnsupported, "browser login verification requires macOS")
-	}
 	target, err := app.reloginCodexSharedTarget(ctx, name)
 	if err != nil {
 		return report, errf(constants.ExitUnsafeRefused, "cannot verify the shared-config store for codex/%s", name).
@@ -56,9 +56,17 @@ func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexB
 
 	release, err := app.acquireCodexSharedCredentialLease(name)
 	if err != nil {
+		if exitOf(err) == constants.ExitLockBusy {
+			if _, statErr := os.Lstat(filepath.Join(app.codexSharedRunHome(name), codexTUIReference)); statErr == nil {
+				return app.refreshRunningManagedCodex(ctx, name)
+			}
+		}
 		return report, err
 	}
 	defer release()
+	if app.Env.GOOS != "darwin" {
+		return report, errf(constants.ExitUnsupported, "browser login verification requires macOS")
+	}
 	return app.reloginManagedCodexUnderLease(ctx, name, constants.ToolCodex, run)
 }
 

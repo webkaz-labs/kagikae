@@ -2148,22 +2148,30 @@ official flow still supplies a sign-in URL that you can open manually.
 
 ### Codex shared-config relogin
 
-On macOS, `kae relogin codex <account>` refreshes the existing managed
-`shared-config` store using the account's configured Chrome profile.
-The account name selects that store even if the account is also used
-globally or in a bound directory. `--scope shared-config` is optional.
-To preview this specific store, use `--dry-run --scope shared-config`.
-The command opens Chrome for approval and verifies both the user and the
-workspace in a temporary login before applying the credential. Close clients
-using this managed store before starting. Kae holds its exclusive credential
-lease through approval and refuses a changed store or capture. Run clients
-for this store through kae so they share the same lease.
-The final file write also participates in Codex's `auth.lock` commit
-protocol. If Codex holds that lock, the update exits `4` and the existing
-login stays in place.
+`kae relogin codex <account>` selects the managed `shared-config` store
+even when the account is also used globally or in a bound directory.
+`--scope shared-config` is optional. To preview the target, use
+`--dry-run --scope shared-config`.
 
-The update applies to the private shared-config login used by future launches
-through that store. The saved capture is used for ownership verification.
+- **Running terminal-local App Server on macOS or Linux.** The command asks
+  the verified server to refresh its existing login. Kae checks the user,
+  workspace, and same login grant in the server and its private file. It
+  requires an independent grant from the saved capture and the global file
+  login, when present. Success also requires a newer saved refresh time.
+  An unconfirmed refresh exits `3` with reason `managed_refresh_unconfirmed`.
+  The command refuses an unverified server with `scope_unavailable` or an
+  unverified grant with `ownership_unverified`.
+  For browser approval, close the managed store's clients and retry.
+- **Managed store with its clients closed on macOS.** The command opens the
+  configured Chrome profile for approval. It verifies the user and workspace
+  in a temporary login before applying the credential. Kae holds its exclusive
+  credential lease through approval and refuses a changed store or capture.
+  The final write uses Codex's `auth.lock` commit protocol. If Codex holds
+  that lock, the command exits `4` and the existing login stays in place.
+  Run clients for this store through kae so they share the same lease.
+
+Both flows use the account's private shared-config store. The saved capture
+is used for ownership verification.
 Use `kae relogin codex` for the current global or bound login.
 
 When `kae run codex <account>` starts a new shared App Server from an
@@ -2173,8 +2181,8 @@ without a refresh token, or has the local evidence of refresh rotation
 described below. After approval and account verification, startup continues
 with the original launch arguments. Cancelling the login stops startup.
 Joining a running server, direct launches, `--json`, and `--yes` do not
-start browser approval. To renew an account already in use, close its clients
-and run `kae relogin codex <account>`.
+start browser approval. To refresh an account already in use, run
+`kae relogin codex <account>`.
 
 Global status and doctor check the active global or bound Codex login. The
 shared-config launch checks its private store separately. A launch with
@@ -2185,8 +2193,9 @@ clients and run `kae relogin codex <account>`. Outside macOS, use `codex login` 
 login in its own store.
 
 On success, `--json` reports `schema_version`, `tool`, `account`, `scope`
-and, when the previous credential was present, `preservation_id`. Pass that ID
-to `kae preservation restore` to recover the previous credential in its
+and, for a refresh on the running server, `method: "app_server_refresh"`.
+Browser login includes `preservation_id` when the previous credential was
+present. Pass that ID to `kae preservation restore` to recover the previous credential in its
 original managed store. Raw authorization URLs and credential data are omitted.
 
 ### Codex browser login verification

@@ -604,6 +604,13 @@ private socket directory still exists after its lease is lost, restore refuses
 without cleanup. A direct launch outside kae can bypass these protections.
 Preservation records recover bytes. A copied rotating token may no longer be usable.
 
+An explicit named Codex relogin can ask a verified kae-managed App Server to
+refresh its current login over the terminal-local route. The server must have the same user, workspace, and
+login grant as its private file. This route rejects grants that could be copies
+of the saved capture or the global file login. It holds a client lease and
+verifies the socket's peer generation. It sends no tokens to the App Server.
+Ordinary daemon probes and quota watches retain their read-only requests.
+
 ## Resident processes
 
 Some upstream processes outlive a switch and may keep using the previous account:

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Named Codex relogin can renew an independently verified login on the
+  running shared App Server. The JSON report identifies `app_server_refresh`.
+
 - Codex terminal-local clients cannot switch the shared server’s workspace.
 
 - Managed Codex relogin and preservation restore coordinate the final file

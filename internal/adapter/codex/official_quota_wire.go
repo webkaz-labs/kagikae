@@ -92,6 +92,48 @@ func ReadManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket string
 	return principal, loginRequired, err
 }
 
+type managedCodexRefreshError struct{}
+
+func (managedCodexRefreshError) Error() string { return "managed Codex login refresh failed" }
+
+// RefreshManagedCodexLogin verifies the cached grant before requesting renewal.
+// The caller's dialer must verify the connected peer.
+func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket string, stored []byte, authorize func(OfficialQuotaPrincipal) bool) error {
+	if dial == nil || authorize == nil || ctx.Err() != nil {
+		return managedCodexRefreshError{}
+	}
+	grant := readManagedLoginRevision(stored).grant
+	_, err := withManagedCodexWire(ctx, dial, socket, func(call func(int, ...string) (jsontext.Value, error)) error {
+		if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_relogin","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`); err != nil {
+			return err
+		}
+		ad := Codex{}
+		before, err := call(2, `{"method":"initialized"}`, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
+		principal, ok := ad.ParseOfficialQuotaPrincipal(before)
+		if err != nil || !ok || !authorize(principal) {
+			return managedCodexRefreshError{}
+		}
+		active, err := call(3, `{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
+		if err != nil || !grant.Same(managedActiveGrant(active)) || !authorize(principal) || ctx.Err() != nil {
+			return managedCodexRefreshError{}
+		}
+		result, err := call(4, `{"id":4,"method":"account/read","params":{"refreshToken":true}}`)
+		verified, ok := ad.ParseOfficialQuotaPrincipal(result)
+		if err != nil || !ok || !principal.Same(verified) {
+			return managedCodexRefreshError{}
+		}
+		active, err = call(5, `{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
+		if err != nil || !grant.Same(managedActiveGrant(active)) || ctx.Err() != nil {
+			return managedCodexRefreshError{}
+		}
+		return nil
+	})
+	if err != nil {
+		return managedCodexRefreshError{}
+	}
+	return nil
+}
+
 func withManagedCodexWire(ctx context.Context, dial wsrpc.Dialer, socket string, exchange func(func(int, ...string) (jsontext.Value, error)) error) (bool, error) {
 	connected := false
 	err := wsrpc.Sequential(ctx, dial, socket, officialCodexQuotaFrameLimit, officialCodexQuotaTotalLimit, func(rpc *wsrpc.Exchange) error {

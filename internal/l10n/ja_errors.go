@@ -4,7 +4,10 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
-	"Codex is committing a login update. Retry after the update completes.": "Codex が認証の更新を保存中です。完了後に再試行してください。",
+	"Could not verify the running Codex server. Close its clients and retry.":                                                       "稼働中の Codex サーバーを確認できませんでした。接続中の端末を閉じてから再試行してください。",
+	"Could not verify an independent login for the running Codex server. Close its clients and retry.":                              "稼働中の Codex サーバーが独立したログインを使っていることを確認できませんでした。接続中の端末を閉じてから再試行してください。",
+	"Could not confirm an authentication refresh on the running Codex server. If sign-in is required, close its clients and retry.": "稼働中の Codex サーバーで認証の更新を確認できませんでした。再ログインが必要な場合は、接続中の端末を閉じてから再試行してください。",
+	"Codex is committing a login update. Retry after the update completes.":                                                         "Codex が認証の更新を保存中です。完了後に再試行してください。",
 
 	"cannot verify the shared-config store for codex/%s":                                                "codex/%s の共有実行用ストアを確認できません",
 	"no shared-config store for codex/%s. For the current global or bound login, run kae relogin codex": "codex/%s の共有実行用ストアがありません。現在のグローバルまたは固定先に再ログインするには kae relogin codex を実行してください",

@@ -23,7 +23,7 @@ var hasInitializedCodexQuotaServer = runner.HasInitializedCodexAppServer
 
 type codexQuotaRoute struct {
 	account, socket, credential, selected string
-	generation                            string
+	generation, mode                      string
 	client                                *lock.Lock
 	standaloneDir                         fs.FileInfo
 }
@@ -174,6 +174,7 @@ func (app *App) codexQuotaRouteForHome(ctx context.Context, ad codex.Codex, sele
 	}
 	route.credential = filepath.Join(home, filepath.Base(spec.Target))
 	route.generation = generation
+	route.mode = mode
 	route.selected = selected
 	return route, nil
 }

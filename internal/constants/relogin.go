@@ -17,6 +17,8 @@ const (
 	ReloginChromeUnverified       = "unverified"
 	ReloginChromeUnsupported      = "unsupported"
 
+	ReloginMethodAppServerRefresh = "app_server_refresh"
+
 	ReloginStatusVerified     = "verified"
 	ReloginStatusEmailMatched = "email_matched"
 
@@ -26,6 +28,8 @@ const (
 	ReloginReasonBrowserVersionUnsupported = "browser_version_unsupported"
 	ReloginReasonOwnershipUnverified       = "ownership_unverified"
 	ReloginReasonOwnershipMismatch         = "ownership_mismatch"
+
+	ReloginReasonManagedRefreshUnconfirmed = "managed_refresh_unconfirmed"
 
 	ReloginReasonAmbiguous   = "ambiguous_scope"
 	ReloginReasonUnavailable = "scope_unavailable"

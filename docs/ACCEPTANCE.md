@@ -1445,6 +1445,13 @@ replacement and the new ID after the explicit refresh. Both IDs matched
 the corresponding fixture's `login_owner_id`. Both threads remained available.
 All responses came from the loopback fixture and no live credential was used.
 
+On 2026-12-01, a separate stock 0.172.0 loopback trial used
+`account/read` with `refreshToken: true` during a synthetic Responses stream.
+The login ID was unchanged in `accountSession/list` and the stored refresh
+time advanced. The active turn completed with the original fixture token.
+Both original threads then completed a turn with the refreshed token on the
+same server process. This trial covered renewal of the existing grant.
+
 ### Managed Codex quota with two terminal-local clients
 
 On 2026-11-27, the built `93fd03f2` kae CLI started two

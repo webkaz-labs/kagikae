@@ -195,8 +195,10 @@ covers matching-account approval, application and restore with the stock
 opener and a signed-in Chrome profile. A separate trial with a substituted
 opener covers real-browser refusal of a different account.
 Interactive shared-config startup uses the same scoped renewal before launching
-the server when the local login check requires it. The remaining targets share
-the official browser verification step and have distinct apply conditions:
+the server when the local login check requires it. A named relogin against a
+running managed terminal-local server can renew a verified, independent grant using its own
+App Server. The remaining browser login targets share the official verification
+step and have distinct apply conditions:
 
 - **Running managed server.** The [file adoption fixture](ACCEPTANCE.md#concurrent-codex-file-login-refresh)
   confirms an explicit refresh can adopt a new login for the same user and

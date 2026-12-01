@@ -25,6 +25,8 @@ type browserRelogin struct {
 	cancel                                   context.CancelFunc
 	done                                     chan struct{}
 	stopping, dedicated, mapped              bool
+	profileReviewed                          bool
+	guide                                    uint64
 }
 
 func (r *browserRelogin) applyMode() string {
@@ -58,7 +60,8 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 		return
 	}
 	action := a.browserRelogin
-	mapped := action != nil && action.key == row.key() && action.mapped
+	guide := a.reloginGuideGeneration
+	mapped := action != nil && action.key == row.key() && action.guide == guide && action.mapped
 	args := []string{"relogin", row.Tool, row.Name, "--json"}
 	switch mode {
 	case "preview":
@@ -88,11 +91,12 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	state := &browserRelogin{key: row.key(), mode: mode, cancel: cancel, done: make(chan struct{})}
 	a.browserRelogin = state
-	switcher, publish, guide := a.Switcher, a.Publish, a.reloginGuideGeneration
+	switcher, publish := a.Switcher, a.Publish
 	go func() {
 		raw, err := switcher.run(ctx, runner.ReadRequest{Binary: switcher.binary, Dir: filepath.Dir(switcher.binary), Args: args, BrowserRelogin: mode != "preview"})
 		result := decodeBrowserRelogin(row, mode, raw, err)
-		if mode != "preview" {
+		result.guide = guide
+		if !result.profileReviewed {
 			result.mapped = result.mapped || mapped
 		}
 		if ctx.Err() != nil && result.status == "reloginBrowserFailed" {
@@ -213,6 +217,7 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		if reply.Busy != "in_use" && reply.Busy != "unknown" {
 			return result
 		}
+		result.profileReviewed = true
 		profilePresent := reply.Profile != nil && reply.Profile.Status == "directory_present"
 		if reply.Profile != nil {
 			result.dedicated = reply.Profile.Dedicated && profilePresent
@@ -294,6 +299,9 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
 func (a *App) browserReloginView(c *ui.Context, row Account) {
 	t := c.Theme()
 	action := a.browserRelogin
+	if action != nil && action.status == "reloginBrowserSetupMapped" && action.guide != a.reloginGuideGeneration {
+		action = nil
+	}
 	applyMode := ""
 	if action != nil && action.key == row.key() {
 		if action.cancel != nil {
@@ -337,7 +345,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 		if row.Tool == "claude" {
 			actionButton(c, "info", a.text("reloginBrowserReview"), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, "preview") })
 		}
-		if applyMode != browserApplyPrepared && (action == nil || action.key != row.key() || !action.mapped) {
+		if applyMode != browserApplyPrepared && (action == nil || action.key != row.key() || action.guide != a.reloginGuideGeneration || !action.mapped) {
 			actionButton(c, "settings", a.text("reloginBrowserSetup"), true).Disabled(a.mutationRunning()).OnClick(func() {
 				a.startBrowserRelogin(row, browserSetup)
 			})

@@ -44,6 +44,11 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			setupReason: "browser_profile_configured", setupStatus: "reloginBrowserSetupMapped",
 		},
 		{
+			tool: "claude", action: "mapped-review-unavailable", previewExit: 7,
+			previewStatus: "reloginBrowserStoreMissing", status: "reloginBrowserEmail",
+			setupReason: "browser_profile_configured", setupStatus: "reloginBrowserSetupMapped",
+		},
+		{
 			tool: "claude", action: "legacy-setup-refusal", occupancy: "unknown", previewStatus: "reloginBrowserClaudeReady",
 			status: "reloginBrowserEmail", setupReason: "browser_profile_unavailable", setupStatus: "reloginBrowserSetupCheck",
 		},
@@ -166,6 +171,17 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			}
 			if tc.previewExit == 0 && !tc.dedicated && view.HasText(a.text("reloginBrowserSetup")) {
 				t.Fatal("the guide offered dedicated setup for an explicitly mapped account", view.Texts())
+			}
+			if tc.action == "mapped-review-unavailable" {
+				if view.HasText(a.text("reloginBrowserSetup")) {
+					t.Fatal("a failed review forgot that Chrome is mapped", view.Texts())
+				}
+				a.setManagementSection(managementAccount)
+				a.enterReloginGuide(tc.tool+"/side", false)
+				view.Frame()
+				if !view.HasText(a.text("reloginBrowserSetup")) || view.HasText(a.text("reloginBrowserSetupMapped")) {
+					t.Fatal("reopening the guide kept stale Chrome mapping evidence", view.Texts())
+				}
 			}
 			if tc.previewStatus == "reloginBrowserReady" && !view.HasText("Codex shared-config login. Current use unknown.") {
 				t.Fatal("the review did not disclose unknown occupancy", view.Texts())

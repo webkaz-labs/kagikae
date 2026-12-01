@@ -19,8 +19,9 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		tool, action, status, occupancy, previewStatus string
+		setupReason, setupStatus                       string
 		previewExit                                    int
-		prepare, dedicated                             bool
+		prepare, dedicated, mappedMissing              bool
 		refusal                                        runner.ReadResult
 	}{
 		{tool: "codex", action: "apply", dedicated: true, occupancy: "unknown", previewStatus: "reloginBrowserReady"},
@@ -37,6 +38,15 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 		{tool: "claude", action: "verify", dedicated: true, status: "reloginBrowserEmail", occupancy: "in_use", previewStatus: "reloginBrowserClaudeInUse"},
 		{tool: "claude", action: "absent", status: "reloginBrowserEmail", previewStatus: "reloginBrowserStoreMissing", previewExit: 7},
 		{tool: "claude", action: "unverified", status: "reloginBrowserEmail", previewStatus: "reloginBrowserStoreMissing", previewExit: 10},
+		{
+			tool: "codex", action: "mapped-directory-missing", occupancy: "unknown", mappedMissing: true,
+			previewStatus: "reloginBrowserMappedFolder", status: "reloginBrowserVerified",
+			setupReason: "browser_profile_configured", setupStatus: "reloginBrowserSetupMapped",
+		},
+		{
+			tool: "claude", action: "legacy-setup-refusal", occupancy: "unknown", previewStatus: "reloginBrowserClaudeReady",
+			status: "reloginBrowserEmail", setupReason: "browser_profile_unavailable", setupStatus: "reloginBrowserSetupCheck",
+		},
 	} {
 		t.Run(tc.tool+"/"+tc.action, func(t *testing.T) {
 			published := make(chan func(), 4)
@@ -45,6 +55,9 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			a := switchApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 				calls <- req
 				if slices.Contains(req.Args, "--setup-browser") {
+					if tc.setupReason != "" {
+						return runner.ReadResult{ExitCode: 10, Stdout: fmt.Appendf(nil, `{"schema_version":1,"error_code":"unsafe_refused","reason":%q}`, tc.setupReason)}, nil
+					}
 					return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"tool":%q,"account":"side","status":"browser_setup_opened"}`, tc.tool)}, nil
 				}
 				if slices.Contains(req.Args, "--dry-run") {
@@ -54,6 +67,8 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					profile := `{"alias":"work","directory_status":"directory_present"}`
 					if tc.dedicated {
 						profile = `{"alias":"","directory":"Default","directory_status":"directory_present","dedicated":true}`
+					} else if tc.mappedMissing {
+						profile = `{"alias":"work","directory":"Profile 2","directory_status":"directory_missing"}`
 					}
 					return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"tool":%q,"account":"side","scope":"shared-config","occupancy":%q,"chrome_profile":%s}`, tc.tool, tc.occupancy, profile)}, nil
 				}
@@ -130,6 +145,13 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					t.Fatal("setup should prompt for Chrome sign-in and keep the existing guide actions", view.Texts())
 				}
 			}
+			if tc.setupReason != "" {
+				click("reloginBrowserSetup")
+				finish([]string{"relogin", tc.tool, "side", "--json", "--setup-browser"}, true)
+				if !view.HasText(a.text(tc.setupStatus)) || view.HasText(a.text("reloginBrowserSetupOpened")) {
+					t.Fatal("setup did not explain the profile refusal", view.Texts())
+				}
+			}
 			click("reloginBrowserReview")
 			finish([]string{"relogin", tc.tool, "side", "--json", "--scope", "shared-config", "--dry-run"}, false)
 			if view.HasText("Chrome profile at review: work") != (tc.previewExit == 0 && !tc.dedicated) ||
@@ -138,6 +160,15 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			}
 			if tc.tool == "claude" && view.HasText(a.text("reloginBrowserStart")) {
 				t.Fatal("Claude preview exposed a saved-login update or omitted its scope", view.Texts())
+			}
+			if tc.mappedMissing && (view.HasText(a.text("reloginBrowserStart")) || !view.HasText("Chrome profile at review: work")) {
+				t.Fatal("the unavailable mapping should identify the reviewed profile without enabling an update", view.Texts())
+			}
+			if tc.previewExit == 0 && !tc.dedicated && view.HasText(a.text("reloginBrowserSetup")) {
+				t.Fatal("the guide offered dedicated setup for an explicitly mapped account", view.Texts())
+			}
+			if tc.previewStatus == "reloginBrowserReady" && !view.HasText("Codex shared-config login. Current use unknown.") {
+				t.Fatal("the review did not disclose unknown occupancy", view.Texts())
 			}
 			if tc.action == "apply" || tc.prepare {
 				args := []string{"relogin", "codex", "side", "--json", "--scope", "shared-config"}
@@ -176,7 +207,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 func TestBrowserReloginDecodesBusyPreviewWithoutProfile(t *testing.T) {
 	row := Account{Tool: "codex", Name: "side"}
 	raw := runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","occupancy":"in_use","chrome_profile":{"alias":"work","directory_status":"directory_missing"}}`)}
-	if got := decodeBrowserRelogin(row, "preview", raw, nil); got.status != "reloginBrowserProfileMissing" || got.profile != "" {
+	if got := decodeBrowserRelogin(row, "preview", raw, nil); got.status != "reloginBrowserMappedFolder" || got.profile != "work" || got.applyMode() != "" {
 		t.Fatalf("accepted a busy preview without a verified Chrome profile: %+v", got)
 	}
 }

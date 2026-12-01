@@ -452,6 +452,8 @@ account has an expiry warning, stale credentials, or a rejected usage request.
 On macOS, **Browser sign-in** in Management → Account
 also opens the guide for the selected account. If no Chrome profile is linked
 and you want to sign into Chrome ahead of time, choose **Open dedicated Chrome**.
+If a reviewed Chrome profile has a folder the app cannot verify, check the
+folder and its mapping in `kae edit`.
 For a managed Codex
 shared-config login, review the destination before opening Chrome and
 approve the login there when prompted. If the CLI saves the approval, the
@@ -871,6 +873,7 @@ macOSでブラウザログインを利用できる場合は、再ログインが
 共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
 紐づけがなく、先に Chrome にログインしておく場合は「専用 Chrome を開く」を選びます。
+確認した Chrome プロファイルのフォルダを確認できない場合は、フォルダと `kae edit` の紐づけを確認してください。
 Codex の共有実行用認証は、保存先を確認してから Chrome で承認します。CLI が承認を保存すると、
 同じ案内を開いている間は自動で適用を試みます。保存先が使用中の場合は、認証の更新が終わるまで待つか、
 その保存先を使う Codex クライアントを終了してから「保存済みの承認を適用」を選択します。

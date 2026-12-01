@@ -2199,7 +2199,8 @@ their existing Chrome setup.
 `--dry-run` previews the setup without opening Chrome or writing the profile.
 JSON reports `schema_version`, `tool`, `account`, and `status`.
 The status is `browser_setup_opened` after sending the open request to Chrome
-or `browser_setup_planned` for the dry run. Setup leaves browser sign-in
+or `browser_setup_planned` for the dry run. A configured mapping causes exit
+`10` with reason `browser_profile_configured`. Setup leaves browser sign-in
 unverified. To check the signed-in account, use `--verify-browser`.
 
 ### Named Claude relogin

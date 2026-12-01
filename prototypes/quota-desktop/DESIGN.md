@@ -212,10 +212,14 @@ Acceptance checks:
   profile through `kae relogin <tool> <account> --setup-browser --json`.
   The guide accepts a successful `browser_setup_opened` receipt for that
   account and prompts the user to sign in and close Chrome.
+  When the guide finds a configured mapping, it hides dedicated setup. If
+  the configured folder cannot be verified, it shows the reported alias when
+  available and directs the user to check the folder and the mapping in `kae edit`.
   Managed Codex updates require reviewing the selected account and
   shared-config scope before opening Chrome. The guide shows the profile
   observed during the preview and the CLI reads the current browser setting
-  when opening Chrome. When the CLI confirms a saved browser approval for
+  when opening Chrome. The review describes unknown store occupancy as
+  unconfirmed current use. When the CLI confirms a saved browser approval for
   the reviewed account and shared-config scope, the guide tries to apply
   it once if it stayed open and the update was not cancelled. A busy or unsupported refusal
   leaves **Apply saved approval** available for the account. The automatic

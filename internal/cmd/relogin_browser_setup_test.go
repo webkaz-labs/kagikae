@@ -116,6 +116,17 @@ func TestReloginBrowserSetup(t *testing.T) {
 	if profile := app.reloginChromeProfile(constants.ToolCodex, "main"); profile == nil || profile.Dedicated || profile.Directory != "Profile 2" {
 		t.Fatal("the preexisting default Chrome mapping was not used")
 	}
+	code, out, stderr := captureBoth(t, func() int {
+		return runReloginBrowserSetup(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+	var refusal struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal([]byte(out), &refusal); err != nil || refusal.Reason != "browser_profile_configured" ||
+		len(launches) != 0 {
+		t.Fatalf("expected a mapping refusal without launching Chrome: %s%s", out, stderr)
+	}
 	delete(app.Config.Browser.Accounts[constants.ToolCodex], "main")
 	runSetup(constants.ToolCodex, true, constants.ReloginStatusBrowserSetupPlanned)
 	if _, err := os.Lstat(filepath.Join(dir, dedicatedChromeMarker)); !os.IsNotExist(err) || len(launches) != 0 {

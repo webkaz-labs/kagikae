@@ -165,7 +165,7 @@ func runReloginBrowserSetup(ctx context.Context, app *App, opts commonOpts, tool
 	}
 	if app.configuredChromeAlias(tool, name) != "" {
 		return finish(opts, errf(constants.ExitUnsafeRefused, "%s/%s already has a configured Chrome profile. Remove its mapping with kae edit to use a dedicated profile.", tool, name).
-			withReason(constants.ReloginReasonBrowserProfileUnavailable))
+			withReason(constants.ReloginReasonBrowserProfileConfigured))
 	}
 	unavailable := errf(constants.ExitUnsafeRefused, "could not verify the dedicated Chrome setup for %s/%s", tool, name).
 		withReason(constants.ReloginReasonBrowserProfileUnavailable)

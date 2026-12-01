@@ -80,14 +80,10 @@ func (app *App) accountFreshness(ctx context.Context, be secret.Backend, acc acc
 // will need an interactive re-login (doctor's credential_expiring, and the
 // switch-time notice).
 //
-// What the deadline is, because getting this wrong cost a release in both
-// directions: for claude it is `refreshTokenExpiresAt`, the **login's absolute
-// expiry** rather than a rolling window — the access token (`expiresAt`) rolls forward
-// on every refresh, this one is set when `/login` runs and stays put, so a credential
-// showing two days left really has two days left. The measured lifetime, upstream's
-// own warning threshold (which has already changed once, so it is version-qualified),
-// and how to re-measure any of it live in one place: the claude row of
-// docs/VALIDATION.md § Upstream Behaviour Assumptions.
+// The threshold applies to the estimate from the stored credential. For Claude,
+// `refreshTokenExpiresAt` records the sign-in estimate and routine token refresh
+// advances the separate `expiresAt`. See the Claude row of docs/VALIDATION.md
+// § Upstream Behaviour Assumptions for the measured lifetimes.
 //
 // Seven days, and the number is a judgement rather than a constant kae measured.
 // Upstream's own warning window is shorter, and short is right for the account you

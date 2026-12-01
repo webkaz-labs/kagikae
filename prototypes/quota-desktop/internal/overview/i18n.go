@@ -406,7 +406,6 @@ var messages = map[string][2]string{
 	"authSnapshot":     {"Saved credential", "保存済み認証"},
 	"authSessionState": {"Running session sign-in: unknown", "実行中のセッションの認証状態は不明"},
 	"authExpiring":     {"Re-login soon", "再ログイン間近"},
-	"reloginBy":        {"Re-login deadline", "再ログイン期限"},
 	"authCheckedAt":    {"Saved credential checked", "保存済み認証の確認時刻"},
 
 	"codexLoginSignedIn":   {"Signed in", "ログイン済み"},
@@ -417,8 +416,8 @@ var messages = map[string][2]string{
 
 	"savedAuthStale":           {"Saved auth stale", "古い保存認証"},
 	"savedAuthExpiring":        {"Saved auth expiring", "保存認証の期限間近"},
-	"savedAuthDeadline":        {"Saved auth deadline", "保存認証の期限"},
-	"savedAuthCompactDeadline": {"Auth expiry", "認証期限"},
+	"savedAuthDeadline":        {"Saved expiry estimate", "保存済み認証の期限目安"},
+	"savedAuthCompactDeadline": {"Est. expiry", "期限目安"},
 
 	"claudeQuota":                 {"Claude quota", "Claude の利用枠"},
 	"officialClaudeQuotaAction":   {"Check default Claude Code login quota", "Claude Code の標準ログインの利用枠を取得"},

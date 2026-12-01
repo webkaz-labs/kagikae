@@ -177,5 +177,5 @@ func (report reloginDueReport) print(opts commonOpts) {
 		}
 		rows = append(rows, []string{row.Tool + "/" + row.Account, credential, deadline, scope, profile})
 	}
-	printTable([]string{l10n.Sprintf("Account"), l10n.Sprintf("Saved login"), l10n.Sprintf("Re-login by"), l10n.Sprintf("Store"), l10n.Sprintf("Chrome profile")}, rows, colorEnabled(opts.NoColor))
+	printTable([]string{l10n.Sprintf("Account"), l10n.Sprintf("Saved login"), l10n.Sprintf("Saved expiry estimate"), l10n.Sprintf("Store"), l10n.Sprintf("Chrome profile")}, rows, colorEnabled(opts.NoColor))
 }

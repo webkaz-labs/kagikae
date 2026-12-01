@@ -269,7 +269,7 @@ func (report reloginWatchReport) print(opts commonOpts) {
 		}
 		rows = append(rows, []string{row.Tool + "/" + row.Account, source, row.statusLabel(), deadline})
 	}
-	printTable([]string{l10n.Sprintf("Account"), l10n.Sprintf("Store"), l10n.Sprintf("Login status"), l10n.Sprintf("Re-login by")}, rows, colorEnabled(opts.NoColor))
+	printTable([]string{l10n.Sprintf("Account"), l10n.Sprintf("Store"), l10n.Sprintf("Login status"), l10n.Sprintf("Saved expiry estimate")}, rows, colorEnabled(opts.NoColor))
 }
 
 func (row reloginWatchRow) statusLabel() string {

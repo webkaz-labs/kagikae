@@ -103,7 +103,7 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 			}
 			for _, want := range []string{
 				a.text("savedAuthResult") + ": " + a.text("authExpiring"),
-				a.text("reloginBy") + ": " + time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04:05 -07:00"),
+				a.text("savedAuthDeadline") + ": " + time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04:05 -07:00"),
 				a.text("authCheckedAt") + ": " + testNow.Local().Format("2006-01-02 15:04:05 -07:00"),
 			} {
 				if !view.HasText(want) {

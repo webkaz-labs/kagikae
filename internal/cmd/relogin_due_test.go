@@ -152,7 +152,7 @@ func TestReloginDueTextDistinguishesUnknownUseAndProfileChecks(t *testing.T) {
 		report.print(commonOpts{Format: formatText})
 		return constants.ExitOK
 	})
-	for _, want := range []string{"使用状況不明", "使用中", "work (Profile 2)", "ディレクトリなし", "ディレクトリ未確認", "ディレクトリの確認は macOS のみ"} {
+	for _, want := range []string{"保存済み認証の期限目安", "使用状況不明", "使用中", "work (Profile 2)", "ディレクトリなし", "ディレクトリ未確認", "ディレクトリの確認は macOS のみ"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q from preview:\n%s", want, out)
 		}

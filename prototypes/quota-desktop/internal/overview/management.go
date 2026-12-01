@@ -709,7 +709,7 @@ func (a *App) reloginDeadlineLabel(row Account) string {
 	if !a.live || row.Credential == "" || row.ReloginBy.IsZero() {
 		return ""
 	}
-	return a.text("reloginBy") + ": " + row.ReloginBy.In(time.Local).Format("2006-01-02 15:04:05 -07:00")
+	return a.text("savedAuthDeadline") + ": " + row.ReloginBy.In(time.Local).Format("2006-01-02 15:04:05 -07:00")
 }
 
 func (a *App) credentialCheckedLabel(row Account) string {

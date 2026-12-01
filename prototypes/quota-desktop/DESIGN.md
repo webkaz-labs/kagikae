@@ -211,9 +211,12 @@ Acceptance checks:
   flow. Managed Codex updates require reviewing the selected account and
   shared-config scope before opening Chrome. The guide shows the profile
   observed during the preview and the CLI reads the current browser setting
-  when opening Chrome. The CLI can renew a running managed login or save
-  a browser approval for later application. The guide distinguishes saved
-  approval from an applied login.
+  when opening Chrome. When the CLI confirms a saved browser approval for
+  the reviewed account and shared-config scope, the guide tries to apply
+  it once if it stayed open and the update was not cancelled. A busy or unsupported refusal
+  leaves **Apply saved approval** available for the account. The automatic
+  attempt and any retry use the CLI's apply-only action. An unconfirmed write
+  points to checking the managed login and shows the preservation ID when available.
   Claude can verify a temporary login, with email-only matching shown
   separately. Codex can also verify a temporary login. The app keeps a
   browser operation tied to the displayed account when Chrome takes focus.

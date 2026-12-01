@@ -452,8 +452,11 @@ account has an expiry warning, stale credentials, or a rejected usage request.
 On macOS, **Browser sign-in** in Management → Account
 also opens the guide for the selected account. For a managed Codex
 shared-config login, review the destination before opening Chrome and
-approve the login there when prompted. If the approval is saved, use the
-re-login action again after closing the clients to finish applying it.
+approve the login there when prompted. If the CLI saves the approval, the
+guide tries applying it automatically while the same guide is open. If the
+store is busy, wait for the current login update or close the Codex clients
+using that store, then select **Apply saved approval**. This action uses
+the saved approval without opening Chrome.
 The Claude guide can review an existing shared-config
 target. It shows the configured Chrome profile when its directory can be
 verified. Claude and Codex both offer temporary verification.
@@ -862,7 +865,12 @@ macOSでブラウザログインを利用できる場合は、再ログインが
 それ以外のCodexの行では鍵アイコンから案内を開けます。
 共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
-Codexの共有実行用認証は、保存先を確認してからChromeで承認します。Claudeも共有実行用の保存先があれば確認できます。Chromeプロファイルは、そのフォルダを確認できた場合に表示します。ClaudeとCodexは一時ログインの確認もできます。
+Codex の共有実行用認証は、保存先を確認してから Chrome で承認します。CLI が承認を保存すると、
+同じ案内を開いている間は自動で適用を試みます。保存先が使用中の場合は、認証の更新が終わるまで待つか、
+その保存先を使う Codex クライアントを終了してから「保存済みの承認を適用」を選択します。
+この操作は保存済みの承認を使うため、Chrome を開かずに適用できます。
+Claude も共有実行用の保存先があれば確認できます。Chrome プロファイルは、そのフォルダを確認できた場合に表示します。
+Claude と Codex は一時ログインの確認もできます。
 管理画面で処理を中止できます。戻る操作で元のアカウントへ戻ります。
 管理画面には「アカウント」「ツール」「作業先」「アプリ」のタブがあります。タブにフォーカスがあるときは、矢印・Home・End キーで切り替えられます。「アカウント」は認証と切替、
 「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。

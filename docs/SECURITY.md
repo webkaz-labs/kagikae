@@ -620,15 +620,38 @@ For an idle managed store, the same refresh exchange uses a private stdio
 session with the official executable. The lease excludes managed launches
 and is held until the authentication writer stops, including if the launcher
 exits. A failed persistence check leaves the outcome unconfirmed.
+
+Default named relogin may apply a new browser approval to a verified managed
+terminal-local App Server running stock Codex 0.172.0. The official approval
+completes in a separate temporary store. Kae rechecks the initial private
+file, saved capture, and authenticated socket peer after approval. The old
+and new credentials must share the verified user and workspace and use
+grants independent of the saved capture and global file login. Kae verifies
+the server's active login owner, preserves the previous private credential,
+and uses the native file lock to replace the unchanged private file while
+retaining that owner. The reload takes place after releasing the write locks.
+
+The acknowledgement uses the stock `getAuthStatus` call on that same verified
+local connection. Kae compares the returned access token against the approved
+token in memory. It requests a forced reload only when the approved token
+has not yet been observed and the read returned the old token or a managed
+login with its token withheld. A native refresh racing these separate
+requests can rotate the replacement before acknowledgement. The RPC token, request details, and provider diagnostics
+are omitted from output and reports. Kae also rechecks the active login owner
+and confirms the expected private file after the acknowledgement. It reports
+an unconfirmed outcome without staging or retrying after an ambiguous
+operation. An explicit pre-write compatibility refusal leaves the approval
+eligible for the existing staged flow.
+
 [Device-code approval](CLI.md#device-code-approval-for-a-managed-codex-login)
 uses a separate temporary store and verifies the new grant before modifying
 the managed store. The short-lived code is written to the caller's terminal
 and omitted from the JSON or text result and secret storage.
 The maintenance watch serializes scheduled checks with manual relogin and
 uses an in-memory fingerprint for retry timing. It updates only eligible managed
-Codex logins and reads only saved credential state for Claude. The browser
-approval step remains isolated from the running server. Ordinary daemon probes
-and quota watches retain their read-only requests.
+Codex logins and reads only saved credential state for Claude. Browser approval
+uses an isolated server, including with explicit `--browser-login prepare`.
+Ordinary daemon probes and quota watches retain their read-only requests.
 
 ## Resident processes
 
@@ -644,7 +667,7 @@ process's argv. It observes a resident process through the credential probe
 below, the separate manual session observation (§ Existing Codex session observation),
 `codex app-server daemon version` (doctor only, as `resident_drift` describes),
 the report `codex app-server daemon restart` prints, and an `osascript` query
-of whether the app is running. It acts on one through exactly two paths:
+of whether the app is running. For account switches it acts through two paths:
 
 1. **The owner's lifecycle command.** `codex app-server daemon restart`, run with
    `CODEX_HOME` set explicitly to the codex home kae switched. Inheriting

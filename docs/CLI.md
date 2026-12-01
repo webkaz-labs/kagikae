@@ -2191,12 +2191,18 @@ even when the account is also used globally or in a bound directory.
   server to refresh its existing login. Kae checks the user, workspace, and
   grant against the private file and requires an independent grant from the
   saved capture and global file login. It confirms a new saved refresh time.
-  On macOS, an eligible login that needs browser approval can be verified in
-  the configured Chrome profile while Codex continues working. The approval
-  is held in the configured secret store for up to 30 minutes. Repeat the same
-  command after the clients close to apply it. If they close during Chrome
-  approval, the same invocation can apply it. The next eligible interactive
-  launch also uses that approval without opening Chrome again.
+  On macOS, if an eligible native renewal leaves the login expired or
+  indicates sign-in is needed, the command
+  verifies a new browser approval in the configured Chrome profile and a
+  temporary store. For a verified terminal-local App Server running stock
+  Codex 0.172.0, it can preserve the previous login, replace the private login
+  with the original login owner, and confirm the running server loaded the new
+  credential. This requires the running server to retain the matching login
+  owner. Other supported browser flows keep the approval in the configured
+  secret store for up to 30 minutes. Repeat the same command after the clients
+  close to apply it. If they close during Chrome approval, the same invocation
+  can apply it. The next eligible interactive launch also uses a valid saved
+  approval without opening Chrome again.
 - **After the clients close.** The command applies a valid pending approval
   or attempts official renewal of an independent login using a short-lived
   App Server and the same managed store. The server is stopped before the
@@ -2209,11 +2215,16 @@ even when the account is also used globally or in a bound directory.
   under Codex's `auth.lock`. If Codex is writing that file, the command exits
   `4`. Run clients for this store through kae so they share the managed lease.
 
-Browser approval changes the Codex login grant. Applying it waits for the
-managed store's clients to close. An unverified server or account is
-reported as `scope_unavailable` or `ownership_unverified`. An unconfirmed
-refresh that cannot proceed through the browser path exits `3` with
-`managed_refresh_unconfirmed`.
+Browser approval changes the Codex login grant. Applying a saved approval
+waits for the managed store's clients to close. Applying a new approval to a
+running server requires a verified same-account login and a private grant
+independent of the saved capture and global file login. An unverified server or
+account is reported as `scope_unavailable` or `ownership_unverified`. An
+unconfirmed refresh exits `3` with `managed_refresh_unconfirmed`. An
+unconfirmed browser reauthentication exits `3` with
+`managed_reauth_unconfirmed`. It can leave a new login on disk. Check the
+managed login before retrying. When kae preserved the previous login, the
+error includes the preservation ID.
 
 Both flows use the account's private shared-config store. The saved capture
 is used for ownership verification. Use `kae relogin codex` for the current
@@ -2242,8 +2253,9 @@ its own store.
 On success, `--json` reports `schema_version`, `tool`, `account`, `scope`
 and, for a confirmed App Server refresh, `method: "app_server_refresh"`.
 `status: "prepared"` means approval succeeded and the existing login is
-still active. `status: "applied"` confirms the saved approval was applied.
-Browser login includes `preservation_id` when the previous credential was
+still active. `status: "applied"` confirms a browser approval was applied.
+A confirmed browser reauthentication on a running server also reports
+`method: "app_server_reauth"`. Browser login includes `preservation_id` when the previous credential was
 present. Pass that ID to `kae preservation restore` to recover the previous credential in its
 original managed store. Raw authorization URLs and credential data are omitted.
 

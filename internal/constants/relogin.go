@@ -18,6 +18,7 @@ const (
 	ReloginChromeUnsupported      = "unsupported"
 
 	ReloginMethodAppServerRefresh = "app_server_refresh"
+	ReloginMethodAppServerReauth  = "app_server_reauth"
 	ReloginMethodDeviceCode       = "device_code"
 
 	ReloginPrepare = "prepare"
@@ -43,6 +44,7 @@ const (
 
 	ReloginReasonPreparedUnavailable       = "prepared_login_unavailable"
 	ReloginReasonManagedRefreshUnconfirmed = "managed_refresh_unconfirmed"
+	ReloginReasonManagedReauthUnconfirmed  = "managed_reauth_unconfirmed"
 
 	ReloginReasonAmbiguous   = "ambiguous_scope"
 	ReloginReasonUnavailable = "scope_unavailable"

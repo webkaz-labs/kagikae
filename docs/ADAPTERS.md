@@ -1641,13 +1641,19 @@ For authentication maintenance in an existing managed Codex store, see
 [Codex shared-config relogin](CLI.md#codex-shared-config-relogin). The browser
 flow checks that the exact staged file contains a renewable login for the
 registered user and workspace before replacing the managed credential.
-The running-server path refreshes the server's existing ChatGPT grant.
+The running-server refresh path renews the server's existing ChatGPT grant.
 It compares the active login ID through `accountSession/list` before and
 after one `account/read` request with `refreshToken: true`. An explicit signed-out
 response can lead to an isolated browser approval on macOS. An unverified
 server or an ambiguous response does not establish that fallback. A known
 copy of a captured or global grant can be staged separately after checking
 the running server. Refreshing that copied grant in place is refused.
+With stock Codex 0.172.0, default named relogin can apply a newly approved
+login to the original terminal-local App Server after verifying the saved
+and active login. The adapter retains the original owner ID and uses
+`getAuthStatus` to confirm the exact replacement access token in memory,
+then checks the active owner again. [Security](SECURITY.md#concurrency)
+owns the limits on this exchange.
 The [maintenance watch](CLI.md#login-maintenance-watch) reads the access
 deadline from coherent claims in the verified live login and schedules
 the same exchange. With the exclusive credential lease and a verified

@@ -323,6 +323,7 @@ var jaReports = map[string]string{
 	"Browser approval saved for 30 minutes. Close the Codex clients and run: kae relogin codex %s --browser-login apply": "ブラウザ承認は30分間有効です。Codex の端末を閉じ、kae relogin codex %s --browser-login apply を実行してください。",
 	"Discarded the prepared Codex login for codex/%s.":                                                                   "codex/%s の準備済み認証を破棄しました。",
 	"Browser approval saved for codex/%s. Close its Codex clients and run kae relogin codex %s to apply it.":             "codex/%s のブラウザ承認を保存しました。反映するには、接続中の Codex の端末を閉じて kae relogin codex %s を実行してください。",
+	"Reauthenticated the running Codex server for codex/%s.":                                                             "codex/%s の稼働中の Codex サーバーで再ログインしました。",
 	"Refreshed the Codex shared-config login for codex/%s.":                                                              "codex/%s の shared-config ログインを更新しました。",
 	"Restore the previous shared-config login with: kae preservation restore %s":                                         "以前の shared-config ログインへ戻すには kae preservation restore %s を実行してください。",
 	"Verified the browser login for codex/%s. The temporary login was discarded.":                                        "codex/%s のブラウザーログインを確認しました。一時認証は破棄しました。",

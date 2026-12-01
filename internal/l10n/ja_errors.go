@@ -22,6 +22,7 @@ var jaErrors = map[string]string{
 	"could not access the prepared Codex login in the secret store":                                                                 "秘密ストアの準備済み Codex 認証にアクセスできませんでした",
 	"Could not verify the running Codex server. Close its clients and retry.":                                                       "稼働中の Codex サーバーを確認できませんでした。接続中の端末を閉じてから再試行してください。",
 	"Could not verify an independent login for the running Codex server. Close its clients and retry.":                              "稼働中の Codex サーバーが独立したログインを使っていることを確認できませんでした。接続中の端末を閉じてから再試行してください。",
+	"Could not confirm browser reauthentication on the running Codex server. Check the managed login before retrying.":              "稼働中の Codex サーバーでブラウザによる再ログインの完了を確認できませんでした。管理対象のログインを確認してから再試行してください。",
 	"Could not confirm an authentication refresh on the running Codex server. If sign-in is required, close its clients and retry.": "稼働中の Codex サーバーで認証の更新を確認できませんでした。再ログインが必要な場合は、接続中の端末を閉じてから再試行してください。",
 	"Codex is committing a login update. Retry after the update completes.":                                                         "Codex が認証の更新を保存中です。完了後に再試行してください。",
 

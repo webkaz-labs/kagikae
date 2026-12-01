@@ -1560,6 +1560,16 @@ still used the old access token. A repeat with an explicit reload used the
 replacement token. These cases used fictional credentials and a loopback
 provider.
 
+A stock 0.172.0 stdio follow-up compared the legacy local `getAuthStatus`
+result with the candidate token in memory. After the guarded file replacement
+and before reload, the cached token was still the old token. The reload
+returned the exact candidate. The held turn finished a tool call and its
+next model request used the replacement token. Both original threads
+completed another turn on the same process using that token. The no-reload
+control held the same candidate on disk and used the old token through the
+held and subsequent turns. Both runs used loopback fixtures and recorded
+only equality outcomes and fixture token labels.
+
 ### Managed Codex quota with two terminal-local clients
 
 On 2026-11-27, the built `93fd03f2` kae CLI started two

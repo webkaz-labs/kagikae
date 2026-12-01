@@ -612,15 +612,20 @@ func exitOf(err error) int {
 
 // errorReport is the JSON error contract.
 type errorReport struct {
-	SchemaVersion int    `json:"schema_version"`
-	OK            bool   `json:"ok"`
-	ErrorCode     string `json:"error_code"`
-	Message       string `json:"message"`
-	Reason        string `json:"reason,omitempty"`
+	SchemaVersion  int    `json:"schema_version"`
+	OK             bool   `json:"ok"`
+	ErrorCode      string `json:"error_code"`
+	Message        string `json:"message"`
+	Reason         string `json:"reason,omitempty"`
+	PreservationID string `json:"preservation_id,omitempty"`
 }
 
 // finish reports err in the requested format and returns the exit code.
 func finish(opts commonOpts, err error) int {
+	return finishWithPreservation(opts, err, "")
+}
+
+func finishWithPreservation(opts commonOpts, err error, preservationID string) int {
 	if err == nil {
 		return constants.ExitOK
 	}
@@ -635,15 +640,19 @@ func finish(opts commonOpts, err error) int {
 			reason = opts.lockBusyReason
 		}
 		encodeJSON(errorReport{
-			SchemaVersion: constants.SchemaVersion,
-			OK:            false,
-			ErrorCode:     constants.ErrorCode(exit),
-			Message:       err.Error(),
-			Reason:        reason,
+			SchemaVersion:  constants.SchemaVersion,
+			OK:             false,
+			ErrorCode:      constants.ErrorCode(exit),
+			Message:        err.Error(),
+			Reason:         reason,
+			PreservationID: preservationID,
 		})
 		return exit
 	}
 	fmt.Fprintln(os.Stderr, "kae:", l10n.Render(err))
+	if preservationID != "" {
+		infof("Restore the previous shared-config login with: kae preservation restore %s", preservationID)
+	}
 	return exit
 }
 

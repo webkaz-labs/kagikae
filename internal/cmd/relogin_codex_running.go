@@ -27,9 +27,10 @@ func (managedCodexBrowserNeeded) Error() string { return "managed Codex browser 
 var errManagedCodexBrowserNeeded managedCodexBrowserNeeded
 
 type runningManagedCodexOptions struct {
-	eligible func([]byte) bool
-	browser  bool
-	pending  bool
+	eligible    func([]byte) bool
+	browser     bool
+	pending     bool
+	browserPeer *managedCodexBrowserPeer
 }
 
 func (app *App) refreshRunningManagedCodex(ctx context.Context, name string) (managedCodexReloginReport, error) {
@@ -125,6 +126,9 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 		withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
 	if err := codex.RefreshManagedCodexLogin(ctx, dial, route.socket, before, authorized); err != nil {
 		if opts.browser && errors.Is(err, codex.ErrManagedCodexBrowserRequired) && authorized(expected) {
+			if opts.browserPeer != nil && errors.Is(err, codex.ErrManagedCodexBrowserRequiredAfterRefresh) {
+				*opts.browserPeer = managedCodexBrowserPeer{socket: route.socket, generation: route.generation}
+			}
 			return report, errManagedCodexBrowserNeeded
 		}
 		return report, unconfirmed
@@ -138,6 +142,9 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 	}
 	if !ad.ManagedLoginRefreshed(before, after, expected, app.Now()) {
 		if opts.browser && bytes.Equal(before, after) && ad.HasExpiredQuotaCapture(after, app.Now()) {
+			if opts.browserPeer != nil {
+				*opts.browserPeer = managedCodexBrowserPeer{socket: route.socket, generation: route.generation}
+			}
 			return report, errManagedCodexBrowserNeeded
 		}
 		return report, unconfirmed

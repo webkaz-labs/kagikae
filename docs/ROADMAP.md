@@ -226,24 +226,13 @@ The remaining browser login targets share the official verification step and
 have distinct apply conditions:
 
 - **Running managed server.** The [browser callback trial](ACCEPTANCE.md#browser-approval-on-a-running-codex-app-server)
-  compared replacing and preserving the login-owner ID for a fresh grant
-  for the same user and workspace. Preserving it kept the active turn
-  running in the fixture, including its next request after a tool call.
-  A late native refresh could leave the server using the old token even
-  after the new token was on disk.
-  For adoption between turns without closing clients, draining admitted turns and blocking new ones through replacement and
-  acknowledgement requires control of all paths that can start a turn on
-  that server. The existing
-  [browser RPC](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/src/request_processors/account_processor.rs#L673-L709)
-  starts without that pause. Codex 0.172.0 already [checks identity and retains
-  the login owner](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/manager/workspace_switching.rs#L45-L69)
-  in its workspace sign-in path. That route [shuts down loaded
-  threads](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/src/request_processors/thread_processor/workspace_switching.rs#L7-L31)
-  during a workspace switch. Applying a fresh browser grant to the same
-  workspace on a running server needs an upstream entry point. It should
-  preserve the login owner, apply only to the expected credential revision,
-  and acknowledge the committed revision. The active session ID stays the
-  same when the login owner is preserved.
+  verified that retaining the login owner keeps the same-account turn running
+  in a stock Codex 0.172.0 fixture. Exact in-memory acknowledgement confirmed
+  that the running server loaded the approved access token. Verify this path
+  with overlapping turns against a naturally expired test login before
+  broadening the supported server versions or launch modes. The
+  [shared-config relogin contract](CLI.md#codex-shared-config-relogin) owns the
+  current eligibility and recovery behavior.
 - **Global store.** Require a pre-save check for the expected user and
   workspace, plus exclusion across the effective credential store, including
   direct CLI, IDE, and desktop writers. The

@@ -44,6 +44,9 @@ func (app *App) defaultCodexReloginUsesDeviceCode(name string, err error) bool {
 
 func finishManagedCodexRelogin(opts commonOpts, report managedCodexReloginReport, err error) int {
 	if err != nil {
+		if report.Method == constants.ReloginMethodAppServerReauth {
+			return finishWithPreservation(opts, err, report.PreservationID)
+		}
 		return finish(opts, err)
 	}
 	if opts.Format == formatJSON {
@@ -65,7 +68,11 @@ func printManagedCodexRelogin(report managedCodexReloginReport) {
 		reportf("Browser approval saved for codex/%s. Close its Codex clients and run kae relogin codex %s to apply it.", report.Account, report.Account)
 		return
 	}
-	reportf("Refreshed the Codex shared-config login for codex/%s.", report.Account)
+	if report.Method == constants.ReloginMethodAppServerReauth {
+		reportf("Reauthenticated the running Codex server for codex/%s.", report.Account)
+	} else {
+		reportf("Refreshed the Codex shared-config login for codex/%s.", report.Account)
+	}
 	if report.PreservationID != "" {
 		reportf("Restore the previous shared-config login with: kae preservation restore %s", report.PreservationID)
 	}

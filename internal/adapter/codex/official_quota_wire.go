@@ -107,6 +107,12 @@ func (managedCodexBrowserRequired) Error() string { return "managed Codex server
 
 var ErrManagedCodexBrowserRequired managedCodexBrowserRequired
 
+type managedCodexBrowserRequiredAfterRefresh struct{ managedCodexBrowserRequired }
+
+func (managedCodexBrowserRequiredAfterRefresh) Unwrap() error { return ErrManagedCodexBrowserRequired }
+
+var ErrManagedCodexBrowserRequiredAfterRefresh managedCodexBrowserRequiredAfterRefresh
+
 // RefreshManagedCodexLogin verifies the cached grant before requesting renewal.
 // The caller's dialer must verify the connected peer.
 func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket string, stored []byte, authorize func(OfficialQuotaPrincipal) bool) error {
@@ -119,7 +125,10 @@ func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket str
 		signIn, err = exchangeManagedCodexRefresh(ctx, call, false, stored, authorize, nil)
 		return err
 	})
-	if signIn != 0 {
+	if signIn == managedSignInAfterRefresh {
+		return ErrManagedCodexBrowserRequiredAfterRefresh
+	}
+	if signIn == managedSignInBeforeRefresh {
 		return ErrManagedCodexBrowserRequired
 	}
 	if err != nil {

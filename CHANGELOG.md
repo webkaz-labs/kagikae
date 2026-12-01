@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Named Codex relogin can apply a new Chrome approval to an eligible running
+  terminal-local App Server with stock Codex 0.172.0. JSON reports
+  `app_server_reauth` after confirming the server loaded the new login.
+
 - Named Codex relogin can save Chrome approval while clients are open and
   apply it after the clients close or the next eligible interactive launch.
   `--browser-login` still exposes prepare, apply and discard separately.

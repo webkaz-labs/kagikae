@@ -266,6 +266,7 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 			sha256.Sum256(app.sharedCodexCapture(ctx, name)) == identity.Capture && ctx.Err() == nil
 	}
 	report.Status = constants.ReloginStatusPrepared
+	var browserPeer managedCodexBrowserPeer
 	if running {
 		pending, err := store.read(ctx)
 		if err != nil && !preparedCodexUnavailable(err) {
@@ -273,7 +274,7 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 		}
 		ready := err == nil && pending.matches(observed, capture, app.Now()) &&
 			ad.BrowserCredentialMatches(pending.Credential, expected, app.Now())
-		refreshed, err := app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{browser: true, pending: ready})
+		refreshed, err := app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{browser: true, pending: ready, browserPeer: &browserPeer})
 		if err == nil {
 			return refreshed, nil
 		}
@@ -293,6 +294,15 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 	}
 	if !current() || !ad.BrowserCredentialMatches(credential, expected, app.Now()) {
 		return report, preparedCodexChanged()
+	}
+	if browserPeer.generation != "" {
+		applied, attempted, err := app.tryApplyRunningCodexBrowserLogin(ctx, name, browserPeer, observed, capture, credential, expected)
+		if attempted {
+			return applied, err
+		}
+		if !current() {
+			return report, preparedCodexChanged()
+		}
 	}
 	raw, err := json.Marshal(preparedCodexLogin{identity, app.Now().Add(preparedCodexLoginLifetime), credential})
 	if err != nil || store.backend.Set(ctx, store.key, raw) != nil {

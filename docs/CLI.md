@@ -2358,13 +2358,13 @@ Review the account and approve in Chrome. Claude Code uses a temporary
 file-backed store. After the login command exits, kae checks first-party
 subscription sign-in in the expected configuration directory, compares the
 email with the registered capture, and removes the store before returning. A
-matching captured identity
-digest with a user and organization in the fresh login reports `verified`.
+matching identity digest with a user and organization in the fresh login
+reports `verified`.
 A matching email alone reports `email_matched`. Applying a credential to an
 active store is a separate operation.
 
-The command requires Claude Code 2.1.330 and a captured email. A different
-installed version emits reason `browser_version_unsupported` in JSON. Kae
+The command requires Claude Code 2.1.330 or 2.1.332 and a captured email.
+An unsupported version emits reason `browser_version_unsupported` in JSON. Kae
 resolves a mise shim to the installed executable before isolating the login.
 `--verify-browser` cannot be combined with `--dry-run` or `--scope`.
 The result omits the email, authorization URL and credential contents.

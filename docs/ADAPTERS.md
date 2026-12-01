@@ -24,7 +24,8 @@ windows to the caller. See [Quota collection](SECURITY.md#quota-collection)
 for subprocess and retention boundaries.
 
 [Claude browser login verification](CLI.md#claude-browser-login-verification)
-uses Claude Code 2.1.330's `BROWSER` delegate on macOS. The child has a
+uses the `BROWSER` delegate in Claude Code 2.1.330 and 2.1.332 on macOS.
+The child has a
 disposable home and separate `CLAUDE_CONFIG_DIR` and
 `CLAUDE_SECURESTORAGE_CONFIG_DIR` directories. A private `security`
 command reports the item absent on reads and refuses writes. This causes

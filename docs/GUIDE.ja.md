@@ -676,7 +676,7 @@ Claude Code 2.1.318 以降では、期限が判明している Claude のサブ�
 
 定期確認を終了するには Ctrl-C を押します。詳しくは [認証の定期確認](CLI.md#login-maintenance-watch) を参照してください。
 
-macOS で Claude の認証先を確認するには `kae relogin claude <account> --verify-browser` を実行し、設定した Chrome プロファイルで承認します。承認後、Claude が指定の一時保存先で認証済みになったことと、登録メールアドレスとの一致を確かめてから、一時ファイルを削除します。JSON の `email_matched` はメールアドレスの一致、`verified` はユーザーとワークスペースまで一致したことを表します。認証ストアへの反映は別の操作です。
+macOS で Claude の認証先を確認するには `kae relogin claude <account> --verify-browser` を実行し、設定した Chrome プロファイルで承認します。対応する Claude Code は 2.1.330 と 2.1.332 です。承認後、Claude が指定の一時保存先で認証済みになったことと、登録メールアドレスとの一致を確かめてから、一時ファイルを削除します。JSON の `email_matched` はメールアドレスの一致、`verified` はユーザーとワークスペースまで一致したことを表します。認証ストアへの反映は別の操作です。
 
 macOS の Codex では `kae relogin codex <account> --verify-browser` で、設定した
 Chrome プロファイルからログインしたユーザーとワークスペースが、保存済みの認証情報と

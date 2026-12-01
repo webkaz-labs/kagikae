@@ -90,12 +90,13 @@ func TestVerifyClaudeBrowserLoginRemovesFileStore(t *testing.T) {
 		statusDirectory     string
 		wantErr             error
 	}{
-		{name: "success", version: browserLoginVersion, mode: "600"},
-		{name: "cancellation", version: browserLoginVersion, mode: "600", cancel: true, wantErr: errBrowserLogin},
-		{name: "missing subscription", version: browserLoginVersion, mode: "600", missingLogin: true, wantErr: errBrowserLogin},
-		{name: "missing reported config directory", version: browserLoginVersion, mode: "600", statusDirectory: "missing", wantErr: errBrowserLogin},
-		{name: "different reported config directory", version: browserLoginVersion, mode: "600", statusDirectory: "other", wantErr: errBrowserLogin},
-		{name: "unprotected store", version: browserLoginVersion, mode: "644", wantErr: errBrowserLogin},
+		{name: "2.1.330", version: "2.1.330 (Claude Code)", mode: "600"},
+		{name: "2.1.332", version: "2.1.332 (Claude Code)", mode: "600"},
+		{name: "cancellation", version: "2.1.330 (Claude Code)", mode: "600", cancel: true, wantErr: errBrowserLogin},
+		{name: "missing subscription", version: "2.1.330 (Claude Code)", mode: "600", missingLogin: true, wantErr: errBrowserLogin},
+		{name: "missing reported config directory", version: "2.1.330 (Claude Code)", mode: "600", statusDirectory: "missing", wantErr: errBrowserLogin},
+		{name: "different reported config directory", version: "2.1.330 (Claude Code)", mode: "600", statusDirectory: "other", wantErr: errBrowserLogin},
+		{name: "unprotected store", version: "2.1.330 (Claude Code)", mode: "644", wantErr: errBrowserLogin},
 		{name: "unsupported version", version: "2.1.999 (Claude Code)", wantErr: ErrBrowserLoginVersion},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

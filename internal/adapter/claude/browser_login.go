@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,19 +25,17 @@ import (
 )
 
 const (
-	// BrowserLoginRequiredVersion is the version with a verified file fallback.
-	BrowserLoginRequiredVersion = "2.1.330"
-	browserLoginVersion         = BrowserLoginRequiredVersion + " (Claude Code)"
-	browserLoginURLLimit        = 4096
-	browserLoginIdentityLimit   = 8 << 20
+	browserLoginURLLimit      = 4096
+	browserLoginIdentityLimit = 8 << 20
 )
 
 var (
-	errBrowserLogin = l10n.Errorf("Claude browser login could not be verified")
+	browserLoginVersions = [...]string{"2.1.330", "2.1.332"}
+	errBrowserLogin      = l10n.Errorf("Claude browser login could not be verified")
 	// ErrBrowserLoginCleanup means the disposable file store could not be cleared.
 	ErrBrowserLoginCleanup = l10n.Errorf("Claude temporary browser login could not be removed")
 	// ErrBrowserLoginVersion distinguishes upstream incompatibility from approval failure.
-	ErrBrowserLoginVersion = l10n.Errorf("browser login verification requires Claude Code %s", BrowserLoginRequiredVersion)
+	ErrBrowserLoginVersion = l10n.Errorf("browser login verification requires Claude Code %s", l10n.List(browserLoginVersions[:]))
 )
 
 // BrowserLoginIdentity describes the freshly authenticated account.
@@ -103,7 +102,8 @@ esac
 		if err != nil || len(version) == 256 {
 			return errBrowserLogin
 		}
-		versionMismatch = strings.TrimSpace(string(version)) != browserLoginVersion
+		release, isClaude := strings.CutSuffix(strings.TrimSpace(string(version)), " (Claude Code)")
+		versionMismatch = !isClaude || !slices.Contains(browserLoginVersions[:], release)
 		return nil
 	})
 	stop()

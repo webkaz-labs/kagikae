@@ -237,6 +237,24 @@ There was one private credential file with mode `0600`. The registered
 email matched and the temporary Keychain item was absent at inspection.
 The trial discarded the directory after verification.
 
+On 2026-12-02, a macOS loopback fixture ran kagikae based on
+`39a6a55d`, with browser adapter blob
+`42f0ad3c9801b4b022fde6ef17e54584e1313f63` and status parser blob
+`d6db9181c2243dc6d53286b6c87aba68c4f88490`. The fixture binary had
+SHA-256 `89f91ef9666f1772415a598890d627f067106826ea34140e86144dc79577204c`.
+It sent a fictional authorization code
+to stock Claude Code 2.1.332 through the browser-verification adapter. It
+checked the expected email, a nonempty user-and-organization digest, and
+removal of the adapter's temporary directory. With writes blocked at both
+candidate credential paths, the same approval returned an error without
+an identity and the directory was removed. A shim trace recorded only
+the command names: Claude attempted `add-generic-password` during login
+and ran `find-generic-password` during the successful readback. A separate
+standalone check confirmed the mode-0600 credential file and fresh
+`claude auth status` readback from the exact configuration directory.
+These checks isolated the real home and Keychain and opened no Chrome
+window.
+
 On 2026-11-29, `kae relogin claude <account> --verify-browser` opened
 Claude Code 2.1.330's official login in a Chrome profile for a different
 registered user. After browser approval, the command reported an email

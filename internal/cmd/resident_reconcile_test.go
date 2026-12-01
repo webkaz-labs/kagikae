@@ -18,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
+	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
 
 // The tests in this file swap runner.LaunchWithEnv and os.Stdout/os.Stderr, so none
@@ -115,8 +116,35 @@ func newResidentFixture(t *testing.T) *residentFixture {
 // withDaemon serves a fake daemon holding accountID behind the declared socket.
 func (f *residentFixture) withDaemon(t *testing.T, accountID string) *fakeDaemon {
 	t.Helper()
-	f.daemon = startFakeDaemon(t, accountReadReply(accountID))
-	linkSocket(t, f.app, f.holder, f.daemon.socket)
+	return f.withDaemonTurns(t, accountID, nil)
+}
+
+func (f *residentFixture) withDaemonTurns(t *testing.T, accountID string, scan func(*wsrpctest.Peer, string) bool) *fakeDaemon {
+	t.Helper()
+	if scan == nil {
+		scan = func(p *wsrpctest.Peer, msg string) bool {
+			if strings.Contains(msg, `"method":"thread/loaded/list"`) {
+				_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":[]}}`))
+				return true
+			}
+			return false
+		}
+	}
+	f.daemon = startFakeDaemonWithTurns(t, accountReadReply(accountID), func(p *wsrpctest.Peer, msg string) bool {
+		if strings.Contains(msg, `"name":"kagikae_session_observer"`) {
+			_ = p.Send(wsrpctest.Text(`{"id":1,"result":{}}`))
+			return true
+		}
+		return scan(p, msg)
+	})
+	declared := linkSocket(t, f.app, f.holder, f.daemon.socket)
+	f.app.daemonStatusQuery = func(_ context.Context, env []string, name string, args ...string) (string, int) {
+		spec := f.holder.ResidentDaemon(f.app.realHomeEnv())
+		if !reflect.DeepEqual(append([]string{name}, args...), spec.Status) || !reflect.DeepEqual(env, spec.Env) {
+			t.Errorf("unexpected managed-daemon command: %s %v %v", name, args, env)
+		}
+		return fmt.Sprintf(`{"status":"running","backend":"pid","socketPath":%q}`, declared), 0
+	}
 	return f.daemon
 }
 

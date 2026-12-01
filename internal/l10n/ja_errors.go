@@ -4,6 +4,10 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"Could not verify turn status on the managed Codex daemon. Retry after its work finishes.": "Codex の管理デーモンでターンの状態を確認できませんでした。作業が終わってから再試行してください。",
+	"Canceled the wait for active Codex turns.":                                                "実行中の Codex ターンの終了待ちをキャンセルしました。",
+	"Timed out waiting for active Codex turns. Retry after they finish.":                       "実行中の Codex ターンの終了待ちがタイムアウトしました。ターンが終わってから再試行してください。",
+
 	"Automatic login maintenance is using a different installation. Disable it, then enable it again after it stops.": "認証の自動更新は別のインストール先を使っています。オフにし、停止後にもう一度オンにしてください。",
 
 	"run: kae relogin --automatic status|enable|disable|accept|decline [--json]":                                                    "kae relogin --automatic status|enable|disable|accept|decline [--json] を実行してください",

@@ -683,6 +683,12 @@ a fixed explanation that CLI-managed restart does not apply; its new targets
 always use `Restart=false` and `--no-restart`, including when management retains
 a Codex restart choice. Use the effective target for policy text and Apply
 descriptions. Do not rewrite old preview or operation targets to make them match.
+For a managed Codex restart, Apply shows that it is checking turns before
+switching. The CLI can refuse before writing if its turn observation fails
+or times out. The result uses the typed CLI reason and offers another attempt
+after the turn finishes. See [the CLI switch contract](../../docs/CLI.md#kae-use-semantics)
+for the limits of this observation.
+
 The overview and Account routes use the same optional restart checkbox. Its
 accessible description and selected policy name the possible Codex daemon
 restart and ChatGPT relaunch. Preview and Apply remain separate actions.

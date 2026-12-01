@@ -80,12 +80,13 @@ both accounts share one workspace** in § Hardening backlog — daily-use robust
   `kae use codex side` in global shared mode, including when the selected
   account uses a different workspace. The [isolated managed-daemon trial](ACCEPTANCE.md#shared-codex-daemon-account-switch-with-open-terminals)
   establishes that stock clients can reconnect to the same threads after
-  a graceful drain and continue under the new account. Before changing the
-  default, establish lifecycle coordination that leaves the outgoing
+  a graceful drain and continue under the new account. Named shared switches wait
+  for observed active turns before writing credentials ([CLI.md](CLI.md) § kae use
+  Semantics). A new turn can start after the last read. For a coordinated
+  handoff, establish lifecycle coordination that leaves the outgoing
   credential in place through drain, prevents a competing start under it,
-  and does not force an active turn to stop. Verify recovery when a client
-  disconnects, a start or updater races the handoff, and the switch
-  transaction fails. Codex 0.172.0 daemon recovery selects persisted root
+  and does not force an active turn to stop. Recovery remains to be measured
+  on client disconnect, concurrent starts or updates, and a failed switch transaction. Codex 0.172.0 daemon recovery selects persisted root
   threads. Verify separately whether loaded children and runtime settings
   survive handoff. Its account-session API selects a workspace inside the
   current login. A cross-account handoff needs an owner-controlled drain

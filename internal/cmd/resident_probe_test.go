@@ -51,6 +51,8 @@ type fakeDaemon struct {
 	socket   string // the short path it listens on
 	accepted *atomic.Int32
 	answer   atomic.Pointer[string]
+	// turnScan serves additional read-only messages for switch observation.
+	turnScan func(*wsrpctest.Peer, string) bool
 	// userAgent, when set, is what it answers initialize with; unset, it does not
 	// answer initialize at all.
 	userAgent atomic.Pointer[string]
@@ -87,7 +89,12 @@ const (
 // codex's own does.
 func startFakeDaemon(t *testing.T, answer string) *fakeDaemon {
 	t.Helper()
-	d := &fakeDaemon{}
+	return startFakeDaemonWithTurns(t, answer, nil)
+}
+
+func startFakeDaemonWithTurns(t *testing.T, answer string, turnScan func(*wsrpctest.Peer, string) bool) *fakeDaemon {
+	t.Helper()
+	d := &fakeDaemon{turnScan: turnScan}
 	d.answers(answer)
 	d.socket, d.accepted = wsrpctest.ServeEach(t, func(p *wsrpctest.Peer) {
 		if p.Upgrade() != nil {
@@ -101,6 +108,9 @@ func startFakeDaemon(t *testing.T, answer string) *fakeDaemon {
 			d.mu.Lock()
 			d.messages = append(d.messages, string(f.Payload))
 			d.mu.Unlock()
+			if d.turnScan != nil && d.turnScan(p, string(f.Payload)) {
+				continue
+			}
 			if ua := d.userAgent.Load(); i == 0 && ua != nil {
 				_ = p.Send(wsrpctest.Text(`{"jsonrpc":"2.0","id":1,"result":{"userAgent":"` + *ua +
 					`","codexHome":"/home/you/.codex","platformFamily":"unix","platformOs":"macos"}}`))
@@ -171,6 +181,18 @@ func TestProbeResidentDaemonMatchesAndDiffers(t *testing.T) {
 
 // An API-key login names no account to compare with, so a daemon that holds
 // none is unknown, not differs or matches.
+func TestProbeResidentDaemonComparesUsersInTheSameWorkspace(t *testing.T) {
+	app, _, holder := probeFixture(t, officialQuotaFixtureWorkspace)
+	d := startFakeDaemon(t, `{"id":2,"result":`+officialQuotaFixturePrincipal(officialQuotaFixtureOtherUser)+`}`)
+	d.initializes(otherOriginatorAgent)
+	linkSocket(t, app, holder, d.socket)
+	payload, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, app.Now().Add(time.Hour))
+	target := func(context.Context) ([]byte, bool) { return payload, true }
+	if got := app.compareResidentDaemon(t.Context(), holder, holder.ResidentDaemon(app.Env), target, true); got.observed != constants.ResidentObservedDiffers {
+		t.Fatalf("different user in the same workspace: %s", got.observed)
+	}
+}
+
 func TestProbeResidentDaemonNoAccountAgainstAnAPIKeyIsUnknown(t *testing.T) {
 	t.Parallel()
 	app, ad, h := probeFixture(t, "")

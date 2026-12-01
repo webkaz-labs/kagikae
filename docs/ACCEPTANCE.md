@@ -1973,12 +1973,18 @@ their original thread IDs. Each next turn used the replacement user and
 workspace, and each original terminal displayed the result. The
 isolated daemon was stopped after the test.
 
-The fixture serialized the drain, store write and restart itself.
-It does not exercise concurrent daemon startup, updater activity,
-a turn beyond the normal restart grace period, or the `kae use`
-transaction. It did not inspect restoration of runtime settings or
-loaded child threads. See [ROADMAP.md](ROADMAP.md#current-work-order)
-for the remaining acceptance conditions.
+A follow-up with stock Codex 0.172.0 and the guarded
+`kae use codex side --json` used two ordinary TUIs and a different fictional
+account and workspace. During the wait, the outgoing daemon and credential
+stayed in place beyond the fixture's one-second shutdown grace. Both turns
+finished before kae committed the switch and reported the managed restart.
+Two original terminal processes resumed their original threads on the new
+daemon. Both next turns used the new user and workspace. The official stop
+command retired the fixture socket.
+
+These runs leave concurrent daemon startup, updater activity, experimental
+account-bound resume, runtime settings and loaded child threads unverified.
+See [ROADMAP.md](ROADMAP.md#current-work-order) for remaining acceptance.
 
 ### Menu-bar Pin keyboard preview (2026-11-25)
 

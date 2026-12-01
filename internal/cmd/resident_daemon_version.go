@@ -67,11 +67,7 @@ func (app *App) daemonVersionProbes(tools []string) []roundProbe {
 // runner.QueryWithEnv, which waits for the command only and not for a daemon it
 // may leave running, and returns the finding, if any.
 func (p daemonVersionProbe) run(ctx context.Context, app *App) (adapter.Check, bool) {
-	query := runner.QueryWithEnv
-	if app.daemonStatusQuery != nil {
-		query = app.daemonStatusQuery
-	}
-	stdout, code := query(ctx, p.spec.Env, p.spec.Status[0], p.spec.Status[1:]...)
+	stdout, code := app.queryDaemonVersion(ctx, p.spec)
 	if code != 0 {
 		return adapter.Check{}, false // a failing or killed probe is skipped, like `--version`
 	}
@@ -86,6 +82,14 @@ func (p daemonVersionProbe) run(ctx context.Context, app *App) (adapter.Check, b
 			"after each %s switch, run: %s",
 			p.tool, p.tool, p.tool, app.residentRestartCommand(p.holder, p.spec)),
 	}, true
+}
+
+func (app *App) queryDaemonVersion(ctx context.Context, spec adapter.DaemonSpec) (string, int) {
+	query := runner.QueryWithEnv
+	if app.daemonStatusQuery != nil {
+		query = app.daemonStatusQuery
+	}
+	return query(ctx, spec.Env, spec.Status[0], spec.Status[1:]...)
 }
 
 // socketMoved reports whether a running daemon's reported socket is not the

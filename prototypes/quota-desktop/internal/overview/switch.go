@@ -114,6 +114,7 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 		DryRun    *bool           `json:"dry_run"`
 		Profile   json.RawMessage `json:"profile"`
 		ErrorCode string          `json:"error_code"`
+		Reason    string          `json:"reason"`
 		Results   []struct {
 			Tool      string           `json:"tool"`
 			Account   string           `json:"account"`
@@ -130,6 +131,10 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 	if raw.ExitCode != 0 {
 		if !*report.OK {
 			result.ErrorCode = switchErrorCode(report.ErrorCode)
+			if raw.ExitCode == 10 && result.ErrorCode == "unsafe_refused" &&
+				target.Restart && !preview && switchTurnRefusalLabel(report.Reason) != "" {
+				result.ErrorCode = report.Reason
+			}
 		}
 		return result
 	}
@@ -157,6 +162,14 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 	result.Residents = row.Residents
 	raw.ConfirmQuotaHandoff()
 	return result
+}
+
+func switchTurnRefusalLabel(code string) string {
+	switch code {
+	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled":
+		return "switchReason:" + code
+	}
+	return ""
 }
 
 func switchErrorCode(code string) string {

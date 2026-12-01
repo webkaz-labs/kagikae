@@ -212,8 +212,14 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 	status, action, restartNotice := "", "quickSwitchViewResult", ""
 	if a.switchApplying {
 		target, status, action = a.switchRunningTarget, "quickSwitchRunning", "quickSwitchViewProgress"
+		if target.Restart && target.managedRestart() {
+			status = "switchCheckingTurns"
+		}
 	} else if result := a.switchResult; result != nil {
 		target, status = result.Target, "quickSwitchUnconfirmed"
+		if reason := switchTurnRefusalLabel(result.ErrorCode); reason != "" {
+			status = reason
+		}
 		if result.Confirmed && result.Applied {
 			status = "quickSwitchApplied"
 			if target.Mode == switchIsolated {
@@ -239,7 +245,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 		mode = a.text("switchModeIsolated")
 	}
 	color := t.TextMuted
-	if status == "quickSwitchUnconfirmed" {
+	if !a.switchApplying && a.switchResult != nil && !a.switchResult.Confirmed {
 		color = t.Warning
 		if c.Preferences().HighContrast {
 			color = t.Text

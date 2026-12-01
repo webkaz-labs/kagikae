@@ -688,8 +688,9 @@ owns the limits on how.
 **kae sends no signal to a resident process and never identifies a process by
 name, argv or pid.** It does not enumerate processes and does not read another
 process's argv. It observes a resident process through the credential probe
-below, the separate manual session observation (§ Existing Codex session observation),
-`codex app-server daemon version` (doctor only, as `resident_drift` describes),
+below, the separate session observations (§ Existing Codex session observation
+and § Active Codex turns before a named shared switch),
+`codex app-server daemon version` (doctor and the named shared switch),
 the report `codex app-server daemon restart` prints, and an `osascript` query
 of whether the app is running. For account switches it acts through two paths:
 
@@ -726,7 +727,10 @@ exists. Every limit below governs the credential probe:
   `getAuthStatus`, which can return a token, are never sent. kae answers no request
   the server sends.
 - The answer's email, account id and plan are PII. kae compares the account id in
-  memory and writes none of the three to stdout, stderr, logs, JSON reports, caches
+  memory. A named shared switch also compares the opaque user digests when the
+  daemon supplies its first-party user ID and the saved login proves the same
+  claim shape. Kae writes no user or account identifier, email, or plan to
+  stdout, stderr, logs, JSON reports, caches
   or error messages. A finding names the tool, the daemon or app, and the command
   to run. The `userAgent` of the answer to `initialize` is read only to tell
   whether kae became the daemon's first client, and is not written anywhere
@@ -759,6 +763,29 @@ use Semantics, step 4, gives. It runs in a session of its own, so the interrupt 
 hangup of kae's terminal does not reach it either. A failed restart does not roll
 the switch back. That is not the mixed-state rule of § Mutation Safety Rules,
 which governs files kae writes; the daemon's memory is not one of them.
+
+### Active Codex turns before a named shared switch
+
+A named global shared `kae use codex <account>` that can restart its daemon
+checks only the declared real-home socket. When that socket exists, Kae checks
+current-UID ownership and requires the official `codex app-server daemon
+version` command to report a running PID-managed backend at that socket, with
+`CODEX_HOME` set explicitly to the real home and a five-second command deadline.
+Kae checks the socket's identity before and after each observation. This checks
+the declared endpoint and daemon management report. It does not establish an
+upstream admission or lifecycle lock.
+
+Each observation uses the same fixed metadata-only RPC sequence and resource
+limits as § Existing Codex session observation, with no parent projection.
+Only the activity and client-name verdicts leave the observer. Kae warns if
+its observer sets the daemon's client name. No thread identifiers, response
+payloads or daemon status output are logged or persisted. New observations are
+one second apart when work is active, within a five-minute total deadline. A
+failed or incomplete observation stops the switch before backup or any store
+write. The credential probe's request sequence remains fixed. Each metadata
+connection can trigger the initialization effects documented for the existing
+reader. A new turn can start after its thread was last read, and an upstream
+lifecycle operation can race the switch. Direct Codex and desktop sessions are outside its coverage.
 
 ### Current Codex saved-event trial
 

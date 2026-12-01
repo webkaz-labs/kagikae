@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/wsrpc"
@@ -88,6 +89,12 @@ type daemonProbe struct {
 func (app *App) askResidentDaemon(ctx context.Context, h adapter.ResidentHolder, spec adapter.DaemonSpec,
 	credential credentialReader,
 ) daemonProbe {
+	return app.compareResidentDaemon(ctx, h, spec, credential, false)
+}
+
+func (app *App) compareResidentDaemon(ctx context.Context, h adapter.ResidentHolder, spec adapter.DaemonSpec,
+	credential credentialReader, compareCodexUser bool,
+) daemonProbe {
 	unknown := daemonProbe{observed: constants.ResidentObservedUnknown}
 	socket, observed := socketOf(spec, app.euid())
 	if observed != "" {
@@ -124,10 +131,16 @@ func (app *App) askResidentDaemon(ctx context.Context, h adapter.ResidentHolder,
 	if !ok {
 		return got
 	}
+	got.observed = constants.ResidentObservedDiffers
 	if held.Held && held.Account.Same(want) {
 		got.observed = constants.ResidentObservedMatches
-	} else {
-		got.observed = constants.ResidentObservedDiffers
+		if ad, ok := h.(codex.Codex); compareCodexUser && ok {
+			target, targetKnown := ad.CapturedQuotaPrincipal(payload)
+			current, currentKnown := ad.ParseOfficialQuotaPrincipal(result)
+			if targetKnown && currentKnown && !current.Same(target) {
+				got.observed = constants.ResidentObservedDiffers
+			}
+		}
 	}
 	return got
 }

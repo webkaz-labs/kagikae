@@ -181,20 +181,36 @@ const daemonRunning = "running"
 // must be strings; the socket path matters, and must be absolute, only while the
 // daemon is running.
 func (Codex) ParseDaemonStatus(output []byte) (running bool, socket string, ok bool) {
+	running, socket, _, ok = parseDaemonVersion(output)
+	return running, socket, ok
+}
+
+// ManagedPIDDaemonSocket returns the daemon's socket only for a running PID backend.
+func ManagedPIDDaemonSocket(output []byte) string {
+	running, socket, backend, ok := parseDaemonVersion(output)
+	if ok && running && backend == "pid" {
+		return socket
+	}
+	return ""
+}
+
+func parseDaemonVersion(output []byte) (running bool, socket, backend string, ok bool) {
 	var doc struct {
-		Status     *string `json:"status"`
-		SocketPath *string `json:"socketPath"`
+		Status     *string         `json:"status"`
+		SocketPath *string         `json:"socketPath"`
+		Backend    json.RawMessage `json:"backend"`
 	}
 	if err := json.NewDecoder(bytes.NewReader(output)).Decode(&doc); err != nil || doc.Status == nil {
-		return false, "", false
+		return false, "", "", false
 	}
 	if *doc.Status != daemonRunning {
-		return false, "", true
+		return false, "", "", true
 	}
 	if doc.SocketPath == nil || !filepath.IsAbs(*doc.SocketPath) {
-		return false, "", false
+		return false, "", "", false
 	}
-	return true, *doc.SocketPath, true
+	_ = json.Unmarshal(doc.Backend, &backend)
+	return true, *doc.SocketPath, backend, true
 }
 
 // daemonRestarted is the `status` `codex app-server daemon restart` reports when

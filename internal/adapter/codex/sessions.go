@@ -11,12 +11,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
 
 // SessionObservation is the managed server's allowlisted session metadata.
 type SessionObservation struct {
+	originated bool
 	State      string    `json:"state"`
 	ObservedAt time.Time `json:"observed_at"`
 	Truncated  bool      `json:"truncated"`
@@ -46,6 +48,8 @@ const (
 	sessionPageLimit    = 4
 	sessionCursorLimit  = 4096
 )
+
+const sessionObserverClientName = "kagikae_session_observer"
 
 var errSessionShape = errors.New("invalid session metadata")
 
@@ -112,10 +116,11 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 		}{struct {
 			Name    string `json:"name"`
 			Version string `json:"version"`
-		}{"kagikae_session_observer", version}}, nil)
+		}{sessionObserverClientName, version}}, nil)
 		if err != nil {
 			return err
 		}
+		report.originated = adapter.ClientOriginated(init.result, sessionObserverClientName)
 		var initialized struct{}
 		if json.Unmarshal(init.result, &initialized) != nil {
 			return errSessionShape
@@ -213,6 +218,25 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 	}
 	slices.SortFunc(report.Sessions, func(a, b Session) int { return strings.Compare(a.ThreadID, b.ThreadID) })
 	return report
+}
+
+// ObserveRunningTurns reports whether a complete, bounded managed-session read
+// found active work. Statuses alone leave this function.
+func ObserveRunningTurns(ctx context.Context, dial wsrpc.Dialer, socket, version string) (active, verified, originated bool) {
+	observed := ObserveSessions(ctx, dial, socket, version, time.Time{}, false)
+	if observed.State != constants.SessionAvailable || observed.Truncated {
+		return false, false, observed.originated
+	}
+	for _, session := range observed.Sessions {
+		switch session.Status {
+		case constants.SessionActive:
+			active = true
+		case constants.SessionIdle:
+		default:
+			return false, false, observed.originated
+		}
+	}
+	return active, true, observed.originated
 }
 
 func safeSessionID(id string) bool {

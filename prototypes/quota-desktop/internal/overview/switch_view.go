@@ -188,7 +188,11 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 		return n
 	}
 	if a.switchApplying {
-		status("switchApplying").Bold()
+		label := "switchApplying"
+		if a.switchRunningTarget.Restart && a.switchRunningTarget.managedRestart() {
+			label = "switchCheckingTurns"
+		}
+		status(label).Bold()
 	}
 	var operation *switchTarget
 	if a.switchApplying {
@@ -211,6 +215,10 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 		})
 	}
 	if result := a.switchResult; result != nil {
+		if reason := switchTurnRefusalLabel(result.ErrorCode); reason != "" {
+			status(reason)
+			return
+		}
 		label := "switchUnknown"
 		if result.Confirmed && result.Applied {
 			label = "switchApplied"

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -68,6 +69,7 @@ type residentMode struct {
 	dryRun, noRestart, hook bool
 	yes, json               bool
 	op                      residentOp
+	compareCodexUser        bool
 }
 
 // residentStance is how a run treats the resident processes it finds: it acts on
@@ -177,11 +179,11 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 	// Semantics, step 1); the others read the socket alone.
 	var probe daemonProbe
 	if mode.stance() == stanceAct {
-		probe = app.askResidentDaemon(ctx, holder, spec, target)
+		probe = app.compareResidentDaemon(ctx, holder, spec, target, mode.compareCodexUser)
 	} else {
 		probe.observed = app.residentSocket(spec)
 	}
-	changes := accountChanges(ctx, holder, live, target)
+	changes := accountChanges(ctx, holder, live, target, mode.compareCodexUser)
 	outcome, owed := daemonOutcomeBefore(probe.observed, changes, mode)
 	residents := []residentEntry{{Kind: constants.ResidentKindDaemon, Observed: probe.observed, Outcome: outcome}}
 	// The desktop apps matter only to a command that changes the account: one
@@ -323,11 +325,18 @@ func noticeResidents(mode residentMode, observed string, daemon bool, apps []des
 // API-key login, nothing live, a payload kae cannot read), byte-identical
 // payloads are the same login and anything else counts as a change, so a switch
 // kae cannot judge still gets the session warning rather than silence.
-func accountChanges(ctx context.Context, h adapter.ResidentHolder, live, target credentialReader) bool {
+func accountChanges(ctx context.Context, h adapter.ResidentHolder, live, target credentialReader, compareCodexUser bool) bool {
 	targetPayload, targetOK := target(ctx)
 	livePayload, liveOK := live(ctx)
 	if !targetOK || !liveOK {
 		return true
+	}
+	if ad, ok := h.(codex.Codex); compareCodexUser && ok {
+		targetPrincipal, targetKnown := ad.CapturedQuotaPrincipal(targetPayload)
+		livePrincipal, liveKnown := ad.CapturedQuotaPrincipal(livePayload)
+		if targetKnown && liveKnown {
+			return !targetPrincipal.Same(livePrincipal)
+		}
 	}
 	targetAccount, targetNamed := h.CredentialAccount(targetPayload)
 	liveAccount, liveNamed := h.CredentialAccount(livePayload)

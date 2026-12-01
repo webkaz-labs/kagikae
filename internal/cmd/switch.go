@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
@@ -149,7 +150,24 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 	if err != nil {
 		return nil, err
 	}
+	if protectedCodexSwitch(opts, targets, profileName) {
+		_, found, err := account.Load(app.Paths.AccountDir(targets[0].Tool, targets[0].Account))
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, errUncapturedWithRemedy(targets[0].Tool, targets[0].Account)
+		}
+		if err := app.waitForCodexTurns(ctx); err != nil {
+			return nil, err
+		}
+	}
 	return buildSwitchTargets(ctx, app, opts, targets, profileName)
+}
+
+func protectedCodexSwitch(opts commonOpts, targets []runTarget, profileName string) bool {
+	return profileName == "" && len(targets) == 1 && targets[0].Tool == constants.ToolCodex &&
+		residentModeOf(opts).stance() == stanceAct
 }
 
 func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string) (*switchReport, error) {
@@ -235,6 +253,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// ride in the results and run in the caller, once the transaction has
 	// succeeded and the deferred releaseLocks below has run.
 	mode := residentModeOf(opts)
+	mode.compareCodexUser = protectedCodexSwitch(opts, targets, profileName)
 	for i, plan := range plans {
 		app.residentsBeforeSwitch(ctx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
 	}

@@ -319,8 +319,12 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
     handle a running desktop app
 ```
 
-Before step 2, a tool that implements `ResidentHolder` is probed once without a
-lock, so the advance notice reaches stderr before anything is written. Only a run
+Before building switch plans or creating credential read caches, an explicit named
+shared Codex switch that can restart its daemon waits on observed active work
+([CLI.md](CLI.md) § kae use Semantics). This wait holds no switch lock and can
+refuse the operation before it writes. A tool that implements `ResidentHolder`
+is then probed once without a lock before step 2, so the advance notice reaches
+stderr before anything is written. Only a run
 that may restart the daemon connects to it; `--dry-run`, `--no-restart` and the
 hook shape only check that its socket exists ([CLI.md](CLI.md) § kae use
 Semantics). `--dry-run` gives the same notice and adds the `planned` outcomes to

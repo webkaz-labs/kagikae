@@ -146,13 +146,18 @@ const (
 // "<originator>/" (docs/ADAPTERS.md § Resident processes, client name). Anything
 // it cannot read is false. The user agent is read only for this and never kept.
 func ProbeOriginated(result []byte) bool {
+	return ClientOriginated(result, daemonProbeClientName)
+}
+
+// ClientOriginated checks only the originator prefix of the initialized user agent.
+func ClientOriginated(result []byte, client string) bool {
 	var doc struct {
 		UserAgent *string `json:"userAgent"`
 	}
 	if json.Unmarshal(result, &doc) != nil || doc.UserAgent == nil {
 		return false
 	}
-	return strings.HasPrefix(*doc.UserAgent, daemonProbeClientName+"/")
+	return strings.HasPrefix(*doc.UserAgent, client+"/")
 }
 
 // DaemonProbeRequests returns the fixed probe sequence, freshly allocated on

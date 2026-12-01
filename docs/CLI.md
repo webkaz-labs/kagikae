@@ -295,6 +295,25 @@ the live credential ([ADAPTERS.md](ADAPTERS.md) § Resident processes). For a sw
 that writes codex's real home (a shared `use`, explicit or bare), kae reconciles
 them as follows; tools without resident processes are unaffected.
 
+A named shared switch such as `kae use codex side` first checks the real-home
+managed daemon when its socket exists and the command may restart it. Kae waits
+up to five minutes for the threads returned by the daemon to report idle. If Kae cannot
+verify the daemon or its thread status, the wait times out, or the wait is canceled,
+it stops before creating a backup or writing credentials. Exit `10`
+(`unsafe_refused`) carries `codex_turn_status_unavailable`,
+`codex_turn_wait_timeout` or `codex_turn_wait_canceled` in JSON. When no socket
+exists, the switch proceeds normally. Profile switches, hooks, previews, isolated
+switches and `--no-restart` skip this wait.
+
+Each thread read observes activity at that moment. The daemon can accept a new
+turn on a thread after its last read. Sessions outside the daemon are outside
+the check. To give an active turn time to finish, leave its terminal open and
+avoid submitting new work while the switch runs. Codex can refuse to reopen
+a thread across accounts when its account-bound resume check is active.
+When the daemon and saved login both provide verified user and workspace
+identifiers, their comparison also distinguishes users in the same workspace.
+Older responses that omit the user identifier retain workspace-only comparison.
+
 1. **Probe, before anything is written.** Without a lock, kae looks for the daemon
    socket of the real codex home. It connects to the daemon only in a run that may
    restart it, one that none of `--dry-run`, `--no-restart` and the hook shape

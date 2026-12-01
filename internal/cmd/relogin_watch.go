@@ -123,13 +123,14 @@ func (app *App) foregroundReloginWatchPass(ctx context.Context, attempts map[str
 			return reloginWatchReport{}, errInvalidConfig(app.ConfigPath, err)
 		}
 		app.Config = cfg
-		if cfg.AutomaticLoginMaintenance != nil && *cfg.AutomaticLoginMaintenance {
-			return app.checkReloginWatchMode(ctx, attempts, nextCodex, nil, constants.ReloginWatchAutomatic)
-		}
 	}
 	held, err := app.acquireNamedLock(reloginWatchLock, reloginWatchBusy)
 	if supported && exitOf(err) == constants.ExitLockBusy {
-		return app.checkReloginWatchMode(ctx, attempts, nextCodex, nil, constants.ReloginWatchRetryLater)
+		status := constants.ReloginWatchRetryLater
+		if app.Config.AutomaticLoginMaintenance != nil && *app.Config.AutomaticLoginMaintenance {
+			status = constants.ReloginWatchAutomatic
+		}
+		return app.checkReloginWatchMode(ctx, attempts, nextCodex, nil, status)
 	}
 	if err != nil {
 		return reloginWatchReport{}, err

@@ -64,7 +64,7 @@ func (app *App) automaticReloginStatus(ctx context.Context) (automaticReloginRep
 	default:
 		report.Status = constants.ReloginAutomaticEnabled
 		agent := newAutomaticReloginAgent(app.Env.Home)
-		if binding, err := agent.read(); err == nil {
+		if binding, err := agent.read(); err == nil && binding.valid() {
 			report.Running, _ = agent.loaded(ctx, binding)
 		}
 	}
@@ -169,8 +169,12 @@ func runAutomaticReloginService(ctx context.Context, args []string) int {
 	}
 	executable, exeErr := os.Executable()
 	if err != nil || exeErr != nil || resolveAutomaticExecutable(executable, false) != binding.kae ||
-		args[0] != binding.codex || resolveAutomaticExecutable(binding.codex, true) != binding.codex {
+		args[0] != binding.codex || !binding.valid() {
 		return constants.ExitUnsafeRefused
+	}
+	initialKae, err := os.Stat(binding.kae)
+	if err != nil {
+		return constants.ExitOK
 	}
 	app.Env.LookPath = func(name string) (string, error) {
 		if name == constants.ToolCodex {
@@ -189,5 +193,8 @@ func runAutomaticReloginService(ctx context.Context, args []string) int {
 	defer stop()
 	ticker := time.NewTicker(reloginWatchInterval)
 	defer ticker.Stop()
-	return runReloginWatchWithConsent(ctx, app, commonOpts{}, ticker.C, consented)
+	return runReloginWatchWithConsent(ctx, app, commonOpts{}, ticker.C, func() bool {
+		currentKae, err := os.Stat(binding.kae)
+		return err == nil && os.SameFile(initialKae, currentKae) && binding.valid() && consented()
+	})
 }

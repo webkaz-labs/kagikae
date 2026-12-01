@@ -2107,11 +2107,10 @@ With `--json`, the report has `schema_version`, `status`, and `running`.
 and once per minute while the command runs. Only one watch runs per kae runtime lock
 directory. Use Ctrl-C to stop it.
 
-With automatic maintenance enabled, the foreground watch still reports
-Claude deadlines and lists Codex rows as `automatic`. Use
+While the automatic worker holds the renewal lease, the foreground watch
+still reports Claude deadlines and lists Codex rows as `automatic`. Use
 `kae relogin --automatic status` to observe the background job. The foreground
-watch resumes its own Codex checks after automatic maintenance is disabled
-and the background worker exits.
+watch can run its own Codex checks whenever the renewal lease is available.
 
 For Codex the watch can renew a verified independent shared-config login when
 its current access token expires within five minutes or has already expired.
@@ -2147,8 +2146,8 @@ runs no model requests. Use it separately from `kae quota watch --local-only`, w
 read-only. In JSON mode, each check emits one line with `schema_version`,
 `checked_at`, and an `accounts` array. Each row has `tool`, `account`,
 and `status`. Codex rows include `scope: "shared-config"` and report
-`refreshed`, `refresh_unconfirmed`, `retry_later`, `not_due`, or
-`unavailable`. Claude rows include `snapshot_credential` and optionally
+`refreshed`, `refresh_unconfirmed`, `retry_later`, `not_due`,
+`automatic`, or `unavailable`. Claude rows include `snapshot_credential` and optionally
 `snapshot_relogin_by` with status `relogin_soon`, `relogin_needed`,
 `not_due`, or `unavailable`.
 

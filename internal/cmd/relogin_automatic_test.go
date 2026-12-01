@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -103,5 +105,36 @@ func TestAutomaticReloginAgentDoesNotStartForeignRegistration(t *testing.T) {
 	}
 	if fake.Name != "/bin/launchctl" || !slices.Equal(fake.Args, []string{"print", a.domain + "/" + automaticReloginLabel}) {
 		t.Fatalf("unexpected launchctl command: %s %q", fake.Name, fake.Args)
+	}
+}
+
+func TestAutomaticReloginAgentSeparatesMissingAndUnconfirmedRegistration(t *testing.T) {
+	binding := automaticAgentBinding{"/trusted/kae", "/trusted/codex"}
+	agent := newAutomaticReloginAgent(t.TempDir())
+	for _, tc := range []struct {
+		name     string
+		code     int
+		stderr   string
+		canceled bool
+		missing  bool
+	}{
+		{"missing service", 113, "Could not find service", false, true},
+		{"unavailable domain", 113, "Could not find domain", false, false},
+		{"canceled lookup", 113, "Could not find service", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &runnertest.Fake{Code: tc.code, Stderr: tc.stderr}
+			runner.With(fake, func() {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				if tc.canceled {
+					cancel()
+				}
+				_, err := agent.loaded(ctx, binding)
+				if err == nil || errors.Is(err, os.ErrNotExist) != tc.missing {
+					t.Fatalf("lookup returned %v, want missing=%v", err, tc.missing)
+				}
+			})
+		})
 	}
 }

@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	automaticReloginLabel = "com.webkaz-labs.kagikae.login-maintenance"
-	automaticLaunchctl    = "/bin/launchctl"
-	automaticAgentTimeout = 3 * time.Second
+	automaticReloginLabel       = "com.webkaz-labs.kagikae.login-maintenance"
+	automaticLaunchctl          = "/bin/launchctl"
+	automaticLaunchctlNoService = 113
+	automaticAgentTimeout       = 3 * time.Second
 )
 
 type automaticReloginAgent struct {
@@ -33,6 +34,12 @@ type automaticReloginAgent struct {
 type automaticAgentBinding struct {
 	kae   string
 	codex string
+}
+
+func (binding automaticAgentBinding) valid() bool {
+	return binding.kae != "" && binding.codex != "" &&
+		resolveAutomaticExecutable(binding.kae, false) == binding.kae &&
+		resolveAutomaticExecutable(binding.codex, true) == binding.codex
 }
 
 func newAutomaticReloginAgent(home string) automaticReloginAgent {
@@ -126,8 +133,7 @@ func (a automaticReloginAgent) prepare(ctx context.Context, app *App) (automatic
 		return old, err
 	}
 	replacing := err == nil
-	if replacing && resolveAutomaticExecutable(old.kae, false) == old.kae &&
-		resolveAutomaticExecutable(old.codex, true) == old.codex {
+	if replacing && old.valid() {
 		return old, nil
 	}
 	executable, err := os.Executable()
@@ -219,9 +225,12 @@ func automaticReloginHomebrewAdminDirectory(dir string, gid uint32) bool {
 func (a automaticReloginAgent) loaded(ctx context.Context, binding automaticAgentBinding) (running bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
 	defer cancel()
-	out, _, code := runner.Run(ctx, automaticLaunchctl, "print", a.domain+"/"+automaticReloginLabel)
-	if code != 0 {
+	out, stderr, code := runner.Run(ctx, automaticLaunchctl, "print", a.domain+"/"+automaticReloginLabel)
+	if ctx.Err() == nil && code == automaticLaunchctlNoService && strings.Contains(stderr, "Could not find service") {
 		return false, os.ErrNotExist
+	}
+	if ctx.Err() != nil || code != 0 {
+		return false, errUnsafeAutomaticAgent()
 	}
 	var owned, program, readingArgs bool
 	var args []string

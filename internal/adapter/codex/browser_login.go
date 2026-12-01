@@ -6,6 +6,7 @@ import (
 	json "encoding/json/v2"
 	"net"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,60 @@ func VerifyBrowserLogin(ctx context.Context, binary, workdir string, env []strin
 	if openBrowser == nil || ctx.Err() != nil {
 		return OfficialQuotaPrincipal{}, errBrowserLogin
 	}
+	principal, err := verifyOwnedLogin(ctx, binary, workdir, env, authModeChatGPT, browserLoginCallbackAvailable, func(ctx context.Context, challenge loginChallenge) error {
+		if !validBrowserLoginURL(challenge.AuthURL) {
+			return errBrowserLogin
+		}
+		return openBrowser(ctx, challenge.AuthURL)
+	})
+	if err != nil {
+		return OfficialQuotaPrincipal{}, errBrowserLogin
+	}
+	return principal, nil
+}
+
+const (
+	deviceCodeLoginType       = "chatgptDeviceCode"
+	deviceCodeVerificationURL = "https://auth.openai.com/codex/device"
+)
+
+var deviceCodePattern = regexp.MustCompile(`^[A-Z0-9]{4}-[A-Z0-9]{4,5}$`)
+
+type deviceCodeLoginError struct{}
+
+func (deviceCodeLoginError) Error() string { return "Codex device-code login could not be verified" }
+
+var errDeviceCodeLogin deviceCodeLoginError
+
+// VerifyDeviceCodeLogin presents a device challenge from an owned App Server
+// and verifies its completion. The caller supplies a private empty home,
+// a confined environment, a deadline, and a terminal-only presenter.
+func VerifyDeviceCodeLogin(ctx context.Context, binary, workdir string, env []string, present func(context.Context, string, string) error) (OfficialQuotaPrincipal, error) {
+	if present == nil || ctx.Err() != nil {
+		return OfficialQuotaPrincipal{}, errDeviceCodeLogin
+	}
+	principal, err := verifyOwnedLogin(ctx, binary, workdir, env, deviceCodeLoginType, nil, func(ctx context.Context, challenge loginChallenge) error {
+		if challenge.VerificationURL != deviceCodeVerificationURL || !deviceCodePattern.MatchString(challenge.UserCode) {
+			return errDeviceCodeLogin
+		}
+		return present(ctx, challenge.VerificationURL, challenge.UserCode)
+	})
+	if err != nil {
+		return OfficialQuotaPrincipal{}, errDeviceCodeLogin
+	}
+	return principal, nil
+}
+
+type loginChallenge struct {
+	Type            string           `json:"type"`
+	LoginID         string           `json:"loginId"`
+	AuthURL         string           `json:"authUrl"`
+	VerificationURL string           `json:"verificationUrl"`
+	UserCode        string           `json:"userCode"`
+	Other           quotaJSONMembers `json:",embed"`
+}
+
+func verifyOwnedLogin(ctx context.Context, binary, workdir string, env []string, loginType string, preflight func(context.Context) bool, present func(context.Context, loginChallenge) error) (OfficialQuotaPrincipal, error) {
 	args := []string{
 		"app-server", "--listen", "stdio://", "-c", officialQuotaBackend, "-c", "analytics.enabled=false",
 		"-c", `cli_auth_credentials_store="file"`, "-c", "features.secret_auth_storage=false",
@@ -32,11 +87,11 @@ func VerifyBrowserLogin(ctx context.Context, binary, workdir string, env []strin
 	var principal OfficialQuotaPrincipal
 	err := withOwnedCodexWire(ctx, binary, workdir, env, args, func(wire *officialQuotaWire) error {
 		var err error
-		principal, err = exchangeBrowserLogin(ctx, wire, openBrowser)
+		principal, err = exchangeOwnedLogin(ctx, wire, loginType, preflight, present)
 		return err
 	})
 	if err != nil || ctx.Err() != nil {
-		return OfficialQuotaPrincipal{}, errBrowserLogin
+		return OfficialQuotaPrincipal{}, errOfficialCodexQuota
 	}
 	return principal, nil
 }
@@ -61,48 +116,40 @@ func (ad Codex) BrowserCredentialMatches(payload []byte, expected OfficialQuotaP
 	return ok && expected.Same(principal) && !ad.HasExpiredQuotaCapture(payload, now)
 }
 
-func exchangeBrowserLogin(ctx context.Context, wire *officialQuotaWire, openBrowser func(context.Context, string) error) (OfficialQuotaPrincipal, error) {
+func exchangeOwnedLogin(ctx context.Context, wire *officialQuotaWire, loginType string, preflight func(context.Context) bool, present func(context.Context, loginChallenge) error) (OfficialQuotaPrincipal, error) {
 	if _, err := wire.call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_browser_login","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`); err != nil {
-		return OfficialQuotaPrincipal{}, errBrowserLogin
+		return OfficialQuotaPrincipal{}, err
 	}
 	config, err := wire.call(2, `{"method":"initialized"}`, `{"id":2,"method":"config/read","params":{"includeLayers":false}}`)
-	if err != nil || !browserLoginUsesOfficialFileStore(config) || ctx.Err() != nil {
-		return OfficialQuotaPrincipal{}, errBrowserLogin
+	if err != nil || !officialCodexUsesFileStore(config) || ctx.Err() != nil {
+		return OfficialQuotaPrincipal{}, errOfficialCodexQuota
 	}
 	before, err := wire.call(3, `{"id":3,"method":"account/read","params":{"refreshToken":false}}`)
-	if err != nil || !browserLoginStartsEmpty(before) || ctx.Err() != nil {
-		return OfficialQuotaPrincipal{}, errBrowserLogin
+	if err != nil || !ownedLoginStartsEmpty(before) || ctx.Err() != nil || (preflight != nil && !preflight(ctx)) {
+		return OfficialQuotaPrincipal{}, errOfficialCodexQuota
 	}
-	if !browserLoginCallbackAvailable(ctx) {
-		return OfficialQuotaPrincipal{}, errBrowserLogin
+	result, err := wire.call(4, `{"id":4,"method":"account/login/start","params":{"type":"`+loginType+`"}}`)
+	var started loginChallenge
+	if err != nil || json.Unmarshal(result, &started) != nil || started.Type != loginType ||
+		len(started.LoginID) == 0 || len(started.LoginID) > 128 ||
+		started.Other.hasAlias("type", "loginId", "login_id", "authUrl", "auth_url", "verificationUrl", "verification_url", "userCode", "user_code") {
+		return OfficialQuotaPrincipal{}, errOfficialCodexQuota
 	}
-	result, err := wire.call(4, `{"id":4,"method":"account/login/start","params":{"type":"chatgpt"}}`)
-	var started struct {
-		Type    string           `json:"type"`
-		LoginID string           `json:"loginId"`
-		AuthURL string           `json:"authUrl"`
-		Other   quotaJSONMembers `json:",embed"`
-	}
-	if err != nil || json.Unmarshal(result, &started) != nil || started.Type != authModeChatGPT ||
-		started.LoginID == "" || started.Other.hasAlias("type", "loginId", "login_id", "authUrl", "auth_url") {
-		return OfficialQuotaPrincipal{}, errBrowserLogin
-	}
-	if ctx.Err() != nil || !validBrowserLoginURL(started.AuthURL) || openBrowser(ctx, started.AuthURL) != nil {
-		// Cancellation is best effort. The owned runner terminates and reaps
-		// the App Server even when the child stops consuming requests.
+	if ctx.Err() != nil || present(ctx, started) != nil {
+		// The owned runner terminates and reaps the process on failure.
 		encodedID, err := json.Marshal(started.LoginID)
 		if err == nil {
 			_ = wire.send(`{"id":6,"method":"account/login/cancel","params":{"loginId":` + string(encodedID) + `}}`)
 		}
-		return OfficialQuotaPrincipal{}, errBrowserLogin
+		return OfficialQuotaPrincipal{}, errOfficialCodexQuota
 	}
-	if ctx.Err() != nil || !browserLoginCompleted(wire, started.LoginID) || ctx.Err() != nil {
-		return OfficialQuotaPrincipal{}, errBrowserLogin
+	if ctx.Err() != nil || !ownedLoginCompleted(wire, started.LoginID) || ctx.Err() != nil {
+		return OfficialQuotaPrincipal{}, errOfficialCodexQuota
 	}
 	after, err := wire.call(5, `{"id":5,"method":"account/read","params":{"refreshToken":false}}`)
 	principal, ok := (Codex{}).ParseOfficialQuotaPrincipal(after)
 	if err != nil || !ok || ctx.Err() != nil {
-		return OfficialQuotaPrincipal{}, errBrowserLogin
+		return OfficialQuotaPrincipal{}, errOfficialCodexQuota
 	}
 	return principal, nil
 }
@@ -115,7 +162,7 @@ var browserLoginCallbackAvailable = func(ctx context.Context) bool {
 	return err == nil && listener.Close() == nil
 }
 
-func browserLoginUsesOfficialFileStore(result jsontext.Value) bool {
+func officialCodexUsesFileStore(result jsontext.Value) bool {
 	var response struct {
 		Config struct {
 			Store   string           `json:"cli_auth_credentials_store"`
@@ -129,7 +176,7 @@ func browserLoginUsesOfficialFileStore(result jsontext.Value) bool {
 		!response.Other.hasAlias("config") && !response.Config.Other.hasAlias("cli_auth_credentials_store", "chatgpt_base_url")
 }
 
-func browserLoginStartsEmpty(result jsontext.Value) bool {
+func ownedLoginStartsEmpty(result jsontext.Value) bool {
 	var before struct {
 		Account jsontext.Value   `json:"account"`
 		User    jsontext.Value   `json:"userId"`
@@ -142,7 +189,7 @@ func browserLoginStartsEmpty(result jsontext.Value) bool {
 		!before.Other.hasAlias("account", "userId", "user_id", "workspaceRouting", "workspace_routing")
 }
 
-func browserLoginCompleted(wire *officialQuotaWire, expectedID string) bool {
+func ownedLoginCompleted(wire *officialQuotaWire, expectedID string) bool {
 	for {
 		frame, err := wire.nextFrame()
 		if err != nil {

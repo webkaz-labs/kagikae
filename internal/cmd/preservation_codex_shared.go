@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
 )
@@ -31,6 +32,14 @@ func (app *App) acquirePreservationOriginLease(origin preservation.Origin) (func
 }
 
 func (app *App) acquireCodexSharedCredentialLease(name string) (func(), error) {
+	locks, err := app.acquireCodexSharedCredentialLocks(name)
+	if err != nil {
+		return nil, err
+	}
+	return func() { releaseLocks(locks) }, nil
+}
+
+func (app *App) acquireCodexSharedCredentialLocks(name string) ([]*lock.Lock, error) {
 	if !config.ValidFileName(name) {
 		return nil, errf(constants.ExitUsage, "invalid account name")
 	}
@@ -44,21 +53,18 @@ func (app *App) acquireCodexSharedCredentialLease(name string) (func(), error) {
 		releaseLocks(lifecycle)
 		return nil, err
 	}
-	release := func() {
-		lease.Release()
-		releaseLocks(lifecycle)
-	}
+	locks := append([]*lock.Lock{lease}, lifecycle...)
 	if err := checkCodexSharedCredentialIdle(app.codexSharedRunHome(name)); err != nil {
-		release()
+		releaseLocks(locks)
 		return nil, err
 	}
-	return release, nil
+	return locks, nil
 }
 
 func checkCodexSharedCredentialIdle(home string) error {
 	// The socket directory can outlive its guard and credential lease. A
 	// relogin or restore leaves recovery of that server to the launch path.
-	if _, err := readCodexTUIDir(home); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(home, codexTUIReference)); !errors.Is(err, fs.ErrNotExist) {
 		return errf(constants.ExitLockBusy, "the previous Codex shared app-server has not finished cleanup")
 	}
 	return nil
@@ -80,6 +86,10 @@ func (app *App) codexSharedPreservationOrigin(ctx context.Context, name string) 
 	}
 	if err := checkCodexSharedCredentialIdle(origin.ConfigDir); err != nil {
 		return preservation.Origin{}, artifact.Spec{}, err
+	}
+	if codexQuotaResidentWriter(codex.Codex{}, origin.ConfigDir) {
+		return preservation.Origin{}, artifact.Spec{}, errf(constants.ExitLockBusy, "Close the Codex daemon for this shared-config store and retry.").
+			withReason(constants.ReloginReasonUnavailable)
 	}
 	return origin, spec, nil
 }

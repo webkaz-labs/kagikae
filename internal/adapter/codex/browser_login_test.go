@@ -46,12 +46,27 @@ if [ "$KAE_FIXTURE_MODE" = occupied ]; then
     exit 0
 fi
 printf '%s\n' '{"id":3,"result":{"account":null,"workspaceRouting":null}}'
-expect '{"id":4,"method":"account/login/start","params":{"type":"chatgpt"}}'
-if [ "$KAE_FIXTURE_MODE" = rejected-url ]; then
-    printf '%s\n' '{"id":4,"result":{"type":"chatgpt","loginId":"fixture-login","authUrl":"https://example.com/private"}}'
-    exit 0
+if [ "$KAE_FIXTURE_LOGIN_TYPE" = device-code ]; then
+    expect '{"id":4,"method":"account/login/start","params":{"type":"chatgptDeviceCode"}}'
+    case "$KAE_FIXTURE_MODE" in
+        rejected-url) address="https://auth.openai.com/codex/device?extra=bad" ;;
+        *) address="https://auth.openai.com/codex/device" ;;
+    esac
+    case "$KAE_FIXTURE_MODE" in
+        success-5) code='A2C4-12345' ;;
+        escape-code) code='ABCD-1234\u001b[2J' ;;
+        long-code) code='ABCD-123456' ;;
+        *) code='ABCD-1234' ;;
+    esac
+    printf '{"id":4,"result":{"type":"chatgptDeviceCode","loginId":"fixture-login","verificationUrl":"%s","userCode":"%s"}}\n' "$address" "$code"
+else
+    expect '{"id":4,"method":"account/login/start","params":{"type":"chatgpt"}}'
+    if [ "$KAE_FIXTURE_MODE" = rejected-url ]; then
+        printf '%s\n' '{"id":4,"result":{"type":"chatgpt","loginId":"fixture-login","authUrl":"https://example.com/private"}}'
+        exit 0
+    fi
+    printf '%s\n' '{"id":4,"result":{"type":"chatgpt","loginId":"fixture-login","authUrl":"` + browserLoginFixtureURL + `"}}'
 fi
-printf '%s\n' '{"id":4,"result":{"type":"chatgpt","loginId":"fixture-login","authUrl":"` + browserLoginFixtureURL + `"}}'
 case "$KAE_FIXTURE_MODE" in
     wrong-id)
         printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"other-login","success":true,"error":null}}'
@@ -133,6 +148,68 @@ func TestVerifyBrowserLogin(t *testing.T) {
 				}
 			} else if err != errBrowserLogin || principal != (OfficialQuotaPrincipal{}) {
 				t.Fatalf("failed browser login returned a principal or an unsafe error")
+			}
+			if _, err := os.Stat(filepath.Join(workdir, "unexpected")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("the App Server received a request after a refusal")
+			}
+		})
+	}
+}
+
+func TestVerifyDeviceCodeLogin(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(binary, []byte(browserLoginFixture), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		mode     string
+		code     string
+		succeeds bool
+	}{
+		{mode: "success", code: "ABCD-1234", succeeds: true},
+		{mode: "success-5", code: "A2C4-12345", succeeds: true},
+		{mode: "rejected-url"},
+		{mode: "escape-code"},
+		{mode: "long-code"},
+		{mode: "occupied"},
+		{mode: "managed-store"},
+		{mode: "wrong-id", code: "ABCD-1234"},
+		{mode: "unknown-workspace", code: "ABCD-1234"},
+		{mode: "cancelled", code: "ABCD-1234"},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			probe := browserLoginCallbackAvailable
+			t.Cleanup(func() { browserLoginCallbackAvailable = probe })
+			browserLoginCallbackAvailable = func(context.Context) bool {
+				t.Error("device login tried to reserve the local callback port")
+				return false
+			}
+			workdir := t.TempDir()
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			env := []string{"HOME=" + workdir, "CODEX_HOME=" + workdir, "KAE_FIXTURE_MODE=" + tc.mode, "KAE_FIXTURE_LOGIN_TYPE=device-code"}
+			openCount := 0
+			principal, err := VerifyDeviceCodeLogin(ctx, binary, workdir, env, func(_ context.Context, address, code string) error {
+				openCount++
+				if address != "https://auth.openai.com/codex/device" || code != tc.code {
+					t.Error("unexpected device challenge")
+				}
+				if tc.mode == "cancelled" {
+					cancel()
+				}
+				return nil
+			})
+			if openCount > 1 || (openCount == 1) != (tc.code != "") {
+				t.Errorf("device challenge presented %d times", openCount)
+			}
+			if tc.succeeds {
+				user, _ := adapter.NewResidentAccount("fixture-user")
+				workspace, _ := adapter.NewResidentAccount("fixture-workspace")
+				if err != nil || !principal.User.Same(user) || !principal.Workspace.Same(workspace) {
+					t.Fatal("the completed device login did not establish the principal")
+				}
+			} else if err != errDeviceCodeLogin || principal != (OfficialQuotaPrincipal{}) {
+				t.Fatal("failed device login returned a principal or an unsafe error")
 			}
 			if _, err := os.Stat(filepath.Join(workdir, "unexpected")); !errors.Is(err, os.ErrNotExist) {
 				t.Fatal("the App Server received a request after a refusal")

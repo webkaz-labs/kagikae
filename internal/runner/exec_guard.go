@@ -147,6 +147,9 @@ func ExecLockGuard(args []string) (int, bool) {
 	if len(args) == 0 {
 		return 0, false
 	}
+	if args[0] == leasedStdioGuardArg {
+		return leasedStdioGuard(args[1:]), true
+	}
 	if args[0] == execLockChildArg {
 		return execGuardedChild(args), true
 	}

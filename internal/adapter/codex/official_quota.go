@@ -150,11 +150,13 @@ func decodeOfficialQuotaWindow(value jsontext.Value) (window *rateWindow, unambi
 func (Codex) managedLoginRequired(result []byte) bool {
 	var doc struct {
 		Account            jsontext.Value   `json:"account"`
+		User               jsontext.Value   `json:"userId"`
 		RequiresOpenAIAuth jsontext.Value   `json:"requiresOpenaiAuth"`
 		WorkspaceRouting   jsontext.Value   `json:"workspaceRouting"`
 		Other              quotaJSONMembers `json:",embed"`
 	}
 	return json.Unmarshal(result, &doc) == nil && string(doc.Account) == "null" &&
+		(len(doc.User) == 0 || doc.User.Kind() == 'n') &&
 		noAccount([]byte(doc.WorkspaceRouting), []byte(doc.RequiresOpenAIAuth)) &&
-		!doc.Other.hasAlias("account", "requiresOpenaiAuth", "requires_openai_auth", "workspaceRouting", "workspace_routing")
+		!doc.Other.hasAlias("account", "userId", "user_id", "requiresOpenaiAuth", "requires_openai_auth", "workspaceRouting", "workspace_routing")
 }

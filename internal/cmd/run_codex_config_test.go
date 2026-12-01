@@ -429,9 +429,6 @@ func TestRunCodexSharedConfigDetectsSupersededCapturedRefresh(t *testing.T) {
 				return
 			}
 			recovery := "kae relogin codex side"
-			if tc.linux {
-				recovery = "codex login with CODEX_HOME"
-			}
 			if code != constants.ExitAuthMissing || ran || !strings.Contains(out, constants.RunReasonCodexSharedRefreshConflict) || !strings.Contains(out, recovery) {
 				t.Fatalf("obsolete captured login was not handled before launch: exit %d, %s", code, out)
 			}

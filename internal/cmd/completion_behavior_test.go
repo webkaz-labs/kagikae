@@ -36,6 +36,11 @@ func TestValuedFlagBackend(t *testing.T) {
 			t.Fatalf("%s missing %s", command, flag)
 		}
 	}
+	code, out := captureStdout(t, func() int { return CmdComplete(t.Context(), []string{"flags", "relogin"}) })
+	if code != constants.ExitOK || !slices.Contains(strings.Fields(out), "--device-code") ||
+		slices.Contains(valuedFlagCompletions("relogin"), "--device-code") {
+		t.Fatalf("expected --device-code to complete as a boolean flag, got %d %q", code, out)
+	}
 }
 
 // Run the generated functions, not a Go reimplementation of their word parser.
@@ -61,6 +66,7 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		{"relogin-verify-tool", []string{"relogin", "--verify-browser", ""}, []string{"claude", "codex"}},
 		{"relogin-verify-account", []string{"relogin", "codex", "--verify-browser", ""}, []string{"side"}},
 		{"relogin-verify-account-true", []string{"relogin", "-verify-browser=1", "codex", ""}, []string{"side"}},
+		{"relogin-device-code-account", []string{"relogin", "--device-code", "codex", ""}, []string{"side"}},
 		{"relogin-named-account", []string{"relogin", "codex", ""}, []string{"side"}},
 		{"relogin-verify-account-false", []string{"relogin", "--verify-browser", "--verify-browser=false", "codex", ""}, []string{"side"}},
 		{"relogin-verify-claude-account", []string{"relogin", "--verify-browser", "claude", ""}, []string{"main", "side"}},

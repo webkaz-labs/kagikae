@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
@@ -32,6 +33,8 @@ const (
 var osLaunchWithEnv = runner.LaunchWithEnv
 
 var osRunInteractive = runner.RunInteractive
+
+var osRunLeasedStdio = runner.RunLeasedStdio
 
 func TestMain(m *testing.M) {
 	if code, handled := runner.ExecLockGuard(os.Args[1:]); handled {
@@ -78,6 +81,7 @@ func TestMain(m *testing.M) {
 	savedQueryBounded := runner.QueryBounded
 	savedOwnedStdio := runner.RunOwnedStdio
 	savedOwnedStdioGroup := runner.RunOwnedStdioGroup
+	savedLeasedStdio := runner.RunLeasedStdio
 	runner.Default = cmdTestRunnerGuard{next: savedDefault}
 	runner.RunInteractive = func(_ context.Context, _ []string, name string, args ...string) (int, error) {
 		panicUnstubbedRunner("runner.RunInteractive", name, args)
@@ -112,6 +116,11 @@ func TestMain(m *testing.M) {
 		return nil
 	}
 
+	runner.RunLeasedStdio = func(_ context.Context, name, _ string, _, args []string, _ []*lock.Lock, _ func(io.WriteCloser, io.Reader) error) error {
+		panicUnstubbedRunner("runner.RunLeasedStdio", name, args)
+		return nil
+	}
+
 	code := m.Run()
 	runner.Default = savedDefault
 	runner.RunInteractive = savedInteractive
@@ -121,6 +130,7 @@ func TestMain(m *testing.M) {
 	runner.QueryBounded = savedQueryBounded
 	runner.RunOwnedStdio = savedOwnedStdio
 	runner.RunOwnedStdioGroup = savedOwnedStdioGroup
+	runner.RunLeasedStdio = savedLeasedStdio
 	patch.SyncFile, patch.SyncDir = savedSyncFile, savedSyncDir
 	os.Exit(code)
 }
@@ -378,6 +388,14 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 			},
 			wantSeam: "runner.RunOwnedStdioGroup",
 			wantArg:  "login",
+		},
+		{
+			name: "leased stdio",
+			run: func() {
+				_ = runner.RunLeasedStdio(context.Background(), "codex", "/tmp", []string{"TOKEN=" + secretValue}, []string{"app-server"}, nil, nil)
+			},
+			wantSeam: "runner.RunLeasedStdio",
+			wantArg:  "app-server",
 		},
 	}
 	for _, tc := range cases {

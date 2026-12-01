@@ -33,9 +33,13 @@ type preparedCodexLogin struct {
 }
 
 func preparedCodexIdentityOf(observed preservationObservation, capture []byte) preparedCodexIdentity {
+	return preparedCodexFileIdentity(observed.source, observed.live.Data, capture)
+}
+
+func preparedCodexFileIdentity(source *quotaSourceFile, live, capture []byte) preparedCodexIdentity {
 	return preparedCodexIdentity{
-		Target: observed.spec.Target, Device: int64(observed.source.dir.Dev), Inode: observed.source.dir.Ino,
-		Present: observed.live.Present, Live: sha256.Sum256(observed.live.Data), Capture: sha256.Sum256(capture),
+		Target: source.path, Device: int64(source.dir.Dev), Inode: source.dir.Ino,
+		Present: source.exists, Live: sha256.Sum256(live), Capture: sha256.Sum256(capture),
 	}
 }
 
@@ -95,20 +99,28 @@ type preparedCodexStore struct {
 }
 
 func (app *App) lockPreparedCodexStore(name string) (preparedCodexStore, *lock.Lock, error) {
-	var store preparedCodexStore
-	if !config.ValidFileName(name) {
-		return store, nil, errf(constants.ExitUsage, "invalid account name")
+	pendingLock, err := app.acquirePreparedCodexLock(name)
+	if err != nil {
+		return preparedCodexStore{}, nil, err
 	}
+	store, err := app.preparedCodexStore(name)
+	if err != nil {
+		pendingLock.Release()
+		return preparedCodexStore{}, nil, err
+	}
+	return store, pendingLock, nil
+}
+
+func (app *App) preparedCodexStore(name string) (preparedCodexStore, error) {
 	backend, err := app.secretBackend()
 	if err != nil {
-		return store, nil, err
+		return preparedCodexStore{}, err
 	}
 	key, err := app.preparedCodexSecretKey(name)
 	if err != nil {
-		return store, nil, err
+		return preparedCodexStore{}, err
 	}
-	pendingLock, err := app.acquirePreparedCodexLock(name)
-	return preparedCodexStore{backend, key}, pendingLock, err
+	return preparedCodexStore{backend, key}, nil
 }
 
 func (app *App) acquirePreparedCodexLock(name string) (*lock.Lock, error) {

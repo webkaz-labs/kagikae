@@ -18,6 +18,7 @@ const (
 	ReloginChromeUnsupported      = "unsupported"
 
 	ReloginMethodAppServerRefresh = "app_server_refresh"
+	ReloginMethodDeviceCode       = "device_code"
 
 	ReloginPrepare = "prepare"
 	ReloginApply   = "apply"
@@ -30,12 +31,15 @@ const (
 	ReloginStatusVerified     = "verified"
 	ReloginStatusEmailMatched = "email_matched"
 
-	ReloginReasonBrowserProfileUnavailable = "browser_profile_unavailable"
-	ReloginReasonBrowserVerificationFailed = "browser_verification_failed"
-	ReloginReasonBrowserCleanupFailed      = "browser_cleanup_failed"
-	ReloginReasonBrowserVersionUnsupported = "browser_version_unsupported"
-	ReloginReasonOwnershipUnverified       = "ownership_unverified"
-	ReloginReasonOwnershipMismatch         = "ownership_mismatch"
+	ReloginReasonBrowserProfileUnavailable    = "browser_profile_unavailable"
+	ReloginReasonBrowserVerificationFailed    = "browser_verification_failed"
+	ReloginReasonBrowserCleanupFailed         = "browser_cleanup_failed"
+	ReloginReasonBrowserVersionUnsupported    = "browser_version_unsupported"
+	ReloginReasonDeviceCodeRequired           = "device_code_required"
+	ReloginReasonDeviceCodeTerminalRequired   = "device_code_terminal_required"
+	ReloginReasonDeviceCodeVerificationFailed = "device_code_verification_failed"
+	ReloginReasonOwnershipUnverified          = "ownership_unverified"
+	ReloginReasonOwnershipMismatch            = "ownership_mismatch"
 
 	ReloginReasonPreparedUnavailable       = "prepared_login_unavailable"
 	ReloginReasonManagedRefreshUnconfirmed = "managed_refresh_unconfirmed"

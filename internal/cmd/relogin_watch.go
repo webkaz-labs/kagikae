@@ -143,7 +143,7 @@ func (app *App) checkReloginWatch(ctx context.Context, attempts map[string]relog
 			codexRows[i] = runningCodexWatchRow(name, constants.ReloginWatchRetryLater)
 			continue
 		}
-		codexRows[i] = watchRunningCodex(codexCtx, name, app.Now, attempts, app.refreshRunningManagedCodexForWatch)
+		codexRows[i] = watchRunningCodex(codexCtx, name, app.Now, attempts, app.refreshManagedCodexForWatch)
 		*nextCodex = (i + 1) % len(codexAccounts)
 	}
 	report.Accounts = append(report.Accounts, codexRows...)
@@ -167,7 +167,7 @@ func watchClaudeSnapshot(name string, credential credentialState) reloginWatchRo
 	return row
 }
 
-func (app *App) refreshRunningManagedCodexForWatch(ctx context.Context, name string, eligible func([]byte) bool) (managedCodexReloginReport, error) {
+func (app *App) refreshManagedCodexForWatch(ctx context.Context, name string, eligible func([]byte) bool) (managedCodexReloginReport, error) {
 	held, err := app.acquirePreparedCodexLock(name)
 	if err != nil {
 		if exitOf(err) == constants.ExitLockBusy {
@@ -175,8 +175,18 @@ func (app *App) refreshRunningManagedCodexForWatch(ctx context.Context, name str
 		}
 		return managedCodexReloginReport{}, err
 	}
-	defer held.Release()
-	return app.refreshRunningManagedCodexIf(ctx, name, eligible)
+	defer held.Close()
+	leases, err := app.acquireCodexSharedCredentialLocks(name)
+	if err != nil {
+		if exitOf(err) == constants.ExitLockBusy && app.hasRunningCodexReference(name) {
+			return app.refreshRunningManagedCodexIf(ctx, name, eligible)
+		}
+		return managedCodexReloginReport{}, err
+	}
+	for _, lease := range leases {
+		defer lease.Close()
+	}
+	return app.refreshIdleManagedCodex(ctx, name, append(leases, held), eligible)
 }
 
 func runningCodexWatchRow(name, status string) reloginWatchRow {

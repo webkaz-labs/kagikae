@@ -1041,6 +1041,17 @@ proxy saw only one quota request even though a second request would have returne
 different values. Receipt time alone cannot identify a new quota sample. These
 results used no real login or external network destination.
 
+On 2026-12-01, a confined Claude Code 2.1.330 `/usage` trial began with
+30 seconds of access-token lifetime. Its loopback provider accepted one
+renewal before expiry. Claude Code wrote the new access and refresh pair
+to the selected mode-0600 split credential file and left the other config
+directory's credential unchanged. Two usage requests used the new bearer,
+including one from a second process with fresh HOME and XDG directories
+sharing only the selected credential directory. The processes sent no model
+requests and wrote no transcripts. This trial used a fixture Keychain shim
+and fictional credentials. It does not establish real Keychain persistence
+or exclusion of other writers through the managed store.
+
 The same installed CLI answered the stream control `initialize` while using
 fictional OAuth state, before any model request. Its `account` response reported
 the email from the local identity cache when the credential came from the

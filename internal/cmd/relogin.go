@@ -42,17 +42,27 @@ import (
 func CmdRelogin(ctx context.Context, args []string) int {
 	flags, positionals := splitArgs(args, "--scope", "--browser-login")
 	var scope, browserLogin *string
-	var verifyBrowser, due, watch bool
+	var verifyBrowser, due, watch, deviceCode bool
 	var parsed *flag.FlagSet
 	opts, ok := parseCommon("relogin", flags, true, func(fs *flag.FlagSet) {
 		parsed = fs
-		registerReloginFlags(fs, &scope, &browserLogin, &verifyBrowser, &due, &watch)
+		registerReloginFlags(fs, &scope, &browserLogin, &verifyBrowser, &due, &watch, &deviceCode)
 	})
 	if !ok {
 		return constants.ExitUsage
 	}
 	if parsed.NArg() != 0 {
 		return finish(opts, errf(constants.ExitUsage, "unexpected relogin arguments after --"))
+	}
+	if deviceCode {
+		if opts.DryRun || opts.Yes || due || watch || verifyBrowser || browserLogin != nil ||
+			(scope != nil && *scope != constants.ReloginScopeSharedRun) ||
+			len(positionals) != 2 || positionals[0] != constants.ToolCodex || !config.ValidFileName(positionals[1]) {
+			return finish(opts, errf(constants.ExitUsage, "run: kae relogin codex <account> --device-code [--json]"))
+		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runDeviceCodeCodexRelogin(ctx, newApp(opts.ConfigPath), opts, positionals[1], nil)
 	}
 	if watch {
 		if opts.DryRun || opts.Yes || due || verifyBrowser || browserLogin != nil || scope != nil || len(positionals) != 0 {

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 	"github.com/webkaz-labs/kagikae/internal/wsrpc"
@@ -48,7 +49,11 @@ func ReadOfficialCodexQuota(ctx context.Context, binary, workdir string, env []s
 }
 
 func withOwnedCodexWire(ctx context.Context, binary, workdir string, env, args []string, exchange func(*officialQuotaWire) error) error {
-	return runner.RunOwnedStdio(ctx, binary, workdir, env, args, func(input io.WriteCloser, output io.Reader) error {
+	return runner.RunOwnedStdio(ctx, binary, workdir, env, args, ownedCodexWireExchange(exchange))
+}
+
+func ownedCodexWireExchange(exchange func(*officialQuotaWire) error) func(io.WriteCloser, io.Reader) error {
+	return func(input io.WriteCloser, output io.Reader) error {
 		budget := &io.LimitedReader{R: output, N: officialCodexQuotaTotalLimit + 1}
 		wire := officialQuotaWire{input: input, output: bufio.NewReaderSize(budget, officialCodexQuotaFrameLimit+1), budget: budget}
 		if err := exchange(&wire); err != nil {
@@ -57,7 +62,7 @@ func withOwnedCodexWire(ctx context.Context, binary, workdir string, env, args [
 		_ = input.Close()
 		_, err := wire.receive("")
 		return err
-	})
+	}
 }
 
 // ReadManagedCodexQuota uses one new connection to an existing server. The
@@ -108,42 +113,100 @@ func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket str
 	if dial == nil || authorize == nil || ctx.Err() != nil {
 		return managedCodexRefreshError{}
 	}
-	grant := readManagedLoginRevision(stored).grant
-	loginRequired := false
+	var signIn managedRefreshSignIn
 	_, err := withManagedCodexWire(ctx, dial, socket, func(call func(int, ...string) (jsontext.Value, error)) error {
-		if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_relogin","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`); err != nil {
-			return err
-		}
-		ad := Codex{}
-		before, err := call(2, `{"method":"initialized"}`, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
-		loginRequired = err == nil && ad.managedLoginRequired(before)
-		principal, ok := ad.ParseOfficialQuotaPrincipal(before)
-		if err != nil || !ok || !authorize(principal) {
-			return managedCodexRefreshError{}
-		}
-		active, err := call(3, `{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-		if err != nil || !grant.Same(managedActiveGrant(active)) || !authorize(principal) || ctx.Err() != nil {
-			return managedCodexRefreshError{}
-		}
-		result, err := call(4, `{"id":4,"method":"account/read","params":{"refreshToken":true}}`)
-		loginRequired = err == nil && ad.managedLoginRequired(result)
-		verified, ok := ad.ParseOfficialQuotaPrincipal(result)
-		if err != nil || !ok || !principal.Same(verified) {
-			return managedCodexRefreshError{}
-		}
-		active, err = call(5, `{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-		if err != nil || !grant.Same(managedActiveGrant(active)) || ctx.Err() != nil {
-			return managedCodexRefreshError{}
-		}
-		return nil
+		var err error
+		signIn, err = exchangeManagedCodexRefresh(ctx, call, false, stored, authorize, nil)
+		return err
 	})
-	if loginRequired {
+	if signIn != 0 {
 		return ErrManagedCodexBrowserRequired
 	}
 	if err != nil {
 		return managedCodexRefreshError{}
 	}
 	return nil
+}
+
+// RefreshIdleManagedCodexLogin starts one leased stdio writer in the caller's
+// authoritative managed home. A clean signed-out reply before the refresh
+// request is the only subprocess outcome that allows a browser fallback.
+func RefreshIdleManagedCodexLogin(ctx context.Context, binary, workdir string, env []string, leases []*lock.Lock, stored []byte, authorize, renewed func(OfficialQuotaPrincipal) bool) error {
+	if authorize == nil || ctx.Err() != nil {
+		return managedCodexRefreshError{}
+	}
+	args := []string{
+		"app-server", "--listen", "stdio://", "-c", officialQuotaBackend, "-c", "analytics.enabled=false",
+		"-c", `cli_auth_credentials_store="file"`, "-c", "features.secret_auth_storage=false",
+	}
+	var signIn managedRefreshSignIn
+	err := runner.RunLeasedStdio(ctx, binary, workdir, env, args, leases, ownedCodexWireExchange(func(wire *officialQuotaWire) error {
+		var err error
+		signIn, err = exchangeManagedCodexRefresh(ctx, wire.call, true, stored, authorize, renewed)
+		return err
+	}))
+	if err != nil || ctx.Err() != nil || signIn == managedSignInAfterRefresh {
+		return managedCodexRefreshError{}
+	}
+	if signIn == managedSignInBeforeRefresh {
+		return ErrManagedCodexBrowserRequired
+	}
+	return nil
+}
+
+type managedRefreshSignIn uint8
+
+const (
+	managedSignInBeforeRefresh managedRefreshSignIn = iota + 1
+	managedSignInAfterRefresh
+)
+
+func exchangeManagedCodexRefresh(ctx context.Context, call func(int, ...string) (jsontext.Value, error), verifyConfig bool, stored []byte, authorize, renewed func(OfficialQuotaPrincipal) bool) (managedRefreshSignIn, error) {
+	failure := managedCodexRefreshError{}
+	if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_relogin","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`); err != nil {
+		return 0, failure
+	}
+	preamble := []string{`{"method":"initialized"}`}
+	if verifyConfig {
+		config, err := call(6, preamble[0], `{"id":6,"method":"config/read","params":{"includeLayers":false}}`)
+		if err != nil || !officialCodexUsesFileStore(config) || ctx.Err() != nil {
+			return 0, failure
+		}
+		preamble = nil
+	}
+	ad := Codex{}
+	before, err := call(2, append(preamble, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)...)
+	if err == nil && ad.managedLoginRequired(before) {
+		return managedSignInBeforeRefresh, nil
+	}
+	principal, ok := ad.ParseOfficialQuotaPrincipal(before)
+	if err != nil || !ok || (!authorize(principal) && (renewed == nil || !renewed(principal))) {
+		return 0, failure
+	}
+	grant := readManagedLoginRevision(stored).grant
+	active, err := call(3, `{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
+	if err != nil || !grant.Same(managedActiveGrant(active)) || ctx.Err() != nil {
+		return 0, failure
+	}
+	if renewed != nil && renewed(principal) {
+		return 0, nil
+	}
+	if !authorize(principal) || ctx.Err() != nil {
+		return 0, failure
+	}
+	result, err := call(4, `{"id":4,"method":"account/read","params":{"refreshToken":true}}`)
+	if err == nil && ad.managedLoginRequired(result) {
+		return managedSignInAfterRefresh, nil
+	}
+	verified, ok := ad.ParseOfficialQuotaPrincipal(result)
+	if err != nil || !ok || !principal.Same(verified) {
+		return 0, failure
+	}
+	active, err = call(5, `{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
+	if err != nil || !grant.Same(managedActiveGrant(active)) || ctx.Err() != nil {
+		return 0, failure
+	}
+	return 0, nil
 }
 
 func withManagedCodexWire(ctx context.Context, dial wsrpc.Dialer, socket string, exchange func(func(int, ...string) (jsontext.Value, error)) error) (bool, error) {

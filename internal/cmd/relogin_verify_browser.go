@@ -68,25 +68,23 @@ func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, ru
 	if !ok {
 		return nil, unavailable
 	}
-	resolved, err := app.Env.LookPath(binary)
-	if err != nil || (binary == constants.ToolCodex && !filepath.IsAbs(resolved)) {
-		return nil, errf(constants.ExitUnsupported, "could not find the Codex executable")
-	}
-	binary, err = filepath.Abs(resolved)
+	binary, err := app.resolveCodexLoginExecutable(binary)
 	if err != nil {
-		return nil, errf(constants.ExitUnsupported, "could not find the Codex executable")
+		return nil, err
 	}
 	lease, err := app.acquireNamedLock("codex-browser-login", "another Codex browser verification is in progress")
 	if err != nil {
 		return nil, err
 	}
 	defer lease.Release()
-	principal, credential, err := runIsolatedCodexBrowserVerification(ctx, binary, app.Env.Getenv("PATH"), run, stage, func(ctx context.Context, url string) error {
-		if err := app.openReloginChrome(ctx, profile, url); err != nil {
-			return err
-		}
-		infof("Approve the Codex login in the selected Chrome profile.")
-		return nil
+	principal, credential, err := runIsolatedCodexLogin(ctx, binary, app.Env.Getenv("PATH"), stage, func(ctx context.Context, binary, workdir string, env []string) (codex.OfficialQuotaPrincipal, error) {
+		return run(ctx, binary, workdir, env, func(ctx context.Context, url string) error {
+			if err := app.openReloginChrome(ctx, profile, url); err != nil {
+				return err
+			}
+			infof("Approve the Codex login in the selected Chrome profile.")
+			return nil
+		})
 	})
 	if err != nil || ctx.Err() != nil {
 		return nil, errf(constants.ExitUnsafeRefused, "could not complete the isolated Codex browser verification").
@@ -128,8 +126,22 @@ func (app *App) codexBrowserCapture(ctx context.Context, name string) []byte {
 	return payload
 }
 
-func runIsolatedCodexBrowserVerification(ctx context.Context, binary, path string, run codexBrowserVerification, stage bool, open func(context.Context, string) error) (principal codex.OfficialQuotaPrincipal, credential []byte, err error) {
-	root, err := os.MkdirTemp("", "kae-codex-browser-")
+func (app *App) resolveCodexLoginExecutable(binary string) (string, error) {
+	resolved, err := app.Env.LookPath(binary)
+	if err != nil || (binary == constants.ToolCodex && !filepath.IsAbs(resolved)) {
+		return "", errf(constants.ExitUnsupported, "could not find the Codex executable")
+	}
+	absolute, err := filepath.Abs(resolved)
+	if err != nil {
+		return "", errf(constants.ExitUnsupported, "could not find the Codex executable")
+	}
+	return absolute, nil
+}
+
+type codexIsolatedVerification func(context.Context, string, string, []string) (codex.OfficialQuotaPrincipal, error)
+
+func runIsolatedCodexLogin(ctx context.Context, binary, path string, stage bool, run codexIsolatedVerification) (principal codex.OfficialQuotaPrincipal, credential []byte, err error) {
+	root, err := os.MkdirTemp("", "kae-codex-login-")
 	if err != nil {
 		return principal, nil, err
 	}
@@ -168,7 +180,7 @@ func runIsolatedCodexBrowserVerification(ctx context.Context, binary, path strin
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Minute)
 	defer cancel()
-	principal, err = run(ctx, binary, root, env, open)
+	principal, err = run(ctx, binary, root, env)
 	if err != nil || !stage {
 		return principal, nil, err
 	}

@@ -24,6 +24,25 @@ type managedCodexReloginReport struct {
 
 func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name string) int {
 	report, err := app.reloginManagedCodex(ctx, name, codex.VerifyBrowserLogin)
+	if !opts.Yes && ctx.Err() == nil && app.defaultCodexReloginUsesDeviceCode(name, err) {
+		return runDeviceCodeCodexRelogin(ctx, app, opts, name, err)
+	}
+	return finishManagedCodexRelogin(opts, report, err)
+}
+
+func (app *App) defaultCodexReloginUsesDeviceCode(name string, err error) bool {
+	var failure *cmdError
+	if !errors.As(err, &failure) {
+		return false
+	}
+	if app.Env.GOOS == "darwin" && failure.reason == constants.ReloginReasonBrowserProfileUnavailable {
+		profile := app.reloginChromeProfile(constants.ToolCodex, name)
+		return profile == nil || profile.DirectoryStatus == constants.ReloginChromeDirectoryMissing
+	}
+	return app.Env.GOOS == "linux" && failure.reason == constants.ReloginReasonDeviceCodeRequired
+}
+
+func finishManagedCodexRelogin(opts commonOpts, report managedCodexReloginReport, err error) int {
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -54,31 +73,25 @@ func printManagedCodexRelogin(report managedCodexReloginReport) {
 
 func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexBrowserVerification) (managedCodexReloginReport, error) {
 	var report managedCodexReloginReport
-	if err := app.requireConfig(); err != nil {
+	if err := app.requireManagedCodexReloginTarget(ctx, name); err != nil {
 		return report, err
-	}
-	target, err := app.reloginCodexSharedTarget(ctx, name)
-	if err != nil {
-		return report, errf(constants.ExitUnsafeRefused, "cannot verify the shared-config store for codex/%s", name).
-			withReason(constants.ReloginReasonUnavailable)
-	}
-	if target.scope == "" {
-		return report, errf(constants.ExitNotFound, "no shared-config store for codex/%s. For the current global or bound login, run kae relogin codex", name).
-			withReason(constants.ReloginReasonUnavailable)
 	}
 
 	browserAvailable := app.Env.GOOS == "darwin"
+	pendingLock, err := app.acquirePreparedCodexLock(name)
+	if err != nil {
+		return report, err
+	}
+	defer pendingLock.Close()
 	var store preparedCodexStore
 	if browserAvailable {
-		prepared, pendingLock, err := app.lockPreparedCodexStore(name)
+		store, err = app.preparedCodexStore(name)
 		if err != nil {
 			return report, err
 		}
-		defer pendingLock.Release()
-		store = prepared
 	}
 
-	release, err := app.acquireCodexSharedCredentialLease(name)
+	leases, err := app.acquireCodexSharedCredentialLocks(name)
 	if err != nil {
 		if exitOf(err) != constants.ExitLockBusy || !app.hasRunningCodexReference(name) {
 			return report, err
@@ -100,11 +113,48 @@ func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexB
 		defer release()
 		return app.applyPreparedCodexLogin(ctx, store, name, nil)
 	}
-	defer release()
+	for _, lease := range leases {
+		defer lease.Close()
+	}
+	if codexQuotaResidentWriter(codex.Codex{}, app.codexSharedRunHome(name)) {
+		return report, errf(constants.ExitLockBusy, "Close the Codex daemon for this shared-config store and retry.").
+			withReason(constants.ReloginReasonUnavailable)
+	}
+	if browserAvailable {
+		pending, pendingErr := store.read(ctx)
+		if !preparedCodexUnavailable(pendingErr) {
+			report, err = app.applyPreparedCodexCredential(ctx, store, name, nil, pending, pendingErr)
+			if !preparedCodexUnavailable(err) {
+				return report, err
+			}
+		}
+	}
+
+	report, err = app.refreshIdleManagedCodex(ctx, name, append(leases, pendingLock), nil)
+	if !errors.Is(err, errManagedCodexBrowserNeeded) || ctx.Err() != nil {
+		return report, err
+	}
 	if !browserAvailable {
-		return report, errf(constants.ExitUnsupported, "browser login verification requires macOS")
+		return report, errf(constants.ExitAuthMissing, "The Codex shared-config store requires sign-in. Run kae relogin codex %s from an interactive terminal.", name).
+			withReason(constants.ReloginReasonDeviceCodeRequired)
 	}
 	return app.applyPreparedCodexLogin(ctx, store, name, run)
+}
+
+func (app *App) requireManagedCodexReloginTarget(ctx context.Context, name string) error {
+	if err := app.requireConfig(); err != nil {
+		return err
+	}
+	target, err := app.reloginCodexSharedTarget(ctx, name)
+	if err != nil {
+		return errf(constants.ExitUnsafeRefused, "cannot verify the shared-config store for codex/%s", name).
+			withReason(constants.ReloginReasonUnavailable)
+	}
+	if target.scope == "" {
+		return errf(constants.ExitNotFound, "no shared-config store for codex/%s. For the current global or bound login, run kae relogin codex", name).
+			withReason(constants.ReloginReasonUnavailable)
+	}
+	return nil
 }
 
 func (app *App) hasRunningCodexReference(name string) bool {

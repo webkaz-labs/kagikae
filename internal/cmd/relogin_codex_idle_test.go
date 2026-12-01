@@ -1,0 +1,231 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	json "encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+func TestIdleManagedCodexRenewal(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		watch      bool
+		starts     bool
+		wantStatus string
+		wantReason string
+	}{
+		{name: "due", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
+		{name: "healthy", watch: true, wantStatus: constants.ReloginWatchNotDue},
+		{name: "prepared", watch: true, wantStatus: constants.ReloginWatchRetryLater},
+		{name: "expired preparation", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
+		{name: "copied grant", watch: true, wantStatus: constants.ReloginWatchUnavailable},
+		{name: "unknown grant", watch: true, wantStatus: constants.ReloginWatchUnavailable},
+		{name: "stale socket reference", watch: true, wantStatus: constants.ReloginWatchUnavailable},
+		{name: "competing daemon", watch: true, wantStatus: constants.ReloginWatchUnavailable},
+		{name: "named healthy login", starts: true},
+		{name: "named expired preparation", starts: true},
+		{name: "startup renewal", starts: true},
+		{name: "unsafe effective config", starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "ambiguous refresh", starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "contradictory signed-out reply", starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "cancelled", starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			app := testApp(t, map[string]string{"OPENAI_API_KEY": "ambient-canary", "CODEX_HOME": t.TempDir()})
+			configureBrowserVerificationFixture(t, app)
+			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+			backend := testBackend(t, app)
+			start := app.Now()
+			expires := start.Add(reloginWatchCodexLead)
+			if strings.Contains(tc.name, "healthy") {
+				expires = start.Add(time.Hour)
+			}
+			capture := runningCodexLoginFixture(start.Add(-2*time.Hour), expires, "saved", "fixture-saved")
+			before := runningCodexLoginFixture(start.Add(-time.Hour), expires, "managed", "fixture-managed")
+			after := runningCodexLoginFixture(start, start.Add(time.Hour), "managed", "fixture-renewed")
+			switch tc.name {
+			case "copied grant":
+				before = capture
+			case "unknown grant":
+				before = bytes.ReplaceAll(before, []byte(`"login_owner_id":"managed",`), nil)
+			}
+			if err := backend.Set(ctx, account.SecretRef(constants.ToolCodex, "main", "auth"), capture); err != nil {
+				t.Fatal(err)
+			}
+			home := app.codexSharedRunHome("main")
+			target := filepath.Join(home, codexSharedAuthFile)
+			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+			writeFile(t, target, string(before))
+			switch tc.name {
+			case "stale socket reference":
+				writeFile(t, filepath.Join(home, codexTUIReference), "/tmp/kae-codex-tui-nonexistent-fixture/app.sock\n")
+			case "competing daemon":
+				writeFile(t, filepath.Join(home, "app-server-control", "app-server-control.sock"), "")
+			case "prepared", "expired preparation", "named expired preparation":
+				var source quotaSourceFile
+				spec, err := app.codexSharedCredentialSpec(ctx, "main")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := source.read(ctx, spec.Target, true); err != nil {
+					t.Fatal(err)
+				}
+				preparation := preparedCodexLogin{
+					Identity: preparedCodexFileIdentity(&source, before, capture), ExpiresAt: start,
+					Credential: runningCodexLoginFixture(start, start.Add(time.Hour), "other", "fixture-prepared"),
+				}
+				if tc.name == "prepared" {
+					preparation.ExpiresAt = start.Add(time.Minute)
+				}
+				payload, err := json.Marshal(preparation)
+				if err != nil {
+					t.Fatal(err)
+				}
+				store, err := app.preparedCodexStore("main")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := backend.Set(ctx, store.key, payload); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			binary := filepath.Join(t.TempDir(), "codex")
+			app.Env.LookPath = func(name string) (string, error) {
+				if name != constants.ToolCodex {
+					t.Fatalf("looked up unexpected executable %s", name)
+				}
+				if !tc.starts {
+					t.Fatal("ineligible login looked up Codex")
+				}
+				return binary, nil
+			}
+			if err := os.WriteFile(binary, []byte(idleCodexTestScript(tc.name)), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, binary+".next", string(after))
+			oldRunner := runner.RunLeasedStdio
+			t.Cleanup(func() { runner.RunLeasedStdio = oldRunner })
+			calls := 0
+			runner.RunLeasedStdio = func(ctx context.Context, bin, cwd string, env, args []string, leases []*lock.Lock, exchange func(io.WriteCloser, io.Reader) error) error {
+				calls++
+				for _, name := range []string{codexSharedRunLockName("main"), isolationLifecycleLockName(constants.ToolCodex), constants.ToolCodex, "codex-prepared-login-main"} {
+					if other, err := lock.Acquire(app.Paths.LocksDir(), name); !errors.Is(err, lock.ErrBusy) {
+						other.Release()
+						t.Fatalf("writer started without %s: %v", name, err)
+					}
+				}
+				if len(leases) != 4 || cwd == home {
+					t.Fatal("writer lacks inherited locks or its cwd is the credential store")
+				}
+				if tc.name == "cancelled" {
+					cancel()
+				}
+				return osRunLeasedStdio(ctx, bin, cwd, env, args, leases, exchange)
+			}
+
+			if tc.watch {
+				next := 0
+				report, err := app.checkReloginWatch(ctx, map[string]reloginWatchAttempt{}, &next)
+				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != tc.wantStatus {
+					t.Fatalf("watch report = %+v, error = %v", report, err)
+				}
+			} else {
+				report, err := app.reloginManagedCodex(ctx, "main", func(context.Context, string, string, []string, func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+					t.Fatal("an unconfirmed refresh opened browser approval")
+					return codex.OfficialQuotaPrincipal{}, nil
+				})
+				if tc.wantReason == "" {
+					if err != nil || report.Method != constants.ReloginMethodAppServerRefresh || report.PreservationID != "" {
+						t.Fatalf("refresh report = %+v, error = %v", report, err)
+					}
+				} else {
+					var refusal *cmdError
+					if !errors.As(err, &refusal) || refusal.reason != tc.wantReason {
+						t.Fatalf("refresh reason = %v, want %s", err, tc.wantReason)
+					}
+				}
+			}
+			if (calls == 1) != tc.starts {
+				t.Fatalf("started %d owned writers, want one: %t", calls, tc.starts)
+			}
+			want := before
+			if tc.starts && tc.wantReason == "" {
+				want = after
+			}
+			if readFile(t, target) != string(want) || !bytes.Equal(app.sharedCodexCapture(t.Context(), "main"), capture) {
+				t.Fatal("managed credential or registered capture changed unexpectedly")
+			}
+		})
+	}
+}
+
+func idleCodexTestScript(mode string) string {
+	answer := officialQuotaFixturePrincipal(officialQuotaFixtureUser)
+	server := fmt.Sprintf(`#!/bin/sh
+[ "$#" -eq 11 ] &&
+[ "$1 $2 $3" = 'app-server --listen stdio://' ] &&
+[ "$5" = 'chatgpt_base_url="https://chatgpt.com/backend-api/"' ] &&
+[ "$7" = analytics.enabled=false ] &&
+[ "$9" = 'cli_auth_credentials_store="file"' ] &&
+[ "${11}" = features.secret_auth_storage=false ] &&
+[ "${OPENAI_API_KEY-unset}" = unset ] &&
+[ . -ef "$HOME" ] && [ . -ef "$TMPDIR" ] && [ ! . -ef "$CODEX_HOME" ] || exit 81
+expect() {
+    IFS= read -r request && [ "$request" = "$1" ] || exit 82
+}
+expect '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_relogin","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}'
+printf '%%s\n' '{"id":1,"result":{}}'
+expect '{"method":"initialized"}'
+expect '{"id":6,"method":"config/read","params":{"includeLayers":false}}'
+printf '%%s\n' '{"id":6,"result":{"config":{"cli_auth_credentials_store":"%s","chatgpt_base_url":"https://chatgpt.com/backend-api/"}}}'
+`, map[bool]string{true: "keyring", false: "file"}[mode == "unsafe effective config"])
+	if mode == "startup renewal" {
+		server += `/bin/cp "$0.next" "$CODEX_HOME/auth.json" || exit 83
+`
+	}
+	if mode == "contradictory signed-out reply" {
+		return server + `expect '{"id":2,"method":"account/read","params":{"refreshToken":false}}'
+printf '%s
+' '{"id":2,"result":{"account":null,"userId":"fixture-contradiction","requiresOpenaiAuth":true}}'
+if IFS= read -r request; then exit 84; fi
+`
+	}
+	server += fmt.Sprintf(`expect '{"id":2,"method":"account/read","params":{"refreshToken":false}}'
+printf '%%s\n' '{"id":2,"result":%s}'
+expect '{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}'
+printf '%%s\n' '{"id":3,"result":{"activeSessionId":"managed"}}'
+`, answer)
+	if mode != "startup renewal" {
+		server += `expect '{"id":4,"method":"account/read","params":{"refreshToken":true}}'
+`
+		if mode == "ambiguous refresh" {
+			return server + `printf '%s\n' '{"id":4,"result":{"account":null,"requiresOpenaiAuth":true}}'
+exit 0
+`
+		}
+		server += fmt.Sprintf(`/bin/cp "$0.next" "$CODEX_HOME/auth.json" || exit 83
+printf '%%s\n' '{"id":4,"result":%s}'
+expect '{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}'
+printf '%%s\n' '{"id":5,"result":{"activeSessionId":"managed"}}'
+`, answer)
+	}
+	return server + `if IFS= read -r request; then exit 84; fi
+`
+}

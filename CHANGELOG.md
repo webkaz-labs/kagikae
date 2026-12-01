@@ -6,11 +6,15 @@
   apply it after the clients close or the next eligible interactive launch.
   `--browser-login` still exposes prepare, apply and discard separately.
 
-- `kae relogin --watch` renews eligible running Codex logins before access
+- `kae relogin --watch` renews eligible running and idle Codex logins before access
   expiry and reports deadlines for saved Claude logins.
 
 - Named Codex relogin can renew an independently verified login on the
-  running shared App Server. The JSON report identifies `app_server_refresh`.
+  running shared App Server or through a short-lived App Server when the
+  shared-config store is idle. JSON reports `app_server_refresh`.
+
+- `kae relogin codex <account> --device-code` supports official approval
+  from another device for idle shared-config stores on macOS and Linux.
 
 - Codex terminal-local clients cannot switch the shared server’s workspace.
 

@@ -1,0 +1,132 @@
+package runner
+
+import (
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/webkaz-labs/kagikae/internal/lock"
+)
+
+const leasedStdioGuardArg = "__leased-stdio-guard"
+
+// RunLeasedStdio supervises a writer even if the caller exits. After granting
+// descriptors to the guard, callers must use Lock.Close instead of Lock.Release.
+var RunLeasedStdio = runLeasedStdio
+
+func runLeasedStdio(ctx context.Context, binary, dir string, env, args []string, leases []*lock.Lock, exchange func(io.WriteCloser, io.Reader) error) error {
+	failure := ownedStdioError{}
+	if ctx.Err() != nil || !filepath.IsAbs(binary) || !filepath.IsAbs(dir) || env == nil || len(leases) == 0 || exchange == nil {
+		return failure
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return failure
+	}
+	lifetime, owner, err := os.Pipe()
+	if err != nil {
+		return failure
+	}
+	defer lifetime.Close()
+	defer owner.Close()
+	childInput, input, err := os.Pipe()
+	if err != nil {
+		return failure
+	}
+	defer childInput.Close()
+	defer input.Close()
+	output, childOutput, err := os.Pipe()
+	if err != nil {
+		return failure
+	}
+	defer output.Close()
+	defer childOutput.Close()
+
+	guard := exec.Command(self, append([]string{leasedStdioGuardArg, strconv.Itoa(len(leases)), binary}, args...)...)
+	guard.Dir, guard.Env = dir, env
+	guard.Stdin, guard.Stdout = childInput, childOutput
+	guard.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	guard.ExtraFiles = []*os.File{lifetime}
+	for _, lease := range leases {
+		guard.ExtraFiles = append(guard.ExtraFiles, lease.GuardFile())
+	}
+	if err := guard.Start(); err != nil {
+		return failure
+	}
+	_ = lifetime.Close()
+	_ = childInput.Close()
+	_ = childOutput.Close()
+	done := make(chan error, 1)
+	go func() { done <- guard.Wait() }()
+	stop := context.AfterFunc(ctx, func() {
+		_ = owner.Close()
+		_ = input.Close()
+		_ = output.Close()
+	})
+	defer stop()
+
+	err = exchange(input, output)
+	_ = input.Close()
+	if err != nil {
+		_ = owner.Close()
+	}
+	select {
+	case waitErr := <-done:
+		if err == nil && waitErr == nil && ctx.Err() == nil {
+			return nil
+		}
+	case <-time.After(3 * time.Second):
+		// The detached guard retains the leases until its writer is gone.
+	}
+	return failure
+}
+
+func leasedStdioGuard(args []string) int {
+	if len(args) < 2 || !filepath.IsAbs(args[1]) {
+		return 1
+	}
+	count, err := strconv.Atoi(args[0])
+	if err != nil || count < 1 || count > 16 {
+		return 1
+	}
+	lifetime := os.NewFile(3, "leased subprocess lifetime")
+	defer lifetime.Close()
+	for fd := 3; fd < 4+count; fd++ {
+		var info unix.Stat_t
+		if unix.Fstat(fd, &info) != nil {
+			return 1
+		}
+		syscall.CloseOnExec(fd)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_, _ = lifetime.Read(make([]byte, 1))
+		cancel()
+	}()
+	writer := exec.CommandContext(ctx, args[1], args[2:]...)
+	writer.Env = os.Environ()
+	writer.Stdin, writer.Stdout = os.Stdin, os.Stdout
+	writer.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := prepareLeasedStdioWriter(writer); err != nil {
+		return 1
+	}
+	if err := writer.Start(); err != nil {
+		return 1
+	}
+	_ = os.Stdin.Close()
+	_ = os.Stdout.Close()
+	err = waitLeasedStdioWriter(writer)
+	if err != nil || ctx.Err() != nil {
+		return 1
+	}
+	return 0
+}

@@ -318,6 +318,8 @@ var jaReports = map[string]string{
 	"Could not verify the directory for Chrome profile %s (%s).":                                                         "Chrome プロファイル %s (%s) のディレクトリを確認できませんでした。",
 	"The %s isolation lock is held for the tool":                                                                         "%s 全体の独立環境のロックが保持されています",
 	"Could not apply a saved Codex browser approval at startup. Run kae relogin codex %s to review it.":                  "起動時に保存済みの Codex のブラウザ承認を適用できませんでした。kae relogin codex %s で確認してください。",
+	"Open %s in a browser and sign in with the ChatGPT account registered as codex/%s.":                                  "ブラウザで %s を開き、codex/%s として登録した ChatGPT アカウントでログインしてください。",
+	"Enter the one-time code %s. Press Ctrl-C to cancel.":                                                                "ワンタイムコード %s を入力してください。取り消すには Ctrl-C を押してください。",
 	"Browser approval saved for 30 minutes. Close the Codex clients and run: kae relogin codex %s --browser-login apply": "ブラウザ承認は30分間有効です。Codex の端末を閉じ、kae relogin codex %s --browser-login apply を実行してください。",
 	"Discarded the prepared Codex login for codex/%s.":                                                                   "codex/%s の準備済み認証を破棄しました。",
 	"Browser approval saved for codex/%s. Close its Codex clients and run kae relogin codex %s to apply it.":             "codex/%s のブラウザ承認を保存しました。反映するには、接続中の Codex の端末を閉じて kae relogin codex %s を実行してください。",

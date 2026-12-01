@@ -4,7 +4,17 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"Close the Codex daemon for this shared-config store and retry.":                                                                "この共有実行用ストアを使う Codex デーモンを終了してから再試行してください。",
+	"Could not verify exclusive access to the idle Codex shared-config store. Close its clients and retry.":                         "停止中の Codex 共有実行用ストアを排他的に使えるか確認できませんでした。接続中の端末を閉じてから再試行してください。",
+	"Could not verify an independent login for the idle Codex shared-config store.":                                                 "停止中の Codex 共有実行用ストアで独立したログインを確認できませんでした。",
+	"Could not confirm an authentication refresh for the Codex shared-config store.":                                                "Codex の共有実行用ストアで認証のリフレッシュを確認できませんでした。",
+	"The Codex shared-config store requires sign-in. Run kae relogin codex %s from an interactive terminal.":                        "Codex の共有実行用ストアにログインが必要です。対話端末で kae relogin codex %s を実行してください。",
 	"manual Codex login operation is in progress":                                                                                   "Codex の手動再ログインが進行中です",
+	"run: kae relogin codex <account> --device-code [--json]":                                                                       "kae relogin codex <account> --device-code [--json] を実行してください",
+	"Codex device-code login requires macOS or Linux":                                                                               "Codex のデバイスコードによる再ログインには macOS または Linux が必要です",
+	"Codex device-code login requires an interactive terminal":                                                                      "Codex のデバイスコードによる再ログインには対話端末が必要です",
+	"could not complete the isolated Codex device-code verification":                                                                "独立環境で Codex のデバイスコードによる認証を確認できませんでした",
+	"the device-code login belongs to a different Codex user or workspace":                                                          "デバイスコードで認証した Codex ユーザーまたはワークスペースが登録と一致しません",
 	"run: kae relogin codex <account> --browser-login prepare|apply|discard":                                                        "kae relogin codex <account> --browser-login prepare|apply|discard を実行してください",
 	"another prepared Codex login operation is in progress":                                                                         "別の Codex ブラウザ認証の準備または適用が進行中です",
 	"no prepared Codex login. Run relogin with --browser-login prepare first":                                                       "準備済みの Codex 認証がありません。先に --browser-login prepare で認証してください",
@@ -295,8 +305,7 @@ var jaErrors = map[string]string{
 	"another kae process is preparing the credential store for %s/%s; retry shortly":           "別の kae プロセスが %s/%s の認証ストアを準備中です。しばらくしてから再試行してください",
 	"create shared-config store: %w":                                                           "共有設定用のストアを作成できません: %w",
 
-	"Codex shared-config login for %s has expired and the global store has a newer login. The refresh token may have rotated. Close its clients and run kae relogin codex %s":                  "%s の Codex 共有設定用の認証情報は期限切れで、グローバルの認証ストアには新しいログインがあります。リフレッシュトークンが更新済みの可能性があります。このストアのクライアントを終了してから、kae relogin codex %s を実行してください",
-	"Codex shared-config login for %s has expired and the global store has a newer login. The refresh token may have rotated. Close its clients and run codex login with CODEX_HOME set to %s": "%s の Codex 共有設定用の認証情報は期限切れで、グローバルの認証ストアには新しいログインがあります。リフレッシュトークンが更新済みの可能性があります。このストアのクライアントを終了してから、CODEX_HOME に %s を設定して codex login を実行してください",
+	"Codex shared-config login for %s has expired and the global store has a newer login. The refresh token may have rotated. Close its clients and run kae relogin codex %s": "%s の Codex 共有設定用の認証情報は期限切れで、グローバルの認証ストアには新しいログインがあります。リフレッシュトークンが更新済みの可能性があります。このストアのクライアントを終了してから、kae relogin codex %s を実行してください",
 
 	"unsafe Codex shared-config path is a symlink: %q":                                                                                                                                          "Codex の共有設定に安全に使えない symlink です: %q",
 	"cannot share Codex instruction symlink %q: the current user must own the link":                                                                                                             "Codex の指示ファイルの symlink %q を共有できません: 現在のユーザーが symlink を所有する必要があります",

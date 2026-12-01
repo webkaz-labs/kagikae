@@ -174,15 +174,19 @@ API billing.
   the starting baseline. Schedule observations independently of the shipping
   work and avoid competing exercises against the same live store. The
   [maintenance watch](CLI.md#login-maintenance-watch) uses the running Codex
-  server for near-expiry renewal. Add an idle-store renewal path after confirming
-  exclusive access and independent grants without starting another writer.
+  server or an exclusive idle-store connection for near-expiry renewal.
+  Validate actual provider renewal and launch continuity in the idle-store
+  route separately from the running-server route.
 - **Claude proactive renewal.** The confined [Claude Code quota trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-  observed a renewal attempt shortly before access-token expiry. A scheduled
-  refresh still needs a credential-bound user and workspace check, access
-  to the authoritative store with all writers accounted for, and confirmation
-  that the provider's rotated grant reached that store. Test successful
-  near-expiry renewal and persistence through relaunch on the target
-  file and Keychain configurations before enabling background refresh.
+  verified renewal before access-token expiry and readback from the selected
+  file in a fresh process. A scheduled refresh still needs a credential-bound
+  user and workspace check and a store that excludes competing writers.
+  Verify persistence with the real Keychain before enabling that backend.
+  The [official CLI refresh-token entry point](https://code.claude.com/docs/en/env-vars)
+  exchanges the existing grant once. A disposable copy of a live grant
+  would rotate the original too. Pilot an independently obtained grant in
+  a new authoritative store that direct pin and isolated launches cannot
+  access, and cover an accepted renewal followed by failed persistence.
 
 ### Integrate the single-account workflow
 

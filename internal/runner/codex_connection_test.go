@@ -35,6 +35,17 @@ const (
 )
 
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == leasedStdioTestOwner {
+		os.Exit(runLeasedStdioTestOwner(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == leasedStdioTestWrapper {
+		os.Exit(runLeasedStdioTestWrapper())
+	}
+	if len(os.Args) > 1 && os.Args[1] == leasedStdioTestWriter {
+		fmt.Println(os.Getppid(), os.Getpid())
+		time.Sleep(time.Hour)
+		os.Exit(1)
+	}
 	if code, handled := ExecLockGuard(os.Args[1:]); handled {
 		os.Exit(code)
 	}

@@ -43,6 +43,7 @@ kae relogin [<tool>]                 # log in again: in a bound directory, into 
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
 kae relogin codex <account> --browser-login <prepare|apply|discard> [--json]
+kae relogin codex <account> --device-code [--json]
 kae relogin <claude|codex> <account> --verify-browser [--json]   # verify the configured Chrome profile
 kae relogin --due --dry-run [--json]
 kae relogin --watch [--json]
@@ -2098,10 +2099,12 @@ to perform a relogin.
 and once per minute while the command runs. Only one watch runs per kae runtime lock
 directory. Use Ctrl-C to stop it.
 
-For Codex the watch can renew a verified independent login on a running
-terminal-local shared App Server when its current access token expires within
-five minutes or has already expired. It uses the server's existing grant and
-requires confirmation in the managed store. The watcher checks independence
+For Codex the watch can renew a verified independent shared-config login when
+its current access token expires within five minutes or has already expired.
+It uses the running terminal-local App Server if available. If the managed
+store is idle, kae holds its exclusive credential lease and runs a short-lived
+official App Server on standard input and output. Both routes renew the
+existing grant and verify persistence in the managed store. The watcher checks independence
 from the saved capture and the default live file. After an attempt, it waits
 fifteen minutes before retrying with the same refresh token. If the Codex
 checks reach their time budget, the next pass starts with the accounts that
@@ -2111,8 +2114,8 @@ For Claude the watch checks the saved login deadline and reports when a
 re-login is approaching or needed. A saved deadline belongs to the captured
 credential and does not describe live Claude sessions.
 
-The watch starts no browser, Codex server, or Claude process and runs no model
-requests. Use it separately from `kae quota watch --local-only`, which remains
+The watch starts no browser, interactive Codex client, or Claude process and
+runs no model requests. Use it separately from `kae quota watch --local-only`, which remains
 read-only. In JSON mode, each check emits one line with `schema_version`,
 `checked_at`, and an `accounts` array. Each row has `tool`, `account`,
 and `status`. Codex rows include `scope: "shared-config"` and report
@@ -2194,10 +2197,15 @@ even when the account is also used globally or in a bound directory.
   command after the clients close to apply it. If they close during Chrome
   approval, the same invocation can apply it. The next eligible interactive
   launch also uses that approval without opening Chrome again.
-- **After the clients close.** The command applies a valid pending approval.
-  If a fresh approval is needed, macOS opens the configured Chrome profile
-  and applies the verified login in the same command. Kae confirms the user,
-  workspace and target store, then preserves the prior credential and commits
+- **After the clients close.** The command applies a valid pending approval
+  or attempts official renewal of an independent login using a short-lived
+  App Server and the same managed store. The server is stopped before the
+  command releases its lease. If a fresh approval is needed, macOS opens the
+  configured Chrome profile and applies the verified login in the same command.
+  On Linux, or on macOS with no Chrome profile configured or its directory
+  missing, an interactive terminal proceeds to device-code approval. An unconfirmed
+  refresh or a failed approval is reported without starting another sign-in.
+  Kae confirms the user, workspace and target store, then preserves the prior credential and commits
   under Codex's `auth.lock`. If Codex is writing that file, the command exits
   `4`. Run clients for this store through kae so they share the managed lease.
 
@@ -2227,17 +2235,31 @@ Global status and doctor check the active global or bound Codex login. The
 shared-config launch checks its private store separately. A launch with
 `codex_shared_refresh_conflict` found local evidence of possible token
 rotation. This check cannot establish provider revocation. Close the store's
-clients and run `kae relogin codex <account>`. Outside macOS, use `codex login` with
-`CODEX_HOME` set to the managed store reported by the launch. Keep the global
-login in its own store.
+clients and run `kae relogin codex <account>` in a terminal. Kae chooses the
+available approval method for the managed store. Keep the global login in
+its own store.
 
 On success, `--json` reports `schema_version`, `tool`, `account`, `scope`
-and, for a refresh on the running server, `method: "app_server_refresh"`.
+and, for a confirmed App Server refresh, `method: "app_server_refresh"`.
 `status: "prepared"` means approval succeeded and the existing login is
 still active. `status: "applied"` confirms the saved approval was applied.
 Browser login includes `preservation_id` when the previous credential was
 present. Pass that ID to `kae preservation restore` to recover the previous credential in its
 original managed store. Raw authorization URLs and credential data are omitted.
+
+### Device-code approval for a managed Codex login
+
+On macOS and Linux, run `kae relogin codex <account> --device-code` from
+a terminal after closing clients that use the managed store. Follow the
+official address and one-time code shown on the terminal. Approval can be
+completed in a browser on another device. Device code sign-in must be allowed
+by the account or workspace.
+
+Kae starts the device-code flow in a temporary App Server and applies the
+login only after matching the registered user and workspace. The code is
+shown only on the requesting terminal, even when `--json` is used for the
+final report. A verified success reports `method: "device_code"` and
+a `preservation_id` when a previous credential was preserved.
 
 ### Prepare a managed Codex browser login
 

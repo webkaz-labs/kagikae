@@ -616,6 +616,14 @@ terminal-local route. The server must have the same user, workspace, and
 login grant as its private file. This route rejects grants that could be copies
 of the saved capture or the global file login. It holds a client lease and
 verifies the socket's peer generation. It sends no tokens to the App Server.
+For an idle managed store, the same refresh exchange uses a private stdio
+session with the official executable. The lease excludes managed launches
+and is held until the authentication writer stops, including if the launcher
+exits. A failed persistence check leaves the outcome unconfirmed.
+[Device-code approval](CLI.md#device-code-approval-for-a-managed-codex-login)
+uses a separate temporary store and verifies the new grant before modifying
+the managed store. The short-lived code is written to the caller's terminal
+and omitted from the JSON or text result and secret storage.
 The maintenance watch serializes scheduled checks with manual relogin and
 uses an in-memory fingerprint for retry timing. It updates only eligible managed
 Codex logins and reads only saved credential state for Claude. The browser

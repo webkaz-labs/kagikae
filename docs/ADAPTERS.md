@@ -1650,7 +1650,10 @@ copy of a captured or global grant can be staged separately after checking
 the running server. Refreshing that copied grant in place is refused.
 The [maintenance watch](CLI.md#login-maintenance-watch) reads the access
 deadline from coherent claims in the verified live login and schedules
-the same running-server exchange.
+the same exchange. With the exclusive credential lease and a verified
+idle store, a short-lived owned App Server uses the same protocol over
+stdio. Device-code approval runs on an isolated App Server and uses the
+same principal verification as browser approval before adopting a new grant.
 
 ## Login Commands
 

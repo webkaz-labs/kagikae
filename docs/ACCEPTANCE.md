@@ -1518,6 +1518,26 @@ expiry, and possible expiry. Its JSON still described a local login in all
 three cases. The dated checks left the fixture file's contents and metadata
 unchanged.
 
+A separate macOS fixture used stock Claude Code 2.1.332 and a loopback
+provider. With a simulated browser callback, the stock sign-in wrote a
+private file in a fresh credential directory while the process could not
+reach the machine Keychain or write to the previous store. A fresh status
+process recognized the staged login. A settings override could point the
+secure-storage directory at a second file that status accepted for the same
+account. Status still reported the expected configuration directory and
+identity. A model request sent the alternate credential, and the fixture
+provider rejected it.
+
+The fixture then applied a rule denying access to Claude's credential
+basename outside the selected path. Claude completed one tool turn with
+the staged credential, read from the declared project, and wrote the result
+there. A second store under the project was refused as a regular file, a
+symlink, a hardlink and a differently cased name. The rejected routes sent
+no model request, and the old and selected files retained their contents.
+The fixture used fictional credentials and exercised a one-shot CLI turn.
+Normal interactive tools, live browser approval, and a periodic run on
+macOS remain unverified.
+
 ### Claude credential selection on relaunch
 
 On 2026-11-28, a test-only overlay against kae `7db7d790` called the handlers
@@ -1981,6 +2001,14 @@ finished before kae committed the switch and reported the managed restart.
 Two original terminal processes resumed their original threads on the new
 daemon. Both next turns used the new user and workspace. The official stop
 command retired the fixture socket.
+
+The same fixture also switched between two fictional users in the same
+workspace. With requests served by a loopback-only TLS proxy, stock
+`account/read` reported the first-party backend origin and the held user
+identifier. Both
+original turns completed under the outgoing user. The restarted daemon
+resumed the two original threads, and both next turns used the selected user
+in the unchanged workspace. The fixture did not forward outside traffic.
 
 These runs leave concurrent daemon startup, updater activity, experimental
 account-bound resume, runtime settings and loaded child threads unverified.

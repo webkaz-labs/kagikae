@@ -203,6 +203,16 @@ API billing.
   provider. The provider fixture covers the near-expiry trigger and the
   next noninteractive managed turn. Verify those two cases against the
   live provider when a managed login naturally approaches expiry.
+- **Claude scheduled browser approval.** Bind explicit consent to the
+  dedicated account and Chrome profile. Start a renewal only when the
+  target store and the sign-in deadline are known. Allow a bounded retry for
+  a verified pre-approval interruption and persist uncertain submissions
+  across restarts so they can be resolved manually. Verify each replacement
+  before selecting it, preserve the previous generation on failure, and
+  leave busy stores for a later pass. Test loss of network, stopped browser
+  or worker, wrong account, added provider verification, failed save, and
+  successful unattended approval in a signed-in profile. Keep the
+  existing manual relogin available from CLI and Native.
 - **Claude proactive renewal.** Distinguish automatic renewal of a short-lived
   access token from extending the stored subscription sign-in. The
   [Claude authentication guide](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
@@ -224,9 +234,13 @@ API billing.
   redirect the stock CLI's credential route. Anthropic documents that
   [confirmed server-managed settings](https://code.claude.com/docs/en/server-managed-settings#fetch-and-caching-behavior)
   can set `CLAUDE_CONFIG_DIR` and OS directory selectors during a session.
-  A launch-time settings check cannot establish an exclusive route. Before
-  enabling the candidate, require a supported credential boundary that holds
-  through enrollment and launch under effective policy. Confirm user and
+  A launch-time status check cannot establish an exclusive route. A matching
+  identity and configuration directory can still hide a secure-storage redirect.
+  The macOS [dedicated store fixture](ACCEPTANCE.md#claude-dedicated-credential-store-pilot)
+  verified enrollment into the selected file and a one-shot turn that used
+  that login and read and wrote the declared project. Choosing a dedicated route
+  and verifying it during interactive use and official live approval are open.
+  Unconfined shared or direct launches continue to use their existing store. Confirm user and
   workspace and read back the replacement pair after proactive exchange. The CLI can
   report success when persistence fails. Validate live renewal with production
   file and Keychain routing before enabling automation. An independent

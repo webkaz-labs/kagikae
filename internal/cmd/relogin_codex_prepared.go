@@ -46,14 +46,14 @@ func preparedCodexFileIdentity(source *quotaSourceFile, live, capture []byte) pr
 func runPreparedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name, action string) int {
 	report, err := app.preparedCodexRelogin(ctx, name, action, codex.VerifyBrowserLogin)
 	if err != nil {
-		return finish(opts, err)
+		return finishWithPreservation(opts, err, report.PreservationID)
 	}
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
 	switch action {
 	case constants.ReloginPrepare:
-		reportf("Browser approval saved for 30 minutes. Close the Codex clients and run: kae relogin codex %s --browser-login apply", name)
+		reportf("Approval saved for 30 minutes. Run kae relogin codex %s --browser-login apply.", name)
 	case constants.ReloginDiscard:
 		reportf("Discarded the prepared Codex login for codex/%s.", name)
 	case constants.ReloginApply:
@@ -85,6 +85,9 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 	case constants.ReloginApply:
 		release, err := app.acquireCodexSharedCredentialLease(name)
 		if err != nil {
+			if exitOf(err) == constants.ExitLockBusy && app.hasRunningCodexReference(name) {
+				return app.applyRunningPreparedCodexLogin(ctx, store, name, err)
+			}
 			return report, err
 		}
 		defer release()

@@ -3,12 +3,14 @@ package cmd
 import (
 	"bytes"
 	"context"
+	json "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,11 +18,156 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
 
 const stockBrowserFixtureOwner = "10000000-0000-4000-8000-000000000001"
+
+func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode string
+		exit       int
+		consumed   bool
+	}{
+		{"same owner and exact acknowledgement", "confirmed", constants.ExitOK, true},
+		{"unconfirmed acknowledgement consumes approval", "stale", constants.ExitAuthMissing, true},
+		{"unsupported stock version keeps approval", "unsupported", constants.ExitLockBusy, false},
+		{"legacy login without an owner keeps approval for idle apply", "legacy", constants.ExitLockBusy, false},
+		{"stale preparation never reaches the peer", "", constants.ExitUnsafeRefused, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			app := testApp(t, nil)
+			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+			base := app.Now()
+			capture := runningCodexLoginFixture(base.Add(-2*time.Hour), base.Add(time.Hour), "saved", "fixture-saved-token")
+			backend := testBackend(t, app)
+			if err := backend.Set(ctx, account.SecretRef(constants.ToolCodex, "main", "auth"), capture); err != nil {
+				t.Fatal(err)
+			}
+			oldExpiry, newExpiry := base.Add(time.Hour), base.Add(2*time.Hour)
+			before := runningCodexLoginFixture(base.Add(-time.Hour), oldExpiry, stockBrowserFixtureOwner, "fixture-live-token")
+			if tc.mode == "legacy" {
+				var err error
+				before, err = patch.DeletePointer(before, "/tokens/login_owner_id")
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			staged := runningCodexLoginFixture(base, newExpiry, "10000000-0000-4000-8000-000000000002", "fixture-replacement-token")
+			_, oldAccess := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, oldExpiry)
+			_, newAccess := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, newExpiry)
+			home := app.codexSharedRunHome("main")
+			target := filepath.Join(home, codexSharedAuthFile)
+			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+			writeFile(t, target, string(before))
+			holdQuotaFixtureLease(t, app, codexSharedRunLockName("main"))
+
+			origin, spec, err := app.codexSharedStoreOrigin(ctx, "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			observed, err := readPreservationObservation(ctx, origin, spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store, err := app.preparedCodexStore("main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			pending := preparedCodexLogin{preparedCodexIdentityOf(observed, capture), base.Add(preparedCodexLoginLifetime), staged}
+			if tc.mode == "" {
+				pending.ExpiresAt = base
+			}
+			raw, err := json.Marshal(pending)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.backend.Set(ctx, store.key, raw); err != nil {
+				t.Fatal(err)
+			}
+
+			wantPeer := tc.mode != "" && tc.mode != "legacy"
+			peer := make(chan error, 1)
+			var accepts atomic.Int32
+			socket, _ := wsrpctest.ServeEach(t, func(wire *wsrpctest.Peer) {
+				accepts.Add(1)
+				if !wantPeer {
+					return
+				}
+				peer <- serveStockBrowserFixture(wire, tc.mode, oldAccess, newAccess, func() error {
+					if _, found, err := store.backend.Get(ctx, store.key); err != nil || found {
+						return errors.New("prepared login survived the native commit")
+					}
+					return nil
+				})
+			})
+			mode := constants.RunConnectionTerminalLocal
+			route := pointOfficialQuotaFixtureAtSocket(t, home, socket, os.Getpid(), mode)
+			observeOfficialQuotaFixtureTerminal(t, app, mode, runner.CodexAppServerGeneration(route, os.Getpid()))
+
+			exit, stdout, stderr := captureBoth(t, func() int {
+				return runPreparedCodexRelogin(ctx, app, commonOpts{Format: formatJSON}, "main", constants.ReloginApply)
+			})
+			if exit != tc.exit {
+				t.Fatalf("prepared apply exit = %d, want %d", exit, tc.exit)
+			}
+			var report struct {
+				Method         string `json:"method"`
+				Status         string `json:"status"`
+				PreservationID string `json:"preservation_id"`
+				Reason         string `json:"reason"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+				t.Fatal("prepared apply did not report a JSON result")
+			}
+			if tc.mode == "stale" {
+				noOutput := []string{oldAccess, newAccess, "fixture-live-token", "fixture-replacement-token"}
+				for _, credential := range noOutput {
+					if strings.Contains(stdout+stderr, credential) {
+						t.Fatal("unconfirmed adoption exposed credential data")
+					}
+				}
+				if report.Reason != constants.ReloginReasonManagedReauthUnconfirmed || report.PreservationID == "" {
+					t.Fatal("unconfirmed adoption did not report its reason and preservation ID")
+				}
+			}
+			if wantPeer {
+				select {
+				case peerErr := <-peer:
+					if peerErr != nil {
+						t.Fatal(peerErr)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("resident exchange did not finish")
+				}
+			} else if accepts.Load() != 0 {
+				t.Fatal("ineligible approval initiated a resident exchange")
+			}
+			if _, found, err := store.backend.Get(ctx, store.key); err != nil || found == tc.consumed {
+				t.Fatalf("prepared approval presence = %v, error = %v", found, err)
+			}
+			after := []byte(readFile(t, target))
+			if !tc.consumed {
+				if !bytes.Equal(after, before) || report.PreservationID != "" {
+					t.Fatal("preflight refusal changed the managed store")
+				}
+				return
+			}
+			if (report.Method == constants.ReloginMethodAppServerReauth && report.Status == constants.ReloginStatusApplied) != (tc.exit == constants.ExitOK) ||
+				report.PreservationID == "" || !bytes.Contains(after, []byte(stockBrowserFixtureOwner)) ||
+				!bytes.Contains(after, []byte(newAccess)) {
+				t.Fatal("expected persisted owner-preserving replacement and acknowledgement-dependent status")
+			}
+			_, saved, err := app.preservationStore(backend).Load(ctx, report.PreservationID)
+			if err != nil || !bytes.Equal(saved, before) || !bytes.Equal(app.sharedCodexCapture(ctx, "main"), capture) {
+				t.Fatal("prior login or saved capture was not preserved")
+			}
+		})
+	}
+}
 
 func TestNamedCodexReloginAppliesBrowserApprovalOnVerifiedStockServer(t *testing.T) {
 	for _, tc := range []struct {

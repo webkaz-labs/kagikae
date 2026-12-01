@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -16,8 +17,6 @@ type managedCodexBrowserPeer struct {
 func (app *App) tryApplyRunningCodexBrowserLogin(ctx context.Context, name string, peer managedCodexBrowserPeer, observed preservationObservation, capture, staged []byte, expected codex.OfficialQuotaPrincipal) (managedCodexReloginReport, bool, error) {
 	report := sharedCodexReloginReport(name)
 	report.Method = constants.ReloginMethodAppServerReauth
-	unconfirmed := errf(constants.ExitAuthMissing, "Could not confirm browser reauthentication on the running Codex server. Check the managed login before retrying.").
-		withReason(constants.ReloginReasonManagedReauthUnconfirmed)
 	ctx, cancel := context.WithTimeout(ctx, managedCodexRefreshTimeout)
 	defer cancel()
 
@@ -28,14 +27,95 @@ func (app *App) tryApplyRunningCodexBrowserLogin(ctx context.Context, name strin
 		if !app.hasRunningCodexReference(name) {
 			return report, false, nil
 		}
-		return report, true, unconfirmed
+		return report, true, runningCodexBrowserLoginUnconfirmed()
 	}
 	defer route.client.Release()
 	if route.socket != peer.socket || route.generation != peer.generation ||
 		route.mode != constants.RunConnectionTerminalLocal {
-		return report, true, unconfirmed
+		return report, true, runningCodexBrowserLoginUnconfirmed()
+	}
+	return app.applyRunningCodexBrowserLogin(ctx, name, route, observed, capture, expected, managedBrowserCredential{payload: staged}, nil)
+}
+
+func (app *App) applyRunningPreparedCodexLogin(ctx context.Context, store preparedCodexStore, name string, busy error) (managedCodexReloginReport, error) {
+	report := sharedCodexReloginReport(name)
+	leases, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
+	if err != nil {
+		return report, err
+	}
+	defer releaseLocks(leases)
+	ctx, cancel := context.WithTimeout(ctx, managedCodexRefreshTimeout)
+	defer cancel()
+
+	ad := codex.Codex{}
+	route, err := app.codexQuotaRouteForHome(ctx, ad, app.codexSharedRunHome(name), name)
+	if err != nil {
+		return report, busy
+	}
+	defer route.client.Release()
+	if route.mode != constants.RunConnectionTerminalLocal {
+		return report, busy
 	}
 
+	pending, err := store.read(ctx)
+	if err != nil {
+		return report, err
+	}
+	origin, spec, err := app.codexSharedStoreOrigin(ctx, name)
+	if err != nil {
+		return report, err
+	}
+	observed, err := readPreservationObservation(ctx, origin, spec)
+	if err != nil {
+		return report, app.unpreservableCredential(spec)
+	}
+	capture := app.sharedCodexCapture(ctx, name)
+	expected, ok := ad.CapturedQuotaPrincipal(capture)
+	if !ok {
+		return report, errf(constants.ExitUnsafeRefused, "could not verify the saved Codex credential").
+			withReason(constants.ReloginReasonOwnershipUnverified)
+	}
+	if !pending.matches(observed, capture, app.Now()) || !ad.BrowserCredentialMatches(pending.Credential, expected, app.Now()) {
+		return report, preparedCodexChanged()
+	}
+	if !observed.live.Present {
+		return report, busy
+	}
+	prior, ok := ad.CapturedQuotaPrincipal(observed.live.Data)
+	if !ok || !expected.Same(prior) {
+		return report, errf(constants.ExitUnsafeRefused, "cannot confirm the existing shared-config credential belongs to the registered Codex account").
+			withReason(constants.ReloginReasonOwnershipUnverified)
+	}
+	if ad.CompareManagedLoginGrants(observed.live.Data, capture) != codex.ManagedLoginGrantIndependent ||
+		ad.CompareManagedLoginGrants(observed.live.Data, pending.Credential) == codex.ManagedLoginGrantShared ||
+		app.managedLoginGrantRelationToGlobal(ctx, ad, observed.live.Data) == codex.ManagedLoginGrantShared {
+		return report, busy
+	}
+	consume := func(ctx context.Context) error {
+		if err := store.backend.Delete(ctx, store.key); err != nil {
+			return preparedCodexStoreError()
+		}
+		return nil
+	}
+	result, attempted, err := app.applyRunningCodexBrowserLogin(ctx, name, route, observed, capture, expected,
+		managedBrowserCredential{pending.Credential, pending.ExpiresAt}, consume)
+	if !attempted {
+		return report, busy
+	}
+	return result, err
+}
+
+func runningCodexBrowserLoginUnconfirmed() error {
+	return errf(constants.ExitAuthMissing, "Could not confirm browser reauthentication on the running Codex server. Check the managed login before retrying.").
+		withReason(constants.ReloginReasonManagedReauthUnconfirmed)
+}
+
+func (app *App) applyRunningCodexBrowserLogin(ctx context.Context, name string, route codexQuotaRoute, observed preservationObservation, capture []byte, expected codex.OfficialQuotaPrincipal, approval managedBrowserCredential, consume func(context.Context) error) (managedCodexReloginReport, bool, error) {
+	report := sharedCodexReloginReport(name)
+	report.Method = constants.ReloginMethodAppServerReauth
+	unconfirmed := runningCodexBrowserLoginUnconfirmed()
+	ad := codex.Codex{}
+	home := app.codexSharedRunHome(name)
 	mappingCurrent := func() bool {
 		ref, err := readCodexTUIReference(ctx, home)
 		if err != nil || ref.socket != route.socket || ref.mode != route.mode ||
@@ -51,7 +131,7 @@ func (app *App) tryApplyRunningCodexBrowserLogin(ctx context.Context, name strin
 			app.managedLoginGrantRelationToGlobal(ctx, ad, payload) == codex.ManagedLoginGrantIndependent
 	}
 	before := observed.live.Data
-	replacement, ok := ad.ManagedBrowserReplacement(before, staged, expected, app.Now())
+	replacement, ok := ad.ManagedBrowserReplacement(before, approval.payload, expected, app.Now())
 	if !ok || !codexSharedAuthAllowed(replacement) || !independent(before) || !independent(replacement) {
 		return report, true, unconfirmed
 	}
@@ -70,10 +150,10 @@ func (app *App) tryApplyRunningCodexBrowserLogin(ctx context.Context, name strin
 			return unconfirmed
 		}
 		commitCalled = true
-		commitErr = app.commitRunningCodexBrowserLogin(ctx, observed, replacement, current, &report)
+		commitErr = app.commitRunningCodexBrowserLogin(ctx, observed, replacement, current, approval.expiresAt, consume, &report)
 		return commitErr
 	}
-	err = codex.ApplyRunningManagedCodexBrowserLogin(ctx, app.codexQuotaDialer(route.generation), route.socket, before, replacement, commit)
+	err := codex.ApplyRunningManagedCodexBrowserLogin(ctx, app.codexQuotaDialer(route.generation), route.socket, before, replacement, commit)
 	if !commitCalled && errors.Is(err, codex.ErrManagedCodexBrowserApplyUnsupported) {
 		return report, false, nil
 	}
@@ -92,7 +172,7 @@ func (app *App) tryApplyRunningCodexBrowserLogin(ctx context.Context, name strin
 	return report, true, nil
 }
 
-func (app *App) commitRunningCodexBrowserLogin(ctx context.Context, observed preservationObservation, replacement []byte, current func() bool, report *managedCodexReloginReport) error {
+func (app *App) commitRunningCodexBrowserLogin(ctx context.Context, observed preservationObservation, replacement []byte, current func() bool, expiresAt time.Time, consume func(context.Context) error, report *managedCodexReloginReport) error {
 	locks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
 		return err
@@ -100,6 +180,9 @@ func (app *App) commitRunningCodexBrowserLogin(ctx context.Context, observed pre
 	defer releaseLocks(locks)
 
 	checkCurrent := func() error {
+		if !expiresAt.IsZero() && !app.Now().Before(expiresAt) {
+			return preparedCodexChanged()
+		}
 		if !current() {
 			return errf(constants.ExitUnsafeRefused, "the Codex shared-config store or saved login changed during approval; no credential was applied").
 				withReason(constants.ReloginReasonUnavailable)
@@ -118,7 +201,21 @@ func (app *App) commitRunningCodexBrowserLogin(ctx context.Context, observed pre
 		return preservationError(err)
 	}
 	report.PreservationID = saved.Record.ID
-	if err := writeManagedCodexCredential(ctx, observed.source, replacement, checkCurrent); err != nil {
+	authorize := func() error {
+		if err := checkCurrent(); err != nil {
+			return err
+		}
+		if consume == nil {
+			return nil
+		}
+		// Consume the approval before the native write, so a lost
+		// acknowledgement or process exit cannot permit replay.
+		if err := consume(ctx); err != nil {
+			return err
+		}
+		return checkCurrent()
+	}
+	if err := writeManagedCodexCredential(ctx, observed.source, replacement, authorize); err != nil {
 		var commandErr *cmdError
 		if errors.As(err, &commandErr) {
 			return commandErr

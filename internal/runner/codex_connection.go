@@ -153,7 +153,7 @@ func registerCodexConnectionBirth(launch codexConnectionLaunch, pid int, birth c
 	}
 	name := strconv.Itoa(pid)
 	path := lock.Path(dir, name)
-	held, err := openCodexConnectionFile(path, unix.O_CREAT|unix.O_RDWR)
+	held, err := openPrivateCodexFile(path, unix.O_CREAT|unix.O_RDWR)
 	if err != nil {
 		return nil
 	}
@@ -267,7 +267,7 @@ func listCodexConnections(dir, generation string) ([]CodexConnection, error) {
 func observeCodexConnectionPID(dir string, pid int, generation string) ([]CodexConnection, error) {
 	empty := []CodexConnection{}
 	path := lock.Path(dir, strconv.Itoa(pid))
-	file, err := openCodexConnectionFile(path, unix.O_RDONLY)
+	file, err := openPrivateCodexFile(path, unix.O_RDONLY)
 	if errors.Is(err, fs.ErrNotExist) {
 		return empty, nil
 	}
@@ -278,7 +278,7 @@ func observeCodexConnectionPID(dir string, pid int, generation string) ([]CodexC
 		held.Release()
 		return empty, err
 	}
-	file, err = openCodexConnectionFile(path+".json", unix.O_RDONLY)
+	file, err = openPrivateCodexFile(path+".json", unix.O_RDONLY)
 	if errors.Is(err, fs.ErrNotExist) {
 		return empty, nil
 	}
@@ -330,7 +330,7 @@ func checkCodexConnectionDir(path string) error {
 	return nil
 }
 
-func openCodexConnectionFile(path string, flags int) (*os.File, error) {
+func openPrivateCodexFile(path string, flags int) (*os.File, error) {
 	fd, err := unix.Open(path, flags|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err

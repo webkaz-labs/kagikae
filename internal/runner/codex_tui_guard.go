@@ -1,7 +1,11 @@
 package runner
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,20 +14,26 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
 const codexTUIGuardArg = "__codex-tui-guard"
 
-const CodexTUIProcessFile = "engine.pid"
+const (
+	CodexTUIProcessFile   = "engine.pid"
+	CodexTUIReferenceFile = ".kae-app-server"
+)
 
 // Codex can index existing rollout history before publishing its listener.
 const CodexTUIStartupTimeout = 5 * time.Minute
 
 // StartCodexTUIGuard detaches the account server from the launching terminal.
 // The caller holds the setup lock until the engine PID is published. The guard
-// inherits only the credential and lifecycle leases.
-func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, binary, socket, lockDir, setup, clients string) (<-chan error, error) {
+// inherits the credential and lifecycle leases and the published reference file.
+func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, ref *os.File, binary, socket, lockDir, setup, clients string) (<-chan error, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -44,6 +54,7 @@ func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, 
 	for _, lease := range leases {
 		guard.ExtraFiles = append(guard.ExtraFiles, lease.GuardFile())
 	}
+	guard.ExtraFiles = append(guard.ExtraFiles, ref)
 	setExtraEnv(guard, env)
 	if err := guard.Start(); err != nil {
 		return nil, err
@@ -76,7 +87,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 		_ = lease.Close()
 		return 1, true
 	}
-	for fd := 3; fd < 3+count; fd++ {
+	for fd := 3; fd <= 3+count; fd++ {
 		syscall.CloseOnExec(fd)
 	}
 	defer lease.Close()
@@ -86,17 +97,27 @@ func CodexTUIGuard(args []string) (int, bool) {
 		return 1, true
 	}
 	pidPath := filepath.Join(socketDir, CodexTUIProcessFile)
+	home := os.Getenv("CODEX_HOME")
+	refPath := filepath.Join(home, CodexTUIReferenceFile)
+	ref := os.NewFile(uintptr(3+count), refPath)
+	original, record := captureCodexTUIReference(ref, refPath, socket)
+	if ref != nil {
+		defer ref.Close()
+	}
 	var gate, idle *lock.Lock
+	var reaped bool
 	defer func() {
 		_ = os.Remove(socket)
 		_ = os.Remove(pidPath)
-		_ = os.Remove(socketDir)
+		if err := os.Remove(socketDir); err == nil && reaped && original != nil {
+			retireCodexTUIReference(refPath, original, record)
+		}
 		_ = lease.Close()
 		idle.Release()
 		gate.Release()
 	}()
 	engine := exec.Command(bin, "app-server", "--listen", "unix://"+socket)
-	engine.Dir = os.Getenv("CODEX_HOME")
+	engine.Dir = home
 	if err := engine.Start(); err != nil {
 		return 1, true
 	}
@@ -117,6 +138,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 			if err != nil {
 				return 1, true
 			}
+			reaped = engine.ProcessState != nil
 			return 0, true
 		case <-ticker.C:
 			listenerPublished = listenerPublished || codexTUIListenerPublished(socket)
@@ -142,8 +164,67 @@ func CodexTUIGuard(args []string) (int, bool) {
 				<-done
 			}
 			timer.Stop()
+			reaped = engine.ProcessState != nil
 			return 0, true
 		}
+	}
+}
+
+func captureCodexTUIReference(ref *os.File, path, socket string) (os.FileInfo, []byte) {
+	if ref == nil || !filepath.IsAbs(path) {
+		return nil, nil
+	}
+	original, err := ref.Stat()
+	if err != nil {
+		return nil, nil
+	}
+	current, err := openPrivateCodexFile(path, unix.O_RDONLY)
+	if err != nil {
+		return nil, nil
+	}
+	defer current.Close()
+	info, err := current.Stat()
+	if err != nil || info.Mode() != 0o600 || !os.SameFile(original, info) {
+		return nil, nil
+	}
+	const digestLen = 2 * sha256.Size
+	buf := make([]byte, len(socket)+2+digestLen+len(constants.RunConnectionTerminalLocal)+1)
+	n, err := current.ReadAt(buf, 0)
+	if err != io.EOF {
+		return nil, nil
+	}
+	endpoint, rest, _ := strings.Cut(string(buf[:n]), "\n")
+	key, mode, _ := strings.Cut(rest, "\n")
+	if endpoint != socket || len(key) != digestLen ||
+		(mode != constants.RunConnectionTerminalLocal && mode != constants.RunConnectionShared) {
+		return nil, nil
+	}
+	if _, err := hex.DecodeString(key); err != nil {
+		return nil, nil
+	}
+	return original, buf[:n]
+}
+
+// The guard still holds the exclusive credential lease, so another managed
+// launcher cannot publish a replacement between validation and removal.
+func retireCodexTUIReference(path string, original os.FileInfo, record []byte) {
+	current, err := openPrivateCodexFile(path, unix.O_RDONLY)
+	if err != nil {
+		return
+	}
+	defer current.Close()
+	opened, err := current.Stat()
+	if err != nil || opened.Mode() != 0o600 || !os.SameFile(original, opened) {
+		return
+	}
+	buf := make([]byte, len(record)+1)
+	n, err := current.ReadAt(buf, 0)
+	if err != io.EOF || !bytes.Equal(buf[:n], record) {
+		return
+	}
+	info, err := os.Lstat(path)
+	if err == nil && info.Mode() == 0o600 && os.SameFile(opened, info) {
+		_ = os.Remove(path)
 	}
 }
 

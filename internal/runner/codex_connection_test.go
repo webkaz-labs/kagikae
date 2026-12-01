@@ -52,6 +52,12 @@ func TestMain(m *testing.M) {
 	if code, handled := CodexTerminalGuard(os.Args[1:]); handled {
 		os.Exit(code)
 	}
+	if code, handled := CodexTUIGuard(os.Args[1:]); handled {
+		os.Exit(code)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "app-server" && os.Getenv(codexTUIGuardFixturePeer) != "" {
+		os.Exit(runCodexTUIGuardFixture(os.Args[1:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "exec-server" && os.Getenv(testCodexConnectionServer) != "" {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 		defer stop()

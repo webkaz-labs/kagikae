@@ -24,7 +24,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-const codexTUIReference = ".kae-app-server"
+const codexTUIReference = runner.CodexTUIReferenceFile
 
 func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarget, lifecycle []*lock.Lock, launch codexTUILaunch) int {
 	cwd, err := os.Getwd()
@@ -265,15 +265,27 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		key = codexTUIEnvKey(socket, binary)
 	}
 	value := socket + "\n" + key + "\n" + codexTUIRoute(terminal)
-	if err := os.WriteFile(ref, []byte(value), 0o600); err != nil {
+	if err := patch.WriteFileAtomicNew(ref, []byte(value), 0o600); err != nil {
+		_ = os.Remove(dir)
+		return "", nil, err
+	}
+	refFile, err := os.OpenFile(ref, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
 		_ = os.Remove(dir)
 		return "", nil, err
 	}
 	serverEnv := codexTUIServerEnv(env, terminal, passEnv)
-	done, err := runner.StartCodexTUIGuard(ctx, serverEnv, append([]*lock.Lock{lease}, lifecycle...), binary, socket, app.Paths.LocksDir(), setup, clients)
+	done, err := runner.StartCodexTUIGuard(ctx, serverEnv, append([]*lock.Lock{lease}, lifecycle...), refFile, binary, socket, app.Paths.LocksDir(), setup, clients)
 	if err != nil {
-		_ = os.Remove(ref)
+		created, createdErr := refFile.Stat()
+		current, currentErr := os.Lstat(ref)
+		if createdErr == nil && currentErr == nil && os.SameFile(created, current) {
+			_ = os.Remove(ref)
+		}
 		_ = os.Remove(dir)
+	}
+	_ = refFile.Close()
+	if err != nil {
 		return "", nil, err
 	}
 	lease.Close()

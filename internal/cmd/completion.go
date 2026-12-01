@@ -289,6 +289,9 @@ _kae() {
           COMPREPLY=( $(compgen -W "shared-config" -- "$cur") )
         fi
         ;;
+      relogin:--browser-login|relogin:-browser-login)
+        COMPREPLY=( $(compgen -W "` + constants.ReloginPrepare + " " + constants.ReloginApply + " " + constants.ReloginDiscard + `" -- "$cur") )
+        ;;
       quota:--tool|quota:-tool) COMPREPLY=( $(compgen -W "claude codex" -- "$cur") ) ;;
     esac
     return
@@ -495,6 +498,7 @@ _kae() {
           compadd -- shared-config
         fi
         ;;
+      relogin:--browser-login|relogin:-browser-login) compadd -- ` + constants.ReloginPrepare + " " + constants.ReloginApply + " " + constants.ReloginDiscard + ` ;;
       quota:--tool|quota:-tool) compadd -- claude codex ;;
     esac
     return
@@ -701,6 +705,8 @@ function __kae_complete
     if test $pending -eq 1
         if test "$cmd" = quota; and contains -- $tokens[$n] --tool -tool
             printf '%s\n' claude codex
+        else if test "$cmd" = relogin; and contains -- $tokens[$n] --browser-login -browser-login
+            printf '%s\n' ` + constants.ReloginPrepare + " " + constants.ReloginApply + " " + constants.ReloginDiscard + `
         else if test "$cmd" = relogin; and test $due -eq 0; and contains -- $tokens[$n] --scope -scope
             if test $dry_run -eq 1
                 printf '%s\n' ` + reloginScopeChoices + `

@@ -1839,6 +1839,20 @@ chmod 600 "$XDG_DATA_HOME/kagikae/accounts/codex/main/account.toml"
 /tmp/kae relogin --due --dry-run | rg 'codex/main'
 ```
 
+## Prepared Codex browser login CLI
+
+Exercise the CLI with an empty file secret backend. Discard is idempotent.
+This check leaves Chrome and Codex closed. The Go fixtures cover verified
+credentials, the busy lease and expiry at apply time. Export the existing Go
+cache paths before invoking the smoke runner so the isolated HOME reuses them.
+
+```bash
+GOCACHE="${GOCACHE:?export go env GOCACHE before running this smoke check}" GOMODCACHE="${GOMODCACHE:?export go env GOMODCACHE before running this smoke check}" go build -o "$TMPDIR/kae" .
+mkdir -p "$XDG_CONFIG_HOME/kagikae" "$XDG_DATA_HOME/kagikae"
+printf 'version = 1\n[security]\nsecret_backend = "file"\n' > "$XDG_CONFIG_HOME/kagikae/config.toml"
+"$TMPDIR/kae" relogin codex main --browser-login discard --json | jq -e 'if .schema_version == 1 and .account == "main" and .scope == "shared-config" and .status == "discarded" then true else error(tostring) end'
+```
+
 ## `kae relogin` and `credential_superseded`
 
 The other half of the same fact: when two copies of one account's credential exist

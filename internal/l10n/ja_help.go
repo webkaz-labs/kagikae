@@ -65,6 +65,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        preview the account's store and its use
   kae relogin codex <account> [--scope shared-config] [--json]
                                       log in again to a managed shared-config store
+  kae relogin codex <account> --browser-login prepare|apply|discard [--json]
+                                      prepare or apply a browser approval separately
   kae relogin <claude|codex> <account> --verify-browser [--json]
                                        verify the configured Chrome login on macOS
   kae relogin --due --dry-run [--json]
@@ -187,6 +189,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        認証ストアの範囲と使用状況を確認
   kae relogin codex <account> [--scope shared-config] [--json]
                                       管理対象の shared-config ストアに再ログイン
+  kae relogin codex <account> --browser-login prepare|apply|discard [--json]
+                                      ブラウザ承認の準備、適用、または破棄
   kae relogin <claude|codex> <account> --verify-browser [--json]
                                        macOS で設定済みの Chrome プロファイルのログイン先を確認
   kae relogin --due --dry-run [--json]

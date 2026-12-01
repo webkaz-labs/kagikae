@@ -19,6 +19,14 @@ const (
 
 	ReloginMethodAppServerRefresh = "app_server_refresh"
 
+	ReloginPrepare = "prepare"
+	ReloginApply   = "apply"
+	ReloginDiscard = "discard"
+
+	ReloginStatusPrepared  = "prepared"
+	ReloginStatusApplied   = "applied"
+	ReloginStatusDiscarded = "discarded"
+
 	ReloginStatusVerified     = "verified"
 	ReloginStatusEmailMatched = "email_matched"
 
@@ -29,6 +37,7 @@ const (
 	ReloginReasonOwnershipUnverified       = "ownership_unverified"
 	ReloginReasonOwnershipMismatch         = "ownership_mismatch"
 
+	ReloginReasonPreparedUnavailable       = "prepared_login_unavailable"
 	ReloginReasonManagedRefreshUnconfirmed = "managed_refresh_unconfirmed"
 
 	ReloginReasonAmbiguous   = "ambiguous_scope"

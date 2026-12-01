@@ -58,7 +58,7 @@ func TestAccountKey(t *testing.T) {
 // prefix would make its own keys unreadable as accounts (and a prefixed
 // namespace's keys readable as that tool's).
 func TestToolIDsDoNotCollideWithKeyNamespaces(t *testing.T) {
-	reserved := map[string]bool{NSBackup: true, NSCompanion: true, NSEnv: true, NSPreservation: true}
+	reserved := map[string]bool{NSBackup: true, NSCompanion: true, NSEnv: true, NSPreservation: true, NSPreparedLogin: true}
 	for _, tool := range constants.Tools {
 		if reserved[tool] {
 			t.Errorf("tool id %q collides with a reserved secret-key namespace", tool)

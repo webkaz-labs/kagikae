@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Codex shared-config browser approval can be prepared while clients are
+  open and applied after they close using `kae relogin --browser-login`.
+
 - Named Codex relogin can renew an independently verified login on the
   running shared App Server. The JSON report identifies `app_server_refresh`.
 

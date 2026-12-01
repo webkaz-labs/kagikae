@@ -218,6 +218,11 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 	// Logical removal above precedes physical cleanup (snapshot secrets, dir).
 	// Secret refs go before the dir so a partial backend failure leaves the
 	// metadata needed to retry; missing ref deletion is idempotent.
+	if tool == constants.ToolCodex {
+		if err := app.deletePreparedCodexLogin(ctx, be, accountName); err != nil {
+			return nil, err
+		}
+	}
 	for _, name := range acc.ArtifactNames() {
 		if err := be.Delete(ctx, acc.Artifacts[name].SecretRef); err != nil {
 			return nil, l10n.Errorf("delete secret %s: %w", acc.Artifacts[name].SecretRef, err)
@@ -596,6 +601,11 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 	// under newName, so re-running the identical command overwrites those copies and
 	// finishes. Nothing re-runs stage 3 for you, which is why its window is the one
 	// that has to land on a check that fires everywhere.
+	if tool == constants.ToolCodex {
+		if err := app.deletePreparedCodexLogin(ctx, be, oldName); err != nil {
+			return nil, err
+		}
+	}
 	for _, ref := range supersededRefs {
 		if err := be.Delete(ctx, ref); err != nil {
 			return nil, l10n.Errorf("delete old secret %s: %w", ref, err)

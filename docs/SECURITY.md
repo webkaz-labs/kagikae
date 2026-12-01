@@ -604,6 +604,12 @@ private socket directory still exists after its lease is lost, restore refuses
 without cleanup. A direct launch outside kae can bypass these protections.
 Preservation records recover bytes. A copied rotating token may no longer be usable.
 
+A prepared Codex browser login stores one credential and the target and capture
+fingerprints in kae's configured secret backend per managed account. Application
+checks those fingerprints under the managed credential lease. An unused
+preparation can be replaced or explicitly discarded. The time limit controls
+eligibility for application. It does not schedule deletion.
+
 An explicit named Codex relogin can ask a verified kae-managed App Server to
 refresh its current login over the terminal-local route. The server must have the same user, workspace, and
 login grant as its private file. This route rejects grants that could be copies

@@ -74,6 +74,17 @@ func (app *App) resolvePreservationOrigin(ctx context.Context, recorded preserva
 // codexSharedPreservationOrigin resolves the registered account's store while
 // the caller holds the shared-run credential lease.
 func (app *App) codexSharedPreservationOrigin(ctx context.Context, name string) (preservation.Origin, artifact.Spec, error) {
+	origin, spec, err := app.codexSharedStoreOrigin(ctx, name)
+	if err != nil {
+		return preservation.Origin{}, artifact.Spec{}, err
+	}
+	if err := checkCodexSharedCredentialIdle(origin.ConfigDir); err != nil {
+		return preservation.Origin{}, artifact.Spec{}, err
+	}
+	return origin, spec, nil
+}
+
+func (app *App) codexSharedStoreOrigin(ctx context.Context, name string) (preservation.Origin, artifact.Spec, error) {
 	fail := func() (preservation.Origin, artifact.Spec, error) {
 		return preservation.Origin{}, artifact.Spec{}, errf(constants.ExitUnsafeRefused,
 			"cannot verify the %s store for %s/%s; use --scope to inspect another store", constants.ReloginScopeSharedRun, constants.ToolCodex, name).
@@ -94,9 +105,6 @@ func (app *App) codexSharedPreservationOrigin(ctx context.Context, name string) 
 	info, err := codexSharedEntry(home, true, false)
 	if err != nil || info.Mode().Perm() != 0o700 {
 		return fail()
-	}
-	if err := checkCodexSharedCredentialIdle(home); err != nil {
-		return preservation.Origin{}, artifact.Spec{}, err
 	}
 	return preservation.Origin{
 		Directory: home, Tool: constants.ToolCodex, BoundAccount: name,

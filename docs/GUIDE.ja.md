@@ -626,6 +626,13 @@ Codex が同じ認証ファイルの更新を保存している間は、終了�
 実ホームの認証ファイルをコピーすると、両方のストアで同じリフレッシュトークンを使うことになります。
 macOS 以外では、エラーに表示されたストアを `CODEX_HOME` に指定し、`codex login` を実行します。
 
+Codex の端末を開いたままブラウザ承認を済ませるには、macOS で
+`kae relogin codex <account> --browser-login prepare` を実行します。
+承認結果は kae の秘密ストアに保存されます。端末を閉じたあと、30分以内に
+`kae relogin codex <account> --browser-login apply` で適用できます。
+適用先や認証が変わった場合は、再度承認してください。準備済みの認証を破棄するには
+`--browser-login discard` を使います。
+
 macOS で Claude の認証先を確認するには `kae relogin claude <account> --verify-browser` を実行し、設定した Chrome プロファイルで承認します。一時ファイルに認証を保存し、登録メールアドレスとの一致を確認してからそのファイルを削除します。JSON の `email_matched` はメールアドレスの一致、`verified` はユーザーとワークスペースまで一致したことを表します。認証ストアへの反映は別の操作です。
 
 macOS の Codex では `kae relogin codex <account> --verify-browser` で、設定した

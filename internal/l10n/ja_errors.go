@@ -4,6 +4,11 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"run: kae relogin codex <account> --browser-login prepare|apply|discard":                                                        "kae relogin codex <account> --browser-login prepare|apply|discard を実行してください",
+	"another prepared Codex login operation is in progress":                                                                         "別の Codex ブラウザ認証の準備または適用が進行中です",
+	"no prepared Codex login. Run relogin with --browser-login prepare first":                                                       "準備済みの Codex 認証がありません。先に --browser-login prepare で認証してください",
+	"the prepared Codex login expired or the target changed. Run relogin with --browser-login prepare again":                        "準備済みの Codex 認証の期限が切れたか、適用先が変わりました。--browser-login prepare で再度認証してください",
+	"could not access the prepared Codex login in the secret store":                                                                 "秘密ストアの準備済み Codex 認証にアクセスできませんでした",
 	"Could not verify the running Codex server. Close its clients and retry.":                                                       "稼働中の Codex サーバーを確認できませんでした。接続中の端末を閉じてから再試行してください。",
 	"Could not verify an independent login for the running Codex server. Close its clients and retry.":                              "稼働中の Codex サーバーが独立したログインを使っていることを確認できませんでした。接続中の端末を閉じてから再試行してください。",
 	"Could not confirm an authentication refresh on the running Codex server. If sign-in is required, close its clients and retry.": "稼働中の Codex サーバーで認証の更新を確認できませんでした。再ログインが必要な場合は、接続中の端末を閉じてから再試行してください。",
@@ -385,6 +390,7 @@ var jaErrors = map[string]string{
 	"cannot confirm the existing shared-config credential belongs to the registered Codex account":           "既存の shared-config 認証が登録済みの Codex アカウントに属することを確認できません",
 	"the Codex shared-config store or saved login changed during approval; no credential was applied":        "承認を待っている間に Codex の shared-config ストアまたは保存済み認証が変わりました。認証は適用されていません",
 	"could not confirm the Codex shared-config credential update; preserved copies remain available":         "Codex の shared-config 認証の更新を確認できませんでした。退避した認証は利用できます",
+	"the Codex login was applied, but its prepared copy could not be removed":                                "Codex 認証は適用されましたが、準備済みのコピーを削除できませんでした",
 	"the preserved login does not match the registered Codex user and workspace; no credential was restored": "退避した認証が登録済み Codex ユーザーとワークスペースに一致しないため、復元しませんでした",
 	"browser login verification requires Claude Code %s":                                                     "ブラウザーログインの確認には Claude Code %s が必要です",
 	"browser login verification requires macOS":                                                              "ブラウザーでのログイン確認には macOS が必要です",

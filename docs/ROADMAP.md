@@ -197,8 +197,10 @@ opener covers real-browser refusal of a different account.
 Interactive shared-config startup uses the same scoped renewal before launching
 the server when the local login check requires it. A named relogin against a
 running managed terminal-local server can renew a verified, independent grant using its own
-App Server. The remaining browser login targets share the official verification
-step and have distinct apply conditions:
+App Server. [Prepared browser login](CLI.md#prepare-a-managed-codex-browser-login)
+lets you approve while the managed client is open and apply after it closes.
+The remaining browser login targets share the official verification step and
+have distinct apply conditions:
 
 - **Running managed server.** The [browser callback trial](ACCEPTANCE.md#browser-approval-on-a-running-codex-app-server)
   reproduced an active-turn failure for the same user and workspace.

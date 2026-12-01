@@ -42,6 +42,7 @@ kae relogin [<tool>]                 # log in again: in a bound directory, into 
                                      # tool's active global account
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
+kae relogin codex <account> --browser-login <prepare|apply|discard> [--json]
 kae relogin <claude|codex> <account> --verify-browser [--json]   # verify the configured Chrome profile
 kae relogin --due --dry-run [--json]
 kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
@@ -2197,6 +2198,32 @@ and, for a refresh on the running server, `method: "app_server_refresh"`.
 Browser login includes `preservation_id` when the previous credential was
 present. Pass that ID to `kae preservation restore` to recover the previous credential in its
 original managed store. Raw authorization URLs and credential data are omitted.
+
+### Prepare a managed Codex browser login
+
+On macOS, run `kae relogin codex <account> --browser-login prepare` to
+complete Chrome approval while the managed store's clients remain open.
+Kae checks the user and workspace in the isolated App Server and saves one
+prepared login for this account in its configured secret backend. Repeating
+`prepare` replaces the stored preparation after successful approval.
+
+Close the clients using this managed store, then run
+`kae relogin codex <account> --browser-login apply` within 30 minutes.
+Apply rechecks the target directory and the captured and current credentials,
+then preserves the previous login before applying the prepared one. A busy
+result leaves the preparation available. A changed target, changed credential,
+or expired preparation requires another approval. Use
+`--browser-login discard` to remove a preparation explicitly, including an expired one. Removing
+or renaming the account also discards its preparation.
+
+These actions select the existing `shared-config` store. In JSON, they add
+`status` set to `prepared`, `applied`, or `discarded`. Apply reports
+`preservation_id` when it preserved a previous credential. If kae can verify
+the target store and its owner, a missing or expired preparation, or a
+preparation that no longer matches the observed store, reports
+`prepared_login_unavailable`. An unverified store or owner reports
+`scope_unavailable` or `ownership_unverified`. A change detected by the final
+store or capture recheck can also report `scope_unavailable`.
 
 ### Codex browser login verification
 

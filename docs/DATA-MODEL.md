@@ -352,6 +352,7 @@ service: kagikae
 key:     <tool>/<account>/<artifact>          # account snapshots
 key:     backup/<backup-id>/<tool>/<artifact> # backups
 key:     preservation/<id>/payload            # original-store preservation
+key:     prepared-login/<data-root-digest>/<account> # pending Codex browser approval
 key:     env/<tool>/<account>/<VAR>           # env-profile variables
 key:     companion/<profile>/<id>/<knob>      # companion token knobs
 ```

@@ -52,10 +52,11 @@ type Enumerator interface {
 // absence of a prefix. Namespace builders compose keys from these constants;
 // AccountKey excludes them even when their keys also have three segments.
 const (
-	NSPreservation = "preservation"
-	NSBackup       = "backup"
-	NSCompanion    = "companion"
-	NSEnv          = "env"
+	NSPreparedLogin = "prepared-login"
+	NSPreservation  = "preservation"
+	NSBackup        = "backup"
+	NSCompanion     = "companion"
+	NSEnv           = "env"
 )
 
 // AccountKey reports whether key belongs to the account namespace
@@ -73,7 +74,7 @@ func AccountKey(key string) (tool, account string, ok bool) {
 		return "", "", false
 	}
 	switch parts[0] {
-	case NSBackup, NSCompanion, NSEnv, NSPreservation:
+	case NSBackup, NSCompanion, NSEnv, NSPreservation, NSPreparedLogin:
 		return "", "", false
 	}
 	if parts[0] == "" || parts[1] == "" || parts[2] == "" {

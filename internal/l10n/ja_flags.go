@@ -8,6 +8,7 @@ var jaFlags = map[string]string{
 	"store to preview; for a named Codex update use shared-config":                             "プレビューするストア。アカウント指定の Codex 更新では shared-config を指定",
 	"preview accounts whose saved login needs review; requires --dry-run":                      "保存済み認証を確認する候補を表示（--dry-run が必要）",
 	"verify the login from the configured Chrome profile on macOS":                             "macOS で設定済みの Chrome プロファイルのログイン先を確認",
+	"prepare, apply, or discard a verified Codex browser login":                                "本人確認済みの Codex ブラウザ認証を準備、適用、または破棄します",
 	"include the reason for each account (pick only)":                                          "アカウントごとの選定理由を追加（pick のみ）",
 	"subscription tool for quota list or pick (claude or codex)":                               "quota list または quota pick の対象ツール（claude または codex）",
 	"try the selected managed Codex file store for an expired capture (watch only)":            "保存済みの認証情報が期限切れの場合に、選択中の Codex の管理対象ファイル認証ストアを試す（watch のみ）",

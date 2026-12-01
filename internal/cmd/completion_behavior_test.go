@@ -62,6 +62,7 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		{"relogin-verify-account-false", []string{"relogin", "--verify-browser", "--verify-browser=false", "codex", ""}, []string{"side"}},
 		{"relogin-verify-claude-account", []string{"relogin", "--verify-browser", "claude", ""}, []string{"main", "side"}},
 		{"relogin-scope", []string{"relogin", "claude", "main", "--dry-run", "--scope", ""}, []string{"directory", "global", "isolated", "shared-config"}},
+		{"relogin-browser-login", []string{"relogin", "codex", "side", "--browser-login", ""}, []string{"prepare", "apply", "discard"}},
 		{"relogin-update-scope", []string{"relogin", "codex", "side", "--scope", ""}, []string{"shared-config"}},
 		{"relogin-verification-rejects-scope", []string{"relogin", "codex", "side", "--verify-browser", "--scope", ""}, nil},
 		{"relogin-scope-consumed", []string{"relogin", "claude", "--dry-run", "--scope", "global", ""}, []string{"main", "side"}},

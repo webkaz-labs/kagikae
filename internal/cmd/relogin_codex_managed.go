@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -18,6 +19,7 @@ type managedCodexReloginReport struct {
 	Scope          string `json:"scope"`
 	PreservationID string `json:"preservation_id,omitempty"`
 	Method         string `json:"method,omitempty"`
+	Status         string `json:"status,omitempty"`
 }
 
 func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name string) int {
@@ -71,6 +73,18 @@ func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexB
 }
 
 func (app *App) reloginManagedCodexUnderLease(ctx context.Context, name, binary string, run codexBrowserVerification) (managedCodexReloginReport, error) {
+	return app.applyManagedCodexLogin(ctx, name, func(preservationObservation, []byte) (managedBrowserCredential, error) {
+		payload, err := app.stageCodexBrowserRelogin(ctx, name, binary, run)
+		return managedBrowserCredential{payload: payload}, err
+	})
+}
+
+type managedBrowserCredential struct {
+	payload   []byte
+	expiresAt time.Time
+}
+
+func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage func(preservationObservation, []byte) (managedBrowserCredential, error)) (managedCodexReloginReport, error) {
 	var report managedCodexReloginReport
 	origin, spec, err := app.codexSharedPreservationOrigin(ctx, name)
 	if err != nil {
@@ -95,7 +109,7 @@ func (app *App) reloginManagedCodexUnderLease(ctx context.Context, name, binary 
 		}
 	}
 
-	staged, err := app.stageCodexBrowserRelogin(ctx, name, binary, run)
+	staged, err := stage(observed, registered)
 	if err != nil {
 		return report, err
 	}
@@ -106,7 +120,7 @@ func (app *App) reloginManagedCodexUnderLease(ctx context.Context, name, binary 
 	defer releaseLocks(locks)
 	changed := errf(constants.ExitUnsafeRefused, "the Codex shared-config store or saved login changed during approval; no credential was applied").
 		withReason(constants.ReloginReasonUnavailable)
-	if ctx.Err() != nil || !ad.BrowserCredentialMatches(staged, expected, app.Now()) ||
+	if ctx.Err() != nil || !ad.BrowserCredentialMatches(staged.payload, expected, app.Now()) ||
 		!bytes.Equal(registered, app.sharedCodexCapture(ctx, name)) ||
 		app.recheckPreservationObservation(ctx, observed) != nil {
 		return report, changed
@@ -125,9 +139,18 @@ func (app *App) reloginManagedCodexUnderLease(ctx context.Context, name, binary 
 	if ctx.Err() != nil || app.recheckPreservationObservation(ctx, observed) != nil {
 		return report, changed
 	}
-	if err := app.writePreservationCredential(ctx, observed, staged); err != nil {
-		if exitOf(err) == constants.ExitLockBusy {
-			return report, err
+	if err := writeManagedCodexCredential(ctx, observed.source, staged.payload, func() error {
+		if err := app.recheckPreservationObservation(ctx, observed); err != nil {
+			return err
+		}
+		if !staged.expiresAt.IsZero() && !app.Now().Before(staged.expiresAt) {
+			return preparedCodexChanged()
+		}
+		return nil
+	}); err != nil {
+		var commandErr *cmdError
+		if errors.As(err, &commandErr) {
+			return report, commandErr
 		}
 		if errors.Is(err, errPreservationCredentialChanged) || errors.Is(err, errPreservationMappingChanged) {
 			return report, changed

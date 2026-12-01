@@ -76,6 +76,19 @@ outside login as another account under [ADAPTERS.md](ADAPTERS.md) § Recapture a
 what stays open around them is **A codex process left on the previous account, when
 both accounts share one workspace** in § Hardening backlog — daily-use robustness.
 
+- **Switch open Codex sessions on the shared daemon.** The target is
+  `kae use codex side` in global shared mode, including when the selected
+  account uses a different workspace. The [isolated managed-daemon trial](ACCEPTANCE.md#shared-codex-daemon-account-switch-with-open-terminals)
+  establishes that stock clients can reconnect to the same threads after
+  a graceful drain and continue under the new account. Before changing the
+  default, establish lifecycle coordination that leaves the outgoing
+  credential in place through drain, prevents a competing start under it,
+  and does not force an active turn to stop. Verify recovery when a client
+  disconnects, a start or updater races the handoff, and the switch
+  transaction fails. Include loaded child sessions and thread settings in
+  acceptance. The current operating limits remain in
+  [SECURITY.md](SECURITY.md#resident-processes).
+
 § Agent orchestration and remote authentication — deferred exploration tracks the remaining launch acceptance and remote design work.
 The upstream detector remains conditional on reviewed artifact pairs under
 § Upstream-drift automation — what is left.

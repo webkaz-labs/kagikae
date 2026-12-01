@@ -1905,6 +1905,31 @@ and a healthy `kae sessions codex --json` response. The fixture stayed
 inactive and unfocused, then closed. The daemon stopped and its socket
 disappeared.
 
+### Shared Codex daemon account switch with open terminals
+
+On 2026-12-02, stock Codex 0.172.0 ran on macOS with a disposable
+home, a managed Unix socket and a loopback Responses fixture. Network
+access outside the fixture and access to the real home were blocked.
+A fixture-only process helper checked the daemon's UID and executable
+location. Two ordinary Codex TUIs shared that
+daemon and held concurrent turns on separate threads. The fixture
+requested a graceful drain with SIGHUP. Both turns completed using the
+outgoing fictional account.
+
+After the daemon process exited, the fixture replaced the stored login
+with a fictional account in another workspace and invoked the stock
+daemon restart command. Both original TUIs reconnected and continued
+their original thread IDs. Each next turn used the replacement user and
+workspace, and each original terminal displayed the result. The
+isolated daemon was stopped after the test.
+
+The fixture serialized the drain, store write and restart itself.
+It does not exercise concurrent daemon startup, updater activity,
+a turn beyond the normal restart grace period, or the `kae use`
+transaction. It did not inspect restoration of runtime settings or
+loaded child threads. See [ROADMAP.md](ROADMAP.md#current-work-order)
+for the remaining acceptance conditions.
+
 ### Menu-bar Pin keyboard preview (2026-11-25)
 
 The operator opened the Pin preview with the keyboard from the Japanese

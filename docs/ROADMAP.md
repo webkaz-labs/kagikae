@@ -190,11 +190,14 @@ API billing.
   obtained grant in an authoritative store that direct pin and isolated
   launches do not share. The [dedicated file-store pilot](ACCEPTANCE.md#claude-dedicated-credential-store-pilot)
   verifies exclusive renewal, shared launch leases, and readback in a
-  fixture. Route supervised launches to the independently provisioned
-  store and verify that snapshot preparation leaves it intact. Confirm
-  user and workspace and read back the replacement pair after exchange.
-  The CLI can report success when persistence fails. Validate live renewal
-  with production file and Keychain routing before enabling automation.
+  fixture. A Linux candidate verifies browser enrollment and supervised
+  launch with an independent file against a loopback provider. Settings can
+  redirect the stock CLI's credential route. Before enabling the candidate,
+  prove that effective managed policy cannot redirect enrollment or
+  launch, including server-managed settings. Confirm user and workspace
+  and read back the replacement pair after proactive exchange. The CLI can
+  report success when persistence fails. Validate live renewal with production
+  file and Keychain routing before enabling automation.
 
 ### Integrate the single-account workflow
 

@@ -1423,6 +1423,27 @@ pilot's launch policy did not replace the dedicated grant with a snapshot.
 The pilot forced file fallback and did not exercise production launch
 routing or live Keychain renewal.
 
+On 2026-12-01, a Linux ARM64 smoke test used stock Claude Code 2.1.330
+and a modified kae build based on `222556b2`, SHA-256
+`1014fadaa823a8fd029769a081f602900c3d083294b1387a117f7a4c2166c711`.
+The container had external networking disabled. The fixture replaced
+browser approval with a loopback callback. The loopback provider
+accepted one fictional authorization-code exchange and reported the user
+and workspace. A separate stock status process exercised fresh-file
+readback. The named apply and discard commands succeeded. The direct
+shared-config child read the dedicated file and the isolated child read
+the conventional store. Both reported subscription login. The dedicated
+file had mode `0600` and the real-home fixture credential stayed unchanged.
+
+Companion runs with that build reproduced two routing blockers. A user
+`settings.json` redirected a managed launch to the conventional file.
+A system-managed settings file redirected enrollment writes outside the
+disposable store. The guarded build from the same base revision, SHA-256
+`cc92eeb8aa281e51198b18994848998f7de43e84c509274acffe7d2ae9c4805a`,
+passed the happy path and refused both local fixtures before the affected
+operation. Whether server-delivered settings can override the credential
+namespace remains unverified.
+
 ### Claude credential selection on relaunch
 
 On 2026-11-28, a test-only overlay against kae `7db7d790` called the handlers

@@ -4,6 +4,11 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"run: kae relogin --automatic status|enable|disable|accept|decline [--json]":                                                    "kae relogin --automatic status|enable|disable|accept|decline [--json] を実行してください",
+	"Could not verify the automatic login maintenance job.":                                                                         "認証の自動更新ジョブを確認できませんでした。",
+	"Automatic login maintenance requires an installed kae executable in a trusted location.":                                       "認証の自動更新には、信頼できる場所にインストールした kae が必要です。",
+	"Automatic login maintenance requires an installed Codex executable in a trusted location.":                                     "認証の自動更新には、信頼できる場所にインストールした Codex が必要です。",
+	"Could not start automatic login maintenance in the macOS user session.":                                                        "macOS のユーザーセッションで認証の自動更新を開始できませんでした。",
 	"Check the Chrome profile for %s/%s with kae edit.":                                                                             "kae edit で %s/%s の Chrome プロファイル設定を確認してください。",
 	"%s/%s already has a configured Chrome profile. Remove its mapping with kae edit to use a dedicated profile.":                   "%s/%s には Chrome プロファイルが設定されています。専用プロファイルを使うには kae edit で紐づけを外してください。",
 	"Could not prepare a dedicated Chrome profile for %s/%s.":                                                                       "%s/%s の専用 Chrome プロファイルを準備できませんでした。",

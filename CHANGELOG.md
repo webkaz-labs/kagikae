@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On macOS, CLI and menu-bar users can opt into background renewal for
+  eligible managed Codex logins with `kae relogin --automatic`.
+
 - On macOS, `kae add --no-login` prepares a dedicated Chrome profile for a
   recognized Claude or Codex account without opening Chrome. A named relogin
   can set up and use the profile when browser approval is needed.

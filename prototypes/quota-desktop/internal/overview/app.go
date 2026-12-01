@@ -37,6 +37,7 @@ type App struct {
 	collectionWarning    bool
 	collectionCancel     context.CancelFunc
 	collectionDone       chan struct{}
+	automaticRenewal     automaticRenewal
 
 	Japanese                         bool
 	Accounts                         []Account
@@ -202,6 +203,10 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 
 func (a *App) Close() {
 	a.closed = true
+	if request := a.automaticRenewal.request; request != nil {
+		request.cancel()
+		<-request.done
+	}
 	if action := a.browserRelogin; action != nil && action.cancel != nil {
 		action.cancel()
 		<-action.done
@@ -297,6 +302,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	}
 	a.invalidateSwitchPreview()
 	if !live {
+		a.automaticRenewal.reset()
 		a.CloseOverview()
 		a.DismissClaudeSessionSnapshot()
 		a.DismissClaudeParent()
@@ -309,6 +315,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 		a.discardPrevious()
 	} else {
 		a.connectOverview()
+		a.readAutomaticRenewal()
 	}
 	if !live && a.Collector != nil {
 		a.suspendCollection("demo")

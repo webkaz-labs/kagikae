@@ -43,19 +43,27 @@ import (
 // sweep runs, so until then `kae use <tool> <account>` applies the older copy
 // globally; this captures it back at the moment it is newest.
 func CmdRelogin(ctx context.Context, args []string) int {
-	flags, positionals := splitArgs(args, "--scope", "--browser-login")
-	var scope, browserLogin *string
+	flags, positionals := splitArgs(args, "--scope", "--browser-login", "--automatic")
+	var scope, browserLogin, automatic *string
 	var verifyBrowser, due, watch, deviceCode, setupBrowser bool
 	var parsed *flag.FlagSet
 	opts, ok := parseCommon("relogin", flags, true, func(fs *flag.FlagSet) {
 		parsed = fs
-		registerReloginFlags(fs, &scope, &browserLogin, &verifyBrowser, &due, &watch, &deviceCode, &setupBrowser)
+		registerReloginFlags(fs, &scope, &browserLogin, &automatic, &verifyBrowser, &due, &watch, &deviceCode, &setupBrowser)
 	})
 	if !ok {
 		return constants.ExitUsage
 	}
 	if parsed.NArg() != 0 {
 		return finish(opts, errf(constants.ExitUsage, "unexpected relogin arguments after --"))
+	}
+	if automatic != nil {
+		if opts.DryRun || opts.Yes || watch || due || setupBrowser || deviceCode || verifyBrowser ||
+			browserLogin != nil || scope != nil || len(positionals) != 0 ||
+			!slices.Contains([]string{"status", "enable", "disable", "accept", "decline"}, *automatic) {
+			return finish(opts, errf(constants.ExitUsage, "run: kae relogin --automatic status|enable|disable|accept|decline [--json]"))
+		}
+		return runAutomaticRelogin(ctx, newApp(opts.ConfigPath), opts, *automatic)
 	}
 	if setupBrowser {
 		if opts.Yes || deviceCode || watch || due || verifyBrowser || browserLogin != nil || scope != nil ||

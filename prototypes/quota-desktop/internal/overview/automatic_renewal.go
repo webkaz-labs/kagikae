@@ -1,0 +1,211 @@
+package overview
+
+import (
+	"context"
+	json "encoding/json/v2"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+const automaticRenewalTimeout = 20 * time.Second
+
+type automaticRenewalReport struct {
+	status  string
+	running bool
+}
+
+type automaticRenewalRequest struct {
+	action string
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+type automaticRenewal struct {
+	write   runner.SwitchRun
+	report  automaticRenewalReport
+	request *automaticRenewalRequest
+	failed  bool
+}
+
+func (r *automaticRenewal) writing() bool {
+	return r.request != nil && r.request.action != "status"
+}
+
+func (r *automaticRenewal) reset() {
+	if r.request != nil {
+		r.request.cancel()
+	}
+	*r = automaticRenewal{write: r.write}
+}
+
+func (a *App) ConfigureAutomaticRenewal(write runner.SwitchRun) {
+	a.automaticRenewal.write = write
+}
+
+func (a *App) automaticRenewalAvailable() bool {
+	return !a.closed && a.cliIntent && a.Reader != nil && a.automaticRenewal.write != nil && !a.localQuotaOnly()
+}
+
+func (a *App) readAutomaticRenewal() {
+	a.requestAutomaticRenewal("status")
+}
+
+func (a *App) requestAutomaticRenewal(action string) {
+	r := &a.automaticRenewal
+	if !a.automaticRenewalAvailable() || a.Publish == nil || r.request != nil || a.mutationRunning() {
+		return
+	}
+	switch action {
+	case "status":
+	case "accept", "decline":
+		if r.failed || r.report.status != "pending" || a.collectionBusy {
+			return
+		}
+	case "enable":
+		if r.failed || a.collectionBusy || (r.report.status != "disabled" && (r.report.status != "enabled" || r.report.running)) {
+			return
+		}
+	case "disable":
+		if r.failed || r.report.status != "enabled" || a.collectionBusy {
+			return
+		}
+	default:
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), automaticRenewalTimeout)
+	request := &automaticRenewalRequest{action: action, cancel: cancel, done: make(chan struct{})}
+	r.request = request
+	reader, write, publish := a.Reader, r.write, a.Publish
+	go func() {
+		args := runner.ReadRequest{Binary: reader.binary, Dir: reader.dir, Args: []string{"relogin", "--automatic", action, "--json"}}
+		run := write
+		if action == "status" {
+			run = runner.SwitchRun(reader.run)
+		}
+		result, err := run(ctx, args)
+		report, ok := decodeAutomaticRenewal(result.Stdout)
+		switch {
+		case ctx.Err() != nil:
+			ok = false
+		case action == "status" && result.ExitCode == 64:
+			report, ok = automaticRenewalReport{status: "unsupported"}, true
+		default:
+			ok = ok && err == nil && result.ExitCode == 0
+		}
+		cancel()
+		close(request.done)
+		publish(func() {
+			if a.closed || r.request != request {
+				return
+			}
+			r.request = nil
+			r.failed = !ok
+			if ok {
+				r.report = report
+			}
+			if ok && report.status != "pending" && (a.focusTarget == "renewal-accept" || a.focusTarget == "renewal-decline" || a.focusTarget == "renewal-retry") {
+				a.focusTarget = "settings"
+			}
+		})
+	}()
+}
+
+func decodeAutomaticRenewal(raw []byte) (automaticRenewalReport, bool) {
+	var wire struct {
+		Schema  int    `json:"schema_version"`
+		Status  string `json:"status"`
+		Running *bool  `json:"running"`
+	}
+	if len(raw) > runner.WatchLineLimit ||
+		json.Unmarshal(raw, &wire, json.RejectUnknownMembers(true)) != nil || wire.Schema != 1 || wire.Running == nil {
+		return automaticRenewalReport{}, false
+	}
+	switch wire.Status {
+	case "pending", "enabled", "disabled", "unsupported":
+		return automaticRenewalReport{status: wire.Status, running: *wire.Running}, true
+	default:
+		return automaticRenewalReport{}, false
+	}
+}
+
+func (a *App) automaticRenewalConsent(c *ui.Context) {
+	r := &a.automaticRenewal
+	if !a.automaticRenewalAvailable() || r.report.status != "pending" {
+		return
+	}
+	t := c.Theme()
+	ui.Column(c.Key("renewal-consent")).FillWidth().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).
+		Background(t.Surface).Children(func() {
+		ui.Text(c, a.text("automaticRenewal")).Bold()
+		ui.Text(c, a.text("automaticRenewalScope")).FillWidth().FontSize(t.Rem(.85))
+		if r.failed {
+			a.automaticRenewalFeedback(c, "automaticRenewalFailed")
+			actionButton(c.Key("renewal-retry"), "refresh", a.text("automaticRenewalRetry"), true).
+				FocusBind(&a.focusTarget, "renewal-retry").Disabled(r.request != nil || a.mutationRunning()).OnClick(a.readAutomaticRenewal)
+			return
+		}
+		busy := r.request != nil || a.mutationRunning() || a.collectionBusy
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
+			actionButton(c.Key("renewal-accept"), "key", a.text("automaticRenewalEnable"), true).
+				FocusBind(&a.focusTarget, "renewal-accept").Disabled(busy).OnClick(func() { a.requestAutomaticRenewal("accept") })
+			actionButton(c.Key("renewal-decline"), "close", a.text("automaticRenewalDecline"), true).
+				FocusBind(&a.focusTarget, "renewal-decline").Disabled(busy).OnClick(func() { a.requestAutomaticRenewal("decline") })
+		})
+		if r.writing() {
+			a.automaticRenewalFeedback(c, "automaticRenewalSaving")
+		}
+	})
+}
+
+func (a *App) automaticRenewalSettings(c *ui.Context, busy bool) {
+	if !a.automaticRenewalAvailable() {
+		return
+	}
+	r := &a.automaticRenewal
+	ui.Divider(c)
+	ui.Text(c, a.text("automaticRenewal")).Bold()
+	switch {
+	case r.writing():
+		a.automaticRenewalFeedback(c, "automaticRenewalSaving")
+	case r.request != nil:
+		a.automaticRenewalFeedback(c, "automaticRenewalReading")
+	case r.failed:
+		a.automaticRenewalFeedback(c, "automaticRenewalFailed")
+		actionButton(c.Key("settings-renewal-retry"), "refresh", a.text("automaticRenewalRetry"), true).
+			FocusBind(&a.managementFocusTarget, "settings-renewal-retry").Disabled(busy).OnClick(a.readAutomaticRenewal)
+	default:
+		switch r.report.status {
+		case "pending":
+			a.automaticRenewalFeedback(c, "automaticRenewalPending")
+		case "unsupported":
+			a.automaticRenewalFeedback(c, "automaticRenewalUnsupported")
+		case "enabled", "disabled":
+			action, label, state := "enable", "automaticRenewalEnable", "automaticRenewalOff"
+			if r.report.status == "enabled" {
+				action, label, state = "disable", "automaticRenewalDisable", "automaticRenewalNotRunning"
+				if r.report.running {
+					state = "automaticRenewalOn"
+				}
+			}
+			a.automaticRenewalFeedback(c, state)
+			ui.Text(c, a.text("automaticRenewalScope")).FillWidth().FontSize(c.Theme().Rem(.85))
+			ui.Text(c, a.text("automaticRenewalClaude")).FillWidth().FontSize(c.Theme().Rem(.85))
+			actionButton(c.Key("settings-renewal-toggle"), "key", a.text(label), true).
+				FocusBind(&a.managementFocusTarget, "settings-renewal-toggle").Disabled(busy).
+				OnClick(func() { a.requestAutomaticRenewal(action) })
+			if r.report.status == "enabled" && !r.report.running {
+				actionButton(c.Key("settings-renewal-start"), "refresh", a.text("automaticRenewalStart"), true).
+					FocusBind(&a.managementFocusTarget, "settings-renewal-start").Disabled(busy).
+					OnClick(func() { a.requestAutomaticRenewal("enable") })
+			}
+		}
+	}
+}
+
+func (a *App) automaticRenewalFeedback(c *ui.Context, key string) {
+	t := c.Theme()
+	ui.Text(c, a.text(key)).FillWidth().FontSize(t.Rem(.85)).Role(ui.RoleStatus)
+}

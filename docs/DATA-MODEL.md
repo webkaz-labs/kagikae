@@ -168,6 +168,14 @@ against it. It is not user-settable. Companion ids and knob names are validated;
 a value may not contain a newline or NUL. The switched/preserved contract per
 companion is [ADAPTERS-COMPANION.md](ADAPTERS-COMPANION.md).
 
+### Automatic login maintenance preference
+
+The top-level `automatic_login_maintenance` setting is absent until the
+first choice. `true` permits the background watch and `false` turns it off.
+The menu-bar app and CLI use the same configuration. Use
+[automatic login maintenance](CLI.md#automatic-login-maintenance) to manage
+the setting and the macOS user job.
+
 ### Chrome profiles for account login
 
 Use [dedicated Chrome profile setup](CLI.md#set-up-a-dedicated-chrome-profile)

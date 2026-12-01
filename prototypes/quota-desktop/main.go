@@ -247,6 +247,9 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 			return 2
 		}
 		a.ConfigureOverview(reader)
+		if !*localQuota {
+			a.ConfigureAutomaticRenewal(runner.SwitchCommand)
+		}
 		switch {
 		case *parentObservation && *sessionListObservation:
 			if !configureClaudeSessionsAndParent(stdin, a) {

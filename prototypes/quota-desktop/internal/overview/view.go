@@ -172,6 +172,9 @@ func (a *App) View(c *ui.Context) {
 				a.overviewRefreshAction(c.Key("live"), a.text("readCompact"), true)
 			}
 		})
+		if !a.reloginOverviewOpen && !a.forecastOpen && forecastAccount == nil && !a.detailOpen {
+			a.automaticRenewalConsent(c)
+		}
 		if a.loading || a.overviewPending {
 			key := "loading"
 			if a.overviewPending {

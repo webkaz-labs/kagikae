@@ -207,6 +207,16 @@ Acceptance checks:
   account's result in the credential section with its own check time. The result
   stays separate from the overview rows, active selection and re-login guidance.
   Leaving the detail or losing window visibility discards the read and its result.
+- The connected overview reads the CLI's automatic renewal setting when opened.
+  While the shared choice is pending, it shows an inline confirmation for
+  eligible managed Codex logins. Enabling starts the CLI's user background
+  watcher, which can continue after the app quits. **Keep off** saves a decline.
+  Both initial actions require the CLI's choice to still be pending. App Settings
+  shows the same choice and whether its watcher is running, and provides on and
+  off controls after confirmation. If renewal is on and the watcher is
+  stopped, Settings offers to start it. The renewal setting is absent in demo and
+  local-only mode. Claude re-login deadlines and quota collection remain
+  independent of automatic renewal.
 - On macOS, the account re-login guide can start the CLI's official browser
   flow. **Open dedicated Chrome** explicitly opens the selected account's
   profile through `kae relogin <tool> <account> --setup-browser --json`.

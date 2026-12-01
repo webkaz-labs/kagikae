@@ -661,6 +661,16 @@ eligible for the existing staged flow.
 uses a separate temporary store and verifies the new grant before modifying
 the managed store. The short-lived code is written to the caller's terminal
 and omitted from the JSON or text result and secret storage.
+The macOS [automatic maintenance job](CLI.md#automatic-login-maintenance)
+requires a saved affirmative choice. It uses a per-user LaunchAgent and the
+same Codex leases as the foreground watch. It checks the current choice
+before each pass and each eligible renewal. Disabling the setting lets an
+authorized refresh already in progress settle before the worker exits.
+The job uses fixed arguments and does not take shell authorization tokens.
+Its executable and LaunchAgent paths must be owned by the user or root.
+For installed Codex under a standard macOS Homebrew prefix, directory writes
+by the local admin group are also allowed.
+
 The maintenance watch serializes scheduled checks with manual relogin and
 uses an in-memory fingerprint for retry timing. It updates only eligible managed
 Codex logins and reads only saved credential state for Claude. Browser approval

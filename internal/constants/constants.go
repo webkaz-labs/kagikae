@@ -547,3 +547,11 @@ const (
 	PlaceAppliesSkillsAgents  = "skills-agents"  // skills/, agents/, commands/
 	PlaceAppliesInstructions  = "instructions"   // CLAUDE.md, AGENTS.md
 )
+
+// Automatic login maintenance status.
+const (
+	ReloginAutomaticPending     = "pending"
+	ReloginAutomaticEnabled     = "enabled"
+	ReloginAutomaticDisabled    = "disabled"
+	ReloginAutomaticUnsupported = "unsupported"
+)

@@ -48,6 +48,7 @@ kae relogin codex <account> --device-code [--json]
 kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json]
 kae relogin <claude|codex> <account> --verify-browser [--json]   # verify the configured Chrome profile
 kae relogin --due --dry-run [--json]
+kae relogin --automatic status|enable|disable [--json]
 kae relogin --watch [--json]
 kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
@@ -2073,6 +2074,30 @@ the report. An empty review exits 0 with an empty array.
 `--due` requires `--dry-run` and accepts no tool or account, `--scope`,
 or `--verify-browser` (exit 64). Use an existing single-account command
 to perform a relogin.
+
+### Automatic login maintenance
+
+On macOS, the interactive bare `kae` command can offer automatic login
+maintenance when a Codex account is registered. The menu-bar app shares
+the same choice. Accept once to run the existing maintenance watch in a
+user background job while signed into macOS, including when the menu-bar
+app is closed. Choosing No records the opt-out. To change the choice, use
+`kae relogin --automatic enable` or `kae relogin --automatic disable`.
+`kae relogin --automatic status` only reads the setting and job status.
+
+The job uses the same Codex eligibility checks as [Login maintenance watch](#login-maintenance-watch).
+Claude login deadlines remain available in the menu-bar app and foreground
+watch. Provider browser approval takes place in the official sign-in flow.
+The background job requires the default macOS login home, kagikae roots,
+and global Codex home, plus installed kae and Codex executables. On disable,
+an in-progress renewal can finish before the dormant job stops. The command does not offer the choice in non-interactive
+output or other status and automation invocations. On Linux,
+`kae relogin --watch` remains available as a foreground command.
+
+With `--json`, the report has `schema_version`, `status`, and `running`.
+`status` is `pending`, `enabled`, `disabled`, or `unsupported`.
+`running` reports the observed user job. The two first-use actions are
+`accept` and `decline`. They apply the choice only while it is pending.
 
 ### Login maintenance watch
 

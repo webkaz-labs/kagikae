@@ -49,6 +49,14 @@ var errReloginWatchPending = l10n.Errorf("manual Codex login operation is in pro
 type runningCodexRefresh func(context.Context, string, func([]byte) bool) (managedCodexReloginReport, error)
 
 func runReloginWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time) int {
+	return runReloginWatchWithConsent(ctx, app, opts, ticks, nil)
+}
+
+func runReloginWatchWithConsent(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, consented func() bool) int {
+	if consented != nil && !consented() {
+		return constants.ExitOK
+	}
+
 	if err := app.requireConfig(); err != nil {
 		return finishWatch(opts, err)
 	}
@@ -63,19 +71,24 @@ func runReloginWatch(ctx context.Context, app *App, opts commonOpts, ticks <-cha
 	attempts := make(map[string]reloginWatchAttempt)
 	nextCodex := 0
 	for ctx.Err() == nil {
-		report, err := app.checkReloginWatch(ctx, attempts, &nextCodex)
+		if consented != nil && !consented() {
+			return constants.ExitOK
+		}
+		report, err := app.checkReloginWatchWithConsent(ctx, attempts, &nextCodex, consented)
 		if ctx.Err() != nil {
 			break
 		}
 		if err != nil {
 			return finishWatch(opts, err)
 		}
-		if opts.Format == formatJSON {
-			if err := encoder.Encode(report); err != nil {
-				return constants.ExitError
+		if consented == nil {
+			if opts.Format == formatJSON {
+				if err := encoder.Encode(report); err != nil {
+					return constants.ExitError
+				}
+			} else {
+				report.print(opts)
 			}
-		} else {
-			report.print(opts)
 		}
 
 		select {
@@ -91,6 +104,10 @@ func runReloginWatch(ctx context.Context, app *App, opts commonOpts, ticks <-cha
 }
 
 func (app *App) checkReloginWatch(ctx context.Context, attempts map[string]reloginWatchAttempt, nextCodex *int) (reloginWatchReport, error) {
+	return app.checkReloginWatchWithConsent(ctx, attempts, nextCodex, nil)
+}
+
+func (app *App) checkReloginWatchWithConsent(ctx context.Context, attempts map[string]reloginWatchAttempt, nextCodex *int, consented func() bool) (reloginWatchReport, error) {
 	captured, err := app.reloginDueAccounts(ctx, true)
 	if err != nil {
 		return reloginWatchReport{}, err
@@ -102,7 +119,9 @@ func (app *App) checkReloginWatch(ctx context.Context, attempts map[string]relog
 	for _, acc := range captured {
 		switch acc.Tool {
 		case constants.ToolClaude:
-			claudeAccounts = append(claudeAccounts, acc)
+			if consented == nil {
+				claudeAccounts = append(claudeAccounts, acc)
+			}
 		case constants.ToolCodex:
 			codexAccounts = append(codexAccounts, acc.Name)
 		}
@@ -136,6 +155,15 @@ func (app *App) checkReloginWatch(ctx context.Context, attempts map[string]relog
 	if start >= len(codexAccounts) {
 		start = 0
 	}
+
+	refresh := app.refreshManagedCodexForWatch
+	if consented != nil {
+		refresh = func(ctx context.Context, name string, eligible func([]byte) bool) (managedCodexReloginReport, error) {
+			return app.refreshManagedCodexForWatch(ctx, name, func(live []byte) bool {
+				return consented() && eligible(live)
+			})
+		}
+	}
 	for offset := range codexAccounts {
 		i := (start + offset) % len(codexAccounts)
 		name := codexAccounts[i]
@@ -143,7 +171,7 @@ func (app *App) checkReloginWatch(ctx context.Context, attempts map[string]relog
 			codexRows[i] = runningCodexWatchRow(name, constants.ReloginWatchRetryLater)
 			continue
 		}
-		codexRows[i] = watchRunningCodex(codexCtx, name, app.Now, attempts, app.refreshManagedCodexForWatch)
+		codexRows[i] = watchRunningCodex(codexCtx, name, app.Now, attempts, refresh)
 		*nextCodex = (i + 1) % len(codexAccounts)
 	}
 	report.Accounts = append(report.Accounts, codexRows...)

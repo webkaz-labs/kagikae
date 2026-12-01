@@ -237,6 +237,16 @@ a button press. A failed first read and a successful empty inventory are distinc
 neither uses synthetic accounts. Without `--kae-binary`, startup and offline rendering use
 only synthetic data and do not read or save the collection preference.
 
+The first connected overview offers **Automatic login renewal** if the CLI
+supports it and the choice is still pending. **Enable automatic renewal** lets
+kae renew eligible managed Codex logins near expiry through a user background
+watcher that can continue after the app quits. **Keep off** saves a decline.
+App Settings shows whether renewal is on and whether the watcher is running.
+You can change the shared CLI setting there after making the initial choice.
+If renewal is on and the watcher is stopped, choose **Start background watcher**.
+Claude re-login deadlines are shown separately. The confirmation is available
+in connected standard mode. See [Login maintenance watch](../../docs/CLI.md#login-maintenance-watch).
+
 With a compatible CLI, the latest Claude reading from a shared store appears
 as an account-unverified card. The card stays separate from account rows,
 including in the limit outlook and when the app reads the saved overview
@@ -717,6 +727,14 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 パネルを隠したり管理ウィンドウを閉じたりしても続けます。接続する起動では最初の結果を
 待つ空の一覧を表示し、ボタンを押さずに記録が届きます。初回の取得失敗と正常な空の一覧を
 区別し、架空データでは補いません。指定なしの起動と画像出力では、計測の設定も読み書きしません。
+
+対応する CLI に通常モードで接続し、選択がまだ保存されていないと、最初の概要で
+「ログインの自動更新」を確認できます。「自動更新を有効にする」を選ぶと、kae が対象となる
+管理下の Codex ログインを期限の近くに更新します。バックグラウンド監視はアプリの終了後も
+動作できます。「オフのままにする」を選ぶと、オフの設定を保存します。
+初回の選択後はアプリ設定で切り替え、監視の実行状態を確認できます。
+自動更新がオンで監視が停止中の場合は「バックグラウンド監視を開始」を選べます。
+Claude の再ログイン期限は別に表示します。
 
 対応する CLI では、Claude の共有ストアの最新記録を「アカウント未確認」のカードで表示します。
 上限の見通しや計測停止中に参照する保存済み一覧でも、アカウント別の枠とは別に表示します。

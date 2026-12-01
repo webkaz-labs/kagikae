@@ -265,6 +265,9 @@ On macOS, capturing a known Claude or Codex account with `--no-login` also
 prepares its dedicated Chrome profile when it has no browser mapping. Chrome
 stays closed.
 
+On macOS, you can enable [automatic login maintenance](docs/CLI.md#automatic-login-maintenance)
+for eligible Codex accounts from the terminal or the menu-bar app.
+
 Use `kae add --no-login` only after verifying the existing live login belongs to
 the account being captured. Stop other sessions using the credential before login.
 Rollback and preservation restore recover saved bytes; they do not renew a login.

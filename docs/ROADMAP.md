@@ -85,8 +85,12 @@ both accounts share one workspace** in § Hardening backlog — daily-use robust
   credential in place through drain, prevents a competing start under it,
   and does not force an active turn to stop. Verify recovery when a client
   disconnects, a start or updater races the handoff, and the switch
-  transaction fails. Include loaded child sessions and thread settings in
-  acceptance. The current operating limits remain in
+  transaction fails. Codex 0.172.0 daemon recovery selects persisted root
+  threads. Verify separately whether loaded children and runtime settings
+  survive handoff. Its account-session API selects a workspace inside the
+  current login. A cross-account handoff needs an owner-controlled drain
+  with a restart barrier and recovery that can distinguish a committed switch,
+  a rolled-back switch, and an indeterminate store. The current operating limits remain in
   [SECURITY.md](SECURITY.md#resident-processes).
 
 § Agent orchestration and remote authentication — deferred exploration tracks the remaining launch acceptance and remote design work.

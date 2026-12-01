@@ -153,3 +153,18 @@ func (e *Editor) SetDefaultProfile(name string) bool {
 	e.doc.Global.Items = append(e.doc.Global.Items, kv)
 	return true
 }
+
+// SetAutomaticLoginMaintenance records the user's background renewal choice.
+func (e *Editor) SetAutomaticLoginMaintenance(enabled bool) {
+	const key = "automatic_login_maintenance"
+	val := parser.MustValue(strconv.FormatBool(enabled))
+	if cur := e.doc.First(key); cur != nil && cur.IsMapping() {
+		val.Trailer = cur.Value.Trailer
+		cur.Value = val
+		return
+	}
+	if e.doc.Global == nil {
+		e.doc.Global = &tomledit.Section{}
+	}
+	e.doc.Global.Items = append(e.doc.Global.Items, &parser.KeyValue{Name: parser.Key{key}, Value: val})
+}

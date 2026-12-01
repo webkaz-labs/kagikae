@@ -83,6 +83,10 @@ type statusReport struct {
 }
 
 func CmdStatus(ctx context.Context, args []string) int {
+	return cmdStatus(ctx, args, false)
+}
+
+func cmdStatus(ctx context.Context, args []string, offerRenewal bool) int {
 	flags, positionals := splitArgs(args)
 	opts, ok := parseFullCommand("status", flags)
 	if !ok {
@@ -92,7 +96,11 @@ func CmdStatus(ctx context.Context, args []string) int {
 		return usageLine("status [-f|--full] [--json]")
 	}
 	app := newApp(opts.ConfigPath)
-	return runStatus(ctx, app, opts)
+	code := runStatus(ctx, app, opts)
+	if offerRenewal && code == constants.ExitOK {
+		app.offerAutomaticRelogin(ctx, opts)
+	}
+	return code
 }
 
 func runStatus(ctx context.Context, app *App, opts commonOpts) int {

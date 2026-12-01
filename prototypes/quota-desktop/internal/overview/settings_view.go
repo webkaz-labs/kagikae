@@ -48,6 +48,7 @@ func (a *App) appSettingsControls(c *ui.Context) {
 	if a.Collector != nil {
 		a.collectionSettingsControls(c, busy)
 	}
+	a.automaticRenewalSettings(c, busy)
 	if a.Reader != nil && (runtime.GOOS == "darwin" || runtime.GOOS == "linux") {
 		a.claudeStatuslineSettings(c.Key("settings-claude-statusline"))
 	}

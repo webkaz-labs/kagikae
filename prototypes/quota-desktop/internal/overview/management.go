@@ -99,6 +99,9 @@ func (a *App) setManagementSection(section managementSection) {
 	a.managementSection = section
 	a.managementScroll = ui.ScrollState{}
 	a.managementFocusTarget = ""
+	if section == managementApp {
+		a.readAutomaticRenewal()
+	}
 }
 
 type projectAccountReturn struct {
@@ -317,6 +320,10 @@ func (a *App) reloginGuideFocus(key string) string {
 }
 
 func (a *App) ShowManagementOperation() {
+	if a.automaticRenewal.writing() {
+		a.setManagementSection(managementApp)
+		return
+	}
 	if operation := a.pinOperation; operation != nil && operation.running {
 		a.setManagementSection(managementProject)
 		a.setProject(operation.target.directory)

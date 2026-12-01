@@ -1,0 +1,178 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/signal"
+	"os/user"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+	"unicode"
+
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/paths"
+)
+
+const automaticReloginServiceCommand = "__relogin-automatic-service"
+
+type automaticReloginReport struct {
+	SchemaVersion int    `json:"schema_version"`
+	Status        string `json:"status"`
+	Running       bool   `json:"running"`
+}
+
+func (app *App) automaticReloginSupported() bool {
+	if app.Env.GOOS != "darwin" || os.Geteuid() == 0 {
+		return false
+	}
+	current, err := user.Current()
+	if err != nil || current.HomeDir != app.Env.Home || !automaticReloginPath(app.Env.Home) {
+		return false
+	}
+	defaultPaths := paths.Resolve(func(string) string { return "" }, app.Env.Home)
+	return app.ConfigPath == defaultPaths.ConfigFile() &&
+		app.Paths.ConfigDir == defaultPaths.ConfigDir && app.Paths.DataDir == defaultPaths.DataDir &&
+		app.Paths.StateDir == defaultPaths.StateDir && app.Paths.RuntimeDir == defaultPaths.RuntimeDir &&
+		app.realToolHome(constants.ToolCodex) == filepath.Join(app.Env.Home, ".codex")
+}
+
+func automaticReloginPath(path string) bool {
+	return filepath.IsAbs(path) && filepath.Clean(path) == path &&
+		strings.IndexFunc(path, unicode.IsControl) < 0
+}
+
+func (app *App) automaticReloginStatus(ctx context.Context) (automaticReloginReport, error) {
+	report := automaticReloginReport{SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticUnsupported}
+	if !app.automaticReloginSupported() {
+		return report, nil
+	}
+	if err := app.requireConfig(); err != nil {
+		return report, err
+	}
+	report.Status = constants.ReloginAutomaticPending
+	switch enabled := app.Config.AutomaticLoginMaintenance; {
+	case enabled == nil:
+	case !*enabled:
+		report.Status = constants.ReloginAutomaticDisabled
+	default:
+		report.Status = constants.ReloginAutomaticEnabled
+		agent := newAutomaticReloginAgent(app.Env.Home)
+		if _, err := agent.read(); err == nil {
+			report.Running, _ = agent.loaded(ctx)
+		}
+	}
+	return report, nil
+}
+
+func runAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action string) int {
+	if action != "status" && app.automaticReloginSupported() {
+		if err := app.setAutomaticRelogin(ctx, action); err != nil {
+			return finish(opts, err)
+		}
+	}
+	report, err := app.automaticReloginStatus(ctx)
+	if err != nil {
+		return finish(opts, err)
+	}
+	if opts.Format == formatJSON {
+		return encodeJSON(report)
+	}
+	switch report.Status {
+	case constants.ReloginAutomaticPending:
+		reportf("Automatic login maintenance has not been set up.")
+	case constants.ReloginAutomaticDisabled:
+		reportf("Automatic login maintenance is off.")
+	case constants.ReloginAutomaticUnsupported:
+		reportf("Automatic login maintenance is unavailable in this environment.")
+	case constants.ReloginAutomaticEnabled:
+		if report.Running {
+			reportf("Automatic login maintenance is on and running.")
+		} else {
+			reportf("Automatic login maintenance is on but the background job is not running.")
+		}
+	}
+	return constants.ExitOK
+}
+
+func (app *App) setAutomaticRelogin(ctx context.Context, action string) error {
+	held, err := app.acquireConfigLock()
+	if err != nil {
+		return err
+	}
+	defer held.Release()
+	cfg, _, err := config.Load(app.ConfigPath)
+	if err != nil {
+		return errInvalidConfig(app.ConfigPath, err)
+	}
+	app.Config = cfg
+	app.ConfigErr = nil
+	current := cfg.AutomaticLoginMaintenance
+	if (action == "accept" || action == "decline") && current != nil {
+		return nil
+	}
+	if err := app.requireConfigFile(); err != nil {
+		return err
+	}
+	enabled := action == "enable" || action == "accept"
+	agent := newAutomaticReloginAgent(app.Env.Home)
+	if enabled {
+		if err := agent.prepare(app); err != nil {
+			return err
+		}
+	}
+	if current == nil || *current != enabled {
+		if err := app.editConfig(func(edit *config.Editor) { edit.SetAutomaticLoginMaintenance(enabled) }); err != nil {
+			return err
+		}
+	}
+	if enabled {
+		return agent.start(ctx)
+	}
+	return nil
+}
+
+func runAutomaticReloginService(ctx context.Context, args []string) int {
+	if len(args) != 1 || !automaticReloginPath(args[0]) || !trustedAutomaticExecutable(args[0], true) {
+		return constants.ExitUsage
+	}
+	app := newApp("")
+	if !app.automaticReloginSupported() {
+		return constants.ExitUnsupported
+	}
+	agent := newAutomaticReloginAgent(app.Env.Home)
+	binding, err := agent.read()
+	if errors.Is(err, os.ErrNotExist) {
+		return constants.ExitOK
+	}
+	executable, exeErr := os.Executable()
+	if err != nil || exeErr != nil || executable != binding.kae || args[0] != binding.codex {
+		return constants.ExitUnsafeRefused
+	}
+	consented := func() bool {
+		cfg, _, err := config.Load(app.ConfigPath)
+		if err != nil || cfg.AutomaticLoginMaintenance == nil || !*cfg.AutomaticLoginMaintenance {
+			return false
+		}
+		app.Config = cfg
+		return true
+	}
+	app.Env.LookPath = func(name string) (string, error) {
+		if name == constants.ToolCodex && trustedAutomaticExecutable(binding.codex, true) {
+			return binding.codex, nil
+		}
+		path, err := filepath.EvalSymlinks(filepath.Join("/usr/bin", name))
+		if err != nil || !trustedAutomaticExecutable(path, false) {
+			return "", os.ErrNotExist
+		}
+		return path, nil
+	}
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ticker := time.NewTicker(reloginWatchInterval)
+	defer ticker.Stop()
+	return runReloginWatchWithConsent(ctx, app, commonOpts{}, ticker.C, consented)
+}

@@ -233,9 +233,9 @@ have distinct apply conditions:
 
 - **Running managed server.** The [browser callback trial](ACCEPTANCE.md#browser-approval-on-a-running-codex-app-server)
   verified that retaining the login owner keeps the same-account turn running
-  in a stock Codex 0.172.0 fixture. Exact in-memory acknowledgement confirmed
-  that the running server loaded the approved access token. Verify this path
-  with overlapping turns against a naturally expired test login before
+  in a stock Codex 0.172.0 fixture. A live-provider trial confirmed explicit
+  application during input wait and completion of the original turn. Verify
+  overlapping turns against a naturally expired test login before
   broadening the supported server versions or launch modes. The
   [shared-config relogin contract](CLI.md#codex-shared-config-relogin) owns the
   current eligibility and recovery behavior.

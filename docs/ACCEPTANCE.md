@@ -1599,6 +1599,16 @@ continuations. In both cases a fresh server read the exact persisted
 candidate with the original login owner. The OAuth and model endpoints
 were loopback fixtures.
 
+On 2026-12-01, kae `44525299` and stock Codex 0.172.0 ran a single
+live-provider turn in an isolated terminal-local session. The turn was
+waiting for input when Chrome approved a new login for the same user and
+workspace. `--browser-login apply` reported `app_server_reauth`, and the
+server acknowledged the replacement token while the same turn was still
+waiting. The prior credential was preserved. After the fixed answer was
+sent, the same turn completed with the requested response on the original
+controller and server. The saved capture and isolated global login stayed
+byte-identical. This exercised explicit apply with a valid existing login.
+
 ### Managed Codex quota with two terminal-local clients
 
 On 2026-11-27, the built `93fd03f2` kae CLI started two

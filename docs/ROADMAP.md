@@ -177,10 +177,10 @@ API billing.
   [maintenance watch](CLI.md#login-maintenance-watch) uses the running Codex
   server or an exclusive idle-store connection for near-expiry renewal.
   The [idle-store trials](ACCEPTANCE.md#idle-managed-codex-login-renewal)
-  verify explicit renewal and fresh-process readback with both a provider
-  fixture and a live login. Still verify the first normal managed session
-  after idle renewal and the watch's near-expiry trigger against the live
-  provider.
+  verify explicit renewal and fresh-process readback against the live
+  provider. The provider fixture covers the near-expiry trigger and the
+  next noninteractive managed turn. Verify those two cases against the
+  live provider when a managed login naturally approaches expiry.
 - **Claude proactive renewal.** The confined [Claude Code trials](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
   verified pre-expiry renewal, file persistence, and readback through a
   brokered disposable macOS Keychain. The
@@ -188,11 +188,13 @@ API billing.
   exchanges the existing grant once. A disposable copy of a live grant
   would rotate the original too. A scheduled refresh needs an independently
   obtained grant in an authoritative store that direct pin and isolated
-  launches do not share. Verify user and workspace as part of the exchange
-  and read back the replacement pair before reporting success. The CLI can
-  report success when the exchange completes and persistence fails.
-  Validate live renewal with the production file and Keychain routing
-  before enabling automation.
+  launches do not share. The [dedicated file-store pilot](ACCEPTANCE.md#claude-dedicated-credential-store-pilot)
+  verifies exclusive renewal, shared launch leases, and readback in a
+  fixture. Route supervised launches to the independently provisioned
+  store and verify that snapshot preparation leaves it intact. Confirm
+  user and workspace and read back the replacement pair after exchange.
+  The CLI can report success when persistence fails. Validate live renewal
+  with production file and Keychain routing before enabling automation.
 
 ### Integrate the single-account workflow
 
@@ -224,10 +226,11 @@ The remaining browser login targets share the official verification step and
 have distinct apply conditions:
 
 - **Running managed server.** The [browser callback trial](ACCEPTANCE.md#browser-approval-on-a-running-codex-app-server)
-  reproduced an active-turn failure for the same user and workspace.
-  A fresh browser grant changes the login-owner ID. Keeping active turns requires
-  upstream support to validate user and workspace before saving the grant and
-  preserve the server's turn ownership.
+  compared replacing and preserving the login-owner ID for a fresh grant
+  for the same user and workspace. Preserving it kept the active turn
+  running in the fixture, including its next request after a tool call.
+  A late native refresh could leave the server using the old token even
+  after the new token was on disk.
   For adoption between turns without closing clients, draining admitted turns and blocking new ones through replacement and
   acknowledgement requires control of all paths that can start a turn on
   that server. The existing

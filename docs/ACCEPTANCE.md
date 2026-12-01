@@ -1408,6 +1408,21 @@ macOS Keychain item, with explicit routing to that item for the trial.
 The account credential directory contained no plaintext fallback. The
 access credential was still valid, so live renewal remains open.
 
+#### Claude dedicated credential store pilot
+
+On 2026-12-01, a test-only overlay against kae `1fce3d8e` used the
+existing account lease with a dedicated mode-0600 credential file.
+Stock Claude Code 2.1.330 renewed a fictional independent grant through
+a loopback provider and persisted it. Renewal and readback held the
+exclusive lease, which refused another renewal or a shared launch lease
+for the same account. An unrelated account could still acquire its lease.
+After release, two shared leases could coexist and block renewal. A fresh
+Claude process under a shared lease recognized the managed subscription.
+The ordinary per-account fixture credential stayed unchanged, and the
+pilot's launch policy did not replace the dedicated grant with a snapshot.
+The pilot forced file fallback and did not exercise production launch
+routing or live Keychain renewal.
+
 ### Claude credential selection on relaunch
 
 On 2026-11-28, a test-only overlay against kae `7db7d790` called the handlers
@@ -1493,6 +1508,16 @@ credential remained byte-identical. A fresh stock App Server read the
 same user, workspace, and login ID using the rotated access token without
 another refresh. The provider and credential data were simulated.
 
+A follow-up with built kae `1fce3d8e` and stock Codex 0.172.0 kept the
+same loopback confinement. The watch reported `not_due` for a healthy
+access token without a network request. With four minutes remaining it
+reported `refreshed` following one OAuth exchange. The file retained the
+same login ID and recorded a newer refresh time. The subsequent
+noninteractive `kae run` completed a synthetic model turn with the new
+access token without another OAuth exchange. The saved capture and global
+credential stayed byte-identical. This exercised the watch's initial check
+against the fixture.
+
 On the same date, stock Codex CLI 0.172.0 completed two official browser
 approvals for the same account in private stores under temporary HOME and XDG roots.
 The first supplied the saved capture and the second provisioned an
@@ -1517,6 +1542,23 @@ A second run returned a different synthetic user in the same workspace.
 The official callback saved that login and the `account/login/completed`
 notification reported success. The active turn failed again. These runs used fictional credentials
 and no live browser profile or provider.
+
+A follow-up used a separate stock App Server to complete the simulated
+official browser callback into its own store while a turn streamed on the
+resident server. Installing those credentials with their new login-owner
+ID failed the active turn. With the same user and workspace verified and
+the resident login-owner ID retained, the active turn completed. The next
+turn on each original thread used the new access token on the same
+resident process. The prototype replaced the private file under
+`auth.lock` after comparing the expected revision, then made the
+resident reload it. The original turn also completed a tool call and sent
+its next model request with the new access token before completing.
+The prototype refused a different user, a different workspace, and a
+replacement made stale by a native refresh. When a late native refresh
+raced with the write, the replacement survived on disk. Subsequent turns
+still used the old access token. A repeat with an explicit reload used the
+replacement token. These cases used fictional credentials and a loopback
+provider.
 
 ### Managed Codex quota with two terminal-local clients
 

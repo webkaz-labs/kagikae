@@ -113,6 +113,26 @@ after the mock App Server wrote a temporary credential. The command
 refused the verification, removed that store, and preserved the saved
 credential.
 
+### Dedicated Chrome profile verification
+
+On 2026-12-02, the macOS onboarding candidate opened new, separate Chrome
+user-data directories through `kae relogin <tool> <account> --setup-browser
+--json`. Both setup requests returned `browser_setup_opened`. The
+`--dry-run` previews returned `browser_setup_planned` before either
+directory existed. For each profile, the operator approved the official
+login started by `--verify-browser --json`. Stock Claude Code 2.1.332 and
+Codex CLI 0.172.0 each returned a verified identity. Kae returned
+`status: verified` for the registered user and organization or workspace,
+respectively.
+
+The trial used private kagikae and tool directories initialized from account
+metadata. For Codex, the trial limited access to the existing Keychain
+snapshot to read-only lookups for the one registered item. The disposable
+HOME could not resolve the login Keychain without that adjustment. Both verification runs
+discarded their temporary tool credentials. The trial covers the CLI's
+browser handoff and verification. Application of a credential, natural
+renewal, and installed menu-bar interaction are separate acceptance cases.
+
 ### Managed Codex browser relogin cancellation
 
 On 2026-11-28, the installed Chrome opener accepted the official login URL

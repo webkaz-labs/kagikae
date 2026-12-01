@@ -146,6 +146,8 @@ API billing.
   reports the selected Chrome profile per registered account and checks its
   directory on macOS. For dedicated profiles and manual mappings, see
   [Set up a dedicated Chrome profile](CLI.md#set-up-a-dedicated-chrome-profile).
+  [Dedicated profile verification](ACCEPTANCE.md#dedicated-chrome-profile-verification)
+  covers official browser approval and identity matching for both tools.
   Codex's
   [browser login RPC](https://learn.chatgpt.com/docs/app-server#3-log-in-with-chatgpt-browser-flow)
   supplies the login URL and completion event. The

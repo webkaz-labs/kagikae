@@ -188,12 +188,12 @@ Acceptance checks:
   watch also clears the observation.
 - Saved-authentication views consume the CLI's snapshot `credential`/`relogin_by`
   classification. Missing classification means unknown; it does not establish
-  healthy authentication. Usage reset, access-token renewal and re-login deadline
-  are separate facts. Outside the Codex overview, an expiring snapshot badge with
-  a supplied deadline uses a short local month/day. Tooltip, accessibility and details
-  show the recorded classification, full local deadline and the time of the CLI
-  report that supplied the classification. The check time is the watch report's
-  observation time or the completion time of a manual list read. A missing
+  healthy authentication. Usage reset, access-token renewal and the saved expiry
+  estimate describe separate events. Outside the Codex overview, an expiring
+  snapshot badge with a supplied estimate uses a short local month/day. Tooltip,
+  accessibility and details show the recorded classification, full local estimate
+  and check time. The check time is the watch report's observation time or the
+  completion time of a manual list read. A missing
   classification stays explicit in details and screen-reader output. The clock
   does not reclassify retained credentials.
   Each watch snapshot replaces the saved-authentication

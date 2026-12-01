@@ -2077,10 +2077,9 @@ within each group.
 
 This report reads saved credentials from the configured local secret store
 to classify snapshot freshness. It opens no browser, launches no provider,
-changes no login, and makes no provider request. Snapshot freshness does
-not describe the credential in a live store. Unknown freshness needs review
-and is not a deadline. Review the current directory's binding from that
-directory.
+changes no login, and makes no provider request. The saved expiry estimate
+comes from snapshot metadata. Unknown freshness needs review. Review the current
+directory's binding from that directory.
 
 Add `--json` for `schema_version` and an `accounts` array. Rows include
 `tool`, `account`, `snapshot_credential` (`stale`, `expiring`, `unknown`),
@@ -2118,9 +2117,17 @@ fifteen minutes before retrying with the same refresh token. If the Codex
 checks reach their time budget, the next pass starts with the accounts that
 were deferred. An account being recaptured can be absent until the next pass.
 
-For Claude the watch checks the saved login deadline and reports when a
-re-login is approaching or needed. A saved deadline belongs to the captured
-credential and does not describe live Claude sessions.
+For Claude the watch checks the saved expiry estimate and reports when a
+re-login is approaching or needed. For the effective Claude Code store, run
+`claude auth status --text` directly from the intended launch environment.
+Claude Code 2.1.318 or later reports a date for a dated Claude subscription
+sign-in. Renew before the earlier date when it reports an estimated range.
+The JSON field `loginExpiresAt` carries the latest expected end, or `null`
+when no date is known for the credential. That
+observation applies to the store Claude Code actually reads. Its cached account
+label does not prove who owns the credential.
+[Claude Code authentication guide](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
+· [CLI reference](https://code.claude.com/docs/en/cli-reference#cli-commands)
 
 The watch starts no browser, interactive Codex client, or Claude process and
 runs no model requests. Use it separately from `kae quota watch --local-only`, which remains
@@ -2174,6 +2181,11 @@ absent entry, `unverified` when the path cannot be verified, or `unsupported`
 outside macOS. A directory observation leaves Chrome availability and the
 browser's signed-in account unverified. The preview checks directory metadata
 only. Starting a login is a separate operation.
+
+On macOS, kae asks Chrome to open browser approval in a background tab in the
+configured profile. Chrome can honor the request when that profile already has
+a normal window with an open tab. Chrome may come to the foreground if it
+needs to open a window or add the first tab.
 
 ### Named Claude relogin
 
@@ -3365,9 +3377,10 @@ logged in right now while the snapshot kae would re-apply is already dead.
   `credential_expiring` / `credential_stale` doctor checks exactly (same
   predicates, same seven-day lead time), so a row and a check can never disagree
   about the same account.
-- `relogin_by`: RFC3339 — the instant the credential stops being able to open a
-  session without an interactive login (the later of the access-token and
-  refresh-token expiries).
+- `relogin_by`: RFC3339 estimate from the stored credential metadata. With a
+  refresh token and both expiries recorded, it uses the later expiry. Without
+  a refresh token, it uses the access-token expiry when known. An upstream
+  grant can become unusable earlier.
 
 **Both fields absent means kae could not judge the snapshot, never that it is
 fine.** Three ways to get there: a payload kae cannot parse (copilot's pointer,
@@ -3954,15 +3967,10 @@ Credential-health checks (warn-level):
   one: a consumer filtering on `credential_stale` to find broken accounts must not
   start matching accounts that are fine for another five days.
 
-  The deadline it anticipates is the **login's absolute expiry** — for claude,
-  `refreshTokenExpiresAt`. That is a fixed point set when `/login` runs, not a rolling
-  window: `expiresAt` (the access token, ~8h) moves forward on every refresh, while
-  this one stays put, which is why Claude Code can warn `Your login expires in N days
-  · run /login to renew` ahead of it and why that warning shows up only near the end.
-  (Upstream's own threshold is version-dependent and has changed once; docs/VALIDATION.md
-  carries the current value.) A snapshot reporting two days left has two days left. For a credential
-  with no refresh token at all (cursor's access-token JWT) the access expiry *is* that
-  deadline, and it is treated the same way.
+  Claude stores the sign-in estimate as `refreshTokenExpiresAt` when `/login`
+  runs. Routine token refresh advances the separate access-token `expiresAt`.
+  For a credential without a refresh token, such as Cursor's access-token JWT,
+  the estimate comes from the access-token expiry.
 
   Seven days is a judgement, not a measurement: upstream's own warning is enough for
   the account you are *using* (you see that tool daily), while a kae account that is

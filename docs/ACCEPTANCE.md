@@ -1462,6 +1462,12 @@ user `settings.json` with neither variable inherited by the process.
 and a fresh stock process read the saved login. Supplying both variables as
 empty values in the process environment produced the same result.
 
+On 2026-12-02, the network-denied Linux 2.1.330 fixture exercised three
+sign-in expiry bands. Its text output showed a range, a date with imminent
+expiry, and possible expiry. Its JSON still described a local login in all
+three cases. The dated checks left the fixture file's contents and metadata
+unchanged.
+
 ### Claude credential selection on relaunch
 
 On 2026-11-28, a test-only overlay against kae `7db7d790` called the handlers

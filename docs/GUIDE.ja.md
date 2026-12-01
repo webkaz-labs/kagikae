@@ -592,7 +592,7 @@ logged out or signed in to another account. Please sign in again.」と出た場
 
 `kae relogin --due --dry-run` では、Claude と Codex の保存済み認証について、
 期限切れ・期限間近・判定不明のアカウント、保存先、設定済みの Chrome プロファイルを確認できます。
-期限は保存済みの認証に基づくもので、使用中の認証の有効期限とは限りません。
+期限目安は保存済みの認証情報に基づく値です。
 一覧の表示だけで、実際の再ログインは各アカウントのコマンドから行います。
 機械処理には `--json` を追加してください。
 
@@ -612,6 +612,11 @@ Claude アカウントと一致する場合に、公式の `claude /login` を�
 すると、プレビューに別名とディレクトリ名も表示されます。macOS では Chrome の既定の
 データ保存先にそのディレクトリがあるかを確認します。ブラウザーの起動やログイン先の
 確認は行わず、ブラウザーの設定やデータはそのままです。
+
+macOS では、kae は設定したプロファイルのバックグラウンドタブで承認ページを
+開くよう Chrome に要求します。そのプロファイルの通常のウィンドウに開いている
+タブがあれば、Chrome は承認ページをバックグラウンドで開けます。
+ウィンドウを開く場合や最初のタブを追加する場合は、Chrome が前面に出ることがあります。
 
 macOS で Claude アカウントに Chrome プロファイルを設定すると、
 `kae relogin` と `kae run claude <account>` で起動した Claude Code 内の
@@ -660,9 +665,13 @@ Chrome 承認と適用を個別に実行するには、macOS で
 ある場合は、適用・破棄・期限切れのいずれかまで、そのアカウントの自動更新を待ちます。
 古い Codex サーバーの参照が停止後も残った場合は、
 `kae run --terminal-local codex <account>` で起動し直して正常終了すると解消できる場合があります。
-Claude は保存済み認証の期限を確認して知らせます。ブラウザ承認が必要な場合は、
-通常の再ログインを実行してください。
-終了するには Ctrl-C を押します。詳しくは [認証の定期確認](CLI.md#login-maintenance-watch) を参照してください。
+Claude は保存済み認証の期限目安を通知します。Claude Code が実際に使う認証の終了見込みを
+確認するには、普段 Claude Code を起動する環境で `claude auth status --text` を直接実行します。
+Claude Code 2.1.318 以降では、期限が判明している Claude のサブスクリプション認証に日付が出ます。
+期間が表示された場合は、早いほうの日付より前に再ログインしてください。
+[Claude Code の認証ガイド](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
+
+定期確認を終了するには Ctrl-C を押します。詳しくは [認証の定期確認](CLI.md#login-maintenance-watch) を参照してください。
 
 macOS で Claude の認証先を確認するには `kae relogin claude <account> --verify-browser` を実行し、設定した Chrome プロファイルで承認します。一時ファイルに認証を保存し、登録メールアドレスとの一致を確認してからそのファイルを削除します。JSON の `email_matched` はメールアドレスの一致、`verified` はユーザーとワークスペースまで一致したことを表します。認証ストアへの反映は別の操作です。
 

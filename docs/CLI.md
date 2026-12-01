@@ -2105,7 +2105,9 @@ It uses the running terminal-local App Server if available. If the managed
 store is idle, kae holds its exclusive credential lease and runs a short-lived
 official App Server on standard input and output. Both routes renew the
 existing grant and verify persistence in the managed store. The watcher checks independence
-from the saved capture and the default live file. After an attempt, it waits
+from the saved capture and the default live file. An unexpired browser
+approval that still matches the store defers renewal until it is applied,
+discarded, or expires. After an attempt, the watcher waits
 fifteen minutes before retrying with the same refresh token. If the Codex
 checks reach their time budget, the next pass starts with the accounts that
 were deferred. An account being recaptured can be absent until the next pass.

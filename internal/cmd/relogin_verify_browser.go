@@ -201,7 +201,7 @@ func openChromeProfile(ctx context.Context, home, directory, url string) error {
 	defer stop()
 	_, code := runner.QueryBounded(openCtx, "/usr/bin/open", "-gn", "-a", "/Applications/Google Chrome.app",
 		"--args", "--user-data-dir="+filepath.Join(home, reloginChromeDataRoot),
-		"--profile-directory="+directory, url)
+		"--profile-directory="+directory, "--open-in-background", url)
 	if code != 0 {
 		return os.ErrInvalid
 	}

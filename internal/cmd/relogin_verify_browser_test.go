@@ -48,7 +48,7 @@ func TestCodexBrowserVerificationChecksSavedUserAndWorkspace(t *testing.T) {
 			opened := false
 			runner.QueryBounded = func(_ context.Context, name string, args ...string) (string, int) {
 				opened = true
-				if name != "/usr/bin/open" || !slices.Equal(args, []string{"-gn", "-a", "/Applications/Google Chrome.app", "--args", "--user-data-dir=" + filepath.Join(app.Env.Home, reloginChromeDataRoot), "--profile-directory=Profile 2", url}) {
+				if name != "/usr/bin/open" || !slices.Equal(args, []string{"-gn", "-a", "/Applications/Google Chrome.app", "--args", "--user-data-dir=" + filepath.Join(app.Env.Home, reloginChromeDataRoot), "--profile-directory=Profile 2", "--open-in-background", url}) {
 					t.Fatal("unexpected browser selector or opener")
 				}
 				return "", 0

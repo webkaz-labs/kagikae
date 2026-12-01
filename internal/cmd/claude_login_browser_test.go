@@ -130,7 +130,7 @@ func TestClaudeBrowserRequestUsesMappedProfileForLogin(t *testing.T) {
 	}{
 		{login, []string{
 			"-gn", "-a", "/Applications/Google Chrome.app", "--args",
-			"--user-data-dir=" + data, "--profile-directory=Profile 2", login,
+			"--user-data-dir=" + data, "--profile-directory=Profile 2", "--open-in-background", login,
 		}},
 		{link, []string{link}},
 	} {

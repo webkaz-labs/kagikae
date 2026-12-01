@@ -533,6 +533,7 @@ var jaErrors = map[string]string{
 	"the destination credential changed during restoration; no credential was restored":                                               "復元中に復元先の認証情報が変わったため、認証情報を復元しませんでした",
 	"credential restoration failed; preserved copies remain available":                                                                "認証情報の復元に失敗しました。保全したコピーは引き続き使えます",
 	"cannot confirm the original bound credential mapping":                                                                            "固定していた元の認証情報の対応を確認できません",
+	"could not confirm capture of the Claude login from the selected directory store":                                                 "選択したディレクトリの認証ストアから Claude の認証情報を取り込めたか確認できません",
 
 	// kae ls, kae cd and kae open.
 	"kae resolves no places for %s":                                                                             "%s に該当する場所がありません",

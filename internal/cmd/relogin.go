@@ -419,27 +419,8 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 		return finish(opts, errf(constants.ExitAuthUnchanged,
 			"the %s login flow left this directory's credential unchanged, so there is nothing to capture back",
 			tool))
-	// Both reads have to have succeeded for the comparison to mean anything: two
-	// failed reads are also "equal", and that is kae not knowing rather than nothing
-	// having changed. Saying so is not optional — falling through to the success line
-	// would claim a login on the strength of a comparison that never happened.
-	//
-	// Of the pair, only the **before** half is observable through the wording, measured
-	// rather than argued: dropping `comparedAfter` from the gate below survives every
-	// fixture, including the readable-before/unreadable-after one written to kill it.
-	// Keep both halves anyway — what makes the after-half redundant is an invariant in
-	// two other packages, and it is the kind that breaks quietly.
-	//
-	// `comparedAfter == false` has two routes and they close differently. A failed
-	// `ReadLive` maps to `liveUnreadable` in the harvest, which reads the same spec
-	// through the same call, so it refuses and `attributed` is false. But `!haveSpec`
-	// does **not** go that way: harvestDirCredential would return an empty refusal from
-	// its own `!ok` arm, i.e. `attributed` true. What actually closes that route is that
-	// every adapter with a `credentialArtifactName` returns a spec under that name
-	// whenever `Artifacts` succeeds, so `!haveSpec` implies `specs == nil` and
-	// captureBackAfterRelogin refuses at its own gate. Nothing guarded that until
-	// TestCredentialArtifactNameMatchesEveryAdapter; an adapter that grows a spec set
-	// without its credential, or a name that drifts from the adapter's, reopens this.
+	// Both reads must succeed to establish a change in the selected store.
+	// Capture independently requires a saved copy of the observed bytes.
 	case !comparable || !comparedAfter:
 		warnf("kae could not read this directory's %s credential, so it cannot tell whether the "+
 			"login flow changed anything", tool)
@@ -463,7 +444,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 	//     blanked credential and missed the removed one. A payload kae simply cannot
 	//     parse is *not* in this set: it may be a login in a shape kae has not been
 	//     taught, and the harvest refuses that on its own evidence.
-	//   - **attributed**: the harvest confirmed the login is this account's. A login as
+	//   - **captured**: the harvest saved the observed login to this account. A login as
 	//     somebody else leaves a store that is legitimately theirs, and printing
 	//     "Logged claude in for claude/main" over the warning that says otherwise hands
 	//     the reader the wrong one of two contradicting lines.
@@ -487,12 +468,12 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 			"whose token keys changed upstream reads the same way", tool)
 		changed = false
 	}
-	// Called unconditionally, and *before* the wording is decided: a flow kae could not
-	// compare may still have left a copy worth harvesting, and the harvest's own guards
-	// are the ones that decide that. Only the wording depends on both answers.
-	attributed := app.captureBackAfterRelogin(ctx, be, specs, tool, accountName, dirs)
-	if changed && attributed {
+	// A flow kae could not compare may still have left a copy worth harvesting.
+	captured := app.captureBackAfterRelogin(ctx, be, specs, tool, accountName, dirs, after)
+	if changed && captured {
 		reportf("Captured the changed %s credential for %s/%s from this directory's store", tool, tool, accountName)
+	} else if expectedAccount != "" {
+		return finish(opts, errf(constants.ExitUnsafeRefused, "could not confirm capture of the Claude login from the selected directory store"))
 	} else {
 		reportf("Ran the %s login flow in this directory", tool)
 	}
@@ -704,27 +685,9 @@ func (app *App) preserveBeforeRelogin(ctx context.Context, be secret.Backend,
 // that does not supersede the snapshot, and one it cannot attribute to this
 // account.
 //
-// Nothing here is fatal. The login is already in the store and the directory
-// works either way; what a failure costs is that `kae use <tool> <account>` would
-// apply the older copy globally, which is what the warnings say.
-//
-// It returns whether the harvest **confirmed** the login is that account's, which is
-// the account half of what the caller's success line claims. Every path where kae did
-// not establish that answers false, including the ones where it never asked: a tool
-// whose rotation is unmeasured harvests nothing, so nothing checked the identity
-// there either.
-//
-// One route is the exception, and the comment used to deny it: harvestDirCredential
-// short-circuits on `!supersedes(live, snapshot)` **before** dirIdentityConfirms, so a
-// post-flow copy that does not order ahead of the snapshot returns an empty refusal
-// with no identity comparison made, and this answers true. Unreachable in practice
-// while claude's access token is ~8h — a real login sets `expiresAt` to now+8h, which
-// no snapshot captured within that token's life can beat — and it stops being
-// unreachable the moment a tool with a short-lived token is measured. Recorded rather
-// than closed because closing it means the harvest distinguishing "not newer" from
-// "confirmed", which its three other callers do not need.
+// It reports capture only when the harvest saved the observed post-login bytes.
 func (app *App) captureBackAfterRelogin(ctx context.Context, be secret.Backend,
-	specs []artifact.Spec, tool, accountName string, dirs bindDirs,
+	specs []artifact.Spec, tool, accountName string, dirs bindDirs, observed []byte,
 ) bool {
 	// Claude-only today, through the one predicate that owns the question. A tool
 	// whose rotation is not measured has nothing to harvest *from* — its older
@@ -736,18 +699,15 @@ func (app *App) captureBackAfterRelogin(ctx context.Context, be secret.Backend,
 	}
 	acc, snapshot, _, err := app.snapshotCredential(ctx, be, tool, accountName, artName)
 	if err != nil {
-		warnf("logged in, but kae could not read snapshot %s/%s to capture it back (%v)",
+		warnf("kae could not read snapshot %s/%s to capture the login result (%v)",
 			tool, accountName, err)
 		return false
 	}
-	_, _, refused := app.harvestDirCredential(ctx, be, specs, tool, accountName, acc, dirs, snapshot,
+	selected, preserved, refused := app.harvestDirCredential(ctx, be, specs, tool, accountName, acc, dirs, snapshot,
 		attributionSource{Dir: dirs.Config})
 	switch {
-	// Either harvested — harvestDirCredential says so itself — or the snapshot already
-	// holds a copy at least as new, which is the ordinary outcome of re-running this
-	// command and is not worth a line. Nothing kae printed contradicts the account.
 	case refused.Why.Empty():
-		return true
+		return preserved && !bytes.Equal(selected, snapshot) && bytes.Equal(selected, observed)
 	case refused.Conflicting:
 		// Positive evidence that the login is somebody else's: the store now names an
 		// account other than the one this directory binds. Filing it under this name is

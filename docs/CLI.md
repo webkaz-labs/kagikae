@@ -1968,38 +1968,17 @@ Contract:
   (`auth_unchanged`), the same code `kae add` uses. An aborted or failed login must
   not be reported as a login, because the reason to run this is that the directory
   was already stale.
-- **The success line claims only what kae observed**, and there are two of them:
-  - `Captured the changed <tool> credential for <tool>/<account> from this directory's store` — printed only when
-    all three of: kae read the store on both sides and the bytes differ; what is
-    there now is something kae read as a login; and the capture back *confirmed*
-    the login is that account's. These observations establish a capture of changed
-    bytes, not its cause: a sibling can refresh the shared store while this flow
-    runs, including when the flow exits non-zero.
-  - `Ran the <tool> login flow in this directory` — every other case, each with its
-    own stderr line saying which:
-    - kae could not read the store on one side or both, so it cannot tell whether
-      anything changed;
-    - the store now holds **nothing usable** — either blank tokens, which is what a
-      failed refresh leaves behind and is the state a stale directory reaches before
-      the user even sees a prompt, or no credential at all where kae resolves one.
-      Those are one state to kae, deliberately: they license the same conclusion, and
-      splitting them is how a first version of this caught the blanked payload and
-      missed the removed one. Note the second is reachable with **no** failure —
-      under the file driver a successful login writes the keychain item and deletes
-      the plaintext file kae was reading;
-    - or the harvest did not confirm the account, which includes every tool whose
-      rotation is unmeasured: nothing harvests there, so nothing checked the identity
-      either, and absence of a refusal is not confirmation.
-
-    None of these stderr lines says the login failed or tells you to run it again.
-    "No usable token" is what kae **read**, and it is derived from token fields being
-    empty *or absent* — so a payload whose keys changed upstream reads the same as a
-    tombstone, and an instruction to retry would loop against a login that is fine on
-    the day kae's parser is the stale thing (§ `kae rollback --json` is normative for
-    this family of wordings).
-
-  After the flow has run, exit stays `0` in these cases; `auth_unchanged` above
-  is a refusal.
+- Kae reports `Captured the changed <tool> credential for <tool>/<account> from
+  this directory's store` when it reads different credentials before and after
+  the flow, finds a usable login, and saves those post-login bytes to the
+  selected account's snapshot. A sibling can refresh the shared store while
+  relogin runs, including when the login process exits non-zero.
+- For other unconfirmed outcomes after login, named Claude relogin exits `10`.
+  Unnamed relogin reports `Ran the <tool> login flow in this directory` and exits `0`.
+  Warnings are conditional. Kae can warn about an unreadable store, a missing or
+  unusable credential, or an account it could not confirm. Kae can keep a newer snapshot
+  without a warning. Missing token fields can also reflect a change
+  in the provider's credential format (§ `kae rollback --json`).
 - **A harvest runs before the flow as well, and that is the one with something to
   lose.** The login is a write kae does not perform, so whatever the store held is
   gone the moment the tool finishes; the capture back can only ever see what the login
@@ -2204,8 +2183,9 @@ to inspect other scopes and their observed use.
 
 Stop other sessions using the credential and choose the named Claude account
 in the official `claude /login` flow. Exit the Claude session after approval
-to let kae compare and capture the result. The binding and global selection
-keep their current account names.
+to let kae compare and capture the result. With `--scope directory`, kae
+[reports whether it captured the changed credential](#kae-relogin-semantics).
+The binding and global selection keep their current account names.
 
 ### Claude Chrome profile
 
@@ -3228,7 +3208,7 @@ Two other usage mistakes get the command that works, with the same exit codes.
 | `7` | `not_found` | account / profile / backup not found, or the directory is not bound (`unpin`, `pin <tool> <account>`) |
 | `8` | `permission` | file permission or access error |
 | `9` | `secret_store` | secret backend unavailable |
-| `10` | `unsafe_refused` | a write was refused as unsafe: a structure guard failed, a capture found a codex login that mixes two accounts, another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, or an account remove/rename would hit the active account (no `--force`) or overwrite an existing one |
+| `10` | `unsafe_refused` | an operation was refused as unsafe or could not verify its result: a structure guard failed, a capture found a codex login that mixes two accounts, another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, a named Claude relogin could not confirm capture from a directory store, or an account remove/rename would hit the active account (no `--force`) or overwrite an existing one |
 | `11` | `auth_unchanged` | login flow exited without changing auth; nothing captured |
 | `64` | `usage` | usage / flag error |
 | `130` | `cancelled` | the `kae open`, `kae cd` or `kae relogin` picker was cancelled. `kae relogin` reports cancellation on stderr. `kae open` and `kae cd` stay silent |

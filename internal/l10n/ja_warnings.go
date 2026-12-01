@@ -237,7 +237,7 @@ var jaWarnings = map[string]string{
 	"kae could not read snapshot %s/%s (%v), so it cannot tell what the login flow is about to replace in %s": "kae はスナップショット %[1]s/%[2]s を読み取れなかった（%[3]v）ため、ログイン手順が %[4]s で何を置き換えようとしているか判断できません。",
 
 	"%s; completing the login flow replaces it, and kae has it in no snapshot": "%s。ログイン手順を完了するとそのコピーは置き換えられ、kae はどのスナップショットにも保持していません。",
-	"logged in, but kae could not read snapshot %s/%s to capture it back (%v)": "ログインしましたが、取り込み直すためのスナップショット %s/%s を kae は読み取れませんでした（%v）。",
+	"kae could not read snapshot %s/%s to capture the login result (%v)":       "ログイン結果の取り込みに必要なスナップショット %s/%s を読み取れませんでした（%v）。",
 
 	"the %s login now in this directory belongs to an account other than %s/%s (%s), so kae did not capture it into that snapshot; to re-bind, run: kae pin %s <account>": "このディレクトリにいまある %[1]s のログインは %[2]s/%[3]s とは別のアカウントのもの（%[4]s）のため、kae はそのスナップショットへ取り込みませんでした。固定し直すには kae pin %[5]s <account> を実行してください。",
 

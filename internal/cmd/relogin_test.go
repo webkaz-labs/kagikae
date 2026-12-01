@@ -65,6 +65,46 @@ func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
 	}
 }
 
+func TestNamedBoundClaudeReloginRequiresVerifiedCapture(t *testing.T) {
+	for _, tc := range []struct {
+		name, uuid string
+		lifetime   time.Duration
+	}{
+		{"foreign account", "side-uuid", 8 * time.Hour},
+		{"retained snapshot", "main-uuid", 30 * time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := overlayTestApp(t)
+			isolateProcessEnv(t, app)
+			writeConfigFile(t, app, namedClaudeReloginConfig)
+			now := time.Now()
+			captureClaudeAt(t, app, "main", mainToken, now.Add(time.Hour))
+			_, _, credFile := boundStoreForClaudeMain(t, app)
+			be := testBackend(t, app)
+			before := snapshotPayload(t, app, be, constants.ToolClaude, "main")
+			seen := []string{}
+			withInteractive(t, loginInto(t, constants.ToolClaude, reloggedToken, tc.uuid, now.Add(tc.lifetime), &seen))
+
+			code, out, stderr := captureBoth(t, func() int {
+				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", "directory", "--json"})
+			})
+			mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+			if !strings.Contains(out, `"error_code": "unsafe_refused"`) {
+				t.Fatalf("no structured refusal: %s", out)
+			}
+			if got := readFile(t, credFile); !strings.Contains(got, reloggedToken) {
+				t.Fatal("the provider's new login did not remain in the bound store")
+			}
+			if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); got != before {
+				t.Fatal("the unconfirmed login altered the snapshot")
+			}
+			if strings.Contains(out+stderr, reloggedToken) {
+				t.Fatal("a credential reached the output")
+			}
+		})
+	}
+}
+
 func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 	for _, tc := range []struct {
 		name, account, scope, authEnv              string
@@ -805,13 +845,8 @@ func TestReloginWillNotClaimALoginItCouldNotCompareAgainst(t *testing.T) {
 // tool kae materializes a per-directory credential for, a successful `Artifacts`
 // returns a spec under exactly the name `credentialArtifactName` gives.
 //
-// Two places lean on it. `captureBackAfterRelogin` refuses when `specs == nil`, which
-// is only equivalent to "kae has no credential spec here" while this holds — otherwise
-// a spec set without its credential reaches `harvestDirCredential`, whose `!ok` arm
-// returns an empty refusal and so reports the login as attributed. And
-// `reloginCredentialSpec` reports `haveSpec=false` for a resolution that *succeeded*,
-// which would then be a silent no-comparison rather than the impossible state it is
-// meant to be.
+// `reloginCredentialSpec` expects a resolved spec set to name the credential it
+// compares, so `haveSpec=false` means a comparison could not start.
 //
 // A real guard rather than a test that cannot fail: it fails the day an adapter grows
 // a spec set without its credential, or a name here drifts from the adapter's own
@@ -896,7 +931,7 @@ func TestReloginRefusalDoesNotClaimAnOrderingItCannotMake(t *testing.T) {
 	var captured bool
 	_, stderr := captureStderr(t, func() int {
 		captured = app.captureBackAfterRelogin(ctx, testBackend(t, app), specs,
-			constants.ToolClaude, "main", dirs)
+			constants.ToolClaude, "main", dirs, []byte(readFile(t, filepath.Join(credDir, ".credentials.json"))))
 		return 0
 	})
 	if captured {

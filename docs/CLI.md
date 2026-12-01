@@ -2103,8 +2103,12 @@ For Codex the watch can renew a verified independent shared-config login when
 its current access token expires within five minutes or has already expired.
 It uses the running terminal-local App Server if available. If the managed
 store is idle, kae holds its exclusive credential lease and runs a short-lived
-official App Server on standard input and output. Both routes renew the
-existing grant and verify persistence in the managed store. The watcher checks independence
+official App Server on standard input and output. A normal managed App Server
+shutdown clears its reference so the idle route can run after the clients
+close. If a reference from an earlier launch remains, a new supported
+`kae run --terminal-local codex <account>` launch and clean exit can recover
+the reference when the previous server is verifiably stopped. Both renewal
+routes verify persistence in the managed store. The watcher checks independence
 from the saved capture and the default live file. An unexpired browser
 approval that still matches the store defers renewal until it is applied,
 discarded, or expires. After an attempt, the watcher waits

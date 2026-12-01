@@ -599,9 +599,11 @@ inventory locks. The inventory lock stays held during explicit restore and is re
 before interactive login. A sibling directory or upstream process can still
 change a bound credential store; stop sessions using that credential before
 relogin or restore. For a Codex `shared-config` store, the credential lease
-excludes managed client launches and the detached app-server. If the server's
-private socket directory still exists after its lease is lost, restore refuses
-without cleanup. A direct launch outside kae can bypass these protections.
+excludes managed client launches and the detached app-server. During cleanup,
+the guard removes its own unchanged private reference after reaping the App
+Server and before releasing the lease. Relogin and restore refuse when a
+reference remains after the lease is lost. A direct launch outside kae can
+bypass these protections.
 Preservation records recover bytes. A copied rotating token may no longer be usable.
 
 A prepared Codex browser login stores one credential and the target and capture

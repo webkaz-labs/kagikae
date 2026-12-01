@@ -4,6 +4,7 @@ package l10n
 // one noun phrase without a closing 「。」 and without backquotes, which the
 // flag package would take as the value's name (docs/L10N-JA.md § 訳さないもの).
 var jaFlags = map[string]string{
+	"open a dedicated Chrome profile for this account on macOS":                                "macOS でこのアカウント専用の Chrome プロファイルを開く",
 	"explain local Claude launch attribution without recording usage":                          "利用枠を記録せずに Claude の起動環境とアカウントの照合結果を表示",
 	"store scope for preview or named relogin":                                                 "プレビューまたはアカウント名を指定した再ログインのストアの範囲",
 	"refresh due managed Codex logins and watch saved Claude login deadlines":                  "期限が近い管理下の Codex ログインをリフレッシュし、保存した Claude ログインの期限を監視",

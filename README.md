@@ -248,6 +248,9 @@ store scope and observed use. If several stores qualify, select one with
 `--scope`. On macOS, [verify a Codex browser login](docs/CLI.md#codex-browser-login-verification)
 with `kae relogin codex <account> --verify-browser`, or [check a Claude browser login](docs/CLI.md#claude-browser-login-verification)
 with `kae relogin claude <account> --verify-browser`.
+On macOS, `kae relogin <tool> <account> --setup-browser` opens a
+[dedicated Chrome profile](docs/CLI.md#set-up-a-dedicated-chrome-profile)
+for a registered Claude or Codex account.
 
 With a supported tool, `kae relogin <tool>` logs in again as the bound account
 inside a bound directory and as the tool's active global account elsewhere.
@@ -258,6 +261,10 @@ For a global account that is not active, use `kae add --restore <tool> <account>
 active login back afterwards. kae refuses to file another account's login, or a worse
 copy, under an existing account name; [docs/CLI.md](docs/CLI.md) § kae add Semantics
 and § Recovery guidance give the refusals and the next step.
+On macOS, capturing a known Claude or Codex account with `--no-login` also
+prepares its dedicated Chrome profile when it has no browser mapping. Chrome
+stays closed.
+
 Use `kae add --no-login` only after verifying the existing live login belongs to
 the account being captured. Stop other sessions using the credential before login.
 Rollback and preservation restore recover saved bytes; they do not renew a login.

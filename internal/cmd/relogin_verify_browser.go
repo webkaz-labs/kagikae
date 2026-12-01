@@ -12,8 +12,11 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
+
+type codexBrowserStaging func(context.Context, string) ([]byte, error)
 
 type codexBrowserVerification func(context.Context, string, string, []string, func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error)
 
@@ -39,15 +42,21 @@ func runReloginBrowserVerification(ctx context.Context, app *App, opts commonOpt
 }
 
 func (app *App) verifyCodexBrowserRelogin(ctx context.Context, name string, run codexBrowserVerification) error {
-	_, err := app.codexBrowserRelogin(ctx, name, constants.ToolCodex, run, false)
+	_, err := app.codexBrowserRelogin(ctx, name, constants.ToolCodex, run, false, false)
 	return err
 }
 
 func (app *App) stageCodexBrowserRelogin(ctx context.Context, name, binary string, run codexBrowserVerification) ([]byte, error) {
-	return app.codexBrowserRelogin(ctx, name, binary, run, true)
+	return app.codexBrowserRelogin(ctx, name, binary, run, true, false)
 }
 
-func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, run codexBrowserVerification, stage bool) ([]byte, error) {
+func (app *App) codexBrowserStager(run codexBrowserVerification, enroll bool) codexBrowserStaging {
+	return func(ctx context.Context, name string) ([]byte, error) {
+		return app.codexBrowserRelogin(ctx, name, constants.ToolCodex, run, true, enroll)
+	}
+}
+
+func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, run codexBrowserVerification, stage, enroll bool) ([]byte, error) {
 	if err := app.requireConfig(); err != nil {
 		return nil, err
 	}
@@ -55,9 +64,9 @@ func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, ru
 		return nil, errf(constants.ExitUnsupported, "browser login verification requires macOS")
 	}
 	profile := app.reloginChromeProfile(constants.ToolCodex, name)
-	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
-		return nil, errf(constants.ExitUnsafeRefused, "use kae edit to set an existing Chrome profile for codex/%s", name).
-			withReason(constants.ReloginReasonBrowserProfileUnavailable)
+	noProfile := reloginChromeProfileUnavailable(constants.ToolCodex, name, profile)
+	if profile == nil && !enroll || profile != nil && profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
+		return nil, noProfile
 	}
 
 	unavailable := errf(constants.ExitUnsafeRefused, "could not verify the saved Codex credential").
@@ -71,6 +80,15 @@ func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, ru
 	binary, err := app.resolveCodexLoginExecutable(binary)
 	if err != nil {
 		return nil, err
+	}
+	if profile == nil {
+		if !app.provisionDedicatedChromeSelection(ctx, constants.ToolCodex, name) {
+			return nil, noProfile
+		}
+		profile = app.reloginChromeProfile(constants.ToolCodex, name)
+		if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
+			return nil, noProfile
+		}
 	}
 	lease, err := app.acquireNamedLock("codex-browser-login", "another Codex browser verification is in progress")
 	if err != nil {
@@ -190,18 +208,45 @@ func runIsolatedCodexLogin(ctx context.Context, binary, path string, stage bool,
 }
 
 func (app *App) openReloginChrome(ctx context.Context, profile *reloginChromeProfile, url string) error {
+	if profile.Dedicated {
+		return openDedicatedChromeProfile(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID, url)
+	}
 	return openChromeProfile(ctx, app.Env.Home, profile.Directory, url)
+}
+
+func openDedicatedChromeProfile(ctx context.Context, roots paths.Paths, tool, account, id, url string) error {
+	current := dedicatedChromeProfile(ctx, roots, tool, account)
+	if current == nil || current.DirectoryStatus != constants.ReloginChromeDirectoryPresent || current.dedicatedID != id {
+		return os.ErrNotExist
+	}
+	return launchChromeProfile(ctx, dedicatedChromeRoot(roots, id), "Default", url, true, true)
 }
 
 func openChromeProfile(ctx context.Context, home, directory, url string) error {
 	if chromeDirectoryStatus(home, directory) != constants.ReloginChromeDirectoryPresent {
 		return os.ErrNotExist
 	}
+	return launchChromeProfile(ctx, filepath.Join(home, reloginChromeDataRoot), directory, url, false, true)
+}
+
+func launchChromeProfile(ctx context.Context, root, directory, url string, dedicated, background bool) error {
+	openFlag := "-n"
+	if background {
+		openFlag = "-gn"
+	}
+	args := []string{
+		openFlag, "-a", "/Applications/Google Chrome.app",
+		"--args", "--user-data-dir=" + root, "--profile-directory=" + directory,
+	}
+	if dedicated {
+		args = append(args, "--no-first-run", "--no-default-browser-check")
+	}
+	if background {
+		args = append(args, "--open-in-background")
+	}
 	openCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
-	_, code := runner.QueryBounded(openCtx, "/usr/bin/open", "-gn", "-a", "/Applications/Google Chrome.app",
-		"--args", "--user-data-dir="+filepath.Join(home, reloginChromeDataRoot),
-		"--profile-directory="+directory, "--open-in-background", url)
+	_, code := runner.QueryBounded(openCtx, "/usr/bin/open", append(args, url)...)
 	if code != 0 {
 		return os.ErrInvalid
 	}

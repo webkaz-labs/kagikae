@@ -20,10 +20,10 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 	for _, tc := range []struct {
 		tool, action, status, occupancy, previewStatus string
 		previewExit                                    int
-		prepare                                        bool
+		prepare, dedicated                             bool
 		refusal                                        runner.ReadResult
 	}{
-		{tool: "codex", action: "apply", occupancy: "unknown", previewStatus: "reloginBrowserReady"},
+		{tool: "codex", action: "apply", dedicated: true, occupancy: "unknown", previewStatus: "reloginBrowserReady"},
 		{tool: "codex", action: "auto-apply", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true},
 		{
 			tool: "codex", action: "busy", status: "reloginBrowserSavedBusy", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true,
@@ -34,7 +34,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			refusal: runner.ReadResult{ExitCode: 5, Stdout: []byte(`{"schema_version":1,"error_code":"unsupported"}`)},
 		},
 		{tool: "codex", action: "verify", status: "reloginBrowserVerified", occupancy: "unknown", previewStatus: "reloginBrowserReady"},
-		{tool: "claude", action: "verify", status: "reloginBrowserEmail", occupancy: "in_use", previewStatus: "reloginBrowserClaudeInUse"},
+		{tool: "claude", action: "verify", dedicated: true, status: "reloginBrowserEmail", occupancy: "in_use", previewStatus: "reloginBrowserClaudeInUse"},
 		{tool: "claude", action: "absent", status: "reloginBrowserEmail", previewStatus: "reloginBrowserStoreMissing", previewExit: 7},
 		{tool: "claude", action: "unverified", status: "reloginBrowserEmail", previewStatus: "reloginBrowserStoreMissing", previewExit: 10},
 	} {
@@ -51,7 +51,11 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					if tc.previewExit != 0 {
 						return runner.ReadResult{ExitCode: tc.previewExit, Stdout: []byte(`{"schema_version":1,"reason":"scope_unavailable"}`)}, nil
 					}
-					return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"tool":%q,"account":"side","scope":"shared-config","occupancy":%q,"chrome_profile":{"alias":"work","directory_status":"directory_present"}}`, tc.tool, tc.occupancy)}, nil
+					profile := `{"alias":"work","directory_status":"directory_present"}`
+					if tc.dedicated {
+						profile = `{"alias":"","directory":"Default","directory_status":"directory_present","dedicated":true}`
+					}
+					return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"tool":%q,"account":"side","scope":"shared-config","occupancy":%q,"chrome_profile":%s}`, tc.tool, tc.occupancy, profile)}, nil
 				}
 				if slices.Contains(req.Args, "--verify-browser") {
 					if tc.tool == "claude" {
@@ -111,7 +115,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 				!view.HasText(a.text("reloginBrowserReview")) {
 				t.Fatal("initial guide actions do not distinguish temporary verification from a reviewed shared login update", view.Texts())
 			}
-			if tc.action == "apply" || tc.action == "verify" && tc.tool == "claude" {
+			if tc.dedicated {
 				click("reloginBrowserSetup")
 				if !view.HasText(a.text("reloginBrowserOpeningSetup")) ||
 					view.HasText(a.text("reloginBrowserWaiting")) {
@@ -128,7 +132,8 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			}
 			click("reloginBrowserReview")
 			finish([]string{"relogin", tc.tool, "side", "--json", "--scope", "shared-config", "--dry-run"}, false)
-			if view.HasText("Chrome profile at review: work") != (tc.previewExit == 0) || !view.HasText(a.text(tc.previewStatus)) {
+			if view.HasText("Chrome profile at review: work") != (tc.previewExit == 0 && !tc.dedicated) ||
+				view.HasText(a.text("reloginBrowserDedicated")) != tc.dedicated || !view.HasText(a.text(tc.previewStatus)) {
 				t.Fatal("the guide omitted the reviewed profile")
 			}
 			if tc.tool == "claude" && view.HasText(a.text("reloginBrowserStart")) {

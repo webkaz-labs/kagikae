@@ -14,7 +14,9 @@
 行いません。詳細は [CLI.md](CLI.md) § kae init Semantics を参照してください。
 
 公式 CLI のログインを通じて登録します。すでにログイン済みなら、利用中の
-アカウントとストアを確認してから `--no-login` で保存します。
+アカウントとストアを確認してから `--no-login` で保存します。macOS では、
+Claude と Codex のアカウントを識別でき、ブラウザーの紐づけがなければ、
+Chrome を開かずに専用プロファイルも準備します。
 
 ```bash
 kae add claude main
@@ -610,6 +612,15 @@ Claude アカウントと一致する場合に、公式の `claude /login` を�
 対象のアカウントでログインしてください。承認後に Claude を終了すると、kae が結果を照合して
 認証情報を取り込みます。認証情報が変わらなければ終了コード `11` を返します。それ以外で
 固定先から選んだアカウントへの取り込みを確認できない場合は、終了コード `10` を返します。
+
+macOS では Chrome プロファイルの設定がないアカウントでも、端末で
+`kae relogin <tool> <account>` を実行し、ブラウザーでの承認が必要になると専用の
+Chrome プロファイルが使われます。先に専用の Chrome を開くには、
+`kae relogin claude main --setup-browser` または
+`kae relogin codex main --setup-browser` を実行します。開いた Chrome で
+Claude または ChatGPT にログインしてください。以後の再ログインでは、同じ専用
+プロファイルが選ばれます。ウィンドウを開き直すときも同じセットアップコマンドを使えます。
+`--dry-run` を付けると、開く前に対象を確認できます。
 
 アカウントに [Chrome プロファイルを設定](DATA-MODEL.md#chrome-profiles-for-account-login)
 すると、プレビューに別名とディレクトリ名も表示されます。macOS では Chrome の既定の

@@ -45,6 +45,7 @@ kae relogin claude <account> [--scope directory|global]  # log in again to the c
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
 kae relogin codex <account> --browser-login <prepare|apply|discard> [--json]
 kae relogin codex <account> --device-code [--json]
+kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json]
 kae relogin <claude|codex> <account> --verify-browser [--json]   # verify the configured Chrome profile
 kae relogin --due --dry-run [--json]
 kae relogin --watch [--json]
@@ -2159,12 +2160,47 @@ object with `alias`, `directory` and `directory_status`. The status is
 absent entry, `unverified` when the path cannot be verified, or `unsupported`
 outside macOS. A directory observation leaves Chrome availability and the
 browser's signed-in account unverified. The preview checks directory metadata
-only. Starting a login is a separate operation.
+only. Starting a login is a separate operation. For a dedicated profile,
+the preview also sets `dedicated: true` and does not include the data path.
 
 On macOS, kae asks Chrome to open browser approval in a background tab in the
 configured profile. Chrome can honor the request when that profile already has
 a normal window with an open tab. Chrome may come to the foreground if it
 needs to open a window or add the first tab.
+
+### Set up a dedicated Chrome profile
+
+On macOS, capturing a Claude or Codex account with `kae add --no-login`
+prepares a dedicated Chrome profile if the account has a known login identity
+and no browser mapping. This does not open Chrome or run a login. A successful
+standard `kae add` also prepares the profile when no mapping exists.
+
+An interactive named relogin can select a dedicated Chrome
+profile for an account that has no browser mapping. For Codex, this happens
+when official token refresh cannot finish and the official login needs browser
+approval. For Claude, the named relogin opens the official `/login` flow using
+the dedicated profile. Preview, JSON output and `--yes` leave automatic setup
+off.
+
+To open the profile yourself, run
+`kae relogin claude main --setup-browser` or
+`kae relogin codex main --setup-browser` for a registered account.
+Sign in to Claude or ChatGPT in the Chrome window that opens, then run
+`kae relogin <tool> <account>` when you need to renew the tool login.
+Run the setup command again to reopen the dedicated window.
+
+Setup creates one private Chrome data directory for the account. An explicit
+Chrome mapping takes precedence. To opt into a dedicated profile for a mapped
+account, remove that account's mapping in `kae edit` first.
+Subsequent browser approvals use the dedicated window, including Claude
+`/login` in a new account-specific `kae run` process. Other accounts keep
+their existing Chrome setup.
+
+`--dry-run` previews the setup without opening Chrome or writing the profile.
+JSON reports `schema_version`, `tool`, `account`, and `status`.
+The status is `browser_setup_opened` after sending the open request to Chrome
+or `browser_setup_planned` for the dry run. Setup leaves browser sign-in
+unverified. To check the signed-in account, use `--verify-browser`.
 
 ### Named Claude relogin
 
@@ -2228,8 +2264,9 @@ even when the account is also used globally or in a bound directory.
   App Server and the same managed store. The server is stopped before the
   command releases its lease. If a fresh approval is needed, macOS opens the
   configured Chrome profile and applies the verified login in the same command.
-  On Linux, or on macOS with no Chrome profile configured or its directory
-  missing, an interactive terminal proceeds to device-code approval. An unconfirmed
+  On macOS, an interactive relogin with no browser mapping first prepares a
+  dedicated profile. On Linux, or when macOS has no selectable profile or the
+  configured directory is missing, device-code approval is available. An unconfirmed
   refresh or a failed approval is reported without starting another sign-in.
   Kae confirms the user, workspace and target store, then preserves the prior credential and commits
   under Codex's `auth.lock`. If Codex is writing that file, the command exits

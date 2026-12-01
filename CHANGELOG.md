@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- On macOS, `kae add --no-login` prepares a dedicated Chrome profile for a
+  recognized Claude or Codex account without opening Chrome. A named relogin
+  can set up and use the profile when browser approval is needed.
+  `--setup-browser` explicitly opens the dedicated profile for a registered
+  account.
+
 - Named Codex relogin can apply a new Chrome approval to an eligible running
   terminal-local App Server with stock Codex 0.172.0. JSON reports
   `app_server_reauth` after confirming the server loaded the new login.

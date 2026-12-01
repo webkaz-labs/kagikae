@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"path/filepath"
@@ -16,20 +17,29 @@ import (
 const reloginChromeDataRoot = "Library/Application Support/Google/Chrome"
 
 type reloginChromeProfile struct {
-	Alias           string `json:"alias"`
-	Directory       string `json:"directory"`
-	DirectoryStatus string `json:"directory_status"`
+	Alias                      string `json:"alias"`
+	Directory                  string `json:"directory"`
+	DirectoryStatus            string `json:"directory_status"`
+	Dedicated                  bool   `json:"dedicated,omitempty"`
+	tool, account, dedicatedID string
+}
+
+func (app *App) configuredChromeAlias(tool, name string) string {
+	if app.Config.Browser == nil {
+		return ""
+	}
+	return app.Config.Browser.Accounts[tool][name]
 }
 
 func (app *App) reloginChromeProfile(tool, account string) *reloginChromeProfile {
+	alias := app.configuredChromeAlias(tool, account)
+	if alias == "" {
+		if app.Env.GOOS == "darwin" {
+			return dedicatedChromeProfile(context.Background(), app.Paths, tool, account)
+		}
+		return nil
+	}
 	browser := app.Config.Browser
-	if browser == nil {
-		return nil
-	}
-	alias, ok := browser.Accounts[tool][account]
-	if !ok {
-		return nil
-	}
 	profile := &reloginChromeProfile{
 		Alias: alias, Directory: browser.Profiles[alias].Directory,
 		DirectoryStatus: constants.ReloginChromeUnsupported,
@@ -38,6 +48,15 @@ func (app *App) reloginChromeProfile(tool, account string) *reloginChromeProfile
 		profile.DirectoryStatus = chromeDirectoryStatus(app.Env.Home, profile.Directory)
 	}
 	return profile
+}
+
+func reloginChromeProfileUnavailable(tool, name string, profile *reloginChromeProfile) *cmdError {
+	if profile != nil && !profile.Dedicated {
+		return errf(constants.ExitUnsafeRefused, "Check the Chrome profile for %s/%s with kae edit.", tool, name).
+			withReason(constants.ReloginReasonBrowserProfileUnavailable)
+	}
+	return errf(constants.ExitUnsafeRefused, "Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", tool, name).
+		withReason(constants.ReloginReasonBrowserProfileUnavailable)
 }
 
 func chromeDirectoryStatus(home, directory string) string {
@@ -78,6 +97,14 @@ func chromeDirectoryStatus(home, directory string) string {
 }
 
 func (p reloginChromeProfile) print() {
+	if p.Dedicated {
+		if p.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
+			reportf("Dedicated Chrome profile is ready to open. Browser sign-in is unverified.")
+		} else {
+			reportf("Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", p.tool, p.account)
+		}
+		return
+	}
 	switch p.DirectoryStatus {
 	case constants.ReloginChromeDirectoryPresent:
 		reportf("Chrome profile %s (%s) has a directory. Browser sign-in is unverified.", p.Alias, p.Directory)

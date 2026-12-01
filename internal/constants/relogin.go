@@ -29,6 +29,9 @@ const (
 	ReloginStatusApplied   = "applied"
 	ReloginStatusDiscarded = "discarded"
 
+	ReloginStatusBrowserSetupOpened  = "browser_setup_opened"
+	ReloginStatusBrowserSetupPlanned = "browser_setup_planned"
+
 	ReloginStatusVerified     = "verified"
 	ReloginStatusEmailMatched = "email_matched"
 

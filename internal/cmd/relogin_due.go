@@ -165,7 +165,11 @@ func (report reloginDueReport) print(opts commonOpts) {
 		}
 		profile := "-"
 		if row.ChromeProfile != nil {
-			profile = row.ChromeProfile.Alias + " (" + row.ChromeProfile.Directory + ")"
+			if row.ChromeProfile.Dedicated {
+				profile = l10n.Sprintf("Dedicated Chrome profile")
+			} else {
+				profile = row.ChromeProfile.Alias + " (" + row.ChromeProfile.Directory + ")"
+			}
 			switch row.ChromeProfile.DirectoryStatus {
 			case constants.ReloginChromeDirectoryMissing:
 				profile += " · " + l10n.Sprintf("Directory missing")

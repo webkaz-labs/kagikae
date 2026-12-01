@@ -45,17 +45,26 @@ import (
 func CmdRelogin(ctx context.Context, args []string) int {
 	flags, positionals := splitArgs(args, "--scope", "--browser-login")
 	var scope, browserLogin *string
-	var verifyBrowser, due, watch, deviceCode bool
+	var verifyBrowser, due, watch, deviceCode, setupBrowser bool
 	var parsed *flag.FlagSet
 	opts, ok := parseCommon("relogin", flags, true, func(fs *flag.FlagSet) {
 		parsed = fs
-		registerReloginFlags(fs, &scope, &browserLogin, &verifyBrowser, &due, &watch, &deviceCode)
+		registerReloginFlags(fs, &scope, &browserLogin, &verifyBrowser, &due, &watch, &deviceCode, &setupBrowser)
 	})
 	if !ok {
 		return constants.ExitUsage
 	}
 	if parsed.NArg() != 0 {
 		return finish(opts, errf(constants.ExitUsage, "unexpected relogin arguments after --"))
+	}
+	if setupBrowser {
+		if opts.Yes || deviceCode || watch || due || verifyBrowser || browserLogin != nil || scope != nil ||
+			len(positionals) != 2 || !dedicatedChromeAccount(positionals[0], positionals[1]) {
+			return finish(opts, errf(constants.ExitUsage, "run: kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json]"))
+		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runReloginBrowserSetup(ctx, newApp(opts.ConfigPath), opts, positionals[0], positionals[1])
 	}
 	if deviceCode {
 		if opts.DryRun || opts.Yes || due || watch || verifyBrowser || browserLogin != nil ||
@@ -376,6 +385,9 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 		infof("complete the %s login flow; kae is running it against this directory's own store (%s), "+
 			"so it refreshes %s/%s and not the real home",
 			tool, strings.Join(shown, " "), tool, accountName)
+	}
+	if expectedAccount != "" && app.allowsAutomaticChromeEnrollment(opts) && app.reloginChromeProfile(tool, accountName) == nil {
+		app.provisionDedicatedChromeSelection(ctx, tool, accountName)
 	}
 	loginEnv = append(loginEnv, app.claudeLoginBrowserEnv(tool, accountName)...)
 	code, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)

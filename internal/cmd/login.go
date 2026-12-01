@@ -246,6 +246,9 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	}
 	var loginEnv []string
 	if req.activeOnly {
+		if req.namedGlobalClaude && app.allowsAutomaticChromeEnrollment(opts) {
+			_ = app.ensureDedicatedChromeSelection(ctx, tool, explicitName)
+		}
 		loginEnv = app.claudeLoginBrowserEnv(tool, explicitName)
 	} else {
 		loginEnv = app.clearClaudeLoginBrowserEnv(tool)
@@ -319,6 +322,12 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 
 	if err := app.captureSnapshot(ctx, be, plan); err != nil {
 		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+	}
+
+	if !req.activeOnly && identity != "" {
+		if err := app.ensureDedicatedChromeSelection(ctx, tool, accountName); err != nil {
+			warnf(dedicatedChromePreparationWarning, tool, accountName)
+		}
 	}
 
 	if restore && explicitName == "" && accountName == active {

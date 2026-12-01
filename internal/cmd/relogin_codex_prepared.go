@@ -76,7 +76,7 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 	report = sharedCodexReloginReport(name)
 	switch action {
 	case constants.ReloginPrepare:
-		return app.prepareCodexLogin(ctx, store, name, run, false)
+		return app.prepareCodexLogin(ctx, store, name, app.codexBrowserStager(run, false), false)
 	case constants.ReloginDiscard:
 		if err := store.backend.Delete(ctx, store.key); err != nil {
 			return report, preparedCodexStoreError()
@@ -158,7 +158,7 @@ func preparedCodexUnavailable(err error) bool {
 	return errors.As(err, &commandErr) && commandErr.reason == constants.ReloginReasonPreparedUnavailable
 }
 
-func (app *App) applyPreparedCodexLogin(ctx context.Context, store preparedCodexStore, name string, browser codexBrowserVerification) (managedCodexReloginReport, error) {
+func (app *App) applyPreparedCodexLogin(ctx context.Context, store preparedCodexStore, name string, browser codexBrowserStaging) (managedCodexReloginReport, error) {
 	pending, pendingErr := store.read(ctx)
 	return app.applyPreparedCodexCredential(ctx, store, name, browser, pending, pendingErr)
 }
@@ -184,7 +184,7 @@ func (app *App) applyPendingManagedCodexLoginUnderLease(ctx context.Context, nam
 	return report, err == nil, err
 }
 
-func (app *App) applyPreparedCodexCredential(ctx context.Context, store preparedCodexStore, name string, browser codexBrowserVerification, pending preparedCodexLogin, pendingErr error) (managedCodexReloginReport, error) {
+func (app *App) applyPreparedCodexCredential(ctx context.Context, store preparedCodexStore, name string, browser codexBrowserStaging, pending preparedCodexLogin, pendingErr error) (managedCodexReloginReport, error) {
 	applied := false
 	report, err := app.applyManagedCodexLogin(ctx, name, func(observed preservationObservation, capture []byte) (managedBrowserCredential, error) {
 		err := pendingErr
@@ -203,7 +203,7 @@ func (app *App) applyPreparedCodexCredential(ctx context.Context, store prepared
 			return managedBrowserCredential{pending.Credential, pending.ExpiresAt}, nil
 		}
 		if browser != nil && preparedCodexUnavailable(err) && ctx.Err() == nil {
-			payload, err := app.stageCodexBrowserRelogin(ctx, name, constants.ToolCodex, browser)
+			payload, err := browser(ctx, name)
 			return managedBrowserCredential{payload: payload}, err
 		}
 		return managedBrowserCredential{}, err
@@ -239,7 +239,7 @@ func (app *App) deletePreparedCodexLogin(ctx context.Context, backend secret.Bac
 	return nil
 }
 
-func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore, name string, run codexBrowserVerification, running bool) (managedCodexReloginReport, error) {
+func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore, name string, stage codexBrowserStaging, running bool) (managedCodexReloginReport, error) {
 	report := sharedCodexReloginReport(name)
 	leases, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
 	if err != nil {
@@ -291,7 +291,7 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 			return report, nil
 		}
 	}
-	credential, err := app.stageCodexBrowserRelogin(ctx, name, constants.ToolCodex, run)
+	credential, err := stage(ctx, name)
 	if err != nil {
 		return report, err
 	}

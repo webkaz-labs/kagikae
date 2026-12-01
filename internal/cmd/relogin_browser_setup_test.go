@@ -1,0 +1,267 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+func TestCapturePreparesDedicatedChromeWithoutOpeningIt(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := testAppAtHome(home, map[string]string{constants.EnvKaeClaudeDriver: constants.DriverValueFile})
+	app.Env.GOOS = "darwin"
+	seedClaude(t, app, mainToken, "main-uuid")
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		t.Fatal("capture-only add started a login")
+		return 0, nil
+	})
+	query := runner.QueryBounded
+	t.Cleanup(func() { runner.QueryBounded = query })
+	runner.QueryBounded = func(_ context.Context, binary string, _ ...string) (string, int) {
+		t.Fatalf("capture-only add started %s", binary)
+		return "", 0
+	}
+	capture := func(dryRun bool) {
+		t.Helper()
+		code, out, stderr := captureBoth(t, func() int {
+			return runCapture(t.Context(), app, commonOpts{Format: formatJSON, DryRun: dryRun}, constants.ToolClaude, "main")
+		})
+		mustExit(t, constants.ExitOK, code, out+stderr)
+	}
+	capture(true)
+	if app.reloginChromeProfile(constants.ToolClaude, "main") != nil {
+		t.Fatal("dry run provisioned a dedicated profile")
+	}
+	capture(false)
+	profile := app.reloginChromeProfile(constants.ToolClaude, "main")
+	if profile == nil || !profile.Dedicated || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
+		t.Fatal("capture did not prepare a dedicated Chrome profile")
+	}
+	capture(false)
+	if got := app.reloginChromeProfile(constants.ToolClaude, "main"); got == nil || got.dedicatedID != profile.dedicatedID {
+		t.Fatal("repeating capture changed the selected profile")
+	}
+}
+
+func TestReloginBrowserSetup(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := testAppAtHome(home, nil)
+	configureBrowserVerificationFixture(t, app)
+	saveCapture := func(tool, identity string) string {
+		t.Helper()
+		dir := app.Paths.AccountDir(tool, "main")
+		if err := account.Save(dir, account.Account{Tool: tool, Name: "main", Identity: identity}); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	dir := saveCapture(constants.ToolCodex, "you@example.com")
+	saveCapture(constants.ToolClaude, "you@example.com")
+	originalQuery := runner.QueryBounded
+	t.Cleanup(func() { runner.QueryBounded = originalQuery })
+	var launches [][]string
+	runner.QueryBounded = func(_ context.Context, name string, args ...string) (string, int) {
+		if name != "/usr/bin/open" {
+			t.Fatalf("unexpected command %s", name)
+		}
+		launches = append(launches, args)
+		return "", constants.ExitOK
+	}
+	runSetup := func(tool string, preview bool, wantStatus string) {
+		t.Helper()
+		code, out, stderr := captureBoth(t, func() int {
+			return runReloginBrowserSetup(t.Context(), app, commonOpts{Format: formatJSON, DryRun: preview}, tool, "main")
+		})
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		var report map[string]any
+		if err := json.Unmarshal([]byte(out), &report); err != nil || len(report) != 4 ||
+			report["schema_version"] != float64(constants.SchemaVersion) || report["tool"] != tool ||
+			report["account"] != "main" || report["status"] != wantStatus || stderr != "" {
+			t.Fatalf("unexpected setup output: %s%s", out, stderr)
+		}
+	}
+	assertLaunch := func(index int, root, site string, background bool) {
+		t.Helper()
+		flag := "-n"
+		if background {
+			flag = "-gn"
+		}
+		want := []string{
+			flag, "-a", "/Applications/Google Chrome.app", "--args",
+			"--user-data-dir=" + root, "--profile-directory=Default", "--no-first-run", "--no-default-browser-check",
+		}
+		if background {
+			want = append(want, "--open-in-background")
+		}
+		want = append(want, site)
+		if index >= len(launches) || !slices.Equal(launches[index], want) {
+			t.Fatalf("expected browser launch %v, got %v", want, launches)
+		}
+	}
+	if profile := app.reloginChromeProfile(constants.ToolCodex, "main"); profile == nil || profile.Dedicated || profile.Directory != "Profile 2" {
+		t.Fatal("the preexisting default Chrome mapping was not used")
+	}
+	delete(app.Config.Browser.Accounts[constants.ToolCodex], "main")
+	runSetup(constants.ToolCodex, true, constants.ReloginStatusBrowserSetupPlanned)
+	if _, err := os.Lstat(filepath.Join(dir, dedicatedChromeMarker)); !os.IsNotExist(err) || len(launches) != 0 {
+		t.Fatal("preview wrote a marker or started Chrome")
+	}
+	runSetup(constants.ToolCodex, false, constants.ReloginStatusBrowserSetupOpened)
+	profile := app.reloginChromeProfile(constants.ToolCodex, "main")
+	if profile == nil || !profile.Dedicated || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
+		t.Fatal("setup did not select the dedicated Chrome profile")
+	}
+	root := dedicatedChromeRoot(app.Paths, profile.dedicatedID)
+	assertLaunch(0, root, "https://chatgpt.com/", false)
+	app.Config.Browser.Accounts[constants.ToolCodex]["main"] = "work"
+	if configured := app.reloginChromeProfile(constants.ToolCodex, "main"); configured == nil || configured.Dedicated {
+		t.Fatal("a configured profile must take precedence over automatic enrollment")
+	}
+	delete(app.Config.Browser.Accounts[constants.ToolCodex], "main")
+	runSetup(constants.ToolCodex, false, constants.ReloginStatusBrowserSetupOpened)
+	assertLaunch(1, root, "https://chatgpt.com/", false)
+	const approval = "https://auth.openai.com/authorize?state=fixture-url"
+	if err := app.openReloginChrome(t.Context(), profile, approval); err != nil {
+		t.Fatal(err)
+	}
+	assertLaunch(2, root, approval, true)
+
+	runSetup(constants.ToolClaude, false, constants.ReloginStatusBrowserSetupOpened)
+	claude := app.reloginChromeProfile(constants.ToolClaude, "main")
+	if claude == nil || !claude.Dedicated || claude.dedicatedID == profile.dedicatedID {
+		t.Fatal("same-name accounts did not get separate browser profiles")
+	}
+	claudeRoot := dedicatedChromeRoot(app.Paths, claude.dedicatedID)
+	assertLaunch(3, claudeRoot, "https://claude.ai/", false)
+	t.Setenv("XDG_DATA_HOME", filepath.Dir(app.Paths.DataDir))
+	t.Setenv("HOME", home)
+	for _, entry := range app.claudeLoginBrowserEnv(constants.ToolClaude, "main") {
+		name, value, _ := strings.Cut(entry, "=")
+		t.Setenv(name, value)
+	}
+	const claudeApproval = "https://claude.ai/oauth/authorize?state=fixture-url"
+	directory, _, _ := strings.Cut(os.Getenv(claudeChromeProfileEnv), "\n")
+	if err := openClaudeLoginProfile(t.Context(), home, directory, claudeApproval); err != nil {
+		t.Fatal(err)
+	}
+	assertLaunch(4, claudeRoot, claudeApproval, true)
+
+	defaultProfile := filepath.Join(root, "Default")
+	if err := os.Symlink(claudeRoot, defaultProfile); err != nil {
+		t.Fatal(err)
+	}
+	if app.openReloginChrome(t.Context(), profile, approval) == nil || len(launches) != 5 {
+		t.Fatal("a linked Default directory was opened")
+	}
+	if err := os.Remove(defaultProfile); err != nil {
+		t.Fatal(err)
+	}
+
+	saveCapture(constants.ToolCodex, "other@example.com")
+	replacement := app.reloginChromeProfile(constants.ToolCodex, "main")
+	if replacement == nil || !replacement.Dedicated || replacement.DirectoryStatus != constants.ReloginChromeUnverified ||
+		app.openReloginChrome(t.Context(), profile, approval) == nil || len(launches) != 5 {
+		t.Fatal("replacement capture inherited the old Chrome profile")
+	}
+	runSetup(constants.ToolCodex, false, constants.ReloginStatusBrowserSetupOpened)
+	replacement = app.reloginChromeProfile(constants.ToolCodex, "main")
+	if newRoot := dedicatedChromeRoot(app.Paths, replacement.dedicatedID); newRoot == root {
+		t.Fatal("setup reused a different account's browser data")
+	} else {
+		assertLaunch(5, newRoot, "https://chatgpt.com/", false)
+	}
+	if _, err := os.Stat(root); err != nil {
+		t.Fatal("setup removed old browser data", err)
+	}
+}
+
+func TestReloginBrowserSetupRejectsUnsafeMarker(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := testAppAtHome(home, nil)
+	configureBrowserVerificationFixture(t, app)
+	dir := app.Paths.AccountDir(constants.ToolClaude, "main")
+	if err := account.Save(dir, account.Account{Tool: constants.ToolClaude, Name: "main", Identity: "you@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(home, "missing"), filepath.Join(dir, dedicatedChromeMarker)); err != nil {
+		t.Fatal(err)
+	}
+	originalQuery := runner.QueryBounded
+	t.Cleanup(func() { runner.QueryBounded = originalQuery })
+	runner.QueryBounded = func(context.Context, string, ...string) (string, int) {
+		t.Fatal("refused setup invoked the browser launcher")
+		return "", constants.ExitOK
+	}
+	code, out, stderr := captureBoth(t, func() int {
+		return runReloginBrowserSetup(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+	if !strings.Contains(out, constants.ReloginReasonBrowserProfileUnavailable) || strings.Contains(out+stderr, home) {
+		t.Fatalf("unexpected failure output: %s%s", out, stderr)
+	}
+}
+
+func TestCodexBrowserStagingEnrollsOnlyWhenRequested(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := testAppAtHome(home, nil)
+	configureBrowserVerificationFixture(t, app)
+	app.Config.Browser = nil
+	captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+	dir := app.Paths.AccountDir(constants.ToolCodex, "main")
+	capture, _, err := account.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture.Identity = "you@example.com"
+	if err := account.Save(dir, capture); err != nil {
+		t.Fatal(err)
+	}
+	originalQuery := runner.QueryBounded
+	t.Cleanup(func() { runner.QueryBounded = originalQuery })
+	const approval = "https://auth.openai.com/authorize?state=fixture"
+	opened := false
+	runner.QueryBounded = func(_ context.Context, name string, args ...string) (string, int) {
+		profile := app.reloginChromeProfile(constants.ToolCodex, "main")
+		if name != "/usr/bin/open" || profile == nil || !profile.Dedicated || args[len(args)-1] != approval ||
+			!slices.Contains(args, "--user-data-dir="+dedicatedChromeRoot(app.Paths, profile.dedicatedID)) {
+			t.Fatal("the official approval did not open in the selected dedicated profile")
+		}
+		opened = true
+		return "", constants.ExitOK
+	}
+	login := func(ctx context.Context, _, _ string, _ []string, open func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+		if err := open(ctx, approval); err != nil {
+			t.Fatal(err)
+		}
+		return codex.OfficialQuotaPrincipal{}, os.ErrInvalid
+	}
+	if _, err := app.codexBrowserStager(login, false)(t.Context(), "main"); err == nil || opened ||
+		app.reloginChromeProfile(constants.ToolCodex, "main") != nil {
+		t.Fatal("non-enrolling browser entry initiated setup")
+	}
+	_, _ = app.codexBrowserStager(login, true)(t.Context(), "main")
+	if !opened {
+		t.Fatal("explicit interactive browser entry did not enroll this account")
+	}
+}

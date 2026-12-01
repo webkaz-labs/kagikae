@@ -122,7 +122,9 @@ kae status
 `--full` は各枠に、実行環境のタイムゾーンで年月日・曜日・時刻・UTC オフセットも出します（例 `2026-09-29 火 21:13 +09:00`）。日時が不明なら `-` です。
 
 すでにログインしている状態を保存する場合は、本人の意図したアカウントであることを
-確認してから `--no-login` を使います。別のツールは個別に登録します。
+確認してから `--no-login` を使います。macOS では、識別できる Claude と Codex の
+アカウントにブラウザーの紐づけがなければ、Chrome を開かずに専用プロファイルも準備します。
+別のツールは個別に登録します。
 
 ```bash
 kae add --no-login codex main
@@ -135,7 +137,8 @@ Claude と Codex では `kae relogin <tool> <account> --dry-run` で認証スト
 候補が複数ある場合は `--scope` で指定します。引数なしの `kae relogin` では、対象が複数あるときに端末で選べます。
 `kae relogin claude <account>` では、登録名が現在の選択と一致する場合に再ログインします。
 `--scope directory` または `--scope global` で、使うストアの範囲を指定できます。失効した認証の更新方法は
-[復旧ガイド](docs/GUIDE.ja.md#認証の復旧)を参照してください。macOS では
+[復旧ガイド](docs/GUIDE.ja.md#認証の復旧)を参照してください。
+macOS では `kae relogin <claude|codex> <account> --setup-browser` でアカウント専用の Chrome を開けます。
 `kae relogin <claude|codex> <account> --verify-browser` で、[Claude](docs/CLI.md#claude-browser-login-verification) または [Codex](docs/CLI.md#codex-browser-login-verification) のブラウザーログインを確認できます。
 
 codex の管理デーモンは、切替後も前の認証情報を使い続ける場合があります。`kae use`、

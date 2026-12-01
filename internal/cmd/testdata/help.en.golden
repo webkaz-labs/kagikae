@@ -48,6 +48,7 @@ Usage:
                                       prepare or apply a browser approval separately
   kae relogin codex <account> --device-code [--json]
                                       approve an idle Codex shared-config login with a device code
+  kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json]
   kae relogin <claude|codex> <account> --verify-browser [--json]
                                        verify the configured Chrome login on macOS
   kae relogin --due --dry-run [--json]

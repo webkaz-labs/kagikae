@@ -24,7 +24,7 @@ type browserRelogin struct {
 	key, mode, status, profile, preservation string
 	cancel                                   context.CancelFunc
 	done                                     chan struct{}
-	stopping                                 bool
+	stopping, dedicated                      bool
 }
 
 func (r *browserRelogin) applyMode() string {
@@ -130,8 +130,9 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		Code    string `json:"error_code"`
 		Busy    string `json:"occupancy"`
 		Profile *struct {
-			Name   string `json:"alias"`
-			Status string `json:"directory_status"`
+			Name      string `json:"alias"`
+			Status    string `json:"directory_status"`
+			Dedicated bool   `json:"dedicated"`
 		} `json:"chrome_profile"`
 		Preservation string `json:"preservation_id"`
 	}
@@ -195,16 +196,18 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		if reply.Busy != "in_use" && reply.Busy != "unknown" {
 			return result
 		}
-		if reply.Profile != nil && reply.Profile.Status == "directory_present" &&
-			len(reply.Profile.Name) <= 64 && safeName.MatchString(reply.Profile.Name) {
-			result.profile = reply.Profile.Name
+		if reply.Profile != nil && reply.Profile.Status == "directory_present" {
+			result.dedicated = reply.Profile.Dedicated
+			if !result.dedicated && len(reply.Profile.Name) <= 64 && safeName.MatchString(reply.Profile.Name) {
+				result.profile = reply.Profile.Name
+			}
 		}
 		switch {
 		case row.Tool == "claude" && reply.Busy == "in_use":
 			result.status = "reloginBrowserClaudeInUse"
 		case row.Tool == "claude":
 			result.status = "reloginBrowserClaudeReady"
-		case result.profile == "":
+		case !result.dedicated && result.profile == "":
 			result.status = "reloginBrowserProfileMissing"
 		case reply.Busy == "in_use":
 			result.status = "reloginBrowserReadyInUse"
@@ -282,7 +285,9 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 		applyMode = action.applyMode()
 		switch action.status {
 		case "reloginBrowserReady", "reloginBrowserReadyInUse", "reloginBrowserClaudeReady", "reloginBrowserClaudeInUse":
-			if action.profile != "" {
+			if action.dedicated {
+				ui.Text(c, a.text("reloginBrowserDedicated")).FillWidth()
+			} else if action.profile != "" {
 				ui.Text(c, fmt.Sprintf(a.text("reloginBrowserProfileReviewed"), action.profile)).FillWidth()
 			} else {
 				ui.Text(c, a.text("reloginBrowserProfileMissing")).FillWidth().TextColor(t.TextMuted)

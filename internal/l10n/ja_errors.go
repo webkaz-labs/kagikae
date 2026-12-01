@@ -4,6 +4,13 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"Check the Chrome profile for %s/%s with kae edit.":                                                                             "kae edit で %s/%s の Chrome プロファイル設定を確認してください。",
+	"%s/%s already has a configured Chrome profile. Remove its mapping with kae edit to use a dedicated profile.":                   "%s/%s には Chrome プロファイルが設定されています。専用プロファイルを使うには kae edit で紐づけを外してください。",
+	"Could not prepare a dedicated Chrome profile for %s/%s.":                                                                       "%s/%s の専用 Chrome プロファイルを準備できませんでした。",
+	"run: kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json]":                                                "kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json] を実行してください",
+	"dedicated Chrome profiles require macOS":                                                                                       "専用 Chrome プロファイルの設定には macOS が必要です",
+	"could not verify the dedicated Chrome setup for %s/%s":                                                                         "%s/%s の専用 Chrome プロファイルの設定を確認できませんでした",
+	"could not open the dedicated Chrome profile":                                                                                   "専用 Chrome プロファイルを開けませんでした",
 	"Close the Codex daemon for this shared-config store and retry.":                                                                "この共有実行用ストアを使う Codex デーモンを終了してから再試行してください。",
 	"Could not verify exclusive access to the idle Codex shared-config store. Close its clients and retry.":                         "停止中の Codex 共有実行用ストアを排他的に使えるか確認できませんでした。接続中の端末を閉じてから再試行してください。",
 	"Could not verify an independent login for the idle Codex shared-config store.":                                                 "停止中の Codex 共有実行用ストアで独立したログインを確認できませんでした。",
@@ -388,7 +395,6 @@ var jaErrors = map[string]string{
 
 	// Targeted relogin preview.
 	"run: kae relogin <claude|codex> <account> --verify-browser without --dry-run or --scope":                "--dry-run と --scope は指定せず、kae relogin <claude|codex> <account> --verify-browser を実行してください",
-	"configure an existing Chrome profile for claude/%s":                                                     "claude/%s に既存の Chrome プロファイルを設定してください",
 	"could not remove the temporary Claude browser store":                                                    "Claude の一時ブラウザー認証ストアを削除できませんでした",
 	"Claude browser login could not be verified":                                                             "Claude のブラウザーログインを確認できませんでした",
 	"Claude temporary browser login could not be removed":                                                    "Claude の一時ブラウザー認証を削除できませんでした",
@@ -415,7 +421,6 @@ var jaErrors = map[string]string{
 	"the preserved login does not match the registered Codex user and workspace; no credential was restored": "退避した認証が登録済み Codex ユーザーとワークスペースに一致しないため、復元しませんでした",
 	"browser login verification requires Claude Code %s":                                                     "ブラウザーログインの確認には Claude Code %s が必要です",
 	"browser login verification requires macOS":                                                              "ブラウザーでのログイン確認には macOS が必要です",
-	"use kae edit to set an existing Chrome profile for codex/%s":                                            "kae edit で codex/%s に既存の Chrome プロファイルを設定してください",
 	"could not verify the saved Codex credential":                                                            "保存済みの Codex 認証を確認できませんでした",
 	"could not complete the isolated Codex browser verification":                                             "一時環境での Codex ブラウザーログイン確認を完了できませんでした",
 	"the browser login belongs to a different Codex user or workspace":                                       "ブラウザーでログインした Codex ユーザーまたはワークスペースが保存済みの認証と一致しません",

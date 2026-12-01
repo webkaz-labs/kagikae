@@ -170,8 +170,18 @@ companion is [ADAPTERS-COMPANION.md](ADAPTERS-COMPANION.md).
 
 ### Chrome profiles for account login
 
-Optionally add the following to `config.toml` to select an existing Chrome
-profile for an account. Each alias can be shared across tool accounts.
+Use [dedicated Chrome profile setup](CLI.md#set-up-a-dedicated-chrome-profile)
+on macOS to create a separate browser data directory for a registered account.
+A private `chrome-profile` file in the account's metadata directory binds an
+opaque profile identifier to a digest of the saved identity. Chrome owns the
+contents of its private `$XDG_DATA_HOME/kagikae/chrome/<id>/` directory.
+Account removal or rename drops the selection and retains the browser files.
+If the saved identity changes, the old selection cannot open. Setup can assign
+a new profile.
+
+Alternatively, add the following to `config.toml` to select an existing Chrome
+profile for an account. An explicit mapping takes precedence over a dedicated
+profile. Each alias can be shared across tool accounts.
 
 ```toml
 [browser.profiles.work]

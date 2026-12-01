@@ -23,7 +23,8 @@ type managedCodexReloginReport struct {
 }
 
 func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name string) int {
-	report, err := app.reloginManagedCodex(ctx, name, codex.VerifyBrowserLogin)
+	enroll := app.allowsAutomaticChromeEnrollment(opts)
+	report, err := app.reloginManagedCodexStaging(ctx, name, app.codexBrowserStager(codex.VerifyBrowserLogin, enroll))
 	if !opts.Yes && ctx.Err() == nil && app.defaultCodexReloginUsesDeviceCode(name, err) {
 		return runDeviceCodeCodexRelogin(ctx, app, opts, name, err)
 	}
@@ -79,6 +80,10 @@ func printManagedCodexRelogin(report managedCodexReloginReport) {
 }
 
 func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexBrowserVerification) (managedCodexReloginReport, error) {
+	return app.reloginManagedCodexStaging(ctx, name, app.codexBrowserStager(run, false))
+}
+
+func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, stage codexBrowserStaging) (managedCodexReloginReport, error) {
 	var report managedCodexReloginReport
 	if err := app.requireManagedCodexReloginTarget(ctx, name); err != nil {
 		return report, err
@@ -106,7 +111,7 @@ func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexB
 		if !browserAvailable {
 			return app.refreshRunningManagedCodex(ctx, name)
 		}
-		report, err := app.prepareCodexLogin(ctx, store, name, run, true)
+		report, err := app.prepareCodexLogin(ctx, store, name, stage, true)
 		if err != nil || report.Status != constants.ReloginStatusPrepared {
 			return report, err
 		}
@@ -145,7 +150,7 @@ func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexB
 		return report, errf(constants.ExitAuthMissing, "The Codex shared-config store requires sign-in. Run kae relogin codex %s from an interactive terminal.", name).
 			withReason(constants.ReloginReasonDeviceCodeRequired)
 	}
-	return app.applyPreparedCodexLogin(ctx, store, name, run)
+	return app.applyPreparedCodexLogin(ctx, store, name, stage)
 }
 
 func (app *App) requireManagedCodexReloginTarget(ctx context.Context, name string) error {

@@ -208,7 +208,7 @@ Acceptance checks:
   stays separate from the overview rows, active selection and re-login guidance.
   Leaving the detail or losing window visibility discards the read and its result.
 - On macOS, the account re-login guide can start the CLI's official browser
-  flow. **Set up dedicated Chrome** explicitly opens the selected account's
+  flow. **Open dedicated Chrome** explicitly opens the selected account's
   profile through `kae relogin <tool> <account> --setup-browser --json`.
   The guide accepts a successful `browser_setup_opened` receipt for that
   account and prompts the user to sign in and close Chrome.

@@ -71,6 +71,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                       prepare or apply a browser approval separately
   kae relogin codex <account> --device-code [--json]
                                       approve an idle Codex shared-config login with a device code
+  kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json]
   kae relogin <claude|codex> <account> --verify-browser [--json]
                                        verify the configured Chrome login on macOS
   kae relogin --due --dry-run [--json]
@@ -201,6 +202,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                       ブラウザ承認の準備、適用、または破棄
   kae relogin codex <account> --device-code [--json]
                                       使用中でない Codex の shared-config ストアにデバイスコードで再ログイン
+  kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json]
   kae relogin <claude|codex> <account> --verify-browser [--json]
                                        macOS で設定済みの Chrome プロファイルのログイン先を確認
   kae relogin --due --dry-run [--json]

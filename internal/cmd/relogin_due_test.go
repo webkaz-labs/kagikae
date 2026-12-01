@@ -137,15 +137,15 @@ func TestReloginDueTextDistinguishesUnknownUseAndProfileChecks(t *testing.T) {
 	report := reloginDueReport{Accounts: []reloginDueRow{
 		{
 			Tool: "codex", Account: "main", Credential: "unknown", ScopeState: "resolved", Scope: "shared-config",
-			Occupancy: "unknown", ChromeProfile: &reloginChromeProfile{alias, directory, "directory_missing"},
+			Occupancy: "unknown", ChromeProfile: &reloginChromeProfile{Alias: alias, Directory: directory, DirectoryStatus: "directory_missing"},
 		},
 		{
 			Tool: "codex", Account: "side", Credential: "stale", ScopeState: "resolved", Scope: "shared-config",
-			Occupancy: "in_use", ChromeProfile: &reloginChromeProfile{alias, directory, "unverified"},
+			Occupancy: "in_use", ChromeProfile: &reloginChromeProfile{Alias: alias, Directory: directory, DirectoryStatus: "unverified"},
 		},
 		{
 			Tool: "claude", Account: "main", Credential: "expiring", ScopeState: "absent",
-			ChromeProfile: &reloginChromeProfile{alias, directory, "unsupported"},
+			ChromeProfile: &reloginChromeProfile{Alias: alias, Directory: directory, DirectoryStatus: "unsupported"},
 		},
 	}}
 	_, out := captureStdout(t, func() int {

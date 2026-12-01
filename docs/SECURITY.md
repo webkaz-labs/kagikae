@@ -608,6 +608,13 @@ reference remains after the lease is lost. A direct launch outside kae can
 bypass these protections.
 Preservation records recover bytes. A copied rotating token may no longer be usable.
 
+Explicit `--setup-browser` opens the provider's public website in a dedicated
+private Chrome data directory. Kae manages only the routing marker and checks
+its ownership, permissions, account identity binding, and directory metadata
+before reuse. Chrome handles the browser login and keeps its data within the
+dedicated root. Kae neither imports nor reads browser credentials. Named login
+and verification still use the documented provider-specific credential checks.
+
 A prepared Codex browser login stores one credential and the target and capture
 fingerprints in kae's configured secret backend per managed account. Idle
 application checks the fingerprints under the exclusive managed credential lease.

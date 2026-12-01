@@ -143,8 +143,10 @@ API billing.
   writer is known. Establish exclusivity for unmanaged stores before
   extending this protection to them. See [Quota collection](SECURITY.md#quota-collection).
 - **Saved browser profile.** The [targeted preview](CLI.md#targeted-preview)
-  reports an opt-in Chrome profile per registered account and checks its
-  directory on macOS. Codex's
+  reports the selected Chrome profile per registered account and checks its
+  directory on macOS. For dedicated profiles and manual mappings, see
+  [Set up a dedicated Chrome profile](CLI.md#set-up-a-dedicated-chrome-profile).
+  Codex's
   [browser login RPC](https://learn.chatgpt.com/docs/app-server#3-log-in-with-chatgpt-browser-flow)
   supplies the login URL and completion event. The
   [offline trial](ACCEPTANCE.md#saved-browser-profile-for-relogin--offline-trial-2026-11-27)

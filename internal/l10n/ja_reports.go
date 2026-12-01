@@ -3,6 +3,11 @@ package l10n
 // jaReports renders the human reports on stdout: tables, headers and summaries.
 // Keys are grouped by source file.
 var jaReports = map[string]string{
+	"Dedicated Chrome profile": "専用 Chrome プロファイル",
+	"Dedicated Chrome profile is ready to open. Browser sign-in is unverified.":       "専用 Chrome プロファイルを開けます。ブラウザーでのログイン状況は未確認です。",
+	"Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.": "専用 Chrome プロファイルを開けません。kae relogin %s %s --setup-browser を実行してください。",
+	"Would open a dedicated Chrome profile for %s/%s.":                                "%s/%s の専用 Chrome プロファイルを開きます。",
+	"Sign in as %s/%s in Chrome. Then run kae relogin %s %s.":                         "Chrome で %s/%s に対応するアカウントにログインし、kae relogin %s %s を実行してください。",
 	"managed account store":                                           "管理対象のアカウントストア",
 	"temporary shared launch":                                         "一時的な共有起動",
 	"direct shared launch":                                            "直接の共有起動",

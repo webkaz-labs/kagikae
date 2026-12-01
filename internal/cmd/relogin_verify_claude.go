@@ -56,8 +56,7 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run
 	}
 	profile := app.reloginChromeProfile(constants.ToolClaude, name)
 	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
-		return "", errf(constants.ExitUnsafeRefused, "configure an existing Chrome profile for claude/%s", name).
-			withReason(constants.ReloginReasonBrowserProfileUnavailable)
+		return "", reloginChromeProfileUnavailable(constants.ToolClaude, name, profile)
 	}
 	readCapture := func() (account.Account, bool) {
 		capture, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, name))

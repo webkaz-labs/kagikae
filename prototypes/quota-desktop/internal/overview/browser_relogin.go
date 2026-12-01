@@ -17,6 +17,7 @@ import (
 const (
 	browserSharedScope   = "shared-config"
 	browserApplyPrepared = "apply-prepared"
+	browserSetup         = "setup-browser"
 )
 
 type browserRelogin struct {
@@ -71,11 +72,13 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 		}
 	case "verify":
 		args = append(args, "--verify-browser")
+	case browserSetup:
+		args = append(args, "--setup-browser")
 	default:
 		return
 	}
 	timeout := 7 * time.Minute
-	if mode == "preview" {
+	if mode == "preview" || mode == browserSetup {
 		timeout = 20 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
@@ -108,8 +111,11 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 
 func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err error) browserRelogin {
 	result := browserRelogin{key: row.key(), mode: mode, status: "reloginBrowserFailed"}
-	if mode == "preview" {
+	switch mode {
+	case "preview":
 		result.status = "reloginBrowserPreviewFailed"
+	case browserSetup:
+		result.status = "reloginBrowserSetupFailed"
 	}
 	if err != nil || len(raw.Stdout) > 16<<10 {
 		return result
@@ -130,6 +136,14 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		Preservation string `json:"preservation_id"`
 	}
 	if json.Unmarshal(raw.Stdout, &reply) != nil || reply.Version != 1 {
+		return result
+	}
+	if mode == browserSetup {
+		if raw.ExitCode == 0 && !raw.Warning && reply.Tool == row.Tool && reply.Account == row.Name &&
+			reply.Status == "browser_setup_opened" && reply.Scope == "" && reply.Code == "" &&
+			reply.Reason == "" && reply.Preservation == "" {
+			result.status = "reloginBrowserSetupOpened"
+		}
 		return result
 	}
 	validPreservation := len(reply.Preservation) == 32 && strings.Trim(reply.Preservation, "0123456789abcdef") == ""
@@ -235,13 +249,19 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
 	key := "reloginBrowserWaiting"
 	if action.stopping {
 		key = "reloginBrowserStopping"
+	} else if action.mode == browserSetup {
+		key = "reloginBrowserOpeningSetup"
 	} else if action.mode == "apply" {
 		key = "reloginBrowserUpdating"
 	} else if action.mode == browserApplyPrepared {
 		key = "reloginBrowserApplyingSaved"
 	}
 	ui.Text(c, a.text(key)).Role(ui.RoleStatus)
-	actionButton(c, "close", a.text("reloginBrowserCancel"), true).Disabled(action.stopping).OnClick(func() {
+	cancelKey := "reloginBrowserCancel"
+	if action.mode == browserSetup {
+		cancelKey = "reloginBrowserCancelSetup"
+	}
+	actionButton(c, "close", a.text(cancelKey), true).Disabled(action.stopping).OnClick(func() {
 		action.stopping = true
 		action.cancel()
 	})
@@ -290,6 +310,11 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 		actionButton(c, "check", a.text("reloginBrowserVerify"), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, "verify") })
 		if row.Tool == "claude" {
 			actionButton(c, "info", a.text("reloginBrowserReview"), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, "preview") })
+		}
+		if applyMode != browserApplyPrepared {
+			actionButton(c, "settings", a.text("reloginBrowserSetup"), true).Disabled(a.mutationRunning()).OnClick(func() {
+				a.startBrowserRelogin(row, browserSetup)
+			})
 		}
 	})
 }

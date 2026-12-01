@@ -44,6 +44,9 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			refusal := tc.refusal
 			a := switchApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 				calls <- req
+				if slices.Contains(req.Args, "--setup-browser") {
+					return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"tool":%q,"account":"side","status":"browser_setup_opened"}`, tc.tool)}, nil
+				}
 				if slices.Contains(req.Args, "--dry-run") {
 					if tc.previewExit != 0 {
 						return runner.ReadResult{ExitCode: tc.previewExit, Stdout: []byte(`{"schema_version":1,"reason":"scope_unavailable"}`)}, nil
@@ -108,6 +111,21 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 				!view.HasText(a.text("reloginBrowserReview")) {
 				t.Fatal("initial guide actions do not distinguish temporary verification from a reviewed shared login update", view.Texts())
 			}
+			if tc.action == "apply" || tc.action == "verify" && tc.tool == "claude" {
+				click("reloginBrowserSetup")
+				if !view.HasText(a.text("reloginBrowserOpeningSetup")) ||
+					view.HasText(a.text("reloginBrowserWaiting")) {
+					t.Fatal("setup should report that Chrome is opening", view.Texts())
+				}
+				finish([]string{"relogin", tc.tool, "side", "--json", "--setup-browser"}, true)
+				if !view.HasText(a.text("reloginBrowserSetupOpened")) ||
+					view.HasText(a.text("reloginBrowserApplied")) ||
+					view.HasText(a.text("reloginBrowserVerified")) || view.HasText(a.text("reloginBrowserClaudeVerified")) ||
+					!view.HasText(a.text("reloginBrowserVerify")) || !view.HasText(a.text("reloginBrowserReview")) ||
+					a.mutationRunning() {
+					t.Fatal("setup should prompt for Chrome sign-in and keep the existing guide actions", view.Texts())
+				}
+			}
 			click("reloginBrowserReview")
 			finish([]string{"relogin", tc.tool, "side", "--json", "--scope", "shared-config", "--dry-run"}, false)
 			if view.HasText("Chrome profile at review: work") != (tc.previewExit == 0) || !view.HasText(a.text(tc.previewStatus)) {
@@ -128,7 +146,8 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					}
 					finish(preparedArgs, true)
 					if tc.refusal.ExitCode != 0 {
-						if !a.CanQuit() || !view.HasText(a.text(tc.status)) || view.HasText(a.text("reloginBrowserApplied")) {
+						if !a.CanQuit() || !view.HasText(a.text(tc.status)) || view.HasText(a.text("reloginBrowserApplied")) ||
+							view.HasText(a.text("reloginBrowserSetup")) {
 							t.Fatal("the refusal did not stop with the saved approval available", view.Texts())
 						}
 						click("reloginBrowserApplySaved")
@@ -380,5 +399,32 @@ func TestBrowserReloginCancelSurvivesLeavingGuide(t *testing.T) {
 	}
 	if !a.CanQuit() || !view.HasText(a.text("reloginBrowserStopped")) {
 		t.Fatal("result was lost after leaving the guide", view.Texts())
+	}
+}
+
+func TestBrowserSetupRejectsUnconfirmedLaunch(t *testing.T) {
+	row := Account{Tool: "codex", Name: "side"}
+	for _, tc := range []struct {
+		name string
+		raw  runner.ReadResult
+	}{
+		{
+			name: "wrong account",
+			raw:  runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"main","status":"browser_setup_opened"}`)},
+		},
+		{
+			name: "verified login instead of setup",
+			raw:  runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","status":"verified"}`)},
+		},
+		{
+			name: "command failed",
+			raw:  runner.ReadResult{ExitCode: 5, Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","status":"browser_setup_opened"}`)},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := decodeBrowserRelogin(row, browserSetup, tc.raw, nil); got.status != "reloginBrowserSetupFailed" {
+				t.Fatalf("setup status = %q", got.status)
+			}
+		})
 	}
 }

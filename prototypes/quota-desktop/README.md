@@ -450,7 +450,9 @@ directory-bound stores. A refresh updates the verdict in place. Terminal
 recovery is available for Codex, from the overview account picker, or when an
 account has an expiry warning, stale credentials, or a rejected usage request.
 On macOS, **Browser sign-in** in Management → Account
-also opens the guide for the selected account. For a managed Codex
+also opens the guide for the selected account. For first-time setup, choose
+**Set up dedicated Chrome**, sign in with that account, then close the window.
+For a managed Codex
 shared-config login, review the destination before opening Chrome and
 approve the login there when prompted. If the CLI saves the approval, the
 guide tries applying it automatically while the same guide is open. If the
@@ -868,6 +870,7 @@ macOSでブラウザログインを利用できる場合は、再ログインが
 それ以外のCodexの行では鍵アイコンから案内を開けます。
 共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
+初回は「専用 Chrome を設定」を選び、Chrome でそのアカウントにログインしてからウィンドウを閉じます。
 Codex の共有実行用認証は、保存先を確認してから Chrome で承認します。CLI が承認を保存すると、
 同じ案内を開いている間は自動で適用を試みます。保存先が使用中の場合は、認証の更新が終わるまで待つか、
 その保存先を使う Codex クライアントを終了してから「保存済みの承認を適用」を選択します。

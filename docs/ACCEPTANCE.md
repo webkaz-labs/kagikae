@@ -1052,6 +1052,20 @@ requests and wrote no transcripts. This trial used a fixture Keychain shim
 and fictional credentials. It does not establish real Keychain persistence
 or exclusion of other writers through the managed store.
 
+A separate confined macOS trial used the documented refresh-token
+environment variables with `claude auth login --claudeai` on 2.1.330.
+A loopback OAuth fixture accepted a single fictional grant and verified the
+profile request used the replacement access token. The selected private
+file and the explicitly addressed disposable Keychain each retained the
+replacement pair in separate runs. The Keychain run used a local broker,
+created no plaintext fallback, and left the user-domain default and search list
+settings as they were. A new `claude auth status` accepted each saved login
+without the refresh-token environment variables. With storage deliberately
+blocked, Claude still printed `Login successful` and exited successfully
+after obtaining the profile. No credential persisted and a new process
+reported itself signed out. Success therefore requires independent
+readback of the selected store. All grants were fictional.
+
 The same installed CLI answered the stream control `initialize` while using
 fictional OAuth state, before any model request. Its `account` response reported
 the email from the local identity cache when the credential came from the
@@ -1404,10 +1418,12 @@ attributed, dated live credential and an older snapshot or a snapshot with
 a malformed expiry, both routes launched with the live credential and
 captured it. With a strictly newer snapshot, both used the snapshot.
 
-When the live credential and snapshot had the same expiry but contained
-different OAuth values, both routes launched with the snapshot and replaced
-the live credential. The test does not establish which of the equal-expiry
-copies the provider would accept.
+`TestClaudeRelaunchPreservesDistinctCredentialsAtEqualExpiry` covers this
+case on both launch routes with fictional credentials. When the live
+credential and snapshot have the same known expiry and different credential
+contents, relaunch refuses before starting a child and preserves both
+copies. The isolated route also preserves a pre-split copy when migrating it
+would produce the tie. Identical credentials still allow relaunch.
 
 ### Concurrent Codex file-login refresh
 
@@ -1462,6 +1478,30 @@ The login ID was unchanged in `accountSession/list` and the stored refresh
 time advanced. The active turn completed with the original fixture token.
 Both original threads then completed a turn with the refreshed token on the
 same server process. This trial covered renewal of the existing grant.
+
+#### Idle managed Codex login renewal
+
+On 2026-12-01, built kae `4e1abf52` ran
+`kae relogin codex main --json` with stock Codex CLI 0.172.0,
+fictional subscription credentials, and an idle managed store. The
+disposable launcher supplied a loopback proxy and temporary CA to the stock
+binary. Its sandbox denied a connection to a separate loopback listener.
+The command reported `app_server_refresh`. The provider fixture observed one
+exchange against the managed grant. The stored refresh time advanced, the
+rotated tokens kept the existing login ID, and the saved capture and global
+credential remained byte-identical. A fresh stock App Server read the
+same user, workspace, and login ID using the rotated access token without
+another refresh. The provider and credential data were simulated.
+
+On the same date, stock Codex CLI 0.172.0 completed two official browser
+approvals for the same account in private stores under temporary HOME and XDG roots.
+The first supplied the saved capture and the second provisioned an
+independent managed login. Built kae `4e1abf52` then ran the same named
+relogin command against the idle store, returned `app_server_refresh`,
+and advanced the stored refresh time. The isolated global credential
+remained byte-identical. A fresh stock `codex login status` recognized the
+managed login. The trial removed the temporary stores. It exercised an
+explicit provider renewal and did not start a model turn.
 
 #### Browser approval on a running Codex App Server
 

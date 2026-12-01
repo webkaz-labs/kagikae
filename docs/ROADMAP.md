@@ -159,8 +159,9 @@ API billing.
   Bound relogin, preservation restore and purge take the exclusive lease for
   the account-keyed store. Before Apply, establish a
   store boundary that also excludes unmanaged clients and ensure the next
-  launch cannot restore a superseded snapshot. Include the equal-expiry,
-  different-credential case from [Claude credential selection on relaunch](ACCEPTANCE.md#claude-credential-selection-on-relaunch).
+  launch cannot restore a superseded snapshot. Keep the existing [equal-expiry
+  refusal on relaunch](ACCEPTANCE.md#claude-credential-selection-on-relaunch)
+  when validating the independently provisioned credential store.
   The [isolated browser trial](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
   covers cancellation after the real browser opens and refusal after approval
   with a different account. Keep provider confirmation in the browser and
@@ -175,18 +176,23 @@ API billing.
   work and avoid competing exercises against the same live store. The
   [maintenance watch](CLI.md#login-maintenance-watch) uses the running Codex
   server or an exclusive idle-store connection for near-expiry renewal.
-  Validate actual provider renewal and launch continuity in the idle-store
-  route separately from the running-server route.
-- **Claude proactive renewal.** The confined [Claude Code quota trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-  verified renewal before access-token expiry and readback from the selected
-  file in a fresh process. A scheduled refresh still needs a credential-bound
-  user and workspace check and a store that excludes competing writers.
-  Verify persistence with the real Keychain before enabling that backend.
-  The [official CLI refresh-token entry point](https://code.claude.com/docs/en/env-vars)
+  The [idle-store trials](ACCEPTANCE.md#idle-managed-codex-login-renewal)
+  verify explicit renewal and fresh-process readback with both a provider
+  fixture and a live login. Still verify the first normal managed session
+  after idle renewal and the watch's near-expiry trigger against the live
+  provider.
+- **Claude proactive renewal.** The confined [Claude Code trials](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+  verified pre-expiry renewal, file persistence, and readback through a
+  brokered disposable macOS Keychain. The
+  [official CLI refresh-token entry point](https://code.claude.com/docs/en/env-vars)
   exchanges the existing grant once. A disposable copy of a live grant
-  would rotate the original too. Pilot an independently obtained grant in
-  a new authoritative store that direct pin and isolated launches cannot
-  access, and cover an accepted renewal followed by failed persistence.
+  would rotate the original too. A scheduled refresh needs an independently
+  obtained grant in an authoritative store that direct pin and isolated
+  launches do not share. Verify user and workspace as part of the exchange
+  and read back the replacement pair before reporting success. The CLI can
+  report success when the exchange completes and persistence fails.
+  Validate live renewal with the production file and Keychain routing
+  before enabling automation.
 
 ### Integrate the single-account workflow
 
@@ -226,9 +232,15 @@ have distinct apply conditions:
   acknowledgement requires control of all paths that can start a turn on
   that server. The existing
   [browser RPC](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/src/request_processors/account_processor.rs#L673-L709)
-  starts without that pause. The experimental `accountSession/list` exposed
-  the adopted login ID after idle file adoption. Verify that signal across
-  supported versions before using it as an acknowledgement.
+  starts without that pause. Codex 0.172.0 already [checks identity and retains
+  the login owner](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/manager/workspace_switching.rs#L45-L69)
+  in its workspace sign-in path. That route [shuts down loaded
+  threads](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/src/request_processors/thread_processor/workspace_switching.rs#L7-L31)
+  during a workspace switch. Applying a fresh browser grant to the same
+  workspace on a running server needs an upstream entry point. It should
+  preserve the login owner, apply only to the expected credential revision,
+  and acknowledge the committed revision. The active session ID stays the
+  same when the login owner is preserved.
 - **Global store.** Require a pre-save check for the expected user and
   workspace, plus exclusion across the effective credential store, including
   direct CLI, IDE, and desktop writers. The

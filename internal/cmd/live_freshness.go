@@ -4,8 +4,11 @@ import (
 	"context"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
 )
@@ -27,9 +30,16 @@ import (
 // refresh token and API key are two more keychain items that cannot change the
 // answer (its freshness is the access token's), and claude's identity cache is no
 // credential at all.
-func liveStoreCredentialState(ctx context.Context, tool string, env adapter.Env, now time.Time) (credentialState, freshness.Info) {
+// A conflicting Claude login record is sufficient to withhold the reading.
+// Agreement between records cannot establish which grant Claude is using.
+func liveStoreCredentialState(ctx context.Context, tool string, env adapter.Env, now time.Time, claudeIdentity string) (credentialState, freshness.Info) {
 	if !toolIsDatable(tool) {
 		return credentialState{}, freshness.Info{}
+	}
+	if tool == constants.ToolClaude && claudeIdentity != "" {
+		if live := claudeadapter.LiveOAuthIdentityDigest(env); live != "" && live != claudeIdentity {
+			return credentialState{}, freshness.Info{}
+		}
 	}
 	ad, err := adapter.ForTool(tool)
 	if err != nil {
@@ -102,7 +112,13 @@ func (app *App) activeLiveCredentials(ctx context.Context, toolFilter string) []
 		if _, isolated := st.Synced[tool]; isolated {
 			continue
 		}
-		cred, info := liveStoreCredentialState(ctx, tool, env, now)
+		var claudeIdentity string
+		if tool == constants.ToolClaude && config.ValidName(name) {
+			if captured, found, err := account.Load(app.Paths.AccountDir(tool, name)); err == nil && found && captured.Tool == tool && captured.Name == name {
+				claudeIdentity = captured.ClaudeIdentityDigest
+			}
+		}
+		cred, info := liveStoreCredentialState(ctx, tool, env, now, claudeIdentity)
 		if cred.State == "" {
 			continue
 		}

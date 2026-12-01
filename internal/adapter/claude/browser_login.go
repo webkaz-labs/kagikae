@@ -118,7 +118,9 @@ esac
 	}
 	statusCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
-	if err := run(statusCtx, []string{"auth", "status", "--json"}, readOfficialQuotaLogin); err != nil {
+	if err := run(statusCtx, []string{"auth", "status", "--json"}, func(out io.Reader) error {
+		return readOfficialQuotaLogin(out, config)
+	}); err != nil {
 		return BrowserLoginIdentity{}, browserLoginProcessError(err)
 	}
 	if ctx.Err() != nil || !privateClaudeBrowserCredential(config, credentials) {

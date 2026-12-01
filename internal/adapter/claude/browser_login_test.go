@@ -87,11 +87,14 @@ func TestVerifyClaudeBrowserLoginRemovesFileStore(t *testing.T) {
 		name, version, mode string
 		cancel              bool
 		missingLogin        bool
+		statusDirectory     string
 		wantErr             error
 	}{
 		{name: "success", version: browserLoginVersion, mode: "600"},
 		{name: "cancellation", version: browserLoginVersion, mode: "600", cancel: true, wantErr: errBrowserLogin},
 		{name: "missing subscription", version: browserLoginVersion, mode: "600", missingLogin: true, wantErr: errBrowserLogin},
+		{name: "missing reported config directory", version: browserLoginVersion, mode: "600", statusDirectory: "missing", wantErr: errBrowserLogin},
+		{name: "different reported config directory", version: browserLoginVersion, mode: "600", statusDirectory: "other", wantErr: errBrowserLogin},
 		{name: "unprotected store", version: browserLoginVersion, mode: "644", wantErr: errBrowserLogin},
 		{name: "unsupported version", version: "2.1.999 (Claude Code)", wantErr: ErrBrowserLoginVersion},
 	} {
@@ -102,6 +105,13 @@ func TestVerifyClaudeBrowserLoginRemovesFileStore(t *testing.T) {
 			loggedIn := "true"
 			if tc.missingLogin {
 				loggedIn = "false"
+			}
+			statusDirectory := `',"configDirectory":"'"$CLAUDE_CONFIG_DIR"'"'`
+			switch tc.statusDirectory {
+			case "missing":
+				statusDirectory = ""
+			case "other":
+				statusDirectory = `',"configDirectory":"'"$HOME"'"'`
 			}
 			script := `#!/bin/sh
 printf '%s' "$PWD" > '` + storeMarker + `'
@@ -118,7 +128,7 @@ case "$*" in
         "$BROWSER" '` + fixtureBrowserAuthorize + `'
         ;;
     "auth status --json")
-        printf '%s\n' '{"loggedIn":` + loggedIn + `,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"fixture"}'
+        printf '%s\n' '{"loggedIn":` + loggedIn + `,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"fixture"'` + statusDirectory + `'}'
         ;;
     *) exit 2 ;;
 esac

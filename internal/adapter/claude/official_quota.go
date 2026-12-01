@@ -65,7 +65,9 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env, work str
 		return nil
 	})
 	if err == nil {
-		err = run(preflight, []string{"auth", "status", "--json"}, readOfficialQuotaLogin)
+		err = run(preflight, []string{"auth", "status", "--json"}, func(out io.Reader) error {
+			return readOfficialQuotaLogin(out, "")
+		})
 	}
 	cancelPreflight()
 	if err != nil {
@@ -88,17 +90,24 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env, work str
 	return windows, nil
 }
 
-func readOfficialQuotaLogin(out io.Reader) error {
+func readOfficialQuotaLogin(out io.Reader, expectedConfig string) error {
 	data, err := io.ReadAll(io.LimitReader(out, officialQuotaOutputLimit+1))
 	var status struct {
-		LoggedIn         bool   `json:"loggedIn"`
-		AuthMethod       string `json:"authMethod"`
-		APIProvider      string `json:"apiProvider"`
-		SubscriptionType string `json:"subscriptionType"`
+		LoggedIn         bool           `json:"loggedIn"`
+		AuthMethod       string         `json:"authMethod"`
+		APIProvider      string         `json:"apiProvider"`
+		SubscriptionType string         `json:"subscriptionType"`
+		ConfigDirectory  jsontext.Value `json:"configDirectory"`
 	}
 	if err != nil || len(data) > officialQuotaOutputLimit || json.Unmarshal(data, &status) != nil || !status.LoggedIn ||
 		status.AuthMethod != "claude.ai" || status.APIProvider != "firstParty" || strings.TrimSpace(status.SubscriptionType) == "" {
 		return errOfficialQuota
+	}
+	if expectedConfig != "" {
+		var actualConfig string
+		if json.Unmarshal(status.ConfigDirectory, &actualConfig) != nil || actualConfig != expectedConfig {
+			return errOfficialQuota
+		}
 	}
 	return nil
 }

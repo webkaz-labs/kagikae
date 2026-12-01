@@ -2355,8 +2355,10 @@ On macOS, `kae relogin claude <account> --verify-browser` opens the
 official Claude authorization page in the account's
 [configured Chrome profile](DATA-MODEL.md#chrome-profiles-for-account-login).
 Review the account and approve in Chrome. Claude Code uses a temporary
-file-backed store. kae checks first-party subscription sign-in, compares
-the email with the registered capture, and removes the store before returning. A matching captured identity
+file-backed store. After the login command exits, kae checks first-party
+subscription sign-in in the expected configuration directory, compares the
+email with the registered capture, and removes the store before returning. A
+matching captured identity
 digest with a user and organization in the fresh login reports `verified`.
 A matching email alone reports `email_matched`. Applying a credential to an
 active store is a separate operation.
@@ -3395,7 +3397,10 @@ Both are absent when kae could not judge the live copy, for the same reasons as
 above, and when the row is not about the real home: a tool kae has pointed at one of
 its own homes in this shell (a bound directory) or in global isolated mode
 (`kae use -i`) is skipped, because the row may name another account than the store
-holds. A bound directory's live copy is
+holds. For Claude, both `kae status` and `kae doctor` also omit account-scoped
+live freshness when the local login record conflicts with the account's saved
+identity digest. Two matching records cannot establish which grant a running
+Claude process is using. A bound directory's live copy is
 reported by `kae doctor` instead ("Bound-directory credentials").
 
 **Which value status shows.** A confirmed stale live copy displays

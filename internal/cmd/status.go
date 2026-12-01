@@ -33,8 +33,8 @@ type toolStatus struct {
 	// rule. Additive and omitempty; both absent when no account is active.
 	Credential string `json:"credential,omitempty"`
 	ReloginBy  string `json:"relogin_by,omitempty"`
-	// LiveCredential / LiveReloginBy are the same pair read from the live store the
-	// tool uses for that account (liveStoreCredentialState). Additive and
+	// LiveCredential / LiveReloginBy describe the live store (liveStoreCredentialState).
+	// A conflicting Claude identity record excludes the live reading. Additive and
 	// omitempty; absent when kae could not judge the live copy, and for a row that
 	// is not about the real home (a bound directory, global isolated mode), where
 	// the store may hold another account than the row names.
@@ -120,15 +120,10 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 		return nil, err
 	}
 	capturedByTool := map[string][]string{}
-	// identityByAccount maps a (tool, account) pair to its recorded login identity,
-	// so status can show the active account's identity without a second
-	// snapshot read.
-	identityByAccount := map[toolAccount]string{}
+	metadata := make(map[toolAccount]account.Account, len(captured))
 	for _, acc := range captured {
 		capturedByTool[acc.Tool] = append(capturedByTool[acc.Tool], acc.Name)
-		if acc.Identity != "" {
-			identityByAccount[toolAccount{acc.Tool, acc.Name}] = acc.Identity
-		}
+		metadata[toolAccount{acc.Tool, acc.Name}] = acc
 	}
 	report := &statusReport{
 		SchemaVersion:  constants.SchemaVersion,
@@ -183,8 +178,10 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 			boundCopy := bound
 			ts.Account = &boundCopy
 		}
+		var selected account.Account
 		if ts.Account != nil {
-			ts.Identity = identityByAccount[toolAccount{tool, *ts.Account}]
+			selected = metadata[toolAccount{tool, *ts.Account}]
+			ts.Identity = selected.Identity
 			cred := credentials[toolAccount{tool, *ts.Account}]
 			ts.Credential, ts.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 			ts.Usage = usages[toolAccount{tool, *ts.Account}].report()
@@ -196,7 +193,7 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 			ts.AuthPresent = det.info.AuthPresent
 			ts.Warnings = append(ts.Warnings, det.info.Warnings...)
 			if ts.Account != nil && app.statusRowIsRealHome(tool, pinnedAccounts, st) {
-				live, _ := liveStoreCredentialState(liveCtx, tool, app.Env, now)
+				live, _ := liveStoreCredentialState(liveCtx, tool, app.Env, now, selected.ClaudeIdentityDigest)
 				ts.LiveCredential, ts.LiveReloginBy = live.State, stampOrEmpty(live.ReloginBy)
 			}
 		}

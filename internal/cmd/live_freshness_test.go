@@ -124,6 +124,15 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 			cell: "re-login now (live login)", findingsOf: map[string]int{constants.CheckCredentialStale: 1},
 		},
 		{
+			name: "live login record names a different account", snapshot: fresh,
+			live: func(now time.Time) string { return endOfLifeClaudeCred(now, 3*24*time.Hour, liveSecretToken) },
+			mutate: func(t *testing.T, app *App) {
+				writeFile(t, filepath.Join(app.Env.Home, ".claude.json"),
+					`{"oauthAccount":`+claudeOAuthAccount("side-uuid", "you@example.com")+`}`)
+			},
+			snapState: constants.CredentialOK, cell: constants.CredentialOK, findingsOf: map[string]int{},
+		},
+		{
 			// In global isolated mode the tool runs on a private home, so the real
 			// home's copy is not the one in use and neither surface judges it.
 			name: "global isolated mode", snapshot: fresh, live: tombstone,

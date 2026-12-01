@@ -4,6 +4,8 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"Automatic login maintenance is using a different installation. Disable it, then enable it again after it stops.": "認証の自動更新は別のインストール先を使っています。オフにし、停止後にもう一度オンにしてください。",
+
 	"run: kae relogin --automatic status|enable|disable|accept|decline [--json]":                                                    "kae relogin --automatic status|enable|disable|accept|decline [--json] を実行してください",
 	"Could not verify the automatic login maintenance job.":                                                                         "認証の自動更新ジョブを確認できませんでした。",
 	"Automatic login maintenance requires an installed kae executable in a trusted location.":                                       "認証の自動更新には、信頼できる場所にインストールした kae が必要です。",

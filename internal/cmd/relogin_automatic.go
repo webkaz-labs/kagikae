@@ -14,6 +14,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/installation"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 )
 
@@ -169,12 +170,18 @@ func runAutomaticReloginService(ctx context.Context, args []string) int {
 	}
 	executable, exeErr := os.Executable()
 	if err != nil || exeErr != nil || resolveAutomaticExecutable(executable, false) != binding.kae ||
-		args[0] != binding.codex || !binding.valid() {
+		args[0] != binding.codex {
 		return constants.ExitUnsafeRefused
+	}
+	if !binding.valid() {
+		return constants.ExitOK
 	}
 	initialKae, err := os.Stat(binding.kae)
 	if err != nil {
 		return constants.ExitOK
+	}
+	if installation.VerifyRunningImage(initialKae) != nil {
+		return constants.ExitError
 	}
 	app.Env.LookPath = func(name string) (string, error) {
 		if name == constants.ToolCodex {
@@ -193,8 +200,16 @@ func runAutomaticReloginService(ctx context.Context, args []string) int {
 	defer stop()
 	ticker := time.NewTicker(reloginWatchInterval)
 	defer ticker.Stop()
-	return runReloginWatchWithConsent(ctx, app, commonOpts{}, ticker.C, func() bool {
+	imageCurrent := func() bool {
 		currentKae, err := os.Stat(binding.kae)
-		return err == nil && os.SameFile(initialKae, currentKae) && binding.valid() && consented()
+		return err == nil && os.SameFile(initialKae, currentKae)
+	}
+	code := runReloginWatchWithConsent(ctx, app, commonOpts{}, ticker.C, func() bool {
+		return imageCurrent() && binding.valid() && consented()
 	})
+	if code == constants.ExitOK && ctx.Err() == nil && binding.valid() && !imageCurrent() && consented() {
+		// launchd starts the new image after the previous watch released its lease.
+		return constants.ExitError
+	}
+	return code
 }

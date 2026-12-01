@@ -2092,7 +2092,10 @@ The background job requires the default macOS login home, kagikae roots,
 and global Codex home, plus installed kae and Codex executables. On disable,
 an in-progress renewal can finish. Run disable again once it finishes to
 remove a remaining job, including before `kae uninstall`. If an update
-moves one of the executables, enable again to bind the current installed paths. The command does not offer the choice in non-interactive
+moves one of the executables, enable again to bind the current installed
+paths. When a previous version is still running, disable it before enabling
+the new version. An in-place kae update restarts the worker after its current
+renewal settles. The command does not offer the choice in non-interactive
 output or other status and automation invocations. On Linux,
 `kae relogin --watch` remains available as a foreground command.
 

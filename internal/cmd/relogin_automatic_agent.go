@@ -133,9 +133,6 @@ func (a automaticReloginAgent) prepare(ctx context.Context, app *App) (automatic
 		return old, err
 	}
 	replacing := err == nil
-	if replacing && old.valid() {
-		return old, nil
-	}
 	executable, err := os.Executable()
 	kae := resolveAutomaticExecutable(executable, false)
 	if err != nil || kae == "" {
@@ -151,6 +148,10 @@ func (a automaticReloginAgent) prepare(ctx context.Context, app *App) (automatic
 	if codex == "" {
 		return automaticAgentBinding{}, errf(constants.ExitUnsupported, "Automatic login maintenance requires an installed Codex executable in a trusted location.")
 	}
+	binding := automaticAgentBinding{kae: kae, codex: codex}
+	if replacing && old == binding {
+		return old, nil
+	}
 	dir := filepath.Dir(a.path)
 	if !trustedAutomaticDirectory(filepath.Dir(dir), false) {
 		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
@@ -161,9 +162,11 @@ func (a automaticReloginAgent) prepare(ctx context.Context, app *App) (automatic
 	if !trustedAutomaticDirectory(dir, false) {
 		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
 	}
-	binding := automaticAgentBinding{kae: kae, codex: codex}
 	if replacing {
 		held, err := app.acquireNamedLock(reloginWatchLock, reloginWatchBusy)
+		if exitOf(err) == constants.ExitLockBusy {
+			return automaticAgentBinding{}, errf(constants.ExitLockBusy, "Automatic login maintenance is using a different installation. Disable it, then enable it again after it stops.")
+		}
 		if err != nil {
 			return automaticAgentBinding{}, err
 		}

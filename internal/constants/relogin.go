@@ -49,3 +49,13 @@ const (
 	ReloginDueScopeUnverified = "unverified"
 	ReloginDueUnknown         = "unknown"
 )
+
+const (
+	ReloginWatchNotDue             = "not_due"
+	ReloginWatchUnavailable        = "unavailable"
+	ReloginWatchRefreshed          = "refreshed"
+	ReloginWatchRefreshUnconfirmed = "refresh_unconfirmed"
+	ReloginWatchRetryLater         = "retry_later"
+	ReloginWatchReloginSoon        = "relogin_soon"
+	ReloginWatchReloginNeeded      = "relogin_needed"
+)

@@ -151,7 +151,7 @@ func CmdQuota(ctx context.Context, args []string) int {
 			var err error
 			refresh, stopRefresh, err = startQuotaRefreshInput(os.Stdin)
 			if err != nil {
-				return quotaWatchError(opts, err)
+				return finishWatch(opts, err)
 			}
 			defer stopRefresh()
 		}
@@ -172,12 +172,12 @@ func runQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan 
 func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, mode quotaFlags, refresh *quotaRefreshInput) int {
 	l, err := app.acquireNamedLock("quota-history", quotaBusy)
 	if err != nil {
-		return quotaWatchError(opts, err)
+		return finishWatch(opts, err)
 	}
 	defer l.Release()
 	history, err := loadQuotaHistory(app.quotaHistoryFile())
 	if err != nil {
-		return quotaWatchError(opts, err)
+		return finishWatch(opts, err)
 	}
 	// Future records are excluded from stats, but can disqualify a history seed.
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
@@ -290,13 +290,13 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 		}
 		var revocationError quotaHistoryRevocationError
 		if errors.As(err, &revocationError) {
-			return quotaWatchError(opts, revocationError.Unwrap())
+			return finishWatch(opts, revocationError.Unwrap())
 		}
 		if ctx.Err() != nil {
 			return constants.ExitOK
 		}
 		if err != nil {
-			return quotaWatchError(opts, err)
+			return finishWatch(opts, err)
 		}
 		if err := publish(report); err != nil {
 			return constants.ExitError
@@ -307,7 +307,7 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 		case _, open := <-requests:
 			if !open {
 				if refresh.err != nil {
-					return quotaWatchError(opts, refresh.err)
+					return finishWatch(opts, refresh.err)
 				}
 				return constants.ExitOK
 			}
@@ -319,17 +319,6 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 			requested = false
 		}
 	}
-}
-
-// Watch preserves the shared error fields while keeping its JSON stream one
-// complete JSON object per line, including a terminal failure.
-func quotaWatchError(opts commonOpts, err error) int {
-	if opts.Format != formatJSON {
-		return finish(opts, err)
-	}
-	code := exitOf(err)
-	_ = json.NewEncoder(os.Stdout).Encode(errorReport{SchemaVersion: constants.SchemaVersion, OK: false, ErrorCode: constants.ErrorCode(code), Message: err.Error()})
-	return code
 }
 
 func runQuotaHistory(app *App, opts commonOpts, clear bool) int {

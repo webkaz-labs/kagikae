@@ -5,10 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	json "encoding/json/v2"
+	"errors"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
@@ -60,32 +63,18 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 	if err := app.requireConfig(); err != nil {
 		return report, err
 	}
-	backend, err := app.secretBackend()
-	if err != nil {
-		return report, err
-	}
-	key, err := app.preparedCodexSecretKey(name)
-	if err != nil {
-		return report, err
-	}
-	pendingLock, err := app.acquireNamedLock("codex-prepared-login-"+name, "another prepared Codex login operation is in progress")
+	store, pendingLock, err := app.lockPreparedCodexStore(name)
 	if err != nil {
 		return report, err
 	}
 	defer pendingLock.Release()
 
-	report = managedCodexReloginReport{
-		SchemaVersion: constants.SchemaVersion, Tool: constants.ToolCodex, Account: name,
-		Scope: constants.ReloginScopeSharedRun,
-	}
+	report = sharedCodexReloginReport(name)
 	switch action {
 	case constants.ReloginPrepare:
-		if err := app.prepareCodexLogin(ctx, backend, key, name, run); err != nil {
-			return report, err
-		}
-		report.Status = constants.ReloginStatusPrepared
+		return app.prepareCodexLogin(ctx, store, name, run, false)
 	case constants.ReloginDiscard:
-		if err := backend.Delete(ctx, key); err != nil {
+		if err := store.backend.Delete(ctx, store.key); err != nil {
 			return report, preparedCodexStoreError()
 		}
 		report.Status = constants.ReloginStatusDiscarded
@@ -95,34 +84,124 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 			return report, err
 		}
 		defer release()
-		report, err = app.applyManagedCodexLogin(ctx, name, func(observed preservationObservation, capture []byte) (managedBrowserCredential, error) {
-			var candidate managedBrowserCredential
-			raw, found, err := backend.Get(ctx, key)
-			if err != nil {
-				return candidate, preparedCodexStoreError()
-			}
-			if !found {
-				return candidate, errf(constants.ExitNotFound, "no prepared Codex login. Run relogin with --browser-login prepare first").
-					withReason(constants.ReloginReasonPreparedUnavailable)
-			}
-			var pending preparedCodexLogin
-			if json.Unmarshal(raw, &pending) != nil || !app.Now().Before(pending.ExpiresAt) ||
-				pending.Identity != preparedCodexIdentityOf(observed, capture) {
-				return candidate, preparedCodexChanged()
-			}
-			return managedBrowserCredential{pending.Credential, pending.ExpiresAt}, nil
-		})
-		if err != nil {
-			return report, err
+		return app.applyPreparedCodexLogin(ctx, store, name, nil)
+	}
+	return report, nil
+}
+
+type preparedCodexStore struct {
+	backend secret.Backend
+	key     string
+}
+
+func (app *App) lockPreparedCodexStore(name string) (preparedCodexStore, *lock.Lock, error) {
+	var store preparedCodexStore
+	if !config.ValidFileName(name) {
+		return store, nil, errf(constants.ExitUsage, "invalid account name")
+	}
+	backend, err := app.secretBackend()
+	if err != nil {
+		return store, nil, err
+	}
+	key, err := app.preparedCodexSecretKey(name)
+	if err != nil {
+		return store, nil, err
+	}
+	pendingLock, err := app.acquirePreparedCodexLock(name)
+	return preparedCodexStore{backend, key}, pendingLock, err
+}
+
+func (app *App) acquirePreparedCodexLock(name string) (*lock.Lock, error) {
+	if !config.ValidFileName(name) {
+		return nil, errf(constants.ExitUsage, "invalid account name")
+	}
+	return app.acquireNamedLock("codex-prepared-login-"+name, "another prepared Codex login operation is in progress")
+}
+
+func (s preparedCodexStore) read(ctx context.Context) (preparedCodexLogin, error) {
+	var pending preparedCodexLogin
+	raw, found, err := s.backend.Get(ctx, s.key)
+	if err != nil {
+		return pending, preparedCodexStoreError()
+	}
+	if !found {
+		return pending, errf(constants.ExitNotFound, "no prepared Codex login. Run relogin with --browser-login prepare first").
+			withReason(constants.ReloginReasonPreparedUnavailable)
+	}
+	if json.Unmarshal(raw, &pending) != nil {
+		return pending, preparedCodexChanged()
+	}
+	return pending, nil
+}
+
+func (p preparedCodexLogin) matches(observed preservationObservation, capture []byte, now time.Time) bool {
+	return now.Before(p.ExpiresAt) && p.Identity == preparedCodexIdentityOf(observed, capture)
+}
+
+func preparedCodexUnavailable(err error) bool {
+	var commandErr *cmdError
+	return errors.As(err, &commandErr) && commandErr.reason == constants.ReloginReasonPreparedUnavailable
+}
+
+func (app *App) applyPreparedCodexLogin(ctx context.Context, store preparedCodexStore, name string, browser codexBrowserVerification) (managedCodexReloginReport, error) {
+	pending, pendingErr := store.read(ctx)
+	return app.applyPreparedCodexCredential(ctx, store, name, browser, pending, pendingErr)
+}
+
+func (app *App) applyPendingManagedCodexLoginUnderLease(ctx context.Context, name string) (managedCodexReloginReport, bool, error) {
+	var report managedCodexReloginReport
+	store, pendingLock, err := app.lockPreparedCodexStore(name)
+	if err != nil {
+		return report, false, err
+	}
+	defer pendingLock.Release()
+	pending, err := store.read(ctx)
+	if err != nil {
+		if preparedCodexUnavailable(err) {
+			return report, false, nil
 		}
+		return report, false, err
+	}
+	report, err = app.applyPreparedCodexCredential(ctx, store, name, nil, pending, nil)
+	if preparedCodexUnavailable(err) {
+		return report, false, nil
+	}
+	return report, err == nil, err
+}
+
+func (app *App) applyPreparedCodexCredential(ctx context.Context, store preparedCodexStore, name string, browser codexBrowserVerification, pending preparedCodexLogin, pendingErr error) (managedCodexReloginReport, error) {
+	applied := false
+	report, err := app.applyManagedCodexLogin(ctx, name, func(observed preservationObservation, capture []byte) (managedBrowserCredential, error) {
+		err := pendingErr
+		if err == nil && !pending.matches(observed, capture, app.Now()) {
+			err = preparedCodexChanged()
+		}
+		if err == nil {
+			ad := codex.Codex{}
+			expected, _ := ad.CapturedQuotaPrincipal(capture)
+			if !ad.BrowserCredentialMatches(pending.Credential, expected, app.Now()) {
+				err = preparedCodexChanged()
+			}
+		}
+		if err == nil {
+			applied = true
+			return managedBrowserCredential{pending.Credential, pending.ExpiresAt}, nil
+		}
+		if browser != nil && preparedCodexUnavailable(err) && ctx.Err() == nil {
+			payload, err := app.stageCodexBrowserRelogin(ctx, name, constants.ToolCodex, browser)
+			return managedBrowserCredential{payload: payload}, err
+		}
+		return managedBrowserCredential{}, err
+	})
+	if err == nil && applied {
 		report.Status = constants.ReloginStatusApplied
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		if err := backend.Delete(cleanup, key); err != nil {
+		if err := store.backend.Delete(cleanup, store.key); err != nil {
 			warnf("the Codex login was applied, but its prepared copy could not be removed")
 		}
 	}
-	return report, nil
+	return report, err
 }
 
 func (app *App) preparedCodexSecretKey(name string) (string, error) {
@@ -145,45 +224,69 @@ func (app *App) deletePreparedCodexLogin(ctx context.Context, backend secret.Bac
 	return nil
 }
 
-func (app *App) prepareCodexLogin(ctx context.Context, backend secret.Backend, key, name string, run codexBrowserVerification) error {
+func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore, name string, run codexBrowserVerification, running bool) (managedCodexReloginReport, error) {
+	report := sharedCodexReloginReport(name)
 	leases, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
 	if err != nil {
-		return err
+		return report, err
 	}
 	defer releaseLocks(leases)
 	origin, spec, err := app.codexSharedStoreOrigin(ctx, name)
 	if err != nil {
-		return err
+		return report, err
 	}
 	observed, err := readPreservationObservation(ctx, origin, spec)
 	if err != nil {
-		return app.unpreservableCredential(spec)
+		return report, app.unpreservableCredential(spec)
 	}
 	ad := codex.Codex{}
 	capture := app.sharedCodexCapture(ctx, name)
 	expected, ok := ad.CapturedQuotaPrincipal(capture)
 	prior, _ := ad.CapturedQuotaPrincipal(observed.live.Data)
 	if !ok || observed.live.Present && !prior.Same(expected) {
-		return errf(constants.ExitUnsafeRefused, "could not verify the saved Codex credential").
+		return report, errf(constants.ExitUnsafeRefused, "could not verify the saved Codex credential").
 			withReason(constants.ReloginReasonOwnershipUnverified)
+	}
+	identity := preparedCodexIdentityOf(observed, capture)
+	current := func() bool {
+		mapping, _, err := app.codexSharedStoreOrigin(ctx, name)
+		return err == nil && mapping == origin && observed.source.current(ctx) &&
+			sha256.Sum256(app.sharedCodexCapture(ctx, name)) == identity.Capture && ctx.Err() == nil
+	}
+	report.Status = constants.ReloginStatusPrepared
+	if running {
+		pending, err := store.read(ctx)
+		if err != nil && !preparedCodexUnavailable(err) {
+			return report, err
+		}
+		ready := err == nil && pending.matches(observed, capture, app.Now()) &&
+			ad.BrowserCredentialMatches(pending.Credential, expected, app.Now())
+		refreshed, err := app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{browser: true, pending: ready})
+		if err == nil {
+			return refreshed, nil
+		}
+		if !errors.Is(err, errManagedCodexBrowserNeeded) {
+			return refreshed, err
+		}
+		if !current() {
+			return report, preparedCodexChanged()
+		}
+		if ready && app.Now().Before(pending.ExpiresAt) && ad.BrowserCredentialMatches(pending.Credential, expected, app.Now()) {
+			return report, nil
+		}
 	}
 	credential, err := app.stageCodexBrowserRelogin(ctx, name, constants.ToolCodex, run)
 	if err != nil {
-		return err
+		return report, err
 	}
-	current, _, err := app.codexSharedStoreOrigin(ctx, name)
-	currentCapture := app.sharedCodexCapture(ctx, name)
-	identity := preparedCodexIdentityOf(observed, capture)
-	if err != nil || current != origin || !observed.source.current(ctx) ||
-		sha256.Sum256(currentCapture) != identity.Capture ||
-		!ad.BrowserCredentialMatches(credential, expected, app.Now()) || ctx.Err() != nil {
-		return preparedCodexChanged()
+	if !current() || !ad.BrowserCredentialMatches(credential, expected, app.Now()) {
+		return report, preparedCodexChanged()
 	}
 	raw, err := json.Marshal(preparedCodexLogin{identity, app.Now().Add(preparedCodexLoginLifetime), credential})
-	if err != nil || backend.Set(ctx, key, raw) != nil {
-		return preparedCodexStoreError()
+	if err != nil || store.backend.Set(ctx, store.key, raw) != nil {
+		return report, preparedCodexStoreError()
 	}
-	return nil
+	return report, nil
 }
 
 func preparedCodexChanged() *cmdError {

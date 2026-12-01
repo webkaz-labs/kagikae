@@ -172,7 +172,17 @@ API billing.
   [Claude](ACCEPTANCE.md#concurrent-claude-shared-config-launch) and
   [Codex](ACCEPTANCE.md#concurrent-codex-file-login-refresh) checks establish
   the starting baseline. Schedule observations independently of the shipping
-  work and avoid competing exercises against the same live store.
+  work and avoid competing exercises against the same live store. The
+  [maintenance watch](CLI.md#login-maintenance-watch) uses the running Codex
+  server for near-expiry renewal. Add an idle-store renewal path after confirming
+  exclusive access and independent grants without starting another writer.
+- **Claude proactive renewal.** The confined [Claude Code quota trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+  observed a renewal attempt shortly before access-token expiry. A scheduled
+  refresh still needs a credential-bound user and workspace check, access
+  to the authoritative store with all writers accounted for, and confirmation
+  that the provider's rotated grant reached that store. Test successful
+  near-expiry renewal and persistence through relaunch on the target
+  file and Keychain configurations before enabling background refresh.
 
 ### Integrate the single-account workflow
 
@@ -184,7 +194,7 @@ named. Develop the watch presentation alongside the trials.
 
 The named [Codex shared-config relogin](CLI.md#codex-shared-config-relogin)
 targets the managed store and holds the exclusive managed credential lease
-through approval. It checks the temporary file against both the provider
+through the write. An idle one-shot login also holds that lease during approval. It checks the temporary file against both the provider
 identity and the saved login, then rechecks the current file and saved capture
 before replacing the managed credential. The
 [preservation contract](CLI.md#kae-preservation-semantics) governs recovery.
@@ -197,14 +207,18 @@ opener covers real-browser refusal of a different account.
 Interactive shared-config startup uses the same scoped renewal before launching
 the server when the local login check requires it. A named relogin against a
 running managed terminal-local server can renew a verified, independent grant using its own
-App Server. [Prepared browser login](CLI.md#prepare-a-managed-codex-browser-login)
-lets you approve while the managed client is open and apply after it closes.
+App Server. The same command can [save browser approval](CLI.md#prepare-a-managed-codex-browser-login)
+while clients are open and apply it after they close, including at the next
+eligible interactive launch.
 The remaining browser login targets share the official verification step and
 have distinct apply conditions:
 
 - **Running managed server.** The [browser callback trial](ACCEPTANCE.md#browser-approval-on-a-running-codex-app-server)
   reproduced an active-turn failure for the same user and workspace.
-  Draining admitted turns and blocking new ones through replacement and
+  A fresh browser grant changes the login-owner ID. Keeping active turns requires
+  upstream support to validate user and workspace before saving the grant and
+  preserve the server's turn ownership.
+  For adoption between turns without closing clients, draining admitted turns and blocking new ones through replacement and
   acknowledgement requires control of all paths that can start a turn on
   that server. The existing
   [browser RPC](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/src/request_processors/account_processor.rs#L673-L709)

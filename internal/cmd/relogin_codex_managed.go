@@ -34,7 +34,18 @@ func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name
 	return constants.ExitOK
 }
 
+func sharedCodexReloginReport(name string) managedCodexReloginReport {
+	return managedCodexReloginReport{
+		SchemaVersion: constants.SchemaVersion, Tool: constants.ToolCodex,
+		Account: name, Scope: constants.ReloginScopeSharedRun,
+	}
+}
+
 func printManagedCodexRelogin(report managedCodexReloginReport) {
+	if report.Status == constants.ReloginStatusPrepared {
+		reportf("Browser approval saved for codex/%s. Close its Codex clients and run kae relogin codex %s to apply it.", report.Account, report.Account)
+		return
+	}
 	reportf("Refreshed the Codex shared-config login for codex/%s.", report.Account)
 	if report.PreservationID != "" {
 		reportf("Restore the previous shared-config login with: kae preservation restore %s", report.PreservationID)
@@ -56,20 +67,49 @@ func (app *App) reloginManagedCodex(ctx context.Context, name string, run codexB
 			withReason(constants.ReloginReasonUnavailable)
 	}
 
+	browserAvailable := app.Env.GOOS == "darwin"
+	var store preparedCodexStore
+	if browserAvailable {
+		prepared, pendingLock, err := app.lockPreparedCodexStore(name)
+		if err != nil {
+			return report, err
+		}
+		defer pendingLock.Release()
+		store = prepared
+	}
+
 	release, err := app.acquireCodexSharedCredentialLease(name)
 	if err != nil {
-		if exitOf(err) == constants.ExitLockBusy {
-			if _, statErr := os.Lstat(filepath.Join(app.codexSharedRunHome(name), codexTUIReference)); statErr == nil {
-				return app.refreshRunningManagedCodex(ctx, name)
-			}
+		if exitOf(err) != constants.ExitLockBusy || !app.hasRunningCodexReference(name) {
+			return report, err
 		}
-		return report, err
+		if !browserAvailable {
+			return app.refreshRunningManagedCodex(ctx, name)
+		}
+		report, err := app.prepareCodexLogin(ctx, store, name, run, true)
+		if err != nil || report.Status != constants.ReloginStatusPrepared {
+			return report, err
+		}
+		release, err := app.acquireCodexSharedCredentialLease(name)
+		if exitOf(err) == constants.ExitLockBusy {
+			return report, nil
+		}
+		if err != nil {
+			return report, err
+		}
+		defer release()
+		return app.applyPreparedCodexLogin(ctx, store, name, nil)
 	}
 	defer release()
-	if app.Env.GOOS != "darwin" {
+	if !browserAvailable {
 		return report, errf(constants.ExitUnsupported, "browser login verification requires macOS")
 	}
-	return app.reloginManagedCodexUnderLease(ctx, name, constants.ToolCodex, run)
+	return app.applyPreparedCodexLogin(ctx, store, name, run)
+}
+
+func (app *App) hasRunningCodexReference(name string) bool {
+	_, err := os.Lstat(filepath.Join(app.codexSharedRunHome(name), codexTUIReference))
+	return err == nil
 }
 
 func (app *App) reloginManagedCodexUnderLease(ctx context.Context, name, binary string, run codexBrowserVerification) (managedCodexReloginReport, error) {
@@ -157,9 +197,7 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage f
 		}
 		return report, errf(constants.ExitSecretStore, "could not confirm the Codex shared-config credential update; preserved copies remain available")
 	}
-	report.SchemaVersion = constants.SchemaVersion
-	report.Tool = constants.ToolCodex
-	report.Account = name
-	report.Scope = constants.ReloginScopeSharedRun
-	return report, nil
+	result := sharedCodexReloginReport(name)
+	result.PreservationID = report.PreservationID
+	return result, nil
 }

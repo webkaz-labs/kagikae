@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
@@ -27,8 +29,10 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 		noDial       bool
 		stopAt       int
 		persistGrant string
+		watch        bool
 	}{
 		{name: "refresh", code: constants.ExitOK, persistGrant: "managed"},
+		{name: "watch refreshes before expiry", code: constants.ExitOK, persistGrant: "managed", watch: true},
 		{name: "unchanged", code: constants.ExitAuthMissing},
 		{name: "rpc-error", code: constants.ExitAuthMissing, stopAt: 5},
 		{name: "different-grant-after", code: constants.ExitAuthMissing, persistGrant: "replacement"},
@@ -43,6 +47,10 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
+			switch tc.name {
+			case "rpc-error", "wrong-server-account", "cached-different-grant", "unknown-server":
+				configureBrowserVerificationFixture(t, app)
+			}
 			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
 			if tc.name == "refresh" {
 				captureOfficialQuotaFixture(t, app, "side", officialQuotaFixtureOtherUser)
@@ -51,7 +59,11 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 				}
 			}
 			home := app.codexSharedRunHome("main")
-			before := runningCodexLoginFixture(app.Now().Add(-time.Hour), app.Now().Add(-time.Minute), "managed", "fixture-managed-token")
+			expires := app.Now().Add(-time.Minute)
+			if tc.watch {
+				expires = app.Now().Add(4 * time.Minute)
+			}
+			before := runningCodexLoginFixture(app.Now().Add(-time.Hour), expires, "managed", "fixture-managed-token")
 			capture := runningCodexLoginFixture(app.Now().Add(-2*time.Hour), app.Now().Add(-time.Minute), "saved", "fixture-saved-token")
 			if tc.name == "copied-capture" {
 				capture = before
@@ -149,10 +161,20 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 				generation = "different generation"
 			}
 			observeOfficialQuotaFixtureTerminal(t, app, mode, generation)
-			report, err := app.reloginManagedCodex(t.Context(), "main", func(context.Context, string, string, []string, func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
-				t.Fatal("running server took the browser route")
-				return codex.OfficialQuotaPrincipal{}, nil
-			})
+			var report managedCodexReloginReport
+			var err error
+			if tc.watch {
+				next := 0
+				snapshot, watchErr := app.checkReloginWatch(t.Context(), make(map[string]reloginWatchAttempt), &next)
+				if watchErr != nil || len(snapshot.Accounts) != 1 || snapshot.Accounts[0].Status != constants.ReloginWatchRefreshed {
+					t.Fatalf("scheduled refresh = %+v, error = %v", snapshot, watchErr)
+				}
+			} else {
+				report, err = app.reloginManagedCodex(t.Context(), "main", func(context.Context, string, string, []string, func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+					t.Fatal("running server took the browser route")
+					return codex.OfficialQuotaPrincipal{}, nil
+				})
+			}
 			if done != nil {
 				if err := <-done; err != nil {
 					t.Fatal(err)
@@ -164,7 +186,7 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 			if err != nil && strings.Contains(err.Error(), "fixture-private-diagnostic") {
 				t.Fatal("upstream diagnostic leaked")
 			}
-			if tc.code == constants.ExitOK && (report.Method != constants.ReloginMethodAppServerRefresh || report.PreservationID != "") {
+			if !tc.watch && tc.code == constants.ExitOK && (report.Method != constants.ReloginMethodAppServerRefresh || report.PreservationID != "") {
 				t.Fatalf("unexpected live refresh report: %+v", report)
 			}
 			saved, err := os.ReadFile(target)
@@ -183,4 +205,157 @@ func runningCodexLoginFixture(at, expires time.Time, grant, refresh string) []by
 	payload, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, expires)
 	return bytes.Replace(payload, []byte(`"tokens":{`),
 		fmt.Appendf(nil, `"last_refresh":%q,"tokens":{"login_owner_id":%q,"refresh_token":%q,`, at.Format(time.RFC3339Nano), grant, refresh), 1)
+}
+
+func TestDefaultManagedCodexReloginAppliesBrowserApprovalWhenIdle(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		mode                string
+		copiedGrant         bool
+		refreshMissing      bool
+		refreshMalformed    string
+		closeDuringApproval bool
+	}{
+		{name: "signed out", mode: constants.RunConnectionTerminalLocal},
+		{name: "clients close during approval", mode: constants.RunConnectionTerminalLocal, closeDuringApproval: true},
+		{name: "copied capture grant", mode: constants.RunConnectionTerminalLocal, copiedGrant: true},
+		{name: "expired login with no refresh token", mode: constants.RunConnectionTerminalLocal, refreshMissing: true},
+		{name: "malformed refresh token", mode: constants.RunConnectionTerminalLocal, refreshMalformed: `"refresh_token":42`},
+		{name: "aliased refresh token", mode: constants.RunConnectionTerminalLocal, refreshMalformed: `"Refresh_Token":"fixture-invalid-alias"`},
+		{name: "ordinary shared", mode: constants.RunConnectionShared},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			app := testApp(t, nil)
+			configureBrowserVerificationFixture(t, app)
+			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+			capture := runningCodexLoginFixture(app.Now().Add(-2*time.Hour), app.Now().Add(-time.Minute), "saved", "fixture-saved-token")
+			before := runningCodexLoginFixture(app.Now().Add(-time.Hour), app.Now().Add(-time.Minute), "managed", "fixture-managed-token")
+			accountReply := `{"account":null,"requiresOpenaiAuth":true}`
+			if tc.copiedGrant || tc.refreshMissing || tc.mode == constants.RunConnectionShared {
+				accountReply = officialQuotaFixturePrincipal(officialQuotaFixtureUser)
+			}
+			switch {
+			case tc.copiedGrant:
+				capture = before
+			case tc.refreshMissing:
+				before = bytes.ReplaceAll(before, []byte(`"refresh_token":"fixture-managed-token",`), nil)
+			case tc.refreshMalformed != "":
+				before = bytes.ReplaceAll(before, []byte(`"refresh_token":"fixture-managed-token"`), []byte(tc.refreshMalformed))
+			}
+			if err := testBackend(t, app).Set(ctx, account.SecretRef(constants.ToolCodex, "main", "auth"), capture); err != nil {
+				t.Fatal(err)
+			}
+			home := app.codexSharedRunHome("main")
+			path := filepath.Join(home, codexSharedAuthFile)
+			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+			writeFile(t, path, string(before))
+			lease, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName("main"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(lease.Release)
+			closeClients := func() {
+				t.Helper()
+				if err := os.Remove(filepath.Join(home, codexTUIReference)); err != nil {
+					t.Fatal(err)
+				}
+				lease.Release()
+			}
+
+			outcomes := make(chan error, 2)
+			peer, _ := wsrpctest.ServeEach(t, func(p *wsrpctest.Peer) {
+				outcomes <- serveDefaultReloginReadFixture(p, accountReply)
+			})
+			socket := pointOfficialQuotaFixtureAtSocket(t, home, peer, os.Getpid(), tc.mode)
+			observeOfficialQuotaFixtureTerminal(t, app, tc.mode, runner.CodexAppServerGeneration(socket, os.Getpid()))
+			assertPeer := func() {
+				t.Helper()
+				select {
+				case err := <-outcomes:
+					if err != nil {
+						t.Fatal(err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("expected a read-only check of the running Codex server")
+				}
+			}
+
+			next := runningCodexLoginFixture(app.Now(), app.Now().Add(time.Hour), "next", "fixture-new-token")
+			browserRuns := 0
+			browser := func(_ context.Context, _, temp string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+				browserRuns++
+				if tc.closeDuringApproval {
+					closeClients()
+				}
+				if err := os.WriteFile(filepath.Join(temp, "codex", codexSharedAuthFile), next, 0o600); err != nil {
+					return codex.OfficialQuotaPrincipal{}, err
+				}
+				user, _ := adapter.NewResidentAccount(officialQuotaFixtureUser)
+				workspace, _ := adapter.NewResidentAccount(officialQuotaFixtureWorkspace)
+				return codex.OfficialQuotaPrincipal{User: user, Workspace: workspace}, nil
+			}
+			report, err := app.reloginManagedCodex(ctx, "main", browser)
+			if tc.refreshMalformed != "" {
+				if exitOf(err) != constants.ExitUnsafeRefused || browserRuns != 0 || readFile(t, path) != string(before) {
+					t.Fatalf("malformed credential reached approval or changed store: %+v, error = %v", report, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertPeer()
+			if !tc.closeDuringApproval {
+				for attempt := range 2 {
+					if attempt != 0 {
+						report, err = app.reloginManagedCodex(ctx, "main", browser)
+						if err != nil {
+							t.Fatal(err)
+						}
+						assertPeer()
+					}
+					if report.Status != constants.ReloginStatusPrepared || report.PreservationID != "" || readFile(t, path) != string(before) {
+						t.Fatalf("busy result = %+v, want prepared with the live credential intact", report)
+					}
+				}
+				closeClients()
+				report, err = app.reloginManagedCodex(ctx, "main", browser)
+			}
+			if err != nil || report.Status != constants.ReloginStatusApplied || report.PreservationID == "" ||
+				readFile(t, path) != string(next) || browserRuns != 1 {
+				t.Fatalf("idle result = %+v, browser runs = %d, error = %v", report, browserRuns, err)
+			}
+			_, preserved, err := app.preservationStore(testBackend(t, app)).Load(ctx, report.PreservationID)
+			if err != nil || !bytes.Equal(preserved, before) || !bytes.Equal(app.sharedCodexCapture(ctx, "main"), capture) {
+				t.Fatalf("prepared apply did not preserve the original and saved login: %v", err)
+			}
+		})
+	}
+}
+
+func serveDefaultReloginReadFixture(peer *wsrpctest.Peer, accountReply string) error {
+	if err := peer.Upgrade(); err != nil {
+		return err
+	}
+	for _, step := range []struct{ request, reply string }{
+		{`"method":"initialize"`, `{"id":1,"result":{}}`},
+		{`{"method":"initialized"}`, ""},
+		{`{"id":2,"method":"account/read","params":{"refreshToken":false}}`, `{"id":2,"result":` + accountReply + `}`},
+	} {
+		frame, err := peer.ReadFrame()
+		if err != nil || frame.Op != wsrpctest.OpText || !strings.Contains(string(frame.Payload), step.request) {
+			return fmt.Errorf("unexpected sign-in check request: %q, %v", frame.Payload, err)
+		}
+		if step.reply != "" {
+			if err := peer.Send(wsrpctest.Text(step.reply)); err != nil {
+				return err
+			}
+		}
+	}
+	frame, err := peer.ReadFrame()
+	if !errors.Is(err, io.EOF) && (err != nil || frame.Op != wsrpctest.OpClose) {
+		return fmt.Errorf("unexpected request after sign-in check: %q, %v", frame.Payload, err)
+	}
+	return nil
 }

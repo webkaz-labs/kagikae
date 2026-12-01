@@ -475,3 +475,51 @@ func TestRunCodexSharedConfigDetectsSupersededCapturedRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestPreparedCodexReloginAppliesAtNextInteractiveLaunch(t *testing.T) {
+	t.Chdir(t.TempDir())
+	app := testApp(t, nil)
+	ctx := t.Context()
+	configureBrowserVerificationFixture(t, app)
+	captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+	old := app.sharedCodexCapture(ctx, "main")
+	shared := filepath.Join(app.Env.Home, ".codex")
+	writeFile(t, filepath.Join(shared, codexSharedConfigFile), "cli_auth_credentials_store = \"file\"\n")
+	home := app.codexSharedRunHome("main")
+	auth := filepath.Join(home, codexSharedAuthFile)
+	writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+	writeFile(t, auth, string(old))
+	newGrant := runningCodexLoginFixture(app.Now(), app.Now().Add(time.Hour), "new-grant", "fixture-new-token")
+	browserCalls := 0
+	browser := func(_ context.Context, _, temp string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+		browserCalls++
+		if err := os.WriteFile(filepath.Join(temp, "codex", codexSharedAuthFile), newGrant, 0o600); err != nil {
+			return codex.OfficialQuotaPrincipal{}, err
+		}
+		principal, _ := (codex.Codex{}).CapturedQuotaPrincipal(newGrant)
+		return principal, nil
+	}
+	if _, err := app.preparedCodexRelogin(ctx, "main", constants.ReloginPrepare, browser); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, auth); got != string(old) {
+		t.Fatal("prepare changed the managed store")
+	}
+
+	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseLocks(lifecycle)
+	lease, err := app.acquireNamedLock(codexSharedRunLockName("main"), "fixture lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+	if _, err := app.prepareCodexSharedRun(ctx, "main", codexTUILaunch{browserLogin: browser}); err != nil {
+		t.Fatal(err)
+	}
+	if browserCalls != 1 || readFile(t, auth) != string(newGrant) {
+		t.Fatalf("startup failed to apply the approval without reopening the browser, calls = %d", browserCalls)
+	}
+}

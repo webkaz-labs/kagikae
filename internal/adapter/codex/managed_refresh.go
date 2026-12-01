@@ -30,14 +30,33 @@ func readManagedLoginRevision(payload []byte) managedLoginRevision {
 	return managedLoginRevision{grant, document.Refreshed}
 }
 
-// SeparateManagedLoginGrant rejects copied grants even after their refresh
-// token values have diverged.
-func (ad Codex) SeparateManagedLoginGrant(current, source []byte) bool {
+type ManagedLoginGrantRelation uint8
+
+const (
+	ManagedLoginGrantUnverified ManagedLoginGrantRelation = iota
+	ManagedLoginGrantIndependent
+	ManagedLoginGrantShared
+)
+
+func (ad Codex) CompareManagedLoginGrants(current, source []byte) ManagedLoginGrantRelation {
 	a, b := readManagedLoginRevision(current), readManagedLoginRevision(source)
 	sameToken, comparable := ad.MatchRefreshTokens(current, source)
+	if a.grant.Same(b.grant) || comparable && sameToken {
+		return ManagedLoginGrantShared
+	}
 	var absent adapter.ResidentAccount
-	return !a.refreshed.IsZero() && !b.refreshed.IsZero() &&
-		a.grant != absent && b.grant != absent && !a.grant.Same(b.grant) && comparable && !sameToken
+	if !a.refreshed.IsZero() && !b.refreshed.IsZero() && a.grant != absent && b.grant != absent && comparable {
+		return ManagedLoginGrantIndependent
+	}
+	return ManagedLoginGrantUnverified
+}
+
+// ExpiredManagedLoginWithoutRefresh identifies a dated, coherent login that
+// cannot renew because the refresh token is absent.
+func (Codex) ExpiredManagedLoginWithoutRefresh(payload []byte, now time.Time) bool {
+	login, known := parseQuotaLogin(payload)
+	refresh, valid := readRefreshToken(payload)
+	return known && valid && refresh == "" && login.expiredAt(now)
 }
 
 // ManagedLoginRefreshed requires persisted evidence in addition to the RPC

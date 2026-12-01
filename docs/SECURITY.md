@@ -610,12 +610,17 @@ checks those fingerprints under the managed credential lease. An unused
 preparation can be replaced or explicitly discarded. The time limit controls
 eligibility for application. It does not schedule deletion.
 
-An explicit named Codex relogin can ask a verified kae-managed App Server to
-refresh its current login over the terminal-local route. The server must have the same user, workspace, and
+A named Codex relogin and the explicit [maintenance watch](CLI.md#login-maintenance-watch)
+can ask a verified kae-managed App Server to refresh its current login over the
+terminal-local route. The server must have the same user, workspace, and
 login grant as its private file. This route rejects grants that could be copies
 of the saved capture or the global file login. It holds a client lease and
 verifies the socket's peer generation. It sends no tokens to the App Server.
-Ordinary daemon probes and quota watches retain their read-only requests.
+The maintenance watch serializes scheduled checks with manual relogin and
+uses an in-memory fingerprint for retry timing. It updates only eligible managed
+Codex logins and reads only saved credential state for Claude. The browser
+approval step remains isolated from the running server. Ordinary daemon probes
+and quota watches retain their read-only requests.
 
 ## Resident processes
 

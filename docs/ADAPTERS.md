@@ -1643,7 +1643,14 @@ flow checks that the exact staged file contains a renewable login for the
 registered user and workspace before replacing the managed credential.
 The running-server path refreshes the server's existing ChatGPT grant.
 It compares the active login ID through `accountSession/list` before and
-after one `account/read` request with `refreshToken: true`.
+after one `account/read` request with `refreshToken: true`. An explicit signed-out
+response can lead to an isolated browser approval on macOS. An unverified
+server or an ambiguous response does not establish that fallback. A known
+copy of a captured or global grant can be staged separately after checking
+the running server. Refreshing that copied grant in place is refused.
+The [maintenance watch](CLI.md#login-maintenance-watch) reads the access
+deadline from coherent claims in the verified live login and schedules
+the same running-server exchange.
 
 ## Login Commands
 

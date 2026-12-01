@@ -48,6 +48,8 @@ Usage:
                                        verify the configured Chrome login on macOS
   kae relogin --due --dry-run [--json]
                                        list saved logins to review
+  kae relogin --watch [--json]          refresh due managed Codex logins and watch
+                                       saved Claude login deadlines
   kae run [-s|-i|--env] <t|all> <n> -- C
   kae run [-s|-i|--env] <profile> -- C
   kae run [--exec] [--no-prompt] --shared-config claude <account> [-- C]

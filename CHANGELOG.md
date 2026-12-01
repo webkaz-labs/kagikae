@@ -2,8 +2,12 @@
 
 ## Unreleased
 
-- Codex shared-config browser approval can be prepared while clients are
-  open and applied after they close using `kae relogin --browser-login`.
+- Named Codex relogin can save Chrome approval while clients are open and
+  apply it after the clients close or the next eligible interactive launch.
+  `--browser-login` still exposes prepare, apply and discard separately.
+
+- `kae relogin --watch` renews eligible running Codex logins before access
+  expiry and reports deadlines for saved Claude logins.
 
 - Named Codex relogin can renew an independently verified login on the
   running shared App Server. The JSON report identifies `app_server_refresh`.

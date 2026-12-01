@@ -96,6 +96,12 @@ type managedCodexRefreshError struct{}
 
 func (managedCodexRefreshError) Error() string { return "managed Codex login refresh failed" }
 
+type managedCodexBrowserRequired struct{}
+
+func (managedCodexBrowserRequired) Error() string { return "managed Codex server requires sign-in" }
+
+var ErrManagedCodexBrowserRequired managedCodexBrowserRequired
+
 // RefreshManagedCodexLogin verifies the cached grant before requesting renewal.
 // The caller's dialer must verify the connected peer.
 func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket string, stored []byte, authorize func(OfficialQuotaPrincipal) bool) error {
@@ -103,12 +109,14 @@ func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket str
 		return managedCodexRefreshError{}
 	}
 	grant := readManagedLoginRevision(stored).grant
+	loginRequired := false
 	_, err := withManagedCodexWire(ctx, dial, socket, func(call func(int, ...string) (jsontext.Value, error)) error {
 		if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_relogin","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`); err != nil {
 			return err
 		}
 		ad := Codex{}
 		before, err := call(2, `{"method":"initialized"}`, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
+		loginRequired = err == nil && ad.managedLoginRequired(before)
 		principal, ok := ad.ParseOfficialQuotaPrincipal(before)
 		if err != nil || !ok || !authorize(principal) {
 			return managedCodexRefreshError{}
@@ -118,6 +126,7 @@ func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket str
 			return managedCodexRefreshError{}
 		}
 		result, err := call(4, `{"id":4,"method":"account/read","params":{"refreshToken":true}}`)
+		loginRequired = err == nil && ad.managedLoginRequired(result)
 		verified, ok := ad.ParseOfficialQuotaPrincipal(result)
 		if err != nil || !ok || !principal.Same(verified) {
 			return managedCodexRefreshError{}
@@ -128,6 +137,9 @@ func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket str
 		}
 		return nil
 	})
+	if loginRequired {
+		return ErrManagedCodexBrowserRequired
+	}
 	if err != nil {
 		return managedCodexRefreshError{}
 	}

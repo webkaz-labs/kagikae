@@ -45,6 +45,7 @@ kae relogin codex <account> [--scope shared-config] [--json]  # refresh a manage
 kae relogin codex <account> --browser-login <prepare|apply|discard> [--json]
 kae relogin <claude|codex> <account> --verify-browser [--json]   # verify the configured Chrome profile
 kae relogin --due --dry-run [--json]
+kae relogin --watch [--json]
 kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
 kae run [-s|-i|--env] <profile> -- <cmd...>
@@ -2091,6 +2092,35 @@ the report. An empty review exits 0 with an empty array.
 or `--verify-browser` (exit 64). Use an existing single-account command
 to perform a relogin.
 
+### Login maintenance watch
+
+`kae relogin --watch` checks registered Claude and Codex accounts immediately
+and once per minute while the command runs. Only one watch runs per kae runtime lock
+directory. Use Ctrl-C to stop it.
+
+For Codex the watch can renew a verified independent login on a running
+terminal-local shared App Server when its current access token expires within
+five minutes or has already expired. It uses the server's existing grant and
+requires confirmation in the managed store. The watcher checks independence
+from the saved capture and the default live file. After an attempt, it waits
+fifteen minutes before retrying with the same refresh token. If the Codex
+checks reach their time budget, the next pass starts with the accounts that
+were deferred. An account being recaptured can be absent until the next pass.
+
+For Claude the watch checks the saved login deadline and reports when a
+re-login is approaching or needed. A saved deadline belongs to the captured
+credential and does not describe live Claude sessions.
+
+The watch starts no browser, Codex server, or Claude process and runs no model
+requests. Use it separately from `kae quota watch --local-only`, which remains
+read-only. In JSON mode, each check emits one line with `schema_version`,
+`checked_at`, and an `accounts` array. Each row has `tool`, `account`,
+and `status`. Codex rows include `scope: "shared-config"` and report
+`refreshed`, `refresh_unconfirmed`, `retry_later`, `not_due`, or
+`unavailable`. Claude rows include `snapshot_credential` and optionally
+`snapshot_relogin_by` with status `relogin_soon`, `relogin_needed`,
+`not_due`, or `unavailable`.
+
 ### Targeted preview
 
 `kae relogin <tool> <account> --dry-run` inspects the recorded store selection
@@ -2154,26 +2184,32 @@ even when the account is also used globally or in a bound directory.
 `--scope shared-config` is optional. To preview the target, use
 `--dry-run --scope shared-config`.
 
-- **Running terminal-local App Server on macOS or Linux.** The command asks
-  the verified server to refresh its existing login. Kae checks the user,
-  workspace, and same login grant in the server and its private file. It
-  requires an independent grant from the saved capture and the global file
-  login, when present. Success also requires a newer saved refresh time.
-  An unconfirmed refresh exits `3` with reason `managed_refresh_unconfirmed`.
-  The command refuses an unverified server with `scope_unavailable` or an
-  unverified grant with `ownership_unverified`.
-  For browser approval, close the managed store's clients and retry.
-- **Managed store with its clients closed on macOS.** The command opens the
-  configured Chrome profile for approval. It verifies the user and workspace
-  in a temporary login before applying the credential. Kae holds its exclusive
-  credential lease through approval and refuses a changed store or capture.
-  The final write uses Codex's `auth.lock` commit protocol. If Codex holds
-  that lock, the command exits `4` and the existing login stays in place.
-  Run clients for this store through kae so they share the same lease.
+- **While clients are open.** The command asks a verified terminal-local
+  server to refresh its existing login. Kae checks the user, workspace, and
+  grant against the private file and requires an independent grant from the
+  saved capture and global file login. It confirms a new saved refresh time.
+  On macOS, an eligible login that needs browser approval can be verified in
+  the configured Chrome profile while Codex continues working. The approval
+  is held in the configured secret store for up to 30 minutes. Repeat the same
+  command after the clients close to apply it. If they close during Chrome
+  approval, the same invocation can apply it. The next eligible interactive
+  launch also uses that approval without opening Chrome again.
+- **After the clients close.** The command applies a valid pending approval.
+  If a fresh approval is needed, macOS opens the configured Chrome profile
+  and applies the verified login in the same command. Kae confirms the user,
+  workspace and target store, then preserves the prior credential and commits
+  under Codex's `auth.lock`. If Codex is writing that file, the command exits
+  `4`. Run clients for this store through kae so they share the managed lease.
+
+Browser approval changes the Codex login grant. Applying it waits for the
+managed store's clients to close. An unverified server or account is
+reported as `scope_unavailable` or `ownership_unverified`. An unconfirmed
+refresh that cannot proceed through the browser path exits `3` with
+`managed_refresh_unconfirmed`.
 
 Both flows use the account's private shared-config store. The saved capture
-is used for ownership verification.
-Use `kae relogin codex` for the current global or bound login.
+is used for ownership verification. Use `kae relogin codex` for the current
+global or bound login.
 
 When `kae run codex <account>` starts a new shared App Server from an
 interactive macOS terminal, it can open the same registered Chrome profile
@@ -2181,6 +2217,8 @@ before launching Codex. It does so if the managed login is missing, expired
 without a refresh token, or has the local evidence of refresh rotation
 described below. After approval and account verification, startup continues
 with the original launch arguments. Cancelling the login stops startup.
+The same interactive launch consumes an applicable saved browser approval
+before starting the new server.
 Joining a running server, direct launches, `--json`, and `--yes` do not
 start browser approval. To refresh an account already in use, run
 `kae relogin codex <account>`.
@@ -2195,6 +2233,8 @@ login in its own store.
 
 On success, `--json` reports `schema_version`, `tool`, `account`, `scope`
 and, for a refresh on the running server, `method: "app_server_refresh"`.
+`status: "prepared"` means approval succeeded and the existing login is
+still active. `status: "applied"` confirms the saved approval was applied.
 Browser login includes `preservation_id` when the previous credential was
 present. Pass that ID to `kae preservation restore` to recover the previous credential in its
 original managed store. Raw authorization URLs and credential data are omitted.

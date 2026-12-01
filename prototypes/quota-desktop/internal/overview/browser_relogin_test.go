@@ -22,6 +22,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 		previewExit                                    int
 	}{
 		{"codex", "apply", "reloginBrowserApplied", "unknown", "reloginBrowserReady", 0},
+		{"codex", "continue", "reloginBrowserPrepared", "in_use", "reloginBrowserReadyInUse", 0},
 		{"codex", "verify", "reloginBrowserVerified", "unknown", "reloginBrowserReady", 0},
 		{"claude", "verify", "reloginBrowserEmail", "in_use", "reloginBrowserClaudeInUse", 0},
 		{"claude", "absent", "reloginBrowserEmail", "", "reloginBrowserStoreMissing", 7},
@@ -30,6 +31,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 		t.Run(tc.tool+"/"+tc.action, func(t *testing.T) {
 			published := make(chan func(), 4)
 			calls := make(chan runner.ReadRequest, 3)
+			continued := false
 			a := switchApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 				calls <- req
 				if slices.Contains(req.Args, "--dry-run") {
@@ -43,6 +45,13 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 						return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"claude","account":"side","status":"email_matched"}`)}, nil
 					}
 					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","status":"verified"}`)}, nil
+				}
+				if tc.action == "continue" {
+					if !continued {
+						continued = true
+						return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"prepared"}`)}, nil
+					}
+					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"applied","preservation_id":"0123456789abcdef0123456789abcdef"}`)}, nil
 				}
 				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","preservation_id":"0123456789abcdef0123456789abcdef"}`)}, nil
 			})
@@ -93,11 +102,21 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			if tc.tool == "claude" && view.HasText(a.text("reloginBrowserStart")) {
 				t.Fatal("Claude preview exposed a saved-login update or omitted its scope", view.Texts())
 			}
-			if tc.action == "apply" {
+			if tc.action == "apply" || tc.action == "continue" {
+				args := []string{"relogin", "codex", "side", "--json", "--scope", "shared-config"}
+				const restore = "kae preservation restore 0123456789abcdef0123456789abcdef"
 				click("reloginBrowserStart")
-				finish([]string{"relogin", "codex", "side", "--json", "--scope", "shared-config"}, true)
-				if !view.HasText(a.text(tc.status)) || !view.HasText("kae preservation restore 0123456789abcdef0123456789abcdef") {
-					t.Fatal("the guide omitted the updated store or recovery")
+				finish(args, true)
+				if tc.action == "continue" {
+					if !view.HasText(a.text(tc.status)) || !view.HasText(a.text("reloginBrowserAfterPrepare")) ||
+						view.HasText(a.text("reloginBrowserApplied")) || view.HasText(restore) || view.HasText(a.text("reloginBrowserReview")) {
+						t.Fatal("the guide did not distinguish saved approval from a completed update", view.Texts())
+					}
+					click("reloginBrowserContinue")
+					finish(args, true)
+				}
+				if !view.HasText(a.text("reloginBrowserApplied")) || !view.HasText(restore) || view.HasText(a.text("reloginBrowserContinue")) {
+					t.Fatal("the guide omitted the updated store or recovery", view.Texts())
 				}
 			} else {
 				click("reloginBrowserVerify")
@@ -110,11 +129,42 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 	}
 }
 
+func TestBrowserReloginDecodesBusyPreviewWithoutProfile(t *testing.T) {
+	row := Account{Tool: "codex", Name: "side"}
+	raw := runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","occupancy":"in_use","chrome_profile":{"alias":"work","directory_status":"directory_missing"}}`)}
+	if got := decodeBrowserRelogin(row, "preview", raw, nil); got.status != "reloginBrowserProfileMissing" || got.profile != "" {
+		t.Fatalf("accepted a busy preview without a verified Chrome profile: %+v", got)
+	}
+}
+
+func TestBrowserReloginDecodesApplyStatus(t *testing.T) {
+	const receipt = "0123456789abcdef0123456789abcdef"
+	row := Account{Tool: "codex", Name: "side"}
+	for _, tc := range []struct {
+		name, fields, status, preservation string
+	}{
+		{"official refresh", `,"method":"app_server_refresh"`, "reloginBrowserApplied", ""},
+		{"prepared ignores receipt", `,"status":"prepared","preservation_id":"` + receipt + `"`, "reloginBrowserPrepared", ""},
+		{"applied preserves receipt", `,"status":"applied","preservation_id":"` + receipt + `"`, "reloginBrowserApplied", receipt},
+		{"unknown fails safely", `,"status":"discarded","preservation_id":"` + receipt + `"`, "reloginBrowserFailed", ""},
+		{"applied rejects malformed receipt", `,"status":"applied","preservation_id":"malformed"`, "reloginBrowserFailed", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config"` + tc.fields + `}`)}
+			if got := decodeBrowserRelogin(row, "apply", raw, nil); got.status != tc.status || got.preservation != tc.preservation {
+				t.Fatalf("unexpected apply result: %+v", got)
+			}
+		})
+	}
+}
+
 func TestBrowserReloginDoesNotAcceptDifferentTarget(t *testing.T) {
 	row := Account{Tool: "codex", Name: "side"}
-	raw := runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"main","scope":"shared-config"}`)}
-	if got := decodeBrowserRelogin(row, "apply", raw, nil); got.status != "reloginBrowserFailed" {
-		t.Fatalf("accepted a different account: %+v", got)
+	for _, target := range []struct{ account, scope string }{{"main", "shared-config"}, {"side", "global"}} {
+		raw := runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"tool":"codex","account":%q,"scope":%q,"status":"prepared"}`, target.account, target.scope)}
+		if got := decodeBrowserRelogin(row, "apply", raw, nil); got.status != "reloginBrowserFailed" {
+			t.Fatalf("accepted a different target %+v: %+v", target, got)
+		}
 	}
 }
 

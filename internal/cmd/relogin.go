@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 
@@ -41,17 +42,27 @@ import (
 func CmdRelogin(ctx context.Context, args []string) int {
 	flags, positionals := splitArgs(args, "--scope", "--browser-login")
 	var scope, browserLogin *string
-	var verifyBrowser, due bool
+	var verifyBrowser, due, watch bool
 	var parsed *flag.FlagSet
 	opts, ok := parseCommon("relogin", flags, true, func(fs *flag.FlagSet) {
 		parsed = fs
-		registerReloginFlags(fs, &scope, &browserLogin, &verifyBrowser, &due)
+		registerReloginFlags(fs, &scope, &browserLogin, &verifyBrowser, &due, &watch)
 	})
 	if !ok {
 		return constants.ExitUsage
 	}
 	if parsed.NArg() != 0 {
 		return finish(opts, errf(constants.ExitUsage, "unexpected relogin arguments after --"))
+	}
+	if watch {
+		if opts.DryRun || opts.Yes || due || verifyBrowser || browserLogin != nil || scope != nil || len(positionals) != 0 {
+			return finish(opts, errf(constants.ExitUsage, "run: kae relogin --watch [--json]"))
+		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		ticker := time.NewTicker(reloginWatchInterval)
+		defer ticker.Stop()
+		return runReloginWatch(ctx, newApp(opts.ConfigPath), opts, ticker.C)
 	}
 	if browserLogin != nil {
 		if opts.DryRun || due || verifyBrowser || scope != nil && *scope != constants.ReloginScopeSharedRun ||

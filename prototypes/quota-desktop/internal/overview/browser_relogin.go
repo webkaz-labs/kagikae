@@ -23,6 +23,17 @@ type browserRelogin struct {
 	stopping                                 bool
 }
 
+func (r *browserRelogin) applyLabel() string {
+	switch r.status {
+	case "reloginBrowserReady", "reloginBrowserReadyInUse":
+		return "reloginBrowserStart"
+	case "reloginBrowserPrepared":
+		return "reloginBrowserContinue"
+	default:
+		return ""
+	}
+}
+
 func (a *App) discardBrowserReloginReview() {
 	if action := a.browserRelogin; action != nil && action.mode == "preview" {
 		if action.cancel != nil {
@@ -47,8 +58,8 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 	case "preview":
 		args = append(args, "--scope", browserSharedScope, "--dry-run")
 	case "apply":
-		preview := a.browserRelogin
-		if row.Tool != "codex" || preview == nil || preview.key != row.key() || preview.status != "reloginBrowserReady" {
+		action := a.browserRelogin
+		if row.Tool != "codex" || action == nil || action.key != row.key() || action.applyLabel() == "" {
 			return
 		}
 		args = append(args, "--scope", browserSharedScope)
@@ -76,7 +87,7 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 		publish(func() {
 			if !a.closed && a.browserRelogin == state {
 				a.browserRelogin = &result
-				if mode == "apply" {
+				if mode == "apply" && result.status != "reloginBrowserPrepared" {
 					a.readForeground(true)
 				}
 			}
@@ -147,16 +158,21 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 			result.status = "reloginBrowserClaudeInUse"
 		case row.Tool == "claude":
 			result.status = "reloginBrowserClaudeReady"
-		case reply.Busy == "in_use":
-			result.status = "reloginBrowserBusy"
 		case result.profile == "":
 			result.status = "reloginBrowserProfileMissing"
+		case reply.Busy == "in_use":
+			result.status = "reloginBrowserReadyInUse"
 		default:
 			result.status = "reloginBrowserReady"
 		}
 	case "apply":
-		if reply.Preservation == "" || (len(reply.Preservation) == 32 && strings.Trim(reply.Preservation, "0123456789abcdef") == "") {
-			result.status, result.preservation = "reloginBrowserApplied", reply.Preservation
+		switch reply.Status {
+		case "prepared":
+			result.status = "reloginBrowserPrepared"
+		case "", "applied":
+			if reply.Preservation == "" || (len(reply.Preservation) == 32 && strings.Trim(reply.Preservation, "0123456789abcdef") == "") {
+				result.status, result.preservation = "reloginBrowserApplied", reply.Preservation
+			}
 		}
 	case "verify":
 		if reply.Status == "verified" && row.Tool == "claude" {
@@ -187,6 +203,8 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
 	key := "reloginBrowserWaiting"
 	if action.stopping {
 		key = "reloginBrowserStopping"
+	} else if action.mode == "apply" {
+		key = "reloginBrowserUpdating"
 	}
 	ui.Text(c, a.text(key)).Role(ui.RoleStatus)
 	actionButton(c, "close", a.text("reloginBrowserCancel"), true).Disabled(action.stopping).OnClick(func() {
@@ -198,7 +216,7 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
 func (a *App) browserReloginView(c *ui.Context, row Account) {
 	t := c.Theme()
 	action := a.browserRelogin
-	reviewReady := false
+	applyLabel := ""
 	if action != nil && action.key == row.key() {
 		if action.cancel != nil {
 			if action.mode == "preview" {
@@ -207,17 +225,20 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 			return
 		}
 		ui.Text(c, a.text(action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
+		applyLabel = action.applyLabel()
 		switch action.status {
-		case "reloginBrowserReady", "reloginBrowserClaudeReady", "reloginBrowserClaudeInUse":
+		case "reloginBrowserReady", "reloginBrowserReadyInUse", "reloginBrowserClaudeReady", "reloginBrowserClaudeInUse":
 			if action.profile != "" {
 				ui.Text(c, fmt.Sprintf(a.text("reloginBrowserProfileReviewed"), action.profile)).FillWidth()
 			} else {
 				ui.Text(c, a.text("reloginBrowserProfileMissing")).FillWidth().TextColor(t.TextMuted)
 			}
 		}
-		if action.status == "reloginBrowserReady" {
+		switch action.status {
+		case "reloginBrowserReady", "reloginBrowserReadyInUse":
 			ui.Text(c, a.text("reloginBrowserBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			reviewReady = true
+		case "reloginBrowserPrepared":
+			ui.Text(c, a.text("reloginBrowserAfterPrepare")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if action.preservation != "" {
 			ui.Text(c, "kae preservation restore "+action.preservation).FillWidth().FontSize(t.Rem(.8))
@@ -226,8 +247,8 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
 		if row.Tool == "codex" {
 			label, mode := "reloginBrowserReview", "preview"
-			if reviewReady {
-				label, mode = "reloginBrowserStart", "apply"
+			if applyLabel != "" {
+				label, mode = applyLabel, "apply"
 			}
 			actionButton(c, "key", a.text(label), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, mode) })
 		}

@@ -213,7 +213,8 @@ type commandFlagSpec struct {
 	extra  func(*flag.FlagSet) // the command's extra-flag registrar (throwaway targets)
 }
 
-func registerReloginFlags(fs *flag.FlagSet, scope, browserLogin **string, verifyBrowser, due *bool) {
+func registerReloginFlags(fs *flag.FlagSet, scope, browserLogin **string, verifyBrowser, due, watch *bool) {
+	fs.BoolVar(watch, "watch", false, "refresh due managed Codex logins and watch saved Claude login deadlines")
 	fs.BoolVar(due, "due", false, "preview accounts whose saved login needs review; requires --dry-run")
 	fs.BoolVar(verifyBrowser, "verify-browser", false, "verify the login from the configured Chrome profile on macOS")
 	fs.Func("browser-login", "prepare, apply, or discard a verified Codex browser login", func(value string) error {
@@ -231,7 +232,9 @@ func registerReloginFlags(fs *flag.FlagSet, scope, browserLogin **string, verify
 // common set). Subcommand-only flags are attached to the parent command so
 // `kae account --<TAB>` / `kae profile --<TAB>` still offer them.
 var commandFlagSpecs = map[string]commandFlagSpec{
-	"relogin":    {dryRun: true, extra: func(fs *flag.FlagSet) { registerReloginFlags(fs, new(*string), new(*string), new(bool), new(bool)) }},
+	"relogin": {dryRun: true, extra: func(fs *flag.FlagSet) {
+		registerReloginFlags(fs, new(*string), new(*string), new(bool), new(bool), new(bool))
+	}},
 	"sessions":   {extra: func(fs *flag.FlagSet) { registerSessionsFlags(fs, new(string)) }},
 	"uninstall":  {dryRun: true, extra: func(fs *flag.FlagSet) { registerUninstallFlags(fs, new([]string)) }},
 	"add":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerAddFlags(fs, new(bool), new(bool), new(bool), new(string)) }},

@@ -452,7 +452,9 @@ account has an expiry warning, stale credentials, or a rejected usage request.
 On macOS, **Browser sign-in** in Management → Account
 also opens the guide for the selected account. For a managed Codex
 shared-config login, review the destination before opening Chrome and
-approve the login there. The Claude guide can review an existing shared-config
+approve the login there when prompted. If the approval is saved, use the
+re-login action again after closing the clients to finish applying it.
+The Claude guide can review an existing shared-config
 target. It shows the configured Chrome profile when its directory can be
 verified. Claude and Codex both offer temporary verification.
 Use Cancel in Management to interrupt browser approval. Back returns to

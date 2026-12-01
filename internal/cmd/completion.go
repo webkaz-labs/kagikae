@@ -242,7 +242,7 @@ _kae() {
   # Consume registered flag values before routing positionals. Like splitArgs,
   # a bare -- is a flag token; it does not change the parsing mode.
   local valued=" $(kae __complete valued-flags "$cmd" | tr '\n' ' ') "
-  local pending=0 word dry_run=0 verify_browser=0 due=0
+  local pending=0 word dry_run=0 verify_browser=0 due=0 watch=0
   local -a pos=()
   for (( i=2; i<cursor; i++ )); do
     word="${kae_words[i]}"
@@ -265,6 +265,13 @@ _kae() {
           0|f|F|FALSE|false|False) due=0 ;;
         esac
         ;;
+      --watch|-watch) watch=1 ;;
+      --watch=*|-watch=*)
+        case "${word#*=}" in
+          1|t|T|TRUE|true|True) watch=1 ;;
+          0|f|F|FALSE|false|False) watch=0 ;;
+        esac
+        ;;
       --verify-browser|-verify-browser) verify_browser=1 ;;
       --verify-browser=*|-verify-browser=*)
         case "${word#*=}" in
@@ -280,6 +287,7 @@ _kae() {
     esac
   done
   if [ "$pending" -eq 1 ]; then
+    if [ "$cmd" = relogin ] && [ "$watch" -eq 1 ]; then return; fi
     case "$cmd:$word" in
       relogin:--scope|relogin:-scope)
         if [ "$due" -eq 1 ]; then return; fi
@@ -319,7 +327,7 @@ _kae() {
       fi
       ;;
     relogin)
-      if [ "$due" -eq 1 ]; then return; fi
+      if [ "$due" -eq 1 ] || [ "$watch" -eq 1 ]; then return; fi
       if [ "$verify_browser" -eq 1 ]; then
         if [ "$np" -eq 0 ]; then
           COMPREPLY=( $(compgen -W "claude codex" -- "$cur") )
@@ -452,7 +460,7 @@ _kae() {
   cmd="${words[2]}"
   local -a valued
   valued=(${(f)"$(kae __complete valued-flags "$cmd")"})
-  local pending=0 word dry_run=0 verify_browser=0 due=0
+  local pending=0 word dry_run=0 verify_browser=0 due=0 watch=0
   for (( i=3; i<CURRENT; i++ )); do
     word="${words[i]}"
     if (( pending )); then
@@ -474,6 +482,13 @@ _kae() {
           0|f|F|FALSE|false|False) due=0 ;;
         esac
         ;;
+      --watch|-watch) watch=1 ;;
+      --watch=*|-watch=*)
+        case "${word#*=}" in
+          1|t|T|TRUE|true|True) watch=1 ;;
+          0|f|F|FALSE|false|False) watch=0 ;;
+        esac
+        ;;
       --verify-browser|-verify-browser) verify_browser=1 ;;
       --verify-browser=*|-verify-browser=*)
         case "${word#*=}" in
@@ -489,6 +504,7 @@ _kae() {
     esac
   done
   if (( pending )); then
+    if [ "$cmd" = relogin ] && [ "$watch" -eq 1 ]; then return; fi
     case "$cmd:$word" in
       relogin:--scope|relogin:-scope)
         if [ "$due" -eq 1 ]; then return; fi
@@ -525,7 +541,7 @@ _kae() {
       fi
       ;;
     relogin)
-      if [ "$due" -eq 1 ]; then return; fi
+      if [ "$due" -eq 1 ] || [ "$watch" -eq 1 ]; then return; fi
       if (( verify_browser )); then
         if (( np == 0 )); then
           compadd -- claude codex
@@ -658,6 +674,7 @@ function __kae_complete
     set -l dry_run 0
     set -l verify_browser 0
     set -l due 0
+    set -l watch 0
     set -l pos
     for i in (seq 3 $n)
         set -l word $tokens[$i]
@@ -683,6 +700,15 @@ function __kae_complete
                 case 0 f F FALSE false False
                     set due 0
             end
+        else if contains -- $word --watch -watch
+            set watch 1
+        else if string match -rq -- '^--?watch=' $word
+            switch (string replace -r -- '^--?watch=' '' $word)
+                case 1 t T TRUE true True
+                    set watch 1
+                case 0 f F FALSE false False
+                    set watch 0
+            end
         else if contains -- $word --verify-browser -verify-browser
             set verify_browser 1
         else if string match -rq -- '^--?verify-browser=' $word
@@ -703,6 +729,7 @@ function __kae_complete
         end
     end
     if test $pending -eq 1
+        if test "$cmd" = relogin; and test $watch -eq 1; return; end
         if test "$cmd" = quota; and contains -- $tokens[$n] --tool -tool
             printf '%s\n' claude codex
         else if test "$cmd" = relogin; and contains -- $tokens[$n] --browser-login -browser-login
@@ -739,7 +766,7 @@ function __kae_complete
                 kae __complete accounts $pos[1]
             end
         case relogin
-            if test $due -eq 1; return; end
+            if test $due -eq 1; or test $watch -eq 1; return; end
             if test $verify_browser -eq 1
                 if test $np -eq 0
                     printf '%s\n' claude codex

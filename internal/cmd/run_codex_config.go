@@ -311,6 +311,16 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 	if err := app.linkCodexSharedItems(ctx, home, shared); err != nil {
 		return "", err
 	}
+	if launch.browserLogin != nil {
+		applyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		report, applied, err := app.applyPendingManagedCodexLoginUnderLease(applyCtx, accountName)
+		cancel()
+		if applied {
+			printManagedCodexRelogin(report)
+		} else if err != nil && exitOf(err) != constants.ExitLockBusy {
+			warnf("Could not apply a saved Codex browser approval at startup. Run kae relogin codex %s to review it.", accountName)
+		}
+	}
 	if err := app.checkCodexSharedAuth(ctx, accountName, home, true); err != nil {
 		if err := app.recoverCodexSharedLaunchLogin(ctx, accountName, err, launch); err != nil {
 			return "", err

@@ -12,7 +12,35 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
+const managedCodexRefreshTimeout = 20 * time.Second
+
+type managedCodexRefreshNotDue struct{}
+
+func (managedCodexRefreshNotDue) Error() string { return "managed Codex login refresh is not due" }
+
+var errManagedCodexRefreshNotDue managedCodexRefreshNotDue
+
+type managedCodexBrowserNeeded struct{}
+
+func (managedCodexBrowserNeeded) Error() string { return "managed Codex browser approval is needed" }
+
+var errManagedCodexBrowserNeeded managedCodexBrowserNeeded
+
+type runningManagedCodexOptions struct {
+	eligible func([]byte) bool
+	browser  bool
+	pending  bool
+}
+
 func (app *App) refreshRunningManagedCodex(ctx context.Context, name string) (managedCodexReloginReport, error) {
+	return app.refreshRunningManagedCodexIf(ctx, name, nil)
+}
+
+func (app *App) refreshRunningManagedCodexIf(ctx context.Context, name string, eligible func([]byte) bool) (managedCodexReloginReport, error) {
+	return app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{eligible: eligible})
+}
+
+func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string, opts runningManagedCodexOptions) (managedCodexReloginReport, error) {
 	var report managedCodexReloginReport
 	locks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
@@ -20,7 +48,7 @@ func (app *App) refreshRunningManagedCodex(ctx context.Context, name string) (ma
 	}
 	defer releaseLocks(locks)
 
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, managedCodexRefreshTimeout)
 	defer cancel()
 	ad := codex.Codex{}
 	home := app.codexSharedRunHome(name)
@@ -28,9 +56,10 @@ func (app *App) refreshRunningManagedCodex(ctx context.Context, name string) (ma
 	if err == nil {
 		defer route.client.Release()
 	}
-	if err != nil || route.mode != constants.RunConnectionTerminalLocal {
-		return report, errf(constants.ExitLockBusy, "Could not verify the running Codex server. Close its clients and retry.").
-			withReason(constants.ReloginReasonUnavailable)
+	unverified := errf(constants.ExitLockBusy, "Could not verify the running Codex server. Close its clients and retry.").
+		withReason(constants.ReloginReasonUnavailable)
+	if err != nil || route.mode != constants.RunConnectionTerminalLocal && !opts.browser {
+		return report, unverified
 	}
 
 	mappingCurrent := func() bool {
@@ -47,49 +76,95 @@ func (app *App) refreshRunningManagedCodex(ctx context.Context, name string) (ma
 	var original quotaSourceFile
 	before, readErr := original.read(ctx, route.credential, true)
 	principal, coherent := ad.CapturedQuotaPrincipal(before)
-	if readErr != nil || !ok || !coherent || !expected.Same(principal) ||
-		!ad.SeparateManagedLoginGrant(before, capture) || !mappingCurrent() ||
-		!app.managedLoginSeparateFromGlobal(ctx, ad, before) || !original.current(ctx) {
-		return report, errf(constants.ExitUnsafeRefused, "Could not verify an independent login for the running Codex server. Close its clients and retry.").
-			withReason(constants.ReloginReasonOwnershipUnverified)
+	missing := opts.browser && errors.Is(readErr, fs.ErrNotExist)
+	ownership := errf(constants.ExitUnsafeRefused, "Could not verify an independent login for the running Codex server. Close its clients and retry.").
+		withReason(constants.ReloginReasonOwnershipUnverified)
+	if !ok || !mappingCurrent() || !original.current(ctx) ||
+		!missing && (readErr != nil || !coherent || !expected.Same(principal)) {
+		return report, ownership
+	}
+
+	current := func() bool {
+		return mappingCurrent() && original.current(ctx) &&
+			bytes.Equal(capture, app.sharedCodexCapture(ctx, name)) && original.current(ctx)
+	}
+	dial := app.codexQuotaDialer(route.generation)
+	verifyForBrowser := func() error {
+		resident, loginRequired, err := codex.ReadManagedCodexLogin(ctx, dial, route.socket)
+		if err != nil || !current() {
+			return unverified
+		}
+		if !loginRequired && (missing || !resident.Same(expected)) {
+			return ownership
+		}
+		return errManagedCodexBrowserNeeded
+	}
+	if route.mode == constants.RunConnectionShared || opts.pending || missing {
+		return report, verifyForBrowser()
+	}
+	captureGrant := ad.CompareManagedLoginGrants(before, capture)
+	globalGrant := app.managedLoginGrantRelationToGlobal(ctx, ad, before)
+	if opts.browser {
+		if captureGrant == codex.ManagedLoginGrantShared || globalGrant == codex.ManagedLoginGrantShared ||
+			ad.ExpiredManagedLoginWithoutRefresh(before, app.Now()) {
+			return report, verifyForBrowser()
+		}
+	}
+	if captureGrant != codex.ManagedLoginGrantIndependent || globalGrant != codex.ManagedLoginGrantIndependent {
+		return report, ownership
+	}
+	if opts.eligible != nil && !opts.eligible(before) {
+		return report, errManagedCodexRefreshNotDue
 	}
 
 	authorized := func(resident codex.OfficialQuotaPrincipal) bool {
-		return resident.Same(expected) && mappingCurrent() && original.current(ctx) &&
-			app.managedLoginSeparateFromGlobal(ctx, ad, before) &&
-			bytes.Equal(capture, app.sharedCodexCapture(ctx, name)) && original.current(ctx)
+		return resident.Same(expected) && current() &&
+			app.managedLoginGrantRelationToGlobal(ctx, ad, before) == codex.ManagedLoginGrantIndependent && original.current(ctx)
 	}
 	unconfirmed := errf(constants.ExitAuthMissing, "Could not confirm an authentication refresh on the running Codex server. If sign-in is required, close its clients and retry.").
 		withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
-	if err := codex.RefreshManagedCodexLogin(ctx, app.codexQuotaDialer(route.generation), route.socket, before, authorized); err != nil {
+	if err := codex.RefreshManagedCodexLogin(ctx, dial, route.socket, before, authorized); err != nil {
+		if opts.browser && errors.Is(err, codex.ErrManagedCodexBrowserRequired) && authorized(expected) {
+			return report, errManagedCodexBrowserNeeded
+		}
 		return report, unconfirmed
 	}
 	var updated quotaSourceFile
 	after, err := updated.readInParent(ctx, route.credential, true, &original.dir)
-	if err != nil || !ad.ManagedLoginRefreshed(before, after, expected, app.Now()) ||
-		!ad.SeparateManagedLoginGrant(after, capture) || !app.managedLoginSeparateFromGlobal(ctx, ad, after) ||
+	if err != nil || ad.CompareManagedLoginGrants(after, capture) != codex.ManagedLoginGrantIndependent ||
+		app.managedLoginGrantRelationToGlobal(ctx, ad, after) != codex.ManagedLoginGrantIndependent ||
 		!mappingCurrent() || !bytes.Equal(capture, app.sharedCodexCapture(ctx, name)) || !updated.current(ctx) {
 		return report, unconfirmed
 	}
-
-	return managedCodexReloginReport{
-		SchemaVersion: constants.SchemaVersion, Tool: constants.ToolCodex, Account: name,
-		Scope: constants.ReloginScopeSharedRun, Method: constants.ReloginMethodAppServerRefresh,
-	}, nil
+	if !ad.ManagedLoginRefreshed(before, after, expected, app.Now()) {
+		if opts.browser && bytes.Equal(before, after) && ad.HasExpiredQuotaCapture(after, app.Now()) {
+			return report, errManagedCodexBrowserNeeded
+		}
+		return report, unconfirmed
+	}
+	report = sharedCodexReloginReport(name)
+	report.Method = constants.ReloginMethodAppServerRefresh
+	return report, nil
 }
 
-func (app *App) managedLoginSeparateFromGlobal(ctx context.Context, ad codex.Codex, managed []byte) bool {
+func (app *App) managedLoginGrantRelationToGlobal(ctx context.Context, ad codex.Codex, managed []byte) codex.ManagedLoginGrantRelation {
 	global, err := preservationFileTarget(app.realToolHome(constants.ToolCodex))
 	if err != nil || ctx.Err() != nil {
-		return false
+		return codex.ManagedLoginGrantUnverified
 	}
 	if _, err := codexSharedFileSpec(ctx, global, filepath.Join(global, codexSharedConfigFile), nil); err != nil {
-		return false
+		return codex.ManagedLoginGrantUnverified
 	}
 	source := quotaSourceFile{allowMissingParent: true}
 	payload, err := source.read(ctx, filepath.Join(global, codexSharedAuthFile), true)
-	if errors.Is(err, fs.ErrNotExist) {
-		return source.current(ctx)
+	if !source.current(ctx) {
+		return codex.ManagedLoginGrantUnverified
 	}
-	return err == nil && ad.SeparateManagedLoginGrant(managed, payload) && source.current(ctx)
+	if errors.Is(err, fs.ErrNotExist) {
+		return codex.ManagedLoginGrantIndependent
+	}
+	if err != nil {
+		return codex.ManagedLoginGrantUnverified
+	}
+	return ad.CompareManagedLoginGrants(managed, payload)
 }

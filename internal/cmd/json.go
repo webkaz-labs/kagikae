@@ -18,3 +18,14 @@ func encodeJSON(value any) int {
 	}
 	return constants.ExitOK
 }
+
+// finishWatch preserves the shared error fields while keeping its JSON stream one
+// complete JSON object per line, including a terminal failure.
+func finishWatch(opts commonOpts, err error) int {
+	if opts.Format != formatJSON {
+		return finish(opts, err)
+	}
+	code := exitOf(err)
+	_ = json.NewEncoder(os.Stdout).Encode(errorReport{SchemaVersion: constants.SchemaVersion, OK: false, ErrorCode: constants.ErrorCode(code), Message: err.Error()})
+	return code
+}

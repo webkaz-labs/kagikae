@@ -4,6 +4,7 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"manual Codex login operation is in progress":                                                                                   "Codex の手動再ログインが進行中です",
 	"run: kae relogin codex <account> --browser-login prepare|apply|discard":                                                        "kae relogin codex <account> --browser-login prepare|apply|discard を実行してください",
 	"another prepared Codex login operation is in progress":                                                                         "別の Codex ブラウザ認証の準備または適用が進行中です",
 	"no prepared Codex login. Run relogin with --browser-login prepare first":                                                       "準備済みの Codex 認証がありません。先に --browser-login prepare で認証してください",
@@ -18,6 +19,8 @@ var jaErrors = map[string]string{
 	"no shared-config store for codex/%s. For the current global or bound login, run kae relogin codex": "codex/%s の共有実行用ストアがありません。現在のグローバルまたは固定先に再ログインするには kae relogin codex を実行してください",
 
 	"unexpected relogin arguments after --":                                                       "relogin の -- の後に指定できない引数があります",
+	"run: kae relogin --watch [--json]":                                                           "kae relogin --watch [--json] を実行してください",
+	"another kae relogin watcher is already running":                                              "別の kae relogin 監視が実行中です",
 	"run: kae relogin --due --dry-run without a tool, account, --scope, or --verify-browser":      "ツール、アカウント、--scope、--verify-browser を指定せず、kae relogin --due --dry-run を実行してください",
 	"cannot read accounts for relogin review":                                                     "再ログインの確認に必要なアカウント情報を読み取れません",
 	"cannot verify the account inventory for relogin review":                                      "再ログイン候補のアカウント情報を確認できません",

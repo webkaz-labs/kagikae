@@ -2,6 +2,7 @@ package codex
 
 import (
 	"cmp"
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"strings"
 
@@ -51,20 +52,29 @@ func (Codex) CompareOwner(recorded, live []byte) adapter.OwnerVerdict {
 
 // MatchRefreshTokens compares nonempty refresh tokens from verified login files.
 func (Codex) MatchRefreshTokens(left, right []byte) (same, comparable bool) {
-	token := func(payload []byte) string {
-		var doc struct {
-			Tokens struct {
-				Refresh string           `json:"refresh_token"`
-				Other   quotaJSONMembers `json:",embed"`
-			} `json:"tokens"`
-		}
-		if json.Unmarshal(payload, &doc) != nil || doc.Tokens.Other.hasAlias("refresh_token") {
-			return ""
-		}
-		return doc.Tokens.Refresh
-	}
-	a, b := token(left), token(right)
+	a, _ := readRefreshToken(left)
+	b, _ := readRefreshToken(right)
 	return a == b && a != "", a != "" && b != ""
+}
+
+func readRefreshToken(payload []byte) (string, bool) {
+	var doc struct {
+		Tokens struct {
+			Refresh jsontext.Value   `json:"refresh_token"`
+			Other   quotaJSONMembers `json:",embed"`
+		} `json:"tokens"`
+	}
+	if json.Unmarshal(payload, &doc) != nil || doc.Tokens.Other.hasAlias("refresh_token") {
+		return "", false
+	}
+	if len(doc.Tokens.Refresh) == 0 {
+		return "", true
+	}
+	var token string
+	if doc.Tokens.Refresh.Kind() != '"' || json.Unmarshal(doc.Tokens.Refresh, &token) != nil {
+		return "", false
+	}
+	return token, true
 }
 
 // ownerOf reads a ChatGPT login's owner. ok is false for a payload that is not

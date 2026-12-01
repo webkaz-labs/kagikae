@@ -36,7 +36,7 @@ func runReloginDue(ctx context.Context, app *App, opts commonOpts) int {
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
-	captured, err := app.reloginDueAccounts(ctx)
+	captured, err := app.reloginDueAccounts(ctx, false)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -88,7 +88,7 @@ func runReloginDue(ctx context.Context, app *App, opts commonOpts) int {
 	return constants.ExitOK
 }
 
-func (app *App) reloginDueAccounts(ctx context.Context) ([]account.Account, error) {
+func (app *App) reloginDueAccounts(ctx context.Context, watching bool) ([]account.Account, error) {
 	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -113,7 +113,7 @@ func (app *App) reloginDueAccounts(ctx context.Context) ([]account.Account, erro
 			}
 			var metadata quotaSourceFile
 			raw, err := metadata.read(ctx, filepath.Join(toolDir, name, "account.toml"), true)
-			if errors.Is(err, fs.ErrNotExist) {
+			if errors.Is(err, fs.ErrNotExist) || watching && errors.Is(err, quotaSourceBindingChanged) {
 				continue
 			}
 			if err != nil {

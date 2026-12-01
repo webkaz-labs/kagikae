@@ -30,25 +30,19 @@ func (app *App) offerAutomaticRelogin(ctx context.Context, opts commonOpts) {
 	if err != nil || status.Status != constants.ReloginAutomaticPending {
 		return
 	}
-	accounts, err := app.reloginDueAccounts(ctx, true)
+	accounts, err := app.reloginDueAccounts(ctx, true, constants.ToolCodex)
+	if err != nil || len(accounts) == 0 {
+		return
+	}
+	fmt.Fprint(rw, l10n.Sprintf("Turn on automatic login maintenance for eligible Codex accounts while signed in to this Mac? [y/N]: "))
+	line, err := bufio.NewReader(rw).ReadString('\n')
 	if err != nil {
 		return
 	}
-	for _, account := range accounts {
-		if account.Tool != constants.ToolCodex {
-			continue
-		}
-		fmt.Fprint(rw, l10n.Sprintf("Turn on automatic login maintenance for eligible Codex accounts while signed in to this Mac? [y/N]: "))
-		line, err := bufio.NewReader(rw).ReadString('\n')
-		if err != nil {
-			return
-		}
-		switch strings.ToLower(strings.TrimSpace(line)) {
-		case "y", "yes":
-			runAutomaticRelogin(ctx, app, opts, "accept")
-		case "", "n", "no":
-			runAutomaticRelogin(ctx, app, opts, "decline")
-		}
-		return
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "y", "yes":
+		runAutomaticRelogin(ctx, app, opts, "accept")
+	case "", "n", "no":
+		runAutomaticRelogin(ctx, app, opts, "decline")
 	}
 }

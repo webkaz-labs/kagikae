@@ -3,6 +3,9 @@ package l10n
 // jaReports renders the human reports on stdout: tables, headers and summaries.
 // Keys are grouped by source file.
 var jaReports = map[string]string{
+	"Automatic renewal configured": "認証の自動更新を設定済み",
+	"Disable automatic login maintenance with kae relogin --automatic disable before uninstalling. If a renewal is still running, retry after it finishes.": "アンインストール前に kae relogin --automatic disable で認証の自動更新をオフにしてください。更新中なら、終わってからもう一度実行してください。",
+
 	"Automatic login maintenance has not been set up.":                                "認証の自動更新はまだ設定されていません。",
 	"Automatic login maintenance is off.":                                             "認証の自動更新はオフです。",
 	"Automatic login maintenance is unavailable in this environment.":                 "この環境では認証の自動更新を利用できません。",

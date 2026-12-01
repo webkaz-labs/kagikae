@@ -2090,7 +2090,9 @@ Claude login deadlines remain available in the menu-bar app and foreground
 watch. Provider browser approval takes place in the official sign-in flow.
 The background job requires the default macOS login home, kagikae roots,
 and global Codex home, plus installed kae and Codex executables. On disable,
-an in-progress renewal can finish before the dormant job stops. The command does not offer the choice in non-interactive
+an in-progress renewal can finish. Run disable again once it finishes to
+remove a remaining job, including before `kae uninstall`. If an update
+moves one of the executables, enable again to bind the current installed paths. The command does not offer the choice in non-interactive
 output or other status and automation invocations. On Linux,
 `kae relogin --watch` remains available as a foreground command.
 
@@ -2104,6 +2106,12 @@ With `--json`, the report has `schema_version`, `status`, and `running`.
 `kae relogin --watch` checks registered Claude and Codex accounts immediately
 and once per minute while the command runs. Only one watch runs per kae runtime lock
 directory. Use Ctrl-C to stop it.
+
+With automatic maintenance enabled, the foreground watch still reports
+Claude deadlines and lists Codex rows as `automatic`. Use
+`kae relogin --automatic status` to observe the background job. The foreground
+watch resumes its own Codex checks after automatic maintenance is disabled
+and the background worker exits.
 
 For Codex the watch can renew a verified independent shared-config login when
 its current access token expires within five minutes or has already expired.

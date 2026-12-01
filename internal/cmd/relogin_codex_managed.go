@@ -142,7 +142,7 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 		}
 	}
 
-	report, err = app.refreshIdleManagedCodex(ctx, name, append(leases, pendingLock), nil)
+	report, err = app.refreshIdleManagedCodex(ctx, name, append(leases, pendingLock), nil, nil)
 	if !errors.Is(err, errManagedCodexBrowserNeeded) || ctx.Err() != nil {
 		return report, err
 	}

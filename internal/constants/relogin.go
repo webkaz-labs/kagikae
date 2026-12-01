@@ -62,6 +62,7 @@ const (
 
 const (
 	ReloginWatchNotDue             = "not_due"
+	ReloginWatchAutomatic          = "automatic"
 	ReloginWatchUnavailable        = "unavailable"
 	ReloginWatchRefreshed          = "refreshed"
 	ReloginWatchRefreshUnconfirmed = "refresh_unconfirmed"

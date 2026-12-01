@@ -88,7 +88,7 @@ func runReloginDue(ctx context.Context, app *App, opts commonOpts) int {
 	return constants.ExitOK
 }
 
-func (app *App) reloginDueAccounts(ctx context.Context, watching bool) ([]account.Account, error) {
+func (app *App) reloginDueAccounts(ctx context.Context, watching bool, tools ...string) ([]account.Account, error) {
 	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -96,8 +96,11 @@ func (app *App) reloginDueAccounts(ctx context.Context, watching bool) ([]accoun
 	if err != nil {
 		return nil, errf(constants.ExitError, "cannot read accounts for relogin review")
 	}
+	if len(tools) == 0 {
+		tools = []string{constants.ToolClaude, constants.ToolCodex}
+	}
 	var captured []account.Account
-	for _, tool := range []string{constants.ToolClaude, constants.ToolCodex} {
+	for _, tool := range tools {
 		toolDir := filepath.Join(dataRoot, "accounts", tool)
 		entries, err := os.ReadDir(toolDir)
 		if errors.Is(err, fs.ErrNotExist) {

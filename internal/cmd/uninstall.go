@@ -205,6 +205,14 @@ func (app *App) planUninstall(opts commonOpts, dirs []string, executable string)
 	if app.ConfigErr != nil {
 		p.unresolved(constants.UninstallDiscovery, app.ConfigPath, constants.UninstallInvalidData)
 	}
+	if app.Env.GOOS == "darwin" {
+		agent := newAutomaticReloginAgent(app.Env.Home)
+		_, err := os.Lstat(agent.path)
+		if !errors.Is(err, os.ErrNotExist) || app.Config.AutomaticLoginMaintenance != nil && *app.Config.AutomaticLoginMaintenance {
+			p.unresolved(constants.UninstallDiscovery, agent.path, constants.UninstallManual)
+			p.report.Manual = append(p.report.Manual, msgf("Disable automatic login maintenance with kae relogin --automatic disable before uninstalling. If a renewal is still running, retry after it finishes."))
+		}
+	}
 	index := app.boundDirectoryIndex()
 	if !index.complete || index.err != nil {
 		p.report.Discovery = constants.UninstallIncomplete

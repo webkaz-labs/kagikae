@@ -26,7 +26,8 @@ require a new login. Backups recover saved bytes, not upstream token validity.
 - Directory bindings and isolated processes for supported tools.
 - Opt-in git, gh and cloud companion configuration for a bound directory.
 - Backups, original-store preservation, diagnostic reports and dynamic completion.
-- A Go executable with no background daemon. Official CLIs and the selected
+- A standalone Go executable. Optional macOS login maintenance runs as a user job.
+  Official CLIs and the selected
   secret backend are still required for the workflows that use them.
 
 ## Install

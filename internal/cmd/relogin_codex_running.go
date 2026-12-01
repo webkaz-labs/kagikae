@@ -28,6 +28,7 @@ var errManagedCodexBrowserNeeded managedCodexBrowserNeeded
 
 type runningManagedCodexOptions struct {
 	eligible    func([]byte) bool
+	consented   func() bool
 	browser     bool
 	pending     bool
 	browserPeer *managedCodexBrowserPeer
@@ -125,7 +126,8 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 
 	authorized := func(resident codex.OfficialQuotaPrincipal) bool {
 		return resident.Same(expected) && current() &&
-			app.managedLoginGrantRelationToGlobal(ctx, ad, before) == codex.ManagedLoginGrantIndependent && original.current(ctx)
+			app.managedLoginGrantRelationToGlobal(ctx, ad, before) == codex.ManagedLoginGrantIndependent && original.current(ctx) &&
+			(opts.consented == nil || opts.consented())
 	}
 	unconfirmed := errf(constants.ExitAuthMissing, "Could not confirm an authentication refresh on the running Codex server. If sign-in is required, close its clients and retry.").
 		withReason(constants.ReloginReasonManagedRefreshUnconfirmed)

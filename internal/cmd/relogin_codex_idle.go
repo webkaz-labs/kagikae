@@ -15,7 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
-func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases []*lock.Lock, eligible func([]byte) bool) (managedCodexReloginReport, error) {
+func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases []*lock.Lock, eligible func([]byte) bool, consented func() bool) (managedCodexReloginReport, error) {
 	var report managedCodexReloginReport
 	toolLocks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
@@ -109,7 +109,7 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	authorized := func(resident codex.OfficialQuotaPrincipal) bool {
 		return resident.Same(expected) && current() &&
 			app.managedLoginGrantRelationToGlobal(ctx, ad, before) == codex.ManagedLoginGrantIndependent &&
-			codexManagedAuthLockIdle(origin.ConfigDir) && original.current(ctx)
+			codexManagedAuthLockIdle(origin.ConfigDir) && original.current(ctx) && (consented == nil || consented())
 	}
 	if !validEnv || !authorized(expected) {
 		return report, unavailable

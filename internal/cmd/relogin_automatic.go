@@ -42,7 +42,7 @@ func (app *App) automaticReloginSupported() bool {
 
 func automaticReloginPath(path string) bool {
 	return filepath.IsAbs(path) && filepath.Clean(path) == path &&
-		strings.IndexFunc(path, unicode.IsControl) < 0
+		strings.TrimSpace(path) == path && strings.IndexFunc(path, unicode.IsControl) < 0
 }
 
 func (app *App) automaticReloginStatus(ctx context.Context) (automaticReloginReport, error) {
@@ -53,6 +53,9 @@ func (app *App) automaticReloginStatus(ctx context.Context) (automaticReloginRep
 	if err := app.requireConfig(); err != nil {
 		return report, err
 	}
+	if app.requireConfigFile() != nil {
+		return report, nil
+	}
 	report.Status = constants.ReloginAutomaticPending
 	switch enabled := app.Config.AutomaticLoginMaintenance; {
 	case enabled == nil:
@@ -61,8 +64,8 @@ func (app *App) automaticReloginStatus(ctx context.Context) (automaticReloginRep
 	default:
 		report.Status = constants.ReloginAutomaticEnabled
 		agent := newAutomaticReloginAgent(app.Env.Home)
-		if _, err := agent.read(); err == nil {
-			report.Running, _ = agent.loaded(ctx)
+		if binding, err := agent.read(); err == nil {
+			report.Running, _ = agent.loaded(ctx, binding)
 		}
 	}
 	return report, nil
@@ -119,8 +122,10 @@ func (app *App) setAutomaticRelogin(ctx context.Context, action string) error {
 	}
 	enabled := action == "enable" || action == "accept"
 	agent := newAutomaticReloginAgent(app.Env.Home)
+	var binding automaticAgentBinding
 	if enabled {
-		if err := agent.prepare(app); err != nil {
+		binding, err = agent.prepare(ctx, app)
+		if err != nil {
 			return err
 		}
 	}
@@ -130,27 +135,21 @@ func (app *App) setAutomaticRelogin(ctx context.Context, action string) error {
 		}
 	}
 	if enabled {
-		return agent.start(ctx)
+		return agent.start(ctx, binding)
 	}
-	return nil
+	return agent.retire(ctx, app)
 }
 
 func runAutomaticReloginService(ctx context.Context, args []string) int {
-	if len(args) != 1 || !automaticReloginPath(args[0]) || !trustedAutomaticExecutable(args[0], true) {
+	if len(args) != 1 || !automaticReloginPath(args[0]) {
 		return constants.ExitUsage
+	}
+	if err := os.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin"); err != nil {
+		return constants.ExitError
 	}
 	app := newApp("")
 	if !app.automaticReloginSupported() {
-		return constants.ExitUnsupported
-	}
-	agent := newAutomaticReloginAgent(app.Env.Home)
-	binding, err := agent.read()
-	if errors.Is(err, os.ErrNotExist) {
 		return constants.ExitOK
-	}
-	executable, exeErr := os.Executable()
-	if err != nil || exeErr != nil || executable != binding.kae || args[0] != binding.codex {
-		return constants.ExitUnsafeRefused
 	}
 	consented := func() bool {
 		cfg, _, err := config.Load(app.ConfigPath)
@@ -160,12 +159,28 @@ func runAutomaticReloginService(ctx context.Context, args []string) int {
 		app.Config = cfg
 		return true
 	}
+	if !consented() {
+		return constants.ExitOK
+	}
+	agent := newAutomaticReloginAgent(app.Env.Home)
+	binding, err := agent.read()
+	if errors.Is(err, os.ErrNotExist) {
+		return constants.ExitOK
+	}
+	executable, exeErr := os.Executable()
+	if err != nil || exeErr != nil || resolveAutomaticExecutable(executable, false) != binding.kae ||
+		args[0] != binding.codex || resolveAutomaticExecutable(binding.codex, true) != binding.codex {
+		return constants.ExitUnsafeRefused
+	}
 	app.Env.LookPath = func(name string) (string, error) {
-		if name == constants.ToolCodex && trustedAutomaticExecutable(binding.codex, true) {
+		if name == constants.ToolCodex {
+			if resolveAutomaticExecutable(binding.codex, true) != binding.codex {
+				return "", os.ErrNotExist
+			}
 			return binding.codex, nil
 		}
-		path, err := filepath.EvalSymlinks(filepath.Join("/usr/bin", name))
-		if err != nil || !trustedAutomaticExecutable(path, false) {
+		path := resolveAutomaticExecutable(filepath.Join("/usr/bin", name), false)
+		if path == "" {
 			return "", os.ErrNotExist
 		}
 		return path, nil

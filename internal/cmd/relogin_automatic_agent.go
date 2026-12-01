@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -119,51 +120,69 @@ func errUnsafeAutomaticAgent() error {
 	return errf(constants.ExitUnsafeRefused, "Could not verify the automatic login maintenance job.")
 }
 
-func (a automaticReloginAgent) prepare(app *App) error {
-	binding, err := a.read()
+func (a automaticReloginAgent) prepare(ctx context.Context, app *App) (automaticAgentBinding, error) {
+	old, err := a.read()
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return old, err
 	}
-	if err == nil {
-		if trustedAutomaticExecutable(binding.kae, false) && trustedAutomaticExecutable(binding.codex, true) {
-			return nil
-		}
-		return errUnsafeAutomaticAgent()
+	replacing := err == nil
+	if replacing && resolveAutomaticExecutable(old.kae, false) == old.kae &&
+		resolveAutomaticExecutable(old.codex, true) == old.codex {
+		return old, nil
 	}
-	kae, err := os.Executable()
-	if err != nil || !trustedAutomaticExecutable(kae, false) {
-		return errf(constants.ExitUnsupported, "Automatic login maintenance requires an installed kae executable in a trusted location.")
+	executable, err := os.Executable()
+	kae := resolveAutomaticExecutable(executable, false)
+	if err != nil || kae == "" {
+		return automaticAgentBinding{}, errf(constants.ExitUnsupported, "Automatic login maintenance requires an installed kae executable in a trusted location.")
 	}
 	codex, _ := app.Env.LookPath(constants.ToolCodex)
 	for _, candidate := range []string{codex, filepath.Join(app.Env.Home, ".local", "bin", "codex"), "/opt/homebrew/bin/codex", "/usr/local/bin/codex"} {
-		if !trustedAutomaticExecutable(candidate, true) {
-			continue
+		codex = resolveAutomaticExecutable(candidate, true)
+		if codex != "" {
+			break
 		}
-		dir := filepath.Dir(a.path)
-		if !trustedAutomaticDirectory(filepath.Dir(dir), false) {
-			return errUnsafeAutomaticAgent()
-		}
-		if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
-			return errUnsafeAutomaticAgent()
-		}
-		if !trustedAutomaticDirectory(dir, false) {
-			return errUnsafeAutomaticAgent()
-		}
-		binding = automaticAgentBinding{kae: kae, codex: candidate}
-		if err := patch.WriteFileAtomicNew(a.path, a.plist(binding), 0o600); err != nil {
-			return errUnsafeAutomaticAgent()
-		}
-		return nil
 	}
-	return errf(constants.ExitUnsupported, "Automatic login maintenance requires an installed Codex executable in a trusted location.")
+	if codex == "" {
+		return automaticAgentBinding{}, errf(constants.ExitUnsupported, "Automatic login maintenance requires an installed Codex executable in a trusted location.")
+	}
+	dir := filepath.Dir(a.path)
+	if !trustedAutomaticDirectory(filepath.Dir(dir), false) {
+		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
+	}
+	if !trustedAutomaticDirectory(dir, false) {
+		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
+	}
+	binding := automaticAgentBinding{kae: kae, codex: codex}
+	if replacing {
+		held, err := app.acquireNamedLock(reloginWatchLock, reloginWatchBusy)
+		if err != nil {
+			return automaticAgentBinding{}, err
+		}
+		defer held.Release()
+		if err := a.unload(ctx, old); err != nil {
+			return automaticAgentBinding{}, err
+		}
+		if err := patch.WriteFileAtomic(a.path, a.plist(binding), 0o600); err != nil {
+			return automaticAgentBinding{}, errUnsafeAutomaticAgent()
+		}
+	} else if err := patch.WriteFileAtomicNew(a.path, a.plist(binding), 0o600); err != nil {
+		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
+	}
+	return binding, nil
 }
 
-func trustedAutomaticExecutable(path string, allowHomebrew bool) bool {
+func resolveAutomaticExecutable(path string, allowHomebrew bool) string {
 	if !automaticReloginPath(path) || !trustedAutomaticDirectory(filepath.Dir(path), allowHomebrew) {
-		return false
+		return ""
 	}
 	resolved, err := filepath.EvalSymlinks(path)
-	return err == nil && trustedAutomaticDirectory(filepath.Dir(resolved), allowHomebrew) && codexManagedExecutable(resolved)
+	if err != nil || !trustedAutomaticDirectory(filepath.Dir(resolved), allowHomebrew) || !codexManagedExecutable(resolved) {
+		return ""
+	}
+	return resolved
 }
 
 func trustedAutomaticDirectory(dir string, allowHomebrew bool) bool {
@@ -197,46 +216,95 @@ func automaticReloginHomebrewAdminDirectory(dir string, gid uint32) bool {
 			dir == "/usr/local" || strings.HasPrefix(dir, "/usr/local/"))
 }
 
-func (a automaticReloginAgent) loaded(ctx context.Context) (running bool, err error) {
+func (a automaticReloginAgent) loaded(ctx context.Context, binding automaticAgentBinding) (running bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
 	defer cancel()
 	out, _, code := runner.Run(ctx, automaticLaunchctl, "print", a.domain+"/"+automaticReloginLabel)
 	if code != 0 {
 		return false, os.ErrNotExist
 	}
-	var owned bool
+	var owned, program, readingArgs bool
+	var args []string
 	for line := range strings.SplitSeq(out, "\n") {
-		switch strings.TrimSpace(line) {
-		case "path = " + a.path:
+		switch {
+		case line == "\tpath = "+a.path:
 			owned = true
-		case "state = running":
+		case line == "\tprogram = "+binding.kae:
+			program = true
+		case line == "\tstate = running":
 			running = true
+		case line == "\targuments = {":
+			readingArgs = true
+		case readingArgs && line == "\t}":
+			readingArgs = false
+		case readingArgs:
+			args = append(args, strings.TrimPrefix(line, "\t\t"))
 		}
 	}
-	if !owned {
+	if !owned || !program || !slices.Equal(args, []string{binding.kae, automaticReloginServiceCommand, binding.codex}) {
 		return false, errUnsafeAutomaticAgent()
 	}
 	return running, nil
 }
 
-func (a automaticReloginAgent) start(ctx context.Context) error {
-	running, err := a.loaded(ctx)
+func (a automaticReloginAgent) start(ctx context.Context, binding automaticAgentBinding) error {
+	running, err := a.loaded(ctx, binding)
 	if running {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
 	defer cancel()
-	if errors.Is(err, os.ErrNotExist) {
-		if _, _, code := runner.Run(ctx, automaticLaunchctl, "bootstrap", a.domain, a.path); code != 0 {
-			return errf(constants.ExitError, "Could not start automatic login maintenance in the macOS user session.")
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		if _, _, code := runner.Run(ctx, automaticLaunchctl, "bootstrap", a.domain, a.path); code == 0 {
+			return nil
 		}
+	case err != nil:
+		return err
+	default:
+		if _, _, code := runner.Run(ctx, automaticLaunchctl, "kickstart", a.domain+"/"+automaticReloginLabel); code == 0 {
+			return nil
+		}
+	}
+	return errf(constants.ExitError, "Could not start automatic login maintenance in the macOS user session.")
+}
+
+func (a automaticReloginAgent) unload(ctx context.Context, binding automaticAgentBinding) error {
+	if _, err := a.loaded(ctx, binding); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
+	defer cancel()
+	if _, _, code := runner.Run(ctx, automaticLaunchctl, "bootout", a.domain+"/"+automaticReloginLabel); code != 0 {
+		return errUnsafeAutomaticAgent()
+	}
+	return nil
+}
+
+func (a automaticReloginAgent) retire(ctx context.Context, app *App) error {
+	binding, err := a.read()
+	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if _, _, code := runner.Run(ctx, automaticLaunchctl, "kickstart", a.domain+"/"+automaticReloginLabel); code != 0 {
-		return errf(constants.ExitError, "Could not start automatic login maintenance in the macOS user session.")
+	held, err := app.acquireNamedLock(reloginWatchLock, reloginWatchBusy)
+	if exitOf(err) == constants.ExitLockBusy {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer held.Release()
+	if err := a.unload(ctx, binding); err != nil {
+		return err
+	}
+	if err := os.Remove(a.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return errUnsafeAutomaticAgent()
 	}
 	return nil
 }

@@ -11,12 +11,15 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
 
 const (
 	reloginWatchLock         = "relogin-watch"
+	reloginWatchReportLock   = "relogin-watch-report"
+	reloginWatchBusy         = "another kae relogin watcher is already running"
 	reloginWatchInterval     = time.Minute
 	reloginWatchCodexLead    = 5 * time.Minute
 	reloginWatchRetryWait    = 15 * time.Minute
@@ -60,7 +63,11 @@ func runReloginWatchWithConsent(ctx context.Context, app *App, opts commonOpts, 
 	if err := app.requireConfig(); err != nil {
 		return finishWatch(opts, err)
 	}
-	held, err := app.acquireNamedLock(reloginWatchLock, "another kae relogin watcher is already running")
+	lockName := reloginWatchLock
+	if consented == nil {
+		lockName = reloginWatchReportLock
+	}
+	held, err := app.acquireNamedLock(lockName, reloginWatchBusy)
 	if err != nil {
 		return finishWatch(opts, err)
 	}
@@ -74,7 +81,12 @@ func runReloginWatchWithConsent(ctx context.Context, app *App, opts commonOpts, 
 		if consented != nil && !consented() {
 			return constants.ExitOK
 		}
-		report, err := app.checkReloginWatchWithConsent(ctx, attempts, &nextCodex, consented)
+		var report reloginWatchReport
+		if consented == nil {
+			report, err = app.foregroundReloginWatchPass(ctx, attempts, &nextCodex)
+		} else {
+			report, err = app.checkReloginWatchMode(ctx, attempts, &nextCodex, consented, "")
+		}
 		if ctx.Err() != nil {
 			break
 		}
@@ -103,12 +115,39 @@ func runReloginWatchWithConsent(ctx context.Context, app *App, opts commonOpts, 
 	return constants.ExitOK
 }
 
-func (app *App) checkReloginWatch(ctx context.Context, attempts map[string]reloginWatchAttempt, nextCodex *int) (reloginWatchReport, error) {
-	return app.checkReloginWatchWithConsent(ctx, attempts, nextCodex, nil)
+func (app *App) foregroundReloginWatchPass(ctx context.Context, attempts map[string]reloginWatchAttempt, nextCodex *int) (reloginWatchReport, error) {
+	supported := app.automaticReloginSupported()
+	if supported {
+		cfg, _, err := config.Load(app.ConfigPath)
+		if err != nil {
+			return reloginWatchReport{}, errInvalidConfig(app.ConfigPath, err)
+		}
+		app.Config = cfg
+		if cfg.AutomaticLoginMaintenance != nil && *cfg.AutomaticLoginMaintenance {
+			return app.checkReloginWatchMode(ctx, attempts, nextCodex, nil, constants.ReloginWatchAutomatic)
+		}
+	}
+	held, err := app.acquireNamedLock(reloginWatchLock, reloginWatchBusy)
+	if supported && exitOf(err) == constants.ExitLockBusy {
+		return app.checkReloginWatchMode(ctx, attempts, nextCodex, nil, constants.ReloginWatchRetryLater)
+	}
+	if err != nil {
+		return reloginWatchReport{}, err
+	}
+	defer held.Release()
+	return app.checkReloginWatch(ctx, attempts, nextCodex)
 }
 
-func (app *App) checkReloginWatchWithConsent(ctx context.Context, attempts map[string]reloginWatchAttempt, nextCodex *int, consented func() bool) (reloginWatchReport, error) {
-	captured, err := app.reloginDueAccounts(ctx, true)
+func (app *App) checkReloginWatch(ctx context.Context, attempts map[string]reloginWatchAttempt, nextCodex *int) (reloginWatchReport, error) {
+	return app.checkReloginWatchMode(ctx, attempts, nextCodex, nil, "")
+}
+
+func (app *App) checkReloginWatchMode(ctx context.Context, attempts map[string]reloginWatchAttempt, nextCodex *int, consented func() bool, reportedCodexStatus string) (reloginWatchReport, error) {
+	var tools []string
+	if consented != nil {
+		tools = []string{constants.ToolCodex}
+	}
+	captured, err := app.reloginDueAccounts(ctx, true, tools...)
 	if err != nil {
 		return reloginWatchReport{}, err
 	}
@@ -147,6 +186,12 @@ func (app *App) checkReloginWatchWithConsent(ctx context.Context, attempts map[s
 		credential := claudeStates[toolAccount{acc.Tool, acc.Name}]
 		report.Accounts = append(report.Accounts, watchClaudeSnapshot(acc.Name, credential))
 	}
+	if reportedCodexStatus != "" {
+		for _, name := range codexAccounts {
+			report.Accounts = append(report.Accounts, runningCodexWatchRow(name, reportedCodexStatus))
+		}
+		return report, nil
+	}
 	codexCtx, cancel := context.WithTimeout(ctx, reloginWatchCodexBudget)
 	defer cancel()
 	deadline, _ := codexCtx.Deadline()
@@ -156,13 +201,8 @@ func (app *App) checkReloginWatchWithConsent(ctx context.Context, attempts map[s
 		start = 0
 	}
 
-	refresh := app.refreshManagedCodexForWatch
-	if consented != nil {
-		refresh = func(ctx context.Context, name string, eligible func([]byte) bool) (managedCodexReloginReport, error) {
-			return app.refreshManagedCodexForWatch(ctx, name, func(live []byte) bool {
-				return consented() && eligible(live)
-			})
-		}
+	refresh := func(ctx context.Context, name string, eligible func([]byte) bool) (managedCodexReloginReport, error) {
+		return app.refreshManagedCodexForWatch(ctx, name, eligible, consented)
 	}
 	for offset := range codexAccounts {
 		i := (start + offset) % len(codexAccounts)
@@ -195,7 +235,10 @@ func watchClaudeSnapshot(name string, credential credentialState) reloginWatchRo
 	return row
 }
 
-func (app *App) refreshManagedCodexForWatch(ctx context.Context, name string, eligible func([]byte) bool) (managedCodexReloginReport, error) {
+func (app *App) refreshManagedCodexForWatch(ctx context.Context, name string, eligible func([]byte) bool, consented func() bool) (managedCodexReloginReport, error) {
+	if consented != nil && !consented() {
+		return managedCodexReloginReport{}, errManagedCodexRefreshNotDue
+	}
 	held, err := app.acquirePreparedCodexLock(name)
 	if err != nil {
 		if exitOf(err) == constants.ExitLockBusy {
@@ -207,14 +250,14 @@ func (app *App) refreshManagedCodexForWatch(ctx context.Context, name string, el
 	leases, err := app.acquireCodexSharedCredentialLocks(name)
 	if err != nil {
 		if exitOf(err) == constants.ExitLockBusy && app.hasRunningCodexReference(name) {
-			return app.refreshRunningManagedCodexIf(ctx, name, eligible)
+			return app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{eligible: eligible, consented: consented})
 		}
 		return managedCodexReloginReport{}, err
 	}
 	for _, lease := range leases {
 		defer lease.Close()
 	}
-	return app.refreshIdleManagedCodex(ctx, name, append(leases, held), eligible)
+	return app.refreshIdleManagedCodex(ctx, name, append(leases, held), eligible, consented)
 }
 
 func (app *App) checkPendingCodexReloginForWatch(ctx context.Context, name string, original *quotaSourceFile, live, capture []byte) error {
@@ -310,6 +353,8 @@ func (row reloginWatchRow) statusLabel() string {
 		return l10n.Sprintf("Refresh unconfirmed")
 	case constants.ReloginWatchRetryLater:
 		return l10n.Sprintf("Waiting to retry")
+	case constants.ReloginWatchAutomatic:
+		return l10n.Sprintf("Automatic renewal configured")
 	case constants.ReloginWatchReloginSoon:
 		return l10n.Sprintf("Re-login soon")
 	case constants.ReloginWatchReloginNeeded:

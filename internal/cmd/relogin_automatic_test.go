@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -65,13 +67,38 @@ func TestAutomaticReloginAgentAcceptsOnlyItsOwnPlist(t *testing.T) {
 	}
 }
 
+func TestAutomaticReloginSkipsClaudeInventory(t *testing.T) {
+	app := testApp(t, nil)
+	writeFile(t, filepath.Join(app.Paths.AccountDir(constants.ToolClaude, "main"), "account.toml"), "invalid")
+	next := 0
+	report, err := app.checkReloginWatchMode(t.Context(), nil, &next, func() bool { return true }, "")
+	if err != nil || len(report.Accounts) != 0 {
+		t.Fatalf("Codex-only watch read Claude's broken inventory: %+v %v", report.Accounts, err)
+	}
+}
+
+func TestAutomaticReloginForegroundKeepsCodexRows(t *testing.T) {
+	app := testApp(t, nil)
+	dir := app.Paths.AccountDir(constants.ToolCodex, "main")
+	if err := account.Save(dir, account.Account{Tool: constants.ToolCodex, Name: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	next := 0
+	report, err := app.checkReloginWatchMode(t.Context(), nil, &next, nil, constants.ReloginWatchAutomatic)
+	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != constants.ReloginWatchAutomatic {
+		t.Fatalf("read-only watch lost the Codex row: %+v %v", report.Accounts, err)
+	}
+}
+
 func TestAutomaticReloginAgentDoesNotStartForeignRegistration(t *testing.T) {
 	a := newAutomaticReloginAgent(t.TempDir())
-	fake := &runnertest.Fake{Stdout: "path = /unrelated/agent.plist\nstate = running\n"}
+	binding := automaticAgentBinding{"/trusted/kae", "/trusted/codex"}
+	fake := &runnertest.Fake{Stdout: fmt.Sprintf("\tpath = %s\n\tprogram = /unrelated/program\n\tstate = running\n\targuments = {\n\t\t%s\n\t\t%s\n\t\t%s\n\t}\n",
+		a.path, binding.kae, automaticReloginServiceCommand, binding.codex)}
 	saved := runner.Default
 	runner.Default = fake
 	t.Cleanup(func() { runner.Default = saved })
-	if err := a.start(t.Context()); exitOf(err) != constants.ExitUnsafeRefused {
+	if err := a.start(t.Context(), binding); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("foreign registration accepted: %v", err)
 	}
 	if fake.Name != "/bin/launchctl" || !slices.Equal(fake.Args, []string{"print", a.domain + "/" + automaticReloginLabel}) {

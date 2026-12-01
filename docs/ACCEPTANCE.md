@@ -1456,6 +1456,11 @@ Keychain. A separate macOS 2.1.332 loopback run exchanged a single-use
 grant through `claude auth login` and verified the saved pair in a fresh
 process. With persistence blocked, both the login command and fresh
 status check exited with failure. The checks used fictional credentials.
+The same macOS fixture supplied the refresh token and scopes through its
+user `settings.json` with neither variable inherited by the process.
+`claude auth login --claudeai` exchanged the grant without browser approval,
+and a fresh stock process read the saved login. Supplying both variables as
+empty values in the process environment produced the same result.
 
 ### Claude credential selection on relaunch
 

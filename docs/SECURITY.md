@@ -596,7 +596,9 @@ supervision on other hosts, an orphaned child can outlive the locks.
 
 Original-store preservation for a bound directory uses the pin and preservation
 inventory locks. The inventory lock stays held during explicit restore and is released
-before interactive login. A sibling directory or upstream process can still
+before interactive login. Named Claude relogin requires the expected account
+and scope under the applicable pin or tool lock before starting the provider.
+A sibling directory or upstream process can still
 change a bound credential store; stop sessions using that credential before
 relogin or restore. For a Codex `shared-config` store, the credential lease
 excludes managed client launches and the detached app-server. During cleanup,

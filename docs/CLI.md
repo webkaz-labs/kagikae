@@ -41,6 +41,7 @@ kae relogin [<tool>]                 # log in again: in a bound directory, into 
                                      # (captured back into the snapshot); elsewhere, the
                                      # tool's active global account
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
+kae relogin claude <account> [--scope directory|global]  # log in again to the current Claude account
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
 kae relogin codex <account> --browser-login <prepare|apply|discard> [--json]
 kae relogin codex <account> --device-code [--json]
@@ -1939,8 +1940,9 @@ message cannot enforce.
 
 Contract:
 
-- In the login form, the account comes from the current binding or the active
-  global selection. An explicit account is available in the targeted preview.
+- In the tool-only login form, the account comes from the current binding or
+  the active global selection. To require an exact account, use [named Claude
+  relogin](#named-claude-relogin) or [Codex shared-config relogin](#codex-shared-config-relogin).
 - Without `<tool>`, kae uses the single bound candidate with a login command.
   If several qualify, an interactive terminal shows the tool and account for
   each choice. Without a terminal, or with `--json` or `--yes`, specify the
@@ -2045,7 +2047,7 @@ Contract:
 
 Where the current directory has no mise fragment, `kae relogin [<tool>]` is
 `kae add <tool> <active account>` without `--restore`: the account is the tool's
-active one in the state, never an argument, and the rest is § kae add Semantics — the
+active one in the state, and the rest is § kae add Semantics — the
 tool lock held across the flow, the `login` backup, `auth_unchanged` (exit `11`) for a
 flow that changed nothing, the refusal of another account's login (exit `10`, the live
 state restored from the backup), the capture, and the codex resident-process
@@ -2172,6 +2174,26 @@ absent entry, `unverified` when the path cannot be verified, or `unsupported`
 outside macOS. A directory observation leaves Chrome availability and the
 browser's signed-in account unverified. The preview checks directory metadata
 only. Starting a login is a separate operation.
+
+### Named Claude relogin
+
+Run `kae relogin claude <account>` to require the current store selection to
+match the registered account name. In a bound directory, the name must match its
+verified binding. Elsewhere, it must match the active global account. Use
+`--scope directory` to require a bound store or `--scope global` to require
+the global store from outside a bound directory. A store outside the requested
+scope or a different account makes the command stop before opening Claude.
+A named global login also refuses a recorded global isolation selection or a
+Claude storage override in the shell. The named form refuses known local
+settings overrides and checks that authentication and account identity files
+are regular, single-link files when present. Claude Code still applies its
+organization settings. Kae checks the configured store after login. Use [Targeted preview](#targeted-preview)
+to inspect other scopes and their observed use.
+
+Stop other sessions using the credential and choose the named Claude account
+in the official `claude /login` flow. Exit the Claude session after approval
+to let kae compare and capture the result. The binding and global selection
+keep their current account names.
 
 ### Claude Chrome profile
 

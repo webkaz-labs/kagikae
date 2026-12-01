@@ -494,7 +494,11 @@ replace the chosen store. This flow omits the tool lock so the human wait
 does not block tool-wide switching. The global flow takes the pin lock
 after target selection, checks that the directory is still unbound, then
 holds it while running `kae add`'s active-account login flow. That path
-orders pin → tool → state. No tool-lock holder acquires a pin lock.
+orders pin → tool → state. The named global Claude form also holds the shared
+isolation-lifecycle lock before the tool lock, keeping the isolated selection
+stable through login. The named directory form holds the shared lifecycle lock
+while it rechecks registration and runs the login. No tool-lock holder acquires
+a pin lock.
 Ordinary binding writes rely on harvest rather than preservation records; what
 makes that safe is the **harvest**: the copy in the store can be newer than the
 snapshot (the tool refreshes it in place), so before overwriting or deleting one kae

@@ -250,8 +250,11 @@ with `kae relogin codex <account> --verify-browser`, or [check a Claude browser 
 with `kae relogin claude <account> --verify-browser`.
 
 With a supported tool, `kae relogin <tool>` logs in again as the bound account
-inside a bound directory and as the tool's active global account elsewhere. For a global
-account that is not active, use `kae add --restore <tool> <account>`, which puts the
+inside a bound directory and as the tool's active global account elsewhere.
+`kae relogin claude <account>` requires the registered Claude name to match the
+current selection. Add `--scope directory` or `--scope global` to require
+that store. See [Named Claude relogin](docs/CLI.md#named-claude-relogin).
+For a global account that is not active, use `kae add --restore <tool> <account>`, which puts the
 active login back afterwards. kae refuses to file another account's login, or a worse
 copy, under an existing account name; [docs/CLI.md](docs/CLI.md) § kae add Semantics
 and § Recovery guidance give the refusals and the next step.

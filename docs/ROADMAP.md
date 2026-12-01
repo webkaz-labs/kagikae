@@ -220,6 +220,13 @@ resolved store and available usage evidence for `kae relogin <tool> <account>
 --dry-run`. It requires an explicit scope when multiple stores qualify. The
 existing directory and global relogin defaults still apply when no account is
 named. Develop the watch presentation alongside the trials.
+[Named Claude relogin](CLI.md#named-claude-relogin) narrows the existing official
+login flow to the specified bound or active global account.
+The standalone `claude auth login` could return directly to kae after browser
+approval. Before making it the default, establish that the effective settings
+select the intended store and browser flow. The [settings fixture](ACCEPTANCE.md#claude-dedicated-credential-store-pilot)
+shows that a user settings refresh grant can take precedence even when the
+inherited variables are empty. Check ownership and persistence after exit.
 
 The named [Codex shared-config relogin](CLI.md#codex-shared-config-relogin)
 targets the managed store and holds the exclusive managed credential lease

@@ -218,8 +218,13 @@ Acceptance checks:
   attempt and any retry use the CLI's apply-only action. An unconfirmed write
   points to checking the managed login and shows the preservation ID when available.
   Claude can verify a temporary login, with email-only matching shown
-  separately. Codex can also verify a temporary login. The app keeps a
-  browser operation tied to the displayed account when Chrome takes focus.
+  separately. The guide for the recorded active Claude account in shared global
+  mode also offers **Copy re-login command** for
+  `kae relogin claude <account> --scope global`. Show this terminal action
+  separately from temporary Chrome verification. Copying writes the command to
+  the clipboard. The CLI checks the active account when the user runs it.
+  Codex can also verify a temporary login. The app keeps a browser operation
+  tied to the displayed account when Chrome takes focus.
   Cancel signals the CLI and waits for its result. The CLI rechecks the
   target, controls preservation and owns the credential write. The terminal
   recovery commands are under a collapsed disclosure.

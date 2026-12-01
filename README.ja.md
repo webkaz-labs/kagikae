@@ -132,7 +132,9 @@ kae profile set main codex main
 `kae use --dry-run` で変更予定を確認できます。`kae rollback` は復元可能な
 グローバルバックアップから戻す操作です。
 Claude と Codex では `kae relogin <tool> <account> --dry-run` で認証ストアの範囲と使用状況を確認できます。
-候補が複数ある場合は `--scope` で指定します。引数なしの `kae relogin` では、対象が複数あるときに端末で選べます。失効した認証の更新方法は
+候補が複数ある場合は `--scope` で指定します。引数なしの `kae relogin` では、対象が複数あるときに端末で選べます。
+`kae relogin claude <account>` では、登録名が現在の選択と一致する場合に再ログインします。
+`--scope directory` または `--scope global` で、使うストアの範囲を指定できます。失効した認証の更新方法は
 [復旧ガイド](docs/GUIDE.ja.md#認証の復旧)を参照してください。macOS では
 `kae relogin <claude|codex> <account> --verify-browser` で、[Claude](docs/CLI.md#claude-browser-login-verification) または [Codex](docs/CLI.md#codex-browser-login-verification) のブラウザーログインを確認できます。
 

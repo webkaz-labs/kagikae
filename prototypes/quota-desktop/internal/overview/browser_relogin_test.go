@@ -20,18 +20,28 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 	for _, tc := range []struct {
 		tool, action, status, occupancy, previewStatus string
 		previewExit                                    int
+		prepare                                        bool
+		refusal                                        runner.ReadResult
 	}{
-		{"codex", "apply", "reloginBrowserApplied", "unknown", "reloginBrowserReady", 0},
-		{"codex", "continue", "reloginBrowserPrepared", "in_use", "reloginBrowserReadyInUse", 0},
-		{"codex", "verify", "reloginBrowserVerified", "unknown", "reloginBrowserReady", 0},
-		{"claude", "verify", "reloginBrowserEmail", "in_use", "reloginBrowserClaudeInUse", 0},
-		{"claude", "absent", "reloginBrowserEmail", "", "reloginBrowserStoreMissing", 7},
-		{"claude", "unverified", "reloginBrowserEmail", "", "reloginBrowserStoreMissing", 10},
+		{tool: "codex", action: "apply", occupancy: "unknown", previewStatus: "reloginBrowserReady"},
+		{tool: "codex", action: "auto-apply", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true},
+		{
+			tool: "codex", action: "busy", status: "reloginBrowserSavedBusy", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true,
+			refusal: runner.ReadResult{ExitCode: 4, Stdout: []byte(`{"schema_version":1,"error_code":"lock_busy"}`)},
+		},
+		{
+			tool: "codex", action: "unsupported", status: "reloginBrowserApplyLimited", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true,
+			refusal: runner.ReadResult{ExitCode: 5, Stdout: []byte(`{"schema_version":1,"error_code":"unsupported"}`)},
+		},
+		{tool: "codex", action: "verify", status: "reloginBrowserVerified", occupancy: "unknown", previewStatus: "reloginBrowserReady"},
+		{tool: "claude", action: "verify", status: "reloginBrowserEmail", occupancy: "in_use", previewStatus: "reloginBrowserClaudeInUse"},
+		{tool: "claude", action: "absent", status: "reloginBrowserEmail", previewStatus: "reloginBrowserStoreMissing", previewExit: 7},
+		{tool: "claude", action: "unverified", status: "reloginBrowserEmail", previewStatus: "reloginBrowserStoreMissing", previewExit: 10},
 	} {
 		t.Run(tc.tool+"/"+tc.action, func(t *testing.T) {
 			published := make(chan func(), 4)
 			calls := make(chan runner.ReadRequest, 3)
-			continued := false
+			refusal := tc.refusal
 			a := switchApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 				calls <- req
 				if slices.Contains(req.Args, "--dry-run") {
@@ -46,10 +56,14 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					}
 					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","status":"verified"}`)}, nil
 				}
-				if tc.action == "continue" {
-					if !continued {
-						continued = true
+				if tc.prepare {
+					if !slices.Contains(req.Args, "--browser-login") {
 						return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"prepared"}`)}, nil
+					}
+					if refusal.ExitCode != 0 {
+						result := refusal
+						refusal = runner.ReadResult{}
+						return result, nil
 					}
 					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"applied","preservation_id":"0123456789abcdef0123456789abcdef"}`)}, nil
 				}
@@ -102,20 +116,26 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			if tc.tool == "claude" && view.HasText(a.text("reloginBrowserStart")) {
 				t.Fatal("Claude preview exposed a saved-login update or omitted its scope", view.Texts())
 			}
-			if tc.action == "apply" || tc.action == "continue" {
+			if tc.action == "apply" || tc.prepare {
 				args := []string{"relogin", "codex", "side", "--json", "--scope", "shared-config"}
 				const restore = "kae preservation restore 0123456789abcdef0123456789abcdef"
 				click("reloginBrowserStart")
 				finish(args, true)
-				if tc.action == "continue" {
-					if !view.HasText(a.text(tc.status)) || !view.HasText(a.text("reloginBrowserAfterPrepare")) ||
-						view.HasText(a.text("reloginBrowserApplied")) || view.HasText(restore) || view.HasText(a.text("reloginBrowserReview")) {
-						t.Fatal("the guide did not distinguish saved approval from a completed update", view.Texts())
+				if tc.prepare {
+					preparedArgs := append(args, "--browser-login", "apply")
+					if !view.HasText(a.text("reloginBrowserApplyingSaved")) || !view.HasText(a.text("reloginBrowserCancel")) {
+						t.Fatal("apply-only progress and cancellation were not visible", view.Texts())
 					}
-					click("reloginBrowserContinue")
-					finish(args, true)
+					finish(preparedArgs, true)
+					if tc.refusal.ExitCode != 0 {
+						if !a.CanQuit() || !view.HasText(a.text(tc.status)) || view.HasText(a.text("reloginBrowserApplied")) {
+							t.Fatal("the refusal did not stop with the saved approval available", view.Texts())
+						}
+						click("reloginBrowserApplySaved")
+						finish(preparedArgs, true)
+					}
 				}
-				if !view.HasText(a.text("reloginBrowserApplied")) || !view.HasText(restore) || view.HasText(a.text("reloginBrowserContinue")) {
+				if !view.HasText(a.text("reloginBrowserApplied")) || !view.HasText(restore) || view.HasText(a.text("reloginBrowserApplySaved")) {
 					t.Fatal("the guide omitted the updated store or recovery", view.Texts())
 				}
 			} else {
@@ -155,6 +175,155 @@ func TestBrowserReloginDecodesApplyStatus(t *testing.T) {
 				t.Fatalf("unexpected apply result: %+v", got)
 			}
 		})
+	}
+}
+
+func TestBrowserReloginPreparedApplyRequiresConfirmedOutcome(t *testing.T) {
+	const target = `"tool":"codex","account":"side","scope":"shared-config"`
+	const receipt = "0123456789abcdef0123456789abcdef"
+	row := Account{Tool: "codex", Name: "side"}
+	for _, tc := range []struct {
+		name, fields, status, preservation string
+		exit                               int
+	}{
+		{"legacy refresh without apply acknowledgement", target, "reloginBrowserFailed", "", 0},
+		{"not applied", target + `,"status":"prepared"`, "reloginBrowserFailed", "", 0},
+		{"different account", target + `,"account":"main","status":"applied"`, "reloginBrowserFailed", "", 0},
+		{"unavailable", `"reason":"prepared_login_unavailable"`, "reloginBrowserSavedMissing", "", 7},
+		{"contradictory lock error", `"error_code":"lock_busy"`, "reloginBrowserBusy", "", 3},
+		{"unsupported with possible write", `"error_code":"unsupported","preservation_id":"` + receipt + `"`, "reloginBrowserFailed", "", 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := runner.ReadResult{ExitCode: tc.exit, Stdout: []byte(`{"schema_version":1,` + tc.fields + `}`)}
+			got := decodeBrowserRelogin(row, browserApplyPrepared, raw, nil)
+			if got.status != tc.status || got.preservation != tc.preservation || got.applyMode() != "" {
+				t.Fatalf("unexpected prepared apply result: %+v", got)
+			}
+		})
+	}
+}
+
+func TestBrowserReloginDoesNotContinueAfterCancellationOrTargetChange(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*App)
+	}{
+		{"cancel after approval", func(a *App) { a.browserRelogin.cancel() }},
+		{"another guide", func(a *App) { a.managementOrigin = reloginGuidePrefix + "codex/main" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			published := make(chan func(), 1)
+			a := switchApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				if slices.Contains(req.Args, "--browser-login") {
+					t.Error("prepared apply ran after cancellation or leaving the reviewed target")
+				}
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"prepared"}`)}, nil
+			})
+			a.Publish = func(f func()) { published <- f }
+			row := Account{Tool: "codex", Name: "side"}
+			a.managementReloginGuide = true
+			a.managementOrigin = reloginGuidePrefix + row.key()
+			a.browserRelogin = &browserRelogin{key: row.key(), status: "reloginBrowserReady"}
+			a.startBrowserRelogin(row, "apply")
+			select {
+			case complete := <-published:
+				tc.change(a)
+				complete()
+			case <-time.After(2 * time.Second):
+				t.Fatal("missing browser result")
+			}
+			if !a.CanQuit() || a.browserRelogin.key != row.key() || a.browserRelogin.applyMode() != browserApplyPrepared {
+				t.Fatal("expected a saved approval for the original account with no running operation")
+			}
+		})
+	}
+}
+
+func TestBrowserReloginReopenedGuideRequiresExplicitApply(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	published := make(chan func(), 2)
+	started, approved := make(chan struct{}), make(chan struct{})
+	a := switchApp(t, func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if slices.Contains(req.Args, "--browser-login") {
+			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"applied"}`)}, nil
+		}
+		close(started)
+		select {
+		case <-approved:
+			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"prepared"}`)}, nil
+		case <-ctx.Done():
+			return runner.ReadResult{}, ctx.Err()
+		}
+	})
+	defer a.Close()
+	a.Publish = func(f func()) { published <- f }
+	a.managementSection = managementAccount
+	a.ManagementTool = "codex"
+	view := ui.NewTester(a.ManagementView, 450, 700)
+	open := func() {
+		t.Helper()
+		if err := view.Click(a.text("reloginBrowserOpenGuide")); err != nil {
+			t.Fatal(err, view.Texts())
+		}
+		view.Frame()
+	}
+	open()
+	row := Account{Tool: "codex", Name: "side"}
+	a.browserRelogin = &browserRelogin{key: row.key(), status: "reloginBrowserReady"}
+	a.startBrowserRelogin(row, "apply")
+	waitSignal(t, started, "initial browser request")
+	a.HideManagement()
+	view.Frame()
+	open()
+	close(approved)
+	finish := func() {
+		t.Helper()
+		select {
+		case complete := <-published:
+			complete()
+			view.Frame()
+		case <-time.After(2 * time.Second):
+			t.Fatal("missing browser result")
+		}
+	}
+	finish()
+	if !a.CanQuit() || !view.HasText(a.text("reloginBrowserPrepared")) {
+		t.Fatal("reopening the guide automatically applied the approval", view.Texts())
+	}
+	if err := view.Click(a.text("reloginBrowserApplySaved")); err != nil {
+		t.Fatal(err, view.Texts())
+	}
+	finish()
+	if !view.HasText(a.text("reloginBrowserApplied")) {
+		t.Fatal("reopened guide could not apply the saved approval", view.Texts())
+	}
+}
+
+func TestBrowserReloginShowsRecoveryForUnconfirmedMutation(t *testing.T) {
+	const receipt = "0123456789abcdef0123456789abcdef"
+	row := Account{Tool: "codex", Name: "side"}
+	for _, mode := range []string{"apply", browserApplyPrepared} {
+		for _, tc := range []struct {
+			name, fields, want string
+			exit               int
+		}{
+			{"server did not acknowledge", `"error_code":"auth_missing","reason":"managed_reauth_unconfirmed","preservation_id":"` + receipt + `"`, receipt, 3},
+			{"store write failed", `"error_code":"secret_store","preservation_id":"` + receipt + `"`, receipt, 9},
+			{"malformed receipt", `"error_code":"secret_store","preservation_id":"private diagnostic"`, "", 9},
+		} {
+			t.Run(mode+"/"+tc.name, func(t *testing.T) {
+				raw := runner.ReadResult{ExitCode: tc.exit, Stdout: []byte(`{"schema_version":1,` + tc.fields + `}`)}
+				got := decodeBrowserRelogin(row, mode, raw, nil)
+				if got.status != "reloginBrowserApplyUnknown" || got.preservation != tc.want || got.applyMode() != "" {
+					t.Fatalf("unexpected unconfirmed apply result: %+v", got)
+				}
+			})
+		}
 	}
 }
 

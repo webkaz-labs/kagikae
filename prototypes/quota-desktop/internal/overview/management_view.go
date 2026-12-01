@@ -189,11 +189,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 	}
 	if a.canBrowserRelogin(selected) {
 		actionButton(c, "key", a.text("reloginBrowserOpenGuide"), true).OnClick(func() {
-			a.managementOrigin = reloginGuidePrefix + selected.key()
-			a.managementReloginGuide = true
-			a.reloginGuideFromSummary = false
-			a.managementReloginHelpOpen = false
-			a.managementFocusTarget = "management-overview"
+			a.enterReloginGuide(selected.key(), false)
 		})
 	}
 	if !a.switchApplying && a.switchResult == nil {

@@ -210,12 +210,17 @@ func (a *App) openReloginGuide(key string) {
 
 func (a *App) showReloginGuide(key string, fromSummary bool) {
 	a.setManagementSection(managementAccount)
+	a.enterReloginGuide(key, fromSummary)
+	a.Manage()
+}
+
+func (a *App) enterReloginGuide(key string, fromSummary bool) {
+	a.reloginGuideGeneration++
 	a.managementOrigin = reloginGuidePrefix + key
 	a.managementReloginGuide = true
 	a.reloginGuideFromSummary = fromSummary
 	a.managementReloginHelpOpen = false
 	a.managementFocusTarget = "management-overview"
-	a.Manage()
 }
 
 func (a *App) requestSwitchBindings() {

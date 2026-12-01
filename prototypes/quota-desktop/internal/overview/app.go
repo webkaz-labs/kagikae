@@ -98,6 +98,7 @@ type App struct {
 	pinReadFocusRing                 bool
 	managementOrigin                 string
 	managementReloginGuide           bool
+	reloginGuideGeneration           uint64
 	managementBatchRelogin           *batchReloginDemo
 	managementReloginHelpOpen        bool
 	reloginGuideReturnPending        bool

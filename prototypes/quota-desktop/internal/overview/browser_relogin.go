@@ -2,7 +2,7 @@ package overview
 
 import (
 	"context"
-	"encoding/json"
+	json "encoding/json/v2"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -14,7 +14,10 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
-const browserSharedScope = "shared-config"
+const (
+	browserSharedScope   = "shared-config"
+	browserApplyPrepared = "apply-prepared"
+)
 
 type browserRelogin struct {
 	key, mode, status, profile, preservation string
@@ -23,12 +26,12 @@ type browserRelogin struct {
 	stopping                                 bool
 }
 
-func (r *browserRelogin) applyLabel() string {
+func (r *browserRelogin) applyMode() string {
 	switch r.status {
 	case "reloginBrowserReady", "reloginBrowserReadyInUse":
-		return "reloginBrowserStart"
-	case "reloginBrowserPrepared":
-		return "reloginBrowserContinue"
+		return "apply"
+	case "reloginBrowserPrepared", "reloginBrowserSavedBusy", "reloginBrowserApplyLimited":
+		return browserApplyPrepared
 	default:
 		return ""
 	}
@@ -57,12 +60,15 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 	switch mode {
 	case "preview":
 		args = append(args, "--scope", browserSharedScope, "--dry-run")
-	case "apply":
+	case "apply", browserApplyPrepared:
 		action := a.browserRelogin
-		if row.Tool != "codex" || action == nil || action.key != row.key() || action.applyLabel() == "" {
+		if row.Tool != "codex" || action == nil || action.key != row.key() || action.applyMode() != mode {
 			return
 		}
 		args = append(args, "--scope", browserSharedScope)
+		if mode == browserApplyPrepared {
+			args = append(args, "--browser-login", "apply")
+		}
 	case "verify":
 		args = append(args, "--verify-browser")
 	default:
@@ -75,21 +81,26 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	state := &browserRelogin{key: row.key(), mode: mode, cancel: cancel, done: make(chan struct{})}
 	a.browserRelogin = state
-	switcher, publish := a.Switcher, a.Publish
+	switcher, publish, guide := a.Switcher, a.Publish, a.reloginGuideGeneration
 	go func() {
 		raw, err := switcher.run(ctx, runner.ReadRequest{Binary: switcher.binary, Dir: filepath.Dir(switcher.binary), Args: args, BrowserRelogin: mode != "preview"})
 		result := decodeBrowserRelogin(row, mode, raw, err)
 		if ctx.Err() != nil && result.status == "reloginBrowserFailed" {
 			result.status = "reloginBrowserStopped"
 		}
-		cancel()
 		close(state.done)
 		publish(func() {
-			if !a.closed && a.browserRelogin == state {
-				a.browserRelogin = &result
-				if mode == "apply" && result.status != "reloginBrowserPrepared" {
-					a.readForeground(true)
-				}
+			defer cancel()
+			if a.closed || a.browserRelogin != state {
+				return
+			}
+			a.browserRelogin = &result
+			if mode == "apply" && result.status == "reloginBrowserPrepared" && ctx.Err() == nil &&
+				a.Switcher == switcher && a.reloginGuideGeneration == guide {
+				a.startBrowserRelogin(row, browserApplyPrepared)
+			}
+			if (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared {
+				a.readForeground(true)
 			}
 		})
 	}()
@@ -121,8 +132,29 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 	if json.Unmarshal(raw.Stdout, &reply) != nil || reply.Version != 1 {
 		return result
 	}
+	validPreservation := len(reply.Preservation) == 32 && strings.Trim(reply.Preservation, "0123456789abcdef") == ""
 	if raw.ExitCode != 0 {
+		mutating := mode == "apply" || mode == browserApplyPrepared
+		if mutating && (reply.Status != "" ||
+			reply.Tool != "" && reply.Tool != row.Tool ||
+			reply.Account != "" && reply.Account != row.Name ||
+			reply.Scope != "" && reply.Scope != browserSharedScope) {
+			return result
+		}
+		reauthUnconfirmed := raw.ExitCode == 3 && reply.Code == "auth_missing" && reply.Reason == "managed_reauth_unconfirmed"
+		writeUnconfirmed := raw.ExitCode == 9 && reply.Code == "secret_store" && reply.Preservation != ""
 		switch {
+		case mutating && (reauthUnconfirmed || writeUnconfirmed):
+			result.status = "reloginBrowserApplyUnknown"
+			if validPreservation {
+				result.preservation = reply.Preservation
+			}
+		case mode == browserApplyPrepared && reply.Reason == "prepared_login_unavailable":
+			result.status = "reloginBrowserSavedMissing"
+		case mode == browserApplyPrepared && raw.ExitCode == 4 && reply.Code == "lock_busy":
+			result.status = "reloginBrowserSavedBusy"
+		case mode == browserApplyPrepared && raw.ExitCode == 5 && reply.Code == "unsupported" && reply.Preservation == "":
+			result.status = "reloginBrowserApplyLimited"
 		case reply.Code == "lock_busy":
 			result.status = "reloginBrowserBusy"
 		case reply.Reason == "ownership_mismatch":
@@ -165,12 +197,12 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		default:
 			result.status = "reloginBrowserReady"
 		}
-	case "apply":
-		switch reply.Status {
-		case "prepared":
+	case "apply", browserApplyPrepared:
+		switch {
+		case mode == "apply" && reply.Status == "prepared":
 			result.status = "reloginBrowserPrepared"
-		case "", "applied":
-			if reply.Preservation == "" || (len(reply.Preservation) == 32 && strings.Trim(reply.Preservation, "0123456789abcdef") == "") {
+		case reply.Status == "applied" || mode == "apply" && reply.Status == "":
+			if reply.Preservation == "" || validPreservation {
 				result.status, result.preservation = "reloginBrowserApplied", reply.Preservation
 			}
 		}
@@ -205,6 +237,8 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
 		key = "reloginBrowserStopping"
 	} else if action.mode == "apply" {
 		key = "reloginBrowserUpdating"
+	} else if action.mode == browserApplyPrepared {
+		key = "reloginBrowserApplyingSaved"
 	}
 	ui.Text(c, a.text(key)).Role(ui.RoleStatus)
 	actionButton(c, "close", a.text("reloginBrowserCancel"), true).Disabled(action.stopping).OnClick(func() {
@@ -216,7 +250,7 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
 func (a *App) browserReloginView(c *ui.Context, row Account) {
 	t := c.Theme()
 	action := a.browserRelogin
-	applyLabel := ""
+	applyMode := ""
 	if action != nil && action.key == row.key() {
 		if action.cancel != nil {
 			if action.mode == "preview" {
@@ -225,7 +259,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 			return
 		}
 		ui.Text(c, a.text(action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
-		applyLabel = action.applyLabel()
+		applyMode = action.applyMode()
 		switch action.status {
 		case "reloginBrowserReady", "reloginBrowserReadyInUse", "reloginBrowserClaudeReady", "reloginBrowserClaudeInUse":
 			if action.profile != "" {
@@ -237,8 +271,6 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 		switch action.status {
 		case "reloginBrowserReady", "reloginBrowserReadyInUse":
 			ui.Text(c, a.text("reloginBrowserBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		case "reloginBrowserPrepared":
-			ui.Text(c, a.text("reloginBrowserAfterPrepare")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if action.preservation != "" {
 			ui.Text(c, "kae preservation restore "+action.preservation).FillWidth().FontSize(t.Rem(.8))
@@ -247,8 +279,11 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
 		if row.Tool == "codex" {
 			label, mode := "reloginBrowserReview", "preview"
-			if applyLabel != "" {
-				label, mode = applyLabel, "apply"
+			switch applyMode {
+			case "apply":
+				label, mode = "reloginBrowserStart", applyMode
+			case browserApplyPrepared:
+				label, mode = "reloginBrowserApplySaved", applyMode
 			}
 			actionButton(c, "key", a.text(label), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, mode) })
 		}

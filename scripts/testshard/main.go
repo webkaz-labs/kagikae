@@ -17,11 +17,12 @@
 //
 // Usage, from the module root:
 //
-//	go run ./scripts/testshard [-count1]
+//	go run -trimpath ./scripts/testshard [-count1]
 //
 // KAE_TEST_SHARDS sets the shard count (default: CPU count, at most 6; the
 // override is clamped to 16; 1 runs the package in one process). -count1 passes
-// -count=1 to every go test. The exit status is 1 when any test fails or the
+// -count=1 to every go test. All test invocations use -trimpath to share build
+// artifacts between identical checkouts. The exit status is 1 when any test fails or the
 // split does not verify.
 package main
 
@@ -179,7 +180,7 @@ func listTests(ctx context.Context, count1 bool) ([]string, error) {
 }
 
 func goTest(ctx context.Context, count1 bool, args ...string) (commandrun.Result, error) {
-	full := []string{"test"}
+	full := []string{"test", "-trimpath"}
 	if count1 {
 		full = append(full, "-count=1")
 	}

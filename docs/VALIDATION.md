@@ -51,7 +51,10 @@ The actual upstream comparison stays outside the commit gate and CI because it
 requires an explicitly reviewed macOS binary.
 
 `mise run test` (and `test-fresh`, which adds `-count=1`) runs
-`scripts/testshard` (`go run ./scripts/testshard` from the repository root).
+`scripts/testshard` (`go run -trimpath ./scripts/testshard` from the repository
+root). Use the same task from temporary clones and worktrees with the existing
+shared Go cache. Discovery and the test runs pass `-trimpath` so identical
+sources share build artifacts across checkout paths.
 `internal/cmd` holds most of the suite's wall time and its tests swap process
 globals, so the runner splits that package's tests across processes. The dealing,
 the shard count (`KAE_TEST_SHARDS`, with its default and clamps) and the split

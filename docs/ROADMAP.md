@@ -192,10 +192,13 @@ API billing.
   verifies exclusive renewal, shared launch leases, and readback in a
   fixture. A Linux candidate verifies browser enrollment and supervised
   launch with an independent file against a loopback provider. Settings can
-  redirect the stock CLI's credential route. Before enabling the candidate,
-  prove that effective managed policy cannot redirect enrollment or
-  launch, including server-managed settings. Confirm user and workspace
-  and read back the replacement pair after proactive exchange. The CLI can
+  redirect the stock CLI's credential route. Anthropic documents that
+  [confirmed server-managed settings](https://code.claude.com/docs/en/server-managed-settings#fetch-and-caching-behavior)
+  can set `CLAUDE_CONFIG_DIR` and OS directory selectors during a session.
+  A launch-time settings check cannot establish an exclusive route. Before
+  enabling the candidate, require a supported credential boundary that holds
+  through enrollment and launch under effective policy. Confirm user and
+  workspace and read back the replacement pair after proactive exchange. The CLI can
   report success when persistence fails. Validate live renewal with production
   file and Keychain routing before enabling automation.
 

@@ -255,6 +255,18 @@ standalone check confirmed the mode-0600 credential file and fresh
 These checks isolated the real home and Keychain and opened no Chrome
 window.
 
+On 2026-12-02, a macOS build with the Claude browser adapter in
+`60b8e177` and SHA-256
+`a15e45a8abef20fc86dba6db37349cc788fbf89bad938c982e85c9f86324e0c7`
+ran `kae relogin claude <account> --verify-browser` with stock Claude
+Code 2.1.332 and the configured Chrome profile. A frontmost-application
+sampler observed the same non-Chrome process through tab opening and the
+following two seconds, before the operator selected Chrome. After the
+operator approved the login, the command exited 0 without terminal input
+and verified the registered user and organization. A successful result
+requires the disposable store to have been removed. The test exercised
+disposable verification, with no application to the registered store.
+
 On 2026-11-29, `kae relogin claude <account> --verify-browser` opened
 Claude Code 2.1.330's official login in a Chrome profile for a different
 registered user. After browser approval, the command reported an email

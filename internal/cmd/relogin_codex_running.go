@@ -114,8 +114,13 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 	if captureGrant != codex.ManagedLoginGrantIndependent || globalGrant != codex.ManagedLoginGrantIndependent {
 		return report, ownership
 	}
-	if opts.eligible != nil && !opts.eligible(before) {
-		return report, errManagedCodexRefreshNotDue
+	if opts.eligible != nil {
+		if !opts.eligible(before) {
+			return report, errManagedCodexRefreshNotDue
+		}
+		if err := app.checkPendingCodexReloginForWatch(ctx, name, &original, before, capture); err != nil {
+			return report, err
+		}
 	}
 
 	authorized := func(resident codex.OfficialQuotaPrincipal) bool {

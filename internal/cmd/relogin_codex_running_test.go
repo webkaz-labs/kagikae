@@ -29,10 +29,11 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 		noDial       bool
 		stopAt       int
 		persistGrant string
-		watch        bool
+		watchStatus  string
 	}{
 		{name: "refresh", code: constants.ExitOK, persistGrant: "managed"},
-		{name: "watch refreshes before expiry", code: constants.ExitOK, persistGrant: "managed", watch: true},
+		{name: "watch refreshes before expiry", code: constants.ExitOK, persistGrant: "managed", watchStatus: constants.ReloginWatchRefreshed},
+		{name: "watch defers to prepared approval", code: constants.ExitOK, noDial: true, watchStatus: constants.ReloginWatchRetryLater},
 		{name: "unchanged", code: constants.ExitAuthMissing},
 		{name: "rpc-error", code: constants.ExitAuthMissing, stopAt: 5},
 		{name: "different-grant-after", code: constants.ExitAuthMissing, persistGrant: "replacement"},
@@ -60,7 +61,7 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 			}
 			home := app.codexSharedRunHome("main")
 			expires := app.Now().Add(-time.Minute)
-			if tc.watch {
+			if tc.watchStatus != "" {
 				expires = app.Now().Add(4 * time.Minute)
 			}
 			before := runningCodexLoginFixture(app.Now().Add(-time.Hour), expires, "managed", "fixture-managed-token")
@@ -74,6 +75,9 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
 			target := filepath.Join(home, codexSharedAuthFile)
 			writeFile(t, target, string(before))
+			if tc.name == "watch defers to prepared approval" {
+				seedCodexWatchPreparation(t, app, "main", before, capture, app.Now().Add(time.Minute))
+			}
 			global := filepath.Join(app.Env.Home, ".codex", codexSharedAuthFile)
 			if tc.name == "copied-global-grant" {
 				writeFile(t, global, string(runningCodexLoginFixture(app.Now(), app.Now().Add(time.Hour), "managed", "fixture-global-token")))
@@ -89,7 +93,7 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 			if tc.noDial {
 				socket, _ = wsrpctest.ServeEach(t, func(*wsrpctest.Peer) {})
 				app.dialUnix = func(context.Context, string, string) (net.Conn, error) {
-					t.Fatal("unverified login or server was dialed")
+					t.Fatal("an ineligible refresh dialed the server")
 					return nil, os.ErrPermission
 				}
 			} else {
@@ -163,10 +167,10 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 			observeOfficialQuotaFixtureTerminal(t, app, mode, generation)
 			var report managedCodexReloginReport
 			var err error
-			if tc.watch {
+			if tc.watchStatus != "" {
 				next := 0
 				snapshot, watchErr := app.checkReloginWatch(t.Context(), make(map[string]reloginWatchAttempt), &next)
-				if watchErr != nil || len(snapshot.Accounts) != 1 || snapshot.Accounts[0].Status != constants.ReloginWatchRefreshed {
+				if watchErr != nil || len(snapshot.Accounts) != 1 || snapshot.Accounts[0].Status != tc.watchStatus {
 					t.Fatalf("scheduled refresh = %+v, error = %v", snapshot, watchErr)
 				}
 			} else {
@@ -186,7 +190,7 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 			if err != nil && strings.Contains(err.Error(), "fixture-private-diagnostic") {
 				t.Fatal("upstream diagnostic leaked")
 			}
-			if !tc.watch && tc.code == constants.ExitOK && (report.Method != constants.ReloginMethodAppServerRefresh || report.PreservationID != "") {
+			if tc.watchStatus == "" && tc.code == constants.ExitOK && (report.Method != constants.ReloginMethodAppServerRefresh || report.PreservationID != "") {
 				t.Fatalf("unexpected live refresh report: %+v", report)
 			}
 			saved, err := os.ReadFile(target)

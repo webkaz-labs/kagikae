@@ -77,33 +77,10 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				writeFile(t, filepath.Join(home, codexTUIReference), "/tmp/kae-codex-tui-nonexistent-fixture/app.sock\n")
 			case "competing daemon":
 				writeFile(t, filepath.Join(home, "app-server-control", "app-server-control.sock"), "")
-			case "prepared", "expired preparation", "named expired preparation":
-				var source quotaSourceFile
-				spec, err := app.codexSharedCredentialSpec(ctx, "main")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, err := source.read(ctx, spec.Target, true); err != nil {
-					t.Fatal(err)
-				}
-				preparation := preparedCodexLogin{
-					Identity: preparedCodexFileIdentity(&source, before, capture), ExpiresAt: start,
-					Credential: runningCodexLoginFixture(start, start.Add(time.Hour), "other", "fixture-prepared"),
-				}
-				if tc.name == "prepared" {
-					preparation.ExpiresAt = start.Add(time.Minute)
-				}
-				payload, err := json.Marshal(preparation)
-				if err != nil {
-					t.Fatal(err)
-				}
-				store, err := app.preparedCodexStore("main")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := backend.Set(ctx, store.key, payload); err != nil {
-					t.Fatal(err)
-				}
+			case "prepared":
+				seedCodexWatchPreparation(t, app, "main", before, capture, start.Add(time.Minute))
+			case "expired preparation", "named expired preparation":
+				seedCodexWatchPreparation(t, app, "main", before, capture, start)
 			}
 
 			binary := filepath.Join(t.TempDir(), "codex")
@@ -228,4 +205,32 @@ printf '%%s\n' '{"id":5,"result":{"activeSessionId":"managed"}}'
 	}
 	return server + `if IFS= read -r request; then exit 84; fi
 `
+}
+
+func seedCodexWatchPreparation(t *testing.T, app *App, account string, live, capture []byte, expiry time.Time) {
+	t.Helper()
+	ctx := t.Context()
+	spec, err := app.codexSharedCredentialSpec(ctx, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var source quotaSourceFile
+	if _, err := source.read(ctx, spec.Target, true); err != nil {
+		t.Fatal(err)
+	}
+	credential := runningCodexLoginFixture(app.Now(), app.Now().Add(time.Hour), "other", "fixture-prepared")
+	preparation := preparedCodexLogin{
+		Identity: preparedCodexFileIdentity(&source, live, capture), ExpiresAt: expiry, Credential: credential,
+	}
+	payload, err := json.Marshal(preparation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := app.preparedCodexStore(account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := testBackend(t, app).Set(ctx, store.key, payload); err != nil {
+		t.Fatal(err)
+	}
 }

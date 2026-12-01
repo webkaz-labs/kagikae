@@ -48,6 +48,8 @@ func TestReloginWatchRefreshWindowAndRetry(t *testing.T) {
 		{"other account", "side", "fixture-two", time.Minute, 5 * time.Minute, nil, constants.ReloginWatchRefreshed, 2},
 		{"same grant at retry boundary", "main", "fixture-one", 15 * time.Minute, -time.Minute, unconfirmed, constants.ReloginWatchRefreshUnconfirmed, 3},
 		{"new grant", "main", "fixture-three", 15 * time.Minute, -time.Minute, nil, constants.ReloginWatchRefreshed, 4},
+		{"browser approval pending", "main", "fixture-four", 16 * time.Minute, -time.Minute, errReloginWatchPending, constants.ReloginWatchRetryLater, 5},
+		{"browser approval cleared", "main", "fixture-four", 17 * time.Minute, -time.Minute, nil, constants.ReloginWatchRefreshed, 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			now = start.Add(tc.at)

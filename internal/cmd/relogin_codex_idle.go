@@ -53,17 +53,8 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 		return report, ownership
 	}
 	if eligible != nil {
-		store, err := app.preparedCodexStore(name)
-		if err != nil {
+		if err := app.checkPendingCodexReloginForWatch(ctx, name, &original, before, capture); err != nil {
 			return report, err
-		}
-		pending, pendingErr := store.read(ctx)
-		if pendingErr != nil && !preparedCodexUnavailable(pendingErr) {
-			return report, pendingErr
-		}
-		if pendingErr == nil && app.Now().Before(pending.ExpiresAt) &&
-			pending.Identity == preparedCodexFileIdentity(&original, before, capture) {
-			return report, errReloginWatchPending
 		}
 	}
 	mappingCurrent := func() bool {

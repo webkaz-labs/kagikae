@@ -189,6 +189,24 @@ func (app *App) refreshManagedCodexForWatch(ctx context.Context, name string, el
 	return app.refreshIdleManagedCodex(ctx, name, append(leases, held), eligible)
 }
 
+func (app *App) checkPendingCodexReloginForWatch(ctx context.Context, name string, original *quotaSourceFile, live, capture []byte) error {
+	store, err := app.preparedCodexStore(name)
+	if err != nil {
+		return err
+	}
+	pending, err := store.read(ctx)
+	if preparedCodexUnavailable(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if app.Now().Before(pending.ExpiresAt) && pending.Identity == preparedCodexFileIdentity(original, live, capture) {
+		return errReloginWatchPending
+	}
+	return nil
+}
+
 func runningCodexWatchRow(name, status string) reloginWatchRow {
 	return reloginWatchRow{Tool: constants.ToolCodex, Account: name, Scope: constants.ReloginScopeSharedRun, Status: status}
 }
@@ -222,6 +240,7 @@ func watchRunningCodex(ctx context.Context, name string, clock func() time.Time,
 		return row
 	case errors.Is(err, errReloginWatchPending):
 		row.Status = constants.ReloginWatchRetryLater
+		return row
 	case errors.As(err, &refused) && refused.reason == constants.ReloginReasonManagedRefreshUnconfirmed:
 		row.Status = constants.ReloginWatchRefreshUnconfirmed
 	default:

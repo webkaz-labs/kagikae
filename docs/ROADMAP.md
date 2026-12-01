@@ -181,7 +181,14 @@ API billing.
   provider. The provider fixture covers the near-expiry trigger and the
   next noninteractive managed turn. Verify those two cases against the
   live provider when a managed login naturally approaches expiry.
-- **Claude proactive renewal.** The confined [Claude Code trials](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+- **Claude proactive renewal.** Distinguish automatic renewal of a short-lived
+  access token from extending the stored subscription sign-in. The
+  [Claude authentication guide](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
+  directs users to browser sign-in before the earlier date in the estimated
+  end range. Using Claude Code does not extend that sign-in. The
+  [stock status checks](ACCEPTANCE.md#claude-dedicated-credential-store-pilot)
+  verify that `auth status` can report an end estimate for the effective store.
+  The confined [Claude Code trials](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
   verified pre-expiry renewal, file persistence, and readback through a
   brokered disposable macOS Keychain. The
   [official CLI refresh-token entry point](https://code.claude.com/docs/en/env-vars)
@@ -200,7 +207,11 @@ API billing.
   through enrollment and launch under effective policy. Confirm user and
   workspace and read back the replacement pair after proactive exchange. The CLI can
   report success when persistence fails. Validate live renewal with production
-  file and Keychain routing before enabling automation.
+  file and Keychain routing before enabling automation. An independent
+  [Claude Code development container](https://code.claude.com/docs/en/devcontainer#persist-authentication-and-settings-across-rebuilds)
+  can use stock sign-in and a private volume without sharing host credentials.
+  Live acceptance still needs an attributable access-token rotation signal
+  and successful requests on the original sessions after rotation.
 
 ### Integrate the single-account workflow
 

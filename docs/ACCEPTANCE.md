@@ -1444,6 +1444,19 @@ passed the happy path and refused both local fixtures before the affected
 operation. Whether server-delivered settings can override the credential
 namespace remains unverified.
 
+On 2026-12-01, `claude auth status --json` in isolated, network-denied
+fixtures reported the stored sign-in end estimate on stock Claude Code
+2.1.330 (Linux) and 2.1.332 (macOS). A fixture with a dated refresh grant
+reported its sign-in deadline, even though the access token expired sooner.
+The empty and undated fixtures returned a null deadline. On Linux, the
+status read left the private file untouched. User settings could redirect
+the effective configuration directory, and the stock status reported that
+different directory. The macOS fixture denied access to the machine
+Keychain. A separate macOS 2.1.332 loopback run exchanged a single-use
+grant through `claude auth login` and verified the saved pair in a fresh
+process. With persistence blocked, both the login command and fresh
+status check exited with failure. The checks used fictional credentials.
+
 ### Claude credential selection on relaunch
 
 On 2026-11-28, a test-only overlay against kae `7db7d790` called the handlers

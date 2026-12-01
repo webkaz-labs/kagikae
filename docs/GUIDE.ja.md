@@ -639,8 +639,11 @@ Codex が同じ認証ファイルの更新を保存している間は、終了�
 
 Chrome 承認と適用を個別に実行するには、macOS で
 `kae relogin codex <account> --browser-login prepare` を実行します。
-承認結果は kae の秘密ストアに保存されます。端末を閉じたあと、30分以内に
-`kae relogin codex <account> --browser-login apply` で適用できます。
+承認結果は kae の秘密ストアに保存されます。30分以内に
+`kae relogin codex <account> --browser-login apply` で適用します。
+照合済みの共有 App Server が Codex 0.172.0 で端末別接続を使っていれば、そのまま適用できます。
+対象を使う Codex を閉じるよう案内された場合は、閉じてから適用し直してください。
+認証ファイルの更新中は、その更新が終わってから再試行してください。
 適用先や認証が変わった場合は、再度承認してください。準備済みの認証を破棄するには
 `--browser-login discard` を使います。
 

@@ -1648,9 +1648,10 @@ response can lead to an isolated browser approval on macOS. An unverified
 server or an ambiguous response does not establish that fallback. A known
 copy of a captured or global grant can be staged separately after checking
 the running server. Refreshing that copied grant in place is refused.
-With stock Codex 0.172.0, default named relogin can apply a newly approved
-login to the original terminal-local App Server after verifying the saved
-and active login. The adapter retains the original owner ID and uses
+With stock Codex 0.172.0, default named relogin and explicit prepared
+approval can apply a browser login to the original terminal-local App Server
+after verifying the saved and active login. The adapter retains the original
+owner ID and uses
 `getAuthStatus` to confirm the exact replacement access token in memory,
 then checks the active owner again. [Security](SECURITY.md#concurrency)
 owns the limits on this exchange.

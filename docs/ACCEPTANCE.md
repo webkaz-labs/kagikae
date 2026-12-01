@@ -1591,6 +1591,14 @@ control held the same candidate on disk and used the old token through the
 held and subsequent turns. Both runs used loopback fixtures and recorded
 only equality outcomes and fixture token labels.
 
+A repeat held two overlapping turns on the same stock server. Both next
+requests within those original turns used the approved token and both
+turns completed. A subsequent turn on each original thread used that
+token. The no-reload control kept using the original token for all four
+continuations. In both cases a fresh server read the exact persisted
+candidate with the original login owner. The OAuth and model endpoints
+were loopback fixtures.
+
 ### Managed Codex quota with two terminal-local clients
 
 On 2026-11-27, the built `93fd03f2` kae CLI started two

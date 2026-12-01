@@ -605,8 +605,9 @@ without cleanup. A direct launch outside kae can bypass these protections.
 Preservation records recover bytes. A copied rotating token may no longer be usable.
 
 A prepared Codex browser login stores one credential and the target and capture
-fingerprints in kae's configured secret backend per managed account. Application
-checks those fingerprints under the managed credential lease. An unused
+fingerprints in kae's configured secret backend per managed account. Idle
+application checks the fingerprints under the exclusive managed credential lease.
+Running application verifies them under a client lease against the authenticated server. An unused
 preparation can be replaced or explicitly discarded. The time limit controls
 eligibility for application. It does not schedule deletion.
 
@@ -621,9 +622,11 @@ session with the official executable. The lease excludes managed launches
 and is held until the authentication writer stops, including if the launcher
 exits. A failed persistence check leaves the outcome unconfirmed.
 
-Default named relogin may apply a new browser approval to a verified managed
-terminal-local App Server running stock Codex 0.172.0. The official approval
-completes in a separate temporary store. Kae rechecks the initial private
+Default named relogin and explicit prepared approval can apply a browser
+login to a verified managed terminal-local App Server running stock Codex
+0.172.0. For explicit apply, kae rechecks the preparation deadline and consumes
+the pending secret before replacing the file under the native lock. The official
+approval completes in a separate temporary store. Kae rechecks the initial private
 file, saved capture, and authenticated socket peer after approval. The old
 and new credentials must share the verified user and workspace and use
 grants independent of the saved capture and global file login. Kae verifies

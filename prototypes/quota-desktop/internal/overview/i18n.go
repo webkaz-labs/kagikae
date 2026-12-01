@@ -485,6 +485,13 @@ var messages = map[string][2]string{
 	"reloginBrowserCleanupFailed":   {"The CLI could not finish temporary login cleanup.", "一時ログインの後処理を完了できませんでした"},
 	"reloginBrowserUnsupported":     {"This CLI version cannot verify the browser login.", "このCLIのバージョンではブラウザのログインを確認できません"},
 
+	"reloginClaudeGlobal":           {"Active global Claude login", "有効な Claude のグローバルログイン"},
+	"reloginClaudeGlobalHint":       {"Stop sessions using this login, then run the command in a terminal outside bound directories.", "この認証情報を使うセッションを終了し、固定したディレクトリの外でコマンドを実行してください。"},
+	"reloginClaudeGlobalCopy":       {"Copy re-login command", "再ログインコマンドをコピー"},
+	"reloginClaudeGlobalCopied":     {"Re-login command copied.", "再ログインコマンドをコピーしました。"},
+	"reloginClaudeGlobalCopyFailed": {"Could not copy the re-login command.", "再ログインコマンドをコピーできませんでした。"},
+	"reloginClaudeVerifyOnly":       {"Chrome verification checks sign-in in a separate temporary store.", "Chrome での確認は別の一時認証ストアで行います。"},
+
 	"reloginScope":          {"Saved sign-in only. Running sessions have not been checked.", "対象は保存済みの認証情報です。実行中のセッションは未確認です。"},
 	"reloginNoDeadline":     {"No deadline was recorded.", "期限の記録はありません。"},
 	"reloginVerdictMissing": {"No saved credential verdict is available.", "保存済みの認証判定はありません。"},

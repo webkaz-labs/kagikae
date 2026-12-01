@@ -17,7 +17,148 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/preservation"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
+
+const namedClaudeReloginConfig = `
+[security]
+secret_backend = "file"
+[profiles.main.accounts]
+claude = "main"
+`
+
+func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
+	for _, scope := range []string{constants.ReloginScopeDirectory, constants.ReloginScopeGlobal} {
+		t.Run(scope, func(t *testing.T) {
+			app := overlayTestApp(t)
+			isolateProcessEnv(t, app)
+			writeConfigFile(t, app, namedClaudeReloginConfig)
+			captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+			chdirTemp(t)
+			seen := []string{}
+			credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+			if scope == constants.ReloginScopeDirectory {
+				_, _, credFile = boundStoreForClaudeMain(t, app)
+				withInteractive(t, loginInto(t, constants.ToolClaude, reloggedToken, "main-uuid", time.Now().Add(time.Hour), &seen))
+			} else {
+				withInteractive(t, claudeLoginAs(t, app, reloggedToken, "main-uuid", &seen))
+			}
+			code, out, stderr := captureBoth(t, func() int {
+				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", scope})
+			})
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			want := []string{"claude", "/login"}
+			if len(seen) < len(want) || !slices.Equal(seen[:len(want)], want) {
+				t.Fatalf("expected Claude's official login, got %v", seen)
+			}
+			if got := readFile(t, credFile); !strings.Contains(got, reloggedToken) {
+				t.Fatal("the selected store did not retain the new credential")
+			}
+			if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(got, reloggedToken) {
+				t.Fatal("the expected account did not capture the new credential")
+			}
+			if strings.Contains(out+stderr, reloggedToken) {
+				t.Fatal("a credential reached the output")
+			}
+		})
+	}
+}
+
+func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
+	for _, tc := range []struct {
+		name, account, scope, authEnv              string
+		bound, isolated, linkedAuth, settingsRoute bool
+		exit                                       int
+	}{
+		{name: "inactive global account", account: "side", scope: "global", exit: constants.ExitNotFound},
+		{name: "directory cannot fall back", account: "main", scope: "directory", exit: constants.ExitNotFound},
+		{name: "global cannot override directory", account: "main", scope: "global", bound: true, exit: constants.ExitNotFound},
+		{name: "bound account cannot change", account: "side", bound: true, exit: constants.ExitNotFound},
+		{name: "bound auth symlink", account: "main", bound: true, linkedAuth: true, exit: constants.ExitUnsafeRefused},
+		{name: "recorded isolation outside activated shell", account: "main", scope: "global", isolated: true, exit: constants.ExitUnsafeRefused},
+		{name: "managed store", account: "main", scope: "shared-config", exit: constants.ExitUsage},
+		{name: "isolated store", account: "main", scope: "isolated", exit: constants.ExitUsage},
+		{name: "inherited auth override", account: "main", authEnv: "ANTHROPIC_API_KEY", exit: constants.ExitUnsafeRefused},
+		{name: "empty inherited config directory", account: "main", scope: "global", authEnv: "CLAUDE_CONFIG_DIR", exit: constants.ExitUnsafeRefused},
+		{name: "settings redirect the global store", account: "main", scope: "global", settingsRoute: true, exit: constants.ExitUnsafeRefused},
+		{name: "settings redirect the bound store", account: "main", scope: "directory", bound: true, settingsRoute: true, exit: constants.ExitUnsafeRefused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := overlayTestApp(t)
+			isolateProcessEnv(t, app)
+			writeConfigFile(t, app, namedClaudeReloginConfig)
+			captureClaudeAt(t, app, "side", sideToken, app.Now().Add(time.Hour))
+			captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+			chdirTemp(t)
+			settingsDir := filepath.Join(app.Env.Home, ".claude")
+			if tc.bound {
+				_, configDir, boundCred := boundStoreForClaudeMain(t, app)
+				settingsDir = configDir
+				if tc.linkedAuth {
+					if err := os.Remove(boundCred); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(filepath.Join(app.Env.Home, ".claude", ".credentials.json"), boundCred); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if tc.settingsRoute {
+				writeFile(t, filepath.Join(settingsDir, "settings.json"), `{"env":{"CLAUDE_CONFIG_DIR":"/fixture-elsewhere"}}`)
+			}
+			if tc.isolated {
+				if _, err := app.mutateState(func(st *state.State) {
+					st.Synced = map[string]string{constants.ToolClaude: "main"}
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const override = "fixture-credential-override"
+			if tc.authEnv != "" {
+				value := override
+				if tc.authEnv == "CLAUDE_CONFIG_DIR" {
+					value = ""
+				}
+				t.Setenv(tc.authEnv, value)
+			}
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				t.Fatal("a refused named target must not reach the provider")
+				return 1, nil
+			})
+			backups := backupCount(t, app)
+			args := []string{"claude", tc.account}
+			if tc.scope != "" {
+				args = append(args, "--scope", tc.scope)
+			}
+			code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+			mustExit(t, tc.exit, code, out+stderr)
+			if strings.Contains(out+stderr, override) {
+				t.Fatal("a credential override reached the output")
+			}
+			records, err := preservation.ListRecords(app.Paths.PreservationsDir())
+			if err != nil || len(records) != 0 || backupCount(t, app) != backups || activeClaude(t, app) != "main" {
+				t.Fatalf("a refused named target changed live selection or created recovery data: %v", err)
+			}
+		})
+	}
+}
+
+func TestNamedClaudeReloginRetryKeepsGlobalTarget(t *testing.T) {
+	app := overlayTestApp(t)
+	isolateProcessEnv(t, app)
+	writeConfigFile(t, app, namedClaudeReloginConfig)
+	captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+	chdirTemp(t)
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return 1, nil })
+	code, out, stderr := captureBoth(t, func() int {
+		return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", "global"})
+	})
+	mustExit(t, constants.ExitAuthUnchanged, code, out+stderr)
+	if !strings.Contains(stderr, "kae relogin claude main --scope global") {
+		t.Fatal("retry lost the selected account or global scope", stderr)
+	}
+}
 
 // loginInto returns a RunInteractive stand-in that behaves like the real login
 // flow: it writes a credential (and the identity that names its account) into the

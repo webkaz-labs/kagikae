@@ -588,6 +588,10 @@ func (app *App) runClaudeRelink(opts commonOpts, accountName, home string) int {
 }
 
 func validateClaudeSharedSettings(ctx context.Context, home, userHome string) error {
+	return validateClaudeAuthSettings(ctx, home, userHome, false)
+}
+
+func validateClaudeAuthSettings(ctx context.Context, home, userHome string, namedRelogin bool) error {
 	files := []string{
 		filepath.Join(home, "settings.json"), filepath.Join(home, "settings.local.json"),
 		filepath.Join(".claude", "settings.json"), filepath.Join(".claude", "settings.local.json"),
@@ -626,8 +630,20 @@ func validateClaudeSharedSettings(ctx context.Context, home, userHome string) er
 		if parseErr != nil || envErr != nil || (found && json.Unmarshal(rawEnv, &values) != nil) {
 			return errf(constants.ExitUnsafeRefused, "cannot check Claude authentication overrides in %s", file)
 		}
-		if (len(helper) > 0 && string(helper) != `""` && string(helper) != "null") ||
-			len((claudeadapter.Claude{}).CredentialOverrideWarnings(adapter.Env{Getenv: func(key string) string { return values[key] }})) > 0 {
+		override := (len(helper) > 0 && string(helper) != `""` && string(helper) != "null") ||
+			len((claudeadapter.Claude{}).CredentialOverrideWarnings(adapter.Env{Getenv: func(key string) string { return values[key] }})) > 0
+		if namedRelogin {
+			for _, key := range []string{"CLAUDE_CONFIG_DIR", claudeadapter.EnvSecureStorageDir, claudeadapter.EnvCustomOAuthURL, "HOME", "XDG_CONFIG_HOME", "USER"} {
+				if _, present := values[key]; present {
+					override = true
+					break
+				}
+			}
+			if override {
+				return errf(constants.ExitUnsafeRefused, "cannot start a named Claude relogin with authentication overrides in settings")
+			}
+		}
+		if override {
 			return errf(constants.ExitUnsafeRefused, "remove the Claude authentication override in %s before using --shared-config", file)
 		}
 	}

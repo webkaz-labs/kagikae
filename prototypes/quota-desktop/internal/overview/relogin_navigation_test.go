@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,71 @@ import (
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
+
+func TestClaudeGlobalReloginGuideCopiesExactScope(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("copying the command invoked the runner")
+		return runner.ReadResult{}, errRead
+	})
+	a.Manage = func() {}
+	a.Publish = func(func()) { t.Error("copying published a CLI result") }
+	row := Account{Tool: "claude", Name: "side", Active: true, GlobalMode: "shared", Credential: "expiring"}
+	a.Accounts = []Account{row}
+	view := ui.NewTester(a.View, 360, 600)
+	if err := view.Click(a.text("reloginGuide") + " · claude / side"); err != nil {
+		t.Fatal(err)
+	}
+	guide := ui.NewTester(a.ManagementView, 360, 600)
+	copyLabel := a.text("reloginClaudeGlobalCopy")
+	if !guide.HasText(a.text("reloginClaudeGlobal")) {
+		t.Fatal("the copy action needs visible global scope", guide.Texts())
+	}
+	if runtime.GOOS == "darwin" && (!guide.HasText(a.text("reloginClaudeVerifyOnly")) || !guide.HasText(a.text("reloginBrowserVerify"))) {
+		t.Fatal("temporary Chrome verification must remain a separate action", guide.Texts())
+	}
+	guide.SetClipboard("existing")
+	guide.FailClipboard(errors.New("fixture denied copying"))
+	if err := guide.Click(copyLabel); err != nil || guide.Clipboard() != "existing" || !guide.HasText(a.text("reloginClaudeGlobalCopyFailed")) {
+		t.Fatal("denied copy did not preserve the clipboard and show feedback", err, guide.Texts())
+	}
+	guide.FailClipboard(nil)
+	if err := guide.Click(copyLabel); err != nil || guide.Clipboard() != "kae relogin claude side --scope global" || !guide.HasText(a.text("reloginClaudeGlobalCopied")) {
+		t.Fatal("the copy action did not copy the exact account and scope", err, guide.Clipboard(), guide.Texts())
+	}
+	a.setManagementSection(managementAccount)
+	a.ManagementAccount = row.key()
+	a.Switcher = nil
+	a.Accounts[0].Credential = "stale"
+	guide.Frame()
+	if err := guide.Click(a.text("reloginGuide")); err != nil || !guide.HasText(copyLabel) || guide.HasText(a.text("reloginBrowserVerify")) {
+		t.Fatal("the account tab did not open the copy guide independently of browser verification", err, guide.Texts())
+	}
+
+	for _, tc := range []struct {
+		name, key string
+		rows      []Account
+	}{
+		{"inactive", row.key(), []Account{{Tool: "claude", Name: "side", GlobalMode: "shared"}, {Tool: "claude", Name: "main", Active: true, GlobalMode: "shared"}}},
+		{"missing", row.key(), nil},
+		{"isolated", row.key(), []Account{{Tool: "claude", Name: "side", Active: true, GlobalMode: "isolated", IsolatedAccount: "side"}}},
+		{"unknown mode", row.key(), []Account{{Tool: "claude", Name: "side", Active: true, GlobalMode: "unknown"}}},
+		{"ambiguous selection", row.key(), []Account{row, {Tool: "claude", Name: "main", Active: true, GlobalMode: "shared"}}},
+		{"unsafe name", "claude/side;true", []Account{{Tool: "claude", Name: "side;true", Active: true, GlobalMode: "shared"}}},
+		{"flag-like name", "claude/--yes", []Account{{Tool: "claude", Name: "--yes", Active: true, GlobalMode: "shared"}}},
+		{"other tool", "codex/side", []Account{{Tool: "codex", Name: "side", Active: true, GlobalMode: "shared"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a.Accounts = tc.rows
+			if a.managementOrigin != reloginGuidePrefix+tc.key {
+				a.enterReloginGuide(tc.key, false)
+			}
+			guide.Frame()
+			if guide.HasText(copyLabel) || guide.HasText(a.text("reloginClaudeGlobalCopied")) {
+				t.Fatal("the wrong guide showed the global Claude handoff", guide.Texts())
+			}
+		})
+	}
+}
 
 func TestOverviewRejectedRequestOffersReloginWithFreshCapture(t *testing.T) {
 	if runtime.GOOS != "darwin" {

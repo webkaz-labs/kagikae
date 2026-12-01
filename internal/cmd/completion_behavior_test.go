@@ -55,8 +55,8 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		{"relogin-targeted-tools", []string{"relogin", "--dry-run", ""}, []string{"claude", "codex"}},
 		{"relogin-targeted-account", []string{"relogin", "--dry-run", "claude", ""}, []string{"main", "side"}},
 		{"relogin-targeted-bool-value", []string{"relogin", "--dry-run=1", "claude", ""}, []string{"main", "side"}},
-		{"relogin-targeted-bool-false", []string{"relogin", "--dry-run", "--dry-run=0", "claude", ""}, nil},
-		{"relogin-legacy-tool-only", []string{"relogin", "claude", ""}, nil},
+		{"relogin-targeted-bool-false", []string{"relogin", "--dry-run", "--dry-run=0", "claude", "main", "--scope", ""}, []string{"directory", "global"}},
+		{"relogin-named-claude-account", []string{"relogin", "claude", ""}, []string{"main", "side"}},
 		{"relogin-watch-no-positional", []string{"relogin", "--watch", ""}, nil},
 		{"relogin-watch-no-scope", []string{"relogin", "-watch=1", "--scope", ""}, nil},
 		{"relogin-watch-false-tools", []string{"relogin", "--watch", "--watch=false", "--dry-run", ""}, []string{"claude", "codex"}},
@@ -267,9 +267,8 @@ end
 	}
 }
 
-// TestCompletionScriptsCompleteRelogin: `kae relogin <TAB>` offers the tools, and
-// only at the first positional — the account is the binding's answer, never a word
-// typed here, so a second slot would offer something the parser rejects.
+// TestCompletionScriptsCompleteRelogin checks that relogin stays in the
+// command list and each shell has a relogin branch.
 //
 // TestEveryPositionalCommandCompletes now makes the same assertion generically,
 // and this test is kept for what that one structurally cannot see: it names

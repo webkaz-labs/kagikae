@@ -133,6 +133,9 @@ type loginRequest struct {
 	// account read before the tool lock, and the flow refuses to start once it is
 	// not the active account any more.
 	activeOnly bool
+	// namedGlobalClaude also requires that kae has no recorded globally isolated
+	// selection for Claude, even if this shell never loaded the global fragment.
+	namedGlobalClaude bool
 }
 
 // runLoginRequest is runLogin for a full loginRequest; the global form of
@@ -171,6 +174,11 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if refusal := app.errKaeIsolatedShell(tool, req.activeOnly); refusal != nil {
 		return finish(opts, refusal), nil, message{}
 	}
+	if req.namedGlobalClaude {
+		if err := app.checkNamedGlobalClaudeStore(); err != nil {
+			return finish(opts, err), nil, message{}
+		}
+	}
 	// Plan the tool before the name is known; only plan.Account (set after login)
 	// depends on it, and that is not read until captureSnapshot below.
 	plan, err := app.planTool(ctx, tool, explicitName)
@@ -180,6 +188,13 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	be, err := app.secretBackend()
 	if err != nil {
 		return finish(opts, err), nil, message{}
+	}
+	if req.namedGlobalClaude {
+		lifecycle, err := app.acquireIsolationLifecycleReaders([]string{tool})
+		if err != nil {
+			return finish(opts, err), nil, message{}
+		}
+		defer releaseLocks(lifecycle)
 	}
 	locks, err := app.acquireLocks([]string{tool})
 	if err != nil {
@@ -198,9 +213,24 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		return finish(opts, errRestoreActiveAccount(tool, explicitName)), nil, message{}
 	}
 	if req.activeOnly && explicitName != active {
+		if req.namedGlobalClaude {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "the %s store is unavailable for %s/%s",
+				constants.ReloginScopeGlobal, tool, explicitName)), nil, message{}
+		}
 		return finish(opts, errf(constants.ExitUnsafeRefused,
 			"the active %s account changed before login (it is no longer %s/%s); the login flow was not started; %s",
 			tool, tool, explicitName, reloginRemedy(tool))), nil, message{}
+	}
+	if req.namedGlobalClaude {
+		if st.Synced[tool] != "" {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "Claude has a globally isolated selection; confirm the intended store with kae status")), nil, message{}
+		}
+		if err := app.checkNamedGlobalClaudeStore(); err != nil {
+			return finish(opts, err), nil, message{}
+		}
+		if err := validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, true); err != nil {
+			return finish(opts, err), nil, message{}
+		}
 	}
 	meta, err := app.createBackup(ctx, be, []toolPlan{plan}, st, constants.BackupReasonLogin)
 	if err != nil {
@@ -248,6 +278,10 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		// "verify first" wording every other no-login remedy uses.
 		// A relogin of the active account exists because that live copy is stale, so
 		// capturing it again would change nothing: the way forward is the login.
+		if req.namedGlobalClaude {
+			return finish(opts, errf(constants.ExitAuthUnchanged,
+				"Claude login left the selected store unchanged. Retry with kae relogin claude %s --scope global", explicitName)), nil, message{}
+		}
 		if req.activeOnly {
 			return finish(opts, errf(constants.ExitAuthUnchanged,
 				"%s login flow exited without changing auth; nothing captured; to log in again, run: kae relogin %s",

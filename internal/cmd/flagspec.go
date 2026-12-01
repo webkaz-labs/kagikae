@@ -222,7 +222,7 @@ func registerReloginFlags(fs *flag.FlagSet, scope, browserLogin **string, verify
 		*browserLogin = &value
 		return nil
 	})
-	fs.Func("scope", "store to preview; for a named Codex update use shared-config", func(value string) error {
+	fs.Func("scope", "store scope for preview or named relogin", func(value string) error {
 		*scope = &value
 		return nil
 	})

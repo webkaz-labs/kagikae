@@ -187,8 +187,12 @@ func (a *App) managementAccountView(c *ui.Context) {
 			ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 	}
-	if a.canBrowserRelogin(selected) {
-		actionButton(c, "key", a.text("reloginBrowserOpenGuide"), true).OnClick(func() {
+	if browser := a.canBrowserRelogin(selected); browser || a.canCopyClaudeGlobalRelogin(selected) {
+		label := "reloginGuide"
+		if browser {
+			label = "reloginBrowserOpenGuide"
+		}
+		actionButton(c, "key", a.text(label), true).OnClick(func() {
 			a.enterReloginGuide(selected.key(), false)
 		})
 	}
@@ -229,7 +233,13 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		}
 		ui.Text(c, a.text("reloginScope")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	})
+	if a.canCopyClaudeGlobalRelogin(row) {
+		a.claudeGlobalReloginView(c, row)
+	}
 	if a.canBrowserRelogin(row) {
+		if row.Tool == "claude" {
+			ui.Text(c, a.text("reloginClaudeVerifyOnly")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
 		a.browserReloginView(c, row)
 	}
 	if !needsRecovery {
@@ -254,6 +264,41 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		})
 	}
 	ui.Text(c, a.text("reloginOfficial")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+}
+
+func (a *App) canCopyClaudeGlobalRelogin(row Account) bool {
+	if a.closed || !a.live || a.failed || a.Reader == nil || row.Tool != "claude" ||
+		!(switchTarget{Tool: row.Tool, Account: row.Name, Mode: switchIsolated}).eligible() {
+		return false
+	}
+	mode, active, _ := recordedGlobalSelection(a.Accounts, row.Tool)
+	return mode == "shared" && active == row.Name
+}
+
+func (a *App) claudeGlobalReloginView(c *ui.Context, row Account) {
+	t := c.Theme()
+	section := ui.Column(c.Key(a.reloginGuideGeneration)).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface)
+	feedback := ui.Local(section, "copy", func() string { return "" })
+	section.Children(func() {
+		ui.Text(c, a.text("reloginClaudeGlobal")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
+		ui.Text(c, a.text("reloginClaudeGlobalHint")).FillWidth().FontSize(t.Rem(.85))
+		actionButton(c.Key("copy-claude-global-relogin"), "copy", a.text("reloginClaudeGlobalCopy"), true).
+			Disabled(a.mutationRunning()).OnClick(func() {
+			if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+row.key() ||
+				a.mutationRunning() || !a.canCopyClaudeGlobalRelogin(row) {
+				return
+			}
+			c.WriteClipboardThen("kae relogin claude "+row.Name+" --scope global", func(err error) {
+				*feedback = "reloginClaudeGlobalCopied"
+				if err != nil {
+					*feedback = "reloginClaudeGlobalCopyFailed"
+				}
+			})
+		})
+		if *feedback != "" {
+			ui.Text(c, a.text(*feedback)).FillWidth().FontSize(t.Rem(.8)).Role(ui.RoleStatus)
+		}
+	})
 }
 
 func (a *App) managementToolView(c *ui.Context) {

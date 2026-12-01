@@ -211,6 +211,7 @@ var jaErrors = map[string]string{
 
 	"%s login flow exited without changing auth; nothing captured; the live login is still the one from before the flow; %s": "%s のログイン手順が認証を変更せずに終了したため、何も登録していません。現在のログインは手順の前のままです。%s",
 	"%s login flow exited without changing auth; nothing captured; to log in again, run: kae relogin %s":                     "%s のログイン手順が認証を変更せずに終了したため、何も登録していません。ログインし直すには kae relogin %s を実行してください",
+	"Claude login left the selected store unchanged. Retry with kae relogin claude %s --scope global":                        "Claude のログインで選択したストアは変わりませんでした。再試行する場合は kae relogin claude %s --scope global を実行してください",
 
 	// kae use, kae run and kae rollback.
 	"switch %s failed, previous state restored from backup %s: %v":                                                                            "%s の切替に失敗したため、バックアップ %s から以前の状態を復元しました: %v",
@@ -399,7 +400,14 @@ var jaErrors = map[string]string{
 	"could not find the Codex executable":                                                                    "Codex の実行ファイルが見つかりませんでした",
 	"another Codex browser verification is in progress":                                                      "別の Codex ブラウザーログイン確認を実行中です",
 	"named Codex relogin requires --scope shared-config when specifying a scope":                             "アカウント指定の Codex 再ログインでスコープを指定する場合は --scope shared-config を使ってください",
-	"--scope requires --dry-run or a named Codex relogin":                                                    "--scope は --dry-run またはアカウント指定の Codex 再ログインで使えます",
+	"--scope requires --dry-run or a named Claude or Codex relogin":                                          "--scope は --dry-run またはアカウント指定の Claude・Codex 再ログインで使えます",
+	"named Claude relogin requires --scope directory or --scope global when specifying a scope":              "アカウント指定の Claude 再ログインで範囲を指定する場合は --scope directory または --scope global を使ってください",
+	"Claude authentication overrides are set; start this browser login without them":                         "Claude の認証を上書きする環境変数が設定されています。解除してからブラウザーで再ログインしてください",
+	"cannot confirm the legacy Claude credential store with %s set":                                          "%s が設定されているため、旧形式の Claude 認証ストアを確認できません",
+	"Claude has a globally isolated selection; confirm the intended store with kae status":                   "Claude にはグローバルの独立環境が選択されています。kae status で対象のストアを確認してください",
+	"cannot confirm Claude's credential and identity paths for the selected store":                           "選んだ Claude ストアで認証情報とアカウント情報の保存先を確認できません",
+	"cannot confirm the global Claude store with a storage override set":                                     "保存先を変更する環境変数が設定されているため、グローバルの Claude ストアを確認できません",
+	"cannot start a named Claude relogin with authentication overrides in settings":                          "設定に認証の上書きがあるため、アカウント指定の Claude 再ログインを開始できません",
 	"cannot confirm the existing shared-config credential belongs to the registered Codex account":           "既存の shared-config 認証が登録済みの Codex アカウントに属することを確認できません",
 	"the Codex shared-config store or saved login changed during approval; no credential was applied":        "承認を待っている間に Codex の shared-config ストアまたは保存済み認証が変わりました。認証は適用されていません",
 	"could not confirm the Codex shared-config credential update; preserved copies remain available":         "Codex の shared-config 認証の更新を確認できませんでした。退避した認証は利用できます",

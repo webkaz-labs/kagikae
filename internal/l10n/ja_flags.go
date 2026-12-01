@@ -5,7 +5,7 @@ package l10n
 // flag package would take as the value's name (docs/L10N-JA.md § 訳さないもの).
 var jaFlags = map[string]string{
 	"explain local Claude launch attribution without recording usage":                          "利用枠を記録せずに Claude の起動環境とアカウントの照合結果を表示",
-	"store to preview; for a named Codex update use shared-config":                             "プレビューするストア。アカウント指定の Codex 更新では shared-config を指定",
+	"store scope for preview or named relogin":                                                 "プレビューまたはアカウント名を指定した再ログインのストアの範囲",
 	"refresh due managed Codex logins and watch saved Claude login deadlines":                  "期限が近い管理下の Codex ログインをリフレッシュし、保存した Claude ログインの期限を監視",
 	"preview accounts whose saved login needs review; requires --dry-run":                      "保存済み認証を確認する候補を表示（--dry-run が必要）",
 	"approve an idle managed Codex login using a device code":                                  "使用中でない管理対象の Codex ストアにデバイスコードで再ログイン",

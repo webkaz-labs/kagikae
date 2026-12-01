@@ -185,9 +185,16 @@ func (app *App) reloginDirectoryTarget(ctx context.Context, tool, name string) (
 	if err != nil {
 		return reloginTarget{}, err
 	}
-	bound, err := readReloginBinding(ctx, dir)
-	if err != nil || bound.Accounts[tool] != name {
+	bound, _, err := readReloginBinding(ctx, dir)
+	if err != nil {
 		return reloginTarget{}, err
+	}
+	return app.reloginBoundTarget(dir, tool, name, bound)
+}
+
+func (app *App) reloginBoundTarget(dir, tool, name string, bound fragmentInfo) (reloginTarget, error) {
+	if bound.Accounts[tool] != name {
+		return reloginTarget{}, nil
 	}
 	home, ok := app.boundStoreDir(paths.PinID(dir), tool, bound)
 	cred := bound.CredDirs[tool]
@@ -198,30 +205,31 @@ func (app *App) reloginDirectoryTarget(ctx context.Context, tool, name string) (
 	return reloginTarget{scope: constants.ReloginScopeDirectory, credDir: cred, lock: pinLockName(dir)}, nil
 }
 
-func readReloginBinding(ctx context.Context, dir string) (fragmentInfo, error) {
+func readReloginBinding(ctx context.Context, dir string) (fragmentInfo, bool, error) {
 	// Resolve platform aliases such as /var on macOS only for the current
 	// directory. The bounded reader below rejects links in the project fragment path.
 	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
-		return fragmentInfo{}, err
+		return fragmentInfo{}, false, err
 	}
 	cwd, err := os.Stat(".")
 	if err != nil {
-		return fragmentInfo{}, err
+		return fragmentInfo{}, false, err
 	}
 	info, err := os.Stat(root)
 	if err != nil || !os.SameFile(cwd, info) {
-		return fragmentInfo{}, fs.ErrInvalid
+		return fragmentInfo{}, false, fs.ErrInvalid
 	}
 	file := quotaSourceFile{allowMissingParent: true, allowUnownedAbsence: true}
 	content, err := file.read(ctx, filepath.Join(root, fragmentRelPath), false)
 	if errors.Is(err, fs.ErrNotExist) {
-		return fragmentInfo{}, nil
+		return fragmentInfo{}, false, nil
 	}
 	if err != nil {
-		return fragmentInfo{}, err
+		return fragmentInfo{}, false, err
 	}
-	return parseRebindPreviewBinding(string(content))
+	binding, err := parseRebindPreviewBinding(string(content))
+	return binding, true, err
 }
 
 func (app *App) reloginGlobalTarget(tool, name, scope string, st *state.State) (reloginTarget, error) {

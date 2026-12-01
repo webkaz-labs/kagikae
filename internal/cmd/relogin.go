@@ -7,6 +7,7 @@ import (
 	"flag"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -14,6 +15,8 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -142,11 +145,27 @@ func CmdRelogin(ctx context.Context, args []string) int {
 		defer stop()
 		return runManagedCodexRelogin(ctx, newApp(opts.ConfigPath), opts, name)
 	}
+	if len(positionals) == 2 && positionals[0] == constants.ToolClaude {
+		name := positionals[1]
+		if !config.ValidFileName(name) {
+			return finish(opts, errf(constants.ExitUsage, "invalid account name"))
+		}
+		requested := ""
+		if scope != nil {
+			requested = *scope
+			if requested != constants.ReloginScopeDirectory && requested != constants.ReloginScopeGlobal {
+				return finish(opts, errf(constants.ExitUsage, "named Claude relogin requires --scope directory or --scope global when specifying a scope"))
+			}
+		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runReloginFor(ctx, newApp(opts.ConfigPath), opts, constants.ToolClaude, name, requested)
+	}
 	if scope != nil {
-		return finish(opts, errf(constants.ExitUsage, "--scope requires --dry-run or a named Codex relogin"))
+		return finish(opts, errf(constants.ExitUsage, "--scope requires --dry-run or a named Claude or Codex relogin"))
 	}
 	if len(positionals) > 1 {
-		return usageLine("relogin [<tool>] or kae relogin codex <account>")
+		return usageLine("relogin [<tool>] or kae relogin <claude|codex> <account>")
 	}
 	explicitTool := ""
 	if len(positionals) == 1 {
@@ -165,6 +184,10 @@ func CmdRelogin(ctx context.Context, args []string) int {
 // runRelogin is CmdRelogin with the App injected, the split CmdPin/runPin use so
 // tests drive it against a temp HOME.
 func runRelogin(ctx context.Context, app *App, opts commonOpts, explicitTool string) int {
+	return runReloginFor(ctx, app, opts, explicitTool, "", "")
+}
+
+func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool, expectedAccount, requestedScope string) int {
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
@@ -175,12 +198,40 @@ func runRelogin(ctx context.Context, app *App, opts commonOpts, explicitTool str
 	if err != nil {
 		return finish(opts, errResolveCwd(err))
 	}
-	fragment, exists, err := readDirFragment()
+	var fragment fragmentInfo
+	var exists bool
+	if expectedAccount == "" {
+		fragment, exists, err = readDirFragment()
+	} else {
+		if len((claude.Claude{}).CredentialOverrideWarnings(app.Env)) != 0 {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "Claude authentication overrides are set; start this browser login without them"))
+		}
+		capture, found, loadErr := account.Load(app.Paths.AccountDir(explicitTool, expectedAccount))
+		if loadErr != nil {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot verify the registered account"))
+		}
+		if !found || capture.Tool != explicitTool || capture.Name != expectedAccount {
+			return finish(opts, errf(constants.ExitNotFound, "account %s/%s is not registered", explicitTool, expectedAccount))
+		}
+		fragment, exists, err = readReloginBinding(ctx, absDir)
+		if err != nil {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping"))
+		}
+		if (exists && requestedScope == constants.ReloginScopeGlobal) ||
+			(!exists && requestedScope == constants.ReloginScopeDirectory) ||
+			(exists && fragment.Accounts[explicitTool] != expectedAccount) {
+			scope := requestedScope
+			if scope == "" {
+				scope = constants.ReloginScopeDirectory
+			}
+			return finish(opts, errf(constants.ExitNotFound, "the %s store is unavailable for %s/%s", scope, explicitTool, expectedAccount))
+		}
+	}
 	if err != nil {
 		return finish(opts, err)
 	}
 	if !exists {
-		return runGlobalRelogin(ctx, app, opts, absDir, explicitTool)
+		return runGlobalRelogin(ctx, app, opts, absDir, explicitTool, expectedAccount)
 	}
 	tool, err := reloginTool(app, paths.PinID(absDir), fragment, explicitTool, app.reloginPicker(ctx, opts, fragment.Accounts))
 	if err != nil {
@@ -229,6 +280,27 @@ func runRelogin(ctx context.Context, app *App, opts commonOpts, explicitTool str
 		return finish(opts, err)
 	}
 	defer pinLock.Release()
+	if expectedAccount != "" {
+		lifecycle, err := app.acquireIsolationLifecycleReaders([]string{tool})
+		if err != nil {
+			return finish(opts, err)
+		}
+		defer releaseLocks(lifecycle)
+		capture, found, err := account.Load(app.Paths.AccountDir(tool, expectedAccount))
+		if err != nil || !found || capture.Tool != tool || capture.Name != expectedAccount {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot verify the registered account"))
+		}
+		current, _, err := readReloginBinding(ctx, absDir)
+		target, targetErr := app.reloginBoundTarget(absDir, tool, expectedAccount, current)
+		if err != nil || targetErr != nil || target.scope != constants.ReloginScopeDirectory ||
+			current.Mode != fragment.Mode || current.HomeDirs[tool] != dirs.Config || target.credDir != dirs.Cred {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping"))
+		}
+		if dirs.Cred == "" && app.Env.IsSet(credentialEnvVar(tool)) {
+			return finish(opts, errf(constants.ExitUnsafeRefused,
+				"cannot confirm the legacy Claude credential store with %s set", credentialEnvVar(tool)))
+		}
+	}
 
 	// Preserve raw bytes independently of snapshot attribution before the upstream
 	// can replace them. Reconfirm the mapping under the pin lock: the initial
@@ -247,6 +319,14 @@ func runRelogin(ctx context.Context, app *App, opts commonOpts, explicitTool str
 			return finish(opts, err)
 		}
 		defer claudeLease.Release()
+		if expectedAccount != "" {
+			if !ordinaryClaudeAuthFiles(filepath.Join(dirs.Config, claudeRunConfigName), dirs.credDirOrConfig()) {
+				return finish(opts, errNamedClaudeAuthPaths())
+			}
+			if err := validateClaudeAuthSettings(ctx, dirs.Config, app.Env.Home, true); err != nil {
+				return finish(opts, err)
+			}
+		}
 		observed, err := readPreservationObservation(ctx, origin, preservedSpec)
 		if err != nil {
 			return finish(opts, app.unpreservableCredential(preservedSpec))
@@ -290,9 +370,13 @@ func runRelogin(ctx context.Context, app *App, opts commonOpts, explicitTool str
 		}
 	}
 
-	infof("complete the %s login flow; kae is running it against this directory's own store (%s), "+
-		"so it refreshes %s/%s and not the real home",
-		tool, strings.Join(shown, " "), tool, accountName)
+	if expectedAccount != "" {
+		infof("complete the Claude login for %s, then exit Claude to check the selected directory store", accountName)
+	} else {
+		infof("complete the %s login flow; kae is running it against this directory's own store (%s), "+
+			"so it refreshes %s/%s and not the real home",
+			tool, strings.Join(shown, " "), tool, accountName)
+	}
 	loginEnv = append(loginEnv, app.claudeLoginBrowserEnv(tool, accountName)...)
 	code, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
 	if err != nil {
@@ -460,6 +544,26 @@ func storeCredential(ctx context.Context, sp artifact.Spec, haveSpec bool) ([]by
 		return nil, true // nothing there is a state, and a login changes it
 	}
 	return live.Data, true
+}
+
+func ordinaryClaudeAuthFiles(identityFile, credentialDir string) bool {
+	for _, path := range []string{identityFile, filepath.Join(credentialDir, ".credentials.json")} {
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() {
+			return false
+		}
+		if stat, ok := info.Sys().(*syscall.Stat_t); !ok || stat.Nlink != 1 {
+			return false
+		}
+	}
+	return true
+}
+
+func errNamedClaudeAuthPaths() error {
+	return errf(constants.ExitUnsafeRefused, "cannot confirm Claude's credential and identity paths for the selected store")
 }
 
 // reloginTool picks the tool to log in: the one named, or the directory's single

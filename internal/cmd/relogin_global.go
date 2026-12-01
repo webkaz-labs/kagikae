@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -19,7 +21,7 @@ import (
 //
 // The login flow refuses a shell carrying kae's isolation with this form's own
 // remedy (errKaeIsolatedShell).
-func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, explicitTool string) int {
+func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, explicitTool, expectedAccount string) int {
 	st, err := app.loadState()
 	if err != nil {
 		return finish(opts, err)
@@ -33,12 +35,31 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 		return finish(opts, err)
 	}
 	defer pinLock.Release()
-	if _, exists, err := readFragmentAt(absDir); err != nil {
+	var bound bool
+	if expectedAccount == "" {
+		_, bound, err = readFragmentAt(absDir)
+	} else {
+		_, bound, err = readReloginBinding(ctx, absDir)
+		if err != nil {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping"))
+		}
+	}
+	if err != nil {
 		return finish(opts, err)
-	} else if exists {
+	}
+	if bound {
 		return finish(opts, errf(constants.ExitUnsafeRefused, "the binding changed before login; the login flow was not started"))
 	}
 	active := st.Active[tool]
+	if expectedAccount != "" {
+		if active != expectedAccount {
+			return finish(opts, errf(constants.ExitNotFound, "the %s store is unavailable for %s/%s",
+				constants.ReloginScopeGlobal, tool, expectedAccount))
+		}
+		if app.Env.IsSet(isolationEnvVar(tool)) || app.Env.IsSet(credentialEnvVar(tool)) {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the global Claude store with a storage override set"))
+		}
+	}
 	if _, found, err := account.Load(app.Paths.AccountDir(tool, active)); err != nil {
 		return finish(opts, err)
 	} else if !found {
@@ -47,7 +68,27 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 			tool, tool, active, tool, active))
 	}
 	app.applyGlobalScope()
-	return runLoginRequest(ctx, app, opts, loginRequest{tool: tool, explicitName: active, activeOnly: true})
+	return runLoginRequest(ctx, app, opts, loginRequest{
+		tool: tool, explicitName: active, activeOnly: true, namedGlobalClaude: expectedAccount != "",
+	})
+}
+
+func (app *App) checkNamedGlobalClaudeStore() error {
+	dir, err := preservationFileTarget(app.realToolHome(constants.ToolClaude))
+	if err != nil {
+		return errNamedClaudeAuthPaths()
+	}
+	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil || pathWithin(dir, dataRoot) {
+		return errNamedClaudeAuthPaths()
+	}
+	if info, err := os.Stat(dir); (err == nil && !info.IsDir()) || (err != nil && !os.IsNotExist(err)) {
+		return errNamedClaudeAuthPaths()
+	}
+	if !ordinaryClaudeAuthFiles(filepath.Join(app.Env.Home, claudeRunConfigName), dir) {
+		return errNamedClaudeAuthPaths()
+	}
+	return nil
 }
 
 // globalReloginTool picks the tool whose active account to log in: the one named,

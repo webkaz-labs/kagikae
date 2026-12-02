@@ -38,6 +38,17 @@ func TestCodexRunHomeCaseAliasUsesFilesystemIdentity(t *testing.T) {
 		}
 	} else {
 		t.Log("fixture filesystem treats data and Data as separate directories")
+		distinct := filepath.Join(root, "side", ".SHARED-RUN")
+		if err := os.MkdirAll(distinct, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if codexRunHomeCandidate(root, distinct) {
+			t.Fatal("the distinct case-sensitive path was classified as managed")
+		}
+	}
+	missingRoot := filepath.Join(parent, "missing")
+	if !codexRunHomeCandidate(missingRoot, filepath.Join(parent, "Missing", "side", ".SHARED-RUN")) {
+		t.Fatal("a missing case-folded root and store were not classified as potentially managed")
 	}
 }
 

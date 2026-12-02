@@ -469,27 +469,38 @@ func (app *App) codexSharedCredentialSpec(ctx context.Context, name string) (art
 
 func (app *App) codexReloginSourceHome(ctx context.Context, home, dataRoot string) (string, bool, error) {
 	source, err := readCodexPrivateRecord(ctx, filepath.Join(home, codexSharedSourceFile), codexSharedSourceLimit)
-	recorded := err == nil
 	if errors.Is(err, fs.ErrNotExist) {
-		source = app.realToolHome(constants.ToolCodex)
-		if codexRunHomeCandidate(app.codexSharedPathAt(dataRoot, app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "")), source) {
-			source = filepath.Join(app.Env.Home, ".codex")
-		}
-	} else if err != nil {
+		effective, err := app.codexReloginEffectiveHome(home, dataRoot)
+		return effective, false, err
+	}
+	if err != nil {
 		return "", false, err
 	}
+	resolved, err := resolveCodexReloginSourceHome(source, home, dataRoot, true)
+	return resolved, true, err
+}
+
+func (app *App) codexReloginEffectiveHome(home, dataRoot string) (string, error) {
+	source := app.realToolHome(constants.ToolCodex)
+	if codexRunHomeCandidate(app.codexSharedPathAt(dataRoot, app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "")), source) {
+		source = filepath.Join(app.Env.Home, ".codex")
+	}
+	return resolveCodexReloginSourceHome(source, home, dataRoot, false)
+}
+
+func resolveCodexReloginSourceHome(source, home, dataRoot string, recorded bool) (string, error) {
 	absolute, err := filepath.Abs(source)
 	if err != nil || source == "" {
-		return "", recorded, fs.ErrInvalid
+		return "", fs.ErrInvalid
 	}
 	resolved, err := preservationFileTarget(absolute)
 	if err != nil || (recorded && resolved != source) || !codexSharedSourceSeparate(resolved, home, dataRoot) {
-		return "", recorded, fs.ErrInvalid
+		return "", fs.ErrInvalid
 	}
 	if _, err := codexSharedEntry(resolved, true, false); err != nil && (recorded || !errors.Is(err, fs.ErrNotExist)) {
-		return "", recorded, err
+		return "", err
 	}
-	return resolved, recorded, nil
+	return resolved, nil
 }
 
 func sharedCodexSameFile(a, b string) bool {

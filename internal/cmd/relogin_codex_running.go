@@ -164,29 +164,69 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 	return report, nil
 }
 
-func (app *App) managedLoginGrantRelationToGlobal(ctx context.Context, ad codex.Codex, name string, managed []byte) codex.ManagedLoginGrantRelation {
+func (app *App) managedLoginGrantRelationToGlobal(ctx context.Context, ad codex.Codex, name string, managed ...[]byte) codex.ManagedLoginGrantRelation {
 	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
 	if err != nil {
 		return codex.ManagedLoginGrantUnverified
 	}
 	home := app.codexSharedHomeAt(dataRoot, name)
-	global, _, err := app.codexReloginSourceHome(ctx, home, dataRoot)
+	global, recorded, err := app.codexReloginSourceHome(ctx, home, dataRoot)
 	if err != nil || ctx.Err() != nil {
 		return codex.ManagedLoginGrantUnverified
 	}
-	if _, err := codexSharedFileSpec(ctx, global, filepath.Join(global, codexSharedConfigFile), nil); err != nil {
-		return codex.ManagedLoginGrantUnverified
+	homes := []string{global}
+	var alias string
+	if recorded {
+		effective, err := app.codexReloginEffectiveHome(home, dataRoot)
+		if err != nil {
+			return codex.ManagedLoginGrantUnverified
+		}
+		if effective != global {
+			if sharedCodexSameFile(global, effective) {
+				alias = effective
+			} else {
+				homes = append(homes, effective)
+			}
+		}
 	}
-	source := quotaSourceFile{allowMissingParent: true}
-	payload, err := source.read(ctx, filepath.Join(global, codexSharedAuthFile), true)
-	if !source.current(ctx) {
-		return codex.ManagedLoginGrantUnverified
+
+	var settings, auth [2]quotaSourceFile
+	relation := codex.ManagedLoginGrantIndependent
+	for i, dir := range homes {
+		settings[i].allowMissingParent = true
+		spec, err := codexSharedFileSpec(ctx, dir, filepath.Join(dir, codexSharedConfigFile), &settings[i])
+		if err != nil {
+			return codex.ManagedLoginGrantUnverified
+		}
+		auth[i].allowMissingParent = true
+		payload, err := auth[i].read(ctx, spec.Target, true)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return codex.ManagedLoginGrantUnverified
+		}
+		for _, candidate := range managed {
+			switch ad.CompareManagedLoginGrants(candidate, payload) {
+			case codex.ManagedLoginGrantShared:
+				relation = codex.ManagedLoginGrantShared
+			case codex.ManagedLoginGrantIndependent:
+			default:
+				return codex.ManagedLoginGrantUnverified
+			}
+		}
 	}
-	if errors.Is(err, fs.ErrNotExist) {
-		return codex.ManagedLoginGrantIndependent
+	for i := range homes {
+		if !settings[i].current(ctx) || !auth[i].current(ctx) {
+			return codex.ManagedLoginGrantUnverified
+		}
 	}
-	if err != nil {
-		return codex.ManagedLoginGrantUnverified
+	if alias != "" {
+		observed := auth[0]
+		observed.path = filepath.Join(alias, codexSharedAuthFile)
+		if !observed.current(ctx) {
+			return codex.ManagedLoginGrantUnverified
+		}
 	}
-	return ad.CompareManagedLoginGrants(managed, payload)
+	return relation
 }

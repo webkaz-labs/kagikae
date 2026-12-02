@@ -22,6 +22,54 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
 
+func TestManagedCodexGlobalGrantChecksBothSources(t *testing.T) {
+	const (
+		distinctGrant = "distinct"
+		sharedGrant   = "managed"
+	)
+	for _, tc := range []struct {
+		name, recordedGrant, effectiveGrant string
+		want                                codex.ManagedLoginGrantRelation
+	}{
+		{"recorded grant matches", sharedGrant, distinctGrant, codex.ManagedLoginGrantShared},
+		{"effective grant matches", distinctGrant, sharedGrant, codex.ManagedLoginGrantShared},
+		{"both distinct", distinctGrant, distinctGrant, codex.ManagedLoginGrantIndependent},
+		{"one match and one ambiguous login", sharedGrant, "malformed", codex.ManagedLoginGrantUnverified},
+		{"one distinct and one ambiguous login", distinctGrant, "malformed", codex.ManagedLoginGrantUnverified},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			effective := t.TempDir()
+			app := testApp(t, map[string]string{"CODEX_HOME": effective})
+			recorded, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			home := app.codexSharedRunHome("side")
+			writeFile(t, filepath.Join(home, codexSharedSourceFile), recorded)
+			now := app.Now()
+			managed := runningCodexLoginFixture(now, now.Add(time.Hour), sharedGrant, "fixture-managed-token")
+			for _, source := range []struct{ dir, grant string }{
+				{recorded, tc.recordedGrant}, {effective, tc.effectiveGrant},
+			} {
+				payload := []byte("{}")
+				if source.grant != "malformed" {
+					payload = runningCodexLoginFixture(now, now.Add(time.Hour), source.grant, "fixture-global-token")
+				}
+				writeFile(t, filepath.Join(source.dir, codexSharedAuthFile), string(payload))
+			}
+			if got := app.managedLoginGrantRelationToGlobal(t.Context(), codex.Codex{}, "side", managed); got != tc.want {
+				t.Fatalf("grant relation = %v, want %v", got, tc.want)
+			}
+			if tc.want == codex.ManagedLoginGrantIndependent {
+				replacement := runningCodexLoginFixture(now, now.Add(time.Hour), sharedGrant, "fixture-global-token")
+				if got := app.managedLoginGrantRelationToGlobal(t.Context(), codex.Codex{}, "side", managed, replacement); got != codex.ManagedLoginGrantShared {
+					t.Fatalf("grant relation with a copied replacement token = %v, want shared", got)
+				}
+			}
+		})
+	}
+}
+
 func TestRunningManagedCodexRelogin(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -45,6 +93,7 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 		{name: "cached-different-grant", code: constants.ExitAuthMissing, stopAt: 4},
 		{name: "copied-capture", code: constants.ExitUnsafeRefused, noDial: true},
 		{name: "copied-global-grant", code: constants.ExitUnsafeRefused, noDial: true},
+		{name: "copied-global-grant with distinct launch source", code: constants.ExitUnsafeRefused, noDial: true},
 		{name: "unknown-server", code: constants.ExitLockBusy, noDial: true},
 		{name: "ordinary-shared", code: constants.ExitLockBusy, noDial: true},
 	} {
@@ -91,8 +140,15 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 				failReloginWatchDirectorySync(t, app.Paths.StateDir)
 			}
 			global := filepath.Join(app.Env.Home, ".codex", codexSharedAuthFile)
-			if tc.name == "copied-global-grant" {
+			if strings.HasPrefix(tc.name, "copied-global-grant") {
 				writeFile(t, global, string(runningCodexLoginFixture(app.Now(), app.Now().Add(time.Hour), "managed", "fixture-global-token")))
+			}
+			if tc.name == "copied-global-grant with distinct launch source" {
+				source, err := filepath.EvalSymlinks(t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(home, codexSharedSourceFile), source)
 			}
 			holdQuotaFixtureLease(t, app, codexSharedRunLockName("main"))
 

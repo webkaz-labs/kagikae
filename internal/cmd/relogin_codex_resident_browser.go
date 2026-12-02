@@ -129,17 +129,21 @@ func (app *App) applyRunningCodexBrowserLogin(ctx context.Context, name string, 
 		return err == nil && origin == observed.origin && spec.Target == route.credential &&
 			bytes.Equal(capture, app.sharedCodexCapture(ctx, name)) && ctx.Err() == nil
 	}
-	independent := func(payload []byte) bool {
-		return ad.CompareManagedLoginGrants(payload, capture) == codex.ManagedLoginGrantIndependent &&
-			app.managedLoginGrantRelationToGlobal(ctx, ad, name, payload) == codex.ManagedLoginGrantIndependent
+	independent := func(payloads ...[]byte) bool {
+		for _, payload := range payloads {
+			if ad.CompareManagedLoginGrants(payload, capture) != codex.ManagedLoginGrantIndependent {
+				return false
+			}
+		}
+		return app.managedLoginGrantRelationToGlobal(ctx, ad, name, payloads...) == codex.ManagedLoginGrantIndependent
 	}
 	before := observed.live.Data
 	replacement, ok := ad.ManagedBrowserReplacement(before, approval.payload, expected, app.Now())
-	if !ok || !codexSharedAuthAllowed(replacement) || !independent(before) || !independent(replacement) {
+	if !ok || !codexSharedAuthAllowed(replacement) || !independent(before, replacement) {
 		return report, true, unconfirmed
 	}
 	current := func() bool {
-		return mappingCurrent() && independent(before) && independent(replacement) && observed.source.current(ctx) &&
+		return mappingCurrent() && independent(before, replacement) && observed.source.current(ctx) &&
 			ad.BrowserCredentialMatches(replacement, expected, app.Now())
 	}
 	if !current() {

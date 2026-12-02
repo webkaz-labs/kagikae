@@ -114,10 +114,30 @@ func codexRunHomeCandidate(root, home string) bool {
 		}
 		accountDir := filepath.Dir(store)
 		parent := filepath.Dir(accountDir)
-		if parent != root && (!strings.EqualFold(parent, root) || !sharedCodexSameFile(parent, root)) {
-			continue
+		if parent != root {
+			if !strings.EqualFold(parent, root) {
+				continue
+			}
+			if info, err := os.Stat(parent); err == nil {
+				canonical, err := os.Stat(root)
+				if errors.Is(err, fs.ErrNotExist) || err == nil && !os.SameFile(info, canonical) {
+					continue
+				}
+			}
 		}
-		return leaf == codexSharedRunDir || sharedCodexSameFile(store, filepath.Join(accountDir, codexSharedRunDir))
+		if leaf == codexSharedRunDir {
+			return true
+		}
+		info, err := os.Lstat(store)
+		if err != nil {
+			// Only an existing distinct entry disproves a case-folded match.
+			return true
+		}
+		canonical, err := os.Lstat(filepath.Join(accountDir, codexSharedRunDir))
+		if err != nil {
+			return !errors.Is(err, fs.ErrNotExist)
+		}
+		return os.SameFile(info, canonical)
 	}
 	return false
 }

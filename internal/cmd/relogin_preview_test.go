@@ -253,6 +253,7 @@ func TestReloginFromCodexSharedRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	missingLeaf := filepath.Join(rootAlias, "alt", codexSharedRunDir)
+	missingCaseFoldedLeaf := filepath.Join(filepath.Dir(filepath.Dir(side)), "alt", ".SHARED-RUN")
 	missingAccount := filepath.Join(rootAlias, "beta", codexSharedRunDir)
 	accountAlias := filepath.Join(t.TempDir(), "account-alias")
 	if err := os.Symlink(filepath.Dir(side), accountAlias); err != nil {
@@ -294,6 +295,8 @@ func TestReloginFromCodexSharedRun(t *testing.T) {
 		{"symlink to store", "codex/side", alias, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
 		{"symlink followed by parent traversal", "codex/side", aliasWithParent, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
 		{"root alias with missing leaf", "codex/alt", missingLeaf, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"missing case-folded leaf preview", "codex/alt", missingCaseFoldedLeaf, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"missing case-folded leaf apply", "codex/alt", missingCaseFoldedLeaf, unbound, []string{"codex", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
 		{"root alias with missing account", "codex/beta", missingAccount, unbound, []string{"codex", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
 		{"isolated run home", "codex/side", filepath.Dir(side), unbound, []string{"--dry-run", "--json"}, 0, "main", "global", ""},
 		{"unrelated custom home", "codex/side", t.TempDir(), bound, []string{"--dry-run", "--json"}, 0, "main", "directory", ""},

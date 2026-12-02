@@ -160,7 +160,10 @@ func TestReloginGuideNavigation(t *testing.T) {
 			label := a.text("reloginGuide") + " · " + name
 			access, ok := overview.AccessByRole(ui.RoleButton, label)
 			if !ok || !access.Focusable || access.Offscreen || access.Bounds.W != 34 || access.Bounds.H != 34 ||
-				access.Bounds.X+access.Bounds.W > float32(tc.width) || !strings.Contains(access.Description, a.reloginDeadlineLabel(*target)) || !strings.Contains(access.Description, checked) {
+				access.Bounds.X+access.Bounds.W > float32(tc.width) {
+				t.Fatal("re-login icon is not fully visible or keyboard focusable", access)
+			}
+			if !strings.Contains(access.Description, a.reloginDeadlineLabel(*target)) || !strings.Contains(access.Description, checked) {
 				t.Fatal("guidance button lacks its full deadline or check time", access)
 			}
 			if err := overview.Click(label); err != nil {

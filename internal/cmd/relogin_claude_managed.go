@@ -78,13 +78,7 @@ func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string) (pre
 	if app.Env.GOOS != "darwin" {
 		return "", errf(constants.ExitUnsupported, "browser login verification requires macOS")
 	}
-	if err := checkClaudeNativePolicy(app.Env.GOOS); err != nil {
-		return "", err
-	}
-	if claudeNativeRoutingOverride(app.Env) || len((claudeadapter.Claude{}).CredentialOverrideWarnings(app.Env)) > 0 {
-		return "", errf(constants.ExitUnsafeRefused, "Claude authentication overrides are set; start this browser login without them")
-	}
-	if err := validateClaudeAuthSettings(ctx, app.realToolHome(constants.ToolClaude), app.Env.Home, claudeAuthNative); err != nil {
+	if err := app.checkClaudeNativeLaunchEnvironment(); err != nil {
 		return "", err
 	}
 	lockDir := app.Paths.LocksDir()
@@ -105,11 +99,10 @@ func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string) (pre
 	if _, _, err := app.claudeNativeRootLocation(shared); err != nil {
 		return "", err
 	}
-	priorHome := previous
-	if priorHome == "" {
-		priorHome = shared
+	if err := app.prepareClaudeReloginSettings(ctx, shared, previous, ""); err != nil {
+		return "", err
 	}
-	if err := app.checkClaudeReloginSharedLinks(priorHome); err != nil {
+	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	return previous, nil

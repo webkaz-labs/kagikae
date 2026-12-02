@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"golang.org/x/sys/unix"
 
@@ -84,29 +85,27 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, name, previous, ge
 	if claudeadapter.NativeConfigWorkspaceDigest(home) != verifiedWorkspace || ctx.Err() != nil {
 		return refused
 	}
-	priorHome := previous
-	if priorHome == "" {
-		priorHome = shared
-	}
-	if err := app.checkClaudeReloginSharedLinks(priorHome); err != nil {
+	if err := app.checkClaudeNativeLaunchEnvironment(); err != nil {
 		return err
 	}
-	if err := app.checkClaudeReloginSettings(ctx, priorHome, home); err != nil {
-		return err
-	}
-	if err := checkClaudeNativePolicy(app.Env.GOOS); err != nil {
+	if _, err := app.claudeNativeRunBinary(ctx, toolBinary(tool)); err != nil {
 		return err
 	}
 	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative); err != nil {
 		return err
 	}
-	if err := validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, claudeAuthNative); err != nil {
+	if err := app.prepareClaudeReloginSettings(ctx, shared, previous, home); err != nil {
 		return err
 	}
 	if claudeadapter.CheckNativeConfigStore(ctx, app.Env, home) != nil || ctx.Err() != nil {
 		return refused
 	}
-	return publishClaudeNativeSelector(root, generation)
+	return publishClaudeNativeSelector(ctx, root, generation)
+}
+
+func claudeReloginSettingsConflict() *cmdError {
+	return errf(constants.ExitUnsafeRefused, "Claude private settings differ from the new store; the previous login remains selected").
+		withReason(constants.ReloginReasonClaudeSettingsConflict)
 }
 
 func (app *App) checkClaudeReloginSharedLinks(previous string) error {
@@ -117,81 +116,114 @@ func (app *App) checkClaudeReloginSharedLinks(previous string) error {
 	for _, name := range claudeSharedSettingNames {
 		_, override, stale, err := claudeSharedEntry(filepath.Join(realHome, name), filepath.Join(previous, name))
 		if err != nil {
-			return err
+			return claudeReloginSettingsConflict()
 		}
 		if override || stale {
-			return errf(constants.ExitUnsafeRefused, "Claude shared setting %s has a local change; the previous login remains selected", name)
+			return errf(constants.ExitUnsafeRefused, "Claude shared setting %s has a local change; the previous login remains selected", name).
+				withReason(constants.ReloginReasonClaudeSettingsConflict)
 		}
 	}
 	return nil
 }
 
-// Prepare the same inherited settings as a normal managed run.
-func (app *App) checkClaudeReloginSettings(ctx context.Context, previous, home string) error {
-	oldPath := filepath.Join(previous, claudeRunConfigName)
-	oldDoc, err := readClaudeRunConfig(oldPath)
+// With no candidate yet, compare against the settings a fresh store would inherit.
+func (app *App) prepareClaudeReloginSettings(ctx context.Context, shared, previous, home string) error {
+	if previous == "" {
+		previous = shared
+	}
+	if err := app.checkClaudeReloginSharedLinks(previous); err != nil {
+		return err
+	}
+	if err := validateClaudeAuthSettings(ctx, app.realToolHome(constants.ToolClaude), app.Env.Home, claudeAuthNative); err != nil {
+		return err
+	}
+	oldDoc, oldJournal, err := readClaudeReloginSettings(previous)
 	if err != nil {
 		return err
 	}
-	journal, err := readClaudeRunInheritance(filepath.Join(previous, claudeRunInheritanceName))
+	targetHome := home
+	if targetHome == "" {
+		targetHome = previous
+	}
+	source, err := app.claudeRunSource(ctx, filepath.Join(targetHome, claudeRunConfigName))
 	if err != nil {
 		return err
 	}
-	if len(journal) == 0 && bytes.Equal(oldDoc, []byte("{}")) {
+	desired := claudeRunSettings(source, claudeRunWorkspaces(ctx), oldJournal)
+	local, journal, err := readClaudeReloginSettings(home)
+	if err != nil {
+		return err
+	}
+	updated, pending, final, err := mergeClaudeRunSettings(local, desired, journal)
+	if err != nil || !claudeReloginPreservesSettings(oldDoc, updated, oldJournal, final, desired) {
+		return claudeReloginSettingsConflict()
+	}
+	if home == "" {
 		return nil
 	}
-	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
-		return err
+	return saveClaudeRunSettings(home, local, updated, journal, pending, final)
+}
+
+func readClaudeReloginSettings(home string) ([]byte, claudeRunInheritance, error) {
+	if home == "" {
+		return []byte("{}"), nil, nil
 	}
-	newDoc, err := readClaudeRunConfig(filepath.Join(home, claudeRunConfigName))
+	local, err := readClaudeRunConfig(filepath.Join(home, claudeRunConfigName))
 	if err != nil {
-		return err
+		return nil, nil, claudeReloginSettingsConflict()
 	}
-	newJournal, err := readClaudeRunInheritance(filepath.Join(home, claudeRunInheritanceName))
+	journal, err := readClaudeRunInheritance(filepath.Join(home, claudeRunInheritanceName))
 	if err != nil {
-		return err
+		return nil, nil, claudeReloginSettingsConflict()
 	}
-	conflict := errf(constants.ExitUnsafeRefused, "Claude private settings differ from the new store; the previous login remains selected")
-	var old, next struct {
-		Projects map[string]struct {
-			DisabledServers json.RawMessage `json:"disabledMcpServers"`
-			TrustAccepted   json.RawMessage `json:"hasTrustDialogAccepted"`
-		} `json:"projects"`
+	return local, journal, nil
+}
+
+func claudeReloginPreservesSettings(oldDoc, nextDoc []byte, oldJournal, nextJournal claudeRunInheritance, desired map[string]json.RawMessage) bool {
+	before, err := patch.ParseJSONPointerDocument(oldDoc)
+	if err != nil {
+		return false
 	}
-	if json.Unmarshal(oldDoc, &old) != nil || json.Unmarshal(newDoc, &next) != nil {
-		return conflict
+	after, err := patch.ParseJSONPointerDocument(nextDoc)
+	if err != nil {
+		return false
 	}
-	workspaces := make([]string, 0, len(old.Projects))
-	for workspace, project := range old.Projects {
-		workspaces = append(workspaces, workspace)
-		after := next.Projects[workspace]
-		if (len(project.DisabledServers) > 0 && !bytes.Equal(project.DisabledServers, after.DisabledServers)) ||
-			(len(project.TrustAccepted) > 0 && !bytes.Equal(project.TrustAccepted, after.TrustAccepted)) {
-			return conflict
+	var old struct {
+		Projects map[string]struct{} `json:"projects"`
+	}
+	if json.Unmarshal(oldDoc, &old) != nil {
+		return false
+	}
+	pointers := claudeRunSettings(oldDoc, nil, nil)
+	for workspace := range old.Projects {
+		prefix := "/projects/" + claudeRunPointerEscape.Replace(workspace)
+		pointers[prefix+"/disabledMcpServers"] = nil
+		pointers[claudeRunTrustPointer(workspace)] = nil
+	}
+	for pointer := range oldJournal {
+		pointers[pointer] = nil
+	}
+	for pointer := range pointers {
+		value, exists, err := before.Get(pointer)
+		next, retained, nextErr := after.Get(pointer)
+		inherited := exists && slices.Contains(oldJournal[pointer], claudeRunValueDigest(value))
+		if err != nil || nextErr != nil || !exists && len(oldJournal[pointer]) != 0 {
+			return false
+		}
+		// A previously inherited acceptance can be withdrawn by the shared source.
+		if inherited && string(value) == "true" && strings.HasPrefix(pointer, "/projects/") && !retained && desired[pointer] == nil {
+			continue
+		}
+		if exists && (!bytes.Equal(value, next) || inherited != slices.Contains(nextJournal[pointer], claudeRunValueDigest(next))) {
+			return false
 		}
 	}
-	for pointer := range journal {
-		before, existsBefore, errBefore := patch.GetPointer(oldDoc, pointer)
-		after, existsAfter, errAfter := patch.GetPointer(newDoc, pointer)
-		if errBefore != nil || errAfter != nil || !existsBefore || !existsAfter || !bytes.Equal(before, after) {
-			return conflict
-		}
-	}
-	newSettings := claudeRunSettings(newDoc, workspaces, journal)
-	for pointer, value := range claudeRunSettings(oldDoc, workspaces, journal) {
-		nextValue := newSettings[pointer]
-		if !bytes.Equal(value, nextValue) ||
-			slices.Contains(journal[pointer], claudeRunValueDigest(value)) !=
-				slices.Contains(newJournal[pointer], claudeRunValueDigest(nextValue)) {
-			return conflict
-		}
-	}
-	return nil
+	return true
 }
 
 // Publish relative to the verified directory, so moving that directory cannot
 // redirect the selector write to a different account or credential store.
-func publishClaudeNativeSelector(root *os.File, generation string) error {
+func publishClaudeNativeSelector(ctx context.Context, root *os.File, generation string) error {
 	fd := int(root.Fd())
 	name := ".active-" + rand.Text()
 	tmp, err := unix.Openat(fd, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0o600)
@@ -213,6 +245,9 @@ func publishClaudeNativeSelector(root *os.File, generation string) error {
 	}
 	if closeErr != nil {
 		return closeErr
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	return unix.Renameat(fd, name, fd, claudeNativeSelectorName)
 }

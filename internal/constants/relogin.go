@@ -40,6 +40,7 @@ const (
 	ReloginReasonBrowserVerificationFailed    = "browser_verification_failed"
 	ReloginReasonBrowserCleanupFailed         = "browser_cleanup_failed"
 	ReloginReasonBrowserVersionUnsupported    = "browser_version_unsupported"
+	ReloginReasonClaudeSettingsConflict       = "claude_settings_conflict"
 	ReloginReasonDeviceCodeRequired           = "device_code_required"
 	ReloginReasonDeviceCodeTerminalRequired   = "device_code_terminal_required"
 	ReloginReasonDeviceCodeVerificationFailed = "device_code_verification_failed"

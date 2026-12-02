@@ -16,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -79,7 +80,7 @@ func TestManagedClaudeReloginScopeAndPreview(t *testing.T) {
 
 func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 	for _, tc := range []struct {
-		name                        string
+		name, reason                string
 		change                      func(*testing.T, *App)
 		selected, inferred          bool
 		supported, busy, oldCapture bool
@@ -120,7 +121,32 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		{name: "unsupported platform", selected: true, change: func(_ *testing.T, app *App) { app.Env.GOOS = "linux" }},
 		{name: "missing Chrome profile", exit: constants.ExitNotFound, change: func(_ *testing.T, app *App) { app.Config.Browser = nil }},
 		{name: "missing executable", selected: true, change: func(_ *testing.T, app *App) {
-			app.Env.LookPath = func(string) (string, error) { return "", os.ErrNotExist }
+			app.Env.LookPath = func(key string) (string, error) {
+				if key == "security" {
+					return "/usr/bin/security", nil
+				}
+				return "", os.ErrNotExist
+			}
+		}},
+		{name: "missing system security", selected: true, change: func(_ *testing.T, app *App) {
+			app.Env.LookPath = func(key string) (string, error) {
+				if key == "security" {
+					return "", os.ErrNotExist
+				}
+				return "/fixture/claude", nil
+			}
+		}},
+		{name: "shadowed system security", exit: constants.ExitNotFound, change: func(_ *testing.T, app *App) {
+			app.Env.LookPath = func(key string) (string, error) { return "/fixture/" + key, nil }
+		}},
+		{name: "malformed shared source at first enrollment", exit: constants.ExitNotFound, change: func(t *testing.T, app *App) {
+			writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), `{"theme":`)
+		}},
+		{name: "first enrollment with private settings", reason: constants.ReloginReasonClaudeSettingsConflict, change: func(t *testing.T, app *App) {
+			writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir("main"), claudeRunConfigName), `{"theme":"light"}`)
+		}},
+		{name: "selected login with private settings", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict, change: func(t *testing.T, app *App) {
+			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName), `{"theme":"light"}`)
 		}},
 		{name: "environment override", selected: true, change: func(_ *testing.T, app *App) {
 			app.Env.LookupEnv = func(key string) (string, bool) { return "", key == "CLAUDE_CONFIG_DIR" }
@@ -136,6 +162,7 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			app := testApp(t, nil)
 			t.Chdir(t.TempDir())
 			configureBrowserVerificationFixture(t, app)
+			app.Env.LookPath = managedClaudeFixtureLookPath
 			app.Config.Browser.Accounts[constants.ToolClaude] = app.Config.Browser.Accounts[constants.ToolCodex]
 			refuseReloginPreviewTestLaunch(t)
 			captured := account.Account{
@@ -158,7 +185,7 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			if tc.change != nil {
 				tc.change(t, app)
 			}
-			if !tc.selected && tc.exit == constants.ExitOK {
+			if !tc.selected && tc.exit == constants.ExitOK && tc.reason == "" {
 				checkReloginPreview(t, app, "claude", "", constants.ExitNotFound, "", "", "scope_unavailable")
 				if scope, err := app.namedClaudeReloginScope(t.Context(), "main", ""); scope != "" || err != nil {
 					t.Fatalf("unscoped apply inferred %q: %v", scope, err)
@@ -173,13 +200,17 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			})
 			mustExit(t, tc.exit, code, stdout+stderr)
 			var result struct {
-				Tool, Account, Scope, Occupancy string
-				ApplySupported                  *bool `json:"apply_supported"`
+				Tool, Account, Scope, Occupancy, Reason string
+				ApplySupported                          *bool `json:"apply_supported"`
 			}
 			if stderr != "" || json.Unmarshal([]byte(stdout), &result) != nil {
 				t.Fatalf("preview stdout=%q stderr=%q", stdout, stderr)
 			}
-			if tc.supported && (result.ApplySupported == nil || !*result.ApplySupported) ||
+			if tc.reason == constants.ReloginReasonClaudeSettingsConflict && strings.Contains(stdout, "light") {
+				t.Fatalf("preview disclosed the private preference: %s", stdout)
+			}
+			if (tc.exit == constants.ExitOK && result.Reason != tc.reason) ||
+				tc.supported && (result.ApplySupported == nil || !*result.ApplySupported) ||
 				!tc.supported && result.ApplySupported != nil {
 				t.Fatalf("unexpected capability: %s", stdout)
 			}
@@ -187,7 +218,7 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 				result.Scope != "shared-config" || (result.Occupancy == "in_use") != tc.busy) {
 				t.Fatalf("unexpected exact preview: %s", stdout)
 			}
-			if !tc.selected && tc.exit == constants.ExitOK {
+			if !tc.selected && tc.exit == constants.ExitOK && tc.reason == "" {
 				if _, err := os.Lstat(shared); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("preview created a store: %v", err)
 				}
@@ -198,9 +229,10 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 
 func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 	for _, tc := range []struct {
-		name, reason                                                                                                  string
+		name, reason, lateChange                                                                                      string
+		wantExit                                                                                                      int
 		busy, mismatch, cancel, unclear, virgin, localSettings, localLinkOverride, trust, trustDeclined, removedTrust bool
-		rotate, missingCredential                                                                                     bool
+		rotate, missingCredential, inheritedTrust, revokedTrust                                                       bool
 	}{
 		{name: "verified"},
 		{name: "verified rotation retains outgoing login", rotate: true},
@@ -209,20 +241,26 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "active old client", busy: true, rotate: true},
 		{name: "canceled after approval", cancel: true, reason: constants.ReloginReasonBrowserVerificationFailed},
 		{name: "canceled first login", cancel: true, virgin: true, reason: constants.ReloginReasonBrowserVerificationFailed},
-		{name: "local settings file without shared counterpart", localLinkOverride: true},
-		{name: "trust outside the current project", trust: true},
-		{name: "cleared local trust cannot be restored implicitly", trustDeclined: true},
-		{name: "missing private config still protects removed trust", removedTrust: true},
-		{name: "private preferences require preservation", localSettings: true},
+		{name: "local settings file without shared counterpart", localLinkOverride: true, reason: constants.ReloginReasonClaudeSettingsConflict},
+		{name: "private trust outside the current project", trust: true, reason: constants.ReloginReasonClaudeSettingsConflict},
+		{name: "cleared local trust cannot be restored implicitly", trustDeclined: true, reason: constants.ReloginReasonClaudeSettingsConflict},
+		{name: "missing private config still protects removed trust", removedTrust: true, reason: constants.ReloginReasonClaudeSettingsConflict},
+		{name: "private preferences require preservation", localSettings: true, reason: constants.ReloginReasonClaudeSettingsConflict},
+		{name: "two inherited ordinary projects survive renewal", rotate: true, inheritedTrust: true},
+		{name: "revoked shared trust is not copied", rotate: true, inheritedTrust: true, revokedTrust: true},
+		{name: "private preferences appear during approval", rotate: true, lateChange: "private", reason: constants.ReloginReasonClaudeSettingsConflict},
+		{name: "shared config becomes malformed during first approval", virgin: true, lateChange: "source", wantExit: constants.ExitUnsafeRefused},
+		{name: "executable disappears during first approval", virgin: true, lateChange: "executable", wantExit: constants.ExitUnsupported},
+		{name: "security is shadowed during first approval", virgin: true, lateChange: "security", wantExit: constants.ExitUnsafeRefused},
 		{name: "writer might still be running", unclear: true, reason: constants.ReloginReasonBrowserCleanupFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
 			t.Chdir(t.TempDir())
 			configureBrowserVerificationFixture(t, app)
+			app.Env.LookPath = managedClaudeFixtureLookPath
 			app.Env.Username = "main"
 			app.Config.Browser.Accounts[constants.ToolClaude] = app.Config.Browser.Accounts[constants.ToolCodex]
-			app.Env.LookPath = func(string) (string, error) { return "/fixture/claude", nil }
 			const name = "main"
 			const email = "you@example.com"
 			record := claudeOAuthAccount("fixture-user", email)
@@ -247,6 +285,35 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				previous, err = filepath.EvalSymlinks(previous)
 				if err != nil {
 					t.Fatal(err)
+				}
+			}
+			sharedSource := filepath.Join(app.Env.Home, claudeRunConfigName)
+			var projects []string
+			if tc.inheritedTrust {
+				for range 2 {
+					dir, err := filepath.EvalSymlinks(t.TempDir())
+					if err != nil {
+						t.Fatal(err)
+					}
+					projects = append(projects, dir)
+				}
+				accepted := func(dir string) string {
+					return mustClaudeRunJSON(t, dir) + `:{"hasTrustDialogAccepted":true}`
+				}
+				writeFile(t, sharedSource, `{"projects":{`+accepted(projects[0])+","+accepted(projects[1])+`}}`)
+				approvalDir, err := os.Getwd()
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, dir := range projects {
+					t.Chdir(dir)
+					if err := app.inheritClaudeRunSettings(t.Context(), previous, true); err != nil {
+						t.Fatal(err)
+					}
+				}
+				t.Chdir(approvalDir)
+				if tc.revokedTrust {
+					writeFile(t, sharedSource, `{"projects":{`+accepted(projects[0])+`}}`)
 				}
 			}
 			if tc.localSettings {
@@ -309,6 +376,27 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					}
 					return nil
 				}
+				switch tc.lateChange {
+				case "private":
+					lease, err := lock.Acquire(app.Paths.LocksDir(), claudeSharedRunLockName(name))
+					if err != nil {
+						t.Fatalf("approval unexpectedly holds the publication lease: %v", err)
+					}
+					writeFile(t, filepath.Join(previous, claudeRunConfigName), `{"theme":"light"}`)
+					lease.Release()
+				case "source":
+					writeFile(t, sharedSource, `{"theme":`)
+				case "executable", "security":
+					app.Env.LookPath = func(key string) (string, error) {
+						if tc.lateChange == "executable" && key == "claude" {
+							return "", os.ErrNotExist
+						}
+						if tc.lateChange == "security" && key == "security" {
+							return "/fixture/security", nil
+						}
+						return managedClaudeFixtureLookPath(key)
+					}
+				}
 				if tc.cancel {
 					cancel()
 				}
@@ -317,7 +405,8 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				}
 				return claude.BrowserLoginIdentity{Email: email, WorkspaceDigest: claude.OAuthIdentityDigest([]byte(observed))}, discard, nil
 			}
-			wantSuccess := tc.reason == "" && !tc.busy && !tc.localSettings && !tc.localLinkOverride && !tc.trust && !tc.trustDeclined && !tc.removedTrust
+			knownConflict := tc.reason == constants.ReloginReasonClaudeSettingsConflict && tc.lateChange == ""
+			wantSuccess := tc.reason == "" && tc.wantExit == 0 && !tc.busy
 			var err error
 			withRunWithEnv(t, func(_ context.Context, _ []string, binary string, args ...string) (string, string, int) {
 				if binary != "/usr/bin/security" || !slices.Equal(args, []string{"find-generic-password", "-s", claude.NativeConfigKeychainNamespace(home), "-a", "main"}) {
@@ -348,7 +437,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				if home != "" || discards != 0 || exitOf(err) != constants.ExitLockBusy {
 					t.Fatalf("known busy store reached staging: home=%q discards=%d err=%v", home, discards, err)
 				}
-			case tc.localLinkOverride:
+			case knownConflict:
 				if home != "" || discards != 0 || exitOf(err) != constants.ExitUnsafeRefused {
 					t.Fatalf("known settings conflict reached staging: home=%q discards=%d err=%v", home, discards, err)
 				}
@@ -357,6 +446,9 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			}
 			if wantSuccess != (err == nil) {
 				t.Fatalf("error = %v, want success %t", err, wantSuccess)
+			}
+			if tc.wantExit != 0 && exitOf(err) != tc.wantExit {
+				t.Fatalf("expected exit %d, got %v", tc.wantExit, err)
 			}
 			if tc.reason != "" {
 				var refused *cmdError
@@ -380,6 +472,22 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					t.Fatalf("failed attempt was not cleaned: discards = %d, lstat = %v", discards, err)
 				}
 			}
+			if tc.inheritedTrust {
+				journal, err := readClaudeRunInheritance(filepath.Join(home, claudeRunInheritanceName))
+				if err != nil {
+					t.Fatal(err)
+				}
+				doc := []byte(readFile(t, filepath.Join(home, claudeRunConfigName)))
+				for i, project := range projects {
+					pointer := claudeRunTrustPointer(project)
+					value, exists, err := patch.GetPointer(doc, pointer)
+					want := !tc.revokedTrust || i == 0
+					if err != nil || exists != want || (len(journal[pointer]) != 0) != want ||
+						want && (string(value) != "true" || !slices.Contains(journal[pointer], claudeRunValueDigest(value))) {
+						t.Fatalf("unexpected acceptance at %s: %s, %v; journal %v", pointer, value, err, journal[pointer])
+					}
+				}
+			}
 			if tc.virgin {
 				target, err := app.reloginClaudeSharedTarget(name)
 				if err != nil || target.scope != "" {
@@ -389,5 +497,16 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				t.Fatal("the old credential was modified")
 			}
 		})
+	}
+}
+
+func managedClaudeFixtureLookPath(key string) (string, error) {
+	switch key {
+	case "claude":
+		return "/fixture/claude", nil
+	case "security":
+		return "/usr/bin/security", nil
+	default:
+		return "", os.ErrNotExist
 	}
 }

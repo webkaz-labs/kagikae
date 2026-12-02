@@ -15,13 +15,21 @@ import (
 const authorizeURL = "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A43123%2Fcallback"
 
 func main() {
-	want := []string{"relogin", "claude", "main", "--json", "--scope", "shared-config"}
+	if status, ok := runner.ExecLockGuard(os.Args[1:]); ok {
+		os.Exit(status)
+	}
+	apply := []string{"relogin", "claude", "main", "--json", "--scope", "shared-config"}
+	launch := []string{"run", "--no-prompt", "--json", "claude", "main", "--", "claude", "fixture-launch"}
+	isLaunch := slices.Equal(os.Args[1:], launch)
 	home := os.Getenv("HOME")
 	temp := os.Getenv("TMPDIR")
 	binary, err := os.Executable()
 	// Smoke runner puts the binary and the provider fixture in HOME/tmp.
 	if err != nil || !filepath.IsAbs(home) || temp != filepath.Join(home, "tmp") ||
-		filepath.Dir(binary) != temp || !slices.Equal(os.Args[1:], want) {
+		filepath.Dir(binary) != temp {
+		os.Exit(64)
+	}
+	if !isLaunch && !slices.Equal(os.Args[1:], apply) {
 		os.Exit(64)
 	}
 	runner.RunWithEnv = func(_ context.Context, env []string, name string, args ...string) (string, string, int) {
@@ -37,7 +45,7 @@ func main() {
 		want := []string{"-gn", "-a", "/Applications/Google Chrome.app", "--args",
 			"--user-data-dir=" + filepath.Join(home, "Library/Application Support/Google/Chrome"),
 			"--profile-directory=Profile 2", "--open-in-background", authorizeURL}
-		if name != "/usr/bin/open" || !slices.Equal(args, want) {
+		if isLaunch || name != "/usr/bin/open" || !slices.Equal(args, want) {
 			return "", 1
 		}
 		return "", 0

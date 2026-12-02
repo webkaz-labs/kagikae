@@ -15,10 +15,11 @@ import (
 )
 
 const (
-	browserSharedScope   = "shared-config"
-	browserApplyPrepared = "apply-prepared"
-	browserApplyClaude   = "apply-claude"
-	browserSetup         = "setup-browser"
+	browserSharedScope     = "shared-config"
+	browserApplyPrepared   = "apply-prepared"
+	browserApplyClaude     = "apply-claude"
+	browserSetup           = "setup-browser"
+	claudeSettingsConflict = "claude_settings_conflict"
 )
 
 type browserRelogin struct {
@@ -217,6 +218,9 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 			result.status = "reloginBrowserSavedBusy"
 		case mode == browserApplyPrepared && raw.ExitCode == 5 && reply.Code == "unsupported" && reply.Preservation == "":
 			result.status = "reloginBrowserApplyLimited"
+		case mode == browserApplyClaude && row.Tool == "claude" && raw.ExitCode == 10 &&
+			reply.Code == "unsafe_refused" && reply.Reason == claudeSettingsConflict && reply.Preservation == "":
+			result.status = "reloginBrowserClaudeSettingsConflict"
 		case reply.Code == "lock_busy":
 			result.status = "reloginBrowserBusy"
 		case reply.Reason == "ownership_mismatch":
@@ -259,6 +263,9 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 			result.status = "reloginBrowserMappedFolder"
 		case row.Tool == "claude" && reply.Busy == "in_use":
 			result.status = "reloginBrowserClaudeInUse"
+		case row.Tool == "claude" && reply.Reason == claudeSettingsConflict && !reply.ApplySupported &&
+			reply.Status == "" && reply.Code == "" && reply.Preservation == "":
+			result.status = "reloginBrowserClaudeSettingsConflict"
 		case row.Tool == "claude":
 			result.status = "reloginBrowserClaudeReady"
 		case !result.dedicated && result.profile == "":

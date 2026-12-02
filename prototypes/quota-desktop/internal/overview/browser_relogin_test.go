@@ -244,6 +244,7 @@ func TestClaudeBrowserReloginRequiresExplicitCapabilityAndReceipt(t *testing.T) 
 		exit       int
 		warning    bool
 		want       bool
+		status     string
 	}{
 		{name: "compatible preview", body: preview + `,"apply_supported":true`, mode: "preview", want: true},
 		{name: "legacy preview", body: preview, mode: "preview"},
@@ -251,6 +252,8 @@ func TestClaudeBrowserReloginRequiresExplicitCapabilityAndReceipt(t *testing.T) 
 		{name: "wrong capability type", body: preview + `,"apply_supported":"true"`, mode: "preview"},
 		{name: "unknown profile", body: claudeApplyTarget + `,"occupancy":"unknown","apply_supported":true`, mode: "preview"},
 		{name: "ambiguous result", body: preview + `,"apply_supported":true,"reason":"scope_unavailable"`, mode: "preview"},
+		{name: "preview settings conflict", body: preview + `,"reason":"claude_settings_conflict"`, mode: "preview", status: "reloginBrowserClaudeSettingsConflict"},
+		{name: "settings changed after preview", body: `"schema_version":1,"error_code":"unsafe_refused","reason":"claude_settings_conflict"`, mode: browserApplyClaude, exit: 10, status: "reloginBrowserClaudeSettingsConflict"},
 		{name: "failed preview", body: preview + `,"apply_supported":true`, mode: "preview", exit: 7},
 		{name: "preview with warning", body: preview + `,"apply_supported":true`, mode: "preview", warning: true},
 		{name: "applied", body: claudeApplyTarget + `,"status":"applied"`, mode: browserApplyClaude, want: true},
@@ -264,6 +267,9 @@ func TestClaudeBrowserReloginRequiresExplicitCapabilityAndReceipt(t *testing.T) 
 			got := decodeBrowserRelogin(row, tc.mode, raw, nil)
 			if confirmed := got.applyMode() == browserApplyClaude || got.status == "reloginBrowserClaudeApplied"; confirmed != tc.want {
 				t.Fatalf("unexpected Claude result: %+v", got)
+			}
+			if tc.status != "" && got.status != tc.status {
+				t.Fatalf("status = %q, want %q", got.status, tc.status)
 			}
 		})
 	}

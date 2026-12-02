@@ -33,6 +33,7 @@ type reloginPreview struct {
 	Evidence       string                `json:"evidence,omitempty"`
 	IsolationBusy  bool                  `json:"isolation_busy,omitempty"`
 	ApplySupported bool                  `json:"apply_supported,omitempty"`
+	Reason         string                `json:"reason,omitempty"`
 	ChromeProfile  *reloginChromeProfile `json:"chrome_profile,omitempty"`
 }
 
@@ -124,8 +125,7 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 		return finish(opts, err)
 	}
 	target, err := app.resolveReloginTarget(ctx, tool, name, scope)
-	if tool == constants.ToolClaude && scope == constants.ReloginScopeSharedRun &&
-		(err == nil || exitOf(err) == constants.ExitNotFound) {
+	if tool == constants.ToolClaude && scope == constants.ReloginScopeSharedRun {
 		return app.previewManagedClaudeRelogin(ctx, opts, name, target, err)
 	}
 	if err != nil {
@@ -141,25 +141,25 @@ func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts
 	report := app.reloginPreview(ctx, constants.ToolClaude, name, target)
 	if report.Occupancy != constants.ReloginOccupancyInUse && report.ChromeProfile != nil &&
 		report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
-		report.ApplySupported = app.canPreviewManagedClaudeApply(ctx, name)
+		saved, valid := app.claudeBrowserCapture(name)
+		// Older captures may require reading the secret backend to resolve identity.
+		if valid && saved.ClaudeIdentityDigest != "" {
+			_, err := app.checkManagedClaudeRelogin(ctx, name)
+			if err == nil {
+				_, err = app.claudeNativeRunBinary(ctx, toolBinary(constants.ToolClaude))
+			}
+			var refused *cmdError
+			if errors.As(err, &refused) && refused.reason == constants.ReloginReasonClaudeSettingsConflict {
+				report.Reason = refused.reason
+			}
+			report.ApplySupported = err == nil && ctx.Err() == nil &&
+				(unavailable == nil || exitOf(unavailable) == constants.ExitNotFound)
+		}
 	}
-	if unavailable != nil && !report.ApplySupported {
+	if unavailable != nil && !report.ApplySupported && report.Reason == "" {
 		return finish(opts, unavailable)
 	}
 	return printReloginPreview(opts, report)
-}
-
-func (app *App) canPreviewManagedClaudeApply(ctx context.Context, name string) bool {
-	saved, valid := app.claudeBrowserCapture(name)
-	// Older captures may require reading the secret backend to resolve identity.
-	if !valid || saved.ClaudeIdentityDigest == "" {
-		return false
-	}
-	if _, err := app.claudeBrowserPath(); err != nil {
-		return false
-	}
-	_, err := app.checkManagedClaudeRelogin(ctx, name)
-	return err == nil && ctx.Err() == nil
 }
 
 func (app *App) checkReloginPreviewAccount(tool, name string) error {
@@ -201,6 +201,10 @@ func (app *App) reloginPreview(ctx context.Context, tool, name string, target re
 func printReloginPreview(opts commonOpts, report reloginPreview) int {
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
+	}
+	if report.Reason == constants.ReloginReasonClaudeSettingsConflict {
+		reportMessage(claudeReloginSettingsConflict())
+		return constants.ExitOK
 	}
 	if report.Occupancy == constants.ReloginOccupancyInUse {
 		reportf("Relogin preview for %s/%s — %s store in use", report.Tool, report.Account, report.Scope)

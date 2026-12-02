@@ -13,5 +13,11 @@ case "$*" in
     'auth status --json')
         printf '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"fixture","configDirectory":"%s"}\n' "$CLAUDE_CONFIG_DIR"
         ;;
+    fixture-launch)
+        [ "${KAE_ACCOUNT:-}" = claude/main ] && [ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ] || exit 7
+        IFS= read -r credential < "$CLAUDE_CONFIG_DIR/.credentials.json" || exit 7
+        [ "$credential" = 'fixture credential' ] || exit 7
+        printf '%s\n' "$CLAUDE_CONFIG_DIR"
+        ;;
     *) exit 7 ;;
 esac

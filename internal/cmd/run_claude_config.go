@@ -726,9 +726,8 @@ func (app *App) claudeSharedRoots() (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	if resolved, err := filepath.EvalSymlinks(realHome); err == nil {
-		realHome = resolved
-	} else if !os.IsNotExist(err) {
+	realHome, err = preservationFileTarget(realHome)
+	if err != nil {
 		return "", "", err
 	}
 	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)

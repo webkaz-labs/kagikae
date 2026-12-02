@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -14,6 +16,8 @@ import (
 
 func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 	app := testApp(t, nil)
+	app.Env.LookPath = managedClaudeFixtureLookPath
+	t.Chdir(t.TempDir())
 	const name = "main"
 	const identity = `{"accountUuid":"fixture-user","emailAddress":"you@example.com","organizationUuid":"fixture-org"}`
 	digest := claudeadapter.OAuthIdentityDigest([]byte(identity))
@@ -64,6 +68,28 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 	unchanged, err := app.selectedClaudeNativeHome(shared)
 	if err != nil || unchanged != selected {
 		t.Fatalf("failed write changed the selection: %q, %v", unchanged, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	patch.SyncFile = func(file *os.File) error {
+		if !strings.HasPrefix(file.Name(), ".active-") {
+			t.Fatalf("unexpected sync before the selector write: %s", file.Name())
+		}
+		if err := originalSync(file); err != nil {
+			return err
+		}
+		cancel()
+		return nil
+	}
+	if err := app.activateClaudeNativeHome(ctx, name, selected, previousName, digest); !errors.Is(err, context.Canceled) {
+		t.Fatalf("activation canceled during selector sync returned %v", err)
+	}
+	if unchanged, err := app.selectedClaudeNativeHome(shared); err != nil || unchanged != selected {
+		t.Fatalf("cancellation changed the selection: %q, %v", unchanged, err)
+	}
+	temporary, err := filepath.Glob(filepath.Join(root, ".active-*"))
+	if err != nil || len(temporary) != 0 {
+		t.Fatalf("temporary selector leaked: %q, %v", temporary, err)
 	}
 	if got := readFile(t, filepath.Join(root, previousName, ".credentials.json")); got != "previous store" {
 		t.Fatal("the previous store was modified")

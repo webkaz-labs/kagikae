@@ -233,20 +233,27 @@ func (app *App) checkClaudeNativeRunLogin(ctx context.Context, name, home, binar
 	return app.verifyClaudeNativeOwner(ctx, name, home)
 }
 
-func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, target runTarget, child []string,
-	sharedHome, home string, lifecycle []*lock.Lock, lease *lock.Lock, prepare, parallel bool,
-) int {
-	if claudeNativeRoutingOverride(app.Env) {
-		return finish(opts, errf(constants.ExitUnsafeRefused, "remove the Claude authentication overrides before using --shared-config"))
+func (app *App) checkClaudeNativeLaunchEnvironment() error {
+	if claudeNativeRoutingOverride(app.Env) || len((claudeadapter.Claude{}).CredentialOverrideWarnings(app.Env)) > 0 {
+		return errf(constants.ExitUnsafeRefused, "remove the Claude authentication overrides before using --shared-config")
 	}
 	if err := checkClaudeNativePolicy(app.Env.GOOS); err != nil {
-		return finish(opts, err)
+		return err
 	}
 	if app.Env.GOOS == "darwin" {
 		security, err := app.Env.LookPath("security")
 		if err != nil || security != "/usr/bin/security" {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "the selected Claude login requires /usr/bin/security on PATH"))
+			return errf(constants.ExitUnsafeRefused, "the selected Claude login requires /usr/bin/security on PATH")
 		}
+	}
+	return nil
+}
+
+func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, target runTarget, child []string,
+	sharedHome, home string, lifecycle []*lock.Lock, lease *lock.Lock, prepare, parallel bool,
+) int {
+	if err := app.checkClaudeNativeLaunchEnvironment(); err != nil {
+		return finish(opts, err)
 	}
 	if filepath.Base(child[0]) != toolBinary(constants.ToolClaude) || !claudeNativeForegroundArgs(child[1:]) {
 		return finish(opts, errf(constants.ExitUnsupported, "the managed Claude login requires a foreground Claude Code session"))

@@ -30,18 +30,10 @@ const (
 )
 
 func (app *App) inheritClaudeRunSettings(ctx context.Context, home string, write bool) error {
-	specs, err := (claudeadapter.Claude{}).Artifacts(ctx, app.realHomeEnv())
+	target := filepath.Join(home, claudeRunConfigName)
+	source, err := app.claudeRunSource(ctx, target)
 	if err != nil {
 		return err
-	}
-	sourceSpec, ok := specByName(specs, claudeadapter.OAuthIdentityArtifact)
-	if !ok {
-		return errf(constants.ExitUnsafeRefused, "cannot locate the shared Claude configuration")
-	}
-	target := filepath.Join(home, claudeRunConfigName)
-	source, err := app.readClaudeRunSource(sourceSpec.Target, target)
-	if err != nil {
-		return errf(constants.ExitUnsafeRefused, "cannot read unambiguous shared Claude configuration")
 	}
 	local, err := readClaudeRunConfig(target)
 	if err != nil {
@@ -63,11 +55,32 @@ func (app *App) inheritClaudeRunSettings(ctx context.Context, home string, write
 		}
 		return nil
 	}
+	return saveClaudeRunSettings(home, local, updated, journal, pending, final)
+}
+
+func (app *App) claudeRunSource(ctx context.Context, target string) ([]byte, error) {
+	specs, err := (claudeadapter.Claude{}).Artifacts(ctx, app.realHomeEnv())
+	if err != nil {
+		return nil, err
+	}
+	sourceSpec, ok := specByName(specs, claudeadapter.OAuthIdentityArtifact)
+	if !ok {
+		return nil, errf(constants.ExitUnsafeRefused, "cannot locate the shared Claude configuration")
+	}
+	source, err := app.readClaudeRunSource(sourceSpec.Target, target)
+	if err != nil {
+		return nil, errf(constants.ExitUnsafeRefused, "cannot read unambiguous shared Claude configuration")
+	}
+	return source, nil
+}
+
+func saveClaudeRunSettings(home string, local, updated []byte, journal, pending, final claudeRunInheritance) error {
+	journalPath := filepath.Join(home, claudeRunInheritanceName)
 	if !bytes.Equal(updated, local) {
 		if err := writeClaudeRunInheritance(journalPath, journal, pending); err != nil {
 			return err
 		}
-		if err := patch.WriteFileAtomic(target, updated, patch.CredentialFileMode); err != nil {
+		if err := patch.WriteFileAtomic(filepath.Join(home, claudeRunConfigName), updated, patch.CredentialFileMode); err != nil {
 			return err
 		}
 		journal = pending

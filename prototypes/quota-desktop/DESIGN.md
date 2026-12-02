@@ -242,6 +242,8 @@ Acceptance checks:
   occupancy is `unknown`. The CLI can advertise support on a valid first
   enrollment preview. A preview reporting `in_use` keeps review available
   so the user can check again after closing the sessions using the store.
+  A `claude_settings_conflict` in the preview or Apply result asks the user
+  to review the private settings and leaves the review action available.
   Apply calls the CLI with the same tool, account and scope. Confirm selection
   for subsequent managed launches only on a matching successful report with
   `status: "applied"`. Leaving the guide discards the review.

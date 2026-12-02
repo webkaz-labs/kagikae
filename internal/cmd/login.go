@@ -236,7 +236,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		if err := app.checkNamedGlobalClaudeStore(); err != nil {
 			return finish(opts, err), nil, message{}
 		}
-		if err := validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, true); err != nil {
+		if err := validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, claudeAuthNamedRelogin); err != nil {
 			return finish(opts, err), nil, message{}
 		}
 	}

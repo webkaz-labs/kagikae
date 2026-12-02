@@ -295,7 +295,7 @@ _kae() {
           COMPREPLY=( $(compgen -W "` + reloginScopeChoices + `" -- "$cur") )
         elif [ "$verify_browser" -eq 0 ]; then
           case "${pos[0]}" in
-            claude) COMPREPLY=( $(compgen -W "directory global" -- "$cur") ) ;;
+            claude) COMPREPLY=( $(compgen -W "directory global shared-config" -- "$cur") ) ;;
             codex) COMPREPLY=( $(compgen -W "shared-config" -- "$cur") ) ;;
           esac
         fi
@@ -513,7 +513,7 @@ _kae() {
           compadd -- ` + reloginScopeChoices + `
         elif (( !verify_browser )); then
           case "${pos[1]}" in
-            claude) compadd -- directory global ;;
+            claude) compadd -- directory global shared-config ;;
             codex) compadd -- shared-config ;;
           esac
         fi
@@ -740,7 +740,7 @@ function __kae_complete
             else if test $verify_browser -eq 0
                 switch "$pos[1]"
                     case claude
-                        printf '%s\n' directory global
+                        printf '%s\n' directory global shared-config
                     case codex
                         printf '%s\n' shared-config
                 end

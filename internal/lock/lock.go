@@ -78,6 +78,15 @@ func AcquireSharedFile(file *os.File) (*Lock, error) {
 
 // ExistingBusy reports contention observed on an existing private lock file.
 func ExistingBusy(dir, name string) bool {
+	return existingBusy(dir, name, unix.LOCK_EX)
+}
+
+// ExistingWriter reports contention with a shared reader on a private lock file.
+func ExistingWriter(dir, name string) bool {
+	return existingBusy(dir, name, unix.LOCK_SH)
+}
+
+func existingBusy(dir, name string, mode int) bool {
 	fd, err := unix.Open(Path(dir, name), unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return false
@@ -88,7 +97,7 @@ func ExistingBusy(dir, name string) bool {
 		stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 {
 		return false
 	}
-	return errors.Is(unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB), unix.EWOULDBLOCK)
+	return errors.Is(unix.Flock(fd, mode|unix.LOCK_NB), unix.EWOULDBLOCK)
 }
 
 func acquire(dir, name string, mode int) (*Lock, error) {

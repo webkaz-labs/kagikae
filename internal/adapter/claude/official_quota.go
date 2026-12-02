@@ -91,6 +91,10 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env, work str
 }
 
 func readOfficialQuotaLogin(out io.Reader, expectedConfig string) error {
+	return readOfficialQuotaLoginAt(out, expectedConfig, time.Time{})
+}
+
+func readOfficialQuotaLoginAt(out io.Reader, expectedConfig string, now time.Time) error {
 	data, err := io.ReadAll(io.LimitReader(out, officialQuotaOutputLimit+1))
 	var status struct {
 		LoggedIn         bool           `json:"loggedIn"`
@@ -98,6 +102,7 @@ func readOfficialQuotaLogin(out io.Reader, expectedConfig string) error {
 		APIProvider      string         `json:"apiProvider"`
 		SubscriptionType string         `json:"subscriptionType"`
 		ConfigDirectory  jsontext.Value `json:"configDirectory"`
+		LoginExpiresAt   jsontext.Value `json:"loginExpiresAt"`
 	}
 	if err != nil || len(data) > officialQuotaOutputLimit || json.Unmarshal(data, &status) != nil || !status.LoggedIn ||
 		status.AuthMethod != "claude.ai" || status.APIProvider != "firstParty" || strings.TrimSpace(status.SubscriptionType) == "" {
@@ -107,6 +112,15 @@ func readOfficialQuotaLogin(out io.Reader, expectedConfig string) error {
 		var actualConfig string
 		if json.Unmarshal(status.ConfigDirectory, &actualConfig) != nil || actualConfig != expectedConfig {
 			return errOfficialQuota
+		}
+	}
+	if !now.IsZero() && len(status.LoginExpiresAt) != 0 {
+		var expiresAt *time.Time
+		if json.Unmarshal(status.LoginExpiresAt, &expiresAt) != nil {
+			return errOfficialQuota
+		}
+		if expiresAt != nil && !expiresAt.After(now) {
+			return ErrNativeConfigLoginExpired
 		}
 	}
 	return nil

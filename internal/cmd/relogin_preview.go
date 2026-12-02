@@ -25,14 +25,15 @@ var reloginScopes = []string{
 }
 
 type reloginPreview struct {
-	SchemaVersion int                   `json:"schema_version"`
-	Tool          string                `json:"tool"`
-	Account       string                `json:"account"`
-	Scope         string                `json:"scope"`
-	Occupancy     string                `json:"occupancy"`
-	Evidence      string                `json:"evidence,omitempty"`
-	IsolationBusy bool                  `json:"isolation_busy,omitempty"`
-	ChromeProfile *reloginChromeProfile `json:"chrome_profile,omitempty"`
+	SchemaVersion  int                   `json:"schema_version"`
+	Tool           string                `json:"tool"`
+	Account        string                `json:"account"`
+	Scope          string                `json:"scope"`
+	Occupancy      string                `json:"occupancy"`
+	Evidence       string                `json:"evidence,omitempty"`
+	IsolationBusy  bool                  `json:"isolation_busy,omitempty"`
+	ApplySupported bool                  `json:"apply_supported,omitempty"`
+	ChromeProfile  *reloginChromeProfile `json:"chrome_profile,omitempty"`
 }
 
 type reloginTarget struct {
@@ -71,7 +72,7 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
 				withReason(constants.ReloginReasonUnavailable))
 		}
-		return app.reportReloginPreview(ctx, opts, tool, name, target)
+		return printReloginPreview(opts, app.reloginPreview(ctx, tool, name, target))
 	}
 	recorded, err := app.loadState()
 	if err != nil {
@@ -89,7 +90,7 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 	if err != nil {
 		return finish(opts, err)
 	}
-	return app.reportReloginPreview(ctx, opts, tool, name, target)
+	return printReloginPreview(opts, app.reloginPreview(ctx, tool, name, target))
 }
 
 func supportsReloginPreview(tool string) bool {
@@ -123,10 +124,42 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 		return finish(opts, err)
 	}
 	target, err := app.resolveReloginTarget(ctx, tool, name, scope)
+	if tool == constants.ToolClaude && scope == constants.ReloginScopeSharedRun &&
+		(err == nil || exitOf(err) == constants.ExitNotFound) {
+		return app.previewManagedClaudeRelogin(ctx, opts, name, target, err)
+	}
 	if err != nil {
 		return finish(opts, err)
 	}
-	return app.reportReloginPreview(ctx, opts, tool, name, target)
+	return printReloginPreview(opts, app.reloginPreview(ctx, tool, name, target))
+}
+
+func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts, name string, target reloginTarget, unavailable error) int {
+	if target.scope == "" {
+		target = reloginTarget{scope: constants.ReloginScopeSharedRun, lock: claudeSharedRunLockName(name)}
+	}
+	report := app.reloginPreview(ctx, constants.ToolClaude, name, target)
+	if report.Occupancy != constants.ReloginOccupancyInUse && report.ChromeProfile != nil &&
+		report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
+		report.ApplySupported = app.canPreviewManagedClaudeApply(ctx, name)
+	}
+	if unavailable != nil && !report.ApplySupported {
+		return finish(opts, unavailable)
+	}
+	return printReloginPreview(opts, report)
+}
+
+func (app *App) canPreviewManagedClaudeApply(ctx context.Context, name string) bool {
+	saved, valid := app.claudeBrowserCapture(name)
+	// Older captures may require reading the secret backend to resolve identity.
+	if !valid || saved.ClaudeIdentityDigest == "" {
+		return false
+	}
+	if _, err := app.claudeBrowserPath(); err != nil {
+		return false
+	}
+	_, err := app.checkManagedClaudeRelogin(ctx, name)
+	return err == nil && ctx.Err() == nil
 }
 
 func (app *App) checkReloginPreviewAccount(tool, name string) error {
@@ -147,7 +180,7 @@ func (app *App) checkReloginPreviewAccount(tool, name string) error {
 	return nil
 }
 
-func (app *App) reportReloginPreview(ctx context.Context, opts commonOpts, tool, name string, target reloginTarget) int {
+func (app *App) reloginPreview(ctx context.Context, tool, name string, target reloginTarget) reloginPreview {
 	report := reloginPreview{
 		SchemaVersion: constants.SchemaVersion, Tool: tool, Account: name,
 		ChromeProfile: app.reloginChromeProfile(tool, name),
@@ -162,16 +195,20 @@ func (app *App) reportReloginPreview(ctx context.Context, opts commonOpts, tool,
 	if report.Evidence != "" {
 		report.Occupancy = constants.ReloginOccupancyInUse
 	}
+	return report
+}
+
+func printReloginPreview(opts commonOpts, report reloginPreview) int {
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
 	if report.Occupancy == constants.ReloginOccupancyInUse {
-		reportf("Relogin preview for %s/%s — %s store in use", tool, name, target.scope)
+		reportf("Relogin preview for %s/%s — %s store in use", report.Tool, report.Account, report.Scope)
 	} else {
-		reportf("Relogin preview for %s/%s — use of the %s store is unknown", tool, name, target.scope)
+		reportf("Relogin preview for %s/%s — use of the %s store is unknown", report.Tool, report.Account, report.Scope)
 	}
 	if report.IsolationBusy {
-		reportf("The %s isolation lock is held for the tool", tool)
+		reportf("The %s isolation lock is held for the tool", report.Tool)
 	}
 	if profile := report.ChromeProfile; profile != nil {
 		profile.print()
@@ -368,12 +405,26 @@ func reloginManagedDirAt(root, dataDir, dir string) bool {
 
 func (app *App) reloginClaudeSharedTarget(name string) (reloginTarget, error) {
 	home := app.Paths.ClaudeSharedRunDir(name)
+	selected, err := app.selectedClaudeNativeHome(home)
+	if err != nil {
+		return reloginTarget{}, err
+	}
+	if selected != "" {
+		return reloginTarget{scope: constants.ReloginScopeSharedRun, lock: claudeSharedRunLockName(name)}, nil
+	}
 	if _, err := os.Lstat(home); errors.Is(err, fs.ErrNotExist) {
 		return reloginTarget{}, nil
 	} else if err != nil {
 		return reloginTarget{}, err
 	}
 	cred := app.credStoreDir(constants.ToolClaude, name)
+	if _, err := os.Lstat(cred); errors.Is(err, fs.ErrNotExist) {
+		entries, err := os.ReadDir(home)
+		if err == nil && len(entries) == 1 && entries[0].IsDir() &&
+			entries[0].Name() == filepath.Base(claudeNativeStoreRoot(home)) {
+			return reloginTarget{}, nil
+		}
+	}
 	if !dirExists(home) || !dirExists(cred) {
 		return reloginTarget{}, fs.ErrInvalid
 	}

@@ -1,0 +1,251 @@
+package claude
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+)
+
+func TestCheckNativeConfigLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		mutate  func(map[string]any)
+		noFile  bool
+		wantErr bool
+	}{
+		{name: "first-party selected store"},
+		{name: "other store", mutate: func(status map[string]any) {
+			status["configDirectory"] = "/other/config"
+		}, wantErr: true},
+		{name: "missing config directory", mutate: func(status map[string]any) {
+			delete(status, "configDirectory")
+		}, wantErr: true},
+		{name: "status without a local credential", noFile: true, wantErr: true},
+		{name: "other authentication", mutate: func(status map[string]any) {
+			status["authMethod"] = "api_key"
+		}, wantErr: true},
+		{name: "expired login", mutate: func(status map[string]any) {
+			status["loginExpiresAt"] = "2001-01-01T00:00:00Z"
+		}, wantErr: true},
+		{name: "not signed in", mutate: func(status map[string]any) {
+			status["loggedIn"] = false
+		}, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(home, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			binary := filepath.Join(home, "claude")
+			if !tc.noFile {
+				if err := os.WriteFile(filepath.Join(home, ".credentials.json"), []byte("fictional login"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			status := map[string]any{
+				"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty",
+				"subscriptionType": "fixture", "configDirectory": home,
+			}
+			if tc.mutate != nil {
+				tc.mutate(status)
+			}
+			response, err := json.Marshal(status)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(home, "status.json"), response, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			const fixture = `#!/bin/sh
+[ "$*" = 'auth status --json' ] || exit 2
+[ "$CLAUDE_CONFIG_DIR" = "$PWD" ] || exit 3
+[ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}${ANTHROPIC_API_KEY+x}" ] || exit 4
+exec /bin/cat status.json
+`
+			if err := os.WriteFile(binary, []byte(fixture), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			env := adapter.Env{Home: home, Getenv: func(key string) string {
+				if key == EnvSecureStorageDir || key == "ANTHROPIC_API_KEY" {
+					return "excluded"
+				}
+				return ""
+			}}
+			err = CheckNativeConfigLogin(t.Context(), binary, env, home)
+			if tc.name == "expired login" && !errors.Is(err, ErrNativeConfigLoginExpired) {
+				t.Fatalf("expected expired login, got %v", err)
+			}
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("error = %v, want error %t", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestStageNativeConfigLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name, loginMode  string
+		preexistingFile  bool
+		preexistingItem  bool
+		writerStillAlive bool
+		wantOpen         bool
+		wantCleanup      bool
+		wantErr          error
+	}{
+		{name: "native item", loginMode: "keychain", wantOpen: true, wantCleanup: true},
+		{name: "private file fallback", loginMode: "file", wantOpen: true, wantCleanup: true},
+		{name: "both backends populated", loginMode: "dual", wantOpen: true, wantCleanup: true, wantErr: errBrowserLogin},
+		{name: "no selected credential", loginMode: "absent", wantOpen: true, wantCleanup: true, wantErr: errBrowserLogin},
+		{name: "existing directory contents", preexistingFile: true, wantErr: errBrowserLogin},
+		{name: "existing keychain item", preexistingItem: true, wantErr: errBrowserLogin},
+		{name: "incomplete identity", loginMode: "partial", wantOpen: true, wantCleanup: true, wantErr: errBrowserLogin},
+		{name: "writer not stopped", writerStillAlive: true, wantCleanup: true, wantErr: ErrBrowserLoginCleanup},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("TMPDIR", root)
+			home := filepath.Join(root, "candidate")
+			if err := os.Mkdir(home, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if tc.preexistingFile {
+				if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte("{}"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			binary := filepath.Join(root, "claude")
+			fixture := `#!/bin/sh
+[ "$HOME" = "${CLAUDE_CONFIG_DIR%/*}" ] || exit 2
+[ "$XDG_CONFIG_HOME" = "$PWD/xdg-config" ] || exit 3
+[ "$PATH" = "/usr/bin:/bin" ] || exit 4
+[ "$USER" = "main" ] || exit 5
+[ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}${CLAUDE_CODE_CUSTOM_OAUTH_URL+x}${ANTHROPIC_API_KEY+x}" ] || exit 6
+case "$*" in
+    --version) printf '%s\n' '` + browserLoginVersions[0] + ` (Claude Code)' ;;
+    "auth login --claudeai")
+        umask 077
+        case '` + tc.loginMode + `' in
+            file|dual) printf '%s' '{"claudeAiOauth":{"accessToken":"fixture"}}' > "$CLAUDE_CONFIG_DIR/.credentials.json" ;;
+        esac
+        case '` + tc.loginMode + `' in
+            partial) identity='"emailAddress":"you@example.com","accountUuid":"fixture-account"' ;;
+            *) identity='"emailAddress":"you@example.com","accountUuid":"fixture-account","organizationUuid":"fixture-org"' ;;
+        esac
+        printf '{"oauthAccount":{%s}}' "$identity" > "$CLAUDE_CONFIG_DIR/.claude.json"
+        "$BROWSER" '` + fixtureBrowserAuthorize + `'
+        ;;
+    "auth status --json")
+        printf '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"fixture","configDirectory":"%s"}\n' "$CLAUDE_CONFIG_DIR"
+        ;;
+    *) exit 7 ;;
+esac
+`
+			if err := os.WriteFile(binary, []byte(fixture), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			env := adapter.Env{GOOS: "darwin", Home: root, Username: "main", Getenv: func(key string) string {
+				switch key {
+				case EnvSecureStorageDir, EnvCustomOAuthURL, "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY":
+					return "excluded"
+				default:
+					return ""
+				}
+			}}
+			fake := &runnertest.Fake{Code: 44, Stderr: keychain.NotFoundMarker}
+			if tc.preexistingItem {
+				fake.Code, fake.Stderr = 0, ""
+			}
+			if tc.writerStillAlive {
+				orig := runner.RunOwnedStdioGroup
+				t.Cleanup(func() { runner.RunOwnedStdioGroup = orig })
+				runner.RunOwnedStdioGroup = func(ctx context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+					if slices.Equal(args, []string{"auth", "login", "--claudeai"}) {
+						return runner.ErrOwnedGroupStillRunning
+					}
+					return orig(ctx, binary, dir, env, args, exchange)
+				}
+			}
+			sum := sha256.Sum256([]byte(home))
+			service := fmt.Sprintf("Claude Code-credentials-%x", sum[:4])
+			checkArgs := func(verb string) {
+				t.Helper()
+				if fake.Name != "/usr/bin/security" || !slices.Equal(fake.Args, []string{verb, "-s", service, "-a", "main"}) {
+					t.Errorf("keychain probe was not scoped to the candidate: %s %v", fake.Name, fake.Args)
+				}
+			}
+			originalRun := runner.RunWithEnv
+			t.Cleanup(func() { runner.RunWithEnv = originalRun })
+			runner.RunWithEnv = func(ctx context.Context, childEnv []string, cmd string, args ...string) (string, string, int) {
+				if !slices.Contains(childEnv, "HOME="+root) || !slices.Contains(childEnv, "USER=main") {
+					t.Fatal("Keychain did not receive the same HOME and user as the provider")
+				}
+				return fake.Run(ctx, cmd, args...)
+			}
+			runner.With(fake, func() {
+				opened := false
+				identity, cleanup, err := StageNativeConfigLogin(t.Context(), binary, env, home, func(_ context.Context, url string) error {
+					opened = true
+					if url != fixtureBrowserAuthorize {
+						t.Error("unexpected browser URL")
+					}
+					checkArgs("find-generic-password")
+					if tc.loginMode != "file" && tc.loginMode != "absent" {
+						fake.Code, fake.Stderr = 0, ""
+					}
+					return nil
+				})
+				if opened != tc.wantOpen || (cleanup != nil) != tc.wantCleanup || !errors.Is(err, tc.wantErr) {
+					t.Fatalf("opened = %t, cleanup = %t, err = %v", opened, cleanup != nil, err)
+				}
+				if tc.wantErr == nil && (identity.Email != "you@example.com" || identity.WorkspaceDigest == "") {
+					t.Fatal("verified identity evidence was missing")
+				}
+				if tc.wantErr != nil && identity != (BrowserLoginIdentity{}) {
+					t.Fatal("refusal returned identity")
+				}
+				if tc.preexistingFile {
+					if fake.Name != "" {
+						t.Fatalf("an occupied directory reached Keychain: %s", fake.Name)
+					}
+					return
+				}
+				checkArgs("find-generic-password")
+				if cleanup == nil {
+					return
+				}
+				if tc.writerStillAlive {
+					if err := cleanup(t.Context()); !errors.Is(err, ErrBrowserLoginCleanup) {
+						t.Fatalf("cleanup after unconfirmed writer termination: %v", err)
+					}
+					checkArgs("find-generic-password")
+					return
+				}
+				if err := cleanup(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				checkArgs("delete-generic-password")
+				if _, err := os.Stat(home); err != nil {
+					t.Fatal("cleanup did not leave the candidate directory for the caller:", err)
+				}
+			})
+		})
+	}
+}

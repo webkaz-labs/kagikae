@@ -33,6 +33,13 @@ import (
 func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, target runTarget, child []string, relink bool) int {
 	home := app.Paths.ClaudeSharedRunDir(target.Account)
 	if relink && opts.DryRun {
+		selected, err := app.selectedClaudeNativeHome(home)
+		if err != nil {
+			return finish(opts, err)
+		}
+		if selected != "" {
+			home = selected
+		}
 		return app.runClaudeRelink(opts, target.Account, home)
 	}
 	if warnings := (claudeadapter.Claude{}).CredentialOverrideWarnings(app.Env); !relink && len(warnings) > 0 {
@@ -60,8 +67,18 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	}
 	defer runLock.Release()
 
+	selected, err := app.selectedClaudeNativeHome(home)
+	if err != nil {
+		return finish(opts, err)
+	}
 	if relink {
+		if selected != "" {
+			home = selected
+		}
 		return app.runClaudeRelink(opts, target.Account, home)
+	}
+	if selected != "" {
+		return app.runClaudeNativeConfig(ctx, opts, target, child, home, selected, lifecycle, runLock, prepare, parallel)
 	}
 	entry := app.isolationEntryFor(target, home)
 	be, err := app.secretBackend()
@@ -79,6 +96,13 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 				return finish(opts, errf(constants.ExitLockBusy, claudePreparationBusy, target.Account))
 			}
 			return finish(opts, err)
+		}
+		selected, err := app.selectedClaudeNativeHome(home)
+		if err != nil {
+			return finish(opts, err)
+		}
+		if selected != "" {
+			return finish(opts, errf(constants.ExitLockBusy, claudePreparationBusy, target.Account))
 		}
 	}
 	// Conversion can momentarily release the flock. Validate under the shared
@@ -357,13 +381,14 @@ func (app *App) acquireClaudeStorePreparation(ctx context.Context, targets ...ru
 	return nil, nil
 }
 
+const claudeSharedRunBusy = "another Claude run is using the credential store for %s; retry after it exits"
+
 // acquireClaudeSharedRun prefers the writer for preparation and falls back to a
 // reader for launches that can use an already prepared home.
 func (app *App) acquireClaudeSharedRun(ctx context.Context, account string, exclusive bool) (*lock.Lock, bool, error) {
-	const storeBusy = "another Claude run is using the credential store for %s; retry after it exits"
 	name := claudeSharedRunLockName(account)
 	if exclusive {
-		held, err := app.acquireNamedLock(name, storeBusy, account)
+		held, err := app.acquireNamedLock(name, claudeSharedRunBusy, account)
 		return held, err == nil, err
 	}
 	wait, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -588,10 +613,18 @@ func (app *App) runClaudeRelink(opts commonOpts, accountName, home string) int {
 }
 
 func validateClaudeSharedSettings(ctx context.Context, home, userHome string) error {
-	return validateClaudeAuthSettings(ctx, home, userHome, false)
+	return validateClaudeAuthSettings(ctx, home, userHome, claudeAuthShared)
 }
 
-func validateClaudeAuthSettings(ctx context.Context, home, userHome string, namedRelogin bool) error {
+type claudeAuthSettingsMode int
+
+const (
+	claudeAuthShared claudeAuthSettingsMode = iota
+	claudeAuthNamedRelogin
+	claudeAuthNative
+)
+
+func validateClaudeAuthSettings(ctx context.Context, home, userHome string, mode claudeAuthSettingsMode) error {
 	files := []string{
 		filepath.Join(home, "settings.json"), filepath.Join(home, "settings.local.json"),
 		filepath.Join(".claude", "settings.json"), filepath.Join(".claude", "settings.local.json"),
@@ -630,9 +663,14 @@ func validateClaudeAuthSettings(ctx context.Context, home, userHome string, name
 		if parseErr != nil || envErr != nil || (found && json.Unmarshal(rawEnv, &values) != nil) {
 			return errf(constants.ExitUnsafeRefused, "cannot check Claude authentication overrides in %s", file)
 		}
+		env := adapter.Env{
+			Getenv:    func(key string) string { return values[key] },
+			LookupEnv: func(key string) (string, bool) { value, present := values[key]; return value, present },
+		}
 		override := (len(helper) > 0 && string(helper) != `""` && string(helper) != "null") ||
-			len((claudeadapter.Claude{}).CredentialOverrideWarnings(adapter.Env{Getenv: func(key string) string { return values[key] }})) > 0
-		if namedRelogin {
+			len((claudeadapter.Claude{}).CredentialOverrideWarnings(env)) > 0 ||
+			(mode == claudeAuthNative && (claudeNativeRoutingOverride(env) || env.IsSet("PATH") || env.IsSet("LOGNAME") || env.IsSet("SECURITYSESSIONID")))
+		if mode != claudeAuthShared {
 			for _, key := range []string{
 				"CLAUDE_CONFIG_DIR", claudeadapter.EnvSecureStorageDir, claudeadapter.EnvCustomOAuthURL,
 				claudeadapter.EnvOAuthRefreshToken, claudeadapter.EnvOAuthScopes, "HOME", "XDG_CONFIG_HOME", "USER",
@@ -642,7 +680,7 @@ func validateClaudeAuthSettings(ctx context.Context, home, userHome string, name
 					break
 				}
 			}
-			if override {
+			if override && mode == claudeAuthNamedRelogin {
 				return errf(constants.ExitUnsafeRefused, "cannot start a named Claude relogin with authentication overrides in settings")
 			}
 		}
@@ -715,6 +753,12 @@ func (app *App) prepareClaudeSharedDirs(home, credentialDir, realHome, dataRoot 
 		if err != nil {
 			return err
 		}
+		if !filepath.IsLocal(relative) {
+			relative, err = filepath.Rel(dataRoot, dir)
+			if err != nil || !filepath.IsLocal(relative) {
+				return errf(constants.ExitUnsafeRefused, "Claude's shared-config store overlaps the shared home or uses redirected paths")
+			}
+		}
 		if create {
 			if err := root.MkdirAll(relative, 0o700); err != nil {
 				return l10n.Errorf("create shared-config store: %w", err)
@@ -741,11 +785,13 @@ func (app *App) prepareClaudeSharedDirs(home, credentialDir, realHome, dataRoot 
 	return nil
 }
 
+var claudeSharedSettingNames = []string{"settings.json", "settings.local.json", "CLAUDE.md", "keybindings.json", "projects", "sessions", "commands", "agents", "skills", "plugins", "rules"}
+
 func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action claudeLinkAction) (claudeRelinkReport, error) {
 	denied := app.bondDenylistItems(constants.ToolClaude)
 	intended := map[string]bool{}
 	result := claudeRelinkReport{Items: []string{}}
-	for _, name := range []string{"settings.json", "settings.local.json", "CLAUDE.md", "keybindings.json", "projects", "sessions", "commands", "agents", "skills", "plugins", "rules"} {
+	for _, name := range claudeSharedSettingNames {
 		if slices.Contains(denied, name) {
 			continue
 		}
@@ -853,8 +899,25 @@ func privateClaudeSharedTarget(resolved, dataRoot string) bool {
 }
 
 func claudeSharedRunAccount(p paths.Paths, home string) string {
-	name := filepath.Base(filepath.Dir(home))
-	if config.ValidName(name) && filepath.Clean(home) == p.ClaudeSharedRunDir(name) {
+	home = filepath.Clean(home)
+	shared := home
+	if validClaudeNativeStoreName(filepath.Base(home)) {
+		root := filepath.Dir(home)
+		shared = filepath.Dir(root)
+		if root != claudeNativeStoreRoot(shared) {
+			return ""
+		}
+	}
+	name := filepath.Base(filepath.Dir(shared))
+	if !config.ValidName(name) {
+		return ""
+	}
+	expected := p.ClaudeSharedRunDir(name)
+	if shared == expected {
+		return name
+	}
+	canonicalRoot, err := filepath.EvalSymlinks(p.DataDir)
+	if err == nil && shared == (paths.Paths{DataDir: canonicalRoot}).ClaudeSharedRunDir(name) {
 		return name
 	}
 	return ""

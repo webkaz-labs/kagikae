@@ -429,7 +429,7 @@ var jaErrors = map[string]string{
 	"another Codex browser verification is in progress":                                                      "別の Codex ブラウザーログイン確認を実行中です",
 	"named Codex relogin requires --scope shared-config when specifying a scope":                             "アカウント指定の Codex 再ログインでスコープを指定する場合は --scope shared-config を使ってください",
 	"--scope requires --dry-run or a named Claude or Codex relogin":                                          "--scope は --dry-run またはアカウント指定の Claude・Codex 再ログインで使えます",
-	"named Claude relogin requires --scope directory or --scope global when specifying a scope":              "アカウント指定の Claude 再ログインで範囲を指定する場合は --scope directory または --scope global を使ってください",
+	"named Claude relogin scope must be directory, global, or shared-config":                                 "アカウント指定の Claude 再ログインで範囲を指定する場合は directory、global、shared-config のいずれかを使ってください",
 	"Claude authentication overrides are set; start this browser login without them":                         "Claude の認証を上書きする環境変数が設定されています。解除してからブラウザーで再ログインしてください",
 	"cannot confirm the legacy Claude credential store with %s set":                                          "%s が設定されているため、旧形式の Claude 認証ストアを確認できません",
 	"Claude has a globally isolated selection; confirm the intended store with kae status":                   "Claude にはグローバルの独立環境が選択されています。kae status で対象のストアを確認してください",
@@ -841,4 +841,17 @@ var jaErrors = map[string]string{
 	"preservation retention would delete the selected restore record": "保全記録の保持上限により、復元に選んだ記録が削除されることになります",
 	"preservation mapping changed":                                    "保全対象の対応関係が変わりました",
 	"preservation credential changed":                                 "保全対象の認証情報が変わりました",
+
+	// Provider-owned Claude shared-config login.
+	"the selected Claude login requires /usr/bin/security on PATH":                           "選択した Claude の認証を使うには、PATH で /usr/bin/security が選ばれる必要があります",
+	"the selected Claude login is unsupported on this platform":                              "このプラットフォームは選択した Claude の認証に対応していません",
+	"cannot verify Claude shared-config routing with system-managed Claude settings":         "システムが管理する Claude の設定があるため、共有起動で使う認証保存先を確認できません",
+	"managed Claude login expired":                                                           "管理対象の Claude の認証期限が切れています",
+	"cannot verify the selected Claude login directory":                                      "選択された Claude の認証保存先を確認できませんでした",
+	"unsafe private Claude login file":                                                       "Claude の認証ファイルを安全に使用できません",
+	"the managed Claude login requires a foreground Claude Code session":                     "管理対象の Claude 認証を使うには Claude Code をフォアグラウンドで起動してください",
+	"the managed Claude login or its selection changed; no login was applied":                "管理対象の Claude の認証または選択した保存先が変わりました。新しい認証は適用されていません",
+	"Claude shared setting %s has a local change; the previous login remains selected":       "Claude の共有設定 %s にローカル変更があります。前の認証を引き続き使用します",
+	"Claude private settings differ from the new store; the previous login remains selected": "Claude の個別設定が新しい保存先と異なります。前の認証を引き続き使用します",
+	"could not verify the saved Claude account and workspace":                                "登録済みの Claude アカウントとワークスペースの一致を確認できませんでした",
 }

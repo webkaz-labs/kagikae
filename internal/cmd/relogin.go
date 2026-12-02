@@ -170,13 +170,13 @@ func CmdRelogin(ctx context.Context, args []string) int {
 		requested := ""
 		if scope != nil {
 			requested = *scope
-			if requested != constants.ReloginScopeDirectory && requested != constants.ReloginScopeGlobal {
-				return finish(opts, errf(constants.ExitUsage, "named Claude relogin requires --scope directory or --scope global when specifying a scope"))
+			if requested != constants.ReloginScopeDirectory && requested != constants.ReloginScopeGlobal && requested != constants.ReloginScopeSharedRun {
+				return finish(opts, errf(constants.ExitUsage, "named Claude relogin scope must be directory, global, or shared-config"))
 			}
 		}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return runReloginFor(ctx, newApp(opts.ConfigPath), opts, constants.ToolClaude, name, requested)
+		return runNamedClaudeRelogin(ctx, newApp(opts.ConfigPath), opts, name, requested, claude.StageNativeConfigLogin)
 	}
 	if scope != nil {
 		if opts.DryRun {
@@ -371,7 +371,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 			if !ordinaryClaudeAuthFiles(filepath.Join(dirs.Config, claudeRunConfigName), dirs.credDirOrConfig()) {
 				return finish(opts, errNamedClaudeAuthPaths())
 			}
-			if err := validateClaudeAuthSettings(ctx, dirs.Config, app.Env.Home, true); err != nil {
+			if err := validateClaudeAuthSettings(ctx, dirs.Config, app.Env.Home, claudeAuthNamedRelogin); err != nil {
 				return finish(opts, err)
 			}
 		}

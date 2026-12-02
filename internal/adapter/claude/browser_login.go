@@ -83,7 +83,7 @@ esac
 	if err := os.WriteFile(filepath.Join(work, "security"), []byte(unavailable), 0o700); err != nil {
 		return BrowserLoginIdentity{}, errBrowserLogin
 	}
-	child := claudeBrowserChildEnv(work, config, credentials)
+	child := claudeBrowserChildEnv(work, filepath.Join(work, "home"), config, credentials)
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Minute)
 	defer cancel()
 
@@ -95,23 +95,8 @@ esac
 			return read(out)
 		})
 	}
-	versionCtx, stop := context.WithTimeout(ctx, 6*time.Second)
-	var versionMismatch bool
-	err = run(versionCtx, []string{"--version"}, func(out io.Reader) error {
-		version, err := io.ReadAll(io.LimitReader(out, 256))
-		if err != nil || len(version) == 256 {
-			return errBrowserLogin
-		}
-		release, isClaude := strings.CutSuffix(strings.TrimSpace(string(version)), " (Claude Code)")
-		versionMismatch = !isClaude || !slices.Contains(browserLoginVersions[:], release)
-		return nil
-	})
-	stop()
-	if err != nil {
-		return BrowserLoginIdentity{}, browserLoginProcessError(err)
-	}
-	if versionMismatch {
-		return BrowserLoginIdentity{}, ErrBrowserLoginVersion
+	if err := checkClaudeBrowserVersion(ctx, binary, work, child); err != nil {
+		return BrowserLoginIdentity{}, err
 	}
 	if err := runClaudeBrowserLogin(ctx, binary, work, child, open); err != nil {
 		return BrowserLoginIdentity{}, browserLoginProcessError(err)
@@ -129,6 +114,31 @@ esac
 	return readClaudeBrowserIdentity(config)
 }
 
+func checkClaudeBrowserVersion(ctx context.Context, binary, work string, child []string) error {
+	versionCtx, stop := context.WithTimeout(ctx, 6*time.Second)
+	defer stop()
+	var versionMismatch bool
+	err := runner.RunOwnedStdioGroup(versionCtx, binary, work, child, []string{"--version"}, func(in io.WriteCloser, out io.Reader) error {
+		if err := in.Close(); err != nil {
+			return errBrowserLogin
+		}
+		version, err := io.ReadAll(io.LimitReader(out, 256))
+		if err != nil || len(version) == 256 {
+			return errBrowserLogin
+		}
+		release, isClaude := strings.CutSuffix(strings.TrimSpace(string(version)), " (Claude Code)")
+		versionMismatch = !isClaude || !slices.Contains(browserLoginVersions[:], release)
+		return nil
+	})
+	if err != nil {
+		return browserLoginProcessError(err)
+	}
+	if versionMismatch {
+		return ErrBrowserLoginVersion
+	}
+	return nil
+}
+
 func browserLoginProcessError(err error) error {
 	if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
 		return ErrBrowserLoginCleanup
@@ -136,10 +146,14 @@ func browserLoginProcessError(err error) error {
 	return errBrowserLogin
 }
 
-func claudeBrowserChildEnv(work, config, credentials string) []string {
-	return []string{
-		"HOME=" + filepath.Join(work, "home"), "PATH=" + work + ":/usr/bin:/bin", "TMPDIR=" + work,
-		"CLAUDE_CONFIG_DIR=" + config, EnvSecureStorageDir + "=" + credentials,
+func claudeBrowserChildEnv(work, userHome, config, credentials string) []string {
+	path := "/usr/bin:/bin"
+	if credentials != "" {
+		path = work + ":" + path
+	}
+	child := []string{
+		"HOME=" + userHome, "PATH=" + path, "TMPDIR=" + work,
+		"CLAUDE_CONFIG_DIR=" + config,
 		"DISABLE_TELEMETRY=1", "DISABLE_ERROR_REPORTING=1", "DISABLE_AUTOUPDATER=1",
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "LANG=en_US.UTF-8",
 		"XDG_CONFIG_HOME=" + filepath.Join(work, "xdg-config"),
@@ -148,6 +162,10 @@ func claudeBrowserChildEnv(work, config, credentials string) []string {
 		"XDG_CACHE_HOME=" + filepath.Join(work, "xdg-cache"),
 		"XDG_RUNTIME_DIR=" + filepath.Join(work, "xdg-runtime"),
 	}
+	if credentials != "" {
+		child = append(child, EnvSecureStorageDir+"="+credentials)
+	}
+	return child
 }
 
 func privateClaudeBrowserCredential(config, credentials string) bool {

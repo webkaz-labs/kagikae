@@ -372,4 +372,5 @@ var jaReports = map[string]string{
 	"Would re-bind %s in %s from account %s to %s (%s)":          "%[2]s の %[1]s をアカウント %[3]s から %[4]s に固定し直す予定です（%[5]s）",
 	"Would clear the directory's profile and companion bindings": "このディレクトリのプロファイルと周辺ツールの設定を解除する予定です",
 	"Would apply profile %s and its companion bindings":          "プロファイル %s とその周辺ツールの設定を反映する予定です",
+	"Selected the new Claude shared-config login for claude/%s.": "claude/%s の共有起動で使う新しいログインを選択しました。",
 }

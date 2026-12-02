@@ -58,24 +58,17 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run
 	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
 		return "", reloginChromeProfileUnavailable(constants.ToolClaude, name, profile)
 	}
-	readCapture := func() (account.Account, bool) {
-		capture, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, name))
-		local, domain, hasAt := strings.Cut(capture.Identity, "@")
-		validEmail := hasAt && local != "" && domain != "" && !strings.ContainsAny(capture.Identity, "\r\n \t")
-		return capture, err == nil && found && capture.Tool == constants.ToolClaude && capture.Name == name &&
-			!capture.CapturedAt.IsZero() && validEmail
-	}
 	unavailable := errf(constants.ExitUnsafeRefused, "could not verify the saved Claude account email").
 		withReason(constants.ReloginReasonOwnershipUnverified)
-	saved, valid := readCapture()
+	saved, valid := app.claudeBrowserCapture(name)
 	if !valid {
 		return "", unavailable
 	}
 	binary, err := app.claudeBrowserExecutable(ctx)
-	if err != nil || !filepath.IsAbs(binary) {
+	if err != nil {
 		return "", errf(constants.ExitUnsupported, "could not find the Claude executable")
 	}
-	lease, err := app.acquireNamedLock("claude-browser-login", "another Claude browser verification is in progress")
+	lease, err := app.acquireNamedLock(claudeBrowserLoginLock, claudeBrowserLoginBusy)
 	if err != nil {
 		return "", err
 	}
@@ -101,7 +94,7 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run
 		return "", errf(constants.ExitUnsafeRefused, "the browser login email belongs to a different Claude account").
 			withReason(constants.ReloginReasonOwnershipMismatch)
 	}
-	current, valid := readCapture()
+	current, valid := app.claudeBrowserCapture(name)
 	if !valid || !saved.CapturedAt.Equal(current.CapturedAt) || saved.Identity != current.Identity {
 		return "", unavailable
 	}
@@ -116,11 +109,26 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run
 	return constants.ReloginStatusEmailMatched, nil
 }
 
-func (app *App) claudeBrowserExecutable(ctx context.Context) (string, error) {
-	name := (claude.Claude{}).Binary()
-	binary, err := app.Env.LookPath(name)
+func (app *App) claudeBrowserCapture(name string) (account.Account, bool) {
+	capture, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, name))
+	local, domain, hasAt := strings.Cut(capture.Identity, "@")
+	validEmail := hasAt && local != "" && domain != "" && !strings.ContainsAny(capture.Identity, "\r\n \t")
+	return capture, err == nil && found && capture.Tool == constants.ToolClaude && capture.Name == name &&
+		!capture.CapturedAt.IsZero() && validEmail
+}
+
+func (app *App) claudeBrowserPath() (string, error) {
+	binary, err := app.Env.LookPath((claude.Claude{}).Binary())
 	if err != nil || !filepath.IsAbs(binary) {
 		return "", os.ErrNotExist
+	}
+	return binary, nil
+}
+
+func (app *App) claudeBrowserExecutable(ctx context.Context) (string, error) {
+	binary, err := app.claudeBrowserPath()
+	if err != nil {
+		return "", err
 	}
 	if filepath.Base(filepath.Dir(binary)) != "shims" {
 		return binary, nil
@@ -141,7 +149,7 @@ func (app *App) claudeBrowserExecutable(ctx context.Context) (string, error) {
 	// HOME, where a mise shim cannot find the installed tool.
 	lookupCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	output, code := runner.QueryBounded(lookupCtx, mise, "which", name)
+	output, code := runner.QueryBounded(lookupCtx, mise, "which", (claude.Claude{}).Binary())
 	resolved := strings.TrimSpace(output)
 	if code != 0 || !filepath.IsAbs(resolved) || strings.ContainsAny(resolved, "\r\n") {
 		return "", os.ErrNotExist

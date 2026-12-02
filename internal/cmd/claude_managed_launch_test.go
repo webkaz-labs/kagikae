@@ -1,0 +1,334 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+const fixtureClaudeNativeStoreName = "store-0123456789abcdef0123456789abcdef"
+
+func TestClaudeNativeRefusesSystemManagedSettings(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "system-managed")
+	if err := refuseClaudeNativePolicy(root); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "managed-settings.json"), `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/fixture/alternate"}}`)
+	if err := refuseClaudeNativePolicy(root); exitOf(err) != constants.ExitUnsafeRefused || strings.Contains(err.Error(), root) {
+		t.Fatalf("expected a redacted refusal, got %v", err)
+	}
+}
+
+func TestClaudeNativeSelectorRefusesUnsafePaths(t *testing.T) {
+	const missingStore = "store-0123456789abcdef0123456789abcdea"
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, root, selector, generation string) error
+	}{
+		{"wrong generation name", func(t *testing.T, _, selector, _ string) error {
+			writeFile(t, selector, "../raw-selector-content-do-not-report!!\n")
+			return nil
+		}},
+		{"missing generation", func(t *testing.T, _, selector, _ string) error {
+			writeFile(t, selector, missingStore+"\n")
+			return nil
+		}},
+		{"non-private root", func(_ *testing.T, root, _, _ string) error {
+			return os.Chmod(root, 0o755)
+		}},
+		{"non-private file", func(_ *testing.T, _, selector, _ string) error {
+			return os.Chmod(selector, 0o644)
+		}},
+		{"non-private generation", func(_ *testing.T, _, _, generation string) error {
+			return os.Chmod(generation, 0o755)
+		}},
+		{"hard-linked selector", func(_ *testing.T, _, selector, _ string) error {
+			return os.Link(selector, selector+".other")
+		}},
+		{"redirected selector", func(_ *testing.T, _, selector, _ string) error {
+			if err := os.Rename(selector, selector+".other"); err != nil {
+				return err
+			}
+			return os.Symlink(selector+".other", selector)
+		}},
+		{"redirected generation", func(_ *testing.T, _, _, generation string) error {
+			if err := os.Rename(generation, generation+".other"); err != nil {
+				return err
+			}
+			return os.Symlink(generation+".other", generation)
+		}},
+		{"redirected ancestor", func(_ *testing.T, root, _, _ string) error {
+			ancestor := filepath.Dir(root)
+			if err := os.Rename(ancestor, ancestor+".other"); err != nil {
+				return err
+			}
+			return os.Symlink(ancestor+".other", ancestor)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			shared := app.Paths.ClaudeSharedRunDir("main")
+			root := filepath.Join(shared, ".native-login")
+			selector := filepath.Join(root, "active")
+			generation := filepath.Join(root, fixtureClaudeNativeStoreName)
+			if err := os.MkdirAll(generation, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, selector, fixtureClaudeNativeStoreName+"\n")
+			if err := tc.change(t, root, selector, generation); err != nil {
+				t.Fatal(err)
+			}
+			got, err := app.selectedClaudeNativeHome(shared)
+			if got != "" || err == nil || exitOf(err) != constants.ExitUnsafeRefused ||
+				strings.Contains(err.Error(), "raw-selector-content") {
+				t.Fatalf("selection = %q, %v, want redacted unsafe refusal", got, err)
+			}
+		})
+	}
+}
+
+func TestRunClaudeNativeSharedConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		owner         string
+		provider      string
+		override      map[string]string
+		localSettings string
+		mode          string
+		securityShim  bool
+		child         []string
+		wantCode      int
+	}{
+		{name: "equal-expiry credential retained", owner: "main", provider: "firstParty", wantCode: constants.ExitOK},
+		{name: "implicit shared-config launch", owner: "main", provider: "firstParty", mode: runModeDefault, wantCode: constants.ExitOK},
+		{name: "different owner", owner: "side", provider: "firstParty", wantCode: constants.ExitUnsafeRefused},
+		{name: "different provider", owner: "main", provider: "other", wantCode: constants.ExitAuthMissing},
+		{name: "shadowed security command", owner: "main", provider: "firstParty", securityShim: true, wantCode: constants.ExitUnsafeRefused},
+		{
+			name: "ambient secure-storage override", owner: "main", provider: "firstParty",
+			override: map[string]string{claude.EnvSecureStorageDir: ""}, wantCode: constants.ExitUnsafeRefused,
+		},
+		{
+			name: "ambient refresh override", owner: "main", provider: "firstParty",
+			override: map[string]string{"CLAUDE_CODE_OAUTH_REFRESH_TOKEN": "do-not-report"}, wantCode: constants.ExitUnsafeRefused,
+		},
+		{
+			name: "settings routing override", owner: "main", provider: "firstParty",
+			localSettings: `{"env":{"ANTHROPIC_BASE_URL":"https://example.com"}}`, wantCode: constants.ExitUnsafeRefused,
+		},
+		{
+			name: "settings secure-storage redirect", owner: "main", provider: "firstParty",
+			localSettings: `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":""}}`, wantCode: constants.ExitUnsafeRefused,
+		},
+		{
+			name: "settings replace PATH", owner: "main", provider: "firstParty",
+			localSettings: `{"env":{"PATH":"/fixture/bin"}}`, wantCode: constants.ExitUnsafeRefused,
+		},
+		{
+			name: "background mode", owner: "main", provider: "firstParty",
+			child: []string{"claude", "--bg"}, wantCode: constants.ExitUnsupported,
+		},
+		{
+			name: "background mode alias", owner: "main", provider: "firstParty",
+			child: []string{"claude", "--background"}, wantCode: constants.ExitUnsupported,
+		},
+		{
+			name: "background with separator consumed by an option", owner: "main", provider: "firstParty",
+			child: []string{"claude", "--system-prompt", "--", "--background"}, wantCode: constants.ExitUnsupported,
+		},
+		{
+			name: "deprecated cloud mode alias", owner: "main", provider: "firstParty",
+			child: []string{"claude", "--remote"}, wantCode: constants.ExitUnsupported,
+		},
+		{
+			name: "bare mode", owner: "main", provider: "firstParty",
+			child: []string{"claude", "--bare"}, wantCode: constants.ExitUnsupported,
+		},
+		{
+			name: "cloud provider override", owner: "main", provider: "firstParty",
+			override: map[string]string{"CLAUDE_CODE_USE_ANTHROPIC_AWS": "1"}, wantCode: constants.ExitUnsafeRefused,
+		},
+		{
+			name: "different child", owner: "main", provider: "firstParty",
+			child: []string{"other"}, wantCode: constants.ExitUnsupported,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			ctx := t.Context()
+			opts := commonOpts{Format: formatJSON}
+			seedClaude(t, app, mainToken, "main")
+			expiresAt := app.Now().Add(time.Hour)
+			writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), claudeOAuthPayload(mainToken, expiresAt))
+			code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
+			mustExit(t, constants.ExitOK, code, out)
+			be := testBackend(t, app)
+			snapshot := snapshotPayload(t, app, be, "claude", "main")
+			legacy := filepath.Join(app.Paths.CredStoreDir("claude", "main"), ".credentials.json")
+			writeFile(t, legacy, "legacy credential was kept")
+			if tc.override != nil {
+				app.Env.Getenv = func(key string) string { return tc.override[key] }
+				app.Env.LookupEnv = func(key string) (string, bool) {
+					value, found := tc.override[key]
+					return value, found
+				}
+			}
+
+			shared := app.Paths.ClaudeSharedRunDir("main")
+			rawHome := filepath.Join(shared, ".native-login", fixtureClaudeNativeStoreName)
+			generationCredential := filepath.Join(rawHome, ".credentials.json")
+			nativePayload := claudeOAuthPayload(refreshedToken, expiresAt)
+			writeFile(t, generationCredential, nativePayload)
+			writeFile(t, filepath.Join(rawHome, ".claude.json"), claudeIdentityFile(tc.owner))
+			writeFile(t, filepath.Join(filepath.Dir(rawHome), "active"), fixtureClaudeNativeStoreName+"\n")
+			if tc.localSettings != "" {
+				writeFile(t, filepath.Join(rawHome, "settings.json"), tc.localSettings)
+			}
+			nativeHome, err := filepath.EvalSymlinks(rawHome)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !app.isKaeManagedHome(nativeHome) || claudeSharedRunAccount(app.Paths, nativeHome) != "main" {
+				t.Fatal("canonical managed directory is not classified as shared")
+			}
+
+			status, err := json.Marshal(map[string]any{
+				"loggedIn": true, "authMethod": "claude.ai", "apiProvider": tc.provider,
+				"subscriptionType": "fixture", "configDirectory": nativeHome,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			binary := filepath.Join(t.TempDir(), "claude")
+			previous := runner.RunOwnedStdioGroup
+			t.Cleanup(func() { runner.RunOwnedStdioGroup = previous })
+			runner.RunOwnedStdioGroup = func(_ context.Context, name, dir string, env, args []string,
+				exchange func(io.WriteCloser, io.Reader) error,
+			) error {
+				if name != binary || dir != nativeHome || !slices.Equal(args, []string{"auth", "status", "--json"}) ||
+					!slices.Contains(env, "CLAUDE_CONFIG_DIR="+nativeHome) ||
+					slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, claude.EnvSecureStorageDir+"=") }) {
+					t.Fatalf("unexpected auth status = %q %q %v with %v", name, dir, args, env)
+				}
+				reader, writer := io.Pipe()
+				defer reader.Close()
+				defer writer.Close()
+				return exchange(writer, strings.NewReader(string(status)))
+			}
+			app.Env.LookPath = func(name string) (string, error) {
+				if tc.securityShim && name == "security" {
+					return "/fixture/security", nil
+				}
+				if name != "claude" {
+					t.Fatalf("unexpected lookup %s", name)
+				}
+				return binary, nil
+			}
+			if tc.securityShim {
+				app.Env.GOOS = "darwin"
+			}
+
+			started := false
+			withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
+				started = true
+				if name != binary || len(args) != 0 || len(env) != 4 ||
+					!slices.Equal(env[:2], []string{"CLAUDE_CONFIG_DIR=" + nativeHome, "KAE_ACCOUNT=claude/main"}) ||
+					!slices.Contains(env, "CLAUDE_CODE_DISABLE_AGENT_VIEW=1") {
+					t.Fatalf("unexpected launch = %q %v with %v", name, args, env)
+				}
+				childEnv := adapter.Env{Home: app.Env.Home, Getenv: func(key string) string {
+					for _, entry := range env {
+						name, value, _ := strings.Cut(entry, "=")
+						if name == key {
+							return value
+						}
+					}
+					return ""
+				}}
+				got, err := claudeStatusline(ctx, app.Paths, childEnv,
+					[]byte(`{"rate_limits":{"five_hour":{"used_percentage":27,"resets_at":1800000000}}}`), time.Unix(1799990000, 0))
+				if got != "5h 27% (2h46m)" || err != nil {
+					t.Fatalf("statusline = %q, %v", got, err)
+				}
+				writer, err := lock.Acquire(app.Paths.LocksDir(), claudeSharedRunLockName("main"))
+				writer.Release()
+				if !errors.Is(err, lock.ErrBusy) {
+					t.Fatalf("account writer can race Claude launch: %v", err)
+				}
+				if linked := readFile(t, filepath.Join(nativeHome, "settings.json")); linked != `{"theme":"dark"}` {
+					t.Fatalf("settings = %q", linked)
+				}
+				return constants.ExitOK, nil
+			})
+			code, out = captureStdout(t, func() int {
+				mode := tc.mode
+				if mode == "" {
+					mode = runModeSharedConfig
+				}
+				return runRun(ctx, app, opts, mode, "claude", "main", tc.child)
+			})
+			mustExit(t, tc.wantCode, code, out)
+			if started != (tc.wantCode == constants.ExitOK) {
+				t.Fatalf("launched = %t, response = %q", started, out)
+			}
+			if readFile(t, generationCredential) != nativePayload || readFile(t, legacy) != "legacy credential was kept" ||
+				snapshotPayload(t, app, be, "claude", "main") != snapshot {
+				t.Fatal("shared launch changed a credential")
+			}
+			if strings.Contains(out, nativePayload) || strings.Contains(out, refreshedToken) || strings.Contains(out, "do-not-report") {
+				t.Fatal("launch response contains a credential")
+			}
+		})
+	}
+}
+
+func TestRelinkClaudeNativeSharedConfigUsesSelectedSettings(t *testing.T) {
+	app := testApp(t, nil)
+	ctx := t.Context()
+	opts := commonOpts{Format: formatJSON}
+	seedClaude(t, app, mainToken, "main")
+	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
+	mustExit(t, constants.ExitOK, code, out)
+
+	shared := app.Paths.ClaudeSharedRunDir("main")
+	root := filepath.Join(shared, ".native-login")
+	generation := filepath.Join(root, fixtureClaudeNativeStoreName)
+	oldSettings := filepath.Join(shared, "settings.json")
+	chosenSettings := filepath.Join(generation, "settings.json")
+	writeFile(t, oldSettings, `{"theme":"legacy"}`)
+	writeFile(t, chosenSettings, `{"theme":"chosen"}`)
+	writeFile(t, filepath.Join(root, "active"), fixtureClaudeNativeStoreName+"\n")
+
+	relink := func() int { return runRun(ctx, app, opts, runModeRelink, "claude", "main", nil) }
+	opts.DryRun = true
+	code, out = captureStdout(t, relink)
+	mustExit(t, constants.ExitOK, code, out)
+	if readFile(t, chosenSettings) != `{"theme":"chosen"}` {
+		t.Fatal("preview changed the selected settings")
+	}
+	opts.DryRun = false
+	code, out = captureStdout(t, relink)
+	mustExit(t, constants.ExitOK, code, out)
+	var report claudeRelinkReport
+	if err := json.Unmarshal([]byte(out), &report); err != nil || report.BackupDir == "" {
+		t.Fatalf("relink report = %q, %v", out, err)
+	}
+	if readFile(t, oldSettings) != `{"theme":"legacy"}` || readFile(t, chosenSettings) != `{"theme":"dark"}` ||
+		readFile(t, filepath.Join(report.BackupDir, "settings.json")) != `{"theme":"chosen"}` {
+		t.Fatal("relink did not back up and restore only the selected settings")
+	}
+}

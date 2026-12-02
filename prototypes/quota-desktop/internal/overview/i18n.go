@@ -517,6 +517,10 @@ var messages = map[string][2]string{
 	"reloginBrowserCleanupFailed":   {"The CLI could not finish temporary login cleanup.", "一時ログインの後処理を完了できませんでした"},
 	"reloginBrowserUnsupported":     {"This CLI version cannot verify the browser login.", "このCLIのバージョンではブラウザのログインを確認できません"},
 
+	"reloginBrowserClaudeBeforeApply":   {"Approve in the configured Chrome profile. The selected login takes effect the next time you start Claude with kae in shared-config mode.", "設定済みの Chrome プロファイルで承認してください。選択した認証は、次回 kae で Claude を共有設定で起動するときに使われます。"},
+	"reloginBrowserClaudeCloseSessions": {"Close Claude sessions using this store, then review the shared login again.", "この保存先を使う Claude セッションを終了し、共有認証の保存先をもう一度確認してください。"},
+	"reloginBrowserClaudeApplied":       {"Claude login selected for subsequent kae shared-config launches.", "Claude の認証を選択しました。以後 kae で共有設定を使って起動するときに適用されます。"},
+
 	"reloginClaudeGlobal":           {"Active global Claude login", "有効な Claude のグローバルログイン"},
 	"reloginClaudeGlobalHint":       {"Stop sessions using this login, then run the command in a terminal outside bound directories.", "この認証情報を使うセッションを終了し、固定したディレクトリの外でコマンドを実行してください。"},
 	"reloginClaudeGlobalCopy":       {"Copy re-login command", "再ログインコマンドをコピー"},

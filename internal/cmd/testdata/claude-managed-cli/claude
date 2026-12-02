@@ -1,0 +1,17 @@
+#!/bin/sh
+umask 077
+case "$*" in
+    --version)
+        printf '%s\n' '2.1.332 (Claude Code)'
+        ;;
+    'auth login --claudeai')
+        [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ] || exit 7
+        printf '%s\n' 'fixture credential' > "$CLAUDE_CONFIG_DIR/.credentials.json" || exit 7
+        printf '%s\n' '{"oauthAccount":{"emailAddress":"you@example.com","accountUuid":"fixture-account","organizationUuid":"fixture-org"}}' > "$CLAUDE_CONFIG_DIR/.claude.json" || exit 7
+        "$BROWSER" 'https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A43123%2Fcallback'
+        ;;
+    'auth status --json')
+        printf '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"fixture","configDirectory":"%s"}\n' "$CLAUDE_CONFIG_DIR"
+        ;;
+    *) exit 7 ;;
+esac

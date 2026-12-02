@@ -17,6 +17,7 @@ import (
 const (
 	browserSharedScope   = "shared-config"
 	browserApplyPrepared = "apply-prepared"
+	browserApplyClaude   = "apply-claude"
 	browserSetup         = "setup-browser"
 )
 
@@ -26,7 +27,9 @@ type browserRelogin struct {
 	done                                     chan struct{}
 	stopping, dedicated, mapped              bool
 	profileReviewed                          bool
+	claudeApplySupported                     bool
 	guide                                    uint64
+	switcher                                 *Switcher
 }
 
 func (r *browserRelogin) applyMode() string {
@@ -35,9 +38,23 @@ func (r *browserRelogin) applyMode() string {
 		return "apply"
 	case "reloginBrowserPrepared", "reloginBrowserSavedBusy", "reloginBrowserApplyLimited":
 		return browserApplyPrepared
-	default:
+	case "reloginBrowserClaudeReady":
+		if r.claudeApplySupported && (r.dedicated || r.profile != "") {
+			return browserApplyClaude
+		}
+	}
+	return ""
+}
+
+func (a *App) browserReloginApplyMode(row Account) string {
+	action := a.browserRelogin
+	if action == nil || action.key != row.key() {
 		return ""
 	}
+	if row.Tool == "claude" && (action.guide != a.reloginGuideGeneration || action.switcher != a.Switcher) {
+		return ""
+	}
+	return action.applyMode()
 }
 
 func (a *App) discardBrowserReloginReview() {
@@ -67,13 +84,18 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 	case "preview":
 		args = append(args, "--scope", browserSharedScope, "--dry-run")
 	case "apply", browserApplyPrepared:
-		if row.Tool != "codex" || action == nil || action.key != row.key() || action.applyMode() != mode {
+		if row.Tool != "codex" || a.browserReloginApplyMode(row) != mode {
 			return
 		}
 		args = append(args, "--scope", browserSharedScope)
 		if mode == browserApplyPrepared {
 			args = append(args, "--browser-login", "apply")
 		}
+	case browserApplyClaude:
+		if row.Tool != "claude" || a.browserReloginApplyMode(row) != mode {
+			return
+		}
+		args = append(args, "--scope", browserSharedScope)
 	case "verify":
 		args = append(args, "--verify-browser")
 	case browserSetup:
@@ -96,6 +118,7 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 		raw, err := switcher.run(ctx, runner.ReadRequest{Binary: switcher.binary, Dir: filepath.Dir(switcher.binary), Args: args, BrowserRelogin: mode != "preview"})
 		result := decodeBrowserRelogin(row, mode, raw, err)
 		result.guide = guide
+		result.switcher = switcher
 		if !result.profileReviewed {
 			result.mapped = result.mapped || mapped
 		}
@@ -113,7 +136,8 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 				a.Switcher == switcher && a.reloginGuideGeneration == guide {
 				a.startBrowserRelogin(row, browserApplyPrepared)
 			}
-			if (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared {
+			if (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared ||
+				result.status == "reloginBrowserClaudeApplied" {
 				a.readForeground(true)
 			}
 		})
@@ -132,15 +156,16 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		return result
 	}
 	var reply struct {
-		Version int    `json:"schema_version"`
-		Tool    string `json:"tool"`
-		Account string `json:"account"`
-		Scope   string `json:"scope"`
-		Status  string `json:"status"`
-		Reason  string `json:"reason"`
-		Code    string `json:"error_code"`
-		Busy    string `json:"occupancy"`
-		Profile *struct {
+		Version        int    `json:"schema_version"`
+		Tool           string `json:"tool"`
+		Account        string `json:"account"`
+		Scope          string `json:"scope"`
+		Status         string `json:"status"`
+		Reason         string `json:"reason"`
+		Code           string `json:"error_code"`
+		Busy           string `json:"occupancy"`
+		ApplySupported bool   `json:"apply_supported"`
+		Profile        *struct {
 			Name      string `json:"alias"`
 			Status    string `json:"directory_status"`
 			Dedicated bool   `json:"dedicated"`
@@ -170,7 +195,8 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 	}
 	validPreservation := len(reply.Preservation) == 32 && strings.Trim(reply.Preservation, "0123456789abcdef") == ""
 	if raw.ExitCode != 0 {
-		mutating := mode == "apply" || mode == browserApplyPrepared
+		codexApply := mode == "apply" || mode == browserApplyPrepared
+		mutating := codexApply || mode == browserApplyClaude
 		if mutating && (reply.Status != "" ||
 			reply.Tool != "" && reply.Tool != row.Tool ||
 			reply.Account != "" && reply.Account != row.Name ||
@@ -180,7 +206,7 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		reauthUnconfirmed := raw.ExitCode == 3 && reply.Code == "auth_missing" && reply.Reason == "managed_reauth_unconfirmed"
 		writeUnconfirmed := raw.ExitCode == 9 && reply.Code == "secret_store" && reply.Preservation != ""
 		switch {
-		case mutating && (reauthUnconfirmed || writeUnconfirmed):
+		case codexApply && (reauthUnconfirmed || writeUnconfirmed):
 			result.status = "reloginBrowserApplyUnknown"
 			if validPreservation {
 				result.preservation = reply.Preservation
@@ -217,6 +243,8 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		if reply.Busy != "in_use" && reply.Busy != "unknown" {
 			return result
 		}
+		result.claudeApplySupported = row.Tool == "claude" && reply.ApplySupported &&
+			reply.Status == "" && reply.Code == "" && reply.Reason == "" && reply.Preservation == ""
 		result.profileReviewed = true
 		profilePresent := reply.Profile != nil && reply.Profile.Status == "directory_present"
 		if reply.Profile != nil {
@@ -249,6 +277,11 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 				result.status, result.preservation = "reloginBrowserApplied", reply.Preservation
 			}
 		}
+	case browserApplyClaude:
+		if row.Tool == "claude" && reply.Status == "applied" &&
+			reply.Code == "" && reply.Reason == "" && reply.Preservation == "" {
+			result.status = "reloginBrowserClaudeApplied"
+		}
 	case "verify":
 		if reply.Status == "verified" && row.Tool == "claude" {
 			result.status = "reloginBrowserClaudeVerified"
@@ -280,7 +313,7 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
 		key = "reloginBrowserStopping"
 	} else if action.mode == browserSetup {
 		key = "reloginBrowserOpeningSetup"
-	} else if action.mode == "apply" {
+	} else if action.mode == "apply" || action.mode == browserApplyClaude {
 		key = "reloginBrowserUpdating"
 	} else if action.mode == browserApplyPrepared {
 		key = "reloginBrowserApplyingSaved"
@@ -311,7 +344,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 			return
 		}
 		ui.Text(c, a.text(action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
-		applyMode = action.applyMode()
+		applyMode = a.browserReloginApplyMode(row)
 		switch action.status {
 		case "reloginBrowserReady", "reloginBrowserReadyInUse", "reloginBrowserClaudeReady", "reloginBrowserClaudeInUse", "reloginBrowserMappedFolder":
 			if action.dedicated {
@@ -325,6 +358,14 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 		switch action.status {
 		case "reloginBrowserReady", "reloginBrowserReadyInUse":
 			ui.Text(c, a.text("reloginBrowserBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		case "reloginBrowserClaudeReady":
+			if applyMode == browserApplyClaude {
+				ui.Text(c, a.text("reloginBrowserClaudeBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+		case "reloginBrowserClaudeInUse":
+			if action.claudeApplySupported {
+				ui.Text(c, a.text("reloginBrowserClaudeCloseSessions")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
 		}
 		if action.preservation != "" {
 			ui.Text(c, "kae preservation restore "+action.preservation).FillWidth().FontSize(t.Rem(.8))
@@ -343,7 +384,11 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 		}
 		actionButton(c, "check", a.text("reloginBrowserVerify"), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, "verify") })
 		if row.Tool == "claude" {
-			actionButton(c, "info", a.text("reloginBrowserReview"), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, "preview") })
+			icon, label, mode := "info", "reloginBrowserReview", "preview"
+			if applyMode == browserApplyClaude {
+				icon, label, mode = "key", "reloginBrowserStart", browserApplyClaude
+			}
+			actionButton(c, icon, a.text(label), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, mode) })
 		}
 		if applyMode != browserApplyPrepared && (action == nil || action.key != row.key() || action.guide != a.reloginGuideGeneration || !action.mapped) {
 			actionButton(c, "settings", a.text("reloginBrowserSetup"), true).Disabled(a.mutationRunning()).OnClick(func() {

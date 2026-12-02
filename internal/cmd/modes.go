@@ -292,7 +292,15 @@ func (app *App) userToolHomeEnv(tool string) (string, bool) {
 // what keeps a kae-set value from being taken for the user's own home
 // (realToolHome) and a kae link from being taken for the user's (storelink).
 func (app *App) isKaeManagedHome(dir string) bool {
-	return pathWithin(dir, app.Paths.IsolationDir())
+	root := app.Paths.IsolationDir()
+	if pathWithin(dir, root) {
+		return true
+	}
+	if !filepath.IsAbs(dir) {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(root)
+	return err == nil && pathWithin(dir, resolved)
 }
 
 // kaeManagedHomeKind classifies dir against kae's isolation data root. Returns

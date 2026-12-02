@@ -1,0 +1,358 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+const (
+	claudeNativeSelectorName = "active"
+	claudeNativeStorePrefix  = "store-"
+	claudeNativeStoreNameLen = len(claudeNativeStorePrefix) + 32
+)
+
+func claudeNativeStoreRoot(sharedHome string) string {
+	return filepath.Join(sharedHome, ".native-login")
+}
+
+func (app *App) selectedClaudeNativeHome(sharedHome string) (string, error) {
+	root := claudeNativeStoreRoot(sharedHome)
+	refusal := errf(constants.ExitUnsafeRefused, "cannot verify the selected Claude login directory")
+	relative, err := filepath.Rel(app.Paths.DataDir, root)
+	if err != nil || !filepath.IsLocal(relative) {
+		return "", refusal
+	}
+	dataDir, err := filepath.Abs(app.Paths.DataDir)
+	if err != nil {
+		return "", refusal
+	}
+	dataDir, err = filepath.EvalSymlinks(dataDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", refusal
+	}
+	dir, err := openClaudeNativeRoot(dataDir, relative, false)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", refusal
+	}
+	defer dir.Close()
+	if !privateClaudeNativeDir(dir) {
+		return "", refusal
+	}
+
+	const flags = unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK
+	fd, err := unix.Openat(int(dir.Fd()), claudeNativeSelectorName, flags, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", refusal
+	}
+	selector := os.NewFile(uintptr(fd), claudeNativeSelectorName)
+	defer selector.Close()
+	const selectorSize = claudeNativeStoreNameLen + 1
+	var stat unix.Stat_t
+	if unix.Fstat(fd, &stat) != nil || stat.Mode != unix.S_IFREG|0o600 ||
+		int(stat.Uid) != os.Geteuid() || stat.Nlink != 1 || stat.Size != int64(selectorSize) {
+		return "", refusal
+	}
+	data, err := io.ReadAll(io.LimitReader(selector, int64(selectorSize+1)))
+	if err != nil || len(data) != selectorSize || data[selectorSize-1] != '\n' {
+		return "", refusal
+	}
+	name := string(data[:claudeNativeStoreNameLen])
+	if !validClaudeNativeStoreName(name) {
+		return "", refusal
+	}
+	selected, err := openClaudeNativeDir(int(dir.Fd()), name)
+	if err != nil {
+		return "", refusal
+	}
+	defer selected.Close()
+	if !privateClaudeNativeDir(selected) {
+		return "", refusal
+	}
+	return filepath.Join(dataDir, relative, name), nil
+}
+
+func validClaudeNativeStoreName(name string) bool {
+	return len(name) == claudeNativeStoreNameLen && strings.HasPrefix(name, claudeNativeStorePrefix) &&
+		!strings.ContainsFunc(name[len(claudeNativeStorePrefix):], func(r rune) bool {
+			return !strings.ContainsRune("0123456789abcdef", r)
+		})
+}
+
+func openClaudeNativeRoot(dataDir, relative string, create bool) (*os.File, error) {
+	// DataDir can live beneath a configured filesystem alias. Below that
+	// anchor every component of the selected path must be a real directory.
+	dir, err := openClaudeNativeDir(unix.AT_FDCWD, dataDir)
+	if err != nil {
+		return nil, err
+	}
+	for part := range strings.SplitSeq(relative, string(filepath.Separator)) {
+		next, err := openClaudeNativeDir(int(dir.Fd()), part)
+		if create && errors.Is(err, os.ErrNotExist) {
+			err = unix.Mkdirat(int(dir.Fd()), part, 0o700)
+			if err == nil || errors.Is(err, os.ErrExist) {
+				next, err = openClaudeNativeDir(int(dir.Fd()), part)
+			}
+		}
+		dir.Close()
+		if err != nil {
+			return nil, err
+		}
+		dir = next
+	}
+	return dir, nil
+}
+
+func openClaudeNativeDir(parent int, name string) (*os.File, error) {
+	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), name), nil
+}
+
+func privateClaudeNativeDir(dir *os.File) bool {
+	var stat unix.Stat_t
+	return unix.Fstat(int(dir.Fd()), &stat) == nil &&
+		stat.Mode == unix.S_IFDIR|0o700 && int(stat.Uid) == os.Geteuid()
+}
+
+func claudeNativeRoutingOverride(env adapter.Env) bool {
+	return env.IsSet(isolationEnvVar(constants.ToolClaude)) ||
+		env.IsSet(claudeadapter.EnvSecureStorageDir) ||
+		env.Getenv(claudeadapter.EnvCustomOAuthURL) != "" ||
+		env.Getenv("ANTHROPIC_BASE_URL") != "" ||
+		env.Getenv("CLAUDE_CODE_SIMPLE") != "" ||
+		env.Getenv("CLAUDE_CODE_USE_ANTHROPIC_AWS") != "" ||
+		env.Getenv("CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD") != "" ||
+		env.Getenv("CLAUDE_CODE_USE_MANTLE") != "" ||
+		env.IsSet(claudeadapter.EnvOAuthRefreshToken) ||
+		env.IsSet(claudeadapter.EnvOAuthScopes)
+}
+
+func checkClaudeNativePolicy(goos string) error {
+	switch goos {
+	case "darwin":
+		return refuseClaudeNativePolicy(
+			"/Library/Application Support/ClaudeCode",
+			"/Library/Managed Preferences/com.anthropic.claudecode.plist",
+		)
+	case "linux":
+		return refuseClaudeNativePolicy("/etc/claude-code")
+	default:
+		return errf(constants.ExitUnsupported, "the selected Claude login is unsupported on this platform")
+	}
+}
+
+func refuseClaudeNativePolicy(paths ...string) error {
+	for _, path := range paths {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			return errf(constants.ExitUnsafeRefused, "cannot verify Claude shared-config routing with system-managed Claude settings")
+		}
+	}
+	return nil
+}
+
+func checkClaudeNativeFiles(home string) error {
+	const credentialFile = ".credentials.json"
+	for _, name := range []string{claudeRunConfigName, credentialFile} {
+		var stat unix.Stat_t
+		err := unix.Lstat(filepath.Join(home, name), &stat)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil || stat.Mode&unix.S_IFMT != unix.S_IFREG ||
+			int(stat.Uid) != os.Geteuid() || stat.Nlink != 1 || stat.Mode&0o022 != 0 ||
+			(name == credentialFile && stat.Mode != unix.S_IFREG|0o600) {
+			return errf(constants.ExitUnsafeRefused, "unsafe private Claude login file")
+		}
+	}
+	return nil
+}
+
+func claudeNativeConfigGetenv(home string) func(string) string {
+	return func(key string) string {
+		if key == isolationEnvVar(constants.ToolClaude) {
+			return home
+		}
+		return ""
+	}
+}
+
+func (app *App) verifyClaudeNativeOwner(ctx context.Context, name, home string) error {
+	if err := checkClaudeNativeFiles(home); err != nil {
+		return err
+	}
+	saved, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, name))
+	if err != nil || !found || saved.Name != name || saved.Tool != constants.ToolClaude || saved.CapturedAt.IsZero() {
+		return claudeRunLoginError(constants.RunAuthUnverified)
+	}
+	expected := app.claudeSnapshotIdentityDigest(ctx, saved)
+	actual := claudeadapter.NativeConfigWorkspaceDigest(home)
+	if expected == "" || actual == "" {
+		return claudeRunLoginError(constants.RunAuthUnverified)
+	}
+	if actual != expected {
+		return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", constants.ToolClaude, name)
+	}
+	return nil
+}
+
+func (app *App) checkClaudeNativeRunLogin(ctx context.Context, name, home, binary string) error {
+	if err := app.verifyClaudeNativeOwner(ctx, name, home); err != nil {
+		return err
+	}
+	if err := claudeadapter.CheckNativeConfigLogin(ctx, binary, app.Env, home); err != nil {
+		if errors.Is(err, claudeadapter.ErrNativeConfigLoginExpired) {
+			return claudeRunLoginError(constants.RunAuthExpired)
+		}
+		return claudeRunLoginError(constants.RunAuthUnverified)
+	}
+	return app.verifyClaudeNativeOwner(ctx, name, home)
+}
+
+func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, target runTarget, child []string,
+	sharedHome, home string, lifecycle []*lock.Lock, lease *lock.Lock, prepare, parallel bool,
+) int {
+	if claudeNativeRoutingOverride(app.Env) {
+		return finish(opts, errf(constants.ExitUnsafeRefused, "remove the Claude authentication overrides before using --shared-config"))
+	}
+	if err := checkClaudeNativePolicy(app.Env.GOOS); err != nil {
+		return finish(opts, err)
+	}
+	if app.Env.GOOS == "darwin" {
+		security, err := app.Env.LookPath("security")
+		if err != nil || security != "/usr/bin/security" {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "the selected Claude login requires /usr/bin/security on PATH"))
+		}
+	}
+	if filepath.Base(child[0]) != toolBinary(constants.ToolClaude) || !claudeNativeForegroundArgs(child[1:]) {
+		return finish(opts, errf(constants.ExitUnsupported, "the managed Claude login requires a foreground Claude Code session"))
+	}
+	binary, err := app.claudeNativeRunBinary(ctx, child[0])
+	if err != nil {
+		return finish(opts, err)
+	}
+	if prepare {
+		if err := app.verifyClaudeNativeOwner(ctx, target.Account, home); err != nil {
+			return finish(opts, err)
+		}
+		if _, err := app.prepareClaudeSharedSettings(home, "", prepareClaudeLinks); err != nil {
+			return finish(opts, err)
+		}
+		if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative); err != nil {
+			return finish(opts, err)
+		}
+		if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+			return finish(opts, err)
+		}
+	}
+	if prepare && parallel {
+		if err := lease.Downgrade(); err != nil {
+			if errors.Is(err, lock.ErrBusy) {
+				return finish(opts, errf(constants.ExitLockBusy, claudePreparationBusy, target.Account))
+			}
+			return finish(opts, err)
+		}
+		current, err := app.selectedClaudeNativeHome(sharedHome)
+		if err != nil {
+			return finish(opts, err)
+		}
+		if current != home {
+			return finish(opts, errf(constants.ExitLockBusy, claudePreparationBusy, target.Account))
+		}
+	}
+
+	result, err := app.prepareClaudeSharedSettings(home, "", checkClaudeLinks)
+	if err != nil {
+		return finish(opts, err)
+	}
+	if len(result.Items) > 0 && opts.Format != formatJSON {
+		notef("Claude account %s has local shared-settings overrides (%s); to back them up and relink, run: kae run --relink-shared-config claude %s",
+			target.Account, l10n.List(result.Items), target.Account)
+	}
+	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative); err != nil {
+		return finish(opts, err)
+	}
+	if err := app.inheritClaudeRunSettings(ctx, home, false); err != nil {
+		return finish(opts, err)
+	}
+	if opts.RunNoPrompt {
+		if err := verifyClaudeRunTrust(ctx, home); err != nil {
+			return finish(opts, err)
+		}
+	}
+	if err := app.checkClaudeNativeRunLogin(ctx, target.Account, home, binary); err != nil {
+		return finish(opts, err)
+	}
+
+	env := []string{
+		isolationEnvVar(constants.ToolClaude) + "=" + home,
+		runAccountEnv([]runTarget{target}),
+		constants.EnvKaeClaudeRunAccount + "=" + claudeRunScope(target.Account, claudeNativeConfigGetenv(home)),
+		"CLAUDE_CODE_DISABLE_AGENT_VIEW=1",
+	}
+	env = append(env, app.claudeLoginBrowserEnv(target.Tool, target.Account)...)
+	locks := append(lifecycle, lease)
+	if !opts.RunExec {
+		ctx = runner.WithRunLocks(ctx, locks...)
+	}
+	return launchSharedConfigChild(ctx, opts, env, locks, append([]string{binary}, child[1:]...))
+}
+
+func claudeNativeForegroundArgs(args []string) bool {
+	var precedingOptionMayTakeValue bool
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" && !precedingOptionMayTakeValue {
+			break
+		}
+		flag, _, inline := strings.Cut(arg, "=")
+		switch flag {
+		case "agents", "attach", "auth", "daemon", "rc", "remote-control", "respawn", "self-hosted-runner", "setup-token",
+			"--bg", "--background", "--bare", "--tmux", "--desktop", "--cloud", "--remote", "--rc", "--remote-control", "--environment", "--teleport":
+			return false
+		}
+		mayTakeValue, requiresValue := claudeOptionArity(flag)
+		precedingOptionMayTakeValue = !inline && mayTakeValue
+		if !inline && requiresValue && i+1 < len(args) {
+			i++
+			precedingOptionMayTakeValue = false
+		}
+	}
+	return true
+}
+
+func (app *App) claudeNativeRunBinary(ctx context.Context, child string) (string, error) {
+	lookup := app.Env.LookPath
+	if child == toolBinary(constants.ToolClaude) {
+		lookup = func(string) (string, error) { return app.claudeBrowserExecutable(ctx) }
+	}
+	binary, err := lookup(child)
+	if err != nil || !filepath.IsAbs(binary) {
+		return "", errf(constants.ExitUnsupported, "could not find the Claude executable")
+	}
+	return binary, nil
+}

@@ -781,8 +781,11 @@ checks only the declared real-home socket. When that socket exists, Kae checks
 current-UID ownership and requires the official `codex app-server daemon
 version` command to report a running PID-managed backend at that socket, with
 `CODEX_HOME` set explicitly to the real home and a five-second command deadline.
-Kae checks the socket's identity before and after each observation. This checks
-the declared endpoint and daemon management report.
+The report's managed executable path selects the stock daemon's PID record.
+Kae checks that the record identifies the same process generation before and
+after the management query. It checks the declared socket's identity before and
+after each observation and verifies the kernel peer PID and process generation
+on the same connection before sending any WebSocket or RPC bytes.
 
 Each observation uses the same fixed metadata-only RPC sequence and resource
 limits as § Existing Codex session observation, with no parent projection.

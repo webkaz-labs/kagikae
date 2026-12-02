@@ -2085,6 +2085,16 @@ verification failed. Targeted tests inject a late turn and a changed socket
 at the pre-write boundary. Stock Codex can still admit a turn after that
 check, so these results do not establish an atomic admission barrier.
 
+A follow-up against stock Codex 0.173.0 verified the kernel PID and
+process generation of each turn-check connection. Both outgoing turns
+completed, the two terminals resumed their original threads, and their
+next turns used the selected fictional user. The fixture stop command
+reported `stopped`, the daemon process exited, and the socket was retired.
+A local regression test substitutes another listening process just for the
+last turn check while preserving the socket pathname and inode before and
+after it. The updated switch refused before creating a backup or writing
+credentials. No real credentials or external provider were used.
+
 ### Codex direct launch without the shared daemon
 
 On 2026-12-02, stock Codex 0.173.0 ran as `codex --no-daemon` on macOS

@@ -586,6 +586,12 @@ uses the same target and policy without `--dry-run`. The managed-restart choice
 is available for Codex and replaces `--no-restart` with `--yes`: this allows the CLI's managed codex daemon
 restart and, where applicable, ChatGPT quit/relaunch, potentially interrupting work.
 Both switch screens show the possible impact on Codex and ChatGPT when restart is allowed.
+For shared Codex with restart allowed, Apply waits for active turns on the
+verified global daemon and checks again before writing credentials. If the final
+check finds active work or Kae cannot verify the daemon's turn status, Apply
+reports that the switch stopped. Leave the current terminal open and retry after
+its work finishes. The check covers sessions on the global daemon. Terminal-local
+managed servers and direct `codex --no-daemon` sessions are outside its scope.
 Claude shows that CLI-managed restart does not apply and always uses
 `--no-restart`; a prior Codex choice does not carry into its operation.
 For isolated, select the environment in the review and preview again. The command

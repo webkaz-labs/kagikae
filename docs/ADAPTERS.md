@@ -586,7 +586,14 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   `socketPath`, read by `ParseDaemonStatus` from the first JSON value printed
   (what follows it is ignored): `status` `running` with an absolute
   `socketPath` is a running daemon, another `status` is not, and anything else is
-  unreadable; doctor only, run by default. With no daemon running it exits 1
+  unreadable. Doctor runs it by default. The named shared switch also reads
+  `backend` and `managedCodexPath`. In stock 0.173.0 this command omits `pid`.
+  The managed package path selects the PID record under `app-server-daemon`.
+  Codex uses `app-server.pid` for a path under `packages/standalone` in the
+  Codex home and `daemon.pid` otherwise. See the
+  [turn check](SECURITY.md#active-codex-turns-before-a-named-shared-switch)
+  for how Kae binds that record to the observation connection.
+  With no daemon running the command exits 1
   without starting one, and it answers with IP traffic denied
   ([ACCEPTANCE.md](ACCEPTANCE.md) § codex resident
   processes — local acceptance (2026-10-06)).

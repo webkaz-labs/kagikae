@@ -807,8 +807,16 @@ environment names for Codex or `--settings` permissions for Claude.
 For Codex, query [connection status](#codex-connection-status) for the thread
 if the previous controller may still be attached. A compatible terminal-local
 launch can join the destination account's running server. In direct mode,
-`kae run --resume <thread-uuid> codex side` requires that account's exclusive
-lease. The new process uses the selected account and the shared saved history.
+`kae run --resume <thread-uuid> codex side` uses the account's exclusive
+lease and launches Codex with its configured approval and sandbox defaults.
+To retain launch-specific options in direct mode, pass the full child command.
+For example, when the original launch used a read-only sandbox:
+
+```sh
+kae run codex side -- codex --no-daemon -c 'sandbox_mode="read-only"' resume <thread-uuid>
+```
+
+The new process uses the selected account and the shared saved history.
 
 ### Codex connection status
 
@@ -2306,11 +2314,13 @@ verified binding. Elsewhere, it must match the active global account. Use
 the global store from outside a bound directory. A store outside the requested
 scope or a different account makes the command stop before opening Claude.
 A named global login also refuses a recorded global isolation selection or a
-Claude storage override in the shell. The named form refuses known local
-settings overrides and checks that authentication and account identity files
-are regular, single-link files when present. Claude Code still applies its
-organization settings. Kae checks the configured store after login. Use [Targeted preview](#targeted-preview)
-to inspect other scopes and their observed use.
+Claude storage override in the shell. The named form refuses explicit OAuth
+refresh grants from the environment or inspected settings, as well as known
+local authentication overrides. It verifies that existing authentication and
+account identity files are regular, single-link files. Claude Code still
+applies its organization settings. Kae checks the configured store after login.
+Use [Targeted preview](#targeted-preview) to inspect other scopes and their
+observed use.
 
 Stop other sessions using the credential. When the selected OAuth credential
 includes the Claude.ai inference scope, `claude auth login --claudeai`

@@ -691,6 +691,10 @@ type commonOpts struct {
 // separated beforehand by splitArgs) and normalizes --json into Format.
 // extra, when non-nil, registers command-specific flags on the same set.
 func parseCommon(name string, args []string, withDryRun bool, extra func(*flag.FlagSet)) (commonOpts, bool) {
+	return parseCommonWithFlagErrors(name, args, withDryRun, false, extra)
+}
+
+func parseCommonWithFlagErrors(name string, args []string, withDryRun, jsonErrors bool, extra func(*flag.FlagSet)) (commonOpts, bool) {
 	var opts commonOpts
 	fs := newFlagSet(name)
 	jsonFlag := registerCommonFlags(fs, &opts, withDryRun)
@@ -700,6 +704,10 @@ func parseCommon(name string, args []string, withDryRun bool, extra func(*flag.F
 	help := snapshotFlags(fs) // before the wrappers hide the Values' types
 	failed := recordSetFailures(fs)
 	if err := fs.Parse(args); err != nil {
+		if jsonErrors && !errors.Is(err, flag.ErrHelp) {
+			finish(commonOpts{Format: formatJSON}, errf(constants.ExitUsage, "invalid command-line flags"))
+			return opts, false
+		}
 		reportParseError(fs, args, err, *failed, help)
 		return opts, false
 	}

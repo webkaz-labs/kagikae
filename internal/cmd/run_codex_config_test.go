@@ -39,19 +39,6 @@ func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
 		preview["route"] != "terminal-local" || preview["conversation_id"] != thread || preview["account"] != "side" {
 		t.Fatalf("unexpected preview, stdout %s and stderr %s (%v)", out, stderr, err)
 	}
-	t.Run("invalid snapshot metadata", func(t *testing.T) {
-		meta := filepath.Join(app.Paths.AccountDir("codex", "side"), "account.toml")
-		original := readFile(t, meta)
-		defer writeFile(t, meta, original)
-		writeFile(t, meta, `[[private-value-canary`)
-		code, out, stderr := captureBoth(t, func() int {
-			return CmdRun(t.Context(), []string{"--dry-run", "--json", "--resume", thread, "codex", "side"})
-		})
-		mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-		if stderr != "" || strings.Contains(out, app.Env.Home) || strings.Contains(out, "private-value-canary") {
-			t.Fatalf("preview disclosed snapshot details: stdout %s and stderr %s", out, stderr)
-		}
-	})
 	withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
 		home, err := filepath.EvalSymlinks(app.codexSharedRunHome("side"))
 		if err != nil {
@@ -82,6 +69,63 @@ func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
 			t.Fatalf("expected terminal_required, got %s (%v)", out, err)
 		}
 	})
+}
+
+func TestRunResumePreviewSnapshotMetadata(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	const metadata = `tool = "codex"
+account = "side"
+[artifacts.auth]
+present = true
+kind = "file"
+secret_ref = "codex/side/auth"
+`
+	for _, tc := range []struct {
+		name, content, link string
+		want                int
+	}{
+		{name: "malformed", content: `[[private-value-canary`, want: constants.ExitUnsafeRefused},
+		{name: "wrong ref", content: strings.ReplaceAll(metadata, "codex/side/auth", "codex/main/auth"), want: constants.ExitUnsafeRefused},
+		{name: "metadata symlink", content: metadata, link: "account.toml", want: constants.ExitUnsafeRefused},
+		{name: "account symlink", content: metadata, link: "side", want: constants.ExitUnsafeRefused},
+		{name: "tool symlink", content: metadata, link: "codex", want: constants.ExitUnsafeRefused},
+		{name: "accounts symlink", content: metadata, link: "accounts", want: constants.ExitUnsafeRefused},
+		{name: "data root symlink", content: metadata, link: "kagikae", want: constants.ExitOK},
+		{name: "missing", want: constants.ExitNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			isolateProcessEnv(t, app)
+			writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n")
+			if tc.content != "" {
+				meta := filepath.Join(app.Paths.AccountDir("codex", "side"), "account.toml")
+				writeFile(t, meta, tc.content)
+				if tc.link != "" {
+					link := meta
+					for filepath.Base(link) != tc.link {
+						link = filepath.Dir(link)
+					}
+					target := filepath.Join(t.TempDir(), tc.link)
+					if err := os.Rename(link, target); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(target, link); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			code, out, stderr := captureBoth(t, func() int {
+				return Root([]string{"run", "--dry-run", "--json", "--resume", thread, "codex", "side"})
+			})
+			var report errorReport
+			if err := json.Unmarshal([]byte(out), &report); err != nil || code != tc.want || stderr != "" ||
+				report.SchemaVersion != 1 || report.OK != (tc.want == constants.ExitOK) ||
+				(tc.want != constants.ExitOK && report.ErrorCode != constants.ErrorCode(tc.want)) ||
+				strings.Contains(out, "private-value-canary") || strings.Contains(out, "codex/main/auth") || strings.Contains(out, app.Env.Home) {
+				t.Fatalf("exit %d, stdout %s, stderr %s (%v)", code, out, stderr, err)
+			}
+		})
+	}
 }
 
 func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {

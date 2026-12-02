@@ -231,6 +231,25 @@ func TestRunResumeRejectsConflictingOptions(t *testing.T) {
 	}
 }
 
+func TestRunResumePreviewRedactsInvalidFlagValue(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	const invalid = "--terminal-local=private-value-canary"
+	for _, flags := range [][]string{{"--json", invalid}, {invalid, "--json"}, {invalid, "--format", "json"}} {
+		args := append([]string{"run", "--dry-run", "--resume", thread, "codex", "side"}, flags...)
+		code, out, stderr := captureBoth(t, func() int { return Root(args) })
+		var report errorReport
+		if err := json.Unmarshal([]byte(out), &report); err != nil || code != constants.ExitUsage || stderr != "" ||
+			report.SchemaVersion != 1 || report.OK || report.ErrorCode != "usage" || strings.Contains(out, "private-value-canary") {
+			t.Errorf("%q returned %d, stdout %s, stderr %s (%v)", args, code, out, stderr, err)
+		}
+	}
+	args := []string{"run", "--pass-env", "--resume", "--json", invalid, "codex", "side"}
+	code, out, stderr := captureBoth(t, func() int { return Root(args) })
+	if code != constants.ExitUsage || out != "" || !strings.Contains(stderr, "Usage of run:") {
+		t.Fatalf("ordinary run parse error returned %d, stdout %s, stderr %s", code, out, stderr)
+	}
+}
+
 func TestRunResumeLaunchesSelectedClaudeAccount(t *testing.T) {
 	workspace, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

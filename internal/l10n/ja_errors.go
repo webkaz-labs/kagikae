@@ -119,6 +119,7 @@ var jaErrors = map[string]string{
 	"kae %s was removed in %s; run: kae (the bare status summary)":                                     "kae %s は %s で削除されました。kae を実行してください（引数なしで状態の概要を表示します）",
 	"kae %s was removed in %s; run: kae use [--quiet] (bare use resolves the profile)":                 "kae %s は %s で削除されました。kae use [--quiet] を実行してください（引数なしの kae use がプロファイルを解決します）",
 	"unsupported format: %s":                                                                           "対応していない出力形式です: %s",
+	"invalid command-line flags":                                                                       "コマンドラインのフラグが不正です",
 	"--shared and --isolated are mutually exclusive":                                                   "--shared と --isolated は同時に指定できません",
 	"invalid config %s: %v":                                                                            "設定ファイル %s が不正です: %v",
 	"config %s not found; run: kae init":                                                               "設定ファイル %s が見つかりません。kae init を実行してください",

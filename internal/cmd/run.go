@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +20,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
@@ -55,22 +58,37 @@ func CmdRun(ctx context.Context, args []string) int {
 	// than the flag package's "not defined" dump.
 	takesValue := valueTakingFlags("--profile", "P", "--pass-env", "--pid", "--thread", "--resume")
 	flags, positionals := splitValueArgs(kaeArgs, takesValue)
+	var dryRun, resume, removedMode bool
 	for i := 0; i < len(flags); i++ {
 		a := flags[i]
+		name, value, hasValue, _ := splitFlagArg(a)
+		switch name {
+		case "dry-run":
+			on, err := strconv.ParseBool(value)
+			dryRun = !hasValue || err != nil || on
+		case "resume":
+			resume = true
+		case "mode":
+			removedMode = true
+		}
 		if takesValue[a] {
 			if i+1 == len(flags) && (a == "--resume" || a == "-resume") {
 				flags[i] = a + "="
 			} else {
 				i++
 			}
-			continue
-		}
-		if a == "--mode" || a == "-mode" || strings.HasPrefix(a, "--mode=") || strings.HasPrefix(a, "-mode=") {
-			return usageError("kae run --mode was removed in v0.8.0; use -s (real home), -i (isolated home), or --env instead")
 		}
 	}
+	jsonPreview := dryRun && resume && jsonModeArgs(append([]string{"run"}, flags...))
+	if removedMode {
+		const removedModeMessage = "kae run --mode was removed in v0.8.0; use -s (real home), -i (isolated home), or --env instead"
+		if jsonPreview {
+			return finish(commonOpts{Format: formatJSON}, errf(constants.ExitUsage, removedModeMessage))
+		}
+		return usageError(removedModeMessage)
+	}
 	var v runFlagValues
-	opts, ok := parseCommon("run", flags, true, func(fs *flag.FlagSet) {
+	opts, ok := parseCommonWithFlagErrors("run", flags, true, jsonPreview, func(fs *flag.FlagSet) {
 		registerRunFlags(fs, &v)
 	})
 	if !ok {
@@ -106,7 +124,7 @@ func CmdRun(ctx context.Context, args []string) int {
 	}
 	app := newApp(opts.ConfigPath)
 	if v.resume != nil && opts.DryRun {
-		return previewRunResume(app, opts, v, name, childCmd)
+		return previewRunResume(ctx, app, opts, v, name, childCmd)
 	}
 	opts.RunNoPrompt, opts.RunExec, opts.RunTerminalLocal = v.noPrompt, v.replace, v.terminalLocal
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
@@ -135,17 +153,20 @@ func runResumeChild(v runFlagValues, runMode, target, account string, child []st
 	return []string{tool, "--no-daemon", "resume", id}, nil
 }
 
-func previewRunResume(app *App, opts commonOpts, v runFlagValues, name string, child []string) int {
+func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagValues, name string, child []string) int {
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
 	tool := child[0]
-	registered, found, err := account.Load(app.Paths.AccountDir(tool, name))
-	if err != nil || (found && (registered.Tool != tool || registered.Name != name)) {
+	registered, err := readRunResumeMetadata(ctx, app.Paths, tool, name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return finish(opts, errf(constants.ExitNotFound, "account %s/%s is not registered", tool, name))
+	}
+	if err != nil || registered.Tool != tool || registered.Name != name {
 		return finish(opts, errf(constants.ExitUnsafeRefused, "cannot verify the registered account"))
 	}
-	if !found {
-		return finish(opts, errf(constants.ExitNotFound, "account %s/%s is not registered", tool, name))
+	if err := validateAccountSecretRefs(registered, tool, name); err != nil {
+		return finish(opts, err)
 	}
 	captured, present := registered.Artifacts[credentialArtifactName(tool)]
 	if !present || !captured.Present {
@@ -180,6 +201,20 @@ func previewRunResume(app *App, opts commonOpts, v runFlagValues, name string, c
 	}
 	reportf("Would reopen conversation %s with %s/%s via %s from the current directory.", conversationID, tool, name, route)
 	return constants.ExitOK
+}
+
+func readRunResumeMetadata(ctx context.Context, roots paths.Paths, tool, name string) (account.Account, error) {
+	dataRoot, err := filepath.EvalSymlinks(roots.DataDir)
+	if err != nil {
+		return account.Account{}, err
+	}
+	roots.DataDir = dataRoot
+	source := quotaSourceFile{allowMissingParent: true}
+	data, err := source.read(ctx, filepath.Join(roots.AccountDir(tool, name), "account.toml"), true)
+	if err != nil {
+		return account.Account{}, err
+	}
+	return account.DecodeMetadata(data)
 }
 
 func runCodexStatusArgs(ctx context.Context, opts commonOpts, v runFlagValues, runMode string, positionals, childCmd []string) int {

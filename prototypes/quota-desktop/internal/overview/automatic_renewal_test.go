@@ -259,12 +259,17 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 }
 
 func TestClaudeAutomaticRenewalColdStatusKeepsCleanupPending(t *testing.T) {
-	for _, tc := range []struct{ reason, feedback string }{
-		{"job_cleanup_failed", "claudeRenewalCleanupPending"},
-		{"job_binding_missing", "claudeRenewalBindingMissing"},
-		{"job_unverified", "claudeRenewalBindingMissing"},
+	for _, tc := range []struct {
+		name, reason, feedback string
+		previousCleanup        bool
+	}{
+		{"cold cleanup failure", "job_cleanup_failed", "claudeRenewalCleanupPending", false},
+		{"cold missing binding", "job_binding_missing", "claudeRenewalBindingMissing", false},
+		{"cold unverified job", "job_unverified", "claudeRenewalBindingMissing", false},
+		{"new missing binding", "job_binding_missing", "claudeRenewalBindingMissing", true},
+		{"new unverified job", "job_unverified", "claudeRenewalBindingMissing", true},
 	} {
-		t.Run(tc.reason, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
 			queue := make(chan func(), 4)
 			a.Publish = func(fn func()) { queue <- fn }
@@ -293,6 +298,9 @@ func TestClaudeAutomaticRenewalColdStatusKeepsCleanupPending(t *testing.T) {
 				return runner.ReadResult{}, errRead
 			})
 			t.Cleanup(a.Close)
+			if tc.previousCleanup {
+				a.claudeRenewal.report = automaticRenewalReport{status: "disabled", reason: "job_cleanup_failed"}
+			}
 			a.setManagementSection(managementApp)
 			drainCollection(t, queue, func() bool {
 				return a.claudeRenewal.request == nil && a.automaticRenewal.request == nil

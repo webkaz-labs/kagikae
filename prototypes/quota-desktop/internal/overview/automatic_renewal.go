@@ -130,8 +130,8 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 				return
 			}
 			r.request = nil
-			// Keep known cleanup pending until disable confirms removal.
-			if !r.report.claudeCleanupPending() || ok && action == "disable" && report.status == "disabled" {
+			// Update the cleanup reason while waiting for disable to confirm removal.
+			if !r.report.claudeCleanupPending() || ok && (report.claudeCleanupPending() || action == "disable" && report.status == "disabled") {
 				r.failed = !ok
 				if ok {
 					r.report = report

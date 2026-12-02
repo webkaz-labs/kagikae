@@ -187,9 +187,13 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 	a.ActivateOverview()
 	assertCall("status")
 	assertCodexStatus()
-	panel := ui.NewTester(a.View, 450, 500)
+	panel := ui.NewTester(a.View, 360, 500)
 	if !panel.HasText(a.text("claudeRenewalEnable")) || panel.HasText(a.text("automaticRenewalEnable")) {
 		t.Fatalf("expected Claude-only consent: %v", panel.Texts())
+	}
+	if note, ok := panel.AccessByRole(ui.RoleText, a.text("claudeRenewalConsent")); !ok || note.Offscreen ||
+		panel.HasText(a.text("automaticRenewalBackground")) {
+		t.Fatalf("expected the visible Claude-only consent note at compact width: %v", panel.Texts())
 	}
 	if err := panel.Click(a.text("claudeRenewalEnable")); err != nil {
 		t.Fatal(err)
@@ -251,6 +255,60 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 	case <-codexCalls:
 		t.Fatal("the Claude action read Codex status")
 	default:
+	}
+}
+
+func TestClaudeAutomaticRenewalColdStatusKeepsCleanupPending(t *testing.T) {
+	for _, tc := range []struct{ reason, feedback string }{
+		{"job_cleanup_failed", "claudeRenewalCleanupPending"},
+		{"job_binding_missing", "claudeRenewalBindingMissing"},
+		{"job_unverified", "claudeRenewalBindingMissing"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			a := testApp()
+			queue := make(chan func(), 4)
+			a.Publish = func(fn func()) { queue <- fn }
+			reader, err := NewReader("/fixture/bin/kae", func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				switch {
+				case reflect.DeepEqual(req.Args, []string{"relogin", "--automatic", "status", "--json"}):
+					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"status":"unsupported","running":false}`)}, nil
+				case reflect.DeepEqual(req.Args, []string{"relogin", "--automatic", "status", "claude", "--json"}):
+					return runner.ReadResult{Stdout: fmt.Appendf(nil,
+						`{"schema_version":1,"status":"disabled","running":false,"reason":%q}`, tc.reason)}, nil
+				case reflect.DeepEqual(req.Args, []string{"ls", "pin", "--json"}):
+					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"bindings":[]}`)}, nil
+				case reflect.DeepEqual(req.Args, []string{"ls", "kae", "--json"}):
+					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"places":[]}`)}, nil
+				default:
+					t.Errorf("unexpected CLI command: %v", req.Args)
+					return runner.ReadResult{}, errRead
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.ConfigureOverview(reader)
+			a.ConfigureAutomaticRenewal(func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				t.Errorf("cold status dispatched a write: %v", req.Args)
+				return runner.ReadResult{}, errRead
+			})
+			t.Cleanup(a.Close)
+			a.setManagementSection(managementApp)
+			drainCollection(t, queue, func() bool {
+				return a.claudeRenewal.request == nil && a.automaticRenewal.request == nil
+			})
+			settings := ui.NewTester(a.ManagementView, 820, 650)
+			_, off := settings.AccessByRole(ui.RoleStatus, a.text("claudeRenewalOff"))
+			if r := a.claudeRenewal; r.failed || !off || r.report.reason != tc.reason || !settings.HasText(a.text(tc.feedback)) {
+				t.Fatalf("expected Claude off with pending cleanup, got %+v and %v", r.report, settings.Texts())
+			}
+			if _, ok := settings.AccessByRole(ui.RoleButton, "Claude: Retry turning off"); !ok {
+				t.Fatal("cleanup retry is missing")
+			}
+			if _, ok := settings.AccessByRole(ui.RoleButton, "Claude: Enable automatic renewal"); ok {
+				t.Fatal("cold status allowed re-enabling before cleanup")
+			}
+		})
 	}
 }
 
@@ -355,7 +413,7 @@ func TestAutomaticRenewalPresentationAndProviderRetries(t *testing.T) {
 	a.PresentOverview()
 	assertCalls("Codex", "Claude")
 	panel := ui.NewTester(a.View, 360, 500)
-	if !panel.HasText(a.text("automaticRenewalBackground")) {
+	if !panel.HasText(a.text("automaticRenewalBackground")) || panel.HasText(a.text("claudeRenewalConsent")) {
 		t.Fatalf("compact overview omitted the background note: %v", panel.Texts())
 	}
 	for _, tc := range []struct{ name, description string }{
@@ -368,26 +426,38 @@ func TestAutomaticRenewalPresentationAndProviderRetries(t *testing.T) {
 	}
 	a.PresentOverview()
 	assertCalls()
-	for _, tc := range []struct{ provider, key, focused string }{
-		{"Codex", "renewal-retry", "Codex: 自動更新の設定を確認"},
-		{"Claude", "claude-renewal-retry", "Claude: 自動更新の設定を確認"},
+	for _, tc := range []struct {
+		provider, focus, label string
+		key                    ui.Key
+	}{
+		{"Codex", "renewal-retry", "Codex: 自動更新の設定を確認", ui.KeyEnter},
+		{"Claude", "claude-renewal-retry", "Claude: 自動更新の設定を確認", ui.KeyEnter},
+		{"Claude", "claude-renewal-retry", "Claude: 自動更新の設定を確認", ui.KeySpace},
 	} {
 		a.automaticRenewal.failed = tc.provider == "Codex"
 		a.claudeRenewal.failed = tc.provider == "Claude"
-		a.focusTarget = tc.key
+		a.focusTarget = tc.focus
 		panel.Frame()
-		if !panel.Focused(tc.focused) {
+		if !panel.Focused(tc.label) {
 			t.Fatalf("missing scoped retry focus for %s", tc.provider)
 		}
-		panel.Key(0, ui.KeyEnter)
+		panel.KeyDown(tc.key)
 		if tc.provider == "Claude" && !panel.Focused(a.text("automaticRenewalReading")) {
 			t.Fatal("Claude retry lost focus while reading")
 		}
 		assertCalls(tc.provider)
 		panel.Frame()
-		if tc.provider == "Claude" && !panel.Focused(a.text("claudeRenewalEnable")) {
-			t.Fatal("retry-to-pending did not focus Claude Enable")
+		if tc.provider == "Claude" {
+			if !panel.Focused(a.text("claudeRenewalEnable")) {
+				t.Fatal("retry-to-pending did not focus Claude Enable")
+			}
+			panel.KeyRepeat(0, tc.key)
 		}
+		panel.KeyUp(tc.key)
+		if tc.provider == "Claude" && (a.claudeRenewal.request != nil || !panel.Focused(a.text("claudeRenewalEnable"))) {
+			t.Fatalf("holding %v after retry activated Claude consent", tc.key)
+		}
+		assertCalls()
 	}
 }
 

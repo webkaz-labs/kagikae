@@ -81,14 +81,19 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		if s.window != nil {
 			a.HideOverview()
 		}
-		s.window = mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Subscription overview", "kagikae: サブスクリプション概要"), Width: panelWidth, Height: panelHeight, UseContentSize: true, MinWidth: 360, MinHeight: 420, Content: ui.View(a.View)})
+		window := mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Subscription overview", "kagikae: サブスクリプション概要"), Width: panelWidth, Height: panelHeight, UseContentSize: true, MinWidth: 360, MinHeight: 420, Content: ui.View(a.View)})
+		s.window = window
 		a.Publish = s.publish
-		s.window.OnClosed(a.CloseOverview)
-		s.window.OnHide(a.HideOverview)
-		s.window.OnMinimize(a.HideOverview)
-		s.window.OnFocus(a.ActivateOverview)
-		s.window.OnBlur(a.BlurOverview)
-		a.PresentOverview()
+		window.OnClosed(a.CloseOverview)
+		window.OnHide(a.HideOverview)
+		window.OnMinimize(a.HideOverview)
+		window.OnShow(a.PresentOverview)
+		window.OnFocus(func() {
+			if window.IsVisible() {
+				a.ActivateOverview()
+			}
+		})
+		window.OnBlur(a.BlurOverview)
 	}
 	showOverview := func() {
 		if s.tray != nil {

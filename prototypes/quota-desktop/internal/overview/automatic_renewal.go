@@ -119,7 +119,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 		case action == "status" && result.ExitCode == 64:
 			report, ok = automaticRenewalReport{status: "unsupported"}, true
 		case ok && report.claudeCleanupPending():
-			ok = action == "disable" && err == nil && result.ExitCode > 0
+			ok = err == nil && (action == "status" && result.ExitCode == 0 || action == "disable" && result.ExitCode > 0)
 		default:
 			ok = ok && err == nil && result.ExitCode == 0
 		}
@@ -130,7 +130,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 				return
 			}
 			r.request = nil
-			// Status only sees the saved opt-out. It cannot confirm job removal.
+			// Keep known cleanup pending until disable confirms removal.
 			if !r.report.claudeCleanupPending() || ok && action == "disable" && report.status == "disabled" {
 				r.failed = !ok
 				if ok {

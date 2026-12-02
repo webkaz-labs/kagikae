@@ -2223,6 +2223,12 @@ and `status`. Codex rows include `scope: "shared-config"` and report
 
 ### Targeted preview
 
+`kae relogin [<tool>] --dry-run` previews the current Claude or Codex binding,
+or the recorded active global account outside a bound directory. Add `--json`
+for the target and usage report described below. If multiple tools qualify,
+specify the tool. Both preview and non-interactive relogin return exit `64`
+with JSON reason `relogin_tool_required` when a tool is needed.
+
 `kae relogin <tool> <account> --dry-run` inspects the recorded store selection
 for a registered Claude or Codex account. It reads metadata and observes local
 usage evidence without opening the credential backend, reading credential

@@ -613,6 +613,10 @@ logged out or signed in to another account. Please sign in again.」と出た場
 複数あるときは、対話端末でツールとアカウントを選びます。`--json`、`--yes`、
 または端末のない実行では、候補が複数ならツール名を指定してください。
 
+現在の Claude・Codex の再ログイン先は `kae relogin --dry-run` または
+`kae relogin <tool> --dry-run` で確認できます。`--json` ではアカウントと認証ストアの範囲を返します。
+候補が複数なら終了コード `64` と理由 `relogin_tool_required` を返します。
+
 `kae relogin --due --dry-run` では、Claude と Codex の保存済み認証について、
 期限切れ・期限間近・判定不明のアカウント、保存先、設定済みの Chrome プロファイルを確認できます。
 期限目安は保存済みの認証情報に基づく値です。

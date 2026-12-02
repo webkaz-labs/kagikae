@@ -74,7 +74,7 @@ func (app *App) readOfficialCodexQuota(ctx context.Context) (officialCodexQuotaR
 	if route.account != "" {
 		var principal codex.OfficialQuotaPrincipal
 		var connected bool
-		windows, connected, err = codex.ReadManagedCodexQuota(ctx, app.codexQuotaDialer(route.generation), route.socket, func(before codex.OfficialQuotaPrincipal) bool {
+		windows, connected, err = codex.ReadManagedCodexQuota(ctx, app.codexAppServerDialer(route.generation), route.socket, func(before codex.OfficialQuotaPrincipal) bool {
 			principal = before
 			return route.matches(ctx, ad, before) && authorize(before) && label == route.account
 		})

@@ -22,9 +22,12 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
 
 const codexTUIReference = runner.CodexTUIReferenceFile
+
+var hasInitializedCodexServer = runner.HasInitializedCodexAppServer
 
 func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarget, lifecycle []*lock.Lock, launch codexTUILaunch) int {
 	cwd, err := os.Getwd()
@@ -519,6 +522,36 @@ func readCodexTUIEnginePID(socket string) (int, error) {
 		return 0, fs.ErrInvalid
 	}
 	return pid, nil
+}
+
+func codexTUIEngineGeneration(ctx context.Context, socket string) string {
+	record, err := readCodexPrivateRecord(ctx, filepath.Join(filepath.Dir(socket), runner.CodexTUIProcessFile), 11)
+	if err != nil {
+		return ""
+	}
+	pid, err := strconv.Atoi(record)
+	if err != nil || pid <= 1 {
+		return ""
+	}
+	return runner.CodexAppServerGeneration(socket, pid)
+}
+
+func (app *App) codexAppServerDialer(generation string) wsrpc.Dialer {
+	dial := app.unixDialer()
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		if generation == "" {
+			return nil, fs.ErrPermission
+		}
+		conn, err := dial(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		if runner.CodexAppServerPeerGeneration(address, conn) != generation {
+			_ = conn.Close()
+			return nil, fs.ErrPermission
+		}
+		return conn, nil
+	}
 }
 
 func codexTUIEngineRunning(socket string) bool {

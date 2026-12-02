@@ -94,7 +94,7 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 		return mappingCurrent() && original.current(ctx) &&
 			bytes.Equal(capture, app.sharedCodexCapture(ctx, name)) && original.current(ctx)
 	}
-	dial := app.codexQuotaDialer(route.generation)
+	dial := app.codexAppServerDialer(route.generation)
 	verifyForBrowser := func() error {
 		resident, loginRequired, err := codex.ReadManagedCodexLogin(ctx, dial, route.socket)
 		if err != nil || !current() {

@@ -33,6 +33,8 @@ type codexConnectionThread struct {
 	TurnState     *string `json:"turn_state"`
 }
 
+var observeCodexConnections = runner.ObserveCodexConnections
+
 func (app *App) codexConnectionScope(name string) runner.CodexConnectionScope {
 	return runner.CodexConnectionScope{LockDir: app.Paths.LocksDir(), Account: name, Home: app.codexSharedRunHome(name)}
 }
@@ -54,13 +56,13 @@ func (app *App) runCodexConnectionStatus(ctx context.Context, opts commonOpts, n
 	}
 	scope := app.codexConnectionScope(name)
 	if threadID != "" {
-		report.Thread = observeCodexConnectionThread(ctx, scope.Home, threadID)
+		report.Thread = app.observeCodexConnectionThread(ctx, scope, threadID)
 	}
 	queryPID := pid
 	if report.Thread != nil {
 		queryPID = 0
 	}
-	connections, err := runner.ObserveCodexConnections(scope, queryPID)
+	connections, err := observeCodexConnections(scope, queryPID)
 	if err != nil {
 		return finish(opts, l10n.Errorf("could not read the running Codex connections"))
 	}
@@ -93,21 +95,30 @@ func (report *codexConnectionReport) addConnections(connections []runner.CodexCo
 	}
 }
 
-func observeCodexConnectionThread(ctx context.Context, home, id string) *codexConnectionThread {
+func (app *App) observeCodexConnectionThread(ctx context.Context, scope runner.CodexConnectionScope, id string) *codexConnectionThread {
 	thread := &codexConnectionThread{ID: id}
-	_, err := readCodexTUIDir(home)
+	ref, err := readCodexTUIReference(ctx, scope.Home)
 	if errors.Is(err, fs.ErrNotExist) {
 		thread.Loaded = new(false)
 		return thread
 	}
-	if err != nil {
+	if err != nil || (ref.mode != constants.RunConnectionShared && ref.mode != constants.RunConnectionTerminalLocal) ||
+		validateCodexTUISocket(ref.socket) != nil {
 		return thread
 	}
-	socket, err := readCodexTUISocket(home)
-	if err != nil {
+	home, err := codexSharedEntry(scope.Home, true, false)
+	if err != nil || home.Mode().Perm()&0o077 != 0 {
 		return thread
 	}
-	load, turnState := runner.ObserveCodexThread(ctx, socket, id)
+	generation := codexTUIEngineGeneration(ctx, ref.socket)
+	if generation == "" {
+		return thread
+	}
+	initialized, err := hasInitializedCodexServer(scope, generation, ref.mode)
+	if err != nil || !initialized {
+		return thread
+	}
+	load, turnState := runner.ObserveCodexThread(ctx, ref.socket, id, app.codexAppServerDialer(generation))
 	switch load {
 	case runner.CodexThreadLoaded:
 		thread.Loaded = new(true)

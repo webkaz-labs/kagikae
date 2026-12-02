@@ -59,7 +59,7 @@ func (app *App) readManagedCodexLogin(ctx context.Context, home, label string) s
 		return ""
 	}
 
-	held, required, err := codex.ReadManagedCodexLogin(ctx, app.codexQuotaDialer(route.generation), route.socket)
+	held, required, err := codex.ReadManagedCodexLogin(ctx, app.codexAppServerDialer(route.generation), route.socket)
 	if err != nil || ctx.Err() != nil || !route.matches(ctx, ad, principal) {
 		return ""
 	}

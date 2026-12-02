@@ -160,7 +160,7 @@ func (app *App) applyRunningCodexBrowserLogin(ctx context.Context, name string, 
 		commitErr = app.commitRunningCodexBrowserLogin(ctx, observed, replacement, current, approval.expiresAt, consume, &report)
 		return commitErr
 	}
-	err := codex.ApplyRunningManagedCodexBrowserLogin(ctx, app.codexQuotaDialer(route.generation), route.socket, before, replacement, commit)
+	err := codex.ApplyRunningManagedCodexBrowserLogin(ctx, app.codexAppServerDialer(route.generation), route.socket, before, replacement, commit)
 	if !commitCalled && errors.Is(err, codex.ErrManagedCodexBrowserApplyUnsupported) {
 		return report, false, nil
 	}

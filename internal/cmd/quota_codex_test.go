@@ -401,9 +401,9 @@ func observeOfficialQuotaFixtureTerminal(t *testing.T, app *App, mode, initializ
 	if initializedGeneration == "" {
 		t.Fatal("cannot determine the fixture engine generation")
 	}
-	original := hasInitializedCodexQuotaServer
-	t.Cleanup(func() { hasInitializedCodexQuotaServer = original })
-	hasInitializedCodexQuotaServer = func(scope runner.CodexConnectionScope, generation, route string) (bool, error) {
+	original := hasInitializedCodexServer
+	t.Cleanup(func() { hasInitializedCodexServer = original })
+	hasInitializedCodexServer = func(scope runner.CodexConnectionScope, generation, route string) (bool, error) {
 		if scope != app.codexConnectionScope("main") || route != mode {
 			t.Fatal("quota observed connections for a different credential store or route")
 		}

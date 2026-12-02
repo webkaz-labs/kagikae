@@ -320,11 +320,20 @@ func codexTerminalRPC(rpc *wsrpc.Exchange, id int, method string, params any, pr
 		return nil, err
 	}
 	var envelope struct {
-		Result json.RawMessage `json:"result"`
-		Error  json.RawMessage `json:"error"`
+		ID     *int                      `json:"id"`
+		Result json.RawMessage           `json:"result"`
+		Error  json.RawMessage           `json:"error"`
+		Extra  map[string]jsontext.Value `json:",embed"`
 	}
-	if err := jsonv2.Unmarshal(response, &envelope); err != nil || len(envelope.Error) != 0 || len(envelope.Result) == 0 || bytes.Equal(envelope.Result, []byte("null")) {
+	if err := jsonv2.Unmarshal(response, &envelope); err != nil || envelope.ID == nil || *envelope.ID != id ||
+		len(envelope.Error) != 0 || len(envelope.Result) == 0 || bytes.Equal(envelope.Result, []byte("null")) {
 		return nil, fs.ErrInvalid
+	}
+	// The transport routes case-insensitively. Reject aliases of its response ID.
+	for name := range envelope.Extra {
+		if strings.EqualFold(name, "id") {
+			return nil, fs.ErrInvalid
+		}
 	}
 	return envelope.Result, nil
 }

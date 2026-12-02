@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,25 +23,25 @@ import (
 func TestRunCodexConnectionStatusThreadTurnState(t *testing.T) {
 	const thread = "12345678-1234-1234-1234-123456789abc"
 	app := testApp(t, nil)
-	if err := account.Save(app.Paths.AccountDir(constants.ToolCodex, "side"), account.Account{
-		Version: constants.SchemaVersion, Tool: constants.ToolCodex, Name: "side",
-	}); err != nil {
-		t.Fatal(err)
-	}
+	scope := registerCodexStatusAccount(t, app, "side")
 	for _, tc := range []struct {
-		name, status, want string
+		name, status, want, responseID string
 	}{
-		{"active", `{"type":"active","activeFlags":[]}`, `"active"`},
-		{"idle after active", `{"type":"idle"}`, `"idle"`},
-		{"system error", `{"type":"systemError"}`, `null`},
-		{"unloaded after list", `{"type":"notLoaded"}`, `null`},
-		{"unknown", `{"type":"future"}`, `null`},
-		{"ambiguous", `{"type":"active","type":"idle"}`, `null`},
-		{"malformed", `{"type":false}`, `null`},
-		{"idle with active flags", `{"type":"idle","activeFlags":null}`, `null`},
-		{"missing active flags", `{"type":"active"}`, `null`},
-		{"unknown active flag", `{"type":"active","activeFlags":["future"]}`, `null`},
-		{"missing status", `null`, `null`},
+		{"active", `{"type":"active","activeFlags":[]}`, `"active"`, `"id":3`},
+		{"idle after active", `{"type":"idle"}`, `"idle"`, `"id":3`},
+		{"system error", `{"type":"systemError"}`, `null`, `"id":3`},
+		{"unloaded after list", `{"type":"notLoaded"}`, `null`, `"id":3`},
+		{"unknown", `{"type":"future"}`, `null`, `"id":3`},
+		{"ambiguous", `{"type":"active","type":"idle"}`, `null`, `"id":3`},
+		{"malformed", `{"type":false}`, `null`, `"id":3`},
+		{"idle with active flags", `{"type":"idle","activeFlags":null}`, `null`, `"id":3`},
+		{"missing active flags", `{"type":"active"}`, `null`, `"id":3`},
+		{"unknown active flag", `{"type":"active","activeFlags":["future"]}`, `null`, `"id":3`},
+		{"missing status", `null`, `null`, `"id":3`},
+		{"uppercase response ID", `{"type":"idle"}`, `null`, `"ID":3`},
+		{"matching alias with wrong canonical ID", `{"type":"idle"}`, `null`, `"id":4,"ID":3`},
+		{"duplicate alias with matching canonical ID", `{"type":"idle"}`, `null`, `"id":3,"ID":3`},
+		{"conflicting alias before matching canonical ID", `{"type":"idle"}`, `null`, `"ID":4,"id":3`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			socket, done := wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
@@ -50,7 +52,7 @@ func TestRunCodexConnectionStatusThreadTurnState(t *testing.T) {
 					{"initialize", `{"id":1,"result":{}}`},
 					{"initialized", ""},
 					{"thread/loaded/list", fmt.Sprintf(`{"id":2,"result":{"data":[%q]}}`, thread)},
-					{"thread/read", fmt.Sprintf(`{"id":3,"result":{"thread":{"id":%q,"status":%s,"preview":"private-result"}}}`, thread, tc.status)},
+					{"thread/read", fmt.Sprintf(`{%s,"result":{"thread":{"id":%q,"status":%s,"preview":"private-result"}}}`, tc.responseID, thread, tc.status)},
 				} {
 					frame, err := peer.ReadFrame()
 					if err != nil || !strings.Contains(string(frame.Payload), `"method":"`+step.method+`"`) {
@@ -64,7 +66,9 @@ func TestRunCodexConnectionStatusThreadTurnState(t *testing.T) {
 				}
 				return nil
 			})
-			pointOfficialQuotaFixtureAtSocket(t, app.codexSharedRunHome("side"), socket, os.Getpid(), "terminal-local")
+			const route = constants.RunConnectionTerminalLocal
+			ref := pointOfficialQuotaFixtureAtSocket(t, scope.Home, socket, os.Getpid(), route)
+			setCodexStatusReceipts(t, scope, route, runner.CodexAppServerGeneration(ref, os.Getpid()))
 			code, raw := captureStdout(t, func() int {
 				return app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatJSON}, "side", 0, thread)
 			})
@@ -89,15 +93,108 @@ func TestRunCodexConnectionStatusThreadTurnState(t *testing.T) {
 	}
 }
 
+func TestRunCodexConnectionStatusRejectsUnboundPeerBeforeRPC(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	const route = constants.RunConnectionTerminalLocal
+	app := testApp(t, nil)
+	side := registerCodexStatusAccount(t, app, "side")
+	main := registerCodexStatusAccount(t, app, "main")
+	mainSocket, done := wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
+		if _, err := peer.BR.ReadByte(); !errors.Is(err, io.EOF) {
+			return fmt.Errorf("misbound peer received data or was left open: %v", err)
+		}
+		return nil
+	})
+	mainRef := pointOfficialQuotaFixtureAtSocket(t, main.Home, mainSocket, os.Getpid(), route)
+	sideRef := pointOfficialQuotaFixtureAtSocket(t, side.Home, mainSocket, os.Getppid(), route)
+	for _, tc := range []struct {
+		name, ref, generation string
+		scope                 runner.CodexConnectionScope
+		wantDials             int
+	}{
+		{"missing receipt", sideRef, "", side, 0},
+		{"crossed account", mainRef, runner.CodexAppServerGeneration(mainRef, os.Getpid()), main, 0},
+		{"stale generation", sideRef, runner.CodexAppServerGeneration(sideRef, os.Getpid()), side, 0},
+		{"swapped peer", sideRef, runner.CodexAppServerGeneration(sideRef, os.Getppid()), side, 1},
+	} {
+		if !t.Run(tc.name, func(t *testing.T) {
+			writeFile(t, filepath.Join(side.Home, codexTUIReference), tc.ref+"\nfixture-environment\n"+route)
+			if tc.generation != "" {
+				setCodexStatusReceipts(t, tc.scope, route, tc.generation)
+			}
+			dials := 0
+			app.dialUnix = func(ctx context.Context, network, address string) (net.Conn, error) {
+				dials++
+				return (&net.Dialer{}).DialContext(ctx, network, address)
+			}
+			code, raw := captureStdout(t, func() int {
+				return app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatJSON}, side.Account, 0, thread)
+			})
+			mustExit(t, constants.ExitOK, code, raw)
+			var report codexConnectionReport
+			if err := json.Unmarshal([]byte(raw), &report); err != nil || report.Account != side.Account ||
+				report.Thread == nil || report.Thread.ID != thread || report.Thread.Loaded != nil || report.Thread.TurnState != nil ||
+				dials != tc.wantDials {
+				t.Fatalf("unbound peer status after %d dials: %s (%v)", dials, raw, err)
+			}
+		}) {
+			return
+		}
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func registerCodexStatusAccount(t *testing.T, app *App, name string) runner.CodexConnectionScope {
+	t.Helper()
+	if err := account.Save(app.Paths.AccountDir(constants.ToolCodex, name), account.Account{
+		Version: constants.SchemaVersion, Tool: constants.ToolCodex, Name: name,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return app.codexConnectionScope(name)
+}
+
+func setCodexStatusReceipts(t *testing.T, scope runner.CodexConnectionScope, route, generation string) {
+	t.Helper()
+	if generation == "" {
+		t.Fatal("cannot determine fixture engine generation")
+	}
+	t.Cleanup(func() { hasInitializedCodexServer = runner.HasInitializedCodexAppServer })
+	hasInitializedCodexServer = func(gotScope runner.CodexConnectionScope, gotGeneration, gotRoute string) (bool, error) {
+		return gotScope == scope && gotGeneration == generation && gotRoute == route, nil
+	}
+}
+
 func TestCodexConnectionStatusPIDFilterKeepsThreadController(t *testing.T) {
 	const thread = "12345678-1234-1234-1234-123456789abc"
 	const other = "12345678-1234-1234-1234-123456789abd"
-	report := codexConnectionReport{Account: "side", Thread: &codexConnectionThread{ID: thread}}
-	report.addConnections([]runner.CodexConnection{
+	app := testApp(t, nil)
+	scope := registerCodexStatusAccount(t, app, "side")
+	connections := []runner.CodexConnection{
 		{PID: 10, Route: constants.RunConnectionTerminalLocal, ThreadID: thread, Controller: true},
 		{PID: 20, Route: constants.RunConnectionTerminalLocal, ThreadID: thread},
 		{PID: 30, Route: constants.RunConnectionTerminalLocal, ThreadID: other, Controller: true},
-	}, 20)
+	}
+	t.Cleanup(func() { observeCodexConnections = runner.ObserveCodexConnections })
+	observeCodexConnections = func(gotScope runner.CodexConnectionScope, pid int) ([]runner.CodexConnection, error) {
+		if gotScope != scope || pid != 0 {
+			return nil, fmt.Errorf("thread query must observe all connections for %s, got scope %q and PID %d", scope.Account, gotScope.Account, pid)
+		}
+		return connections, nil
+	}
+	code, raw := captureStdout(t, func() int {
+		return app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatJSON}, scope.Account, 20, thread)
+	})
+	mustExit(t, constants.ExitOK, code, raw)
+	var report codexConnectionReport
+	if err := json.Unmarshal([]byte(raw), &report); err != nil || report.Thread == nil {
+		t.Fatalf("invalid report: %s (%v)", raw, err)
+	}
+	if report.Thread.Loaded == nil || *report.Thread.Loaded || report.Thread.TurnState != nil {
+		t.Fatalf("missing server reference should report an unloaded thread: %s", raw)
+	}
 	if len(report.Connections) != 1 || report.Connections[0].PID != 20 || report.Connections[0].Controller ||
 		report.Thread.ControllerPID == nil || *report.Thread.ControllerPID != 10 {
 		t.Fatalf("PID filter lost the thread controller: rows=%+v, controller=%v", report.Connections, report.Thread.ControllerPID)

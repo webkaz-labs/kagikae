@@ -135,6 +135,11 @@ func TestCodexConnectionReceiptMatchesOnlyInitializedServerGeneration(t *testing
 			if got, err := HasInitializedCodexAppServer(scope, current, constants.RunConnectionTerminalLocal); err != nil || got {
 				t.Fatalf("receipt matched a different launch mode: initialized=%v err=%v", got, err)
 			}
+			other := scope
+			other.Account = "side"
+			if got, err := HasInitializedCodexAppServer(other, current, route); err != nil || got {
+				t.Fatalf("receipt matched a different account: initialized=%v err=%v", got, err)
+			}
 		})
 	}
 }
@@ -549,12 +554,57 @@ func TestObserveCodexThreadUsesBoundedReadOnlyRPC(t *testing.T) {
 				}
 				return nil
 			})
-			load, state := ObserveCodexThread(t.Context(), socket, thread)
+			load, state := ObserveCodexThread(t.Context(), socket, thread, (&net.Dialer{}).DialContext)
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
 			if load != tc.load || state != tc.state {
 				t.Fatalf("thread load=%v state=%q, want %v and %q", load, state, tc.load, tc.state)
+			}
+		})
+	}
+}
+
+func TestCodexThreadNotLoadedRequiresCanonicalResponseID(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields string
+		want         bool
+	}{
+		{"canonical", `"id":2`, true},
+		{"canonical with unrelated metadata", `"id":2,"jsonrpc":"2.0","trace":"ignored"`, true},
+		{"uppercase", `"ID":2`, false},
+		{"matching alias with wrong canonical ID", `"id":3,"ID":2`, false},
+		{"duplicate alias with matching canonical ID", `"id":2,"ID":2`, false},
+		{"conflicting alias before matching canonical ID", `"ID":3,"id":2`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			socket, done := wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
+				if err := peer.Upgrade(); err != nil {
+					return err
+				}
+				for _, step := range []struct{ method, reply string }{
+					{"initialize", `{"id":1,"result":{}}`},
+					{"initialized", ""},
+					{"thread/read", fmt.Sprintf(`{%s,"result":{"thread":{"id":%q,"status":{"type":"notLoaded"}}}}`, tc.fields, testCodexConnectionThread)},
+				} {
+					frame, err := peer.ReadFrame()
+					if err != nil || !strings.Contains(string(frame.Payload), `"method":"`+step.method+`"`) {
+						return fmt.Errorf("expected %s request: %s (%v)", step.method, frame.Payload, err)
+					}
+					if step.reply != "" {
+						if err := peer.Send(wsrpctest.Text(step.reply)); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			})
+			got := codexThreadNotLoaded(t.Context(), socket, testCodexConnectionThread)
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Fatalf("resume accepted notLoaded evidence = %t, want %t", got, tc.want)
 			}
 		})
 	}

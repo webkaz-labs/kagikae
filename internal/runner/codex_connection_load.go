@@ -19,16 +19,16 @@ const (
 	CodexThreadLoaded
 )
 
-// ObserveCodexThread returns the load result and, when verified, the current turn state.
-func ObserveCodexThread(ctx context.Context, socket, threadID string) (CodexThreadLoad, string) {
-	if !ValidCodexThreadID(threadID) {
+// ObserveCodexThread uses a dialer that verifies the peer before returning the connection.
+func ObserveCodexThread(ctx context.Context, socket, threadID string, dial wsrpc.Dialer) (CodexThreadLoad, string) {
+	if dial == nil || !ValidCodexThreadID(threadID) {
 		return CodexThreadUnknown, ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	load := CodexThreadUnknown
 	var turnState string
-	err := withCodexTerminalRPC(ctx, socket, nil, func(rpc *wsrpc.Exchange) error {
+	err := withCodexTerminalRPC(ctx, socket, dial, func(rpc *wsrpc.Exchange) error {
 		const pageSize = 32
 		params := struct {
 			Limit  int    `json:"limit"`

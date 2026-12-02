@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -15,11 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
-	"github.com/webkaz-labs/kagikae/internal/runner"
-	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
-
-var hasInitializedCodexQuotaServer = runner.HasInitializedCodexAppServer
 
 type codexQuotaRoute struct {
 	account, socket, credential, selected string
@@ -122,23 +116,12 @@ func (app *App) codexQuotaRouteForHome(ctx context.Context, ad codex.Codex, sele
 		return route, serverUnknown
 	}
 	socket, mode := ref.socket, ref.mode
-	dir, err := filepath.EvalSymlinks(filepath.Dir(socket))
-	if err != nil {
+	generation := codexTUIEngineGeneration(ctx, socket)
+	if generation == "" {
 		return route, serverUnknown
 	}
-	var process quotaSourceFile
-	record, err := process.read(ctx, filepath.Join(dir, runner.CodexTUIProcessFile), true)
-	if err != nil || len(record) > 11 {
-		return route, serverUnknown
-	}
-	pid, err := strconv.Atoi(string(record))
-	if err != nil || pid <= 1 {
-		return route, serverUnknown
-	}
-
-	generation := runner.CodexAppServerGeneration(socket, pid)
-	initialized, err := hasInitializedCodexQuotaServer(app.codexConnectionScope(route.account), generation, mode)
-	if err != nil || generation == "" || !initialized {
+	initialized, err := hasInitializedCodexServer(app.codexConnectionScope(route.account), generation, mode)
+	if err != nil || !initialized {
 		return route, serverUnknown
 	}
 
@@ -230,18 +213,4 @@ func (route codexQuotaRoute) storedPrincipal(ctx context.Context, ad codex.Codex
 		return codex.OfficialQuotaPrincipal{}, false
 	}
 	return ad.CapturedQuotaPrincipal(payload)
-}
-
-func (app *App) codexQuotaDialer(generation string) wsrpc.Dialer {
-	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		conn, err := app.unixDialer()(ctx, network, address)
-		if err != nil {
-			return nil, err
-		}
-		if runner.CodexAppServerPeerGeneration(address, conn) != generation {
-			_ = conn.Close()
-			return nil, fs.ErrPermission
-		}
-		return conn, nil
-	}
 }

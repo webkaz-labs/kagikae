@@ -14,6 +14,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
@@ -21,18 +22,23 @@ import (
 func TestReloginWatchRefreshWindowAndRetry(t *testing.T) {
 	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	now := start
-	clock := func() time.Time { return now }
+	home := t.TempDir()
 	var payload []byte
 	var result error
 	var attempted int
-	refresh := func(_ context.Context, _ string, eligible func([]byte) bool) (managedCodexReloginReport, error) {
+	refresh := func(ctx context.Context, _ string, eligible func([]byte) bool, begin func(context.Context) bool) (managedCodexReloginReport, error) {
+		if errors.Is(result, errReloginWatchPending) {
+			return managedCodexReloginReport{}, result
+		}
 		if !eligible(payload) {
+			return managedCodexReloginReport{}, errManagedCodexRefreshNotDue
+		}
+		if !begin(ctx) {
 			return managedCodexReloginReport{}, errManagedCodexRefreshNotDue
 		}
 		attempted++
 		return managedCodexReloginReport{}, result
 	}
-	attempts := map[string]reloginWatchAttempt{}
 	unconfirmed := errf(constants.ExitAuthMissing, "private fixture diagnostic").withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
 	for _, tc := range []struct {
 		name, account, token string
@@ -44,20 +50,67 @@ func TestReloginWatchRefreshWindowAndRetry(t *testing.T) {
 		{"healthy access", "main", "fixture-one", 0, 301 * time.Second, nil, constants.ReloginWatchNotDue, 0},
 		{"missing refresh", "main", "", 0, 5 * time.Minute, nil, constants.ReloginWatchUnavailable, 0},
 		{"five-minute boundary", "main", "fixture-one", 0, 5 * time.Minute, unconfirmed, constants.ReloginWatchRefreshUnconfirmed, 1},
-		{"same grant changed access", "main", "fixture-one", time.Minute, 5 * time.Minute, nil, constants.ReloginWatchRetryLater, 1},
+		{"restarted with a replacement grant", "main", "fixture-three", time.Minute, 5 * time.Minute, nil, constants.ReloginWatchRetryLater, 1},
+		{"healthy after restart", "main", "fixture-one", time.Minute, time.Hour, nil, constants.ReloginWatchNotDue, 1},
 		{"other account", "side", "fixture-two", time.Minute, 5 * time.Minute, nil, constants.ReloginWatchRefreshed, 2},
-		{"same grant at retry boundary", "main", "fixture-one", 15 * time.Minute, -time.Minute, unconfirmed, constants.ReloginWatchRefreshUnconfirmed, 3},
-		{"new grant", "main", "fixture-three", 15 * time.Minute, -time.Minute, nil, constants.ReloginWatchRefreshed, 4},
-		{"browser approval pending", "main", "fixture-four", 16 * time.Minute, -time.Minute, errReloginWatchPending, constants.ReloginWatchRetryLater, 5},
-		{"browser approval cleared", "main", "fixture-four", 17 * time.Minute, -time.Minute, nil, constants.ReloginWatchRefreshed, 6},
+		{"expired retry with expired access", "main", "fixture-one", 15 * time.Minute, -time.Minute, unconfirmed, constants.ReloginWatchRefreshUnconfirmed, 3},
+		{"browser approval pending", "side", "fixture-four", 16 * time.Minute, -time.Minute, errReloginWatchPending, constants.ReloginWatchRetryLater, 3},
+		{"browser approval cleared", "side", "fixture-four", 17 * time.Minute, -time.Minute, nil, constants.ReloginWatchRefreshed, 4},
+		{"clock moved backwards", "side", "fixture-four", 10 * time.Minute, -time.Minute, nil, constants.ReloginWatchRetryLater, 4},
+		{"rebased retry expired", "side", "fixture-four", 25 * time.Minute, -time.Minute, nil, constants.ReloginWatchRefreshed, 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			now = start.Add(tc.at)
 			payload = runningCodexLoginFixture(now, now.Add(tc.expires), "managed", tc.token)
 			result = tc.err
-			row := watchRunningCodex(t.Context(), tc.account, clock, attempts, refresh)
+			app := testAppAtHome(home, nil)
+			app.Now = func() time.Time { return now }
+			row := app.watchCodex(t.Context(), tc.account, refresh)
 			if row.Status != tc.status || row.Account != tc.account || attempted != tc.calls {
 				t.Fatalf("row = %+v with %d requests, want %s/%s and %d requests", row, attempted, tc.account, tc.status, tc.calls)
+			}
+		})
+	}
+}
+
+func TestReloginWatchRetryPersistenceFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, record string
+	}{
+		{"invalid JSON", "fixture-private-diagnostic"},
+		{"unknown schema", `{"schema_version":2,"attempted_at":{}}`},
+		{"incomplete record", `{"schema_version":1}`},
+		{"oversized record", strings.Repeat(" ", reloginWatchRetryLimit) + `{"schema_version":1,"attempted_at":{}}`},
+		{"sync failure", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			path := filepath.Join(app.Paths.StateDir, reloginWatchRetryFile)
+			if tc.record != "" {
+				writeFile(t, path, tc.record)
+			} else {
+				syncFile := patch.SyncFile
+				patch.SyncFile = func(*os.File) error { return errors.New("fixture-private-diagnostic") }
+				t.Cleanup(func() { patch.SyncFile = syncFile })
+			}
+			now := app.Now()
+			live := runningCodexLoginFixture(now.Add(-time.Hour), now, "managed", "fixture-private-refresh")
+			row := app.watchCodex(t.Context(), "main", func(ctx context.Context, _ string, eligible func([]byte) bool, begin func(context.Context) bool) (managedCodexReloginReport, error) {
+				if !eligible(live) || begin(ctx) {
+					t.Fatal("an eligible login must stop before the request when retry persistence fails")
+				}
+				return managedCodexReloginReport{}, errManagedCodexRefreshNotDue
+			})
+			if row.Status != constants.ReloginWatchUnavailable {
+				t.Fatalf("row = %+v, want unavailable", row)
+			}
+			if tc.record != "" && readFile(t, path) != tc.record {
+				t.Fatal("watch overwrote unreadable metadata")
+			}
+			if tc.record == "" {
+				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("failed publication left a record: %v", err)
+				}
 			}
 		})
 	}
@@ -160,7 +213,7 @@ func TestReloginWatchStreamsClaudeSnapshotsAndSkipsUnreadyCodex(t *testing.T) {
 	short, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	next := 1
-	bounded, err := app.checkReloginWatch(short, make(map[string]reloginWatchAttempt), &next)
+	bounded, err := app.foregroundReloginWatchPass(short, &next)
 	if err != nil || len(bounded.Accounts) != len(want) || next != 1 {
 		t.Fatalf("short pass advanced the next account: cursor %d, report %+v, error %v", next, bounded, err)
 	}

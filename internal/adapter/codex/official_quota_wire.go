@@ -114,15 +114,16 @@ func (managedCodexBrowserRequiredAfterRefresh) Unwrap() error { return ErrManage
 var ErrManagedCodexBrowserRequiredAfterRefresh managedCodexBrowserRequiredAfterRefresh
 
 // RefreshManagedCodexLogin verifies the cached grant before requesting renewal.
-// The caller's dialer must verify the connected peer.
-func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket string, stored []byte, authorize func(OfficialQuotaPrincipal) bool) error {
+// The caller's dialer must verify the connected peer. An optional begin
+// callback can refuse the request after the active grant is verified.
+func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket string, stored []byte, authorize func(OfficialQuotaPrincipal) bool, begin func(context.Context) bool) error {
 	if dial == nil || authorize == nil || ctx.Err() != nil {
 		return managedCodexRefreshError{}
 	}
 	var signIn managedRefreshSignIn
 	_, err := withManagedCodexWire(ctx, dial, socket, func(call func(int, ...string) (jsontext.Value, error)) error {
 		var err error
-		signIn, err = exchangeManagedCodexRefresh(ctx, call, false, stored, authorize, nil)
+		signIn, err = exchangeManagedCodexRefresh(ctx, call, false, stored, authorize, nil, begin)
 		return err
 	})
 	if signIn == managedSignInAfterRefresh {
@@ -151,7 +152,7 @@ func RefreshIdleManagedCodexLogin(ctx context.Context, binary, workdir string, e
 	var signIn managedRefreshSignIn
 	err := runner.RunLeasedStdio(ctx, binary, workdir, env, args, leases, ownedCodexWireExchange(func(wire *officialQuotaWire) error {
 		var err error
-		signIn, err = exchangeManagedCodexRefresh(ctx, wire.call, true, stored, authorize, renewed)
+		signIn, err = exchangeManagedCodexRefresh(ctx, wire.call, true, stored, authorize, renewed, nil)
 		return err
 	}))
 	if err != nil || ctx.Err() != nil || signIn == managedSignInAfterRefresh {
@@ -170,7 +171,7 @@ const (
 	managedSignInAfterRefresh
 )
 
-func exchangeManagedCodexRefresh(ctx context.Context, call func(int, ...string) (jsontext.Value, error), verifyConfig bool, stored []byte, authorize, renewed func(OfficialQuotaPrincipal) bool) (managedRefreshSignIn, error) {
+func exchangeManagedCodexRefresh(ctx context.Context, call func(int, ...string) (jsontext.Value, error), verifyConfig bool, stored []byte, authorize, renewed func(OfficialQuotaPrincipal) bool, begin func(context.Context) bool) (managedRefreshSignIn, error) {
 	failure := managedCodexRefreshError{}
 	if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_relogin","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`); err != nil {
 		return 0, failure
@@ -201,6 +202,9 @@ func exchangeManagedCodexRefresh(ctx context.Context, call func(int, ...string) 
 		return 0, nil
 	}
 	if !authorize(principal) || ctx.Err() != nil {
+		return 0, failure
+	}
+	if begin != nil && (!begin(ctx) || !authorize(principal) || ctx.Err() != nil) {
 		return 0, failure
 	}
 	result, err := call(4, `{"id":4,"method":"account/read","params":{"refreshToken":true}}`)

@@ -3,10 +3,12 @@ package codex
 import (
 	"bufio"
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -15,6 +17,46 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
+
+func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
+	const principal = `{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}`
+	const stored = `{"tokens":{"login_owner_id":"managed"}}`
+	for _, tc := range []struct {
+		name, active    string
+		record, revoked bool
+		want            []int
+	}{
+		{"different active login", "other", true, false, []int{1, 2, 3}},
+		{"record failure", "managed", false, false, []int{1, 2, 3, 0}},
+		{"authorization changed during recording", "managed", true, true, []int{1, 2, 3, 0}},
+		{"recorded", "managed", true, false, []int{1, 2, 3, 0, 4, 5}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []int
+			call := func(id int, _ ...string) (jsontext.Value, error) {
+				got = append(got, id)
+				switch id {
+				case 2, 4:
+					return jsontext.Value(principal), nil
+				case 3, 5:
+					return jsontext.Value(`{"activeSessionId":"` + tc.active + `"}`), nil
+				default:
+					return jsontext.Value(`{}`), nil
+				}
+			}
+			authorized := true
+			_, err := exchangeManagedCodexRefresh(t.Context(), call, false, []byte(stored),
+				func(OfficialQuotaPrincipal) bool { return authorized }, nil, func(context.Context) bool {
+					got = append(got, 0)
+					authorized = !tc.revoked
+					return tc.record
+				})
+			if !slices.Equal(got, tc.want) || (err == nil) != (tc.active == "managed" && tc.record && !tc.revoked) {
+				t.Fatalf("exchange steps = %v, error = %v, want steps %v", got, err, tc.want)
+			}
+		})
+	}
+}
 
 const officialQuotaFixture = `#!/bin/sh
 [ "$#" -eq 7 ] &&

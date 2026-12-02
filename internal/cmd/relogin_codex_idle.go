@@ -15,7 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
-func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases []*lock.Lock, eligible func([]byte) bool, consented func() bool) (managedCodexReloginReport, error) {
+func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases []*lock.Lock, eligible func([]byte) bool, consented func() bool, begin func(context.Context) bool) (managedCodexReloginReport, error) {
 	var report managedCodexReloginReport
 	toolLocks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
@@ -76,7 +76,7 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	if globalGrant == codex.ManagedLoginGrantShared {
 		return report, errManagedCodexBrowserNeeded
 	}
-	deadline, _ := ad.ManagedLoginRefreshSchedule(before)
+	deadline := ad.ManagedLoginRefreshDeadline(before)
 	if captureGrant != codex.ManagedLoginGrantIndependent || globalGrant != codex.ManagedLoginGrantIndependent || deadline.IsZero() {
 		return report, ownership
 	}
@@ -126,6 +126,14 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	}
 	renewed := func(resident codex.OfficialQuotaPrincipal) bool {
 		return resident.Same(expected) && codexManagedAuthLockIdle(origin.ConfigDir) && readback()
+	}
+	if begin != nil {
+		if !begin(ctx) {
+			return report, errManagedCodexRefreshNotDue
+		}
+		if !authorized(expected) {
+			return report, unavailable
+		}
 	}
 	err = codex.RefreshIdleManagedCodexLogin(ctx, binary, work, childEnv, append(leases, toolLocks...), before, authorized, renewed)
 	if err != nil {

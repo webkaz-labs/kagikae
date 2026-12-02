@@ -73,7 +73,7 @@ func TestAutomaticReloginSkipsClaudeInventory(t *testing.T) {
 	app := testApp(t, nil)
 	writeFile(t, filepath.Join(app.Paths.AccountDir(constants.ToolClaude, "main"), "account.toml"), "invalid")
 	next := 0
-	report, err := app.checkReloginWatchMode(t.Context(), nil, &next, func() bool { return true }, "")
+	report, err := app.checkReloginWatchMode(t.Context(), &next, func() bool { return true }, "")
 	if err != nil || len(report.Accounts) != 0 {
 		t.Fatalf("Codex-only watch read Claude's broken inventory: %+v %v", report.Accounts, err)
 	}
@@ -86,9 +86,18 @@ func TestAutomaticReloginForegroundKeepsCodexRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := 0
-	report, err := app.checkReloginWatchMode(t.Context(), nil, &next, nil, constants.ReloginWatchAutomatic)
-	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != constants.ReloginWatchAutomatic {
-		t.Fatalf("read-only watch lost the Codex row: %+v %v", report.Accounts, err)
+	for _, tc := range []struct{ record, status string }{
+		{"", constants.ReloginWatchAutomatic},
+		{fmt.Sprintf(`{"schema_version":1,"attempted_at":{"main":%q}}`, app.Now().Format(time.RFC3339)), constants.ReloginWatchRetryLater},
+		{"invalid", constants.ReloginWatchUnavailable},
+	} {
+		if tc.record != "" {
+			writeFile(t, filepath.Join(app.Paths.StateDir, reloginWatchRetryFile), tc.record)
+		}
+		report, err := app.checkReloginWatchMode(t.Context(), &next, nil, constants.ReloginWatchAutomatic)
+		if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != tc.status {
+			t.Fatalf("read-only watch = %+v %v, want %s", report.Accounts, err, tc.status)
+		}
 	}
 }
 

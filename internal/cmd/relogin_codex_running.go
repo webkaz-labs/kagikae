@@ -29,17 +29,14 @@ var errManagedCodexBrowserNeeded managedCodexBrowserNeeded
 type runningManagedCodexOptions struct {
 	eligible    func([]byte) bool
 	consented   func() bool
+	begin       func(context.Context) bool
 	browser     bool
 	pending     bool
 	browserPeer *managedCodexBrowserPeer
 }
 
 func (app *App) refreshRunningManagedCodex(ctx context.Context, name string) (managedCodexReloginReport, error) {
-	return app.refreshRunningManagedCodexIf(ctx, name, nil)
-}
-
-func (app *App) refreshRunningManagedCodexIf(ctx context.Context, name string, eligible func([]byte) bool) (managedCodexReloginReport, error) {
-	return app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{eligible: eligible})
+	return app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{})
 }
 
 func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string, opts runningManagedCodexOptions) (managedCodexReloginReport, error) {
@@ -131,7 +128,7 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 	}
 	unconfirmed := errf(constants.ExitAuthMissing, "Could not confirm an authentication refresh on the running Codex server. If sign-in is required, close its clients and retry.").
 		withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
-	if err := codex.RefreshManagedCodexLogin(ctx, dial, route.socket, before, authorized); err != nil {
+	if err := codex.RefreshManagedCodexLogin(ctx, dial, route.socket, before, authorized, opts.begin); err != nil {
 		if opts.browser && errors.Is(err, codex.ErrManagedCodexBrowserRequired) && authorized(expected) {
 			if opts.browserPeer != nil && errors.Is(err, codex.ErrManagedCodexBrowserRequiredAfterRefresh) {
 				*opts.browserPeer = managedCodexBrowserPeer{socket: route.socket, generation: route.generation}

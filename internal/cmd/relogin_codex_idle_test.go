@@ -29,6 +29,7 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 		wantReason string
 	}{
 		{name: "due", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
+		{name: "scheduled failure", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshUnconfirmed, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "healthy", watch: true, wantStatus: constants.ReloginWatchNotDue},
 		{name: "prepared", watch: true, wantStatus: constants.ReloginWatchRetryLater},
 		{name: "expired preparation", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
@@ -70,6 +71,7 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 			}
 			home := app.codexSharedRunHome("main")
 			target := filepath.Join(home, codexSharedAuthFile)
+			retryPath := filepath.Join(app.Paths.StateDir, reloginWatchRetryFile)
 			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
 			writeFile(t, target, string(before))
 			switch tc.name {
@@ -81,6 +83,8 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				seedCodexWatchPreparation(t, app, "main", before, capture, start.Add(time.Minute))
 			case "expired preparation", "named expired preparation":
 				seedCodexWatchPreparation(t, app, "main", before, capture, start)
+			case "named healthy login":
+				writeFile(t, retryPath, "unreadable retry metadata")
 			}
 
 			binary := filepath.Join(t.TempDir(), "codex")
@@ -111,17 +115,48 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				if len(leases) != 4 || cwd == home {
 					t.Fatal("writer lacks inherited locks or its cwd is the credential store")
 				}
+				if tc.watch {
+					if other, err := lock.Acquire(app.Paths.LocksDir(), reloginWatchLock); !errors.Is(err, lock.ErrBusy) {
+						other.Release()
+						t.Fatalf("scheduled writer started without the renewal lease: %v", err)
+					}
+					want := fmt.Sprintf(`{"schema_version":1,"attempted_at":{"main":%q}}`, start.Format(time.RFC3339))
+					if readFile(t, retryPath) != want {
+						t.Fatal("expected only the account label and attempt time before writer startup")
+					}
+					if info, err := os.Lstat(retryPath); err != nil || info.Mode() != 0o600 {
+						t.Fatalf("expected a private retry record: %v %v", info, err)
+					}
+				}
 				if tc.name == "cancelled" {
 					cancel()
+				}
+				if tc.name == "scheduled failure" {
+					return errors.New("fixture writer exited without acknowledgement")
 				}
 				return osRunLeasedStdio(ctx, bin, cwd, env, args, leases, exchange)
 			}
 
 			if tc.watch {
 				next := 0
-				report, err := app.checkReloginWatch(ctx, map[string]reloginWatchAttempt{}, &next)
+				report, err := app.foregroundReloginWatchPass(ctx, &next)
 				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != tc.wantStatus {
 					t.Fatalf("watch report = %+v, error = %v", report, err)
+				}
+				switch {
+				case !tc.starts:
+					if _, err := os.Lstat(retryPath); !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("a skipped renewal left a retry record: %v", err)
+					}
+				case tc.name == "scheduled failure":
+					restarted := testAppAtHome(app.Env.Home, map[string]string{"OPENAI_API_KEY": "ambient-canary", "CODEX_HOME": app.realToolHome(constants.ToolCodex)})
+					configureBrowserVerificationFixture(t, restarted)
+					restarted.Env.LookPath = app.Env.LookPath
+					next = 0
+					report, err := restarted.foregroundReloginWatchPass(ctx, &next)
+					if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != constants.ReloginWatchRetryLater {
+						t.Fatalf("restarted watch report = %+v, error = %v", report, err)
+					}
 				}
 			} else {
 				report, err := app.reloginManagedCodex(ctx, "main", func(context.Context, string, string, []string, func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
@@ -138,6 +173,9 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 						t.Fatalf("refresh reason = %v, want %s", err, tc.wantReason)
 					}
 				}
+			}
+			if tc.name == "named healthy login" && readFile(t, retryPath) != "unreadable retry metadata" {
+				t.Fatal("manual renewal changed the watch's retry metadata")
 			}
 			if (calls == 1) != tc.starts {
 				t.Fatalf("started %d owned writers, want one: %t", calls, tc.starts)

@@ -169,7 +169,7 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 			var err error
 			if tc.watchStatus != "" {
 				next := 0
-				snapshot, watchErr := app.checkReloginWatch(t.Context(), make(map[string]reloginWatchAttempt), &next)
+				snapshot, watchErr := app.foregroundReloginWatchPass(t.Context(), &next)
 				if watchErr != nil || len(snapshot.Accounts) != 1 || snapshot.Accounts[0].Status != tc.watchStatus {
 					t.Fatalf("scheduled refresh = %+v, error = %v", snapshot, watchErr)
 				}

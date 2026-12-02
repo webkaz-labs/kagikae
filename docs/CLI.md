@@ -2608,13 +2608,16 @@ preparation that no longer matches the observed store, reports
 `scope_unavailable` or `ownership_unverified`. A change detected by the final
 store or capture recheck can also report `scope_unavailable`.
 
-On Apply, `reason: "prepared_login_retryable"` means the attempt stopped
-before consuming the approval or updating the managed login. The error
-code is `cancelled` (exit 130) for a confirmed interruption or
-`secret_store` (exit 9) when the saved approval could not be read. Retry
-with the same apply-only command once the cause clears. Each attempt rechecks
-expiry, ownership and the target. If the outcome is unconfirmed, check the
-managed login before retrying.
+Both named Codex re-login and apply-only can use a saved approval.
+`reason: "prepared_login_retryable"` means the attempt stopped before
+consuming the approval or updating the managed login. The error code is
+`cancelled` (exit 130) for a confirmed interruption or `secret_store`
+(exit 9) when the saved approval could not be read. Retry with apply-only
+once the cause clears. Each attempt rechecks expiry, ownership and the target.
+If a managed write fails after kae preserves the previous login, both commands
+include the available `preservation_id` in the JSON error. Check the managed
+login before retrying any unconfirmed outcome, including an interrupted command
+that returns no usable result.
 
 ### Codex browser login verification
 

@@ -782,6 +782,12 @@ current-UID ownership and requires the official `codex app-server daemon
 version` command to report a running PID-managed backend at that socket, with
 `CODEX_HOME` set explicitly to the real home and a five-second command deadline.
 The report's managed executable path selects the stock daemon's PID record.
+Kae opens the state directory without following a symlink and checks the open
+directory for current-UID ownership and owner-only mode permissions. It opens
+the record relative to that directory, also without following a symlink. The
+record must be a current-UID regular file with one hard link and no world write
+bit. This permits stock record modes such as `0644` and `0664` inside the
+private directory.
 Kae checks that the record identifies the same process generation before and
 after the management query. It checks the declared socket's identity before and
 after each observation and verifies the kernel peer PID and process generation

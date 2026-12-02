@@ -2085,8 +2085,9 @@ verification failed. Targeted tests inject a late turn and a changed socket
 at the pre-write boundary. Stock Codex can still admit a turn after that
 check, so these results do not establish an atomic admission barrier.
 
-A follow-up against stock Codex 0.173.0 verified the kernel PID and
-process generation of each turn-check connection. Both outgoing turns
+A follow-up against stock Codex 0.173.0 with `umask 0002` observed a
+`0664` PID record in the private daemon-state directory. Kae verified the
+kernel PID and process generation of each turn-check connection. Both outgoing turns
 completed, the two terminals resumed their original threads, and their
 next turns used the selected fictional user. The fixture stop command
 reported `stopped`, the daemon process exited, and the socket was retired.

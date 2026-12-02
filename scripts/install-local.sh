@@ -10,11 +10,15 @@ elif [[ $# -ne 0 ]]; then
 fi
 
 stage=$(mktemp -d "${TMPDIR:-/tmp}/kae-local-install.XXXXXXXX")
+stage="$(cd "$stage" && pwd -P)"
 app_stage=""
 app_lock=""
 app=""
+keep_previous=false
 cleanup() {
-  if [[ -n "$app_stage" ]]; then
+  if [[ "$keep_previous" == true ]]; then
+    printf 'The staged app is retained at %s for recovery.\n' "$bundle" >&2
+  elif [[ -n "$app_stage" ]]; then
     rm -rf -- "$app_stage"
   fi
   rm -rf -- "$stage"
@@ -24,16 +28,29 @@ cleanup() {
 }
 trap cleanup EXIT
 
-go build -trimpath -mod=readonly -o "$stage/kae" .
-platform="$(uname -s)"
-mkdir -p "$HOME/.local/bin"
-destination="$(cd "$HOME/.local/bin" && pwd -P)/kae"
-if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
-  case "$destination" in
+reject_app_cli_directory() {
+  case "$1/" in
     *.[Aa][Pp][Pp]/*)
       printf 'Choose a CLI installation directory outside an app bundle.\n' >&2
       exit 73 ;;
   esac
+}
+
+go build -trimpath -mod=readonly -o "$stage/kae" .
+platform="$(uname -s)"
+if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
+  for parent in "$HOME/.local/bin" "$HOME/.local" "$HOME"; do
+    if [[ -d "$parent" ]]; then
+      existing="$(cd "$parent" && pwd -P)"
+      reject_app_cli_directory "$existing"
+      break
+    fi
+  done
+fi
+mkdir -p "$HOME/.local/bin"
+destination="$(cd "$HOME/.local/bin" && pwd -P)/kae"
+if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
+  reject_app_cli_directory "$destination"
   app_parent="$HOME/Applications"
   if [[ -L "$app_parent" ]]; then
     printf 'Refusing to install to a symlinked Applications directory. Use --cli-only for a CLI install.\n' >&2
@@ -87,22 +104,22 @@ if [[ -n "$app" ]]; then
     exit 73
   fi
   status=0
+  if [[ "${app_identity##*/}" != absent ]]; then
+    keep_previous=true
+  fi
   "$stage/install-app" place "$app" "$app_identity" "$bundle" || status=$?
   if [[ "$status" -ne 0 ]]; then
-    if [[ "$status" -eq 78 ]]; then
-      app_stage=""
+    if [[ "$status" -ne 78 && "$status" -lt 128 ]]; then
+      keep_previous=false
     fi
     printf 'kae CLI was installed. The app update could not be confirmed. Rerun mise run install after checking the message above.\n' >&2
     exit "$status"
   fi
   "$stage/install-app" launch "$app" "$stage/menu-bar-ready" || status=$?
   if [[ "$status" -ne 0 ]]; then
-    printf 'Both components were placed, but the menu-bar app did not start. Rerun mise run install in a macOS desktop session.\n' >&2
-    if [[ "${app_identity##*/}" != absent ]]; then
-      printf 'The previous app is retained at %s.\n' "$bundle" >&2
-      app_stage=""
-    fi
+    printf 'Both components were placed, but the menu bar did not start and completions were not refreshed. Rerun mise run install in a macOS desktop session.\n' >&2
     exit "$status"
   fi
+  keep_previous=false
 fi
 "$destination" completion --refresh

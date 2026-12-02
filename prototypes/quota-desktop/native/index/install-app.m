@@ -105,9 +105,6 @@ static int launch(NSURL *target, NSString *proof) {
     }
     BOOL installedApp = [app.bundleURL.URLByResolvingSymlinksInPath.path isEqualToString:target.path];
     if (!installedApp || app.terminated || !app.finishedLaunching || !menuBarReady(proof, app.processIdentifier)) {
-        if (installedApp && !app.terminated) {
-            [app terminate];
-        }
         fprintf(stderr, "macOS did not finish starting the installed kagikae menu bar.\n");
         return EX_UNAVAILABLE;
     }

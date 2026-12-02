@@ -212,7 +212,6 @@ func TestRunResumeRejectsConflictingOptions(t *testing.T) {
 		{[]string{"-s", "codex", "side", "--resume", thread}, "unsupported_option"},
 		{[]string{"-i", "claude", "side", "--resume", thread}, "unsupported_option"},
 		{[]string{"--env", "--shared-config", "claude", "side", "--resume", thread}, "unsupported_option"},
-		{[]string{"--dry-run", "claude", "side", "--resume", thread}, "unsupported_option"},
 		{[]string{"--relink-shared-config", "claude", "side", "--resume", thread}, "unsupported_option"},
 		{[]string{"--no-prompt", "codex", "side", "--resume", thread}, "unsupported_option"},
 		{[]string{"--terminal-local", "claude", "side", "--resume", thread}, "unsupported_option"},
@@ -256,6 +255,20 @@ func TestRunResumeLaunchesSelectedClaudeAccount(t *testing.T) {
 		return 0, nil
 	})
 	code, out, stderr := captureBoth(t, func() int {
+		return CmdRun(t.Context(), []string{"--dry-run", "--json", "--no-prompt", "--resume", id, "claude", "side"})
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	var preview map[string]any
+	if err := json.Unmarshal([]byte(out), &preview); err != nil || stderr != "" ||
+		preview["schema_version"] != float64(1) || preview["ok"] != true || preview["dry_run"] != true ||
+		preview["tool"] != "claude" || preview["account"] != "side" || preview["route"] != "shared-config" ||
+		preview["conversation_id"] != id || preview["no_prompt"] != true {
+		t.Fatalf("unexpected preview, stdout %s and stderr %s (%v)", out, stderr, err)
+	}
+	if _, err := os.Lstat(home); !os.IsNotExist(err) {
+		t.Fatalf("preview prepared the destination home: %v", err)
+	}
+	code, out, stderr = captureBoth(t, func() int {
 		return CmdRun(t.Context(), []string{"--json", "--no-prompt", "--resume", id, "claude", "side"})
 	})
 	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)

@@ -96,7 +96,7 @@ func CmdRun(ctx context.Context, args []string) int {
 	}
 	target, name, ok := runTargetArgs(v.profile, positionals)
 	if v.resume != nil {
-		resumeChild, err := runResumeChild(opts, v, runMode, target, name, childCmd)
+		resumeChild, err := runResumeChild(v, runMode, target, name, childCmd)
 		if err != nil {
 			return finish(opts, err)
 		}
@@ -105,11 +105,14 @@ func CmdRun(ctx context.Context, args []string) int {
 		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run [--exec] --shared-config <claude|codex> <account> [-- <cmd...>] | run --resume <uuid> <claude|codex> <account> | run --relink-shared-config [--dry-run] claude <account>")
 	}
 	app := newApp(opts.ConfigPath)
+	if v.resume != nil && opts.DryRun {
+		return previewRunResume(app, opts, v, name, childCmd)
+	}
 	opts.RunNoPrompt, opts.RunExec, opts.RunTerminalLocal = v.noPrompt, v.replace, v.terminalLocal
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
 }
 
-func runResumeChild(opts commonOpts, v runFlagValues, runMode, target, account string, child []string) ([]string, error) {
+func runResumeChild(v runFlagValues, runMode, target, account string, child []string) ([]string, error) {
 	id := *v.resume
 	if !runner.ValidCodexThreadID(id) {
 		return nil, errf(constants.ExitUsage, "run --resume requires a conversation UUID").
@@ -117,7 +120,7 @@ func runResumeChild(opts commonOpts, v runFlagValues, runMode, target, account s
 	}
 	tool, err := resolveToolArg(target)
 	if err != nil || (tool != constants.ToolClaude && tool != constants.ToolCodex) || !config.ValidFileName(account) ||
-		(runMode != runModeDefault && runMode != runModeSharedConfig) || child != nil || len(v.passEnv) != 0 || opts.DryRun ||
+		(runMode != runModeDefault && runMode != runModeSharedConfig) || child != nil || len(v.passEnv) != 0 ||
 		(v.noPrompt && tool != constants.ToolClaude) || (v.terminalLocal && tool != constants.ToolCodex) {
 		return nil, errf(constants.ExitUsage, "run --resume requires a Claude or Codex account on the shared-config route; use an explicit child command for other launch options").
 			withReason(constants.RunReasonUnsupportedOption)
@@ -130,6 +133,53 @@ func runResumeChild(opts commonOpts, v runFlagValues, runMode, target, account s
 		return []string{tool, "resume", id}, nil
 	}
 	return []string{tool, "--no-daemon", "resume", id}, nil
+}
+
+func previewRunResume(app *App, opts commonOpts, v runFlagValues, name string, child []string) int {
+	if err := app.requireConfig(); err != nil {
+		return finish(opts, err)
+	}
+	tool := child[0]
+	registered, found, err := account.Load(app.Paths.AccountDir(tool, name))
+	if err != nil || (found && (registered.Tool != tool || registered.Name != name)) {
+		return finish(opts, errf(constants.ExitUnsafeRefused, "cannot verify the registered account"))
+	}
+	if !found {
+		return finish(opts, errf(constants.ExitNotFound, "account %s/%s is not registered", tool, name))
+	}
+	captured, present := registered.Artifacts[credentialArtifactName(tool)]
+	if !present || !captured.Present {
+		return finish(opts, errf(constants.ExitAuthMissing, "account %s/%s has no credential snapshot", tool, name).
+			withReason(constants.RunAuthMissing))
+	}
+	route := runModeSharedConfig
+	if tool == constants.ToolCodex {
+		if captured.Kind != "" && captured.Kind != constants.KindFile {
+			return finish(opts, errf(constants.ExitUnsupported, "Codex --shared-config requires a captured ChatGPT file login"))
+		}
+		route = constants.RunConnectionDirect
+		if v.terminalLocal {
+			route = constants.RunConnectionTerminalLocal
+		}
+	}
+	conversationID := child[len(child)-1]
+	if opts.Format == formatJSON {
+		return encodeJSON(struct {
+			SchemaVersion  int    `json:"schema_version"`
+			OK             bool   `json:"ok"`
+			DryRun         bool   `json:"dry_run"`
+			Tool           string `json:"tool"`
+			Account        string `json:"account"`
+			Route          string `json:"route"`
+			ConversationID string `json:"conversation_id"`
+			NoPrompt       bool   `json:"no_prompt"`
+		}{
+			SchemaVersion: constants.SchemaVersion, OK: true, DryRun: true,
+			Tool: tool, Account: name, Route: route, ConversationID: conversationID, NoPrompt: v.noPrompt,
+		})
+	}
+	reportf("Would reopen conversation %s with %s/%s via %s from the current directory.", conversationID, tool, name, route)
+	return constants.ExitOK
 }
 
 func runCodexStatusArgs(ctx context.Context, opts commonOpts, v runFlagValues, runMode string, positionals, childCmd []string) int {
@@ -263,7 +313,7 @@ func launchSharedConfigChild(ctx context.Context, opts commonOpts, env []string,
 
 func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, name string, childCmd []string) int {
 	if opts.DryRun && runMode != runModeRelink {
-		return finish(opts, errf(constants.ExitUsage, "run --dry-run requires --relink-shared-config"))
+		return finish(opts, errf(constants.ExitUsage, "run --dry-run requires --resume or --relink-shared-config"))
 	}
 	if len(opts.RunPassEnv) > 0 {
 		tool, err := resolveToolArg(target)

@@ -130,7 +130,7 @@ func TestCodexTerminalLocalShortcutSelectsVerifiedResume(t *testing.T) {
 	const id = "12345678-1234-1234-1234-123456789abc"
 	input := strings.ToUpper(id)
 	opts := commonOpts{RunTerminalLocal: true}
-	child, err := runResumeChild(opts, runFlagValues{resume: &input, terminalLocal: true}, runModeDefault, "codex", "side", nil)
+	child, err := runResumeChild(runFlagValues{resume: &input, terminalLocal: true}, runModeDefault, "codex", "side", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

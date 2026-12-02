@@ -4,6 +4,7 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"account %s/%s has no credential snapshot": "%s/%s の認証スナップショットがありません",
 	"no current Claude or Codex login target matches; to inspect a registered account, run: kae relogin <tool> <account> --dry-run": "現在の再ログイン対象に該当する Claude・Codex のアカウントがありません。登録済みアカウントを確認するには kae relogin <tool> <account> --dry-run を実行してください",
 	"relogin preview accepts at most a tool and account":                                                                            "再ログインのプレビューにはツールとアカウントまで指定できます",
 	"more than one tool qualifies (%s); run: kae relogin <tool> --dry-run":                                                          "対象のツールが複数あります（%s）。ツールを指定して kae relogin <tool> --dry-run を実行してください",
@@ -253,7 +254,7 @@ var jaErrors = map[string]string{
 	"global isolated store for %s is unavailable; inspect kae doctor and explicitly select an account":                                        "%s のグローバル独立環境のストアを使えません。kae doctor で確認し、アカウントを明示的に選んでください",
 	"kae run --mode was removed in v0.8.0; use -s (real home), -i (isolated home), or --env instead":                                          "kae run --mode は v0.8.0 で削除されました。代わりに -s（実ホーム）、-i（独立ホーム）、--env のいずれかを使ってください",
 	"at most one of -s/--shared, -i/--isolated, --env, --shared-config, --relink-shared-config may be set":                                    "-s/--shared、-i/--isolated、--env、--shared-config、--relink-shared-config は 1 つまでしか指定できません",
-	"run --dry-run requires --relink-shared-config":                                                                                           "run --dry-run には --relink-shared-config が必要です",
+	"run --dry-run requires --resume or --relink-shared-config":                                                                               "run --dry-run には --resume または --relink-shared-config が必要です",
 	"run --terminal-local requires a Codex shared-config launch":                                                                              "run --terminal-local には Codex の共有設定モードが必要です",
 	"run --pass-env requires a permitted environment variable name":                                                                           "run --pass-env には使用できる環境変数名を指定してください",
 	"run --pass-env requires a Codex shared-config launch":                                                                                    "run --pass-env には Codex の共有設定モードが必要です",

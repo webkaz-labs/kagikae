@@ -26,6 +26,32 @@ func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
 	writeFile(t, auth, codexChatGPTAuth(residentMain, "fixture-main"))
 
 	const thread = "12345678-1234-1234-1234-123456789abc"
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		t.Fatal("the resume preview launched Codex")
+		return 0, nil
+	})
+	code, out, stderr := captureBoth(t, func() int {
+		return CmdRun(t.Context(), []string{"--dry-run", "--json", "--terminal-local", "--resume", strings.ToUpper(thread), "codex", "side"})
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	var preview map[string]any
+	if err := json.Unmarshal([]byte(out), &preview); err != nil || stderr != "" ||
+		preview["route"] != "terminal-local" || preview["conversation_id"] != thread || preview["account"] != "side" {
+		t.Fatalf("unexpected preview, stdout %s and stderr %s (%v)", out, stderr, err)
+	}
+	t.Run("invalid snapshot metadata", func(t *testing.T) {
+		meta := filepath.Join(app.Paths.AccountDir("codex", "side"), "account.toml")
+		original := readFile(t, meta)
+		defer writeFile(t, meta, original)
+		writeFile(t, meta, `[[private-value-canary`)
+		code, out, stderr := captureBoth(t, func() int {
+			return CmdRun(t.Context(), []string{"--dry-run", "--json", "--resume", thread, "codex", "side"})
+		})
+		mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+		if stderr != "" || strings.Contains(out, app.Env.Home) || strings.Contains(out, "private-value-canary") {
+			t.Fatalf("preview disclosed snapshot details: stdout %s and stderr %s", out, stderr)
+		}
+	})
 	withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
 		home, err := filepath.EvalSymlinks(app.codexSharedRunHome("side"))
 		if err != nil {
@@ -37,7 +63,7 @@ func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
 		}
 		return 7, nil
 	})
-	code, out, stderr := captureBoth(t, func() int {
+	code, out, stderr = captureBoth(t, func() int {
 		return CmdRun(t.Context(), []string{"--resume", strings.ToUpper(thread), "codex", "side"})
 	})
 	mustExit(t, 7, code, out+stderr)

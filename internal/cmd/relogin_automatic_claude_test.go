@@ -307,6 +307,10 @@ func TestClaudeAutomaticMissingPlist(t *testing.T) {
 				if code != wantExit || report.Reason != wantReason || report.Status != "disabled" || app.claudeAutomaticConsented() {
 					t.Fatalf("disable with a missing plist: %+v (exit %d)", report, code)
 				}
+				report, code = app.claudeAutomaticAction(t.Context(), "status", "", nil)
+				if code != constants.ExitOK || report.Status != "disabled" || report.Running || report.Reason != wantReason {
+					t.Fatalf("disabled status lost the pending cleanup: %+v (exit %d)", report, code)
+				}
 				code, output := captureStdout(t, func() int {
 					return runUninstall(t.Context(), app, commonOpts{Yes: true, Format: formatJSON}, nil, binding.kae)
 				})

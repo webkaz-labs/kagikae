@@ -276,6 +276,7 @@ func claudeAutomaticStatus(ctx context.Context, agent automaticReloginAgent, cho
 	switch {
 	case choice != nil && !*choice:
 		report.Status = constants.ReloginAutomaticDisabled
+		report.Reason = claudeAutomaticCleanupReason(ctx, agent)
 	case pass == nil:
 		report.Reason = constants.ReloginAutomaticRouteUnavailable
 	case choice == nil:
@@ -304,6 +305,24 @@ func claudeAutomaticStatus(ctx context.Context, agent automaticReloginAgent, cho
 		}
 	}
 	return report
+}
+
+func claudeAutomaticCleanupReason(ctx context.Context, agent automaticReloginAgent) string {
+	_, err := os.Lstat(agent.path)
+	switch {
+	case err == nil:
+		return constants.ReloginAutomaticJobCleanupFailed
+	case !errors.Is(err, os.ErrNotExist):
+		return constants.ReloginAutomaticJobUnverified
+	}
+	switch err := agent.requireAbsentRegistration(ctx); {
+	case err == nil:
+		return ""
+	case errors.Is(err, errAutomaticJobBindingMissing):
+		return constants.ReloginAutomaticJobBindingMissing
+	default:
+		return constants.ReloginAutomaticJobUnverified
+	}
 }
 
 func claudeAutomaticRegistration(ctx context.Context, agent automaticReloginAgent, binding automaticAgentBinding) (bool, string) {

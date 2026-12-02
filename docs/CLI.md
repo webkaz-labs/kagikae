@@ -855,18 +855,23 @@ or `direct`), `thread` (UUID or `null`) and `controller` (boolean).
 `shared` is the app-server connection without a terminal-local executor.
 A connecting process can appear before it has a thread. Thread IDs and
 control leases are tracked for terminal-local connections. When `--thread`
-is supplied, the response also has `thread.id`, `thread.loaded` (`true`,
-`false`, or `null` when the existing managed server cannot confirm the
-state), `thread.controller_pid` (PID or `null`), and `thread.turn_state`.
+is supplied, the response also has `thread.id`, `thread.loaded`,
+`thread.controller_pid` (PID or `null`), and `thread.turn_state`.
+Before sending RPC, the query verifies that the connected Unix peer matches
+the managed engine generation and a live launch record for the selected
+account, home and route. `thread.loaded` is `true` when a verified server's
+list includes the thread. It is `false` when the account has no managed
+server reference or a verified server's complete list excludes the thread.
+Otherwise, it is `null`.
 `turn_state` is `active` or `idle` when the selected account's managed App Server
 explicitly reports that state for the exact loaded thread. It is `null` if the
 thread is absent or unloaded, the server reports a system error or unknown
-state, or the read fails or returns an invalid or mismatched reply. The loaded
-field retains the result from the loaded-thread list when the read fails or
-reports that the thread has since unloaded. The thread entry
+state, the server cannot be verified, or the read fails or returns an invalid
+or mismatched reply. The loaded field retains a confirmed list match when the
+read fails or reports that the thread has since unloaded. The thread entry
 refers to the account's managed server and control lease, independently of the
-PID filter. The server can unload an idle thread while its controlling terminal
-is still open.
+PID filter. The server can unload an idle thread while its controlling
+terminal is still open.
 
 Automation can check `kae version --json` for `codex-thread-turn-state-v1`,
 then query the exact account and thread with `--connection-status --thread <uuid>

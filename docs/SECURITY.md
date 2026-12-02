@@ -149,12 +149,15 @@ comparison record contains socket-scoped digests of the compared settings.
 Launch diagnostics show known variable names without their values.
 The read-only connection report exposes process IDs, account labels, route,
 thread IDs, control state and a turn-state snapshot. Turn observation uses the
-selected account's existing verified local App Server socket. The loaded-thread
-list and the exact-ID `thread/read` with `includeTurns: false` share a deadline
-and response budget. The observer requests no turns or items and sends no
-resume or start request. It projects only the supported state tokens from
-the reply. Runtime connection records contain no prompts, credentials,
-environment values or socket paths.
+selected account's existing local App Server. Before any RPC, the connected
+Unix peer's generation must match the guarded engine and a live launch record
+for that account, home and connection mode. The observer reads only runtime
+metadata to verify the peer and takes no exclusive process lease. The
+loaded-thread list and the exact-ID `thread/read` with `includeTurns: false`
+share a deadline and response budget. The observer requests no turns or items
+and sends no resume or start request. It accepts a reply only with a matching
+canonical `id` and projects only supported state tokens. Runtime connection
+records contain no prompts, credentials, environment values or socket paths.
 
 - `security`, `secret-tool`, and binary detection run through
   `internal/runner` with `exec.CommandContext` and argv arrays (no shell

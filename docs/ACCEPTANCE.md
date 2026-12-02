@@ -2137,6 +2137,10 @@ The macOS loopback trial also used `kae run --terminal-local --resume
 <thread-uuid> codex side` with stock Codex 0.173.0. The resumed thread
 and the already-open destination terminal each finished a turn under the
 destination account. The default login and its daemon state stayed unchanged.
+The December 2 loopback repeat held a fictional provider response in flight.
+The account-scoped connection report returned `idle`, `active`, then `idle`
+for the same thread and controller. Filtering by another PID removed the
+connection row while preserving the thread-level report.
 
 With stock Claude Code 2.1.332, a separate loopback trial launched
 account `main` through `kae run` and reopened its session under account

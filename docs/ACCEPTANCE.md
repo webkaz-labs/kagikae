@@ -1745,6 +1745,17 @@ remained byte-identical. A fresh stock `codex login status` recognized the
 managed login. The trial removed the temporary stores. It exercised an
 explicit provider renewal and did not start a model turn.
 
+On 2026-12-03, the installed CLI at clean revision `1a9a3495` ran the
+same idle-store route against stock Codex 0.173.0 and fictional credentials.
+The loopback provider returned HTTP 503. The stock App Server retried within
+the first pass, then kae reported `refresh_unconfirmed` and preserved the
+original credential. A new watch process reported `retry_later` with no
+provider request. After the fixture aged its own retry record beyond the
+15-minute interval, the next pass rotated the credential in one provider
+exchange. The next normal managed launch completed a synthetic turn with
+the rotated token and made no additional exchange. The saved capture and
+global fixture login remained byte-identical.
+
 #### Browser approval on a running Codex App Server
 
 On 2026-12-01, stock Codex 0.172.0 ran in a temporary home with a

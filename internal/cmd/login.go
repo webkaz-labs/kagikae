@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"context"
+	json "encoding/json/v2"
 	"flag"
+	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
@@ -41,12 +43,11 @@ func namedClaudeLoginCommand(credential []byte) []string {
 	if nested, exists := outer["claudeAiOauth"]; exists {
 		oauth, _ = freshness.DecodeObject(nested)
 	}
-	switch string(oauth["subscriptionType"]) {
-	case `"pro"`, `"max"`:
+	var scopes []string
+	if json.Unmarshal(oauth["scopes"], &scopes) == nil && slices.Contains(scopes, "user:inference") {
 		return []string{"claude", "auth", "login", "--claudeai"}
-	default:
-		return loginCommand(constants.ToolClaude)
 	}
+	return loginCommand(constants.ToolClaude)
 }
 
 // toolBinary is the executable name for a tool's CLI, used in the generated

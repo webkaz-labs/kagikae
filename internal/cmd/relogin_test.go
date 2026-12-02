@@ -28,15 +28,25 @@ secret_backend = "file"
 claude = "main"
 `
 
-func TestNamedClaudeReloginPreservesInteractiveLoginForOtherCredentials(t *testing.T) {
-	for _, credential := range []string{
-		`{"claudeAiOauth":{"subscriptionType":null}}`,
-		`{"claudeAiOauth":{"subscriptionType":"console"}}`,
-		`{"claudeAiOauth":{"subscriptionType":"unclassified"}}`,
-		`{"claudeAiOauth":{"accessToken":"fixture"}}`,
+func TestNamedClaudeReloginSelectsLoginCommand(t *testing.T) {
+	subscription := []string{"claude", "auth", "login", "--claudeai"}
+	interactive := []string{"claude", "/login"}
+	for _, tc := range []struct {
+		credential string
+		want       []string
+	}{
+		{`{"claudeAiOauth":{"scopes":["user:profile","user:inference"],"subscriptionType":"team"}}`, subscription},
+		{`{"claudeAiOauth":{"scopes":["user:inference"],"subscriptionType":"enterprise"}}`, subscription},
+		{`{"claudeAiOauth":{"scopes":["user:inference"]}}`, subscription},
+		{`{"scopes":["user:inference"],"subscriptionType":"unrecognized"}`, subscription},
+		{`{"claudeAiOauth":{"scopes":["org:create_api_key","user:profile"]}}`, interactive},
+		{`{"claudeAiOauth":{"scopes":["user:inference:extra"]}}`, interactive},
+		{`{"claudeAiOauth":{"scopes":"user:inference"}}`, interactive},
+		{`{"claudeAiOauth":{"subscriptionType":"max"}}`, interactive},
+		{`{"claudeAiOauth":{"accessToken":"fixture"}}`, interactive},
 	} {
-		if got := namedClaudeLoginCommand([]byte(credential)); !slices.Equal(got, []string{"claude", "/login"}) {
-			t.Fatalf("non-subscription credential selected a different login flow: %v", got)
+		if got := namedClaudeLoginCommand([]byte(tc.credential)); !slices.Equal(got, tc.want) {
+			t.Errorf("login command = %v, want %v for %s", got, tc.want, tc.credential)
 		}
 	}
 }
@@ -57,6 +67,9 @@ func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
 			} else {
 				withInteractive(t, claudeLoginAs(t, app, reloggedToken, "main-uuid", &seen))
 			}
+			writeFile(t, credFile, strings.Replace(
+				readFile(t, credFile), `"claudeAiOauth":{`, `"claudeAiOauth":{"scopes":["user:inference"],`, 1,
+			))
 			code, out, stderr := captureBoth(t, func() int {
 				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", scope})
 			})

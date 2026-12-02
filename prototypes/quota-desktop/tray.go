@@ -78,6 +78,9 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		mygo.Theme.SetSource([]mygo.ThemeSource{mygo.ThemeSystem, mygo.ThemeLight, mygo.ThemeDark}[index])
 	}
 	openWindow := func() {
+		if s.window != nil {
+			a.HideOverview()
+		}
 		s.window = mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Subscription overview", "kagikae: サブスクリプション概要"), Width: panelWidth, Height: panelHeight, UseContentSize: true, MinWidth: 360, MinHeight: 420, Content: ui.View(a.View)})
 		a.Publish = s.publish
 		s.window.OnClosed(a.CloseOverview)
@@ -85,6 +88,7 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		s.window.OnMinimize(a.HideOverview)
 		s.window.OnFocus(a.ActivateOverview)
 		s.window.OnBlur(a.BlurOverview)
+		a.PresentOverview()
 	}
 	showOverview := func() {
 		if s.tray != nil {
@@ -93,6 +97,7 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 			openWindow()
 		} else {
 			s.window.Show()
+			a.PresentOverview()
 		}
 		s.window.Focus()
 		s.window.Invalidate()

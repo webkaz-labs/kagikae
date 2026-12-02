@@ -45,10 +45,19 @@ func (a *App) StartOverview() {
 // ActivateOverview revalidates saved readings without restarting the owned
 // watch or changing the persisted collection choice.
 func (a *App) ActivateOverview() {
-	a.readAutomaticRenewal()
+	a.PresentOverview()
 	if a.overviewStarted {
 		a.readForeground(false)
 	}
+}
+
+// PresentOverview checks renewal when a window is shown, even without focus.
+func (a *App) PresentOverview() {
+	if a.renewalPresented || !a.automaticRenewalAvailable() || a.Publish == nil || a.mutationRunning() {
+		return
+	}
+	a.renewalPresented = true
+	a.readAutomaticRenewal()
 }
 
 // ReadInitialOverviewFallback gives a shown startup window saved readings while

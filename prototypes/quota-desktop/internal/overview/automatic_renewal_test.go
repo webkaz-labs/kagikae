@@ -3,7 +3,9 @@ package overview
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,6 +110,7 @@ func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertCall(toggle)
+			a.HideOverview()
 			a.ActivateOverview()
 			assertCall("status")
 			panel.Frame()
@@ -115,6 +118,322 @@ func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {
 				t.Fatal("settings change brought consent back")
 			}
 		})
+	}
+}
+
+func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
+	a := testApp()
+	queue := make(chan func(), 8)
+	a.Publish = func(fn func()) { queue <- fn }
+	claudeCalls := make(chan string, 8)
+	codexCalls := make(chan string, 8)
+	status, running := "unconfigured", false
+	disables := 0
+	fake := func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if reflect.DeepEqual(req.Args, []string{"ls", "pin", "--json"}) || reflect.DeepEqual(req.Args, []string{"ls", "kae", "--json"}) {
+			return runner.ReadResult{}, errRead
+		}
+		if reflect.DeepEqual(req.Args, []string{"relogin", "--automatic", "status", "--json"}) {
+			codexCalls <- "status"
+			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"status":"disabled","running":false}`)}, nil
+		}
+		if len(req.Args) != 5 || req.Args[0] != "relogin" || req.Args[1] != "--automatic" || req.Args[3] != "claude" || req.Args[4] != "--json" {
+			t.Errorf("unexpected command: %v", req.Args)
+			return runner.ReadResult{}, errRead
+		}
+		action := req.Args[2]
+		claudeCalls <- action
+		switch action {
+		case "enable":
+			status, running = "active", false
+		case "disable":
+			status, running = "disabled", false
+			disables++
+			if disables == 1 {
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"status":"disabled","running":false,"reason":"job_cleanup_failed"}`), ExitCode: 4}, nil
+			}
+		}
+		return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"status":%q,"running":%t}`, status, running)}, nil
+	}
+	reader, err := NewReader("/fixture/bin/kae", fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.ConfigureAutomaticRenewal(fake)
+	t.Cleanup(a.Close)
+	assertCall := func(want string) {
+		t.Helper()
+		select {
+		case got := <-claudeCalls:
+			if got != want {
+				t.Fatalf("got %q, want %q", got, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("missing Claude command %q", want)
+		}
+		drainCollection(t, queue, func() bool {
+			return a.claudeRenewal.request == nil && a.automaticRenewal.request == nil
+		})
+	}
+	assertCodexStatus := func() {
+		t.Helper()
+		select {
+		case <-codexCalls:
+		default:
+			t.Fatal("missing Codex status call")
+		}
+	}
+	a.ActivateOverview()
+	assertCall("status")
+	assertCodexStatus()
+	panel := ui.NewTester(a.View, 450, 500)
+	if !panel.HasText(a.text("claudeRenewalEnable")) || panel.HasText(a.text("automaticRenewalEnable")) {
+		t.Fatalf("expected Claude-only consent: %v", panel.Texts())
+	}
+	if err := panel.Click(a.text("claudeRenewalEnable")); err != nil {
+		t.Fatal(err)
+	}
+	assertCall("enable")
+	panel.Frame()
+	if !panel.HasText(a.text("claudeRenewalOverview")+" · "+a.text("claudeRenewalScheduled")) ||
+		a.automaticRenewal.report.status != "disabled" || panel.HasText(a.text("claudeRenewalEnable")) {
+		t.Fatalf("expected scheduled Claude renewal and unchanged Codex consent: %v", panel.Texts())
+	}
+	a.setManagementSection(managementApp)
+	assertCall("status")
+	assertCodexStatus()
+	a.managementFocusTarget = "settings-claude-renewal-disable"
+	settings := ui.NewTester(a.ManagementView, 820, 650)
+	disable := "Claude: Turn off automatic renewal"
+	enable := "Claude: Enable automatic renewal"
+	retry := "Claude: Retry turning off"
+	if !settings.HasText("Scheduled") || settings.HasText(a.text("claudeRenewalRegister")) ||
+		settings.HasText(a.text("automaticRenewalNotRunning")) || !settings.Focused(disable) {
+		t.Fatalf("expected focused Claude Disable and no registration recovery for an idle job: %v", settings.Texts())
+	}
+	if node, ok := settings.AccessByRole(ui.RoleButton, disable); !ok || !node.Focused {
+		t.Fatal("focused Settings action did not identify Claude")
+	}
+	settings.Key(0, ui.KeyEnter)
+	if !settings.Focused(a.text("automaticRenewalSaving")) {
+		t.Fatal("Claude disable lost keyboard focus while saving")
+	}
+	assertCall("disable")
+	settings.Frame()
+	if a.claudeRenewal.report.reason != "job_cleanup_failed" || !settings.HasText(a.text("automaticRenewalOff")) ||
+		!settings.HasText(a.text("claudeRenewalCleanupPending")) || !settings.Focused(retry) {
+		t.Fatalf("expected a revoked choice and focused disable retry: %v", settings.Texts())
+	}
+	a.setManagementSection(managementApp)
+	assertCall("status")
+	assertCodexStatus()
+	settings.Frame()
+	if _, ok := settings.AccessByRole(ui.RoleButton, enable); ok {
+		t.Fatal("a status read allowed re-enabling before cleanup")
+	}
+	a.requestToolAutomaticRenewal(&a.claudeRenewal, "enable")
+	if a.claudeRenewal.request != nil {
+		t.Fatal("enable dispatched while cleanup was pending")
+	}
+	a.managementFocusTarget = "settings-claude-renewal-disable"
+	settings.Frame()
+	settings.Key(0, ui.KeyEnter)
+	assertCall("disable")
+	settings.Frame()
+	if !settings.Focused(enable) || a.automaticRenewal.report.status != "disabled" {
+		t.Fatal("cleanup did not restore focus to Claude Enable or changed Codex")
+	}
+	if node, ok := settings.AccessByRole(ui.RoleButton, enable); !ok || !strings.Contains(node.Description, a.text("claudeRenewalConsent")) {
+		t.Fatal("Settings Enable omits the Claude renewal scope and background effect")
+	}
+	select {
+	case <-codexCalls:
+		t.Fatal("the Claude action read Codex status")
+	default:
+	}
+}
+
+func TestClaudeAutomaticRenewalReportDistinguishesSetupAndRegistration(t *testing.T) {
+	for _, tc := range []struct{ status, reason, want, feedback, action string }{
+		{"unconfigured", "config_missing", "config_missing", "claudeRenewalSetupRequired", ""},
+		{"unsupported", "job_not_registered", "job_not_registered", "claudeRenewalNotRegistered", "enable"},
+		{"unsupported", "renewal_route_unavailable", "unsupported", "claudeRenewalUnavailable", ""},
+	} {
+		raw := fmt.Appendf(nil, `{"schema_version":1,"status":%q,"running":false,"reason":%q}`, tc.status, tc.reason)
+		report, ok := decodeToolAutomaticRenewal(raw, true)
+		if !ok || report.status != tc.want || report.running {
+			t.Errorf("Claude reason %s: got %+v, parsed %v", tc.reason, report, ok)
+		}
+		if _, ok := decodeAutomaticRenewal(raw); ok {
+			t.Errorf("accepted a Claude report through the legacy Codex decoder")
+		}
+		action, _ := claudeRenewalPrimaryAction(&automaticRenewal{report: report})
+		if feedback := claudeRenewalStatus(report); feedback != tc.feedback || action != tc.action {
+			t.Errorf("Claude reason %s: got feedback %q and action %q", tc.reason, feedback, action)
+		}
+	}
+}
+
+func TestAutomaticRenewalPresentationAndProviderRetries(t *testing.T) {
+	a := testApp()
+	a.Japanese = true
+	a.Manage = func() {}
+	queue := make(chan func(), 16)
+	a.Publish = func(fn func()) { queue <- fn }
+	calls := make(chan string, 8)
+	read := func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		switch {
+		case reflect.DeepEqual(req.Args, []string{"relogin", "--automatic", "status", "--json"}):
+			calls <- "Codex"
+			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"status":"pending","running":false}`)}, nil
+		case reflect.DeepEqual(req.Args, []string{"relogin", "--automatic", "status", "claude", "--json"}):
+			calls <- "Claude"
+			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"status":"unconfigured","running":false}`)}, nil
+		default:
+			t.Errorf("unexpected CLI command: %v", req.Args)
+			return runner.ReadResult{}, errRead
+		}
+	}
+	noWrite := func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		t.Errorf("presentation or retry dispatched a write: %v", req.Args)
+		return runner.ReadResult{}, errRead
+	}
+	reader, err := NewReader("/fixture/bin/kae", read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.ConfigureAutomaticRenewal(noWrite)
+	watch := newFakeWatch()
+	started := make(chan struct{}, 2)
+	collector, err := NewCollector("/fixture/bin/kae", func(string) (runner.WatchProcess, error) {
+		started <- struct{}{}
+		return watch, nil
+	}, noWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ConfigureCollection(collector, CollectionPreferences{Path: filepath.Join(t.TempDir(), "collection.json")}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+	a.StartOverview()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("hidden startup did not start the watch")
+	}
+	if a.automaticRenewal.request != nil || a.claudeRenewal.request != nil {
+		t.Fatal("hidden startup requested renewal")
+	}
+	done := func() bool { return a.automaticRenewal.request == nil && a.claudeRenewal.request == nil }
+	assertCalls := func(providers ...string) {
+		t.Helper()
+		drainCollection(t, queue, done)
+		got := make(map[string]int)
+		for range providers {
+			select {
+			case provider := <-calls:
+				got[provider]++
+			default:
+				t.Fatal("missing renewal status read")
+			}
+		}
+		for _, provider := range providers {
+			got[provider]--
+			if got[provider] != 0 {
+				t.Fatalf("unexpected status requests: %v", got)
+			}
+		}
+		select {
+		case provider := <-calls:
+			t.Fatalf("unexpected extra %s status read", provider)
+		default:
+		}
+	}
+	a.PresentOverview()
+	assertCalls("Codex", "Claude")
+	panel := ui.NewTester(a.View, 360, 500)
+	if !panel.HasText(a.text("automaticRenewalBackground")) {
+		t.Fatalf("compact overview omitted the background note: %v", panel.Texts())
+	}
+	for _, tc := range []struct{ name, description string }{
+		{"Codex: 自動更新を有効にする", a.text("automaticRenewalScope")},
+		{"Claude の更新を有効にする", a.text("claudeRenewalConsent")},
+	} {
+		if node, ok := panel.AccessByRole(ui.RoleButton, tc.name); !ok || node.Offscreen || !strings.Contains(node.Description, tc.description) {
+			t.Fatalf("compact consent action %q is missing, offscreen, or unscoped: %+v", tc.name, node)
+		}
+	}
+	a.PresentOverview()
+	assertCalls()
+	for _, tc := range []struct{ provider, key, focused string }{
+		{"Codex", "renewal-retry", "Codex: 自動更新の設定を確認"},
+		{"Claude", "claude-renewal-retry", "Claude: 自動更新の設定を確認"},
+	} {
+		a.automaticRenewal.failed = tc.provider == "Codex"
+		a.claudeRenewal.failed = tc.provider == "Claude"
+		a.focusTarget = tc.key
+		panel.Frame()
+		if !panel.Focused(tc.focused) {
+			t.Fatalf("missing scoped retry focus for %s", tc.provider)
+		}
+		panel.Key(0, ui.KeyEnter)
+		if tc.provider == "Claude" && !panel.Focused(a.text("automaticRenewalReading")) {
+			t.Fatal("Claude retry lost focus while reading")
+		}
+		assertCalls(tc.provider)
+		panel.Frame()
+		if tc.provider == "Claude" && !panel.Focused(a.text("claudeRenewalEnable")) {
+			t.Fatal("retry-to-pending did not focus Claude Enable")
+		}
+	}
+}
+
+func TestAutomaticRenewalCloseCancelsBothBeforeWaiting(t *testing.T) {
+	a := testApp()
+	a.Publish = func(func()) {}
+	canceled := make(chan string, 2)
+	releaseCodex := make(chan struct{})
+	read := func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		<-ctx.Done()
+		if len(req.Args) == 4 {
+			canceled <- "Codex"
+			<-releaseCodex
+		} else {
+			canceled <- "Claude"
+		}
+		return runner.ReadResult{}, ctx.Err()
+	}
+	reader, err := NewReader("/fixture/bin/kae", read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.ConfigureAutomaticRenewal(read)
+	a.PresentOverview()
+	closed := make(chan struct{})
+	go func() {
+		a.Close()
+		close(closed)
+	}()
+	t.Cleanup(func() {
+		close(releaseCodex)
+		<-closed
+	})
+	deadline := time.After(3 * time.Second)
+	seen := make(map[string]bool)
+	for range 2 {
+		select {
+		case provider := <-canceled:
+			seen[provider] = true
+		case <-deadline:
+			t.Fatalf("shutdown waited for Codex before canceling both status reads: %v", seen)
+		}
+	}
+	if !seen["Codex"] || !seen["Claude"] {
+		t.Fatalf("shutdown did not cancel both status reads: %v", seen)
 	}
 }
 

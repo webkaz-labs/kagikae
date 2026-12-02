@@ -38,6 +38,8 @@ type App struct {
 	collectionCancel     context.CancelFunc
 	collectionDone       chan struct{}
 	automaticRenewal     automaticRenewal
+	claudeRenewal        automaticRenewal
+	renewalPresented     bool
 
 	Japanese                         bool
 	Accounts                         []Account
@@ -205,9 +207,15 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 
 func (a *App) Close() {
 	a.closed = true
-	if request := a.automaticRenewal.request; request != nil {
-		request.cancel()
-		<-request.done
+	for _, renewal := range []*automaticRenewal{&a.automaticRenewal, &a.claudeRenewal} {
+		if request := renewal.request; request != nil {
+			request.cancel()
+		}
+	}
+	for _, renewal := range []*automaticRenewal{&a.automaticRenewal, &a.claudeRenewal} {
+		if request := renewal.request; request != nil {
+			<-request.done
+		}
 	}
 	if action := a.browserRelogin; action != nil && action.cancel != nil {
 		action.cancel()
@@ -254,7 +262,7 @@ func (a *App) Close() {
 func (a *App) QuotaHandoff() *runner.QuotaHandoff { return &a.quotaHandoff }
 
 func (a *App) CloseOverview() {
-	a.HideOverview()
+	a.clearOverviewTransientState()
 	a.cancelQuickSwitchRead()
 	a.cancelOverviewRead()
 }
@@ -305,6 +313,8 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	a.invalidateSwitchPreview()
 	if !live {
 		a.automaticRenewal.reset()
+		a.claudeRenewal.reset()
+		a.renewalPresented = false
 		a.CloseOverview()
 		a.DismissClaudeSessionSnapshot()
 		a.DismissClaudeParent()

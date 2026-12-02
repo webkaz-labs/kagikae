@@ -207,7 +207,9 @@ Acceptance checks:
   account's result in the credential section with its own check time. The result
   stays separate from the overview rows, active selection and re-login guidance.
   Leaving the detail or losing window visibility discards the read and its result.
-- The connected overview reads the CLI's automatic renewal setting when opened.
+- Presenting the connected overview reads the CLI's renewal settings even if
+  the window opens without focus. Focusing that same presentation does not
+  repeat the read. A tray that stays hidden does not check renewal.
   While the shared choice is pending, it shows an inline confirmation for
   eligible managed Codex logins. Enabling starts the CLI's user background
   watcher, which can continue after the app quits. **Keep off** saves a decline.
@@ -215,8 +217,18 @@ Acceptance checks:
   shows the same choice and whether its watcher is running, and provides on and
   off controls after confirmation. If renewal is on and the watcher is
   stopped, Settings offers to start it. The renewal setting is absent in demo and
-  local-only mode. Claude re-login deadlines and quota collection remain
-  independent of automatic renewal.
+  local-only mode. For a CLI that supports scheduled Claude renewal, the overview
+  also shows the separate Claude choice and its schedule. A verified schedule
+  displays as scheduled between passes. If registration is missing, Settings
+  offers to register the job. If Claude disable saves the opt-out but cannot
+  remove the job, Settings shows that renewal is off and offers to retry
+  disable. Only a successful disable clears that pending cleanup in the app.
+  The overview shows a short background-execution note when both choices are
+  pending. Each renewal action has an accessible name that identifies its
+  provider, and retry checks only that provider. Claude actions keep keyboard
+  focus on progress and return it to the resulting control if the user has not
+  moved focus. Renewal stays separate from quota collection and the deadline
+  shown for each account.
 - On macOS, **Re-login** is the account guide's primary action for Claude and
   Codex. Opening the guide uses the selected account already in memory.
   **Re-login** requests a read-only shared-config preview. The reviewed

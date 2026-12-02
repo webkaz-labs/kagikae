@@ -173,7 +173,12 @@ func (a *App) View(c *ui.Context) {
 			}
 		})
 		if !a.reloginOverviewOpen && !a.forecastOpen && forecastAccount == nil && !a.detailOpen {
+			if a.automaticRenewalAvailable() && a.automaticRenewal.report.status == "pending" && a.claudeRenewal.report.status == "pending" {
+				ui.Text(c.Key("renewal-background-note"), a.text("automaticRenewalBackground")).
+					FillWidth().Padding(0, t.Space(2)).FontSize(t.Rem(.85))
+			}
 			a.automaticRenewalConsent(c)
+			a.claudeRenewalOverview(c)
 		}
 		if a.loading || a.overviewPending {
 			key := "loading"

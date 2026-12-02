@@ -310,13 +310,14 @@ func TestDirectManagementReloginBackRevealsAccountOnOverviewActivation(t *testin
 	if err := guide.Click(a.text("reloginBrowserOpenGuide")); err != nil {
 		t.Fatal(err, guide.Texts())
 	}
-	if a.browserRelogin != nil || a.loading || a.automaticRenewal.request != nil || len(calls) != 0 {
+	if a.browserRelogin != nil || a.loading || a.automaticRenewal.request != nil || a.claudeRenewal.request != nil || len(calls) != 0 {
 		t.Fatal("opening the guide started a CLI read")
 	}
 	guide.Key(0, ui.KeyEscape)
 	activationReads := map[string]bool{
-		"relogin --automatic status --json": true,
-		"ls account --cached-only --json":   true,
+		"relogin --automatic status --json":        true,
+		"relogin --automatic status claude --json": true,
+		"ls account --cached-only --json":          true,
 	}
 	for range len(activationReads) {
 		select {

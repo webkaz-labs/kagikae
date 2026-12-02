@@ -1585,7 +1585,19 @@ and restores the previous login.
 `kae run claude <account>` defaults to `--shared-config` and uses the account's existing credential
 store and a separate config directory under
 `isolation/global/claude/<account>/.shared-run/`. Claude's identity cache stays
-private to that directory. The launcher links existing `settings.json`,
+private to that directory. After [shared-config relogin](CLI.md#claude-shared-config-relogin)
+selects a provider-owned login, the configuration and credential namespace
+both come from that selected private directory. Kae uses the exact selected
+`CLAUDE_CONFIG_DIR`, with no secure-storage override, and checks the
+registered user and workspace, the scoped Keychain item or private file, and
+Claude's sign-in status. An invalid selection or failed verification stops the
+launch. Claude owns credential writes in this directory, and kae leaves the
+saved snapshot and the account credential store used by other modes intact.
+The account lease coordinates selection with foreground launches. These
+checks establish local routing and sign-in evidence. Attribution of a live
+model request is tracked in [ROADMAP.md](ROADMAP.md#authentication-maintenance).
+
+The launcher links existing `settings.json`,
 `settings.local.json`, `CLAUDE.md`, `keybindings.json`, `projects`, `sessions`,
 `commands`, `agents`, `skills`, `plugins`, and `rules` from the normal
 Claude home, subject to `shared_denylist_extra`. A regular local override
@@ -1600,8 +1612,9 @@ uses the same policy even if the source file changes.
 An exclusive account lock protects link and credential preparation. The
 launcher then holds the shared side while Claude runs, so more launches of the
 same account can verify and reuse the prepared stores without rewriting them.
-A newer saved snapshot requires exclusive preparation.
-Claude coordinates refreshes in the account's single credential directory.
+A newer saved snapshot requires exclusive preparation for the snapshot-backed
+route. Claude coordinates refreshes in the credential directory used by the
+launch.
 Other kae commands that prepare credentials for that store take the exclusive
 side of the same account lock, or a tool-wide isolation writer lock, before
 migrating credentials or changing a binding. They return `lock_busy` while a
@@ -1626,7 +1639,7 @@ values. Previously inherited workspace trust is kept while the shared source
 still confirms it. Per-workspace disabled MCP servers are omitted. If a shared
 value is withdrawn while an account is active, a new launch returns
 `lock_busy` until it can apply the change exclusively.
-The credential and identity data stay in their existing stores.
+The credential and identity data stay in the stores selected for the launch.
 
 ### Codex shared-config launch
 

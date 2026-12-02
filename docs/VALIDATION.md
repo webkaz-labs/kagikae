@@ -1878,6 +1878,43 @@ chmod 600 "$XDG_DATA_HOME/kagikae/accounts/codex/side/account.toml"
 test ! -e "$XDG_DATA_HOME/kagikae/isolation"
 ```
 
+## Claude shared-config relogin CLI fixture
+
+On macOS, the built CLI previews a registered account before enrollment. A
+second binary uses the same CLI entrypoint with a synthetic Claude executable
+and local substitutes for Keychain and Chrome. Both commands run without
+terminal input. Export the existing Go cache paths before invoking the smoke
+runner so builds reuse them.
+
+```bash
+test "$(uname -s)" = Darwin
+GOCACHE="${GOCACHE:?export go env GOCACHE before running this smoke check}" GOMODCACHE="${GOMODCACHE:?export go env GOMODCACHE before running this smoke check}" go build -o "$TMPDIR/kae" .
+go build -o "$TMPDIR/kae-claude-fixture" ./internal/cmd/testdata/claude-managed-cli
+cp internal/cmd/testdata/claude-managed-cli/claude "$TMPDIR/claude"
+chmod 700 "$TMPDIR/claude"
+mkdir -p "$XDG_CONFIG_HOME/kagikae" "$XDG_DATA_HOME/kagikae/accounts/claude/main" "$HOME/Library/Application Support/Google/Chrome/Profile 2"
+printf 'version = 1\n[security]\nsecret_backend = "file"\n[browser.profiles.work]\ndirectory = "Profile 2"\n[browser.accounts.claude]\nmain = "work"\n' > "$XDG_CONFIG_HOME/kagikae/config.toml"
+identity_digest="$(set -o pipefail; printf '%s' '{"accountUuid":"fixture-account","emailAddress":"you@example.com","organizationUuid":"fixture-org"}' | shasum -a 256 | cut -d ' ' -f 1)"
+printf 'version = 1\ntool = "claude"\naccount = "main"\nidentity = "you@example.com"\ncaptured_at = 2026-06-11T01:23:45Z\nclaude_identity_digest = "%s"\n' "$identity_digest" > "$XDG_DATA_HOME/kagikae/accounts/claude/main/account.toml"
+chmod 600 "$XDG_DATA_HOME/kagikae/accounts/claude/main/account.toml"
+cd "$TMPDIR"
+fixture_cli() { env -i HOME="$HOME" TMPDIR="$TMPDIR" PATH="$TMPDIR" USER=main XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$@" </dev/null; }
+fixture_cli "$TMPDIR/kae" relogin claude main --json --scope shared-config --dry-run >preview.json 2>preview.stderr
+test ! -s preview.stderr
+jq -e 'select(. == {schema_version:1,tool:"claude",account:"main",scope:"shared-config",occupancy:"unknown",apply_supported:true,chrome_profile:{alias:"work",directory:"Profile 2",directory_status:"directory_present"}})' preview.json
+test ! -e "$XDG_RUNTIME_DIR/kagikae"
+test ! -e "$XDG_STATE_HOME/kagikae"
+test ! -e "$XDG_DATA_HOME/kagikae/isolation"
+test ! -e "$XDG_DATA_HOME/kagikae/secrets"
+fixture_cli "$TMPDIR/kae-claude-fixture" relogin claude main --json --scope shared-config >apply.json 2>apply.stderr
+test ! -s apply.stderr
+jq -e 'select(. == {schema_version:1,tool:"claude",account:"main",scope:"shared-config",status:"applied"})' apply.json
+selector="$XDG_DATA_HOME/kagikae/isolation/global/claude/main/.shared-run/.native-login/active"
+test -s "$selector"
+generation="$(cat "$selector")"
+test -s "${selector%/*}/$generation/.credentials.json"
+```
+
 ## Prepared Codex browser login CLI
 
 Exercise the CLI with an empty file secret backend. Discard is idempotent.

@@ -471,9 +471,14 @@ guide tries applying it automatically while the same guide is open. If the
 store is busy, wait for the current login update or close the Codex clients
 using that store, then select **Apply saved approval**. This action uses
 the saved approval without opening Chrome.
-The Claude guide can review an existing shared-config target. It shows the
-configured Chrome profile when its directory can be verified. For the recorded
-active Claude account in shared global mode, **Copy re-login command** copies
+The Claude guide shows **Update shared login** when the connected CLI's
+read-only shared-config preview supports it for the selected account and the
+Chrome profile directory is available. This can include a first managed login.
+If the store is in use, close the Claude sessions using it and review it again.
+Approve in Chrome to select the login for subsequent `kae run claude <account>`
+shared-config launches. The guide confirms selection from the CLI's Apply
+result. Older CLI previews still let you verify a temporary login.
+For the recorded active Claude account in shared global mode, **Copy re-login command** copies
 `kae relogin claude <account> --scope global`. Paste it in a terminal outside
 bound directories after stopping sessions that use the global login. Claude and
 Codex both offer separate verification in a temporary store.
@@ -902,7 +907,11 @@ Codex の共有実行用認証は、保存先を確認してから Chrome で承
 同じ案内を開いている間は自動で適用を試みます。保存先が使用中の場合は、認証の更新が終わるまで待つか、
 その保存先を使う Codex クライアントを終了してから「保存済みの承認を適用」を選択します。
 この操作は保存済みの承認を使うため、Chrome を開かずに適用できます。
-Claude も共有実行用の保存先があれば確認できます。Chrome プロファイルは、そのフォルダを確認できた場合に表示します。
+Claude は「共有認証の保存先を確認」を選びます。読み取り専用の CLI プレビューが更新に対応していて、
+Chrome プロファイルのフォルダを確認できたときは「共有実行用認証を更新」が表示されます。初回の登録でも利用できます。
+保存先が使用中の場合は、その保存先を使う Claude セッションを終了してから、もう一度確認してください。
+Chrome で承認し、CLI が選択した認証は、以後の `kae run claude <account>` で共有設定を使う起動に適用されます。
+古い CLI を使う場合も一時ログインを確認できます。
 グローバルの共有モードで有効な Claude アカウントは「再ログインコマンドをコピー」を選べます。
 対象の認証を使うセッションを終了してから、固定したディレクトリの外でコマンドを実行してください。
 Claude と Codex の一時ログイン確認は別の操作です。

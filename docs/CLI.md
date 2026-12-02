@@ -43,6 +43,7 @@ kae relogin [<tool>]                 # log in again to the current launch, bindi
 kae relogin [<tool>] --dry-run [--json]  # preview the current account's store
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
 kae relogin claude <account> [--scope directory|global]  # log in again to the current Claude account
+kae relogin claude <account> --scope shared-config [--json]  # select a login for Claude shared-config
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
 kae relogin codex <account> --browser-login <prepare|apply|discard> [--json]
 kae relogin codex <account> --device-code [--json]
@@ -648,6 +649,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   It runs Claude with
   the selected account's credential store and links existing settings and
   saved projects from the normal Claude home. The shared login stays in place.
+  If [Claude shared-config relogin](#claude-shared-config-relogin) selected a
+  provider-owned login, the launcher verifies and uses that store. This
+  route requires a foreground Claude Code process.
   Runs can overlap for the same account. Kae waits briefly for initial
   preparation. While other runs are active, a new run checks the prepared
   settings and login without rewriting them. A workspace that still needs
@@ -2289,7 +2293,7 @@ contents, launching the provider, or creating files.
 | `directory` | The current directory's verified binding names the account and its store exists. Run the preview in that directory. The fragment is read through its regular file and directories without following project symlinks. |
 | `global` | The account is the tool's recorded active global account. |
 | `isolated` | The account is the tool's recorded globally isolated selection, the mise fragment agrees, and the store exists. A private home created only by `run -i` does not establish this selection. |
-| `shared-config` | An existing account store from `kae run --shared-config` with a verified mapping. Codex requires its seed marker and a file-backed configuration. |
+| `shared-config` | A verified account store for shared-config launches. Codex requires its seed marker and a file-backed configuration. An explicit Claude preview can also name an eligible first enrollment. |
 
 If more than one distinct store qualifies, specify `--scope` (exit `64`,
 reason `ambiguous_scope`). Scopes with the same recorded Claude credential
@@ -2363,8 +2367,8 @@ unverified. To check the signed-in account, use `--verify-browser`.
 
 ### Named Claude relogin
 
-Run `kae relogin claude <account>` to require the current store selection to
-match the registered account name. In a bound directory, the name must match its
+For directory and global relogin, the current store selection must match the
+registered account name. In a bound directory, the name must match its
 verified binding. Elsewhere, it must match the active global account. Use
 `--scope directory` to require a bound store or `--scope global` to require
 the global store from outside a bound directory. A store outside the requested
@@ -2385,6 +2389,55 @@ and exit Claude. Kae compares and captures the result after the command exits.
 With `--scope directory`, kae
 [reports whether it captured the changed credential](#kae-relogin-semantics).
 The binding and global selection keep their current account names.
+
+### Claude shared-config relogin
+
+On macOS, run `kae relogin claude <account> --scope shared-config` to select an
+official Claude Code login for that account's shared-config launches. Use
+`--setup-browser` first if the account lacks an available Chrome profile.
+Approve the login in that profile. Claude Code 2.1.330 and 2.1.332 are
+supported for this flow. Kae checks first-party subscription status, the exact
+private configuration directory and its credential location, and the registered
+user and workspace before selecting the new login.
+Known local authentication overrides and system-managed settings locations
+block this flow and launches using the selected store. See
+[Claude shared-config launch](ADAPTERS.md#claude-shared-config-launch) for
+the verification boundary.
+
+After selection, `kae relogin claude <account>` can infer shared-config if
+it is the only matching scope. If another scope qualifies, choose explicitly.
+Use `--scope shared-config` to create the first managed login. The targeted
+preview can check first enrollment before the account has a shared-config
+store. Run `kae relogin claude <account> --scope shared-config --dry-run --json`.
+It includes `apply_supported: true` when local checks support that exact
+route, including the platform, routing policy, Chrome profile directory,
+saved identity metadata, and observed locks. Other reports omit the field.
+With no existing store, an ineligible first-enrollment preview returns
+`scope_unavailable`. Scope inference still uses existing store mappings.
+
+Stop running shared-config sessions before relogin. A busy account lease, a
+changed selection, or settings that cannot be preserved stop publication.
+Kae retains the previous login and discards an unsuccessful candidate when
+cleanup can be confirmed. If cleanup cannot be confirmed, kae reports a
+failure and retains the candidate directory. Previous selected directories
+are retained at their original paths. Account removal and rename retain the
+selection under the old name. A registration under that name still needs
+the same user and workspace to use the retained login. Run scoped relogin
+under a new name to select its own provider login.
+
+If kae reports conflicting local settings, review the local changes before
+retrying. When an item has a shared counterpart, preview
+`kae run --relink-shared-config claude <account> --dry-run` to see what can
+be backed up and relinked. A setting with no shared counterpart, an
+intentionally unshared item, or private workspace trust needs a settings
+decision before renewal.
+
+To apply, run the same scoped command with `--json` and without `--dry-run`.
+The command needs no terminal input. Approve the login in Chrome.
+Once the new store is selected, the JSON result reports `schema_version: 1`,
+`tool: "claude"`, `account`, `scope: "shared-config"`, and `status: "applied"`.
+Subsequent `kae run claude <account>` and explicit
+`--shared-config` launches use the selected store.
 
 ### Claude Chrome profile
 

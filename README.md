@@ -257,9 +257,15 @@ Inside a Codex shared-config launch, `kae relogin` or `kae relogin codex`
 selects the launched account after verifying its managed store.
 In other contexts, `kae relogin <tool>` logs in again as the bound account
 inside a bound directory and as the tool's active global account elsewhere.
-`kae relogin claude <account>` requires the registered Claude name to match the
-current selection. Add `--scope directory` or `--scope global` to require
-that store. See [Named Claude relogin](docs/CLI.md#named-claude-relogin).
+Use `kae relogin claude <account> --scope directory` or
+`--scope global` to require the corresponding current store. On macOS, use
+`kae relogin claude <account> --scope shared-config` to approve and select a
+login for future `kae run claude <account>` launches. See
+[Named Claude relogin](docs/CLI.md#named-claude-relogin) and
+[Claude shared-config relogin](docs/CLI.md#claude-shared-config-relogin).
+The [Native account guide](prototypes/quota-desktop/README.md) also offers this
+update when the connected CLI's read-only preview supports it for the account.
+The CLI selects the login for subsequent shared-config launches.
 For a global account that is not active, use `kae add --restore <tool> <account>`, which puts the
 active login back afterwards. kae refuses to file another account's login, or a worse
 copy, under an existing account name; [docs/CLI.md](docs/CLI.md) § kae add Semantics

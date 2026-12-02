@@ -235,6 +235,16 @@ Acceptance checks:
   leaves **Apply saved approval** available for the account. The automatic
   attempt and any retry use the CLI's apply-only action. An unconfirmed write
   points to checking the managed login and shows the preservation ID when available.
+  For Claude, start with a read-only `--scope shared-config --dry-run --json`
+  review. Offer **Update shared login** when a successful schema-version-1
+  preview for the selected tool, account and scope includes
+  `apply_supported: true`, the Chrome profile directory is available, and
+  occupancy is `unknown`. The CLI can advertise support on a valid first
+  enrollment preview. A preview reporting `in_use` keeps review available
+  so the user can check again after closing the sessions using the store.
+  Apply calls the CLI with the same tool, account and scope. Confirm selection
+  for subsequent managed launches only on a matching successful report with
+  `status: "applied"`. Leaving the guide discards the review.
   Claude can verify a temporary login, with email-only matching shown
   separately. The guide for the recorded active Claude account in shared global
   mode also offers **Copy re-login command** for

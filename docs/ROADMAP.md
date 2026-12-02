@@ -240,6 +240,13 @@ and `kae relogin codex`. Develop the watch presentation alongside the trials.
 [Named Claude relogin](CLI.md#named-claude-relogin) narrows the existing official
 login flow to the specified bound or active global account.
 A selected Claude.ai login can return directly to kae after browser approval.
+[Claude shared-config relogin](CLI.md#claude-shared-config-relogin) selects a
+separate provider-owned login for foreground shared-config launches. Durable
+continuation after a busy lease, retirement of retained generations, and
+unattended maintenance remain follow-up work. The [Native account guide](../prototypes/quota-desktop/README.md)
+requires explicit CLI preview support for Claude Apply. Verify the preview
+and Apply reports together, including first enrollment, before closing native
+acceptance.
 The [settings fixture](ACCEPTANCE.md#claude-dedicated-credential-store-pilot)
 shows why named relogin checks for explicit refresh grants in its environment
 and inspected settings. Production Keychain and consistently attributable

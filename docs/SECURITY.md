@@ -602,6 +602,13 @@ watching is available, a detached guard retains these locks for Claude
 `run -i` and `--shared-config` even if the launcher is killed. With launcher-only
 supervision on other hosts, an orphaned child can outlive the locks.
 
+Claude shared-config relogin stages a new provider-owned namespace. It
+publishes the verified selection under the exclusive account lease, while
+managed launches hold the lease for their lifetime. Global, bound and
+`run -i` launches keep their existing paths. The lease covers cooperating
+kae commands. Direct Claude processes and server-managed routing changes
+are outside that coordination.
+
 Original-store preservation for a bound directory uses the pin and preservation
 inventory locks. The inventory lock stays held during explicit restore and is released
 before interactive login. Named Claude relogin requires the expected account

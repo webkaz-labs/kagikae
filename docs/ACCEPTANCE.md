@@ -257,6 +257,17 @@ There was one private credential file with mode `0600`. The registered
 email matched and the temporary Keychain item was absent at inspection.
 The trial discarded the directory after verification.
 
+On 2026-11-30, macOS candidate `6be2b2a8` ran
+`kae relogin claude <account> --scope shared-config --json` with stock
+Claude Code 2.1.330. The harness verified the disposable default Keychain
+and used private HOME and XDG directories. An acceptance-only build
+redirected Chrome to the existing profile. The relogin matched the
+registered user and workspace and exited 0 with scope `shared-config`.
+A subsequent `kae run --shared-config claude <account> -- claude --version`
+exited 0 and reported the stock version. The harness removed the
+disposable Keychain. Model requests, the regular login Keychain, and
+concurrent renewal were outside this trial.
+
 On 2026-12-02, a macOS loopback fixture ran kagikae based on
 `39a6a55d`, with browser adapter blob
 `42f0ad3c9801b4b022fde6ef17e54584e1313f63` and status parser blob

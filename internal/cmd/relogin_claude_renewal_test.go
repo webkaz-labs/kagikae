@@ -94,6 +94,8 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "wrong workspace after exchange", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
 		{name: "wrong replacement with original workspace cache", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
 		{name: "fallback after exchange", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
+		{name: "data alias changes during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "item changes during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "readback changes the selected item", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}},
 		{name: "Codex consent alone", watch: constants.ReloginWatchUnavailable},
 		{name: "revoked at dispatch", watch: constants.ReloginWatchUnavailable},
@@ -214,7 +216,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.name == "data alias changes after selection" || swapAfterCursor || strings.HasSuffix(tc.name, "legacy grant under alias") {
+			if strings.HasPrefix(tc.name, "data alias changes") || swapAfterCursor || strings.HasSuffix(tc.name, "legacy grant under alias") {
 				alias = filepath.Join(t.TempDir(), "data")
 				otherData = t.TempDir()
 				if err := os.Symlink(canonicalData, alias); err != nil {
@@ -299,6 +301,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			}
 			var historical []string
 			var canonicalRead, configuredRead, bindingRead bool
+			var steps []string
 			app.claudeRenewal = &claudeRenewalStores{
 				legacyStateRoots: func(_ context.Context, dir string) ([]string, error) {
 					if dir != canonicalData {
@@ -370,6 +373,19 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					return exe == binary && configDir == home && item == service && keyAccount == "main"
 				},
 				replacementIdentityVerified: func(_ context.Context, raw []byte, workspace string) bool {
+					if slices.Contains(steps, "status") {
+						switch tc.name {
+						case "data alias changes during replacement verification":
+							if err := os.Remove(alias); err != nil {
+								t.Fatal(err)
+							}
+							if err := os.Symlink(otherData, alias); err != nil {
+								t.Fatal(err)
+							}
+						case "item changes during replacement verification":
+							selected = payload("fixture-other-access", "fixture-other-refresh", app.Now().Add(2*time.Hour))
+						}
+					}
 					return workspace == claude.OAuthIdentityDigest([]byte(identity)) &&
 						bytes.Contains(raw, []byte(`"accessToken":"fixture-replacement-access"`))
 				},
@@ -482,7 +498,6 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				t.Cleanup(func() { patch.SyncFile = previous })
 				patch.SyncFile = func(*os.File) error { return errors.New("fixture fsync failure") }
 			}
-			var steps []string
 			var retainedLease *os.File
 			saved, leased := runner.RunOwnedStdioGroup, runner.RunLeasedStdio
 			t.Cleanup(func() {

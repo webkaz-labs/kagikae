@@ -114,11 +114,17 @@ func (app *App) reserveClaudeWatchTurn(ctx context.Context, configured string, c
 	}
 	parent := os.NewFile(uintptr(fd), dir)
 	defer parent.Close()
-	if !allowed(ctx) || app.checkClaudeConfiguredData(configured) != nil || !lease.current(ctx) || !cursor.current(ctx) {
-		return 0, quotaSourceUnsafe
+	verify := func() error {
+		if !allowed(ctx) || app.checkClaudeConfiguredData(configured) != nil || !lease.current(ctx) || !cursor.current(ctx) {
+			return quotaSourceUnsafe
+		}
+		return nil
+	}
+	if err := verify(); err != nil {
+		return 0, err
 	}
 	if last != captured[i].Name {
-		if err := publishClaudePrivateFile(ctx, parent, claudeWatchCursor, captured[i].Name); err != nil {
+		if err := publishClaudePrivateFile(ctx, parent, claudeWatchCursor, captured[i].Name, verify); err != nil {
 			return 0, err
 		}
 	}

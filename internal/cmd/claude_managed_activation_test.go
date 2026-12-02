@@ -46,13 +46,13 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 	if err != nil || filepath.Base(previous) != previousName {
 		t.Fatalf("previous selection = %q, error = %v", previous, err)
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), name, previous, nextName, "different workspace"); err == nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, nextName, "different workspace"); err == nil {
 		t.Fatal("accepted activation without workspace confirmation")
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), name, previous, nextName, digest); err != nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, nextName, digest); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), name, previous, previousName, digest); err == nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, previousName, digest); err == nil {
 		t.Fatal("accepted stale activation after the selected path changed")
 	}
 	selected, err := app.selectedClaudeNativeHome(shared)
@@ -62,7 +62,7 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 	originalSync := patch.SyncFile
 	t.Cleanup(func() { patch.SyncFile = originalSync })
 	patch.SyncFile = func(*os.File) error { return errors.New("simulated interruption") }
-	if err := app.activateClaudeNativeHome(t.Context(), name, selected, previousName, digest); err == nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, selected, previousName, digest); err == nil {
 		t.Fatal("accepted activation after a failed write")
 	}
 	unchanged, err := app.selectedClaudeNativeHome(shared)
@@ -81,7 +81,7 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 		cancel()
 		return nil
 	}
-	if err := app.activateClaudeNativeHome(ctx, name, selected, previousName, digest); !errors.Is(err, context.Canceled) {
+	if err := app.activateClaudeNativeHome(ctx, app.Paths.DataDir, name, selected, previousName, digest); !errors.Is(err, context.Canceled) {
 		t.Fatalf("activation canceled during selector sync returned %v", err)
 	}
 	if unchanged, err := app.selectedClaudeNativeHome(shared); err != nil || unchanged != selected {

@@ -22,7 +22,7 @@ import (
 // activateClaudeNativeHome publishes the generation verified by the official
 // login under enrollment's lifecycle reader and both exclusive account
 // leases. The previous selection and the registered identity must still match.
-func (app *App) activateClaudeNativeHome(ctx context.Context, name, previous, generation, verifiedWorkspace string) error {
+func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, name, previous, generation, verifiedWorkspace string) error {
 	const tool = constants.ToolClaude
 	refused := errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
 		withReason(constants.ReloginReasonUnavailable)
@@ -89,7 +89,12 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, name, previous, ge
 	if claudeadapter.CheckNativeConfigStore(ctx, app.Env, home) != nil || ctx.Err() != nil {
 		return refused
 	}
-	return publishClaudeNativeSelector(ctx, root, generation)
+	return publishClaudePrivateFile(ctx, root, claudeNativeSelectorName, generation+"\n", func() error {
+		if app.checkClaudeConfiguredData(configuredData) != nil {
+			return refused
+		}
+		return nil
+	})
 }
 
 func claudeReloginSettingsConflict() *cmdError {
@@ -233,13 +238,8 @@ func claudeReloginPreservesSettings(oldDoc, nextDoc []byte, oldJournal, nextJour
 	return true
 }
 
-// Publish relative to the verified directory, so moving that directory cannot
-// redirect the selector write to a different account or credential store.
-func publishClaudeNativeSelector(ctx context.Context, root *os.File, generation string) error {
-	return publishClaudePrivateFile(ctx, root, claudeNativeSelectorName, generation+"\n")
-}
-
-func publishClaudePrivateFile(ctx context.Context, root *os.File, name, contents string) error {
+// Publish relative to the verified directory, after rechecking its binding.
+func publishClaudePrivateFile(ctx context.Context, root *os.File, name, contents string, verify func() error) error {
 	fd := int(root.Fd())
 	tempName := "." + name + "-" + rand.Text()
 	tmp, err := unix.Openat(fd, tempName, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0o600)
@@ -261,6 +261,12 @@ func publishClaudePrivateFile(ctx context.Context, root *os.File, name, contents
 	}
 	if closeErr != nil {
 		return closeErr
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := verify(); err != nil {
+		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err

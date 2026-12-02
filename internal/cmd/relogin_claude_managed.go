@@ -119,6 +119,7 @@ func (app *App) reloginManagedClaude(ctx context.Context, name string, stage cla
 	if err := app.checkReloginPreviewAccount(ctx, constants.ToolClaude, name); err != nil {
 		return err
 	}
+	configuredData := app.Paths.DataDir
 	legacy := app.credStoreDir(constants.ToolClaude, name)
 	app, err = app.withCanonicalClaudeData(ctx)
 	if err != nil {
@@ -198,7 +199,7 @@ func (app *App) reloginManagedClaude(ctx context.Context, name string, stage cla
 		return errf(constants.ExitUnsafeRefused, "could not verify the saved Claude account and workspace").
 			withReason(constants.ReloginReasonOwnershipUnverified)
 	}
-	if err := app.activateClaudeNativeHome(ctx, name, previous, generation, workspace); err != nil {
+	if err := app.activateClaudeNativeHome(ctx, configuredData, name, previous, generation, workspace); err != nil {
 		return err
 	}
 	applied = true

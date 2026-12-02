@@ -264,6 +264,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "private preferences require preservation", localSettings: true, reason: constants.ReloginReasonClaudeSettingsConflict},
 		{name: "two inherited ordinary projects survive renewal", rotate: true, inheritedTrust: true},
 		{name: "revoked shared trust is not copied", rotate: true, inheritedTrust: true, revokedTrust: true},
+		{name: "data alias changes during approval", rotate: true, lateChange: "data alias", reason: constants.ReloginReasonUnavailable},
 		{name: "private preferences appear during approval", rotate: true, lateChange: "private", reason: constants.ReloginReasonClaudeSettingsConflict},
 		{name: "shared source link loops during approval", rotate: true, lateChange: "link", reason: constants.ReloginReasonClaudeSettingsConflict},
 		{name: "shared source link dangles during approval", rotate: true, lateChange: "dangling", reason: constants.ReloginReasonClaudeSettingsConflict},
@@ -371,6 +372,15 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				}
 				defer held.Release()
 			}
+			originalData := app.Paths.DataDir
+			var alternateData string
+			if tc.lateChange == "data alias" {
+				alternateData = t.TempDir()
+				app.Paths.DataDir = filepath.Join(t.TempDir(), "data")
+				if err := os.Symlink(originalData, app.Paths.DataDir); err != nil {
+					t.Fatal(err)
+				}
+			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var home string
@@ -408,6 +418,13 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					return nil
 				}
 				switch tc.lateChange {
+				case "data alias":
+					if err := os.Remove(app.Paths.DataDir); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(alternateData, app.Paths.DataDir); err != nil {
+						t.Fatal(err)
+					}
 				case "private":
 					// A direct edit can still change settings while kae holds both leases.
 					writeFile(t, filepath.Join(previous, claudeRunConfigName), `{"theme":"light"}`)
@@ -491,6 +508,13 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				if !errors.As(err, &refused) || refused.reason != tc.reason {
 					t.Fatalf("expected reason %q, got %v", tc.reason, err)
 				}
+			}
+			if alternateData != "" {
+				alternate, err := app.selectedClaudeNativeHome(app.Paths.ClaudeSharedRunDir(name))
+				if err != nil || alternate != "" {
+					t.Fatalf("refused enrollment changed the new data root's selector: %q, %v", alternate, err)
+				}
+				app.Paths.DataDir = originalData
 			}
 			selected, selectErr := app.selectedClaudeNativeHome(app.Paths.ClaudeSharedRunDir(name))
 			if selectErr != nil || (wantSuccess && selected != home) || (!wantSuccess && selected != previous) {

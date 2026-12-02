@@ -55,8 +55,8 @@ kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
 kae run [-s|-i|--env] <profile> -- <cmd...>
                                      # a lone <profile>, as in kae use <profile>
-kae run [--no-prompt] --resume <session-uuid> claude <account>
-kae run [--terminal-local] --resume <thread-uuid> codex <account>
+kae run [--dry-run] [--no-prompt] --resume <session-uuid> claude <account>
+kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
 kae run --connection-status [--pid <pid>] [--thread <uuid>] [--json] codex <account>
 kae env set <tool> <account> KEY=VALUE...          # store env-mode variables
 kae env set <tool> <account> KEY                   # value read from stdin
@@ -820,6 +820,14 @@ shared-config route. The caller's global account selection stays in place.
 With `--json`, an invalid UUID or incompatible target or option combination
 exits `64` with `error_code` set to `usage`. The `reason` is
 `invalid_resume_id` for an invalid UUID or `unsupported_option` for a conflicting invocation.
+
+Add `--dry-run --json` to inspect the resume target and route from a registered
+account's snapshot metadata without opening the provider, reading credential
+contents, or preparing the target store. The schema-version-1 object contains
+`ok`, `dry_run`, `tool`, `account`, `route`, `conversation_id` and `no_prompt`.
+The route is `shared-config` for Claude and `direct` or `terminal-local` for
+Codex. The preview shows the requested route. Session availability, terminal
+compatibility and launch permissions are checked separately when launching.
 
 ### Codex connection status
 

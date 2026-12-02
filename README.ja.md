@@ -273,6 +273,9 @@ Claude の終了後に `kae run --relink-shared-config claude side` を実行す
 そのアカウント専用の認証を使い、保存済みセッションを共有します。対応する対話起動で、
 端末間の起動環境と接続方式が一致すると、同じアカウントで並行して作業できます。
 `kae run --connection-status codex side` で実行中の接続を確認できます。
+`kae run --resume <uuid> claude side` または `kae run --resume <uuid> codex side`
+で保存済みの会話を別のアカウントで再開できます。
+詳しくは [別アカウントでの再開](docs/CLI.md#resume-a-conversation-under-another-account) を参照してください。
 
 自動切替には既定プロファイルか明示的な `-P` 指定が必要です。
 

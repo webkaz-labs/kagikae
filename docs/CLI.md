@@ -55,7 +55,8 @@ kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
 kae run [-s|-i|--env] <profile> -- <cmd...>
                                      # a lone <profile>, as in kae use <profile>
-kae run --resume <thread-uuid> codex <account>
+kae run [--no-prompt] --resume <session-uuid> claude <account>
+kae run [--terminal-local] --resume <thread-uuid> codex <account>
 kae run --connection-status [--pid <pid>] [--thread <uuid>] [--json] codex <account>
 kae env set <tool> <account> KEY=VALUE...          # store env-mode variables
 kae env set <tool> <account> KEY                   # value read from stdin
@@ -540,8 +541,7 @@ which credential the upstream process actually uses.
 
 Shared-config changes the home variables of the newly launched process and its
 descendants. It leaves the calling shell's login selection in place. To change
-an existing Claude session's account, close that process and launch the session
-from the desired account with Claude's `--resume` option.
+a saved session's account, see [Resume a conversation under another account](#resume-a-conversation-under-another-account).
 
 **Default child**: with no `-- <cmd>`, a single-tool target runs that tool's
 upstream binary (`kae run claude main` ⇒ runs `claude`; cursor ⇒ `cursor-agent`;
@@ -750,9 +750,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   Close the terminals on an older running server and start a new one to use
   the new comparison. An orchestrator can pass the
   account selected by the parent and require that connection with the
-  same flag. Use `-- codex resume <thread-uuid>` to open a saved thread
-  through this connection. While the controlling terminal is open, another
-  terminal can view the thread. To send input from a different terminal,
+  same flag. Use `kae run --terminal-local --resume <thread-uuid> codex <account>`
+  to open a saved thread through this connection. While the controlling terminal
+  is open, another terminal can view the thread. To send input from a different terminal,
   close the other terminals on that thread and reopen it once the server
   has unloaded the thread. Other conversations can stay open.
   All terminals sharing this account server must use the same connection mode.
@@ -761,15 +761,6 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   Unsupported launches fail when `--terminal-local` is explicit. Without
   that flag, `--no-daemon`, `exec` and resume forms outside the supported
   terminal-local route use the exclusive direct connection.
-- `kae run --resume <thread-uuid> codex <account>` opens a saved local
-  conversation with `codex --no-daemon resume <thread-uuid>` using that
-  account's file-backed shared-config store and the shared session records.
-  Finish the current turn and exit the old terminal session first, then run
-  the command from its working directory with the ID shown by Codex.
-  The original process exits normally and the new process can continue the
-  thread. This command uses the account only for the new process. The global
-  account remains selected. The existing direct-account lease and Codex's
-  native resume checks still apply.
 - `--exec` replaces kae with the shared-config child on macOS and Linux
   hosts that can establish a process-exit watcher. The child keeps the
   original PID and terminal. A detached guard holds the launch locks until
@@ -799,25 +790,36 @@ client and wait for it to release the saved session. From the same working
 directory, restart in the same terminal or pane with the recorded session ID:
 
 ```sh
-kae run --terminal-local codex side -- codex resume <thread-uuid>
-kae run claude side -- claude --resume <session-id>
+kae run --resume <session-uuid> claude side
+kae run --no-prompt --resume <session-uuid> claude side
+kae run --resume <thread-uuid> codex side
+kae run --terminal-local --resume <thread-uuid> codex side
 ```
 
-Keep the original launch's applicable options, including terminal-local
-environment names for Codex or `--settings` permissions for Claude.
-For Codex, query [connection status](#codex-connection-status) for the thread
-if the previous controller may still be attached. A compatible terminal-local
-launch can join the destination account's running server. In direct mode,
-`kae run --resume <thread-uuid> codex side` uses the account's exclusive
-lease and launches Codex with its configured approval and sandbox defaults.
-To retain launch-specific options in direct mode, pass the full child command.
-For example, when the original launch used a read-only sandbox:
+The shortcut uses shared-config. Claude receives its native `--resume` option.
+Kae's `--no-prompt` checks the destination login, onboarding and workspace trust
+before launching. Codex uses the file-backed account's exclusive lease and
+runs `codex --no-daemon resume <thread-uuid>` with its configured approval and
+sandbox defaults. Add `--terminal-local` to require the terminal-local route.
+That route verifies Codex support and can join a compatible server for the
+destination account. Query [connection status](#codex-connection-status) if
+the previous controller may still be attached.
+
+For another launch mode, per-launch `--pass-env`, or custom upstream
+arguments, use the explicit child command form and put the upstream resume
+option after `--`. Keep applicable options from the original launch.
 
 ```sh
+kae run claude side -- claude --resume <session-uuid> --settings ./permissions.json
+kae run --terminal-local --pass-env TASK_CONTEXT codex side -- codex resume <thread-uuid>
 kae run codex side -- codex --no-daemon -c 'sandbox_mode="read-only"' resume <thread-uuid>
 ```
 
-The new process uses the selected account and the shared saved history.
+The new process uses the selected account and shared saved history on the
+shared-config route. The caller's global account selection stays in place.
+With `--json`, an invalid UUID or incompatible target or option combination
+exits `64` with `error_code` set to `usage`. The `reason` is
+`invalid_resume_id` for an invalid UUID or `unsupported_option` for a conflicting invocation.
 
 ### Codex connection status
 

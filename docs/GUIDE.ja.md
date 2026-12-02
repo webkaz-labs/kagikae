@@ -308,7 +308,7 @@ terminal-local 接続内からは切り替えできません。
 照合します。mise や Starship などの情報は端末ごとに扱います。食い違った変数を特定できる場合は、
 値を表示せず、変数名だけを示します。共有サーバー側の MCP などに別の変数が必要な場合は、その連携の設定で
 明示してください。更新前から動いている共有サーバーは、端末を閉じて起動し直すと新しい比較が適用されます。
-端末内の接続で保存済みの会話を開くには `-- codex resume <スレッドID>` を指定します。
+端末内の接続で保存済みの会話を開くには `kae run --terminal-local --resume <スレッドID> codex side` を使います。
 操作中の端末がある会話は別の端末でも閲覧できます。別の端末から入力するには、
 その会話を開いている他の端末を閉じ、サーバーが会話を解放してから開き直します。
 別の会話はそのまま開いておけます。
@@ -318,20 +318,30 @@ terminal-local 接続内からは切り替えできません。
 同じアカウントでサーバーを共有する端末は接続方式をそろえます。
 `--terminal-local` を明示した場合、非対応の起動はエラーになります。この指定を省いた
 場合、`exec` や `--no-daemon`、端末内の接続に対応しない再開はアカウントを占有して直接起動します。
-直接起動した会話を別アカウントで続けるには、ターンが終わってから Codex を終了し、
-同じ作業ディレクトリで `kae run --resume <会話ID> codex side` を実行します。
-新しい Codex はデーモンなしで会話を開き、選んだアカウントと設定済みの承認・サンドボックスの既定値を使います。
-起動時に指定した権限を引き継ぐ場合は、子コマンドに同じ引数を渡します。たとえば読み取り専用で開き直す場合は次のようにします。
+保存済みの会話を別アカウントで続けるには、ターンを終えて元のクライアントを終了し、
+同じ作業ディレクトリで会話の UUID を指定します。
 
 ```sh
-kae run codex side -- codex --no-daemon -c 'sandbox_mode="read-only"' resume <会話ID>
+kae run --resume <セッションID> claude side
+kae run --no-prompt --resume <セッションID> claude side
+kae run --resume <スレッドID> codex side
+kae run --terminal-local --resume <スレッドID> codex side
 ```
 
-会話 ID は Codex の終了時に表示されます。
-切替先の Codex アカウントですでに端末が動いている場合は、
-`kae run --terminal-local codex side -- codex resume <会話ID>` で共有サーバーに接続できます。
-Claude は `kae run claude side -- claude --resume <セッションID>` で再開します。
-元の起動で指定した環境変数や権限に関わる引数は再開時にも渡してください。
+Claude の `--no-prompt` はログイン、初期設定、作業先の信頼を起動前に確認します。
+Codex は既定でデーモンなしで再開し、選んだアカウントと設定済みの承認・サンドボックスを使います。
+`--terminal-local` を付けると端末内の接続が必須になり、切替先で稼働中の互換性がある共有サーバーに接続できます。
+
+別の起動モード、起動ごとの `--pass-env`、権限などの引数を引き継ぐときは、
+`--` の後に再開オプションを含む子コマンドを明示します。
+
+```sh
+kae run claude side -- claude --resume <セッションID> --settings ./permissions.json
+kae run --terminal-local --pass-env TASK_CONTEXT codex side -- codex resume <スレッドID>
+kae run codex side -- codex --no-daemon -c 'sandbox_mode="read-only"' resume <スレッドID>
+```
+
+スレッド ID は Codex の終了時に表示されます。
 詳しくは [別アカウントでの再開](CLI.md#resume-a-conversation-under-another-account) を参照してください。
 `-- codex -c check_for_update_on_startup=false` など、起動時の更新確認や
 モデル切り替え通知、承認とサンドボックスの一部の設定も起動ごとに指定できます。

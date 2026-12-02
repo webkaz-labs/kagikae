@@ -410,7 +410,10 @@ private login and shares saved sessions. Compatible interactive launches in
 two terminals can run in parallel when their launch environments and connection
 modes match. Run
 `kae run --connection-status codex side` to inspect active connections.
-See [the run contract](docs/CLI.md#kae-run-semantics).
+Use `kae run --resume <uuid> claude side` or `kae run --resume <uuid> codex side`
+to continue a saved conversation under another account.
+See [the run contract](docs/CLI.md#kae-run-semantics) and
+[session handoff options](docs/CLI.md#resume-a-conversation-under-another-account).
 
 Automatic hooks need a profile: set `kae profile default main`, or use
 `kae use --auto -P main --quiet`. Creating a profile with `profile set` alone

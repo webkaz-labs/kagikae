@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- `kae run --resume <thread-uuid> codex <account>` opens the saved
-  conversation without a daemon under the selected file-backed account.
+- `kae run --resume <uuid> <claude|codex> <account>` opens a saved conversation
+  under the selected account. Claude supports `--no-prompt`. Codex defaults to
+  a daemonless launch and accepts `--terminal-local` for a compatible shared server.
 
 - On macOS, CLI and menu-bar users can opt into background renewal for
   eligible managed Codex logins with `kae relogin --automatic`.

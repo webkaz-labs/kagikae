@@ -2109,6 +2109,11 @@ A terminal already on the destination server stayed open and completed
 another turn. Connection status reported the resumed thread on the
 destination account and the default credential stayed unchanged.
 
+The macOS loopback trial also used `kae run --terminal-local --resume
+<thread-uuid> codex side` with stock Codex 0.173.0. The resumed thread
+and the already-open destination terminal each finished a turn under the
+destination account. The default login and its daemon state stayed unchanged.
+
 With stock Claude Code 2.1.332, a separate loopback trial launched
 account `main` through `kae run` and reopened its session under account
 `side` through the native `--resume` flag. The resumed request included

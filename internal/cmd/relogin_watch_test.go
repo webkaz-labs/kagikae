@@ -96,8 +96,8 @@ func TestReloginWatchRetryPersistenceFailure(t *testing.T) {
 			now := app.Now()
 			live := runningCodexLoginFixture(now.Add(-time.Hour), now, "managed", "fixture-private-refresh")
 			row := app.watchCodex(t.Context(), "main", func(ctx context.Context, _ string, eligible func([]byte) bool, begin func(context.Context) bool) (managedCodexReloginReport, error) {
-				if !eligible(live) || begin(ctx) {
-					t.Fatal("an eligible login must stop before the request when retry persistence fails")
+				if eligible(live) && begin(ctx) {
+					t.Fatal("retry persistence failure authorized a request")
 				}
 				return managedCodexReloginReport{}, errManagedCodexRefreshNotDue
 			})
@@ -110,6 +110,131 @@ func TestReloginWatchRetryPersistenceFailure(t *testing.T) {
 			if tc.record == "" {
 				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("failed publication left a record: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func failReloginWatchDirectorySync(t *testing.T, path string) {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncDir := patch.SyncDir
+	patch.SyncDir = func(path string) error {
+		if path == dir {
+			return errors.New("fixture directory sync failure")
+		}
+		return syncDir(path)
+	}
+	t.Cleanup(func() { patch.SyncDir = syncDir })
+}
+
+func TestReloginWatchRetryLockAcrossRuntimeDirs(t *testing.T) {
+	home := t.TempDir()
+	first := testAppAtHome(home, map[string]string{"XDG_RUNTIME_DIR": t.TempDir()})
+	second := testAppAtHome(home, map[string]string{"XDG_RUNTIME_DIR": t.TempDir()})
+	if got := first.updateCodexWatchRetries(t.Context(), "main", true); got != "" {
+		t.Fatalf("initial reservation = %s", got)
+	}
+	dir, err := filepath.EvalSymlinks(first.Paths.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := second.Now().Add(reloginWatchRetryWait)
+	first.Now = func() time.Time { return next }
+	other := testApp(t, nil)
+	syncFile := patch.SyncFile
+	t.Cleanup(func() { patch.SyncFile = syncFile })
+	patch.SyncFile = func(f *os.File) error {
+		if filepath.Dir(f.Name()) == dir {
+			patch.SyncFile = syncFile
+			if got := second.updateCodexWatchRetries(t.Context(), "side", true); got != constants.ReloginWatchRetryLater {
+				t.Fatalf("same state with another runtime authorized concurrent publication: %q", got)
+			}
+			if got := other.updateCodexWatchRetries(t.Context(), "side", true); got != "" {
+				t.Fatalf("different state was blocked by the reservation: %q", got)
+			}
+		}
+		return syncFile(f)
+	}
+	if got := first.updateCodexWatchRetries(t.Context(), "main", true); got != "" {
+		t.Fatalf("replacement reservation = %q", got)
+	}
+	second.Now = first.Now
+	if got := second.updateCodexWatchRetries(t.Context(), "side", true); got != "" {
+		t.Fatalf("second label reservation = %q", got)
+	}
+	for _, name := range []string{"main", "side"} {
+		if got := first.updateCodexWatchRetries(t.Context(), name, true); got != constants.ReloginWatchRetryLater {
+			t.Errorf("reservation for %s did not survive both writes: %q", name, got)
+		}
+	}
+}
+
+func TestReloginWatchRechecksCooldownAtReservation(t *testing.T) {
+	app := testApp(t, nil)
+	other := testAppAtHome(app.Env.Home, map[string]string{"XDG_RUNTIME_DIR": t.TempDir()})
+	now := app.Now()
+	live := runningCodexLoginFixture(now.Add(-time.Hour), now, "managed", "fixture-refresh")
+	row := app.watchCodex(t.Context(), "main", func(ctx context.Context, name string, eligible func([]byte) bool, begin func(context.Context) bool) (managedCodexReloginReport, error) {
+		if !eligible(live) {
+			t.Fatal("due login did not reach setup")
+		}
+		if got := other.updateCodexWatchRetries(ctx, name, true); got != "" {
+			t.Fatalf("competing reservation = %q", got)
+		}
+		if begin(ctx) {
+			t.Fatal("competing reservation did not block the request")
+		}
+		return managedCodexReloginReport{}, errManagedCodexRefreshNotDue
+	})
+	if row.Status != constants.ReloginWatchRetryLater {
+		t.Fatalf("row = %+v, want retry_later", row)
+	}
+}
+
+func TestReloginWatchRetryRejectsUnsafePaths(t *testing.T) {
+	for _, mode := range []string{"writable state", "writable ancestor", "symlink lock", "hard-linked lock", "writable lock"} {
+		t.Run(mode, func(t *testing.T) {
+			app := testApp(t, nil)
+			path := filepath.Join(app.Paths.StateDir, reloginWatchRetryFile)
+			lockPath := lock.Path(app.Paths.StateDir, reloginWatchRetryLock)
+			target := filepath.Join(t.TempDir(), "existing")
+			writeFile(t, target, "keep")
+			parent := app.Paths.StateDir
+			if mode == "writable ancestor" {
+				parent = filepath.Dir(parent)
+			}
+			if err := os.MkdirAll(parent, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			switch mode {
+			case "writable state", "writable ancestor":
+				err = os.Chmod(parent, 0o770)
+			case "symlink lock":
+				err = os.Symlink(target, lockPath)
+			case "hard-linked lock":
+				err = os.Link(target, lockPath)
+			case "writable lock":
+				writeFile(t, lockPath, "keep")
+				err = os.Chmod(lockPath, 0o660)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := app.updateCodexWatchRetries(t.Context(), "main", true); got != constants.ReloginWatchUnavailable {
+				t.Fatalf("unsafe retry path returned %q", got)
+			}
+			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) || readFile(t, target) != "keep" {
+				t.Fatal("unsafe retry path permitted a publication or a changed target")
+			}
+			if mode == "writable ancestor" {
+				if _, err := os.Lstat(app.Paths.StateDir); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("created state below an unsafe ancestor: %v", err)
 				}
 			}
 		})

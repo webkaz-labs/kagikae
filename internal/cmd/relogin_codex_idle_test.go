@@ -30,6 +30,9 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 	}{
 		{name: "due", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
 		{name: "scheduled failure", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshUnconfirmed, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "cooldown", watch: true, wantStatus: constants.ReloginWatchRetryLater},
+		{name: "ancestor sync failure", watch: true, wantStatus: constants.ReloginWatchUnavailable},
+		{name: "directory sync failure", watch: true, wantStatus: constants.ReloginWatchUnavailable},
 		{name: "healthy", watch: true, wantStatus: constants.ReloginWatchNotDue},
 		{name: "prepared", watch: true, wantStatus: constants.ReloginWatchRetryLater},
 		{name: "expired preparation", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
@@ -75,6 +78,19 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
 			writeFile(t, target, string(before))
 			switch tc.name {
+			case "cooldown":
+				if got := app.updateCodexWatchRetries(ctx, "main", true); got != "" {
+					t.Fatalf("existing reservation = %q", got)
+				}
+			case "ancestor sync failure", "directory sync failure":
+				failDir := app.Env.Home
+				if tc.name == "directory sync failure" {
+					if err := os.MkdirAll(app.Paths.StateDir, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					failDir = app.Paths.StateDir
+				}
+				failReloginWatchDirectorySync(t, failDir)
 			case "stale socket reference":
 				writeFile(t, filepath.Join(home, codexTUIReference), "/tmp/kae-codex-tui-nonexistent-fixture/app.sock\n")
 			case "competing daemon":
@@ -92,7 +108,7 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				if name != constants.ToolCodex {
 					t.Fatalf("looked up unexpected executable %s", name)
 				}
-				if !tc.starts {
+				if !tc.starts && !strings.HasSuffix(tc.name, "sync failure") {
 					t.Fatal("ineligible login looked up Codex")
 				}
 				return binary, nil
@@ -144,6 +160,10 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 					t.Fatalf("watch report = %+v, error = %v", report, err)
 				}
 				switch {
+				case tc.name == "cooldown", tc.name == "directory sync failure":
+					if _, err := os.Stat(retryPath); err != nil {
+						t.Fatalf("expected retry record: %v", err)
+					}
 				case !tc.starts:
 					if _, err := os.Lstat(retryPath); !errors.Is(err, os.ErrNotExist) {
 						t.Fatalf("a skipped renewal left a retry record: %v", err)

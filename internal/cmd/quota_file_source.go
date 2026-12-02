@@ -308,7 +308,7 @@ func (file *quotaSourceFile) open(ctx context.Context, path string, private bool
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if err := createQuotaStateLock(dir, leaf); err != nil {
+		if err := createQuotaSourceLock(dir, leaf); err != nil {
 			return nil, err
 		}
 		err = unix.Fstatat(dir, leaf, &file.file, unix.AT_SYMLINK_NOFOLLOW)
@@ -340,9 +340,9 @@ func (file *quotaSourceFile) open(ctx context.Context, path string, private bool
 	return os.NewFile(uintptr(fd), leaf), nil
 }
 
-// Create only the standard state lock leaf. A concurrent writer that
-// wins creation is inspected by the same guarded open as an existing lock.
-func createQuotaStateLock(dir int, leaf string) error {
+// A concurrent writer that wins lock creation is inspected by the same
+// guarded open as an existing lock.
+func createQuotaSourceLock(dir int, leaf string) error {
 	const flags = unix.O_RDONLY | unix.O_CREAT | unix.O_EXCL | unix.O_NOFOLLOW | unix.O_CLOEXEC
 	fd, err := unix.Openat(dir, leaf, flags, 0o600)
 	if err == nil {

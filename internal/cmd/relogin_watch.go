@@ -174,14 +174,14 @@ func (app *App) checkReloginWatchMode(ctx context.Context, nextCodex *int, conse
 		var retries codexWatchRetries
 		if reportedCodexStatus == constants.ReloginWatchAutomatic && len(codexAccounts) != 0 {
 			var err error
-			retries, _, err = app.readCodexWatchRetries(ctx)
+			retries, err = app.readCodexWatchRetries(ctx)
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				reportedCodexStatus = constants.ReloginWatchUnavailable
 			}
 		}
 		for _, name := range codexAccounts {
 			status := reportedCodexStatus
-			if at, recorded := retries.AttemptedAt[name]; recorded && now.Before(at.Add(reloginWatchRetryWait)) {
+			if retries.waiting(name, now) {
 				status = constants.ReloginWatchRetryLater
 			}
 			report.Accounts = append(report.Accounts, runningCodexWatchRow(name, status))
@@ -282,18 +282,20 @@ func (app *App) watchCodex(ctx context.Context, name string, refresh watchedCode
 	row := runningCodexWatchRow(name, constants.ReloginWatchUnavailable)
 	var deferred string
 	eligible := func(live []byte) bool {
+		now := app.Now()
 		deadline := (codex.Codex{}).ManagedLoginRefreshDeadline(live)
 		switch {
 		case deadline.IsZero():
 			return false
-		case deadline.After(app.Now().Add(reloginWatchCodexLead)):
+		case deadline.After(now.Add(reloginWatchCodexLead)):
 			row.Status = constants.ReloginWatchNotDue
 			return false
 		}
-		return true
+		deferred = app.codexWatchRetryStatus(ctx, name, now)
+		return deferred == ""
 	}
 	_, err := refresh(ctx, name, eligible, func(ctx context.Context) bool {
-		deferred = app.recordCodexWatchAttempt(ctx, name)
+		deferred = app.updateCodexWatchRetries(ctx, name, true)
 		return deferred == ""
 	})
 	var refused *cmdError

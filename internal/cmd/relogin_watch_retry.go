@@ -9,13 +9,17 @@ import (
 	"path/filepath"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
 
 const (
 	reloginWatchRetryFile  = "relogin-watch-retry.json"
+	reloginWatchRetryLock  = "relogin-watch-retry"
 	reloginWatchRetryLimit = 64 << 10
 	reloginWatchRetryWait  = 15 * time.Minute
 )
@@ -25,40 +29,133 @@ type codexWatchRetries struct {
 	AttemptedAt   map[string]time.Time `json:"attempted_at"`
 }
 
-func (app *App) readCodexWatchRetries(ctx context.Context) (codexWatchRetries, quotaSourceFile, error) {
-	var retries codexWatchRetries
-	var source quotaSourceFile
+func (retries codexWatchRetries) waiting(name string, now time.Time) bool {
+	at, recorded := retries.AttemptedAt[name]
+	return recorded && now.Before(at.Add(reloginWatchRetryWait))
+}
+
+func (app *App) readCodexWatchRetries(ctx context.Context) (codexWatchRetries, error) {
 	dir, err := filepath.EvalSymlinks(app.Paths.StateDir)
 	if err != nil {
-		return retries, source, err
+		return codexWatchRetries{}, err
 	}
-	raw, err := source.read(ctx, filepath.Join(dir, reloginWatchRetryFile), true)
+	var source quotaSourceFile
+	return decodeCodexWatchRetries(source.read(ctx, filepath.Join(dir, reloginWatchRetryFile), true))
+}
+
+func decodeCodexWatchRetries(raw []byte, err error) (codexWatchRetries, error) {
+	var retries codexWatchRetries
 	if err != nil {
-		return retries, source, err
+		return retries, err
 	}
 	if len(raw) > reloginWatchRetryLimit || json.Unmarshal(raw, &retries, json.RejectUnknownMembers(true)) != nil ||
 		retries.SchemaVersion != constants.SchemaVersion || retries.AttemptedAt == nil {
-		return codexWatchRetries{}, source, fs.ErrInvalid
+		return codexWatchRetries{}, fs.ErrInvalid
 	}
 	for name, at := range retries.AttemptedAt {
 		if !config.ValidFileName(name) || at.IsZero() {
-			return codexWatchRetries{}, source, fs.ErrInvalid
+			return codexWatchRetries{}, fs.ErrInvalid
 		}
 	}
-	return retries, source, nil
+	return retries, nil
 }
 
-// The renewal lease and Codex tool lock cover this read-modify-write and
-// the following attempt. An empty status authorizes the attempt.
-func (app *App) recordCodexWatchAttempt(ctx context.Context, name string) string {
+// Resolve configured aliases and check the existing directory before creating
+// missing descendants. A dangling alias cannot serve as a state directory.
+func resolveCodexWatchRetryDir(ctx context.Context, dir string) (string, error) {
+	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || dir == "/" {
+		return "", quotaSourceUnsafe
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+			return "", quotaSourceUnsafe
+		}
+		parent, err := resolveCodexWatchRetryDir(ctx, filepath.Dir(dir))
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(parent, filepath.Base(dir)), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var source quotaSourceFile
+	fd, _, err := source.openParent(ctx, filepath.Join(resolved, reloginWatchRetryFile))
+	if err != nil {
+		return "", err
+	}
+	unix.Close(fd)
+	return resolved, nil
+}
+
+// The runtime locks can create the state tree before the first reservation.
+// Sync those ancestor entries too, up to the existing shared directory.
+func syncCodexWatchRetryAncestors(dir string) error {
+	for parent := filepath.Dir(dir); parent != "/"; parent = filepath.Dir(parent) {
+		var info unix.Stat_t
+		if err := unix.Lstat(parent, &info); err != nil {
+			return err
+		}
+		if info.Mode&unix.S_IFMT != unix.S_IFDIR {
+			return quotaSourceUnsafe
+		}
+		if !quotaSourceParentOwned(info) {
+			break
+		}
+		if err := patch.SyncDir(filepath.Dir(parent)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Eligibility only writes when it must rebase a future timestamp. The final
+// reservation always reloads under the state-directory lock.
+func (app *App) codexWatchRetryStatus(ctx context.Context, name string, now time.Time) string {
+	retries, err := app.readCodexWatchRetries(ctx)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return constants.ReloginWatchUnavailable
+	}
+	if !retries.waiting(name, now) {
+		return ""
+	}
+	if retries.AttemptedAt[name].After(now) {
+		return app.updateCodexWatchRetries(ctx, name, false)
+	}
+	return constants.ReloginWatchRetryLater
+}
+
+func (app *App) updateCodexWatchRetries(ctx context.Context, name string, reserve bool) string {
 	unavailable := constants.ReloginWatchUnavailable
-	if ctx.Err() != nil || !config.ValidFileName(name) || os.MkdirAll(app.Paths.StateDir, 0o700) != nil {
+	if ctx.Err() != nil || !config.ValidFileName(name) {
 		return unavailable
 	}
-	retries, source, err := app.readCodexWatchRetries(ctx)
+	dir, err := resolveCodexWatchRetryDir(ctx, app.Paths.StateDir)
+	if err != nil || patch.MkdirAllDurable(dir, 0o700) != nil {
+		return unavailable
+	}
+	var retryLock quotaSourceFile
+	f, err := retryLock.open(ctx, lock.Path(dir, reloginWatchRetryLock), true, nil, true)
+	if err != nil {
+		return unavailable
+	}
+	held, err := lock.AcquireFile(f)
+	if errors.Is(err, lock.ErrBusy) {
+		return constants.ReloginWatchRetryLater
+	}
+	if err != nil {
+		return unavailable
+	}
+	defer held.Close()
+	if !retryLock.current(ctx) {
+		return unavailable
+	}
+	var source quotaSourceFile
+	retries, err := decodeCodexWatchRetries(source.readInParent(ctx, filepath.Join(dir, reloginWatchRetryFile), true, &retryLock.dir))
 	missing := errors.Is(err, fs.ErrNotExist)
 	switch {
-	case missing && source.path != "":
+	case missing:
 		retries = codexWatchRetries{SchemaVersion: constants.SchemaVersion, AttemptedAt: make(map[string]time.Time)}
 	case err != nil:
 		return unavailable
@@ -78,16 +175,16 @@ func (app *App) recordCodexWatchAttempt(ctx context.Context, name string) string
 		}
 	}
 	status := ""
-	if _, waiting := retries.AttemptedAt[name]; waiting {
+	if retries.waiting(name, now) {
 		status = constants.ReloginWatchRetryLater
-		if !rebased {
-			return status
-		}
-	} else {
+	}
+	if reserve && status == "" {
 		retries.AttemptedAt[name] = now
+	} else if !rebased {
+		return status
 	}
 	raw, err := json.Marshal(retries)
-	if err != nil || ctx.Err() != nil || !source.current(ctx) {
+	if err != nil {
 		return unavailable
 	}
 	if len(raw) > reloginWatchRetryLimit {
@@ -95,9 +192,18 @@ func (app *App) recordCodexWatchAttempt(ctx context.Context, name string) string
 	}
 	write := patch.WriteFileAtomic
 	if missing {
+		if syncCodexWatchRetryAncestors(dir) != nil {
+			return unavailable
+		}
 		write = patch.WriteFileAtomicNew
 	}
+	if ctx.Err() != nil || !retryLock.current(ctx) || !source.current(ctx) {
+		return unavailable
+	}
 	if err := write(source.path, raw, 0o600); err != nil {
+		return unavailable
+	}
+	if patch.SyncDir(dir) != nil || ctx.Err() != nil || !retryLock.current(ctx) {
 		return unavailable
 	}
 	return status

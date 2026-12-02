@@ -34,6 +34,8 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 		{name: "refresh", code: constants.ExitOK, persistGrant: "managed"},
 		{name: "watch refreshes before expiry", code: constants.ExitOK, persistGrant: "managed", watchStatus: constants.ReloginWatchRefreshed},
 		{name: "watch defers to prepared approval", code: constants.ExitOK, noDial: true, watchStatus: constants.ReloginWatchRetryLater},
+		{name: "watch cooldown", noDial: true, watchStatus: constants.ReloginWatchRetryLater},
+		{name: "watch directory sync failure", stopAt: 4, watchStatus: constants.ReloginWatchUnavailable},
 		{name: "unchanged", code: constants.ExitAuthMissing},
 		{name: "rpc-error", code: constants.ExitAuthMissing, stopAt: 5},
 		{name: "different-grant-after", code: constants.ExitAuthMissing, persistGrant: "replacement"},
@@ -75,8 +77,18 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
 			target := filepath.Join(home, codexSharedAuthFile)
 			writeFile(t, target, string(before))
-			if tc.name == "watch defers to prepared approval" {
+			switch tc.name {
+			case "watch defers to prepared approval":
 				seedCodexWatchPreparation(t, app, "main", before, capture, app.Now().Add(time.Minute))
+			case "watch cooldown":
+				if got := app.updateCodexWatchRetries(t.Context(), "main", true); got != "" {
+					t.Fatalf("existing reservation = %q", got)
+				}
+			case "watch directory sync failure":
+				if err := os.MkdirAll(app.Paths.StateDir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				failReloginWatchDirectorySync(t, app.Paths.StateDir)
 			}
 			global := filepath.Join(app.Env.Home, ".codex", codexSharedAuthFile)
 			if tc.name == "copied-global-grant" {

@@ -64,6 +64,12 @@ func AcquireShared(dir, name string) (*Lock, error) {
 // Path gives the lock file used by the named advisory lock.
 func Path(dir, name string) string { return filepath.Join(dir, name+".lock") }
 
+// AcquireFile takes ownership of an already open lock file and tries a
+// non-blocking exclusive lock. It closes the file on error.
+func AcquireFile(file *os.File) (*Lock, error) {
+	return acquireFile(file, syscall.LOCK_EX)
+}
+
 // AcquireSharedFile takes ownership of an already open lock file and tries a
 // non-blocking shared lock. It closes the file on error.
 func AcquireSharedFile(file *os.File) (*Lock, error) {

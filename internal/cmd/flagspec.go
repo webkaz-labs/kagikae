@@ -217,7 +217,7 @@ type commandFlagSpec struct {
 	extra  func(*flag.FlagSet) // the command's extra-flag registrar (throwaway targets)
 }
 
-func registerReloginFlags(fs *flag.FlagSet, scope, browserLogin, automatic **string, verifyBrowser, due, watch, deviceCode, setupBrowser *bool) {
+func registerReloginFlags(fs *flag.FlagSet, scope, browserLogin, automatic **string, verifyBrowser, due, watch, deviceCode, setupBrowser, renewManaged *bool) {
 	fs.Func("automatic", "show or change automatic login maintenance", func(value string) error {
 		*automatic = &value
 		return nil
@@ -225,6 +225,7 @@ func registerReloginFlags(fs *flag.FlagSet, scope, browserLogin, automatic **str
 	fs.BoolVar(watch, "watch", false, "refresh due managed Codex logins and watch saved Claude login deadlines")
 	fs.BoolVar(due, "due", false, "preview accounts whose saved login needs review; requires --dry-run")
 	fs.BoolVar(deviceCode, "device-code", false, "approve an idle managed Codex login using a device code")
+	fs.BoolVar(renewManaged, "renew-managed", false, "check or renew a managed Claude Keychain login")
 	fs.BoolVar(setupBrowser, "setup-browser", false, "open a dedicated Chrome profile for this account on macOS")
 	fs.BoolVar(verifyBrowser, "verify-browser", false, "verify the login from the configured Chrome profile on macOS")
 	fs.Func("browser-login", "prepare, apply, or discard a verified Codex browser login", func(value string) error {
@@ -243,7 +244,7 @@ func registerReloginFlags(fs *flag.FlagSet, scope, browserLogin, automatic **str
 // `kae account --<TAB>` / `kae profile --<TAB>` still offer them.
 var commandFlagSpecs = map[string]commandFlagSpec{
 	"relogin": {dryRun: true, extra: func(fs *flag.FlagSet) {
-		registerReloginFlags(fs, new(*string), new(*string), new(*string), new(bool), new(bool), new(bool), new(bool), new(bool))
+		registerReloginFlags(fs, new(*string), new(*string), new(*string), new(bool), new(bool), new(bool), new(bool), new(bool), new(bool))
 	}},
 	"sessions":   {extra: func(fs *flag.FlagSet) { registerSessionsFlags(fs, new(string)) }},
 	"uninstall":  {dryRun: true, extra: func(fs *flag.FlagSet) { registerUninstallFlags(fs, new([]string)) }},

@@ -1,0 +1,980 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/user"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/state"
+)
+
+func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
+	const (
+		name        = "main"
+		generation  = "store-11111111111111111111111111111111"
+		alternative = "store-22222222222222222222222222222222"
+		identity    = `{"emailAddress":"you@example.com","accountUuid":"user","organizationUuid":"org"}`
+		refresh     = "fixture-refresh-original"
+		next        = "fixture-refresh-replacement"
+		scopes      = "user:profile user:inference user:sessions:claude_code"
+	)
+	for _, tc := range []struct {
+		name        string
+		want        int
+		steps       []string
+		status      string
+		watch       string
+		reason      string
+		preview     bool
+		localStores bool
+	}{
+		{name: "replaces selected item", want: constants.ExitOK, steps: []string{"version", "exchange", "status"}, status: "refreshed"},
+		{name: "data alias changes after selection", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
+		{name: "canonical legacy grant under alias", want: constants.ExitUnsafeRefused, preview: true},
+		{name: "configured legacy grant under alias", want: constants.ExitUnsafeRefused, preview: true},
+		{name: "pre-split pin grant", want: constants.ExitUnsafeRefused, preview: true},
+		{name: "recorded pin alias grant", want: constants.ExitUnsafeRefused, preview: true},
+		{name: "recorded global alias grant", want: constants.ExitUnsafeRefused, preview: true},
+		{name: "incomplete pin attribution", want: constants.ExitUnsafeRefused, preview: true},
+		{name: "incomplete global attribution", want: constants.ExitUnsafeRefused, preview: true},
+		{name: "unknown historical state roots", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonUnavailable, preview: true},
+		{name: "legacy reservation preview", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedRefreshUnconfirmed, preview: true},
+		{name: "suspect legacy reservation", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "preview", want: constants.ExitOK, status: "renewal_due", preview: true},
+		{name: "unsupported platform", want: constants.ExitUnsupported},
+		{name: "incomplete provider evidence", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonManagedNamespaceUnverified},
+		{name: "namespace without replacement identity evidence", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedNamespaceUnverified},
+		{name: "preview with incomplete provider evidence", want: constants.ExitUnsafeRefused, localStores: true, preview: true, reason: constants.ReloginReasonManagedNamespaceUnverified},
+		{name: "Keychain read denied", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonManagedKeychainUnverified},
+		{name: "login home mismatch", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonManagedKeychainUnverified},
+		{name: "custom credential routing", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonUnavailable},
+		{name: "scoped readers and legacy Keychain identity", want: constants.ExitOK, status: "renewal_due", localStores: true, preview: true},
+		{name: "scoped readers and file snapshot", want: constants.ExitOK, status: "renewal_due", localStores: true, preview: true},
+		{name: "legacy opt-in cannot confirm", want: constants.ExitUsage},
+		{name: "capture FIFO in preview", want: constants.ExitUnsafeRefused, preview: true},
+		{name: "capture FIFO during recheck", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
+		{name: "settings link to FIFO", want: constants.ExitUnsafeRefused, preview: true},
+		{name: "safe shared settings link", want: constants.ExitOK, preview: true, status: "renewal_due"},
+		{name: "busy launch lease", want: constants.ExitLockBusy},
+		{name: "busy launch lease in preview", want: constants.ExitLockBusy, preview: true},
+		{name: "busy launch in a different runtime", want: constants.ExitLockBusy, preview: true},
+		{name: "shared global grant", want: constants.ExitUnsafeRefused},
+		{name: "shared snapshot grant", want: constants.ExitUnsafeRefused},
+		{name: "file snapshot", want: constants.ExitOK, steps: []string{"version", "exchange", "status"}, status: "refreshed"},
+		{name: "unreadable other item", want: constants.ExitUnsafeRefused},
+		{name: "fallback file", want: constants.ExitUnsafeRefused},
+		{name: "not due", want: constants.ExitOK, status: "not_due"},
+		{name: "unverified version", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
+		{name: "selection changes before exchange", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
+		{name: "reservation sync fails", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
+		{name: "exit zero without replacement", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
+		{name: "ambiguous exchange survives restart", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
+		{name: "wrong workspace after exchange", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
+		{name: "wrong replacement with original workspace cache", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
+		{name: "fallback after exchange", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
+		{name: "readback changes the selected item", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}},
+		{name: "Codex consent alone", watch: constants.ReloginWatchUnavailable},
+		{name: "revoked at dispatch", watch: constants.ReloginWatchUnavailable},
+		{name: "scheduled alias changes after cursor selection", watch: constants.ReloginWatchUnavailable},
+		{name: "scheduled configured legacy grant under alias", watch: constants.ReloginWatchUnavailable},
+		{name: "partial reader", watch: constants.ReloginWatchUnavailable},
+		{name: "revoked before reservation", watch: constants.ReloginWatchUnavailable, steps: []string{"version"}},
+		{name: "revoked after reservation", watch: constants.ReloginWatchRefreshUnconfirmed, steps: []string{"version"}},
+		{name: "just before watch window", watch: constants.ReloginWatchNotDue},
+		{name: "scheduled refresh with stale capture", watch: constants.ReloginWatchRefreshed, steps: []string{"version", "exchange", "status"}},
+		{name: "scheduled interruption and fairness", watch: constants.ReloginWatchRefreshUnconfirmed, steps: []string{"version", "exchange"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := map[string]string{"USER": "main"}
+			app := testApp(t, env)
+			app.Env.GOOS = "darwin"
+			app.Env.Username = "main"
+			if tc.name == "custom credential routing" {
+				env[claude.EnvSecureStorageDir] = ""
+			}
+			legacyConsent := tc.watch == "" || tc.name == "Codex consent alone"
+			app.Config.AutomaticLoginMaintenance = &legacyConsent
+			deadline := app.Now().Add(time.Minute)
+			if tc.watch != "" {
+				deadline = app.Now().Add(claudeRenewalLead)
+			}
+			if tc.name == "just before watch window" {
+				deadline = deadline.Add(time.Millisecond)
+			}
+			savedDeadline := app.Now().Add(-time.Hour)
+			consented := true
+			root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(name))
+			home := filepath.Join(root, generation)
+			mustClaudeRenewalMkdir(t, home)
+			root, err := filepath.EvalSymlinks(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			home = filepath.Join(root, generation)
+			selector := filepath.Join(root, claudeNativeSelectorName)
+			write := func(path, value string) {
+				t.Helper()
+				if err := os.WriteFile(path, []byte(value), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(selector, generation+"\n")
+			configPath := filepath.Join(home, ".claude.json")
+			write(configPath, `{"oauthAccount":`+identity+`}`)
+			binary := filepath.Join(app.Env.Home, "claude")
+			if err := os.WriteFile(binary, nil, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			app.Env.LookPath = func(string) (string, error) { return binary, nil }
+			credential := credentialArtifactName(constants.ToolClaude)
+			ref := account.SecretRef(constants.ToolClaude, name, credential)
+			captureKind := constants.KindKeychain
+			if tc.name == "file snapshot" || tc.name == "scoped readers and file snapshot" {
+				captureKind = constants.KindJSONPointer
+			}
+			digest := claude.OAuthIdentityDigest([]byte(identity))
+			artifacts := map[string]account.Artifact{credential: {Kind: captureKind, Present: true, SecretRef: ref}}
+			identityRef := account.SecretRef(constants.ToolClaude, name, claude.OAuthIdentityArtifact)
+			if tc.name == "scoped readers and legacy Keychain identity" {
+				digest = ""
+				artifacts[claude.OAuthIdentityArtifact] = account.Artifact{Kind: constants.KindJSONPointer, Present: true, SecretRef: identityRef}
+			}
+			err = account.Save(app.Paths.AccountDir(constants.ToolClaude, name), account.Account{
+				Tool: constants.ToolClaude, Name: name, CapturedAt: app.Now(),
+				ClaudeIdentityDigest: digest,
+				Artifacts:            artifacts,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			metadataPath := filepath.Join(app.Paths.AccountDir(constants.ToolClaude, name), "account.toml")
+			replaceMetadataWithFIFO := func() {
+				t.Helper()
+				if err := os.Remove(metadataPath); err != nil {
+					t.Fatal(err)
+				}
+				if err := unix.Mkfifo(metadataPath, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.name == "capture FIFO in preview" {
+				replaceMetadataWithFIFO()
+			}
+			if tc.name == "settings link to FIFO" || tc.name == "safe shared settings link" {
+				global := filepath.Join(app.Env.Home, ".claude")
+				mustClaudeRenewalMkdir(t, global)
+				source := filepath.Join(global, "settings.json")
+				if tc.name == "settings link to FIFO" {
+					if err := unix.Mkfifo(source, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					write(source, "{}")
+				}
+				if err := os.Symlink(source, filepath.Join(home, "settings.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			payload := func(access, token string, expiry time.Time) []byte {
+				return fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":%q,"refreshToken":%q,"expiresAt":%d,"scopes":["user:profile","user:inference","user:sessions:claude_code"]}}`,
+					access, token, expiry.UnixMilli())
+			}
+			if tc.name == "not due" {
+				deadline = app.Now().Add(time.Hour)
+			}
+			selected := payload("fixture-original-access", refresh, deadline)
+			service := fmt.Sprintf("Claude Code-credentials-%x", sha256.Sum256([]byte(home)))[:len("Claude Code-credentials-")+8]
+			swapAfterCursor := tc.name == "scheduled alias changes after cursor selection"
+			configuredLegacyGrant := tc.name == "configured legacy grant under alias" ||
+				tc.name == "scheduled configured legacy grant under alias"
+			var alias, otherData string
+			canonicalData, err := filepath.EvalSymlinks(app.Paths.DataDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "data alias changes after selection" || swapAfterCursor || strings.HasSuffix(tc.name, "legacy grant under alias") {
+				alias = filepath.Join(t.TempDir(), "data")
+				otherData = t.TempDir()
+				if err := os.Symlink(canonicalData, alias); err != nil {
+					t.Fatal(err)
+				}
+				app.Paths.DataDir = alias
+			}
+			legacyService := claude.NativeConfigKeychainNamespace(app.Paths.CredStoreDir(constants.ToolClaude, name))
+			canonical := app.Paths
+			canonical.DataDir = canonicalData
+			replacement := canonical
+			replacement.DataDir = otherData
+			if swapAfterCursor {
+				replacement.DataDir, err = filepath.EvalSymlinks(otherData)
+				if err != nil {
+					t.Fatal(err)
+				}
+				replacementHome := filepath.Join(claudeNativeStoreRoot(replacement.ClaudeSharedRunDir(name)), generation)
+				mustClaudeRenewalMkdir(t, replacementHome)
+				write(filepath.Join(filepath.Dir(replacementHome), claudeNativeSelectorName), generation+"\n")
+				write(filepath.Join(replacementHome, ".claude.json"), `{"oauthAccount":`+identity+`}`)
+				capture, found, err := account.Load(canonical.AccountDir(constants.ToolClaude, name))
+				if err != nil || !found {
+					t.Fatalf("load original capture: found %v, err %v", found, err)
+				}
+				if err := account.Save(replacement.AccountDir(constants.ToolClaude, name), capture); err != nil {
+					t.Fatal(err)
+				}
+			}
+			canonicalService := claude.NativeConfigKeychainNamespace(canonical.CredStoreDir(constants.ToolClaude, name))
+			var bindingService string
+			switch tc.name {
+			case "pre-split pin grant", "recorded pin alias grant", "incomplete pin attribution":
+				project := t.TempDir()
+				pin := paths.PinID(project)
+				if err := app.recordPinnedDir(pin, project); err != nil {
+					t.Fatal(err)
+				}
+				recorded := *app
+				recorded.Paths.DataDir = filepath.Join(t.TempDir(), "recorded")
+				if err := os.Symlink(canonicalData, recorded.Paths.DataDir); err != nil {
+					t.Fatal(err)
+				}
+				dir := recorded.Paths.SharedDir(pin, constants.ToolClaude)
+				cred := ""
+				if tc.name == "recorded pin alias grant" {
+					cred = recorded.Paths.CredStoreDir(constants.ToolClaude, name)
+				}
+				bindingService = claude.NativeConfigKeychainNamespace(dir)
+				if cred != "" {
+					bindingService = claude.NativeConfigKeychainNamespace(cred)
+				}
+				fragment := filepath.Join(project, fragmentRelPath)
+				mustClaudeRenewalMkdir(t, filepath.Dir(fragment))
+				entry := isolationEntry{Tool: constants.ToolClaude, Account: name, EnvVar: "CLAUDE_CONFIG_DIR", Dir: dir}
+				if cred != "" {
+					entry.CredEnvVar, entry.CredDir = claude.EnvSecureStorageDir, cred
+				}
+				content := renderDirFragment("", "shared", []isolationEntry{entry}, nil, nil)
+				if tc.name == "incomplete pin attribution" {
+					content = "[env]\nCLAUDE_CONFIG_DIR = 42\n"
+				}
+				write(fragment, content)
+			case "recorded global alias grant", "incomplete global attribution":
+				recorded := *app
+				recorded.Paths.DataDir = filepath.Join(t.TempDir(), "recorded")
+				if err := os.Symlink(canonicalData, recorded.Paths.DataDir); err != nil {
+					t.Fatal(err)
+				}
+				synced := map[string]string{constants.ToolClaude: name}
+				st := state.New()
+				st.Synced = synced
+				if err := state.Save(app.Paths.StateFile(), st); err != nil {
+					t.Fatal(err)
+				}
+				if tc.name == "recorded global alias grant" {
+					if err := recorded.regenGlobalFragment(synced); err != nil {
+						t.Fatal(err)
+					}
+					bindingService = claude.NativeConfigKeychainNamespace(recorded.Paths.CredStoreDir(constants.ToolClaude, name))
+				}
+			}
+			var historical []string
+			var canonicalRead, configuredRead, bindingRead bool
+			app.claudeRenewal = &claudeRenewalStores{
+				legacyStateRoots: func(_ context.Context, dir string) ([]string, error) {
+					if dir != canonicalData {
+						t.Fatal("migration used an unverified data root")
+					}
+					return historical, nil
+				},
+				keychain: func(_ context.Context, item, keyAccount string) ([]byte, bool, error) {
+					if swapAfterCursor || tc.name == "Codex consent alone" || tc.name == "revoked at dispatch" || tc.name == "partial reader" {
+						t.Fatal("read Claude's managed item without authorization and both readers")
+					}
+					if keyAccount != "main" {
+						t.Fatalf("wrong Keychain account %q", keyAccount)
+					}
+					if item == service {
+						return bytes.Clone(selected), true, nil
+					}
+					if item != claude.KeychainService && item != legacyService && item != canonicalService && item != bindingService {
+						t.Fatalf("unexpected Keychain service %q", item)
+					}
+					canonicalRead = canonicalRead || item == canonicalService
+					configuredRead = configuredRead || item == legacyService
+					bindingRead = bindingRead || item == bindingService
+					if item == bindingService || item == canonicalService && tc.name == "canonical legacy grant under alias" ||
+						item == legacyService && configuredLegacyGrant {
+						return payload("fixture-other-access", refresh, deadline), true, nil
+					}
+					if item == legacyService && tc.name == "canonical legacy grant under alias" {
+						return payload("fixture-other-access", "fixture-other-refresh", deadline), true, nil
+					}
+					if item == claude.KeychainService {
+						switch tc.name {
+						case "unreadable other item":
+							return nil, false, errors.New("fixture ACL refusal")
+						case "shared global grant":
+							return payload("fixture-global-access", refresh, deadline), true, nil
+						}
+					}
+					return nil, false, nil
+				},
+				snapshot: func(_ context.Context, dir, key string, _ *guardedSourceRoot) ([]byte, bool, error) {
+					if swapAfterCursor && dir == replacement.SecretsDir() {
+						t.Fatal("snapshot read reached the replacement data root")
+					}
+					if dir != filepath.Join(canonicalData, "secrets") {
+						t.Fatal("snapshot read used an unpinned data directory")
+					}
+					if tc.name == "Codex consent alone" || tc.name == "revoked at dispatch" {
+						t.Fatal("read Claude's saved login without authorization")
+					}
+					if key == identityRef && digest == "" {
+						return []byte(identity), true, nil
+					}
+					if key != ref {
+						t.Fatalf("unexpected snapshot lookup %q", key)
+					}
+					token := "fixture-snapshot-refresh"
+					if tc.name == "shared snapshot grant" {
+						token = refresh
+					}
+					raw := fmt.Sprintf(`{"accessToken":"fixture-snapshot-access","refreshToken":%q,"expiresAt":%d,"refreshTokenExpiresAt":%d}`,
+						token, savedDeadline.Add(-time.Hour).UnixMilli(), savedDeadline.UnixMilli())
+					if captureKind == constants.KindKeychain {
+						raw = `{"claudeAiOauth":` + raw + `}`
+					}
+					return []byte(raw), true, nil
+				},
+				namespaceVerified: func(_ context.Context, exe, configDir, item, keyAccount string) bool {
+					return exe == binary && configDir == home && item == service && keyAccount == "main"
+				},
+				replacementIdentityVerified: func(_ context.Context, raw []byte, workspace string) bool {
+					return workspace == claude.OAuthIdentityDigest([]byte(identity)) &&
+						bytes.Contains(raw, []byte(`"accessToken":"fixture-replacement-access"`))
+				},
+			}
+			if tc.name == "unknown historical state roots" {
+				app.claudeRenewal.legacyStateRoots = nil
+			}
+			var reads []string
+			if tc.localStores {
+				fixture := app.claudeRenewal
+				app.Config.Security.SecretBackend = secret.BackendKeychain
+				if tc.name == "scoped readers and file snapshot" {
+					app.Config.Security.SecretBackend = secret.BackendFile
+					backend, err := secret.Resolve(secret.BackendFile, "darwin", app.Paths.SecretsDir(), app.Env.LookPath)
+					if err != nil {
+						t.Fatal(err)
+					}
+					raw, _, _ := fixture.snapshot(t.Context(), filepath.Join(canonicalData, "secrets"), ref, nil)
+					if err := backend.Set(t.Context(), ref, raw); err != nil {
+						t.Fatal(err)
+					}
+				}
+				app.claudeRenewal = app.localClaudeRenewalStores(func() int { return 501 }, func(uid string) (*user.User, error) {
+					if uid != "501" {
+						t.Fatal("login route was not tied to the effective user")
+					}
+					loginHome := app.Env.Home
+					if tc.name == "login home mismatch" {
+						loginHome = filepath.Join(loginHome, "different")
+					}
+					return &user.User{Uid: uid, Username: "main", HomeDir: loginHome}, nil
+				}, func(path, item, account string) ([]byte, bool, error) {
+					if path != filepath.Join(app.Env.Home, "Library", "Keychains", "login.keychain-db") {
+						t.Fatal("silent reader received the wrong login Keychain path")
+					}
+					reads = append(reads, item)
+					if tc.name == "Keychain read denied" {
+						return nil, false, errors.New(refresh)
+					}
+					if item == secret.Service {
+						raw, found, err := fixture.snapshot(t.Context(), filepath.Join(canonicalData, "secrets"), account, nil)
+						return []byte(base64.StdEncoding.EncodeToString(raw)), found, err
+					}
+					raw, found, err := fixture.keychain(t.Context(), item, account)
+					if err == nil && !found {
+						return payload("fixture-comparison-access", "fixture-comparison-refresh", deadline), true, nil
+					}
+					return raw, found, err
+				})
+				if tc.status != "" {
+					app.claudeRenewal.namespaceVerified = fixture.namespaceVerified
+					app.claudeRenewal.replacementIdentityVerified = fixture.replacementIdentityVerified
+					app.claudeRenewal.legacyStateRoots = fixture.legacyStateRoots
+				}
+			}
+			if tc.name == "unsupported platform" {
+				app.Env.GOOS = "linux"
+			}
+			if tc.name == "partial reader" {
+				app.claudeRenewal.snapshot = nil
+			}
+			if tc.name == "namespace without replacement identity evidence" {
+				app.claudeRenewal.replacementIdentityVerified = nil
+			}
+			if strings.HasPrefix(tc.name, "busy launch lease") {
+				lease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName(name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { lease.Release() })
+			}
+			if tc.name == "busy launch in a different runtime" {
+				other := *app
+				other.Paths.RuntimeDir = t.TempDir()
+				lease, err := other.acquireClaudeNativeLease(t.Context(), name, true, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(lease.Close)
+			}
+			fallback := filepath.Join(home, ".credentials.json")
+			if tc.name == "fallback file" {
+				write(fallback, "{}")
+			}
+			marker := fmt.Sprintf("claude-renewal-%x", sha256.Sum256([]byte(refresh)))
+			reservation := filepath.Join(canonicalData, marker)
+			var legacy string
+			if tc.name == "legacy reservation preview" || tc.name == "suspect legacy reservation" {
+				historical = []string{t.TempDir()}
+				legacy = filepath.Join(historical[0], marker)
+				if tc.preview {
+					write(legacy, "")
+				} else if err := os.Symlink("missing-reservation", legacy); err != nil {
+					t.Fatal(err)
+				}
+			}
+			selectedBefore := bytes.Clone(selected)
+			if tc.name == "revoked after reservation" {
+				previous := patch.SyncFile
+				t.Cleanup(func() { patch.SyncFile = previous })
+				patch.SyncFile = func(file *os.File) error {
+					if file.Name() == marker {
+						consented = false
+					}
+					return previous(file)
+				}
+			}
+			if tc.name == "reservation sync fails" {
+				previous := patch.SyncFile
+				t.Cleanup(func() { patch.SyncFile = previous })
+				patch.SyncFile = func(*os.File) error { return errors.New("fixture fsync failure") }
+			}
+			var steps []string
+			var retainedLease *os.File
+			saved, leased := runner.RunOwnedStdioGroup, runner.RunLeasedStdio
+			t.Cleanup(func() {
+				runner.RunOwnedStdioGroup, runner.RunLeasedStdio = saved, leased
+			})
+			fakeClaude := func(ctx context.Context, exe, work string, env, args []string,
+				read func(io.WriteCloser, io.Reader) error,
+			) error {
+				if exe != binary || work == home || !filepath.IsAbs(work) || !slices.Contains(env, "CLAUDE_CONFIG_DIR="+home) ||
+					!slices.Contains(env, "HOME="+app.Env.Home) || !slices.Contains(env, "PATH=/usr/bin:/bin") {
+					t.Fatal("unexpected Claude subprocess route")
+				}
+				if lease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName(name)); err == nil {
+					lease.Release()
+					t.Fatal("Claude subprocess ran without the exclusive account lease")
+				}
+				exchanging := slices.Equal(args, []string{"auth", "login", "--claudeai"})
+				for _, value := range env {
+					if !exchanging && (strings.HasPrefix(value, claude.EnvOAuthRefreshToken+"=") || strings.HasPrefix(value, claude.EnvOAuthScopes+"=")) {
+						t.Fatal("refresh environment escaped the login subprocess")
+					}
+				}
+				var output string
+				switch {
+				case slices.Equal(args, []string{"--version"}):
+					steps = append(steps, "version")
+					if tc.name == "data alias changes after selection" {
+						if err := os.Remove(alias); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.Symlink(otherData, alias); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if tc.name == "capture FIFO during recheck" {
+						replaceMetadataWithFIFO()
+					}
+					output = "2.1.332 (Claude Code)"
+					if tc.name == "revoked before reservation" {
+						consented = false
+					}
+					if tc.name == "unverified version" {
+						output = "2.1.330 (Claude Code)"
+					}
+					if tc.name == "selection changes before exchange" {
+						mustClaudeRenewalMkdir(t, filepath.Join(root, alternative))
+						write(selector, alternative+"\n")
+					}
+				case exchanging:
+					steps = append(steps, "exchange")
+					info, err := os.Stat(reservation)
+					if err != nil || info.Mode().Perm() != 0o600 || info.Size() != 0 {
+						t.Fatal("exchange started before a private reservation was present")
+					}
+					if !slices.Contains(env, claude.EnvOAuthRefreshToken+"="+refresh) ||
+						!slices.Contains(env, claude.EnvOAuthScopes+"="+scopes) {
+						t.Fatal("exchange did not receive the selected grant with its saved scopes")
+					}
+					output = refresh // Arbitrary subprocess output must not enter reports.
+					switch tc.name {
+					case "scheduled interruption and fairness":
+						conflictingClaudeWatch(t, app)
+						return context.DeadlineExceeded
+					case "ambiguous exchange survives restart":
+						return errors.New(refresh)
+					case "exit zero without replacement":
+					case "wrong replacement with original workspace cache":
+						selected = payload("fixture-other-access", next, app.Now().Add(time.Hour))
+					default:
+						selected = payload("fixture-replacement-access", next, app.Now().Add(time.Hour))
+					}
+					if tc.name == "wrong workspace after exchange" {
+						write(configPath, strings.ReplaceAll(`{"oauthAccount":`+identity+`}`, `"org"`, `"other"`))
+					}
+					if tc.name == "fallback after exchange" {
+						write(fallback, "{}")
+					}
+				case slices.Equal(args, []string{"auth", "status", "--json"}):
+					steps = append(steps, "status")
+					output = fmt.Sprintf(`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"pro","configDirectory":%q,"loginExpiresAt":null}`, home)
+					if tc.name == "readback changes the selected item" {
+						selected = payload("fixture-other-access", "fixture-other-refresh", app.Now().Add(2*time.Hour))
+					}
+				default:
+					t.Fatal("unexpected Claude subprocess arguments")
+				}
+				in, err := os.Open(os.DevNull)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer in.Close()
+				return read(in, strings.NewReader(output))
+			}
+			runner.RunOwnedStdioGroup = func(ctx context.Context, exe, work string, env, args []string,
+				read func(io.WriteCloser, io.Reader) error,
+			) error {
+				if slices.Equal(args, []string{"auth", "login", "--claudeai"}) {
+					t.Fatal("writer launched without a lease guard")
+				}
+				return fakeClaude(ctx, exe, work, env, args, read)
+			}
+			runner.RunLeasedStdio = func(ctx context.Context, exe, work string, env, args []string, leases []*lock.Lock,
+				read func(io.WriteCloser, io.Reader) error,
+			) error {
+				if !slices.Equal(args, []string{"auth", "login", "--claudeai"}) || len(leases) != 4 {
+					t.Fatal("exchange did not pass its runtime and native leases to the guard")
+				}
+				if tc.name == "ambiguous exchange survives restart" {
+					for _, lease := range leases {
+						file := lease.GuardFile()
+						if file.Name() != "claude-native-"+name+".lock" {
+							continue
+						}
+						fd, err := unix.Dup(int(file.Fd()))
+						if err != nil {
+							t.Fatal(err)
+						}
+						unix.CloseOnExec(fd)
+						retainedLease = os.NewFile(uintptr(fd), file.Name())
+						t.Cleanup(func() { _ = retainedLease.Close() })
+					}
+					if retainedLease == nil {
+						t.Fatal("native lease was not passed to the writer guard")
+					}
+				}
+				return fakeClaude(ctx, exe, work, env, args, read)
+			}
+			if tc.watch != "" {
+				var swapped bool
+				var checkConsent func(context.Context, string) bool
+				if tc.name != "Codex consent alone" {
+					checkConsent = func(_ context.Context, account string) bool {
+						if swapAfterCursor && !swapped {
+							raw, err := os.ReadFile(filepath.Join(canonicalData, claudeWatchCursor))
+							if err != nil || string(raw) != account || account != name {
+								t.Fatalf("alias changed before cursor publication: cursor %q, account %q, error %v", raw, account, err)
+							}
+							if err := os.Remove(alias); err != nil {
+								t.Fatal(err)
+							}
+							if err := os.Symlink(replacement.DataDir, alias); err != nil {
+								t.Fatal(err)
+							}
+							swapped = true
+						}
+						return account != name || consented && tc.name != "revoked at dispatch"
+					}
+				}
+				ticks := make(chan time.Time, 2)
+				mainIndex := 0
+				if tc.name == "scheduled interruption and fairness" {
+					for _, sibling := range []string{"alt", "side"} {
+						if err := account.Save(app.Paths.AccountDir(constants.ToolClaude, sibling), account.Account{Tool: constants.ToolClaude, Name: sibling}); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if err := account.Save(app.Paths.AccountDir(constants.ToolCodex, name), account.Account{Tool: constants.ToolCodex, Name: name}); err != nil {
+						t.Fatal(err)
+					}
+					codexPending, err := app.acquirePreparedCodexLock(name)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer codexPending.Release()
+					lease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName("alt"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer lease.Release()
+					ticks <- app.Now().Add(time.Minute)
+					ticks <- app.Now().Add(2 * time.Minute)
+					mainIndex = 1
+				}
+				close(ticks)
+				watch := func() []reloginWatchReport {
+					t.Helper()
+					code, out := captureStdout(t, func() int {
+						return runScheduledClaudeReloginWatch(t.Context(), app, ticks, func(context.Context) bool { return true }, checkConsent)
+					})
+					if code != constants.ExitOK || strings.Contains(out, refresh) || strings.Contains(out, next) || strings.Contains(out, app.Env.Home) {
+						t.Fatalf("unsafe or unsuccessful watch report, exit %d", code)
+					}
+					var reports []reloginWatchReport
+					decoder := json.NewDecoder(strings.NewReader(out))
+					for decoder.More() {
+						var report reloginWatchReport
+						if err := decoder.Decode(&report); err != nil {
+							t.Fatal(err)
+						}
+						reports = append(reports, report)
+					}
+					return reports
+				}
+				reports := watch()
+				if swapAfterCursor {
+					if !swapped {
+						t.Fatal("watch never reached alias swap")
+					}
+					for _, path := range []string{
+						lock.Path(replacement.DataDir, claudeWatchCursor),
+						lock.Path(replacement.DataDir, "claude-native-"+name),
+						filepath.Join(replacement.DataDir, claudeWatchCursor),
+						filepath.Join(replacement.DataDir, marker),
+					} {
+						if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+							t.Errorf("unexpected replacement root state at %s: %v", filepath.Base(path), err)
+						}
+					}
+				}
+				if configuredLegacyGrant && !configuredRead {
+					t.Fatal("scheduled renewal missed the configured spelling")
+				}
+				if len(reports) != mainIndex*2+1 || len(reports[mainIndex].Accounts) <= mainIndex ||
+					!reports[mainIndex].CheckedAt.Equal(app.Now()) {
+					t.Fatalf("wrong scheduled report count or clock: %+v", reports)
+				}
+				row := reports[mainIndex].Accounts[mainIndex]
+				if row.Tool != constants.ToolClaude || row.Account != name || row.Scope != constants.ReloginScopeSharedRun || row.ManagedRenewalStatus != tc.watch {
+					t.Fatalf("wrong scheduled outcome: %+v", row)
+				}
+				if tc.name == "scheduled refresh with stale capture" &&
+					(row.Status != constants.ReloginWatchReloginNeeded || row.SnapshotCredential != constants.CredentialStale || !row.SnapshotReloginBy.Equal(savedDeadline)) {
+					t.Fatalf("managed refresh masked the saved login expiry: %+v", row)
+				}
+				if tc.name == "scheduled interruption and fairness" {
+					if len(reports) != 3 || reports[0].Accounts[0].ManagedRenewalStatus != constants.ReloginWatchRetryLater ||
+						reports[0].Accounts[1].ManagedRenewalStatus != "" || reports[1].Accounts[2].ManagedRenewalStatus != "" ||
+						reports[2].Accounts[0].ManagedRenewalStatus != constants.ReloginWatchRetryLater {
+						t.Fatalf("Claude watch did not rotate one account per tick: %+v", reports)
+					}
+					restarted := *app
+					app = &restarted
+					app.Now = func() time.Time { return deadline.Add(time.Hour) }
+					ticks = make(chan time.Time)
+					close(ticks)
+					if got := watch()[0].Accounts[1].ManagedRenewalStatus; got != constants.ReloginWatchRefreshUnconfirmed {
+						t.Fatalf("restart lost an interrupted exchange: %s", got)
+					}
+				}
+				wantReservation := tc.watch == constants.ReloginWatchRefreshUnconfirmed || tc.watch == constants.ReloginWatchRefreshed
+				if info, err := os.Lstat(reservation); wantReservation && (err != nil || info.Size() != 0 || info.Mode().Perm() != 0o600) ||
+					!wantReservation && !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("incorrect durable reservation, stat error %v", err)
+				}
+				if tc.watch != constants.ReloginWatchRefreshed && !bytes.Equal(selected, selectedBefore) {
+					t.Fatal("an unconfirmed or unauthorized watch changed the selected grant")
+				}
+				if !slices.Equal(steps, tc.steps) {
+					t.Fatalf("unexpected subprocess sequence: got %v, want %v", steps, tc.steps)
+				}
+				return
+			}
+			args := []string{"claude", name, "--renew-managed", "--json"}
+			switch {
+			case tc.preview:
+				args = append(args, "--dry-run")
+			case tc.name == "legacy opt-in cannot confirm":
+			default:
+				args = append(args, "--yes")
+			}
+			run := func() (int, string) {
+				return captureStdout(t, func() int {
+					return cmdRelogin(t.Context(), args, func(string) *App { return app })
+				})
+			}
+			code, report := run()
+			if code != tc.want || strings.Contains(report, refresh) || strings.Contains(report, next) {
+				t.Fatalf("unexpected exit or unsafe report for %s: %d", tc.name, code)
+			}
+			if tc.reason != "" {
+				var refusal errorReport
+				if err := json.Unmarshal([]byte(report), &refusal); err != nil || refusal.Reason != tc.reason {
+					t.Fatalf("expected typed refusal %s, got %q", tc.reason, refusal.Reason)
+				}
+			}
+			switch tc.name {
+			case "canonical legacy grant under alias":
+				if !canonicalRead || !configuredRead {
+					t.Fatal("legacy lookup did not compare both exact service spellings")
+				}
+			case "configured legacy grant under alias":
+				if !configuredRead {
+					t.Fatal("legacy lookup missed the configured spelling")
+				}
+			case "pre-split pin grant", "recorded pin alias grant", "recorded global alias grant":
+				if !bindingRead {
+					t.Fatal("legacy lookup missed the recorded binding spelling")
+				}
+			case "login home mismatch", "custom credential routing":
+				if len(reads) != 0 {
+					t.Fatal("unverified routing reached the silent reader")
+				}
+			case "incomplete provider evidence", "preview with incomplete provider evidence":
+				if !slices.Equal(reads, []string{service}) {
+					t.Fatal("provider refusal did not follow the selected item's local read")
+				}
+			case "scoped readers and file snapshot":
+				if slices.Contains(reads, secret.Service) || !slices.Contains(reads, service) {
+					t.Fatal("file snapshot did not use only file storage and scoped Claude reads")
+				}
+			case "scoped readers and legacy Keychain identity":
+				if len(reads) == 0 || reads[0] != secret.Service || !slices.Contains(reads, service) {
+					t.Fatal("legacy identity did not use the scoped Keychain decoder")
+				}
+			}
+			if tc.preview && tc.want != constants.ExitLockBusy {
+				if _, err := os.Lstat(app.Paths.LocksDir()); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("preview created runtime lock state")
+				}
+				if _, err := os.Lstat(lock.Path(app.Paths.DataDir, "claude-native-"+name)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("preview created the native lease file")
+				}
+			}
+			if tc.name == "ambiguous exchange survives restart" {
+				restarted := *app
+				restarted.Paths.RuntimeDir = t.TempDir()
+				restarted.Paths.StateDir = t.TempDir()
+				if held, err := restarted.acquireClaudeRenewalLocks(t.Context(), name, true); exitOf(err) != constants.ExitLockBusy {
+					releaseLocks(held)
+					t.Fatalf("surviving writer lost the native lease: %v", err)
+				}
+				if err := retainedLease.Close(); err != nil {
+					t.Fatal(err)
+				}
+				app = &restarted
+				app.Now = func() time.Time { return deadline.Add(time.Hour) }
+				code, report = run()
+				if code != constants.ExitUnsafeRefused || !strings.Contains(report, constants.ReloginReasonManagedRefreshUnconfirmed) {
+					t.Fatalf("ambiguous attempt did not block later invocation: %d", code)
+				}
+			}
+			if !slices.Equal(steps, tc.steps) {
+				t.Fatalf("unexpected subprocess sequence: got %v, want %v", steps, tc.steps)
+			}
+			switch tc.name {
+			case "suspect legacy reservation":
+				if info, err := os.Lstat(reservation); err != nil || info.Size() != 0 || info.Mode().Perm() != 0o600 {
+					t.Fatalf("legacy reservation was not carried forward: %v", err)
+				}
+				if _, err := os.Readlink(legacy); err != nil {
+					t.Fatal("migration removed or replaced suspect legacy evidence")
+				}
+				app.Paths.StateDir = t.TempDir()
+				app.Paths.RuntimeDir = t.TempDir()
+				app.claudeRenewal.legacyStateRoots = nil
+				if code, report := run(); code != constants.ExitUnsafeRefused || !strings.Contains(report, constants.ReloginReasonManagedRefreshUnconfirmed) {
+					t.Fatal("canonical reservation did not retain the block without legacy access")
+				}
+			case "reservation sync fails":
+				if _, err := os.Lstat(reservation); err != nil {
+					t.Fatal("a sync failure discarded a suspect reservation")
+				}
+			default:
+				if slices.Contains(steps, "exchange") {
+					break
+				}
+				if _, err := os.Lstat(reservation); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("a check without exchange unexpectedly reserved the grant")
+				}
+			}
+			if tc.status != "" {
+				var decoded managedClaudeReloginReport
+				if err := json.Unmarshal([]byte(report), &decoded); err != nil ||
+					decoded != (managedClaudeReloginReport{1, "claude", name, "shared-config", tc.status}) {
+					t.Fatal("incorrect managed renewal report")
+				}
+			}
+		})
+	}
+}
+
+func conflictingClaudeWatch(t *testing.T, app *App) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	type result struct {
+		foreground, scheduled       reloginWatchReport
+		foregroundErr, scheduledErr error
+	}
+	done := make(chan result, 1)
+	go func() {
+		nextCodex := 0
+		foreground, foregroundErr := app.foregroundReloginWatchPass(ctx, &nextCodex)
+		scheduled, scheduledErr := app.scheduledClaudeWatchPass(ctx, func(context.Context) bool { return true }, func(context.Context, string) bool { return true })
+		done <- result{foreground, scheduled, foregroundErr, scheduledErr}
+	}()
+	select {
+	case got := <-done:
+		if got.foregroundErr != nil || len(got.foreground.Accounts) != 4 {
+			t.Fatalf("foreground watch could not check Codex during Claude exchange: %+v %v", got.foreground, got.foregroundErr)
+		}
+		for _, row := range got.foreground.Accounts {
+			if row.ManagedRenewalStatus != "" || row.Tool == constants.ToolCodex && row.Status != constants.ReloginWatchRetryLater {
+				t.Fatalf("wrong foreground result during Claude exchange: %+v", row)
+			}
+		}
+		if got.scheduledErr != nil || len(got.scheduled.Accounts) != 3 ||
+			got.scheduled.Accounts[2].ManagedRenewalStatus != constants.ReloginWatchRetryLater {
+			t.Fatalf("another Claude watch did not advance and defer during exchange: %+v %v", got.scheduled, got.scheduledErr)
+		}
+	case <-ctx.Done():
+		t.Fatal("concurrent watchers blocked on the Claude exchange")
+	}
+}
+
+func TestScheduledClaudeWatchOneShotCursor(t *testing.T) {
+	base := testApp(t, nil)
+	for _, name := range []string{"alt", "main", "side", "zeta"} {
+		if err := account.Save(base.Paths.AccountDir(constants.ToolClaude, name), account.Account{Tool: constants.ToolClaude, Name: name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, err := filepath.EvalSymlinks(base.Paths.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor := filepath.Join(dir, claudeWatchCursor)
+	for _, tc := range []struct {
+		selected  string
+		remove    string
+		verified  bool
+		disappear bool
+	}{
+		{},
+		{selected: "alt", verified: true},
+		{selected: "main", remove: "alt", verified: true, disappear: true},
+		{selected: "side", verified: true},
+		{selected: "zeta", verified: true},
+		{selected: "side", verified: true},
+	} {
+		if tc.remove != "" {
+			if err := os.Remove(filepath.Join(base.Paths.AccountDir(constants.ToolClaude, tc.remove), "account.toml")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		worker := testAppAtHome(base.Env.Home, nil)
+		worker.Paths.StateDir = t.TempDir()
+		worker.Paths.RuntimeDir = t.TempDir()
+		worker.Env.GOOS = "darwin"
+		worker.claudeRenewal = &claudeRenewalStores{
+			keychain: func(context.Context, string, string) ([]byte, bool, error) {
+				t.Fatal("one-shot cursor fixture reached Keychain")
+				return nil, false, nil
+			},
+			snapshot: func(context.Context, string, string, *guardedSourceRoot) ([]byte, bool, error) {
+				t.Fatal("one-shot cursor fixture opened a capture")
+				return nil, false, nil
+			},
+		}
+		var checked []string
+		report, err := worker.scheduledClaudeWatchPass(t.Context(), func(context.Context) bool { return tc.verified },
+			func(_ context.Context, name string) bool {
+				checked = append(checked, name)
+				if tc.disappear {
+					if err := os.Remove(filepath.Join(worker.Paths.AccountDir(constants.ToolClaude, name), "account.toml")); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return tc.disappear
+			})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !tc.verified {
+			for _, path := range []string{cursor, lock.Path(dir, claudeWatchCursor)} {
+				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("unverified worker created cursor state")
+				}
+			}
+			if len(checked) != 0 {
+				t.Fatal("unverified worker reached account dispatch")
+			}
+			continue
+		}
+		if !slices.Equal(checked, []string{tc.selected}) {
+			t.Fatalf("selected %v, want %s", checked, tc.selected)
+		}
+		raw, err := os.ReadFile(cursor)
+		if err != nil || string(raw) != tc.selected {
+			t.Fatalf("durable cursor is %q, want %s (%v)", raw, tc.selected, err)
+		}
+		for _, row := range report.Accounts {
+			if (row.ManagedRenewalStatus == constants.ReloginWatchUnavailable) != (row.Account == tc.selected) {
+				t.Fatalf("unexpected scheduled outcome %+v", row)
+			}
+		}
+	}
+}
+
+func mustClaudeRenewalMkdir(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+}

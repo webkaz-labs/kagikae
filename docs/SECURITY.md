@@ -89,6 +89,29 @@ against a malicious process with the same user's write access.
   recorded as captured state); kae matches by service **and** account so it never
   reads or writes a `gemini` item belonging to another tool.
 
+### Unattended Keychain reads
+
+The exact macOS reader is the sole in-process owner of the legacy
+Security.framework interaction switch. It serializes native access, verifies
+that interaction is disabled before opening the selected store, and restores
+and checks the original policy before returning. A failed restoration
+discards the result and disables further silent reads in that process.
+Existing interactive Keychain commands run in separate processes. Any new
+in-process use of legacy Keychain APIs must coordinate with the same owner.
+
+The reader returns an opaque, bounded Go-owned byte copy to its caller.
+The caller keeps it in memory and reports fixed errors without the path,
+item address, or payload. An ACL denial or ambiguous route stops the read.
+The reader verifies the modern database format before a legacy search can
+trigger automatic migration. The local reader leaves the ACL intact.
+Managed renewal requires evidence for Claude Code's exchange namespace and
+evidence tying the replacement grant to the registered user and workspace.
+Cached identity and official sign-in status provide additional checks.
+Normal builds withhold the exchange pending both forms of evidence. The
+intended release binary must be verified under its existing signing and
+notarization conditions. The native calls are synchronous, so a Go context
+deadline can prevent the next action but cannot interrupt a call in progress.
+
 ### Secret enumeration (v0.8.1 `secret_orphan`)
 
 The base `Backend` interface is get/set/delete by key only. `secret.Enumerator`
@@ -606,10 +629,35 @@ Claude shared-config relogin checks launch prerequisites and outgoing settings
 before browser approval. It stages a new provider-owned namespace and checks
 again under the exclusive account lease before publishing the verified
 selection. Cancellation is checked immediately before renaming the selector.
-Managed launches hold the lease for their lifetime. Global, bound and
-`run -i` launches keep their existing paths. The lease covers cooperating
-kae commands. Direct Claude processes and server-managed routing changes
-are outside that coordination.
+
+Claude shared-config enrollment, renewal and launches share the native
+account lease across runtime roots. Global, bound and `run -i` launches
+keep their existing credential routes. During renewal the detached guard
+retains its copies of the leases until it confirms that the writer and its
+process group have stopped. The transaction also holds its copies through
+readback. On macOS the guard observes the original process group, so the
+provider's process lifetime must stay within that boundary.
+Older kae binaries only participate in runtime locking. Stop sessions
+launched with older binaries before using the same managed store from a
+different runtime root. Direct Claude processes and server-managed routing
+changes are outside that coordination.
+
+The managed Claude renewal reservation belongs to the same canonical data
+root as the native lease. Changing the state or runtime root leaves a
+reservation effective. Before exchanging an old grant, kae needs a
+complete inventory of state roots used by the previous reservation format
+and confirmation that older writers have stopped. A suspect legacy entry
+blocks the exchange and remains available for inspection.
+
+The internal Claude scheduler requires a verified maintenance boundary
+before advancing the private account cursor. It publishes the turn under
+a data-root lock and carries that root's verified identity and the selected
+account into renewal. Under the native account lease, the worker checks
+ownership and the selected generation before accessing credentials and
+revalidates the selection through dispatch and readback. It checks consent
+and that the configured alias still reaches the same root before opening
+renewal locks and again before reserving or exchanging the grant. Manual
+previews and the foreground watch leave the cursor untouched.
 
 Original-store preservation for a bound directory uses the pin and preservation
 inventory locks. The inventory lock stays held during explicit restore and is released

@@ -13,7 +13,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/webkaz-labs/kagikae/internal/account"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -21,7 +20,8 @@ import (
 )
 
 // activateClaudeNativeHome publishes the generation verified by the official
-// login. The previous selection and the registered identity must still match.
+// login under enrollment's lifecycle reader and both exclusive account
+// leases. The previous selection and the registered identity must still match.
 func (app *App) activateClaudeNativeHome(ctx context.Context, name, previous, generation, verifiedWorkspace string) error {
 	const tool = constants.ToolClaude
 	refused := errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
@@ -29,17 +29,6 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, name, previous, ge
 	if !config.ValidFileName(name) || !validClaudeNativeStoreName(generation) || verifiedWorkspace == "" {
 		return refused
 	}
-	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{tool})
-	if err != nil {
-		return err
-	}
-	defer releaseLocks(lifecycle)
-	held, _, err := app.acquireClaudeSharedRun(ctx, name, true)
-	if err != nil {
-		return err
-	}
-	defer held.Release()
-
 	shared := app.Paths.ClaudeSharedRunDir(name)
 	current, err := app.selectedClaudeNativeHome(shared)
 	if err != nil {
@@ -56,7 +45,7 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, name, previous, ge
 	if err != nil || !filepath.IsLocal(rootPath) {
 		return refused
 	}
-	root, err := openClaudeNativeRoot(dataRoot, rootPath, false)
+	root, err := app.openClaudeNativeRoot(dataRoot, rootPath, false)
 	if err != nil {
 		return refused
 	}
@@ -77,8 +66,8 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, name, previous, ge
 		return err
 	}
 
-	captured, found, err := account.Load(app.Paths.AccountDir(tool, name))
-	if err != nil || !found || captured.Tool != tool || captured.Name != name || captured.CapturedAt.IsZero() ||
+	captured, err := app.readAccountMetadata(ctx, tool, name)
+	if err != nil || captured.Tool != tool || captured.Name != name || captured.CapturedAt.IsZero() ||
 		app.claudeSnapshotIdentityDigest(ctx, captured) != verifiedWorkspace {
 		return refused
 	}
@@ -247,17 +236,21 @@ func claudeReloginPreservesSettings(oldDoc, nextDoc []byte, oldJournal, nextJour
 // Publish relative to the verified directory, so moving that directory cannot
 // redirect the selector write to a different account or credential store.
 func publishClaudeNativeSelector(ctx context.Context, root *os.File, generation string) error {
+	return publishClaudePrivateFile(ctx, root, claudeNativeSelectorName, generation+"\n")
+}
+
+func publishClaudePrivateFile(ctx context.Context, root *os.File, name, contents string) error {
 	fd := int(root.Fd())
-	name := ".active-" + rand.Text()
-	tmp, err := unix.Openat(fd, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0o600)
+	tempName := "." + name + "-" + rand.Text()
+	tmp, err := unix.Openat(fd, tempName, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0o600)
 	if err != nil {
 		return err
 	}
-	file := os.NewFile(uintptr(tmp), name)
-	defer unix.Unlinkat(fd, name, 0)
+	file := os.NewFile(uintptr(tmp), tempName)
+	defer unix.Unlinkat(fd, tempName, 0)
 	writeErr := file.Chmod(patch.CredentialFileMode)
 	if writeErr == nil {
-		_, writeErr = io.WriteString(file, generation+"\n")
+		_, writeErr = io.WriteString(file, contents)
 	}
 	if writeErr == nil {
 		writeErr = patch.SyncFile(file)
@@ -272,5 +265,5 @@ func publishClaudeNativeSelector(ctx context.Context, root *os.File, generation 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return unix.Renameat(fd, name, fd, claudeNativeSelectorName)
+	return unix.Renameat(fd, tempName, fd, name)
 }

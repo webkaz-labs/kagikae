@@ -26,6 +26,8 @@ vocabulary for `kae`.
 | file-backend secrets (opt-in) | `${XDG_DATA_HOME:-~/.local/share}/kagikae/secrets/...` |
 | state | `${XDG_STATE_HOME:-~/.local/state}/kagikae/state.json` |
 | scheduled Codex renewal retries | state directory `relogin-watch-retry.json` |
+| Claude Keychain renewal reservation | canonical data directory `claude-renewal-<refresh-token-sha256>` |
+| scheduled Claude renewal cursor | canonical data directory `claude-renewal-cursor` |
 | quota history | `${XDG_STATE_HOME:-~/.local/state}/kagikae/quota/history.json` — usage statistics only; see § Quota history |
 | direct installation receipt | state directory `installations/<path-sha256>.json`; previous records under `installations/history/<path-sha256>/<record-sha256>.json` |
 | preservation records (metadata) | `${XDG_STATE_HOME:-~/.local/state}/kagikae/preservations/<id>.json` |
@@ -47,6 +49,21 @@ before a recorded attempt, the next scheduled reservation rebases the
 future timestamp to the current time. A missing file starts with an empty
 history. Unsafe, malformed and unsupported records are kept for inspection
 and suspend scheduled attempts. Manual login uses separate state.
+
+The Claude renewal transaction publishes an empty, private reservation file before
+starting an exchange. A reservation applies to the same refresh grant
+across accounts and selected store generations within the canonical data
+directory. Older reservations lived in the state directory. Before use,
+the renewal route must verify the complete set of previously used state
+roots. Apply carries a matching legacy entry forward as a private
+reservation while retaining the original. Preview leaves both roots untouched.
+Reservations have no time-based expiry because a failed exchange or
+interrupted readback can leave a consumed grant in the store.
+
+The scheduled Claude cursor contains the last dispatched account name.
+The scheduler writes it privately before dispatch under an adjacent lock.
+Each pass starts with the first name after that label in the current
+inventory and wraps when needed, including when the previous account was removed.
 
 ## Installation receipts
 

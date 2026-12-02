@@ -1,7 +1,7 @@
 // Package keychain accesses upstream tools' macOS Keychain items (such as
-// Claude Code's credential item) through the security CLI via the runner
-// seam. kagikae's own secret storage lives in internal/secret; this package
-// is only for reading/patching items other tools own.
+// Claude Code's credential item). Interactive operations use the security CLI
+// through the runner seam. Exact unattended reads use Security.framework.
+// kagikae's own secret storage lives in internal/secret.
 package keychain
 
 import (

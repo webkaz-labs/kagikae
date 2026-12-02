@@ -100,6 +100,60 @@ func TestClaudeNativeSelectorRefusesUnsafePaths(t *testing.T) {
 	}
 }
 
+func TestClaudeNativeSelectionRefusesReplacedLeaseRoot(t *testing.T) {
+	const name = "main"
+	for _, linked := range []bool{false, true} {
+		label := "directory"
+		if linked {
+			label = "symlink"
+		}
+		t.Run(label, func(t *testing.T) {
+			app := testApp(t, nil)
+			const replacement = "store-11111111111111111111111111111111"
+			writeSelection := func(app *App, generation string) {
+				t.Helper()
+				root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(name))
+				if err := os.MkdirAll(filepath.Join(root, generation), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(root, claudeNativeSelectorName), generation+"\n")
+			}
+			writeSelection(app, fixtureClaudeNativeStoreName)
+			scoped, err := app.withCanonicalClaudeData(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			lease, err := scoped.acquireClaudeNativeLease(t.Context(), name, false, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer lease.Close()
+			dataDir := scoped.Paths.DataDir
+			if err := os.Rename(dataDir, dataDir+".previous"); err != nil {
+				t.Fatal(err)
+			}
+			other := *app
+			other.Paths.DataDir = dataDir
+			if linked {
+				other.Paths.DataDir = t.TempDir()
+				if err := os.Symlink(other.Paths.DataDir, dataDir); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeSelection(&other, replacement)
+			shared := scoped.Paths.ClaudeSharedRunDir(name)
+			if home, err := scoped.selectedClaudeNativeHome(shared); home != "" || exitOf(err) != constants.ExitUnsafeRefused {
+				t.Fatalf("selection accepted a replacement for the leased data directory: %q, %v", home, err)
+			}
+			source := quotaSourceFile{root: scoped.claudeNativeData}
+			path := filepath.Join(claudeNativeStoreRoot(shared), claudeNativeSelectorName)
+			if _, err := source.read(t.Context(), path, true); err == nil {
+				t.Fatal("guarded read accepted a replacement for the leased data directory")
+			}
+		})
+	}
+}
+
 func TestRunClaudeNativeSharedConfig(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -268,6 +322,23 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 				writer.Release()
 				if !errors.Is(err, lock.ErrBusy) {
 					t.Fatalf("account writer can race Claude launch: %v", err)
+				}
+				other := *app
+				other.Paths.RuntimeDir = t.TempDir()
+				alias := filepath.Join(t.TempDir(), "data")
+				if err := os.Symlink(app.Paths.DataDir, alias); err != nil {
+					t.Fatal(err)
+				}
+				other.Paths.DataDir = alias
+				held, err := other.acquireClaudeRenewalLocks(ctx, "main", true)
+				releaseLocks(held)
+				if exitOf(err) != constants.ExitLockBusy {
+					t.Fatalf("renewal through a different runtime and data alias can race Claude launch: %v", err)
+				}
+				held, err = other.acquireClaudeRenewalLocks(ctx, "side", true)
+				releaseLocks(held)
+				if err != nil {
+					t.Fatalf("main launch blocked another account: %v", err)
 				}
 				if linked := readFile(t, filepath.Join(nativeHome, "settings.json")); linked != `{"theme":"dark"}` {
 					t.Fatalf("settings = %q", linked)

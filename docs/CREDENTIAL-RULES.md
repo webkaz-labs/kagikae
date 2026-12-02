@@ -36,6 +36,43 @@ path or a service name at the call site; and when a write to the authoritative
 store fails, return the error — a fallback to the secondary store reports
 success while the tool reads something else.
 
+### Exact Keychain address for an unattended read
+
+The adapter supplies the verified macOS file-backed Keychain path and the
+explicit service and account. Select the path from the verified credential
+route and its trusted directory. The reader requires a canonical, singly
+linked, user-owned regular file and a user-owned parent directory, both
+protected from group and other writes. It checks the path reported by
+Security.framework, verifies that the store is unlocked and readable, and
+rechecks the file and parent identities before returning.
+
+Claude managed renewal restricts that route to the effective login user's
+exact `~/Library/Keychains/login.keychain-db`. With interaction disabled,
+the reader verifies the current user preference domain, the designated
+login Keychain, the default and the sole entry in the user-domain search
+list. All must refer to that exact login route. The effective search list can additionally include the
+standard System Keychain after the login Keychain. Password lookups stay
+within the login Keychain. The reader rechecks the reported route before
+returning a result.
+
+A search of that one store must yield exactly one matching generic password
+before any payload is read. An empty legacy search can also indicate a
+database activation failure, so it leaves the lookup unverified. An address
+mismatch, ambiguous match, unavailable or locked store, or native read
+failure likewise leaves the lookup unverified.
+
+For managed renewal, use the verified data root for snapshot and managed
+file access and the verified generation for the selected Keychain address.
+Keep the configured path spelling separately. Derive each legacy comparison
+service from the literal credential base used by that route, including
+recorded binding exports. Two spellings of the same directory can hash to
+different services. Require complete binding evidence and a verified
+lookup or verified absence at every comparison address before judging the
+grant independent.
+The global binding check reads the invoking process's state and mise
+configuration. Coverage of historical global bindings under other
+configurations remains unresolved.
+
 ## When a store's rule is not knowable from the environment
 
 **Some of a store's rule is not knowable from the environment, and there the

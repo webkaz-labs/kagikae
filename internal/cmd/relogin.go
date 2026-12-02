@@ -43,19 +43,33 @@ import (
 // sweep runs, so until then `kae use <tool> <account>` applies the older copy
 // globally; this captures it back at the moment it is newest.
 func CmdRelogin(ctx context.Context, args []string) int {
+	return cmdRelogin(ctx, args, newApp)
+}
+
+func cmdRelogin(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args, "--scope", "--browser-login", "--automatic")
 	var scope, browserLogin, automatic *string
-	var verifyBrowser, due, watch, deviceCode, setupBrowser bool
+	var verifyBrowser, due, watch, deviceCode, setupBrowser, renewManaged bool
 	var parsed *flag.FlagSet
 	opts, ok := parseCommon("relogin", flags, true, func(fs *flag.FlagSet) {
 		parsed = fs
-		registerReloginFlags(fs, &scope, &browserLogin, &automatic, &verifyBrowser, &due, &watch, &deviceCode, &setupBrowser)
+		registerReloginFlags(fs, &scope, &browserLogin, &automatic, &verifyBrowser, &due, &watch, &deviceCode, &setupBrowser, &renewManaged)
 	})
 	if !ok {
 		return constants.ExitUsage
 	}
 	if parsed.NArg() != 0 {
 		return finish(opts, errf(constants.ExitUsage, "unexpected relogin arguments after --"))
+	}
+	if renewManaged {
+		if watch || due || setupBrowser || deviceCode || verifyBrowser || automatic != nil || browserLogin != nil || scope != nil ||
+			len(positionals) != 2 || positionals[0] != constants.ToolClaude || !config.ValidFileName(positionals[1]) ||
+			opts.Yes == opts.DryRun {
+			return finish(opts, errf(constants.ExitUsage, "run: kae relogin claude <account> --renew-managed --yes or --dry-run"))
+		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runManagedClaudeRenewal(ctx, newApp(opts.ConfigPath), opts, positionals[1])
 	}
 	if automatic != nil {
 		claude := len(positionals) == 1 && positionals[0] == constants.ToolClaude
@@ -218,7 +232,7 @@ func CmdRelogin(ctx context.Context, args []string) int {
 			if err := app.requireConfig(); err != nil {
 				return finish(opts, err)
 			}
-			if err := app.checkReloginPreviewAccount(constants.ToolCodex, name); err != nil {
+			if err := app.checkReloginPreviewAccount(ctx, constants.ToolCodex, name); err != nil {
 				return finish(opts, err)
 			}
 			ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)

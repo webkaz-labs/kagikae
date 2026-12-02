@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -85,6 +84,11 @@ func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string) (pre
 	if lock.ExistingBusy(lockDir, claudeSharedRunLockName(name)) {
 		return "", errf(constants.ExitLockBusy, claudeSharedRunBusy, name)
 	}
+	native, err := app.acquireClaudeNativeLease(ctx, name, false, true)
+	if err != nil {
+		return "", err
+	}
+	native.Release()
 	if lock.ExistingBusy(lockDir, claudeBrowserLoginLock) {
 		return "", errf(constants.ExitLockBusy, claudeBrowserLoginBusy)
 	}
@@ -112,7 +116,12 @@ func (app *App) reloginManagedClaude(ctx context.Context, name string, stage cla
 	if err := app.requireConfig(); err != nil {
 		return err
 	}
-	if err := app.checkReloginPreviewAccount(constants.ToolClaude, name); err != nil {
+	if err := app.checkReloginPreviewAccount(ctx, constants.ToolClaude, name); err != nil {
+		return err
+	}
+	legacy := app.credStoreDir(constants.ToolClaude, name)
+	app, err = app.withCanonicalClaudeData(ctx)
+	if err != nil {
 		return err
 	}
 	previous, err := app.checkManagedClaudeRelogin(ctx, name)
@@ -124,7 +133,25 @@ func (app *App) reloginManagedClaude(ctx context.Context, name string, stage cla
 		return err
 	}
 	defer releaseLocks(lifecycle)
+	runtimeLease, _, err := app.acquireClaudeSharedRun(ctx, name, true)
+	if err != nil {
+		return err
+	}
+	defer runtimeLease.Release()
+	native, err := app.acquireClaudeNativeLease(ctx, name, false, false)
+	if err != nil {
+		return err
+	}
+	defer native.Release()
 	shared := app.Paths.ClaudeSharedRunDir(name)
+	current, err := app.selectedClaudeNativeHome(shared)
+	if err != nil {
+		return err
+	}
+	if current != previous {
+		return errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
+			withReason(constants.ReloginReasonUnavailable)
+	}
 	var dir *os.Root
 	var generation, workspace string
 	var cleanup func(context.Context) error
@@ -150,12 +177,12 @@ func (app *App) reloginManagedClaude(ctx context.Context, name string, stage cla
 	}()
 
 	status, err := app.verifyClaudeBrowserRelogin(ctx, name, func(ctx context.Context, binary string, env adapter.Env, open func(context.Context, string) error) (claudeadapter.BrowserLoginIdentity, error) {
-		saved, found, loadErr := account.Load(app.Paths.AccountDir(constants.ToolClaude, name))
-		if loadErr != nil || !found || app.claudeSnapshotIdentityDigest(ctx, saved) == "" {
+		saved, loadErr := app.readAccountMetadata(ctx, constants.ToolClaude, name)
+		if loadErr != nil || app.claudeSnapshotIdentityDigest(ctx, saved) == "" {
 			return claudeadapter.BrowserLoginIdentity{}, errf(constants.ExitUnsafeRefused, "could not verify the saved Claude account and workspace")
 		}
 		var home string
-		dir, generation, home, err = app.createClaudeLoginGeneration(name, shared)
+		dir, generation, home, err = app.createClaudeLoginGeneration(shared, legacy)
 		if err != nil {
 			return claudeadapter.BrowserLoginIdentity{}, err
 		}
@@ -195,14 +222,14 @@ func (app *App) claudeNativeRootLocation(shared string) (string, string, error) 
 	return dataRoot, relative, nil
 }
 
-func (app *App) createClaudeLoginGeneration(name, shared string) (*os.Root, string, string, error) {
+func (app *App) createClaudeLoginGeneration(shared, legacy string) (*os.Root, string, string, error) {
 	refused := errf(constants.ExitUnsafeRefused, "cannot verify the selected Claude login directory")
 	dataRoot, relative, err := app.claudeNativeRootLocation(shared)
 	if err != nil {
 		return nil, "", "", err
 	}
 	canonical := filepath.Join(dataRoot, relative)
-	check, err := openClaudeNativeRoot(dataRoot, relative, true)
+	check, err := app.openClaudeNativeRoot(dataRoot, relative, true)
 	if err != nil {
 		return nil, "", "", refused
 	}
@@ -225,7 +252,6 @@ func (app *App) createClaudeLoginGeneration(name, shared string) (*os.Root, stri
 	generation := claudeNativeStorePrefix + hex.EncodeToString(nonce[:])
 	home := filepath.Join(canonical, generation)
 	namespace := claudeadapter.NativeConfigKeychainNamespace(home)
-	legacy := app.credStoreDir(constants.ToolClaude, name)
 	retained, err := check.Readdirnames(-1)
 	if err != nil || namespace == claudeadapter.NativeConfigKeychainNamespace(legacy) {
 		parent.Close()

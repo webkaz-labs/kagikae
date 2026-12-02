@@ -495,6 +495,21 @@ the child exits. If the host cannot watch process exit, ordinary launches retain
 the locks while the launcher waits. See [ADAPTERS.md](ADAPTERS.md) § Global isolated home
 (`kae use -i` / `kae run -i`) for the isolated reuse conditions.
 
+Claude shared-config adds a per-account flock at
+`<canonical data directory>/claude-native-<account>.lock`. Its location is
+independent of runtime and state roots and stays fixed across generation
+changes. Each operation resolves the configured data directory before
+taking the lease and checks the opened directory identity when acquiring
+the lease and selecting or creating a generation.
+Shared-config launches take it after the existing runtime lease
+and carry both into the launch guard. Preparation requires both exclusive
+sides. Parallel launches revalidate the selection after any downgrade.
+Enrollment takes the runtime and native account leases in that order and
+holds both exclusively through staging and publication. Renewal
+takes the lifecycle reader, Claude tool lock, runtime account lease and
+exclusive native lease in that order. The detached exchange guard inherits
+all four descriptors. Preview opens existing lock files without creating them.
+
 Automatic use holds lifecycle readers for its profile targets while inspecting
 state/fragment consistency under the state lock and applying the shared subset.
 It uses the existing switch transaction for that subset; retained tools never

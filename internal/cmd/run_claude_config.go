@@ -55,6 +55,11 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 			return finish(opts, err)
 		}
 	}
+	nativeApp, err := app.withCanonicalClaudeData(ctx)
+	if err != nil {
+		return finish(opts, err)
+	}
+	nativeShared := nativeApp.Paths.ClaudeSharedRunDir(target.Account)
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
 	if err != nil {
 		return finish(opts, err)
@@ -65,20 +70,39 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	if err != nil {
 		return finish(opts, err)
 	}
-	defer runLock.Release()
-
-	selected, err := app.selectedClaudeNativeHome(home)
+	defer runLock.Close()
+	native, err := nativeApp.acquireClaudeNativeLease(ctx, target.Account, !prepare, false)
+	if err != nil && exitOf(err) == constants.ExitLockBusy && prepare && parallel && !relink {
+		native, err = nativeApp.acquireClaudeNativeLease(ctx, target.Account, true, false)
+		if err == nil {
+			prepare = false
+			if err := runLock.Downgrade(); err != nil {
+				native.Close()
+				return finish(opts, errf(constants.ExitLockBusy, claudePreparationBusy, target.Account))
+			}
+		}
+	}
 	if err != nil {
 		return finish(opts, err)
 	}
-	if relink {
-		if selected != "" {
-			home = selected
-		}
-		return app.runClaudeRelink(opts, target.Account, home)
+	defer native.Close()
+	runLeases := []*lock.Lock{runLock, native}
+
+	selected, err := nativeApp.selectedClaudeNativeHome(nativeShared)
+	if err != nil {
+		return finish(opts, err)
 	}
 	if selected != "" {
-		return app.runClaudeNativeConfig(ctx, opts, target, child, home, selected, lifecycle, runLock, prepare, parallel)
+		if relink {
+			return nativeApp.runClaudeRelink(opts, target.Account, selected)
+		}
+		return nativeApp.runClaudeNativeConfig(ctx, opts, target, child, nativeShared, selected, lifecycle, runLeases, prepare, parallel)
+	}
+	if err := nativeApp.checkClaudeConfiguredData(app.Paths.DataDir); err != nil {
+		return finish(opts, err)
+	}
+	if relink {
+		return app.runClaudeRelink(opts, target.Account, home)
 	}
 	entry := app.isolationEntryFor(target, home)
 	be, err := app.secretBackend()
@@ -91,13 +115,13 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		}
 	}
 	if prepare && parallel {
-		if err := runLock.Downgrade(); err != nil {
+		if err := downgradeClaudeRunLeases(runLeases); err != nil {
 			if errors.Is(err, lock.ErrBusy) {
 				return finish(opts, errf(constants.ExitLockBusy, claudePreparationBusy, target.Account))
 			}
 			return finish(opts, err)
 		}
-		selected, err := app.selectedClaudeNativeHome(home)
+		selected, err := nativeApp.selectedClaudeNativeHome(nativeShared)
 		if err != nil {
 			return finish(opts, err)
 		}
@@ -133,9 +157,12 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 			return finish(opts, err)
 		}
 	}
+	if err := nativeApp.checkClaudeConfiguredData(app.Paths.DataDir); err != nil {
+		return finish(opts, err)
+	}
 	env := []string{entry.EnvVar + "=" + home, entry.CredEnvVar + "=" + entry.CredDir, runAccountEnv([]runTarget{target})}
 	env = append(env, app.claudeLoginBrowserEnv(target.Tool, target.Account)...)
-	locks := append(lifecycle, runLock)
+	locks := append(lifecycle, runLeases...)
 	if !opts.RunExec {
 		ctx = runner.WithRunLocks(ctx, locks...)
 	}
@@ -382,6 +409,15 @@ func (app *App) acquireClaudeStorePreparation(ctx context.Context, targets ...ru
 }
 
 const claudeSharedRunBusy = "another Claude run is using the credential store for %s; retry after it exits"
+
+func downgradeClaudeRunLeases(leases []*lock.Lock) error {
+	for _, lease := range leases {
+		if err := lease.Downgrade(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // acquireClaudeSharedRun prefers the writer for preparation and falls back to a
 // reader for launches that can use an already prepared home.
@@ -645,15 +681,15 @@ func validateClaudeAuthSettings(ctx context.Context, home, userHome string, mode
 			}
 		}
 	}
+	return validateClaudeAuthSettingsFiles(ctx, mode, files...)
+}
+
+func validateClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMode, files ...string) error {
 	for _, file := range files {
-		info, err := os.Stat(file)
+		data, err := readClaudeAuthSettings(ctx, file, mode)
 		if os.IsNotExist(err) {
 			continue
 		}
-		if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
-			return errf(constants.ExitUnsafeRefused, "cannot check Claude authentication overrides in %s", file)
-		}
-		data, err := os.ReadFile(file)
 		if err != nil {
 			return errf(constants.ExitUnsafeRefused, "cannot check Claude authentication overrides in %s", file)
 		}
@@ -689,6 +725,37 @@ func validateClaudeAuthSettings(ctx context.Context, home, userHome string, mode
 		}
 	}
 	return nil
+}
+
+func readClaudeAuthSettings(ctx context.Context, path string, mode claudeAuthSettingsMode) ([]byte, error) {
+	if mode != claudeAuthNative {
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() || info.Size() > quotaSourceFileLimit {
+			return nil, quotaSourceUnsafe
+		}
+		return os.ReadFile(path)
+	}
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
+	}
+	var source quotaSourceFile
+	data, err := source.read(ctx, resolved, false)
+	if err != nil {
+		// The settings path existed when it was resolved.
+		return nil, quotaSourceUnreadable
+	}
+	if current, err := filepath.EvalSymlinks(path); err != nil || current != resolved {
+		return nil, quotaSourceBindingChanged
+	}
+	return data, nil
 }
 
 func ownedClaudeSettingsRoot(root string) bool {
@@ -730,7 +797,7 @@ func (app *App) claudeSharedRoots() (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	dataRoot, err := app.claudeNativeDataDir()
 	if err != nil {
 		return "", "", err
 	}

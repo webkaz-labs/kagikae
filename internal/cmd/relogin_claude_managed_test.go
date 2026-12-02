@@ -276,7 +276,8 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			app := testApp(t, nil)
 			t.Chdir(t.TempDir())
 			configureBrowserVerificationFixture(t, app)
-			app.Env.LookPath = managedClaudeFixtureLookPath
+			lookPath := managedClaudeFixtureLookPath
+			app.Env.LookPath = func(key string) (string, error) { return lookPath(key) }
 			app.Env.Username = "main"
 			app.Config.Browser.Accounts[constants.ToolClaude] = app.Config.Browser.Accounts[constants.ToolCodex]
 			const name = "main"
@@ -379,6 +380,18 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					t.Fatal("wrong staged command or directory")
 				}
 				home = selected
+				runtimeLease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName(name))
+				runtimeLease.Close()
+				if !errors.Is(err, lock.ErrBusy) {
+					t.Fatalf("runtime account lease was not held during enrollment: %v", err)
+				}
+				other := *app
+				other.Paths.RuntimeDir = t.TempDir()
+				lease, err := other.acquireClaudeNativeLease(ctx, name, true, true)
+				lease.Close()
+				if exitOf(err) != constants.ExitLockBusy {
+					t.Fatalf("another runtime can open the native store during enrollment: %v", err)
+				}
 				observed := record
 				if tc.mismatch {
 					observed = strings.Replace(observed, "org-1", "another-organization", 1)
@@ -396,12 +409,8 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				}
 				switch tc.lateChange {
 				case "private":
-					lease, err := lock.Acquire(app.Paths.LocksDir(), claudeSharedRunLockName(name))
-					if err != nil {
-						t.Fatalf("approval unexpectedly holds the publication lease: %v", err)
-					}
+					// A direct edit can still change settings while kae holds both leases.
 					writeFile(t, filepath.Join(previous, claudeRunConfigName), `{"theme":"light"}`)
-					lease.Release()
 				case "link", "dangling":
 					writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{}")
 					target := "skills"
@@ -414,7 +423,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				case "source":
 					writeFile(t, sharedSource, `{"theme":`)
 				case "executable", "security":
-					app.Env.LookPath = func(key string) (string, error) {
+					lookPath = func(key string) (string, error) {
 						if tc.lateChange == "executable" && key == "claude" {
 							return "", os.ErrNotExist
 						}

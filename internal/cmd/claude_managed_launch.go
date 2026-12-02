@@ -10,7 +10,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -30,42 +29,43 @@ func claudeNativeStoreRoot(sharedHome string) string {
 }
 
 func (app *App) selectedClaudeNativeHome(sharedHome string) (string, error) {
+	generation, err := app.selectedClaudeNativeGeneration(sharedHome)
+	return generation.path, err
+}
+
+func (app *App) selectedClaudeNativeGeneration(sharedHome string) (guardedSourceRoot, error) {
 	root := claudeNativeStoreRoot(sharedHome)
 	refusal := errf(constants.ExitUnsafeRefused, "cannot verify the selected Claude login directory")
 	relative, err := filepath.Rel(app.Paths.DataDir, root)
 	if err != nil || !filepath.IsLocal(relative) {
-		return "", refusal
+		return guardedSourceRoot{}, refusal
 	}
-	dataDir, err := filepath.Abs(app.Paths.DataDir)
-	if err != nil {
-		return "", refusal
-	}
-	dataDir, err = filepath.EvalSymlinks(dataDir)
+	dataDir, err := app.claudeNativeDataDir()
 	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
+		return guardedSourceRoot{}, nil
 	}
 	if err != nil {
-		return "", refusal
+		return guardedSourceRoot{}, refusal
 	}
-	dir, err := openClaudeNativeRoot(dataDir, relative, false)
+	dir, err := app.openClaudeNativeRoot(dataDir, relative, false)
 	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
+		return guardedSourceRoot{}, nil
 	}
 	if err != nil {
-		return "", refusal
+		return guardedSourceRoot{}, refusal
 	}
 	defer dir.Close()
 	if !privateClaudeNativeDir(dir) {
-		return "", refusal
+		return guardedSourceRoot{}, refusal
 	}
 
 	const flags = unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK
 	fd, err := unix.Openat(int(dir.Fd()), claudeNativeSelectorName, flags, 0)
 	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
+		return guardedSourceRoot{}, nil
 	}
 	if err != nil {
-		return "", refusal
+		return guardedSourceRoot{}, refusal
 	}
 	selector := os.NewFile(uintptr(fd), claudeNativeSelectorName)
 	defer selector.Close()
@@ -73,25 +73,26 @@ func (app *App) selectedClaudeNativeHome(sharedHome string) (string, error) {
 	var stat unix.Stat_t
 	if unix.Fstat(fd, &stat) != nil || stat.Mode != unix.S_IFREG|0o600 ||
 		int(stat.Uid) != os.Geteuid() || stat.Nlink != 1 || stat.Size != int64(selectorSize) {
-		return "", refusal
+		return guardedSourceRoot{}, refusal
 	}
 	data, err := io.ReadAll(io.LimitReader(selector, int64(selectorSize+1)))
 	if err != nil || len(data) != selectorSize || data[selectorSize-1] != '\n' {
-		return "", refusal
+		return guardedSourceRoot{}, refusal
 	}
 	name := string(data[:claudeNativeStoreNameLen])
 	if !validClaudeNativeStoreName(name) {
-		return "", refusal
+		return guardedSourceRoot{}, refusal
 	}
 	selected, err := openClaudeNativeDir(int(dir.Fd()), name)
 	if err != nil {
-		return "", refusal
+		return guardedSourceRoot{}, refusal
 	}
 	defer selected.Close()
-	if !privateClaudeNativeDir(selected) {
-		return "", refusal
+	var info unix.Stat_t
+	if !statPrivateClaudeNativeDir(selected, &info) {
+		return guardedSourceRoot{}, refusal
 	}
-	return filepath.Join(dataDir, relative, name), nil
+	return guardedSourceRoot{path: filepath.Join(dataDir, relative, name), dir: info}, nil
 }
 
 func validClaudeNativeStoreName(name string) bool {
@@ -101,12 +102,19 @@ func validClaudeNativeStoreName(name string) bool {
 		})
 }
 
-func openClaudeNativeRoot(dataDir, relative string, create bool) (*os.File, error) {
+func (app *App) openClaudeNativeRoot(dataDir, relative string, create bool) (*os.File, error) {
 	// DataDir can live beneath a configured filesystem alias. Below that
 	// anchor every component of the selected path must be a real directory.
 	dir, err := openClaudeNativeDir(unix.AT_FDCWD, dataDir)
 	if err != nil {
 		return nil, err
+	}
+	if app.claudeNativeData != nil {
+		var stat unix.Stat_t
+		if unix.Fstat(int(dir.Fd()), &stat) != nil || !app.claudeNativeData.matches(stat) {
+			dir.Close()
+			return nil, quotaSourceBindingChanged
+		}
 	}
 	for part := range strings.SplitSeq(relative, string(filepath.Separator)) {
 		next, err := openClaudeNativeDir(int(dir.Fd()), part)
@@ -135,7 +143,11 @@ func openClaudeNativeDir(parent int, name string) (*os.File, error) {
 
 func privateClaudeNativeDir(dir *os.File) bool {
 	var stat unix.Stat_t
-	return unix.Fstat(int(dir.Fd()), &stat) == nil &&
+	return statPrivateClaudeNativeDir(dir, &stat)
+}
+
+func statPrivateClaudeNativeDir(dir *os.File, stat *unix.Stat_t) bool {
+	return unix.Fstat(int(dir.Fd()), stat) == nil &&
 		stat.Mode == unix.S_IFDIR|0o700 && int(stat.Uid) == os.Geteuid()
 }
 
@@ -202,11 +214,14 @@ func claudeNativeConfigGetenv(home string) func(string) string {
 }
 
 func (app *App) verifyClaudeNativeOwner(ctx context.Context, name, home string) error {
+	if _, err := app.claudeNativeDataDir(); err != nil {
+		return claudeRunLoginError(constants.RunAuthUnverified)
+	}
 	if err := checkClaudeNativeFiles(home); err != nil {
 		return err
 	}
-	saved, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, name))
-	if err != nil || !found || saved.Name != name || saved.Tool != constants.ToolClaude || saved.CapturedAt.IsZero() {
+	saved, err := app.readAccountMetadata(ctx, constants.ToolClaude, name)
+	if err != nil || saved.Name != name || saved.Tool != constants.ToolClaude || saved.CapturedAt.IsZero() {
 		return claudeRunLoginError(constants.RunAuthUnverified)
 	}
 	expected := app.claudeSnapshotIdentityDigest(ctx, saved)
@@ -250,7 +265,7 @@ func (app *App) checkClaudeNativeLaunchEnvironment() error {
 }
 
 func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, target runTarget, child []string,
-	sharedHome, home string, lifecycle []*lock.Lock, lease *lock.Lock, prepare, parallel bool,
+	sharedHome, home string, lifecycle, leases []*lock.Lock, prepare, parallel bool,
 ) int {
 	if err := app.checkClaudeNativeLaunchEnvironment(); err != nil {
 		return finish(opts, err)
@@ -277,7 +292,7 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 		}
 	}
 	if prepare && parallel {
-		if err := lease.Downgrade(); err != nil {
+		if err := downgradeClaudeRunLeases(leases); err != nil {
 			if errors.Is(err, lock.ErrBusy) {
 				return finish(opts, errf(constants.ExitLockBusy, claudePreparationBusy, target.Account))
 			}
@@ -322,7 +337,7 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 		"CLAUDE_CODE_DISABLE_AGENT_VIEW=1",
 	}
 	env = append(env, app.claudeLoginBrowserEnv(target.Tool, target.Account)...)
-	locks := append(lifecycle, lease)
+	locks := append(lifecycle, leases...)
 	if !opts.RunExec {
 		ctx = runner.WithRunLocks(ctx, locks...)
 	}

@@ -60,7 +60,7 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run
 	}
 	unavailable := errf(constants.ExitUnsafeRefused, "could not verify the saved Claude account email").
 		withReason(constants.ReloginReasonOwnershipUnverified)
-	saved, valid := app.claudeBrowserCapture(name)
+	saved, valid := app.claudeBrowserCapture(ctx, name)
 	if !valid {
 		return "", unavailable
 	}
@@ -94,7 +94,7 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run
 		return "", errf(constants.ExitUnsafeRefused, "the browser login email belongs to a different Claude account").
 			withReason(constants.ReloginReasonOwnershipMismatch)
 	}
-	current, valid := app.claudeBrowserCapture(name)
+	current, valid := app.claudeBrowserCapture(ctx, name)
 	if !valid || !saved.CapturedAt.Equal(current.CapturedAt) || saved.Identity != current.Identity {
 		return "", unavailable
 	}
@@ -109,11 +109,11 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run
 	return constants.ReloginStatusEmailMatched, nil
 }
 
-func (app *App) claudeBrowserCapture(name string) (account.Account, bool) {
-	capture, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, name))
+func (app *App) claudeBrowserCapture(ctx context.Context, name string) (account.Account, bool) {
+	capture, err := app.readAccountMetadata(ctx, constants.ToolClaude, name)
 	local, domain, hasAt := strings.Cut(capture.Identity, "@")
 	validEmail := hasAt && local != "" && domain != "" && !strings.ContainsAny(capture.Identity, "\r\n \t")
-	return capture, err == nil && found && capture.Tool == constants.ToolClaude && capture.Name == name &&
+	return capture, err == nil && capture.Tool == constants.ToolClaude && capture.Name == name &&
 		!capture.CapturedAt.IsZero() && validEmail
 }
 

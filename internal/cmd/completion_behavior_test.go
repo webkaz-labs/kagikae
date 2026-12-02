@@ -70,6 +70,7 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		{"relogin-verify-account", []string{"relogin", "codex", "--verify-browser", ""}, []string{"side"}},
 		{"relogin-verify-account-true", []string{"relogin", "-verify-browser=1", "codex", ""}, []string{"side"}},
 		{"relogin-device-code-account", []string{"relogin", "--device-code", "codex", ""}, []string{"side"}},
+		{"relogin-renew-managed-account", []string{"relogin", "--renew-managed", "claude", ""}, []string{"main", "side"}},
 		{"relogin-named-account", []string{"relogin", "codex", ""}, []string{"side"}},
 		{"relogin-verify-account-false", []string{"relogin", "--verify-browser", "--verify-browser=false", "codex", ""}, []string{"side"}},
 		{"relogin-verify-claude-account", []string{"relogin", "--verify-browser", "claude", ""}, []string{"main", "side"}},

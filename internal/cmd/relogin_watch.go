@@ -32,12 +32,13 @@ type reloginWatchReport struct {
 }
 
 type reloginWatchRow struct {
-	Tool               string    `json:"tool"`
-	Account            string    `json:"account"`
-	Status             string    `json:"status"`
-	Scope              string    `json:"scope,omitempty"`
-	SnapshotCredential string    `json:"snapshot_credential,omitempty"`
-	SnapshotReloginBy  time.Time `json:"snapshot_relogin_by,omitzero"`
+	Tool                 string    `json:"tool"`
+	Account              string    `json:"account"`
+	Status               string    `json:"status"`
+	Scope                string    `json:"scope,omitempty"`
+	SnapshotCredential   string    `json:"snapshot_credential,omitempty"`
+	SnapshotReloginBy    time.Time `json:"snapshot_relogin_by,omitzero"`
+	ManagedRenewalStatus string    `json:"managed_renewal_status,omitempty"`
 }
 
 var errReloginWatchPending = l10n.Errorf("manual Codex login operation is in progress")
@@ -66,19 +67,25 @@ func runReloginWatchWithConsent(ctx context.Context, app *App, opts commonOpts, 
 	}
 	defer held.Release()
 
+	nextCodex := 0
+	return runReloginWatchLoop(ctx, opts, ticks, consented, func(ctx context.Context) (reloginWatchReport, error) {
+		if consented == nil {
+			return app.foregroundReloginWatchPass(ctx, &nextCodex)
+		}
+		return app.checkReloginWatchMode(ctx, &nextCodex, consented, "")
+	})
+}
+
+func runReloginWatchLoop(ctx context.Context, opts commonOpts, ticks <-chan time.Time, consented func() bool,
+	pass func(context.Context) (reloginWatchReport, error),
+) int {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
-	nextCodex := 0
 	for ctx.Err() == nil {
 		if consented != nil && !consented() {
 			return constants.ExitOK
 		}
-		var report reloginWatchReport
-		if consented == nil {
-			report, err = app.foregroundReloginWatchPass(ctx, &nextCodex)
-		} else {
-			report, err = app.checkReloginWatchMode(ctx, &nextCodex, consented, "")
-		}
+		report, err := pass(ctx)
 		if ctx.Err() != nil {
 			break
 		}

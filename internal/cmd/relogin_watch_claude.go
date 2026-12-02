@@ -1,0 +1,159 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/paths"
+)
+
+const claudeWatchCursor = "claude-renewal-cursor"
+
+func runScheduledClaudeReloginWatch(ctx context.Context, app *App, ticks <-chan time.Time,
+	maintenanceAllowed func(context.Context) bool, consented func(context.Context, string) bool,
+) int {
+	return runReloginWatchLoop(ctx, commonOpts{Format: formatJSON}, ticks, nil, func(ctx context.Context) (reloginWatchReport, error) {
+		return app.scheduledClaudeWatchPass(ctx, maintenanceAllowed, consented)
+	})
+}
+
+// maintenanceAllowed must verify the worker binding and Claude-wide consent.
+// Account consent is checked separately at dispatch and exchange.
+func (app *App) scheduledClaudeWatchPass(ctx context.Context,
+	maintenanceAllowed func(context.Context) bool, consented func(context.Context, string) bool,
+) (reloginWatchReport, error) {
+	ctx, cancel := context.WithTimeout(ctx, claudeRenewalBudget)
+	defer cancel()
+	configured := app.Paths
+	allowed := func(ctx context.Context) bool {
+		return ctx.Err() == nil && maintenanceAllowed != nil && maintenanceAllowed(ctx) && ctx.Err() == nil
+	}
+	var pinned *App
+	if allowed(ctx) {
+		var err error
+		pinned, err = app.withCanonicalClaudeData(ctx)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return reloginWatchReport{}, errf(constants.ExitUnsafeRefused, "cannot verify the selected Claude login directory")
+		}
+	}
+	inventory := app
+	if pinned != nil {
+		inventory = pinned
+	}
+	captured, err := inventory.reloginDueAccounts(ctx, true, constants.ToolClaude)
+	if err != nil {
+		return reloginWatchReport{}, err
+	}
+	now := app.Now()
+	report := reloginWatchReport{
+		SchemaVersion: constants.SchemaVersion,
+		CheckedAt:     now.UTC(),
+		Accounts:      make([]reloginWatchRow, len(captured)),
+	}
+	for i, acc := range captured {
+		report.Accounts[i] = watchClaudeSnapshot(acc.Name, credentialState{})
+	}
+	if len(captured) == 0 || pinned == nil || !allowed(ctx) {
+		return report, nil
+	}
+	i, err := pinned.reserveClaudeWatchTurn(ctx, configured.DataDir, captured, allowed)
+	if errors.Is(err, lock.ErrBusy) {
+		return reloginWatchReport{}, errf(constants.ExitLockBusy, reloginWatchBusy)
+	}
+	if err != nil {
+		return reloginWatchReport{}, errf(constants.ExitUnsafeRefused, "cannot verify the Claude renewal cursor")
+	}
+	report.Accounts[i] = pinned.watchManagedClaude(ctx, configured, captured[i], now, func(ctx context.Context, name string) bool {
+		return allowed(ctx) && consented != nil && consented(ctx, name)
+	})
+	return report, nil
+}
+
+func (app *App) reserveClaudeWatchTurn(ctx context.Context, configured string, captured []account.Account, allowed func(context.Context) bool) (int, error) {
+	dir := app.Paths.DataDir
+	lease := quotaSourceFile{root: app.claudeNativeData}
+	f, err := lease.open(ctx, lock.Path(dir, claudeWatchCursor), true, nil, true)
+	if err != nil {
+		return 0, err
+	}
+	held, err := lock.AcquireFile(f)
+	if err != nil {
+		return 0, err
+	}
+	defer held.Close()
+	cursor := quotaSourceFile{root: app.claudeNativeData}
+	raw, err := cursor.readInParent(ctx, filepath.Join(dir, claudeWatchCursor), true, &lease.dir)
+	missing := errors.Is(err, fs.ErrNotExist)
+	last := string(raw)
+	if !missing && (err != nil || !config.ValidFileName(last)) {
+		return 0, quotaSourceUnsafe
+	}
+	// The inventory is sorted by name. Start after the saved name even when
+	// that account has disappeared, wrapping when there is no successor.
+	i := sort.Search(len(captured), func(i int) bool { return captured[i].Name > last })
+	if i == len(captured) {
+		i = 0
+	}
+	if err := syncCodexWatchRetryAncestors(dir, unix.Lstat); err != nil {
+		return 0, err
+	}
+	fd, _, err := cursor.openParent(ctx, cursor.path)
+	if err != nil {
+		return 0, err
+	}
+	parent := os.NewFile(uintptr(fd), dir)
+	defer parent.Close()
+	if !allowed(ctx) || app.checkClaudeConfiguredData(configured) != nil || !lease.current(ctx) || !cursor.current(ctx) {
+		return 0, quotaSourceUnsafe
+	}
+	if last != captured[i].Name {
+		if err := publishClaudePrivateFile(ctx, parent, claudeWatchCursor, captured[i].Name); err != nil {
+			return 0, err
+		}
+	}
+	if err := parent.Sync(); err != nil {
+		return 0, err
+	}
+	if !lease.current(ctx) || !allowed(ctx) || app.checkClaudeConfiguredData(configured) != nil {
+		return 0, quotaSourceBindingChanged
+	}
+	return i, nil
+}
+
+func (app *App) watchManagedClaude(ctx context.Context, configured paths.Paths, acc account.Account, now time.Time,
+	consented func(context.Context, string) bool,
+) reloginWatchRow {
+	row := watchClaudeSnapshot(acc.Name, credentialState{})
+	row.Scope = constants.ReloginScopeSharedRun
+	row.ManagedRenewalStatus = constants.ReloginWatchUnavailable
+	authorize := func(ctx context.Context) bool {
+		return ctx.Err() == nil && consented != nil && consented(ctx, acc.Name) && ctx.Err() == nil
+	}
+	status, err := app.renewManagedClaude(ctx, configured, acc, false, authorize, func(raw []byte) {
+		row = watchClaudeSnapshot(acc.Name, credentialStateAt(freshnessOf(constants.ToolClaude, raw), now))
+		row.Scope = constants.ReloginScopeSharedRun
+	})
+	var refused *cmdError
+	switch {
+	case err == nil:
+		row.ManagedRenewalStatus = status
+	case errors.As(err, &refused) && refused.reason == constants.ReloginReasonManagedRefreshUnconfirmed:
+		row.ManagedRenewalStatus = constants.ReloginWatchRefreshUnconfirmed
+	case exitOf(err) == constants.ExitLockBusy || errors.Is(ctx.Err(), context.DeadlineExceeded):
+		row.ManagedRenewalStatus = constants.ReloginWatchRetryLater
+	default:
+		row.ManagedRenewalStatus = constants.ReloginWatchUnavailable
+	}
+	return row
+}

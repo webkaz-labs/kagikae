@@ -2455,7 +2455,10 @@ settings conflict, the preview includes `reason: "claude_settings_conflict"`.
 With no existing store, other ineligible first-enrollment previews return
 `scope_unavailable`. Scope inference uses existing store mappings.
 
-Stop running shared-config sessions before relogin. A busy account lease, a
+Stop running shared-config sessions before relogin. Current kae binaries
+share a lease for the account across runtime roots when they use the same
+data directory. Stop sessions launched by older kae binaries using other
+runtime roots before operating on that store. A busy account lease, a
 changed selection, or settings that cannot be preserved stop publication.
 Kae retains the previous login and discards an unsuccessful candidate when
 cleanup can be confirmed. If cleanup cannot be confirmed, kae reports a
@@ -2480,6 +2483,33 @@ Once the new store is selected, the JSON result reports `schema_version: 1`,
 `tool: "claude"`, `account`, `scope: "shared-config"`, and `status: "applied"`.
 Subsequent `kae run claude <account>` and explicit
 `--shared-config` launches use the selected store.
+
+`kae relogin claude <account> --renew-managed --dry-run --json` checks whether
+the selected macOS Keychain login is eligible and due. Preview uses local
+reads and can check existing locks. It creates neither lock files nor a
+renewal reservation and starts no Claude process. Replacing `--dry-run` with
+`--yes` confirms one foreground attempt for the named account. Claude and
+Codex consent are separate. Eligible results are `renewal_due`, `not_due`,
+or `refreshed`. Exit 10 with `managed_keychain_unverified` indicates that
+kae could not verify the initial silent lookup of the selected login in the
+ordinary login Keychain.
+`managed_namespace_unverified` indicates missing evidence for the stock
+Claude exchange route or the ability to verify the replacement grant's
+user and workspace. Normal builds report this refusal after a verified
+local read of the selected login pending
+[live acceptance](ROADMAP.md#authentication-maintenance).
+An ambiguous attempt reports `managed_refresh_unconfirmed` and its
+reservation blocks another attempt with the same refresh grant for the
+same canonical data directory, even after changing the state or runtime
+directory. A reservation found in a known older state directory also
+blocks the attempt. An apply carries it into the data directory while
+keeping the old entry. Kae refuses an exchange when it cannot verify the
+historical state roots or attribute the relevant credential stores.
+The scheduled worker records each turn in a verified data directory and uses
+that directory and the selected account for the attempt. If the configured
+alias changes to a different directory after the turn is recorded, that
+turn reports `unavailable`.
+The writer guard retains the account lease while writer exit is unconfirmed.
 
 ### Claude Chrome profile
 

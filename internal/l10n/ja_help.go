@@ -72,6 +72,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                       prepare or apply a browser approval separately
   kae relogin claude <account> --scope shared-config [--json]
                                       select a new Claude shared-config login
+  kae relogin claude <account> --renew-managed (--yes|--dry-run) [--json]
+                                      check eligibility for managed Keychain renewal
   kae relogin codex <account> --device-code [--json]
                                       approve an idle Codex shared-config login with a device code
   kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json]
@@ -209,6 +211,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                       ブラウザ承認の準備、適用、または破棄
   kae relogin claude <account> --scope shared-config [--json]
                                       共有起動用の Claude ログインを選択
+  kae relogin claude <account> --renew-managed (--yes|--dry-run) [--json]
+                                      管理対象のキーチェーン認証がリフレッシュの条件を満たすか確認
   kae relogin codex <account> --device-code [--json]
                                       使用中でない Codex の shared-config ストアにデバイスコードで再ログイン
   kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json]

@@ -256,12 +256,22 @@ type quotaSourceFile struct {
 	path               string
 	dir                unix.Stat_t
 	file               unix.Stat_t
+	root               *guardedSourceRoot
 	exists             bool
 	allowMissingParent bool
 	// allowUnownedAbsence permits ENOENT for discovery metadata in a shared cwd.
 	// Existing entries still require private ownership and no links.
 	allowUnownedAbsence bool
 	missingParent       bool
+}
+
+type guardedSourceRoot struct {
+	path string
+	dir  unix.Stat_t
+}
+
+func (root *guardedSourceRoot) matches(info unix.Stat_t) bool {
+	return info.Dev == root.dir.Dev && info.Ino == root.dir.Ino && quotaSourceParentOwned(info)
 }
 
 func (file *quotaSourceFile) read(ctx context.Context, path string, private bool) ([]byte, error) {
@@ -384,11 +394,25 @@ func (file *quotaSourceFile) openParent(ctx context.Context, path string) (int, 
 		return -1, info, quotaSourceUnsafe
 	}
 	const flags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
-	fd, err := unix.Open("/", flags, 0)
+	start := "/"
+	parent := strings.TrimPrefix(filepath.Dir(path), "/")
+	if file.root != nil {
+		start = file.root.path
+		var err error
+		parent, err = filepath.Rel(start, filepath.Dir(path))
+		if err != nil || !filepath.IsLocal(parent) {
+			return -1, info, quotaSourceUnsafe
+		}
+	}
+	fd, err := unix.Open(start, flags, 0)
 	if err != nil {
 		return -1, info, quotaSourceUnreadable
 	}
-	if parent := strings.TrimPrefix(filepath.Dir(path), "/"); parent != "" {
+	if file.root != nil && (unix.Fstat(fd, &info) != nil || !file.root.matches(info)) {
+		unix.Close(fd)
+		return -1, info, quotaSourceBindingChanged
+	}
+	if parent != "" && parent != "." {
 		for part := range strings.SplitSeq(parent, "/") {
 			if err := ctx.Err(); err != nil {
 				unix.Close(fd)

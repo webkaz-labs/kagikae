@@ -10,6 +10,7 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/ansi v0.11.8
 	github.com/creachadair/tomledit v0.0.29
+	github.com/ebitengine/purego v0.11.1
 	github.com/mattn/go-runewidth v0.0.30
 	github.com/tailscale/hujson v0.0.0-20260302212456-ecc657c15afd
 	golang.org/x/sys v0.48.0

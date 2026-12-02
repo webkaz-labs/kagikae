@@ -262,6 +262,35 @@ shows why named relogin checks for explicit refresh grants in its environment
 and inspected settings. Production Keychain and consistently attributable
 live stores remain part of ordinary-launch acceptance.
 
+Before enabling Claude renewal in a normal build, replay the exact
+`auth login --claudeai` route with the stock macOS binary and real Keychain
+routing on a separately enrolled, naturally near-expiry subscription grant.
+Verify that the intended release binary can use its in-process silent reader
+on the ordinary macOS login Keychain for the selected item, comparison items
+and saved capture under its existing signing and notarization conditions.
+Establish positive read or independently verified absence for comparison
+items whose legacy search yields no match.
+Before enabling a route that could have prior state-root reservations, verify
+the complete inventory of historical state roots and stop older writers.
+An undiscoverable prior state root leaves the exchange unavailable.
+Establish the destination and effect of the additional Keychain reads seen
+under emulation and verify they cannot substitute another grant or allow a
+write outside the selected service and account. Verify one provider exchange,
+replacement and later access expiry in the addressed item, fresh official
+readback, stable user and workspace, and absence of fallback files, other
+credential writes, model requests, browser launches, or secrets in argv and
+diagnostics. Repeat with a rejected Keychain write after provider acceptance
+and confirm the old grant remains reserved. Access-token advancement alone
+does not establish a later subscription sign-in deadline. Unattended
+activation additionally requires independent Claude action consent.
+The internal watch gives one Claude account a bounded turn per pass. Its
+durable data-root cursor advances before dispatch, including for busy or
+interrupted attempts. Before wiring the one-shot worker, verify consecutive
+process starts select successive accounts and resume after a removed account.
+Production intake still needs verified provider namespace evidence, a verified
+worker binding and fresh Claude consent before advancing the cursor, and
+an account-scoped consent check before credential access and exchange.
+
 The named [Codex shared-config relogin](CLI.md#codex-shared-config-relogin)
 targets the managed store and holds the exclusive managed credential lease
 through the write. An idle one-shot login also holds that lease during approval. It checks the temporary file against both the provider

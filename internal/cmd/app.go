@@ -19,6 +19,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/installation"
 	"github.com/webkaz-labs/kagikae/internal/integration"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
@@ -53,6 +54,10 @@ type App struct {
 	// test seam (App is constructed directly in tests; see app.go newApp doc);
 	// nil in production, so secretBackend resolves from config as usual.
 	backendForTest secret.Backend
+	// Local managed-renewal readers and provider-route evidence.
+	claudeRenewal *claudeRenewalStores
+	// Set on the scoped App used by a managed Claude store operation.
+	claudeNativeData *guardedSourceRoot
 	// usageClient fetches subscription windows when no local record and no
 	// fresh cache entry exist. Nil skips the network. Production sets it;
 	// tests leave it nil unless a case is about that fetch.
@@ -136,7 +141,7 @@ func newApp(configPath string) *App {
 	if cfg == nil {
 		cfg = config.Default()
 	}
-	return &App{
+	app := &App{
 		Paths:          p,
 		Config:         cfg,
 		ConfigPath:     configPath,
@@ -157,6 +162,8 @@ func newApp(configPath string) *App {
 		},
 		desktopApps: adapter.ResidentHolder.DesktopApps,
 	}
+	app.claudeRenewal = app.localClaudeRenewalStores(ordinaryLoginUID, user.LookupId, keychain.ReadLoginSilently)
+	return app
 }
 
 // terminal is the controlling terminal when kae may prompt on it. The caller

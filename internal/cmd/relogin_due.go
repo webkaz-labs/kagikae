@@ -89,7 +89,7 @@ func runReloginDue(ctx context.Context, app *App, opts commonOpts) int {
 }
 
 func (app *App) reloginDueAccounts(ctx context.Context, watching bool, tools ...string) ([]account.Account, error) {
-	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	dataRoot, err := app.claudeNativeDataDir()
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -114,7 +114,7 @@ func (app *App) reloginDueAccounts(ctx context.Context, watching bool, tools ...
 			if !entry.IsDir() || !config.ValidFileName(name) {
 				continue
 			}
-			var metadata quotaSourceFile
+			metadata := quotaSourceFile{root: app.claudeNativeData}
 			raw, err := metadata.read(ctx, filepath.Join(toolDir, name, "account.toml"), true)
 			if errors.Is(err, fs.ErrNotExist) || watching && errors.Is(err, quotaSourceBindingChanged) {
 				continue

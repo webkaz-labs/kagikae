@@ -20,7 +20,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
-	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
@@ -165,7 +164,7 @@ func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagV
 		return finish(opts, err)
 	}
 	tool := child[0]
-	registered, err := readRunResumeMetadata(ctx, app.Paths, tool, name)
+	registered, err := app.readAccountMetadata(ctx, tool, name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return finish(opts, errf(constants.ExitNotFound, "account %s/%s is not registered", tool, name))
 	}
@@ -210,13 +209,14 @@ func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagV
 	return constants.ExitOK
 }
 
-func readRunResumeMetadata(ctx context.Context, roots paths.Paths, tool, name string) (account.Account, error) {
-	dataRoot, err := filepath.EvalSymlinks(roots.DataDir)
+func (app *App) readAccountMetadata(ctx context.Context, tool, name string) (account.Account, error) {
+	dataRoot, err := app.claudeNativeDataDir()
 	if err != nil {
 		return account.Account{}, err
 	}
+	roots := app.Paths
 	roots.DataDir = dataRoot
-	source := quotaSourceFile{allowMissingParent: true}
+	source := quotaSourceFile{root: app.claudeNativeData, allowMissingParent: true}
 	data, err := source.read(ctx, filepath.Join(roots.AccountDir(tool, name), "account.toml"), true)
 	if err != nil {
 		return account.Account{}, err

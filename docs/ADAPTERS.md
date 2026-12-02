@@ -46,6 +46,13 @@ maintenance worker must identify the exact backend and address and rule out
 unresolved routing or a competing writer. A local settings scan and the
 `configDirectory` field alone cannot prove the secure-storage route.
 
+For the managed macOS renewal check, kae uses the [exact Keychain address](CREDENTIAL-RULES.md#exact-keychain-address-for-an-unattended-read)
+and the [silent read boundary](SECURITY.md#unattended-keychain-reads). The
+login Keychain must match the OS user's home and the ordinary user
+preference scope. The search targets one store and an exact service and
+account. A missing match leaves the comparison unverified. Other routes
+and Claude's file fallback require separate evidence.
+
 After approval, read the selected store again and verify the registered
 identity and a later sign-in deadline before reporting renewal. In-flight
 work and existing sessions may still hold the previous credential. Leave
@@ -1596,6 +1603,39 @@ saved snapshot and the account credential store used by other modes intact.
 The account lease coordinates selection with foreground launches. These
 checks establish local routing and sign-in evidence. Attribution of a live
 model request is tracked in [ROADMAP.md](ROADMAP.md#authentication-maintenance).
+
+The [managed renewal action](CLI.md#claude-shared-config-relogin) checks an
+existing selected macOS login Keychain item and requires an independent grant.
+Saved comparisons use the same silent reader for Keychain snapshots or a
+private file read for the configured file backend. Comparison tokens must
+either form a valid distinct pair or both be explicitly empty. Account
+metadata and authentication settings use bounded, owner-checked reads.
+Settings links are resolved before the bounded read.
+The comparison covers the ordinary Claude service, both the canonical and
+configured spellings of the legacy per-account store, and paths exported
+by supported managed directory and global bindings. A pre-split binding
+uses its recorded config directory as the credential base. Each service
+is derived from the exact spelling. Kae also checks the corresponding file
+fallbacks. Missing or inconsistent binding evidence stops the comparison
+when kae cannot establish the full set of addresses.
+Kae holds the exclusive native account lease from inspection through fresh
+readback and gives the detached writer guard copies of its leases.
+The transaction requires evidence that stock Claude Code 2.1.332 uses that
+namespace and a way to verify the replacement grant's user and workspace.
+With that capability and explicit consent, the guarded
+`auth login --claudeai` process tree receives the selected refresh grant
+and its scopes in its environment. Kae verifies that the same item holds
+a replacement pair with a later access expiry. The grant and local
+identity must both match the registration, and a fresh
+`auth status --json` must accept the store.
+The candidate refuses a file fallback. Its durable reservation follows the
+[canonical data root](DATA-MODEL.md#directory-layout-xdg) and survives
+ambiguous exchange outcomes.
+The internal scheduled watch checks Claude consent for the named account at dispatch,
+before reservation and again before the official exchange. It uses the
+same transaction and reports the managed-store outcome separately from
+the saved login's expiry estimate. If consent is withdrawn after reservation,
+the exchange is skipped and the reservation is retained.
 
 The launcher links existing `settings.json`,
 `settings.local.json`, `CLAUDE.md`, `keybindings.json`, `projects`, `sessions`,

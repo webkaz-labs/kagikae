@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -65,7 +64,7 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 			return finish(opts, err)
 		}
 		name := bound.Accounts[tool]
-		if err := app.checkReloginPreviewAccount(tool, name); err != nil {
+		if err := app.checkReloginPreviewAccount(ctx, tool, name); err != nil {
 			return finish(opts, err)
 		}
 		target, err := app.reloginBoundTarget(dir, tool, name, bound)
@@ -84,7 +83,7 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 		return finish(opts, err)
 	}
 	name := recorded.Active[tool]
-	if err := app.checkReloginPreviewAccount(tool, name); err != nil {
+	if err := app.checkReloginPreviewAccount(ctx, tool, name); err != nil {
 		return finish(opts, err)
 	}
 	target, err := app.reloginGlobalTarget(tool, name, constants.ReloginScopeGlobal, recorded)
@@ -121,7 +120,7 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
-	if err := app.checkReloginPreviewAccount(tool, name); err != nil {
+	if err := app.checkReloginPreviewAccount(ctx, tool, name); err != nil {
 		return finish(opts, err)
 	}
 	target, err := app.resolveReloginTarget(ctx, tool, name, scope)
@@ -141,7 +140,7 @@ func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts
 	report := app.reloginPreview(ctx, constants.ToolClaude, name, target)
 	if report.Occupancy != constants.ReloginOccupancyInUse && report.ChromeProfile != nil &&
 		report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
-		saved, valid := app.claudeBrowserCapture(name)
+		saved, valid := app.claudeBrowserCapture(ctx, name)
 		// Older captures may require reading the secret backend to resolve identity.
 		if valid && saved.ClaudeIdentityDigest != "" {
 			_, err := app.checkManagedClaudeRelogin(ctx, name)
@@ -162,7 +161,7 @@ func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts
 	return printReloginPreview(opts, report)
 }
 
-func (app *App) checkReloginPreviewAccount(tool, name string) error {
+func (app *App) checkReloginPreviewAccount(ctx context.Context, tool, name string) error {
 	if !supportsReloginPreview(tool) {
 		return errf(constants.ExitUnsupported, "targeted relogin preview supports Claude and Codex")
 	}
@@ -170,11 +169,11 @@ func (app *App) checkReloginPreviewAccount(tool, name string) error {
 		return errf(constants.ExitUnsafeRefused, "could not verify a relogin candidate").
 			withReason(constants.ReloginReasonUnavailable)
 	}
-	capture, found, err := account.Load(app.Paths.AccountDir(tool, name))
-	if err != nil {
+	capture, err := app.readAccountMetadata(ctx, tool, name)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return errf(constants.ExitUnsafeRefused, "cannot verify the registered account")
 	}
-	if !found || capture.Tool != tool || capture.Name != name {
+	if err != nil || capture.Tool != tool || capture.Name != name {
 		return errf(constants.ExitNotFound, "account %s/%s is not registered", tool, name)
 	}
 	return nil
@@ -229,6 +228,13 @@ func (app *App) reloginOccupancyEvidence(ctx context.Context, tool, name string,
 	lockDir := app.Paths.LocksDir()
 	if target.lock != "" && lock.ExistingBusy(lockDir, target.lock) {
 		return constants.ReloginEvidenceLock
+	}
+	if tool == constants.ToolClaude && target.scope == constants.ReloginScopeSharedRun {
+		native, err := app.acquireClaudeNativeLease(ctx, name, false, true)
+		native.Release()
+		if err != nil && exitOf(err) == constants.ExitLockBusy {
+			return constants.ReloginEvidenceLock
+		}
 	}
 	if target.credDir != "" {
 		if lock.ExistingBusy(lockDir, claudeSharedRunLockName(name)) {

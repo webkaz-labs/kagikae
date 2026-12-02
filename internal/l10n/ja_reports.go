@@ -92,6 +92,10 @@ var jaReports = map[string]string{
 	"Saved expiry estimate": "保存済み認証の期限目安",
 	"Store":                 "保存先",
 	"Chrome profile":        "Chrome プロファイル",
+
+	"Claude access-token renewal is due for claude/%s.": "claude/%s のアクセストークンはリフレッシュの対象です。",
+	"Claude renewal for %s [%s]":                        "Claude のリフレッシュ %s（%s）",
+
 	"codex sessions (Herdr current caller pane), observed %s: %s; actual login: unknown": "codex セッション（Herdr の呼び出し元ペイン）、確認時刻 %s: %s。実際のログイン: 不明",
 	"session reference (%s): %s": "セッション参照（%s）: %s",
 	"Herdr-reported status: %s":  "Herdr が示す状態: %s",

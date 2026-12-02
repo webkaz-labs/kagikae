@@ -8,6 +8,8 @@ package secret
 import (
 	"context"
 	"encoding/base64"
+	"errors"
+	"io/fs"
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/l10n"
@@ -110,6 +112,41 @@ func Resolve(configured, goos, secretsDir string, lookPath func(string) (string,
 	default:
 		return nil, l10n.Errorf("unknown secret_backend %q", configured)
 	}
+}
+
+// ReadSnapshotSilently reads a saved payload using only a scoped Keychain
+// lookup or the explicitly selected local file store.
+func ReadSnapshotSilently(ctx context.Context, configured, dir, key string,
+	readKeychain func(context.Context, string, string) ([]byte, bool, error),
+	readPrivateFile func(context.Context, string) ([]byte, error),
+) ([]byte, bool, error) {
+	if err := validateKey(key); err != nil {
+		return nil, false, err
+	}
+	var raw []byte
+	switch configured {
+	case BackendAuto, BackendKeychain, "":
+		var found bool
+		var err error
+		raw, found, err = readKeychain(ctx, Service, key)
+		if err != nil || !found {
+			return nil, false, err
+		}
+		configured = BackendKeychain
+	case BackendFile:
+		var err error
+		raw, err = readPrivateFile(ctx, (fileBackend{dir: dir}).path(key))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, false, nil
+		}
+		if err != nil {
+			return nil, false, err
+		}
+	default:
+		return nil, false, ErrUnavailable
+	}
+	value, err := decodePayload(configured, key, string(raw))
+	return value, err == nil, err
 }
 
 // encodePayload/decodePayload are the single place defining how payloads are

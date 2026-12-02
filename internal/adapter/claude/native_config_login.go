@@ -235,6 +235,14 @@ func stageNativeConfigLogin(ctx context.Context, binary string, env adapter.Env,
 		if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
 			return BrowserLoginIdentity{}, blockedNativeConfigCleanup, ErrBrowserLoginCleanup
 		}
+		if loginKeychain != "" {
+			itemFound, probeErr := nativeConfigKeychainExists(ctx, securityEnv, service, account, loginKeychain)
+			_, fileErr := os.Lstat(filepath.Join(home, ".credentials.json"))
+			if probeErr == nil && !itemFound && errors.Is(fileErr, os.ErrNotExist) && sameClaudeNativeConfig(candidate, home) {
+				// The worker can discard the directory without deleting a Keychain item.
+				return BrowserLoginIdentity{}, nil, errBrowserLogin
+			}
+		}
 		return BrowserLoginIdentity{}, cleanup, errBrowserLogin
 	}
 	found, err = nativeConfigKeychainExists(ctx, securityEnv, service, account, loginKeychain)

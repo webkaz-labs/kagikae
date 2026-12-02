@@ -422,7 +422,7 @@ func (app *App) applyPreparedCodexCredential(ctx context.Context, store prepared
 		if err == nil {
 			usingPrepared = true
 			return managedBrowserCredential{payload: pending.Credential, expiresAt: pending.ExpiresAt, authorize: func(ctx context.Context) bool {
-				return (store.current == nil || store.current(ctx)) && app.preparedCodexProfileCurrent(ctx, name, pending)
+				return store.confirm(ctx, pending) == nil && app.preparedCodexProfileCurrent(ctx, name, pending)
 			}}, nil
 		}
 		if browser != nil && preparedCodexUnavailable(err) && ctx.Err() == nil {
@@ -523,6 +523,9 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 			}
 			if !app.preparedCodexProfileCurrent(ctx, name, pending) {
 				return report, errReviewedChromeProfileChanged()
+			}
+			if !current() || !app.Now().Before(pending.ExpiresAt) || !ad.BrowserCredentialMatches(pending.Credential, expected, app.Now()) {
+				return report, preparedCodexChanged()
 			}
 			report.PreparedID = pending.PreparedID
 			return report, nil

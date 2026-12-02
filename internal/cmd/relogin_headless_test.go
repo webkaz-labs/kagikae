@@ -369,7 +369,7 @@ func stubHeadlessReloginPipe(t *testing.T, url string, end error, startupTimeout
 			if strings.Contains(pipe.String(), "Page.navigate") || strings.Contains(pipe.String(), url) {
 				t.Fatal("authorization started before verifying the Chrome profile")
 			}
-		} else if exitOf(err) == constants.ExitUnsafeRefused {
+		} else if exitOf(err) == constants.ExitUnsafeRefused || errors.Is(err, errReloginWatchPending) {
 			if strings.Contains(pipe.String(), url) || !strings.Contains(pipe.String(), "Fetch.enable") {
 				t.Fatal("authorization refusal was not checked before navigation")
 			}

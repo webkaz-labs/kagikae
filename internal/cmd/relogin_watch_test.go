@@ -487,6 +487,17 @@ func TestCodexHeadlessWatchRemembersBrowserPending(t *testing.T) {
 
 	const approval = "https://auth.openai.com/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback"
 	chromeStarts := stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded)
+	consented := true
+	if err := app.openScheduledReloginChrome(t.Context(), app.reloginChromeProfile(constants.ToolCodex, name), approval, &scheduledBrowserRelogin{
+		authorize: func(context.Context) bool { return consented },
+		reserve: func(context.Context) error {
+			consented = false
+			return nil
+		},
+	}); !errors.Is(err, errScheduledBrowserApproval) || *chromeStarts != 1 {
+		t.Fatalf("revocation while recording the attempt did not stop browser navigation: %v", err)
+	}
+	*chromeStarts = 0
 	stillDue := func(candidate []byte) bool { return string(candidate) == string(live) }
 	begin := func(context.Context) bool { return true }
 	providerAttempts := 0

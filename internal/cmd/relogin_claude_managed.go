@@ -205,6 +205,9 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 			return os.ErrInvalid
 		}
 		if cleanup != nil {
+			if scheduled != nil && approvedRevision == nil {
+				return os.ErrInvalid
+			}
 			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 			defer cancel()
 			check := func(context.Context) error {

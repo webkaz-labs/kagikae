@@ -57,7 +57,7 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 		if err := open(ctx, approval); !errors.Is(err, errScheduledBrowserApproval) {
 			t.Fatalf("expected headless user handoff: %v", err)
 		}
-		return claude.BrowserLoginIdentity{}, func(context.Context) error { return nil }, os.ErrInvalid
+		return claude.BrowserLoginIdentity{}, nil, os.ErrInvalid
 	}
 	for _, tc := range []struct {
 		label     string

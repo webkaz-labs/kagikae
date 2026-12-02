@@ -333,9 +333,14 @@ func (app *App) openScheduledReloginChrome(ctx context.Context, profile *relogin
 		if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
 			return err
 		}
-		err := schedule.reserve(ctx)
-		reserved = err == nil
-		return err
+		if err := schedule.reserve(ctx); err != nil {
+			return err
+		}
+		reserved = true
+		if !allowed(ctx) {
+			return errReloginWatchPending
+		}
+		return adapter.CheckBrowserLoginAuthorization(ctx)
 	}
 	// A provider-hosted redirect needs a visible browser. Record that
 	// handoff without launching a headless browser.

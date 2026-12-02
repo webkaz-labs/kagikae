@@ -145,6 +145,7 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 		{"changed live credential", constants.ReloginApply, constants.ExitUnsafeRefused, nil},
 		{"expired preparation", constants.ReloginApply, constants.ExitUnsafeRefused, nil},
 		{"expires during preservation", constants.ReloginApply, constants.ExitUnsafeRefused, nil},
+		{"superseded during preservation", constants.ReloginApply, constants.ExitUnsafeRefused, nil},
 		{"discard while in use", constants.ReloginDiscard, constants.ExitOK, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -262,6 +263,29 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 					Backend: testBackend(t, app),
 					observe: func() { app.Now = func() time.Time { return later } },
 				}
+			}
+			if test.name == "superseded during preservation" {
+				store, err := app.preparedCodexStore("main")
+				if err != nil {
+					t.Fatal(err)
+				}
+				replacement, err := store.read(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				replacement.PreparedID = strings.Repeat("a", 32)
+				if replacement.PreparedID == report.PreparedID {
+					replacement.PreparedID = strings.Repeat("b", 32)
+				}
+				payload, err := json.Marshal(replacement)
+				if err != nil {
+					t.Fatal(err)
+				}
+				app.backendForTest = preservationWriteObserver{Backend: store.backend, observe: func() {
+					if err := store.set(t.Context(), payload); err != nil {
+						t.Fatal(err)
+					}
+				}}
 			}
 			report, err = app.preparedCodexRelogin(t.Context(), "main", test.action, run)
 			if exitOf(err) != test.exit {

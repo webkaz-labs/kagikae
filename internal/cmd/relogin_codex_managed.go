@@ -467,11 +467,11 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage f
 		if err := app.recheckPreservationObservation(ctx, observed); err != nil {
 			return err
 		}
-		if !staged.expiresAt.IsZero() && !app.Now().Before(staged.expiresAt) {
-			return preparedCodexChanged()
-		}
 		if err := checkAuthorization(); err != nil {
 			return err
+		}
+		if !staged.expiresAt.IsZero() && !app.Now().Before(staged.expiresAt) {
+			return preparedCodexChanged()
 		}
 		writeAuthorized = true
 		return nil

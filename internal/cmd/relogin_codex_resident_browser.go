@@ -30,6 +30,9 @@ func (app *App) tryApplyRunningCodexBrowserLogin(ctx context.Context, name strin
 		return report, true, runningCodexBrowserLoginUnconfirmed()
 	}
 	defer route.client.Release()
+	if err := app.recheckCodexRunSelection(ctx, name); err != nil {
+		return report, true, err
+	}
 	if route.socket != peer.socket || route.generation != peer.generation ||
 		route.mode != constants.RunConnectionTerminalLocal {
 		return report, true, runningCodexBrowserLoginUnconfirmed()
@@ -88,7 +91,7 @@ func (app *App) applyRunningPreparedCodexLogin(ctx context.Context, store prepar
 	}
 	if ad.CompareManagedLoginGrants(observed.live.Data, capture) != codex.ManagedLoginGrantIndependent ||
 		ad.CompareManagedLoginGrants(observed.live.Data, pending.Credential) == codex.ManagedLoginGrantShared ||
-		app.managedLoginGrantRelationToGlobal(ctx, ad, observed.live.Data) == codex.ManagedLoginGrantShared {
+		app.managedLoginGrantRelationToGlobal(ctx, ad, name, observed.live.Data) == codex.ManagedLoginGrantShared {
 		return report, busy
 	}
 	consume := func(ctx context.Context) error {
@@ -128,7 +131,7 @@ func (app *App) applyRunningCodexBrowserLogin(ctx context.Context, name string, 
 	}
 	independent := func(payload []byte) bool {
 		return ad.CompareManagedLoginGrants(payload, capture) == codex.ManagedLoginGrantIndependent &&
-			app.managedLoginGrantRelationToGlobal(ctx, ad, payload) == codex.ManagedLoginGrantIndependent
+			app.managedLoginGrantRelationToGlobal(ctx, ad, name, payload) == codex.ManagedLoginGrantIndependent
 	}
 	before := observed.live.Data
 	replacement, ok := ad.ManagedBrowserReplacement(before, approval.payload, expected, app.Now())

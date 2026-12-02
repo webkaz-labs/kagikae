@@ -52,6 +52,9 @@ func (app *App) reloginManagedCodexDeviceCode(ctx context.Context, name string, 
 	defer pendingLock.Release()
 	release, err := app.acquireCodexSharedCredentialLease(name)
 	if err != nil {
+		if changed := app.recheckCodexRunSelection(ctx, name); changed != nil {
+			return report, changed
+		}
 		return report, err
 	}
 	defer release()

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
@@ -24,70 +26,136 @@ type managedCodexReloginReport struct {
 	Status         string `json:"status,omitempty"`
 }
 
-func (app *App) reloginCodexRunAccount() (string, error) {
-	homeVar := isolationEnvVar(constants.ToolCodex)
-	home := app.Env.Getenv(homeVar)
+type codexRunSelection struct {
+	name, home string
+	dir        *os.File
+	info       fs.FileInfo
+}
+
+type codexRunSelectionKey struct{}
+
+func withCodexRunSelection(ctx context.Context, selection codexRunSelection) context.Context {
+	return context.WithValue(ctx, codexRunSelectionKey{}, selection)
+}
+
+func (app *App) selectCodexRunHome() (codexRunSelection, error) {
+	home := app.Env.Getenv(isolationEnvVar(constants.ToolCodex))
 	if home == "" {
-		return "", nil
+		return codexRunSelection{}, nil
 	}
 
 	configuredRoot := app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "")
 	dataRoot, rootErr := filepath.EvalSymlinks(app.Paths.DataDir)
-	relativeRoot, relErr := filepath.Rel(app.Paths.DataDir, configuredRoot)
-	canonicalRoot := ""
-	if rootErr == nil && relErr == nil {
-		canonicalRoot = filepath.Join(dataRoot, relativeRoot)
+	classificationRoot := dataRoot
+	if rootErr != nil {
+		classificationRoot = codexRunClassificationPath(app.Paths.DataDir)
 	}
-	absolute, _ := filepath.Abs(home)
-	resolved, _ := filepath.EvalSymlinks(home)
-	if resolved != "" {
-		resolved, _ = filepath.Abs(resolved)
-	}
-	managed := false
-	for _, candidate := range []string{home, absolute, resolved} {
-		if codexRunHomeCandidate(configuredRoot, candidate) || codexRunHomeCandidate(canonicalRoot, candidate) {
-			managed = true
-			break
+	canonicalRoot := app.codexSharedPathAt(classificationRoot, configuredRoot)
+	absolute := home
+	if !filepath.IsAbs(home) {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return codexRunSelection{}, err
 		}
+		absolute = cwd + string(filepath.Separator) + home
 	}
-	if !managed {
-		return "", nil
+	resolved := codexRunClassificationPath(absolute)
+	absolute = filepath.Clean(absolute)
+	if !codexRunHomeCandidate(configuredRoot, absolute) && !codexRunHomeCandidate(configuredRoot, resolved) &&
+		!codexRunHomeCandidate(canonicalRoot, absolute) && !codexRunHomeCandidate(canonicalRoot, resolved) {
+		return codexRunSelection{}, nil
 	}
 
 	name, codexLabel := strings.CutPrefix(app.Env.Getenv(constants.EnvKaeAccount), constants.ToolCodex+"/")
-	if !codexLabel || !config.ValidFileName(name) || canonicalRoot == "" || !filepath.IsAbs(home) {
-		return "", errCodexReloginRunContext()
+	if !codexLabel || !config.ValidFileName(name) || rootErr != nil ||
+		home != app.codexSharedHomeAt(dataRoot, name) {
+		return codexRunSelection{}, errCodexReloginRunContext()
 	}
-	configured := app.codexSharedRunHome(name)
-	if home != filepath.Join(canonicalRoot, name, filepath.Base(configured)) {
-		return "", errCodexReloginRunContext()
+	dir, err := os.OpenFile(home, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return codexRunSelection{}, errf(constants.ExitNotFound, "the %s store is unavailable for %s/%s", constants.ReloginScopeSharedRun, constants.ToolCodex, name).
+			withReason(constants.ReloginReasonUnavailable)
 	}
-	if home != configured {
-		// The launcher resolves the data root. Give downstream real-home lookup
-		// the configured spelling so it recognizes the path as managed.
-		getenv := app.Env.Getenv
-		app.Env.Getenv = func(key string) string {
-			if key == homeVar {
-				return configured
-			}
-			return getenv(key)
+	if err != nil {
+		return codexRunSelection{}, errCodexReloginRunContext()
+	}
+	info, err := dir.Stat()
+	if err != nil {
+		dir.Close()
+		return codexRunSelection{}, errCodexReloginRunContext()
+	}
+	// Keep the inode alive while the launch selection is in use.
+	return codexRunSelection{name: name, home: home, dir: dir, info: info}, nil
+}
+
+// Resolve aliases for classification even if the account or the store no longer
+// exists. Acceptance still requires the exact extant managed home.
+func codexRunClassificationPath(path string) string {
+	for end := len(path); ; {
+		ancestor := path[:end]
+		if resolved, err := filepath.EvalSymlinks(ancestor); err == nil {
+			return filepath.Join(resolved, path[end:])
 		}
+		if end <= 1 {
+			return filepath.Clean(path)
+		}
+		end = max(1, strings.LastIndexByte(ancestor, filepath.Separator))
 	}
-	return name, nil
 }
 
 func codexRunHomeCandidate(root, home string) bool {
 	if root == "" {
 		return false
 	}
-	sep := string(filepath.Separator)
-	relative, ok := strings.CutPrefix(strings.ToLower(home), strings.ToLower(root)+sep)
-	if !ok {
-		return false
+	for store := home; store != filepath.Dir(store); store = filepath.Dir(store) {
+		leaf := filepath.Base(store)
+		if !strings.EqualFold(leaf, codexSharedRunDir) {
+			continue
+		}
+		accountDir := filepath.Dir(store)
+		parent := filepath.Dir(accountDir)
+		if parent != root && (!strings.EqualFold(parent, root) || !sharedCodexSameFile(parent, root)) {
+			continue
+		}
+		return leaf == codexSharedRunDir || sharedCodexSameFile(store, filepath.Join(accountDir, codexSharedRunDir))
 	}
-	_, tail, found := strings.Cut(relative, sep)
-	store, _, _ := strings.Cut(tail, sep)
-	return found && store == ".shared-run"
+	return false
+}
+
+func checkCodexRunSelection(ctx context.Context, name, home string, info fs.FileInfo) error {
+	selected, ok := ctx.Value(codexRunSelectionKey{}).(codexRunSelection)
+	if ok && (name != selected.name || home != selected.home || info == nil || !os.SameFile(info, selected.info)) {
+		return errCodexReloginRunContext()
+	}
+	return nil
+}
+
+func (app *App) recheckCodexRunSelection(ctx context.Context, name string) error {
+	if _, ok := ctx.Value(codexRunSelectionKey{}).(codexRunSelection); !ok {
+		return nil
+	}
+	home, err := filepath.EvalSymlinks(app.codexSharedRunHome(name))
+	if err != nil {
+		return errCodexReloginRunContext()
+	}
+	info, err := os.Lstat(home)
+	if err != nil {
+		return errCodexReloginRunContext()
+	}
+	return checkCodexRunSelection(ctx, name, home, info)
+}
+
+func codexSharedUnavailable(err error) *cmdError {
+	var failure *cmdError
+	if errors.As(err, &failure) && failure.reason == constants.ReloginReasonUnavailable {
+		return failure
+	}
+	return nil
+}
+
+func errCodexReloginSourceUnavailable() *cmdError {
+	return errf(constants.ExitUnsafeRefused, "Cannot verify the shared Codex source home. From outside this launch, set CODEX_HOME to the original source and run kae relogin codex <account>, or close its clients and relaunch with that source.").
+		withReason(constants.ReloginReasonUnavailable)
 }
 
 func errCodexReloginRunContext() error {
@@ -178,6 +246,9 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 
 	leases, err := app.acquireCodexSharedCredentialLocks(name)
 	if err != nil {
+		if changed := app.recheckCodexRunSelection(ctx, name); changed != nil {
+			return report, changed
+		}
 		if exitOf(err) != constants.ExitLockBusy || !app.hasRunningCodexReference(name) {
 			return report, err
 		}
@@ -189,17 +260,26 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 			return report, err
 		}
 		release, err := app.acquireCodexSharedCredentialLease(name)
-		if exitOf(err) == constants.ExitLockBusy {
-			return report, nil
-		}
 		if err != nil {
+			if changed := app.recheckCodexRunSelection(ctx, name); changed != nil {
+				return report, changed
+			}
+			if exitOf(err) == constants.ExitLockBusy {
+				return report, nil
+			}
 			return report, err
 		}
 		defer release()
+		if err := app.recheckCodexRunSelection(ctx, name); err != nil {
+			return report, err
+		}
 		return app.applyPreparedCodexLogin(ctx, store, name, nil)
 	}
 	for _, lease := range leases {
 		defer lease.Close()
+	}
+	if err := app.recheckCodexRunSelection(ctx, name); err != nil {
+		return report, err
 	}
 	if codexQuotaResidentWriter(codex.Codex{}, app.codexSharedRunHome(name)) {
 		return report, errf(constants.ExitLockBusy, "Close the Codex daemon for this shared-config store and retry.").
@@ -232,6 +312,9 @@ func (app *App) requireManagedCodexReloginTarget(ctx context.Context, name strin
 	}
 	target, err := app.reloginCodexSharedTarget(ctx, name)
 	if err != nil {
+		if unavailable := codexSharedUnavailable(err); unavailable != nil {
+			return unavailable
+		}
 		return errf(constants.ExitUnsafeRefused, "cannot verify the shared-config store for codex/%s", name).
 			withReason(constants.ReloginReasonUnavailable)
 	}

@@ -245,6 +245,20 @@ func TestReloginFromCodexSharedRun(t *testing.T) {
 	if err := os.Symlink(side, alias); err != nil {
 		t.Fatal(err)
 	}
+	rootAlias := filepath.Join(t.TempDir(), "managed-root-alias")
+	if err := os.Symlink(filepath.Dir(filepath.Dir(side)), rootAlias); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(rootAlias, "alt"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	missingLeaf := filepath.Join(rootAlias, "alt", codexSharedRunDir)
+	missingAccount := filepath.Join(rootAlias, "beta", codexSharedRunDir)
+	accountAlias := filepath.Join(t.TempDir(), "account-alias")
+	if err := os.Symlink(filepath.Dir(side), accountAlias); err != nil {
+		t.Fatal(err)
+	}
+	aliasWithParent := accountAlias + "/../side/" + codexSharedRunDir
 	bound, unbound := t.TempDir(), t.TempDir()
 	boundHome := app.Paths.SharedDir(paths.PinID(bound), "codex")
 	if err := os.MkdirAll(boundHome, 0o700); err != nil {
@@ -278,6 +292,9 @@ func TestReloginFromCodexSharedRun(t *testing.T) {
 		{"missing label", "", side, unbound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
 		{"noncanonical spelling", "codex/side", side + "/", bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
 		{"symlink to store", "codex/side", alias, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"symlink followed by parent traversal", "codex/side", aliasWithParent, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"root alias with missing leaf", "codex/alt", missingLeaf, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"root alias with missing account", "codex/beta", missingAccount, unbound, []string{"codex", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
 		{"isolated run home", "codex/side", filepath.Dir(side), unbound, []string{"--dry-run", "--json"}, 0, "main", "global", ""},
 		{"unrelated custom home", "codex/side", t.TempDir(), bound, []string{"--dry-run", "--json"}, 0, "main", "directory", ""},
 		{"missing home", "codex/side", "", unbound, []string{"--dry-run", "--json"}, 0, "main", "global", ""},

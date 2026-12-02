@@ -200,11 +200,14 @@ func CmdRelogin(ctx context.Context, args []string) int {
 	}
 	app := newApp(opts.ConfigPath)
 	if explicitTool == "" || explicitTool == constants.ToolCodex {
-		name, err := app.reloginCodexRunAccount()
+		selected, err := app.selectCodexRunHome()
 		if err != nil {
 			return finish(opts, err)
 		}
-		if name != "" {
+		if selected.name != "" {
+			defer selected.dir.Close()
+			ctx := withCodexRunSelection(ctx, selected)
+			name := selected.name
 			if opts.DryRun {
 				return runReloginPreview(ctx, app, opts, constants.ToolCodex, name, constants.ReloginScopeSharedRun)
 			}

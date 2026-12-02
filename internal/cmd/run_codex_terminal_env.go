@@ -54,7 +54,7 @@ func codexTUIHash(s string) string {
 func codexTUIChangedEnv(home, key, manifest string) []string {
 	names := append(envprofile.CodexTerminalComparedEnv(), envprofile.CodexTerminalLocaleEnv()...)
 	limit := int64((len(names)+1)*(2*sha256.Size+1) - 1)
-	old, err := readCodexTUIPrivateRecord(context.Background(), filepath.Join(home, codexTUIEnvReference), limit)
+	old, err := readCodexPrivateRecord(context.Background(), filepath.Join(home, codexTUIEnvReference), limit)
 	if err != nil || codexTUIHash(old) != key {
 		return nil
 	}

@@ -71,7 +71,7 @@ func (app *App) codexQuotaRouteForHome(ctx context.Context, ad codex.Codex, sele
 		// EvalSymlinks can preserve an alternate spelling of the same
 		// directory on a case-insensitive volume. It cannot select a lease.
 		label := filepath.Base(filepath.Dir(home))
-		if config.ValidFileName(label) && strings.EqualFold(filepath.Base(home), ".shared-run") {
+		if config.ValidFileName(label) && strings.EqualFold(filepath.Base(home), codexSharedRunDir) {
 			managed, err := os.Stat(app.codexSharedRunHome(label))
 			if err != nil && !errors.Is(err, fs.ErrNotExist) || managed != nil && os.SameFile(managed, homeInfo) {
 				return route, serverUnknown
@@ -184,8 +184,7 @@ func (app *App) codexQuotaManagedAccount(root, home string) string {
 	if !config.ValidFileName(label) {
 		return ""
 	}
-	relative, err := filepath.Rel(app.Paths.DataDir, app.codexSharedRunHome(label))
-	if err != nil || filepath.Join(root, relative) != home {
+	if app.codexSharedHomeAt(root, label) != home {
 		return ""
 	}
 	return label

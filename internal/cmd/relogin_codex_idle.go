@@ -72,7 +72,7 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	if missing || captureGrant == codex.ManagedLoginGrantShared || ad.ExpiredManagedLoginWithoutRefresh(before, app.Now()) {
 		return report, errManagedCodexBrowserNeeded
 	}
-	globalGrant := app.managedLoginGrantRelationToGlobal(ctx, ad, before)
+	globalGrant := app.managedLoginGrantRelationToGlobal(ctx, ad, name, before)
 	if globalGrant == codex.ManagedLoginGrantShared {
 		return report, errManagedCodexBrowserNeeded
 	}
@@ -108,7 +108,7 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 
 	authorized := func(resident codex.OfficialQuotaPrincipal) bool {
 		return resident.Same(expected) && current() &&
-			app.managedLoginGrantRelationToGlobal(ctx, ad, before) == codex.ManagedLoginGrantIndependent &&
+			app.managedLoginGrantRelationToGlobal(ctx, ad, name, before) == codex.ManagedLoginGrantIndependent &&
 			codexManagedAuthLockIdle(origin.ConfigDir) && original.current(ctx) && (consented == nil || consented())
 	}
 	if !validEnv || !authorized(expected) {
@@ -121,7 +121,7 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 		after, err := updated.readInParent(ctx, spec.Target, true, &original.dir)
 		return err == nil && ad.ManagedLoginRefreshed(before, after, expected, app.Now()) &&
 			ad.CompareManagedLoginGrants(after, capture) == codex.ManagedLoginGrantIndependent &&
-			app.managedLoginGrantRelationToGlobal(ctx, ad, after) == codex.ManagedLoginGrantIndependent &&
+			app.managedLoginGrantRelationToGlobal(ctx, ad, name, after) == codex.ManagedLoginGrantIndependent &&
 			mappingCurrent() && bytes.Equal(capture, app.sharedCodexCapture(ctx, name)) && updated.current(ctx)
 	}
 	renewed := func(resident codex.OfficialQuotaPrincipal) bool {

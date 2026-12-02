@@ -156,6 +156,9 @@ func (app *App) reportReloginPreview(ctx context.Context, opts commonOpts, tool,
 		IsolationBusy: target.scope == constants.ReloginScopeIsolated &&
 			lock.ExistingBusy(app.Paths.LocksDir(), isolationLifecycleLockName(tool)),
 	}
+	if err := app.recheckCodexRunSelection(ctx, name); err != nil {
+		return finish(opts, err)
+	}
 	if report.Evidence != "" {
 		report.Occupancy = constants.ReloginOccupancyInUse
 	}
@@ -218,6 +221,9 @@ func (app *App) resolveReloginTarget(ctx context.Context, tool, name, requested 
 			target, err = app.reloginStoreScope(ctx, tool, name, scope, recorded)
 		}
 		if err != nil {
+			if unavailable := codexSharedUnavailable(err); unavailable != nil {
+				return reloginTarget{}, unavailable
+			}
 			return reloginTarget{}, errf(constants.ExitUnsafeRefused,
 				"cannot verify the %s store for %s/%s; use --scope to inspect another store", scope, tool, name).
 				withReason(constants.ReloginReasonUnavailable)
@@ -390,28 +396,29 @@ func (app *App) reloginCodexSharedTarget(ctx context.Context, name string) (relo
 }
 
 func (app *App) codexSharedCredentialSpec(ctx context.Context, name string) (artifact.Spec, error) {
-	home := app.codexSharedRunHome(name)
-	if _, err := codexSharedEntry(home, true, false); errors.Is(err, fs.ErrNotExist) {
-		return artifact.Spec{}, nil
-	} else if err != nil {
-		return artifact.Spec{}, err
-	}
+	configured := app.codexSharedRunHome(name)
 	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
-	if err != nil {
+	home := ""
+	if err == nil {
+		home = app.codexSharedHomeAt(dataRoot, name)
+	}
+	info, entryErr := codexSharedEntry(configured, true, false)
+	if err := checkCodexRunSelection(ctx, name, home, info); err != nil {
 		return artifact.Spec{}, err
 	}
-	if !reloginManagedDirAt(dataRoot, app.Paths.DataDir, home) {
+	if errors.Is(entryErr, fs.ErrNotExist) {
+		return artifact.Spec{}, nil
+	}
+	if entryErr != nil {
+		return artifact.Spec{}, entryErr
+	}
+	resolved, err := filepath.EvalSymlinks(configured)
+	if err != nil || resolved != home || !pathWithin(home, dataRoot) {
 		return artifact.Spec{}, fs.ErrInvalid
 	}
-	relative, err := filepath.Rel(app.Paths.DataDir, home)
+	realHome, recorded, err := app.codexReloginSourceHome(ctx, home, dataRoot)
 	if err != nil {
 		return artifact.Spec{}, err
-	}
-	home = filepath.Join(dataRoot, relative)
-	realHome, err := preservationFileTarget(app.realToolHome(constants.ToolCodex))
-	if err != nil || pathWithin(realHome, dataRoot) || pathWithin(home, realHome) || pathWithin(realHome, home) ||
-		sharedCodexSameFile(realHome, home) {
-		return artifact.Spec{}, fs.ErrInvalid
 	}
 	if err := checkCodexSharedAuthLock(home); err != nil {
 		return artifact.Spec{}, err
@@ -427,6 +434,9 @@ func (app *App) codexSharedCredentialSpec(ctx context.Context, name string) (art
 		if info.Mode()&os.ModeSymlink != 0 {
 			source := filepath.Join(realHome, codexSharedConfigFile)
 			if linked, err := os.Readlink(settings); err != nil || linked != source {
+				if err == nil && !recorded {
+					return artifact.Spec{}, errCodexReloginSourceUnavailable()
+				}
 				return artifact.Spec{}, fs.ErrInvalid
 			}
 			settings = source
@@ -447,7 +457,39 @@ func (app *App) codexSharedCredentialSpec(ctx context.Context, name string) (art
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return artifact.Spec{}, err
 	}
-	return codexSharedFileSpec(ctx, home, settings, nil)
+	spec, err := codexSharedFileSpec(ctx, home, settings, nil)
+	if err != nil {
+		return artifact.Spec{}, err
+	}
+	if err := app.recheckCodexRunSelection(ctx, name); err != nil {
+		return artifact.Spec{}, err
+	}
+	return spec, nil
+}
+
+func (app *App) codexReloginSourceHome(ctx context.Context, home, dataRoot string) (string, bool, error) {
+	source, err := readCodexPrivateRecord(ctx, filepath.Join(home, codexSharedSourceFile), codexSharedSourceLimit)
+	recorded := err == nil
+	if errors.Is(err, fs.ErrNotExist) {
+		source = app.realToolHome(constants.ToolCodex)
+		if codexRunHomeCandidate(app.codexSharedPathAt(dataRoot, app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "")), source) {
+			source = filepath.Join(app.Env.Home, ".codex")
+		}
+	} else if err != nil {
+		return "", false, err
+	}
+	absolute, err := filepath.Abs(source)
+	if err != nil || source == "" {
+		return "", recorded, fs.ErrInvalid
+	}
+	resolved, err := preservationFileTarget(absolute)
+	if err != nil || (recorded && resolved != source) || !codexSharedSourceSeparate(resolved, home, dataRoot) {
+		return "", recorded, fs.ErrInvalid
+	}
+	if _, err := codexSharedEntry(resolved, true, false); err != nil && (recorded || !errors.Is(err, fs.ErrNotExist)) {
+		return "", recorded, err
+	}
+	return resolved, recorded, nil
 }
 
 func sharedCodexSameFile(a, b string) bool {

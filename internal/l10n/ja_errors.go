@@ -50,6 +50,7 @@ var jaErrors = map[string]string{
 	"Could not confirm an authentication refresh on the running Codex server. If sign-in is required, close its clients and retry.": "稼働中の Codex サーバーで認証の更新を確認できませんでした。再ログインが必要な場合は、接続中の端末を閉じてから再試行してください。",
 	"Codex is committing a login update. Retry after the update completes.":                                                         "Codex が認証の更新を保存中です。完了後に再試行してください。",
 
+	"Cannot verify the shared Codex source home. From outside this launch, set CODEX_HOME to the original source and run kae relogin codex <account>, or close its clients and relaunch with that source.": "Codex の共有元を確認できません。この起動環境の外で CODEX_HOME に元の共有元を指定して kae relogin codex <account> を実行するか、接続中の端末を閉じて元の共有元を指定して起動し直してください。",
 	"cannot verify the Codex shared-config launch context":                                              "Codex の共有実行環境を確認できません",
 	"cannot verify the shared-config store for codex/%s":                                                "codex/%s の共有実行用ストアを確認できません",
 	"no shared-config store for codex/%s. For the current global or bound login, run kae relogin codex": "codex/%s の共有実行用ストアがありません。現在のグローバルまたは固定先に再ログインするには kae relogin codex を実行してください",

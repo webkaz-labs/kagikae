@@ -108,6 +108,9 @@ func (app *App) codexSharedStoreOrigin(ctx context.Context, name string) (preser
 		return fail()
 	}
 	spec, err := app.codexSharedCredentialSpec(ctx, name)
+	if unavailable := codexSharedUnavailable(err); unavailable != nil {
+		return preservation.Origin{}, artifact.Spec{}, unavailable
+	}
 	if err != nil || spec.Target == "" || spec.Kind != constants.KindFile {
 		return fail()
 	}
@@ -115,6 +118,9 @@ func (app *App) codexSharedStoreOrigin(ctx context.Context, name string) (preser
 	info, err := codexSharedEntry(home, true, false)
 	if err != nil || info.Mode().Perm() != 0o700 {
 		return fail()
+	}
+	if err := checkCodexRunSelection(ctx, name, home, info); err != nil {
+		return preservation.Origin{}, artifact.Spec{}, err
 	}
 	return preservation.Origin{
 		Directory: home, Tool: constants.ToolCodex, BoundAccount: name,

@@ -29,9 +29,11 @@ import (
 )
 
 const (
+	codexSharedRunDir              = ".shared-run"
 	codexSharedConfigFile          = "config.toml"
 	codexSharedAuthFile            = "auth.json"
 	codexSharedSeededFile          = ".kae-auth-seeded"
+	codexSharedSourceFile          = ".kae-shared-source"
 	codexSharedInstructionsFile    = "AGENTS.md"
 	codexSharedInstructionOverride = "AGENTS.override.md"
 )
@@ -53,7 +55,19 @@ var codexSharedItems = []struct {
 func codexSharedRunLockName(account string) string { return "codex-shared-run-" + account }
 
 func (app *App) codexSharedRunHome(account string) string {
-	return filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, account), ".shared-run")
+	return filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, account), codexSharedRunDir)
+}
+
+func (app *App) codexSharedPathAt(dataRoot, configured string) string {
+	relative, err := filepath.Rel(app.Paths.DataDir, configured)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dataRoot, relative)
+}
+
+func (app *App) codexSharedHomeAt(dataRoot, name string) string {
+	return app.codexSharedPathAt(dataRoot, app.codexSharedRunHome(name))
 }
 
 func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, target runTarget, child []string) int {
@@ -289,12 +303,12 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 	if err != nil {
 		return "", err
 	}
-	relative, err := filepath.Rel(app.Paths.DataDir, app.codexSharedRunHome(accountName))
+	home := app.codexSharedHomeAt(dataRoot, accountName)
+	relative, err := filepath.Rel(dataRoot, home)
 	if err != nil {
 		return "", err
 	}
-	home := filepath.Join(dataRoot, relative)
-	if pathWithin(shared, dataRoot) || pathWithin(home, shared) {
+	if !codexSharedSourceSeparate(shared, home, dataRoot) {
 		return "", errf(constants.ExitUnsafeRefused, "Codex's shared-config store overlaps the shared home or uses redirected paths")
 	}
 	for _, dir := range []string{dataRoot, shared} {
@@ -309,6 +323,9 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 		return "", err
 	}
 	if err := app.linkCodexSharedItems(ctx, home, shared); err != nil {
+		return "", err
+	}
+	if err := recordCodexSharedSource(ctx, home, shared); err != nil {
 		return "", err
 	}
 	if launch.browserLogin != nil {
@@ -357,6 +374,40 @@ func (app *App) codexSharedSourceHome() (string, error) {
 		return "", l10n.Errorf("resolve the shared Codex home: %w", err)
 	}
 	return filepath.Abs(shared)
+}
+
+const codexSharedSourceLimit = 4096
+
+func recordCodexSharedSource(ctx context.Context, home, shared string) error {
+	path := filepath.Join(home, codexSharedSourceFile)
+	recorded, err := readCodexPrivateRecord(ctx, path, codexSharedSourceLimit)
+	if err == nil && recorded == shared {
+		return nil
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if len(shared) > codexSharedSourceLimit {
+		return fs.ErrInvalid
+	}
+	return patch.WriteFileAtomic(path, []byte(shared), patch.CredentialFileMode)
+}
+
+func codexSharedSourceSeparate(source, home, dataRoot string) bool {
+	return !codexSharedPathWithin(source, dataRoot) && !codexSharedPathWithin(home, source) &&
+		!codexSharedPathWithin(source, home)
+}
+
+func codexSharedPathWithin(dir, root string) bool {
+	if pathWithin(dir, root) {
+		return true
+	}
+	for ancestor := dir; ancestor != filepath.Dir(ancestor); ancestor = filepath.Dir(ancestor) {
+		if strings.EqualFold(ancestor, root) && sharedCodexSameFile(ancestor, root) {
+			return true
+		}
+	}
+	return false
 }
 
 func prepareCodexPrivateHome(root, relative string) error {

@@ -55,6 +55,9 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 	if err == nil {
 		defer route.client.Release()
 	}
+	if err := app.recheckCodexRunSelection(ctx, name); err != nil {
+		return report, err
+	}
 	unverified := errf(constants.ExitLockBusy, "Could not verify the running Codex server. Close its clients and retry.").
 		withReason(constants.ReloginReasonUnavailable)
 	if err != nil || route.mode != constants.RunConnectionTerminalLocal && !opts.browser {
@@ -70,6 +73,9 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 		return err == nil && spec.Target == route.credential && ctx.Err() == nil
 	}
 
+	if !mappingCurrent() {
+		return report, unverified
+	}
 	capture := app.sharedCodexCapture(ctx, name)
 	expected, ok := ad.CapturedQuotaPrincipal(capture)
 	var original quotaSourceFile
@@ -102,7 +108,7 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 		return report, verifyForBrowser()
 	}
 	captureGrant := ad.CompareManagedLoginGrants(before, capture)
-	globalGrant := app.managedLoginGrantRelationToGlobal(ctx, ad, before)
+	globalGrant := app.managedLoginGrantRelationToGlobal(ctx, ad, name, before)
 	if opts.browser {
 		if captureGrant == codex.ManagedLoginGrantShared || globalGrant == codex.ManagedLoginGrantShared ||
 			ad.ExpiredManagedLoginWithoutRefresh(before, app.Now()) {
@@ -123,7 +129,7 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 
 	authorized := func(resident codex.OfficialQuotaPrincipal) bool {
 		return resident.Same(expected) && current() &&
-			app.managedLoginGrantRelationToGlobal(ctx, ad, before) == codex.ManagedLoginGrantIndependent && original.current(ctx) &&
+			app.managedLoginGrantRelationToGlobal(ctx, ad, name, before) == codex.ManagedLoginGrantIndependent && original.current(ctx) &&
 			(opts.consented == nil || opts.consented())
 	}
 	unconfirmed := errf(constants.ExitAuthMissing, "Could not confirm an authentication refresh on the running Codex server. If sign-in is required, close its clients and retry.").
@@ -140,7 +146,7 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 	var updated quotaSourceFile
 	after, err := updated.readInParent(ctx, route.credential, true, &original.dir)
 	if err != nil || ad.CompareManagedLoginGrants(after, capture) != codex.ManagedLoginGrantIndependent ||
-		app.managedLoginGrantRelationToGlobal(ctx, ad, after) != codex.ManagedLoginGrantIndependent ||
+		app.managedLoginGrantRelationToGlobal(ctx, ad, name, after) != codex.ManagedLoginGrantIndependent ||
 		!mappingCurrent() || !bytes.Equal(capture, app.sharedCodexCapture(ctx, name)) || !updated.current(ctx) {
 		return report, unconfirmed
 	}
@@ -158,8 +164,13 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 	return report, nil
 }
 
-func (app *App) managedLoginGrantRelationToGlobal(ctx context.Context, ad codex.Codex, managed []byte) codex.ManagedLoginGrantRelation {
-	global, err := preservationFileTarget(app.realToolHome(constants.ToolCodex))
+func (app *App) managedLoginGrantRelationToGlobal(ctx context.Context, ad codex.Codex, name string, managed []byte) codex.ManagedLoginGrantRelation {
+	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil {
+		return codex.ManagedLoginGrantUnverified
+	}
+	home := app.codexSharedHomeAt(dataRoot, name)
+	global, _, err := app.codexReloginSourceHome(ctx, home, dataRoot)
 	if err != nil || ctx.Err() != nil {
 		return codex.ManagedLoginGrantUnverified
 	}

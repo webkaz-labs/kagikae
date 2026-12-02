@@ -303,6 +303,8 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
 1. resolve tool/account (or profile -> per-tool accounts)
 2. acquire per-tool locks (all requested tools; fail fast with lock_busy)
 3. detect live state; build artifact specs per tool
+   for a protected named Codex switch, recheck the daemon and turns after
+   transaction validation and immediately before backup
 4. create one backup covering all tools about to change
 5. recapture: if the currently-active account's live credential diverges from
    its snapshot, rewrite the snapshot first (so a later switch back applies a
@@ -322,7 +324,9 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
 Before building switch plans or creating credential read caches, an explicit named
 shared Codex switch that can restart its daemon waits on observed active work
 ([CLI.md](CLI.md) § kae use Semantics). This wait holds no switch lock and can
-refuse the operation before it writes. A tool that implements `ResidentHolder`
+refuse the operation before it writes. The transaction carries forward the
+observed socket identity or absence for the bounded recheck in step 3.
+A tool that implements `ResidentHolder`
 is then probed once without a lock before step 2, so the advance notice reaches
 stderr before anything is written. Only a run
 that may restart the daemon connects to it; `--dry-run`, `--no-restart` and the

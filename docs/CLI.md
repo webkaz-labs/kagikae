@@ -300,19 +300,26 @@ them as follows; tools without resident processes are unaffected.
 
 A named shared switch such as `kae use codex side` first checks the real-home
 managed daemon when its socket exists and the command may restart it. Kae waits
-up to five minutes for the threads returned by the daemon to report idle. If Kae cannot
-verify the daemon or its thread status, the wait times out, or the wait is canceled,
-it stops before creating a backup or writing credentials. Exit `10`
-(`unsafe_refused`) carries `codex_turn_status_unavailable`,
-`codex_turn_wait_timeout` or `codex_turn_wait_canceled` in JSON. When no socket
-exists, the switch proceeds normally. Profile switches, hooks, previews, isolated
-switches and `--no-restart` skip this wait.
+up to five minutes for the threads returned by the daemon to report idle. Just
+before creating a backup, under the switch lock, Kae checks the same daemon and
+its turn status once more. If the socket was absent, it must still be absent.
+Profile switches, hooks, previews, isolated switches and `--no-restart` skip
+both checks.
 
-Each thread read observes activity at that moment. The daemon can accept a new
-turn on a thread after its last read. Sessions outside the daemon are outside
-the check. To give an active turn time to finish, leave its terminal open and
-avoid submitting new work while the switch runs. Codex can refuse to reopen
-a thread across accounts when its account-bound resume check is active.
+These refusals stop the switch before backup, credential or state writes.
+The command exits with code `10` and reports `unsafe_refused` in JSON with a reason:
+
+- `codex_turn_started` if the final check finds active work.
+- `codex_turn_status_unavailable` if the socket appears or changes, or Kae
+  cannot verify the daemon or its turn status.
+- `codex_turn_wait_timeout` or `codex_turn_wait_canceled` if the wait times out
+  or the check is canceled.
+
+The daemon can accept a new turn after the final read. The checks cover only
+sessions on that daemon. To give an active turn time to finish, leave its
+terminal open and avoid submitting new work while the switch runs. Codex can
+refuse to reopen a thread across accounts when its account-bound resume check
+is active.
 When the daemon and saved login both provide verified user and workspace
 identifiers, their comparison also distinguishes users in the same workspace.
 Older responses that omit the user identifier retain workspace-only comparison.
@@ -352,7 +359,7 @@ the terminal session once the turn ends, then run
    **How the lines read** below sets out. `--dry-run` stops here:
    it writes nothing and reconciles nothing, its notice goes to stderr as a real
    run's does, and its plan carries the `planned` outcome.
-3. **The transaction** runs unchanged ([ARCHITECTURE.md](ARCHITECTURE.md)
+3. **The transaction** applies the switch ([ARCHITECTURE.md](ARCHITECTURE.md)
    § Switch Transaction), including the teardown of global isolation.
 4. **Restart, after the locks are released.** When the daemon `differs` and nothing
    below suppresses it, kae runs `codex app-server daemon restart` with `CODEX_HOME`

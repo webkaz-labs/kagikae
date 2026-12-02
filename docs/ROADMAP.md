@@ -81,9 +81,9 @@ both accounts share one workspace** in § Hardening backlog — daily-use robust
   account uses a different workspace. The [isolated managed-daemon trial](ACCEPTANCE.md#shared-codex-daemon-account-switch-with-open-terminals)
   establishes that stock clients can reconnect to the same threads after
   a graceful drain and continue under the new account. Named shared switches wait
-  for observed active turns before writing credentials ([CLI.md](CLI.md) § kae use
-  Semantics). A new turn can start after the last read. For a coordinated
-  handoff, establish lifecycle coordination that leaves the outgoing
+  for observed active turns and recheck the daemon just before taking a backup
+  ([CLI.md](CLI.md) § kae use Semantics). A new turn can start after the last
+  read. For a coordinated handoff, establish lifecycle coordination that leaves the outgoing
   credential in place through drain, prevents a competing start under it,
   and does not force an active turn to stop. Recovery remains to be measured
   on client disconnect, concurrent starts or updates, and a failed switch transaction. Codex 0.172.0 daemon recovery selects persisted root

@@ -2072,6 +2072,19 @@ terminal processes reconnected to their original threads and the next
 turns completed under the selected user. Both runs used the temporary
 home and stopped its managed daemon after the check.
 
+On 2026-12-02, the pre-write recheck candidate ran against stock Codex
+0.173.0 on macOS with temporary file logins and a loopback provider. The
+fixture held two outgoing turns beyond the daemon's one-second grace
+period. `kae use codex side` waited, reported a verified restart, and both
+original terminals resumed their threads. Their next turns used the
+selected fictional user in the same workspace. The diagnostic repeat
+also completed and verified socket retirement. The uninstrumented run
+completed the switch but timed out waiting for fixture socket retirement.
+A separate uninstrumented attempt refused before writing after turn-status
+verification failed. Targeted tests inject a late turn and a changed socket
+at the pre-write boundary. Stock Codex can still admit a turn after that
+check, so these results do not establish an atomic admission barrier.
+
 ### Codex direct launch without the shared daemon
 
 On 2026-12-02, stock Codex 0.173.0 ran as `codex --no-daemon` on macOS

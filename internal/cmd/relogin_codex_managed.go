@@ -6,9 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -20,6 +22,77 @@ type managedCodexReloginReport struct {
 	PreservationID string `json:"preservation_id,omitempty"`
 	Method         string `json:"method,omitempty"`
 	Status         string `json:"status,omitempty"`
+}
+
+func (app *App) reloginCodexRunAccount() (string, error) {
+	homeVar := isolationEnvVar(constants.ToolCodex)
+	home := app.Env.Getenv(homeVar)
+	if home == "" {
+		return "", nil
+	}
+
+	configuredRoot := app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "")
+	dataRoot, rootErr := filepath.EvalSymlinks(app.Paths.DataDir)
+	relativeRoot, relErr := filepath.Rel(app.Paths.DataDir, configuredRoot)
+	canonicalRoot := ""
+	if rootErr == nil && relErr == nil {
+		canonicalRoot = filepath.Join(dataRoot, relativeRoot)
+	}
+	absolute, _ := filepath.Abs(home)
+	resolved, _ := filepath.EvalSymlinks(home)
+	if resolved != "" {
+		resolved, _ = filepath.Abs(resolved)
+	}
+	managed := false
+	for _, candidate := range []string{home, absolute, resolved} {
+		if codexRunHomeCandidate(configuredRoot, candidate) || codexRunHomeCandidate(canonicalRoot, candidate) {
+			managed = true
+			break
+		}
+	}
+	if !managed {
+		return "", nil
+	}
+
+	name, codexLabel := strings.CutPrefix(app.Env.Getenv(constants.EnvKaeAccount), constants.ToolCodex+"/")
+	if !codexLabel || !config.ValidFileName(name) || canonicalRoot == "" || !filepath.IsAbs(home) {
+		return "", errCodexReloginRunContext()
+	}
+	configured := app.codexSharedRunHome(name)
+	if home != filepath.Join(canonicalRoot, name, filepath.Base(configured)) {
+		return "", errCodexReloginRunContext()
+	}
+	if home != configured {
+		// The launcher resolves the data root. Give downstream real-home lookup
+		// the configured spelling so it recognizes the path as managed.
+		getenv := app.Env.Getenv
+		app.Env.Getenv = func(key string) string {
+			if key == homeVar {
+				return configured
+			}
+			return getenv(key)
+		}
+	}
+	return name, nil
+}
+
+func codexRunHomeCandidate(root, home string) bool {
+	if root == "" {
+		return false
+	}
+	sep := string(filepath.Separator)
+	relative, ok := strings.CutPrefix(strings.ToLower(home), strings.ToLower(root)+sep)
+	if !ok {
+		return false
+	}
+	_, tail, found := strings.Cut(relative, sep)
+	store, _, _ := strings.Cut(tail, sep)
+	return found && store == ".shared-run"
+}
+
+func errCodexReloginRunContext() error {
+	return errf(constants.ExitUnsafeRefused, "cannot verify the Codex shared-config launch context").
+		withReason(constants.ReloginReasonUnavailable)
 }
 
 func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name string) int {

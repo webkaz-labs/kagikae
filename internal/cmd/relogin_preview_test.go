@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -209,6 +210,118 @@ func TestReloginPreviewIsolatedNeedsMatchingFragment(t *testing.T) {
 	}
 	defer releaseLocks(held)
 	checkReloginPreview(t, app, "codex", "isolated", constants.ExitOK, "isolated", "unknown", "", true)
+}
+
+func TestReloginFromCodexSharedRun(t *testing.T) {
+	app := testApp(t, nil)
+	isolateProcessEnv(t, app)
+	refuseReloginPreviewTestLaunch(t)
+	t.Setenv("PATH", t.TempDir())
+	canonicalData := t.TempDir()
+	if err := os.MkdirAll(filepath.Dir(filepath.Dir(app.Paths.DataDir)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(canonicalData, filepath.Dir(app.Paths.DataDir)); err != nil {
+		t.Fatal(err)
+	}
+	writeConfigFile(t, app, applyFixtureConfig)
+	saveReloginPreviewFixture(t, app, "codex", &state.State{
+		SchemaVersion: constants.SchemaVersion, Active: map[string]string{"codex": "main"},
+	})
+	if err := account.Save(app.Paths.AccountDir("codex", "side"), account.Account{Tool: "codex", Name: "side"}); err != nil {
+		t.Fatal(err)
+	}
+	side := app.codexSharedRunHome("side")
+	main := app.codexSharedRunHome("main")
+	for _, home := range []string{side, main} {
+		writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+		writeFile(t, filepath.Join(home, codexSharedAuthFile), "fictional-private-credential-canary")
+	}
+	side, err := filepath.EvalSymlinks(side)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "private-home-alias")
+	if err := os.Symlink(side, alias); err != nil {
+		t.Fatal(err)
+	}
+	bound, unbound := t.TempDir(), t.TempDir()
+	boundHome := app.Paths.SharedDir(paths.PinID(bound), "codex")
+	if err := os.MkdirAll(boundHome, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(bound, fragmentRelPath), renderDirFragment("main", modeShared,
+		[]isolationEntry{{Tool: "codex", Account: "main", EnvVar: "CODEX_HOME", Dir: boundHome}}, nil, nil))
+	held, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName("side"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+
+	for _, tc := range []struct {
+		name             string
+		label, home, dir string
+		args             []string
+		exit             int
+		account, scope   string
+		reason           string
+	}{
+		{"bare preview before binding", "codex/side", side, bound, []string{"--dry-run", "--json"}, 0, "side", "shared-config", ""},
+		{"tool preview before global", "codex/side", side, unbound, []string{"codex", "--dry-run", "--json"}, 0, "side", "shared-config", ""},
+		{"bare login respects lease", "codex/side", side, bound, nil, constants.ExitLockBusy, "", "", ""},
+		{"tool login respects lease", "codex/side", side, unbound, []string{"codex", "--json"}, constants.ExitLockBusy, "", "", ""},
+		{"conflicting account preview", "codex/main", side, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"conflicting account login", "codex/main", side, unbound, []string{"codex", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"path-like label", "codex/../side", side, bound, []string{"codex", "--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"wrong tool label", "claude/side", side, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"missing tool prefix", "side", side, unbound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"missing label", "", side, unbound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"noncanonical spelling", "codex/side", side + "/", bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"symlink to store", "codex/side", alias, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"isolated run home", "codex/side", filepath.Dir(side), unbound, []string{"--dry-run", "--json"}, 0, "main", "global", ""},
+		{"unrelated custom home", "codex/side", t.TempDir(), bound, []string{"--dry-run", "--json"}, 0, "main", "directory", ""},
+		{"missing home", "codex/side", "", unbound, []string{"--dry-run", "--json"}, 0, "main", "global", ""},
+		{"explicit global", "codex/side", side, bound, []string{"codex", "main", "--dry-run", "--scope", "global", "--json"}, 0, "main", "global", ""},
+		{"explicit shared-config", "codex/side", app.codexSharedRunHome("side"), bound, []string{"codex", "main", "--dry-run", "--scope", "shared-config", "--json"}, 0, "main", "shared-config", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(tc.dir)
+			t.Setenv(constants.EnvKaeAccount, tc.label)
+			t.Setenv("CODEX_HOME", tc.home)
+			code, out, stderr := captureBoth(t, func() int {
+				return CmdRelogin(t.Context(), tc.args)
+			})
+			mustExit(t, tc.exit, code, out+stderr)
+			var report reloginPreview
+			if tc.exit == constants.ExitOK && (stderr != "" || json.Unmarshal([]byte(out), &report) != nil ||
+				report.Tool != "codex" || report.Account != tc.account || report.Scope != tc.scope) {
+				t.Fatalf("expected codex/%s in %s, got stdout %s and stderr %s", tc.account, tc.scope, out, stderr)
+			}
+			if tc.scope == "shared-config" && tc.account == "side" && (report.Occupancy != "in_use" || report.Evidence != "kae_lock") {
+				t.Fatalf("expected shared-config lease evidence, got %s", out)
+			}
+			if tc.reason != "" && !strings.Contains(out, `"reason": "`+tc.reason+`"`) {
+				t.Fatalf("expected reason %q, got %s", tc.reason, out)
+			}
+			if strings.Contains(out+stderr, side) || strings.Contains(out+stderr, alias) ||
+				strings.Contains(out+stderr, "fictional-private-credential-canary") {
+				t.Fatalf("relogin exposed private data: %s %s", out, stderr)
+			}
+		})
+	}
+	if err := os.Remove(filepath.Join(side, codexSharedSeededFile)); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(bound)
+	t.Setenv(constants.EnvKaeAccount, "codex/side")
+	t.Setenv("CODEX_HOME", side)
+	code, out, stderr := captureBoth(t, func() int {
+		return CmdRelogin(t.Context(), []string{"codex", "--dry-run", "--json"})
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+	if !strings.Contains(out, `"reason": "scope_unavailable"`) {
+		t.Fatalf("expected validation failure for the shared-config store, got %s", out)
+	}
 }
 
 func TestReloginPreviewCommandParsing(t *testing.T) {

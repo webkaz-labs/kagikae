@@ -198,10 +198,31 @@ func CmdRelogin(ctx context.Context, args []string) int {
 		}
 		explicitTool = tool
 	}
-	if opts.DryRun {
-		return runCurrentReloginPreview(ctx, newApp(opts.ConfigPath), opts, explicitTool)
+	app := newApp(opts.ConfigPath)
+	if explicitTool == "" || explicitTool == constants.ToolCodex {
+		name, err := app.reloginCodexRunAccount()
+		if err != nil {
+			return finish(opts, err)
+		}
+		if name != "" {
+			if opts.DryRun {
+				return runReloginPreview(ctx, app, opts, constants.ToolCodex, name, constants.ReloginScopeSharedRun)
+			}
+			if err := app.requireConfig(); err != nil {
+				return finish(opts, err)
+			}
+			if err := app.checkReloginPreviewAccount(constants.ToolCodex, name); err != nil {
+				return finish(opts, err)
+			}
+			ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			return runManagedCodexRelogin(ctx, app, opts, name)
+		}
 	}
-	return runRelogin(ctx, newApp(opts.ConfigPath), opts, explicitTool)
+	if opts.DryRun {
+		return runCurrentReloginPreview(ctx, app, opts, explicitTool)
+	}
+	return runRelogin(ctx, app, opts, explicitTool)
 }
 
 // runRelogin is CmdRelogin with the App injected, the split CmdPin/runPin use so

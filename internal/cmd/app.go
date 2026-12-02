@@ -715,6 +715,10 @@ func parseCommonWithFlagErrors(name string, args []string, withDryRun, jsonError
 		opts.Format = formatJSON
 	}
 	if opts.Format != formatText && opts.Format != formatJSON {
+		if jsonErrors {
+			finish(commonOpts{Format: formatJSON}, errf(constants.ExitUsage, "invalid command-line flags"))
+			return opts, false
+		}
 		usageError("unsupported format: %s", opts.Format)
 		return opts, false
 	}

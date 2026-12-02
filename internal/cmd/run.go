@@ -65,7 +65,7 @@ func CmdRun(ctx context.Context, args []string) int {
 		switch name {
 		case "dry-run":
 			on, err := strconv.ParseBool(value)
-			dryRun = !hasValue || err != nil || on
+			dryRun = dryRun || !hasValue || err != nil || on
 		case "resume":
 			resume = true
 		case "mode":

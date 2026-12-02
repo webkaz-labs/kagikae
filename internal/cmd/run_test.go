@@ -234,7 +234,13 @@ func TestRunResumeRejectsConflictingOptions(t *testing.T) {
 func TestRunResumePreviewRedactsInvalidFlagValue(t *testing.T) {
 	const thread = "12345678-1234-1234-1234-123456789abc"
 	const invalid = "--terminal-local=private-value-canary"
-	for _, flags := range [][]string{{"--json", invalid}, {invalid, "--json"}, {invalid, "--format", "json"}} {
+	for _, flags := range [][]string{
+		{"--json", invalid},
+		{invalid, "--json"},
+		{invalid, "--format", "json"},
+		{"--json", invalid, "--dry-run=false"},
+		{"--format=json", "--format=private-value-canary"},
+	} {
 		args := append([]string{"run", "--dry-run", "--resume", thread, "codex", "side"}, flags...)
 		code, out, stderr := captureBoth(t, func() int { return Root(args) })
 		var report errorReport

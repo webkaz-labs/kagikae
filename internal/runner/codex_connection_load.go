@@ -2,10 +2,12 @@ package runner
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"io/fs"
+	"slices"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
 
@@ -17,13 +19,15 @@ const (
 	CodexThreadLoaded
 )
 
-func ReadCodexThreadLoad(ctx context.Context, socket, threadID string) CodexThreadLoad {
+// ObserveCodexThread returns the load result and, when verified, the current turn state.
+func ObserveCodexThread(ctx context.Context, socket, threadID string) (CodexThreadLoad, string) {
 	if !ValidCodexThreadID(threadID) {
-		return CodexThreadUnknown
+		return CodexThreadUnknown, ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	load := CodexThreadUnknown
+	var turnState string
 	err := withCodexTerminalRPC(ctx, socket, nil, func(rpc *wsrpc.Exchange) error {
 		const pageSize = 32
 		params := struct {
@@ -49,10 +53,15 @@ func ReadCodexThreadLoad(ctx context.Context, socket, threadID string) CodexThre
 				if !ValidCodexThreadID(id) {
 					return fs.ErrInvalid
 				}
-				if id == threadID {
-					load = CodexThreadLoaded
-					return nil
+			}
+			if slices.Contains(page.Data, threadID) {
+				load = CodexThreadLoaded
+				status, err := readCodexThreadStatus(rpc, pageIndex+3, threadID)
+				if err != nil {
+					return err
 				}
+				turnState = status.turnState()
+				return nil
 			}
 			if page.Cursor == "" {
 				load = CodexThreadUnloaded
@@ -67,7 +76,28 @@ func ReadCodexThreadLoad(ctx context.Context, socket, threadID string) CodexThre
 		return nil
 	})
 	if err != nil {
-		return CodexThreadUnknown
+		return load, ""
 	}
-	return load
+	return load, turnState
+}
+
+func (status codexThreadStatus) turnState() string {
+	switch status.Type {
+	case constants.SessionIdle:
+		if status.ActiveFlags == nil {
+			return constants.SessionIdle
+		}
+	case constants.SessionActive:
+		var flags []string
+		if err := json.Unmarshal(status.ActiveFlags, &flags); err != nil || flags == nil {
+			return ""
+		}
+		for _, flag := range flags {
+			if flag != "waitingOnApproval" && flag != "waitingOnUserInput" {
+				return ""
+			}
+		}
+		return constants.SessionActive
+	}
+	return ""
 }

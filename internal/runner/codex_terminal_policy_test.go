@@ -19,7 +19,8 @@ func TestCodexThreadMustBeUnloadedAndMatchSelectedID(t *testing.T) {
 		{`{"thread":{"id":"` + id + `","status":"notLoaded"}}`, false},
 		{`{"thread":{"id":"` + id + `"}}`, false},
 	} {
-		if got := codexThreadIsUnloaded(json.RawMessage(tc.raw), id); got != tc.want {
+		status, err := decodeCodexThreadStatus(json.RawMessage(tc.raw), id)
+		if got := err == nil && status.Type == "notLoaded"; got != tc.want {
 			t.Errorf("unloaded classification of %s = %t, want %t", tc.raw, got, tc.want)
 		}
 	}

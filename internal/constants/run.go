@@ -6,7 +6,8 @@ const (
 	CodexTerminalNever  = "never"
 	CodexExecutorURLEnv = "CODEX_EXEC_SERVER_URL"
 
-	CapabilityCodexTerminalLocalV1 = "codex-terminal-local-v1"
+	CapabilityCodexTerminalLocalV1   = "codex-terminal-local-v1"
+	CapabilityCodexThreadTurnStateV1 = "codex-thread-turn-state-v1"
 
 	RunConnectionTerminalLocal = "terminal-local"
 	RunConnectionShared        = "shared"

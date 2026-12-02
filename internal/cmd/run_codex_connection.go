@@ -27,9 +27,10 @@ type codexConnectionRow struct {
 }
 
 type codexConnectionThread struct {
-	ID            string `json:"id"`
-	Loaded        *bool  `json:"loaded"`
-	ControllerPID *int   `json:"controller_pid"`
+	ID            string  `json:"id"`
+	Loaded        *bool   `json:"loaded"`
+	ControllerPID *int    `json:"controller_pid"`
+	TurnState     *string `json:"turn_state"`
 }
 
 func (app *App) codexConnectionScope(name string) runner.CodexConnectionScope {
@@ -53,7 +54,7 @@ func (app *App) runCodexConnectionStatus(ctx context.Context, opts commonOpts, n
 	}
 	scope := app.codexConnectionScope(name)
 	if threadID != "" {
-		report.Thread = &codexConnectionThread{ID: threadID, Loaded: codexConnectionLoaded(ctx, scope.Home, threadID)}
+		report.Thread = observeCodexConnectionThread(ctx, scope.Home, threadID)
 	}
 	queryPID := pid
 	if report.Thread != nil {
@@ -63,9 +64,18 @@ func (app *App) runCodexConnectionStatus(ctx context.Context, opts commonOpts, n
 	if err != nil {
 		return finish(opts, l10n.Errorf("could not read the running Codex connections"))
 	}
+	report.addConnections(connections, pid)
+	if opts.Format == formatJSON {
+		return encodeJSON(report)
+	}
+	printCodexConnectionStatus(report)
+	return constants.ExitOK
+}
+
+func (report *codexConnectionReport) addConnections(connections []runner.CodexConnection, pid int) {
 	for _, connection := range connections {
 		if report.Thread != nil {
-			if connection.ThreadID != threadID {
+			if connection.ThreadID != report.Thread.ID {
 				continue
 			}
 			if connection.Controller {
@@ -75,39 +85,39 @@ func (app *App) runCodexConnectionStatus(ctx context.Context, opts commonOpts, n
 		if pid != 0 && connection.PID != pid {
 			continue
 		}
-		row := codexConnectionRow{PID: connection.PID, Account: name, Route: connection.Route, Controller: connection.Controller}
+		row := codexConnectionRow{PID: connection.PID, Account: report.Account, Route: connection.Route, Controller: connection.Controller}
 		if connection.ThreadID != "" {
 			row.Thread = new(connection.ThreadID)
 		}
 		report.Connections = append(report.Connections, row)
 	}
-	if opts.Format == formatJSON {
-		return encodeJSON(report)
-	}
-	printCodexConnectionStatus(report)
-	return constants.ExitOK
 }
 
-func codexConnectionLoaded(ctx context.Context, home, id string) *bool {
+func observeCodexConnectionThread(ctx context.Context, home, id string) *codexConnectionThread {
+	thread := &codexConnectionThread{ID: id}
 	_, err := readCodexTUIDir(home)
 	if errors.Is(err, fs.ErrNotExist) {
-		return new(false)
+		thread.Loaded = new(false)
+		return thread
 	}
 	if err != nil {
-		return nil
+		return thread
 	}
 	socket, err := readCodexTUISocket(home)
 	if err != nil {
-		return nil
+		return thread
 	}
-	switch runner.ReadCodexThreadLoad(ctx, socket, id) {
+	load, turnState := runner.ObserveCodexThread(ctx, socket, id)
+	switch load {
 	case runner.CodexThreadLoaded:
-		return new(true)
+		thread.Loaded = new(true)
 	case runner.CodexThreadUnloaded:
-		return new(false)
-	default:
-		return nil
+		thread.Loaded = new(false)
 	}
+	if turnState != "" {
+		thread.TurnState = new(turnState)
+	}
+	return thread
 }
 
 func printCodexConnectionStatus(report codexConnectionReport) {

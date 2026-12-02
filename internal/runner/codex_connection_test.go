@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -472,26 +473,36 @@ func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
 	}
 }
 
-func TestReadCodexThreadLoadUsesBoundedReadOnlyList(t *testing.T) {
+func TestObserveCodexThreadUsesBoundedReadOnlyRPC(t *testing.T) {
 	const thread = "12345678-1234-1234-1234-123456789abc"
 	const other = "12345678-1234-1234-1234-123456789abd"
 	next := fmt.Sprintf(`{"data":[%q],"nextCursor":"page-two"}`, other)
+	found := fmt.Sprintf(`{"data":[%q],"nextCursor":null}`, thread)
 	for _, tc := range []struct {
 		name  string
 		pages []string
-		want  CodexThreadLoad
+		read  string
+		load  CodexThreadLoad
+		state string
 	}{
-		{"found across pages", []string{next, fmt.Sprintf(`{"data":[%q],"nextCursor":null}`, thread)}, CodexThreadLoaded},
-		{"absent from complete list", []string{fmt.Sprintf(`{"data":[%q],"nextCursor":null}`, other)}, CodexThreadUnloaded},
-		{"repeated cursor", []string{next, next}, CodexThreadUnknown},
-		{"malformed list", []string{`{"data":null}`}, CodexThreadUnknown},
+		{"found across pages", []string{next, found}, `"result":{"thread":{"id":"` + thread + `","status":{"type":"idle"}}}`, CodexThreadLoaded, "idle"},
+		{"absent from complete list", []string{fmt.Sprintf(`{"data":[%q],"nextCursor":null}`, other)}, "", CodexThreadUnloaded, ""},
+		{"repeated cursor", []string{next, next}, "", CodexThreadUnknown, ""},
+		{"malformed list", []string{`{"data":null}`}, "", CodexThreadUnknown, ""},
+		{"read error", []string{found}, `"error":{"code":-32000,"message":"private diagnostic"}`, CodexThreadLoaded, ""},
+		{"ambiguous envelope", []string{found}, `"error":{},"result":{"thread":{"id":"` + thread + `","status":{"type":"idle"}}}`, CodexThreadLoaded, ""},
+		{"mismatched thread", []string{found}, `"result":{"thread":{"id":"` + other + `","status":{"type":"idle"}}}`, CodexThreadLoaded, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			socket, done := wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
 				if err := peer.Upgrade(); err != nil {
 					return err
 				}
-				for index, method := range append([]string{"initialize", "initialized"}, slices.Repeat([]string{"thread/loaded/list"}, len(tc.pages))...) {
+				methods := append([]string{"initialize", "initialized"}, slices.Repeat([]string{"thread/loaded/list"}, len(tc.pages))...)
+				if tc.read != "" {
+					methods = append(methods, "thread/read")
+				}
+				for index, method := range methods {
 					frame, err := peer.ReadFrame()
 					if err != nil {
 						return err
@@ -523,16 +534,27 @@ func TestReadCodexThreadLoadUsesBoundedReadOnlyList(t *testing.T) {
 						if err := peer.Send(wsrpctest.Text(fmt.Sprintf(`{"id":%d,"result":%s}`, index, tc.pages[index-2]))); err != nil {
 							return err
 						}
+					case "thread/read":
+						if want := fmt.Sprintf(`{"id":%d,"method":"thread/read","params":{"includeTurns":false,"threadId":%q}}`, index, thread); string(frame.Payload) != want {
+							return fmt.Errorf("unexpected read request: %s", frame.Payload)
+						}
+						if err := peer.Send(wsrpctest.Text(fmt.Sprintf(`{"id":%d,%s}`, index, tc.read))); err != nil {
+							return err
+						}
 					}
+				}
+				frame, err := peer.ReadFrame()
+				if !errors.Is(err, io.EOF) && (err != nil || frame.Op != wsrpctest.OpClose) {
+					return fmt.Errorf("expected close after observation: %s (%v)", frame.Payload, err)
 				}
 				return nil
 			})
-			got := ReadCodexThreadLoad(t.Context(), socket, thread)
+			load, state := ObserveCodexThread(t.Context(), socket, thread)
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
-			if got != tc.want {
-				t.Fatalf("thread load=%v, want %v", got, tc.want)
+			if load != tc.load || state != tc.state {
+				t.Fatalf("thread load=%v state=%q, want %v and %q", load, state, tc.load, tc.state)
 			}
 		})
 	}

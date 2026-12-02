@@ -31,7 +31,7 @@ func TestRootVersionAliases(t *testing.T) {
 	}
 }
 
-func TestRootVersionJSONAdvertisesCodexTerminalLocal(t *testing.T) {
+func TestRootVersionJSONAdvertisesCodexConnectionCapabilities(t *testing.T) {
 	for _, args := range [][]string{{"version", "--json"}, {"version", "--format", "json"}} {
 		exit, output := captureStdout(t, func() int { return Root(args) })
 		if exit != constants.ExitOK {
@@ -43,8 +43,10 @@ func TestRootVersionJSONAdvertisesCodexTerminalLocal(t *testing.T) {
 		if err := json.Unmarshal([]byte(output), &report); err != nil {
 			t.Fatalf("%v: decode version report: %v", args, err)
 		}
-		if !slices.Contains(report.Capabilities, "codex-terminal-local-v1") {
-			t.Fatalf("%v: capabilities = %v, want codex-terminal-local-v1", args, report.Capabilities)
+		for _, want := range []string{"codex-terminal-local-v1", "codex-thread-turn-state-v1"} {
+			if !slices.Contains(report.Capabilities, want) {
+				t.Fatalf("%v: capabilities = %v, missing %s", args, report.Capabilities, want)
+			}
 		}
 	}
 }

@@ -4,14 +4,105 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
+
+func TestRunCodexConnectionStatusThreadTurnState(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	app := testApp(t, nil)
+	if err := account.Save(app.Paths.AccountDir(constants.ToolCodex, "side"), account.Account{
+		Version: constants.SchemaVersion, Tool: constants.ToolCodex, Name: "side",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, status, want string
+	}{
+		{"active", `{"type":"active","activeFlags":[]}`, `"active"`},
+		{"idle after active", `{"type":"idle"}`, `"idle"`},
+		{"system error", `{"type":"systemError"}`, `null`},
+		{"unloaded after list", `{"type":"notLoaded"}`, `null`},
+		{"unknown", `{"type":"future"}`, `null`},
+		{"ambiguous", `{"type":"active","type":"idle"}`, `null`},
+		{"malformed", `{"type":false}`, `null`},
+		{"idle with active flags", `{"type":"idle","activeFlags":null}`, `null`},
+		{"missing active flags", `{"type":"active"}`, `null`},
+		{"unknown active flag", `{"type":"active","activeFlags":["future"]}`, `null`},
+		{"missing status", `null`, `null`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			socket, done := wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
+				if err := peer.Upgrade(); err != nil {
+					return err
+				}
+				for _, step := range []struct{ method, response string }{
+					{"initialize", `{"id":1,"result":{}}`},
+					{"initialized", ""},
+					{"thread/loaded/list", fmt.Sprintf(`{"id":2,"result":{"data":[%q]}}`, thread)},
+					{"thread/read", fmt.Sprintf(`{"id":3,"result":{"thread":{"id":%q,"status":%s,"preview":"private-result"}}}`, thread, tc.status)},
+				} {
+					frame, err := peer.ReadFrame()
+					if err != nil || !strings.Contains(string(frame.Payload), `"method":"`+step.method+`"`) {
+						return fmt.Errorf("expected %s, got %s (%v)", step.method, frame.Payload, err)
+					}
+					if step.response != "" {
+						if err := peer.Send(wsrpctest.Text(step.response)); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			})
+			pointOfficialQuotaFixtureAtSocket(t, app.codexSharedRunHome("side"), socket, os.Getpid(), "terminal-local")
+			code, raw := captureStdout(t, func() int {
+				return app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatJSON}, "side", 0, thread)
+			})
+			mustExit(t, constants.ExitOK, code, raw)
+			var report struct {
+				Account string `json:"account"`
+				Thread  struct {
+					ID        string          `json:"id"`
+					Loaded    *bool           `json:"loaded"`
+					TurnState json.RawMessage `json:"turn_state"`
+				} `json:"thread"`
+			}
+			if err := json.Unmarshal([]byte(raw), &report); err != nil || report.Account != "side" ||
+				report.Thread.ID != thread || report.Thread.Loaded == nil || !*report.Thread.Loaded ||
+				string(report.Thread.TurnState) != tc.want || strings.Contains(raw, "private-result") {
+				t.Fatalf("expected turn_state=%s for the loaded side thread: %s (%v)", tc.want, raw, err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestCodexConnectionStatusPIDFilterKeepsThreadController(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	const other = "12345678-1234-1234-1234-123456789abd"
+	report := codexConnectionReport{Account: "side", Thread: &codexConnectionThread{ID: thread}}
+	report.addConnections([]runner.CodexConnection{
+		{PID: 10, Route: constants.RunConnectionTerminalLocal, ThreadID: thread, Controller: true},
+		{PID: 20, Route: constants.RunConnectionTerminalLocal, ThreadID: thread},
+		{PID: 30, Route: constants.RunConnectionTerminalLocal, ThreadID: other, Controller: true},
+	}, 20)
+	if len(report.Connections) != 1 || report.Connections[0].PID != 20 || report.Connections[0].Controller ||
+		report.Thread.ControllerPID == nil || *report.Thread.ControllerPID != 10 {
+		t.Fatalf("PID filter lost the thread controller: rows=%+v, controller=%v", report.Connections, report.Thread.ControllerPID)
+	}
+}
 
 func TestCodexTerminalVersionReason(t *testing.T) {
 	for _, tc := range []struct {

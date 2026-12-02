@@ -8,6 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"io"
 	"io/fs"
 	"net"
@@ -254,29 +256,43 @@ func codexThreadNotLoaded(ctx context.Context, socket, threadID string) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	return withCodexTerminalRPC(ctx, socket, nil, func(rpc *wsrpc.Exchange) error {
-		result, err := codexTerminalRPC(rpc, 2, "thread/read", map[string]any{
-			"threadId": threadID, "includeTurns": false,
-		}, []byte(`{"method":"initialized"}`))
+		status, err := readCodexThreadStatus(rpc, 2, threadID, []byte(`{"method":"initialized"}`))
 		if err != nil {
 			return err
 		}
-		if !codexThreadIsUnloaded(result, threadID) {
+		if status.Type != "notLoaded" {
 			return fs.ErrInvalid
 		}
 		return nil
 	}) == nil
 }
 
-func codexThreadIsUnloaded(result json.RawMessage, threadID string) bool {
+type codexThreadStatus struct {
+	Type        string         `json:"type"`
+	ActiveFlags jsontext.Value `json:"activeFlags"`
+}
+
+func readCodexThreadStatus(rpc *wsrpc.Exchange, id int, threadID string, preceding ...[]byte) (codexThreadStatus, error) {
+	result, err := codexTerminalRPC(rpc, id, "thread/read", map[string]any{
+		"threadId": threadID, "includeTurns": false,
+	}, preceding...)
+	if err != nil {
+		return codexThreadStatus{}, err
+	}
+	return decodeCodexThreadStatus(result, threadID)
+}
+
+func decodeCodexThreadStatus(result json.RawMessage, threadID string) (codexThreadStatus, error) {
 	var read struct {
 		Thread struct {
-			ID     string `json:"id"`
-			Status struct {
-				Type string `json:"type"`
-			} `json:"status"`
+			ID     string            `json:"id"`
+			Status codexThreadStatus `json:"status"`
 		} `json:"thread"`
 	}
-	return json.Unmarshal(result, &read) == nil && read.Thread.ID == threadID && read.Thread.Status.Type == "notLoaded"
+	if err := jsonv2.Unmarshal(result, &read); err != nil || read.Thread.ID != threadID || read.Thread.Status.Type == "" {
+		return codexThreadStatus{}, fs.ErrInvalid
+	}
+	return read.Thread.Status, nil
 }
 
 func withCodexTerminalRPC(ctx context.Context, socket string, dial wsrpc.Dialer, run func(*wsrpc.Exchange) error) error {
@@ -305,8 +321,9 @@ func codexTerminalRPC(rpc *wsrpc.Exchange, id int, method string, params any, pr
 	}
 	var envelope struct {
 		Result json.RawMessage `json:"result"`
+		Error  json.RawMessage `json:"error"`
 	}
-	if err := json.Unmarshal(response, &envelope); err != nil || len(envelope.Result) == 0 || bytes.Equal(envelope.Result, []byte("null")) {
+	if err := jsonv2.Unmarshal(response, &envelope); err != nil || len(envelope.Error) != 0 || len(envelope.Result) == 0 || bytes.Equal(envelope.Result, []byte("null")) {
 		return nil, fs.ErrInvalid
 	}
 	return envelope.Result, nil

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -138,12 +139,14 @@ func (f *residentFixture) withDaemonTurns(t *testing.T, accountID string, scan f
 		return scan(p, msg)
 	})
 	declared := linkSocket(t, f.app, f.holder, f.daemon.socket)
+	spec := f.holder.ResidentDaemon(f.app.realHomeEnv())
+	_, pidFile := codex.ManagedDaemonPIDFiles(spec)
+	writeFile(t, pidFile, fmt.Sprintf(`{"pid":%d,"processStartTime":"fixture"}`, os.Getpid()))
 	f.app.daemonStatusQuery = func(_ context.Context, env []string, name string, args ...string) (string, int) {
-		spec := f.holder.ResidentDaemon(f.app.realHomeEnv())
 		if !reflect.DeepEqual(append([]string{name}, args...), spec.Status) || !reflect.DeepEqual(env, spec.Env) {
 			t.Errorf("unexpected managed-daemon command: %s %v %v", name, args, env)
 		}
-		return fmt.Sprintf(`{"status":"running","backend":"pid","socketPath":%q}`, declared), 0
+		return fmt.Sprintf(`{"status":"running","backend":"pid","socketPath":%q,"managedCodexPath":"/fixture/bin/codex"}`, declared), 0
 	}
 	return f.daemon
 }

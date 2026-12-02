@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -207,6 +208,32 @@ func TestParseDaemonStatus(t *testing.T) {
 		if running != tc.running || socket != tc.socket || ok != tc.ok {
 			t.Errorf("%s: got (%v, %q, %v), want (%v, %q, %v)", tc.name, running, socket, ok, tc.running, tc.socket, tc.ok)
 		}
+	}
+}
+
+func TestManagedPIDDaemonStatus(t *testing.T) {
+	const home = "/home/you/.codex"
+	spec := adapter.DaemonSpec{Socket: home + "/app-server-control/app-server-control.sock"}
+	for _, tc := range []struct {
+		name, backend, managedPath, want string
+	}{
+		{"legacy", "pid", home + "/packages/standalone/current/bin/codex", home + "/app-server-daemon/app-server.pid"},
+		{"current", "pid", home + "/packages/standalone-next/current/bin/codex", home + "/app-server-daemon/daemon.pid"},
+		{"no managed path", "pid", "", ""},
+		{"other backend", "service", home + "/packages/standalone/current/bin/codex", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := fmt.Appendf(nil, `{"status":"running","backend":%q,"socketPath":%q,"managedCodexPath":%q}`,
+				tc.backend, spec.Socket, tc.managedPath)
+			socket, path := ManagedPIDDaemonStatus(report, spec)
+			wantSocket := ""
+			if tc.want != "" {
+				wantSocket = spec.Socket
+			}
+			if socket != wantSocket || path != tc.want {
+				t.Fatalf("managed status = (%q, %q), want (%q, %q)", socket, path, wantSocket, tc.want)
+			}
+		})
 	}
 }
 

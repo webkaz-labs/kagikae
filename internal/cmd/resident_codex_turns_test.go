@@ -1,13 +1,18 @@
 package cmd
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -78,9 +83,13 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 		{name: "late unmanaged", reason: constants.CodexTurnStatusUnavailable, lateStatusFailure: true, wantScans: 1, wantStatusQueries: 2},
 		{name: "late canceled", reason: constants.CodexTurnWaitCanceled, cancelOnRead: true, wantScans: 2, wantStatusQueries: 2},
 		{name: "late replacement", reason: constants.CodexTurnStatusUnavailable, socketChange: "replaced", wantScans: 1, wantStatusQueries: 1},
+		{name: "late transient replacement", reason: constants.CodexTurnStatusUnavailable, socketChange: "transient", wantScans: 1, wantStatusQueries: 2},
 		{name: "late appearance", reason: constants.CodexTurnStatusUnavailable, socketChange: "appeared"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			if test.socketChange == "transient" && runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+				t.Skip("requires Unix peer PID support")
+			}
 			f := newResidentFixture(t)
 			late := strings.HasPrefix(test.name, "late ")
 			var scans atomic.Int32
@@ -119,6 +128,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			})
 			statusQuery := f.app.daemonStatusQuery
 			statusCalls := 0
+			transientDials := 0
 			f.app.daemonStatusQuery = func(ctx context.Context, env []string, name string, args ...string) (string, int) {
 				statusCalls++
 				if statusCalls == 2 && !lock.ExistingBusy(f.app.Paths.LocksDir(), constants.ToolCodex) {
@@ -137,14 +147,24 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			f.app.backendForTest = guard
 			if test.socketChange != "" {
 				declared := f.holder.ResidentDaemon(f.app.realHomeEnv()).Socket
-				if test.socketChange == "appeared" {
+				switch test.socketChange {
+				case "transient":
+					replacement := startCodexIdlePeer(t)
+					f.app.dialUnix = func(ctx context.Context, network, address string) (net.Conn, error) {
+						if statusCalls != 2 {
+							return (&net.Dialer{}).DialContext(ctx, network, address)
+						}
+						transientDials++
+						return dialTransientCodexPeer(t, ctx, network, address, replacement)
+					}
+				case "appeared":
 					if err := os.Remove(declared); err != nil {
 						t.Fatal(err)
 					}
 					guard.beforeGet = func() {
 						linkSocket(t, f.app, f.holder, d.socket)
 					}
-				} else {
+				case "replaced":
 					replacement := startFakeDaemon(t, accountReadReply(residentSide))
 					guard.beforeGet = func() {
 						if err := os.Rename(replacement.socket, d.socket); err != nil {
@@ -187,8 +207,80 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			if late && statusCalls != test.wantStatusQueries {
 				t.Fatalf("ran %d management status queries, want %d", statusCalls, test.wantStatusQueries)
 			}
+			if test.socketChange == "transient" && transientDials != 1 {
+				t.Fatalf("dialed during the transient swap %d times, want 1", transientDials)
+			}
 		})
 	}
+}
+
+func dialTransientCodexPeer(t *testing.T, ctx context.Context, network, address, replacement string) (net.Conn, error) {
+	t.Helper()
+	original := address + ".saved"
+	if err := os.Rename(address, original); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := os.Rename(original, address); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	if err := os.Symlink(replacement, address); err != nil {
+		t.Fatal(err)
+	}
+	return (&net.Dialer{}).DialContext(ctx, network, address)
+}
+
+const testCodexIdlePeer = "KAE_TEST_CODEX_IDLE_PEER"
+
+func startCodexIdlePeer(t *testing.T) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	t.Cleanup(cancel)
+	child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestCodexIdlePeerProcess$")
+	child.Env = append(os.Environ(), testCodexIdlePeer+"=1")
+	child.Stderr = os.Stderr
+	stdout, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdin, err := child.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		if err := child.Wait(); err != nil {
+			t.Errorf("idle peer: %v", err)
+		}
+	})
+	socket, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(socket)
+}
+
+func TestCodexIdlePeerProcess(t *testing.T) {
+	if os.Getenv(testCodexIdlePeer) != "1" {
+		return
+	}
+	d := startFakeDaemonWithTurns(t, "", func(p *wsrpctest.Peer, msg string) bool {
+		switch {
+		case strings.Contains(msg, `"method":"initialize"`):
+			_ = p.Send(wsrpctest.Text(`{"id":1,"result":{}}`))
+		case strings.Contains(msg, `"method":"thread/loaded/list"`):
+			_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":[]}}`))
+		default:
+			return false
+		}
+		return true
+	})
+	fmt.Println(d.socket)
+	_, _ = io.Copy(io.Discard, os.Stdin)
 }
 
 type codexTurnSwitchBackend struct {

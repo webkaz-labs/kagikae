@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -11,12 +12,14 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 type codexTurnPeer struct {
 	spec             adapter.DaemonSpec
 	socket           string
 	info             os.FileInfo // nil when the declared socket was absent
+	generation       string
 	warnedOriginator bool
 }
 
@@ -46,12 +49,12 @@ func (app *App) waitForCodexTurns(parent context.Context) (*codexTurnPeer, error
 	}
 
 	statusCtx, cancelStatus := context.WithTimeout(ctx, 5*time.Second)
-	managed := app.verifiedCodexTurnDaemon(statusCtx, spec)
+	peer.generation = app.codexTurnDaemonGeneration(statusCtx, peer)
 	cancelStatus()
 	if err := codexTurnWaitError(ctx); err != nil {
 		return nil, err
 	}
-	if !managed {
+	if peer.generation == "" {
 		return nil, codexTurnUnavailable()
 	}
 
@@ -96,14 +99,44 @@ func (peer *codexTurnPeer) sameSocket(uid int) bool {
 	return status == "" && socket == peer.socket && os.SameFile(peer.info, info)
 }
 
-func (app *App) verifiedCodexTurnDaemon(ctx context.Context, spec adapter.DaemonSpec) bool {
-	out, code := app.queryDaemonVersion(ctx, spec)
-	socket := codex.ManagedPIDDaemonSocket([]byte(out))
-	return ctx.Err() == nil && code == 0 && socket != "" && sameSocket(socket, spec.Socket)
+func (app *App) codexTurnDaemonGeneration(ctx context.Context, peer *codexTurnPeer) string {
+	generation := func(path string) string {
+		pid := codex.ReadManagedDaemonPID(path)
+		if pid == 0 {
+			return ""
+		}
+		return runner.CodexAppServerGeneration(peer.socket, pid)
+	}
+	// The report selects the PID namespace. Snapshot both first so that the
+	// selected process generation must span the upstream management check.
+	legacy, current := codex.ManagedDaemonPIDFiles(peer.spec)
+	previous := map[string]string{legacy: generation(legacy), current: generation(current)}
+	out, code := app.queryDaemonVersion(ctx, peer.spec)
+	socket, path := codex.ManagedPIDDaemonStatus([]byte(out), peer.spec)
+	if ctx.Err() != nil || code != 0 || socket == "" || !sameSocket(socket, peer.spec.Socket) {
+		return ""
+	}
+	before := previous[path]
+	if before == "" || generation(path) != before {
+		return ""
+	}
+	return before
 }
 
 func (app *App) observeCodexTurns(ctx context.Context, peer *codexTurnPeer) (active, verified bool) {
-	active, verified, originated := codex.ObserveRunningTurns(ctx, app.unixDialer(), peer.socket, toolVersion)
+	dial := app.unixDialer()
+	verifiedDial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := dial(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		if runner.CodexAppServerPeerGeneration(address, conn) != peer.generation {
+			_ = conn.Close()
+			return nil, codexTurnUnavailable()
+		}
+		return conn, nil
+	}
+	active, verified, originated := codex.ObserveRunningTurns(ctx, verifiedDial, peer.socket, toolVersion)
 	if originated && !peer.warnedOriginator {
 		warnf("Codex: the turn check set the managed daemon's client name until its next restart.")
 		peer.warnedOriginator = true
@@ -132,11 +165,11 @@ func (app *App) recheckCodexTurns(parent context.Context, peer *codexTurnPeer) e
 		}
 		return nil
 	}
-	managed := app.verifiedCodexTurnDaemon(ctx, peer.spec)
+	generation := app.codexTurnDaemonGeneration(ctx, peer)
 	if err := codexTurnWaitError(parent); err != nil {
 		return err
 	}
-	if !managed || !peer.sameSocket(app.euid()) {
+	if generation != peer.generation || !peer.sameSocket(app.euid()) {
 		return codexTurnUnavailable()
 	}
 	active, verified := app.observeCodexTurns(ctx, peer)

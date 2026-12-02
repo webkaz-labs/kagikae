@@ -3,8 +3,14 @@ package codex
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/jwt"
@@ -181,36 +187,82 @@ const daemonRunning = "running"
 // must be strings; the socket path matters, and must be absolute, only while the
 // daemon is running.
 func (Codex) ParseDaemonStatus(output []byte) (running bool, socket string, ok bool) {
-	running, socket, _, ok = parseDaemonVersion(output)
+	running, socket, _, _, ok = parseDaemonVersion(output)
 	return running, socket, ok
 }
 
-// ManagedPIDDaemonSocket returns the daemon's socket only for a running PID backend.
-func ManagedPIDDaemonSocket(output []byte) string {
-	running, socket, backend, ok := parseDaemonVersion(output)
-	if ok && running && backend == "pid" {
-		return socket
-	}
-	return ""
+// ManagedDaemonPIDFiles returns the stock daemon's state files for its
+// legacy standalone package and daemon-owned package, respectively.
+func ManagedDaemonPIDFiles(spec adapter.DaemonSpec) (legacy, current string) {
+	dir := filepath.Join(filepath.Dir(filepath.Dir(spec.Socket)), "app-server-daemon")
+	return filepath.Join(dir, "app-server.pid"), filepath.Join(dir, "daemon.pid")
 }
 
-func parseDaemonVersion(output []byte) (running bool, socket, backend string, ok bool) {
+// ManagedPIDDaemonStatus selects the same PID record as stock daemon version.
+// The version output identifies the package and backend but omits the PID.
+func ManagedPIDDaemonStatus(output []byte, spec adapter.DaemonSpec) (socket, pidFile string) {
+	running, socket, backend, managedPath, ok := parseDaemonVersion(output)
+	if !ok || !running || backend != "pid" || !filepath.IsAbs(managedPath) {
+		return "", ""
+	}
+	home := filepath.Dir(filepath.Dir(spec.Socket))
+	legacyPackage := filepath.Join(home, "packages", "standalone")
+	legacy, current := ManagedDaemonPIDFiles(spec)
+	if strings.HasPrefix(filepath.Clean(managedPath), legacyPackage+string(filepath.Separator)) {
+		return socket, legacy
+	}
+	return socket, current
+}
+
+// ReadManagedDaemonPID reads the PID in a bounded, same-user stock state file.
+// The official version query validates the record's process identity.
+func ReadManagedDaemonPID(path string) int {
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return 0
+	}
+	file := os.NewFile(uintptr(fd), path)
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 {
+		return 0
+	}
+	owner, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(owner.Uid) != os.Geteuid() {
+		return 0
+	}
+	const limit = 16 << 10
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	var record struct {
+		PID              int    `json:"pid"`
+		ProcessStartTime string `json:"processStartTime"`
+	}
+	if err != nil || len(data) > limit || json.Unmarshal(data, &record) != nil ||
+		record.PID <= 1 || record.ProcessStartTime == "" {
+		return 0
+	}
+	return record.PID
+}
+
+func parseDaemonVersion(output []byte) (running bool, socket, backend, managedPath string, ok bool) {
 	var doc struct {
-		Status     *string         `json:"status"`
-		SocketPath *string         `json:"socketPath"`
-		Backend    json.RawMessage `json:"backend"`
+		Status           *string         `json:"status"`
+		SocketPath       *string         `json:"socketPath"`
+		Backend          json.RawMessage `json:"backend"`
+		ManagedCodexPath json.RawMessage `json:"managedCodexPath"`
 	}
 	if err := json.NewDecoder(bytes.NewReader(output)).Decode(&doc); err != nil || doc.Status == nil {
-		return false, "", "", false
+		return false, "", "", "", false
 	}
 	if *doc.Status != daemonRunning {
-		return false, "", "", true
+		return false, "", "", "", true
 	}
 	if doc.SocketPath == nil || !filepath.IsAbs(*doc.SocketPath) {
-		return false, "", "", false
+		return false, "", "", "", false
 	}
 	_ = json.Unmarshal(doc.Backend, &backend)
-	return true, *doc.SocketPath, backend, true
+	_ = json.Unmarshal(doc.ManagedCodexPath, &managedPath)
+	return true, *doc.SocketPath, backend, managedPath, true
 }
 
 // daemonRestarted is the `status` `codex app-server daemon restart` reports when

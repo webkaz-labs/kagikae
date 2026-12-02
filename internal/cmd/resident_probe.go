@@ -225,11 +225,6 @@ func jsonMember(raw json.RawMessage) bool {
 	return len(raw) != 0 && string(raw) != "null"
 }
 
-// ownedSocket reports whether path is a Unix socket owned by uid.
-func ownedSocket(path string, uid int) bool {
-	return ownedSocketInfo(path, uid) != nil
-}
-
 func ownedSocketInfo(path string, uid int) os.FileInfo {
 	info, err := os.Lstat(path)
 	if err != nil || info.Mode().Type() != fs.ModeSocket {

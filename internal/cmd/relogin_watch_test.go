@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -172,6 +174,34 @@ func TestReloginWatchRetryChecksStateAncestorsBeforePublication(t *testing.T) {
 				t.Fatalf("reservation was published: %v", err)
 			}
 		})
+	}
+}
+
+func TestReloginWatchRetryChecksAncestorsAcrossOwnershipBoundaries(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	upper := filepath.Join(home, "team-state")
+	boundary := filepath.Join(upper, "system")
+	state := filepath.Join(boundary, "kagikae")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(upper, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	lstat := func(path string, info *unix.Stat_t) error {
+		if err := unix.Lstat(path, info); err != nil {
+			return err
+		}
+		if path == boundary {
+			info.Uid ^= 1
+		}
+		return nil
+	}
+	if err := syncCodexWatchRetryAncestors(state, lstat); !errors.Is(err, quotaSourceUnsafe) {
+		t.Fatalf("writable ancestor above another owner was not refused: %v", err)
 	}
 }
 

@@ -90,11 +90,11 @@ func resolveCodexWatchRetryDir(ctx context.Context, dir string) (string, error) 
 }
 
 // The runtime locks can create the state tree before the first reservation.
-// Sync those ancestor entries too, up to the existing shared directory.
-func syncCodexWatchRetryAncestors(dir string) error {
+// Sync user-owned ancestor entries, including above a system-owned directory.
+func syncCodexWatchRetryAncestors(dir string, lstat func(string, *unix.Stat_t) error) error {
 	for parent := filepath.Dir(dir); parent != "/"; parent = filepath.Dir(parent) {
 		var info unix.Stat_t
-		if err := unix.Lstat(parent, &info); err != nil {
+		if err := lstat(parent, &info); err != nil {
 			return err
 		}
 		if info.Mode&unix.S_IFMT != unix.S_IFDIR {
@@ -104,7 +104,7 @@ func syncCodexWatchRetryAncestors(dir string) error {
 			if int(info.Uid) == os.Geteuid() {
 				return quotaSourceUnsafe
 			}
-			break
+			continue
 		}
 		if err := patch.SyncDir(filepath.Dir(parent)); err != nil {
 			return err
@@ -193,7 +193,7 @@ func (app *App) updateCodexWatchRetries(ctx context.Context, name string, reserv
 	if len(raw) > reloginWatchRetryLimit {
 		return constants.ReloginWatchRetryLater
 	}
-	if syncCodexWatchRetryAncestors(dir) != nil {
+	if syncCodexWatchRetryAncestors(dir, unix.Lstat) != nil {
 		return unavailable
 	}
 	write := patch.WriteFileAtomic

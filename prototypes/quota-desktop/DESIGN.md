@@ -215,8 +215,10 @@ Acceptance checks:
   shows the same choice and whether its watcher is running, and provides on and
   off controls after confirmation. If renewal is on and the watcher is
   stopped, Settings offers to start it. The renewal setting is absent in demo and
-  local-only mode. Claude re-login deadlines and quota collection remain
-  independent of automatic renewal.
+  local-only mode. For a CLI that supports scheduled Claude renewal, the overview
+  also shows the separate Claude choice and its scheduled status. The App Settings
+  controls keep the two choices independent. Renewal stays separate from quota
+  collection and the deadline shown for each account.
 - On macOS, the account re-login guide can start the CLI's official browser
   flow. **Open dedicated Chrome** explicitly opens the selected account's
   profile through `kae relogin <tool> <account> --setup-browser --json`.

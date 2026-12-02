@@ -244,8 +244,10 @@ watcher that can continue after the app quits. **Keep off** saves a decline.
 App Settings shows whether renewal is on and whether the watcher is running.
 You can change the shared CLI setting there after making the initial choice.
 If renewal is on and the watcher is stopped, choose **Start background watcher**.
-Claude re-login deadlines are shown separately. The confirmation is available
-in connected standard mode. See [Login maintenance watch](../../docs/CLI.md#login-maintenance-watch).
+With a CLI that supports scheduled Claude renewal, the overview shows a separate
+Claude confirmation and status. App Settings shows whether the CLI has scheduled
+the job and can change the Claude choice independently. Per-account re-login
+deadlines stay in account details. See [Login maintenance watch](../../docs/CLI.md#login-maintenance-watch).
 
 With a compatible CLI, the latest Claude reading from a shared store appears
 as an account-unverified card. The card stays separate from account rows,
@@ -740,7 +742,9 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 動作できます。「オフのままにする」を選ぶと、オフの設定を保存します。
 初回の選択後はアプリ設定で切り替え、監視の実行状態を確認できます。
 自動更新がオンで監視が停止中の場合は「バックグラウンド監視を開始」を選べます。
-Claude の再ログイン期限は別に表示します。
+Claude の定期更新に対応する CLI では、概要に Claude の同意と状態も表示します。
+アプリ設定ではスケジュールを確認し、Codex と別に有効・無効を切り替えられます。
+アカウントごとの再ログイン期限は詳細で確認できます。
 
 対応する CLI では、Claude の共有ストアの最新記録を「アカウント未確認」のカードで表示します。
 上限の見通しや計測停止中に参照する保存済み一覧でも、アカウント別の枠とは別に表示します。

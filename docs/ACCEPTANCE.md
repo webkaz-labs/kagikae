@@ -42,6 +42,20 @@ the browser closed and already running. Include a profile signed into a
 different provider account and confirm the saved login is preserved. The
 operator completes any provider approval in the browser.
 
+### Dedicated Chrome callback — local provider fixture (2026-12-03)
+
+The macOS trial at `0cf0990d` exercised Chrome 158.0.8127.89 in a
+disposable profile with its mock Keychain. The Go test ran with the race
+detector against a local TLS authorization page and a loopback provider
+fixture. The Claude path forwarded the approved top-level callback and
+the Codex path also verified the success redirect. A popup, an
+unexpected callback process group, an ineffective proxy, and a revoked
+authorization each failed closed. Refusals before and after navigation
+both kept the callback from reaching the local provider. This result
+covers browser routing and callback handling with synthetic credentials.
+Real-provider sign-in, macOS login Keychain adoption, and scheduled
+renewal remain separate acceptance checks.
+
 ### Installed Chrome profile selection and Codex browser login setup
 
 These installed-binary checks ran on 2026-11-27 independently of a kagikae

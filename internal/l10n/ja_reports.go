@@ -24,6 +24,9 @@ var jaReports = map[string]string{
 
 	"Claude automatic login maintenance requires a macOS user session and default configuration paths.": "Claude の認証の自動更新には、macOS のユーザーセッションと既定の設定パスが必要です。",
 
+	"Claude automatic login maintenance is off. Verify ownership before removing the scheduled job with a missing binding file.": "Claude の認証の自動更新はオフです。対応する設定ファイルがないジョブを削除する前に、所有元を確認してください。",
+	"Claude automatic login maintenance is off. Could not verify the scheduled job in the macOS user session.":                   "Claude の認証の自動更新はオフです。macOS のユーザーセッションで自動更新ジョブを確認できません。",
+
 	"Claude automatic login maintenance is off. Retry disable after any current pass finishes to remove the job.": "Claude の認証の自動更新はオフです。ジョブを削除するには、確認処理が終わってから無効化コマンドをもう一度実行してください。",
 
 	"Disable Claude automatic login maintenance with kae relogin --automatic disable claude before uninstalling. If a pass is still running, retry after it finishes.": "アンインストール前に kae relogin --automatic disable claude で Claude の認証の自動更新をオフにしてください。確認処理の実行中なら、終わってからもう一度実行してください。",

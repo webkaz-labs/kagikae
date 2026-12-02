@@ -281,6 +281,21 @@ func TestClaudeAutomaticPlistSize(t *testing.T) {
 	}
 }
 
+func TestClaudeAutomaticDisabledStatusExplainsUnresolvedJob(t *testing.T) {
+	for reason, detail := range map[string]string{
+		constants.ReloginAutomaticJobBindingMissing: "Verify ownership",
+		constants.ReloginAutomaticJobUnverified:     "Could not verify the scheduled job",
+	} {
+		t.Run(reason, func(t *testing.T) {
+			report := claudeAutomaticReport{Status: constants.ReloginAutomaticDisabled, Reason: reason}
+			got := report.message().Error()
+			if !strings.HasPrefix(got, "Claude automatic login maintenance is off. ") || !strings.Contains(got, detail) {
+				t.Fatalf("disabled status must show that maintenance is off and explain the cleanup issue: %q", got)
+			}
+		})
+	}
+}
+
 func TestClaudeAutomaticMissingPlist(t *testing.T) {
 	for _, loaded := range []bool{false, true} {
 		t.Run(fmt.Sprintf("loaded_%t", loaded), func(t *testing.T) {

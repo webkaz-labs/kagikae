@@ -65,6 +65,14 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 }
 
 func (report claudeAutomaticReport) message() message {
+	if report.Status == constants.ReloginAutomaticDisabled {
+		switch report.Reason {
+		case constants.ReloginAutomaticJobBindingMissing:
+			return msgf("Claude automatic login maintenance is off. Verify ownership before removing the scheduled job with a missing binding file.")
+		case constants.ReloginAutomaticJobUnverified:
+			return msgf("Claude automatic login maintenance is off. Could not verify the scheduled job in the macOS user session.")
+		}
+	}
 	switch report.Reason {
 	case constants.ReloginAutomaticEnvironment:
 		return msgf("Claude automatic login maintenance requires a macOS user session and default configuration paths.")

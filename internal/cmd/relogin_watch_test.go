@@ -132,6 +132,49 @@ func failReloginWatchDirectorySync(t *testing.T, path string) {
 	t.Cleanup(func() { patch.SyncDir = syncDir })
 }
 
+func TestReloginWatchRetryChecksStateAncestorsBeforePublication(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		writable    bool
+		hasPrevious bool
+	}{
+		{name: "private ancestor could not sync"},
+		{name: "private ancestor could not sync with an existing record", hasPrevious: true},
+		{name: "runtime setup left a group-writable ancestor", writable: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			stateRoot := filepath.Join(home, "team-state")
+			app := testAppAtHome(home, map[string]string{"XDG_STATE_HOME": stateRoot})
+			if err := os.MkdirAll(app.Paths.StateDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			const prior = `{"schema_version":1,"attempted_at":{"main":"2026-06-11T01:23:45Z"}}`
+			path := filepath.Join(app.Paths.StateDir, reloginWatchRetryFile)
+			if tc.hasPrevious {
+				writeFile(t, path, prior)
+			}
+			if tc.writable {
+				if err := os.Chmod(stateRoot, 0o775); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				failReloginWatchDirectorySync(t, home)
+			}
+			if got := app.updateCodexWatchRetries(t.Context(), "side", true); got != constants.ReloginWatchUnavailable {
+				t.Fatalf("unsafe or unsynced ancestor authorized provider action: %q", got)
+			}
+			if tc.hasPrevious {
+				if readFile(t, path) != prior {
+					t.Fatal("previous reservation changed")
+				}
+			} else if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("reservation was published: %v", err)
+			}
+		})
+	}
+}
+
 func TestReloginWatchRetryLockAcrossRuntimeDirs(t *testing.T) {
 	home := t.TempDir()
 	first := testAppAtHome(home, map[string]string{"XDG_RUNTIME_DIR": t.TempDir()})

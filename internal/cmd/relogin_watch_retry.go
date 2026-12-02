@@ -101,6 +101,9 @@ func syncCodexWatchRetryAncestors(dir string) error {
 			return quotaSourceUnsafe
 		}
 		if !quotaSourceParentOwned(info) {
+			if int(info.Uid) == os.Geteuid() {
+				return quotaSourceUnsafe
+			}
 			break
 		}
 		if err := patch.SyncDir(filepath.Dir(parent)); err != nil {
@@ -190,11 +193,11 @@ func (app *App) updateCodexWatchRetries(ctx context.Context, name string, reserv
 	if len(raw) > reloginWatchRetryLimit {
 		return constants.ReloginWatchRetryLater
 	}
+	if syncCodexWatchRetryAncestors(dir) != nil {
+		return unavailable
+	}
 	write := patch.WriteFileAtomic
 	if missing {
-		if syncCodexWatchRetryAncestors(dir) != nil {
-			return unavailable
-		}
 		write = patch.WriteFileAtomicNew
 	}
 	if ctx.Err() != nil || !retryLock.current(ctx) || !source.current(ctx) {

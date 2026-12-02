@@ -163,6 +163,10 @@ func Root(args []string) int {
 // value flags pass the names via valueFlags (e.g. splitArgs(args, "--mode")),
 // or their value is misparsed as a positional.
 func splitArgs(args []string, valueFlags ...string) (flags, positionals []string) {
+	return splitValueArgs(args, valueTakingFlags(valueFlags...))
+}
+
+func valueTakingFlags(valueFlags ...string) map[string]bool {
 	takesValue := map[string]bool{
 		"--format": true, "-format": true,
 		"--config": true, "-config": true,
@@ -172,6 +176,10 @@ func splitArgs(args []string, valueFlags ...string) (flags, positionals []string
 		takesValue["--"+base] = true
 		takesValue["-"+base] = true
 	}
+	return takesValue
+}
+
+func splitValueArgs(args []string, takesValue map[string]bool) (flags, positionals []string) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if !strings.HasPrefix(arg, "-") {

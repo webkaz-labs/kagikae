@@ -53,14 +53,15 @@ func CmdRun(ctx context.Context, args []string) int {
 	// or a binary-less tool still requires an explicit -- <cmd>.
 	// --mode was removed in v0.8.0 (hard break); give a targeted pointer rather
 	// than the flag package's "not defined" dump.
-	flags, positionals := splitArgs(kaeArgs, "--profile", "P", "--pass-env", "--pid", "--thread", "--resume")
+	takesValue := valueTakingFlags("--profile", "P", "--pass-env", "--pid", "--thread", "--resume")
+	flags, positionals := splitValueArgs(kaeArgs, takesValue)
 	for i := 0; i < len(flags); i++ {
 		a := flags[i]
-		if a == "--resume" || a == "-resume" {
-			if i+1 == len(flags) {
+		if takesValue[a] {
+			if i+1 == len(flags) && (a == "--resume" || a == "-resume") {
 				flags[i] = a + "="
 			} else {
-				i++ // --resume consumes the next token as its value.
+				i++
 			}
 			continue
 		}

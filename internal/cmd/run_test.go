@@ -833,11 +833,14 @@ func TestEnvSetStdinAndUnset(t *testing.T) {
 func TestRunModeRemoved(t *testing.T) {
 	// --mode was removed in v0.8.0; it must give a targeted pointer (exit 64),
 	// validated before any environment access.
-	code, out := captureStderr(t, func() int {
-		return CmdRun(context.Background(), []string{"--mode", "env", "claude", "main", "--", "true"})
-	})
-	if code != constants.ExitUsage || !strings.Contains(out, "--mode was removed") {
-		t.Fatalf("run --mode must point at -s/-i/--env, got %d: %s", code, out)
+	for _, args := range [][]string{
+		{"--mode", "env", "claude", "main", "--", "true"},
+		{"--config", "--resume", "--mode=shared", "claude", "side"},
+	} {
+		code, out := captureStderr(t, func() int { return CmdRun(t.Context(), args) })
+		if code != constants.ExitUsage || !strings.Contains(out, "--mode was removed") {
+			t.Fatalf("run %q must point at -s/-i/--env, got %d: %s", args, code, out)
+		}
 	}
 }
 

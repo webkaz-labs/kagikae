@@ -35,8 +35,9 @@ thread; visible windows update through `Window.Update`.
 
 Acceptance checks:
 
-- Without an explicit CLI binary, the view is visibly labelled synthetic.
-  A CLI-connected startup has empty pending/stopped/failed states, never demo
+- The macOS app installed by mise uses its signed, verified bundled CLI.
+  Development launches without a CLI and offline renders are visibly labelled
+  synthetic. A CLI-connected startup has empty pending/stopped/failed states, never demo
   values awaiting a manual button press. Valid empty inventory is distinct from
   a pending or failed read. Account details distinguish local tool readings,
   remembered readings and dated provider responses. A dated provider response

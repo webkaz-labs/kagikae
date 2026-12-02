@@ -16,6 +16,10 @@ Claude Code、Codex CLI、Antigravity、OpenCode、Cursor CLI、GitHub Copilot C
 
 ## インストール
 
+macOS では `mise run install` で CLI を導入し、ネイティブ版をメニューバーに起動します。
+CLI だけ使う場合は `mise run install --cli-only` を実行してください。
+前提条件と再起動の方法は [メニューバーで使う手順](prototypes/quota-desktop/README.md#macos-menu-bar-quick-start)を参照してください。
+
 最新のリリースを `~/.local/bin/kae` に配置する方法です。インストーラーは
 リリースのチェックサムを検証してからコピーします。
 
@@ -459,10 +463,5 @@ mise 管理版・導入記録のない実行ファイルには手動手順を案
 
 開発時の全体検証は `mise run check`、説明文のみの検証は `mise run docs-check`。
 変更内容による追加検証は [AGENTS.md](AGENTS.md#validation) に従ってください。
-
-[native 利用枠 UI の試作](prototypes/quota-desktop/README.md)は、利用枠を比較するための
-独立した MyGo アプリです。架空のデータで起動し、CLI のリリースには含めません。
-`mise run install` で導入するのは `kae` CLI です。macOS でネイティブ版を使う場合は、
-[メニューバーで使う手順](prototypes/quota-desktop/README.md#macos-menu-bar-quick-start)に沿ってアプリを別にビルドし、起動します。
 
 ライセンスは [MIT](LICENSE) です。

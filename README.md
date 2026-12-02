@@ -32,6 +32,11 @@ require a new login. Backups recover saved bytes, not upstream token validity.
 
 ## Install
 
+On macOS, `mise run install` installs the CLI and starts the native menu-bar app.
+Use `mise run install --cli-only` on a Mac where you only need the CLI.
+See the [menu-bar quick start](prototypes/quota-desktop/README.md#macos-menu-bar-quick-start)
+for prerequisites and how to open the app again.
+
 Quick shell install (latest release, checksum-verified):
 
 ```bash
@@ -774,10 +779,6 @@ The release procedure requires `ci.yml` green on the commit before tagging `vX.Y
 ([docs/RELEASE.md](docs/RELEASE.md) § Release procedure). The tag then runs
 [GoReleaser](https://goreleaser.com) to publish the binaries, behind `check.yml`
 alone.
-
-The optional native quota prototype is a separate MyGo application for comparing
-subscription windows. `mise run install` installs the `kae` CLI. On macOS, build
-and open the app separately to use the [menu-bar quick start](prototypes/quota-desktop/README.md#macos-menu-bar-quick-start).
 
 ## Documentation
 

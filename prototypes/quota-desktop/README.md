@@ -7,28 +7,33 @@ acceptance.
 
 ## macOS menu-bar quick start
 
-From the repository root, install the CLI and build the separately signed app.
-The app build uses the installed macOS SDK and the Go toolchain selected by mise.
+From the repository root on macOS:
 
 ```sh
 mise run install
-cd prototypes/quota-desktop
-desktop_build=$(mktemp -d "${TMPDIR:-/tmp}/kagikae-desktop.XXXXXXXX")
-mise exec -- bash native/index/build.sh "$desktop_build/bundle"
-open "$desktop_build/bundle/kagikae Quota Prototype.app" --args --kae-binary "$HOME/.local/bin/kae"
 ```
 
-Click the kagikae icon in the menu bar to open the account panel. For Japanese,
-pass `--env KAE_LANG=ja` to `open` before `--args`. To keep the signed app, move
-the `.app` into `~/Applications` and use its new path in the `open` command.
-Pass `--kae-binary` each time to connect to local account data. Use `--window`
-only when you want a standalone preview window.
+The task uses the installed macOS SDK and the Go toolchain selected by mise.
+It installs `kae` in `~/.local/bin`, puts the app in `~/Applications/kagikae.app`,
+and opens the app in the background. Click the kagikae icon in the menu bar.
+You can reopen the app from Finder. Its bundled CLI is built from the same
+checkout, so reopening the app needs no path argument or shell setup.
+Run the same command to update. If the running app is finishing an account
+operation, wait for it to finish and repeat the install.
+Use `mise run install --cli-only` for a headless Mac or a CLI-only installation.
+To remove the native app, turn off any automatic renewal configured through the app,
+quit it, and move it to the Trash from Finder.
 
-リポジトリのルートで上の手順を実行します。`mise run install` で `kae` を入れ、
-続けてネイティブ版をビルドします。起動後はメニューバーのアイコンで概要を開けます。
-日本語で起動するには `open` の `--args` より前に `--env KAE_LANG=ja` を付けます。
-アプリを残す場合は `.app` を `~/Applications` に移し、次回からそのパスで `open` を実行します。
-実データに接続するときは毎回 `--kae-binary` を指定します。
+macOS ではリポジトリのルートで `mise run install` を実行します。
+導入には macOS SDK と mise が選択した Go を使います。
+`~/.local/bin` に CLI、`~/Applications` に `kagikae.app` を置き、
+背面で起動します。メニューバーのアイコンをクリックして概要を開けます。
+終了後は Finder からアプリを開き直せます。同じソースからビルドした CLI を
+同梱しているため、パス指定やシェルの設定なしで利用できます。
+更新も同じコマンドを使います。アカウント操作の実行中は、終わってからもう一度
+実行してください。CLI だけ導入する場合は `mise run install --cli-only` を使います。
+ネイティブ版を外すときは、アプリから設定した認証の自動更新をオフにし、終了してから
+Finder でゴミ箱に移します。
 
 ## Development and preview windows
 
@@ -261,8 +266,8 @@ baseline precedes provider requests; completed ticks follow the CLI cadence,
 including while the panel is hidden or the management window is closed. The
 connected app starts with an empty pending overview and displays readings without
 a button press. A failed first read and a successful empty inventory are distinct;
-neither uses synthetic accounts. Without `--kae-binary`, startup and offline rendering use
-only synthetic data and do not read or save the collection preference.
+neither uses synthetic accounts. A development launch with no CLI path, or an
+offline render, uses synthetic data and leaves the collection preference alone.
 
 The first connected overview offers **Automatic login renewal** if the CLI
 supports it and the choice is still pending. **Enable automatic renewal** lets
@@ -1256,9 +1261,10 @@ bash native/index/build.sh /private/tmp/kagikae-indexed
 KAE_LANG=ja '/private/tmp/kagikae-indexed/kagikae Quota Prototype.app/Contents/MacOS/kagikae Quota Prototype' --activity-current
 ```
 
-Use this bundle build when updating the resident app. It links the digests of
-the signed helpers into the main executable and checks for them before writing
-the output bundle. The trial resolves the supplied
+For everyday installation and upgrades, use the
+[macOS menu-bar quick start](#macos-menu-bar-quick-start). This development build
+links the signed helper digests into the main executable and verifies them before
+writing the output bundle. The trial resolves the supplied
 thread through the Codex SQLite index using the bundled helper. Use canonical
 absolute home and store paths with readable, owned database, WAL and
 shared-memory files. A missing helper, unsupported index or changed
@@ -1268,7 +1274,8 @@ or by closing and reopening the standalone window from the same caller.
 The ordinary development build uses the original
 bounded filename lookup.
 
-索引を使う試行版と常駐版の更新には、上のコマンドで署名付きアプリをビルドします。
+索引を使う試行版は、上のコマンドで署名付きアプリをビルドします。
+普段使う常駐版の導入・更新は [メニューバーで使う手順](#macos-menu-bar-quick-start) に従います。
 この手順は同梱ヘルパーの検証用ハッシュをアプリ本体に埋め込み、出力前に確認します。対象の
 Codexセッションからアプリ内の実行ファイルを直接起動してください。ホームと
 保存先はシンボリックリンクを含まない正規の絶対パスを使い、DB・WAL・共有メモリ

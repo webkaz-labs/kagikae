@@ -116,6 +116,36 @@ func TestInstallationLockProtocol(t *testing.T) {
 	}
 }
 
+func TestRemoveChecksIntegrationsUnderInstallationLock(t *testing.T) {
+	root, receipt := testReceipt(t)
+	if err := save(root, receipt); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(receipt.Destination, []byte("kae fixture\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	unresolved := errors.New("unresolved integration")
+	removed, err := Remove(root, receipt, func() error {
+		release, err := Acquire(receipt.Destination)
+		if err == nil {
+			defer release()
+		}
+		if !errors.Is(err, lock.ErrBusy) {
+			t.Fatalf("installation lock did not cover the final integration check: %v", err)
+		}
+		return unresolved
+	})
+	if removed || !errors.Is(err, unresolved) {
+		t.Fatalf("removal proceeded with an unresolved integration: %v, %v", removed, err)
+	}
+	if saved, err := Load(root, receipt.Destination); err != nil || saved != receipt {
+		t.Fatalf("refused removal changed the receipt: %+v, %v", saved, err)
+	}
+	if _, err := os.Stat(receipt.Destination); err != nil {
+		t.Fatalf("refused removal changed the executable: %v", err)
+	}
+}
+
 func TestReinstallRetainsRemovedReceiptHistory(t *testing.T) {
 	root, r := testReceipt(t)
 	r.Status = constants.InstallRemoved

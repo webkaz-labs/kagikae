@@ -79,7 +79,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        verify the configured Chrome login on macOS
   kae relogin --due --dry-run [--json]
                                        list saved logins to review
-  kae relogin --automatic status|enable|disable [--json]
+  kae relogin --automatic status|enable|disable [claude] [--json]
   kae relogin --watch [--json]          refresh due managed Codex logins and watch
                                        saved Claude login deadlines
   kae run [-s|-i|--env] <t|all> <n> -- C
@@ -216,7 +216,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        macOS で設定済みの Chrome プロファイルのログイン先を確認
   kae relogin --due --dry-run [--json]
                                        保存済み認証を確認する候補を一覧表示
-  kae relogin --automatic status|enable|disable [--json]
+  kae relogin --automatic status|enable|disable [claude] [--json]
   kae relogin --watch [--json]
                                        期限が近い管理下の Codex ログインをリフレッシュし、
                                        保存した Claude ログインの期限を監視

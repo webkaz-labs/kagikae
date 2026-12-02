@@ -56,7 +56,7 @@ Usage:
                                        verify the configured Chrome login on macOS
   kae relogin --due --dry-run [--json]
                                        list saved logins to review
-  kae relogin --automatic status|enable|disable [--json]
+  kae relogin --automatic status|enable|disable [claude] [--json]
   kae relogin --watch [--json]          refresh due managed Codex logins and watch
                                        saved Claude login deadlines
   kae run [-s|-i|--env] <t|all> <n> -- C

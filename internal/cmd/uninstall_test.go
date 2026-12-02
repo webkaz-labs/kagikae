@@ -24,7 +24,7 @@ func TestUninstallPreviewDoesNotMutate(t *testing.T) {
 	path := uninstallCompletionPaths(app)["bash"][0]
 	script, _ := completionScript("bash")
 	writeFile(t, path, script)
-	plan := app.planUninstall(commonOpts{DryRun: true}, nil, filepath.Join(app.Env.Home, "kae"))
+	plan := app.planUninstall(t.Context(), commonOpts{DryRun: true}, nil, filepath.Join(app.Env.Home, "kae"))
 	if len(plan.operations) != 1 || plan.operations[0].item.Action != constants.UninstallRemove {
 		t.Fatalf("unexpected plan: %+v", plan.report)
 	}
@@ -71,13 +71,13 @@ func TestUninstallRechecksContentAndWriterLock(t *testing.T) {
 	path := uninstallCompletionPaths(app)["bash"][0]
 	script, _ := completionScript("bash")
 	writeFile(t, path, script)
-	plan := app.planUninstall(commonOpts{DryRun: true}, nil, filepath.Join(app.Env.Home, "kae"))
+	plan := app.planUninstall(t.Context(), commonOpts{DryRun: true}, nil, filepath.Join(app.Env.Home, "kae"))
 	writeFile(t, path, script+"\n# custom\n")
 	if err := app.applyUninstall(plan.operations[0]); !errors.Is(err, integration.ErrChanged) {
 		t.Fatalf("changed content accepted: %v", err)
 	}
 	writeFile(t, path, script)
-	plan = app.planUninstall(commonOpts{DryRun: true}, nil, filepath.Join(app.Env.Home, "kae"))
+	plan = app.planUninstall(t.Context(), commonOpts{DryRun: true}, nil, filepath.Join(app.Env.Home, "kae"))
 	l, err := app.acquireNamedLock("completion", "busy")
 	if err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestUninstallInvalidReceiptHasActionableDiagnosis(t *testing.T) {
 	if err := os.Chmod(receipt, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	plan := app.planUninstall(commonOpts{DryRun: true}, nil, executable)
+	plan := app.planUninstall(t.Context(), commonOpts{DryRun: true}, nil, executable)
 	binary := plan.report.Items[len(plan.report.Items)-1]
 	var notes []string
 	for _, note := range plan.report.Manual {

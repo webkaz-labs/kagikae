@@ -75,6 +75,8 @@ func Root(args []string) int {
 		return CmdUninstall(ctx, args[1:])
 	case automaticReloginServiceCommand:
 		return runAutomaticReloginService(ctx, args[1:])
+	case automaticClaudeServiceCommand:
+		return runClaudeAutomaticService(ctx, args[1:])
 	case "relogin":
 		return CmdRelogin(ctx, args[1:])
 	case "apply":
@@ -324,7 +326,7 @@ const helpUsage = `Usage:
                                        verify the configured Chrome login on macOS
   kae relogin --due --dry-run [--json]
                                        list saved logins to review
-  kae relogin --automatic status|enable|disable [--json]
+  kae relogin --automatic status|enable|disable [claude] [--json]
   kae relogin --watch [--json]          refresh due managed Codex logins and watch
                                        saved Claude login deadlines
   kae run [-s|-i|--env] <t|all> <n> -- C

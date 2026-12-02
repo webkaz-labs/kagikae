@@ -1,6 +1,24 @@
 package constants
 
 const (
+	ReloginAutomaticUnconfigured        = "unconfigured"
+	ReloginAutomaticActive              = "active"
+	ReloginAutomaticEnvironment         = "unsupported_environment"
+	ReloginAutomaticRouteUnavailable    = "renewal_route_unavailable"
+	ReloginAutomaticConfigMissing       = "config_missing"
+	ReloginAutomaticConfigUnreadable    = "config_unreadable"
+	ReloginAutomaticConfigWriteFailed   = "config_write_failed"
+	ReloginAutomaticChoiceRestoreFailed = "choice_restore_failed"
+	ReloginAutomaticExecutableUntrusted = "executable_untrusted"
+	ReloginAutomaticJobNotRegistered    = "job_not_registered"
+	ReloginAutomaticJobUnverified       = "job_unverified"
+	ReloginAutomaticJobBindingChanged   = "job_binding_changed"
+	ReloginAutomaticJobBindingMissing   = "job_binding_missing"
+	ReloginAutomaticJobStartFailed      = "job_start_failed"
+	ReloginAutomaticJobCleanupFailed    = "job_cleanup_failed"
+)
+
+const (
 	ReloginScopeDirectory = "directory"
 	ReloginScopeGlobal    = "global"
 	ReloginScopeIsolated  = "isolated"

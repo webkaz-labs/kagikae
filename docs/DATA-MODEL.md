@@ -188,6 +188,12 @@ The menu-bar app and CLI use the same configuration. Use
 [automatic login maintenance](CLI.md#automatic-login-maintenance) to manage
 the setting and the macOS user job.
 
+The top-level `claude_automatic_login_maintenance` boolean stores Claude's
+own choice. Absence means the user has yet to choose, `true` permits
+scheduled Claude passes when the route is available, and `false` revokes
+that permission. The existing `automatic_login_maintenance` setting applies
+to Codex alone. A saved choice and a registered job are separate state.
+
 ### Chrome profiles for account login
 
 Use [dedicated Chrome profile setup](CLI.md#set-up-a-dedicated-chrome-profile)

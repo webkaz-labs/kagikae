@@ -50,7 +50,7 @@ kae relogin codex <account> --device-code [--json]
 kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json]
 kae relogin <claude|codex> <account> --verify-browser [--json]   # verify the configured Chrome profile
 kae relogin --due --dry-run [--json]
-kae relogin --automatic status|enable|disable [--json]
+kae relogin --automatic status|enable|disable [claude] [--json]
 kae relogin --watch [--json]
 kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
@@ -923,6 +923,8 @@ occurred. Applied `ok: true` requires completed in-scope cleanup and executable
 removal. A managed or unrecorded executable remains `pending`, with exit 10;
 partial file failures use the existing error/permission/lock categories.
 Changed targets need another preview; completed and remaining targets are reported.
+On macOS, a loaded Claude maintenance label with a missing plist is reported
+as an unresolved `job_binding_missing` item and blocks executable removal.
 
 Removal retains config, credentials, snapshots, backups, preservation records,
 working stores, breadcrumbs and installation history. It clears global isolated
@@ -2207,10 +2209,43 @@ renewal settles. The command does not offer the choice in non-interactive
 output or other status and automation invocations. On Linux,
 `kae relogin --watch` remains available as a foreground command.
 
-With `--json`, the report has `schema_version`, `status`, and `running`.
+With `--json`, the Codex report has `schema_version`, `status`, and `running`.
 `status` is `pending`, `enabled`, `disabled`, or `unsupported`.
 `running` reports the observed user job. The two first-use actions are
 `accept` and `decline`. They apply the choice only while it is pending.
+
+Add `claude` after the action to select Claude's independent choice. The
+Claude job requires the default macOS login home, kagikae roots and Claude
+home, plus trusted installed kae and Claude executables. When available,
+`enable claude` registers a per-user job for one bounded pass every minute.
+Use a direct Claude executable or a symlink to it. If the job is bound to
+another installation, disable it before enabling the new paths.
+Enable requires access to the installation lock beside the resolved kae
+executable. Pending and confirmed job plists must each fit in 4,096 bytes
+after XML escaping.
+If registration fails, enable restores a previously unset or disabled choice.
+The unverified binding stays inactive and available for a retry or disable.
+`disable claude` saves revocation before retiring the job. Retry disable
+after an in-progress pass settles if cleanup reports a failure. If the
+plist is missing and launchd reports the label loaded, disable returns
+exit 10 with `job_binding_missing` and leaves the job loaded. Cleanup
+requires verifying the job's ownership. The
+first-use actions `accept claude` and `decline claude` only record a
+previously unset choice. Use `enable claude` to register the job.
+
+Claude reports add an optional `reason` token. `unconfigured` means there
+is no saved choice in a supported setup. `disabled` means the saved choice
+is off. A disabled report can carry `job_cleanup_failed` for a remaining
+job file, `job_binding_missing` for a loaded label without its file, or
+`job_unverified` if registration could not be checked.
+`active` means the job and its interval are verified in the user session.
+`running` is true only during an observed pass. `unsupported` gives a
+reason such as `unsupported_environment`, `executable_untrusted`, or
+`job_not_registered`. Status is read-only and exits 0. In the current
+build, status with an unset or affirmative choice reports
+`renewal_route_unavailable` on an otherwise supported setup, and enable
+exits 5 with that reason. See [Authentication maintenance](ROADMAP.md#authentication-maintenance)
+for the remaining integration.
 
 ### Login maintenance watch
 

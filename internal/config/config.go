@@ -46,13 +46,14 @@ func validKnobName(name string) bool { return knobNameRE.MatchString(name) }
 
 // Config is the parsed user policy.
 type Config struct {
-	Version                   int                `toml:"version"`
-	AutomaticLoginMaintenance *bool              `toml:"automatic_login_maintenance"`
-	DefaultProfile            string             `toml:"default_profile"`
-	Security                  Security           `toml:"security"`
-	Tools                     map[string]Tool    `toml:"tools"`
-	Profiles                  map[string]Profile `toml:"profiles"`
-	Browser                   *Browser           `toml:"browser,omitempty"`
+	Version                         int                `toml:"version"`
+	AutomaticLoginMaintenance       *bool              `toml:"automatic_login_maintenance"`
+	ClaudeAutomaticLoginMaintenance *bool              `toml:"claude_automatic_login_maintenance"`
+	DefaultProfile                  string             `toml:"default_profile"`
+	Security                        Security           `toml:"security"`
+	Tools                           map[string]Tool    `toml:"tools"`
+	Profiles                        map[string]Profile `toml:"profiles"`
+	Browser                         *Browser           `toml:"browser,omitempty"`
 }
 
 // Security holds the secret backend and retention policy.

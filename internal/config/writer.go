@@ -156,7 +156,21 @@ func (e *Editor) SetDefaultProfile(name string) bool {
 
 // SetAutomaticLoginMaintenance records the user's background renewal choice.
 func (e *Editor) SetAutomaticLoginMaintenance(enabled bool) {
-	const key = "automatic_login_maintenance"
+	e.setAutomaticLoginMaintenance("automatic_login_maintenance", enabled)
+}
+
+// SetClaudeAutomaticLoginMaintenance records the independent Claude choice.
+// Nil clears the choice.
+func (e *Editor) SetClaudeAutomaticLoginMaintenance(choice *bool) {
+	const key = "claude_automatic_login_maintenance"
+	if choice == nil {
+		e.doc.First(key).Remove()
+		return
+	}
+	e.setAutomaticLoginMaintenance(key, *choice)
+}
+
+func (e *Editor) setAutomaticLoginMaintenance(key string, enabled bool) {
 	val := parser.MustValue(strconv.FormatBool(enabled))
 	if cur := e.doc.First(key); cur != nil && cur.IsMapping() {
 		val.Trailer = cur.Value.Trailer

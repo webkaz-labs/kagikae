@@ -706,6 +706,30 @@ Its executable and LaunchAgent paths must be owned by the user or root.
 For installed Codex under a standard macOS Homebrew prefix, directory writes
 by the local admin group are also allowed.
 
+The Claude LaunchAgent uses its own affirmative choice, label, and pass
+lock. It binds canonical kae and Claude executable paths in a private
+plist and validates the worker's running image. A pending plist preserves
+the job's ownership for cleanup. The worker only accepts the binding after
+enable verifies the loaded schedule and publishes the confirmed plist.
+Both forms of the plist use the same serialized byte cap as the reader,
+including the pending marker. Enable takes the canonical kae installation
+lock, then the configuration lock, then the Claude pass lock. It
+revalidates the executable binding under those locks before publishing.
+Uninstall repeats read-only integration discovery under the installation
+lock and holds it through the final receipt and running-image recheck
+and unlink. Disable takes the configuration and pass locks in that order.
+When the Claude plist is missing, cleanup and uninstall require launchd
+to confirm that the label is absent. A loaded label without the plist
+leaves ownership unresolved and blocks both bootout and executable removal.
+The worker runs one
+noninteractive pass with a 45-second context deadline. It reads persisted
+consent and confirms the current plist binding under the pass lock
+immediately before invoking the pass. The pass must use the same guard
+immediately before each exchange. Disable revokes future
+exchanges before attempting to unload the job. An exchange already
+authorized can settle. See [Authentication maintenance](ROADMAP.md#authentication-maintenance)
+for the prerequisites to register the Claude job.
+
 The maintenance watch serializes scheduled checks with manual relogin. While
 holding the existing renewal and Codex tool locks, it records the attempt
 before explicitly requesting renewal from a verified resident server or

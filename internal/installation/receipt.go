@@ -314,14 +314,18 @@ func InspectRemoval(root, destination string) (Receipt, error) {
 	return r, nil
 }
 
-// Remove rechecks the confirmed receipt under the shared installation lock and
-// unlinks only the selected executable. Metadata failure is separate from unlink.
-func Remove(root string, confirmed Receipt) (removed bool, err error) {
+// Remove runs checkIntegrations and rechecks the receipt under the installation
+// lock before modifying the receipt and unlinking the selected executable.
+// checkIntegrations must only inspect and must not acquire locks.
+func Remove(root string, confirmed Receipt, checkIntegrations func() error) (removed bool, err error) {
 	release, err := Acquire(confirmed.Destination)
 	if err != nil {
 		return false, err
 	}
 	defer release()
+	if err := checkIntegrations(); err != nil {
+		return false, err
+	}
 	current, err := InspectRemoval(root, confirmed.Destination)
 	if err != nil {
 		return false, err

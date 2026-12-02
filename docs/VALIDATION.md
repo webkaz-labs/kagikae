@@ -1852,13 +1852,12 @@ printf '{"schema_version":1,"active":{"codex":"main"}}\n' > "$XDG_STATE_HOME/kag
 Check the agent report with only registration metadata present.
 
 ```bash
-go build -o /tmp/kae .
-. scripts/smoke-env.sh
+go build -trimpath -o "$TMPDIR/kae" .
 mkdir -p "$XDG_CONFIG_HOME/kagikae" "$XDG_DATA_HOME/kagikae/accounts/codex/side"
 printf 'version = 1\n[security]\nsecret_backend = "file"\n' > "$XDG_CONFIG_HOME/kagikae/config.toml"
-printf 'version = 1\ntool = "codex"\naccount = "side"\n[artifacts.auth]\nkind = "file"\npresent = true\n' > "$XDG_DATA_HOME/kagikae/accounts/codex/side/account.toml"
+printf 'version = 1\ntool = "codex"\naccount = "side"\n[artifacts.auth]\nkind = "file"\npresent = true\nsecret_ref = "codex/side/auth"\n' > "$XDG_DATA_HOME/kagikae/accounts/codex/side/account.toml"
 chmod 600 "$XDG_DATA_HOME/kagikae/accounts/codex/side/account.toml"
-/tmp/kae run --dry-run --json --terminal-local --resume 12345678-1234-1234-1234-123456789abc codex side | jq -e '.schema_version == 1 and .ok and .dry_run and .account == "side" and .route == "terminal-local"'
+"$TMPDIR/kae" run --dry-run --json --terminal-local --resume 12345678-1234-1234-1234-123456789abc codex side | jq -e '.schema_version == 1 and .ok and .dry_run and .account == "side" and .route == "terminal-local"'
 test ! -e "$XDG_DATA_HOME/kagikae/isolation"
 ```
 

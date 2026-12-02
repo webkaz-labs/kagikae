@@ -1687,9 +1687,10 @@ same principal verification as browser approval before adopting a new grant.
 launches the same flow against a bound directory's own store, or, outside a bound
 directory, for the tool's active global account (docs/CLI.md § kae relogin Semantics).
 The [named Claude form](CLI.md#named-claude-relogin) uses standalone
-`claude auth login --claudeai` when the selected credential identifies
-a Pro or Max subscription. Console and unclassified logins use the
-interactive flow. A tool with no entry here is one `kae relogin` declines to drive.
+`claude auth login --claudeai` when the selected OAuth credential has
+the Claude.ai `user:inference` scope. This covers subscription logins
+including Team and Enterprise independently of the stored plan label.
+Console and unclassified logins use the interactive flow. A tool with no entry here is one `kae relogin` declines to drive.
 
 | Tool | Command |
 |------|---------|

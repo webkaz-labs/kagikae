@@ -2283,9 +2283,9 @@ are regular, single-link files when present. Claude Code still applies its
 organization settings. Kae checks the configured store after login. Use [Targeted preview](#targeted-preview)
 to inspect other scopes and their observed use.
 
-Stop other sessions using the credential. When the selected credential
-identifies Claude Pro or Max, `claude auth login --claudeai` opens the browser
-and exits after approval. In the interactive login flow, complete the login
+Stop other sessions using the credential. When the selected OAuth credential
+includes the Claude.ai inference scope, `claude auth login --claudeai`
+opens the browser and exits after approval. In the interactive login flow, complete the login
 and exit Claude. Kae compares and captures the result after the command exits.
 With `--scope directory`, kae
 [reports whether it captured the changed credential](#kae-relogin-semantics).

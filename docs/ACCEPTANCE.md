@@ -1560,6 +1560,14 @@ already-running terminal used the new credential from the same file.
 The fixture leaves the registered Chrome opener and production Keychain
 for real-environment verification.
 
+A follow-up with stock Claude Code 2.1.332 used fictional Team and
+Enterprise organizations. Before each named relogin the fixture removed
+the stored plan label and retained the OAuth scopes. The official flow
+exited after approval and wrote a new credential to the same file. The
+original terminal and a fresh process then completed a turn with the
+new credential for each organization. Live organization SSO and real
+Keychain storage were outside the fixture.
+
 A separate controlled comparison served two valid fictional identities.
 Without a storage override, both model requests used the original
 account. When user settings redirected secure storage to the second

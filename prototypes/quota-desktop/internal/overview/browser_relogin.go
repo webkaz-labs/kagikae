@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"fmt"
 	"path/filepath"
@@ -197,7 +198,8 @@ type browserReloginReply struct {
 		Status    string `json:"directory_status"`
 		Dedicated bool   `json:"dedicated"`
 	} `json:"chrome_profile"`
-	Preservation string `json:"preservation_id"`
+	Preservation string         `json:"preservation_id"`
+	OK           jsontext.Value `json:"ok"`
 }
 
 func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err error) browserRelogin {
@@ -329,6 +331,13 @@ func codexBrowserApplyOutcome(row Account, result browserRelogin, exit int, repl
 	if row.Tool != "codex" {
 		return result
 	}
+	wantOK := jsontext.KindFalse
+	if exit == 0 {
+		wantOK = jsontext.KindTrue
+	}
+	if reply.OK != nil && reply.OK.Kind() != wantOK {
+		return result
+	}
 	savedOnly := result.mode == browserApplyPrepared
 	validReceipt := len(reply.Preservation) == 32 && strings.Trim(reply.Preservation, "0123456789abcdef") == ""
 	if exit == 0 {
@@ -360,7 +369,7 @@ func codexBrowserApplyOutcome(row Account, result browserRelogin, exit int, repl
 		(exit == 7 && reply.Code == "not_found" && reply.Preservation == "" || exit == 10 && reply.Code == "unsafe_refused"):
 		result.status = "reloginBrowserSavedMissing"
 	case exit == 4 && reply.Code == "lock_busy" && (reply.Reason == "" || reply.Reason == "scope_unavailable"):
-		result.status = "reloginBrowserBusy"
+		result.status = "reloginBrowserUpdateBusy"
 		if savedOnly {
 			result.status = "reloginBrowserSavedBusy"
 		}

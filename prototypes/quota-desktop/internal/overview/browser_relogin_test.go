@@ -42,7 +42,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 		},
 		{
 			tool: "codex", action: "cancel before write", status: "reloginBrowserSavedInterrupted", occupancy: "unknown", prepare: true, cancelApply: true,
-			refusal: runner.ReadResult{ExitCode: 130, Stdout: []byte(`{"schema_version":1,"error_code":"cancelled","reason":"prepared_login_retryable"}`)},
+			refusal: runner.ReadResult{ExitCode: 130, Stdout: []byte(`{"schema_version":1,"ok":false,"error_code":"cancelled","reason":"prepared_login_retryable"}`)},
 		},
 		{
 			tool: "codex", action: "read failure", status: "reloginBrowserSavedReadFailed", occupancy: "unknown", prepare: true,
@@ -54,7 +54,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 		},
 		{
 			tool: "codex", action: "update interrupted before write", status: "reloginBrowserSavedInterrupted", occupancy: "unknown", cancelApply: true,
-			refusal: runner.ReadResult{ExitCode: 130, Stdout: []byte(`{"schema_version":1,"error_code":"cancelled","reason":"prepared_login_retryable","preservation_id":"0123456789abcdef0123456789abcdef"}`)},
+			refusal: runner.ReadResult{ExitCode: 130, Stdout: []byte(`{"schema_version":1,"ok":false,"error_code":"cancelled","reason":"prepared_login_retryable","preservation_id":"0123456789abcdef0123456789abcdef"}`)},
 		},
 		{
 			tool: "codex", action: "update could not read approval", status: "reloginBrowserSavedReadFailed", occupancy: "unknown",
@@ -675,6 +675,8 @@ func TestBrowserReloginDecodesApplyStatus(t *testing.T) {
 		name, fields, status, preservation string
 	}{
 		{"official refresh", `,"method":"app_server_refresh"`, "reloginBrowserApplied", ""},
+		{"prepared with omitted ok", `,"status":"prepared"`, "reloginBrowserPrepared", ""},
+		{"prepared with false ok", `,"status":"prepared","ok":false`, "reloginBrowserApplyUnknown", ""},
 		{"prepared rejects unexpected receipt", `,"status":"prepared","preservation_id":"` + receipt + `"`, "reloginBrowserApplyUnknown", ""},
 		{"applied preserves receipt", `,"status":"applied","preservation_id":"` + receipt + `"`, "reloginBrowserApplied", receipt},
 		{"unknown fails safely", `,"status":"discarded","preservation_id":"` + receipt + `"`, "reloginBrowserApplyUnknown", ""},
@@ -699,6 +701,7 @@ func TestBrowserReloginPreparedApplyRequiresConfirmedOutcome(t *testing.T) {
 	}{
 		{"legacy refresh without apply acknowledgement", target, "reloginBrowserApplyUnknown", "", 0},
 		{"not applied", target + `,"status":"prepared"`, "reloginBrowserApplyUnknown", "", 0},
+		{"applied with true ok", target + `,"status":"applied","ok":true`, "reloginBrowserApplied", "", 0},
 		{"different account", target + `,"account":"main","status":"applied"`, "reloginBrowserApplyUnknown", "", 0},
 		{"unavailable", `"error_code":"not_found","reason":"prepared_login_unavailable"`, "reloginBrowserSavedMissing", "", 7},
 		{"contradictory lock error", `"error_code":"lock_busy"`, "reloginBrowserApplyUnknown", "", 3},
@@ -821,6 +824,7 @@ func TestBrowserReloginReopenedGuideRequiresExplicitApply(t *testing.T) {
 }
 
 func TestBrowserReloginShowsRecoveryForUnconfirmedMutation(t *testing.T) {
+	const applied = `"tool":"codex","account":"side","scope":"shared-config","status":"applied"`
 	const receipt = "0123456789abcdef0123456789abcdef"
 	row := Account{Tool: "codex", Name: "side"}
 	for _, mode := range []string{"apply", browserApplyPrepared} {
@@ -828,11 +832,16 @@ func TestBrowserReloginShowsRecoveryForUnconfirmedMutation(t *testing.T) {
 			name, fields, want string
 			exit               int
 		}{
+			{"applied with false ok", applied + `,"ok":false`, "", 0},
+			{"applied with null ok", applied + `,"ok":null`, "", 0},
+			{"applied with string ok", applied + `,"ok":"true"`, "", 0},
 			{"server did not acknowledge", `"error_code":"auth_missing","reason":"managed_reauth_unconfirmed","preservation_id":"` + receipt + `"`, receipt, 3},
 			{"refresh did not verify", `"error_code":"auth_missing","reason":"managed_refresh_unconfirmed"`, "", 3},
 			{"store write failed", `"error_code":"secret_store","preservation_id":"` + receipt + `"`, receipt, 9},
 			{"store failure without a receipt", `"error_code":"secret_store"`, "", 9},
 			{"cancellation without pre-write evidence", `"error_code":"cancelled"`, "", 130},
+			{"retryable cancellation with true ok", `"error_code":"cancelled","reason":"prepared_login_retryable","ok":true`, "", 130},
+			{"retryable cancellation with numeric ok", `"error_code":"cancelled","reason":"prepared_login_retryable","ok":0`, "", 130},
 			{"retryable reason with a mismatched exit", `"error_code":"cancelled","reason":"prepared_login_retryable"`, "", 9},
 			{"malformed receipt", `"error_code":"secret_store","preservation_id":"private diagnostic"`, "", 9},
 		} {

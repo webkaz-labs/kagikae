@@ -20,17 +20,21 @@ import (
 )
 
 func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
+	applySaved := func(ctx context.Context, app *App, opts commonOpts, name string) int {
+		return runPreparedCodexRelogin(ctx, app, opts, name, constants.ReloginApply)
+	}
 	for _, test := range []struct {
-		name   string
-		action string
-		exit   int
+		name         string
+		action       string
+		exit         int
+		initialApply func(context.Context, *App, commonOpts, string) int
 	}{
-		{"apply after closing clients", constants.ReloginApply, constants.ExitOK},
-		{"named update after closing clients", constants.ReloginApply, constants.ExitOK},
-		{"changed live credential", constants.ReloginApply, constants.ExitUnsafeRefused},
-		{"expired preparation", constants.ReloginApply, constants.ExitUnsafeRefused},
-		{"expires during preservation", constants.ReloginApply, constants.ExitUnsafeRefused},
-		{"discard while in use", constants.ReloginDiscard, constants.ExitOK},
+		{"apply after closing clients", constants.ReloginApply, constants.ExitOK, applySaved},
+		{"named update after closing clients", constants.ReloginApply, constants.ExitOK, runManagedCodexRelogin},
+		{"changed live credential", constants.ReloginApply, constants.ExitUnsafeRefused, nil},
+		{"expired preparation", constants.ReloginApply, constants.ExitUnsafeRefused, nil},
+		{"expires during preservation", constants.ReloginApply, constants.ExitUnsafeRefused, nil},
+		{"discard while in use", constants.ReloginDiscard, constants.ExitOK, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -76,22 +80,16 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 			if test.action == constants.ReloginApply {
 				held.Release()
 			}
-			if test.name == "apply after closing clients" || test.name == "named update after closing clients" {
+			if test.initialApply != nil {
 				backend := testBackend(t, app)
 				key, err := app.preparedCodexSecretKey("main")
 				if err != nil {
 					t.Fatal(err)
 				}
 				opts := commonOpts{Format: formatJSON}
-				runCommand := func(ctx context.Context) int {
-					if test.name == "named update after closing clients" {
-						return runManagedCodexRelogin(ctx, app, opts, "main")
-					}
-					return runPreparedCodexRelogin(ctx, app, opts, "main", constants.ReloginApply)
-				}
 				assertFailure := func(ctx context.Context, wantExit int, reason string) errorReport {
 					t.Helper()
-					exit, raw := captureStdout(t, func() int { return runCommand(ctx) })
+					exit, raw := captureStdout(t, func() int { return test.initialApply(ctx, app, opts, "main") })
 					mustExit(t, wantExit, exit, raw)
 					var reply errorReport
 					if err := json.Unmarshal([]byte(raw), &reply); err != nil || reply.OK ||

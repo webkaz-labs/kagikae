@@ -132,6 +132,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			statusCalls := 0
 			transientDials := 0
 			var finalDeadline time.Time
+			var expiredFinalDial bool
 			f.app.daemonStatusQuery = func(ctx context.Context, env []string, name string, args ...string) (string, int) {
 				statusCalls++
 				if statusCalls == 2 && !lock.ExistingBusy(f.app.Paths.LocksDir(), constants.ToolCodex) {
@@ -142,6 +143,15 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 					finalDeadline, ok = ctx.Deadline()
 					if !ok || time.Until(finalDeadline) > 5*time.Second {
 						t.Fatal("final status query did not receive the five-second deadline")
+					}
+					// Consume enough of the shared budget that the observer's own
+					// two-second timeout cannot be the one that expires.
+					timer := time.NewTimer(time.Until(finalDeadline.Add(-1500 * time.Millisecond)))
+					defer timer.Stop()
+					select {
+					case <-timer.C:
+					case <-ctx.Done():
+						t.Fatal("shared deadline expired within the status query")
 					}
 				}
 				if test.unknownOwner || (test.lateStatusFailure && statusCalls == 2) {
@@ -155,11 +165,12 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 						return (&net.Dialer{}).DialContext(ctx, network, address)
 					}
 					deadline, ok := ctx.Deadline()
-					if !ok || deadline.After(finalDeadline) {
-						t.Error("final dial outlasted the status query deadline")
+					if !ok || !deadline.Equal(finalDeadline) {
+						t.Error("final dial did not inherit the remaining status query budget")
 						return nil, context.Canceled
 					}
 					<-ctx.Done()
+					expiredFinalDial = errors.Is(ctx.Err(), context.DeadlineExceeded)
 					return nil, ctx.Err()
 				}
 			}
@@ -230,6 +241,9 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			}
 			if late && statusCalls != test.wantStatusQueries {
 				t.Fatalf("ran %d management status queries, want %d", statusCalls, test.wantStatusQueries)
+			}
+			if test.lateDeadline && !expiredFinalDial {
+				t.Fatal("the shared deadline did not expire in the final dial")
 			}
 			if test.socketChange == "transient" && transientDials != 1 {
 				t.Fatalf("dialed during the transient swap %d times, want 1", transientDials)

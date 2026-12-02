@@ -2206,6 +2206,14 @@ settings. The resumed request retained the previous turn, used the
 destination credential and still refused the fixture Bash call. The client
 exited normally.
 
+On 2026-12-03, both loopback trials passed with the CLI from the local
+menu-bar installation. Its Go build information identified clean revision
+`1a9a3495`. The Claude 2.1.332 Enterprise fixture kept the original conversation
+history and rejected the same Bash request before and after the handoff.
+The Codex 0.173.0 fixture resumed the same thread with the destination account,
+while a terminal already on that account completed another turn.
+Both used temporary homes and fictional logins.
+
 These trials cover account selection, conversation continuity and the
 shared-server and permission cases above. Pane reuse, waiting for a
 safe boundary in an orchestrator, and recovery when a relaunch fails

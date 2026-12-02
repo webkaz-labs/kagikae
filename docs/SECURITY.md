@@ -654,6 +654,12 @@ the server's active login owner, preserves the previous private credential,
 and uses the native file lock to replace the unchanged private file while
 retaining that owner. The reload takes place after releasing the write locks.
 
+These refresh and running-server browser flows check the recorded launch
+source, when present, and the effective global home for shared grants. After
+the credential comparisons and file rechecks, kae resolves the original
+effective-home path again and verifies the observed directory identity or
+continued absence before accepting independence.
+
 The acknowledgement uses the stock `getAuthStatus` call on that same verified
 local connection. Kae compares the returned access token against the approved
 token in memory. It requests a forced reload only when the approved token

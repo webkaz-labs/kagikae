@@ -2388,14 +2388,17 @@ official flow still supplies a sign-in URL that you can open manually.
 select the account exported by `kae run`. Kae requires a valid
 `KAE_ACCOUNT=codex/<account>` label and an exact `CODEX_HOME` match to that
 account's canonical managed home, then verifies the shared-config store.
-An invalid, missing or conflicting label for a managed shared-config path,
-or a noncanonical spelling of that path, exits `10` with reason
-`scope_unavailable`. Kae recognizes aliases through existing directories even
-if the account directory or store is missing. A missing store at the exact
-canonical path exits `7`. If the configured root is redirected or the store
-directory is replaced after selection, kae refuses to continue. These errors
-end target selection before any binding or global account is considered.
-The same selection applies to `--dry-run` and `--dry-run --json`.
+For a path identified as managed, an invalid, missing or conflicting label
+or a noncanonical path spelling exits `10` with reason
+`scope_unavailable`. With a `codex/` account declaration, a nonempty
+`CODEX_HOME` that cannot be resolved also exits `10`, including a dangling
+alias to a removed store. A missing store at the declared account's exact
+canonical path exits `7`. An existing distinct ordinary home uses ordinary
+target selection. If the configured root is redirected or the store directory
+is replaced after selection, kae refuses to continue. These errors end
+inference before any binding or global account is considered. The same
+inference applies to `--dry-run` and `--dry-run --json`. A named preview
+with an explicit valid scope selects that scope directly.
 
 A new launch records the original Codex source home in the private store,
 including a custom `CODEX_HOME`. Kae uses that record to verify the source

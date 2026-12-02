@@ -2390,9 +2390,20 @@ select the account exported by `kae run`. Kae requires a valid
 account's canonical managed home, then verifies the shared-config store.
 An invalid, missing or conflicting label for a managed shared-config path,
 or a noncanonical spelling of that path, exits `10` with reason
-`scope_unavailable`. If the store is missing, kae exits `7`. These errors
+`scope_unavailable`. Kae recognizes aliases through existing directories even
+if the account directory or store is missing. A missing store at the exact
+canonical path exits `7`. If the configured root is redirected or the store
+directory is replaced after selection, kae refuses to continue. These errors
 end target selection before any binding or global account is considered.
 The same selection applies to `--dry-run` and `--dry-run --json`.
+
+A new launch records the original Codex source home in the private store,
+including a custom `CODEX_HOME`. Kae uses that record to verify the source
+and any linked settings during relogin. When an older launch's linked
+settings cannot be matched to a known source, relogin reports
+`scope_unavailable`. From outside the launch, set `CODEX_HOME` to the
+original source and run `kae relogin codex <account>`, or close its clients
+and relaunch with that source.
 
 `kae relogin codex <account>` selects the managed `shared-config` store
 even when the account is also used globally or in a bound directory.

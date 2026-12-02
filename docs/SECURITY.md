@@ -606,6 +606,15 @@ the guard removes its own unchanged private reference after reaping the App
 Server and before releasing the lease. Relogin and restore refuse when a
 reference remains after the lease is lost. A direct launch outside kae can
 bypass these protections.
+
+Relogin inferred from a Codex shared-config launch verifies the same canonical
+directory and filesystem identity under the exclusive credential lease or the
+running server's client lease before refreshing or applying a login. The
+launch writes its resolved settings source to a private, user-owned record
+after checking the shared links. Relogin validates the record, source ownership, path
+separation, and the exact destination of a linked `config.toml`. A config link
+alone cannot establish a custom source.
+
 Preservation records recover bytes. A copied rotating token may no longer be usable.
 
 Explicit `--setup-browser` opens the provider's public website in a dedicated

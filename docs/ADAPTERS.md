@@ -1648,6 +1648,8 @@ effective configuration and the shared denylist. The local Codex home and
 the private home each maintain their own session indexes. The shared
 instruction sources support the symlink exception in [CLI.md](CLI.md)
 § kae run Semantics.
+A new launch records the resolved shared source in the private store for
+[Codex shared-config relogin](CLI.md#codex-shared-config-relogin).
 The launcher passes the session options listed in [CLI.md](CLI.md)
 § kae run Semantics. Other runtime configuration overrides are refused at
 this entry point to preserve the selected account and file credential store.

@@ -233,9 +233,10 @@ API billing.
 
 The read-only [relogin preview](CLI.md#kae-relogin-semantics) reports the
 resolved store and available usage evidence for `kae relogin <tool> <account>
---dry-run`. It requires an explicit scope when multiple stores qualify. The
-existing directory and global relogin defaults still apply when no account is
-named. Develop the watch presentation alongside the trials.
+--dry-run`. It requires an explicit scope when multiple stores qualify.
+[Codex shared-config launch selection](CLI.md#codex-shared-config-relogin)
+takes precedence over the directory and global defaults for `kae relogin`
+and `kae relogin codex`. Develop the watch presentation alongside the trials.
 [Named Claude relogin](CLI.md#named-claude-relogin) narrows the existing official
 login flow to the specified bound or active global account.
 A selected Claude.ai login can return directly to kae after browser approval.

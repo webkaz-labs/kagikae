@@ -57,7 +57,10 @@ func VerifyBrowserLogin(ctx context.Context, binary string, env adapter.Env, ope
 		return BrowserLoginIdentity{}, errBrowserLogin
 	}
 	defer func() {
-		if removeErr := os.RemoveAll(root); removeErr != nil && !errors.Is(err, ErrBrowserLoginCleanup) {
+		if errors.Is(err, ErrBrowserLoginCleanup) {
+			return
+		}
+		if removeErr := os.RemoveAll(root); removeErr != nil {
 			identity, err = BrowserLoginIdentity{}, ErrBrowserLoginCleanup
 		}
 	}()
@@ -217,6 +220,11 @@ printf '%s\000' "$1" > "$KAE_CLAUDE_BROWSER_PIPE"
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	opened := make(chan bool, 1)
+	groups := make(chan int, 1)
+	env := append(child, "BROWSER="+script, "KAE_CLAUDE_BROWSER_PIPE="+pipe)
+	if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
+		return err
+	}
 	go func() {
 		message, err := bufio.NewReaderSize(read, browserLoginURLLimit+1).ReadSlice(0)
 		if err != nil || !validClaudeBrowserLoginURL(string(message[:len(message)-1])) {
@@ -224,7 +232,14 @@ printf '%s\000' "$1" > "$KAE_CLAUDE_BROWSER_PIPE"
 			opened <- false
 			return
 		}
-		browserCtx, stop := context.WithTimeout(ctx, 10*time.Second)
+		var group int
+		select {
+		case group = <-groups:
+		case <-ctx.Done():
+			opened <- false
+			return
+		}
+		browserCtx, stop := context.WithTimeout(runner.WithOwnedLoginGroup(ctx, group), 10*time.Second)
 		defer stop()
 		ok := open(browserCtx, string(message[:len(message)-1])) == nil && browserCtx.Err() == nil
 		if !ok {
@@ -232,8 +247,8 @@ printf '%s\000' "$1" > "$KAE_CLAUDE_BROWSER_PIPE"
 		}
 		opened <- ok
 	}()
-	env := append(child, "BROWSER="+script, "KAE_CLAUDE_BROWSER_PIPE="+pipe)
 	err = runner.RunOwnedStdioGroup(ctx, binary, work, env, []string{"auth", "login", "--claudeai"}, func(_ io.WriteCloser, out io.Reader) error {
+		groups <- runner.OwnedOutputProcessGroup(out)
 		// CLI can keep a manual-code prompt open during browser approval.
 		written, err := io.Copy(io.Discard, io.LimitReader(out, officialQuotaOutputLimit+1))
 		if err != nil || written > officialQuotaOutputLimit {
@@ -241,6 +256,7 @@ printf '%s\000' "$1" > "$KAE_CLAUDE_BROWSER_PIPE"
 		}
 		return nil
 	})
+	close(groups)
 	_ = hold.Close()
 	if err != nil {
 		cancel()

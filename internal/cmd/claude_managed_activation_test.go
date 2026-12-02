@@ -46,13 +46,13 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 	if err != nil || filepath.Base(previous) != previousName {
 		t.Fatalf("previous selection = %q, error = %v", previous, err)
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, nextName, "different workspace"); err == nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, nextName, "different workspace", nil, nil); err == nil {
 		t.Fatal("accepted activation without workspace confirmation")
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, nextName, digest); err != nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, nextName, digest, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, previousName, digest); err == nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, previousName, digest, nil, nil); err == nil {
 		t.Fatal("accepted stale activation after the selected path changed")
 	}
 	selected, err := app.selectedClaudeNativeHome(shared)
@@ -62,12 +62,24 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 	originalSync := patch.SyncFile
 	t.Cleanup(func() { patch.SyncFile = originalSync })
 	patch.SyncFile = func(*os.File) error { return errors.New("simulated interruption") }
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, selected, previousName, digest); err == nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, selected, previousName, digest, nil, nil); err == nil {
 		t.Fatal("accepted activation after a failed write")
 	}
 	unchanged, err := app.selectedClaudeNativeHome(shared)
 	if err != nil || unchanged != selected {
 		t.Fatalf("failed write changed the selection: %q, %v", unchanged, err)
+	}
+	consent := true
+	patch.SyncFile = func(file *os.File) error {
+		consent = false
+		return originalSync(file)
+	}
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, selected, previousName, digest, nil,
+		func(context.Context) bool { return consent }); err == nil {
+		t.Fatal("accepted activation after automatic maintenance consent was revoked")
+	}
+	if got, err := app.selectedClaudeNativeHome(shared); err != nil || got != selected {
+		t.Fatalf("revocation changed the selected store: %q, %v", got, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -81,7 +93,7 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 		cancel()
 		return nil
 	}
-	if err := app.activateClaudeNativeHome(ctx, app.Paths.DataDir, name, selected, previousName, digest); !errors.Is(err, context.Canceled) {
+	if err := app.activateClaudeNativeHome(ctx, app.Paths.DataDir, name, selected, previousName, digest, nil, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("activation canceled during selector sync returned %v", err)
 	}
 	if unchanged, err := app.selectedClaudeNativeHome(shared); err != nil || unchanged != selected {
@@ -112,7 +124,7 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 		writeFile(t, filepath.Join(root, claudeNativeSelectorName), nextName+"\n")
 		return nil
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, selected, previousName, digest); exitOf(err) != constants.ExitUnsafeRefused {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, selected, previousName, digest, nil, nil); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("activation returned %v after its root changed", err)
 	}
 	for _, dir := range []string{root, displaced} {

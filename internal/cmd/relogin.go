@@ -113,14 +113,19 @@ func cmdRelogin(ctx context.Context, args []string, newApp func(string) *App) in
 		return runReloginWatch(ctx, newApp(opts.ConfigPath), opts, ticker.C)
 	}
 	if browserLogin != nil {
+		action := *browserLogin
+		if id, scoped := strings.CutPrefix(action, constants.ReloginApply+":"); scoped && validDedicatedChromeHex(id, 16) {
+			action = constants.ReloginApply
+			ctx = context.WithValue(ctx, reviewedPreparedCodexLoginKey{}, id)
+		}
 		if opts.DryRun || due || verifyBrowser || scope != nil && *scope != constants.ReloginScopeSharedRun ||
 			len(positionals) != 2 || positionals[0] != constants.ToolCodex || !config.ValidFileName(positionals[1]) ||
-			!slices.Contains([]string{constants.ReloginPrepare, constants.ReloginApply, constants.ReloginDiscard}, *browserLogin) {
+			!slices.Contains([]string{constants.ReloginPrepare, constants.ReloginApply, constants.ReloginDiscard}, action) {
 			return finish(opts, errf(constants.ExitUsage, "run: kae relogin codex <account> --browser-login prepare|apply|discard"))
 		}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return runPreparedCodexRelogin(ctx, newApp(opts.ConfigPath), opts, positionals[1], *browserLogin)
+		return runPreparedCodexRelogin(ctx, newApp(opts.ConfigPath), opts, positionals[1], action)
 	}
 	if due {
 		if !opts.DryRun || verifyBrowser || scope != nil || len(positionals) != 0 {

@@ -67,7 +67,7 @@ func TestClaudeBrowserVerificationMatchesCapturedEmail(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			status, err := app.verifyClaudeBrowserRelogin(ctx, "main", func(_ context.Context, binary string, _ adapter.Env, _ func(context.Context, string) error) (claude.BrowserLoginIdentity, error) {
+			status, err := app.verifyClaudeBrowserRelogin(ctx, "main", app.reloginChromeProfile(constants.ToolClaude, "main"), func(_ context.Context, binary string, _ adapter.Env, _ func(context.Context, string) error) (claude.BrowserLoginIdentity, error) {
 				if tc.missingProfile {
 					t.Fatal("missing Chrome profile should stop before browser verification")
 				}
@@ -84,7 +84,7 @@ func TestClaudeBrowserVerificationMatchesCapturedEmail(t *testing.T) {
 					cancel()
 				}
 				return claude.BrowserLoginIdentity{Email: tc.email, WorkspaceDigest: tc.digest}, nil
-			})
+			}, true, nil, nil, nil)
 			if tc.cancel && ctx.Err() == nil {
 				t.Fatal("fixture did not reach the verifier before cancellation")
 			}

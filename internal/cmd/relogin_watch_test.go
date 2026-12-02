@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
@@ -341,7 +342,7 @@ func TestReloginWatchStreamsClaudeSnapshotsAndSkipsUnreadyCodex(t *testing.T) {
 	captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
 	captureOfficialQuotaFixture(t, app, "side", officialQuotaFixtureUser)
 	captureOfficialQuotaFixture(t, app, "zeta", officialQuotaFixtureUser)
-	manual, err := app.acquirePreparedCodexLock("zeta")
+	manual, err := app.acquirePreparedCodexLock(t.Context(), "zeta")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -452,5 +453,105 @@ func TestReloginWatchRejectsOtherModes(t *testing.T) {
 		if !strings.Contains(out, "kae relogin --watch [--json]") {
 			t.Fatalf("missing usage guidance for %v", args)
 		}
+	}
+}
+
+func TestCodexHeadlessWatchRemembersBrowserPending(t *testing.T) {
+	t.Chdir(t.TempDir())
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := testAppAtHome(home, map[string]string{"KAE_RELOGIN_HEADLESS": "1"})
+	configureBrowserVerificationFixture(t, app)
+	app.Config.Browser = nil
+	const name = "main"
+	captureOfficialQuotaFixture(t, app, name, officialQuotaFixtureUser)
+	accountDir := app.Paths.AccountDir(constants.ToolCodex, name)
+	capture, found, err := account.Load(accountDir)
+	if err != nil || !found {
+		t.Fatal("could not read fixture metadata")
+	}
+	capture.Identity = "you@example.com"
+	if err := account.Save(accountDir, capture); err != nil {
+		t.Fatal(err)
+	}
+	if !app.provisionDedicatedChromeSelection(t.Context(), constants.ToolCodex, name) {
+		t.Fatal("could not prepare the dedicated profile")
+	}
+	shared := app.codexSharedRunHome(name)
+	livePath := filepath.Join(shared, codexSharedAuthFile)
+	live := app.codexBrowserCapture(t.Context(), name)
+	writeFile(t, filepath.Join(shared, codexSharedSeededFile), "")
+	writeFile(t, livePath, string(live))
+
+	const approval = "https://auth.openai.com/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback"
+	chromeStarts := stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded)
+	stillDue := func(candidate []byte) bool { return string(candidate) == string(live) }
+	begin := func(context.Context) bool { return true }
+	providerAttempts := 0
+	run := func(ctx context.Context, _ string, _ string, _ []string, open func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+		providerAttempts++
+		if err := open(ctx, approval); !errors.Is(err, errScheduledBrowserApproval) {
+			t.Fatalf("expected the unattended opener to stop at user approval: %v", err)
+		}
+		return codex.OfficialQuotaPrincipal{}, os.ErrInvalid
+	}
+	if _, err := app.watchCodexBrowserRelogin(t.Context(), name, preparedCodexStore{}, func() bool { return false }, run, stillDue, begin); !errors.Is(err, errScheduledBrowserApproval) || providerAttempts != 0 {
+		t.Fatalf("unconsented browser flow did not stop: %v", err)
+	}
+	lease, err := lock.Acquire(app.Paths.LocksDir(), "codex-browser-login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, busy := app.watchCodexBrowserRelogin(t.Context(), name, preparedCodexStore{}, func() bool { return true }, run, stillDue, begin)
+	lease.Close()
+	if !errors.Is(busy, errReloginWatchPending) || providerAttempts != 0 {
+		t.Fatalf("busy verification should defer without starting an attempt: %v", busy)
+	}
+	_, replaced := app.watchCodexBrowserRelogin(t.Context(), name, preparedCodexStore{}, func() bool { return true }, run,
+		func([]byte) bool { return false }, begin)
+	if !errors.Is(replaced, errManagedCodexRefreshNotDue) || providerAttempts != 0 {
+		t.Fatalf("replacement credential unexpectedly started a login: %v", replaced)
+	}
+	reserveRetry := func(ctx context.Context) bool { return app.updateCodexWatchRetries(ctx, name, true) == "" }
+	startupFailed := false
+	_, err = app.watchCodexBrowserRelogin(t.Context(), name, preparedCodexStore{}, func() bool { return true },
+		func(context.Context, string, string, []string, func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+			startupFailed = true
+			return codex.OfficialQuotaPrincipal{}, os.ErrInvalid
+		}, stillDue, reserveRetry)
+	if !startupFailed || err == nil || errors.Is(err, errScheduledBrowserApproval) {
+		t.Fatalf("failed official login startup incorrectly required user approval: %v", err)
+	}
+	_, err = app.watchCodexBrowserRelogin(t.Context(), name, preparedCodexStore{}, func() bool { return true }, run, stillDue, reserveRetry)
+	if !errors.Is(err, errReloginWatchPending) || providerAttempts != 0 {
+		t.Fatalf("startup retried during its cooldown: %v", err)
+	}
+	for range 2 {
+		worker := testAppAtHome(home, map[string]string{"KAE_RELOGIN_HEADLESS": "1"})
+		configureBrowserVerificationFixture(t, worker)
+		worker.Config.Browser = nil
+		worker.Now = func() time.Time { return app.Now().Add(time.Hour) }
+		_, err := worker.watchCodexBrowserRelogin(t.Context(), name, preparedCodexStore{}, func() bool { return true }, run, stillDue, begin)
+		if !errors.Is(err, errScheduledBrowserApproval) {
+			t.Fatalf("expected pending approval: %v", err)
+		}
+	}
+	if *chromeStarts != 1 || providerAttempts != 1 {
+		t.Fatalf("pending approval repeated after restart: chrome=%d login=%d", *chromeStarts, providerAttempts)
+	}
+	next := 0
+	report, err := app.checkReloginWatchMode(t.Context(), &next, nil, constants.ReloginWatchAutomatic)
+	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != constants.ReloginWatchReloginNeeded ||
+		report.Accounts[0].statusLabel() != "Re-login needed" {
+		t.Fatalf("foreground watch did not show pending approval: %+v, %v", report, err)
+	}
+	if retries, err := app.readCodexWatchRetries(t.Context()); err != nil || retries.BrowserTarget != nil || retries.ClaudeBrowserTarget != nil {
+		t.Fatalf("browser handoff changed the legacy Codex cooldown schema: %v", err)
+	}
+	data, err := os.ReadFile(livePath)
+	if err != nil || string(data) != string(live) {
+		t.Fatalf("the existing credential changed without approval: %v", err)
 	}
 }

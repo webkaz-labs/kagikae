@@ -55,7 +55,7 @@ func withOwnedCodexWire(ctx context.Context, binary, workdir string, env, args [
 func ownedCodexWireExchange(exchange func(*officialQuotaWire) error) func(io.WriteCloser, io.Reader) error {
 	return func(input io.WriteCloser, output io.Reader) error {
 		budget := &io.LimitedReader{R: output, N: officialCodexQuotaTotalLimit + 1}
-		wire := officialQuotaWire{input: input, output: bufio.NewReaderSize(budget, officialCodexQuotaFrameLimit+1), budget: budget}
+		wire := officialQuotaWire{input: input, output: bufio.NewReaderSize(budget, officialCodexQuotaFrameLimit+1), budget: budget, processGroup: runner.OwnedOutputProcessGroup(output)}
 		if err := exchange(&wire); err != nil {
 			return err
 		}
@@ -278,9 +278,10 @@ func exchangeOfficialCodexQuota(ctx context.Context, call func(int, ...string) (
 }
 
 type officialQuotaWire struct {
-	input  io.Writer
-	output *bufio.Reader
-	budget *io.LimitedReader
+	input        io.Writer
+	output       *bufio.Reader
+	budget       *io.LimitedReader
+	processGroup int
 }
 
 func (wire *officialQuotaWire) call(id int, requests ...string) (jsontext.Value, error) {

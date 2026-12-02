@@ -73,8 +73,9 @@ func TestClaudeAutomaticStatusAndPendingChoice(t *testing.T) {
 		report.Reason != "unsupported_environment" || report.Running || strings.Contains(output, app.Env.Home) {
 		t.Fatalf("isolated CLI status: exit %d, %s (%v)", code, output, err)
 	}
-	if code := Root([]string{automaticClaudeServiceCommand, "/trusted/claude"}); code != constants.ExitUnsupported {
-		t.Fatalf("production worker without a route: exit %d", code)
+	t.Setenv("PATH", os.Getenv("PATH"))
+	if code := Root([]string{automaticClaudeServiceCommand, "/trusted/claude"}); code != constants.ExitOK {
+		t.Fatalf("worker outside the login session should exit without an attempt: exit %d", code)
 	}
 	code, output = captureStdout(t, func() int {
 		return CmdRelogin(t.Context(), []string{"--automatic", "status", "--json"})

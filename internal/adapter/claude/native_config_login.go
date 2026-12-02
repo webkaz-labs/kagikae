@@ -24,12 +24,32 @@ var ErrNativeConfigLoginExpired = l10n.Errorf("managed Claude login expired")
 // CheckNativeConfigLogin reads the provider's sign-in status for the selected
 // managed directory without importing or refreshing its credential.
 func CheckNativeConfigLogin(ctx context.Context, binary string, env adapter.Env, home string) error {
+	deadline, err := nativeConfigStatusDeadline(ctx, binary, env, home, "")
+	if err == nil && !deadline.IsZero() && !deadline.After(time.Now()) {
+		return ErrNativeConfigLoginExpired
+	}
+	return err
+}
+
+// NativeConfigLoginDeadline observes the verified store's official subscription deadline.
+// A zero deadline means that Claude did not report a date.
+func NativeConfigLoginDeadline(ctx context.Context, binary string, env adapter.Env, home, loginKeychain string) (time.Time, error) {
+	if env.GOOS != "darwin" || loginKeychain == "" {
+		return time.Time{}, errBrowserLogin
+	}
+	return nativeConfigStatusDeadline(ctx, binary, env, home, loginKeychain)
+}
+
+func nativeConfigStatusDeadline(ctx context.Context, binary string, env adapter.Env, home, loginKeychain string) (time.Time, error) {
 	if !filepath.IsAbs(binary) || !filepath.IsAbs(env.Home) || !filepath.IsAbs(home) {
-		return errBrowserLogin
+		return time.Time{}, errBrowserLogin
+	}
+	if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
+		return time.Time{}, err
 	}
 	candidate, err := openPrivateClaudeNativeConfig(home)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	defer candidate.Close()
 	child := []string{
@@ -38,30 +58,49 @@ func CheckNativeConfigLogin(ctx context.Context, binary string, env adapter.Env,
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "LANG=en_US.UTF-8",
 	}
 	child = appendClaudeSessionEnv(child, env)
-	if err := CheckNativeConfigStore(ctx, env, home); err != nil {
-		return err
+	if err := checkNativeConfigStore(ctx, env, home, loginKeychain); err != nil {
+		return time.Time{}, err
 	}
-	if err := checkNativeConfigLogin(ctx, binary, home, home, child); err != nil {
-		return err
+	deadline, err := nativeConfigLoginDeadline(ctx, binary, home, home, child)
+	if err != nil {
+		return time.Time{}, err
 	}
 	if !sameClaudeNativeConfig(candidate, home) {
-		return errBrowserLogin
+		return time.Time{}, errBrowserLogin
 	}
-	return CheckNativeConfigStore(ctx, env, home)
+	return deadline, checkNativeConfigStore(ctx, env, home, loginKeychain)
 }
 
 // CheckNativeConfigStore checks the scoped credential's location without reading its contents.
 func CheckNativeConfigStore(ctx context.Context, env adapter.Env, home string) error {
+	return checkNativeConfigStore(ctx, env, home, "")
+}
+
+func NativeConfigStoreRevision(ctx context.Context, env adapter.Env, home, loginKeychain string) (keychain.LoginItemRevision, error) {
+	if env.GOOS != "darwin" || loginKeychain == "" || ctx.Err() != nil || !safeNativeConfigCredential(home, true, true) {
+		return keychain.LoginItemRevision{}, errBrowserLogin
+	}
+	if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
+		return keychain.LoginItemRevision{}, err
+	}
+	revision, err := keychain.ObserveLoginItemRevision(loginKeychain, NativeConfigKeychainNamespace(home), keychainAccount(env))
+	if err != nil || ctx.Err() != nil {
+		return keychain.LoginItemRevision{}, errBrowserLogin
+	}
+	return revision, nil
+}
+
+func checkNativeConfigStore(ctx context.Context, env adapter.Env, home, loginKeychain string) error {
 	var found bool
 	if env.GOOS == "darwin" {
 		var err error
 		securityEnv := appendClaudeSessionEnv([]string{"HOME=" + env.Home, "LANG=en_US.UTF-8"}, env)
-		found, err = nativeConfigKeychainExists(ctx, securityEnv, NativeConfigKeychainNamespace(home), keychainAccount(env))
+		found, err = nativeConfigKeychainExists(ctx, securityEnv, NativeConfigKeychainNamespace(home), keychainAccount(env), loginKeychain)
 		if err != nil {
 			return err
 		}
 	}
-	if !safeNativeConfigCredential(home, found) {
+	if !safeNativeConfigCredential(home, found, loginKeychain != "") {
 		return errBrowserLogin
 	}
 	return nil
@@ -77,27 +116,49 @@ func appendClaudeSessionEnv(child []string, env adapter.Env) []string {
 }
 
 func checkNativeConfigLogin(ctx context.Context, binary, work, home string, child []string) error {
-	ctx, stop := context.WithTimeout(ctx, 8*time.Second)
-	defer stop()
-	expired := false
-	err := runner.RunOwnedStdioGroup(ctx, binary, work, child, []string{"auth", "status", "--json"}, func(in io.WriteCloser, out io.Reader) error {
-		if err := in.Close(); err != nil {
-			return err
-		}
-		statusErr := readOfficialQuotaLoginAt(out, home, time.Now())
-		expired = errors.Is(statusErr, ErrNativeConfigLoginExpired)
-		return statusErr
-	})
-	if expired && !errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+	deadline, err := nativeConfigLoginDeadline(ctx, binary, work, home, child)
+	if err == nil && !deadline.IsZero() && !deadline.After(time.Now()) {
 		return ErrNativeConfigLoginExpired
 	}
 	return err
 }
 
+func nativeConfigLoginDeadline(ctx context.Context, binary, work, home string, child []string) (time.Time, error) {
+	ctx, stop := context.WithTimeout(ctx, 8*time.Second)
+	defer stop()
+	var deadline time.Time
+	if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
+		return time.Time{}, err
+	}
+	err := runner.RunOwnedStdioGroup(ctx, binary, work, child, []string{"auth", "status", "--json"}, func(in io.WriteCloser, out io.Reader) error {
+		if err := in.Close(); err != nil {
+			return err
+		}
+		var err error
+		deadline, err = officialQuotaLoginDeadline(out, home, true)
+		return err
+	})
+	if err != nil {
+		return time.Time{}, err
+	}
+	return deadline, nil
+}
+
 // StageNativeConfigLogin signs Claude into an empty private directory at its
 // final path. The caller owns the directory and must discard it after calling
 // cleanup if the login is not selected. A cleanup error means it must be kept.
-func StageNativeConfigLogin(ctx context.Context, binary string, env adapter.Env, home string, open func(context.Context, string) error) (identity BrowserLoginIdentity, cleanup func(context.Context) error, err error) {
+func StageNativeConfigLogin(ctx context.Context, binary string, env adapter.Env, home string, open func(context.Context, string) error) (BrowserLoginIdentity, func(context.Context) error, error) {
+	return stageNativeConfigLogin(ctx, binary, env, home, "", open)
+}
+
+func StageNativeConfigLoginForRenewal(ctx context.Context, binary string, env adapter.Env, home, loginKeychain string, open func(context.Context, string) error) (BrowserLoginIdentity, func(context.Context) error, error) {
+	if loginKeychain == "" {
+		return BrowserLoginIdentity{}, nil, errBrowserLogin
+	}
+	return stageNativeConfigLogin(ctx, binary, env, home, loginKeychain, open)
+}
+
+func stageNativeConfigLogin(ctx context.Context, binary string, env adapter.Env, home, loginKeychain string, open func(context.Context, string) error) (identity BrowserLoginIdentity, cleanup func(context.Context) error, err error) {
 	if env.GOOS != "darwin" || !filepath.IsAbs(binary) || !filepath.IsAbs(env.Home) || !filepath.IsAbs(home) || env.Getenv == nil || open == nil || ctx.Err() != nil {
 		return BrowserLoginIdentity{}, nil, errBrowserLogin
 	}
@@ -161,22 +222,30 @@ func StageNativeConfigLogin(ctx context.Context, binary string, env adapter.Env,
 	if len(entries) != 0 || !errors.Is(err, io.EOF) || !sameClaudeNativeConfig(candidate, home) {
 		return BrowserLoginIdentity{}, nil, errBrowserLogin
 	}
-	found, err := nativeConfigKeychainExists(ctx, securityEnv, service, account)
+	found, err := nativeConfigKeychainExists(ctx, securityEnv, service, account, loginKeychain)
 	if err != nil || found {
 		return BrowserLoginIdentity{}, nil, errBrowserLogin
 	}
-	cleanup = nativeConfigKeychainCleanup(securityEnv, service, account)
+	cleanup = nativeConfigKeychainCleanup(securityEnv, service, account, loginKeychain)
 	if err := runClaudeBrowserLogin(ctx, binary, work, child, open); err != nil {
+		var denied *adapter.BrowserLoginAuthorizationError
+		if errors.As(err, &denied) {
+			return BrowserLoginIdentity{}, nil, denied
+		}
 		if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
 			return BrowserLoginIdentity{}, blockedNativeConfigCleanup, ErrBrowserLoginCleanup
 		}
 		return BrowserLoginIdentity{}, cleanup, errBrowserLogin
 	}
-	found, err = nativeConfigKeychainExists(ctx, securityEnv, service, account)
-	if err != nil || !safeNativeConfigCredential(home, found) || !sameClaudeNativeConfig(candidate, home) {
+	found, err = nativeConfigKeychainExists(ctx, securityEnv, service, account, loginKeychain)
+	if err != nil || !safeNativeConfigCredential(home, found, loginKeychain != "") || !sameClaudeNativeConfig(candidate, home) {
 		return BrowserLoginIdentity{}, cleanup, errBrowserLogin
 	}
 	if err := checkNativeConfigLogin(ctx, binary, work, home, child); err != nil {
+		var denied *adapter.BrowserLoginAuthorizationError
+		if errors.As(err, &denied) {
+			return BrowserLoginIdentity{}, cleanup, denied
+		}
 		if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
 			return BrowserLoginIdentity{}, blockedNativeConfigCleanup, ErrBrowserLoginCleanup
 		}
@@ -185,8 +254,8 @@ func StageNativeConfigLogin(ctx context.Context, binary string, env adapter.Env,
 		}
 		return BrowserLoginIdentity{}, cleanup, errBrowserLogin
 	}
-	found, err = nativeConfigKeychainExists(ctx, securityEnv, service, account)
-	if err != nil || !safeNativeConfigCredential(home, found) || !sameClaudeNativeConfig(candidate, home) {
+	found, err = nativeConfigKeychainExists(ctx, securityEnv, service, account, loginKeychain)
+	if err != nil || !safeNativeConfigCredential(home, found, loginKeychain != "") || !sameClaudeNativeConfig(candidate, home) {
 		return BrowserLoginIdentity{}, cleanup, errBrowserLogin
 	}
 	identity, err = readClaudeBrowserIdentity(home)
@@ -223,11 +292,25 @@ func sameClaudeNativeConfig(candidate *os.File, home string) bool {
 	return err == nil && os.SameFile(pinned, current)
 }
 
-func nativeConfigKeychainExists(ctx context.Context, env []string, service, account string) (bool, error) {
+func nativeConfigKeychainExists(ctx context.Context, env []string, service, account, loginKeychain string) (bool, error) {
+	if loginKeychain != "" {
+		found, err := keychain.HasLoginItemSilently(loginKeychain, service, account)
+		if err != nil || ctx.Err() != nil {
+			return false, errBrowserLogin
+		}
+		if found {
+			return true, nil
+		}
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	_, stderr, code := runner.RunWithEnv(ctx, env, "/usr/bin/security", "find-generic-password", "-s", service, "-a", account)
 	if code == 0 && ctx.Err() == nil {
+		if loginKeychain != "" {
+			// An ambient hit after an empty scoped search is unverified.
+			return false, errBrowserLogin
+		}
 		return true, nil
 	}
 	if ctx.Err() == nil && strings.Contains(stderr, keychain.NotFoundMarker) {
@@ -236,7 +319,7 @@ func nativeConfigKeychainExists(ctx context.Context, env []string, service, acco
 	return false, errBrowserLogin
 }
 
-func nativeConfigKeychainCleanup(env []string, service, account string) func(context.Context) error {
+func nativeConfigKeychainCleanup(env []string, service, account, loginKeychain string) func(context.Context) error {
 	var mu sync.Mutex
 	removed := false
 	return func(ctx context.Context) error {
@@ -247,9 +330,30 @@ func nativeConfigKeychainCleanup(env []string, service, account string) func(con
 		}
 		ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 		defer cancel()
-		_, stderr, code := runner.RunWithEnv(ctx, env, "/usr/bin/security", "delete-generic-password", "-s", service, "-a", account)
+		args := []string{"delete-generic-password", "-s", service, "-a", account}
+		if loginKeychain != "" {
+			found, err := nativeConfigKeychainExists(ctx, env, service, account, loginKeychain)
+			if err != nil {
+				return ErrBrowserLoginCleanup
+			}
+			if !found {
+				removed = true
+				return nil
+			}
+			args = append(args, loginKeychain)
+		}
+		if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
+			return ErrBrowserLoginCleanup
+		}
+		_, stderr, code := runner.RunWithEnv(ctx, env, "/usr/bin/security", args...)
 		if ctx.Err() != nil || (code != 0 && !strings.Contains(stderr, keychain.NotFoundMarker)) {
 			return ErrBrowserLoginCleanup
+		}
+		if loginKeychain != "" {
+			found, err := nativeConfigKeychainExists(ctx, env, service, account, loginKeychain)
+			if err != nil || found {
+				return ErrBrowserLoginCleanup
+			}
 		}
 		removed = true
 		return nil
@@ -260,13 +364,13 @@ func blockedNativeConfigCleanup(context.Context) error {
 	return ErrBrowserLoginCleanup
 }
 
-func safeNativeConfigCredential(home string, keychainPresent bool) bool {
+func safeNativeConfigCredential(home string, keychainPresent, requireKeychain bool) bool {
 	var stat unix.Stat_t
 	err := unix.Lstat(filepath.Join(home, ".credentials.json"), &stat)
 	if errors.Is(err, os.ErrNotExist) {
 		return keychainPresent
 	}
-	return err == nil && !keychainPresent && stat.Mode == unix.S_IFREG|0o600 && int(stat.Uid) == os.Geteuid() &&
+	return err == nil && !requireKeychain && !keychainPresent && stat.Mode == unix.S_IFREG|0o600 && int(stat.Uid) == os.Geteuid() &&
 		stat.Nlink == 1 && stat.Size > 0 && stat.Size <= browserLoginIdentityLimit
 }
 

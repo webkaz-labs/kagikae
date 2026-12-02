@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -17,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -119,7 +121,7 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			t.Cleanup(held.Release)
 		}},
 		{name: "unsupported platform", selected: true, change: func(_ *testing.T, app *App) { app.Env.GOOS = "linux" }},
-		{name: "missing Chrome profile", exit: constants.ExitNotFound, change: func(_ *testing.T, app *App) { app.Config.Browser = nil }},
+		{name: "missing dedicated Chrome profile can be prepared", exit: constants.ExitOK, supported: true, change: func(_ *testing.T, app *App) { app.Config.Browser = nil }},
 		{name: "missing executable", selected: true, change: func(_ *testing.T, app *App) {
 			app.Env.LookPath = func(key string) (string, error) {
 				if key == "security" {
@@ -175,7 +177,11 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := testApp(t, nil)
+			home, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			app := testAppAtHome(home, nil)
 			t.Chdir(t.TempDir())
 			configureBrowserVerificationFixture(t, app)
 			app.Env.LookPath = managedClaudeFixtureLookPath
@@ -245,14 +251,30 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 
 func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 	for _, tc := range []struct {
-		name, reason, lateChange                                                                                      string
+		name, reason, lateChange, scheduled, review                                                                   string
 		wantExit                                                                                                      int
 		busy, mismatch, cancel, unclear, virgin, localSettings, localLinkOverride, trust, trustDeclined, removedTrust bool
-		rotate, missingCredential, inheritedTrust, revokedTrust                                                       bool
+		rotate, missingCredential, inheritedTrust, revokedTrust, handoff, firstProfile                                bool
 	}{
 		{name: "verified"},
+		{name: "prepare profile in one step", firstProfile: true},
+		{name: "review creates first selector and dedicated profile", firstProfile: true, review: "missing"},
+		{name: "review keeps existing empty selector", firstProfile: true, review: "present"},
+		{name: "review rejects replaced empty selector", firstProfile: true, review: "replace before", reason: constants.ReloginReasonBrowserProfileChanged},
+		{name: "review rejects a selector replaced during login", firstProfile: true, review: "replace during", reason: constants.ReloginReasonBrowserCleanupFailed},
+		{name: "fresh browser handoff", handoff: true},
 		{name: "verified rotation retains outgoing login", rotate: true},
+		{name: "scheduled login selects valid successor", rotate: true, scheduled: "success"},
+		{name: "scheduled login rejects a non-advancing deadline", rotate: true, scheduled: "same deadline", reason: constants.ReloginReasonBrowserVerificationFailed},
+		{name: "scheduled login rejects changed Keychain route at publication", rotate: true, scheduled: "changed route", reason: constants.ReloginReasonBrowserCleanupFailed},
+		{name: "scheduled login rejects a changed item at the same address", rotate: true, scheduled: "changed item", reason: constants.ReloginReasonBrowserCleanupFailed},
+		{name: "scheduled login rejects an updated item at the same address", rotate: true, scheduled: "updated item", reason: constants.ReloginReasonBrowserCleanupFailed},
+		{name: "scheduled login retains a candidate when its first revision changes", rotate: true, scheduled: "unstable revision", reason: constants.ReloginReasonBrowserCleanupFailed},
+		{name: "scheduled deadline preserves a typed review refusal", rotate: true, scheduled: "review refused", reason: constants.ReloginReasonBrowserProfileChanged},
+		{name: "scheduled login refuses a replaced candidate before reading its deadline", rotate: true, scheduled: "candidate during revision", reason: constants.ReloginReasonBrowserCleanupFailed},
+		{name: "scheduled login retains candidate when status writer may still run", rotate: true, scheduled: "status writer", reason: constants.ReloginReasonBrowserCleanupFailed},
 		{name: "verified candidate lost its credential", missingCredential: true, reason: constants.ReloginReasonUnavailable},
+		{name: "verified generation is replaced before publication", lateChange: "candidate", reason: constants.ReloginReasonBrowserCleanupFailed},
 		{name: "wrong workspace with same email", mismatch: true, reason: constants.ReloginReasonOwnershipUnverified},
 		{name: "active old client", busy: true, rotate: true},
 		{name: "canceled after approval", cancel: true, reason: constants.ReloginReasonBrowserVerificationFailed},
@@ -274,7 +296,15 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "writer might still be running", unclear: true, reason: constants.ReloginReasonBrowserCleanupFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := testApp(t, nil)
+			env := map[string]string{}
+			if tc.handoff {
+				env["KAE_RELOGIN_HEADLESS"] = "1"
+			}
+			homeDir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			app := testAppAtHome(homeDir, env)
 			t.Chdir(t.TempDir())
 			configureBrowserVerificationFixture(t, app)
 			lookPath := managedClaudeFixtureLookPath
@@ -291,6 +321,39 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
+			if tc.firstProfile {
+				app.Config.Browser = nil
+			}
+			if tc.scheduled != "" {
+				app.Config.Browser = nil
+				if !app.provisionDedicatedChromeSelection(t.Context(), constants.ToolClaude, name) {
+					t.Fatal("could not prepare the dedicated Chrome profile")
+				}
+				profile := app.reloginChromeProfile(constants.ToolClaude, name)
+				writeFile(t, filepath.Join(dedicatedChromeRoot(app.Paths, profile.dedicatedID), "Default", "Preferences"), "{}")
+			}
+			const first = "https://claude.ai/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fcallback"
+			const second = "https://claude.ai/oauth/authorize?state=second&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fcallback"
+			var firstStore string
+			if tc.handoff {
+				app.Config.Browser = nil
+				if !app.provisionDedicatedChromeSelection(t.Context(), constants.ToolClaude, name) {
+					t.Fatal("could not prepare the dedicated Chrome profile")
+				}
+				stubHeadlessReloginTimeout(t, first, os.ErrDeadlineExceeded)
+				oldOpen := runner.QueryBounded
+				t.Cleanup(func() { runner.QueryBounded = oldOpen })
+				runner.QueryBounded = func(_ context.Context, executable string, args ...string) (string, int) {
+					if executable != "/usr/bin/open" {
+						return oldOpen(t.Context(), executable, args...)
+					}
+					if !slices.Contains(args, second) || slices.Contains(args, first) {
+						t.Fatal("expected a fresh authorization in Chrome")
+					}
+					return "", 0
+				}
+			}
+
 			legacy := filepath.Join(app.credStoreDir(constants.ToolClaude, name), ".credentials.json")
 			if !tc.virgin {
 				writeFile(t, legacy, "legacy file remained")
@@ -299,7 +362,11 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			if tc.rotate {
 				root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(name))
 				previous = filepath.Join(root, fixtureClaudeNativeStoreName)
-				writeFile(t, filepath.Join(previous, ".credentials.json"), "outgoing provider login")
+				if tc.scheduled == "" {
+					writeFile(t, filepath.Join(previous, ".credentials.json"), "outgoing provider login")
+				} else {
+					writeFile(t, filepath.Join(previous, ".claude.json"), `{"oauthAccount":`+record+`}`)
+				}
 				writeFile(t, filepath.Join(root, claudeNativeSelectorName), fixtureClaudeNativeStoreName+"\n")
 				var err error
 				previous, err = filepath.EvalSymlinks(previous)
@@ -365,6 +432,32 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					`{"/projects/~1another-project/hasTrustDialogAccepted":["-"]}`)
 			}
 
+			selectorRoot := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(name))
+			replaceSelector := func() {
+				t.Helper()
+				if err := os.Rename(selectorRoot, selectorRoot+"-old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(selectorRoot, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.review != "" {
+				if tc.review != "missing" {
+					if err := os.MkdirAll(selectorRoot, 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				profile := app.previewReloginChromeProfile(t.Context(), constants.ToolClaude, name)
+				env[reviewedChromeProfileEnv] = app.chromeReviewID(t.Context(), profile)
+				if len(env[reviewedChromeProfileEnv]) != 64 {
+					t.Fatal("expected a review ID for a first enrollment")
+				}
+				if tc.review == "replace before" {
+					replaceSelector()
+				}
+			}
+
 			if tc.busy {
 				held, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName(name))
 				if err != nil {
@@ -385,9 +478,15 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			defer cancel()
 			var home string
 			discards := 0
-			stage := func(_ context.Context, binary string, _ adapter.Env, selected string, _ func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
+			stage := func(ctx context.Context, binary string, _ adapter.Env, selected string, open func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
 				if binary != "/fixture/claude" || !validClaudeNativeStoreName(filepath.Base(selected)) {
 					t.Fatal("wrong staged command or directory")
+				}
+				if tc.firstProfile {
+					profile := app.reloginChromeProfile(constants.ToolClaude, name)
+					if profile == nil || !profile.Dedicated || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
+						t.Fatal("the ordinary named command did not prepare the dedicated profile")
+					}
 				}
 				home = selected
 				runtimeLease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName(name))
@@ -402,12 +501,24 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				if exitOf(err) != constants.ExitLockBusy {
 					t.Fatalf("another runtime can open the native store during enrollment: %v", err)
 				}
+				if tc.handoff {
+					if firstStore == "" {
+						firstStore = selected
+						return claude.BrowserLoginIdentity{}, nil, open(ctx, first)
+					}
+					if _, err := os.Lstat(firstStore); !os.IsNotExist(err) || selected == firstStore {
+						t.Fatal("first Claude generation survived the fresh handoff")
+					}
+					if err := open(ctx, second); err != nil {
+						t.Fatal(err)
+					}
+				}
 				observed := record
 				if tc.mismatch {
 					observed = strings.Replace(observed, "org-1", "another-organization", 1)
 				}
 				writeFile(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":`+observed+`}`)
-				if !tc.missingCredential {
+				if !tc.missingCredential && tc.scheduled == "" {
 					writeFile(t, filepath.Join(home, ".credentials.json"), "new provider login")
 				}
 				discard := func(cleanCtx context.Context) error {
@@ -418,6 +529,12 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					return nil
 				}
 				switch tc.lateChange {
+				case "candidate":
+					if err := os.Rename(home, home+"-old"); err != nil {
+						t.Fatal(err)
+					}
+					writeFile(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":`+observed+`}`)
+					writeFile(t, filepath.Join(home, ".credentials.json"), "replacement login")
 				case "data alias":
 					if err := os.Remove(app.Paths.DataDir); err != nil {
 						t.Fatal(err)
@@ -450,6 +567,10 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 						return managedClaudeFixtureLookPath(key)
 					}
 				}
+				if tc.review == "replace during" {
+					replaceSelector()
+				}
+
 				if tc.cancel {
 					cancel()
 				}
@@ -460,15 +581,82 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			}
 			knownConflict := tc.reason == constants.ReloginReasonClaudeSettingsConflict && tc.lateChange == ""
 			wantSuccess := tc.reason == "" && tc.wantExit == 0 && !tc.busy
-			var err error
 			withRunWithEnv(t, func(_ context.Context, _ []string, binary string, args ...string) (string, string, int) {
 				if binary != "/usr/bin/security" || !slices.Equal(args, []string{"find-generic-password", "-s", claude.NativeConfigKeychainNamespace(home), "-a", "main"}) {
 					t.Fatalf("unexpected Keychain lookup %s %q", binary, args)
 				}
+				if tc.scheduled != "" {
+					return "", "", 0
+				}
 				return "", keychain.NotFoundMarker, 44
 			}, func() {
+				if tc.scheduled != "" {
+					started := app.Now()
+					currentDeadline := started.Add(time.Hour)
+					revisionReads := 0
+					schedule := &claudeBrowserSchedule{
+						allowed: func(context.Context) bool { return true },
+						deadline: func(_ context.Context, _ string, _ adapter.Env, selected string) (time.Time, error) {
+							if selected == previous || tc.scheduled == "same deadline" {
+								return currentDeadline, nil
+							}
+							if selected != home {
+								t.Fatalf("deadline read from an unexpected store %q", selected)
+							}
+							if tc.scheduled == "candidate during revision" {
+								t.Fatal("provider status reached the replacement generation")
+							}
+							if tc.scheduled == "unstable revision" {
+								t.Fatal("deadline was read after the initial revision changed")
+							}
+							if tc.scheduled == "review refused" {
+								return time.Time{}, errReviewedChromeProfileChanged()
+							}
+							if tc.scheduled == "status writer" {
+								return time.Time{}, runner.ErrOwnedGroupStillRunning
+							}
+							return currentDeadline.Add(24 * time.Hour), nil
+						},
+						revision: func(_ context.Context, _ adapter.Env, selected string) (keychain.LoginItemRevision, error) {
+							if selected != home {
+								t.Fatalf("Keychain check received an unexpected store %q", selected)
+							}
+							revisionReads++
+							if tc.scheduled == "candidate during revision" && revisionReads == 1 {
+								if err := os.Rename(home, home+"-old"); err != nil {
+									t.Fatal(err)
+								}
+								writeFile(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":`+record+`}`)
+							}
+							out := keychain.LoginItemRevision{Modified: app.Now().Add(-time.Minute)}
+							out.Identity[0] = 1
+							if tc.scheduled == "unstable revision" {
+								out.Modified = started
+								if revisionReads == 1 {
+									app.Now = func() time.Time { return started.Add(time.Second - time.Millisecond) }
+								} else {
+									out.Identity[0]++
+									app.Now = func() time.Time { return started.Add(time.Second) }
+								}
+							}
+							if revisionReads > 1 {
+								switch tc.scheduled {
+								case "changed route":
+									return keychain.LoginItemRevision{}, os.ErrInvalid
+								case "changed item":
+									out.Identity[0]++
+								case "updated item":
+									out.Modified = out.Modified.Add(time.Second)
+								}
+							}
+							return out, nil
+						},
+					}
+					err = app.reloginManagedClaudeWithSchedule(ctx, name, stage, false, schedule)
+					return
+				}
 				if !wantSuccess {
-					err = app.reloginManagedClaude(ctx, name, stage)
+					err = app.reloginManagedClaude(ctx, name, stage, tc.firstProfile)
 					return
 				}
 				scope := constants.ReloginScopeSharedRun
@@ -494,8 +682,13 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				if home != "" || discards != 0 || exitOf(err) != constants.ExitUnsafeRefused {
 					t.Fatalf("known settings conflict reached staging: home=%q discards=%d err=%v", home, discards, err)
 				}
+			case tc.review == "replace before":
+				if home != "" || discards != 0 {
+					t.Fatal("a changed selector reached the provider")
+				}
+
 			case home == "":
-				t.Fatal("staging was not reached")
+				t.Fatalf("staging was not reached: %v", err)
 			}
 			if wantSuccess != (err == nil) {
 				t.Fatalf("error = %v, want success %t", err, wantSuccess)
@@ -520,12 +713,33 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			if selectErr != nil || (wantSuccess && selected != home) || (!wantSuccess && selected != previous) {
 				t.Fatalf("wrong selection %q: %v", selected, selectErr)
 			}
-			if previous != "" && readFile(t, filepath.Join(previous, ".credentials.json")) != "outgoing provider login" {
+			if previous != "" && tc.scheduled == "" && readFile(t, filepath.Join(previous, ".credentials.json")) != "outgoing provider login" {
 				t.Fatal("the outgoing managed login was modified")
 			}
-			if wantSuccess || tc.unclear {
-				if discards != 0 || readFile(t, filepath.Join(home, ".credentials.json")) != "new provider login" {
+			if wantSuccess || tc.unclear || tc.scheduled == "status writer" {
+				switch {
+				case discards != 0:
 					t.Fatal("the managed candidate was removed")
+				case tc.scheduled == "" && readFile(t, filepath.Join(home, ".credentials.json")) != "new provider login":
+					t.Fatal("the selected candidate credential changed")
+				case tc.scheduled != "" && claude.NativeConfigWorkspaceDigest(home) != expected:
+					t.Fatal("the selected candidate identity changed")
+				}
+			} else if tc.scheduled == "changed route" || tc.scheduled == "changed item" || tc.scheduled == "updated item" || tc.scheduled == "unstable revision" {
+				if discards != 0 {
+					t.Fatal("cleanup reached an unverified Keychain item")
+				}
+			} else if tc.scheduled == "candidate during revision" {
+				if discards != 0 || claude.NativeConfigWorkspaceDigest(home) != expected {
+					t.Fatal("refusal removed the replacement generation")
+				}
+			} else if tc.lateChange == "candidate" {
+				if discards != 0 || readFile(t, filepath.Join(home, ".credentials.json")) != "replacement login" {
+					t.Fatal("refusal removed the replacement candidate or its login")
+				}
+			} else if tc.review == "replace during" {
+				if discards != 0 {
+					t.Fatal("cleanup used a Keychain address under a displaced selector")
 				}
 			} else if home != "" {
 				if _, err := os.Lstat(home); discards != 1 || !errors.Is(err, os.ErrNotExist) {

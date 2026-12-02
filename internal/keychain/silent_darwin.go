@@ -2,12 +2,14 @@ package keychain
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -30,6 +32,7 @@ const (
 	silentGenericPassword = 0x67656e70 // 'genp'
 	silentServiceAttr     = 0x73766365 // 'svce'
 	silentAccountAttr     = 0x61636374 // 'acct'
+	silentModifiedAttr    = 0x6d646174 // 'mdat'
 	silentSystemKeychain  = "/Library/Keychains/System.keychain"
 )
 
@@ -61,6 +64,9 @@ type silentAPI struct {
 	next           func(unsafe.Pointer, *unsafe.Pointer) silentStatus
 	copyContent    func(unsafe.Pointer, *uint32, *silentAttributes, *uint32, *unsafe.Pointer) silentStatus
 	freeContent    func(*silentAttributes, unsafe.Pointer) silentStatus
+	persistentRef  func(unsafe.Pointer, *unsafe.Pointer) silentStatus
+	dataLength     func(unsafe.Pointer) int
+	dataBytes      func(unsafe.Pointer) *byte
 	release        func(unsafe.Pointer)
 }
 
@@ -85,7 +91,48 @@ func ReadLoginSilently(path, service, account string) ([]byte, bool, error) {
 	return reader.read(path, service, account)
 }
 
-func (r *silentReader) read(path, service, account string) (payload []byte, found bool, err error) {
+// HasLoginItemSilently checks an exact item's metadata without reading its password.
+// Callers requiring proof of absence must corroborate an empty legacy search.
+func HasLoginItemSilently(path, service, account string) (bool, error) {
+	reader, err := loadSilentReader()
+	if err != nil {
+		return false, err
+	}
+	return reader.hasItem(path, service, account)
+}
+
+// ObserveLoginItemRevision reads an item's identity and modification time
+// without requesting its password or accessing a different Keychain.
+func ObserveLoginItemRevision(path, service, account string) (LoginItemRevision, error) {
+	reader, err := loadSilentReader()
+	if err != nil {
+		return LoginItemRevision{}, err
+	}
+	raw, _, err := reader.lookup(path, service, account, silentRevision)
+	if err != nil {
+		return LoginItemRevision{}, err
+	}
+	return decodeLoginItemRevision(raw)
+}
+
+type silentReadMode uint8
+
+const (
+	silentPresence silentReadMode = iota
+	silentPassword
+	silentRevision
+)
+
+func (r *silentReader) hasItem(path, service, account string) (bool, error) {
+	_, found, err := r.lookup(path, service, account, silentPresence)
+	return found, err
+}
+
+func (r *silentReader) read(path, service, account string) ([]byte, bool, error) {
+	return r.lookup(path, service, account, silentPassword)
+}
+
+func (r *silentReader) lookup(path, service, account string, mode silentReadMode) (payload []byte, found bool, err error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || len(path) >= silentMaxPath ||
 		filepath.Base(path) != "login.keychain-db" || strings.IndexByte(path, 0) >= 0 ||
 		!validSilentAttribute(service) || !validSilentAttribute(account) {
@@ -123,7 +170,7 @@ func (r *silentReader) read(path, service, account string) (payload []byte, foun
 			return nil, false, err
 		}
 	}
-	return r.api.read(path, file, parent, service, account)
+	return r.api.lookup(path, file, parent, service, account, mode)
 }
 
 func validSilentAttribute(value string) bool {
@@ -181,7 +228,7 @@ func (api silentAPI) setAndCheckInteraction(want uint8) error {
 	return nil
 }
 
-func (api silentAPI) read(path string, file, parent os.FileInfo, service, account string) ([]byte, bool, error) {
+func (api silentAPI) lookup(path string, file, parent os.FileInfo, service, account string, mode silentReadMode) ([]byte, bool, error) {
 	if err := api.verifyLoginScope(path); err != nil {
 		return nil, false, err
 	}
@@ -199,7 +246,7 @@ func (api silentAPI) read(path string, file, parent os.FileInfo, service, accoun
 	if err := api.verifyStore(store, path, file, parent); err != nil {
 		return nil, false, err
 	}
-	payload, found, err := api.find(store, service, account)
+	payload, found, err := api.find(store, service, account, mode)
 	if err != nil {
 		return nil, false, err
 	}
@@ -214,7 +261,7 @@ func (api silentAPI) read(path string, file, parent os.FileInfo, service, accoun
 	}
 	// The legacy cursor can report item-not-found if database activation
 	// failed, so an empty first result is insufficient evidence of absence.
-	if !found {
+	if !found && mode != silentPresence {
 		return nil, false, l10n.Errorf("could not verify an exact Keychain match")
 	}
 	return payload, found, nil
@@ -312,7 +359,7 @@ func (api silentAPI) verifyStore(store unsafe.Pointer, path string, file, parent
 	return nil
 }
 
-func (api silentAPI) find(store unsafe.Pointer, service, account string) ([]byte, bool, error) {
+func (api silentAPI) find(store unsafe.Pointer, service, account string, mode silentReadMode) ([]byte, bool, error) {
 	serviceBytes, accountBytes := []byte(service), []byte(account)
 	attrs := [...]silentAttribute{
 		{silentServiceAttr, uint32(len(serviceBytes)), &serviceBytes[0]},
@@ -350,8 +397,16 @@ func (api silentAPI) find(store unsafe.Pointer, service, account string) ([]byte
 		return nil, false, l10n.Errorf("ambiguous exact Keychain item")
 	}
 
-	payload, err := api.copyPassword(item)
-	return payload, err == nil, err
+	switch mode {
+	case silentRevision:
+		revision, err := api.copyRevision(item)
+		return revision, err == nil, err
+	case silentPassword:
+		payload, err := api.copyPassword(item)
+		return payload, err == nil, err
+	default:
+		return nil, true, nil
+	}
 }
 
 func checkSilentMatch(status silentStatus, item unsafe.Pointer) error {
@@ -363,6 +418,41 @@ func checkSilentMatch(status silentStatus, item unsafe.Pointer) error {
 	default:
 		return silentStatusError("SecKeychainSearchCopyNext", status)
 	}
+}
+
+func (api silentAPI) copyRevision(item unsafe.Pointer) (raw []byte, err error) {
+	const maxReferenceLength = 4096
+	var ref unsafe.Pointer
+	status := api.persistentRef(item, &ref)
+	if ref != nil {
+		defer api.release(ref)
+	}
+	if status != silentOK || ref == nil {
+		return nil, errLoginItemRevision
+	}
+	length, data := api.dataLength(ref), api.dataBytes(ref)
+	if length <= 0 || length > maxReferenceLength || data == nil {
+		return nil, errLoginItemRevision
+	}
+	identity := sha256.Sum256(unsafe.Slice(data, length))
+	attribute := silentAttribute{tag: silentModifiedAttr}
+	list := silentAttributes{count: 1, attr: &attribute}
+	status = api.copyContent(item, nil, &list, nil, nil)
+	if attribute.data != nil {
+		defer func() {
+			if api.freeContent(&list, nil) != silentOK {
+				raw, err = nil, errLoginItemRevision
+			}
+		}()
+	}
+	if status != silentOK || attribute.data == nil || (attribute.length != 15 && attribute.length != 16) {
+		return nil, errLoginItemRevision
+	}
+	value := bytes.TrimSuffix(unsafe.Slice(attribute.data, attribute.length), []byte{0})
+	if _, err := time.Parse(loginItemRevisionTime, string(value)); err != nil {
+		return nil, errLoginItemRevision
+	}
+	return append(identity[:], value...), nil
 }
 
 func (api silentAPI) copyPassword(item unsafe.Pointer) (payload []byte, err error) {
@@ -425,6 +515,9 @@ func bindSilentReader() (*silentReader, error) {
 		{"SecKeychainSearchCopyNext", &r.api.next},
 		{"SecKeychainItemCopyContent", &r.api.copyContent},
 		{"SecKeychainItemFreeContent", &r.api.freeContent},
+		{"SecKeychainItemCreatePersistentReference", &r.api.persistentRef},
+		{"CFDataGetLength", &r.api.dataLength},
+		{"CFDataGetBytePtr", &r.api.dataBytes},
 		{"CFRelease", &r.api.release},
 	} {
 		handle := security

@@ -347,10 +347,12 @@ func TestDefaultManagedCodexReloginAppliesBrowserApprovalWhenIdle(t *testing.T) 
 		refreshMissing      bool
 		refreshMalformed    string
 		closeDuringApproval bool
+		replaceProfile      bool
 	}{
 		{name: "signed out", mode: constants.RunConnectionTerminalLocal},
 		{name: "clients close during approval", mode: constants.RunConnectionTerminalLocal, closeDuringApproval: true},
 		{name: "copied capture grant", mode: constants.RunConnectionTerminalLocal, copiedGrant: true},
+		{name: "fresh reviewed profile replaces stale approval", mode: constants.RunConnectionTerminalLocal, copiedGrant: true, replaceProfile: true},
 		{name: "expired login with no refresh token", mode: constants.RunConnectionTerminalLocal, refreshMissing: true},
 		{name: "malformed refresh token", mode: constants.RunConnectionTerminalLocal, refreshMalformed: `"refresh_token":42`},
 		{name: "aliased refresh token", mode: constants.RunConnectionTerminalLocal, refreshMalformed: `"Refresh_Token":"fixture-invalid-alias"`},
@@ -358,8 +360,10 @@ func TestDefaultManagedCodexReloginAppliesBrowserApprovalWhenIdle(t *testing.T) 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
-			app := testApp(t, nil)
+			env := make(map[string]string)
+			app := testApp(t, env)
 			configureBrowserVerificationFixture(t, app)
+			writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
 			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
 			capture := runningCodexLoginFixture(app.Now().Add(-2*time.Hour), app.Now().Add(-time.Minute), "saved", "fixture-saved-token")
 			before := runningCodexLoginFixture(app.Now().Add(-time.Hour), app.Now().Add(-time.Minute), "managed", "fixture-managed-token")
@@ -438,6 +442,7 @@ func TestDefaultManagedCodexReloginAppliesBrowserApprovalWhenIdle(t *testing.T) 
 				t.Fatal(err)
 			}
 			assertPeer()
+			wantBrowserRuns := 1
 			if !tc.closeDuringApproval {
 				for attempt := range 2 {
 					if attempt != 0 {
@@ -452,10 +457,25 @@ func TestDefaultManagedCodexReloginAppliesBrowserApprovalWhenIdle(t *testing.T) 
 					}
 				}
 				closeClients()
+				if tc.replaceProfile {
+					profile := app.reloginChromeProfile(constants.ToolCodex, "main")
+					dir := filepath.Join(app.Env.Home, reloginChromeDataRoot, profile.Directory)
+					if err := os.Rename(dir, dir+"-old"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(dir, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					env[reviewedChromeProfileEnv] = app.chromeReviewID(ctx, profile)
+					if env[reviewedChromeProfileEnv] == "" {
+						t.Fatal("the new Chrome selection could not be reviewed")
+					}
+					wantBrowserRuns++
+				}
 				report, err = app.reloginManagedCodex(ctx, "main", browser)
 			}
 			if err != nil || report.Status != constants.ReloginStatusApplied || report.PreservationID == "" ||
-				readFile(t, path) != string(next) || browserRuns != 1 {
+				readFile(t, path) != string(next) || browserRuns != wantBrowserRuns {
 				t.Fatalf("idle result = %+v, browser runs = %d, error = %v", report, browserRuns, err)
 			}
 			_, preserved, err := app.preservationStore(testBackend(t, app)).Load(ctx, report.PreservationID)

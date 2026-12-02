@@ -15,7 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
-func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases []*lock.Lock, eligible func([]byte) bool, consented func() bool, begin func(context.Context) bool) (managedCodexReloginReport, error) {
+func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases []*lock.Lock, store preparedCodexStore, eligible func([]byte) bool, consented func() bool, begin func(context.Context) bool) (managedCodexReloginReport, error) {
 	var report managedCodexReloginReport
 	toolLocks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
@@ -53,7 +53,7 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 		return report, ownership
 	}
 	if eligible != nil {
-		if err := app.checkPendingCodexReloginForWatch(ctx, name, &original, before, capture); err != nil {
+		if err := app.checkPendingCodexReloginForWatch(ctx, store, &original, before, capture); err != nil {
 			return report, err
 		}
 	}
@@ -106,12 +106,25 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 		"XDG_DATA_HOME="+filepath.Join(work, "data"), "XDG_STATE_HOME="+filepath.Join(work, "state"),
 		"XDG_CACHE_HOME="+filepath.Join(work, "cache"), "XDG_RUNTIME_DIR="+filepath.Join(work, "runtime"))
 
+	var denied error
 	authorized := func(resident codex.OfficialQuotaPrincipal) bool {
+		if denied == nil {
+			denied = store.check(ctx)
+		}
+		if denied == nil {
+			denied = app.checkReviewedChromeProfile(ctx, constants.ToolCodex, name)
+		}
+		if denied != nil {
+			return false
+		}
 		return resident.Same(expected) && current() &&
 			app.managedLoginGrantRelationToGlobal(ctx, ad, name, before) == codex.ManagedLoginGrantIndependent &&
 			codexManagedAuthLockIdle(origin.ConfigDir) && original.current(ctx) && (consented == nil || consented())
 	}
 	if !validEnv || !authorized(expected) {
+		if denied != nil {
+			return report, denied
+		}
 		return report, unavailable
 	}
 	unconfirmed := errf(constants.ExitAuthMissing, "Could not confirm an authentication refresh for the Codex shared-config store.").
@@ -132,6 +145,9 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 			return report, errManagedCodexRefreshNotDue
 		}
 		if !authorized(expected) {
+			if denied != nil {
+				return report, denied
+			}
 			return report, unavailable
 		}
 	}
@@ -139,6 +155,9 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	if err != nil {
 		if errors.Is(err, codex.ErrManagedCodexBrowserRequired) && authorized(expected) {
 			return report, errManagedCodexBrowserNeeded
+		}
+		if denied != nil {
+			return report, denied
 		}
 		return report, unconfirmed
 	}

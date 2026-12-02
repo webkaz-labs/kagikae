@@ -18,15 +18,18 @@ import (
 )
 
 const (
-	reloginWatchRetryFile  = "relogin-watch-retry.json"
-	reloginWatchRetryLock  = "relogin-watch-retry"
-	reloginWatchRetryLimit = 64 << 10
-	reloginWatchRetryWait  = 15 * time.Minute
+	reloginWatchRetryFile   = "relogin-watch-retry.json"
+	reloginWatchBrowserFile = "relogin-watch-browser.json"
+	reloginWatchRetryLock   = "relogin-watch-retry"
+	reloginWatchRetryLimit  = 64 << 10
+	reloginWatchRetryWait   = 15 * time.Minute
 )
 
 type codexWatchRetries struct {
-	SchemaVersion int                  `json:"schema_version"`
-	AttemptedAt   map[string]time.Time `json:"attempted_at"`
+	SchemaVersion       int                  `json:"schema_version"`
+	AttemptedAt         map[string]time.Time `json:"attempted_at"`
+	BrowserTarget       map[string]string    `json:"browser_target,omitempty"`
+	ClaudeBrowserTarget map[string]string    `json:"claude_browser_target,omitempty"`
 }
 
 func (retries codexWatchRetries) waiting(name string, now time.Time) bool {
@@ -35,12 +38,16 @@ func (retries codexWatchRetries) waiting(name string, now time.Time) bool {
 }
 
 func (app *App) readCodexWatchRetries(ctx context.Context) (codexWatchRetries, error) {
+	return app.readWatchRetries(ctx, reloginWatchRetryFile)
+}
+
+func (app *App) readWatchRetries(ctx context.Context, filename string) (codexWatchRetries, error) {
 	dir, err := filepath.EvalSymlinks(app.Paths.StateDir)
 	if err != nil {
 		return codexWatchRetries{}, err
 	}
 	var source quotaSourceFile
-	return decodeCodexWatchRetries(source.read(ctx, filepath.Join(dir, reloginWatchRetryFile), true))
+	return decodeCodexWatchRetries(source.read(ctx, filepath.Join(dir, filename), true))
 }
 
 func decodeCodexWatchRetries(raw []byte, err error) (codexWatchRetries, error) {
@@ -55,6 +62,13 @@ func decodeCodexWatchRetries(raw []byte, err error) (codexWatchRetries, error) {
 	for name, at := range retries.AttemptedAt {
 		if !config.ValidFileName(name) || at.IsZero() {
 			return codexWatchRetries{}, fs.ErrInvalid
+		}
+	}
+	for _, targets := range []map[string]string{retries.BrowserTarget, retries.ClaudeBrowserTarget} {
+		for name, target := range targets {
+			if !config.ValidFileName(name) || !validDedicatedChromeHex(target, 32) {
+				return retries, fs.ErrInvalid
+			}
 		}
 	}
 	return retries, nil
@@ -130,10 +144,63 @@ func (app *App) codexWatchRetryStatus(ctx context.Context, name string, now time
 }
 
 func (app *App) updateCodexWatchRetries(ctx context.Context, name string, reserve bool) string {
+	return app.updateWatchRetryCooldown(ctx, reloginWatchRetryFile, name, reserve)
+}
+
+func (app *App) updateWatchRetryCooldown(ctx context.Context, filename, name string, reserve bool) string {
 	unavailable := constants.ReloginWatchUnavailable
 	if ctx.Err() != nil || !config.ValidFileName(name) {
 		return unavailable
 	}
+	return app.changeWatchRetries(ctx, filename, func(retries *codexWatchRetries) (string, bool) {
+		now := app.Now().UTC()
+		rebased := false
+		for label, at := range retries.AttemptedAt {
+			switch {
+			case at.After(now):
+				// A backward clock adjustment must neither reopen the gate nor
+				// postpone renewal beyond a new retry window.
+				retries.AttemptedAt[label] = now
+				rebased = true
+			case !now.Before(at.Add(reloginWatchRetryWait)):
+				delete(retries.AttemptedAt, label)
+			}
+		}
+		status := ""
+		if retries.waiting(name, now) {
+			status = constants.ReloginWatchRetryLater
+		}
+		if reserve && status == "" {
+			retries.AttemptedAt[name] = now
+		} else if !rebased {
+			return status, false
+		}
+		return status, true
+	})
+}
+
+func (app *App) reserveWatchBrowser(ctx context.Context, tool, name, target string) string {
+	if ctx.Err() != nil || !dedicatedChromeAccount(tool, name) || !validDedicatedChromeHex(target, 32) {
+		return constants.ReloginWatchUnavailable
+	}
+	return app.changeWatchRetries(ctx, reloginWatchBrowserFile, func(retries *codexWatchRetries) (string, bool) {
+		targets := &retries.BrowserTarget
+		if tool == constants.ToolClaude {
+			targets = &retries.ClaudeBrowserTarget
+		}
+		if (*targets)[name] == target {
+			return constants.ReloginWatchReloginNeeded, false
+		}
+		if *targets == nil {
+			*targets = make(map[string]string)
+		}
+		(*targets)[name] = target
+		return "", true
+	})
+}
+
+func (app *App) changeWatchRetries(ctx context.Context, filename string, update func(*codexWatchRetries) (string, bool)) string {
+	unavailable := constants.ReloginWatchUnavailable
 	dir, err := resolveCodexWatchRetryDir(ctx, app.Paths.StateDir)
 	if err != nil || patch.MkdirAllDurable(dir, 0o700) != nil {
 		return unavailable
@@ -155,7 +222,7 @@ func (app *App) updateCodexWatchRetries(ctx context.Context, name string, reserv
 		return unavailable
 	}
 	var source quotaSourceFile
-	retries, err := decodeCodexWatchRetries(source.readInParent(ctx, filepath.Join(dir, reloginWatchRetryFile), true, &retryLock.dir))
+	retries, err := decodeCodexWatchRetries(source.readInParent(ctx, filepath.Join(dir, filename), true, &retryLock.dir))
 	missing := errors.Is(err, fs.ErrNotExist)
 	switch {
 	case missing:
@@ -164,26 +231,11 @@ func (app *App) updateCodexWatchRetries(ctx context.Context, name string, reserv
 		return unavailable
 	}
 
-	now := app.Now().UTC()
-	rebased := false
-	for label, at := range retries.AttemptedAt {
-		switch {
-		case at.After(now):
-			// A backward clock adjustment must neither reopen the gate nor
-			// postpone renewal beyond a new retry window.
-			retries.AttemptedAt[label] = now
-			rebased = true
-		case !now.Before(at.Add(reloginWatchRetryWait)):
-			delete(retries.AttemptedAt, label)
-		}
+	if filename == reloginWatchRetryFile && (retries.BrowserTarget != nil || retries.ClaudeBrowserTarget != nil) {
+		return unavailable
 	}
-	status := ""
-	if retries.waiting(name, now) {
-		status = constants.ReloginWatchRetryLater
-	}
-	if reserve && status == "" {
-		retries.AttemptedAt[name] = now
-	} else if !rebased {
+	status, changed := update(&retries)
+	if !changed {
 		return status
 	}
 	raw, err := json.Marshal(retries)

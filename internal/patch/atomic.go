@@ -1,6 +1,7 @@
 package patch
 
 import (
+	"crypto/rand"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -38,6 +39,33 @@ func writeFileAtomic(path string, data []byte, mode fs.FileMode, publish func(st
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
+	if err := flushAtomicFile(tmp, data, mode); err != nil {
+		return err
+	}
+	if err := publish(tmpName, path); err != nil {
+		return l10n.Errorf("rename temp file: %w", err)
+	}
+	return nil
+}
+
+// WriteFileAtomicRoot replaces a leaf through the held directory during the entire write.
+func WriteFileAtomicRoot(root *os.Root, leaf string, data []byte, mode fs.FileMode) error {
+	if filepath.Base(leaf) != leaf || !filepath.IsLocal(leaf) || leaf == "." {
+		return fs.ErrInvalid
+	}
+	name := ".kae-secret-" + rand.Text()
+	tmp, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer root.Remove(name)
+	if err := flushAtomicFile(tmp, data, mode); err != nil {
+		return err
+	}
+	return root.Rename(name, leaf)
+}
+
+func flushAtomicFile(tmp *os.File, data []byte, mode fs.FileMode) error {
 	if err := tmp.Chmod(mode); err != nil {
 		tmp.Close()
 		return l10n.Errorf("chmod temp file: %w", err)
@@ -52,9 +80,6 @@ func writeFileAtomic(path string, data []byte, mode fs.FileMode, publish func(st
 	}
 	if err := tmp.Close(); err != nil {
 		return l10n.Errorf("close temp file: %w", err)
-	}
-	if err := publish(tmpName, path); err != nil {
-		return l10n.Errorf("rename temp file: %w", err)
 	}
 	return nil
 }

@@ -2241,11 +2241,15 @@ job file, `job_binding_missing` for a loaded label without its file, or
 `active` means the job and its interval are verified in the user session.
 `running` is true only during an observed pass. `unsupported` gives a
 reason such as `unsupported_environment`, `executable_untrusted`, or
-`job_not_registered`. Status is read-only and exits 0. In the current
-build, status with an unset or affirmative choice reports
-`renewal_route_unavailable` on an otherwise supported setup, and enable
-exits 5 with that reason. See [Authentication maintenance](ROADMAP.md#authentication-maintenance)
-for the remaining integration.
+`job_not_registered`. Status is read-only and exits 0. Each pass selects
+one registered Claude account in rotation. A previously enrolled shared-config
+store qualifies when its owner and path match and official Claude Code reports
+a subscription sign-in deadline within seven days. An initialized dedicated
+Chrome profile is required. The job uses the official browser login, checks
+the staged credential and account, and selects the new store only while
+the same account is idle and maintenance remains enabled. When the browser
+requires user action, the job waits for named relogin and skips repeat
+browser attempts for the same selected store and profile.
 
 ### Login maintenance watch
 
@@ -2254,9 +2258,10 @@ and once per minute while the command runs. Only one watch runs per kae runtime 
 directory. Use Ctrl-C to stop it.
 
 While the automatic worker holds the renewal lease, the foreground watch
-still reports Claude deadlines. Its Codex rows show `retry_later` for a
-recorded retry window, `unavailable` if the retry record cannot be read, or
-`automatic` otherwise. These rows describe local evidence while the worker
+still reports Claude deadlines. Its Codex rows show `relogin_needed` when a
+browser attempt still matches the current managed credential and profile,
+`retry_later` for a recorded retry window, `unavailable` if the retry record
+cannot be read, or `automatic` otherwise. These rows describe local evidence while the worker
 owns the lease. Use `kae relogin --automatic status` to observe the background
 job. The foreground watch runs its own Codex checks when it acquires the lease.
 
@@ -2299,13 +2304,24 @@ label does not prove who owns the credential.
 [Claude Code authentication guide](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
 · [CLI reference](https://code.claude.com/docs/en/cli-reference#cli-commands)
 
-The watch starts no browser, interactive Codex client, or Claude process and
-runs no model requests. Use it separately from `kae quota watch --local-only`, which remains
+The foreground watch opens no browser. With automatic Codex maintenance
+enabled, an idle, verified managed login that needs browser authorization can
+use the account's initialized dedicated Chrome profile headlessly. If the flow
+needs user action, the worker leaves a pending result for named relogin and
+does not retry the same profile and credential after restart. The worker opens
+no interactive window. A failure before navigating to a supported approval
+page can be retried after the cooldown. Once navigation starts, an
+unconfirmed result keeps the handoff for the same credential and profile.
+Claude applies a fifteen-minute cooldown to due browser login attempts for
+the same registered name. The foreground watch starts no Claude process and
+runs no model requests. A Claude row can include `managed_renewal_status:
+"relogin_needed"` when its selected store has a matching pending browser
+attempt. Use it separately from `kae quota watch --local-only`, which remains
 read-only. In JSON mode, each check emits one line with `schema_version`,
 `checked_at`, and an `accounts` array. Each row has `tool`, `account`,
 and `status`. Codex rows include `scope: "shared-config"` and report
-`refreshed`, `refresh_unconfirmed`, `retry_later`, `not_due`,
-`automatic`, or `unavailable`. Claude rows include `snapshot_credential` and optionally
+`refreshed`, `refresh_unconfirmed`, `retry_later`, `relogin_needed`,
+`not_due`, `automatic`, or `unavailable`. Claude rows include `snapshot_credential` and optionally
 `snapshot_relogin_by` with status `relogin_soon`, `relogin_needed`,
 `not_due`, or `unavailable`.
 
@@ -2359,6 +2375,15 @@ outside macOS. A directory observation leaves Chrome availability and the
 browser's signed-in account unverified. The preview checks directory metadata
 only. Starting a login is a separate operation. For a dedicated profile,
 the preview also sets `dedicated: true` and does not include the data path.
+A shared-config preview sets `prepare_on_relogin: true` when the confirmed
+relogin can prepare a missing dedicated profile. Shared-config previews also include an
+opaque `chrome_review_id` when they report a profile. The native confirmation
+passes it to kae as `KAE_RELOGIN_REVIEWED_CHROME_PROFILE`. The identifier
+covers the registered snapshot, the shared login store and the selected
+Chrome directory. If any of them changes before relogin, kae returns
+`browser_profile_changed` and the user can review the new selection. The native
+confirmation requires this identifier. A newly prepared Codex browser approval
+keeps its binding when applied separately.
 On macOS, an account with a known identity and no configured mapping or dedicated
 profile reports `dedicated: true` with `directory_missing`. A profile that cannot
 be verified is not reported as missing.
@@ -2368,6 +2393,12 @@ configured profile. Chrome can honor the request when that profile already has
 a normal window with an open tab. Chrome may come to the foreground if it
 needs to open a window or add the first tab.
 
+When an existing dedicated profile needs browser reapproval, regular
+shared-config relogin first tries the official login headlessly. If Chrome
+needs user interaction, kae opens a fresh official approval in that same
+profile. First-time setup and explicitly mapped profiles open in Chrome.
+Set `KAE_RELOGIN_HEADLESS=0` to use the Chrome window directly.
+
 ### Set up a dedicated Chrome profile
 
 On macOS, capturing a Claude or Codex account with `kae add --no-login`
@@ -2375,12 +2406,12 @@ prepares a dedicated Chrome profile if the account has a known login identity
 and no browser mapping. This does not open Chrome or run a login. A successful
 standard `kae add` also prepares the profile when no mapping exists.
 
-An interactive named relogin can select a dedicated Chrome
-profile for an account that has no browser mapping. For Codex, this happens
-when official token refresh cannot finish and the official login needs browser
-approval. For Claude, the named relogin opens the official `/login` flow using
-the dedicated profile. Preview, JSON output and `--yes` leave automatic setup
-off.
+An interactive named relogin can prepare a dedicated Chrome profile for
+an account with no browser mapping. Named shared-config relogin can also
+prepare the profile when called with `--json`, including from the Native
+overview. Codex prepares the profile if official token refresh cannot finish
+and browser approval is needed. Claude opens its official login in the
+selected profile. Preview and `--yes` leave profile setup off.
 
 To open the profile yourself, run
 `kae relogin claude main --setup-browser` or
@@ -2431,9 +2462,10 @@ The binding and global selection keep their current account names.
 ### Claude shared-config relogin
 
 On macOS, run `kae relogin claude <account> --scope shared-config` to select an
-official Claude Code login for that account's shared-config launches. Use
-`--setup-browser` first if the account lacks an available Chrome profile.
-Approve the login in that profile. Claude Code 2.1.330 and 2.1.332 are
+official Claude Code login for that account's shared-config launches. If there
+is no browser mapping and no dedicated profile, the named command prepares
+one before opening the official login. Approve the login in the selected
+profile. Claude Code 2.1.330 and 2.1.332 are
 supported for this flow. Kae checks first-party subscription status, the exact
 private configuration directory and its credential location, and the registered
 user and workspace before selecting the new login.
@@ -2668,7 +2700,10 @@ another approval if the target or credential changes, or the preparation expires
 or renaming the account also discards its preparation.
 
 These actions select the existing `shared-config` store. In JSON, they add
-`status` set to `prepared`, `applied`, or `discarded`. Apply reports
+`status` set to `prepared`, `applied`, or `discarded`. New preparations also
+return a `prepared_id`. Clients that apply a specific approval can pass its
+ID with `--browser-login apply:<id>`. If the pending approval
+has changed, apply requires another review. Apply reports
 `preservation_id` when it preserved a previous credential. If kae can verify
 the target store and its owner, a missing or expired preparation, or a
 preparation that no longer matches the observed store, reports

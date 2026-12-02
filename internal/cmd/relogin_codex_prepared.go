@@ -1,13 +1,20 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	json "encoding/json/v2"
 	"errors"
+	"os"
+	"path/filepath"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -16,6 +23,8 @@ import (
 )
 
 const preparedCodexLoginLifetime = 30 * time.Minute
+
+type reviewedPreparedCodexLoginKey struct{}
 
 type preparedCodexIdentity struct {
 	Target  string
@@ -27,9 +36,11 @@ type preparedCodexIdentity struct {
 }
 
 type preparedCodexLogin struct {
-	Identity   preparedCodexIdentity
-	ExpiresAt  time.Time
-	Credential []byte
+	Identity      preparedCodexIdentity
+	ExpiresAt     time.Time
+	Credential    []byte
+	BrowserReview string `json:",omitempty"`
+	PreparedID    string `json:",omitempty"`
 }
 
 func preparedCodexIdentityOf(observed preservationObservation, capture []byte) preparedCodexIdentity {
@@ -67,19 +78,20 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 	if err := app.requireConfig(); err != nil {
 		return report, err
 	}
-	store, pendingLock, err := app.lockPreparedCodexStore(name)
+	store, pendingLock, err := app.lockPreparedCodexStore(ctx, name)
 	if err != nil {
 		return report, err
 	}
 	defer pendingLock.Release()
+	defer store.close()
 
 	report = sharedCodexReloginReport(name)
 	switch action {
 	case constants.ReloginPrepare:
 		return app.prepareCodexLogin(ctx, store, name, app.codexBrowserStager(run, false), false)
 	case constants.ReloginDiscard:
-		if err := store.backend.Delete(ctx, store.key); err != nil {
-			return report, preparedCodexStoreError()
+		if err := store.delete(ctx); err != nil {
+			return report, err
 		}
 		report.Status = constants.ReloginStatusDiscarded
 	case constants.ReloginApply:
@@ -100,21 +112,171 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 }
 
 type preparedCodexStore struct {
-	backend secret.Backend
-	key     string
+	backend  secret.Backend
+	key      string
+	current  func(context.Context) bool
+	fileRoot *os.Root
 }
 
-func (app *App) lockPreparedCodexStore(name string) (preparedCodexStore, *lock.Lock, error) {
-	pendingLock, err := app.acquirePreparedCodexLock(name)
+func (s preparedCodexStore) close() {
+	if s.fileRoot != nil {
+		_ = s.fileRoot.Close()
+	}
+}
+
+func (s preparedCodexStore) check(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.current != nil && !s.current(ctx) {
+		return errReviewedChromeProfileChanged()
+	}
+	return nil
+}
+
+func (s preparedCodexStore) stage(ctx context.Context, name string, login codexBrowserStaging) (managedBrowserCredential, error) {
+	if err := s.check(ctx); err != nil {
+		return managedBrowserCredential{}, err
+	}
+	staged, err := login(adapter.WithBrowserLoginAuthorization(ctx, s.check), name)
+	if err != nil {
+		return managedBrowserCredential{}, err
+	}
+	authorize := staged.authorize
+	staged.authorize = func(ctx context.Context) bool {
+		return s.check(ctx) == nil && (authorize == nil || authorize(ctx))
+	}
+	return staged, nil
+}
+
+func (s preparedCodexStore) withBackend(ctx context.Context, operate func(secret.Backend) error) error {
+	if err := s.check(ctx); err != nil {
+		return err
+	}
+	backend := s.backend
+	if s.fileRoot != nil {
+		var err error
+		backend, err = secret.FileBackendAt(backend, s.key, s.fileRoot)
+		if err != nil {
+			return preparedCodexStoreError()
+		}
+	}
+	if err := operate(backend); err != nil {
+		return err
+	}
+	return s.check(ctx)
+}
+
+func (s preparedCodexStore) set(ctx context.Context, value []byte) error {
+	return s.withBackend(ctx, func(backend secret.Backend) error {
+		if err := backend.Set(ctx, s.key, value); err != nil {
+			return preparedCodexStoreError()
+		}
+		return nil
+	})
+}
+
+func (s preparedCodexStore) consume(ctx context.Context, approved preparedCodexLogin) error {
+	if err := s.confirm(ctx, approved); err != nil {
+		return err
+	}
+	return s.delete(ctx)
+}
+
+func (s preparedCodexStore) confirm(ctx context.Context, approved preparedCodexLogin) error {
+	current, err := s.read(ctx)
+	if err != nil {
+		return err
+	}
+	if current.PreparedID != approved.PreparedID || current.Identity != approved.Identity ||
+		current.BrowserReview != approved.BrowserReview || !current.ExpiresAt.Equal(approved.ExpiresAt) ||
+		!bytes.Equal(current.Credential, approved.Credential) {
+		return errReviewedChromeProfileChanged()
+	}
+	return nil
+}
+
+func (s preparedCodexStore) delete(ctx context.Context) error {
+	return s.withBackend(ctx, func(backend secret.Backend) error {
+		if err := backend.Delete(ctx, s.key); err != nil {
+			return preparedCodexStoreError()
+		}
+		return nil
+	})
+}
+
+func (app *App) lockPreparedCodexStore(ctx context.Context, name string) (preparedCodexStore, *lock.Lock, error) {
+	dataDir, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil {
+		return preparedCodexStore{}, nil, preparedCodexStoreError()
+	}
+	pendingLock, source, err := acquirePreparedCodexLockAt(ctx, dataDir, name)
 	if err != nil {
 		return preparedCodexStore{}, nil, err
 	}
-	store, err := app.preparedCodexStore(name)
+	scoped := *app
+	scoped.Paths.DataDir = dataDir
+	store, err := scoped.preparedCodexStore(name)
 	if err != nil {
 		pendingLock.Release()
 		return preparedCodexStore{}, nil, err
 	}
+	var fileStoreCurrent func() bool
+	if parent, ok := secret.FileBackendParent(store.backend, store.key); ok {
+		store.fileRoot, fileStoreCurrent, err = scoped.bindPreparedCodexFileParent(dataDir, parent)
+		if err != nil {
+			pendingLock.Release()
+			return preparedCodexStore{}, nil, err
+		}
+	}
+	store.current = func(ctx context.Context) bool {
+		current, err := filepath.EvalSymlinks(app.Paths.DataDir)
+		return err == nil && current == dataDir && source.current(ctx) && (fileStoreCurrent == nil || fileStoreCurrent())
+	}
+	if !store.current(ctx) {
+		store.close()
+		pendingLock.Release()
+		return preparedCodexStore{}, nil, errReviewedChromeProfileChanged()
+	}
 	return store, pendingLock, nil
+}
+
+func (app *App) bindPreparedCodexFileParent(dataDir, parent string) (*os.Root, func() bool, error) {
+	relative, err := filepath.Rel(dataDir, parent)
+	if err != nil || !filepath.IsLocal(relative) || relative == "." {
+		return nil, nil, preparedCodexStoreError()
+	}
+	dir, err := app.openClaudeNativeRoot(dataDir, relative, true)
+	if err != nil {
+		return nil, nil, preparedCodexStoreError()
+	}
+	defer dir.Close()
+	var initial unix.Stat_t
+	if !statPrivateClaudeNativeDir(dir, &initial) {
+		return nil, nil, preparedCodexStoreError()
+	}
+	info, err := dir.Stat()
+	if err != nil {
+		return nil, nil, preparedCodexStoreError()
+	}
+	root, err := os.OpenRoot(parent)
+	if err != nil {
+		return nil, nil, preparedCodexStoreError()
+	}
+	opened, err := root.Stat(".")
+	if err != nil || !os.SameFile(info, opened) {
+		root.Close()
+		return nil, nil, preparedCodexStoreError()
+	}
+	return root, func() bool {
+		current, err := app.openClaudeNativeRoot(dataDir, relative, false)
+		if err != nil {
+			return false
+		}
+		defer current.Close()
+		var observed unix.Stat_t
+		return statPrivateClaudeNativeDir(current, &observed) && initial.Dev == observed.Dev && initial.Ino == observed.Ino
+	}, nil
 }
 
 func (app *App) preparedCodexStore(name string) (preparedCodexStore, error) {
@@ -126,20 +288,61 @@ func (app *App) preparedCodexStore(name string) (preparedCodexStore, error) {
 	if err != nil {
 		return preparedCodexStore{}, err
 	}
-	return preparedCodexStore{backend, key}, nil
+	return preparedCodexStore{backend: backend, key: key}, nil
 }
 
-func (app *App) acquirePreparedCodexLock(name string) (*lock.Lock, error) {
-	if !config.ValidFileName(name) {
-		return nil, errf(constants.ExitUsage, "invalid account name")
+func (app *App) acquirePreparedCodexLock(ctx context.Context, name string) (*lock.Lock, error) {
+	dataDir, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil {
+		return nil, preparedCodexStoreError()
 	}
-	return app.acquireNamedLock("codex-prepared-login-"+name, "another prepared Codex login operation is in progress")
+	held, _, err := acquirePreparedCodexLockAt(ctx, dataDir, name)
+	return held, err
+}
+
+func acquirePreparedCodexLockAt(ctx context.Context, dataDir, name string) (*lock.Lock, *quotaSourceFile, error) {
+	if !config.ValidFileName(name) {
+		return nil, nil, errf(constants.ExitUsage, "invalid account name")
+	}
+	// The data directory identifies the approval even if clients use
+	// different XDG_RUNTIME_DIR values.
+	var source quotaSourceFile
+	file, err := source.open(ctx, lock.Path(dataDir, "codex-prepared-login-"+name), true, nil, true)
+	if err != nil {
+		return nil, nil, preparedCodexStoreError()
+	}
+	held, err := lock.AcquireFile(file)
+	if errors.Is(err, lock.ErrBusy) {
+		return nil, nil, errf(constants.ExitLockBusy, "another prepared Codex login operation is in progress")
+	}
+	if err != nil {
+		return nil, nil, preparedCodexStoreError()
+	}
+	if !source.current(ctx) {
+		held.Release()
+		return nil, nil, preparedCodexStoreError()
+	}
+	return held, &source, nil
 }
 
 func (s preparedCodexStore) read(ctx context.Context) (preparedCodexLogin, error) {
 	var pending preparedCodexLogin
-	raw, found, err := s.backend.Get(ctx, s.key)
+	var raw []byte
+	var found bool
+	err := s.withBackend(ctx, func(backend secret.Backend) error {
+		var err error
+		raw, found, err = backend.Get(ctx, s.key)
+		if err != nil {
+			return err
+		}
+		return nil
+	})
 	if err != nil {
+		var refused *cmdError
+		if errors.As(err, &refused) {
+			return pending, refused
+		}
+
 		return pending, preparedCodexStoreError().withReason(constants.ReloginReasonPreparedRetryable)
 	}
 	if !found {
@@ -156,6 +359,17 @@ func (p preparedCodexLogin) matches(observed preservationObservation, capture []
 	return now.Before(p.ExpiresAt) && p.Identity == preparedCodexIdentityOf(observed, capture)
 }
 
+func (app *App) preparedCodexProfileCurrent(ctx context.Context, name string, pending preparedCodexLogin) bool {
+	if expected, _ := ctx.Value(reviewedPreparedCodexLoginKey{}).(string); expected != "" &&
+		(!validDedicatedChromeHex(expected, 16) || pending.PreparedID != expected) {
+		return false
+	}
+	if pending.BrowserReview == "" {
+		return app.Env.Getenv(reviewedChromeProfileEnv) == ""
+	}
+	return app.matchesChromeReview(ctx, constants.ToolCodex, name, pending.BrowserReview)
+}
+
 func preparedCodexUnavailable(err error) bool {
 	var commandErr *cmdError
 	return errors.As(err, &commandErr) && commandErr.reason == constants.ReloginReasonPreparedUnavailable
@@ -168,11 +382,12 @@ func (app *App) applyPreparedCodexLogin(ctx context.Context, store preparedCodex
 
 func (app *App) applyPendingManagedCodexLoginUnderLease(ctx context.Context, name string) (managedCodexReloginReport, bool, error) {
 	var report managedCodexReloginReport
-	store, pendingLock, err := app.lockPreparedCodexStore(name)
+	store, pendingLock, err := app.lockPreparedCodexStore(ctx, name)
 	if err != nil {
 		return report, false, err
 	}
 	defer pendingLock.Release()
+	defer store.close()
 	pending, err := store.read(ctx)
 	if err != nil {
 		if preparedCodexUnavailable(err) {
@@ -201,13 +416,17 @@ func (app *App) applyPreparedCodexCredential(ctx context.Context, store prepared
 				err = preparedCodexChanged()
 			}
 		}
+		if err == nil && !app.preparedCodexProfileCurrent(ctx, name, pending) {
+			return managedBrowserCredential{}, errReviewedChromeProfileChanged()
+		}
 		if err == nil {
 			usingPrepared = true
-			return managedBrowserCredential{pending.Credential, pending.ExpiresAt}, nil
+			return managedBrowserCredential{payload: pending.Credential, expiresAt: pending.ExpiresAt, authorize: func(ctx context.Context) bool {
+				return (store.current == nil || store.current(ctx)) && app.preparedCodexProfileCurrent(ctx, name, pending)
+			}}, nil
 		}
 		if browser != nil && preparedCodexUnavailable(err) && ctx.Err() == nil {
-			payload, err := browser(ctx, name)
-			return managedBrowserCredential{payload: payload}, err
+			return browser(ctx, name)
 		}
 		return managedBrowserCredential{}, err
 	})
@@ -219,7 +438,7 @@ func (app *App) applyPreparedCodexCredential(ctx context.Context, store prepared
 		report.Status = constants.ReloginStatusApplied
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		if err := store.backend.Delete(cleanup, store.key); err != nil {
+		if err := store.consume(cleanup, pending); err != nil {
 			warnf("the Codex login was applied, but its prepared copy could not be removed")
 		}
 	}
@@ -253,6 +472,9 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 		return report, err
 	}
 	defer releaseLocks(leases)
+	if err := app.checkReviewedChromeProfile(ctx, constants.ToolCodex, name); err != nil {
+		return report, err
+	}
 	origin, spec, err := app.codexSharedStoreOrigin(ctx, name)
 	if err != nil {
 		return report, err
@@ -282,9 +504,10 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 		if err != nil && !preparedCodexUnavailable(err) {
 			return report, err
 		}
-		ready := err == nil && pending.matches(observed, capture, app.Now()) &&
+		ready := err == nil && validDedicatedChromeHex(pending.PreparedID, 16) &&
+			pending.matches(observed, capture, app.Now()) && app.preparedCodexProfileCurrent(ctx, name, pending) &&
 			ad.BrowserCredentialMatches(pending.Credential, expected, app.Now())
-		refreshed, err := app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{browser: true, pending: ready, browserPeer: &browserPeer})
+		refreshed, err := app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{browser: true, pending: ready, browserPeer: &browserPeer, store: store})
 		if err == nil {
 			return refreshed, nil
 		}
@@ -295,29 +518,55 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 			return report, preparedCodexChanged()
 		}
 		if ready && app.Now().Before(pending.ExpiresAt) && ad.BrowserCredentialMatches(pending.Credential, expected, app.Now()) {
+			if err := store.confirm(ctx, pending); err != nil {
+				return report, err
+			}
+			if !app.preparedCodexProfileCurrent(ctx, name, pending) {
+				return report, errReviewedChromeProfileChanged()
+			}
+			report.PreparedID = pending.PreparedID
 			return report, nil
 		}
 	}
-	credential, err := stage(ctx, name)
+	staged, err := store.stage(ctx, name, stage)
 	if err != nil {
 		return report, err
 	}
-	if !current() || !ad.BrowserCredentialMatches(credential, expected, app.Now()) {
+	if staged.authorize != nil && !staged.authorize(ctx) {
+		return report, errReviewedChromeProfileChanged()
+	}
+	if !current() || !ad.BrowserCredentialMatches(staged.payload, expected, app.Now()) {
 		return report, preparedCodexChanged()
 	}
 	if browserPeer.generation != "" {
-		applied, attempted, err := app.tryApplyRunningCodexBrowserLogin(ctx, name, browserPeer, observed, capture, credential, expected)
+		applied, attempted, err := app.tryApplyRunningCodexBrowserLogin(ctx, name, browserPeer, observed, capture, staged, expected)
 		if attempted {
 			return applied, err
+		}
+		if staged.authorize != nil && !staged.authorize(ctx) {
+			return report, errReviewedChromeProfileChanged()
 		}
 		if !current() {
 			return report, preparedCodexChanged()
 		}
 	}
-	raw, err := json.Marshal(preparedCodexLogin{identity, app.Now().Add(preparedCodexLoginLifetime), credential})
-	if err != nil || store.backend.Set(ctx, store.key, raw) != nil {
+	if staged.browserReview == "" || !app.matchesChromeReview(ctx, constants.ToolCodex, name, staged.browserReview) {
+		return report, errReviewedChromeProfileChanged()
+	}
+	var id [16]byte
+	rand.Read(id[:])
+	pending := preparedCodexLogin{
+		Identity: identity, ExpiresAt: app.Now().Add(preparedCodexLoginLifetime),
+		Credential: staged.payload, BrowserReview: staged.browserReview, PreparedID: hex.EncodeToString(id[:]),
+	}
+	raw, err := json.Marshal(pending)
+	if err != nil {
 		return report, preparedCodexStoreError()
 	}
+	if err := store.set(ctx, raw); err != nil {
+		return report, err
+	}
+	report.PreparedID = pending.PreparedID
 	return report, nil
 }
 

@@ -122,11 +122,17 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 			calls := 0
 			runner.RunLeasedStdio = func(ctx context.Context, bin, cwd string, env, args []string, leases []*lock.Lock, exchange func(io.WriteCloser, io.Reader) error) error {
 				calls++
-				for _, name := range []string{codexSharedRunLockName("main"), isolationLifecycleLockName(constants.ToolCodex), constants.ToolCodex, "codex-prepared-login-main"} {
+				for _, name := range []string{codexSharedRunLockName("main"), isolationLifecycleLockName(constants.ToolCodex), constants.ToolCodex} {
 					if other, err := lock.Acquire(app.Paths.LocksDir(), name); !errors.Is(err, lock.ErrBusy) {
 						other.Release()
 						t.Fatalf("writer started without %s: %v", name, err)
 					}
+				}
+				otherRuntime := *app
+				otherRuntime.Paths.RuntimeDir = t.TempDir()
+				if held, err := otherRuntime.acquirePreparedCodexLock(ctx, "main"); exitOf(err) != constants.ExitLockBusy {
+					held.Release()
+					t.Fatalf("writer did not hold the pending approval across runtime directories: %v", err)
 				}
 				if len(leases) != 4 || cwd == home {
 					t.Fatal("writer lacks inherited locks or its cwd is the credential store")

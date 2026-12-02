@@ -1905,12 +1905,13 @@ jq -n --arg workspace "$workspace" '{hasCompletedOnboarding:true,projects:{($wor
 fixture_cli() { env -i HOME="$HOME" TMPDIR="$TMPDIR" PATH="$TMPDIR:/usr/bin:/bin" USER=main XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$@" </dev/null; }
 fixture_cli "$TMPDIR/kae" relogin claude main --json --scope shared-config --dry-run >preview.json 2>preview.stderr
 test ! -s preview.stderr
-jq -e 'select(. == {schema_version:1,tool:"claude",account:"main",scope:"shared-config",occupancy:"unknown",apply_supported:true,chrome_profile:{alias:"work",directory:"Profile 2",directory_status:"directory_present"}})' preview.json
+jq -e 'select((.chrome_review_id | test("^[0-9a-f]{64}$")) and (del(.chrome_review_id) == {schema_version:1,tool:"claude",account:"main",scope:"shared-config",occupancy:"unknown",apply_supported:true,chrome_profile:{alias:"work",directory:"Profile 2",directory_status:"directory_present"}}))' preview.json
+reviewed_chrome="$(jq -er '.chrome_review_id' preview.json)"
 test ! -e "$XDG_RUNTIME_DIR/kagikae"
 test ! -e "$XDG_STATE_HOME/kagikae"
 test ! -e "$XDG_DATA_HOME/kagikae/isolation"
 test ! -e "$XDG_DATA_HOME/kagikae/secrets"
-fixture_cli "$TMPDIR/kae-claude-fixture" relogin claude main --json --scope shared-config >apply.json 2>apply.stderr
+fixture_cli /usr/bin/env KAE_RELOGIN_REVIEWED_CHROME_PROFILE="$reviewed_chrome" "$TMPDIR/kae-claude-fixture" relogin claude main --json --scope shared-config >apply.json 2>apply.stderr
 test ! -s apply.stderr
 jq -e 'select(. == {schema_version:1,tool:"claude",account:"main",scope:"shared-config",status:"applied"})' apply.json
 selector="$XDG_DATA_HOME/kagikae/isolation/global/claude/main/.shared-run/.native-login/active"

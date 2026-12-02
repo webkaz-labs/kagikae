@@ -237,13 +237,17 @@ Acceptance checks:
   Codex. Opening the guide uses the selected account already in memory.
   **Re-login** requests a read-only shared-config preview. The reviewed
   destination and profile precede a separate confirmation to update the login.
+  Require the CLI preview's Chrome review identifier for confirmation.
+  A change to the reviewed account, store or profile returns the user to review.
+  A prepared Codex approval carries the binding through its separate apply step.
   Keep the primary control's focus through the pending status and the next
   decision. Held Enter or Space must not cross from review into approval.
   **Other sign-in options** starts collapsed and includes temporary verification
-  and dedicated Chrome setup when available. Show **Open dedicated Chrome**
-  beside the review actions only when the matching CLI preview reports
-  `dedicated: true` and `directory_status: "directory_missing"`. The action
-  opens the selected account's profile through
+  and dedicated Chrome setup when available. When a matching CLI preview
+  reports a missing dedicated profile with `prepare_on_relogin: true`, the
+  normal update action prepares it. With older CLI previews, offer
+  **Open dedicated Chrome** for a missing profile. That action opens the
+  selected account's profile through
   `kae relogin <tool> <account> --setup-browser --json`.
   For an omitted or unverified profile or an unconfirmed mapping, keep setup
   under **Other sign-in options** and point to `kae edit` for mapping checks.
@@ -262,11 +266,11 @@ Acceptance checks:
   the reviewed account and shared-config scope, the guide tries to apply
   it once if it stayed open and the update was not cancelled. The automatic
   attempt keeps the current keyboard focus, including Cancel if it is still
-  focused. A typed retryable result from either **Update shared login** or the
-  apply-only action leaves **Apply saved approval** available for the account
-  after reopening the guide or reviewing another account. A busy or unsupported
-  apply-only result also retains that action. Defer temporary verification
-  while the approval is pending. The automatic attempt and any retry use the
+  focused. A typed retryable, busy or unsupported apply-only result leaves
+  **Apply saved approval** available after reopening the guide or reviewing
+  another account. If the CLI stopped before returning an approval ID, offer
+  a fresh review. Defer temporary verification while a confirmed approval is
+  pending. The automatic attempt and retries pass the same approval ID to the
   CLI's apply-only action. An unconfirmed write or an unusable result from
   either command keeps recovery guidance for that account and suspends sign-in
   actions for the rest of the app session. The guide asks the user to check
@@ -274,9 +278,8 @@ Acceptance checks:
   For Claude, start with a read-only `--scope shared-config --dry-run --json`
   review. Offer **Continue in Chrome** when a successful schema-version-1
   preview for the selected tool, account and scope includes
-  `apply_supported: true`, the Chrome profile directory is available, and
-  occupancy is `unknown`. The CLI can advertise support on a valid first
-  enrollment preview. A preview reporting `in_use` keeps review available
+  `apply_supported: true` and occupancy is `unknown`. The Chrome profile
+  must be available or have `prepare_on_relogin: true` in the preview. A preview reporting `in_use` keeps review available
   so the user can check again after closing the sessions using the store.
   Show that advice alongside the mapping guidance when the mapped Chrome
   folder is unavailable.

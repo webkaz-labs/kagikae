@@ -81,6 +81,7 @@ func TestMain(m *testing.M) {
 	savedQueryBounded := runner.QueryBounded
 	savedOwnedStdio := runner.RunOwnedStdio
 	savedOwnedStdioGroup := runner.RunOwnedStdioGroup
+	savedOwnedProtocolPipeGroup := runner.RunOwnedProtocolPipeGroup
 	savedLeasedStdio := runner.RunLeasedStdio
 	runner.Default = cmdTestRunnerGuard{next: savedDefault}
 	runner.RunInteractive = func(_ context.Context, _ []string, name string, args ...string) (int, error) {
@@ -116,6 +117,11 @@ func TestMain(m *testing.M) {
 		return nil
 	}
 
+	runner.RunOwnedProtocolPipeGroup = func(_ context.Context, name, _ string, _, args []string, _ func(io.WriteCloser, io.Reader) error) error {
+		panicUnstubbedRunner("runner.RunOwnedProtocolPipeGroup", name, args)
+		return nil
+	}
+
 	runner.RunLeasedStdio = func(_ context.Context, name, _ string, _, args []string, _ []*lock.Lock, _ func(io.WriteCloser, io.Reader) error) error {
 		panicUnstubbedRunner("runner.RunLeasedStdio", name, args)
 		return nil
@@ -130,6 +136,7 @@ func TestMain(m *testing.M) {
 	runner.QueryBounded = savedQueryBounded
 	runner.RunOwnedStdio = savedOwnedStdio
 	runner.RunOwnedStdioGroup = savedOwnedStdioGroup
+	runner.RunOwnedProtocolPipeGroup = savedOwnedProtocolPipeGroup
 	runner.RunLeasedStdio = savedLeasedStdio
 	patch.SyncFile, patch.SyncDir = savedSyncFile, savedSyncDir
 	os.Exit(code)
@@ -388,6 +395,14 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 			},
 			wantSeam: "runner.RunOwnedStdioGroup",
 			wantArg:  "login",
+		},
+		{
+			name: "owned protocol pipe group",
+			run: func() {
+				_ = runner.RunOwnedProtocolPipeGroup(context.Background(), "/browser", "/tmp", []string{"TOKEN=" + secretValue}, []string{"--headless"}, nil)
+			},
+			wantSeam: "runner.RunOwnedProtocolPipeGroup",
+			wantArg:  "--headless",
 		},
 		{
 			name: "leased stdio",

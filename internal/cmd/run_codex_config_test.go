@@ -567,6 +567,7 @@ func TestRunCodexSharedConfigDetectsSupersededCapturedRefresh(t *testing.T) {
 			if !tc.private && !tc.linux {
 				configureBrowserVerificationFixture(t, app)
 				app.Config.Browser.Accounts[constants.ToolCodex]["side"] = "work"
+				writeFile(t, app.ConfigPath, fixtureMappedChromeConfig+"side = \"work\"\n")
 				next := []byte(credential(sideUser, residentSide, "fixture-independent-login", app.Now().Add(2*time.Hour)))
 				report, err := app.reloginManagedCodex(t.Context(), "side",
 					func(_ context.Context, _, temp string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
@@ -593,6 +594,7 @@ func TestPreparedCodexReloginAppliesAtNextInteractiveLaunch(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := t.Context()
 	configureBrowserVerificationFixture(t, app)
+	writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
 	captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
 	old := app.sharedCodexCapture(ctx, "main")
 	shared := filepath.Join(app.Env.Home, ".codex")

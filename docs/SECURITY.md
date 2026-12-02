@@ -688,10 +688,29 @@ its ownership, permissions, account identity binding, and directory metadata
 before reuse. Chrome handles the browser login and keeps its data within the
 dedicated root. Kae neither imports nor reads browser credentials. Named login
 and verification still use the documented provider-specific credential checks.
+The Native review binds the account, Chrome directory, and managed login
+destination. For a first Claude enrollment, it also binds the empty selector
+directory or confirms its absence. Creating an absent selector directory
+publishes a pinned directory under the account lease with an exclusive
+rename. The official login starts only while the reviewed destination
+matches. Activation and cleanup also check the identity of the generation
+that the official client verified. Scheduled Claude cleanup retains a
+candidate if the observed Keychain item or its revision has changed.
+
+Headless relogin runs dedicated Chrome with a private DevTools pipe and an
+HTTP blocker scoped to that Chrome process. Kae forwards an approved callback
+from the verified top-level tab to the original loopback address after checking
+the request and the current authorization. On macOS, kae verifies that the
+receiving side of each established TCP connection belongs to the login client's
+owned process group before sending request data. For Codex, the same check
+covers the success page at the original loopback address. Chrome receives an
+empty response, and the official client owns the exchange and stores the login.
 
 A prepared Codex browser login stores one credential and the target and capture
-fingerprints in kae's configured secret backend per managed account. Idle
-application checks the fingerprints under the exclusive managed credential lease.
+fingerprints in kae's configured secret backend per managed account. With the
+file backend, each approval operation uses a handle to the verified parent
+directory through the read, atomic replacement, or deletion. Idle application
+checks the fingerprints under the exclusive managed credential lease.
 Running application verifies them under a client lease against the authenticated server. An unused
 preparation can be replaced or explicitly discarded. The time limit controls
 eligibility for application. It does not schedule deletion.

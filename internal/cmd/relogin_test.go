@@ -133,10 +133,10 @@ func TestNamedBoundClaudeReloginRequiresVerifiedCapture(t *testing.T) {
 
 func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 	for _, tc := range []struct {
-		name, account, scope, authEnv string
-		bound, isolated, linkedAuth   bool
-		settingsOverride              string
-		exit                          int
+		name, account, scope, authEnv    string
+		bound, isolated, linkedAuth, yes bool
+		settingsOverride                 string
+		exit                             int
 	}{
 		{name: "inactive global account", account: "side", scope: "global", exit: constants.ExitNotFound},
 		{name: "directory cannot fall back", account: "main", scope: "directory", exit: constants.ExitNotFound},
@@ -144,7 +144,7 @@ func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 		{name: "bound account cannot change", account: "side", bound: true, exit: constants.ExitNotFound},
 		{name: "bound auth symlink", account: "main", bound: true, linkedAuth: true, exit: constants.ExitUnsafeRefused},
 		{name: "recorded isolation outside activated shell", account: "main", scope: "global", isolated: true, exit: constants.ExitUnsafeRefused},
-		{name: "managed store without a prepared Chrome profile", account: "main", scope: "shared-config", exit: constants.ExitUnsafeRefused},
+		{name: "managed --yes without a prepared Chrome profile", account: "main", scope: "shared-config", yes: true, exit: constants.ExitUnsafeRefused},
 		{name: "settings redirect the managed store", account: "main", scope: "shared-config", settingsOverride: "CLAUDE_SECURESTORAGE_CONFIG_DIR", exit: constants.ExitUnsafeRefused},
 		{name: "isolated store", account: "main", scope: "isolated", exit: constants.ExitUsage},
 		{name: "inherited auth override", account: "main", authEnv: "ANTHROPIC_API_KEY", exit: constants.ExitUnsafeRefused},
@@ -202,6 +202,9 @@ func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 			args := []string{"claude", tc.account}
 			if tc.scope != "" {
 				args = append(args, "--scope", tc.scope)
+			}
+			if tc.yes {
+				args = append(args, "--yes")
 			}
 			code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
 			mustExit(t, tc.exit, code, out+stderr)

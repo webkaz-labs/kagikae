@@ -19,17 +19,30 @@ import (
 type claudeBrowserVerification func(context.Context, string, adapter.Env, func(context.Context, string) error) (claude.BrowserLoginIdentity, error)
 
 func runClaudeBrowserVerification(ctx context.Context, app *App, opts commonOpts, name string) int {
-	status, err := app.verifyClaudeBrowserRelogin(ctx, name, func(ctx context.Context, binary string, env adapter.Env, open func(context.Context, string) error) (claude.BrowserLoginIdentity, error) {
-		return claude.VerifyBrowserLogin(ctx, binary, env, func(ctx context.Context, url string) error {
-			if err := open(ctx, url); err != nil {
-				return err
-			}
-			if opts.Format != formatJSON {
-				infof("Approve the Claude login in the selected Chrome profile.")
-			}
-			return nil
-		})
-	})
+	if err := app.requireConfig(); err != nil {
+		return finish(opts, err)
+	}
+	lease, err := app.acquireNamedLock(claudeBrowserLoginLock, claudeBrowserLoginBusy)
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer lease.Release()
+	var onHandoff func()
+	if opts.Format != formatJSON {
+		onHandoff = func() { infof("Approve the Claude login in the selected Chrome profile.") }
+	}
+	profile := app.reloginChromeProfile(constants.ToolClaude, name)
+	status, err := app.verifyClaudeBrowserRelogin(ctx, name, profile, claude.VerifyBrowserLogin, true, onHandoff, nil, nil)
+	if errors.Is(err, headlessReloginHandoff{}) {
+		switch {
+		case ctx.Err() != nil:
+			err = claudeBrowserVerificationFailure()
+		case !app.reloginProfileStillSelected(profile):
+			err = reloginChromeProfileUnavailable(constants.ToolClaude, name, profile)
+		default:
+			status, err = app.verifyClaudeBrowserRelogin(ctx, name, profile, claude.VerifyBrowserLogin, false, onHandoff, nil, nil)
+		}
+	}
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -47,14 +60,13 @@ func runClaudeBrowserVerification(ctx context.Context, app *App, opts commonOpts
 	return constants.ExitOK
 }
 
-func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run claudeBrowserVerification) (string, error) {
+func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, profile *reloginChromeProfile, run claudeBrowserVerification, headless bool, onHandoff func(), scheduled *scheduledBrowserRelogin, reviewed func(context.Context) bool) (string, error) {
 	if err := app.requireConfig(); err != nil {
 		return "", err
 	}
 	if app.Env.GOOS != "darwin" {
 		return "", errf(constants.ExitUnsupported, "browser login verification requires macOS")
 	}
-	profile := app.reloginChromeProfile(constants.ToolClaude, name)
 	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
 		return "", reloginChromeProfileUnavailable(constants.ToolClaude, name, profile)
 	}
@@ -68,15 +80,21 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run
 	if err != nil {
 		return "", errf(constants.ExitUnsupported, "could not find the Claude executable")
 	}
-	lease, err := app.acquireNamedLock(claudeBrowserLoginLock, claudeBrowserLoginBusy)
-	if err != nil {
-		return "", err
-	}
-	defer lease.Release()
 
 	expected := app.claudeSnapshotIdentityDigest(ctx, saved)
+	var browserErr error
+	opened := false
+	if reviewed != nil && !reviewed(ctx) || scheduled != nil && !scheduled.authorize(ctx) {
+		return "", errReviewedChromeProfileChanged()
+	}
 	identity, err := run(ctx, binary, app.Env, func(ctx context.Context, url string) error {
-		return app.openReloginChrome(ctx, profile, url)
+		opened = true
+		if scheduled != nil {
+			browserErr = app.openScheduledReloginChrome(ctx, profile, url, scheduled)
+		} else {
+			browserErr = app.openReloginChrome(ctx, profile, url, headless, reviewed, onHandoff)
+		}
+		return browserErr
 	})
 	if errors.Is(err, claude.ErrBrowserLoginVersion) {
 		return "", errf(constants.ExitUnsupported, "%v", l10n.Of(err)).
@@ -86,9 +104,17 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run
 		return "", errf(constants.ExitUnsafeRefused, "could not remove the temporary Claude browser store").
 			withReason(constants.ReloginReasonBrowserCleanupFailed)
 	}
+	if exitOf(err) == constants.ExitUnsafeRefused {
+		return "", err
+	}
+	if err != nil && browserErr != nil && (errors.Is(browserErr, headlessReloginHandoff{}) || errors.Is(browserErr, errScheduledBrowserApproval) || errors.Is(browserErr, errReloginWatchPending) || exitOf(browserErr) == constants.ExitUnsafeRefused) {
+		return "", browserErr
+	}
 	if err != nil || identity.Email == "" || ctx.Err() != nil {
-		return "", errf(constants.ExitUnsafeRefused, "could not complete the isolated Claude browser verification").
-			withReason(constants.ReloginReasonBrowserVerificationFailed)
+		return "", claudeBrowserVerificationFailure()
+	}
+	if opened && !app.reloginProfileStillSelected(profile) {
+		return "", reloginChromeProfileUnavailable(constants.ToolClaude, name, profile)
 	}
 	if !strings.EqualFold(saved.Identity, identity.Email) {
 		return "", errf(constants.ExitUnsafeRefused, "the browser login email belongs to a different Claude account").
@@ -107,6 +133,11 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, run
 		return constants.ReloginStatusVerified, nil
 	}
 	return constants.ReloginStatusEmailMatched, nil
+}
+
+func claudeBrowserVerificationFailure() *cmdError {
+	return errf(constants.ExitUnsafeRefused, "could not complete the isolated Claude browser verification").
+		withReason(constants.ReloginReasonBrowserVerificationFailed)
 }
 
 func (app *App) claudeBrowserCapture(ctx context.Context, name string) (account.Account, bool) {

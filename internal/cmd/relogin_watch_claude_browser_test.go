@@ -1,0 +1,111 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+)
+
+func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T) {
+	t.Chdir(t.TempDir())
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := testAppAtHome(home, nil)
+	app.Env.GOOS = "darwin"
+	app.Env.LookPath = managedClaudeFixtureLookPath
+	const name = "main"
+	const email = "you@example.com"
+	record := claudeOAuthAccount("fixture-user", email)
+	capture := account.Account{
+		Tool: constants.ToolClaude, Name: name, Identity: email,
+		CapturedAt: app.Now(), ClaudeIdentityDigest: claude.OAuthIdentityDigest([]byte(record)),
+	}
+	if err := account.Save(app.Paths.AccountDir(capture.Tool, name), capture); err != nil {
+		t.Fatal(err)
+	}
+	if !app.provisionDedicatedChromeSelection(t.Context(), capture.Tool, name) {
+		t.Fatal("could not prepare the dedicated profile")
+	}
+	profile := app.reloginChromeProfile(capture.Tool, name)
+	writeFile(t, filepath.Join(dedicatedChromeRoot(app.Paths, profile.dedicatedID), "Default", "Preferences"), "{}")
+	root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(name))
+	selected := filepath.Join(root, fixtureClaudeNativeStoreName)
+	writeFile(t, filepath.Join(root, claudeNativeSelectorName), fixtureClaudeNativeStoreName+"\n")
+	writeFile(t, filepath.Join(selected, ".claude.json"), `{"oauthAccount":`+record+`}`)
+
+	const approval = "https://claude.ai/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fcallback"
+	starts := stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded)
+	var authStatusCalls, loginAttempts int
+	var failStage bool
+	var candidates []string
+	stage := func(ctx context.Context, _ string, _ adapter.Env, candidate string, open func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
+		loginAttempts++
+		if failStage {
+			return claude.BrowserLoginIdentity{}, nil, os.ErrInvalid
+		}
+		candidates = append(candidates, candidate)
+		if err := open(ctx, approval); !errors.Is(err, errScheduledBrowserApproval) {
+			t.Fatalf("expected headless user handoff: %v", err)
+		}
+		return claude.BrowserLoginIdentity{}, func(context.Context) error { return nil }, os.ErrInvalid
+	}
+	for _, tc := range []struct {
+		label     string
+		allowed   bool
+		deadline  time.Time
+		want      string
+		offset    time.Duration
+		failStage bool
+	}{
+		{"no consent", false, app.Now(), constants.ReloginWatchNotDue, 0, false},
+		{"deadline absent", true, time.Time{}, constants.ReloginWatchNotDue, 0, false},
+		{"fresh login", true, app.Now().Add(30 * 24 * time.Hour), constants.ReloginWatchNotDue, 0, false},
+		{"temporary client start failure", true, app.Now().Add(time.Hour), constants.ReloginWatchUnavailable, 0, true},
+		{"cooldown still active", true, app.Now().Add(time.Hour), constants.ReloginWatchRetryLater, time.Minute, false},
+		{"retry after cooldown", true, app.Now().Add(time.Hour), constants.ReloginWatchReloginNeeded, time.Hour, false},
+		{"restart", true, app.Now().Add(time.Hour), constants.ReloginWatchReloginNeeded, 2 * time.Hour, false},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			worker := testAppAtHome(home, nil)
+			worker.Now = func() time.Time { return app.Now().Add(tc.offset) }
+			failStage = tc.failStage
+			worker.Env.GOOS = "darwin"
+			worker.Env.LookPath = managedClaudeFixtureLookPath
+			schedule := &claudeBrowserSchedule{
+				allowed: func(context.Context) bool { return tc.allowed },
+				deadline: func(_ context.Context, binary string, _ adapter.Env, configDir string) (time.Time, error) {
+					authStatusCalls++
+					if binary != "/fixture/claude" || configDir != selected {
+						t.Fatal("observed status for the wrong store")
+					}
+					return tc.deadline, nil
+				},
+			}
+			err := worker.reloginManagedClaudeWithSchedule(t.Context(), name, stage, false, schedule)
+			if got := claudeScheduledBrowserStatus(err); got != tc.want {
+				t.Fatalf("status = %q, want %q: %v", got, tc.want, err)
+			}
+		})
+	}
+	if authStatusCalls != 4 || *starts != 1 || loginAttempts != 2 {
+		t.Fatalf("unexpected calls: status=%d Chrome=%d login=%d", authStatusCalls, *starts, loginAttempts)
+	}
+	if _, err := os.Lstat(candidates[0]); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the unapproved candidate survived: %v", err)
+	}
+	next := 0
+	report, err := app.checkReloginWatchMode(t.Context(), &next, nil, "")
+	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != constants.ReloginWatchReloginNeeded {
+		t.Fatalf("Claude browser handoff was not reported: %+v: %v", report, err)
+	}
+}

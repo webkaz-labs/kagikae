@@ -479,6 +479,88 @@ main = "work"
 	}
 }
 
+func TestReviewedChromeTargetChangeRefusesNamedCodexRelogin(t *testing.T) {
+	const browser = `
+[browser.profiles.work]
+directory = "Profile 2"
+[browser.accounts.codex]
+main = "work"
+`
+	replaceDir := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.Rename(path, path+".previous"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, change := range []string{"mapping", "registered identity", "store directory", "profile directory", "dedicated Default directory"} {
+		t.Run(change, func(t *testing.T) {
+			if (change == "profile directory" || change == "dedicated Default directory") && runtime.GOOS != "darwin" {
+				t.Skip("Chrome directory observation is macOS only")
+			}
+			home, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			app := testAppAtHome(home, nil)
+			isolateProcessEnv(t, app)
+			writeConfigFile(t, app, applyFixtureConfig+browser)
+			accountDir := app.Paths.AccountDir(constants.ToolCodex, "main")
+			capture := account.Account{Version: 1, Tool: constants.ToolCodex, Name: "main", Identity: "you@example.com", CapturedAt: app.Now()}
+			if err := account.Save(accountDir, capture); err != nil {
+				t.Fatal(err)
+			}
+			store := app.codexSharedRunHome("main")
+			profile := filepath.Join(app.Env.Home, reloginChromeDataRoot, "Profile 2")
+			if change == "dedicated Default directory" {
+				app.Env.GOOS = "darwin"
+				writeConfigFile(t, app, applyFixtureConfig)
+				if !app.provisionDedicatedChromeSelection(t.Context(), constants.ToolCodex, "main") {
+					t.Fatal("could not provision the trial's dedicated Chrome")
+				}
+				dedicated := app.reloginChromeProfile(constants.ToolCodex, "main")
+				profile = filepath.Join(dedicatedChromeRoot(app.Paths, dedicated.dedicatedID), "Default")
+			}
+			for _, dir := range []string{store, profile} {
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			current := newApp(app.ConfigPath)
+			preview := current.reloginPreview(t.Context(), constants.ToolCodex, "main", reloginTarget{scope: constants.ReloginScopeSharedRun})
+			if len(preview.ChromeReviewID) != 64 {
+				t.Fatal("shared-config preview did not return a Chrome review identifier")
+			}
+			t.Setenv(reviewedChromeProfileEnv, preview.ChromeReviewID)
+			if err := newApp(app.ConfigPath).checkReviewedChromeProfile(t.Context(), constants.ToolCodex, "main"); err != nil {
+				t.Fatalf("unchanged target rejected: %v", err)
+			}
+			switch change {
+			case "mapping":
+				writeFile(t, app.ConfigPath, applyFixtureConfig+strings.Replace(browser, "Profile 2", "Profile 3", 1))
+			case "registered identity":
+				capture.CapturedAt = capture.CapturedAt.Add(time.Second)
+				if err := account.Save(accountDir, capture); err != nil {
+					t.Fatal(err)
+				}
+			case "store directory":
+				replaceDir(t, store)
+			case "profile directory", "dedicated Default directory":
+				replaceDir(t, profile)
+			}
+			code, out, stderr := captureBoth(t, func() int {
+				return CmdRelogin(t.Context(), []string{"codex", "main", "--scope", "shared-config", "--json"})
+			})
+			mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+			if !strings.Contains(out, `"reason": "browser_profile_changed"`) || strings.Contains(out+stderr, preview.ChromeReviewID) {
+				t.Fatalf("expected a fresh review without leaking the identifier: %s%s", out, stderr)
+			}
+		})
+	}
+}
+
 func TestChromeDirectoryStatusDoesNotFollowLinks(t *testing.T) {
 	const selector = "Profile 2"
 	makeDir := func(t *testing.T, path string) {

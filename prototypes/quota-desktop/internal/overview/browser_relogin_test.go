@@ -53,11 +53,11 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			refusal: runner.ReadResult{ExitCode: 3, Stdout: []byte(`{"schema_version":1,"error_code":"auth_missing","reason":"managed_reauth_unconfirmed","preservation_id":"0123456789abcdef0123456789abcdef"}`)},
 		},
 		{
-			tool: "codex", action: "update interrupted before write", status: "reloginBrowserSavedInterrupted", occupancy: "unknown", cancelApply: true,
+			tool: "codex", action: "update interrupted before write", status: "reloginBrowserSavedMissing", occupancy: "unknown", cancelApply: true,
 			refusal: runner.ReadResult{ExitCode: 130, Stdout: []byte(`{"schema_version":1,"ok":false,"error_code":"cancelled","reason":"prepared_login_retryable","preservation_id":"0123456789abcdef0123456789abcdef"}`)},
 		},
 		{
-			tool: "codex", action: "update could not read approval", status: "reloginBrowserSavedReadFailed", occupancy: "unknown",
+			tool: "codex", action: "update could not read approval", status: "reloginBrowserSavedMissing", occupancy: "unknown",
 			refusal: runner.ReadResult{ExitCode: 9, Stdout: []byte(`{"schema_version":1,"error_code":"secret_store","reason":"prepared_login_retryable"}`)},
 		},
 		{
@@ -148,11 +148,12 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					} else if tc.mappedMissing {
 						profile = `{"alias":"work","directory":"Profile 2","directory_status":"directory_missing"}`
 					} else if tc.missing {
-						profile = `{"alias":"","directory":"Default","directory_status":"directory_missing","dedicated":true}`
+						profile = `{"alias":"","directory":"Default","directory_status":"directory_missing","dedicated":true,"prepare_on_relogin":true}`
 					} else if tc.unverifiedProfile {
 						profile = `{"alias":"","directory":"Default","directory_status":"unverified","dedicated":true}`
 					}
 					profileField := `,"chrome_profile":` + profile
+					profileField += `,"chrome_review_id":"` + fixtureChromeReview + `"`
 					if tc.omitProfile {
 						profileField = ""
 					}
@@ -166,7 +167,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 				}
 				applyOnly := slices.Contains(req.Args, "--browser-login")
 				if tc.prepare && !applyOnly {
-					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"prepared"}`)}, nil
+					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"prepared","prepared_id":"0123456789abcdef0123456789abcdef"}`)}, nil
 				}
 				if cancelApply {
 					<-ctx.Done()
@@ -200,7 +201,12 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 				t.Helper()
 				select {
 				case req := <-calls:
-					if !slices.Equal(req.Args, args) || req.BrowserRelogin != graceful {
+					wantReview := ""
+					if graceful && slices.Contains(args, "--scope") && !slices.Contains(args, "--browser-login") {
+						wantReview = fixtureChromeReview
+					}
+					if !slices.Equal(req.Args, args) || req.BrowserRelogin != graceful ||
+						req.ReviewedChromeProfile != wantReview {
 						t.Fatalf("unexpected browser CLI request: %+v", req)
 					}
 				case <-time.After(2 * time.Second):
@@ -286,15 +292,11 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 				}
 			}
 			if tc.missing {
-				if !view.HasText(a.text("reloginBrowserSetup")) {
-					t.Fatal("explicitly missing dedicated directory did not promote setup", view.Texts())
+				if view.HasText(a.text("reloginBrowserSetup")) || !view.HasText(a.text("reloginBrowserStart")) {
+					t.Fatal("first sign-in should use the normal action without a separate setup", view.Texts())
 				}
-				click("reloginBrowserSetup")
-				finish([]string{"relogin", tc.tool, "side", "--json", "--setup-browser"}, true)
-				if !view.HasText(a.text("reloginBrowserSetupOpened")) ||
-					!view.HasText(a.text("reloginAction")) || view.HasText(a.text(confirm)) {
-					t.Fatal("dedicated setup did not return to re-login without opening provider approval", view.Texts())
-				}
+				click("reloginBrowserStart")
+				finish([]string{"relogin", tc.tool, "side", "--json", "--scope", "shared-config"}, true)
 			}
 			if tc.tool == "claude" && view.HasText(a.text(confirm)) {
 				t.Fatal("Claude preview exposed a saved-login update or omitted its scope", view.Texts())
@@ -369,7 +371,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					click("reloginBrowserCancel")
 				}
 				finish(args, true)
-				preparedArgs := append(args, "--browser-login", "apply")
+				preparedArgs := append(args, "--browser-login", "apply:0123456789abcdef0123456789abcdef")
 				if tc.prepare {
 					if !view.HasText(a.text("reloginBrowserApplyingSaved")) || !view.HasText(a.text("reloginBrowserCancel")) {
 						t.Fatal("apply-only progress and cancellation were not visible", view.Texts())
@@ -387,7 +389,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 						view.HasText(a.text("reloginBrowserSetup")) {
 						t.Fatal("the refusal did not stop with the saved approval available", view.Texts())
 					}
-					if tc.action == "expired" {
+					if tc.status == "reloginBrowserSavedMissing" {
 						if !view.HasText(a.text("reloginBrowserReviewAgain")) || view.HasText(a.text("reloginBrowserApplySaved")) {
 							t.Fatal("expired approval did not leave a fresh read-only review available", view.Texts())
 						}
@@ -461,10 +463,13 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 	}
 }
 
+const fixtureChromeReview = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
 const claudeApplyTarget = `"schema_version":1,"tool":"claude","account":"side","scope":"shared-config"`
 
 func TestClaudeBrowserReloginRequiresExplicitCapabilityAndReceipt(t *testing.T) {
 	row := Account{Tool: "claude", Name: "side"}
+	review := `,"chrome_review_id":"` + fixtureChromeReview + `"`
 	preview := claudeApplyTarget + `,"occupancy":"unknown","chrome_profile":{"alias":"work","directory_status":"directory_present"}`
 	for _, tc := range []struct {
 		name, body string
@@ -474,8 +479,12 @@ func TestClaudeBrowserReloginRequiresExplicitCapabilityAndReceipt(t *testing.T) 
 		want       bool
 		status     string
 	}{
-		{name: "compatible preview", body: preview + `,"apply_supported":true`, mode: "preview", want: true},
+		{name: "compatible preview", body: preview + review + `,"apply_supported":true`, mode: "preview", want: true},
 		{name: "legacy preview", body: preview, mode: "preview"},
+		{name: "missing review identifier", body: preview + `,"apply_supported":true`, mode: "preview", status: "reloginBrowserReviewUnavailable"},
+		{name: "first-time dedicated profile", body: claudeApplyTarget + `,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_missing","prepare_on_relogin":true}` + review, mode: "preview", want: true},
+		{name: "busy first-time dedicated profile", body: claudeApplyTarget + `,"occupancy":"in_use","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_missing"}`, mode: "preview"},
+		{name: "missing explicit profile", body: claudeApplyTarget + `,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"alias":"work","directory_status":"directory_missing"}`, mode: "preview"},
 		{name: "false capability", body: preview + `,"apply_supported":false`, mode: "preview"},
 		{name: "wrong capability type", body: preview + `,"apply_supported":"true"`, mode: "preview"},
 		{name: "unknown profile", body: claudeApplyTarget + `,"occupancy":"unknown","apply_supported":true`, mode: "preview"},
@@ -541,7 +550,7 @@ func TestClaudeBrowserApplyFromOverview(t *testing.T) {
 			a := switchApp(t, func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 				requests <- req
 				if slices.Contains(req.Args, "--dry-run") {
-					return runner.ReadResult{Stdout: []byte(`{` + claudeApplyTarget + `,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_present"}}`)}, nil
+					return runner.ReadResult{Stdout: []byte(`{` + claudeApplyTarget + `,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_present"},"chrome_review_id":"` + fixtureChromeReview + `"}`)}, nil
 				}
 				if tc.cancel {
 					<-ctx.Done()
@@ -675,7 +684,9 @@ func TestBrowserReloginDecodesApplyStatus(t *testing.T) {
 		name, fields, status, preservation string
 	}{
 		{"official refresh", `,"method":"app_server_refresh"`, "reloginBrowserApplied", ""},
-		{"prepared with omitted ok", `,"status":"prepared"`, "reloginBrowserPrepared", ""},
+		{"prepared with omitted ok", `,"status":"prepared","prepared_id":"` + receipt + `"`, "reloginBrowserPrepared", ""},
+		{"prepared missing ID", `,"status":"prepared"`, "reloginBrowserApplyUnknown", ""},
+		{"prepared malformed ID", `,"status":"prepared","prepared_id":"invalid"`, "reloginBrowserApplyUnknown", ""},
 		{"prepared with false ok", `,"status":"prepared","ok":false`, "reloginBrowserApplyUnknown", ""},
 		{"prepared rejects unexpected receipt", `,"status":"prepared","preservation_id":"` + receipt + `"`, "reloginBrowserApplyUnknown", ""},
 		{"applied preserves receipt", `,"status":"applied","preservation_id":"` + receipt + `"`, "reloginBrowserApplied", receipt},
@@ -703,6 +714,7 @@ func TestBrowserReloginPreparedApplyRequiresConfirmedOutcome(t *testing.T) {
 		{"not applied", target + `,"status":"prepared"`, "reloginBrowserApplyUnknown", "", 0},
 		{"applied with true ok", target + `,"status":"applied","ok":true`, "reloginBrowserApplied", "", 0},
 		{"different account", target + `,"account":"main","status":"applied"`, "reloginBrowserApplyUnknown", "", 0},
+		{"review changed after preserving", `"error_code":"unsafe_refused","reason":"browser_profile_changed","preservation_id":"` + receipt + `"`, "reloginBrowserProfileChanged", receipt, 10},
 		{"unavailable", `"error_code":"not_found","reason":"prepared_login_unavailable"`, "reloginBrowserSavedMissing", "", 7},
 		{"contradictory lock error", `"error_code":"lock_busy"`, "reloginBrowserApplyUnknown", "", 3},
 		{"unsupported with possible write", `"error_code":"unsupported","preservation_id":"` + receipt + `"`, "reloginBrowserApplyUnknown", "", 5},
@@ -739,7 +751,7 @@ func TestBrowserReloginDoesNotContinueAfterCancellationOrTargetChange(t *testing
 				if slices.Contains(req.Args, "--browser-login") {
 					t.Error("prepared apply ran after cancellation or leaving the reviewed target")
 				}
-				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"prepared"}`)}, nil
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"prepared","prepared_id":"0123456789abcdef0123456789abcdef"}`)}, nil
 			})
 			a.Publish = func(f func()) { published <- f }
 			row := Account{Tool: "codex", Name: "side"}
@@ -774,7 +786,7 @@ func TestBrowserReloginReopenedGuideRequiresExplicitApply(t *testing.T) {
 		close(started)
 		select {
 		case <-approved:
-			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"prepared"}`)}, nil
+			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","status":"prepared","prepared_id":"0123456789abcdef0123456789abcdef"}`)}, nil
 		case <-ctx.Done():
 			return runner.ReadResult{}, ctx.Err()
 		}

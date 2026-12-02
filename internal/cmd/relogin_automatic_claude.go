@@ -25,9 +25,7 @@ const (
 // exchange. It has no interactive fallback.
 type claudeAutomaticPass func(context.Context, *App, func() bool) error
 
-// Wire the production scheduledClaudeWatchPass here when its prerequisites
-// are available. A nil pass gates both registration and execution.
-var scheduledClaudeAutomaticPass claudeAutomaticPass
+var scheduledClaudeAutomaticPass claudeAutomaticPass = scheduledClaudeBrowserPass
 
 type claudeAutomaticReport struct {
 	automaticReloginReport
@@ -347,7 +345,7 @@ func claudeAutomaticRegistration(ctx context.Context, agent automaticReloginAgen
 
 func (app *App) claudeAutomaticConsented() bool {
 	cfg, _, err := config.Load(app.ConfigPath)
-	return err == nil && cfg.ClaudeAutomaticLoginMaintenance != nil && *cfg.ClaudeAutomaticLoginMaintenance
+	return err == nil && cfg.ToolEnabled(constants.ToolClaude) && cfg.ClaudeAutomaticLoginMaintenance != nil && *cfg.ClaudeAutomaticLoginMaintenance
 }
 
 func runClaudeAutomaticService(ctx context.Context, args []string) int {
@@ -403,6 +401,9 @@ func (app *App) runClaudeAutomaticPass(ctx context.Context, binding automaticAge
 	defer cancel()
 	app.openTerminal = nil
 	app.Env.LookPath = func(name string) (string, error) {
+		if name == "security" {
+			return "/usr/bin/security", nil
+		}
 		if name == constants.ToolClaude && resolveAutomaticExecutable(binding.toolPath, true) == binding.toolPath {
 			return binding.toolPath, nil
 		}

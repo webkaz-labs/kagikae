@@ -26,6 +26,7 @@ func TestCodexStartupCanRenewAnExpiredCaptureBeforeStartingTheServer(t *testing.
 			t.Chdir(t.TempDir())
 			app := testApp(t, nil)
 			configureBrowserVerificationFixture(t, app)
+			writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
 			const selectedCodex = "/fixture/custom/codex"
 			ctx := t.Context()
 			const user, workspace = officialQuotaFixtureUser, officialQuotaFixtureWorkspace

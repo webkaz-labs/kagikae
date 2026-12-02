@@ -2,8 +2,12 @@ package cmd
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -21,7 +25,155 @@ type reloginChromeProfile struct {
 	Directory                  string `json:"directory"`
 	DirectoryStatus            string `json:"directory_status"`
 	Dedicated                  bool   `json:"dedicated,omitempty"`
+	PrepareOnRelogin           bool   `json:"prepare_on_relogin,omitempty"`
 	tool, account, dedicatedID string
+}
+
+const reviewedChromeProfileEnv = "KAE_RELOGIN_REVIEWED_CHROME_PROFILE"
+
+func (app *App) reloginReviewTarget(ctx context.Context, tool, name string) string {
+	return reloginReviewTargetID(app.reloginReviewTargetParts(ctx, tool, name))
+}
+
+func reloginReviewTargetID(target, selector string) string {
+	if target == "" || selector == "" {
+		return target
+	}
+	return reloginReviewDigest(target, selector)
+}
+
+func (app *App) reloginReviewTargetParts(ctx context.Context, tool, name string) (target, selector string) {
+	dataDir, err := app.claudeNativeDataDir()
+	if err != nil || ctx.Err() != nil {
+		return "", ""
+	}
+	roots := app.Paths
+	roots.DataDir = dataDir
+	source := quotaSourceFile{root: app.claudeNativeData, allowMissingParent: true}
+	metadata, err := source.read(ctx, filepath.Join(roots.AccountDir(tool, name), "account.toml"), true)
+	if err != nil {
+		return "", ""
+	}
+	store := ""
+	switch tool {
+	case constants.ToolCodex:
+		store = app.codexSharedPathAt(dataDir, app.codexSharedRunHome(name))
+	case constants.ToolClaude:
+		generation, observedSelector, err := app.claudeNativeSelection(app.Paths.ClaudeSharedRunDir(name))
+		if err != nil {
+			return "", ""
+		}
+		selector, store = observedSelector, generation.path
+	}
+	directory := reloginReviewedDirectory(dataDir)
+	if directory == "" {
+		return "", ""
+	}
+	if store != "" {
+		storeID := reloginReviewedDirectory(store)
+		if storeID == "" {
+			return "", ""
+		}
+		directory += "\x00" + storeID
+	}
+	if !source.current(ctx) {
+		return "", ""
+	}
+	observation := fmt.Sprintf("%d:%d:%x", source.file.Dev, source.file.Ino, sha256.Sum256(metadata))
+	return reloginReviewDigest(directory, observation), selector
+}
+
+func claudeReloginSelectorID(root *os.File, path string) (string, error) {
+	var st unix.Stat_t
+	if !statPrivateClaudeNativeDir(root, &st) {
+		return "", os.ErrInvalid
+	}
+	return fmt.Sprintf("%s:%d:%d", path, st.Dev, st.Ino), nil
+}
+
+func reloginReviewedDirectory(path string) string {
+	var info unix.Stat_t
+	if unix.Lstat(path, &info) != nil || info.Mode&unix.S_IFMT != unix.S_IFDIR {
+		return ""
+	}
+	return fmt.Sprintf("%s:%d:%d", path, info.Dev, info.Ino)
+}
+
+func reloginReviewDigest(parts ...string) string {
+	hash := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(hash[:])
+}
+
+func (app *App) chromeProfileReview(ctx context.Context, profile *reloginChromeProfile) string {
+	if profile == nil {
+		return ""
+	}
+	var directory string
+	if profile.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
+		path := filepath.Join(app.Env.Home, reloginChromeDataRoot, profile.Directory)
+		if profile.Dedicated {
+			var err error
+			path, err = verifiedDedicatedChromeRoot(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID)
+			if err != nil {
+				return ""
+			}
+		}
+		directory = reloginReviewedDirectory(path)
+		if directory == "" {
+			return ""
+		}
+		if profile.Dedicated {
+			actual := filepath.Join(path, "Default")
+			if child := reloginReviewedDirectory(actual); child != "" {
+				directory += "\x00" + child
+			} else if _, err := os.Lstat(actual); !errors.Is(err, fs.ErrNotExist) {
+				return ""
+			}
+		}
+	}
+	return chromeProfileReviewDigest(profile, directory)
+}
+
+func chromeProfileReviewDigest(profile *reloginChromeProfile, directory string) string {
+	return reloginReviewDigest(profile.tool, profile.account, profile.Alias, profile.Directory, profile.DirectoryStatus, profile.dedicatedID, directory)
+}
+
+func (app *App) chromeReviewID(ctx context.Context, profile *reloginChromeProfile) string {
+	chrome := app.chromeProfileReview(ctx, profile)
+	if chrome == "" {
+		return ""
+	}
+	target := app.reloginReviewTarget(ctx, profile.tool, profile.account)
+	if target == "" {
+		return ""
+	}
+	return reloginReviewDigest(target, chrome)
+}
+
+func (app *App) checkReviewedChromeProfile(ctx context.Context, tool, name string) error {
+	expected := app.Env.Getenv(reviewedChromeProfileEnv)
+	if expected == "" || app.matchesChromeReview(ctx, tool, name, expected) {
+		return nil
+	}
+	return errReviewedChromeProfileChanged()
+}
+
+func (app *App) matchesChromeReview(ctx context.Context, tool, name, expected string) bool {
+	if !validDedicatedChromeHex(expected, sha256.Size) {
+		return false
+	}
+	cfg, _, err := config.Load(app.ConfigPath)
+	if err == nil && ctx.Err() == nil {
+		current := *app
+		current.Config = cfg
+		return current.chromeReviewID(ctx, current.previewReloginChromeProfile(ctx, tool, name)) == expected
+	}
+	return false
+}
+
+func errReviewedChromeProfileChanged() *cmdError {
+	return errf(constants.ExitUnsafeRefused, "The account, login store, or Chrome profile changed. Review the re-login again.").
+		withReason(constants.ReloginReasonBrowserProfileChanged)
 }
 
 func (app *App) configuredChromeAlias(tool, name string) string {
@@ -42,7 +194,7 @@ func (app *App) reloginChromeProfile(tool, account string) *reloginChromeProfile
 	browser := app.Config.Browser
 	profile := &reloginChromeProfile{
 		Alias: alias, Directory: browser.Profiles[alias].Directory,
-		DirectoryStatus: constants.ReloginChromeUnsupported,
+		DirectoryStatus: constants.ReloginChromeUnsupported, tool: tool, account: account,
 	}
 	if app.Env.GOOS == "darwin" {
 		profile.DirectoryStatus = chromeDirectoryStatus(app.Env.Home, profile.Directory)
@@ -116,7 +268,9 @@ func chromeDirectoryStatus(home, directory string) string {
 
 func (p reloginChromeProfile) print() {
 	if p.Dedicated {
-		if p.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
+		if p.PrepareOnRelogin {
+			reportf("Re-login will prepare this account's dedicated Chrome profile.")
+		} else if p.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
 			reportf("Dedicated Chrome profile is ready to open. Browser sign-in is unverified.")
 		} else {
 			reportf("Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", p.tool, p.account)

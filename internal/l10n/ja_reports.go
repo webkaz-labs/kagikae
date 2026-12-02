@@ -39,6 +39,7 @@ var jaReports = map[string]string{
 	"Automatic login maintenance is on and running.":                                  "認証の自動更新はオンで、稼働中です。",
 	"Automatic login maintenance is on but the background job is not running.":        "認証の自動更新はオンです。バックグラウンドの処理は停止しています。",
 	"Dedicated Chrome profile":                                                        "専用 Chrome プロファイル",
+	"Re-login will prepare this account's dedicated Chrome profile.":                  "再ログイン時に、このアカウント専用の Chrome プロファイルを準備します。",
 	"Dedicated Chrome profile is ready to open. Browser sign-in is unverified.":       "専用 Chrome プロファイルを開けます。ブラウザーでのログイン状況は未確認です。",
 	"Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.": "専用 Chrome プロファイルを開けません。kae relogin %s %s --setup-browser を実行してください。",
 	"Would open a dedicated Chrome profile for %s/%s.":                                "%s/%s の専用 Chrome プロファイルを開きます。",

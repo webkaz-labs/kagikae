@@ -469,8 +469,10 @@ creating a lock or writing it.
 The automatic worker holds the `relogin-watch` renewal lease for its
 lifetime. The foreground watch holds `relogin-watch-report` for its lifetime
 and takes the renewal lease per pass. For Codex, the renewal lease is outside
-the prepared-login lock, credential routing and Codex tool lock. The retry
-record lock lives next to the record in the state directory and is taken
+the prepared-login lock, credential routing and Codex tool lock. The
+prepared-login lock lives in the canonical data directory so callers sharing
+the same pending approval serialize even with different runtime directories.
+The retry record lock lives next to the record in the state directory and is taken
 inside the Codex tool lock. It serializes updates across runtime directories
 through durable publication. Eligibility and foreground reporting may read
 the atomic record without the retry lock.

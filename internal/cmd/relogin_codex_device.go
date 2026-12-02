@@ -2,12 +2,14 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/textui"
 )
 
@@ -45,7 +47,7 @@ func (app *App) reloginManagedCodexDeviceCode(ctx context.Context, name string, 
 		return report, err
 	}
 
-	pendingLock, err := app.acquirePreparedCodexLock(name)
+	pendingLock, err := app.acquirePreparedCodexLock(ctx, name)
 	if err != nil {
 		return report, err
 	}
@@ -65,6 +67,9 @@ func (app *App) reloginManagedCodexDeviceCode(ctx context.Context, name string, 
 	}
 	report, err = app.applyManagedCodexLogin(ctx, name, func(_ preservationObservation, capture []byte) (managedBrowserCredential, error) {
 		principal, payload, err := runIsolatedCodexLogin(ctx, binary, app.Env.Getenv("PATH"), true, run)
+		if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+			return managedBrowserCredential{}, errCodexBrowserCleanup()
+		}
 		ad := codex.Codex{}
 		if err != nil || ctx.Err() != nil || !ad.BrowserCredentialMatches(payload, principal, app.Now()) {
 			return managedBrowserCredential{}, errf(constants.ExitUnsafeRefused, "could not complete the isolated Codex device-code verification").

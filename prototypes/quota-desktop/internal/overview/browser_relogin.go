@@ -27,24 +27,36 @@ const (
 
 type browserRelogin struct {
 	key, mode, status, profile, preservation string
-	occupancy                                string
+	occupancy, chromeReview, preparedID      string
 	cancel                                   context.CancelFunc
 	done                                     chan struct{}
 	stopping, dedicated, mapped              bool
 	profileReviewed                          bool
-	dedicatedMissing                         bool
+	dedicatedMissing, prepareOnRelogin       bool
 	claudeApplySupported                     bool
 	guide                                    uint64
 	switcher                                 *Switcher
 }
 
 func (r *browserRelogin) applyMode() string {
+	if r.mode == "preview" && r.chromeReview == "" {
+		return ""
+	}
 	switch r.status {
 	case "reloginBrowserReady", "reloginBrowserReadyInUse":
 		return "apply"
+	case "reloginBrowserProfileMissing":
+		if r.prepareOnRelogin && strings.HasPrefix(r.key, "codex/") {
+			return "apply"
+		}
+		if r.prepareOnRelogin && r.claudeApplySupported && r.occupancy != "in_use" {
+			return browserApplyClaude
+		}
 	case "reloginBrowserPrepared", "reloginBrowserSavedBusy", "reloginBrowserApplyLimited",
 		"reloginBrowserSavedInterrupted", "reloginBrowserSavedReadFailed":
-		return browserApplyPrepared
+		if r.preparedID != "" {
+			return browserApplyPrepared
+		}
 	case "reloginBrowserClaudeReady":
 		if r.claudeApplySupported && (r.dedicated || r.profile != "") {
 			return browserApplyClaude
@@ -101,6 +113,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 	guide := a.reloginGuideGeneration
 	mapped := action != nil && action.guide == guide && action.mapped
 	args := []string{"relogin", row.Tool, row.Name, "--json"}
+	var chromeReview, preparedID string
 	switch mode {
 	case "preview":
 		args = append(args, "--scope", browserSharedScope, "--dry-run")
@@ -110,13 +123,17 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 		}
 		args = append(args, "--scope", browserSharedScope)
 		if mode == browserApplyPrepared {
-			args = append(args, "--browser-login", "apply")
+			preparedID = action.preparedID
+			args = append(args, "--browser-login", "apply:"+preparedID)
+		} else {
+			chromeReview = action.chromeReview
 		}
 	case browserApplyClaude:
 		if row.Tool != "claude" || a.browserReloginApplyMode(row) != mode {
 			return
 		}
 		args = append(args, "--scope", browserSharedScope)
+		chromeReview = action.chromeReview
 	case "verify":
 		args = append(args, "--verify-browser")
 	case browserSetup:
@@ -139,8 +156,11 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 	}
 	switcher, publish := a.Switcher, a.Publish
 	go func() {
-		raw, err := switcher.run(ctx, runner.ReadRequest{Binary: switcher.binary, Dir: filepath.Dir(switcher.binary), Args: args, BrowserRelogin: mode != "preview"})
+		raw, err := switcher.run(ctx, runner.ReadRequest{Binary: switcher.binary, Dir: filepath.Dir(switcher.binary), Args: args, BrowserRelogin: mode != "preview", ReviewedChromeProfile: chromeReview})
 		result := decodeBrowserRelogin(row, mode, raw, err)
+		if mode == browserApplyPrepared {
+			result.preparedID = preparedID
+		}
 		result.guide = guide
 		result.switcher = switcher
 		if !result.profileReviewed {
@@ -193,10 +213,13 @@ type browserReloginReply struct {
 	Code           string `json:"error_code"`
 	Busy           string `json:"occupancy"`
 	ApplySupported bool   `json:"apply_supported"`
+	ChromeReviewID string `json:"chrome_review_id"`
+	PreparedID     string `json:"prepared_id"`
 	Profile        *struct {
-		Name      string `json:"alias"`
-		Status    string `json:"directory_status"`
-		Dedicated bool   `json:"dedicated"`
+		Name             string `json:"alias"`
+		Status           string `json:"directory_status"`
+		Dedicated        bool   `json:"dedicated"`
+		PrepareOnRelogin bool   `json:"prepare_on_relogin"`
 	} `json:"chrome_profile"`
 	Preservation string         `json:"preservation_id"`
 	OK           jsontext.Value `json:"ok"`
@@ -257,6 +280,8 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 			result.status = "reloginBrowserWrongAccount"
 		case reply.Reason == "ownership_unverified":
 			result.status = "reloginBrowserOwnerUnknown"
+		case reply.Reason == "browser_profile_changed":
+			result.status = "reloginBrowserProfileChanged"
 		case reply.Reason == "browser_profile_unavailable":
 			result.status = "reloginBrowserProfileUnknown"
 		case reply.Reason == "scope_unavailable":
@@ -279,6 +304,13 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		}
 		result.occupancy = reply.Busy
 		cleanPreview := reply.Status == "" && reply.Code == "" && reply.Reason == "" && reply.Preservation == ""
+		if cleanPreview && reply.ChromeReviewID != "" {
+			if reply.Profile == nil || len(reply.ChromeReviewID) != 64 ||
+				strings.Trim(reply.ChromeReviewID, "0123456789abcdef") != "" {
+				return result
+			}
+			result.chromeReview = reply.ChromeReviewID
+		}
 		result.profileReviewed = cleanPreview
 		result.claudeApplySupported = row.Tool == "claude" && reply.ApplySupported && cleanPreview
 		profilePresent := reply.Profile != nil && reply.Profile.Status == "directory_present"
@@ -286,6 +318,7 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 			result.profileReviewed = true
 			result.dedicated = reply.Profile.Dedicated && profilePresent
 			result.dedicatedMissing = cleanPreview && reply.Profile.Dedicated && reply.Profile.Status == "directory_missing"
+			result.prepareOnRelogin = result.dedicatedMissing && reply.Profile.PrepareOnRelogin
 			result.mapped = !reply.Profile.Dedicated
 			if result.mapped && len(reply.Profile.Name) <= 64 && safeName.MatchString(reply.Profile.Name) {
 				result.profile = reply.Profile.Name
@@ -299,6 +332,8 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		case row.Tool == "claude" && reply.Reason == claudeSettingsConflict && !reply.ApplySupported &&
 			reply.Status == "" && reply.Code == "" && reply.Preservation == "":
 			result.status = "reloginBrowserClaudeSettingsConflict"
+		case cleanPreview && (profilePresent || result.prepareOnRelogin) && result.chromeReview == "":
+			result.status = "reloginBrowserReviewUnavailable"
 		case result.dedicatedMissing:
 			result.status = "reloginBrowserProfileMissing"
 		case row.Tool == "claude":
@@ -346,9 +381,10 @@ func codexBrowserApplyOutcome(row Account, result browserRelogin, exit int, repl
 			return result
 		}
 		switch {
-		case !savedOnly && reply.Status == "prepared" && reply.Preservation == "":
-			result.status = "reloginBrowserPrepared"
-		case reply.Status == "applied" || !savedOnly && reply.Status == "":
+		case !savedOnly && reply.Status == "prepared" && reply.Preservation == "" &&
+			len(reply.PreparedID) == 32 && strings.Trim(reply.PreparedID, "0123456789abcdef") == "":
+			result.status, result.preparedID = "reloginBrowserPrepared", reply.PreparedID
+		case reply.PreparedID == "" && (reply.Status == "applied" || !savedOnly && reply.Status == ""):
 			result.status, result.preservation = "reloginBrowserApplied", reply.Preservation
 		}
 		return result
@@ -362,9 +398,15 @@ func codexBrowserApplyOutcome(row Account, result browserRelogin, exit int, repl
 	switch {
 	case exit == 130 && reply.Code == "cancelled" && reply.Reason == "prepared_login_retryable":
 		// Preservation may already have completed before cancellation.
-		result.status = "reloginBrowserSavedInterrupted"
+		result.status = "reloginBrowserSavedMissing"
+		if savedOnly {
+			result.status = "reloginBrowserSavedInterrupted"
+		}
 	case exit == 9 && reply.Code == "secret_store" && reply.Reason == "prepared_login_retryable" && reply.Preservation == "":
-		result.status = "reloginBrowserSavedReadFailed"
+		result.status = "reloginBrowserSavedMissing"
+		if savedOnly {
+			result.status = "reloginBrowserSavedReadFailed"
+		}
 	case reply.Reason == "prepared_login_unavailable" &&
 		(exit == 7 && reply.Code == "not_found" && reply.Preservation == "" || exit == 10 && reply.Code == "unsafe_refused"):
 		result.status = "reloginBrowserSavedMissing"
@@ -390,6 +432,8 @@ func codexBrowserApplyOutcome(row Account, result browserRelogin, exit int, repl
 		}
 	case !savedOnly && exit == 7 && reply.Code == "not_found" && reply.Reason == "scope_unavailable" && reply.Preservation == "":
 		result.status = "reloginBrowserStoreMissing"
+	case exit == 10 && reply.Code == "unsafe_refused" && reply.Reason == "browser_profile_changed":
+		result.status, result.preservation = "reloginBrowserProfileChanged", reply.Preservation
 	case !savedOnly && exit == 10 && reply.Code == "unsafe_refused" && reply.Preservation == "":
 		switch reply.Reason {
 		case "ownership_mismatch":
@@ -400,6 +444,8 @@ func codexBrowserApplyOutcome(row Account, result browserRelogin, exit int, repl
 			result.status = "reloginBrowserProfileUnknown"
 		case "browser_verification_failed":
 			result.status = "reloginBrowserFailed"
+		case "browser_cleanup_failed":
+			result.status = "reloginBrowserCleanupFailed"
 		}
 	}
 	return result
@@ -462,12 +508,12 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 		ui.Text(c, a.text(action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
 		if action.mode == "preview" {
 			label = "reloginBrowserReviewAgain"
-			needsSetup = action.dedicatedMissing
-			if !action.dedicated && !needsSetup && action.profile == "" &&
+			needsSetup = action.dedicatedMissing && applyMode == ""
+			if !action.dedicated && !action.dedicatedMissing && action.profile == "" &&
 				action.status != "reloginBrowserProfileUnknown" && action.status != "reloginBrowserMappedFolder" {
 				ui.Text(c, a.text("reloginBrowserProfileUnknown")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
-		} else if action.status == "reloginBrowserStopped" || action.status == "reloginBrowserSavedMissing" {
+		} else if action.status == "reloginBrowserStopped" || action.status == "reloginBrowserSavedMissing" || action.status == "reloginBrowserProfileChanged" {
 			label = "reloginBrowserReviewAgain"
 		}
 		switch action.status {
@@ -522,7 +568,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 	if setupAvailable && needsSetup {
 		setup()
 	}
-	verifyAvailable := applyMode != browserApplyPrepared
+	verifyAvailable := applyMode != browserApplyPrepared && (action == nil || !action.dedicatedMissing)
 	copyGlobal := a.canCopyClaudeGlobalRelogin(row)
 	if !verifyAvailable && !setupAvailable && !copyGlobal {
 		return

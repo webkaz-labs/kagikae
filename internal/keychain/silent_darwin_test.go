@@ -1,12 +1,14 @@
 package keychain
 
 import (
+	"crypto/sha256"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -18,8 +20,13 @@ func TestSilentKeychainRead(t *testing.T) {
 		change        func(*silentFixture)
 		want          string
 		readsPassword bool
+		metadataOnly  bool
+		metadataFound bool
 	}{
 		{name: "unique item returns an owned copy", readsPassword: true},
+		{name: "metadata checks without copying", metadataOnly: true, metadataFound: true},
+		{name: "empty metadata search", metadataOnly: true, change: func(f *silentFixture) { f.matches = nil }},
+		{name: "ambiguous metadata search", metadataOnly: true, change: func(f *silentFixture) { f.matches = []silentStatus{silentOK, silentOK} }, want: "ambiguous"},
 		{name: "already silent", change: func(f *silentFixture) { f.policy = 0 }, readsPassword: true},
 		{name: "empty result may hide activation failure", change: func(f *silentFixture) { f.matches = nil }, want: "could not verify an exact Keychain match"},
 		{name: "open store not found", change: func(f *silentFixture) { f.openStatus = -25294 }, want: "-25294"},
@@ -81,7 +88,14 @@ func TestSilentKeychainRead(t *testing.T) {
 			}
 			initialPolicy := f.policy
 			r := &silentReader{api: f.api(t)}
-			payload, found, err := r.read(path, "service-é", "side")
+			var payload []byte
+			var found bool
+			var err error
+			if test.metadataOnly {
+				found, err = r.hasItem(path, "service-é", "side")
+			} else {
+				payload, found, err = r.read(path, "service-é", "side")
+			}
 			if test.want != "" {
 				if err == nil || !strings.Contains(err.Error(), test.want) || payload != nil || found {
 					t.Fatalf("expected %q without a result, found=%v err=%v", test.want, found, err)
@@ -89,6 +103,10 @@ func TestSilentKeychainRead(t *testing.T) {
 				if strings.Contains(err.Error(), path) || strings.Contains(err.Error(), "service-é") ||
 					strings.Contains(err.Error(), "dummy") {
 					t.Fatal("error exposed a lookup input or payload")
+				}
+			} else if test.metadataOnly {
+				if found != test.metadataFound || err != nil || payload != nil {
+					t.Fatalf("unexpected metadata result: found=%v err=%v", found, err)
 				}
 			} else {
 				if !found || err != nil || !slices.Equal(payload, []byte("dummy\x00\n")) {
@@ -108,6 +126,65 @@ func TestSilentKeychainRead(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSilentKeychainRevisionUsesOnlyAttributes(t *testing.T) {
+	path := silentFixturePath(t)
+	for _, date := range []string{"20261130123000Z", "20261130123000Z\x00", "20261130123000X"} {
+		f := &silentFixture{
+			policy: 1, nativePath: path, loginPath: path, matches: []silentStatus{silentOK},
+			version: silentPartitionVersion, storeFlags: [2]uint32{silentUnlocked | silentReadable, silentUnlocked | silentReadable},
+		}
+		api := f.api(t)
+		refBytes, dateBytes := []byte("fixture-reference"), []byte(date)
+		ref := unsafe.Pointer(new(byte))
+		api.persistentRef = func(item unsafe.Pointer, out *unsafe.Pointer) silentStatus {
+			if f.refs[item] != "item" {
+				t.Fatal("persistent reference was requested for a different item")
+			}
+			f.refs[ref] = "data"
+			*out = ref
+			return silentOK
+		}
+		api.dataLength = func(unsafe.Pointer) int { return len(refBytes) }
+		api.dataBytes = func(unsafe.Pointer) *byte { return &refBytes[0] }
+		api.copyContent = func(item unsafe.Pointer, _ *uint32, attrs *silentAttributes, length *uint32, password *unsafe.Pointer) silentStatus {
+			if f.refs[item] != "item" || length != nil || password != nil || attrs == nil ||
+				attrs.count != 1 || attrs.attr.tag != silentModifiedAttr {
+				t.Fatal("Keychain lookup did not limit itself to the modification date")
+			}
+			attrs.attr.length = uint32(len(dateBytes))
+			attrs.attr.data = &dateBytes[0]
+			return silentOK
+		}
+		freed := false
+		api.freeContent = func(attrs *silentAttributes, password unsafe.Pointer) silentStatus {
+			if password != nil || attrs.attr.data != &dateBytes[0] {
+				t.Fatal("wrong Keychain attribute release")
+			}
+			freed = true
+			return silentOK
+		}
+		reader := &silentReader{api: api}
+		raw, found, err := reader.lookup(path, "service-é", "side", silentRevision)
+		if strings.HasSuffix(date, "X") {
+			if err == nil || found || raw != nil {
+				t.Fatal("invalid item modification date accepted")
+			}
+		} else {
+			if err != nil || !found {
+				t.Fatalf("could not observe revision: %v", err)
+			}
+			got, err := decodeLoginItemRevision(raw)
+			want := LoginItemRevision{sha256.Sum256(refBytes), time.Date(2026, 11, 30, 12, 30, 0, 0, time.UTC)}
+			if err != nil || got != want {
+				t.Fatalf("wrong revision identity or time: %v", err)
+			}
+		}
+		if !freed || len(f.refs) != 0 || f.policy != 1 {
+			t.Fatal("the revision lookup did not restore or release resources")
+		}
 	}
 }
 

@@ -14,7 +14,7 @@ type managedCodexBrowserPeer struct {
 	socket, generation string
 }
 
-func (app *App) tryApplyRunningCodexBrowserLogin(ctx context.Context, name string, peer managedCodexBrowserPeer, observed preservationObservation, capture, staged []byte, expected codex.OfficialQuotaPrincipal) (managedCodexReloginReport, bool, error) {
+func (app *App) tryApplyRunningCodexBrowserLogin(ctx context.Context, name string, peer managedCodexBrowserPeer, observed preservationObservation, capture []byte, staged managedBrowserCredential, expected codex.OfficialQuotaPrincipal) (managedCodexReloginReport, bool, error) {
 	report := sharedCodexReloginReport(name)
 	report.Method = constants.ReloginMethodAppServerReauth
 	ctx, cancel := context.WithTimeout(ctx, managedCodexRefreshTimeout)
@@ -37,7 +37,7 @@ func (app *App) tryApplyRunningCodexBrowserLogin(ctx context.Context, name strin
 		route.mode != constants.RunConnectionTerminalLocal {
 		return report, true, runningCodexBrowserLoginUnconfirmed()
 	}
-	return app.applyRunningCodexBrowserLogin(ctx, name, route, observed, capture, expected, managedBrowserCredential{payload: staged}, nil)
+	return app.applyRunningCodexBrowserLogin(ctx, name, route, observed, capture, expected, staged, nil)
 }
 
 func (app *App) applyRunningPreparedCodexLogin(ctx context.Context, store preparedCodexStore, name string, busy error) (report managedCodexReloginReport, err error) {
@@ -84,6 +84,9 @@ func (app *App) applyRunningPreparedCodexLogin(ctx context.Context, store prepar
 		return report, errf(constants.ExitUnsafeRefused, "could not verify the saved Codex credential").
 			withReason(constants.ReloginReasonOwnershipUnverified)
 	}
+	if !app.preparedCodexProfileCurrent(ctx, name, pending) {
+		return report, errReviewedChromeProfileChanged()
+	}
 	if !pending.matches(observed, capture, app.Now()) || !ad.BrowserCredentialMatches(pending.Credential, expected, app.Now()) {
 		return report, preparedCodexChanged()
 	}
@@ -105,13 +108,12 @@ func (app *App) applyRunningPreparedCodexLogin(ctx context.Context, store prepar
 			return ctx.Err()
 		}
 		consumeAttempted = true
-		if err := store.backend.Delete(ctx, store.key); err != nil {
-			return preparedCodexStoreError()
-		}
-		return nil
+		return store.consume(ctx, pending)
 	}
 	result, attempted, err := app.applyRunningCodexBrowserLogin(ctx, name, route, observed, capture, expected,
-		managedBrowserCredential{pending.Credential, pending.ExpiresAt}, consume)
+		managedBrowserCredential{payload: pending.Credential, expiresAt: pending.ExpiresAt, authorize: func(ctx context.Context) bool {
+			return (store.current == nil || store.current(ctx)) && app.preparedCodexProfileCurrent(ctx, name, pending)
+		}}, consume)
 	if !attempted {
 		return report, busy
 	}
@@ -152,12 +154,21 @@ func (app *App) applyRunningCodexBrowserLogin(ctx context.Context, name string, 
 	if !ok || !codexSharedAuthAllowed(replacement) || !independent(before, replacement) {
 		return report, true, unconfirmed
 	}
-	current := func() bool {
-		return mappingCurrent() && independent(before, replacement) && observed.source.current(ctx) &&
-			ad.BrowserCredentialMatches(replacement, expected, app.Now())
+	current := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !mappingCurrent() || !independent(before, replacement) || !observed.source.current(ctx) ||
+			!ad.BrowserCredentialMatches(replacement, expected, app.Now()) {
+			return unconfirmed
+		}
+		if approval.authorize != nil && !approval.authorize(ctx) {
+			return errReviewedChromeProfileChanged()
+		}
+		return ctx.Err()
 	}
-	if !current() {
-		return report, true, unconfirmed
+	if err := current(); err != nil {
+		return report, true, err
 	}
 
 	commitCalled := false
@@ -189,7 +200,7 @@ func (app *App) applyRunningCodexBrowserLogin(ctx context.Context, name string, 
 	return report, true, nil
 }
 
-func (app *App) commitRunningCodexBrowserLogin(ctx context.Context, observed preservationObservation, replacement []byte, current func() bool, expiresAt time.Time, consume func(context.Context) error, report *managedCodexReloginReport) error {
+func (app *App) commitRunningCodexBrowserLogin(ctx context.Context, observed preservationObservation, replacement []byte, current func() error, expiresAt time.Time, consume func(context.Context) error, report *managedCodexReloginReport) error {
 	locks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
 		return err
@@ -200,11 +211,7 @@ func (app *App) commitRunningCodexBrowserLogin(ctx context.Context, observed pre
 		if !expiresAt.IsZero() && !app.Now().Before(expiresAt) {
 			return preparedCodexChanged()
 		}
-		if !current() {
-			return errf(constants.ExitUnsafeRefused, "the Codex shared-config store or saved login changed during approval; no credential was applied").
-				withReason(constants.ReloginReasonUnavailable)
-		}
-		return nil
+		return current()
 	}
 	if err := checkCurrent(); err != nil {
 		return err

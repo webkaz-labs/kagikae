@@ -154,7 +154,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 	runSetup(constants.ToolCodex, false, constants.ReloginStatusBrowserSetupOpened)
 	assertLaunch(1, root, "https://chatgpt.com/", false)
 	const approval = "https://auth.openai.com/authorize?state=fixture-url"
-	if err := app.openReloginChrome(t.Context(), profile, approval); err != nil {
+	if err := app.openReloginChrome(t.Context(), profile, approval, true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	assertLaunch(2, root, approval, true)
@@ -183,7 +183,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 	if err := os.Symlink(claudeRoot, defaultProfile); err != nil {
 		t.Fatal(err)
 	}
-	if app.openReloginChrome(t.Context(), profile, approval) == nil || len(launches) != 5 {
+	if app.openReloginChrome(t.Context(), profile, approval, true, nil, nil) == nil || len(launches) != 5 {
 		t.Fatal("a linked Default directory was opened")
 	}
 	if err := os.Remove(defaultProfile); err != nil {
@@ -193,7 +193,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 	saveCapture(constants.ToolCodex, "other@example.com")
 	replacement := app.reloginChromeProfile(constants.ToolCodex, "main")
 	if replacement == nil || !replacement.Dedicated || replacement.DirectoryStatus != constants.ReloginChromeUnverified ||
-		app.openReloginChrome(t.Context(), profile, approval) == nil || len(launches) != 5 {
+		app.openReloginChrome(t.Context(), profile, approval, true, nil, nil) == nil || len(launches) != 5 {
 		t.Fatal("replacement capture inherited the old Chrome profile")
 	}
 	runSetup(constants.ToolCodex, false, constants.ReloginStatusBrowserSetupOpened)
@@ -250,6 +250,7 @@ func TestCodexBrowserStagingEnrollsOnlyWhenRequested(t *testing.T) {
 	configureBrowserVerificationFixture(t, app)
 	app.Config.Browser = nil
 	captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+	writeFile(t, filepath.Join(app.codexSharedRunHome("main"), codexSharedSeededFile), "")
 	dir := app.Paths.AccountDir(constants.ToolCodex, "main")
 	capture, _, err := account.Load(dir)
 	if err != nil {

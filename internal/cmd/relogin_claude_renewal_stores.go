@@ -30,27 +30,14 @@ func (app *App) localClaudeRenewalStores(
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
-		uid := loginUID()
-		unverified := l10n.Errorf("ordinary login Keychain route is unverified")
-		if uid <= 0 {
-			return nil, false, unverified
-		}
-		id := strconv.Itoa(uid)
-		login, err := lookupUser(id)
-		if err != nil || login == nil || login.Uid != id || login.Username == "" ||
-			login.HomeDir != app.Env.Home || !filepath.IsAbs(login.HomeDir) || filepath.Clean(login.HomeDir) != login.HomeDir ||
-			login.HomeDir == "/" || login.Username != app.Env.Username {
-			return nil, false, unverified
-		}
-		for _, name := range []string{"USER", "LOGNAME"} {
-			if value := app.Env.Getenv(name); value != "" && value != login.Username {
-				return nil, false, unverified
-			}
+		login, err := app.ordinaryClaudeLoginUser(loginUID, lookupUser)
+		if err != nil {
+			return nil, false, err
 		}
 		if service != secret.Service && account != login.Username {
-			return nil, false, unverified
+			return nil, false, l10n.Errorf("ordinary login Keychain route is unverified")
 		}
-		raw, found, err := readLogin(filepath.Join(login.HomeDir, "Library", "Keychains", "login.keychain-db"), service, account)
+		raw, found, err := readLogin(ordinaryLoginKeychainPath(login), service, account)
 		if ctx.Err() != nil {
 			clear(raw)
 			return nil, false, ctx.Err()
@@ -70,4 +57,29 @@ func (app *App) localClaudeRenewalStores(
 		// exchange destination unverified. Historical state roots also need
 		// independent verification. See ROADMAP's live acceptance.
 	}
+}
+
+func ordinaryLoginKeychainPath(login *user.User) string {
+	return filepath.Join(login.HomeDir, "Library", "Keychains", "login.keychain-db")
+}
+
+func (app *App) ordinaryClaudeLoginUser(loginUID func() int, lookupUser func(string) (*user.User, error)) (*user.User, error) {
+	uid := loginUID()
+	unverified := l10n.Errorf("ordinary login Keychain route is unverified")
+	if uid <= 0 {
+		return nil, unverified
+	}
+	id := strconv.Itoa(uid)
+	login, err := lookupUser(id)
+	if err != nil || login == nil || login.Uid != id || login.Username == "" ||
+		login.HomeDir != app.Env.Home || !filepath.IsAbs(login.HomeDir) || filepath.Clean(login.HomeDir) != login.HomeDir ||
+		login.HomeDir == "/" || login.Username != app.Env.Username {
+		return nil, unverified
+	}
+	for _, name := range []string{"USER", "LOGNAME"} {
+		if value := app.Env.Getenv(name); value != "" && value != login.Username {
+			return nil, unverified
+		}
+	}
+	return login, nil
 }

@@ -50,8 +50,13 @@ For the managed macOS renewal check, kae uses the [exact Keychain address](CREDE
 and the [silent read boundary](SECURITY.md#unattended-keychain-reads). The
 login Keychain must match the OS user's home and the ordinary user
 preference scope. The search targets one store and an exact service and
-account. A missing match leaves the comparison unverified. Other routes
-and Claude's file fallback require separate evidence.
+account. Scheduled browser renewal checks the selected and new login items
+without reading their passwords. It requires a unique match and refuses
+file fallback. Before selecting a successor, verify that the persistent item
+reference and modification time still match the item whose deadline Claude
+reported. Read the deadline after the item's recorded second has ended.
+Cleanup addresses the same verified Keychain explicitly.
+Other routes and Claude's file fallback require separate evidence.
 
 After approval, read the selected store again and verify the registered
 identity and a later sign-in deadline before reporting renewal. In-flight
@@ -1603,6 +1608,13 @@ saved snapshot and the account credential store used by other modes intact.
 The account lease coordinates selection with foreground launches. These
 checks establish local routing and sign-in evidence. Attribution of a live
 model request is tracked in [ROADMAP.md](ROADMAP.md#authentication-maintenance).
+
+The [per-user browser maintenance job](CLI.md#automatic-login-maintenance)
+uses official `auth status --json` to check the subscription deadline for
+an idle, verified managed store. It stages the official browser login in a
+new private configuration directory and requires a later deadline before
+selecting that directory. A missing deadline or an unverified store leaves
+the current selection in place.
 
 The [managed renewal action](CLI.md#claude-shared-config-relogin) checks an
 existing selected macOS login Keychain item and requires an independent grant.

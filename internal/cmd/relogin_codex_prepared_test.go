@@ -19,6 +19,117 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
+func TestPreparedCodexStoreRefusesChangedFileParent(t *testing.T) {
+	ctx := t.Context()
+	app := testApp(t, nil)
+	captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+	store, held, err := app.lockPreparedCodexStore(ctx, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	defer store.close()
+	parent, ok := secret.FileBackendParent(store.backend, store.key)
+	if !ok {
+		t.Fatal("the fixture must use the file backend")
+	}
+	if err := store.set(ctx, []byte("initial-approval")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(parent, parent+"-previous"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.backend.Set(ctx, store.key, []byte("replacement-approval")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.delete(ctx); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("delete with changed parent = %v, want a refusal", err)
+	}
+	if err := store.set(ctx, []byte("unexpected")); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("set with changed parent = %v, want a refusal", err)
+	}
+	if _, err := store.read(ctx); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("read with changed parent = %v, want a refusal", err)
+	}
+	payload, found, err := store.backend.Get(ctx, store.key)
+	if err != nil || !found || string(payload) != "replacement-approval" {
+		t.Fatal("the replacement store was modified")
+	}
+	if err := os.Rename(parent, parent+"-replacement"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(parent+"-previous", parent); err != nil {
+		t.Fatal(err)
+	}
+	syncFile := patch.SyncFile
+	defer func() { patch.SyncFile = syncFile }()
+	var swapped bool
+	patch.SyncFile = func(file *os.File) error {
+		if strings.HasPrefix(filepath.Base(file.Name()), ".kae-secret-") {
+			swapped = true
+			if err := os.Rename(parent, parent+"-previous"); err != nil {
+				return err
+			}
+			if err := os.Rename(parent+"-replacement", parent); err != nil {
+				return err
+			}
+		}
+		return syncFile(file)
+	}
+	if err := store.set(ctx, []byte("write-in-progress")); !swapped || exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("approval parent changed during the write: swapped=%t err=%v", swapped, err)
+	}
+	payload, found, err = store.backend.Get(ctx, store.key)
+	if err != nil || !found || string(payload) != "replacement-approval" {
+		t.Fatal("a write in progress modified the replacement store")
+	}
+}
+
+func TestPreparedCodexStoreRefusesChangedDataAlias(t *testing.T) {
+	ctx := t.Context()
+	app := testApp(t, nil)
+	first, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := t.TempDir()
+	alias := filepath.Join(t.TempDir(), "data")
+	if err := os.Symlink(first, alias); err != nil {
+		t.Fatal(err)
+	}
+	app.Paths.DataDir = alias
+	store, held, err := app.lockPreparedCodexStore(ctx, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	defer store.close()
+	if err := store.backend.Set(ctx, store.key, []byte("fixture-approval")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(second, alias); err != nil {
+		t.Fatal(err)
+	}
+	other, err := app.preparedCodexStore("main")
+	if err != nil || other.key == store.key {
+		t.Fatal("the fixture needs two distinct approval keys")
+	}
+	if err := other.backend.Set(ctx, other.key, []byte("second-fixture-approval")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.delete(ctx); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("delete after retargeting = %v, want a refusal", err)
+	}
+	for _, current := range []preparedCodexStore{store, other} {
+		if _, found, err := current.backend.Get(ctx, current.key); err != nil || !found {
+			t.Fatal("the refusal removed a stored approval")
+		}
+	}
+}
+
 func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 	applySaved := func(ctx context.Context, app *App, opts commonOpts, name string) int {
 		return runPreparedCodexRelogin(ctx, app, opts, name, constants.ReloginApply)
@@ -39,6 +150,7 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			app := testApp(t, nil)
 			configureBrowserVerificationFixture(t, app)
+			writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
 			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
 			old := app.sharedCodexCapture(t.Context(), "main")
 			home := app.codexSharedRunHome("main")
@@ -62,7 +174,7 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 				return codex.OfficialQuotaPrincipal{User: user, Workspace: workspace}, nil
 			}
 			report, err := app.preparedCodexRelogin(t.Context(), "main", constants.ReloginPrepare, run)
-			if err != nil || report.Status != constants.ReloginStatusPrepared {
+			if err != nil || report.Status != constants.ReloginStatusPrepared || !validDedicatedChromeHex(report.PreparedID, 16) {
 				t.Fatalf("prepare status = %q, %v", report.Status, err)
 			}
 			assertLive := func(want []byte) {
@@ -103,13 +215,21 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 					}
 					return reply
 				}
+				if test.name == "apply after closing clients" {
+					id := strings.Repeat("0", 32)
+					if report.PreparedID == id {
+						id = strings.Repeat("1", 32)
+					}
+					stale := context.WithValue(t.Context(), reviewedPreparedCodexLoginKey{}, id)
+					assertFailure(stale, constants.ExitUnsafeRefused, constants.ReloginReasonBrowserProfileChanged)
+				}
 				app.backendForTest = preparedReadFailure{Backend: backend, key: key}
 				assertFailure(t.Context(), constants.ExitSecretStore, constants.ReloginReasonPreparedRetryable)
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				app.backendForTest = preservationWriteObserver{Backend: backend, observe: cancel}
 				assertFailure(ctx, constants.ExitCancelled, constants.ReloginReasonPreparedRetryable)
-				app.backendForTest = backend
+				app.backendForTest = nil
 
 				syncFile := patch.SyncFile
 				func() {
@@ -123,7 +243,7 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 					reply := assertFailure(t.Context(), constants.ExitSecretStore, "")
 					_, payload, err := app.preservationStore(backend).Load(t.Context(), reply.PreservationID)
 					if err != nil || !bytes.Equal(payload, old) {
-						t.Fatal("idle write failure did not report a valid preservation receipt")
+						t.Fatalf("idle write recovery receipt: present=%t load=%v payload_matches=%t error=%q", reply.PreservationID != "", err, bytes.Equal(payload, old), reply.Message)
 					}
 				}()
 			}
@@ -218,6 +338,8 @@ func TestPreparedCodexReloginRejectsIncompatibleArguments(t *testing.T) {
 	for _, args := range [][]string{
 		{"codex", "--browser-login", "apply"},
 		{"codex", "main", "--browser-login", "apply", "--scope", "global"},
+		{"codex", "main", "--browser-login", "apply:", "--json"},
+		{"codex", "main", "--browser-login", "apply:wrong", "--json"},
 		{"codex", "main", "--browser-login", "apply", "--dry-run"},
 		{"codex", "main", "--browser-login", "apply", "--verify-browser"},
 	} {

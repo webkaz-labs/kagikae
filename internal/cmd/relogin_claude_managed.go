@@ -12,7 +12,9 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 const (
@@ -38,7 +40,10 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 	if scope != constants.ReloginScopeSharedRun {
 		return runReloginFor(ctx, app, opts, constants.ToolClaude, name, scope)
 	}
-	if err := app.reloginManagedClaude(ctx, name, stage); err != nil {
+	if err := app.requireConfig(); err != nil {
+		return finish(opts, err)
+	}
+	if err := app.reloginManagedClaude(ctx, name, stage, app.allowsManagedChromeEnrollment(opts)); err != nil {
 		return finish(opts, err)
 	}
 	if opts.Format == formatJSON {
@@ -112,7 +117,11 @@ func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string) (pre
 	return previous, nil
 }
 
-func (app *App) reloginManagedClaude(ctx context.Context, name string, stage claudeNativeLoginStage) (err error) {
+func (app *App) reloginManagedClaude(ctx context.Context, name string, stage claudeNativeLoginStage, enroll bool) error {
+	return app.reloginManagedClaudeWithSchedule(ctx, name, stage, enroll, nil)
+}
+
+func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name string, stage claudeNativeLoginStage, enroll bool, scheduled *claudeBrowserSchedule) (err error) {
 	if err := app.requireConfig(); err != nil {
 		return err
 	}
@@ -153,45 +162,180 @@ func (app *App) reloginManagedClaude(ctx context.Context, name string, stage cla
 		return errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
 			withReason(constants.ReloginReasonUnavailable)
 	}
+	browserLease, err := app.acquireNamedLock(claudeBrowserLoginLock, claudeBrowserLoginBusy)
+	if err != nil {
+		return err
+	}
+	defer browserLease.Release()
+
 	var dir *os.Root
-	var generation, workspace string
+	var generation, workspace, candidateHome string
+	var candidate *os.File
+	var candidateInfo os.FileInfo
+	candidateCurrent := func() bool {
+		info, err := dir.Lstat(generation)
+		return err == nil && candidateInfo != nil && os.SameFile(info, candidateInfo)
+	}
+	candidatePathCurrent := func() bool {
+		info, err := os.Lstat(candidateHome)
+		return err == nil && candidateInfo != nil && candidate != nil &&
+			privateClaudeNativeDir(candidate) && info.Mode() == os.ModeDir|0o700 && os.SameFile(info, candidateInfo)
+	}
+	checkCandidatePath := func() error {
+		if !candidatePathCurrent() || app.checkClaudeConfiguredData(configuredData) != nil {
+			return errReviewedChromeProfileChanged()
+		}
+		return nil
+	}
 	var cleanup func(context.Context) error
+	var approvedRevision *keychain.LoginItemRevision
 	var preserveCandidate, applied bool
-	defer func() {
+	discardCandidate := func() error {
 		if dir == nil {
-			return
+			return nil
 		}
 		defer dir.Close()
-		if applied || preserveCandidate {
-			return
+		if candidate != nil {
+			defer candidate.Close()
 		}
-		cleanupErr := error(nil)
+		if applied || preserveCandidate {
+			return nil
+		}
+		if !candidateCurrent() {
+			return os.ErrInvalid
+		}
 		if cleanup != nil {
 			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
-			cleanupErr = cleanup(cleanupCtx)
-			cancel()
+			defer cancel()
+			check := func(context.Context) error {
+				if !candidatePathCurrent() {
+					return os.ErrInvalid
+				}
+				if approvedRevision != nil {
+					current, err := scheduled.revision(cleanupCtx, app.Env, candidateHome)
+					if err != nil || current != *approvedRevision || !candidatePathCurrent() {
+						return os.ErrInvalid
+					}
+				}
+				return nil
+			}
+			if err := check(cleanupCtx); err != nil {
+				return err
+			}
+			cleanupErr := cleanup(adapter.WithBrowserLoginAuthorization(cleanupCtx, check))
+			if cleanupErr != nil {
+				return cleanupErr
+			}
 		}
-		if cleanupErr != nil || dir.RemoveAll(generation) != nil {
-			err = errf(constants.ExitUnsafeRefused, "could not remove the temporary Claude browser store").
-				withReason(constants.ReloginReasonBrowserCleanupFailed)
+		if !candidateCurrent() {
+			return os.ErrInvalid
+		}
+		return dir.RemoveAll(generation)
+	}
+	cleanupFailure := func() error {
+		return errf(constants.ExitUnsafeRefused, "could not remove the temporary Claude browser store").
+			withReason(constants.ReloginReasonBrowserCleanupFailed)
+	}
+	defer func() {
+		if discardCandidate() != nil {
+			err = cleanupFailure()
 		}
 	}()
 
-	status, err := app.verifyClaudeBrowserRelogin(ctx, name, func(ctx context.Context, binary string, env adapter.Env, open func(context.Context, string) error) (claudeadapter.BrowserLoginIdentity, error) {
+	var reviewCurrent func(context.Context) bool
+	var browserSchedule *scheduledBrowserRelogin
+	var reviewedBase, reviewedSelector string
+	verify := func(ctx context.Context, binary string, env adapter.Env, open func(context.Context, string) error) (claudeadapter.BrowserLoginIdentity, error) {
 		saved, loadErr := app.readAccountMetadata(ctx, constants.ToolClaude, name)
 		if loadErr != nil || app.claudeSnapshotIdentityDigest(ctx, saved) == "" {
 			return claudeadapter.BrowserLoginIdentity{}, errf(constants.ExitUnsafeRefused, "could not verify the saved Claude account and workspace")
 		}
-		var home string
-		dir, generation, home, err = app.createClaudeLoginGeneration(shared, legacy)
+		created, err := app.createClaudeLoginGeneration(shared, legacy, reviewedSelector)
 		if err != nil {
 			return claudeadapter.BrowserLoginIdentity{}, err
 		}
-		identity, discard, stageErr := stage(ctx, binary, env, home, open)
+		dir, candidate = created.parent, created.dir
+		generation, candidateHome = created.generation, created.home
+		candidateInfo, err = candidate.Stat()
+		if err != nil || !candidateCurrent() {
+			preserveCandidate = true
+			return claudeadapter.BrowserLoginIdentity{}, cleanupFailure()
+		}
+		if reviewedSelector == claudeReloginSelectorAbsent {
+			reviewedSelector = created.selector
+		}
+		check := func(ctx context.Context) error {
+			if reviewCurrent != nil && !reviewCurrent(ctx) || browserSchedule != nil && !browserSchedule.authorize(ctx) {
+				return errReviewedChromeProfileChanged()
+			}
+			return checkCandidatePath()
+		}
+		if err := check(ctx); err != nil {
+			return claudeadapter.BrowserLoginIdentity{}, err
+		}
+		identity, discard, stageErr := stage(adapter.WithBrowserLoginAuthorization(ctx, check), binary, env, candidateHome, open)
 		cleanup, workspace = discard, identity.WorkspaceDigest
 		preserveCandidate = errors.Is(stageErr, claudeadapter.ErrBrowserLoginCleanup) || (stageErr == nil && discard == nil)
 		return identity, stageErr
-	})
+	}
+	var reviewedTarget string
+	if scheduled == nil {
+		if app.Env.Getenv(reviewedChromeProfileEnv) != "" {
+			reviewedBase, reviewedSelector = app.reloginReviewTargetParts(ctx, constants.ToolClaude, name)
+			reviewedTarget = reloginReviewTargetID(reviewedBase, reviewedSelector)
+			if reviewedTarget == "" {
+				return errReviewedChromeProfileChanged()
+			}
+		}
+		if err := app.checkReviewedChromeProfile(ctx, constants.ToolClaude, name); err != nil {
+			return err
+		}
+	}
+	profile := app.reloginChromeProfile(constants.ToolClaude, name)
+	if expected := app.Env.Getenv(reviewedChromeProfileEnv); scheduled == nil && expected != "" && profile != nil && app.chromeReviewID(ctx, profile) != expected {
+		return errReviewedChromeProfileChanged()
+	}
+	var reviewedProfile string
+	if scheduled == nil && (enroll || profile != nil) {
+		profile, reviewedProfile, err = app.prepareReviewedDedicatedChrome(ctx, constants.ToolClaude, name, profile, reviewedTarget)
+		if err != nil {
+			return err
+		}
+	}
+	if reviewedTarget != "" {
+		reviewCurrent = func(ctx context.Context) bool {
+			return reviewedProfile != "" && app.reloginProfileStillSelected(profile) &&
+				app.chromeProfileReview(ctx, profile) == reviewedProfile &&
+				app.reloginReviewTarget(ctx, constants.ToolClaude, name) == reloginReviewTargetID(reviewedBase, reviewedSelector)
+		}
+	}
+	var authorize func(context.Context) bool
+	var previousDeadline time.Time
+	if scheduled != nil {
+		browserSchedule, previousDeadline, err = app.prepareScheduledClaudeBrowser(ctx, configuredData, name, previous, profile, scheduled)
+		if err != nil {
+			return err
+		}
+		authorize = browserSchedule.authorize
+	}
+	status, err := app.verifyClaudeBrowserRelogin(ctx, name, profile, verify, true, nil, browserSchedule, reviewCurrent)
+	if errors.Is(err, headlessReloginHandoff{}) && ctx.Err() == nil && !preserveCandidate {
+		// Reap and remove the first isolated store before the official client
+		// creates a new login URL. The shared destination stays locked.
+		discardErr := discardCandidate()
+		dir, generation, workspace, cleanup = nil, "", "", nil
+		candidate, candidateInfo = nil, nil
+		if discardErr != nil {
+			return cleanupFailure()
+		}
+		if !app.reloginProfileStillSelected(profile) {
+			return reloginChromeProfileUnavailable(constants.ToolClaude, name, profile)
+		}
+		status, err = app.verifyClaudeBrowserRelogin(ctx, name, profile, verify, false, nil, nil, reviewCurrent)
+	}
+	if errors.Is(err, headlessReloginHandoff{}) {
+		return claudeBrowserVerificationFailure()
+	}
 	if err != nil {
 		return err
 	}
@@ -199,7 +343,57 @@ func (app *App) reloginManagedClaude(ctx context.Context, name string, stage cla
 		return errf(constants.ExitUnsafeRefused, "could not verify the saved Claude account and workspace").
 			withReason(constants.ReloginReasonOwnershipUnverified)
 	}
-	if err := app.activateClaudeNativeHome(ctx, configuredData, name, previous, generation, workspace); err != nil {
+	if scheduled != nil {
+		binary, err := app.claudeBrowserExecutable(ctx)
+		if err != nil || !authorize(ctx) {
+			return claudeBrowserVerificationFailure()
+		}
+		guarded := adapter.WithBrowserLoginAuthorization(ctx, func(context.Context) error {
+			return checkCandidatePath()
+		})
+		if err := checkCandidatePath(); err != nil {
+			return err
+		}
+		revision, err := scheduled.observeRevision(guarded, app, candidateHome)
+		if err != nil {
+			preserveCandidate = true
+			return cleanupFailure()
+		}
+		approvedRevision = &revision
+		if err := checkCandidatePath(); err != nil {
+			return err
+		}
+		deadline, err := scheduled.deadline(guarded, binary, app.Env, candidateHome)
+		if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+			preserveCandidate = true
+			return cleanupFailure()
+		}
+		if exitOf(err) == constants.ExitUnsafeRefused {
+			return err
+		}
+		if err != nil || !deadline.After(previousDeadline) || !deadline.After(app.Now()) || !authorize(ctx) {
+			return claudeBrowserVerificationFailure()
+		}
+		stillAuthorized := authorize
+		authorize = func(ctx context.Context) bool {
+			if !deadline.After(app.Now()) || !stillAuthorized(ctx) {
+				return false
+			}
+			guarded := adapter.WithBrowserLoginAuthorization(ctx, func(context.Context) error { return checkCandidatePath() })
+			if checkCandidatePath() != nil {
+				return false
+			}
+			current, err := scheduled.revision(guarded, app.Env, candidateHome)
+			return err == nil && current == revision && deadline.After(app.Now())
+		}
+	}
+	if reviewCurrent != nil {
+		authorize = reviewCurrent
+		if !authorize(ctx) {
+			return errReviewedChromeProfileChanged()
+		}
+	}
+	if err := app.activateClaudeNativeHome(ctx, configuredData, name, previous, generation, workspace, candidateInfo, authorize); err != nil {
 		return err
 	}
 	applied = true
@@ -223,30 +417,53 @@ func (app *App) claudeNativeRootLocation(shared string) (string, string, error) 
 	return dataRoot, relative, nil
 }
 
-func (app *App) createClaudeLoginGeneration(shared, legacy string) (*os.Root, string, string, error) {
+type claudeLoginCandidate struct {
+	parent                     *os.Root
+	dir                        *os.File
+	generation, home, selector string
+}
+
+func (app *App) createClaudeLoginGeneration(shared, legacy, reviewedSelector string) (claudeLoginCandidate, error) {
 	refused := errf(constants.ExitUnsafeRefused, "cannot verify the selected Claude login directory")
 	dataRoot, relative, err := app.claudeNativeRootLocation(shared)
 	if err != nil {
-		return nil, "", "", err
+		return claudeLoginCandidate{}, err
 	}
 	canonical := filepath.Join(dataRoot, relative)
-	check, err := app.openClaudeNativeRoot(dataRoot, relative, true)
+	var check *os.File
+	if reviewedSelector == claudeReloginSelectorAbsent {
+		parent, parentErr := app.openClaudeNativeRoot(dataRoot, filepath.Dir(relative), true)
+		if parentErr != nil {
+			return claudeLoginCandidate{}, refused
+		}
+		defer parent.Close()
+		check, err = createReviewedPrivateDir(int(parent.Fd()), filepath.Base(relative))
+		if errors.Is(err, os.ErrExist) {
+			return claudeLoginCandidate{}, errReviewedChromeProfileChanged()
+		}
+	} else {
+		check, err = app.openClaudeNativeRoot(dataRoot, relative, reviewedSelector == "")
+	}
 	if err != nil {
-		return nil, "", "", refused
+		return claudeLoginCandidate{}, refused
 	}
 	defer check.Close()
-	if !privateClaudeNativeDir(check) {
-		return nil, "", "", refused
+	selector, err := claudeReloginSelectorID(check, canonical)
+	if err != nil {
+		return claudeLoginCandidate{}, refused
+	}
+	if reviewedSelector != "" && reviewedSelector != claudeReloginSelectorAbsent && selector != reviewedSelector {
+		return claudeLoginCandidate{}, errReviewedChromeProfileChanged()
 	}
 	parent, err := os.OpenRoot(canonical)
 	if err != nil {
-		return nil, "", "", refused
+		return claudeLoginCandidate{}, refused
 	}
 	pinned, pinErr := check.Stat()
 	current, statErr := parent.Stat(".")
 	if pinErr != nil || statErr != nil || !os.SameFile(pinned, current) {
 		parent.Close()
-		return nil, "", "", refused
+		return claudeLoginCandidate{}, refused
 	}
 	var nonce [16]byte
 	rand.Read(nonce[:])
@@ -256,17 +473,18 @@ func (app *App) createClaudeLoginGeneration(shared, legacy string) (*os.Root, st
 	retained, err := check.Readdirnames(-1)
 	if err != nil || namespace == claudeadapter.NativeConfigKeychainNamespace(legacy) {
 		parent.Close()
-		return nil, "", "", refused
+		return claudeLoginCandidate{}, refused
 	}
 	for _, old := range retained {
 		if validClaudeNativeStoreName(old) && namespace == claudeadapter.NativeConfigKeychainNamespace(filepath.Join(canonical, old)) {
 			parent.Close()
-			return nil, "", "", refused
+			return claudeLoginCandidate{}, refused
 		}
 	}
-	if err := parent.Mkdir(generation, 0o700); err != nil {
+	dir, err := createReviewedPrivateDir(int(check.Fd()), generation)
+	if err != nil {
 		parent.Close()
-		return nil, "", "", refused
+		return claudeLoginCandidate{}, refused
 	}
-	return parent, generation, home, nil
+	return claudeLoginCandidate{parent: parent, dir: dir, generation: generation, home: home, selector: selector}, nil
 }

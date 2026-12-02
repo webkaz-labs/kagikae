@@ -14,6 +14,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
 type managedCodexReloginReport struct {
@@ -24,6 +25,7 @@ type managedCodexReloginReport struct {
 	PreservationID string `json:"preservation_id,omitempty"`
 	Method         string `json:"method,omitempty"`
 	Status         string `json:"status,omitempty"`
+	PreparedID     string `json:"prepared_id,omitempty"`
 }
 
 type codexRunSelection struct {
@@ -188,7 +190,10 @@ func errCodexReloginRunContext() error {
 }
 
 func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name string) int {
-	enroll := app.allowsAutomaticChromeEnrollment(opts)
+	if err := app.checkReviewedChromeProfile(ctx, constants.ToolCodex, name); err != nil {
+		return finish(opts, err)
+	}
+	enroll := app.allowsManagedChromeEnrollment(opts)
 	report, err := app.reloginManagedCodexStaging(ctx, name, app.codexBrowserStager(codex.VerifyBrowserLogin, enroll))
 	if !opts.Yes && ctx.Err() == nil && app.defaultCodexReloginUsesDeviceCode(name, err) {
 		return runDeviceCodeCodexRelogin(ctx, app, opts, name, err)
@@ -252,18 +257,19 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 	}
 
 	browserAvailable := app.Env.GOOS == "darwin"
-	pendingLock, err := app.acquirePreparedCodexLock(name)
+	var store preparedCodexStore
+	var pendingLock *lock.Lock
+	var err error
+	if browserAvailable {
+		store, pendingLock, err = app.lockPreparedCodexStore(ctx, name)
+	} else {
+		pendingLock, err = app.acquirePreparedCodexLock(ctx, name)
+	}
 	if err != nil {
 		return report, err
 	}
 	defer pendingLock.Close()
-	var store preparedCodexStore
-	if browserAvailable {
-		store, err = app.preparedCodexStore(name)
-		if err != nil {
-			return report, err
-		}
-	}
+	defer store.close()
 
 	leases, err := app.acquireCodexSharedCredentialLocks(name)
 	if err != nil {
@@ -306,9 +312,16 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 		return report, errf(constants.ExitLockBusy, "Close the Codex daemon for this shared-config store and retry.").
 			withReason(constants.ReloginReasonUnavailable)
 	}
+	if err := app.checkReviewedChromeProfile(ctx, constants.ToolCodex, name); err != nil {
+		return report, err
+	}
 	if browserAvailable {
 		pending, pendingErr := store.read(ctx)
-		if !preparedCodexUnavailable(pendingErr) {
+		// A named sign-in can start fresh after the user reviews a changed
+		// profile. An explicit apply still requires the original approval.
+		ignorePending := pendingErr == nil &&
+			!app.preparedCodexProfileCurrent(ctx, name, pending)
+		if !ignorePending && !preparedCodexUnavailable(pendingErr) {
 			report, err = app.applyPreparedCodexCredential(ctx, store, name, nil, pending, pendingErr)
 			if !preparedCodexUnavailable(err) {
 				return report, err
@@ -316,7 +329,10 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 		}
 	}
 
-	report, err = app.refreshIdleManagedCodex(ctx, name, append(leases, pendingLock), nil, nil, nil)
+	if err := store.check(ctx); err != nil {
+		return report, err
+	}
+	report, err = app.refreshIdleManagedCodex(ctx, name, append(leases, pendingLock), store, nil, nil, nil)
 	if !errors.Is(err, errManagedCodexBrowserNeeded) || ctx.Err() != nil {
 		return report, err
 	}
@@ -324,7 +340,13 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 		return report, errf(constants.ExitAuthMissing, "The Codex shared-config store requires sign-in. Run kae relogin codex %s from an interactive terminal.", name).
 			withReason(constants.ReloginReasonDeviceCodeRequired)
 	}
-	return app.applyPreparedCodexLogin(ctx, store, name, stage)
+	report, err = app.applyManagedCodexLogin(ctx, name, func(preservationObservation, []byte) (managedBrowserCredential, error) {
+		return store.stage(ctx, name, stage)
+	})
+	if err == nil {
+		report.Status = constants.ReloginStatusApplied
+	}
+	return report, err
 }
 
 func (app *App) requireManagedCodexReloginTarget(ctx context.Context, name string) error {
@@ -353,14 +375,15 @@ func (app *App) hasRunningCodexReference(name string) bool {
 
 func (app *App) reloginManagedCodexUnderLease(ctx context.Context, name, binary string, run codexBrowserVerification) (managedCodexReloginReport, error) {
 	return app.applyManagedCodexLogin(ctx, name, func(preservationObservation, []byte) (managedBrowserCredential, error) {
-		payload, err := app.stageCodexBrowserRelogin(ctx, name, binary, run)
-		return managedBrowserCredential{payload: payload}, err
+		return app.codexBrowserRelogin(ctx, name, binary, run, codexBrowserLoginOptions{stage: true})
 	})
 }
 
 type managedBrowserCredential struct {
-	payload   []byte
-	expiresAt time.Time
+	payload       []byte
+	expiresAt     time.Time
+	authorize     func(context.Context) bool
+	browserReview string
 }
 
 func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage func(preservationObservation, []byte) (managedBrowserCredential, error)) (report managedCodexReloginReport, err error) {
@@ -391,6 +414,15 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage f
 	if err != nil {
 		return report, err
 	}
+	checkAuthorization := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if staged.authorize != nil && !staged.authorize(ctx) {
+			return errReviewedChromeProfileChanged()
+		}
+		return nil
+	}
 	writeAuthorized := false
 	if !staged.expiresAt.IsZero() {
 		defer func() {
@@ -406,7 +438,10 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage f
 	defer releaseLocks(locks)
 	changed := errf(constants.ExitUnsafeRefused, "the Codex shared-config store or saved login changed during approval; no credential was applied").
 		withReason(constants.ReloginReasonUnavailable)
-	if ctx.Err() != nil || !ad.BrowserCredentialMatches(staged.payload, expected, app.Now()) ||
+	if err := checkAuthorization(); err != nil {
+		return report, err
+	}
+	if !ad.BrowserCredentialMatches(staged.payload, expected, app.Now()) ||
 		!bytes.Equal(registered, app.sharedCodexCapture(ctx, name)) ||
 		app.recheckPreservationObservation(ctx, observed) != nil {
 		return report, changed
@@ -422,7 +457,10 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage f
 		}
 		report.PreservationID = saved.Record.ID
 	}
-	if ctx.Err() != nil || app.recheckPreservationObservation(ctx, observed) != nil {
+	if err := checkAuthorization(); err != nil {
+		return report, err
+	}
+	if app.recheckPreservationObservation(ctx, observed) != nil {
 		return report, changed
 	}
 	if err := writeManagedCodexCredential(ctx, observed.source, staged.payload, func() error {
@@ -432,8 +470,8 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage f
 		if !staged.expiresAt.IsZero() && !app.Now().Before(staged.expiresAt) {
 			return preparedCodexChanged()
 		}
-		if ctx.Err() != nil {
-			return changed
+		if err := checkAuthorization(); err != nil {
+			return err
 		}
 		writeAuthorized = true
 		return nil

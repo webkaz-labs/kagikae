@@ -34,6 +34,7 @@ type reloginPreview struct {
 	ApplySupported bool                  `json:"apply_supported,omitempty"`
 	Reason         string                `json:"reason,omitempty"`
 	ChromeProfile  *reloginChromeProfile `json:"chrome_profile,omitempty"`
+	ChromeReviewID string                `json:"chrome_review_id,omitempty"`
 }
 
 type reloginTarget struct {
@@ -139,7 +140,8 @@ func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts
 	}
 	report := app.reloginPreview(ctx, constants.ToolClaude, name, target)
 	if report.Occupancy != constants.ReloginOccupancyInUse && report.ChromeProfile != nil &&
-		report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
+		(report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryPresent ||
+			report.ChromeProfile.Dedicated && report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryMissing) {
 		saved, valid := app.claudeBrowserCapture(ctx, name)
 		// Older captures may require reading the secret backend to resolve identity.
 		if valid && saved.ClaudeIdentityDigest != "" {
@@ -187,6 +189,13 @@ func (app *App) reloginPreview(ctx context.Context, tool, name string, target re
 		Evidence: app.reloginOccupancyEvidence(ctx, tool, name, target),
 		IsolationBusy: target.scope == constants.ReloginScopeIsolated &&
 			lock.ExistingBusy(app.Paths.LocksDir(), isolationLifecycleLockName(tool)),
+	}
+	if target.scope == constants.ReloginScopeSharedRun && report.ChromeProfile != nil &&
+		report.ChromeProfile.Dedicated && report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryMissing {
+		report.ChromeProfile.PrepareOnRelogin = true
+	}
+	if target.scope == constants.ReloginScopeSharedRun {
+		report.ChromeReviewID = app.chromeReviewID(ctx, report.ChromeProfile)
 	}
 	if report.Evidence != "" {
 		report.Occupancy = constants.ReloginOccupancyInUse

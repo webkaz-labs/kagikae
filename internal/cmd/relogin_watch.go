@@ -3,6 +3,8 @@ package cmd
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -42,6 +44,12 @@ type reloginWatchRow struct {
 }
 
 var errReloginWatchPending = l10n.Errorf("manual Codex login operation is in progress")
+
+type scheduledBrowserApprovalError struct{}
+
+func (scheduledBrowserApprovalError) Error() string { return "scheduled login needs browser approval" }
+
+var errScheduledBrowserApproval error = scheduledBrowserApprovalError{}
 
 type watchedCodexRefresh func(context.Context, string, func([]byte) bool, func(context.Context) bool) (managedCodexReloginReport, error)
 
@@ -173,22 +181,40 @@ func (app *App) checkReloginWatchMode(ctx context.Context, nextCodex *int, conse
 		CheckedAt:     now.UTC(),
 		Accounts:      make([]reloginWatchRow, 0, len(captured)),
 	}
+	var claudePending map[string]string
+	if len(claudeAccounts) != 0 {
+		if retries, err := app.readWatchRetries(ctx, reloginWatchBrowserFile); err == nil {
+			claudePending = retries.ClaudeBrowserTarget
+		}
+	}
 	for _, acc := range claudeAccounts {
 		credential := claudeStates[toolAccount{acc.Tool, acc.Name}]
-		report.Accounts = append(report.Accounts, watchClaudeSnapshot(acc.Name, credential))
+		row := watchClaudeSnapshot(acc.Name, credential)
+		if target := claudePending[acc.Name]; target != "" && app.claudeBrowserApprovalPending(ctx, acc.Name, target) {
+			row.Status = constants.ReloginWatchReloginNeeded
+			row.ManagedRenewalStatus = constants.ReloginWatchReloginNeeded
+		}
+		report.Accounts = append(report.Accounts, row)
 	}
 	if reportedCodexStatus != "" {
-		var retries codexWatchRetries
+		var retries, browser codexWatchRetries
 		if reportedCodexStatus == constants.ReloginWatchAutomatic && len(codexAccounts) != 0 {
 			var err error
 			retries, err = app.readCodexWatchRetries(ctx)
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				reportedCodexStatus = constants.ReloginWatchUnavailable
+			} else {
+				browser, err = app.readWatchRetries(ctx, reloginWatchBrowserFile)
+				if err != nil && !errors.Is(err, os.ErrNotExist) {
+					reportedCodexStatus = constants.ReloginWatchUnavailable
+				}
 			}
 		}
 		for _, name := range codexAccounts {
 			status := reportedCodexStatus
-			if retries.waiting(name, now) {
+			if target := browser.BrowserTarget[name]; target != "" && app.codexBrowserApprovalPending(ctx, name, target) {
+				status = constants.ReloginWatchReloginNeeded
+			} else if retries.waiting(name, now) {
 				status = constants.ReloginWatchRetryLater
 			}
 			report.Accounts = append(report.Accounts, runningCodexWatchRow(name, status))
@@ -242,7 +268,7 @@ func (app *App) refreshManagedCodexForWatch(ctx context.Context, name string, el
 	if consented != nil && !consented() {
 		return managedCodexReloginReport{}, errManagedCodexRefreshNotDue
 	}
-	held, err := app.acquirePreparedCodexLock(name)
+	store, held, err := app.lockPreparedCodexStore(ctx, name)
 	if err != nil {
 		if exitOf(err) == constants.ExitLockBusy {
 			return managedCodexReloginReport{}, errReloginWatchPending
@@ -250,24 +276,133 @@ func (app *App) refreshManagedCodexForWatch(ctx context.Context, name string, el
 		return managedCodexReloginReport{}, err
 	}
 	defer held.Close()
+	defer store.close()
+	if consented != nil {
+		hasConsent := consented
+		consented = func() bool { return hasConsent() && store.check(ctx) == nil }
+	}
 	leases, err := app.acquireCodexSharedCredentialLocks(name)
 	if err != nil {
 		if exitOf(err) == constants.ExitLockBusy && app.hasRunningCodexReference(name) {
-			return app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{eligible: eligible, consented: consented, begin: begin})
+			return app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{eligible: eligible, consented: consented, begin: begin, store: store})
 		}
 		return managedCodexReloginReport{}, err
 	}
 	for _, lease := range leases {
 		defer lease.Close()
 	}
-	return app.refreshIdleManagedCodex(ctx, name, append(leases, held), eligible, consented, begin)
+	var qualifying [sha256.Size]byte
+	var qualified bool
+	qualify := func(live []byte) bool {
+		qualified = eligible(live)
+		if qualified {
+			qualifying = sha256.Sum256(live)
+		}
+		return qualified
+	}
+	reserved := false
+	reserveOnce := func(ctx context.Context) bool {
+		if !reserved {
+			reserved = begin(ctx)
+		}
+		return reserved
+	}
+	report, err := app.refreshIdleManagedCodex(ctx, name, append(leases, held), store, qualify, consented, reserveOnce)
+	if !errors.Is(err, errManagedCodexBrowserNeeded) || consented == nil || ctx.Err() != nil || !consented() {
+		return report, err
+	}
+	return app.watchCodexBrowserRelogin(ctx, name, store, consented, codex.VerifyBrowserLogin, func(live []byte) bool {
+		return qualified && qualifying == sha256.Sum256(live)
+	}, func(ctx context.Context) bool {
+		return store.check(ctx) == nil && reserveOnce(ctx)
+	})
 }
 
-func (app *App) checkPendingCodexReloginForWatch(ctx context.Context, name string, original *quotaSourceFile, live, capture []byte) error {
-	store, err := app.preparedCodexStore(name)
-	if err != nil {
-		return err
+func (app *App) watchCodexBrowserRelogin(ctx context.Context, name string, store preparedCodexStore, consented func() bool,
+	run codexBrowserVerification, stillDue func([]byte) bool, begin func(context.Context) bool,
+) (managedCodexReloginReport, error) {
+	profile := app.reloginChromeProfile(constants.ToolCodex, name)
+	profileCurrent := func(ctx context.Context) bool {
+		return ctx.Err() == nil && consented != nil && consented() &&
+			profile != nil && profile.Dedicated && app.reloginProfileStillSelected(profile) &&
+			app.prefersHeadlessRelogin(profile.dedicatedID)
 	}
+	if !profileCurrent(ctx) {
+		return managedCodexReloginReport{}, errScheduledBrowserApproval
+	}
+	return app.applyManagedCodexLogin(ctx, name, func(observed preservationObservation, capture []byte) (managedBrowserCredential, error) {
+		authorize := func(ctx context.Context) bool {
+			return profileCurrent(ctx) && (store.backend == nil ||
+				app.checkPendingCodexReloginForWatch(ctx, store, observed.source, observed.live.Data, capture) == nil)
+		}
+		if !authorize(ctx) {
+			return managedBrowserCredential{}, errScheduledBrowserApproval
+		}
+		if stillDue == nil || !stillDue(observed.live.Data) {
+			return managedBrowserCredential{}, errManagedCodexRefreshNotDue
+		}
+		target := codexWatchBrowserTarget(profile, observed.live.Data)
+		if reservations, err := app.readWatchRetries(ctx, reloginWatchBrowserFile); err == nil && reservations.BrowserTarget[name] == target {
+			return managedBrowserCredential{}, errScheduledBrowserApproval
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return managedBrowserCredential{}, err
+		}
+		reserve := func(ctx context.Context) error {
+			if !authorize(ctx) {
+				return errScheduledBrowserApproval
+			}
+			switch app.reserveWatchBrowser(ctx, constants.ToolCodex, name, target) {
+			case "":
+				return nil
+			case constants.ReloginWatchReloginNeeded:
+				return errScheduledBrowserApproval
+			case constants.ReloginWatchRetryLater:
+				return errReloginWatchPending
+			default:
+				return os.ErrInvalid
+			}
+		}
+		if begin == nil || !begin(ctx) {
+			return managedBrowserCredential{}, errReloginWatchPending
+		}
+		staged, err := app.codexBrowserRelogin(ctx, name, constants.ToolCodex, run,
+			codexBrowserLoginOptions{stage: true, scheduled: &scheduledBrowserRelogin{authorize: authorize, reserve: reserve}})
+		if exitOf(err) == constants.ExitLockBusy {
+			return managedBrowserCredential{}, errReloginWatchPending
+		}
+		if err != nil {
+			return managedBrowserCredential{}, err
+		}
+		profileCurrent := staged.authorize
+		staged.authorize = func(ctx context.Context) bool {
+			return authorize(ctx) && (profileCurrent == nil || profileCurrent(ctx))
+		}
+		return staged, nil
+	})
+}
+
+func codexWatchBrowserTarget(profile *reloginChromeProfile, live []byte) string {
+	digest := sha256.New()
+	_, _ = digest.Write([]byte(profile.dedicatedID))
+	_, _ = digest.Write(live)
+	return hex.EncodeToString(digest.Sum(nil))
+}
+
+func (app *App) codexBrowserApprovalPending(ctx context.Context, name, target string) bool {
+	profile := app.reloginChromeProfile(constants.ToolCodex, name)
+	if profile == nil || !profile.Dedicated || !app.reloginProfileStillSelected(profile) {
+		return false
+	}
+	_, spec, err := app.codexSharedStoreOrigin(ctx, name)
+	if err != nil {
+		return false
+	}
+	var source quotaSourceFile
+	live, err := source.read(ctx, spec.Target, true)
+	return err == nil && source.current(ctx) && codexWatchBrowserTarget(profile, live) == target
+}
+
+func (app *App) checkPendingCodexReloginForWatch(ctx context.Context, store preparedCodexStore, original *quotaSourceFile, live, capture []byte) error {
 	pending, err := store.read(ctx)
 	if preparedCodexUnavailable(err) {
 		return nil
@@ -311,6 +446,8 @@ func (app *App) watchCodex(ctx context.Context, name string, refresh watchedCode
 		row.Status = deferred
 	case err == nil:
 		row.Status = constants.ReloginWatchRefreshed
+	case errors.Is(err, errScheduledBrowserApproval):
+		row.Status = constants.ReloginWatchReloginNeeded
 	case errors.Is(err, errManagedCodexRefreshNotDue):
 		return row
 	case errors.Is(err, errReloginWatchPending):

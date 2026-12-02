@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
 	"sort"
 	"time"
@@ -12,8 +13,11 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 )
@@ -32,6 +36,50 @@ func runScheduledClaudeReloginWatch(ctx context.Context, app *App, ticks <-chan 
 // Account consent is checked separately at dispatch and exchange.
 func (app *App) scheduledClaudeWatchPass(ctx context.Context,
 	maintenanceAllowed func(context.Context) bool, consented func(context.Context, string) bool,
+) (reloginWatchReport, error) {
+	return app.scheduledClaudeAccountPass(ctx, maintenanceAllowed, func(ctx context.Context, pinned *App, configured paths.Paths,
+		acc account.Account, allowed func(context.Context) bool,
+	) reloginWatchRow {
+		return pinned.watchManagedClaude(ctx, configured, acc, app.Now(), func(ctx context.Context, name string) bool {
+			return allowed(ctx) && consented != nil && consented(ctx, name)
+		})
+	})
+}
+
+func scheduledClaudeBrowserPass(ctx context.Context, app *App, allowed func() bool) error {
+	_, err := app.scheduledClaudeAccountPass(ctx, func(context.Context) bool { return allowed() },
+		func(ctx context.Context, pinned *App, configured paths.Paths, acc account.Account, allowed func(context.Context) bool) reloginWatchRow {
+			row := watchClaudeSnapshot(acc.Name, credentialState{})
+			row.Scope = constants.ReloginScopeSharedRun
+			login, err := pinned.ordinaryClaudeLoginUser(ordinaryLoginUID, user.LookupId)
+			if err != nil {
+				row.ManagedRenewalStatus = constants.ReloginWatchUnavailable
+				return row
+			}
+			loginKeychain := ordinaryLoginKeychainPath(login)
+			schedule := &claudeBrowserSchedule{
+				allowed: func(ctx context.Context) bool {
+					return allowed(ctx) && pinned.checkClaudeConfiguredData(configured.DataDir) == nil
+				},
+				deadline: func(ctx context.Context, binary string, env adapter.Env, home string) (time.Time, error) {
+					return claude.NativeConfigLoginDeadline(ctx, binary, env, home, loginKeychain)
+				},
+				revision: func(ctx context.Context, env adapter.Env, home string) (keychain.LoginItemRevision, error) {
+					return claude.NativeConfigStoreRevision(ctx, env, home, loginKeychain)
+				},
+			}
+			stage := func(ctx context.Context, binary string, env adapter.Env, home string, open func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
+				return claude.StageNativeConfigLoginForRenewal(ctx, binary, env, home, loginKeychain, open)
+			}
+			err = pinned.reloginManagedClaudeWithSchedule(ctx, acc.Name, stage, false, schedule)
+			row.ManagedRenewalStatus = claudeScheduledBrowserStatus(err)
+			return row
+		})
+	return err
+}
+
+func (app *App) scheduledClaudeAccountPass(ctx context.Context, maintenanceAllowed func(context.Context) bool,
+	watch func(context.Context, *App, paths.Paths, account.Account, func(context.Context) bool) reloginWatchRow,
 ) (reloginWatchReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, claudeRenewalBudget)
 	defer cancel()
@@ -74,9 +122,7 @@ func (app *App) scheduledClaudeWatchPass(ctx context.Context,
 	if err != nil {
 		return reloginWatchReport{}, errf(constants.ExitUnsafeRefused, "cannot verify the Claude renewal cursor")
 	}
-	report.Accounts[i] = pinned.watchManagedClaude(ctx, configured, captured[i], now, func(ctx context.Context, name string) bool {
-		return allowed(ctx) && consented != nil && consented(ctx, name)
-	})
+	report.Accounts[i] = watch(ctx, pinned, configured, captured[i], allowed)
 	return report, nil
 }
 

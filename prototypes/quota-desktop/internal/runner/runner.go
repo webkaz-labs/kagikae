@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -22,6 +23,8 @@ const localUsageRecordedAtEnv = "KAE_LOCAL_USAGE_RECORDED_AT=1"
 
 const lsGlobalSelectionEnv = "KAE_LS_GLOBAL_SELECTION=1"
 
+const reviewedChromeProfileEnv = "KAE_RELOGIN_REVIEWED_CHROME_PROFILE="
+
 const sessionsParentThreadIDEnv = "KAE_SESSIONS_PARENT_THREAD_ID=1"
 
 // Run accepts the account reader's fixed argv without a shell.
@@ -31,10 +34,11 @@ type Run func(context.Context, string, ...string) ([]byte, error)
 type (
 	ReadRun     func(context.Context, ReadRequest) (ReadResult, error)
 	ReadRequest struct {
-		Binary, Dir         string
-		Args                []string
-		CaptureQuotaHandoff bool
-		BrowserRelogin      bool
+		Binary, Dir           string
+		Args                  []string
+		CaptureQuotaHandoff   bool
+		BrowserRelogin        bool
+		ReviewedChromeProfile string
 	}
 )
 
@@ -158,6 +162,12 @@ func (h *QuotaHandoff) SwitchCommand(ctx context.Context, request ReadRequest) (
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
 	cmd.Dir = request.Dir
 	cmd.Env = withoutQuotaHandoff(cmd.Environ())
+	cmd.Env = slices.DeleteFunc(cmd.Env, func(entry string) bool {
+		return strings.HasPrefix(entry, reviewedChromeProfileEnv)
+	})
+	if request.BrowserRelogin && request.ReviewedChromeProfile != "" {
+		cmd.Env = append(cmd.Env, reviewedChromeProfileEnv+request.ReviewedChromeProfile)
+	}
 	cmd.WaitDelay = 100 * time.Millisecond
 	if request.BrowserRelogin {
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }

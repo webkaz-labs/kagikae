@@ -46,6 +46,7 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 			t.Chdir(t.TempDir())
 			app := testApp(t, nil)
 			configureBrowserVerificationFixture(t, app)
+			writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
 			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
 			captured := app.codexBrowserCapture(t.Context(), "main")
 			if tc.mode == "keychain-capture" {

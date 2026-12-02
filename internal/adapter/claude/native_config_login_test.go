@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
@@ -20,10 +21,11 @@ import (
 
 func TestCheckNativeConfigLogin(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		mutate  func(map[string]any)
-		noFile  bool
-		wantErr bool
+		name         string
+		mutate       func(map[string]any)
+		noFile       bool
+		wantErr      bool
+		wantDeadline string
 	}{
 		{name: "first-party selected store"},
 		{name: "other store", mutate: func(status map[string]any) {
@@ -38,7 +40,7 @@ func TestCheckNativeConfigLogin(t *testing.T) {
 		}, wantErr: true},
 		{name: "expired login", mutate: func(status map[string]any) {
 			status["loginExpiresAt"] = "2001-01-01T00:00:00Z"
-		}, wantErr: true},
+		}, wantErr: true, wantDeadline: "2001-01-01T00:00:00Z"},
 		{name: "not signed in", mutate: func(status map[string]any) {
 			status["loggedIn"] = false
 		}, wantErr: true},
@@ -86,6 +88,12 @@ exec /bin/cat status.json
 				}
 				return ""
 			}}
+			if tc.wantDeadline != "" {
+				date, err := nativeConfigStatusDeadline(t.Context(), binary, env, home, "")
+				if err != nil || date.Format(time.RFC3339) != tc.wantDeadline {
+					t.Fatalf("official deadline = %v, error = %v", date, err)
+				}
+			}
 			err = CheckNativeConfigLogin(t.Context(), binary, env, home)
 			if tc.name == "expired login" && !errors.Is(err, ErrNativeConfigLoginExpired) {
 				t.Fatalf("expected expired login, got %v", err)

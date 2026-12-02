@@ -121,6 +121,44 @@ func dedicatedChromeDirectoryPresent(ctx context.Context, roots paths.Paths, id 
 		entry.Mode&unix.S_IFMT == unix.S_IFDIR && int(entry.Uid) == os.Geteuid()
 }
 
+// Create a private directory under an unpredictable name, pin it, then publish
+// its final name without replacing an existing entry.
+func createReviewedPrivateDir(parent int, name string) (*os.File, error) {
+	temp := ".kae-relogin-" + rand.Text()
+	if err := unix.Mkdirat(parent, temp, 0o700); err != nil {
+		return nil, err
+	}
+	dir, err := openClaudeNativeDir(parent, temp)
+	if err != nil {
+		return nil, err
+	}
+	var expected, entry unix.Stat_t
+	matches := func(name string) bool {
+		return unix.Fstatat(parent, name, &entry, unix.AT_SYMLINK_NOFOLLOW) == nil &&
+			entry.Dev == expected.Dev && entry.Ino == expected.Ino
+	}
+	published := false
+	defer func() {
+		if !published {
+			dir.Close()
+			if matches(temp) {
+				_ = unix.Unlinkat(parent, temp, unix.AT_REMOVEDIR)
+			}
+		}
+	}()
+	if !statPrivateClaudeNativeDir(dir, &expected) || !matches(temp) {
+		return nil, os.ErrInvalid
+	}
+	if err := patch.RenameNewAt(parent, temp, name); err != nil {
+		return nil, err
+	}
+	if !matches(name) {
+		return nil, os.ErrInvalid
+	}
+	published = true
+	return dir, nil
+}
+
 func createDedicatedChromeDirectory(ctx context.Context, roots paths.Paths) (string, error) {
 	fd, err := openDedicatedChromeParent(ctx, roots, true)
 	if err != nil {
@@ -251,13 +289,103 @@ func (app *App) allowsAutomaticChromeEnrollment(opts commonOpts) bool {
 	return interactive
 }
 
+func (app *App) allowsManagedChromeEnrollment(opts commonOpts) bool {
+	if opts.Format == formatJSON {
+		return app.Env.GOOS == "darwin" && !opts.Yes && !opts.DryRun
+	}
+	return app.allowsAutomaticChromeEnrollment(opts)
+}
+
 func (app *App) provisionDedicatedChromeSelection(ctx context.Context, tool, name string) bool {
 	locks, err := app.acquireLocks([]string{tool})
 	if err != nil {
 		return false
 	}
 	defer releaseLocks(locks)
+	cfg, _, err := config.Load(app.ConfigPath)
+	if err != nil || cfg.Browser != nil && cfg.Browser.Accounts[tool][name] != "" {
+		return false
+	}
 	return app.ensureDedicatedChromeSelection(ctx, tool, name) == nil
+}
+
+func (app *App) prepareReviewedDedicatedChrome(ctx context.Context, tool, name string, profile *reloginChromeProfile, target string) (*reloginChromeProfile, string, error) {
+	expected := app.Env.Getenv(reviewedChromeProfileEnv)
+	observed := func(profile *reloginChromeProfile) (*reloginChromeProfile, string, error) {
+		snapshot := app.chromeProfileReview(ctx, profile)
+		if expected != "" && (snapshot == "" || reloginReviewDigest(target, snapshot) != expected) {
+			return nil, "", errReviewedChromeProfileChanged()
+		}
+		return profile, snapshot, nil
+	}
+	if profile != nil {
+		if !profile.Dedicated || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
+			return observed(profile)
+		}
+		if _, err := os.Lstat(filepath.Join(dedicatedChromeRoot(app.Paths, profile.dedicatedID), "Default")); !errors.Is(err, fs.ErrNotExist) {
+			return observed(profile)
+		}
+	}
+	locks, err := app.acquireLocks([]string{tool})
+	if err != nil {
+		return nil, "", err
+	}
+	defer releaseLocks(locks)
+	cfg, _, err := config.Load(app.ConfigPath)
+	if err != nil {
+		return nil, "", errReviewedChromeProfileChanged()
+	}
+	fresh := *app
+	fresh.Config = cfg
+	if expected != "" && fresh.chromeReviewID(ctx, fresh.previewReloginChromeProfile(ctx, tool, name)) != expected {
+		return nil, "", errReviewedChromeProfileChanged()
+	}
+	if fresh.configuredChromeAlias(tool, name) != "" || fresh.ensureDedicatedChromeSelection(ctx, tool, name) != nil {
+		return nil, "", reloginChromeProfileUnavailable(tool, name, profile)
+	}
+	next := fresh.reloginChromeProfile(tool, name)
+	if next == nil || !next.Dedicated || next.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
+		return nil, "", reloginChromeProfileUnavailable(tool, name, next)
+	}
+	parent, err := openDedicatedChromeParent(ctx, app.Paths, false)
+	if err != nil {
+		return nil, "", reloginChromeProfileUnavailable(tool, name, next)
+	}
+	defer unix.Close(parent)
+	fd, err := unix.Openat(parent, next.dedicatedID, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, "", reloginChromeProfileUnavailable(tool, name, next)
+	}
+	defer unix.Close(fd)
+	root := dedicatedChromeRoot(app.Paths, next.dedicatedID)
+	var opened unix.Stat_t
+	if unix.Fstat(fd, &opened) != nil || int(opened.Uid) != os.Geteuid() || opened.Mode&0o7777 != 0o700 {
+		return nil, "", errReviewedChromeProfileChanged()
+	}
+	directory := fmt.Sprintf("%s:%d:%d", root, opened.Dev, opened.Ino)
+	if expected != "" && profile != nil &&
+		reloginReviewDigest(target, chromeProfileReviewDigest(next, directory)) != expected {
+		return nil, "", errReviewedChromeProfileChanged()
+	}
+	if reloginReviewedDirectory(root) != directory {
+		return nil, "", errReviewedChromeProfileChanged()
+	}
+	childDir, err := createReviewedPrivateDir(fd, "Default")
+	if err != nil {
+		return nil, "", errReviewedChromeProfileChanged()
+	}
+	defer childDir.Close()
+	var child unix.Stat_t
+	if !statPrivateClaudeNativeDir(childDir, &child) {
+		return nil, "", errReviewedChromeProfileChanged()
+	}
+	directory += fmt.Sprintf("\x00%s:%d:%d", filepath.Join(root, "Default"), child.Dev, child.Ino)
+	snapshot := chromeProfileReviewDigest(next, directory)
+	if fresh.chromeProfileReview(ctx, next) != snapshot ||
+		target != "" && fresh.reloginReviewTarget(ctx, tool, name) != target {
+		return nil, "", errReviewedChromeProfileChanged()
+	}
+	return next, snapshot, nil
 }
 
 func (app *App) openDedicatedChromeSetup(ctx context.Context, tool, name, owner string, unavailable error) error {

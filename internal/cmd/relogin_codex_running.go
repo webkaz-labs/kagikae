@@ -34,6 +34,7 @@ type runningManagedCodexOptions struct {
 	browser     bool
 	pending     bool
 	browserPeer *managedCodexBrowserPeer
+	store       preparedCodexStore
 }
 
 func (app *App) refreshRunningManagedCodex(ctx context.Context, name string) (managedCodexReloginReport, error) {
@@ -123,12 +124,22 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 		if !opts.eligible(before) {
 			return report, errManagedCodexRefreshNotDue
 		}
-		if err := app.checkPendingCodexReloginForWatch(ctx, name, &original, before, capture); err != nil {
+		if err := app.checkPendingCodexReloginForWatch(ctx, opts.store, &original, before, capture); err != nil {
 			return report, err
 		}
 	}
 
+	var denied error
 	authorized := func(resident codex.OfficialQuotaPrincipal) bool {
+		if denied == nil {
+			denied = opts.store.check(ctx)
+		}
+		if denied == nil {
+			denied = app.checkReviewedChromeProfile(ctx, constants.ToolCodex, name)
+		}
+		if denied != nil {
+			return false
+		}
 		return resident.Same(expected) && current() &&
 			app.managedLoginGrantRelationToGlobal(ctx, ad, name, before) == codex.ManagedLoginGrantIndependent && original.current(ctx) &&
 			(opts.consented == nil || opts.consented())
@@ -141,6 +152,9 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 				*opts.browserPeer = managedCodexBrowserPeer{socket: route.socket, generation: route.generation}
 			}
 			return report, errManagedCodexBrowserNeeded
+		}
+		if denied != nil {
+			return report, denied
 		}
 		return report, unconfirmed
 	}

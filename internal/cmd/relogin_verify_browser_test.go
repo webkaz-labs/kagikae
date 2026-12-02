@@ -34,6 +34,7 @@ func TestCodexBrowserVerificationChecksSavedUserAndWorkspace(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, map[string]string{"PATH": "/fixture/bin", "OPENAI_API_KEY": quotaTokenCanary})
 			configureBrowserVerificationFixture(t, app)
+			writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
 			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
 			ref := account.SecretRef(constants.ToolCodex, "main", "auth")
 			backend := testBackend(t, app)
@@ -124,7 +125,9 @@ func TestStageCodexBrowserReloginReturnsOnlyVerifiedCredential(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
 			configureBrowserVerificationFixture(t, app)
+			writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
 			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+			writeFile(t, filepath.Join(app.codexSharedRunHome("main"), codexSharedSeededFile), "")
 			saved := app.codexBrowserCapture(t.Context(), "main")
 			wantSaved := saved
 			workspace := officialQuotaFixtureWorkspace
@@ -151,7 +154,7 @@ func TestStageCodexBrowserReloginReturnsOnlyVerifiedCredential(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var root string
-			got, err := app.stageCodexBrowserRelogin(ctx, "main", constants.ToolCodex, func(_ context.Context, _ string, workdir string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+			got, err := app.codexBrowserRelogin(ctx, "main", constants.ToolCodex, func(_ context.Context, _ string, workdir string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
 				root = workdir
 				store := filepath.Join(root, "codex")
 				path := filepath.Join(store, "auth.json")
@@ -185,7 +188,7 @@ func TestStageCodexBrowserReloginReturnsOnlyVerifiedCredential(t *testing.T) {
 					cancel()
 				}
 				return principal, nil
-			})
+			}, codexBrowserLoginOptions{stage: true})
 			if root == "" {
 				t.Fatal("the staged login did not run")
 			}
@@ -193,12 +196,12 @@ func TestStageCodexBrowserReloginReturnsOnlyVerifiedCredential(t *testing.T) {
 				t.Fatal("the staged store survived the command")
 			}
 			if tc.reason == "" {
-				if err != nil || !bytes.Equal(got, staged) {
+				if err != nil || !bytes.Equal(got.payload, staged) {
 					t.Fatalf("did not return the exact verified credential: %v", err)
 				}
 			} else {
 				var refusal *cmdError
-				if got != nil || !errors.As(err, &refusal) || refusal.reason != tc.reason {
+				if got.payload != nil || !errors.As(err, &refusal) || refusal.reason != tc.reason {
 					t.Fatalf("unexpected staged refusal: %v", err)
 				}
 			}
@@ -206,6 +209,47 @@ func TestStageCodexBrowserReloginReturnsOnlyVerifiedCredential(t *testing.T) {
 				t.Fatal("the staging command changed the saved capture")
 			}
 		})
+	}
+}
+
+const fixtureMappedChromeConfig = `version = 1
+[browser.profiles.work]
+directory = "Profile 2"
+[browser.accounts.codex]
+main = "work"
+`
+
+func TestReloginRefusesChangedChromeMappingBeforeOpen(t *testing.T) {
+	app := testApp(t, nil)
+	configureBrowserVerificationFixture(t, app)
+	writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
+	profile := app.reloginChromeProfile(constants.ToolCodex, "main")
+	if profile == nil || !app.reloginProfileStillSelected(profile) {
+		t.Fatal("the original profile must be valid")
+	}
+	writeFile(t, app.ConfigPath, strings.Replace(fixtureMappedChromeConfig, "Profile 2", "Profile 3", 1))
+	err := app.openReloginChrome(t.Context(), profile, "https://auth.openai.com/oauth/authorize", true, nil, nil)
+	var refusal *cmdError
+	if !errors.As(err, &refusal) || refusal.reason != constants.ReloginReasonBrowserProfileChanged {
+		t.Fatalf("the stale mapping was not refused: %v", err)
+	}
+}
+
+func TestManualReloginPrefersInitializedDedicatedProfile(t *testing.T) {
+	env := map[string]string{}
+	app := testApp(t, env)
+	const id = "00112233445566778899aabbccddeeff"
+	prefs := filepath.Join(dedicatedChromeRoot(app.Paths, id), "Default", "Preferences")
+	if app.prefersHeadlessRelogin(id) {
+		t.Fatal("an empty profile should open in Chrome for its first sign-in")
+	}
+	writeFile(t, prefs, "{}")
+	if !app.prefersHeadlessRelogin(id) {
+		t.Fatal("an initialized profile should be tried headlessly")
+	}
+	env["KAE_RELOGIN_HEADLESS"] = "0"
+	if app.prefersHeadlessRelogin(id) {
+		t.Fatal("the explicit browser override should open Chrome")
 	}
 }
 

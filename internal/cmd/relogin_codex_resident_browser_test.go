@@ -37,6 +37,8 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 		{"unsupported stock version keeps approval", "unsupported", constants.ExitLockBusy, false},
 		{"legacy login without an owner keeps approval for idle apply", "legacy", constants.ExitLockBusy, false},
 		{"stale preparation never reaches the peer", "", constants.ExitUnsafeRefused, false},
+		{"changed Chrome review leaves prior login in place", "changed-chrome", constants.ExitUnsafeRefused, false},
+		{"replaced approval leaves prior login in place", "changed-preparation", constants.ExitUnsafeRefused, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -78,9 +80,15 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			pending := preparedCodexLogin{preparedCodexIdentityOf(observed, capture), base.Add(preparedCodexLoginLifetime), staged}
+			pending := preparedCodexLogin{Identity: preparedCodexIdentityOf(observed, capture), ExpiresAt: base.Add(preparedCodexLoginLifetime), Credential: staged}
 			if tc.mode == "" {
 				pending.ExpiresAt = base
+			}
+			if tc.mode == "changed-chrome" {
+				pending.BrowserReview = strings.Repeat("a", 64)
+			}
+			if tc.mode == "changed-preparation" {
+				pending.PreparedID = strings.Repeat("a", 32)
 			}
 			raw, err := json.Marshal(pending)
 			if err != nil {
@@ -90,7 +98,7 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			wantPeer := tc.mode != "" && tc.mode != "legacy"
+			wantPeer := tc.mode != "" && tc.mode != "legacy" && tc.mode != "changed-chrome" && tc.mode != "changed-preparation"
 			peer := make(chan error, 1)
 			var accepts atomic.Int32
 			socket, _ := wsrpctest.ServeEach(t, func(wire *wsrpctest.Peer) {
@@ -110,6 +118,9 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 			observeOfficialQuotaFixtureTerminal(t, app, mode, runner.CodexAppServerGeneration(route, os.Getpid()))
 
 			applyCtx := ctx
+			if tc.mode == "changed-preparation" {
+				applyCtx = context.WithValue(ctx, reviewedPreparedCodexLoginKey{}, strings.Repeat("b", 32))
+			}
 			if tc.mode == "cancel-before-consume" {
 				var cancel context.CancelFunc
 				applyCtx, cancel = context.WithCancel(ctx)
@@ -141,6 +152,9 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 				if report.Reason != constants.ReloginReasonManagedReauthUnconfirmed || report.PreservationID == "" {
 					t.Fatal("unconfirmed adoption did not report its reason and preservation ID")
 				}
+			}
+			if tc.mode == "changed-preparation" && report.Reason != constants.ReloginReasonBrowserProfileChanged {
+				t.Fatal("replaced approval did not require a fresh review")
 			}
 			if tc.mode == "cancel-before-consume" && report.Reason != constants.ReloginReasonPreparedRetryable {
 				t.Fatal("confirmed cancellation before consumption did not report a retryable reason")
@@ -198,6 +212,7 @@ func TestNamedCodexReloginAppliesBrowserApprovalOnVerifiedStockServer(t *testing
 			defer cancel()
 			app := testApp(t, nil)
 			configureBrowserVerificationFixture(t, app)
+			writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
 			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
 			capture := runningCodexLoginFixture(app.Now().Add(-2*time.Hour), app.Now().Add(-time.Minute), "saved", "fixture-saved-token")
 			if err := testBackend(t, app).Set(ctx, account.SecretRef(constants.ToolCodex, "main", "auth"), capture); err != nil {

@@ -681,7 +681,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					if err := account.Save(app.Paths.AccountDir(constants.ToolCodex, name), account.Account{Tool: constants.ToolCodex, Name: name}); err != nil {
 						t.Fatal(err)
 					}
-					codexPending, err := app.acquirePreparedCodexLock(name)
+					codexPending, err := app.acquirePreparedCodexLock(t.Context(), name)
 					if err != nil {
 						t.Fatal(err)
 					}

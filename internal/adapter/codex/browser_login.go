@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"errors"
 	"net"
 	"net/url"
 	"regexp"
@@ -11,6 +12,9 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 type browserLoginError struct{}
@@ -26,12 +30,26 @@ func VerifyBrowserLogin(ctx context.Context, binary, workdir string, env []strin
 	if openBrowser == nil || ctx.Err() != nil {
 		return OfficialQuotaPrincipal{}, errBrowserLogin
 	}
-	principal, err := verifyOwnedLogin(ctx, binary, workdir, env, authModeChatGPT, browserLoginCallbackAvailable, func(ctx context.Context, challenge loginChallenge) error {
+	var denied error
+	preflight := func(ctx context.Context) bool {
+		if !browserLoginCallbackAvailable(ctx) {
+			return false
+		}
+		denied = adapter.CheckBrowserLoginAuthorization(ctx)
+		return denied == nil
+	}
+	principal, err := verifyOwnedLogin(ctx, binary, workdir, env, authModeChatGPT, preflight, func(ctx context.Context, challenge loginChallenge) error {
 		if !validBrowserLoginURL(challenge.AuthURL) {
 			return errBrowserLogin
 		}
 		return openBrowser(ctx, challenge.AuthURL)
 	})
+	if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+		return OfficialQuotaPrincipal{}, err
+	}
+	if denied != nil {
+		return OfficialQuotaPrincipal{}, denied
+	}
 	if err != nil {
 		return OfficialQuotaPrincipal{}, errBrowserLogin
 	}
@@ -64,6 +82,9 @@ func VerifyDeviceCodeLogin(ctx context.Context, binary, workdir string, env []st
 		}
 		return present(ctx, challenge.VerificationURL, challenge.UserCode)
 	})
+	if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+		return OfficialQuotaPrincipal{}, err
+	}
 	if err != nil {
 		return OfficialQuotaPrincipal{}, errDeviceCodeLogin
 	}
@@ -85,11 +106,14 @@ func verifyOwnedLogin(ctx context.Context, binary, workdir string, env []string,
 		"-c", `cli_auth_credentials_store="file"`, "-c", "features.secret_auth_storage=false",
 	}
 	var principal OfficialQuotaPrincipal
-	err := withOwnedCodexWire(ctx, binary, workdir, env, args, func(wire *officialQuotaWire) error {
+	err := runner.RunOwnedStdioGroup(ctx, binary, workdir, env, args, ownedCodexWireExchange(func(wire *officialQuotaWire) error {
 		var err error
-		principal, err = exchangeOwnedLogin(ctx, wire, loginType, preflight, present)
+		principal, err = exchangeOwnedLogin(runner.WithOwnedLoginGroup(ctx, wire.processGroup), wire, loginType, preflight, present)
 		return err
-	})
+	}))
+	if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+		return OfficialQuotaPrincipal{}, err
+	}
 	if err != nil || ctx.Err() != nil {
 		return OfficialQuotaPrincipal{}, errOfficialCodexQuota
 	}

@@ -22,7 +22,7 @@ import (
 // activateClaudeNativeHome publishes the generation verified by the official
 // login under enrollment's lifecycle reader and both exclusive account
 // leases. The previous selection and the registered identity must still match.
-func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, name, previous, generation, verifiedWorkspace string) error {
+func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, name, previous, generation, verifiedWorkspace string, staged os.FileInfo, authorize func(context.Context) bool) error {
 	const tool = constants.ToolClaude
 	refused := errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
 		withReason(constants.ReloginReasonUnavailable)
@@ -58,6 +58,12 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, na
 	if !privateClaudeNativeDir(root) || !privateClaudeNativeDir(dir) {
 		return refused
 	}
+	if staged != nil {
+		found, err := dir.Stat()
+		if err != nil || !os.SameFile(staged, found) {
+			return refused
+		}
+	}
 	home := filepath.Join(dataRoot, rootPath, generation)
 	if err := app.prepareClaudeSharedDirs(home, "", realHome, dataRoot, false); err != nil {
 		return refused
@@ -89,8 +95,21 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, na
 	if claudeadapter.CheckNativeConfigStore(ctx, app.Env, home) != nil || ctx.Err() != nil {
 		return refused
 	}
+	if authorize != nil {
+		configLease, err := app.acquireConfigLock()
+		if err != nil {
+			return err
+		}
+		defer configLease.Release()
+	}
 	return publishClaudePrivateFile(ctx, root, claudeNativeSelectorName, generation+"\n", func() error {
 		if app.checkClaudeConfiguredData(configuredData) != nil {
+			return refused
+		}
+		if authorize != nil && !authorize(ctx) {
+			if app.Env.Getenv(reviewedChromeProfileEnv) != "" {
+				return errReviewedChromeProfileChanged()
+			}
 			return refused
 		}
 		current, err := app.selectedClaudeNativeHome(shared)

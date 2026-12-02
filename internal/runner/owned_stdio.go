@@ -22,13 +22,42 @@ func (ownedStdioError) Error() string { return "owned process failed" }
 var RunOwnedStdio = runOwnedStdio
 
 func runOwnedStdio(parent context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
-	return runOwnedStdioProcess(parent, binary, dir, env, args, exchange, false)
+	return runOwnedStdioProcess(parent, binary, dir, env, args, exchange, false, false)
 }
 
 // RunOwnedStdioGroup also stops descendants in the child's process group before
 // returning. Use it when cleanup depends on ending a subprocess writer.
 var RunOwnedStdioGroup = func(parent context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
-	return runOwnedStdioProcess(parent, binary, dir, env, args, exchange, true)
+	return runOwnedStdioProcess(parent, binary, dir, env, args, exchange, true, false)
+}
+
+// RunOwnedProtocolPipeGroup exchanges private data on child descriptors 3
+// (input) and 4 (output), and stops the process group before returning.
+var RunOwnedProtocolPipeGroup = func(parent context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+	return runOwnedStdioProcess(parent, binary, dir, env, args, exchange, true, true)
+}
+
+type ownedGroupOutput struct {
+	*os.File
+	group int
+}
+
+func OwnedOutputProcessGroup(output io.Reader) int {
+	if owned, ok := output.(ownedGroupOutput); ok {
+		return owned.group
+	}
+	return 0
+}
+
+type ownedLoginGroupKey struct{}
+
+func WithOwnedLoginGroup(ctx context.Context, group int) context.Context {
+	return context.WithValue(ctx, ownedLoginGroupKey{}, group)
+}
+
+func OwnedLoginGroup(ctx context.Context) int {
+	group, _ := ctx.Value(ownedLoginGroupKey{}).(int)
+	return group
 }
 
 type ownedGroupRunningError struct{}
@@ -37,7 +66,7 @@ func (ownedGroupRunningError) Error() string { return "owned process group did n
 
 var ErrOwnedGroupStillRunning error = ownedGroupRunningError{}
 
-func runOwnedStdioProcess(parent context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error, group bool) error {
+func runOwnedStdioProcess(parent context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error, group, protocolPipe bool) error {
 	failure := ownedStdioError{}
 	if !filepath.IsAbs(binary) || !filepath.IsAbs(dir) || env == nil || exchange == nil {
 		return failure
@@ -59,7 +88,11 @@ func runOwnedStdioProcess(parent context.Context, binary, dir string, env, args 
 
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Dir, cmd.Env = dir, env
-	cmd.Stdin, cmd.Stdout = childInput, childOutput
+	if protocolPipe {
+		cmd.ExtraFiles = []*os.File{childInput, childOutput}
+	} else {
+		cmd.Stdin, cmd.Stdout = childInput, childOutput
+	}
 	if group {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		cmd.Cancel = func() error {
@@ -76,18 +109,30 @@ func runOwnedStdioProcess(parent context.Context, binary, dir string, env, args 
 	_ = childOutput.Close()
 	// Cancellation interrupts I/O even when a descendant inherits a pipe.
 	stop := context.AfterFunc(ctx, func() {
+		if protocolPipe {
+			_ = cmd.Cancel()
+		}
 		_ = input.Close()
 		_ = output.Close()
 	})
-	defer stop()
 	defer func() {
+		stop()
 		cancel()
 		if cmd.ProcessState == nil {
 			_ = cmd.Wait()
 		}
 	}()
 
-	err = exchange(input, output)
+	var ownedOutput io.Reader = output
+	if group && !protocolPipe {
+		ownedOutput = ownedGroupOutput{output, cmd.Process.Pid}
+	}
+	err = exchange(input, ownedOutput)
+	if err != nil && protocolPipe {
+		// Stop the browser before EOF can detach the DevTools session and
+		// allow an intercepted request to continue.
+		_ = cmd.Cancel()
+	}
 	_ = input.Close()
 	if err != nil {
 		cancel()

@@ -34,38 +34,46 @@ func (app *App) selectedClaudeNativeHome(sharedHome string) (string, error) {
 }
 
 func (app *App) selectedClaudeNativeGeneration(sharedHome string) (guardedSourceRoot, error) {
+	generation, _, err := app.claudeNativeSelection(sharedHome)
+	return generation, err
+}
+
+const claudeReloginSelectorAbsent = "absent"
+
+func (app *App) claudeNativeSelection(sharedHome string) (guardedSourceRoot, string, error) {
 	root := claudeNativeStoreRoot(sharedHome)
 	refusal := errf(constants.ExitUnsafeRefused, "cannot verify the selected Claude login directory")
 	relative, err := filepath.Rel(app.Paths.DataDir, root)
 	if err != nil || !filepath.IsLocal(relative) {
-		return guardedSourceRoot{}, refusal
+		return guardedSourceRoot{}, "", refusal
 	}
 	dataDir, err := app.claudeNativeDataDir()
 	if errors.Is(err, os.ErrNotExist) {
-		return guardedSourceRoot{}, nil
+		return guardedSourceRoot{}, claudeReloginSelectorAbsent, nil
 	}
 	if err != nil {
-		return guardedSourceRoot{}, refusal
+		return guardedSourceRoot{}, "", refusal
 	}
 	dir, err := app.openClaudeNativeRoot(dataDir, relative, false)
 	if errors.Is(err, os.ErrNotExist) {
-		return guardedSourceRoot{}, nil
+		return guardedSourceRoot{}, claudeReloginSelectorAbsent, nil
 	}
 	if err != nil {
-		return guardedSourceRoot{}, refusal
+		return guardedSourceRoot{}, "", refusal
 	}
 	defer dir.Close()
-	if !privateClaudeNativeDir(dir) {
-		return guardedSourceRoot{}, refusal
+	selectorID, err := claudeReloginSelectorID(dir, filepath.Join(dataDir, relative))
+	if err != nil {
+		return guardedSourceRoot{}, "", refusal
 	}
 
 	const flags = unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK
 	fd, err := unix.Openat(int(dir.Fd()), claudeNativeSelectorName, flags, 0)
 	if errors.Is(err, os.ErrNotExist) {
-		return guardedSourceRoot{}, nil
+		return guardedSourceRoot{}, selectorID, nil
 	}
 	if err != nil {
-		return guardedSourceRoot{}, refusal
+		return guardedSourceRoot{}, "", refusal
 	}
 	selector := os.NewFile(uintptr(fd), claudeNativeSelectorName)
 	defer selector.Close()
@@ -73,26 +81,26 @@ func (app *App) selectedClaudeNativeGeneration(sharedHome string) (guardedSource
 	var stat unix.Stat_t
 	if unix.Fstat(fd, &stat) != nil || stat.Mode != unix.S_IFREG|0o600 ||
 		int(stat.Uid) != os.Geteuid() || stat.Nlink != 1 || stat.Size != int64(selectorSize) {
-		return guardedSourceRoot{}, refusal
+		return guardedSourceRoot{}, "", refusal
 	}
 	data, err := io.ReadAll(io.LimitReader(selector, int64(selectorSize+1)))
 	if err != nil || len(data) != selectorSize || data[selectorSize-1] != '\n' {
-		return guardedSourceRoot{}, refusal
+		return guardedSourceRoot{}, "", refusal
 	}
 	name := string(data[:claudeNativeStoreNameLen])
 	if !validClaudeNativeStoreName(name) {
-		return guardedSourceRoot{}, refusal
+		return guardedSourceRoot{}, "", refusal
 	}
 	selected, err := openClaudeNativeDir(int(dir.Fd()), name)
 	if err != nil {
-		return guardedSourceRoot{}, refusal
+		return guardedSourceRoot{}, "", refusal
 	}
 	defer selected.Close()
 	var info unix.Stat_t
 	if !statPrivateClaudeNativeDir(selected, &info) {
-		return guardedSourceRoot{}, refusal
+		return guardedSourceRoot{}, "", refusal
 	}
-	return guardedSourceRoot{path: filepath.Join(dataDir, relative, name), dir: info}, nil
+	return guardedSourceRoot{path: filepath.Join(dataDir, relative, name), dir: info}, selectorID, nil
 }
 
 func validClaudeNativeStoreName(name string) bool {

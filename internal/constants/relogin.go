@@ -54,6 +54,7 @@ const (
 	ReloginStatusEmailMatched = "email_matched"
 
 	ReloginReasonBrowserProfileConfigured     = "browser_profile_configured"
+	ReloginReasonBrowserProfileChanged        = "browser_profile_changed"
 	ReloginReasonBrowserProfileUnavailable    = "browser_profile_unavailable"
 	ReloginReasonBrowserVerificationFailed    = "browser_verification_failed"
 	ReloginReasonBrowserCleanupFailed         = "browser_cleanup_failed"

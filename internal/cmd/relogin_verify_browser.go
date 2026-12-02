@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -10,15 +11,27 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-type codexBrowserStaging func(context.Context, string) ([]byte, error)
+type codexBrowserStaging func(context.Context, string) (managedBrowserCredential, error)
 
 type codexBrowserVerification func(context.Context, string, string, []string, func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error)
+
+type codexBrowserLoginOptions struct {
+	stage, enroll bool
+	scheduled     *scheduledBrowserRelogin
+}
+
+type scheduledBrowserRelogin struct {
+	authorize func(context.Context) bool
+	reserve   func(context.Context) error
+}
 
 type reloginVerificationReport struct {
 	SchemaVersion int    `json:"schema_version"`
@@ -42,31 +55,42 @@ func runReloginBrowserVerification(ctx context.Context, app *App, opts commonOpt
 }
 
 func (app *App) verifyCodexBrowserRelogin(ctx context.Context, name string, run codexBrowserVerification) error {
-	_, err := app.codexBrowserRelogin(ctx, name, constants.ToolCodex, run, false, false)
+	_, err := app.codexBrowserRelogin(ctx, name, constants.ToolCodex, run, codexBrowserLoginOptions{})
 	return err
 }
 
-func (app *App) stageCodexBrowserRelogin(ctx context.Context, name, binary string, run codexBrowserVerification) ([]byte, error) {
-	return app.codexBrowserRelogin(ctx, name, binary, run, true, false)
-}
-
 func (app *App) codexBrowserStager(run codexBrowserVerification, enroll bool) codexBrowserStaging {
-	return func(ctx context.Context, name string) ([]byte, error) {
-		return app.codexBrowserRelogin(ctx, name, constants.ToolCodex, run, true, enroll)
+	return func(ctx context.Context, name string) (managedBrowserCredential, error) {
+		return app.codexBrowserRelogin(ctx, name, constants.ToolCodex, run, codexBrowserLoginOptions{stage: true, enroll: enroll})
 	}
 }
 
-func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, run codexBrowserVerification, stage, enroll bool) ([]byte, error) {
+func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, run codexBrowserVerification, opts codexBrowserLoginOptions) (managedBrowserCredential, error) {
 	if err := app.requireConfig(); err != nil {
-		return nil, err
+		return managedBrowserCredential{}, err
 	}
 	if app.Env.GOOS != "darwin" {
-		return nil, errf(constants.ExitUnsupported, "browser login verification requires macOS")
+		return managedBrowserCredential{}, errf(constants.ExitUnsupported, "browser login verification requires macOS")
+	}
+	if opts.stage && opts.scheduled == nil {
+		if err := app.checkReviewedChromeProfile(ctx, constants.ToolCodex, name); err != nil {
+			return managedBrowserCredential{}, err
+		}
+	}
+	reviewedTarget := ""
+	if opts.stage {
+		reviewedTarget = app.reloginReviewTarget(ctx, constants.ToolCodex, name)
+		if reviewedTarget == "" {
+			return managedBrowserCredential{}, errReviewedChromeProfileChanged()
+		}
 	}
 	profile := app.reloginChromeProfile(constants.ToolCodex, name)
+	if expected := app.Env.Getenv(reviewedChromeProfileEnv); opts.stage && opts.scheduled == nil && expected != "" && profile != nil && app.chromeReviewID(ctx, profile) != expected {
+		return managedBrowserCredential{}, errReviewedChromeProfileChanged()
+	}
 	noProfile := reloginChromeProfileUnavailable(constants.ToolCodex, name, profile)
-	if profile == nil && !enroll || profile != nil && profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
-		return nil, noProfile
+	if profile == nil && !opts.enroll || profile != nil && profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
+		return managedBrowserCredential{}, noProfile
 	}
 
 	unavailable := errf(constants.ExitUnsafeRefused, "could not verify the saved Codex credential").
@@ -75,53 +99,124 @@ func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, ru
 	saved := app.codexBrowserCapture(ctx, name)
 	expected, ok := ad.CapturedQuotaPrincipal(saved)
 	if !ok {
-		return nil, unavailable
+		return managedBrowserCredential{}, unavailable
 	}
 	binary, err := app.resolveCodexLoginExecutable(binary)
 	if err != nil {
-		return nil, err
+		return managedBrowserCredential{}, err
 	}
-	if profile == nil {
-		if !app.provisionDedicatedChromeSelection(ctx, constants.ToolCodex, name) {
-			return nil, noProfile
+	var strictProfile string
+	if opts.scheduled == nil && (opts.enroll || profile != nil) {
+		profile, strictProfile, err = app.prepareReviewedDedicatedChrome(ctx, constants.ToolCodex, name, profile, reviewedTarget)
+		if err != nil {
+			return managedBrowserCredential{}, err
 		}
-		profile = app.reloginChromeProfile(constants.ToolCodex, name)
-		if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
-			return nil, noProfile
-		}
+	} else {
+		strictProfile = app.chromeProfileReview(ctx, profile)
+	}
+	profileCurrent := func(ctx context.Context) bool {
+		return strictProfile != "" && app.reloginProfileStillSelected(profile) &&
+			app.chromeProfileReview(ctx, profile) == strictProfile &&
+			(reviewedTarget == "" || app.reloginReviewTarget(ctx, constants.ToolCodex, name) == reviewedTarget)
 	}
 	lease, err := app.acquireNamedLock("codex-browser-login", "another Codex browser verification is in progress")
 	if err != nil {
-		return nil, err
+		return managedBrowserCredential{}, err
 	}
 	defer lease.Release()
-	principal, credential, err := runIsolatedCodexLogin(ctx, binary, app.Env.Getenv("PATH"), stage, func(ctx context.Context, binary, workdir string, env []string) (codex.OfficialQuotaPrincipal, error) {
-		return run(ctx, binary, workdir, env, func(ctx context.Context, url string) error {
-			if err := app.openReloginChrome(ctx, profile, url); err != nil {
-				return err
-			}
+	opened := false
+	opener := func(ctx context.Context, url string, headless bool) error {
+		opened = true
+		if !profileCurrent(ctx) {
+			return errReviewedChromeProfileChanged()
+		}
+		if opts.scheduled != nil {
+			scheduled := *opts.scheduled
+			scheduled.authorize = func(ctx context.Context) bool { return opts.scheduled.authorize(ctx) && profileCurrent(ctx) }
+			return app.openScheduledReloginChrome(ctx, profile, url, &scheduled)
+		}
+		return app.openReloginChrome(ctx, profile, url, headless, profileCurrent, func() {
 			infof("Approve the Codex login in the selected Chrome profile.")
-			return nil
 		})
-	})
+	}
+	attempt := func(headless bool) (codex.OfficialQuotaPrincipal, []byte, error) {
+		return runIsolatedCodexLogin(ctx, binary, app.Env.Getenv("PATH"), opts.stage, func(ctx context.Context, binary, workdir string, env []string) (codex.OfficialQuotaPrincipal, error) {
+			check := func(ctx context.Context) error {
+				if (reviewedTarget != "" || opts.scheduled != nil) && !profileCurrent(ctx) ||
+					opts.scheduled != nil && !opts.scheduled.authorize(ctx) {
+					return errReviewedChromeProfileChanged()
+				}
+				return nil
+			}
+			ctx = adapter.WithBrowserLoginAuthorization(ctx, check)
+			if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
+				return codex.OfficialQuotaPrincipal{}, err
+			}
+			var browserErr error
+			principal, err := run(ctx, binary, workdir, env, func(ctx context.Context, url string) error {
+				browserErr = opener(ctx, url, headless)
+				return browserErr
+			})
+			if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+				return principal, err
+			}
+			if err != nil && browserErr != nil && (errors.Is(browserErr, headlessReloginHandoff{}) ||
+				errors.Is(browserErr, errScheduledBrowserApproval) || errors.Is(browserErr, errReloginWatchPending) || exitOf(browserErr) == constants.ExitUnsafeRefused) {
+				return principal, browserErr
+			}
+			return principal, err
+		})
+	}
+	principal, credential, err := attempt(true)
+	if errors.Is(err, headlessReloginHandoff{}) && ctx.Err() == nil {
+		// The isolated client has exited and its store was removed. Recheck the
+		// account selection, then let a new official client issue its own URL.
+		if !profileCurrent(ctx) {
+			return managedBrowserCredential{}, errReviewedChromeProfileChanged()
+		}
+		if !bytes.Equal(saved, app.codexBrowserCapture(ctx, name)) {
+			return managedBrowserCredential{}, unavailable
+		}
+		principal, credential, err = attempt(false)
+	}
+	if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+		return managedBrowserCredential{}, errCodexBrowserCleanup()
+	}
+	if errors.Is(err, errScheduledBrowserApproval) || errors.Is(err, errReloginWatchPending) ||
+		exitOf(err) == constants.ExitUnsafeRefused {
+		return managedBrowserCredential{}, err
+	}
 	if err != nil || ctx.Err() != nil {
-		return nil, errf(constants.ExitUnsafeRefused, "could not complete the isolated Codex browser verification").
+		return managedBrowserCredential{}, errf(constants.ExitUnsafeRefused, "could not complete the isolated Codex browser verification").
 			withReason(constants.ReloginReasonBrowserVerificationFailed)
 	}
+	if opened && !profileCurrent(ctx) {
+		return managedBrowserCredential{}, errReviewedChromeProfileChanged()
+	}
 	if !expected.Same(principal) {
-		return nil, errf(constants.ExitUnsafeRefused, "the browser login belongs to a different Codex user or workspace").
+		return managedBrowserCredential{}, errf(constants.ExitUnsafeRefused, "the browser login belongs to a different Codex user or workspace").
 			withReason(constants.ReloginReasonOwnershipMismatch)
 	}
 	currentSaved := app.codexBrowserCapture(ctx, name)
 	current, ok := ad.CapturedQuotaPrincipal(currentSaved)
-	if !ok || !expected.Same(current) || (stage && !bytes.Equal(saved, currentSaved)) || ctx.Err() != nil {
-		return nil, unavailable
+	if !ok || !expected.Same(current) || (opts.stage && !bytes.Equal(saved, currentSaved)) || ctx.Err() != nil {
+		return managedBrowserCredential{}, unavailable
 	}
-	if stage && !ad.BrowserCredentialMatches(credential, principal, app.Now()) {
-		return nil, errf(constants.ExitUnsafeRefused, "could not complete the isolated Codex browser verification").
+	if opts.stage && !ad.BrowserCredentialMatches(credential, principal, app.Now()) {
+		return managedBrowserCredential{}, errf(constants.ExitUnsafeRefused, "could not complete the isolated Codex browser verification").
 			withReason(constants.ReloginReasonBrowserVerificationFailed)
 	}
-	return credential, nil
+	staged := managedBrowserCredential{payload: credential}
+	if opts.stage && strictProfile != "" {
+		staged.browserReview = reloginReviewDigest(reviewedTarget, strictProfile)
+	}
+	if opened || reviewedTarget != "" {
+		staged.authorize = profileCurrent
+	}
+	if reviewedTarget != "" && staged.browserReview == "" {
+		return managedBrowserCredential{}, errReviewedChromeProfileChanged()
+	}
+	return staged, nil
 }
 
 func (app *App) codexBrowserCapture(ctx context.Context, name string) []byte {
@@ -156,6 +251,11 @@ func (app *App) resolveCodexLoginExecutable(binary string) (string, error) {
 	return absolute, nil
 }
 
+func errCodexBrowserCleanup() *cmdError {
+	return errf(constants.ExitUnsafeRefused, "Could not confirm that the temporary Codex login stopped. Its isolated store was retained.").
+		withReason(constants.ReloginReasonBrowserCleanupFailed)
+}
+
 type codexIsolatedVerification func(context.Context, string, string, []string) (codex.OfficialQuotaPrincipal, error)
 
 func runIsolatedCodexLogin(ctx context.Context, binary, path string, stage bool, run codexIsolatedVerification) (principal codex.OfficialQuotaPrincipal, credential []byte, err error) {
@@ -164,6 +264,9 @@ func runIsolatedCodexLogin(ctx context.Context, binary, path string, stage bool,
 		return principal, nil, err
 	}
 	defer func() {
+		if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+			return
+		}
 		if removeErr := os.RemoveAll(root); removeErr != nil {
 			credential, err = nil, removeErr
 		}
@@ -207,19 +310,136 @@ func runIsolatedCodexLogin(ctx context.Context, binary, path string, stage bool,
 	return principal, credential, err
 }
 
-func (app *App) openReloginChrome(ctx context.Context, profile *reloginChromeProfile, url string) error {
-	if profile.Dedicated {
-		return openDedicatedChromeProfile(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID, url)
+func (app *App) openScheduledReloginChrome(ctx context.Context, profile *reloginChromeProfile, url string, schedule *scheduledBrowserRelogin) error {
+	allowed := func(ctx context.Context) bool {
+		return ctx.Err() == nil && schedule.authorize(ctx) && profile != nil && profile.Dedicated &&
+			app.reloginProfileStillSelected(profile) && app.prefersHeadlessRelogin(profile.dedicatedID)
 	}
-	return openChromeProfile(ctx, app.Env.Home, profile.Directory, url)
+	if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
+		return err
+	}
+	if !allowed(ctx) {
+		return errReloginWatchPending
+	}
+	root, err := verifiedDedicatedChromeRoot(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID)
+	if err != nil {
+		return err
+	}
+	var reserved bool
+	reserve := func() error {
+		if !allowed(ctx) {
+			return errReloginWatchPending
+		}
+		if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
+			return err
+		}
+		err := schedule.reserve(ctx)
+		reserved = err == nil
+		return err
+	}
+	// A provider-hosted redirect needs a visible browser. Record that
+	// handoff without launching a headless browser.
+	if callback, _ := headlessReloginCallback(url); callback == nil {
+		if err := reserve(); err != nil {
+			return err
+		}
+		return errScheduledBrowserApproval
+	}
+	delivered, err := runHeadlessRelogin(ctx, app.Env, root, url, profile.tool == constants.ToolCodex, allowed, reserve)
+	if exitOf(err) == constants.ExitUnsafeRefused {
+		return err
+	}
+	if err != nil || !delivered || !allowed(ctx) {
+		if reserved {
+			return errScheduledBrowserApproval
+		}
+		return errReloginWatchPending
+	}
+	return nil
+}
+
+func (app *App) openReloginChrome(ctx context.Context, profile *reloginChromeProfile, url string, headless bool, guard func(context.Context) bool, onHandoff func()) error {
+	current := func(ctx context.Context) bool {
+		return app.reloginProfileStillSelected(profile) && (guard == nil || guard(ctx))
+	}
+	check := func() error {
+		if !current(ctx) {
+			return errReviewedChromeProfileChanged()
+		}
+		return adapter.CheckBrowserLoginAuthorization(ctx)
+	}
+	if err := check(); err != nil {
+		return err
+	}
+	var openErr error
+	if profile.Dedicated {
+		if headless && app.prefersHeadlessRelogin(profile.dedicatedID) {
+			root, err := verifiedDedicatedChromeRoot(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID)
+			if err != nil {
+				return err
+			}
+			delivered, err := runHeadlessRelogin(ctx, app.Env, root, url, profile.tool == constants.ToolCodex, current, check)
+			if delivered || err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		if err := check(); err != nil {
+			return err
+		}
+		openErr = openDedicatedChromeProfile(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID, url)
+	} else {
+		openErr = openChromeProfile(ctx, app.Env.Home, profile.Directory, url)
+	}
+	if openErr == nil && onHandoff != nil {
+		onHandoff()
+	}
+	return openErr
+}
+
+func (app *App) prefersHeadlessRelogin(id string) bool {
+	switch app.Env.Getenv("KAE_RELOGIN_HEADLESS") {
+	case "1":
+		return true
+	case "0":
+		return false
+	}
+	// The first sign-in in a new profile opens in Chrome. Once Chrome has
+	// initialized the profile, a manual relogin can first try it headlessly.
+	prefs, err := os.Lstat(filepath.Join(dedicatedChromeRoot(app.Paths, id), "Default", "Preferences"))
+	return err == nil && prefs.Mode().IsRegular()
 }
 
 func openDedicatedChromeProfile(ctx context.Context, roots paths.Paths, tool, account, id, url string) error {
+	root, err := verifiedDedicatedChromeRoot(ctx, roots, tool, account, id)
+	if err != nil {
+		return err
+	}
+	return launchChromeProfile(ctx, root, "Default", url, true, true)
+}
+
+func (app *App) reloginProfileStillSelected(profile *reloginChromeProfile) bool {
+	if profile == nil {
+		return false
+	}
+	cfg, _, err := config.Load(app.ConfigPath)
+	if err != nil {
+		return false
+	}
+	current := *app
+	current.Config = cfg
+	selected := current.reloginChromeProfile(profile.tool, profile.account)
+	return selected != nil && *selected == *profile
+}
+
+func verifiedDedicatedChromeRoot(ctx context.Context, roots paths.Paths, tool, account, id string) (string, error) {
 	current := dedicatedChromeProfile(ctx, roots, tool, account)
 	if current == nil || current.DirectoryStatus != constants.ReloginChromeDirectoryPresent || current.dedicatedID != id {
-		return os.ErrNotExist
+		return "", os.ErrNotExist
 	}
-	return launchChromeProfile(ctx, dedicatedChromeRoot(roots, id), "Default", url, true, true)
+	return dedicatedChromeRoot(roots, id), nil
 }
 
 func openChromeProfile(ctx context.Context, home, directory, url string) error {

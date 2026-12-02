@@ -95,6 +95,14 @@ func readOfficialQuotaLogin(out io.Reader, expectedConfig string) error {
 }
 
 func readOfficialQuotaLoginAt(out io.Reader, expectedConfig string, now time.Time) error {
+	deadline, err := officialQuotaLoginDeadline(out, expectedConfig, !now.IsZero())
+	if err == nil && !now.IsZero() && !deadline.IsZero() && !deadline.After(now) {
+		return ErrNativeConfigLoginExpired
+	}
+	return err
+}
+
+func officialQuotaLoginDeadline(out io.Reader, expectedConfig string, readDeadline bool) (time.Time, error) {
 	data, err := io.ReadAll(io.LimitReader(out, officialQuotaOutputLimit+1))
 	var status struct {
 		LoggedIn         bool           `json:"loggedIn"`
@@ -106,24 +114,28 @@ func readOfficialQuotaLoginAt(out io.Reader, expectedConfig string, now time.Tim
 	}
 	if err != nil || len(data) > officialQuotaOutputLimit || json.Unmarshal(data, &status) != nil || !status.LoggedIn ||
 		status.AuthMethod != "claude.ai" || status.APIProvider != "firstParty" || strings.TrimSpace(status.SubscriptionType) == "" {
-		return errOfficialQuota
+		return time.Time{}, errOfficialQuota
 	}
 	if expectedConfig != "" {
 		var actualConfig string
 		if json.Unmarshal(status.ConfigDirectory, &actualConfig) != nil || actualConfig != expectedConfig {
-			return errOfficialQuota
+			return time.Time{}, errOfficialQuota
 		}
 	}
-	if !now.IsZero() && len(status.LoginExpiresAt) != 0 {
-		var expiresAt *time.Time
-		if json.Unmarshal(status.LoginExpiresAt, &expiresAt) != nil {
-			return errOfficialQuota
-		}
-		if expiresAt != nil && !expiresAt.After(now) {
-			return ErrNativeConfigLoginExpired
-		}
+	if !readDeadline || len(status.LoginExpiresAt) == 0 {
+		return time.Time{}, nil
 	}
-	return nil
+	var expiresAt *time.Time
+	if json.Unmarshal(status.LoginExpiresAt, &expiresAt) != nil {
+		return time.Time{}, errOfficialQuota
+	}
+	if expiresAt == nil {
+		return time.Time{}, nil
+	}
+	if expiresAt.IsZero() {
+		return time.Time{}, errOfficialQuota
+	}
+	return *expiresAt, nil
 }
 
 type officialQuotaReport struct {

@@ -314,6 +314,11 @@ terminal-local 接続内からは切り替えできません。
 別の会話はそのまま開いておけます。
 `kae run --connection-status codex side` で実行中のプロセスと接続方式を確認できます。
 `--thread <スレッドID>` を付けると、会話が読み込み済みか、どの端末から操作できるかを確認できます。
+`--json` を併用すると、指定したアカウントと会話のターンの状態が `thread.turn_state` に入ります。
+実行中は `active`、待機中は `idle`、確認できない場合は `null` です。
+自動化では `kae version --json` の `codex-thread-turn-state-v1` で対応を確認し、
+操作権の解放を依頼する直前に `idle` を確認してください。`idle` は照会時点の状態です。
+端末が操作権を保持していることや、照会後にターンが始まることがあるため、解放と取得の確認も行ってください。
 `--json` の項目と起動エラーの理由コードは [Codex connection status](CLI.md#codex-connection-status) を参照してください。
 同じアカウントでサーバーを共有する端末は接続方式をそろえます。
 `--terminal-local` を明示した場合、非対応の起動はエラーになります。この指定を省いた

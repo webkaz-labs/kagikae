@@ -147,9 +147,14 @@ out of this interface. The terminal-local server inherits only the server
 settings listed in [CLI.md](CLI.md) § kae run Semantics. The private
 comparison record contains socket-scoped digests of the compared settings.
 Launch diagnostics show known variable names without their values.
-The read-only connection report exposes process IDs,
-account labels, route, thread IDs and control state. Its runtime records contain
-no prompts, credentials, environment values or socket paths.
+The read-only connection report exposes process IDs, account labels, route,
+thread IDs, control state and a turn-state snapshot. Turn observation uses the
+selected account's existing verified local App Server socket. The loaded-thread
+list and the exact-ID `thread/read` with `includeTurns: false` share a deadline
+and response budget. The observer requests no turns or items and sends no
+resume or start request. It projects only the supported state tokens from
+the reply. Runtime connection records contain no prompts, credentials,
+environment values or socket paths.
 
 - `security`, `secret-tool`, and binary detection run through
   `internal/runner` with `exec.CommandContext` and argv arrays (no shell

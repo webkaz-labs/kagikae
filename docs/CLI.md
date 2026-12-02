@@ -845,10 +845,9 @@ compatibility and launch permissions are checked separately when launching.
 shared-config connections for a registered account. Connection rows are
 published by launches that support this report and can verify the process identity.
 The query starts no Codex process or model turn. Use `--pid <pid>` to select a
-launched Codex process, or
-`--thread <uuid>` to see a particular thread and its controller. Both can be used
-together. The terminal-local launch still enforces control ownership if the
-state changes after the query.
+launched Codex process, or `--thread <uuid>` to see a particular thread and its
+controller. Both can be used together. The terminal-local launch still enforces
+control ownership if the state changes after the query.
 
 With `--json`, schema version 1 contains `account` and `connections`.
 Each connection has `pid`, `account`, `route` (`terminal-local`, `shared`
@@ -858,10 +857,23 @@ A connecting process can appear before it has a thread. Thread IDs and
 control leases are tracked for terminal-local connections. When `--thread`
 is supplied, the response also has `thread.id`, `thread.loaded` (`true`,
 `false`, or `null` when the existing managed server cannot confirm the
-state), and `thread.controller_pid` (PID or `null`). The server can unload an
-idle thread while its controlling terminal is still open. The thread entry
-refers to the account's managed server and control lease, independently
-of the PID filter.
+state), `thread.controller_pid` (PID or `null`), and `thread.turn_state`.
+`turn_state` is `active` or `idle` when the selected account's managed App Server
+explicitly reports that state for the exact loaded thread. It is `null` if the
+thread is absent or unloaded, the server reports a system error or unknown
+state, or the read fails or returns an invalid or mismatched reply. The loaded
+field retains the result from the loaded-thread list when the read fails or
+reports that the thread has since unloaded. The thread entry
+refers to the account's managed server and control lease, independently of the
+PID filter. The server can unload an idle thread while its controlling terminal
+is still open.
+
+Automation can check `kae version --json` for `codex-thread-turn-state-v1`,
+then query the exact account and thread with `--connection-status --thread <uuid>
+--json`. Treat only explicit `idle` as evidence that the turn was idle at the
+time of the read. Check it just before requesting ownership release and keep
+the existing release and acquisition checks. A new turn can start after the
+snapshot, and the controlling terminal can still hold its lease.
 
 For a launch, `--json` leaves the child's terminal output on its normal
 streams. Kae's pre-launch error has `schema_version: 1` and, when classified,
@@ -4749,6 +4761,8 @@ this kae binary. `kae version --json` returns the same report.
   `--pass-env NAME`. It also covers `--connection-status` with
   optional `--pid` and `--thread` filters and the JSON status and launch refusal
   contracts in [Codex connection status](#codex-connection-status).
+- `codex-thread-turn-state-v1` advertises `thread.turn_state` in the JSON
+  [Codex connection status](#codex-connection-status) report for `--thread`.
 
 Check for the token before using the contract. Treat a missing field or token
 as no advertised support and ignore unrecognized tokens. Development builds

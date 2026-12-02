@@ -80,6 +80,14 @@ coordinate their shutdown before the task can remove their shared scratch.
 
 Run `go mod tidy` before committing dependency changes.
 
+The Codex connection-status tests use an isolated account and a local Unix
+WebSocket fixture. They check active-to-idle snapshots, explicit JSON `null`
+for unavailable turn states, verified load preservation after a failed read,
+and controller reporting when the PID filter selects a different terminal.
+The RPC fixture checks the bounded list and exact metadata-only read sequence
+with `includeTurns: false`. These tests cover the local contract with fixture
+responses. Installed App Server compatibility requires separate acceptance.
+
 The `internal/cmd` package's `TestMain` is a process boundary as well as a test
 entrypoint. It refuses a `TMPDIR` inside a Git worktree before tests can append to that
 repository's common exclude file, and it installs fail-loud defaults for every

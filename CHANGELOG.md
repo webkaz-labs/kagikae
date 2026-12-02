@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Codex connection status with `--thread` reports `turn_state` in JSON.
+  Agents can discover this support through `kae version --json`.
+
 - `kae run --resume <uuid> <claude|codex> <account>` opens a saved conversation
   under the selected account. Claude supports `--no-prompt`. Codex defaults to
   a daemonless launch and accepts `--terminal-local` for a compatible shared server.

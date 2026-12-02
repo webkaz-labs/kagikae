@@ -11,7 +11,6 @@ import (
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/apphide"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
-	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
 const (
@@ -50,7 +49,7 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 			}
 		}
 		if enableOfficial {
-			a.ConfigureOfficialQuota(runner.ReadOfficialQuota, s.overviewPresented)
+			a.ConfigureOfficialQuota(a.QuotaHandoff().ReadOfficialQuota, s.overviewPresented)
 		}
 	}
 	var setWaitIcon func(bool)

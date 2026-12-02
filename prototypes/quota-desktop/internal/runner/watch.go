@@ -84,6 +84,9 @@ func (h *QuotaHandoff) StartLocalOverviewWatch(binary string) (WatchProcess, err
 }
 
 func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...string) (WatchProcess, error) {
+	if !h.permitsExecutable(binary) {
+		return nil, ErrRead
+	}
 	cmd := exec.CommandContext(context.Background(), binary, args...)
 	env := slices.DeleteFunc(withoutQuotaHandoff(cmd.Environ()), func(value string) bool {
 		name, _, _ := strings.Cut(value, "=")

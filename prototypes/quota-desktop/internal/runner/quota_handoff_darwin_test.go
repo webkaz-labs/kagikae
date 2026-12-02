@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -13,6 +14,45 @@ import (
 	"testing"
 	"time"
 )
+
+func TestGuardedKaeDispatch(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "kae")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf '%s\\n' fixture\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := &QuotaHandoff{}
+	h.SetExecutableGuard(func(string) error { return errors.New("fixture rejected") })
+	defer h.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for _, tc := range []struct {
+		name string
+		run  ReadRun
+		args []string
+		err  error
+	}{
+		{"reader", h.ReadCommand, []string{"ls", "account", "--cached-only", "--json"}, ErrRead},
+		{"standalone read", h.ReadWithoutQuotaHandoff, []string{"ls", "account", "--cached-only", "--json"}, ErrRead},
+		{"mutation", h.SwitchCommand, []string{"relogin", "--automatic", "enable", "--json"}, ErrSwitch},
+		{"official quota", h.ReadOfficialQuota, []string{"quota", "codex", "--json"}, ErrRead},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := tc.run(ctx, ReadRequest{Binary: path, Dir: dir, Args: tc.args})
+			if !errors.Is(err, tc.err) || result.ExitCode != -1 || len(result.Stdout) != 0 {
+				t.Fatalf("guarded dispatch: %+v, %v", result, err)
+			}
+		})
+	}
+	p, err := h.StartOverviewWatch(path)
+	if p != nil {
+		p.RequestStop()
+		p.Wait()
+	}
+	if p != nil || !errors.Is(err, ErrRead) {
+		t.Fatalf("guarded watch: %v, %v", p, err)
+	}
+}
 
 func TestOptInWatchReceivesPrivateInputAndRetainsStdinRefresh(t *testing.T) {
 	for _, tc := range []struct {

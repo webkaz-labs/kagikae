@@ -12,6 +12,10 @@ import (
 // ReadOfficialQuota runs only supported one-shot quota commands. The caller
 // owns the deadline, and the CLI owns its provider child.
 func ReadOfficialQuota(ctx context.Context, request ReadRequest) (ReadResult, error) {
+	return (*QuotaHandoff)(nil).ReadOfficialQuota(ctx, request)
+}
+
+func (h *QuotaHandoff) ReadOfficialQuota(ctx context.Context, request ReadRequest) (ReadResult, error) {
 	invalid := ReadResult{ExitCode: -1}
 	if _, ok := ctx.Deadline(); !ok {
 		return invalid, ErrRead
@@ -23,6 +27,9 @@ func ReadOfficialQuota(ctx context.Context, request ReadRequest) (ReadResult, er
 	}
 	if !slices.Equal(request.Args, []string{"quota", "codex", "--json"}) &&
 		!slices.Equal(request.Args, []string{"quota", "claude", "--json"}) {
+		return invalid, ErrRead
+	}
+	if !h.permitsExecutable(request.Binary) {
 		return invalid, ErrRead
 	}
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)

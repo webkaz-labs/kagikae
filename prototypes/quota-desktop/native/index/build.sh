@@ -2,8 +2,8 @@
 # Build a locally signed MyGo app with pinned native helpers.
 set -euo pipefail
 
-if [[ $# -ne 1 || "${1:-}" != /* ]]; then
-  printf 'usage: %s /absolute/new-output-directory\n' "$0" >&2
+if [[ $# -lt 1 || $# -gt 2 || "${1:-}" != /* || ( $# -eq 2 && "$2" != /* ) ]]; then
+  printf 'usage: %s /absolute/new-output-directory [/absolute/kae-binary]\n' "$0" >&2
   exit 64
 fi
 platform="$(uname -s)"
@@ -13,6 +13,11 @@ if [[ "$platform" != Darwin ]]; then
 fi
 
 destination="$1"
+kae_binary="${2:-}"
+if [[ -n "$kae_binary" && ( ! -f "$kae_binary" || ! -x "$kae_binary" || -L "$kae_binary" ) ]]; then
+  printf 'the bundled kae source must be a regular executable\n' >&2
+  exit 66
+fi
 if [[ -e "$destination" || -L "$destination" ]]; then
   printf 'the output directory must not exist\n' >&2
   exit 73
@@ -47,6 +52,19 @@ fi
 
 symbol='github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity.bundledIndexHelperSHA256'
 helper_ldflags="-X $symbol=$digest"
+kae_helper=""
+if [[ -n "$kae_binary" ]]; then
+  kae_helper="$stage/kae"
+  cp -- "$kae_binary" "$kae_helper"
+  /usr/bin/codesign --force --sign - "$kae_helper"
+  sha_line="$(/usr/bin/shasum -a 256 "$kae_helper")"
+  kae_digest="${sha_line%% *}"
+  if [[ ! "$kae_digest" =~ ^[a-f0-9]{64}$ ]]; then
+    printf 'could not determine signed kae digest\n' >&2
+    exit 1
+  fi
+  helper_ldflags="$helper_ldflags -X main.bundledKaeSHA256=$kae_digest"
+fi
 topic_helper=""
 if [[ "$sdk_major" -ge 26 ]]; then
   /usr/bin/arch "-$clang_arch" /bin/bash "$source_dir/../topic/build.sh" "$stage/topic"
@@ -79,6 +97,10 @@ if [[ -n "$topic_helper" ]]; then
   installed_topic_helper="$bundle/Contents/Helpers/kagikae-topic-helper"
   cp "$topic_helper" "$installed_topic_helper"
 fi
+if [[ -n "$kae_helper" ]]; then
+  cp -- "$kae_helper" "$bundle/Contents/Helpers/kae"
+  /usr/libexec/PlistBuddy -c 'Add :KagikaeLocalInstall bool true' "$bundle/Contents/Info.plist"
+fi
 /usr/bin/codesign --force --sign - "$bundle"
 /usr/bin/codesign --verify --deep --strict "$bundle"
 executable_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Contents/Info.plist")"
@@ -97,6 +119,10 @@ require_linked_digest "$digest" "${installed_helper##*/}"
 if [[ -n "$topic_helper" ]]; then
   cmp "$topic_helper" "$installed_topic_helper"
   require_linked_digest "$topic_digest" "${installed_topic_helper##*/}"
+fi
+if [[ -n "$kae_helper" ]]; then
+  cmp "$kae_helper" "$bundle/Contents/Helpers/kae"
+  require_linked_digest "$kae_digest" kae
 fi
 mkdir -- "$destination"
 mv -- "$bundle" "$destination/"

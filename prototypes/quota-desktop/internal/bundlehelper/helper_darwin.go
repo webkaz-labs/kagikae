@@ -14,7 +14,10 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/ownedfile"
 )
 
-const maxHelperSize = 16 << 20
+const (
+	maxHelperSize = 16 << 20
+	maxKaeSize    = 128 << 20
+)
 
 var ErrUnsafeExecutable = errors.New("bundled helper unavailable or untrusted")
 
@@ -53,6 +56,14 @@ type Verified struct {
 
 // Verify checks the bounded contents of an owned executable against a build-time pin.
 func Verify(ctx context.Context, path, expected string) (Verified, error) {
+	return verify(ctx, path, expected, maxHelperSize)
+}
+
+func VerifyKae(ctx context.Context, path, expected string) (Verified, error) {
+	return verify(ctx, path, expected, maxKaeSize)
+}
+
+func verify(ctx context.Context, path, expected string, maxSize int64) (Verified, error) {
 	if ctx.Err() != nil || !filepath.IsAbs(path) || filepath.Clean(path) != path || !ValidPin(expected) {
 		return Verified{}, ErrUnsafeExecutable
 	}
@@ -63,11 +74,11 @@ func Verify(ctx context.Context, path, expected string) (Verified, error) {
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || info.Mode().Perm()&0o100 == 0 || info.Mode().Perm()&0o022 != 0 ||
-		before.Size <= 0 || before.Size > maxHelperSize {
+		before.Size <= 0 || before.Size > maxSize {
 		return Verified{}, ErrUnsafeExecutable
 	}
 	digest := sha256.New()
-	n, err := io.Copy(digest, io.LimitReader(file, maxHelperSize+1))
+	n, err := io.Copy(digest, io.LimitReader(file, maxSize+1))
 	if err != nil || n != before.Size || hex.EncodeToString(digest.Sum(nil)) != expected || ctx.Err() != nil {
 		return Verified{}, ErrUnsafeExecutable
 	}

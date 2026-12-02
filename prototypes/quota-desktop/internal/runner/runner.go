@@ -86,7 +86,16 @@ func ReadCommand(ctx context.Context, request ReadRequest) (ReadResult, error) {
 }
 
 func (h *QuotaHandoff) ReadCommand(ctx context.Context, request ReadRequest) (ReadResult, error) {
-	if request.Dir != "" && (!filepath.IsAbs(request.Dir) || filepath.Clean(request.Dir) != request.Dir) {
+	return h.readCommand(ctx, request, true)
+}
+
+func (h *QuotaHandoff) ReadWithoutQuotaHandoff(ctx context.Context, request ReadRequest) (ReadResult, error) {
+	return h.readCommand(ctx, request, false)
+}
+
+func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, useHandoff bool) (ReadResult, error) {
+	if (request.Dir != "" && (!filepath.IsAbs(request.Dir) || filepath.Clean(request.Dir) != request.Dir)) ||
+		!h.permitsExecutable(request.Binary) {
 		return ReadResult{ExitCode: -1}, ErrRead
 	}
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
@@ -104,7 +113,7 @@ func (h *QuotaHandoff) ReadCommand(ctx context.Context, request ReadRequest) (Re
 	var warning diagnosticPresence
 	cmd.Stdout = &out
 	cmd.Stderr = &warning
-	if !slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+	if !useHandoff || !slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
 		h = nil
 	}
 	exchange, err := h.start(cmd, false)
@@ -142,7 +151,8 @@ func SwitchCommand(ctx context.Context, request ReadRequest) (ReadResult, error)
 }
 
 func (h *QuotaHandoff) SwitchCommand(ctx context.Context, request ReadRequest) (ReadResult, error) {
-	if !filepath.IsAbs(request.Binary) || filepath.Clean(request.Binary) != request.Binary || !filepath.IsAbs(request.Dir) || filepath.Clean(request.Dir) != request.Dir {
+	if !filepath.IsAbs(request.Binary) || filepath.Clean(request.Binary) != request.Binary ||
+		!filepath.IsAbs(request.Dir) || filepath.Clean(request.Dir) != request.Dir || !h.permitsExecutable(request.Binary) {
 		return ReadResult{ExitCode: -1}, ErrSwitch
 	}
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)

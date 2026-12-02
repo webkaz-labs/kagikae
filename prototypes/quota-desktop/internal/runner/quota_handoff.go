@@ -23,10 +23,20 @@ const (
 
 // QuotaHandoff keeps the latest opaque receipt for one app lifetime.
 type QuotaHandoff struct {
-	mu      sync.Mutex
-	receipt []byte
-	closed  bool
-	active  map[*quotaExchange]struct{}
+	executableGuard func(string) error
+	mu              sync.Mutex
+	receipt         []byte
+	closed          bool
+	active          map[*quotaExchange]struct{}
+}
+
+// SetExecutableGuard binds the CLI used by this app before any commands start.
+func (h *QuotaHandoff) SetExecutableGuard(guard func(string) error) {
+	h.executableGuard = guard
+}
+
+func (h *QuotaHandoff) permitsExecutable(path string) bool {
+	return h == nil || h.executableGuard == nil || h.executableGuard(path) == nil
 }
 
 func (h *QuotaHandoff) Close() {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -17,12 +18,62 @@ import (
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
-	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
 func main()    { os.Exit(run()) }
 func run() int { return runPrototype(os.Args[1:], os.Stdin, startClaudeParentPilot) }
+
+var bundledKaeSHA256 string
+
+func bundledToolPath(path, home string) string {
+	dirs := slices.DeleteFunc(filepath.SplitList(path), func(dir string) bool {
+		return !cleanCurrentPath(dir)
+	})
+	if cleanCurrentPath(home) && home != "/" && !strings.ContainsRune(home, filepath.ListSeparator) {
+		for _, relative := range []string{".local/bin", ".local/share/mise/shims"} {
+			dir := filepath.Join(home, relative)
+			if !slices.Contains(dirs, dir) {
+				dirs = append(dirs, dir)
+			}
+		}
+	}
+	for _, dir := range []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"} {
+		if !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	return strings.Join(dirs, string(filepath.ListSeparator))
+}
+
+func usesBundledKae(pin string, flags *flag.FlagSet) bool {
+	use := pin != ""
+	flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "kae-binary", "render", "render-view", "activity-demo", "activity-current", "summary-helper",
+			"claude-parent-pilot", "claude-sessions-pilot", "claude-parent-observation", "claude-sessions-observation",
+			"codex-desktop-link-pilot":
+			use = false
+		}
+	})
+	return use
+}
+
+func showBundledKaeFailure(tr func(string, string) string) int {
+	title := tr("The bundled kae could not be verified.", "同梱の kae を検証できませんでした。")
+	detail := tr("Rebuild or replace the app with a complete copy, or launch with --kae-binary and an absolute path to a trusted kae.",
+		"アプリをビルドし直すか、完全なコピーに置き換えてください。信頼できる kae の絶対パスを --kae-binary に指定して起動することもできます。")
+	fmt.Fprintln(os.Stderr, title, detail)
+	if runtime.GOOS == "darwin" {
+		mygo.App.SetActivationPolicy(mygo.ActivationPolicyRegular)
+		mygo.App.WhenReady(func() {
+			mygo.Dialog.Error(title, detail)
+			mygo.App.Quit()
+		})
+		_ = runNativeApp(tr("en", "ja"))
+	}
+	return 1
+}
 
 func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overview.App, func(string, string) string) error) int {
 	japanese := strings.HasPrefix(strings.ToLower(os.Getenv("KAE_LANG")), "ja")
@@ -160,6 +211,19 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		fmt.Fprintln(os.Stderr, tr("quota-codex-live-file cannot be combined with quota-local-only", "quota-codex-live-file と quota-local-only は併用できません"))
 		return 2
 	}
+	var checkKae func(string) error
+	if usesBundledKae(bundledKaeSHA256, flags) {
+		path, check, err := resolveBundledKae(bundledKaeSHA256)
+		if err != nil {
+			return showBundledKaeFailure(tr)
+		}
+		*binary, checkKae = path, check
+		home, _ := os.UserHomeDir()
+		if err := os.Setenv("PATH", bundledToolPath(os.Getenv("PATH"), home)); err != nil {
+			fmt.Fprintln(os.Stderr, tr("Could not configure the search path for installed tools.", "インストール済みツールを探すパスを設定できませんでした。"))
+			return 1
+		}
+	}
 	if *localQuota && *binary == "" {
 		fmt.Fprintln(os.Stderr, tr("quota-local-only requires kae-binary", "quota-local-only には kae-binary が必要です"))
 		return 2
@@ -241,6 +305,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	var callerActivity currentactivity.Config
 	if *binary != "" {
 		handoff := a.QuotaHandoff()
+		handoff.SetExecutableGuard(checkKae)
 		reader, err := overview.NewReader(*binary, handoff.ReadCommand)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, tr("kae binary must be an absolute clean path", "kae には正規化された絶対パスを指定してください"))
@@ -248,7 +313,7 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		}
 		a.ConfigureOverview(reader)
 		if !*localQuota {
-			a.ConfigureAutomaticRenewal(runner.SwitchCommand)
+			a.ConfigureAutomaticRenewal(handoff.SwitchCommand)
 		}
 		switch {
 		case *parentObservation && *sessionListObservation:
@@ -272,9 +337,9 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		a.Switcher, _ = overview.NewSwitcher(*binary, handoff.SwitchCommand)
 		var collector *overview.Collector
 		if *localQuota {
-			collector, err = overview.NewLocalCollector(*binary, handoff.StartLocalOverviewWatch, runner.ReadCommand)
+			collector, err = overview.NewLocalCollector(*binary, handoff.StartLocalOverviewWatch, handoff.ReadWithoutQuotaHandoff)
 		} else {
-			collector, err = overview.NewConnectedCollector(*binary, handoff, runner.ReadCommand, *codexLiveFile)
+			collector, err = overview.NewConnectedCollector(*binary, handoff, handoff.ReadWithoutQuotaHandoff, *codexLiveFile)
 		}
 		if err != nil {
 			return 2

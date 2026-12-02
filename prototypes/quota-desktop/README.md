@@ -19,10 +19,14 @@ and opens the app in the background. Click the kagikae icon in the menu bar.
 You can reopen the app from Finder. Its bundled CLI is built from the same
 checkout, so reopening the app needs no path argument or shell setup.
 Run the same command to update. If the running app is finishing an account
-operation, wait for it to finish and repeat the install.
+operation, wait for it to finish and repeat the install. Quit an older preview
+before the first install if it uses the same menu-bar icon.
+If you customize the XDG config, data, state or runtime directory, or
+`MISE_CONFIG_DIR`, install from that environment. Finder will use the same
+account inventory and lock directory. Reinstall after changing those paths.
 Use `mise run install --cli-only` for a headless Mac or a CLI-only installation.
-To remove the native app, turn off any automatic renewal configured through the app,
-quit it, and move it to the Trash from Finder.
+Automatic renewal and Claude statusline commands use the matching CLI in
+`~/.local/bin/kae`. To remove just the app, quit it and move it to the Trash.
 
 macOS ではリポジトリのルートで `mise run install` を実行します。
 導入には macOS SDK と mise が選択した Go を使います。
@@ -31,9 +35,13 @@ macOS ではリポジトリのルートで `mise run install` を実行します
 終了後は Finder からアプリを開き直せます。同じソースからビルドした CLI を
 同梱しているため、パス指定やシェルの設定なしで利用できます。
 更新も同じコマンドを使います。アカウント操作の実行中は、終わってからもう一度
-実行してください。CLI だけ導入する場合は `mise run install --cli-only` を使います。
-ネイティブ版を外すときは、アプリから設定した認証の自動更新をオフにし、終了してから
-Finder でゴミ箱に移します。
+実行してください。同じアイコンの旧試作を起動中なら、初回だけ終了してから導入します。
+XDG の設定・データ・状態・実行時ディレクトリや `MISE_CONFIG_DIR` を指定している場合は、
+同じ環境で導入します。Finder からも同じアカウントとロックの保存先を使います。
+パスを変更したときは同じコマンドで入れ直します。
+CLI だけ導入する場合は `mise run install --cli-only` を使います。
+認証の自動更新と Claude のステータスラインは、対応する `~/.local/bin/kae` を使います。
+アプリだけ外すときは、終了してから Finder でゴミ箱に移します。
 
 ## Development and preview windows
 

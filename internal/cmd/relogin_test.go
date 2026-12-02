@@ -133,9 +133,10 @@ func TestNamedBoundClaudeReloginRequiresVerifiedCapture(t *testing.T) {
 
 func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 	for _, tc := range []struct {
-		name, account, scope, authEnv              string
-		bound, isolated, linkedAuth, settingsRoute bool
-		exit                                       int
+		name, account, scope, authEnv string
+		bound, isolated, linkedAuth   bool
+		settingsOverride              string
+		exit                          int
 	}{
 		{name: "inactive global account", account: "side", scope: "global", exit: constants.ExitNotFound},
 		{name: "directory cannot fall back", account: "main", scope: "directory", exit: constants.ExitNotFound},
@@ -147,8 +148,12 @@ func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 		{name: "isolated store", account: "main", scope: "isolated", exit: constants.ExitUsage},
 		{name: "inherited auth override", account: "main", authEnv: "ANTHROPIC_API_KEY", exit: constants.ExitUnsafeRefused},
 		{name: "empty inherited config directory", account: "main", scope: "global", authEnv: "CLAUDE_CONFIG_DIR", exit: constants.ExitUnsafeRefused},
-		{name: "settings redirect the global store", account: "main", scope: "global", settingsRoute: true, exit: constants.ExitUnsafeRefused},
-		{name: "settings redirect the bound store", account: "main", scope: "directory", bound: true, settingsRoute: true, exit: constants.ExitUnsafeRefused},
+		{name: "settings redirect the global store", account: "main", scope: "global", settingsOverride: "CLAUDE_CONFIG_DIR", exit: constants.ExitUnsafeRefused},
+		{name: "settings redirect the bound store", account: "main", scope: "directory", bound: true, settingsOverride: "CLAUDE_CONFIG_DIR", exit: constants.ExitUnsafeRefused},
+		{name: "inherited refresh grant for global", account: "main", scope: "global", authEnv: "CLAUDE_CODE_OAUTH_REFRESH_TOKEN", exit: constants.ExitUnsafeRefused},
+		{name: "inherited refresh grant for directory", account: "main", scope: "directory", bound: true, authEnv: "CLAUDE_CODE_OAUTH_REFRESH_TOKEN", exit: constants.ExitUnsafeRefused},
+		{name: "configured refresh grant for global", account: "main", scope: "global", settingsOverride: "CLAUDE_CODE_OAUTH_REFRESH_TOKEN", exit: constants.ExitUnsafeRefused},
+		{name: "configured refresh grant for directory", account: "main", scope: "directory", bound: true, settingsOverride: "CLAUDE_CODE_OAUTH_REFRESH_TOKEN", exit: constants.ExitUnsafeRefused},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overlayTestApp(t)
@@ -170,8 +175,9 @@ func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 					}
 				}
 			}
-			if tc.settingsRoute {
-				writeFile(t, filepath.Join(settingsDir, "settings.json"), `{"env":{"CLAUDE_CONFIG_DIR":"/fixture-elsewhere"}}`)
+			const override = "fixture-credential-override"
+			if tc.settingsOverride != "" {
+				writeFile(t, filepath.Join(settingsDir, "settings.json"), fmt.Sprintf(`{"env":{%q:%q}}`, tc.settingsOverride, override))
 			}
 			if tc.isolated {
 				if _, err := app.mutateState(func(st *state.State) {
@@ -180,7 +186,6 @@ func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			const override = "fixture-credential-override"
 			if tc.authEnv != "" {
 				value := override
 				if tc.authEnv == "CLAUDE_CONFIG_DIR" {

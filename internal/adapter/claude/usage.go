@@ -256,16 +256,7 @@ func (w *apiUsageWindow) window(id string, minutes int) (usagelimit.Window, bool
 // credential is stored in: the keychain wrapper, or the inner object the file
 // driver snapshots.
 func claudeAccess(payload []byte) (token string, expires time.Time, ok bool) {
-	root, ok := freshness.DecodeObject(payload)
-	if !ok {
-		return "", time.Time{}, false
-	}
-	obj := root
-	if inner, exists := root["claudeAiOauth"]; exists {
-		if nested, nestedOK := freshness.DecodeObject(inner); nestedOK {
-			obj = nested
-		}
-	}
+	obj, _ := decodeOAuthCredential(payload)
 	var access string
 	if err := json.Unmarshal(obj["accessToken"], &access); err != nil || access == "" {
 		return "", time.Time{}, false

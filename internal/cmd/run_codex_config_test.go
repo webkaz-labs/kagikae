@@ -13,6 +13,35 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
+func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
+	t.Chdir(t.TempDir())
+	app := testApp(t, nil)
+	isolateProcessEnv(t, app)
+	writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n")
+	auth := filepath.Join(app.Env.Home, ".codex", "auth.json")
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"file\"\n")
+	writeFile(t, auth, codexChatGPTAuth(residentSide, "fixture-side"))
+	mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, constants.ToolCodex, "side"), "")
+	writeFile(t, auth, codexChatGPTAuth(residentMain, "fixture-main"))
+
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
+		home, err := filepath.EvalSymlinks(app.codexSharedRunHome("side"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name != "codex" || !slices.Equal(args, []string{"--no-daemon", "resume", thread}) ||
+			!slices.Contains(env, "CODEX_HOME="+home) || !slices.Contains(env, "KAE_ACCOUNT=codex/side") {
+			t.Fatalf("launch = %q %v, environment %v", name, args, env)
+		}
+		return 7, nil
+	})
+	code, out, stderr := captureBoth(t, func() int {
+		return CmdRun(t.Context(), []string{"--resume", strings.ToUpper(thread), "codex", "side"})
+	})
+	mustExit(t, 7, code, out+stderr)
+}
+
 func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {
 	t.Chdir(t.TempDir())
 	env := map[string]string{}

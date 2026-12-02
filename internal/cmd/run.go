@@ -86,7 +86,7 @@ func CmdRun(ctx context.Context, args []string) int {
 	}
 	target, name, ok := runTargetArgs(v.profile, positionals)
 	if !ok {
-		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run [--exec] --shared-config <claude|codex> <account> [-- <cmd...>] | run --relink-shared-config [--dry-run] claude <account>")
+		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run [--exec] --shared-config <claude|codex> <account> [-- <cmd...>] | run --resume <thread-uuid> codex <account> | run --relink-shared-config [--dry-run] claude <account>")
 	}
 	if v.resume != nil {
 		if !runner.ValidCodexThreadID(*v.resume) {

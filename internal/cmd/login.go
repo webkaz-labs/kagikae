@@ -2,15 +2,13 @@ package cmd
 
 import (
 	"context"
-	json "encoding/json/v2"
 	"flag"
-	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/freshness"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -38,13 +36,7 @@ func loginCommand(tool string) []string {
 }
 
 func namedClaudeLoginCommand(credential []byte) []string {
-	outer, _ := freshness.DecodeObject(credential)
-	oauth := outer
-	if nested, exists := outer["claudeAiOauth"]; exists {
-		oauth, _ = freshness.DecodeObject(nested)
-	}
-	var scopes []string
-	if json.Unmarshal(oauth["scopes"], &scopes) == nil && slices.Contains(scopes, "user:inference") {
+	if claude.HasInferenceScope(credential) {
 		return []string{"claude", "auth", "login", "--claudeai"}
 	}
 	return loginCommand(constants.ToolClaude)

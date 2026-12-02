@@ -28,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/text/unicode/norm"
@@ -85,6 +86,12 @@ const EnvSecureStorageDir = "CLAUDE_SECURESTORAGE_CONFIG_DIR"
 // for the rest — and a credential captured against one OAuth endpoint is not the
 // same account universe as another, which kae's snapshots do not record.
 const EnvCustomOAuthURL = "CLAUDE_CODE_CUSTOM_OAUTH_URL"
+
+// These variables let Claude exchange an explicit refresh grant during auth login.
+const (
+	EnvOAuthRefreshToken = "CLAUDE_CODE_OAUTH_REFRESH_TOKEN"
+	EnvOAuthScopes       = "CLAUDE_CODE_OAUTH_SCOPES"
+)
 
 // fallbackKeychainAccount is the literal Claude Code uses when neither $USER
 // nor the OS username is a usable account attribute.
@@ -546,16 +553,7 @@ func (Claude) Identity(_ context.Context, env adapter.Env) (string, error) {
 // docs/ROADMAP.md; closing it means teaching `freshness` to tell a JSON number from a
 // non-number, which is the only real work in it.
 func (Claude) Freshness(payload []byte) freshness.Info {
-	root, ok := freshness.DecodeObject(payload)
-	if !ok {
-		return freshness.Info{}
-	}
-	obj := root
-	if inner, ok := root["claudeAiOauth"]; ok {
-		if nested, ok := freshness.DecodeObject(inner); ok {
-			obj = nested
-		}
-	}
+	obj, _ := decodeOAuthCredential(payload)
 	if _, ok := obj["expiresAt"]; !ok {
 		return freshness.Info{}
 	}
@@ -571,6 +569,29 @@ func (Claude) Freshness(payload []byte) freshness.Info {
 		// left to authenticate or refresh with, which is what the tombstone is.
 		Revoked: !hasAccess && !hasRefresh,
 	}
+}
+
+// HasInferenceScope recognizes Claude.ai OAuth from its saved inference grant.
+func HasInferenceScope(payload []byte) bool {
+	obj, valid := decodeOAuthCredential(payload)
+	var scopes []string
+	return valid && json.Unmarshal(obj["scopes"], &scopes) == nil && slices.Contains(scopes, "user:inference")
+}
+
+func decodeOAuthCredential(payload []byte) (map[string]json.RawMessage, bool) {
+	root, ok := freshness.DecodeObject(payload)
+	if !ok {
+		return nil, false
+	}
+	inner, exists := root["claudeAiOauth"]
+	if !exists {
+		return root, true
+	}
+	nested, ok := freshness.DecodeObject(inner)
+	if !ok {
+		return root, false
+	}
+	return nested, true
 }
 
 func (c Claude) Doctor(ctx context.Context, env adapter.Env) []adapter.Check {

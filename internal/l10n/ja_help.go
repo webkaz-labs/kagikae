@@ -90,6 +90,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        no lock); --env injects env-profile vars only
                                        Claude account targets default to --shared-config,
                                        sharing settings and sessions via the selected login
+  kae run --resume <thread-uuid> codex <account>
   kae run --relink-shared-config [--dry-run] claude <account>
                                        back up local overrides and restore shared links
   kae env set|unset|list ...           env-mode profiles (API keys)
@@ -223,6 +224,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        --env は環境変数プロファイルの変数だけを注入
                                        Claude の単一アカウント指定では --shared-config が既定。
                                        設定とセッションを共有し、指定の認証で起動
+  kae run --resume <thread-uuid> codex <account>
   kae run --relink-shared-config [--dry-run] claude <account>
                                        ローカル設定を退避して共有リンクを復元
   kae env set|unset|list ...           環境変数プロファイル（API キー）

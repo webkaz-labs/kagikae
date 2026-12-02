@@ -633,7 +633,10 @@ func validateClaudeAuthSettings(ctx context.Context, home, userHome string, name
 		override := (len(helper) > 0 && string(helper) != `""` && string(helper) != "null") ||
 			len((claudeadapter.Claude{}).CredentialOverrideWarnings(adapter.Env{Getenv: func(key string) string { return values[key] }})) > 0
 		if namedRelogin {
-			for _, key := range []string{"CLAUDE_CONFIG_DIR", claudeadapter.EnvSecureStorageDir, claudeadapter.EnvCustomOAuthURL, "HOME", "XDG_CONFIG_HOME", "USER"} {
+			for _, key := range []string{
+				"CLAUDE_CONFIG_DIR", claudeadapter.EnvSecureStorageDir, claudeadapter.EnvCustomOAuthURL,
+				claudeadapter.EnvOAuthRefreshToken, claudeadapter.EnvOAuthScopes, "HOME", "XDG_CONFIG_HOME", "USER",
+			} {
 				if _, present := values[key]; present {
 					override = true
 					break

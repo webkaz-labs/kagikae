@@ -1578,6 +1578,15 @@ override in the project settings alone used the original credential.
 This compares fresh processes and local settings. It does not measure
 live managed settings changes.
 
+With combined candidate `5bfa8cc5`, stock Claude Code 2.1.332 started a
+file-backed Enterprise fixture request under the outgoing credential. The
+loopback provider held its response until an official named relogin
+completed and saved the replacement credential. The original terminal
+completed the held request and used the new credential for its next turn.
+This covers one overlapping request with explicitly delivered approval.
+The production Keychain, dedicated Chrome profile, and additional sign-in
+challenges remain outside this observation.
+
 ### Claude credential selection on relaunch
 
 On 2026-11-28, a test-only overlay against kae `7db7d790` called the handlers
@@ -2054,6 +2063,15 @@ These runs leave concurrent daemon startup, updater activity, experimental
 account-bound resume, runtime settings and loaded child threads unverified.
 See [ROADMAP.md](ROADMAP.md#current-work-order) for remaining acceptance.
 
+With candidate `5bfa8cc5` and stock Codex 0.173.0, a loopback test held
+two active turns and canceled `kae use codex side --json`. Kae exited 10,
+the stored login and selection remained byte-identical, and the same
+socket peer completed both original turns. A separate run completed the
+switch between two fictional users in the same workspace. The original
+terminal processes reconnected to their original threads and the next
+turns completed under the selected user. Both runs used the temporary
+home and stopped its managed daemon after the check.
+
 ### Codex direct launch without the shared daemon
 
 On 2026-12-02, stock Codex 0.173.0 ran as `codex --no-daemon` on macOS
@@ -2074,6 +2092,12 @@ used the newly selected login for two users in the same workspace. With
 accounts in different workspaces, recovery asked for sign-in again.
 These loopback trials cover those responses. Real-provider responses and
 natural expiry remain unverified.
+
+With candidate `5bfa8cc5`, the first terminal also ran through
+`kae run codex main -- codex --no-daemon`. After its normal exit,
+`kae run --resume <thread-uuid> codex side` completed a turn in the
+original rollout. This held for fictional accounts both within one
+workspace and across workspaces. The global credential stayed unchanged.
 
 ### Menu-bar Pin keyboard preview (2026-11-25)
 

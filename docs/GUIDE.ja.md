@@ -322,6 +322,11 @@ terminal-local 接続内からは切り替えできません。
 同じ作業ディレクトリで `kae run --resume <会話ID> codex side` を実行します。
 新しい Codex はデーモンなしで会話を開き、選んだアカウントをそのプロセスで使います。
 会話 ID は Codex の終了時に表示されます。
+切替先の Codex アカウントですでに端末が動いている場合は、
+`kae run --terminal-local codex side -- codex resume <会話ID>` で共有サーバーに接続できます。
+Claude は `kae run claude side -- claude --resume <セッションID>` で再開します。
+元の起動で指定した環境変数や権限に関わる引数は再開時にも渡してください。
+詳しくは [別アカウントでの再開](CLI.md#resume-a-conversation-under-another-account) を参照してください。
 `-- codex -c check_for_update_on_startup=false` など、起動時の更新確認や
 モデル切り替え通知、承認とサンドボックスの一部の設定も起動ごとに指定できます。
 `kae statusline claude` がアカウントを照合できると、利用枠をそのアカウントに

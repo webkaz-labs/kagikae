@@ -791,6 +791,25 @@ The former `--mode` flag and its values (`auth|env|home|overlay|bond|pin`) are
 `overlay` and per-directory `bond`/`pin` via `run` are retired; bind a
 directory with `kae pin -s|-i|-t` instead.
 
+### Resume a conversation under another account
+
+Wait for the current turn to finish or hit its limit. Exit that conversation's
+client and wait for it to release the saved session. From the same working
+directory, restart in the same terminal or pane with the recorded session ID:
+
+```sh
+kae run --terminal-local codex side -- codex resume <thread-uuid>
+kae run claude side -- claude --resume <session-id>
+```
+
+Keep the original launch's applicable options, including terminal-local
+environment names for Codex or `--settings` permissions for Claude.
+For Codex, query [connection status](#codex-connection-status) for the thread
+if the previous controller may still be attached. A compatible terminal-local
+launch can join the destination account's running server. In direct mode,
+`kae run --resume <thread-uuid> codex side` requires that account's exclusive
+lease. The new process uses the selected account and the shared saved history.
+
 ### Codex connection status
 
 `kae run --connection-status codex <account>` reads the current local

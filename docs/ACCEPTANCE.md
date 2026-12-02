@@ -2099,6 +2099,27 @@ With candidate `5bfa8cc5`, the first terminal also ran through
 original rollout. This held for fictional accounts both within one
 workspace and across workspaces. The global credential stayed unchanged.
 
+### Resume a `kae run` conversation under another account
+
+On 2026-12-02, combined candidate `6f128404` ran stock Codex 0.173.0
+with fictional logins, temporary state and a loopback provider. After
+the outgoing terminal-local client exited normally, the same thread
+resumed through `kae run --terminal-local` under the selected account.
+A terminal already on the destination server stayed open and completed
+another turn. Connection status reported the resumed thread on the
+destination account and the default credential stayed unchanged.
+
+With stock Claude Code 2.1.332, a separate loopback trial launched
+account `main` through `kae run` and reopened its session under account
+`side` through the native `--resume` flag. The resumed request included
+the prior turn and used the destination login. The client denied a
+fixture Bash call under the passed permissions before and after resume.
+
+These trials cover account selection, conversation continuity and the
+shared-server and permission cases above. Pane reuse, waiting for a
+safe boundary in an orchestrator, and recovery when a relaunch fails
+require end-to-end checks by the orchestrator.
+
 ### Menu-bar Pin keyboard preview (2026-11-25)
 
 The operator opened the Pin preview with the keyboard from the Japanese

@@ -320,7 +320,13 @@ terminal-local 接続内からは切り替えできません。
 場合、`exec` や `--no-daemon`、端末内の接続に対応しない再開はアカウントを占有して直接起動します。
 直接起動した会話を別アカウントで続けるには、ターンが終わってから Codex を終了し、
 同じ作業ディレクトリで `kae run --resume <会話ID> codex side` を実行します。
-新しい Codex はデーモンなしで会話を開き、選んだアカウントをそのプロセスで使います。
+新しい Codex はデーモンなしで会話を開き、選んだアカウントと設定済みの承認・サンドボックスの既定値を使います。
+起動時に指定した権限を引き継ぐ場合は、子コマンドに同じ引数を渡します。たとえば読み取り専用で開き直す場合は次のようにします。
+
+```sh
+kae run codex side -- codex --no-daemon -c 'sandbox_mode="read-only"' resume <会話ID>
+```
+
 会話 ID は Codex の終了時に表示されます。
 切替先の Codex アカウントですでに端末が動いている場合は、
 `kae run --terminal-local codex side -- codex resume <会話ID>` で共有サーバーに接続できます。

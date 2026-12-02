@@ -37,7 +37,7 @@ kae unpin [--purge]                  # delete the kae-owned mise fragment
                                      # --purge: also delete this directory's
                                      # per-directory keychain credentials
 kae uninstall [--dry-run] [--yes] [--dir <path> ...] # remove owned integrations, then an owned direct binary
-kae relogin [<tool>]                 # log in again: in a bound directory, into its store
+kae relogin [<tool>]                 # log in again to the current launch, binding, or global selection
                                      # (captured back into the snapshot); elsewhere, the
                                      # tool's active global account
 kae relogin [<tool>] --dry-run [--json]  # preview the current account's store
@@ -545,6 +545,9 @@ The child receives `KAE_ACCOUNT=<tool>/<account>` when exactly one
 account is selected. Multi-account launches clear the inherited variable.
 This label records the selection for a later resume. It does not prove
 which credential the upstream process actually uses.
+For a Codex shared-config launch, `CODEX_HOME` names the canonical private
+home. See [Codex shared-config relogin](#codex-shared-config-relogin) for how
+kae verifies both variables before using them to select a login target.
 
 Shared-config changes the home variables of the newly launched process and its
 descendants. It leaves the calling shell's login selection in place. To change
@@ -1992,7 +1995,9 @@ fragment.
 
 ## kae relogin Semantics
 
-`kae relogin [<tool>]` runs the tool's own login flow **into the store the current
+`kae relogin [<tool>]` first checks for a
+[Codex shared-config launch](#codex-shared-config-relogin) when the tool is
+omitted or is `codex`. In other contexts, it runs the tool's own login flow **into the store the current
 directory is bound to**, then captures the result back into that account's
 snapshot. It is the bound-directory counterpart of `kae add`, and it is the remedy
 every bound-credential finding names. Outside a bound directory it logs the tool's
@@ -2023,8 +2028,9 @@ message cannot enforce.
 
 Contract:
 
-- In the tool-only login form, the account comes from the current binding or
-  the active global selection. To require an exact account, use [named Claude
+- In the tool-only login form, a verified Codex shared-config launch takes
+  precedence over the current binding and the active global selection.
+  To require an exact account, use [named Claude
   relogin](#named-claude-relogin) or [Codex shared-config relogin](#codex-shared-config-relogin).
 - Without `<tool>`, kae uses the single bound candidate with a login command.
   If several qualify, an interactive terminal shows the tool and account for
@@ -2107,7 +2113,7 @@ Contract:
 
 ### Outside a bound directory
 
-Where the current directory has no mise fragment, `kae relogin [<tool>]` is
+Outside a Codex shared-config launch, where the current directory has no mise fragment, `kae relogin [<tool>]` is
 `kae add <tool> <active account>` without `--restore`: the account is the tool's
 active one in the state, and the rest is § kae add Semantics — the
 tool lock held across the flow, the `login` backup, `auth_unchanged` (exit `11`) for a
@@ -2249,8 +2255,9 @@ and `status`. Codex rows include `scope: "shared-config"` and report
 
 ### Targeted preview
 
-`kae relogin [<tool>] --dry-run` previews the current Claude or Codex binding,
-or the recorded active global account outside a bound directory. Add `--json`
+`kae relogin [<tool>] --dry-run` previews the verified Codex shared-config
+launch when applicable, then checks the current Claude or Codex binding or the
+recorded active global account outside a bound directory. Add `--json`
 for the target and usage report described below. If multiple tools qualify,
 specify the tool. Both preview and non-interactive relogin return exit `64`
 with JSON reason `relogin_tool_required` when a tool is needed.
@@ -2376,6 +2383,16 @@ normal browser selection. If a configured profile is unavailable, the
 official flow still supplies a sign-in URL that you can open manually.
 
 ### Codex shared-config relogin
+
+`kae relogin` and `kae relogin codex` inside a Codex shared-config launch
+select the account exported by `kae run`. Kae requires a valid
+`KAE_ACCOUNT=codex/<account>` label and an exact `CODEX_HOME` match to that
+account's canonical managed home, then verifies the shared-config store.
+An invalid, missing or conflicting label for a managed shared-config path,
+or a noncanonical spelling of that path, exits `10` with reason
+`scope_unavailable`. If the store is missing, kae exits `7`. These errors
+end target selection before any binding or global account is considered.
+The same selection applies to `--dry-run` and `--dry-run --json`.
 
 `kae relogin codex <account>` selects the managed `shared-config` store
 even when the account is also used globally or in a bound directory.

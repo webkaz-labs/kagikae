@@ -253,7 +253,9 @@ On macOS, `kae relogin <tool> <account> --setup-browser` opens a
 [dedicated Chrome profile](docs/CLI.md#set-up-a-dedicated-chrome-profile)
 for a registered Claude or Codex account.
 
-With a supported tool, `kae relogin <tool>` logs in again as the bound account
+Inside a Codex shared-config launch, `kae relogin` or `kae relogin codex`
+selects the launched account after verifying its managed store.
+In other contexts, `kae relogin <tool>` logs in again as the bound account
 inside a bound directory and as the tool's active global account elsewhere.
 `kae relogin claude <account>` requires the registered Claude name to match the
 current selection. Add `--scope directory` or `--scope global` to require
@@ -310,7 +312,7 @@ kae pin --dry-run claude main  # preview a one-tool re-bind in this directory
 kae pin claude main            # re-bind one tool in this dir (sessions/settings kept)
 kae pin side --no-link         # no ./.config/<tool> store links here (removes kae's)
 kae unpin                      # remove the binding (deletes the kae-owned fragment)
-kae relogin                    # log in again to the bound or active global account
+kae relogin                    # log in again to the current launch, binding, or global account
                                # if several qualify, choose one in the terminal
 kae use -i main                # global isolated: point every mise-activated
                                # terminal at a per-account private home;
@@ -582,7 +584,7 @@ shows the percentage used and time until reset.
 | `kae use <profile\|tool account>` (`kae u`) | Switch globally (`-i` isolated; automatic hooks use `--auto --quiet`). |
 | `kae pin [<profile>]` (`kae p`) | Bind the current directory (`-i` isolated, `-t` tree). |
 | `kae unpin [--purge]` | Remove the directory binding. `--purge` also deletes this directory's per-directory keychain credentials, harvesting each into its account snapshot first and keeping any it could not (sessions and settings are kept). One copy it deletes without keeping: one whose account no longer exists, because there is no snapshot to keep it in — it says so, and [docs/CLI.md](docs/CLI.md) § kae pin says why. |
-| `kae relogin [<tool>]` | Outside a bound directory, log the tool's active global account in again and keep the new login live. In a bound directory, run the tool's login flow into *this directory's* bound store — kae exports the isolation variable itself, so it lands there whether or not the pin is active in this shell — then capture the new login back into the account snapshot. Before starting, it preserves the current credential for original-store recovery, then attempts the existing account harvest. If preservation fails, login does not start. |
+| `kae relogin [<tool>]` | Refresh the verified Codex shared-config launch when the tool is omitted or is `codex`. Otherwise, renew the directory's bound login if present and capture it into the account snapshot, or renew the active global login and keep it live. See [relogin semantics](docs/CLI.md#kae-relogin-semantics) for target selection and preservation. |
 | `kae run <tool> <account> [-- <cmd>]` (`kae r`) | Run one process under an account (`-s`/`-i`/`--env`). |
 | `kae add <tool> [<account>]` | Register an account (login flow, or `--no-login`). `--restore` puts the previously live login back after capturing, so `<account>` is not made live. |
 | `kae ls` | List accounts and profiles, with each snapshot's credential freshness and subscription windows, then the places: bound directories, the directories each relevant tool reads settings from here, the repository root and kae's own directories. |

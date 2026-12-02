@@ -1831,7 +1831,8 @@ thing it does not name is where the defect sits.
 Run the built CLI with a registered account and no readable deadline. The
 isolated file backend keeps the check off the system secret store.
 Record the active account to check the current-target preview through the same
-built CLI.
+built CLI. Then set the environment a Codex shared-config launch supplies for
+a different account to check that its store takes precedence.
 
 ```bash
 go build -o /tmp/kae .
@@ -1845,6 +1846,14 @@ chmod 600 "$XDG_DATA_HOME/kagikae/accounts/codex/main/account.toml"
 mkdir -p "$XDG_STATE_HOME/kagikae"
 printf '{"schema_version":1,"active":{"codex":"main"}}\n' > "$XDG_STATE_HOME/kagikae/state.json"
 /tmp/kae relogin --dry-run --json | jq -e '.schema_version == 1 and .tool == "codex" and .account == "main" and .scope == "global" and .occupancy == "unknown"'
+mkdir -p "$XDG_DATA_HOME/kagikae/accounts/codex/side" "$XDG_DATA_HOME/kagikae/isolation/global/codex/side/.shared-run"
+printf 'version = 1\ntool = "codex"\naccount = "side"\n' > "$XDG_DATA_HOME/kagikae/accounts/codex/side/account.toml"
+chmod 600 "$XDG_DATA_HOME/kagikae/accounts/codex/side/account.toml"
+managed_home=$(cd "$XDG_DATA_HOME/kagikae/isolation/global/codex/side/.shared-run" && pwd -P)
+touch "$managed_home/.kae-auth-seeded"
+chmod 600 "$managed_home/.kae-auth-seeded"
+printf 'cli_auth_credentials_store = "file"\n' > "$managed_home/config.toml"
+KAE_ACCOUNT=codex/side CODEX_HOME="$managed_home" /tmp/kae relogin --dry-run --json | jq -e '.schema_version == 1 and .tool == "codex" and .account == "side" and .scope == "shared-config"'
 ```
 
 ## Conversation resume preview

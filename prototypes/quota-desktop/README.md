@@ -246,15 +246,17 @@ You can change the shared CLI setting there after making the initial choice.
 If renewal is on and the watcher is stopped, choose **Start background watcher**.
 With a CLI that supports scheduled Claude renewal, the overview reads the
 separate Claude choice when shown, even if the window opens in the background.
-Enabling Claude registers a job that can run after the app quits. App Settings
-shows **Scheduled** between passes and offers **Register scheduled job** if
-registration is missing. If turning Claude renewal off saves the choice but
-leaves the job in place, retry turning it off after the current pass finishes.
-In that app session, Settings keeps renewal off and withholds Enable until the
-retry succeeds.
-If the job's binding is missing, verify job ownership before retrying removal.
+The Claude-only prompt explains that the job renews eligible managed Claude
+logins near expiry and can run after the app quits. If both choices are pending,
+the overview shows a shared note about background renewal.
+App Settings shows **Scheduled** between passes and offers **Register scheduled
+job** if registration is missing. When the CLI reports that Claude renewal is
+off with cleanup pending, Settings shows **Off** and **Retry turning off**,
+including on the first read after launch. If a pass is in progress, retry when
+it finishes. If job ownership is uncertain, verify it before retrying removal.
+Enable becomes available after a successful retry.
 Per-account re-login deadlines stay in account details.
-See [Login maintenance watch](../../docs/CLI.md#login-maintenance-watch).
+See [Automatic login maintenance](../../docs/CLI.md#automatic-login-maintenance).
 
 With a compatible CLI, the latest Claude reading from a shared store appears
 as an account-unverified card. The card stays separate from account rows,
@@ -750,11 +752,13 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 初回の選択後はアプリ設定で切り替え、監視の実行状態を確認できます。
 自動更新がオンで監視が停止中の場合は「バックグラウンド監視を開始」を選べます。
 Claude の定期更新に対応する CLI では、概要を表示したときに Claude の設定を別に読み取ります。
-ウィンドウが背面で開いた場合も読み取ります。有効にすると、アプリの終了後も動作できる定期実行ジョブを登録します。
+ウィンドウが背面で開いた場合も読み取ります。Claude だけが未選択の場合は、対象の管理下にある
+Claude ログインを期限が近づいたときに更新し、アプリの終了後もジョブが動作することを選択肢のそばに表示します。
+両方が未選択の場合は、バックグラウンド更新について共通の説明を表示します。
 アプリ設定では、実行の合間も「定期実行を設定済み」と表示します。ジョブが未登録の場合は「定期実行ジョブを登録」を選べます。
-Claude の更新をオフにしてもジョブを削除できなかった場合は、実行中の更新処理が終わってからオフにする操作を再試行してください。
-そのアプリセッションでは、ジョブを削除できるまではオフのままで、有効には切り替えられません。
-ジョブのひも付けが見つからない場合は、ジョブの所有者を確認してから削除を再試行してください。
+CLI が Claude の更新はオフでジョブの削除が未完了と報告すると、起動後の初回読み取りでも
+「オフ」と「オフにする操作を再試行」を表示します。更新処理が実行中の場合は、終了後に再試行してください。
+ジョブの所有者が不明な場合は、確認してから削除を再試行してください。再試行に成功すると有効にできます。
 アカウントごとの再ログイン期限は詳細で確認できます。
 
 対応する CLI では、Claude の共有ストアの最新記録を「アカウント未確認」のカードで表示します。

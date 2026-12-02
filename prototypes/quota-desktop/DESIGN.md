@@ -220,15 +220,18 @@ Acceptance checks:
   local-only mode. For a CLI that supports scheduled Claude renewal, the overview
   also shows the separate Claude choice and its schedule. A verified schedule
   displays as scheduled between passes. If registration is missing, Settings
-  offers to register the job. If Claude disable saves the opt-out but cannot
-  remove the job, Settings shows that renewal is off and offers to retry
-  disable. Only a successful disable clears that pending cleanup in the app.
-  The overview shows a short background-execution note when both choices are
-  pending. Each renewal action has an accessible name that identifies its
-  provider, and retry checks only that provider. Claude actions keep keyboard
-  focus on progress and return it to the resulting control if the user has not
-  moved focus. Renewal stays separate from quota collection and the deadline
-  shown for each account.
+  offers to register the job. A disable result or a successful status read can
+  report a saved Claude opt-out with cleanup pending. Settings shows renewal
+  as off and offers to retry disable. Only a successful disable clears pending
+  cleanup in the app.
+  When only Claude consent is pending, show its scope and background effect
+  alongside the choices at compact width. When both choices are pending,
+  show the short shared background note. Each renewal action has an accessible
+  name that identifies its provider, and retry checks only that provider.
+  Claude actions keep keyboard focus on progress and return it to the resulting
+  control if the user has not moved focus. Holding Enter or Space through
+  a status retry cannot submit a newly focused Claude choice. Renewal stays
+  separate from quota collection and the deadline shown for each account.
 - On macOS, the account re-login guide can start the CLI's official browser
   flow. **Open dedicated Chrome** explicitly opens the selected account's
   profile through `kae relogin <tool> <account> --setup-browser --json`.

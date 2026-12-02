@@ -2208,6 +2208,14 @@ With `--json`, the report has `schema_version`, `status`, and `running`.
 `running` reports the observed user job. The two first-use actions are
 `accept` and `decline`. They apply the choice only while it is pending.
 
+On a CLI that supports the separate Claude choice,
+`kae relogin --automatic status claude --json` is a read-only status check.
+It exits zero with `status: "disabled"` and `running: false` when the saved
+choice is off, even if job cleanup remains pending. The report can carry
+`job_cleanup_failed` for a remaining job file, `job_binding_missing` for a
+loaded label without its file, or `job_unverified` when registration could
+not be verified. To retry cleanup, use `kae relogin --automatic disable claude`.
+
 ### Login maintenance watch
 
 `kae relogin --watch` checks registered Claude and Codex accounts immediately

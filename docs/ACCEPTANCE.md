@@ -1632,14 +1632,13 @@ No credential fallback file or model request appeared. The trial did not
 pass the strict store-boundary check. A successful provider exchange and
 profile lookup therefore leave the production Keychain route unverified.
 
-A separate test overlay backed the one-shot Claude watch with two fictional
-account records and no credential access. Four separate worker processes
-with independent runtime and state directories selected first one account
-and then the other, wrapped, and selected the remaining account after the
-previously selected record was removed. Each pass wrote its selection to the
-same durable data-root cursor. This checks cursor continuity across process
-starts. Production service registration and actual renewal are separate
-acceptance cases.
+A separate test overlay backed the one-shot Claude watch with three
+fictional account records and no credential access. Six worker processes
+with independent runtime and state directories shared the same data-root
+cursor. They selected alt, main, side, then wrapped to alt and selected main.
+After main was removed, the last worker selected side while alt was still
+available. Each pass persisted its selection. Production service registration
+and credential renewal have separate acceptance requirements.
 
 ### Claude credential selection on relaunch
 

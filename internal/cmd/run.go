@@ -58,9 +58,10 @@ func CmdRun(ctx context.Context, args []string) int {
 	// than the flag package's "not defined" dump.
 	takesValue := valueTakingFlags("--profile", "P", "--pass-env", "--pid", "--thread", "--resume")
 	flags, positionals := splitValueArgs(kaeArgs, takesValue)
-	var dryRun, resume, removedMode bool
+	var dryRun, resume, removedMode, bareDash bool
 	for i := 0; i < len(flags); i++ {
 		a := flags[i]
+		bareDash = bareDash || a == "-"
 		name, value, hasValue, _ := splitFlagArg(a)
 		switch name {
 		case "dry-run":
@@ -93,6 +94,12 @@ func CmdRun(ctx context.Context, args []string) int {
 	})
 	if !ok {
 		return constants.ExitUsage
+	}
+	if jsonPreview {
+		opts.Format = formatJSON
+	}
+	if resume && (bareDash || dryRun && !opts.DryRun) {
+		return finish(opts, errf(constants.ExitUsage, "invalid command-line flags"))
 	}
 	runMode, err := resolveRunMode(v.shared, v.isolated, v.envMode, v.sharedConfig, v.relink)
 	if err != nil {

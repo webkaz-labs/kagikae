@@ -256,6 +256,26 @@ func TestRunResumePreviewRedactsInvalidFlagValue(t *testing.T) {
 	}
 }
 
+func TestRunResumeDoesNotFallThroughPreviewFlags(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	for _, tc := range []struct {
+		args   []string
+		reason string
+	}{
+		{args: []string{"--resume", thread, "codex", "side", "-", "--dry-run", "--json"}},
+		{args: []string{"--dry-run", "--dry-run=false", "--json", "--resume", thread, "codex", "side"}},
+		{args: []string{"--dry-run", "--format=json", "--format=text", "--resume", "invalid", "codex", "side"}, reason: constants.RunReasonInvalidResumeID},
+	} {
+		args := append([]string{"run"}, tc.args...)
+		code, stdout, stderr := captureBoth(t, func() int { return Root(args) })
+		var report errorReport
+		if err := json.Unmarshal([]byte(stdout), &report); err != nil || code != constants.ExitUsage ||
+			stderr != "" || report.SchemaVersion != 1 || report.OK || report.ErrorCode != "usage" || report.Reason != tc.reason {
+			t.Errorf("%q returned %d, stdout %s, stderr %s (%v)", args, code, stdout, stderr, err)
+		}
+	}
+}
+
 func TestRunResumeLaunchesSelectedClaudeAccount(t *testing.T) {
 	workspace, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

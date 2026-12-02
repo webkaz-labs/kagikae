@@ -377,11 +377,11 @@ Its fictional selection, simulated confirmation and results stay in memory
 and use no CLI runner. Real batch execution is tracked in
 [the authentication maintenance roadmap](../../docs/ROADMAP.md#authentication-maintenance).
 
-Account owns credential evidence and switch status. A visible **Re-login**
-button on a collapsed or expanded Claude or Codex row opens the account guide
-when its saved credential is expiring. When browser sign-in is available, the
-button also appears for stale credentials or a rejected usage request. A Codex
-row without these conditions uses a neutral key icon. Guide instructions
+Account owns credential evidence and switch status. A fixed-width key icon
+opens the guide from either row state. Use the warning style for an expiring
+saved credential and, when browser sign-in is available, for a stale credential
+or a rejected usage request. Other Codex rows use the neutral style. Keep
+the summary key beside Refresh, with counts in its tooltip and accessible name. Guide instructions
 distinguish shared and bound stores. Keep browser progress and Cancel visible
 in management regardless of its current section, and keep the confirmed result
 tied to the account. During refresh, keep the guide on that account and show

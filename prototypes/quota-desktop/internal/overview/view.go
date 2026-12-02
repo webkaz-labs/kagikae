@@ -164,8 +164,8 @@ func (a *App) View(c *ui.Context) {
 					source.Tooltip(a.text("cacheCompact"))
 				}
 			}
-			if !a.forecastOpen && forecastAccount == nil && len(reloginAccounts) != 0 && len(reloginCandidates) == 0 {
-				a.reloginOverviewToggle(c, nil)
+			if !a.forecastOpen && forecastAccount == nil && len(reloginAccounts) != 0 {
+				a.reloginOverviewToggle(c, reloginCandidates)
 			}
 			a.overviewRefreshAction(c.Key("refresh"), a.text(refreshName), cliRefresh)
 			if !a.cliIntent && !a.live && (a.LiveSource != nil || a.Reader != nil) {
@@ -202,11 +202,6 @@ func (a *App) View(c *ui.Context) {
 		a.quickSwitchStatus(c)
 		a.sessionWaitSummary(c, now)
 		if !a.forecastOpen && forecastAccount == nil {
-			if len(reloginCandidates) != 0 {
-				ui.Row(c).FillWidth().Padding(0, t.Space(2), t.Space(1)).Children(func() {
-					a.reloginOverviewToggle(c, reloginCandidates)
-				})
-			}
 			if a.reloginOverviewOpen {
 				a.reloginOverviewList(c, reloginRows)
 				return
@@ -693,14 +688,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 				if authEligible {
 					key := reloginGuidePrefix + rowKey
 					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
-					if row.Tool == "codex" && !a.reloginRowWarns(row) {
-						actionButtonBase(c.Key(key), "key", label, false).Tooltip(label).
-							Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).OnClick(func() { a.openReloginGuide(rowKey) })
-						return
-					}
-					ui.Button(c.Key(key), a.text("reloginAction")).Label(label).Tooltip(label).Height(30).
-						FontSize(t.Rem(.75)).Padding(0, t.Space(1)).Radius(t.Radius).
-						Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).OnClick(func() { a.openReloginGuide(rowKey) })
+					reloginIconButton(c.Key(key), label, a.reloginRowWarns(row)).
+						Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).
+						HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openReloginGuide(rowKey) })
 				}
 			})
 		}

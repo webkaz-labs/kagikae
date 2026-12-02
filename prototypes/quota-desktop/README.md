@@ -493,20 +493,20 @@ For Codex, the overview shows the checked shared-config login state when a
 kae-managed server is already running. Details show the saved relogin deadline
 separately. Local-only mode leaves the live login unverified.
 
-The overview's **Re-login** summary shows stale and expiring saved logins
-for Claude and Codex. Open it to select an account regardless of the current
-tool filter. If no saved login is stale or expiring, the key beside Refresh
-opens the registered Claude and Codex accounts, including unknown verdicts.
+The key beside Refresh opens the re-login list regardless of the current
+tool filter. A highlighted key shows the counts of stale and expiring saved
+Claude and Codex logins in its tooltip and accessible name. The neutral key
+opens all registered Claude and Codex accounts, including unknown verdicts.
 Returning from a guide restores focus and preserves the filter. Both entries
 use the account list already loaded in the app.
 With no CLI connected, **Try batch re-login** in Management → Account
 lets you select fictional accounts and review approval, failure, and skip
 results one account at a time. The demo stays within the window.
 
-For Claude and Codex, **Re-login** beside an expiring account opens its guide
-without expanding the row. On macOS the same action appears when browser
-sign-in is available and the saved credentials are stale or a usage request
-was rejected. Other Codex rows open the guide with a key icon.
+For Claude and Codex, the highlighted key beside an expiring account opens
+its guide directly. On macOS it also appears when browser sign-in is
+available and the saved credential is stale or a usage request was rejected.
+Other Codex rows use a neutral key.
 **Recover from the terminal** expands the instructions for shared and
 directory-bound stores. A refresh updates the verdict in place. Terminal
 recovery is available for Codex, from the overview account picker, or when an
@@ -963,9 +963,9 @@ Codexの概要には、kagikaeで管理している稼働中の共有設定サ�
 
 Codexの案内や、概要でアカウントを選んで開いた案内では、復旧手順を確認できます。
 期限間近・再ログインが必要・利用枠取得で認証を拒否された場合も、案内から復旧手順を開けます。
-概要の「再ログイン」集計には、Claude と Codex の保存済み認証が失効・期限間近の件数が出ます。
-絞り込みにかかわらず候補を選び、対象アカウントの案内を開けます。
-失効や期限間近が0件でも、再取得の隣の鍵アイコンから Claude と Codex の登録済みアカウントの案内を開けます。
+再取得の隣にある鍵アイコンから、現在の絞り込みにかかわらず再ログインの候補を開けます。
+鍵が強調されているときは、ツールチップと読み上げで Claude と Codex の失効・期限間近の件数を確認できます。
+対象の行にある鍵からは、そのアカウントの案内を直接開けます。
 案内から戻ると元の項目にフォーカスが戻り、絞り込みも保たれます。
 CLI に未接続のときは「管理」→「アカウント」の「一括再ログインを試す」で、
 架空アカウントを選び、1件ずつ承認して成功・失敗・スキップを確認できます。

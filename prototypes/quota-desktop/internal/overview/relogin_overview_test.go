@@ -32,6 +32,13 @@ func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 	overview := ui.NewTester(a.View, 360, 560)
 	const label = "再ログイン · 失効 1件 · 期限間近 1件"
 	const claude = "再ログイン案内 · claude / main"
+	key, ok := overview.AccessByRole(ui.RoleDisclosure, label)
+	refresh, hasRefresh := overview.AccessByRole(ui.RoleButton, a.text("refreshLive"))
+	if !ok || !key.Focusable || key.Offscreen || key.Bounds.W != 34 || key.Bounds.H != 34 ||
+		!hasRefresh || key.Bounds.X+key.Bounds.W > refresh.Bounds.X ||
+		key.Bounds.Y >= refresh.Bounds.Y+refresh.Bounds.H || refresh.Bounds.Y >= key.Bounds.Y+key.Bounds.H {
+		t.Fatal("warning summary should fit beside Refresh as an accessible icon", key, refresh)
+	}
 	click := func(view *ui.Tester, label string) {
 		t.Helper()
 		if err := view.Click(label); err != nil {

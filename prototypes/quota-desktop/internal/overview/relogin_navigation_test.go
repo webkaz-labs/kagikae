@@ -105,9 +105,6 @@ func TestOverviewRejectedRequestOffersReloginWithFreshCapture(t *testing.T) {
 			a.Manage = func() {}
 			a.Publish = func(func()) { t.Error("navigation published a CLI result") }
 			overview := ui.NewTester(a.View, 360, 600)
-			if !overview.HasText(a.text("reloginAction")) {
-				t.Fatal("a rejected request did not show its re-login action")
-			}
 			if err := overview.Click(a.text("reloginGuide") + " · " + tool + " / side"); err != nil {
 				t.Fatal(err)
 			}
@@ -161,11 +158,9 @@ func TestReloginGuideNavigation(t *testing.T) {
 			overview := ui.NewTester(a.View, tc.width, 600)
 			name := tc.tool + " / side"
 			label := a.text("reloginGuide") + " · " + name
-			if !overview.HasText(a.text("reloginAction")) {
-				t.Fatal("collapsed warning row has no visible re-login action")
-			}
 			access, ok := overview.AccessByRole(ui.RoleButton, label)
-			if !ok || !strings.Contains(access.Description, a.reloginDeadlineLabel(*target)) || !strings.Contains(access.Description, checked) {
+			if !ok || !access.Focusable || access.Offscreen || access.Bounds.W != 34 || access.Bounds.H != 34 ||
+				access.Bounds.X+access.Bounds.W > float32(tc.width) || !strings.Contains(access.Description, a.reloginDeadlineLabel(*target)) || !strings.Contains(access.Description, checked) {
 				t.Fatal("guidance button lacks its full deadline or check time", access)
 			}
 			if err := overview.Click(label); err != nil {
@@ -237,12 +232,10 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if opened || !overview.Focused(label) || a.filter != tc.tool || a.detailOpen || a.selected != tc.tool+"/main" {
 				t.Fatal("return lost overview filter, disclosure, selection or guidance focus")
 			}
-			if err := overview.Click(label); err != nil {
-				t.Fatal(err)
-			}
+			overview.Key(0, ui.KeyEnter)
 			management.Frame()
-			if management.HasText("kae relogin " + tc.tool) {
-				t.Fatal("reopening the guide did not collapse terminal help")
+			if !opened || management.HasText("kae relogin "+tc.tool) {
+				t.Fatal("keyboard activation did not reopen the guide with terminal help collapsed")
 			}
 			if err := management.Click(a.text("managementTool")); err != nil {
 				t.Fatal(err)

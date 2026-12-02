@@ -102,14 +102,25 @@ func (a *App) closeReloginOverview() {
 	a.focusTarget = reloginToggleKey(candidates)
 }
 
-func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
+func reloginIconButton(c *ui.Context, label string, warning bool) ui.Element {
 	t := c.Theme()
+	button := actionButton(c, "key", label, false).Size(34, 34).Shrink(0).Padding(0).Center()
+	if warning {
+		button.Background(t.Warning.Alpha(.12)).TextColor(t.Warning).Border(1, t.Warning)
+	}
+	if c.Preferences().HighContrast {
+		button.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
+		if warning {
+			button.Background(t.Text).TextColor(t.Surface)
+		}
+	}
+	return button
+}
+
+func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
 	label := a.text("reloginAction")
 	key := reloginToggleKey(candidates)
-	var button ui.Element
-	if len(candidates) == 0 {
-		button = actionButton(c.Key(key), "key", label, false)
-	} else {
+	if len(candidates) != 0 {
 		stale := 0
 		for _, row := range candidates {
 			if row.Credential == "stale" {
@@ -124,9 +135,9 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
 			labels = append(labels, fmt.Sprintf(a.text("reloginSummaryExpiring"), soon))
 		}
 		label = strings.Join(labels, " · ")
-		button = actionButtonBase(c.Key(key), "key", label, true).TextColor(t.Warning)
 	}
-	button.Role(ui.RoleDisclosure).Expanded(a.reloginOverviewOpen).Description(a.text("reloginScope")).
+	reloginIconButton(c.Key(key), label, len(candidates) != 0).
+		Role(ui.RoleDisclosure).Expanded(a.reloginOverviewOpen).Description(a.text("reloginScope")).
 		FocusBind(&a.focusTarget, key).HandleInput(ignoreRepeatedActivation).OnClick(func() {
 		if a.reloginOverviewOpen {
 			a.closeReloginOverview()

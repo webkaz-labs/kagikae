@@ -43,7 +43,7 @@ var messages = map[string][2]string{
 	"claudeRenewalUnavailable":    {"Unavailable", "利用できません"},
 	"claudeRenewalRegister":       {"Register scheduled job", "定期実行ジョブを登録"},
 	"claudeRenewalRetryDisable":   {"Retry turning off", "オフにする操作を再試行"},
-	"claudeRenewalCleanupPending": {"Retry turning off after the current pass finishes to remove the job.", "実行中の更新処理が終わったら、オフにする操作を再試行してジョブを削除してください。"},
+	"claudeRenewalCleanupPending": {"Job cleanup is pending. Retry turning off once any running pass finishes.", "ジョブの解除が残っています。更新処理中なら終了を待ってから、オフにする操作を再試行してください。"},
 	"claudeRenewalBindingMissing": {"Verify job ownership before retrying removal.", "ジョブの所有者を確認してから、削除を再試行してください。"},
 	"claudeRenewalEnable":         {"Enable for Claude", "Claude の更新を有効にする"},
 	"claudeRenewalDecline":        {"Keep off for Claude", "Claude はオフのまま"},

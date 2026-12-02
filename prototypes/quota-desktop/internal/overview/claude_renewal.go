@@ -25,17 +25,23 @@ func (a *App) claudeRenewalOverview(c *ui.Context) {
 				a.automaticRenewalFeedback(c, "automaticRenewalFailed")
 				a.renewalButton(c.Key("claude-renewal-retry"), "refresh", "automaticRenewalRetry", "Claude").
 					FocusBind(&a.focusTarget, "claude-renewal-retry").Disabled(a.mutationRunning()).
+					HandleInput(ignoreRepeatedActivation).
 					OnClick(func() { a.runClaudeRenewalAction("status", &a.focusTarget, "claude-renewal-retry") })
 				return
+			}
+			if a.automaticRenewal.report.status != "pending" {
+				ui.Text(c, a.text("claudeRenewalConsent")).FillWidth().FontSize(t.Rem(.85))
 			}
 			busy := a.mutationRunning() || a.collectionBusy
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
 				actionButton(c.Key("claude-renewal-enable"), "key", a.text("claudeRenewalEnable"), true).
 					FocusBind(&a.focusTarget, "claude-renewal-enable").Disabled(busy).
 					Description(a.text("claudeRenewalConsent")).Tooltip(a.text("claudeRenewalConsent")).
+					HandleInput(ignoreRepeatedActivation).
 					OnClick(func() { a.runClaudeRenewalAction("enable", &a.focusTarget, "claude-renewal-enable") })
 				actionButton(c.Key("claude-renewal-decline"), "close", a.text("claudeRenewalDecline"), true).
 					FocusBind(&a.focusTarget, "claude-renewal-decline").Disabled(busy).
+					HandleInput(ignoreRepeatedActivation).
 					OnClick(func() { a.runClaudeRenewalAction("decline", &a.focusTarget, "claude-renewal-decline") })
 			})
 		})

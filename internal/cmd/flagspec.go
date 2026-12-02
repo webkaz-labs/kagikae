@@ -141,7 +141,7 @@ type runFlagValues struct {
 	noPrompt, replace, terminalLocal, status        bool
 	profile                                         string
 	passEnv                                         []string
-	pid, thread                                     *string
+	pid, thread, resume                             *string
 }
 
 func registerRunFlags(fs *flag.FlagSet, v *runFlagValues) {
@@ -163,6 +163,10 @@ func registerRunFlags(fs *flag.FlagSet, v *runFlagValues) {
 	})
 	fs.Func("thread", "filter Codex connection status by thread UUID", func(value string) error {
 		v.thread = &value
+		return nil
+	})
+	fs.Func("resume", "reopen a saved Codex thread without a daemon under the selected account", func(value string) error {
+		v.resume = &value
 		return nil
 	})
 	registerProfileFlag(fs, &v.profile)

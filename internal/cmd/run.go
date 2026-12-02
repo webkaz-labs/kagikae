@@ -58,7 +58,7 @@ func CmdRun(ctx context.Context, args []string) int {
 			return usageError("kae run --mode was removed in v0.8.0; use -s (real home), -i (isolated home), or --env instead")
 		}
 	}
-	flags, positionals := splitArgs(kaeArgs, "--profile", "P", "--pass-env", "--pid", "--thread")
+	flags, positionals := splitArgs(kaeArgs, "--profile", "P", "--pass-env", "--pid", "--thread", "--resume")
 	var v runFlagValues
 	opts, ok := parseCommon("run", flags, true, func(fs *flag.FlagSet) {
 		registerRunFlags(fs, &v)
@@ -88,6 +88,19 @@ func CmdRun(ctx context.Context, args []string) int {
 	if !ok {
 		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run [--exec] --shared-config <claude|codex> <account> [-- <cmd...>] | run --relink-shared-config [--dry-run] claude <account>")
 	}
+	if v.resume != nil {
+		if !runner.ValidCodexThreadID(*v.resume) {
+			return finish(opts, errf(constants.ExitUsage, "run --resume requires a Codex thread UUID"))
+		}
+		tool, err := resolveToolArg(target)
+		if err != nil || tool != constants.ToolCodex || !config.ValidFileName(name) ||
+			(runMode != runModeDefault && runMode != runModeSharedConfig) ||
+			childCmd != nil || v.noPrompt || v.terminalLocal || len(v.passEnv) != 0 || opts.DryRun {
+			return finish(opts, errf(constants.ExitUsage, "run --resume requires codex <account> and the direct shared-config route, without a child command"))
+		}
+		runMode = runModeSharedConfig
+		childCmd = []string{constants.ToolCodex, "--no-daemon", "resume", strings.ToLower(*v.resume)}
+	}
 	app := newApp(opts.ConfigPath)
 	opts.RunNoPrompt, opts.RunExec, opts.RunTerminalLocal = v.noPrompt, v.replace, v.terminalLocal
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
@@ -99,7 +112,7 @@ func runCodexStatusArgs(ctx context.Context, opts commonOpts, v runFlagValues, r
 		tool, err := resolveToolArg(positionals[0])
 		validAccount = err == nil && tool == constants.ToolCodex
 	}
-	launchOptions := v.profile != "" || runMode != runModeDefault || v.noPrompt || v.replace || v.terminalLocal || len(v.passEnv) > 0 || opts.DryRun
+	launchOptions := v.profile != "" || runMode != runModeDefault || v.noPrompt || v.replace || v.terminalLocal || v.resume != nil || len(v.passEnv) > 0 || opts.DryRun
 	if !validAccount || launchOptions || childCmd != nil {
 		return finish(opts, errf(constants.ExitUsage, "run --connection-status requires codex <account> and accepts no launch options or child command"))
 	}

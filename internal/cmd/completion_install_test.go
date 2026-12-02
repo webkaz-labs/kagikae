@@ -125,13 +125,13 @@ accounts = { claude = "bob" }
 		}
 	}
 	_, out = captureStdout(t, func() int { return runComplete(app, []string{"flags", "run"}) })
-	for _, want := range []string{"-s\n", "-i\n", "--env\n", "-P\n", "--pass-env\n", "--connection-status\n", "--pid\n", "--thread\n"} {
+	for _, want := range []string{"-s\n", "-i\n", "--env\n", "-P\n", "--pass-env\n", "--connection-status\n", "--pid\n", "--thread\n", "--resume\n"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("flags run missing %q:\n%s", want, out)
 		}
 	}
 	_, out = captureStdout(t, func() int { return runComplete(app, []string{"valued-flags", "run"}) })
-	for _, want := range []string{"--pass-env\n", "--pid\n", "--thread\n"} {
+	for _, want := range []string{"--pass-env\n", "--pid\n", "--thread\n", "--resume\n"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("valued-flags run missing %q:\n%s", want, out)
 		}
@@ -500,7 +500,7 @@ func TestFlagSpecWiring(t *testing.T) {
 		"add":        {"restore", "no-login", "dry-run"},
 		"use":        {"shared", "isolated", "quiet", "profile", "dry-run"},
 		"u":          {"isolated", "profile", "dry-run"},
-		"run":        {"env", "shared", "profile", "shared-config", "relink-shared-config", "dry-run", "no-prompt", "exec", "terminal-local", "pass-env", "connection-status", "pid", "thread"},
+		"run":        {"env", "shared", "profile", "shared-config", "relink-shared-config", "dry-run", "no-prompt", "exec", "terminal-local", "pass-env", "connection-status", "pid", "thread", "resume"},
 		"pin":        {"shared", "isolated", "dry-run", "expect-plan"},
 		"p":          {"dry-run"},
 		"unpin":      {"purge"},

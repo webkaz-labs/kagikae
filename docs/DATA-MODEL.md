@@ -23,6 +23,7 @@ vocabulary for `kae`.
 | global-isolated (`use -i` / `run -i`) homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/isolation/global/<tool>/<account>/` (a kae-owned mise fragment points `CLAUDE_CONFIG_DIR` / `CODEX_HOME` here; the real `~/.<tool>` is never touched) |
 | file-backend secrets (opt-in) | `${XDG_DATA_HOME:-~/.local/share}/kagikae/secrets/...` |
 | state | `${XDG_STATE_HOME:-~/.local/state}/kagikae/state.json` |
+| scheduled Codex renewal retries | state directory `relogin-watch-retry.json` |
 | quota history | `${XDG_STATE_HOME:-~/.local/state}/kagikae/quota/history.json` — usage statistics only; see § Quota history |
 | direct installation receipt | state directory `installations/<path-sha256>.json`; previous records under `installations/history/<path-sha256>/<record-sha256>.json` |
 | preservation records (metadata) | `${XDG_STATE_HOME:-~/.local/state}/kagikae/preservations/<id>.json` |
@@ -35,6 +36,15 @@ vocabulary for `kae`.
 Directories holding metadata or secrets are created `0700`; secret and
 metadata files are written `0600`. Windows paths are defined in the design
 but Windows release support remains deferred; see [ROADMAP.md](ROADMAP.md).
+
+The scheduled renewal retry file is an atomically published, private
+JSON object with `schema_version` and an `attempted_at` map from registered
+Codex labels to UTC timestamps. Its size is capped at 64 KiB. Expired entries
+have no effect and are pruned on the next write. If the clock moves back
+before a recorded attempt, the next scheduled reservation rebases the
+future timestamp to the current time. A missing file starts with an empty
+history. Unsafe, malformed and unsupported records are kept for inspection
+and suspend scheduled attempts. Manual login uses separate state.
 
 ## Installation receipts
 

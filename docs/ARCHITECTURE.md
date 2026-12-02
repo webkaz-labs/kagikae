@@ -462,6 +462,14 @@ Profile edits decide profile existence, last-mapping removal and default protect
 from the current config read under that lock. Dry-run reads current config without
 creating a lock or writing it.
 
+The automatic worker holds the `relogin-watch` renewal lease for its
+lifetime. The foreground watch holds `relogin-watch-report` for its lifetime
+and takes the renewal lease per pass. For Codex, the renewal lease is outside
+the prepared-login lock, credential routing and Codex tool lock. Retry record
+updates happen under the renewal lease and tool lock before the request or
+idle server launch. A foreground pass without the renewal lease may read
+the atomic record for reporting. It takes no renewal action.
+
 A per-tool reader/writer lock named `isolation-<tool>` guards account-keyed
 global-isolation paths. `run -i` takes the shared side before materializing the
 home and holds it for the child lifetime, so multiple isolated children may run

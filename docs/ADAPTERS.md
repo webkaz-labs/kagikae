@@ -1676,10 +1676,13 @@ then checks the active owner again. [Security](SECURITY.md#concurrency)
 owns the limits on this exchange.
 The [maintenance watch](CLI.md#login-maintenance-watch) reads the access
 deadline from coherent claims in the verified live login and schedules
-the same exchange. With the exclusive credential lease and a verified
-idle store, a short-lived owned App Server uses the same protocol over
-stdio. Device-code approval runs on an isolated App Server and uses the
-same principal verification as browser approval before adopting a new grant.
+the same exchange. The running route records the scheduled attempt after
+verifying the active login and before sending the refresh request. With
+the exclusive credential lease and a verified idle store, a short-lived
+owned App Server uses the same protocol over stdio. That route records
+the attempt before starting the process. Device-code approval runs on an
+isolated App Server and uses the same principal verification as browser
+approval before adopting a new grant.
 
 ## Login Commands
 

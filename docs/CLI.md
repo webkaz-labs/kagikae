@@ -2177,9 +2177,11 @@ and once per minute while the command runs. Only one watch runs per kae runtime 
 directory. Use Ctrl-C to stop it.
 
 While the automatic worker holds the renewal lease, the foreground watch
-still reports Claude deadlines and lists Codex rows as `automatic`. Use
-`kae relogin --automatic status` to observe the background job. The foreground
-watch can run its own Codex checks whenever the renewal lease is available.
+still reports Claude deadlines. Its Codex rows show `retry_later` for a
+recorded retry window, `unavailable` if the retry record cannot be read, or
+`automatic` otherwise. These rows describe local evidence while the worker
+owns the lease. Use `kae relogin --automatic status` to observe the background
+job. The foreground watch runs its own Codex checks when it acquires the lease.
 
 For Codex the watch can renew a verified independent shared-config login when
 its current access token expires within five minutes or has already expired.
@@ -2197,10 +2199,16 @@ store while the direct client runs. The watch can renew an eligible managed
 store after the client exits. Codex may renew its own login from a direct
 client, as observed in the [direct launch trial](ACCEPTANCE.md#codex-direct-launch-without-the-shared-daemon). An unexpired browser
 approval that still matches the store defers renewal until it is applied,
-discarded, or expires. After an attempt, the watcher waits
-fifteen minutes before retrying with the same refresh token. If the Codex
-checks reach their time budget, the next pass starts with the accounts that
-were deferred. An account being recaptured can be absent until the next pass.
+discarded, or expires. Before attempting a scheduled renewal, the watch
+records the registered account label and the attempt time. An eligible
+account reports `retry_later` until fifteen minutes after that time, even if
+the watch restarts or the login changes under the same label. If the record
+cannot be safely read or written, the watch skips the renewal and reports
+`unavailable`. Use [named relogin](#codex-shared-config-relogin) when the
+login needs attention before the watch can retry. Manual relogin and
+browser approval use their own checks and leases. If the Codex checks
+reach their time budget, the next pass starts with the accounts that were
+deferred. An account being recaptured can be absent until the next pass.
 
 For Claude the watch checks the saved expiry estimate and reports when a
 re-login is approaching or needed. For the effective Claude Code store, run

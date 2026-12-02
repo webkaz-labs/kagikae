@@ -671,11 +671,17 @@ Its executable and LaunchAgent paths must be owned by the user or root.
 For installed Codex under a standard macOS Homebrew prefix, directory writes
 by the local admin group are also allowed.
 
-The maintenance watch serializes scheduled checks with manual relogin and
-uses an in-memory fingerprint for retry timing. It updates only eligible managed
-Codex logins and reads only saved credential state for Claude. Browser approval
-uses an isolated server, including with explicit `--browser-login prepare`.
-Ordinary daemon probes and quota watches retain their read-only requests.
+The maintenance watch serializes scheduled checks with manual relogin. While
+holding the existing renewal and Codex tool locks, it records the attempt
+before explicitly requesting renewal from a verified resident server or
+starting an idle-store server, which can renew during startup. The private
+record contains only registered Codex account labels and attempt times
+with a schema version. The watch skips a scheduled request when it cannot
+safely read or publish retry evidence. The record authorizes no credential
+write by itself. The watch reads only saved credential state for Claude.
+Browser approval uses an isolated server, including with explicit
+`--browser-login prepare`. Ordinary daemon probes and quota watches retain
+their read-only requests.
 
 ## Resident processes
 

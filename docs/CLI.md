@@ -40,6 +40,7 @@ kae uninstall [--dry-run] [--yes] [--dir <path> ...] # remove owned integrations
 kae relogin [<tool>]                 # log in again: in a bound directory, into its store
                                      # (captured back into the snapshot); elsewhere, the
                                      # tool's active global account
+kae relogin [<tool>] --dry-run [--json]  # preview the current account's store
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
 kae relogin claude <account> [--scope directory|global]  # log in again to the current Claude account
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store

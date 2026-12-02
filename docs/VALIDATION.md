@@ -1830,6 +1830,8 @@ thing it does not name is where the defect sits.
 
 Run the built CLI with a registered account and no readable deadline. The
 isolated file backend keeps the check off the system secret store.
+Record the active account to check the current-target preview through the same
+built CLI.
 
 ```bash
 go build -o /tmp/kae .
@@ -1840,6 +1842,9 @@ printf 'version = 1\ntool = "codex"\naccount = "main"\n' > "$XDG_DATA_HOME/kagik
 chmod 600 "$XDG_DATA_HOME/kagikae/accounts/codex/main/account.toml"
 /tmp/kae relogin --due --dry-run --json | jq -e '.schema_version == 1 and .accounts == [{"tool":"codex","account":"main","snapshot_credential":"unknown","scope_state":"absent"}]'
 /tmp/kae relogin --due --dry-run | rg 'codex/main'
+mkdir -p "$XDG_STATE_HOME/kagikae"
+printf '{"schema_version":1,"active":{"codex":"main"}}\n' > "$XDG_STATE_HOME/kagikae/state.json"
+/tmp/kae relogin --dry-run --json | jq -e '.schema_version == 1 and .tool == "codex" and .account == "main" and .scope == "global" and .occupancy == "unknown"'
 ```
 
 ## Prepared Codex browser login CLI

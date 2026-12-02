@@ -73,7 +73,7 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
 				withReason(constants.ReloginReasonUnavailable))
 		}
-		return printReloginPreview(opts, app.reloginPreview(ctx, tool, name, target))
+		return app.reportReloginPreview(ctx, opts, tool, name, target)
 	}
 	recorded, err := app.loadState()
 	if err != nil {
@@ -91,7 +91,7 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 	if err != nil {
 		return finish(opts, err)
 	}
-	return printReloginPreview(opts, app.reloginPreview(ctx, tool, name, target))
+	return app.reportReloginPreview(ctx, opts, tool, name, target)
 }
 
 func supportsReloginPreview(tool string) bool {
@@ -131,7 +131,7 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 	if err != nil {
 		return finish(opts, err)
 	}
-	return printReloginPreview(opts, app.reloginPreview(ctx, tool, name, target))
+	return app.reportReloginPreview(ctx, opts, tool, name, target)
 }
 
 func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts, name string, target reloginTarget, unavailable error) int {
@@ -189,13 +189,18 @@ func (app *App) reloginPreview(ctx context.Context, tool, name string, target re
 		IsolationBusy: target.scope == constants.ReloginScopeIsolated &&
 			lock.ExistingBusy(app.Paths.LocksDir(), isolationLifecycleLockName(tool)),
 	}
-	if err := app.recheckCodexRunSelection(ctx, name); err != nil {
-		return finish(opts, err)
-	}
 	if report.Evidence != "" {
 		report.Occupancy = constants.ReloginOccupancyInUse
 	}
 	return report
+}
+
+func (app *App) reportReloginPreview(ctx context.Context, opts commonOpts, tool, name string, target reloginTarget) int {
+	report := app.reloginPreview(ctx, tool, name, target)
+	if err := app.recheckCodexRunSelection(ctx, name); err != nil {
+		return finish(opts, err)
+	}
+	return printReloginPreview(opts, report)
 }
 
 func printReloginPreview(opts commonOpts, report reloginPreview) int {

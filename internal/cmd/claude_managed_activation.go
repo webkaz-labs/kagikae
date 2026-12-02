@@ -113,8 +113,21 @@ func (app *App) checkClaudeReloginSharedLinks(previous string) error {
 	if err != nil {
 		return err
 	}
+	denied := app.bondDenylistItems(constants.ToolClaude)
 	for _, name := range claudeSharedSettingNames {
-		_, override, stale, err := claudeSharedEntry(filepath.Join(realHome, name), filepath.Join(previous, name))
+		source := filepath.Join(realHome, name)
+		if !slices.Contains(denied, name) {
+			// A genuinely absent optional source is fine. An existing link
+			// with an unresolvable target could silently lose shared settings.
+			if _, err := os.Lstat(source); err == nil {
+				if _, err := filepath.EvalSymlinks(source); err != nil {
+					return claudeReloginSettingsConflict()
+				}
+			} else if !os.IsNotExist(err) {
+				return claudeReloginSettingsConflict()
+			}
+		}
+		_, override, stale, err := claudeSharedEntry(source, filepath.Join(previous, name))
 		if err != nil {
 			return claudeReloginSettingsConflict()
 		}
@@ -189,19 +202,29 @@ func claudeReloginPreservesSettings(oldDoc, nextDoc []byte, oldJournal, nextJour
 		return false
 	}
 	var old struct {
-		Projects map[string]struct{} `json:"projects"`
+		Projects   map[string]struct{}        `json:"projects"`
+		MCPServers map[string]json.RawMessage `json:"mcpServers"`
 	}
 	if json.Unmarshal(oldDoc, &old) != nil {
 		return false
 	}
-	pointers := claudeRunSettings(oldDoc, nil, nil)
+	pointers := map[string]struct{}{
+		"/hasCompletedOnboarding": {},
+		"/lastOnboardingVersion":  {},
+		"/theme":                  {},
+	}
+	for name := range old.MCPServers {
+		if name != "" {
+			pointers["/mcpServers/"+claudeRunPointerEscape.Replace(name)] = struct{}{}
+		}
+	}
 	for workspace := range old.Projects {
 		prefix := "/projects/" + claudeRunPointerEscape.Replace(workspace)
-		pointers[prefix+"/disabledMcpServers"] = nil
-		pointers[claudeRunTrustPointer(workspace)] = nil
+		pointers[prefix+"/disabledMcpServers"] = struct{}{}
+		pointers[claudeRunTrustPointer(workspace)] = struct{}{}
 	}
 	for pointer := range oldJournal {
-		pointers[pointer] = nil
+		pointers[pointer] = struct{}{}
 	}
 	for pointer := range pointers {
 		value, exists, err := before.Get(pointer)

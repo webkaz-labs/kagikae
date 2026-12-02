@@ -148,6 +148,22 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		{name: "selected login with private settings", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName), `{"theme":"light"}`)
 		}},
+		{name: "shared source link loop", reason: constants.ReloginReasonClaudeSettingsConflict, change: func(t *testing.T, app *App) {
+			writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{}")
+			if err := os.Symlink("CLAUDE.md", filepath.Join(app.Env.Home, ".claude", "CLAUDE.md")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "dangling shared source link", reason: constants.ReloginReasonClaudeSettingsConflict, change: func(t *testing.T, app *App) {
+			writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{}")
+			if err := os.Symlink("missing.md", filepath.Join(app.Env.Home, ".claude", "CLAUDE.md")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "explicit private onboarding preference", reason: constants.ReloginReasonClaudeSettingsConflict, change: func(t *testing.T, app *App) {
+			writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), `{"hasCompletedOnboarding":true}`)
+			writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir("main"), claudeRunConfigName), `{"hasCompletedOnboarding":false}`)
+		}},
 		{name: "environment override", selected: true, change: func(_ *testing.T, app *App) {
 			app.Env.LookupEnv = func(key string) (string, bool) { return "", key == "CLAUDE_CONFIG_DIR" }
 		}},
@@ -249,6 +265,8 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "two inherited ordinary projects survive renewal", rotate: true, inheritedTrust: true},
 		{name: "revoked shared trust is not copied", rotate: true, inheritedTrust: true, revokedTrust: true},
 		{name: "private preferences appear during approval", rotate: true, lateChange: "private", reason: constants.ReloginReasonClaudeSettingsConflict},
+		{name: "shared source link loops during approval", rotate: true, lateChange: "link", reason: constants.ReloginReasonClaudeSettingsConflict},
+		{name: "shared source link dangles during approval", rotate: true, lateChange: "dangling", reason: constants.ReloginReasonClaudeSettingsConflict},
 		{name: "shared config becomes malformed during first approval", virgin: true, lateChange: "source", wantExit: constants.ExitUnsafeRefused},
 		{name: "executable disappears during first approval", virgin: true, lateChange: "executable", wantExit: constants.ExitUnsupported},
 		{name: "security is shadowed during first approval", virgin: true, lateChange: "security", wantExit: constants.ExitUnsafeRefused},
@@ -384,6 +402,15 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					}
 					writeFile(t, filepath.Join(previous, claudeRunConfigName), `{"theme":"light"}`)
 					lease.Release()
+				case "link", "dangling":
+					writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{}")
+					target := "skills"
+					if tc.lateChange == "dangling" {
+						target = "missing"
+					}
+					if err := os.Symlink(target, filepath.Join(app.Env.Home, ".claude", "skills")); err != nil {
+						t.Fatal(err)
+					}
 				case "source":
 					writeFile(t, sharedSource, `{"theme":`)
 				case "executable", "security":

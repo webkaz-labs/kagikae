@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	json "encoding/json/v2"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
@@ -23,6 +26,7 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 		exit   int
 	}{
 		{"apply after closing clients", constants.ReloginApply, constants.ExitOK},
+		{"named update after closing clients", constants.ReloginApply, constants.ExitOK},
 		{"changed live credential", constants.ReloginApply, constants.ExitUnsafeRefused},
 		{"expired preparation", constants.ReloginApply, constants.ExitUnsafeRefused},
 		{"expires during preservation", constants.ReloginApply, constants.ExitUnsafeRefused},
@@ -72,36 +76,58 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 			if test.action == constants.ReloginApply {
 				held.Release()
 			}
-			if test.name == "apply after closing clients" {
+			if test.name == "apply after closing clients" || test.name == "named update after closing clients" {
 				backend := testBackend(t, app)
 				key, err := app.preparedCodexSecretKey("main")
 				if err != nil {
 					t.Fatal(err)
 				}
-				assertRetry := func(ctx context.Context, wantExit int) {
+				opts := commonOpts{Format: formatJSON}
+				runCommand := func(ctx context.Context) int {
+					if test.name == "named update after closing clients" {
+						return runManagedCodexRelogin(ctx, app, opts, "main")
+					}
+					return runPreparedCodexRelogin(ctx, app, opts, "main", constants.ReloginApply)
+				}
+				assertFailure := func(ctx context.Context, wantExit int, reason string) errorReport {
 					t.Helper()
-					exit, raw := captureStdout(t, func() int {
-						return runPreparedCodexRelogin(ctx, app, commonOpts{Format: formatJSON}, "main", constants.ReloginApply)
-					})
+					exit, raw := captureStdout(t, func() int { return runCommand(ctx) })
 					mustExit(t, wantExit, exit, raw)
 					var reply errorReport
 					if err := json.Unmarshal([]byte(raw), &reply); err != nil || reply.OK ||
 						reply.SchemaVersion != constants.SchemaVersion || reply.ErrorCode != constants.ErrorCode(wantExit) ||
-						reply.Reason != constants.ReloginReasonPreparedRetryable || bytes.Contains([]byte(raw), staged) {
-						t.Fatal("apply did not report a redacted, retryable failure")
+						reply.Reason != reason || strings.Contains(raw, "fixture-new-token") {
+						t.Fatal("apply did not report the expected redacted failure")
 					}
 					assertLive(old)
 					if _, found, err := backend.Get(t.Context(), key); err != nil || !found {
-						t.Fatal("pre-write failure did not retain the approval")
+						t.Fatal("failed idle apply did not retain the approval")
 					}
+					return reply
 				}
 				app.backendForTest = preparedReadFailure{Backend: backend, key: key}
-				assertRetry(t.Context(), constants.ExitSecretStore)
+				assertFailure(t.Context(), constants.ExitSecretStore, constants.ReloginReasonPreparedRetryable)
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				app.backendForTest = preservationWriteObserver{Backend: backend, observe: cancel}
-				assertRetry(ctx, constants.ExitCancelled)
+				assertFailure(ctx, constants.ExitCancelled, constants.ReloginReasonPreparedRetryable)
 				app.backendForTest = backend
+
+				syncFile := patch.SyncFile
+				func() {
+					defer func() { patch.SyncFile = syncFile }()
+					patch.SyncFile = func(file *os.File) error {
+						if strings.HasPrefix(file.Name(), ".kae-auth-") {
+							return io.ErrUnexpectedEOF
+						}
+						return syncFile(file)
+					}
+					reply := assertFailure(t.Context(), constants.ExitSecretStore, "")
+					_, payload, err := app.preservationStore(backend).Load(t.Context(), reply.PreservationID)
+					if err != nil || !bytes.Equal(payload, old) {
+						t.Fatal("idle write failure did not report a valid preservation receipt")
+					}
+				}()
 			}
 			expected := old
 			if test.name == "changed live credential" {

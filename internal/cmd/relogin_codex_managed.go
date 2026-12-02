@@ -210,10 +210,7 @@ func (app *App) defaultCodexReloginUsesDeviceCode(name string, err error) bool {
 
 func finishManagedCodexRelogin(opts commonOpts, report managedCodexReloginReport, err error) int {
 	if err != nil {
-		if report.Method == constants.ReloginMethodAppServerReauth {
-			return finishWithPreservation(opts, err, report.PreservationID)
-		}
-		return finish(opts, err)
+		return finishWithPreservation(opts, err, report.PreservationID)
 	}
 	if opts.Format == formatJSON {
 		return encodeJSON(report)

@@ -160,14 +160,23 @@ func (app *App) residentSocket(spec adapter.DaemonSpec) string {
 // owns. It returns the resolved path and "" when it is, and otherwise the token
 // the daemon reads without a connection: absent, or unknown.
 func socketOf(spec adapter.DaemonSpec, uid int) (socket, observed string) {
+	socket, _, observed = socketInfoOf(spec, uid)
+	return socket, observed
+}
+
+func socketInfoOf(spec adapter.DaemonSpec, uid int) (socket string, info os.FileInfo, observed string) {
 	socket, absent, err := resolveDeclaredSocket(spec.Socket)
 	if absent {
-		return "", constants.ResidentObservedAbsent
+		return "", nil, constants.ResidentObservedAbsent
 	}
-	if err != nil || !ownedSocket(socket, uid) {
-		return "", constants.ResidentObservedUnknown
+	if err != nil {
+		return "", nil, constants.ResidentObservedUnknown
 	}
-	return socket, ""
+	info = ownedSocketInfo(socket, uid)
+	if info == nil {
+		return "", nil, constants.ResidentObservedUnknown
+	}
+	return socket, info, ""
 }
 
 // rpcResult returns the `result` member of a JSON-RPC response that carries no
@@ -218,12 +227,19 @@ func jsonMember(raw json.RawMessage) bool {
 
 // ownedSocket reports whether path is a Unix socket owned by uid.
 func ownedSocket(path string, uid int) bool {
+	return ownedSocketInfo(path, uid) != nil
+}
+
+func ownedSocketInfo(path string, uid int) os.FileInfo {
 	info, err := os.Lstat(path)
 	if err != nil || info.Mode().Type() != fs.ModeSocket {
-		return false
+		return nil
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int64(st.Uid) == int64(uid)
+	if !ok || int64(st.Uid) != int64(uid) {
+		return nil
+	}
+	return info
 }
 
 // liveCredential returns a reader of ad's live credential in env, from

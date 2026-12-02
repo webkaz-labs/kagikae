@@ -122,7 +122,7 @@ func buildUseAuto(ctx context.Context, app *App, opts commonOpts, profile string
 	if len(report.Preserved) != 0 {
 		appliedProfile = ""
 	}
-	sw, err := buildSwitchTargets(ctx, app, opts, selected, appliedProfile)
+	sw, err := buildSwitchTargets(ctx, app, opts, selected, appliedProfile, nil)
 	if err != nil {
 		return nil, err
 	}

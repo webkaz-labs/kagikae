@@ -13,11 +13,12 @@ package constants
 // SchemaVersion is the integer schema version of all stable JSON reports.
 const SchemaVersion = 1
 
-// Refusal reasons for waiting on a managed Codex daemon before a switch.
+// Refusal reasons for checking managed Codex turns before a switch.
 const (
 	CodexTurnWaitTimeout       = "codex_turn_wait_timeout"
 	CodexTurnStatusUnavailable = "codex_turn_status_unavailable"
 	CodexTurnWaitCanceled      = "codex_turn_wait_canceled"
+	CodexTurnStarted           = "codex_turn_started"
 )
 
 // Tool identifiers.

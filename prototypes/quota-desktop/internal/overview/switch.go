@@ -166,7 +166,7 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 
 func switchTurnRefusalLabel(code string) string {
 	switch code {
-	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled":
+	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled", "codex_turn_started":
 		return "switchReason:" + code
 	}
 	return ""

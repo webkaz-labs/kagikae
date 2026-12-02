@@ -150,6 +150,7 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 	if err != nil {
 		return nil, err
 	}
+	var turnPeer *codexTurnPeer
 	if protectedCodexSwitch(opts, targets, profileName) {
 		_, found, err := account.Load(app.Paths.AccountDir(targets[0].Tool, targets[0].Account))
 		if err != nil {
@@ -158,11 +159,12 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 		if !found {
 			return nil, errUncapturedWithRemedy(targets[0].Tool, targets[0].Account)
 		}
-		if err := app.waitForCodexTurns(ctx); err != nil {
+		turnPeer, err = app.waitForCodexTurns(ctx)
+		if err != nil {
 			return nil, err
 		}
 	}
-	return buildSwitchTargets(ctx, app, opts, targets, profileName)
+	return buildSwitchTargets(ctx, app, opts, targets, profileName, turnPeer)
 }
 
 func protectedCodexSwitch(opts commonOpts, targets []runTarget, profileName string) bool {
@@ -170,7 +172,7 @@ func protectedCodexSwitch(opts commonOpts, targets []runTarget, profileName stri
 		residentModeOf(opts).stance() == stanceAct
 }
 
-func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string) (*switchReport, error) {
+func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string, turnPeer *codexTurnPeer) (*switchReport, error) {
 	// Coalesce the `security` reads a single switch makes of each tool's
 	// account-agnostic keychain service: Detect, the backup, and the switch-away
 	// recapture all read it, so without a cache the recapture would multiply the
@@ -253,7 +255,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// ride in the results and run in the caller, once the transaction has
 	// succeeded and the deferred releaseLocks below has run.
 	mode := residentModeOf(opts)
-	mode.compareCodexUser = protectedCodexSwitch(opts, targets, profileName)
+	mode.compareCodexUser = turnPeer != nil
 	for i, plan := range plans {
 		app.residentsBeforeSwitch(ctx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
 	}
@@ -289,6 +291,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	st, err := app.loadState()
 	if err != nil {
 		return nil, err
+	}
+	if turnPeer != nil {
+		if err := app.recheckCodexTurns(ctx, turnPeer); err != nil {
+			return nil, err
+		}
 	}
 	meta, err := app.createBackup(ctx, be, plans, st, constants.BackupReasonSwitch)
 	if err != nil {

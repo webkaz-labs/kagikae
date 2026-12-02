@@ -174,15 +174,24 @@ func TestSwitchFixedContract(t *testing.T) {
 }
 
 func TestSwitchShowsTypedCodexTurnRefusal(t *testing.T) {
+	for _, reason := range []string{"codex_turn_wait_timeout", "codex_turn_started"} {
+		t.Run(reason, func(t *testing.T) {
+			testSwitchShowsTypedCodexTurnRefusal(t, reason)
+		})
+	}
+}
+
+func testSwitchShowsTypedCodexTurnRefusal(t *testing.T, reason string) {
+	t.Helper()
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
-		return runner.ReadResult{ExitCode: 10, Stdout: []byte(`{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"codex_turn_wait_timeout"}`)}, nil
+		return runner.ReadResult{ExitCode: 10, Stdout: []byte(`{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"` + reason + `"}`)}, nil
 	})
 	for _, restart := range []bool{true, false} {
 		target := switchTarget{Tool: "codex", Account: "side", Restart: restart}
 		got := a.Switcher.execute(t.Context(), target, false)
 		want := "unsafe_refused"
 		if restart {
-			want = "codex_turn_wait_timeout"
+			want = reason
 		}
 		if got.ErrorCode != want || got.Confirmed || got.Applied {
 			t.Fatalf("restart=%v: unexpected result %+v", restart, got)
@@ -190,12 +199,12 @@ func TestSwitchShowsTypedCodexTurnRefusal(t *testing.T) {
 	}
 	a.switchResult = &switchOutcome{
 		Target:    switchTarget{Tool: "codex", Account: "side", Restart: true},
-		ErrorCode: "codex_turn_wait_timeout",
+		ErrorCode: reason,
 	}
 	view := ui.NewTester(func(c *ui.Context) {
 		a.switchOperation(c, false, nil)
 	}, 450, 420)
-	if _, ok := view.AccessByRole(ui.RoleStatus, a.text("switchReason:codex_turn_wait_timeout")); !ok ||
+	if _, ok := view.AccessByRole(ui.RoleStatus, a.text("switchReason:"+reason)); !ok ||
 		view.HasText(a.text("switchUnknown")) {
 		t.Fatal("a pre-write refusal must be shown as a stopped switch")
 	}

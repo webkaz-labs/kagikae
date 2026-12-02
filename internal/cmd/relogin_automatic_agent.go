@@ -26,6 +26,7 @@ const (
 	automaticLaunchctlNoService = 113
 	automaticAgentTimeout       = 3 * time.Second
 	automaticAgentUnverified    = "<!-- kagikae: registration unverified -->\n"
+	automaticAgentPlistMaxBytes = 4096
 )
 
 type automaticReloginAgent struct {
@@ -130,7 +131,7 @@ func (a automaticReloginAgent) readBinding() (automaticAgentBinding, bool, error
 	if errors.Is(err, os.ErrNotExist) {
 		return binding, false, os.ErrNotExist
 	}
-	if err != nil || info.Mode() != 0o600 || info.Size() > 4096 {
+	if err != nil || info.Mode() != 0o600 || info.Size() > automaticAgentPlistMaxBytes {
 		return binding, false, errUnsafeAutomaticAgent()
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
@@ -138,7 +139,7 @@ func (a automaticReloginAgent) readBinding() (automaticAgentBinding, bool, error
 		return binding, false, errUnsafeAutomaticAgent()
 	}
 	data, err := os.ReadFile(a.path)
-	if err != nil {
+	if err != nil || len(data) > automaticAgentPlistMaxBytes {
 		return binding, false, errUnsafeAutomaticAgent()
 	}
 	staged := a.interval > 0 && bytes.HasSuffix(data, []byte(automaticAgentUnverified))
@@ -167,6 +168,8 @@ func errUnsafeAutomaticAgent() error {
 	return errf(constants.ExitUnsafeRefused, "Could not verify the automatic login maintenance job.")
 }
 
+var errAutomaticJobBindingMissing = errUnsafeAutomaticAgent()
+
 func (a automaticReloginAgent) prepare(ctx context.Context, app *App) (automaticAgentBinding, error) {
 	old, err := a.read()
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -183,7 +186,7 @@ func (a automaticReloginAgent) prepare(ctx context.Context, app *App) (automatic
 		return automaticAgentBinding{}, errf(constants.ExitUnsupported, "Automatic login maintenance requires an installed Codex executable in a trusted location.")
 	}
 	binding := automaticAgentBinding{kae: kae, toolPath: codex}
-	return binding, a.writeBinding(ctx, app, binding, old, replacing, false)
+	return binding, a.replaceCodexBinding(ctx, app, binding, old, replacing)
 }
 
 func (app *App) automaticToolExecutable(tool string) string {
@@ -201,21 +204,14 @@ func (app *App) automaticToolExecutable(tool string) string {
 	return ""
 }
 
-func (a automaticReloginAgent) writeBinding(ctx context.Context, app *App, binding, old automaticAgentBinding, replacing, stage bool) error {
-	if replacing && old == binding && !stage {
+func (a automaticReloginAgent) replaceCodexBinding(ctx context.Context, app *App, binding, old automaticAgentBinding, replacing bool) error {
+	if replacing && old == binding {
 		return nil
 	}
-	dir := filepath.Dir(a.path)
-	if !trustedAutomaticDirectory(filepath.Dir(dir), false) {
-		return errUnsafeAutomaticAgent()
+	if err := a.ensurePlistDirectory(); err != nil {
+		return err
 	}
-	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
-		return errUnsafeAutomaticAgent()
-	}
-	if !trustedAutomaticDirectory(dir, false) {
-		return errUnsafeAutomaticAgent()
-	}
-	if replacing && old != binding {
+	if replacing {
 		held, err := app.acquireNamedLock(a.lockName, reloginWatchBusy)
 		if exitOf(err) == constants.ExitLockBusy {
 			return errf(constants.ExitLockBusy, "Automatic login maintenance is using a different installation. Disable it, then enable it again after it stops.")
@@ -228,7 +224,7 @@ func (a automaticReloginAgent) writeBinding(ctx context.Context, app *App, bindi
 			return err
 		}
 	}
-	return a.writePlist(binding, replacing, stage)
+	return a.writePlist(binding, replacing, false)
 }
 
 func (a automaticReloginAgent) writePlist(binding automaticAgentBinding, replacing, stage bool) error {
@@ -236,11 +232,33 @@ func (a automaticReloginAgent) writePlist(binding automaticAgentBinding, replaci
 	if stage {
 		data = append(data, automaticAgentUnverified...)
 	}
+	if a.interval > 0 && len(data) > automaticAgentPlistMaxBytes {
+		return errUnsafeAutomaticAgent()
+	}
+	if stage {
+		if err := a.ensurePlistDirectory(); err != nil {
+			return err
+		}
+	}
 	write := patch.WriteFileAtomicNew
 	if replacing {
 		write = patch.WriteFileAtomic
 	}
 	if err := write(a.path, data, 0o600); err != nil {
+		return errUnsafeAutomaticAgent()
+	}
+	return nil
+}
+
+func (a automaticReloginAgent) ensurePlistDirectory() error {
+	dir := filepath.Dir(a.path)
+	if !trustedAutomaticDirectory(filepath.Dir(dir), false) {
+		return errUnsafeAutomaticAgent()
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return errUnsafeAutomaticAgent()
+	}
+	if !trustedAutomaticDirectory(dir, false) {
 		return errUnsafeAutomaticAgent()
 	}
 	return nil
@@ -293,14 +311,9 @@ func (a automaticReloginAgent) loaded(ctx context.Context, binding automaticAgen
 }
 
 func (a automaticReloginAgent) inspectRegistration(ctx context.Context, binding automaticAgentBinding, interval time.Duration) (running bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
-	defer cancel()
-	out, stderr, code := runner.Run(ctx, automaticLaunchctl, "print", a.domain+"/"+a.label)
-	if ctx.Err() == nil && code == automaticLaunchctlNoService && strings.Contains(stderr, "Could not find service") {
-		return false, os.ErrNotExist
-	}
-	if ctx.Err() != nil || code != 0 {
-		return false, errUnsafeAutomaticAgent()
+	out, err := a.registration(ctx)
+	if err != nil {
+		return false, err
 	}
 	var owned, program, readingArgs bool
 	schedule := interval == 0
@@ -328,6 +341,30 @@ func (a automaticReloginAgent) inspectRegistration(ctx context.Context, binding 
 		return false, errUnsafeAutomaticAgent()
 	}
 	return running, nil
+}
+
+func (a automaticReloginAgent) registration(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
+	defer cancel()
+	out, stderr, code := runner.Run(ctx, automaticLaunchctl, "print", a.domain+"/"+a.label)
+	if ctx.Err() == nil && code == automaticLaunchctlNoService && strings.Contains(stderr, "Could not find service") {
+		return "", os.ErrNotExist
+	}
+	if ctx.Err() != nil || code != 0 {
+		return "", errUnsafeAutomaticAgent()
+	}
+	return out, nil
+}
+
+func (a automaticReloginAgent) requireAbsentRegistration(ctx context.Context) error {
+	_, err := a.registration(ctx)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return errAutomaticJobBindingMissing
 }
 
 func (a automaticReloginAgent) start(ctx context.Context, binding automaticAgentBinding) error {
@@ -371,6 +408,9 @@ func (a automaticReloginAgent) unload(ctx context.Context, binding automaticAgen
 func (a automaticReloginAgent) retire(ctx context.Context, app *App) error {
 	binding, _, err := a.readBinding()
 	if errors.Is(err, os.ErrNotExist) {
+		if a.interval > 0 {
+			return a.requireAbsentRegistration(ctx)
+		}
 		return nil
 	}
 	if err != nil {

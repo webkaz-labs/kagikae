@@ -13,6 +13,7 @@ const (
 	ReloginAutomaticJobNotRegistered    = "job_not_registered"
 	ReloginAutomaticJobUnverified       = "job_unverified"
 	ReloginAutomaticJobBindingChanged   = "job_binding_changed"
+	ReloginAutomaticJobBindingMissing   = "job_binding_missing"
 	ReloginAutomaticJobStartFailed      = "job_start_failed"
 	ReloginAutomaticJobCleanupFailed    = "job_cleanup_failed"
 )

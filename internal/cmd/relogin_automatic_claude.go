@@ -82,6 +82,8 @@ func (report claudeAutomaticReport) message() message {
 		return msgf("The Claude job uses a different installation. Disable it before enabling it again.")
 	case constants.ReloginAutomaticJobNotRegistered, constants.ReloginAutomaticJobUnverified, constants.ReloginAutomaticJobStartFailed:
 		return msgf("Could not verify a scheduled Claude job in the macOS user session.")
+	case constants.ReloginAutomaticJobBindingMissing:
+		return msgf("The scheduled Claude job is loaded and its binding file is missing. Verify ownership before removing the job.")
 	case constants.ReloginAutomaticJobCleanupFailed:
 		return msgf("Claude automatic login maintenance is off. Retry disable after any current pass finishes to remove the job.")
 	}
@@ -101,6 +103,25 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 	if action == "enable" && pass == nil {
 		report.Reason = constants.ReloginAutomaticRouteUnavailable
 		return report, constants.ExitUnsupported
+	}
+	var kae string
+	var image os.FileInfo
+	if action == "enable" {
+		kae = resolveAutomaticExecutable(executable, false)
+		info, err := os.Stat(kae)
+		if err != nil {
+			report.Reason = constants.ReloginAutomaticExecutableUntrusted
+			return report, constants.ExitUnsupported
+		}
+		image = info
+		// Uninstall holds this same lock during final discovery and unlink.
+		// Registration takes installation, config, then Claude pass locks.
+		release, err := installation.Acquire(kae)
+		if err != nil {
+			report.Reason = constants.ReloginAutomaticJobStartFailed
+			return report, exitOf(err)
+		}
+		defer release()
 	}
 	if action != "status" {
 		held, err := app.acquireConfigLock()
@@ -156,15 +177,14 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 		report.Status = constants.ReloginAutomaticDisabled
 		if err := agent.retire(ctx, app); err != nil {
 			report.Reason = constants.ReloginAutomaticJobCleanupFailed
+			if errors.Is(err, errAutomaticJobBindingMissing) {
+				report.Reason = constants.ReloginAutomaticJobBindingMissing
+			}
 			return report, exitOf(err)
 		}
 	case "enable":
 		binding := automaticAgentBinding{
-			kae: resolveAutomaticExecutable(executable, false), toolPath: app.automaticToolExecutable(constants.ToolClaude),
-		}
-		if !binding.valid() {
-			report.Reason = constants.ReloginAutomaticExecutableUntrusted
-			return report, constants.ExitUnsupported
+			kae: kae, toolPath: app.automaticToolExecutable(constants.ToolClaude),
 		}
 		held, err := app.acquireNamedLock(agent.lockName, reloginWatchBusy)
 		if err != nil {
@@ -182,14 +202,25 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 			report.Reason = constants.ReloginAutomaticJobBindingChanged
 			return report, constants.ExitUnsafeRefused
 		}
-		running, registrationErr := agent.loaded(ctx, binding)
-		if registrationErr != nil && !errors.Is(registrationErr, os.ErrNotExist) {
+		var running bool
+		registrationErr := os.ErrNotExist
+		if replacing {
+			running, registrationErr = agent.loaded(ctx, binding)
+			if registrationErr != nil && !errors.Is(registrationErr, os.ErrNotExist) {
+				report.Reason = constants.ReloginAutomaticJobUnverified
+				return report, exitOf(registrationErr)
+			}
+		} else if err := agent.requireAbsentRegistration(ctx); err != nil {
 			report.Reason = constants.ReloginAutomaticJobUnverified
-			return report, exitOf(registrationErr)
+			if errors.Is(err, errAutomaticJobBindingMissing) {
+				report.Reason = constants.ReloginAutomaticJobBindingMissing
+			}
+			return report, exitOf(err)
 		}
-		if !replacing && registrationErr == nil {
-			report.Reason = constants.ReloginAutomaticJobUnverified
-			return report, constants.ExitUnsafeRefused
+		info, err := os.Stat(binding.kae)
+		if err != nil || !os.SameFile(image, info) || !binding.valid() {
+			report.Reason = constants.ReloginAutomaticExecutableUntrusted
+			return report, constants.ExitUnsupported
 		}
 		if verified && registrationErr == nil && current != nil && *current {
 			report.Status = constants.ReloginAutomaticActive
@@ -198,7 +229,7 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 		}
 		// Retain a verified ownership record for disable, but make workers
 		// refuse the binding until registration has been confirmed.
-		if err := agent.writeBinding(ctx, app, binding, old, replacing, true); err != nil {
+		if err := agent.writePlist(binding, replacing, true); err != nil {
 			report.Reason = constants.ReloginAutomaticJobUnverified
 			return report, exitOf(err)
 		}
@@ -253,7 +284,14 @@ func claudeAutomaticStatus(ctx context.Context, agent automaticReloginAgent, cho
 		binding, err := agent.read()
 		switch {
 		case errors.Is(err, os.ErrNotExist):
-			report.Reason = constants.ReloginAutomaticJobNotRegistered
+			switch err := agent.requireAbsentRegistration(ctx); {
+			case err == nil:
+				report.Reason = constants.ReloginAutomaticJobNotRegistered
+			case errors.Is(err, errAutomaticJobBindingMissing):
+				report.Reason = constants.ReloginAutomaticJobBindingMissing
+			default:
+				report.Reason = constants.ReloginAutomaticJobUnverified
+			}
 		case err != nil:
 			report.Reason = constants.ReloginAutomaticJobUnverified
 		case !binding.valid():

@@ -51,7 +51,6 @@ type uninstallPlan struct {
 	report     uninstallReport
 	operations []uninstallOperation
 	receipt    *installation.Receipt
-	executable string
 	dirs       []string
 }
 
@@ -81,8 +80,8 @@ func CmdUninstall(ctx context.Context, args []string) int {
 	return runUninstall(ctx, newApp(opts.ConfigPath), opts, dirs, executable)
 }
 
-func runUninstall(_ context.Context, app *App, opts commonOpts, dirs []string, executable string) int {
-	plan := app.planUninstall(opts, dirs, executable)
+func runUninstall(ctx context.Context, app *App, opts commonOpts, dirs []string, executable string) int {
+	plan := app.planUninstall(ctx, opts, dirs, executable)
 	if opts.DryRun {
 		return printUninstall(opts, plan.report, constants.ExitOK)
 	}
@@ -119,9 +118,38 @@ func runUninstall(_ context.Context, app *App, opts commonOpts, dirs []string, e
 	}
 	// Discovery is repeated before binary removal: a new observable registration
 	// was not in the consented plan and must not be removed by this invocation.
-	remaining := app.planUninstall(opts, dirs, executable)
-	plan.report.Discovery = remaining.report.Discovery
+	var remaining uninstallPlan
+	incomplete := func() bool {
+		return len(remaining.operations) != 0 || remaining.report.Discovery != constants.UninstallBounded
+	}
+	checkIntegrations := func() error {
+		remaining = app.discoverUninstallIntegrations(ctx, opts, dirs)
+		if incomplete() {
+			return installation.ErrUnsafe
+		}
+		return nil
+	}
 	binaryItem := plan.report.Items[len(plan.report.Items)-1]
+	if exit == constants.ExitOK && plan.receipt != nil {
+		removed, err := installation.Remove(app.Paths.InstallationsDir(), *plan.receipt, checkIntegrations)
+		if removed {
+			plan.report.Binary = constants.UninstallRemoved
+			binaryItem.Outcome = constants.UninstallRemoved
+		}
+		if err != nil {
+			exit = exitOf(err)
+			if remaining.report.Discovery == "" || !incomplete() {
+				binaryItem.Reason = constants.UninstallWriteFailed
+			}
+			if removed {
+				plan.report.Manual = append(plan.report.Manual, msgf("Executable removed; inspect retained installation metadata to finalize removal history."))
+			}
+		}
+	}
+	if remaining.report.Discovery == "" {
+		_ = checkIntegrations()
+	}
+	plan.report.Discovery = remaining.report.Discovery
 	plan.report.Items = plan.report.Items[:len(plan.report.Items)-1]
 	for _, op := range remaining.operations {
 		alreadyReported := false
@@ -133,33 +161,23 @@ func runUninstall(_ context.Context, app *App, opts commonOpts, dirs []string, e
 		}
 		if !alreadyReported {
 			item := op.item
-			item.Reason = constants.UninstallChanged
+			switch item.Reason {
+			case constants.ReloginAutomaticJobBindingMissing, constants.ReloginAutomaticJobUnverified:
+				plan.report.Manual = append(plan.report.Manual, (claudeAutomaticReport{Reason: item.Reason}).message())
+			default:
+				item.Reason = constants.UninstallChanged
+			}
 			plan.report.Items = append(plan.report.Items, item)
 		}
 	}
 	plan.report.Items = append(plan.report.Items, binaryItem)
-	if len(remaining.operations) != 0 || remaining.report.Discovery != constants.UninstallBounded {
+	if incomplete() {
 		if exit == constants.ExitOK {
 			exit = constants.ExitUnsafeRefused
 		}
 		plan.report.Integrations = constants.UninstallIncomplete
 	} else {
 		plan.report.Integrations = constants.UninstallComplete
-	}
-	if exit == constants.ExitOK && plan.receipt != nil {
-		removed, err := installation.Remove(app.Paths.InstallationsDir(), *plan.receipt)
-		last := len(plan.report.Items) - 1
-		if removed {
-			plan.report.Binary = constants.UninstallRemoved
-			plan.report.Items[last].Outcome = constants.UninstallRemoved
-		}
-		if err != nil {
-			exit = exitOf(err)
-			plan.report.Items[last].Reason = constants.UninstallWriteFailed
-			if removed {
-				plan.report.Manual = append(plan.report.Manual, msgf("Executable removed; inspect retained installation metadata to finalize removal history."))
-			}
-		}
 	}
 	if plan.report.Binary != constants.UninstallRemoved && exit == constants.ExitOK {
 		exit = constants.ExitUnsafeRefused
@@ -190,8 +208,39 @@ func printUninstall(opts commonOpts, report uninstallReport, exit int) int {
 	return exit
 }
 
-func (app *App) planUninstall(opts commonOpts, dirs []string, executable string) uninstallPlan {
-	p := uninstallPlan{executable: executable, report: uninstallReport{
+func (app *App) planUninstall(ctx context.Context, opts commonOpts, dirs []string, executable string) uninstallPlan {
+	p := app.discoverUninstallIntegrations(ctx, opts, dirs)
+	binary := uninstallItem{
+		Kind: constants.UninstallBinary, Path: executable,
+		Action: constants.UninstallManual, Outcome: constants.UninstallPending, Reason: constants.UninstallNoReceipt,
+	}
+	if receipt, err := installation.InspectRemoval(app.Paths.InstallationsDir(), executable); err == nil {
+		p.receipt = &receipt
+		binary.Action, binary.Outcome, binary.Reason = constants.UninstallRemove, constants.UninstallPlanned, constants.UninstallReceipt
+	} else {
+		switch {
+		case errors.Is(err, installation.ErrReceiptInvalid):
+			binary.Reason = constants.UninstallInvalidReceipt
+			p.report.Manual = append(p.report.Manual, msgf("Retain and inspect the installation receipt at %s. An unsupported schema requires a compatible installer; repair invalid metadata explicitly before retrying. Reinstalling with this version also refuses an invalid receipt.", installation.ReceiptPath(app.Paths.InstallationsDir(), executable)))
+		case errors.Is(err, installation.ErrReceiptIncomplete):
+			binary.Reason = constants.UninstallPendingReceipt
+			p.report.Manual = append(p.report.Manual, msgf("The retained receipt records an incomplete or removed installation. Reinstall the same direct destination with the supported installer to establish a new active receipt, then preview again."))
+		case errors.Is(err, installation.ErrImageMismatch):
+			binary.Reason = constants.UninstallImageMismatch
+			p.report.Manual = append(p.report.Manual, msgf("The executable or its directory differs from the retained receipt. Inspect the current file, links and owner before choosing its installation manager; automatic removal is refused."))
+		case os.IsNotExist(err):
+			p.report.Manual = append(p.report.Manual, app.managedUninstallGuidance(executable, p.dirs)...)
+		default:
+			binary.Reason = constants.UninstallUnreadable
+			p.report.Manual = append(p.report.Manual, msgf("Installation ownership could not be inspected. Resolve access to the retained receipt and executable before retrying."))
+		}
+	}
+	p.report.Items = append(p.report.Items, binary)
+	return p
+}
+
+func (app *App) discoverUninstallIntegrations(ctx context.Context, opts commonOpts, dirs []string) uninstallPlan {
+	p := uninstallPlan{report: uninstallReport{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: opts.DryRun,
 		Discovery: constants.UninstallBounded, Integrations: constants.UninstallPending,
 		Binary: constants.UninstallPending, Items: []uninstallItem{},
@@ -216,6 +265,13 @@ func (app *App) planUninstall(opts commonOpts, dirs []string, executable string)
 		if _, err := os.Lstat(claudeAgent.path); !errors.Is(err, os.ErrNotExist) {
 			p.unresolved(constants.UninstallDiscovery, claudeAgent.path, constants.UninstallManual)
 			p.report.Manual = append(p.report.Manual, msgf("Disable Claude automatic login maintenance with kae relogin --automatic disable claude before uninstalling. If a pass is still running, retry after it finishes."))
+		} else if err := claudeAgent.requireAbsentRegistration(ctx); err != nil {
+			reason := constants.ReloginAutomaticJobUnverified
+			if errors.Is(err, errAutomaticJobBindingMissing) {
+				reason = constants.ReloginAutomaticJobBindingMissing
+			}
+			p.unresolved(constants.UninstallDiscovery, claudeAgent.path, reason)
+			p.report.Manual = append(p.report.Manual, (claudeAutomaticReport{Reason: reason}).message())
 		}
 	}
 	index := app.boundDirectoryIndex()
@@ -267,32 +323,6 @@ func (app *App) planUninstall(opts commonOpts, dirs []string, executable string)
 	for _, operation := range p.operations {
 		p.report.Items = append(p.report.Items, operation.item)
 	}
-	binary := uninstallItem{
-		Kind: constants.UninstallBinary, Path: executable,
-		Action: constants.UninstallManual, Outcome: constants.UninstallPending, Reason: constants.UninstallNoReceipt,
-	}
-	if receipt, err := installation.InspectRemoval(app.Paths.InstallationsDir(), executable); err == nil {
-		p.receipt = &receipt
-		binary.Action, binary.Outcome, binary.Reason = constants.UninstallRemove, constants.UninstallPlanned, constants.UninstallReceipt
-	} else {
-		switch {
-		case errors.Is(err, installation.ErrReceiptInvalid):
-			binary.Reason = constants.UninstallInvalidReceipt
-			p.report.Manual = append(p.report.Manual, msgf("Retain and inspect the installation receipt at %s. An unsupported schema requires a compatible installer; repair invalid metadata explicitly before retrying. Reinstalling with this version also refuses an invalid receipt.", installation.ReceiptPath(app.Paths.InstallationsDir(), executable)))
-		case errors.Is(err, installation.ErrReceiptIncomplete):
-			binary.Reason = constants.UninstallPendingReceipt
-			p.report.Manual = append(p.report.Manual, msgf("The retained receipt records an incomplete or removed installation. Reinstall the same direct destination with the supported installer to establish a new active receipt, then preview again."))
-		case errors.Is(err, installation.ErrImageMismatch):
-			binary.Reason = constants.UninstallImageMismatch
-			p.report.Manual = append(p.report.Manual, msgf("The executable or its directory differs from the retained receipt. Inspect the current file, links and owner before choosing its installation manager; automatic removal is refused."))
-		case os.IsNotExist(err):
-			p.report.Manual = append(p.report.Manual, app.managedUninstallGuidance(executable, p.dirs)...)
-		default:
-			binary.Reason = constants.UninstallUnreadable
-			p.report.Manual = append(p.report.Manual, msgf("Installation ownership could not be inspected. Resolve access to the retained receipt and executable before retrying."))
-		}
-	}
-	p.report.Items = append(p.report.Items, binary)
 	return p
 }
 

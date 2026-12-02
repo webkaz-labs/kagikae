@@ -18,6 +18,8 @@ var jaReports = map[string]string{
 	"The Claude job uses a different installation. Disable it before enabling it again.": "Claude の自動更新ジョブは別のインストール先を使っています。オフにしてから、もう一度オンにしてください。",
 	"Could not verify a scheduled Claude job in the macOS user session.":                 "macOS のユーザーセッションで Claude の自動更新ジョブを確認できません。",
 
+	"The scheduled Claude job is loaded and its binding file is missing. Verify ownership before removing the job.": "Claude の自動更新ジョブは登録されていますが、対応する設定ファイルがありません。ジョブを削除する前に所有元を確認してください。",
+
 	"Claude automatic login maintenance is busy. Retry after the current operation finishes.": "Claude の認証の自動更新を処理中です。処理が終わってからもう一度実行してください。",
 
 	"Claude automatic login maintenance requires a macOS user session and default configuration paths.": "Claude の認証の自動更新には、macOS のユーザーセッションと既定の設定パスが必要です。",

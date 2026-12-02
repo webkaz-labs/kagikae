@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/installation"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
@@ -104,6 +106,15 @@ func TestClaudeAutomaticEnableDisable(t *testing.T) {
 		return nil
 	}
 	launcher := &claudeLaunchctlFixture{t: t, app: app, agent: agent, binding: binding, interval: "60 seconds"}
+	launcher.beforeBootstrap = func() {
+		release, err := installation.Acquire(binding.kae)
+		if err == nil {
+			defer release()
+		}
+		if !errors.Is(err, lock.ErrBusy) {
+			t.Fatalf("registration did not exclude executable removal: %v", err)
+		}
+	}
 	alias := filepath.Join(app.Env.Home, ".local", "bin", "claude")
 	shim := filepath.Join(app.Env.Home, "shims", "claude")
 	mise := filepath.Join(app.Env.Home, "mise")
@@ -173,6 +184,153 @@ func TestClaudeAutomaticEnableDisable(t *testing.T) {
 	cfg, _, err := config.Load(app.ConfigPath)
 	if err != nil || cfg.ClaudeAutomaticLoginMaintenance == nil || *cfg.ClaudeAutomaticLoginMaintenance || cfg.AutomaticLoginMaintenance != nil {
 		t.Fatalf("choices did not round-trip independently: %q (%v)", readFile(t, app.ConfigPath), err)
+	}
+}
+
+func TestClaudeAutomaticEnableRevalidatesExecutable(t *testing.T) {
+	app, binding := automaticClaudeFixture(t)
+	app.Env.LookPath = func(string) (string, error) { return binding.toolPath, nil }
+	agent := newAutomaticClaudeAgent(app.Env.Home)
+	pass := func(context.Context, *App, func() bool) error {
+		t.Fatal("enable ran a pass")
+		return nil
+	}
+	launcher := &claudeLaunchctlFixture{
+		t: t, app: app, agent: agent, binding: binding,
+		beforePrint: func() {
+			if err := os.Remove(binding.kae); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	runner.With(launcher, func() {
+		report, code := app.claudeAutomaticAction(t.Context(), "enable", binding.kae, pass)
+		if code != constants.ExitUnsupported || report.Reason != "executable_untrusted" {
+			t.Fatalf("enable accepted a vanished executable: %+v (exit %d)", report, code)
+		}
+	})
+	if launcher.bootstraps != 0 || app.claudeAutomaticConsented() {
+		t.Fatal("enable registered a job or saved consent for a vanished executable")
+	}
+	if _, err := os.Lstat(agent.path); !os.IsNotExist(err) {
+		t.Fatalf("enable wrote a binding for a vanished executable: %v", err)
+	}
+}
+
+func TestClaudeAutomaticPlistSize(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		size   int
+		reject bool
+	}{
+		{"pending_at_limit", 4096, false},
+		{"pending_over_limit", 4097, true},
+		{"confirmed_over_limit", 4096 + len(automaticAgentUnverified) + 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, binding := automaticClaudeFixture(t)
+			agent := newAutomaticClaudeAgent(app.Env.Home)
+			// Widen both paths with XML escapes while keeping individual path
+			// components short. Use plain bytes for the remainder.
+			extra := tc.size - len(agent.plist(binding)) - len(automaticAgentUnverified) - 4
+			paths := []*string{&binding.kae, &binding.toolPath}
+			for _, path := range paths {
+				escaped := strings.Repeat("&", extra/10)
+				name := filepath.Base(*path)
+				*path = filepath.Join(app.Env.Home, escaped[:len(escaped)/2], escaped[len(escaped)/2:], name)
+			}
+			binding.kae += strings.Repeat("a", extra%10)
+			for _, path := range paths {
+				mkdirs(t, filepath.Dir(*path))
+				if err := os.WriteFile(*path, []byte("fixture\n"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if size := len(agent.plist(binding)) + len(automaticAgentUnverified); size != tc.size {
+				t.Fatalf("pending fixture size %d, want %d", size, tc.size)
+			}
+			app.Env.LookPath = func(string) (string, error) { return binding.toolPath, nil }
+			launcher := &claudeLaunchctlFixture{t: t, app: app, agent: agent, binding: binding, interval: "60 seconds"}
+			pass := func(context.Context, *App, func() bool) error {
+				t.Fatal("enable ran a pass")
+				return nil
+			}
+			runner.With(launcher, func() {
+				report, code := app.claudeAutomaticAction(t.Context(), "enable", binding.kae, pass)
+				if tc.reject {
+					if code != constants.ExitUnsafeRefused || report.Reason != "job_unverified" ||
+						launcher.bootstraps != 0 || app.claudeAutomaticConsented() {
+						t.Fatalf("oversized job changed choice or registration: %+v (exit %d)", report, code)
+					}
+					if _, err := os.Lstat(agent.path); !os.IsNotExist(err) {
+						t.Fatalf("oversized binding was saved: %v", err)
+					}
+					return
+				}
+				if code != constants.ExitOK || report.Status != "active" || launcher.bootstraps != 1 {
+					t.Fatalf("boundary-sized job was rejected: %+v (exit %d)", report, code)
+				}
+			})
+			if tc.name == "confirmed_over_limit" {
+				mkdirs(t, filepath.Dir(agent.path))
+				if err := agent.writePlist(binding, false, false); exitOf(err) != constants.ExitUnsafeRefused {
+					t.Fatalf("oversized confirmed plist was accepted: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestClaudeAutomaticMissingPlist(t *testing.T) {
+	for _, loaded := range []bool{false, true} {
+		t.Run(fmt.Sprintf("loaded_%t", loaded), func(t *testing.T) {
+			app, binding := automaticClaudeFixture(t)
+			app.Env.GOOS = "darwin"
+			writeFile(t, app.ConfigPath, "version = 1\nclaude_automatic_login_maintenance = true\n")
+			agent := newAutomaticClaudeAgent(app.Env.Home)
+			launcher := &claudeLaunchctlFixture{t: t, app: app, agent: agent, binding: binding, loaded: loaded, interval: "60 seconds"}
+			runner.With(launcher, func() {
+				pass := func(context.Context, *App, func() bool) error {
+					t.Fatal("status ran a pass")
+					return nil
+				}
+				wantStatusReason, wantExit, wantReason := "job_not_registered", constants.ExitOK, ""
+				if loaded {
+					wantStatusReason = "job_binding_missing"
+					wantExit, wantReason = constants.ExitUnsafeRefused, "job_binding_missing"
+				}
+				report, code := app.claudeAutomaticAction(t.Context(), "status", "", pass)
+				if code != constants.ExitOK || report.Reason != wantStatusReason || report.Running {
+					t.Fatalf("status with a missing plist: %+v (exit %d)", report, code)
+				}
+				report, code = app.claudeAutomaticAction(t.Context(), "disable", "", nil)
+				if code != wantExit || report.Reason != wantReason || report.Status != "disabled" || app.claudeAutomaticConsented() {
+					t.Fatalf("disable with a missing plist: %+v (exit %d)", report, code)
+				}
+				code, output := captureStdout(t, func() int {
+					return runUninstall(t.Context(), app, commonOpts{Yes: true, Format: formatJSON}, nil, binding.kae)
+				})
+				var result struct {
+					Integrations string
+					Items        []uninstallItem
+				}
+				if err := json.Unmarshal([]byte(output), &result); err != nil {
+					t.Fatal(err)
+				}
+				if loaded {
+					if code != constants.ExitUnsafeRefused || result.Integrations != "incomplete" || !slices.ContainsFunc(result.Items, func(item uninstallItem) bool {
+						return item.Path == agent.path && item.Outcome == "unresolved" && item.Reason == wantReason
+					}) {
+						t.Fatalf("uninstall missed the unresolved binding: %s", output)
+					}
+				} else if result.Integrations != "complete" {
+					t.Fatalf("uninstall treated confirmed absence as unresolved: %s", output)
+				}
+			})
+			if launcher.bootouts != 0 || launcher.loaded != loaded {
+				t.Fatal("an unowned label was booted out")
+			}
+		})
 	}
 }
 
@@ -345,6 +503,8 @@ type claudeLaunchctlFixture struct {
 	bootstraps, bootouts  int
 	interval              string
 	missingAfterBootstrap bool
+	beforePrint           func()
+	beforeBootstrap       func()
 }
 
 func (f *claudeLaunchctlFixture) Run(_ context.Context, name string, args ...string) (string, string, int) {
@@ -355,12 +515,18 @@ func (f *claudeLaunchctlFixture) Run(_ context.Context, name string, args ...str
 	}
 	switch {
 	case slices.Equal(args, []string{"print", label}):
+		if f.beforePrint != nil {
+			f.beforePrint()
+		}
 		if !f.loaded || f.missingAfterBootstrap {
 			return "", "Could not find service", 113
 		}
 		return fmt.Sprintf("\tpath = %s\n\tprogram = %s\n\tstate = not running\n\targuments = {\n\t\t%s\n\t\t__relogin-automatic-claude-pass\n\t\t%s\n\t}\n\trun interval = %s\n",
 			f.agent.path, f.binding.kae, f.binding.kae, f.binding.toolPath, f.interval), "", 0
 	case slices.Equal(args, []string{"bootstrap", f.agent.domain, f.agent.path}):
+		if f.beforeBootstrap != nil {
+			f.beforeBootstrap()
+		}
 		if !f.app.claudeAutomaticConsented() {
 			f.t.Fatal("bootstrap before consent was persisted")
 		}

@@ -775,10 +775,9 @@ The release procedure requires `ci.yml` green on the commit before tagging `vX.Y
 [GoReleaser](https://goreleaser.com) to publish the binaries, behind `check.yml`
 alone.
 
-The optional [native quota prototype](prototypes/quota-desktop/README.md) is a
-separate MyGo application for comparing subscription windows. It starts with
-fictional data and is not included in CLI release archives. Its README owns the
-build, explicit read-only CLI connection and additional verification commands.
+The optional native quota prototype is a separate MyGo application for comparing
+subscription windows. `mise run install` installs the `kae` CLI. On macOS, build
+and open the app separately to use the [menu-bar quick start](prototypes/quota-desktop/README.md#macos-menu-bar-quick-start).
 
 ## Documentation
 

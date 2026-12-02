@@ -5,6 +5,33 @@ frontend. It is a reviewable prototype, outside the released `kae` binary and
 its dependency graph. See [DESIGN.md](DESIGN.md) for visual and interaction
 acceptance.
 
+## macOS menu-bar quick start
+
+From the repository root, install the CLI and build the separately signed app.
+The app build uses the installed macOS SDK and the Go toolchain selected by mise.
+
+```sh
+mise run install
+cd prototypes/quota-desktop
+desktop_build=$(mktemp -d "${TMPDIR:-/tmp}/kagikae-desktop.XXXXXXXX")
+mise exec -- bash native/index/build.sh "$desktop_build/bundle"
+open "$desktop_build/bundle/kagikae Quota Prototype.app" --args --kae-binary "$HOME/.local/bin/kae"
+```
+
+Click the kagikae icon in the menu bar to open the account panel. For Japanese,
+pass `--env KAE_LANG=ja` to `open` before `--args`. To keep the signed app, move
+the `.app` into `~/Applications` and use its new path in the `open` command.
+Pass `--kae-binary` each time to connect to local account data. Use `--window`
+only when you want a standalone preview window.
+
+リポジトリのルートで上の手順を実行します。`mise run install` で `kae` を入れ、
+続けてネイティブ版をビルドします。起動後はメニューバーのアイコンで概要を開けます。
+日本語で起動するには `open` の `--args` より前に `--env KAE_LANG=ja` を付けます。
+アプリを残す場合は `.app` を `~/Applications` に移し、次回からそのパスで `open` を実行します。
+実データに接続するときは毎回 `--kae-binary` を指定します。
+
+## Development and preview windows
+
 Requires Go 1.27.4 and a supported desktop (macOS, Windows or Linux with GTK 3).
 From this directory:
 
@@ -478,6 +505,11 @@ store is busy, wait for the current login update or close the Codex clients
 using that store, then select **Apply saved approval**. This action uses
 the saved approval without opening Chrome. While that account has an approval
 to apply, its guide defers temporary verification.
+If the CLI confirms that Apply was interrupted before updating the login or
+could not read the approval, **Apply saved approval** remains available when
+you return to the guide. If the result is unconfirmed, check the managed login
+in a terminal. The guide shows the recovery ID when available and suspends
+sign-in actions for that account for the rest of the app session.
 The Claude guide shows **Continue in Chrome** when the connected CLI's
 read-only shared-config preview supports it for the selected account and the
 Chrome profile directory is available. This can include a first managed login.

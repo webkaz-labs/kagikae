@@ -462,6 +462,7 @@ mise 管理版・導入記録のない実行ファイルには手動手順を案
 
 [native 利用枠 UI の試作](prototypes/quota-desktop/README.md)は、利用枠を比較するための
 独立した MyGo アプリです。架空のデータで起動し、CLI のリリースには含めません。
-ビルド方法、明示操作での CLI 接続、追加の検証手順は試作の README を参照してください。
+`mise run install` で導入するのは `kae` CLI です。macOS でネイティブ版を使う場合は、
+[メニューバーで使う手順](prototypes/quota-desktop/README.md#macos-menu-bar-quick-start)に沿ってアプリを別にビルドし、起動します。
 
 ライセンスは [MIT](LICENSE) です。

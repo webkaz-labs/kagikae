@@ -236,6 +236,8 @@ Acceptance checks:
   When the guide finds a configured mapping, it hides dedicated setup. If
   the configured folder cannot be verified, it shows the reported alias when
   available and directs the user to check the folder and the mapping in `kae edit`.
+  A successful preview that omits the profile clears earlier mapping evidence.
+  A failed preview retains the mapping observed in that guide.
   For managed Codex, **Update shared login** authorizes the CLI to update
   the reviewed shared-config destination. Chrome opens when approval is needed.
   The guide shows the profile observed during the preview and the CLI reads
@@ -244,12 +246,14 @@ Acceptance checks:
   the reviewed account and shared-config scope, the guide tries to apply
   it once if it stayed open and the update was not cancelled. The automatic
   attempt keeps the current keyboard focus, including Cancel if it is still
-  focused. A busy or unsupported refusal leaves **Apply saved approval**
-  available for the account, including after reviewing another account. Defer
-  temporary verification for that account while its approval is pending.
-  The automatic attempt and any retry use the CLI's apply-only action. An
-  unconfirmed write points to checking the managed login and shows the
-  preservation ID when available.
+  focused. A busy, unsupported or retryable pre-write result leaves **Apply
+  saved approval** available for the account after reopening the guide or
+  reviewing another account. Defer temporary verification while its approval
+  is pending. The automatic attempt and any retry use the CLI's apply-only
+  action. For an unconfirmed outcome, the guide retains recovery guidance for
+  that account and suspends sign-in actions for the rest of the app session.
+  It asks the user to check the managed login and shows the preservation ID
+  when available.
   For Claude, start with a read-only `--scope shared-config --dry-run --json`
   review. Offer **Continue in Chrome** when a successful schema-version-1
   preview for the selected tool, account and scope includes

@@ -2608,6 +2608,14 @@ preparation that no longer matches the observed store, reports
 `scope_unavailable` or `ownership_unverified`. A change detected by the final
 store or capture recheck can also report `scope_unavailable`.
 
+On Apply, `reason: "prepared_login_retryable"` means the attempt stopped
+before consuming the approval or updating the managed login. The error
+code is `cancelled` (exit 130) for a confirmed interruption or
+`secret_store` (exit 9) when the saved approval could not be read. Retry
+with the same apply-only command once the cause clears. Each attempt rechecks
+expiry, ownership and the target. If the outcome is unconfirmed, check the
+managed login before retrying.
+
 ### Codex browser login verification
 
 On macOS, `kae relogin codex <account> --verify-browser` opens the official
@@ -3497,7 +3505,7 @@ Two other usage mistakes get the command that works, with the same exit codes.
 | `10` | `unsafe_refused` | an operation was refused as unsafe or could not verify its result: a structure guard failed, a capture found a codex login that mixes two accounts, another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, a named Claude relogin could not confirm capture from a directory store, or an account remove/rename would hit the active account (no `--force`) or overwrite an existing one |
 | `11` | `auth_unchanged` | login flow exited without changing auth; nothing captured |
 | `64` | `usage` | usage / flag error |
-| `130` | `cancelled` | the `kae open`, `kae cd` or `kae relogin` picker was cancelled. `kae relogin` reports cancellation on stderr. `kae open` and `kae cd` stay silent |
+| `130` | `cancelled` | the `kae open`, `kae cd` or `kae relogin` picker was cancelled, or a prepared Codex apply stopped before consumption and update. In text mode, `kae relogin` reports cancellation on stderr. `kae open` and `kae cd` stay silent |
 
 These codes diverge intentionally from the minimal shared standard (`0/1/2/64`)
 because agents need to branch on switch failures; the token column appears as

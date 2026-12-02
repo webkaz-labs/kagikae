@@ -112,8 +112,19 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		withReason(constants.ReloginReasonManagedKeychainUnverified)
 	namespaceUnverified := errf(constants.ExitUnsafeRefused, "cannot verify which Keychain namespace Claude Code uses for the renewal exchange").
 		withReason(constants.ReloginReasonManagedNamespaceUnverified)
-	if selectionErr != nil || generation.path == "" {
+	if selectionErr != nil {
 		return "", unavailable
+	}
+	if generation.path == "" {
+		if err := app.checkReloginPreviewAccount(ctx, constants.ToolClaude, name); err != nil {
+			return "", err
+		}
+		current, err := app.selectedClaudeNativeGeneration(shared)
+		if err != nil || current.path != "" || ctx.Err() != nil || app.checkClaudeConfiguredData(configured.DataDir) != nil {
+			return "", unavailable
+		}
+		return "", errf(constants.ExitUnsafeRefused, "no managed Claude login is selected; run kae relogin claude %s --scope shared-config to enroll one", name).
+			withReason(constants.ReloginReasonManagedLoginRequired)
 	}
 	home := generation.path
 	specs, err := (claude.Claude{}).Artifacts(ctx, app.Env)

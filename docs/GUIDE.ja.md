@@ -801,7 +801,9 @@ macOS では `kae relogin claude <account> --renew-managed --dry-run --json` で
 プレビューは読み取り専用で、ロックファイルや予約を作成せず、Claude を起動しません。
 `--dry-run` を `--yes` に置き換えると、指定したアカウントのリフレッシュをその場で1回承認します。
 Claude と Codex の承認は別です。条件を満たした場合は `renewal_due`、`not_due`、
-または `refreshed` を表示します。選択中の認証を通常のログインキーチェーンから確認画面なしで
+または `refreshed` を表示します。`managed_login_required` は共有実行用ログインの未登録を示します。
+初回は `kae relogin claude <account> --scope shared-config` で登録できます。
+選択中の認証を通常のログインキーチェーンから確認画面なしで
 読み取れるか最初の検索で確認できない場合は `managed_keychain_unverified` を返します。Claude Code が
 リフレッシュに使う保存先や、更新後の認証情報からユーザーとワークスペースを確認する手段が
 確立していない場合は `managed_namespace_unverified` を返します。

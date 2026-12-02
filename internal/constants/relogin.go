@@ -69,6 +69,7 @@ const (
 	ReloginReasonPreparedRetryable          = "prepared_login_retryable"
 	ReloginReasonManagedRefreshUnconfirmed  = "managed_refresh_unconfirmed"
 	ReloginReasonManagedReauthUnconfirmed   = "managed_reauth_unconfirmed"
+	ReloginReasonManagedLoginRequired       = "managed_login_required"
 	ReloginReasonManagedKeychainUnverified  = "managed_keychain_unverified"
 	ReloginReasonManagedNamespaceUnverified = "managed_namespace_unverified"
 

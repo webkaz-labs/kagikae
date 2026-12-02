@@ -2490,7 +2490,10 @@ reads and can check existing locks. It creates neither lock files nor a
 renewal reservation and starts no Claude process. Replacing `--dry-run` with
 `--yes` confirms one foreground attempt for the named account. Claude and
 Codex consent are separate. Eligible results are `renewal_due`, `not_due`,
-or `refreshed`. Exit 10 with `managed_keychain_unverified` indicates that
+or `refreshed`. Exit 10 with `managed_login_required` means no managed
+login is selected for the registered account. Use
+`kae relogin claude <account> --scope shared-config` for initial enrollment.
+Exit 10 with `managed_keychain_unverified` indicates that
 kae could not verify the initial silent lookup of the selected login in the
 ordinary login Keychain.
 `managed_namespace_unverified` indicates missing evidence for the stock

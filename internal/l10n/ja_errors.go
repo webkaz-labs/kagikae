@@ -10,6 +10,7 @@ var jaErrors = map[string]string{
 	"cannot verify which Keychain namespace Claude Code uses for the renewal exchange":          "Claude Code がリフレッシュに使うキーチェーンの保存先を確認できません",
 	"cannot verify the user and workspace of a replacement Claude grant":                        "更新後の Claude 認証情報からユーザーとワークスペースを確認できません",
 	"Claude is disabled": "Claude は無効です",
+	"no managed Claude login is selected; run kae relogin claude %s --scope shared-config to enroll one":                            "共有実行用の Claude ログインが未登録です。kae relogin claude %s --scope shared-config で登録してください",
 	"cannot verify the selected Claude Keychain login for renewal":                                                                  "選択した Claude キーチェーン認証がリフレッシュの条件を満たすか確認できません",
 	"this Claude grant already has a renewal reservation":                                                                           "この Claude 認証情報のリフレッシュはすでに予約済みです",
 	"could not confirm Claude renewal in the selected Keychain item":                                                                "選択したキーチェーン項目で Claude 認証のリフレッシュを確認できませんでした",

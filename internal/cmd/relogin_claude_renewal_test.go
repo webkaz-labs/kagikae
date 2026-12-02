@@ -64,6 +64,8 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "suspect legacy reservation", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "preview", want: constants.ExitOK, status: "renewal_due", preview: true},
 		{name: "unsupported platform", want: constants.ExitUnsupported},
+		{name: "no selected login", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonManagedLoginRequired},
+		{name: "malformed selector", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable},
 		{name: "incomplete provider evidence", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonManagedNamespaceUnverified},
 		{name: "namespace without replacement identity evidence", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedNamespaceUnverified},
 		{name: "preview with incomplete provider evidence", want: constants.ExitUnsafeRefused, localStores: true, preview: true, reason: constants.ReloginReasonManagedNamespaceUnverified},
@@ -144,7 +146,14 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			write(selector, generation+"\n")
+			switch tc.name {
+			case "malformed selector":
+				write(selector, "invalid selector")
+			case "no selected login":
+				// A directory created by shared-config alone is not enrollment.
+			default:
+				write(selector, generation+"\n")
+			}
 			configPath := filepath.Join(home, ".claude.json")
 			write(configPath, `{"oauthAccount":`+identity+`}`)
 			binary := filepath.Join(app.Env.Home, "claude")

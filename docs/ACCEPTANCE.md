@@ -1622,6 +1622,25 @@ It observed no writes to another item, no fallback file, and no model request.
 The verified user, email, and organization remained the same. The real
 Keychain operation and production provider renewal remain unverified.
 
+A follow-up used the stock 2.1.332 binary with the same loopback confinement
+and supplied a second valid-shaped fictional credential to the broker.
+Claude read a different namespace twice. The loopback provider received the
+explicitly supplied grant and a profile request with its replacement access
+token. The broker accepted writes only to the selected item and rejected an
+additional write attempt for which it could not establish the exact scope.
+No credential fallback file or model request appeared. The trial did not
+pass the strict store-boundary check. A successful provider exchange and
+profile lookup therefore leave the production Keychain route unverified.
+
+A separate test overlay backed the one-shot Claude watch with two fictional
+account records and no credential access. Four separate worker processes
+with independent runtime and state directories selected first one account
+and then the other, wrapped, and selected the remaining account after the
+previously selected record was removed. Each pass wrote its selection to the
+same durable data-root cursor. This checks cursor continuity across process
+starts. Production service registration and actual renewal are separate
+acceptance cases.
+
 ### Claude credential selection on relaunch
 
 On 2026-11-28, a test-only overlay against kae `7db7d790` called the handlers

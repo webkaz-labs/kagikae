@@ -285,8 +285,8 @@ does not establish a later subscription sign-in deadline. Unattended
 activation additionally requires independent Claude action consent.
 The internal watch gives one Claude account a bounded turn per pass. Its
 durable data-root cursor advances before dispatch, including for busy or
-interrupted attempts. Before wiring the one-shot worker, verify consecutive
-process starts select successive accounts and resume after a removed account.
+interrupted attempts. The [separate-process trial](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
+verified successive selections and continuation after account removal.
 Production intake still needs verified provider namespace evidence, a verified
 worker binding and fresh Claude consent before advancing the cursor, and
 an account-scoped consent check before credential access and exchange.

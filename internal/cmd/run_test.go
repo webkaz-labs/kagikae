@@ -203,6 +203,8 @@ func TestRunResumeRejectsConflictingOptions(t *testing.T) {
 	}{
 		{[]string{"codex", "side", "--resume=-flag"}, "invalid_resume_id"},
 		{[]string{"claude", "side", "--resume="}, "invalid_resume_id"},
+		{[]string{"claude", "side", "--resume"}, "invalid_resume_id"},
+		{[]string{"claude", "side", "--resume", "--mode=shared"}, "invalid_resume_id"},
 		{[]string{"--resume", thread, "claude", "side", "extra"}, "unsupported_option"},
 		{[]string{"--resume", thread, "-P", "side"}, "unsupported_option"},
 		{[]string{"--resume", thread, "cursor", "side"}, "unsupported_option"},

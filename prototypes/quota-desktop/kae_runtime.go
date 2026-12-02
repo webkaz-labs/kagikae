@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,4 +65,25 @@ func configureKaeOverview(a *overview.App, binary string, check func(string) err
 		a.ConfigureAutomaticRenewal(handoff.SwitchCommand)
 	}
 	return nil
+}
+
+func signalMenuBarReady(path string) error {
+	if !cleanCurrentPath(path) || filepath.Base(path) != "menu-bar-ready" {
+		return errors.New("invalid menu bar readiness path")
+	}
+	stage, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer stage.Close()
+	info, err := stage.Stat(".")
+	if err != nil || info.Mode().Perm() != 0o700 {
+		return errors.New("unsafe menu bar installation directory")
+	}
+	file, err := stage.OpenFile(filepath.Base(path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, writeErr := fmt.Fprintln(file, os.Getpid())
+	return errors.Join(writeErr, file.Close())
 }

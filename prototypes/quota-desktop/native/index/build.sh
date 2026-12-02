@@ -106,6 +106,7 @@ if [[ -n "$kae_helper" ]]; then
   state_root="${XDG_STATE_HOME:-}"
   if [[ "$config_root" != /* ]]; then config_root="$HOME/.config"; fi
   if [[ "$data_root" != /* ]]; then data_root="$HOME/.local/share"; fi
+  if [[ "$state_root" != /* ]]; then state_root="$HOME/.local/state"; fi
   if [[ "$config_root" != "$HOME/.config" || "$data_root" != "$HOME/.local/share" ||
         "$state_root" != "$HOME/.local/state" ]]; then
     /usr/bin/plutil -insert KagikaeXDGConfigHome -string "$config_root" "$plist"

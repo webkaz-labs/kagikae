@@ -373,6 +373,11 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		}
 		s.registerShortcut(a, *shortcut, tr)
 		a.StartOverview()
+		if ready := os.Getenv("KAE_DESKTOP_INSTALL_READY"); bundled && s.tray != nil && ready != "" {
+			if err := signalMenuBarReady(ready); err != nil {
+				fmt.Fprintln(os.Stderr, tr("Could not confirm menu bar startup.", "メニューバーの起動を確認できませんでした。"))
+			}
+		}
 		if *binary != "" {
 			s.scheduleInitialOverviewFallback(a)
 		}

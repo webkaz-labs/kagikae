@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
@@ -31,6 +32,11 @@ func stableKae(home, pin string) (string, func(string) error) {
 	dir, err := filepath.EvalSymlinks(filepath.Join(home, ".local", "bin"))
 	if err != nil {
 		return "", nil
+	}
+	for parent := dir; parent != filepath.Dir(parent); parent = filepath.Dir(parent) {
+		if strings.EqualFold(filepath.Ext(parent), ".app") {
+			return "", nil
+		}
 	}
 	path := filepath.Join(dir, "kae")
 	check, err := pinnedKaeGuard(path, pin)

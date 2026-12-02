@@ -26,7 +26,14 @@ trap cleanup EXIT
 
 go build -trimpath -mod=readonly -o "$stage/kae" .
 platform="$(uname -s)"
+mkdir -p "$HOME/.local/bin"
+destination="$(cd "$HOME/.local/bin" && pwd -P)/kae"
 if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
+  case "$destination" in
+    *.[Aa][Pp][Pp]/*)
+      printf 'Choose a CLI installation directory outside an app bundle.\n' >&2
+      exit 73 ;;
+  esac
   app_parent="$HOME/Applications"
   if [[ -L "$app_parent" ]]; then
     printf 'Refusing to install to a symlinked Applications directory. Use --cli-only for a CLI install.\n' >&2
@@ -73,8 +80,6 @@ if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
   "$stage/install-app" prepare "$app" "$app_identity"
 fi
 
-mkdir -p "$HOME/.local/bin"
-destination="$(cd "$HOME/.local/bin" && pwd -P)/kae"
 "$stage/kae" __install --yes --source-kind local_build --destination "$destination"
 if [[ -n "$app" ]]; then
   if ! cmp -s "$destination" "$bundle/Contents/Helpers/kae"; then
@@ -90,9 +95,13 @@ if [[ -n "$app" ]]; then
     printf 'kae CLI was installed. The app update could not be confirmed. Rerun mise run install after checking the message above.\n' >&2
     exit "$status"
   fi
-  "$stage/install-app" launch "$app" || status=$?
+  "$stage/install-app" launch "$app" "$stage/menu-bar-ready" || status=$?
   if [[ "$status" -ne 0 ]]; then
-    printf 'Both components were installed. Open kagikae from ~/Applications in a macOS desktop session.\n' >&2
+    printf 'Both components were placed, but the menu-bar app did not start. Rerun mise run install in a macOS desktop session.\n' >&2
+    if [[ "${app_identity##*/}" != absent ]]; then
+      printf 'The previous app is retained at %s.\n' "$bundle" >&2
+      app_stage=""
+    fi
     exit "$status"
   fi
 fi

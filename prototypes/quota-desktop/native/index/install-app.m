@@ -66,12 +66,26 @@ static int stopForReplacement(NSURL *target, BOOL requestQuit) {
     return EX_OK;
 }
 
-static int launch(NSURL *target) {
+static BOOL menuBarReady(NSString *proof, pid_t pid) {
+    int fd = open(proof.fileSystemRepresentation, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) {
+        return NO;
+    }
+    char actual[32], expected[32];
+    ssize_t n = read(fd, actual, sizeof actual);
+    close(fd);
+    int length = snprintf(expected, sizeof expected, "%d\n", pid);
+    return n == length && memcmp(actual, expected, (size_t)length) == 0;
+}
+
+static int launch(NSURL *target, NSString *proof) {
     NSWorkspaceOpenConfiguration *options = [NSWorkspaceOpenConfiguration configuration];
     options.activates = NO;
     options.promptsUserIfNeeded = NO;
     options.allowsRunningApplicationSubstitution = NO;
-    options.environment = NSProcessInfo.processInfo.environment;
+    NSMutableDictionary<NSString *, NSString *> *env = [NSProcessInfo.processInfo.environment mutableCopy];
+    env[@"KAE_DESKTOP_INSTALL_READY"] = proof;
+    options.environment = env;
     __block BOOL completed = NO;
     __block NSRunningApplication *app = nil;
     [NSWorkspace.sharedWorkspace openApplicationAtURL:target configuration:options
@@ -85,12 +99,16 @@ static int launch(NSURL *target) {
         }];
 
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:8];
-    while ((!completed || (app != nil && !app.finishedLaunching && !app.terminated)) && deadline.timeIntervalSinceNow > 0) {
+    while ((!completed || (app != nil && !app.terminated &&
+                (!app.finishedLaunching || !menuBarReady(proof, app.processIdentifier)))) && deadline.timeIntervalSinceNow > 0) {
         waitForAppEvent();
     }
-    if (app == nil || app.terminated || !app.finishedLaunching ||
-            ![app.bundleURL.URLByResolvingSymlinksInPath.path isEqualToString:target.path]) {
-        fprintf(stderr, "macOS did not finish starting the installed kagikae app.\n");
+    BOOL installedApp = [app.bundleURL.URLByResolvingSymlinksInPath.path isEqualToString:target.path];
+    if (!installedApp || app.terminated || !app.finishedLaunching || !menuBarReady(proof, app.processIdentifier)) {
+        if (installedApp && !app.terminated) {
+            [app terminate];
+        }
+        fprintf(stderr, "macOS did not finish starting the installed kagikae menu bar.\n");
         return EX_UNAVAILABLE;
     }
     return EX_OK;
@@ -120,8 +138,12 @@ int main(int argc, const char *argv[]) {
             return EX_USAGE;
         }
         NSURL *target = appURL(destination);
-        if (argc == 3 && strcmp(argv[1], "launch") == 0) {
-            return launch(target);
+        if (argc == 4 && strcmp(argv[1], "launch") == 0) {
+            NSString *proof = [NSString stringWithUTF8String:argv[3]];
+            if (!proof.isAbsolutePath) {
+                return EX_USAGE;
+            }
+            return launch(target, proof);
         }
 
         int parent = open(destination.stringByDeletingLastPathComponent.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);

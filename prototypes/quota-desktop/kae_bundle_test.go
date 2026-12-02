@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -126,5 +127,23 @@ func TestBundledToolPath(t *testing.T) {
 	want := "/usr/bin:/custom/bin:/fixture/Local User/.local/bin:/fixture/Local User/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:/bin:/usr/sbin:/sbin"
 	if got != want {
 		t.Fatalf("bundle tool path = %q, want %q", got, want)
+	}
+}
+
+func TestMenuBarStartupSignalDoesNotReplaceFile(t *testing.T) {
+	stage, err := os.MkdirTemp(t.TempDir(), "install")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := filepath.Join(stage, "menu-bar-ready")
+	if err := signalMenuBarReady(proof); err != nil {
+		t.Fatal(err)
+	}
+	if err := signalMenuBarReady(proof); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("wrote a second readiness signal: %v", err)
+	}
+	got, err := os.ReadFile(proof)
+	if err != nil || string(got) != strconv.Itoa(os.Getpid())+"\n" {
+		t.Fatalf("readiness proof = %q, %v", got, err)
 	}
 }

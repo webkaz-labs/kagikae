@@ -35,7 +35,7 @@ printf '%s\n' "$0|$*|$XDG_CONFIG_HOME|$XDG_DATA_HOME|$XDG_STATE_HOME" >> "$KAE_R
 	const copyLabel = "Copy statusline settings"
 	const enableCodex = "Enable automatic renewal"
 	const enableClaude = "Enable for Claude"
-	for _, mode := range []string{"paired", "linked-bin", "absent", "other-generation", "stale", "explicit"} {
+	for _, mode := range []string{"paired", "linked-bin", "linked-app", "absent", "other-generation", "stale", "explicit"} {
 		t.Run(mode, func(t *testing.T) {
 			home, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
@@ -66,9 +66,12 @@ printf '%s\n' "$0|$*|$XDG_CONFIG_HOME|$XDG_DATA_HOME|$XDG_STATE_HOME" >> "$KAE_R
 			switch mode {
 			case "paired", "stale":
 				writeFixture(stableBinary, fixture)
-			case "linked-bin":
-				stableBinary = filepath.Join(home, "executables", "kae")
-				writeFixture(stableBinary, fixture)
+			case "linked-bin", "linked-app":
+				stableBinary = appBinary
+				if mode == "linked-bin" {
+					stableBinary = filepath.Join(home, "executables", "kae")
+					writeFixture(stableBinary, fixture)
+				}
 				if err := os.MkdirAll(filepath.Join(home, ".local"), 0o700); err != nil {
 					t.Fatal(err)
 				}

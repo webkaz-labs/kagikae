@@ -203,51 +203,31 @@ API billing.
   provider. The provider fixture covers the near-expiry trigger and the
   next noninteractive managed turn. Verify those two cases against the
   live provider when a managed login naturally approaches expiry.
-- **Claude scheduled browser approval.** Bind explicit consent to the
-  dedicated account and Chrome profile. Start a renewal only when the
-  target store and the sign-in deadline are known. Allow a bounded retry for
-  a verified pre-approval interruption and persist uncertain submissions
-  across restarts so they can be resolved manually. Verify each replacement
-  before selecting it, preserve the previous generation on failure, and
-  leave busy stores for a later pass. Test loss of network, stopped browser
-  or worker, wrong account, added provider verification, failed save, and
-  successful unattended approval in a signed-in profile. Keep the
-  existing manual relogin available from CLI and Native.
-- **Claude proactive renewal.** Distinguish automatic renewal of a short-lived
-  access token from extending the stored subscription sign-in. The
-  [Claude authentication guide](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
-  directs users to browser sign-in before the earlier date in the estimated
-  end range. Using Claude Code does not extend that sign-in. The
-  [stock status checks](ACCEPTANCE.md#claude-dedicated-credential-store-pilot)
-  verify that `auth status` can report an end estimate for the effective store.
-  The confined [Claude Code trials](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-  verified pre-expiry renewal, file persistence, and readback through a
-  brokered disposable macOS Keychain. The
-  [official CLI refresh-token entry point](https://code.claude.com/docs/en/env-vars)
-  exchanges the existing grant once. A disposable copy of a live grant
-  would rotate the original too. A scheduled refresh needs an independently
-  obtained grant in an authoritative store that direct pin and isolated
-  launches do not share. The [dedicated file-store pilot](ACCEPTANCE.md#claude-dedicated-credential-store-pilot)
-  verifies exclusive renewal, shared launch leases, and readback in a
-  fixture. A Linux candidate verifies browser enrollment and supervised
-  launch with an independent file against a loopback provider. Settings can
-  redirect the stock CLI's credential route. Anthropic documents that
-  [confirmed server-managed settings](https://code.claude.com/docs/en/server-managed-settings#fetch-and-caching-behavior)
-  can set `CLAUDE_CONFIG_DIR` and OS directory selectors during a session.
-  A launch-time status check cannot establish an exclusive route. A matching
-  identity and configuration directory can still hide a secure-storage redirect.
-  The macOS [dedicated store fixture](ACCEPTANCE.md#claude-dedicated-credential-store-pilot)
-  verified enrollment into the selected file and a one-shot turn that used
-  that login and read and wrote the declared project. Choosing a dedicated route
-  and verifying it during interactive use and official live approval are open.
-  Unconfined shared or direct launches continue to use their existing store. Confirm user and
-  workspace and read back the replacement pair after proactive exchange. The CLI can
-  report success when persistence fails. Validate live renewal with production
-  file and Keychain routing before enabling automation. An independent
-  [Claude Code development container](https://code.claude.com/docs/en/devcontainer#persist-authentication-and-settings-across-rebuilds)
-  can use stock sign-in and a private volume without sharing host credentials.
-  Live acceptance still needs an attributable access-token rotation signal
-  and successful requests on the original sessions after rotation.
+- **Claude sign-in maintenance with ordinary launches.** Follow
+  [ADAPTERS.md](ADAPTERS.md#claude-login-maintenance-and-ordinary-launches).
+  The [same-store trial](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
+  shows stock clients can use a replacement credential from an external
+  official login without changing their launch route. Verify the existing
+  store and its ownership before an unattended attempt. Test real macOS
+  login Keychain routing, settings that redirect secure storage, and a
+  request already in flight. A matching `auth status` email and configuration
+  directory can still hide a secure-storage redirect. Team and Enterprise
+  [server-managed settings](https://code.claude.com/docs/en/server-managed-settings#fetch-and-caching-behavior)
+  can change configuration and provider environment during a session.
+  Record a bounded retry for confirmed pre-approval transient failures.
+  An uncertain approval stays pending for the user across restarts.
+  Preserve existing CLI and Native manual relogin. Confirm Anthropic's
+  permission for unattended browser approval before enabling it.
+- **Claude access-token renewal.** The short-lived access token and stored
+  subscription sign-in have different deadlines. Ordinary use can renew
+  the access token. The [Claude authentication guide](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
+  directs the user to sign in again before the earlier date in the sign-in
+  estimate. The [confined trials](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+  verified short-token renewal, persistence and readback with fictional
+  credentials. The [official refresh-token option](https://code.claude.com/docs/en/env-vars)
+  exchanges the supplied grant. Copying a live grant does not create an
+  independent renewal route. Verify an attributable natural rotation and
+  subsequent requests on the original real sessions.
 
 ### Integrate the single-account workflow
 

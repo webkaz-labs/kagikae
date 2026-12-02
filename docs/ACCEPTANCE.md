@@ -1538,6 +1538,38 @@ The fixture used fictional credentials and exercised a one-shot CLI turn.
 Normal interactive tools, live browser approval, and a periodic run on
 macOS remain unverified.
 
+### Claude same-store relogin with ordinary launches
+
+On 2026-12-02, stock Claude Code 2.1.332 used a temporary default HOME
+on macOS arm64 and a loopback provider. Two official browser login
+callbacks enrolled the same fictional account into the same store. With
+file fallback, the original interactive terminal used the new credential
+on its next turn. With a broker scoped to one disposable Keychain item,
+a fresh process used the new credential immediately. The original
+interactive terminal used the old credential on the next turn and the
+new one on a turn about 32 seconds later. The turns completed without
+restarting that terminal. The trials leave an in-flight request and the
+production login Keychain unverified.
+
+A follow-up exercised the uncommitted named-relogin candidate based on
+`875ba205` through `kae relogin claude main --scope global --yes`. A
+temporary registered account had no dedicated browser mapping. The
+fixture's browser opener delivered an official callback and the command
+exited successfully. Both a fresh request and the next turn in the
+already-running terminal used the new credential from the same file.
+The fixture leaves the registered Chrome opener and production Keychain
+for real-environment verification.
+
+A separate controlled comparison served two valid fictional identities.
+Without a storage override, both model requests used the original
+account. When user settings redirected secure storage to the second
+fixture credential, `claude auth status --json` kept the original email,
+organization and configuration directory. Both model requests used the
+second account's credential and completed. A control with the same
+override in the project settings alone used the original credential.
+This compares fresh processes and local settings. It does not measure
+live managed settings changes.
+
 ### Claude credential selection on relaunch
 
 On 2026-11-28, a test-only overlay against kae `7db7d790` called the handlers
@@ -2013,6 +2045,27 @@ in the unchanged workspace. The fixture did not forward outside traffic.
 These runs leave concurrent daemon startup, updater activity, experimental
 account-bound resume, runtime settings and loaded child threads unverified.
 See [ROADMAP.md](ROADMAP.md#current-work-order) for remaining acceptance.
+
+### Codex direct launch without the shared daemon
+
+On 2026-12-02, stock Codex 0.173.0 ran as `codex --no-daemon` on macOS
+with a temporary HOME, file credentials and a loopback provider. During
+`kae use codex side`, kae reported the shared daemon absent and saved
+the selected login. On its next successful turn, the original terminal
+still used the outgoing fictional account. A new direct terminal used the
+selected account. After a graceful exit,
+`codex --no-daemon resume <session-id>` reopened the same thread and
+completed a turn with the selected account. Both outcomes held for two
+users in one workspace and for accounts in different workspaces.
+
+In a separate run, the fixture rejected the direct client's original
+access credential with HTTP 401. The same process sent a refresh for the
+same account, saved the replacement, and completed the turn using it.
+There was no shared daemon. In the account-switch fixture, a 401 recovery
+used the newly selected login for two users in the same workspace. With
+accounts in different workspaces, recovery asked for sign-in again.
+These loopback trials cover those responses. Real-provider responses and
+natural expiry remain unverified.
 
 ### Menu-bar Pin keyboard preview (2026-11-25)
 

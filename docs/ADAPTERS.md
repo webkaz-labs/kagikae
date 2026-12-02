@@ -36,6 +36,24 @@ owner-only file permissions, then removes the temporary store. It returns the em
 login contains a user and an organization, a digest for comparison with
 the registered capture.
 
+### Claude login maintenance and ordinary launches
+
+The maintenance design keeps the normal Claude launcher and existing
+credential store. Claude Code handles access-token renewal during ordinary
+use. For renewal of the stored subscription sign-in, use the official
+browser login in the selected store. Before launching it automatically, the
+maintenance worker must identify the exact backend and address and rule out
+unresolved routing or a competing writer. A local settings scan and the
+`configDirectory` field alone cannot prove the secure-storage route.
+
+After approval, read the selected store again and verify the registered
+identity and a later sign-in deadline before reporting renewal. In-flight
+work and existing sessions may still hold the previous credential. Leave
+their lifecycle to Claude Code and report when live adoption is unverified.
+See [ROADMAP.md](ROADMAP.md#authentication-maintenance) for the remaining
+verification and [ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
+for the observed backend differences.
+
 ### Live auth locations
 
 | Platform | Credential storage |
@@ -1667,8 +1685,11 @@ same principal verification as browser approval before adopting a new grant.
 
 `kae add` launches the official flow and captures the result, and `kae relogin`
 launches the same flow against a bound directory's own store, or, outside a bound
-directory, for the tool's active global account (docs/CLI.md § kae relogin Semantics). One table, so the two cannot name different commands;
-a tool with no entry here is one `kae relogin` declines to drive.
+directory, for the tool's active global account (docs/CLI.md § kae relogin Semantics).
+The [named Claude form](CLI.md#named-claude-relogin) uses standalone
+`claude auth login --claudeai` when the selected credential identifies
+a Pro or Max subscription. Console and unclassified logins use the
+interactive flow. A tool with no entry here is one `kae relogin` declines to drive.
 
 | Tool | Command |
 |------|---------|

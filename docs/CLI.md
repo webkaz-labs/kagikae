@@ -314,6 +314,13 @@ When the daemon and saved login both provide verified user and workspace
 identifiers, their comparison also distinguishes users in the same workspace.
 Older responses that omit the user identifier retain workspace-only comparison.
 
+A direct terminal started with `codex --no-daemon` is outside the managed
+handoff. The [direct launch trial](ACCEPTANCE.md#codex-direct-launch-without-the-shared-daemon)
+used the selected login in a fresh terminal while the original terminal
+kept its outgoing login. To use the new account in a direct session, exit
+the terminal session once the turn ends, then run
+`codex --no-daemon resume <session-id>` to reopen that conversation.
+
 1. **Probe, before anything is written.** Without a lock, kae looks for the daemon
    socket of the real codex home. It connects to the daemon only in a run that may
    restart it, one that none of `--dry-run`, `--no-restart` and the hook shape
@@ -2144,7 +2151,11 @@ close. If a reference from an earlier launch remains, a new supported
 `kae run --terminal-local codex <account>` launch and clean exit can recover
 the reference when the previous server is verifiably stopped. Both renewal
 routes verify persistence in the managed store. The watcher checks independence
-from the saved capture and the default live file. An unexpired browser
+from the saved capture and the default live file. A direct shared-config
+launch holds its credential lease, so the watch defers renewal for that
+store while the direct client runs. The watch can renew an eligible managed
+store after the client exits. Codex may renew its own login from a direct
+client, as observed in the [direct launch trial](ACCEPTANCE.md#codex-direct-launch-without-the-shared-daemon). An unexpired browser
 approval that still matches the store defers renewal until it is applied,
 discarded, or expires. After an attempt, the watcher waits
 fifteen minutes before retrying with the same refresh token. If the Codex
@@ -2272,9 +2283,11 @@ are regular, single-link files when present. Claude Code still applies its
 organization settings. Kae checks the configured store after login. Use [Targeted preview](#targeted-preview)
 to inspect other scopes and their observed use.
 
-Stop other sessions using the credential and choose the named Claude account
-in the official `claude /login` flow. Exit the Claude session after approval
-to let kae compare and capture the result. With `--scope directory`, kae
+Stop other sessions using the credential. When the selected credential
+identifies Claude Pro or Max, `claude auth login --claudeai` opens the browser
+and exits after approval. In the interactive login flow, complete the login
+and exit Claude. Kae compares and captures the result after the command exits.
+With `--scope directory`, kae
 [reports whether it captured the changed credential](#kae-relogin-semantics).
 The binding and global selection keep their current account names.
 

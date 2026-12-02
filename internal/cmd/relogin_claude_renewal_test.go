@@ -95,6 +95,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "wrong replacement with original workspace cache", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
 		{name: "fallback after exchange", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
 		{name: "data alias changes during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "fallback appears during final Keychain read", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "fallback appears during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "item changes during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "readback changes the selected item", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}},
@@ -303,6 +304,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			var historical []string
 			var canonicalRead, configuredRead, bindingRead bool
 			var steps []string
+			var lastReplacementCheck bool
 			app.claudeRenewal = &claudeRenewalStores{
 				legacyStateRoots: func(_ context.Context, dir string) ([]string, error) {
 					if dir != canonicalData {
@@ -318,6 +320,9 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 						t.Fatalf("wrong Keychain account %q", keyAccount)
 					}
 					if item == service {
+						if lastReplacementCheck && tc.name == "fallback appears during final Keychain read" {
+							write(filepath.Join(home, ".credentials.json"), "{}")
+						}
 						return bytes.Clone(selected), true, nil
 					}
 					if item != claude.KeychainService && item != legacyService && item != canonicalService && item != bindingService {
@@ -375,6 +380,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				},
 				replacementIdentityVerified: func(_ context.Context, raw []byte, workspace string) bool {
 					if slices.Contains(steps, "status") {
+						lastReplacementCheck = true
 						switch tc.name {
 						case "data alias changes during replacement verification":
 							if err := os.Remove(alias); err != nil {

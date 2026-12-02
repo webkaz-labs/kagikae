@@ -117,7 +117,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 	}
 	if generation.path == "" {
 		if err := app.checkReloginPreviewAccount(ctx, constants.ToolClaude, name); err != nil {
-			return "", err
+			return "", unavailable
 		}
 		current, err := app.selectedClaudeNativeGeneration(shared)
 		if err != nil || current.path != "" || ctx.Err() != nil || app.checkClaudeConfiguredData(configured.DataDir) != nil {

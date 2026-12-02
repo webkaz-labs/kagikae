@@ -65,6 +65,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "preview", want: constants.ExitOK, status: "renewal_due", preview: true},
 		{name: "unsupported platform", want: constants.ExitUnsupported},
 		{name: "no selected login", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonManagedLoginRequired},
+		{name: "unregistered without selected login", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable},
 		{name: "malformed selector", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable},
 		{name: "incomplete provider evidence", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonManagedNamespaceUnverified},
 		{name: "namespace without replacement identity evidence", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedNamespaceUnverified},
@@ -149,7 +150,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			switch tc.name {
 			case "malformed selector":
 				write(selector, "invalid selector")
-			case "no selected login":
+			case "no selected login", "unregistered without selected login":
 				// A directory created by shared-config alone is not enrollment.
 			default:
 				write(selector, generation+"\n")
@@ -189,6 +190,11 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := unix.Mkfifo(metadataPath, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.name == "unregistered without selected login" {
+				if err := os.Remove(metadataPath); err != nil {
 					t.Fatal(err)
 				}
 			}

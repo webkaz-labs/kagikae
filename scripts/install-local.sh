@@ -10,7 +10,7 @@ elif [[ $# -ne 0 ]]; then
 fi
 
 stage=$(mktemp -d "${TMPDIR:-/tmp}/kae-local-install.XXXXXXXX")
-stage="$(cd "$stage" && pwd -P)"
+stage="$(CDPATH='' cd -- "$stage" && pwd -P)"
 app_stage=""
 app_lock=""
 app=""
@@ -39,6 +39,15 @@ reject_app_cli_directory() {
 go build -trimpath -mod=readonly -o "$stage/kae" .
 platform="$(uname -s)"
 if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
+  app_parent="$HOME/Applications"
+  if [[ -L "$app_parent" ]]; then
+    printf 'Refusing to install to a symlinked Applications directory. Use --cli-only for a CLI install.\n' >&2
+    exit 73
+  fi
+  if [[ -L "$app_parent/kagikae.app" ]]; then
+    printf 'Refusing to replace a symlinked kagikae app. Use --cli-only for a CLI install.\n' >&2
+    exit 73
+  fi
   for parent in "$HOME/.local/bin" "$HOME/.local" "$HOME"; do
     if [[ -d "$parent" ]]; then
       existing="$(cd "$parent" && pwd -P)"
@@ -51,11 +60,6 @@ mkdir -p "$HOME/.local/bin"
 destination="$(cd "$HOME/.local/bin" && pwd -P)/kae"
 if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
   reject_app_cli_directory "$destination"
-  app_parent="$HOME/Applications"
-  if [[ -L "$app_parent" ]]; then
-    printf 'Refusing to install to a symlinked Applications directory. Use --cli-only for a CLI install.\n' >&2
-    exit 73
-  fi
   mkdir -p -- "$app_parent"
   app_parent="$(cd "$app_parent" && pwd -P)"
   app="$app_parent/kagikae.app"

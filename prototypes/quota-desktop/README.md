@@ -296,8 +296,9 @@ Automatic refresh is bounded to 20 seconds, coalesced while running and
 throttled to one attempt per 30 seconds. It reads local/cache data
 without provider requests or cache writes, and does not restart collection or
 change the saved stop choice. A newer watch snapshot cancels an older foreground
-read. Explicit demo selection stays synthetic. Management/session navigation
-does not trigger these reads.
+read. Explicit demo selection stays synthetic. Management and session views
+use their own reads. Returning to Overview can run the normal activation reads
+for automatic-renewal status and cached account data.
 
 Each reading keeps its original source and timestamp. For a local file, the
 account details show the update time and the unknown reading time side by side.
@@ -459,31 +460,40 @@ was rejected. Other Codex rows open the guide with a key icon.
 directory-bound stores. A refresh updates the verdict in place. Terminal
 recovery is available for Codex, from the overview account picker, or when an
 account has an expiry warning, stale credentials, or a rejected usage request.
-On macOS, **Browser sign-in** in Management → Account
-also opens the guide for the selected account. If no Chrome profile is linked
-and you want to sign into Chrome ahead of time, choose **Open dedicated Chrome**.
-If a reviewed Chrome profile has a folder the app cannot verify, check the
-folder and its mapping in `kae edit`.
-For a managed Codex
-shared-config login, review the destination before opening Chrome and
-approve the login there when prompted. If the CLI saves the approval, the
+On macOS, **Browser sign-in** in Management → Account also opens the guide for
+the selected account. In the guide, choose **Re-login** to review the
+shared-config destination.
+If the CLI preview confirms the dedicated profile's directory is missing, the
+guide shows **Open dedicated Chrome** beside the review action. If the preview
+cannot confirm the profile or a first-time Claude destination, look under
+**Other sign-in options** for setup. For an existing profile mapping, check
+the folder and its mapping in `kae edit`.
+Sign in there, close the Chrome window, and choose **Re-login** again.
+To set up dedicated Chrome ahead of time or verify a temporary login, open
+**Other sign-in options**.
+For a managed Codex shared-config login, review the destination and choose
+**Update shared login**. Approve in Chrome if prompted. If the CLI saves the approval, the
 guide tries applying it automatically while the same guide is open. If the
 store is busy, wait for the current login update or close the Codex clients
 using that store, then select **Apply saved approval**. This action uses
-the saved approval without opening Chrome.
-The Claude guide shows **Update shared login** when the connected CLI's
+the saved approval without opening Chrome. While that account has an approval
+to apply, its guide defers temporary verification.
+The Claude guide shows **Continue in Chrome** when the connected CLI's
 read-only shared-config preview supports it for the selected account and the
 Chrome profile directory is available. This can include a first managed login.
 If the store is in use, close the Claude sessions using it and review it again.
 Approve in Chrome to select the login for subsequent `kae run claude <account>`
 shared-config launches. The guide confirms selection from the CLI's Apply
 result. Older CLI previews still let you verify a temporary login.
-For the recorded active Claude account in shared global mode, **Copy re-login command** copies
+For the recorded active Claude account in shared global mode, **Copy re-login command** under **Other sign-in options** copies
 `kae relogin claude <account> --scope global`. Paste it in a terminal outside
-bound directories after stopping sessions that use the global login. Claude and
-Codex both offer separate verification in a temporary store.
-Use Cancel in Management to interrupt browser approval. Back returns to
-the same account.
+bound directories after stopping sessions that use the global login. The
+command is shown directly when browser re-login is unavailable.
+Use **Cancel sign-in** to interrupt browser approval. Check the saved login
+before retrying with **Review login again**. Back from an Overview entry
+preserves its filters. Back from a guide opened directly in Management reveals
+the selected account in Overview, adjusting the filters if it was hidden.
+Opening or leaving the guide adds no re-login preview or provider request.
 Other running sessions have their own authentication. No account dump is
 saved; upstream stderr and parse diagnostics are replaced with fixed errors.
 Failures retain the previous readings and mark them stale. These reads do not
@@ -901,21 +911,32 @@ macOSでブラウザログインを利用できる場合は、再ログインが
 それ以外のCodexの行では鍵アイコンから案内を開けます。
 共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
-紐づけがなく、先に Chrome にログインしておく場合は「専用 Chrome を開く」を選びます。
-確認した Chrome プロファイルのフォルダを確認できない場合は、フォルダと `kae edit` の紐づけを確認してください。
-Codex の共有実行用認証は、保存先を確認してから Chrome で承認します。CLI が承認を保存すると、
+案内の「再ログイン」で共有実行用認証の保存先を確認します。
+CLI が専用プロファイルのフォルダが存在しないと確認した場合は、「専用 Chrome を開く」が確認操作の横に表示されます。
+プロファイルや Claude の初回の保存先を確認できない場合は、「その他のログイン操作」から設定できます。
+Chrome プロファイルを紐づけ済みの場合は、フォルダと `kae edit` の紐づけを確認してください。
+Chrome にログインしてウィンドウを閉じ、もう一度「再ログイン」を選んでください。
+先に専用 Chrome を設定する場合や、一時ログインを確認する場合は「その他のログイン操作」を開きます。
+Codex の共有実行用認証は、保存先を確認してから「共有実行用認証を更新」を選びます。
+Chrome が開いたらログインを承認してください。CLI が承認を保存すると、
 同じ案内を開いている間は自動で適用を試みます。保存先が使用中の場合は、認証の更新が終わるまで待つか、
 その保存先を使う Codex クライアントを終了してから「保存済みの承認を適用」を選択します。
 この操作は保存済みの承認を使うため、Chrome を開かずに適用できます。
-Claude は「共有認証の保存先を確認」を選びます。読み取り専用の CLI プレビューが更新に対応していて、
-Chrome プロファイルのフォルダを確認できたときは「共有実行用認証を更新」が表示されます。初回の登録でも利用できます。
+適用できる承認が残っている間は、そのアカウントの一時ログインの確認を保留します。
+Claude では、読み取り専用の CLI プレビューが更新に対応していて、Chrome プロファイルのフォルダを
+確認できたときに「Chrome で続ける」が表示されます。初回の登録でも利用できます。
 保存先が使用中の場合は、その保存先を使う Claude セッションを終了してから、もう一度確認してください。
 Chrome で承認し、CLI が選択した認証は、以後の `kae run claude <account>` で共有設定を使う起動に適用されます。
 古い CLI を使う場合も一時ログインを確認できます。
-グローバルの共有モードで有効な Claude アカウントは「再ログインコマンドをコピー」を選べます。
+グローバルの共有モードで有効な Claude アカウントは「その他のログイン操作」で
+「再ログインコマンドをコピー」を選べます。ブラウザで再ログインできない環境では、案内に直接表示します。
 対象の認証を使うセッションを終了してから、固定したディレクトリの外でコマンドを実行してください。
-Claude と Codex の一時ログイン確認は別の操作です。
-管理画面で処理を中止できます。戻る操作で元のアカウントへ戻ります。
+「ログインを中止」でブラウザでの承認を中断できます。
+再試行する場合は保存済み認証を確認してから「保存先を再確認」を選んでください。
+概要から案内を開いた場合は、戻っても絞り込みが保たれます。管理から直接開いた場合は、
+選んだアカウントが概要に表示されるよう、必要に応じて絞り込みを調整します。
+案内の開閉では再ログインのプレビューやプロバイダーへの要求は発生しません。
+概要に戻ると、通常どおり自動更新の設定やキャッシュ済みのアカウント情報を確認する場合があります。
 管理画面には「アカウント」「ツール」「作業先」「アプリ」のタブがあります。タブにフォーカスがあるときは、矢印・Home・End キーで切り替えられます。「アカウント」は認証と切替、
 「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。
 「作業先」に全ツール共通の固定一覧と再取得操作をまとめます。「アプリ」には外観、自動計測、

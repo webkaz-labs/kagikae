@@ -217,26 +217,41 @@ Acceptance checks:
   stopped, Settings offers to start it. The renewal setting is absent in demo and
   local-only mode. Claude re-login deadlines and quota collection remain
   independent of automatic renewal.
-- On macOS, the account re-login guide can start the CLI's official browser
-  flow. **Open dedicated Chrome** explicitly opens the selected account's
-  profile through `kae relogin <tool> <account> --setup-browser --json`.
+- On macOS, **Re-login** is the account guide's primary action for Claude and
+  Codex. Opening the guide uses the selected account already in memory.
+  **Re-login** requests a read-only shared-config preview. The reviewed
+  destination and profile precede a separate confirmation to update the login.
+  Keep the primary control's focus through the pending status and the next
+  decision. Held Enter or Space must not cross from review into approval.
+  **Other sign-in options** starts collapsed and includes temporary verification
+  and dedicated Chrome setup when available. Show **Open dedicated Chrome**
+  beside the review actions only when the matching CLI preview reports
+  `dedicated: true` and `directory_status: "directory_missing"`. The action
+  opens the selected account's profile through
+  `kae relogin <tool> <account> --setup-browser --json`.
+  For an omitted or unverified profile or an unconfirmed mapping, keep setup
+  under **Other sign-in options** and point to `kae edit` for mapping checks.
   The guide accepts a successful `browser_setup_opened` receipt for that
   account and prompts the user to sign in and close Chrome.
   When the guide finds a configured mapping, it hides dedicated setup. If
   the configured folder cannot be verified, it shows the reported alias when
   available and directs the user to check the folder and the mapping in `kae edit`.
-  Managed Codex updates require reviewing the selected account and
-  shared-config scope before opening Chrome. The guide shows the profile
-  observed during the preview and the CLI reads the current browser setting
-  when opening Chrome. The review describes unknown store occupancy as
+  For managed Codex, **Update shared login** authorizes the CLI to update
+  the reviewed shared-config destination. Chrome opens when approval is needed.
+  The guide shows the profile observed during the preview and the CLI reads
+  the current browser setting when opening Chrome. The review describes unknown store occupancy as
   unconfirmed current use. When the CLI confirms a saved browser approval for
   the reviewed account and shared-config scope, the guide tries to apply
-  it once if it stayed open and the update was not cancelled. A busy or unsupported refusal
-  leaves **Apply saved approval** available for the account. The automatic
-  attempt and any retry use the CLI's apply-only action. An unconfirmed write
-  points to checking the managed login and shows the preservation ID when available.
+  it once if it stayed open and the update was not cancelled. The automatic
+  attempt keeps the current keyboard focus, including Cancel if it is still
+  focused. A busy or unsupported refusal leaves **Apply saved approval**
+  available for the account, including after reviewing another account. Defer
+  temporary verification for that account while its approval is pending.
+  The automatic attempt and any retry use the CLI's apply-only action. An
+  unconfirmed write points to checking the managed login and shows the
+  preservation ID when available.
   For Claude, start with a read-only `--scope shared-config --dry-run --json`
-  review. Offer **Update shared login** when a successful schema-version-1
+  review. Offer **Continue in Chrome** when a successful schema-version-1
   preview for the selected tool, account and scope includes
   `apply_supported: true`, the Chrome profile directory is available, and
   occupancy is `unknown`. The CLI can advertise support on a valid first
@@ -250,14 +265,20 @@ Acceptance checks:
   Claude can verify a temporary login, with email-only matching shown
   separately. The guide for the recorded active Claude account in shared global
   mode also offers **Copy re-login command** for
-  `kae relogin claude <account> --scope global`. Show this terminal action
-  separately from temporary Chrome verification. Copying writes the command to
+  `kae relogin claude <account> --scope global`. Put this handoff under
+  **Other sign-in options** when browser re-login is available. Copying writes the command to
   the clipboard. The CLI checks the active account when the user runs it.
   Codex can also verify a temporary login. The app keeps a browser operation
   tied to the displayed account when Chrome takes focus.
   Cancel signals the CLI and waits for its result. The CLI rechecks the
   target, controls preservation and owns the credential write. The terminal
-  recovery commands are under a collapsed disclosure.
+  recovery commands are under a collapsed disclosure. Back from an Overview
+  entry preserves its filters. Back from a direct Management entry reveals and
+  focuses the account in Overview, clearing or changing filters that hide it.
+  Navigation adds no preview or provider request. Native Overview activation
+  still reads the local automatic-renewal status and revalidates cached account
+  readings when eligible. Headless navigation tests can exercise those reads
+  through the activation callback with a fake runner.
 - Connected management views automatically read the local CLI metadata they
   display. The Project and App tabs can load shared inventories without a
   selected project. Account details reuse the loaded account overview. Explicit

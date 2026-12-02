@@ -2324,6 +2324,9 @@ outside macOS. A directory observation leaves Chrome availability and the
 browser's signed-in account unverified. The preview checks directory metadata
 only. Starting a login is a separate operation. For a dedicated profile,
 the preview also sets `dedicated: true` and does not include the data path.
+On macOS, an account with a known identity and no configured mapping or dedicated
+profile reports `dedicated: true` with `directory_missing`. A profile that cannot
+be verified is not reported as missing.
 
 On macOS, kae asks Chrome to open browser approval in a background tab in the
 configured profile. Chrome can honor the request when that profile already has

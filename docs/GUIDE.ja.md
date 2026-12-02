@@ -709,7 +709,10 @@ Claude セッションを終了してから、保存先を確認し直してく�
 
 macOS では Chrome プロファイルの設定がないアカウントでも、端末で
 `kae relogin <tool> <account>` を実行し、ブラウザーでの承認が必要になると専用の
-Chrome プロファイルが使われます。先に専用の Chrome を開くには、
+Chrome プロファイルが使われます。
+`kae relogin <tool> <account> --dry-run --json` は、登録したログイン先が確認でき、
+専用プロファイルが未作成なら `chrome_profile` に `dedicated: true` と
+`directory_status: directory_missing` を返します。先に専用の Chrome を開くには、
 `kae relogin claude main --setup-browser` または
 `kae relogin codex main --setup-browser` を実行します。開いた Chrome で
 Claude または ChatGPT にログインしてください。以後の再ログインでは、同じ専用

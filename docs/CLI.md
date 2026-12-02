@@ -2410,10 +2410,12 @@ Use `--scope shared-config` to create the first managed login. The targeted
 preview can check first enrollment before the account has a shared-config
 store. Run `kae relogin claude <account> --scope shared-config --dry-run --json`.
 It includes `apply_supported: true` when local checks support that exact
-route, including the platform, routing policy, Chrome profile directory,
-saved identity metadata, and observed locks. Other reports omit the field.
-With no existing store, an ineligible first-enrollment preview returns
-`scope_unavailable`. Scope inference still uses existing store mappings.
+route, including the platform, routing policy, executable, system `security`
+on `PATH`, first-launch settings, Chrome profile directory, saved identity
+metadata, and observed locks. Other reports omit the field. When private
+settings conflict, the preview includes `reason: "claude_settings_conflict"`.
+With no existing store, other ineligible first-enrollment previews return
+`scope_unavailable`. Scope inference uses existing store mappings.
 
 Stop running shared-config sessions before relogin. A busy account lease, a
 changed selection, or settings that cannot be preserved stop publication.
@@ -2425,8 +2427,10 @@ selection under the old name. A registration under that name still needs
 the same user and workspace to use the retained login. Run scoped relogin
 under a new name to select its own provider login.
 
-If kae reports conflicting local settings, review the local changes before
-retrying. When an item has a shared counterpart, preview
+Apply checks settings before opening Chrome and rechecks them under the
+publication lease. Conflicting private settings give exit `10`
+(`unsafe_refused`) and reason `claude_settings_conflict`. Review the local
+changes before retrying. When an item has a shared counterpart, preview
 `kae run --relink-shared-config claude <account> --dry-run` to see what can
 be backed up and relinked. A setting with no shared counterpart, an
 intentionally unshared item, or private workspace trust needs a settings

@@ -685,16 +685,18 @@ macOS で `kae run claude <account>` が使う認証を選ぶには、
 `kae relogin claude <account>` で再ログインできます。候補が複数ある場合は `--scope`
 で指定します。共有設定で起動した Claude が動作中なら、終了後に再試行してください。
 新しい認証を選択できない場合は、前の認証が残ります。
-ローカル設定が原因の場合は、再試行する前に設定を確認してください。
+個別設定が競合すると `claude_settings_conflict` が返ります。Chrome を開く前と
+新しい認証を選択する前に検査します。再試行する前に設定を確認してください。
 共有元がある項目は `kae run --relink-shared-config claude <account> --dry-run` で
 退避と再リンクの対象を確認できます。共有元がない項目や作業先の信頼設定は個別に確認します。
 アカウントを削除または改名しても、選択済みの認証は元の名前のストアに残ります。
 
 初回の登録前も `kae relogin claude <account> --scope shared-config --dry-run --json`
-で確認できます。対応する環境と設定で、Chrome プロファイルと保存済みのアカウント情報を
-確認でき、使用中のロックがなければ、対象のプレビューに `apply_supported: true` が付きます。
-他のプレビューではこの項目は省略されます。既存のストアがなく、初回登録の条件を満たさない
-場合は `scope_unavailable` を返します。
+で確認できます。Claude の実行ファイル、`PATH` 上のシステムの `security`、起動時の設定、
+Chrome プロファイル、保存済みのアカウント情報などを確認し、使用中のロックがなければ
+対象のプレビューに `apply_supported: true` が付きます。他のプレビューではこの項目は
+省略されます。個別設定の競合は `claude_settings_conflict` で示します。既存のストアがなく、
+それ以外の理由で初回登録の条件を満たさない場合は `scope_unavailable` を返します。
 `--dry-run` を外して実行すると、端末での入力なしで Chrome で承認できます。
 認証が選択されると、JSON に `schema_version: 1`、`tool: "claude"`、`account`、
 `scope: "shared-config"`、`status: "applied"` が出力されます。

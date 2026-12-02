@@ -602,9 +602,11 @@ watching is available, a detached guard retains these locks for Claude
 `run -i` and `--shared-config` even if the launcher is killed. With launcher-only
 supervision on other hosts, an orphaned child can outlive the locks.
 
-Claude shared-config relogin stages a new provider-owned namespace. It
-publishes the verified selection under the exclusive account lease, while
-managed launches hold the lease for their lifetime. Global, bound and
+Claude shared-config relogin checks launch prerequisites and outgoing settings
+before browser approval. It stages a new provider-owned namespace and checks
+again under the exclusive account lease before publishing the verified
+selection. Cancellation is checked immediately before renaming the selector.
+Managed launches hold the lease for their lifetime. Global, bound and
 `run -i` launches keep their existing paths. The lease covers cooperating
 kae commands. Direct Claude processes and server-managed routing changes
 are outside that coordination.

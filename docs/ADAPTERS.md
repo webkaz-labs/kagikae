@@ -1635,8 +1635,10 @@ as described in [CLI.md](CLI.md) § Claude statusline input.
 Claude's shared global configuration can supply completed onboarding, theme,
 accepted trust for the current workspace, and user-scope MCP definitions.
 Kae copies those fields into the private configuration while preserving local
-values. Previously inherited workspace trust is kept while the shared source
-still confirms it. Per-workspace disabled MCP servers are omitted. If a shared
+values. Launch and relogin retain previously inherited workspace trust while
+the shared source still confirms it. Relogin uses the outgoing store's
+inheritance records to revalidate trust for workspaces beyond the current one.
+Per-workspace disabled MCP servers are omitted. If a shared
 value is withdrawn while an account is active, a new launch returns
 `lock_busy` until it can apply the change exclusively.
 The credential and identity data stay in the stores selected for the launch.

@@ -1882,9 +1882,11 @@ test ! -e "$XDG_DATA_HOME/kagikae/isolation"
 
 On macOS, the built CLI previews a registered account before enrollment. A
 second binary uses the same CLI entrypoint with a synthetic Claude executable
-and local substitutes for Keychain and Chrome. Both commands run without
-terminal input. Export the existing Go cache paths before invoking the smoke
-runner so builds reuse them.
+and local substitutes for Keychain and Chrome. The fixture applies the login
+and runs the next launch with onboarding and workspace trust checks. The
+child reports the exact selected directory after reading the fixture credential.
+The commands run without terminal input. Export the existing Go cache paths
+before invoking the smoke runner so builds reuse them.
 
 ```bash
 test "$(uname -s)" = Darwin
@@ -1898,7 +1900,9 @@ identity_digest="$(set -o pipefail; printf '%s' '{"accountUuid":"fixture-account
 printf 'version = 1\ntool = "claude"\naccount = "main"\nidentity = "you@example.com"\ncaptured_at = 2026-06-11T01:23:45Z\nclaude_identity_digest = "%s"\n' "$identity_digest" > "$XDG_DATA_HOME/kagikae/accounts/claude/main/account.toml"
 chmod 600 "$XDG_DATA_HOME/kagikae/accounts/claude/main/account.toml"
 cd "$TMPDIR"
-fixture_cli() { env -i HOME="$HOME" TMPDIR="$TMPDIR" PATH="$TMPDIR" USER=main XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$@" </dev/null; }
+workspace="$(pwd -P)"
+jq -n --arg workspace "$workspace" '{hasCompletedOnboarding:true,projects:{($workspace):{hasTrustDialogAccepted:true}}}' > "$HOME/.claude.json"
+fixture_cli() { env -i HOME="$HOME" TMPDIR="$TMPDIR" PATH="$TMPDIR:/usr/bin:/bin" USER=main XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$@" </dev/null; }
 fixture_cli "$TMPDIR/kae" relogin claude main --json --scope shared-config --dry-run >preview.json 2>preview.stderr
 test ! -s preview.stderr
 jq -e 'select(. == {schema_version:1,tool:"claude",account:"main",scope:"shared-config",occupancy:"unknown",apply_supported:true,chrome_profile:{alias:"work",directory:"Profile 2",directory_status:"directory_present"}})' preview.json
@@ -1913,6 +1917,11 @@ selector="$XDG_DATA_HOME/kagikae/isolation/global/claude/main/.shared-run/.nativ
 test -s "$selector"
 generation="$(cat "$selector")"
 test -s "${selector%/*}/$generation/.credentials.json"
+store="$(cd "${selector%/*}/$generation" && pwd -P)"
+jq -e --arg workspace "$workspace" '.hasCompletedOnboarding and (.projects[$workspace].hasTrustDialogAccepted == true)' "$store/.claude.json"
+fixture_cli "$TMPDIR/kae-claude-fixture" run --no-prompt --json claude main -- claude fixture-launch >launch.stdout 2>launch.stderr
+test ! -s launch.stderr
+printf '%s\n' "$store" | diff -u - launch.stdout
 ```
 
 ## Prepared Codex browser login CLI

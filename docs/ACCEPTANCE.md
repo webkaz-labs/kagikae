@@ -1598,6 +1598,30 @@ This covers one overlapping request with explicitly delivered approval.
 The production Keychain, dedicated Chrome profile, and additional sign-in
 challenges remain outside this observation.
 
+On 2026-12-02, stock Claude Code 2.1.332 performed two official
+`auth login --claudeai` grant exchanges with a loopback provider. The second
+used the rotating grant from the same private `CLAUDE_CONFIG_DIR` store.
+A fresh `auth status --json` without grant inputs confirmed the subscription
+without a provider call. Credential readback found the replacement pair in
+the same `0600` file and a later access deadline. The user, email, and
+organization matched, although auxiliary cached account fields changed.
+No alternate credential file was written, and no model request was made.
+Neither status report included a sign-in deadline.
+
+When the fixture allowed the second exchange but blocked credential writes,
+Claude exited 1 and the old credential stayed unchanged. A fresh status
+still reported the subscription. The accepted but unpersisted replacement
+cannot be inferred from status alone. These trials used fictional credentials,
+blocked real Keychain and external traffic, and did not exercise natural
+renewal or concurrently running Claude clients.
+
+With an emulated macOS Keychain, the same stock release replaced the
+credential in the original scoped item and advanced the access deadline.
+The fixture denied reads of two requests outside that item during renewal.
+It observed no writes to another item, no fallback file, and no model request.
+The verified user, email, and organization remained the same. The real
+Keychain operation and production provider renewal remain unverified.
+
 ### Claude credential selection on relaunch
 
 On 2026-11-28, a test-only overlay against kae `7db7d790` called the handlers

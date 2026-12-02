@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,7 +32,7 @@ func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
 			t.Fatal(err)
 		}
 		if name != "codex" || !slices.Equal(args, []string{"--no-daemon", "resume", thread}) ||
-			!slices.Contains(env, "CODEX_HOME="+home) || !slices.Contains(env, "KAE_ACCOUNT=codex/side") {
+			!slices.Equal(env, []string{"CODEX_HOME=" + home, "KAE_ACCOUNT=codex/side"}) {
 			t.Fatalf("launch = %q %v, environment %v", name, args, env)
 		}
 		return 7, nil
@@ -40,6 +41,21 @@ func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
 		return CmdRun(t.Context(), []string{"--resume", strings.ToUpper(thread), "codex", "side"})
 	})
 	mustExit(t, 7, code, out+stderr)
+
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		t.Fatal("the requested terminal-local resume fell back to a direct launch")
+		return 0, nil
+	})
+	withStdin(t, "", func() {
+		code, out := captureStdout(t, func() int {
+			return CmdRun(t.Context(), []string{"--json", "--terminal-local", "--resume", thread, "codex", "side"})
+		})
+		mustExit(t, constants.ExitUsage, code, out)
+		var report errorReport
+		if err := json.Unmarshal([]byte(out), &report); err != nil || report.Reason != "terminal_required" {
+			t.Fatalf("expected terminal_required, got %s (%v)", out, err)
+		}
+	})
 }
 
 func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {

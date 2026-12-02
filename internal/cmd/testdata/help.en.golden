@@ -68,7 +68,8 @@ Usage:
                                        no lock); --env injects env-profile vars only
                                        Claude account targets default to --shared-config,
                                        sharing settings and sessions via the selected login
-  kae run --resume <thread-uuid> codex <account>
+  kae run [--no-prompt] --resume <session-uuid> claude <account>
+  kae run [--terminal-local] --resume <thread-uuid> codex <account>
   kae run --relink-shared-config [--dry-run] claude <account>
                                        back up local overrides and restore shared links
   kae env set|unset|list ...           env-mode profiles (API keys)

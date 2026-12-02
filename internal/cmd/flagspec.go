@@ -165,7 +165,7 @@ func registerRunFlags(fs *flag.FlagSet, v *runFlagValues) {
 		v.thread = &value
 		return nil
 	})
-	fs.Func("resume", "reopen a saved Codex thread without a daemon under the selected account", func(value string) error {
+	fs.Func("resume", "reopen a saved Claude or Codex conversation by UUID under the selected account", func(value string) error {
 		v.resume = &value
 		return nil
 	})

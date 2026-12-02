@@ -15,6 +15,7 @@ const (
 	RunReasonCodexVersionTooOld         = "codex_version_too_old"
 	RunReasonCodexVersionUnknown        = "codex_version_unknown"
 	RunReasonUnsupportedOption          = "unsupported_option"
+	RunReasonInvalidResumeID            = "invalid_resume_id"
 	RunReasonTerminalRequired           = "terminal_required"
 	RunReasonConnectionModeMismatch     = "connection_mode_mismatch"
 	RunReasonLaunchEnvironmentMismatch  = "launch_environment_mismatch"

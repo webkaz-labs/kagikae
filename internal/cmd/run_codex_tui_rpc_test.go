@@ -126,6 +126,27 @@ func TestCodexTerminalPolicySelection(t *testing.T) {
 	}
 }
 
+func TestCodexTerminalLocalShortcutSelectsVerifiedResume(t *testing.T) {
+	const id = "12345678-1234-1234-1234-123456789abc"
+	input := strings.ToUpper(id)
+	opts := commonOpts{RunTerminalLocal: true}
+	child, err := runResumeChild(opts, runFlagValues{resume: &input, terminalLocal: true}, runModeDefault, "codex", "side", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withRunWithEnv(t, func(_ context.Context, _ []string, binary string, args ...string) (string, string, int) {
+		if binary != "codex" || !slices.Equal(args, []string{"--version"}) {
+			t.Fatalf("unexpected version probe: %s %q", binary, args)
+		}
+		return "codex-cli 0.172.0", "", 0
+	}, func() {
+		launch, shared, err := selectCodexTUILaunch(t.Context(), child, true, false, config.Tool{}, opts)
+		if err != nil || !shared || !launch.terminal || launch.resumeID != id {
+			t.Fatalf("terminal-local resume selection = %+v, shared %t, err %v", launch, shared, err)
+		}
+	})
+}
+
 func TestCodexTUIOnlyTerminalLocalModeIgnoresSeparateExecutorEnvironment(t *testing.T) {
 	const socket = "/tmp/fixture/app.sock"
 	const binary = "codex"

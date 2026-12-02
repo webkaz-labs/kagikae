@@ -198,20 +198,101 @@ func TestRunConnectionStatusRejectsInvalidArguments(t *testing.T) {
 func TestRunResumeRejectsConflictingOptions(t *testing.T) {
 	const thread = "12345678-1234-1234-1234-123456789abc"
 	for _, tc := range []struct {
-		args []string
-		want string
+		args   []string
+		reason string
 	}{
-		{[]string{"codex", "side", "--resume=-flag"}, "requires a Codex thread UUID"},
-		{[]string{"claude", "side", "--resume", thread}, "requires codex <account>"},
-		{[]string{"-s", "codex", "side", "--resume", thread}, "requires codex <account>"},
-		{[]string{"--terminal-local", "codex", "side", "--resume", thread}, "requires codex <account>"},
-		{[]string{"--connection-status", "codex", "side", "--resume", thread}, "accepts no launch options"},
-		{[]string{"codex", "side", "--resume", thread, "--", "codex"}, "without a child command"},
+		{[]string{"codex", "side", "--resume=-flag"}, "invalid_resume_id"},
+		{[]string{"claude", "side", "--resume="}, "invalid_resume_id"},
+		{[]string{"--resume", thread, "claude", "side", "extra"}, "unsupported_option"},
+		{[]string{"--resume", thread, "-P", "side"}, "unsupported_option"},
+		{[]string{"--resume", thread, "cursor", "side"}, "unsupported_option"},
+		{[]string{"--resume", thread, "claude", "../side"}, "unsupported_option"},
+		{[]string{"-s", "codex", "side", "--resume", thread}, "unsupported_option"},
+		{[]string{"-i", "claude", "side", "--resume", thread}, "unsupported_option"},
+		{[]string{"--env", "--shared-config", "claude", "side", "--resume", thread}, "unsupported_option"},
+		{[]string{"--dry-run", "claude", "side", "--resume", thread}, "unsupported_option"},
+		{[]string{"--relink-shared-config", "claude", "side", "--resume", thread}, "unsupported_option"},
+		{[]string{"--no-prompt", "codex", "side", "--resume", thread}, "unsupported_option"},
+		{[]string{"--terminal-local", "claude", "side", "--resume", thread}, "unsupported_option"},
+		{[]string{"--terminal-local", "--pass-env", "TASK_CONTEXT", "codex", "side", "--resume", thread}, "unsupported_option"},
+		{[]string{"--connection-status", "codex", "side", "--resume", thread}, "unsupported_option"},
+		{[]string{"--thread", thread, "codex", "side", "--resume", thread}, "unsupported_option"},
+		{[]string{"codex", "side", "--resume", thread, "--", "codex"}, "unsupported_option"},
+		{[]string{"claude", "side", "--resume", thread, "--"}, "unsupported_option"},
 	} {
 		code, out := captureStdout(t, func() int { return CmdRun(t.Context(), append([]string{"--json"}, tc.args...)) })
-		if code != constants.ExitUsage || !strings.Contains(out, tc.want) || strings.Contains(out, "-flag") {
+		var report errorReport
+		if err := json.Unmarshal([]byte(out), &report); err != nil || code != constants.ExitUsage ||
+			report.SchemaVersion != 1 || report.OK || report.ErrorCode != "usage" || report.Reason != tc.reason ||
+			strings.Contains(out, "-flag") || strings.Contains(out, "../side") {
 			t.Errorf("%q returned %d and %s", tc.args, code, out)
 		}
+	}
+}
+
+func TestRunResumeLaunchesSelectedClaudeAccount(t *testing.T) {
+	workspace, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(workspace)
+	app := testApp(t, nil)
+	isolateProcessEnv(t, app)
+	writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n")
+	captureClaudeAt(t, app, "side", sideToken, time.Now().Add(time.Hour))
+	seedClaude(t, app, mainToken, "main-uuid")
+	sharedConfig := filepath.Join(app.Env.Home, ".claude.json")
+	source := readFile(t, sharedConfig)
+	writeFile(t, sharedConfig, strings.Replace(source, `{"oauthAccount":`, `{"hasCompletedOnboarding":true,"oauthAccount":`, 1))
+
+	const id = "12345678-1234-1234-1234-123456789abc"
+	home := app.Paths.ClaudeSharedRunDir("side")
+	cred := app.Paths.CredStoreDir(constants.ToolClaude, "side")
+	wantEnv := []string{"CLAUDE_CONFIG_DIR=" + home, "CLAUDE_SECURESTORAGE_CONFIG_DIR=" + cred, "KAE_ACCOUNT=claude/side"}
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		t.Fatal("Claude started without workspace trust")
+		return 0, nil
+	})
+	code, out, stderr := captureBoth(t, func() int {
+		return CmdRun(t.Context(), []string{"--json", "--no-prompt", "--resume", id, "claude", "side"})
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+	var report errorReport
+	if err := json.Unmarshal([]byte(out), &report); err != nil || report.Reason != "workspace_untrusted" {
+		t.Fatalf("expected workspace trust refusal, got %s (%v)", out, err)
+	}
+
+	// The default login remains in the real home while both launches use side.
+	trusted := fmt.Sprintf(`{"hasCompletedOnboarding":true,"projects":{%q:{"hasTrustDialogAccepted":true}},"oauthAccount":%s}`,
+		workspace, claudeOAuthAccount("main-uuid", "you@example.com"))
+	writeFile(t, sharedConfig, trusted)
+	const permissions = `{"permissions":{"deny":["Bash"]}}`
+	for _, tc := range []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"shortcut", []string{"--no-prompt", "--resume", id, "claude", "side"}, []string{"--resume", id}},
+		{
+			"explicit",
+			[]string{"--no-prompt", "claude", "side", "--", "claude", "--resume", id, "--settings", permissions},
+			[]string{"--resume", id, "--settings", permissions},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withInteractive(t, func(_ context.Context, env []string, binary string, args ...string) (int, error) {
+				if binary != "claude" || !slices.Equal(args, tc.want) || !slices.Equal(env, wantEnv) {
+					t.Fatalf("child = %s %q, env %q", binary, args, env)
+				}
+				if !strings.Contains(readFile(t, filepath.Join(cred, ".credentials.json")), sideToken) ||
+					!strings.Contains(readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")), mainToken) {
+					t.Fatal("Claude did not keep destination and default logins separate")
+				}
+				return 23, nil
+			})
+			code, out, stderr := captureBoth(t, func() int { return CmdRun(t.Context(), tc.args) })
+			mustExit(t, 23, code, out+stderr)
+		})
 	}
 }
 

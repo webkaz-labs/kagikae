@@ -85,6 +85,8 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		{"short", []string{"use", "-P", "main", "claude", ""}, []string{"main", "side"}},
 		{"alias", []string{"u", "--profile", "main", "claude", ""}, []string{"main", "side"}},
 		{"boolean", []string{"add", "--no-login", ""}, []string{"claude", "codex"}},
+		{"run-claude-resume-account", []string{"run", "--no-prompt", "--resume", "12345678-1234-1234-1234-123456789abc", "claude", ""}, []string{"main", "side"}},
+		{"run-codex-resume-account", []string{"run", "--terminal-local", "--resume=12345678-1234-1234-1234-123456789abc", "codex", ""}, []string{"side"}},
 		{"boolean-equals", []string{"add", "--no-login=false", ""}, []string{"claude", "codex"}},
 		{"current-value", []string{"add", "--identity", ""}, nil},
 		{"current-dash-value", []string{"add", "--identity", "--"}, nil},

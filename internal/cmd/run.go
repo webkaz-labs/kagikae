@@ -66,15 +66,15 @@ func CmdRun(ctx context.Context, args []string) int {
 	if !ok {
 		return constants.ExitUsage
 	}
-	runMode, ok := resolveRunMode(v.shared, v.isolated, v.envMode, v.sharedConfig, v.relink)
-	if !ok {
-		return constants.ExitUsage
+	runMode, err := resolveRunMode(v.shared, v.isolated, v.envMode, v.sharedConfig, v.relink)
+	if err != nil {
+		return finish(opts, err)
 	}
 	if v.status {
 		return runCodexStatusArgs(ctx, opts, v, runMode, positionals, childCmd)
 	}
 	if v.pid != nil || v.thread != nil {
-		return finish(opts, errf(constants.ExitUsage, "run --pid and --thread require --connection-status"))
+		return finish(opts, errf(constants.ExitUsage, "run --pid and --thread require --connection-status").withReason(constants.RunReasonUnsupportedOption))
 	}
 	for _, name := range v.passEnv {
 		if !envprofile.ValidCodexTerminalEnvName(name) {
@@ -85,25 +85,41 @@ func CmdRun(ctx context.Context, args []string) int {
 		}
 	}
 	target, name, ok := runTargetArgs(v.profile, positionals)
-	if !ok {
-		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run [--exec] --shared-config <claude|codex> <account> [-- <cmd...>] | run --resume <thread-uuid> codex <account> | run --relink-shared-config [--dry-run] claude <account>")
-	}
 	if v.resume != nil {
-		if !runner.ValidCodexThreadID(*v.resume) {
-			return finish(opts, errf(constants.ExitUsage, "run --resume requires a Codex thread UUID"))
+		resumeChild, err := runResumeChild(opts, v, runMode, target, name, childCmd)
+		if err != nil {
+			return finish(opts, err)
 		}
-		tool, err := resolveToolArg(target)
-		if err != nil || tool != constants.ToolCodex || !config.ValidFileName(name) ||
-			(runMode != runModeDefault && runMode != runModeSharedConfig) ||
-			childCmd != nil || v.noPrompt || v.terminalLocal || len(v.passEnv) != 0 || opts.DryRun {
-			return finish(opts, errf(constants.ExitUsage, "run --resume requires codex <account> and the direct shared-config route, without a child command"))
-		}
-		runMode = runModeSharedConfig
-		childCmd = []string{constants.ToolCodex, "--no-daemon", "resume", strings.ToLower(*v.resume)}
+		runMode, childCmd = runModeSharedConfig, resumeChild
+	} else if !ok {
+		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run [--exec] --shared-config <claude|codex> <account> [-- <cmd...>] | run --resume <uuid> <claude|codex> <account> | run --relink-shared-config [--dry-run] claude <account>")
 	}
 	app := newApp(opts.ConfigPath)
 	opts.RunNoPrompt, opts.RunExec, opts.RunTerminalLocal = v.noPrompt, v.replace, v.terminalLocal
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
+}
+
+func runResumeChild(opts commonOpts, v runFlagValues, runMode, target, account string, child []string) ([]string, error) {
+	id := *v.resume
+	if !runner.ValidCodexThreadID(id) {
+		return nil, errf(constants.ExitUsage, "run --resume requires a conversation UUID").
+			withReason(constants.RunReasonInvalidResumeID)
+	}
+	tool, err := resolveToolArg(target)
+	if err != nil || (tool != constants.ToolClaude && tool != constants.ToolCodex) || !config.ValidFileName(account) ||
+		(runMode != runModeDefault && runMode != runModeSharedConfig) || child != nil || len(v.passEnv) != 0 || opts.DryRun ||
+		(v.noPrompt && tool != constants.ToolClaude) || (v.terminalLocal && tool != constants.ToolCodex) {
+		return nil, errf(constants.ExitUsage, "run --resume requires a Claude or Codex account on the shared-config route; use an explicit child command for other launch options").
+			withReason(constants.RunReasonUnsupportedOption)
+	}
+	if tool == constants.ToolClaude {
+		return []string{tool, "--resume", id}, nil
+	}
+	id = strings.ToLower(id)
+	if v.terminalLocal {
+		return []string{tool, "resume", id}, nil
+	}
+	return []string{tool, "--no-daemon", "resume", id}, nil
 }
 
 func runCodexStatusArgs(ctx context.Context, opts commonOpts, v runFlagValues, runMode string, positionals, childCmd []string) int {
@@ -114,7 +130,7 @@ func runCodexStatusArgs(ctx context.Context, opts commonOpts, v runFlagValues, r
 	}
 	launchOptions := v.profile != "" || runMode != runModeDefault || v.noPrompt || v.replace || v.terminalLocal || v.resume != nil || len(v.passEnv) > 0 || opts.DryRun
 	if !validAccount || launchOptions || childCmd != nil {
-		return finish(opts, errf(constants.ExitUsage, "run --connection-status requires codex <account> and accepts no launch options or child command"))
+		return finish(opts, errf(constants.ExitUsage, "run --connection-status requires codex <account> and accepts no launch options or child command").withReason(constants.RunReasonUnsupportedOption))
 	}
 	var pid uint64
 	if v.pid != nil {
@@ -135,9 +151,8 @@ func runCodexStatusArgs(ctx context.Context, opts commonOpts, v runFlagValues, r
 }
 
 // resolveRunMode validates the mutually-exclusive run-environment flags and
-// reports the selected mode. ok is false (and a usage error already emitted)
-// when more than one is set. An omitted mode is resolved once the target is known.
-func resolveRunMode(shared, isolated, envMode, sharedConfig, relink bool) (string, bool) {
+// reports the selected mode. An omitted mode is resolved once the target is known.
+func resolveRunMode(shared, isolated, envMode, sharedConfig, relink bool) (string, error) {
 	set := 0
 	for _, v := range []bool{shared, isolated, envMode, sharedConfig, relink} {
 		if v {
@@ -145,22 +160,22 @@ func resolveRunMode(shared, isolated, envMode, sharedConfig, relink bool) (strin
 		}
 	}
 	if set > 1 {
-		usageError("at most one of -s/--shared, -i/--isolated, --env, --shared-config, --relink-shared-config may be set")
-		return "", false
+		return "", errf(constants.ExitUsage, "at most one of -s/--shared, -i/--isolated, --env, --shared-config, --relink-shared-config may be set").
+			withReason(constants.RunReasonUnsupportedOption)
 	}
 	switch {
 	case relink:
-		return runModeRelink, true
+		return runModeRelink, nil
 	case shared:
-		return runModeShared, true
+		return runModeShared, nil
 	case sharedConfig:
-		return runModeSharedConfig, true
+		return runModeSharedConfig, nil
 	case isolated:
-		return runModeIsolated, true
+		return runModeIsolated, nil
 	case envMode:
-		return runModeEnv, true
+		return runModeEnv, nil
 	default:
-		return runModeDefault, true
+		return runModeDefault, nil
 	}
 }
 

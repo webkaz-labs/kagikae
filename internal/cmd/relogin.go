@@ -126,6 +126,9 @@ func CmdRelogin(ctx context.Context, args []string) int {
 		}
 		return runReloginBrowserVerification(ctx, app, opts, name)
 	}
+	if opts.DryRun && len(positionals) > 2 {
+		return finish(opts, errf(constants.ExitUsage, "relogin preview accepts at most a tool and account"))
+	}
 	if opts.DryRun && len(positionals) == 2 {
 		requested := ""
 		if scope != nil {

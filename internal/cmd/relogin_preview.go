@@ -58,8 +58,7 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 			withReason(constants.ReloginReasonUnavailable))
 	}
 	if exists {
-		bound.Accounts = reloginPreviewAccounts(bound.Accounts)
-		tool, err := reloginTool(app, paths.PinID(dir), bound, explicitTool, reloginPreviewPicker)
+		tool, err := reloginPreviewTool(bound.Accounts, explicitTool)
 		if err != nil {
 			return finish(opts, err)
 		}
@@ -78,7 +77,7 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 	if err != nil {
 		return finish(opts, err)
 	}
-	tool, err := globalReloginTool(reloginPreviewAccounts(recorded.Active), explicitTool, reloginPreviewPicker)
+	tool, err := reloginPreviewTool(recorded.Active, explicitTool)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -97,20 +96,23 @@ func supportsReloginPreview(tool string) bool {
 	return tool == constants.ToolClaude || tool == constants.ToolCodex
 }
 
-func reloginPreviewAccounts(accounts map[string]string) map[string]string {
-	filtered := make(map[string]string, 2)
-	for tool, name := range accounts {
-		if supportsReloginPreview(tool) {
-			filtered[tool] = name
+func reloginPreviewTool(accounts map[string]string, explicitTool string) (string, error) {
+	var candidates []string
+	for _, tool := range []string{constants.ToolClaude, constants.ToolCodex} {
+		if (explicitTool == "" || tool == explicitTool) && accounts[tool] != "" {
+			candidates = append(candidates, tool)
 		}
 	}
-	return filtered
-}
-
-func reloginPreviewPicker(candidates []string) (string, bool, error) {
-	return "", true, errf(constants.ExitUsage,
-		"more than one tool qualifies (%s); run: kae relogin <tool> --dry-run", l10n.List(candidates)).
-		withReason(constants.ReloginReasonToolRequired)
+	switch len(candidates) {
+	case 0:
+		return "", errf(constants.ExitNotFound, "no current Claude or Codex login target matches; to inspect a registered account, run: kae relogin <tool> <account> --dry-run").
+			withReason(constants.ReloginReasonUnavailable)
+	case 1:
+		return candidates[0], nil
+	default:
+		return "", errf(constants.ExitUsage, "more than one tool qualifies (%s); run: kae relogin <tool> --dry-run", l10n.List(candidates)).
+			withReason(constants.ReloginReasonToolRequired)
+	}
 }
 
 func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, name, scope string) int {

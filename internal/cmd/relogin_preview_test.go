@@ -32,6 +32,14 @@ func TestReloginPreviewBoundAndGlobal(t *testing.T) {
 	if stderr != "" || json.Unmarshal([]byte(out), &current) != nil || current.Scope != "directory" || current.Account != "main" {
 		t.Fatalf("expected the current Claude binding, got stdout %s and stderr %s", out, stderr)
 	}
+	code, out, stderr = captureBoth(t, func() int {
+		return runCurrentReloginPreview(t.Context(), app, commonOpts{Format: formatJSON, DryRun: true}, "codex")
+	})
+	mustExit(t, constants.ExitNotFound, code, out+stderr)
+	if stderr != "" || !strings.Contains(out, `"reason": "scope_unavailable"`) ||
+		!strings.Contains(out, "kae relogin <tool> <account> --dry-run") {
+		t.Fatalf("expected read-only guidance for a tool absent from the binding, got stdout %s and stderr %s", out, stderr)
+	}
 	checkReloginPreview(t, app, "claude", "directory", constants.ExitOK, "directory", "unknown", "")
 	held, err := app.acquirePinLock(dir)
 	if err != nil {
@@ -245,6 +253,18 @@ func TestReloginPreviewCommandParsing(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out+stderr)
 	if !strings.Contains(out, `"tool": "codex"`) {
 		t.Fatalf("an active Cursor account must not affect preview selection: %s", out)
+	}
+	code, out, stderr = captureBoth(t, func() int { return CmdRelogin(t.Context(), []string{"claude", "--dry-run", "--json"}) })
+	mustExit(t, constants.ExitNotFound, code, out+stderr)
+	if stderr != "" || !strings.Contains(out, `"reason": "scope_unavailable"`) || strings.Contains(out, "kae add") {
+		t.Fatalf("expected read-only guidance for an absent global tool, got stdout %s and stderr %s", out, stderr)
+	}
+	code, out, stderr = captureBoth(t, func() int {
+		return CmdRelogin(t.Context(), []string{"codex", "main", "extra", "--dry-run", "--json"})
+	})
+	mustExit(t, constants.ExitUsage, code, out+stderr)
+	if stderr != "" || !strings.Contains(out, `"schema_version": 1`) {
+		t.Fatalf("expected a structured error for extra preview arguments, got stdout %s and stderr %s", out, stderr)
 	}
 	saveReloginPreviewFixture(t, app, "codex", &state.State{
 		SchemaVersion: constants.SchemaVersion, Active: map[string]string{"codex": "main", "claude": "side"},

@@ -2231,7 +2231,10 @@ previously unset choice. Use `enable claude` to register the job.
 
 Claude reports add an optional `reason` token. `unconfigured` means there
 is no saved choice in a supported setup. `disabled` means the saved choice
-is off. `active` means the job and its interval are verified in the user session.
+is off. A disabled report can carry `job_cleanup_failed` for a remaining
+job file, `job_binding_missing` for a loaded label without its file, or
+`job_unverified` if registration could not be checked.
+`active` means the job and its interval are verified in the user session.
 `running` is true only during an observed pass. `unsupported` gives a
 reason such as `unsupported_environment`, `executable_untrusted`, or
 `job_not_registered`. Status is read-only and exits 0. In the current

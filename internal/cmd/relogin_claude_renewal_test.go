@@ -95,6 +95,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "wrong replacement with original workspace cache", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
 		{name: "fallback after exchange", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
 		{name: "data alias changes during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "fallback appears during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "item changes during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "readback changes the selected item", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}},
 		{name: "Codex consent alone", watch: constants.ReloginWatchUnavailable},
@@ -382,6 +383,8 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 							if err := os.Symlink(otherData, alias); err != nil {
 								t.Fatal(err)
 							}
+						case "fallback appears during replacement verification":
+							write(filepath.Join(home, ".credentials.json"), "{}")
 						case "item changes during replacement verification":
 							selected = payload("fixture-other-access", "fixture-other-refresh", app.Now().Add(2*time.Hour))
 						}

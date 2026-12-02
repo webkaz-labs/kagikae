@@ -184,7 +184,8 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		}
 		if !before.ReplacedBy(grant) || grant.Due(app.Now(), claudeRenewalLead) ||
 			(replacementSeen && replacementDigest != digest) ||
-			!app.claudeRenewal.replacementIdentityVerified(ctx, raw, expectedIdentity) || !stillSelected(ctx) {
+			!app.claudeRenewal.replacementIdentityVerified(ctx, raw, expectedIdentity) ||
+			!stillSelected(ctx) || !app.claudeRenewalRouting(ctx, home) {
 			return false
 		}
 		current, found, err := app.claudeRenewal.keychain(ctx, service, keyAccount)

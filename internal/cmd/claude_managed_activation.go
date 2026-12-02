@@ -93,8 +93,32 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, na
 		if app.checkClaudeConfiguredData(configuredData) != nil {
 			return refused
 		}
+		current, err := app.selectedClaudeNativeHome(shared)
+		if err != nil || current != previous {
+			return refused
+		}
+		reopened, err := app.openClaudeNativeRoot(dataRoot, rootPath, false)
+		if err != nil {
+			return refused
+		}
+		defer reopened.Close()
+		reopenedDir, err := openClaudeNativeDir(int(reopened.Fd()), generation)
+		if err != nil {
+			return refused
+		}
+		defer reopenedDir.Close()
+		if !samePrivateClaudeNativeDir(root, reopened) || !samePrivateClaudeNativeDir(dir, reopenedDir) ||
+			app.checkClaudeConfiguredData(configuredData) != nil {
+			return refused
+		}
 		return nil
 	})
+}
+
+func samePrivateClaudeNativeDir(held, current *os.File) bool {
+	var a, b unix.Stat_t
+	return statPrivateClaudeNativeDir(held, &a) && statPrivateClaudeNativeDir(current, &b) &&
+		a.Dev == b.Dev && a.Ino == b.Ino
 }
 
 func claudeReloginSettingsConflict() *cmdError {

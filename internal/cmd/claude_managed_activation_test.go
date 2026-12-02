@@ -97,4 +97,27 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 	if got := readFile(t, filepath.Join(root, nextName, ".credentials.json")); got != "new store" {
 		t.Fatal("the new store's credential was modified")
 	}
+
+	displaced := root + "-displaced"
+	patch.SyncFile = func(file *os.File) error {
+		if err := originalSync(file); err != nil {
+			return err
+		}
+		if err := os.Rename(root, displaced); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(root, nextName), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(root, claudeNativeSelectorName), nextName+"\n")
+		return nil
+	}
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, selected, previousName, digest); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("activation returned %v after its root changed", err)
+	}
+	for _, dir := range []string{root, displaced} {
+		if got := readFile(t, filepath.Join(dir, claudeNativeSelectorName)); got != nextName+"\n" {
+			t.Fatal("refused activation changed a selector")
+		}
+	}
 }

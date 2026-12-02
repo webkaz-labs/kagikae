@@ -50,8 +50,9 @@ const (
 	ReloginReasonManagedRefreshUnconfirmed = "managed_refresh_unconfirmed"
 	ReloginReasonManagedReauthUnconfirmed  = "managed_reauth_unconfirmed"
 
-	ReloginReasonAmbiguous   = "ambiguous_scope"
-	ReloginReasonUnavailable = "scope_unavailable"
+	ReloginReasonAmbiguous    = "ambiguous_scope"
+	ReloginReasonUnavailable  = "scope_unavailable"
+	ReloginReasonToolRequired = "relogin_tool_required"
 
 	ReloginDueScopeResolved   = "resolved"
 	ReloginDueScopeAmbiguous  = "ambiguous"

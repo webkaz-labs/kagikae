@@ -127,6 +127,6 @@ func globalReloginTool(active map[string]string, explicitTool string, choose rel
 		}
 		return "", errf(constants.ExitUsage,
 			"%s each have an active global account; name the one to log in again; run: kae relogin <tool>",
-			l10n.List(candidates))
+			l10n.List(candidates)).withReason(constants.ReloginReasonToolRequired)
 	}
 }

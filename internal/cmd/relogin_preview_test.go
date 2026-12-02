@@ -24,6 +24,14 @@ func TestReloginPreviewBoundAndGlobal(t *testing.T) {
 	refuseReloginPreviewTestLaunch(t)
 
 	checkReloginPreview(t, app, "claude", "", constants.ExitUsage, "", "", "ambiguous_scope")
+	code, out, stderr := captureBoth(t, func() int {
+		return runCurrentReloginPreview(t.Context(), app, commonOpts{Format: formatJSON, DryRun: true}, "claude")
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	var current reloginPreview
+	if stderr != "" || json.Unmarshal([]byte(out), &current) != nil || current.Scope != "directory" || current.Account != "main" {
+		t.Fatalf("expected the current Claude binding, got stdout %s and stderr %s", out, stderr)
+	}
 	checkReloginPreview(t, app, "claude", "directory", constants.ExitOK, "directory", "unknown", "")
 	held, err := app.acquirePinLock(dir)
 	if err != nil {
@@ -40,7 +48,7 @@ func TestReloginPreviewBoundAndGlobal(t *testing.T) {
 	fragment := filepath.Join(dir, fragmentRelPath)
 	original := readFile(t, fragment)
 	writeFile(t, fragment, original+"\nCLAUDE_CONFIG_DIR = \""+privatePath+"\"\n")
-	out := checkReloginPreview(t, app, "claude", "", constants.ExitUnsafeRefused, "", "", "scope_unavailable")
+	out = checkReloginPreview(t, app, "claude", "", constants.ExitUnsafeRefused, "", "", "scope_unavailable")
 	if strings.Contains(out, privatePath) || strings.Contains(out, mainToken) {
 		t.Fatalf("preview exposed private data: %s", out)
 	}
@@ -218,7 +226,8 @@ func TestReloginPreviewCommandParsing(t *testing.T) {
 	}{
 		{[]string{"codex", "main", "--dry-run", "--scope", "global", "--json"}, constants.ExitOK},
 		{[]string{"codex", "main"}, namedWithoutStore},
-		{[]string{"codex", "--dry-run"}, constants.ExitUsage},
+		{[]string{"--dry-run", "--json"}, constants.ExitOK},
+		{[]string{"codex", "--dry-run", "--json"}, constants.ExitOK},
 		{[]string{"codex", "main", "--dry-run", "--scope="}, constants.ExitUsage},
 		{[]string{"codex", "--scope="}, constants.ExitUsage},
 		{[]string{"codex", "..", "--dry-run"}, constants.ExitUsage},
@@ -227,6 +236,21 @@ func TestReloginPreviewCommandParsing(t *testing.T) {
 		mustExit(t, tc.exit, code, out+stderr)
 		if tc.exit == constants.ExitOK && (!strings.Contains(out, `"scope": "global"`) || strings.Contains(out, "chrome_profile")) {
 			t.Fatalf("wrong preview from unconfigured CLI: %s", out)
+		}
+	}
+	for _, args := range [][]string{{"--dry-run", "--json"}, {"--json"}} {
+		saveReloginPreviewFixture(t, app, "codex", &state.State{
+			SchemaVersion: constants.SchemaVersion, Active: map[string]string{"codex": "main", "claude": "side"},
+		})
+		code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+		mustExit(t, constants.ExitUsage, code, out+stderr)
+		var failure struct {
+			SchemaVersion int    `json:"schema_version"`
+			Reason        string `json:"reason"`
+		}
+		if stderr != "" || json.Unmarshal([]byte(out), &failure) != nil ||
+			failure.SchemaVersion != 1 || failure.Reason != "relogin_tool_required" {
+			t.Fatalf("expected the same structured ambiguity in preview and apply, got stdout %s and stderr %s", out, stderr)
 		}
 	}
 	const browserConfig = `

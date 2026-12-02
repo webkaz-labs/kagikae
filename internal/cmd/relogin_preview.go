@@ -10,6 +10,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -40,12 +41,47 @@ type reloginTarget struct {
 	lock    string
 }
 
+func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, explicitTool string) int {
+	if err := app.requireConfig(); err != nil {
+		return finish(opts, err)
+	}
+	dir, err := cwdAbs()
+	if err != nil {
+		return finish(opts, errResolveCwd(err))
+	}
+	bound, exists, err := readReloginBinding(ctx, dir)
+	if err != nil {
+		return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
+			withReason(constants.ReloginReasonUnavailable))
+	}
+	if exists {
+		tool, err := reloginTool(app, paths.PinID(dir), bound, explicitTool, nil)
+		if err != nil {
+			return finish(opts, err)
+		}
+		return runReloginPreview(ctx, app, opts, tool, bound.Accounts[tool], constants.ReloginScopeDirectory)
+	}
+	recorded, err := app.loadState()
+	if err != nil {
+		return finish(opts, err)
+	}
+	tool, err := globalReloginTool(recorded.Active, explicitTool, nil)
+	if err != nil {
+		return finish(opts, err)
+	}
+	return runReloginPreview(ctx, app, opts, tool, recorded.Active[tool], constants.ReloginScopeGlobal)
+}
+
 func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, name, scope string) int {
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
 	if tool != constants.ToolClaude && tool != constants.ToolCodex {
 		return finish(opts, errf(constants.ExitUnsupported, "targeted relogin preview supports Claude and Codex"))
+	}
+	if !config.ValidFileName(name) {
+		return finish(opts, errf(constants.ExitUnsafeRefused, "could not verify a relogin candidate").
+			withReason(constants.ReloginReasonUnavailable))
 	}
 	capture, found, err := account.Load(app.Paths.AccountDir(tool, name))
 	if err != nil {

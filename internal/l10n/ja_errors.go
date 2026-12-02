@@ -437,7 +437,6 @@ var jaErrors = map[string]string{
 	"could not verify the saved Codex credential":                                                            "保存済みの Codex 認証を確認できませんでした",
 	"could not complete the isolated Codex browser verification":                                             "一時環境での Codex ブラウザーログイン確認を完了できませんでした",
 	"the browser login belongs to a different Codex user or workspace":                                       "ブラウザーでログインした Codex ユーザーまたはワークスペースが保存済みの認証と一致しません",
-	"targeted preview requires a tool and account; run: kae relogin <tool> <account> --dry-run":              "プレビューにはツールとアカウントを指定してください。kae relogin <tool> <account> --dry-run を実行してください",
 	"relogin scope must be directory, global, isolated, or shared-config":                                    "--scope には directory、global、isolated、shared-config のいずれかを指定してください",
 	"targeted relogin preview supports Claude and Codex":                                                     "再ログインのプレビューは Claude と Codex に対応しています",
 	"cannot verify the registered account":                                                                   "登録済みアカウントを確認できません",

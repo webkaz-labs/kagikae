@@ -298,6 +298,7 @@ const helpUsage = `Usage:
                                        its store, capturing the result back into
                                        that account's snapshot; elsewhere, the
                                        tool's active global account
+  kae relogin [<tool>] --dry-run [--json]
   kae relogin <tool> <account> --dry-run [--scope <scope>]
                                        preview the account's store and its use
   kae relogin claude <account> [--scope directory|global]

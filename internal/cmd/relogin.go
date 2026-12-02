@@ -126,10 +126,7 @@ func CmdRelogin(ctx context.Context, args []string) int {
 		}
 		return runReloginBrowserVerification(ctx, app, opts, name)
 	}
-	if opts.DryRun {
-		if len(positionals) != 2 {
-			return finish(opts, errf(constants.ExitUsage, "targeted preview requires a tool and account; run: kae relogin <tool> <account> --dry-run"))
-		}
+	if opts.DryRun && len(positionals) == 2 {
 		requested := ""
 		if scope != nil {
 			requested = *scope
@@ -194,6 +191,9 @@ func CmdRelogin(ctx context.Context, args []string) int {
 			return finish(opts, err)
 		}
 		explicitTool = tool
+	}
+	if opts.DryRun {
+		return runCurrentReloginPreview(ctx, newApp(opts.ConfigPath), opts, explicitTool)
 	}
 	return runRelogin(ctx, newApp(opts.ConfigPath), opts, explicitTool)
 }
@@ -627,7 +627,7 @@ func reloginTool(app *App, pinID string, fragment fragmentInfo, explicitTool str
 			}
 		}
 		return "", errf(constants.ExitUsage, "this directory binds %s; name the one to log in; run: kae relogin <tool>",
-			l10n.List(candidates))
+			l10n.List(candidates)).withReason(constants.ReloginReasonToolRequired)
 	}
 }
 

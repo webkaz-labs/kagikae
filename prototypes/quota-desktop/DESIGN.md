@@ -259,14 +259,15 @@ Acceptance checks:
   the reviewed account and shared-config scope, the guide tries to apply
   it once if it stayed open and the update was not cancelled. The automatic
   attempt keeps the current keyboard focus, including Cancel if it is still
-  focused. A busy, unsupported or retryable pre-write result leaves **Apply
-  saved approval** available for the account after reopening the guide or
-  reviewing another account. Defer temporary verification while its approval
-  is pending. The automatic attempt and any retry use the CLI's apply-only
-  action. For an unconfirmed outcome, the guide retains recovery guidance for
-  that account and suspends sign-in actions for the rest of the app session.
-  It asks the user to check the managed login and shows the preservation ID
-  when available.
+  focused. A typed retryable result from either **Update shared login** or the
+  apply-only action leaves **Apply saved approval** available for the account
+  after reopening the guide or reviewing another account. A busy or unsupported
+  apply-only result also retains that action. Defer temporary verification
+  while the approval is pending. The automatic attempt and any retry use the
+  CLI's apply-only action. An unconfirmed write or an unusable result from
+  either command keeps recovery guidance for that account and suspends sign-in
+  actions for the rest of the app session. The guide asks the user to check
+  the managed login and shows the preservation ID when available.
   For Claude, start with a read-only `--scope shared-config --dry-run --json`
   review. Offer **Continue in Chrome** when a successful schema-version-1
   preview for the selected tool, account and scope includes
@@ -274,6 +275,8 @@ Acceptance checks:
   occupancy is `unknown`. The CLI can advertise support on a valid first
   enrollment preview. A preview reporting `in_use` keeps review available
   so the user can check again after closing the sessions using the store.
+  Show that advice alongside the mapping guidance when the mapped Chrome
+  folder is unavailable.
   A `claude_settings_conflict` in the preview or Apply result asks the user
   to review the private settings and leaves the review action available.
   Apply calls the CLI with the same tool, account and scope. Confirm selection

@@ -647,9 +647,12 @@ application checks the fingerprints under the exclusive managed credential lease
 Running application verifies them under a client lease against the authenticated server. An unused
 preparation can be replaced or explicitly discarded. The time limit controls
 eligibility for application. It does not schedule deletion.
-The retryable Apply reason requires evidence that the operation stopped before
-both consuming the approval and updating the managed login. An interrupted
-process without a result leaves the outcome unconfirmed.
+The retryable reason for named re-login and apply-only requires evidence that
+the operation stopped before both consuming the approval and updating the
+managed login. Preservation can complete before that point. Both routes report
+an available preservation ID on a write failure. A missing or unusable result
+from either route leaves the managed write unconfirmed. Check the managed
+login before repeating an unconfirmed operation.
 
 A named Codex relogin and the explicit [maintenance watch](CLI.md#login-maintenance-watch)
 can ask a verified kae-managed App Server to refresh its current login over the

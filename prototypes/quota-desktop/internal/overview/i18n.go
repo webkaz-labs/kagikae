@@ -519,6 +519,7 @@ var messages = map[string][2]string{
 	"reloginBrowserPrepared":        {"Browser approval saved. The previous Codex login is still in place.", "ブラウザでの承認を保存しました。Codex の認証はこれまでのままです。"},
 	"reloginBrowserApplyingSaved":   {"Applying the saved browser approval.", "保存済みのブラウザ承認を適用しています。"},
 	"reloginBrowserSavedBusy":       {"Approval saved. Wait for the current login update or close the Codex clients using this store, then apply the saved approval.", "承認を保存しました。更新が終わるまで待つか、この保存先を使う Codex クライアントを終了してから、保存済みの承認を適用してください。"},
+	"reloginBrowserUpdateBusy":      {"Wait for the current login update or close the Codex clients using this store, then retry.", "更新が終わるまで待つか、この保存先を使う Codex クライアントを終了してから、再試行してください。"},
 	"reloginBrowserApplyLimited":    {"Approval saved. Applying it is unsupported in the current setup.", "承認を保存しました。現在の構成では適用できません。"},
 	"reloginBrowserSavedMissing":    {"The saved approval expired or is no longer available for this store. Review the login again.", "保存済みの承認が期限切れか、この保存先では利用できません。保存先を再確認してください。"},
 	"reloginBrowserApplyUnknown":    {"Could not confirm the update. Check the managed login before retrying.", "更新結果を確認できませんでした。再試行前に共有実行用認証を確認してください。"},

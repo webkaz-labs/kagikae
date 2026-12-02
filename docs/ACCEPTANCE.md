@@ -2149,6 +2149,14 @@ last turn check while preserving the socket pathname and inode before and
 after it. The updated switch refused before creating a backup or writing
 credentials. No real credentials or external provider were used.
 
+On 2026-12-03, the locally installed CLI at clean revision `1a9a3495`
+passed both the completed switch and cancellation cases against Codex
+0.173.0 in the loopback fixture. The completed switch retained both terminal
+processes and resumed their two threads with the selected fictional user.
+Cancellation returned exit 10 and left the original login, selection and
+daemon in place while both outgoing turns finished. Both fixture daemons
+exited and removed their sockets after the stop command.
+
 ### Codex direct launch without the shared daemon
 
 On 2026-12-02, stock Codex 0.173.0 ran as `codex --no-daemon` on macOS

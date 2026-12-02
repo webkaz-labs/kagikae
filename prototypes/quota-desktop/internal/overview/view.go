@@ -174,6 +174,7 @@ func (a *App) View(c *ui.Context) {
 		})
 		if !a.reloginOverviewOpen && !a.forecastOpen && forecastAccount == nil && !a.detailOpen {
 			a.automaticRenewalConsent(c)
+			a.claudeRenewalOverview(c)
 		}
 		if a.loading || a.overviewPending {
 			key := "loading"

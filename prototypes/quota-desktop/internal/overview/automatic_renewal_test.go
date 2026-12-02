@@ -118,6 +118,81 @@ func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {
 	}
 }
 
+func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
+	a := testApp()
+	queue := make(chan func(), 8)
+	a.Publish = func(fn func()) { queue <- fn }
+	claudeCalls := make(chan string, 4)
+	status, running := "unconfigured", false
+	fake := func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if reflect.DeepEqual(req.Args, []string{"relogin", "--automatic", "status", "--json"}) {
+			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"status":"disabled","running":false}`)}, nil
+		}
+		if len(req.Args) != 5 || req.Args[0] != "relogin" || req.Args[1] != "--automatic" || req.Args[3] != "claude" || req.Args[4] != "--json" {
+			t.Errorf("unexpected command: %v", req.Args)
+			return runner.ReadResult{}, errRead
+		}
+		action := req.Args[2]
+		if action == "enable" {
+			status, running = "active", true
+		}
+		claudeCalls <- action
+		return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"status":%q,"running":%t}`, status, running)}, nil
+	}
+	reader, err := NewReader("/fixture/bin/kae", fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.ConfigureAutomaticRenewal(fake)
+	t.Cleanup(a.Close)
+	assertCall := func(want string) {
+		t.Helper()
+		select {
+		case got := <-claudeCalls:
+			if got != want {
+				t.Fatalf("got %q, want %q", got, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("missing Claude command %q", want)
+		}
+		drainCollection(t, queue, func() bool {
+			return a.claudeRenewal.request == nil && a.automaticRenewal.request == nil
+		})
+	}
+	a.ActivateOverview()
+	assertCall("status")
+	panel := ui.NewTester(a.View, 450, 500)
+	if !panel.HasText(a.text("claudeRenewalEnable")) || panel.HasText(a.text("automaticRenewalEnable")) {
+		t.Fatalf("expected Claude-only consent: %v", panel.Texts())
+	}
+	if err := panel.Click(a.text("claudeRenewalEnable")); err != nil {
+		t.Fatal(err)
+	}
+	assertCall("enable")
+	panel.Frame()
+	if !panel.HasText(a.text("claudeRenewalOverview")+" · "+a.text("claudeRenewalScheduled")) ||
+		a.automaticRenewal.report.status != "disabled" || panel.HasText(a.text("claudeRenewalEnable")) {
+		t.Fatalf("expected scheduled Claude renewal and unchanged Codex consent: %v", panel.Texts())
+	}
+}
+
+func TestClaudeAutomaticRenewalReportDistinguishesStoppedJobFromUnavailableRoute(t *testing.T) {
+	for _, tc := range []struct{ reason, want string }{
+		{"job_not_registered", "enabled"},
+		{"renewal_route_unavailable", "unsupported"},
+	} {
+		raw := fmt.Appendf(nil, `{"schema_version":1,"status":"unsupported","running":false,"reason":%q}`, tc.reason)
+		report, ok := decodeToolAutomaticRenewal(raw, true)
+		if !ok || report.status != tc.want || report.running {
+			t.Errorf("Claude reason %s: got %+v, parsed %v", tc.reason, report, ok)
+		}
+		if _, ok := decodeAutomaticRenewal(raw); ok {
+			t.Errorf("accepted a Claude report through the legacy Codex decoder")
+		}
+	}
+}
+
 func TestAutomaticRenewalRejectsNonExactReportsAndKeepsLocalModeInert(t *testing.T) {
 	for _, raw := range []string{
 		`{"schema_version":1,"status":"pending"}`,

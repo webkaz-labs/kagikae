@@ -320,7 +320,7 @@ func (a *App) reloginGuideFocus(key string) string {
 }
 
 func (a *App) ShowManagementOperation() {
-	if a.automaticRenewal.writing() {
+	if a.automaticRenewal.writing() || a.claudeRenewal.writing() {
 		a.setManagementSection(managementApp)
 		return
 	}

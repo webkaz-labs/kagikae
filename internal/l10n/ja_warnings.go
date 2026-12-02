@@ -223,7 +223,8 @@ var jaWarnings = map[string]string{
 	// relogin.go.
 	"preserved the existing credential as %s; its account ownership is unknown; run: kae preservation list":                              "既存の認証情報を %s として保全しました。どのアカウントのものかは不明です。kae preservation list を実行してください。",
 	"complete the %s login flow; kae is running it against this directory's own store (%s), so it refreshes %s/%s and not the real home": "%s のログイン手順を完了してください。kae はこのディレクトリ専用のストア（%s）に対して実行するため、更新されるのは実ホームではなく %s/%s です。",
-	"complete the Claude login for %s, then exit Claude to check the selected directory store":                                           "Claude の %s にログインしてください。Claude が終了したら、選択したディレクトリのストアを確認します。",
+	"complete the Claude login for %s, then exit Claude to check the selected directory store":                                           "%s で Claude にログインし、Claude を終了してください。選択したディレクトリのストアを確認します。",
+	"complete the Claude login for %s in the browser; kae will check the selected directory store afterwards":                            "ブラウザで Claude の %s にログインしてください。完了後に選択したディレクトリのストアを確認します。",
 	"%s exited with %d; kae is checking what is in the store now":                                                                        "%s が終了コード %d で終了しました。kae はいまストアにあるものを確認します。",
 	"kae could not read this directory's %s credential, so it cannot tell whether the login flow changed anything":                       "kae はこのディレクトリの %s の認証情報を読み取れなかったため、ログイン手順で何かが変わったか判断できません。",
 

@@ -28,6 +28,19 @@ secret_backend = "file"
 claude = "main"
 `
 
+func TestNamedClaudeReloginPreservesInteractiveLoginForOtherCredentials(t *testing.T) {
+	for _, credential := range []string{
+		`{"claudeAiOauth":{"subscriptionType":null}}`,
+		`{"claudeAiOauth":{"subscriptionType":"console"}}`,
+		`{"claudeAiOauth":{"subscriptionType":"unclassified"}}`,
+		`{"claudeAiOauth":{"accessToken":"fixture"}}`,
+	} {
+		if got := namedClaudeLoginCommand([]byte(credential)); !slices.Equal(got, []string{"claude", "/login"}) {
+			t.Fatalf("non-subscription credential selected a different login flow: %v", got)
+		}
+	}
+}
+
 func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
 	for _, scope := range []string{constants.ReloginScopeDirectory, constants.ReloginScopeGlobal} {
 		t.Run(scope, func(t *testing.T) {
@@ -48,7 +61,7 @@ func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
 				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", scope})
 			})
 			mustExit(t, constants.ExitOK, code, out+stderr)
-			want := []string{"claude", "/login"}
+			want := []string{"claude", "auth", "login", "--claudeai"}
 			if len(seen) < len(want) || !slices.Equal(seen[:len(want)], want) {
 				t.Fatalf("expected Claude's official login, got %v", seen)
 			}

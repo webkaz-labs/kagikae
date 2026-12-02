@@ -388,7 +388,12 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 	}
 
 	if expectedAccount != "" {
-		infof("complete the Claude login for %s, then exit Claude to check the selected directory store", accountName)
+		command = namedClaudeLoginCommand(before)
+		if slices.Contains(command, "--claudeai") {
+			infof("complete the Claude login for %s in the browser; kae will check the selected directory store afterwards", accountName)
+		} else {
+			infof("complete the Claude login for %s, then exit Claude to check the selected directory store", accountName)
+		}
 	} else {
 		infof("complete the %s login flow; kae is running it against this directory's own store (%s), "+
 			"so it refreshes %s/%s and not the real home",

@@ -8,6 +8,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/freshness"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -31,6 +32,20 @@ func loginCommand(tool string) []string {
 		return []string{"copilot", "login"}
 	default:
 		return nil
+	}
+}
+
+func namedClaudeLoginCommand(credential []byte) []string {
+	outer, _ := freshness.DecodeObject(credential)
+	oauth := outer
+	if nested, exists := outer["claudeAiOauth"]; exists {
+		oauth, _ = freshness.DecodeObject(nested)
+	}
+	switch string(oauth["subscriptionType"]) {
+	case `"pro"`, `"max"`:
+		return []string{"claude", "auth", "login", "--claudeai"}
+	default:
+		return loginCommand(constants.ToolClaude)
 	}
 }
 
@@ -237,6 +252,10 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		return finish(opts, err), nil, message{}
 	}
 
+	if req.namedGlobalClaude {
+		payload, _ := backupCredential(be, meta, tool)(ctx)
+		command = namedClaudeLoginCommand(payload)
+	}
 	if explicitName != "" {
 		infof("complete the %s login flow; the result is captured as %s when it exits (previous state backed up as %s)",
 			tool, tool+"/"+explicitName, meta.ID)

@@ -18,7 +18,10 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/paths"
 )
 
-const automaticReloginServiceCommand = "__relogin-automatic-service"
+const (
+	automaticReloginServiceCommand = "__relogin-automatic-service"
+	automaticReloginSystemPath     = "/usr/bin:/bin:/usr/sbin:/sbin"
+)
 
 type automaticReloginReport struct {
 	SchemaVersion int    `json:"schema_version"`
@@ -27,6 +30,10 @@ type automaticReloginReport struct {
 }
 
 func (app *App) automaticReloginSupported() bool {
+	return app.automaticReloginEnvironment(constants.ToolCodex)
+}
+
+func (app *App) automaticReloginEnvironment(tool string) bool {
 	if app.Env.GOOS != "darwin" || os.Geteuid() == 0 {
 		return false
 	}
@@ -38,7 +45,7 @@ func (app *App) automaticReloginSupported() bool {
 	return app.ConfigPath == defaultPaths.ConfigFile() &&
 		app.Paths.ConfigDir == defaultPaths.ConfigDir && app.Paths.DataDir == defaultPaths.DataDir &&
 		app.Paths.StateDir == defaultPaths.StateDir && app.Paths.RuntimeDir == defaultPaths.RuntimeDir &&
-		app.realToolHome(constants.ToolCodex) == filepath.Join(app.Env.Home, ".codex")
+		app.realToolHome(tool) == filepath.Join(app.Env.Home, "."+tool)
 }
 
 func automaticReloginPath(path string) bool {
@@ -145,7 +152,7 @@ func runAutomaticReloginService(ctx context.Context, args []string) int {
 	if len(args) != 1 || !automaticReloginPath(args[0]) {
 		return constants.ExitUsage
 	}
-	if err := os.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin"); err != nil {
+	if err := os.Setenv("PATH", automaticReloginSystemPath); err != nil {
 		return constants.ExitError
 	}
 	app := newApp("")
@@ -170,7 +177,7 @@ func runAutomaticReloginService(ctx context.Context, args []string) int {
 	}
 	executable, exeErr := os.Executable()
 	if err != nil || exeErr != nil || resolveAutomaticExecutable(executable, false) != binding.kae ||
-		args[0] != binding.codex {
+		args[0] != binding.toolPath {
 		return constants.ExitUnsafeRefused
 	}
 	if !binding.valid() {
@@ -185,10 +192,10 @@ func runAutomaticReloginService(ctx context.Context, args []string) int {
 	}
 	app.Env.LookPath = func(name string) (string, error) {
 		if name == constants.ToolCodex {
-			if resolveAutomaticExecutable(binding.codex, true) != binding.codex {
+			if resolveAutomaticExecutable(binding.toolPath, true) != binding.toolPath {
 				return "", os.ErrNotExist
 			}
-			return binding.codex, nil
+			return binding.toolPath, nil
 		}
 		path := resolveAutomaticExecutable(filepath.Join("/usr/bin", name), false)
 		if path == "" {

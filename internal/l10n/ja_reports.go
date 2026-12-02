@@ -8,6 +8,26 @@ var jaReports = map[string]string{
 	"Automatic renewal configured": "認証の自動更新を設定済み",
 	"Disable automatic login maintenance with kae relogin --automatic disable before uninstalling. If a renewal is still running, retry after it finishes.": "アンインストール前に kae relogin --automatic disable で認証の自動更新をオフにしてください。更新中なら、終わってからもう一度実行してください。",
 
+	"Claude automatic login maintenance is scheduled.":                                   "Claude の認証の自動更新を設定済みです。",
+	"Claude automatic login maintenance is off.":                                         "Claude の認証の自動更新はオフです。",
+	"Claude automatic login maintenance has not been set up.":                            "Claude の認証の自動更新はまだ設定されていません。",
+	"Scheduled Claude renewal is unavailable in this build.":                             "このビルドでは Claude の認証の自動更新を利用できません。",
+	"Run kae init before configuring Claude automatic login maintenance.":                "Claude の認証の自動更新を設定する前に kae init を実行してください。",
+	"Could not read or save the Claude automatic login maintenance choice.":              "Claude の認証の自動更新設定を読み取り、または保存できません。",
+	"Claude automatic login maintenance requires trusted kae and Claude executables.":    "Claude の認証の自動更新には、信頼できる kae と Claude の実行ファイルが必要です。",
+	"The Claude job uses a different installation. Disable it before enabling it again.": "Claude の自動更新ジョブは別のインストール先を使っています。オフにしてから、もう一度オンにしてください。",
+	"Could not verify a scheduled Claude job in the macOS user session.":                 "macOS のユーザーセッションで Claude の自動更新ジョブを確認できません。",
+
+	"Claude automatic login maintenance is busy. Retry after the current operation finishes.": "Claude の認証の自動更新を処理中です。処理が終わってからもう一度実行してください。",
+
+	"Claude automatic login maintenance requires a macOS user session and default configuration paths.": "Claude の認証の自動更新には、macOS のユーザーセッションと既定の設定パスが必要です。",
+
+	"Claude automatic login maintenance is off. Retry disable after any current pass finishes to remove the job.": "Claude の認証の自動更新はオフです。ジョブを削除するには、確認処理が終わってから無効化コマンドをもう一度実行してください。",
+
+	"Disable Claude automatic login maintenance with kae relogin --automatic disable claude before uninstalling. If a pass is still running, retry after it finishes.": "アンインストール前に kae relogin --automatic disable claude で Claude の認証の自動更新をオフにしてください。確認処理の実行中なら、終わってからもう一度実行してください。",
+
+	"Could not restore the previous Claude choice. Run kae relogin --automatic disable claude to revoke consent.": "Claude の以前の設定を復元できません。許可を取り消すには kae relogin --automatic disable claude を実行してください。",
+
 	"Automatic login maintenance has not been set up.":                                "認証の自動更新はまだ設定されていません。",
 	"Automatic login maintenance is off.":                                             "認証の自動更新はオフです。",
 	"Automatic login maintenance is unavailable in this environment.":                 "この環境では認証の自動更新を利用できません。",

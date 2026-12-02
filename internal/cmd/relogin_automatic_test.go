@@ -105,7 +105,7 @@ func TestAutomaticReloginAgentDoesNotStartForeignRegistration(t *testing.T) {
 	a := newAutomaticReloginAgent(t.TempDir())
 	binding := automaticAgentBinding{"/trusted/kae", "/trusted/codex"}
 	fake := &runnertest.Fake{Stdout: fmt.Sprintf("\tpath = %s\n\tprogram = /unrelated/program\n\tstate = running\n\targuments = {\n\t\t%s\n\t\t%s\n\t\t%s\n\t}\n",
-		a.path, binding.kae, automaticReloginServiceCommand, binding.codex)}
+		a.path, binding.kae, automaticReloginServiceCommand, binding.toolPath)}
 	saved := runner.Default
 	runner.Default = fake
 	t.Cleanup(func() { runner.Default = saved })

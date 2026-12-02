@@ -58,10 +58,14 @@ func CmdRelogin(ctx context.Context, args []string) int {
 		return finish(opts, errf(constants.ExitUsage, "unexpected relogin arguments after --"))
 	}
 	if automatic != nil {
+		claude := len(positionals) == 1 && positionals[0] == constants.ToolClaude
 		if opts.DryRun || opts.Yes || watch || due || setupBrowser || deviceCode || verifyBrowser ||
-			browserLogin != nil || scope != nil || len(positionals) != 0 ||
+			browserLogin != nil || scope != nil || len(positionals) != 0 && !claude ||
 			!slices.Contains([]string{"status", "enable", "disable", "accept", "decline"}, *automatic) {
-			return finish(opts, errf(constants.ExitUsage, "run: kae relogin --automatic status|enable|disable|accept|decline [--json]"))
+			return finish(opts, errf(constants.ExitUsage, "run: kae relogin --automatic status|enable|disable|accept|decline [claude] [--json]"))
+		}
+		if claude {
+			return runClaudeAutomaticRelogin(ctx, newApp(opts.ConfigPath), opts, *automatic)
 		}
 		return runAutomaticRelogin(ctx, newApp(opts.ConfigPath), opts, *automatic)
 	}

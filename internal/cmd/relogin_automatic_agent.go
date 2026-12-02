@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -20,33 +21,52 @@ import (
 
 const (
 	automaticReloginLabel       = "com.webkaz-labs.kagikae.login-maintenance"
+	automaticClaudeLabel        = "com.webkaz-labs.kagikae.login-maintenance.claude"
 	automaticLaunchctl          = "/bin/launchctl"
 	automaticLaunchctlNoService = 113
 	automaticAgentTimeout       = 3 * time.Second
+	automaticAgentUnverified    = "<!-- kagikae: registration unverified -->\n"
 )
 
 type automaticReloginAgent struct {
-	home   string
-	path   string
-	domain string
+	home     string
+	path     string
+	domain   string
+	label    string
+	command  string
+	lockName string
+	interval time.Duration
 }
 
 type automaticAgentBinding struct {
-	kae   string
-	codex string
+	kae      string
+	toolPath string
 }
 
 func (binding automaticAgentBinding) valid() bool {
-	return binding.kae != "" && binding.codex != "" &&
+	return binding.kae != "" && binding.toolPath != "" &&
 		resolveAutomaticExecutable(binding.kae, false) == binding.kae &&
-		resolveAutomaticExecutable(binding.codex, true) == binding.codex
+		resolveAutomaticExecutable(binding.toolPath, true) == binding.toolPath
 }
 
 func newAutomaticReloginAgent(home string) automaticReloginAgent {
+	return newReloginAgent(home, automaticReloginLabel, automaticReloginServiceCommand, reloginWatchLock, 0)
+}
+
+func newAutomaticClaudeAgent(home string) automaticReloginAgent {
+	return newReloginAgent(home, automaticClaudeLabel, automaticClaudeServiceCommand, automaticClaudeWatchLock, reloginWatchInterval)
+}
+
+func newReloginAgent(home, label, command, lockName string, interval time.Duration) automaticReloginAgent {
 	return automaticReloginAgent{
-		home: home, path: filepath.Join(home, "Library", "LaunchAgents", automaticReloginLabel+".plist"),
+		home: home, path: filepath.Join(home, "Library", "LaunchAgents", label+".plist"),
 		domain: fmt.Sprintf("gui/%d", os.Geteuid()),
+		label:  label, command: command, lockName: lockName, interval: interval,
 	}
+}
+
+func (a automaticReloginAgent) arguments(binding automaticAgentBinding) []string {
+	return []string{binding.kae, a.command, binding.toolPath}
 }
 
 func (a automaticReloginAgent) plist(binding automaticAgentBinding) []byte {
@@ -60,9 +80,9 @@ func (a automaticReloginAgent) plist(binding automaticAgentBinding) []byte {
 		_ = xml.EscapeText(&b, []byte(value))
 		b.WriteString("</string>")
 	}
-	writeString(automaticReloginLabel)
+	writeString(a.label)
 	b.WriteString("\n<key>ProgramArguments</key><array>")
-	for _, arg := range []string{binding.kae, automaticReloginServiceCommand, binding.codex} {
+	for _, arg := range a.arguments(binding) {
 		writeString(arg)
 	}
 	b.WriteString("</array>\n<key>WorkingDirectory</key>")
@@ -72,41 +92,61 @@ func (a automaticReloginAgent) plist(binding automaticAgentBinding) []byte {
 <key>HOME</key>`)
 	writeString(a.home)
 	b.WriteString(`
-<key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+<key>PATH</key><string>` + automaticReloginSystemPath + `</string>
 </dict>
-<key>RunAtLoad</key><true/>
+`)
+	if a.interval > 0 {
+		b.WriteString("<key>StartInterval</key><integer>")
+		b.WriteString(strconv.FormatInt(int64(a.interval/time.Second), 10))
+		b.WriteString("</integer>\n")
+	} else {
+		b.WriteString(`<key>RunAtLoad</key><true/>
 <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
 <key>ThrottleInterval</key><integer>60</integer>
-</dict></plist>
 `)
+	}
+	b.WriteString("</dict></plist>\n")
 	return b.Bytes()
 }
 
 func (a automaticReloginAgent) read() (automaticAgentBinding, error) {
+	binding, verified, err := a.readBinding()
+	if err == nil && !verified {
+		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
+	}
+	return binding, err
+}
+
+func (a automaticReloginAgent) readBinding() (automaticAgentBinding, bool, error) {
 	var binding automaticAgentBinding
 	dir := filepath.Dir(a.path)
 	if !trustedAutomaticDirectory(dir, false) {
 		if _, err := os.Lstat(a.path); errors.Is(err, os.ErrNotExist) {
-			return binding, os.ErrNotExist
+			return binding, false, os.ErrNotExist
 		}
-		return binding, errUnsafeAutomaticAgent()
+		return binding, false, errUnsafeAutomaticAgent()
 	}
 	info, err := os.Lstat(a.path)
 	if errors.Is(err, os.ErrNotExist) {
-		return binding, os.ErrNotExist
+		return binding, false, os.ErrNotExist
 	}
 	if err != nil || info.Mode() != 0o600 || info.Size() > 4096 {
-		return binding, errUnsafeAutomaticAgent()
+		return binding, false, errUnsafeAutomaticAgent()
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 {
-		return binding, errUnsafeAutomaticAgent()
+		return binding, false, errUnsafeAutomaticAgent()
 	}
 	data, err := os.ReadFile(a.path)
 	if err != nil {
-		return binding, errUnsafeAutomaticAgent()
+		return binding, false, errUnsafeAutomaticAgent()
 	}
-	return a.parse(data)
+	staged := a.interval > 0 && bytes.HasSuffix(data, []byte(automaticAgentUnverified))
+	if staged {
+		data = bytes.TrimSuffix(data, []byte(automaticAgentUnverified))
+	}
+	binding, err = a.parse(data)
+	return binding, !staged && err == nil, err
 }
 
 func (a automaticReloginAgent) parse(data []byte) (automaticAgentBinding, error) {
@@ -116,8 +156,8 @@ func (a automaticReloginAgent) parse(data []byte) (automaticAgentBinding, error)
 	if xml.Unmarshal(data, &document) != nil || len(document.Args) != 3 {
 		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
 	}
-	binding := automaticAgentBinding{kae: document.Args[0], codex: document.Args[2]}
-	if !automaticReloginPath(binding.kae) || !automaticReloginPath(binding.codex) || !bytes.Equal(data, a.plist(binding)) {
+	binding := automaticAgentBinding{kae: document.Args[0], toolPath: document.Args[2]}
+	if !automaticReloginPath(binding.kae) || !automaticReloginPath(binding.toolPath) || !bytes.Equal(data, a.plist(binding)) {
 		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
 	}
 	return binding, nil
@@ -138,49 +178,72 @@ func (a automaticReloginAgent) prepare(ctx context.Context, app *App) (automatic
 	if err != nil || kae == "" {
 		return automaticAgentBinding{}, errf(constants.ExitUnsupported, "Automatic login maintenance requires an installed kae executable in a trusted location.")
 	}
-	codex, _ := app.Env.LookPath(constants.ToolCodex)
-	for _, candidate := range []string{codex, filepath.Join(app.Env.Home, ".local", "bin", "codex"), "/opt/homebrew/bin/codex", "/usr/local/bin/codex"} {
-		codex = resolveAutomaticExecutable(candidate, true)
-		if codex != "" {
-			break
-		}
-	}
+	codex := app.automaticToolExecutable(constants.ToolCodex)
 	if codex == "" {
 		return automaticAgentBinding{}, errf(constants.ExitUnsupported, "Automatic login maintenance requires an installed Codex executable in a trusted location.")
 	}
-	binding := automaticAgentBinding{kae: kae, codex: codex}
-	if replacing && old == binding {
-		return old, nil
+	binding := automaticAgentBinding{kae: kae, toolPath: codex}
+	return binding, a.writeBinding(ctx, app, binding, old, replacing, false)
+}
+
+func (app *App) automaticToolExecutable(tool string) string {
+	path, _ := app.Env.LookPath(tool)
+	for _, candidate := range []string{path, filepath.Join(app.Env.Home, ".local", "bin", tool), filepath.Join("/opt/homebrew/bin", tool), filepath.Join("/usr/local/bin", tool)} {
+		if resolved := resolveAutomaticExecutable(candidate, true); resolved != "" {
+			// The worker has a fixed PATH and need not have a tool manager.
+			if tool == constants.ToolClaude && (filepath.Base(filepath.Dir(candidate)) == "shims" ||
+				filepath.Base(filepath.Dir(resolved)) == "shims" || filepath.Base(resolved) == "mise") {
+				continue
+			}
+			return resolved
+		}
+	}
+	return ""
+}
+
+func (a automaticReloginAgent) writeBinding(ctx context.Context, app *App, binding, old automaticAgentBinding, replacing, stage bool) error {
+	if replacing && old == binding && !stage {
+		return nil
 	}
 	dir := filepath.Dir(a.path)
 	if !trustedAutomaticDirectory(filepath.Dir(dir), false) {
-		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
+		return errUnsafeAutomaticAgent()
 	}
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
-		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
+		return errUnsafeAutomaticAgent()
 	}
 	if !trustedAutomaticDirectory(dir, false) {
-		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
+		return errUnsafeAutomaticAgent()
 	}
-	if replacing {
-		held, err := app.acquireNamedLock(reloginWatchLock, reloginWatchBusy)
+	if replacing && old != binding {
+		held, err := app.acquireNamedLock(a.lockName, reloginWatchBusy)
 		if exitOf(err) == constants.ExitLockBusy {
-			return automaticAgentBinding{}, errf(constants.ExitLockBusy, "Automatic login maintenance is using a different installation. Disable it, then enable it again after it stops.")
+			return errf(constants.ExitLockBusy, "Automatic login maintenance is using a different installation. Disable it, then enable it again after it stops.")
 		}
 		if err != nil {
-			return automaticAgentBinding{}, err
+			return err
 		}
 		defer held.Release()
 		if err := a.unload(ctx, old); err != nil {
-			return automaticAgentBinding{}, err
+			return err
 		}
-		if err := patch.WriteFileAtomic(a.path, a.plist(binding), 0o600); err != nil {
-			return automaticAgentBinding{}, errUnsafeAutomaticAgent()
-		}
-	} else if err := patch.WriteFileAtomicNew(a.path, a.plist(binding), 0o600); err != nil {
-		return automaticAgentBinding{}, errUnsafeAutomaticAgent()
 	}
-	return binding, nil
+	return a.writePlist(binding, replacing, stage)
+}
+
+func (a automaticReloginAgent) writePlist(binding automaticAgentBinding, replacing, stage bool) error {
+	data := a.plist(binding)
+	if stage {
+		data = append(data, automaticAgentUnverified...)
+	}
+	write := patch.WriteFileAtomicNew
+	if replacing {
+		write = patch.WriteFileAtomic
+	}
+	if err := write(a.path, data, 0o600); err != nil {
+		return errUnsafeAutomaticAgent()
+	}
+	return nil
 }
 
 func resolveAutomaticExecutable(path string, allowHomebrew bool) string {
@@ -226,9 +289,13 @@ func automaticReloginHomebrewAdminDirectory(dir string, gid uint32) bool {
 }
 
 func (a automaticReloginAgent) loaded(ctx context.Context, binding automaticAgentBinding) (running bool, err error) {
+	return a.inspectRegistration(ctx, binding, a.interval)
+}
+
+func (a automaticReloginAgent) inspectRegistration(ctx context.Context, binding automaticAgentBinding, interval time.Duration) (running bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
 	defer cancel()
-	out, stderr, code := runner.Run(ctx, automaticLaunchctl, "print", a.domain+"/"+automaticReloginLabel)
+	out, stderr, code := runner.Run(ctx, automaticLaunchctl, "print", a.domain+"/"+a.label)
 	if ctx.Err() == nil && code == automaticLaunchctlNoService && strings.Contains(stderr, "Could not find service") {
 		return false, os.ErrNotExist
 	}
@@ -236,6 +303,8 @@ func (a automaticReloginAgent) loaded(ctx context.Context, binding automaticAgen
 		return false, errUnsafeAutomaticAgent()
 	}
 	var owned, program, readingArgs bool
+	schedule := interval == 0
+	intervalLine := fmt.Sprintf("\trun interval = %d seconds", interval/time.Second)
 	var args []string
 	for line := range strings.SplitSeq(out, "\n") {
 		switch {
@@ -245,6 +314,8 @@ func (a automaticReloginAgent) loaded(ctx context.Context, binding automaticAgen
 			program = true
 		case line == "\tstate = running":
 			running = true
+		case line == intervalLine:
+			schedule = true
 		case line == "\targuments = {":
 			readingArgs = true
 		case readingArgs && line == "\t}":
@@ -253,7 +324,7 @@ func (a automaticReloginAgent) loaded(ctx context.Context, binding automaticAgen
 			args = append(args, strings.TrimPrefix(line, "\t\t"))
 		}
 	}
-	if !owned || !program || !slices.Equal(args, []string{binding.kae, automaticReloginServiceCommand, binding.codex}) {
+	if !owned || !program || !schedule || !slices.Equal(args, a.arguments(binding)) {
 		return false, errUnsafeAutomaticAgent()
 	}
 	return running, nil
@@ -264,25 +335,26 @@ func (a automaticReloginAgent) start(ctx context.Context, binding automaticAgent
 	if running {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
-	defer cancel()
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		if _, _, code := runner.Run(ctx, automaticLaunchctl, "bootstrap", a.domain, a.path); code == 0 {
-			return nil
-		}
+		return startAutomaticAgent(ctx, "bootstrap", a.domain, a.path)
 	case err != nil:
 		return err
-	default:
-		if _, _, code := runner.Run(ctx, automaticLaunchctl, "kickstart", a.domain+"/"+automaticReloginLabel); code == 0 {
-			return nil
-		}
+	}
+	return startAutomaticAgent(ctx, "kickstart", a.domain+"/"+a.label)
+}
+
+func startAutomaticAgent(ctx context.Context, args ...string) error {
+	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
+	defer cancel()
+	if _, _, code := runner.Run(ctx, automaticLaunchctl, args...); code == 0 {
+		return nil
 	}
 	return errf(constants.ExitError, "Could not start automatic login maintenance in the macOS user session.")
 }
 
 func (a automaticReloginAgent) unload(ctx context.Context, binding automaticAgentBinding) error {
-	if _, err := a.loaded(ctx, binding); err != nil {
+	if _, err := a.inspectRegistration(ctx, binding, 0); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
@@ -290,22 +362,22 @@ func (a automaticReloginAgent) unload(ctx context.Context, binding automaticAgen
 	}
 	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
 	defer cancel()
-	if _, _, code := runner.Run(ctx, automaticLaunchctl, "bootout", a.domain+"/"+automaticReloginLabel); code != 0 {
+	if _, _, code := runner.Run(ctx, automaticLaunchctl, "bootout", a.domain+"/"+a.label); code != 0 {
 		return errUnsafeAutomaticAgent()
 	}
 	return nil
 }
 
 func (a automaticReloginAgent) retire(ctx context.Context, app *App) error {
-	binding, err := a.read()
+	binding, _, err := a.readBinding()
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	held, err := app.acquireNamedLock(reloginWatchLock, reloginWatchBusy)
-	if exitOf(err) == constants.ExitLockBusy {
+	held, err := app.acquireNamedLock(a.lockName, reloginWatchBusy)
+	if exitOf(err) == constants.ExitLockBusy && a.interval == 0 {
 		return nil
 	}
 	if err != nil {

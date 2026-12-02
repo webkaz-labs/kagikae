@@ -242,7 +242,7 @@ _kae() {
   # Consume registered flag values before routing positionals. Like splitArgs,
   # a bare -- is a flag token; it does not change the parsing mode.
   local valued=" $(kae __complete valued-flags "$cmd" | tr '\n' ' ') "
-  local pending=0 word dry_run=0 verify_browser=0 due=0 watch=0
+  local pending=0 word dry_run=0 verify_browser=0 due=0 watch=0 automatic=0
   local -a pos=()
   for (( i=2; i<cursor; i++ )); do
     word="${kae_words[i]}"
@@ -265,6 +265,8 @@ _kae() {
           0|f|F|FALSE|false|False) due=0 ;;
         esac
         ;;
+      --automatic|-automatic) automatic=1; pending=1 ;;
+      --automatic=*|-automatic=*) automatic=1 ;;
       --watch|-watch) watch=1 ;;
       --watch=*|-watch=*)
         case "${word#*=}" in
@@ -289,6 +291,9 @@ _kae() {
   if [ "$pending" -eq 1 ]; then
     if [ "$cmd" = relogin ] && [ "$watch" -eq 1 ]; then return; fi
     case "$cmd:$word" in
+      relogin:--automatic|relogin:-automatic)
+        COMPREPLY=( $(compgen -W "status enable disable" -- "$cur") )
+        ;;
       relogin:--scope|relogin:-scope)
         if [ "$due" -eq 1 ]; then return; fi
         if [ "$dry_run" -eq 1 ]; then
@@ -331,6 +336,10 @@ _kae() {
       ;;
     relogin)
       if [ "$due" -eq 1 ] || [ "$watch" -eq 1 ]; then return; fi
+      if [ "$automatic" -eq 1 ]; then
+        if [ "$np" -eq 0 ]; then COMPREPLY=( $(compgen -W "claude" -- "$cur") ); fi
+        return
+      fi
       if [ "$verify_browser" -eq 1 ]; then
         if [ "$np" -eq 0 ]; then
           COMPREPLY=( $(compgen -W "claude codex" -- "$cur") )
@@ -461,7 +470,7 @@ _kae() {
   cmd="${words[2]}"
   local -a valued
   valued=(${(f)"$(kae __complete valued-flags "$cmd")"})
-  local pending=0 word dry_run=0 verify_browser=0 due=0 watch=0
+  local pending=0 word dry_run=0 verify_browser=0 due=0 watch=0 automatic=0
   for (( i=3; i<CURRENT; i++ )); do
     word="${words[i]}"
     if (( pending )); then
@@ -483,6 +492,8 @@ _kae() {
           0|f|F|FALSE|false|False) due=0 ;;
         esac
         ;;
+      --automatic|-automatic) automatic=1; pending=1 ;;
+      --automatic=*|-automatic=*) automatic=1 ;;
       --watch|-watch) watch=1 ;;
       --watch=*|-watch=*)
         case "${word#*=}" in
@@ -507,6 +518,7 @@ _kae() {
   if (( pending )); then
     if [ "$cmd" = relogin ] && [ "$watch" -eq 1 ]; then return; fi
     case "$cmd:$word" in
+      relogin:--automatic|relogin:-automatic) compadd -- status enable disable ;;
       relogin:--scope|relogin:-scope)
         if [ "$due" -eq 1 ]; then return; fi
         if (( dry_run )); then
@@ -546,6 +558,10 @@ _kae() {
       ;;
     relogin)
       if [ "$due" -eq 1 ] || [ "$watch" -eq 1 ]; then return; fi
+      if (( automatic )); then
+        if (( np == 0 )); then compadd -- claude; fi
+        return
+      fi
       if (( verify_browser )); then
         if (( np == 0 )); then
           compadd -- claude codex
@@ -675,6 +691,7 @@ function __kae_complete
     set -l verify_browser 0
     set -l due 0
     set -l watch 0
+    set -l automatic 0
     set -l pos
     for i in (seq 3 $n)
         set -l word $tokens[$i]
@@ -700,6 +717,11 @@ function __kae_complete
                 case 0 f F FALSE false False
                     set due 0
             end
+        else if contains -- $word --automatic -automatic
+            set automatic 1
+            set pending 1
+        else if string match -rq -- '^--?automatic=' $word
+            set automatic 1
         else if contains -- $word --watch -watch
             set watch 1
         else if string match -rq -- '^--?watch=' $word
@@ -732,6 +754,8 @@ function __kae_complete
         if test "$cmd" = relogin; and test $watch -eq 1; return; end
         if test "$cmd" = quota; and contains -- $tokens[$n] --tool -tool
             printf '%s\n' claude codex
+        else if test "$cmd" = relogin; and contains -- $tokens[$n] --automatic -automatic
+            printf '%s\n' status enable disable
         else if test "$cmd" = relogin; and contains -- $tokens[$n] --browser-login -browser-login
             printf '%s\n' ` + constants.ReloginPrepare + " " + constants.ReloginApply + " " + constants.ReloginDiscard + `
         else if test "$cmd" = relogin; and test $due -eq 0; and contains -- $tokens[$n] --scope -scope
@@ -772,6 +796,10 @@ function __kae_complete
             end
         case relogin
             if test $due -eq 1; or test $watch -eq 1; return; end
+            if test $automatic -eq 1
+                if test $np -eq 0; printf '%s\n' claude; end
+                return
+            end
             if test $verify_browser -eq 1
                 if test $np -eq 0
                     printf '%s\n' claude codex

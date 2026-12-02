@@ -212,6 +212,11 @@ func (app *App) planUninstall(opts commonOpts, dirs []string, executable string)
 			p.unresolved(constants.UninstallDiscovery, agent.path, constants.UninstallManual)
 			p.report.Manual = append(p.report.Manual, msgf("Disable automatic login maintenance with kae relogin --automatic disable before uninstalling. If a renewal is still running, retry after it finishes."))
 		}
+		claudeAgent := newAutomaticClaudeAgent(app.Env.Home)
+		if _, err := os.Lstat(claudeAgent.path); !errors.Is(err, os.ErrNotExist) {
+			p.unresolved(constants.UninstallDiscovery, claudeAgent.path, constants.UninstallManual)
+			p.report.Manual = append(p.report.Manual, msgf("Disable Claude automatic login maintenance with kae relogin --automatic disable claude before uninstalling. If a pass is still running, retry after it finishes."))
+		}
 	}
 	index := app.boundDirectoryIndex()
 	if !index.complete || index.err != nil {
